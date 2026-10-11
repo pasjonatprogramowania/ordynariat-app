@@ -282,7 +282,8 @@ infra/caddy/        Caddyfile
 infra/scripts/      backup.sh, restore.sh, smoke.sh
 docs/adr/           decyzje architektoniczne (obowiązkowe!)
 docs/architecture/  opis systemu, model danych, RODO, operacje
-docs/backlog/       backlog: epiki i zadania (źródło dla GitHub Issues)
+docs/backlog/       zadania/ = 20 pakietów roboczych (źródło GitHub Issues),
+                    epiki/   = 121 szczegółowych specyfikacji (rozwinięcie pakietów)
 docs/recon/         analizy wejściowe (audyt, design, ewaluacje) — materiał historyczny
 docs/reference/     mockupy designu (nie edytujemy — to materiał referencyjny)
 legacy/pielgrzym-vue/  prototyp sprzed przebudowy — TYLKO CZYTAĆ, nie rozwijać
@@ -427,11 +428,28 @@ status `Zastąpiony przez ADR-YYYY`.
 
 ### 10.2 Backlog
 
-- Źródłem prawdy dla zadań są **GitHub Issues**, generowane z `docs/backlog/`.
-- Każde zadanie ma: kontekst, pliki do zmiany, kroki, zależności, kryteria akceptacji,
-  **dowód wykonania** (jakie polecenie i jaki wynik).
-- Pracując nad zadaniem, **aktualizujesz issue**: komentarz z postępem, lista
-  odhaczonych kryteriów, dowód.
+Backlog ma **trzy warstwy** i musisz je rozróżniać:
+
+| Warstwa | Gdzie | Rola |
+| --- | --- | --- |
+| Epik (9 plików) | `docs/backlog/epiki/E<N>-*.md` | szczegółowa specyfikacja pojedynczego zadania: kroki, pliki, testy, dowód |
+| **Pakiet roboczy (20)** | `docs/backlog/zadania/Z-NN.md` | **jednostka pracy** — to staje się GitHub Issue i to Ty je zamykasz |
+| Issue | GitHub | status pracy, komentarze, wklejony dowód |
+
+- Źródłem prawdy dla **pracy** są **GitHub Issues**; źródłem prawdy dla **treści** —
+  pliki w `docs/backlog/`. Nie edytuj treści issue ręcznie: popraw plik i użyj
+  `npm run issues:sync` albo `--relink`.
+- **Bierzesz pakiet, nie pojedyncze zadanie.** Pakiet ma listę kontrolną; realizujesz
+  pozycje po kolei, czytając szczegóły w epiku. Pakiet jest skończony, gdy **wszystkie**
+  pozycje są odhaczone, a dowody wklejone.
+- **Nie mieszaj identyfikatorów.** Pakiety to `Z-01`..`Z-20`. Zadania
+  szczegółowe to `B-`, `F-`, `E3-`, `P-`, `C-`, `D-`,
+  `R-`, `T-`, `N-`. Uwaga: `P-01`..`P-10` w epiku E4 to
+  **zadania**, nie pakiety.
+- Jeśli pakiet okaże się za duży: rozbij konkretną pozycję na osobne issue i podlinkuj
+  je w pakiecie. Nie pomijaj pozycji po cichu.
+- Pracując nad pakietem, **aktualizujesz issue**: komentarz z postępem, lista
+  odhaczonych pozycji, dowód.
 - Zadanie skończone = wszystkie kryteria akceptacji spełnione **i** dowód wklejony.
 
 ### 10.3 Czego nie robisz z dokumentacją

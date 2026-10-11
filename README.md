@@ -65,7 +65,8 @@ ordynariat-app/
 │   └── scripts/      # backup, restore, smoke-test
 ├── docs/
 │   ├── adr/          # Architecture Decision Records (obowiązkowe dla każdej zmiany architektury)
-│   ├── backlog/      # rozpisany backlog: epiki i zadania (źródło GitHub Issues)
+│   ├── backlog/      # zadania/ = 20 pakietów roboczych (źródło GitHub Issues)
+│   │                 # epiki/   = 121 szczegółowych specyfikacji (rozwinięcie pakietów)
 │   ├── architecture/ # opis systemu, model danych, kontrakty API
 │   ├── recon/        # analizy wejściowe (audyt kodu, design, ewaluacje)
 │   └── superpowers/  # specyfikacje i plany wykonawcze
@@ -126,7 +127,7 @@ npm run dev
 | Etap | Zakres | Status |
 | --- | --- | --- |
 | 0 | Analiza istniejącego kodu, designu i wybór stacku | ✅ zakończony |
-| 1 | Struktura monorepo, ADR-y, zasady repo, backlog issues | 🔄 w toku |
+| 1 | Struktura monorepo, ADR-y, zasady repo, backlog (20 pakietów) | ✅ zakończony |
 | 2 | Backend: model danych, migracje, OTP, API | ⬜ do zrobienia |
 | 3 | Frontend: migracja na Vuetify, warstwa danych, logowanie | ⬜ do zrobienia |
 | 4 | Panel administratora | ⬜ do zrobienia |
@@ -135,12 +136,15 @@ npm run dev
 
 Pełny, wykonalny backlog: [`docs/backlog/`](docs/backlog/README.md).
 
-Zadania są utrzymywane jako pliki epików i generowane jako **GitHub Issues**:
+Backlog ma **trzy warstwy**: 9 epików (fazy projektu) → **20 pakietów roboczych** →
+GitHub Issues. Pakiet jest jednostką pracy i zamknięcia; epik to szczegółowa
+specyfikacja każdego zadania w środku pakietu.
 
 ```bash
-npm run backlog:validate    # sprawdza strukturę i spójność zależności (blokuje przy błędzie)
+npm run backlog:validate    # sprawdza strukturę i pokrycie (blokuje przy błędzie)
 npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysyła
-ALLOW_GH_WRITE=1 npm run issues:sync   # tworzy issues (wymaga zgody człowieka — AGENTS.md § 3)
+ALLOW_GH_WRITE=1 npm run issues:sync    # tworzy issues (wymaga zgody człowieka — AGENTS.md § 3)
+ALLOW_GH_WRITE=1 npm run issues:relink  # wpina numery issues w zależności
 ```
 
 ---

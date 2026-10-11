@@ -108,81 +108,85 @@ function fetchIssueNumbers() {
 }
 
 // --- etykiety -------------------------------------------------------------
+// Epik = faza projektu (kolejność realizacji). Zadania w docs/backlog/zadania/
+// są pogrupowane w pakiety, ale każdy pakiet należy do jednej fazy.
 const EPIC_LABEL = {
-  E1: 'epik:E1-fundament',
-  E2: 'epik:E2-frontend-pielgrzym',
-  E3: 'epik:E3-panel-admina',
-  E4: 'epik:E4-pwa-wydajnosc',
-  E5: 'epik:E5-kalendarz-powiadomienia',
-  E6: 'epik:E6-jakosc-testy',
-  E7: 'epik:E7-devops',
-  E8: 'epik:E8-bezpieczenstwo',
-  E9: 'epik:E9-dokumentacja',
+  E1: 'faza:1-fundament-backend',
+  E2: 'faza:2-aplikacja-pielgrzyma',
+  E3: 'faza:3-panel-organizatora',
+  E4: 'faza:4-pwa-wydajnosc',
+  E5: 'faza:5-kalendarz-powiadomienia',
+  E6: 'faza:6-testy',
+  E7: 'faza:7-devops',
+  E8: 'faza:8-rodo-bezpieczenstwo',
+  E9: 'faza:9-dokumentacja',
 }
 const COLORS = {
-  'epik:E1-fundament': '35444C', 'epik:E2-frontend-pielgrzym': '1f6feb',
-  'epik:E3-panel-admina': '6f42c1', 'epik:E4-pwa-wydajnosc': '0e8a16',
-  'epik:E5-kalendarz-powiadomienia': '16a34a', 'epik:E6-jakosc-testy': 'fbca04',
-  'epik:E7-devops': '5319e7', 'epik:E8-bezpieczenstwo': 'd93f0b',
-  'epik:E9-dokumentacja': '0075ca', 'rozmiar:S': 'c2e0c6', 'rozmiar:M': 'fef2c0',
-  'rozmiar:L': 'f9d0c4', 'wymaga-ADR': 'b4a7d6', 'blokuje-inne': 'e99695',
-  'dane-osobowe': 'd4c5f9', 'dobry-start': '7057ff',
+  'faza:1-fundament-backend': '35444C',
+  'faza:2-aplikacja-pielgrzyma': '1f6feb',
+  'faza:3-panel-organizatora': '6f42c1',
+  'faza:4-pwa-wydajnosc': '0e8a16',
+  'faza:5-kalendarz-powiadomienia': '16a34a',
+  'faza:6-testy': 'fbca04',
+  'faza:7-devops': '5319e7',
+  'faza:8-rodo-bezpieczenstwo': 'd93f0b',
+  'faza:9-dokumentacja': '0075ca',
+  'rozmiar:S': 'c2e0c6',
+  'rozmiar:M': 'fef2c0',
+  'rozmiar:L': 'f9d0c4',
+  'wymaga-ADR': 'b4a7d6',
+  'blokuje-inne': 'e99695',
+  'dane-osobowe': 'd4c5f9',
+  'dobry-start': '7057ff',
 }
 
 // --- parsowanie -----------------------------------------------------------
-const clean = (s) => s.replace(/\*\*/g, '').trim()
+// Źródło prawdy: docs/backlog/zadania/*.md — jeden plik = jeden pakiet roboczy.
+// Każdy plik ma sekcję "## Zakres — lista kontrolna" z odwołaniami do szczegółowych
+// zadań z epików oraz sekcję "## Kryteria akceptacji".
+const TASKS_DIR = join(ROOT, 'docs', 'backlog', 'zadania')
 
-function parseEpic(file) {
+function parseTaskFile(file) {
   const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
-  const em = raw.match(/^#\s*(E\d+)\s*[—\-]\s*(.+)$/m)
-  if (!em) throw new Error(file + ': brak nagłówka "# E<n> — tytuł"')
-  const fileName = file.split(/[\\/]/).pop()
-  const summary = new Map()
-  for (const line of raw.split(/\r?\n/)) {
-    const m = line.match(/^\|\s*([A-Z]-?\d+[A-Za-z0-9-]*)\s*\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|\s*$/)
-    if (!m || m[1].trim() === 'ID') continue
-    const deps = clean(m[3])
-    summary.set(m[1].trim(), {
-      depends_on: (deps === '—' || deps === '-' || deps === '') ? [] : deps.split(',').map((s) => s.trim()).filter(Boolean),
-      size: clean(m[4]),
-    })
+  const h = raw.match(/^#\s*(Z-\d+)\s*[—\-]\s*(.+)$/m)
+  if (!h) throw new Error(file + ': brak nagłówka "# P-<nr> — tytuł"')
+  const id = h[1].trim()
+  const title = h[2].trim()
+  const field = (label) => {
+    const m = raw.match(new RegExp('^- \\*\\*' + label + ':\\*\\*\\s*(.+)$', 'm'))
+    return m ? m[1].trim().replace(/\*\*/g, '') : ''
   }
-  const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—\-]\s*(.+)$/gm
-  const marks = []
-  let m
-  while ((m = re.exec(raw)) !== null) marks.push({ id: m[1].trim(), title: m[2].trim(), start: m.index, bodyStart: re.lastIndex })
-  const tasks = []
-  for (let i = 0; i < marks.length; i++) {
-    const cur = marks[i]
-    const end = i + 1 < marks.length ? marks[i + 1].start : raw.length
-    const body = raw.slice(cur.bodyStart, end).replace(/\r?\n---\s*$/, '').trim()
-    const meta = summary.get(cur.id) ?? {}
-    let depends_on = meta.depends_on ?? []
-    const dep = body.match(/\*\*Zależy od:\*\*\s*(.+)/)
-    if (dep) {
-      const t = clean(dep[1])
-      depends_on = (t === '—' || t === '-' || t === '') ? [] : t.split(',').map((s) => s.trim()).filter(Boolean)
-    }
-    const adrM = body.match(/\*\*ADR:\*\*\s*(.+)/)
-    const steps = (body.match(/^\d+\.\s/gm) ?? []).length
-    const size = ['S', 'M', 'L'].includes(meta.size) ? meta.size : steps > 9 ? 'L' : steps > 5 ? 'M' : 'S'
-    tasks.push({ id: cur.id, title: cur.title, epic: em[1], epicTitle: em[2].trim(), size, depends_on, body, adr: adrM ? clean(adrM[1]) : '', file: fileName })
-  }
-  return { epic: em[1], epicTitle: em[2].trim(), tasks }
+  const epic = (field('Faza \\(epik źródłowy\\)') || 'E1').match(/E\d+/)?.[0] ?? 'E1'
+  const subtasks = [...raw.matchAll(/^- \[ \] \*\*([A-Z]-?\d+[A-Za-z0-9-]*)\*\*/gm)].map((m) => m[1])
+  const depLine = field('Zależy od')
+  const depends_on = !depLine || depLine === '—' || depLine === '-' ? [] : depLine.split(',').map((x) => x.trim()).filter(Boolean)
+  const sizeLine = field('Rozmiar')
+  const size = ['S', 'M', 'L'].includes(sizeLine) ? sizeLine : 'L'
+  const body = raw.slice(h.index + h[0].length).trim()
+  return { id, title, epic, epicTitle: field('Faza \\(epik źródłowy\\)'), size, depends_on, subtasks, body, file: file.split(/[\\/]/).pop() }
 }
 
-const epicFiles = readdirSync(EPICS_DIR).filter((f) => /^E\d+-.*\.md$/.test(f)).sort()
-const parsed = epicFiles.map((f) => parseEpic(join(EPICS_DIR, f)))
-const tasks = parsed.flatMap((p) => p.tasks)
+const taskFiles = readdirSync(TASKS_DIR).filter((f) => /^Z-\d+\.md$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+if (!taskFiles.length) { console.error('Brak plików zadań w ' + TASKS_DIR); process.exit(1) }
+const tasks = taskFiles.map((f) => parseTaskFile(join(TASKS_DIR, f)))
 const byId = new Map(tasks.map((t) => [t.id, t]))
 
-const EPIC_DEPS = { E1: [], E2: ['E1'], E3: ['E1'], E4: ['E2'], E5: ['E1', 'E2'], E6: ['E1', 'E2'], E7: ['E1'], E8: ['E1'], E9: [] }
-for (const t of tasks) {
-  if (t.depends_on.length) continue
-  for (const depEpic of EPIC_DEPS[t.epic] ?? []) {
-    const anchor = tasks.find((x) => x.epic === depEpic)
-    if (anchor) { t.depends_on = [anchor.id]; break }
+// Kontrola pokrycia: suma zadań szczegółowych w pakietach musi zgadzać się z liczbą
+// sekcji w epikach. Bez tego cicho zgubilibyśmy zadanie przy konsolidacji.
+function countEpicSubtasks() {
+  let n = 0
+  for (const f of readdirSync(EPICS_DIR).filter((x) => /^E\d+-.*\.md$/.test(x))) {
+    const raw = readFileSync(join(EPICS_DIR, f), 'utf8')
+    n += (raw.match(/^##\s+[A-Z]-?\d+[A-Za-z0-9-]*\s*[—\-]/gm) ?? []).length
   }
+  return n
+}
+const covered = tasks.reduce((acc, t) => acc + t.subtasks.length, 0)
+const inEpics = countEpicSubtasks()
+if (covered !== inEpics) {
+  console.error('BŁĄD POKRYCIA: pakiety obejmują ' + covered + ' zadań szczegółowych, a epiki mają ' + inEpics + '.')
+  console.error('Każde zadanie szczegółowe musi należeć do dokładnie jednego pakietu — uruchom scripts/generate-tasks.mjs.')
+  process.exit(1)
 }
 
 const problems = []
@@ -316,9 +320,10 @@ if (!DRY) {
 
 console.log('')
 console.log('Epiki:')
-for (const p of parsed) console.log('  ' + p.epic + ': ' + p.tasks.length + ' zadań — ' + p.epicTitle)
+for (const t of tasks) console.log('  ' + t.id.padEnd(6) + ' [' + t.epic + ']  ' + String(t.subtasks.length).padStart(2) + ' zadań szczegółowych  ' + t.title.slice(0, 58))
 console.log('')
-console.log('zadań razem: ' + tasks.length)
+console.log('pakietów roboczych: ' + tasks.length)
+console.log('zadań szczegółowych w pakietach: ' + covered)
 console.log('utworzonych w tym przebiegu: ' + created.length)
 console.log('tryb: ' + (DRY ? 'DRY-RUN — nic nie wysłano' : 'ZAPIS DO GITHUB'))
 if (DRY && !ALLOWED) console.log('\nAby utworzyć issues: ALLOW_GH_WRITE=1 (wymaga zgody człowieka — AGENTS.md § 3).')

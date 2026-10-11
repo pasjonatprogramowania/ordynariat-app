@@ -1,130 +1,132 @@
 # Backlog — przewodnik
 
-> **Co ten plik opisuje:** sposób pracy z backlogiem. Treść zadań żyje w plikach epików
-> (`docs/backlog/epiki/E<N>-*.md`), status pracy — w GitHub Issues.
+> **Co ten plik opisuje:** jak pracować z backlogiem. **Zadania do wykonania** są w
+> `docs/backlog/zadania/` (20 pakietów roboczych), **szczegółowe specyfikacje** —
+> w `docs/backlog/epiki/` (121 zadań), a **status pracy** — w GitHub Issues.
 > Zasady nadrzędne: [AGENTS.md](../../AGENTS.md) § 3 (zgoda człowieka na każdy zapis do
 > GitHuba) i § 10.2 (backlog), [ADR-0006](../adr/0006-strategia-testow.md) (testy),
 > [ADR-0009](../adr/0009-cicd-github-actions.md) (CI).
->
-> **Stan plików epików sprawdzony 2026-10-11 (w trakcie pisania tego pliku):** istnieją
-> `E2-frontend-pielgrzym.md`, `E3-panel-administratora.md`, `E4-pwa-wydajnosc.md`,
-> `E6-jakosc-testow.md`, `E7-devops-wdrozenie.md` i `E8-bezpieczenstwo-dane.md` — ich
-> tabele podsumowań deklarują razem **94 zadania**. Epiki **E1, E5, E9 nie mają jeszcze
-> plików**; w tabelach poniżej ich zakres jest oznaczony jako *zadeklarowany* (wynika
-> z ADR-ów i innych dokumentów),
-> a nie *potwierdzony w pliku*. Nie zgaduję tytułów zadań, których jeszcze nie ma.
-> Pliki epików powstawały w tym samym czasie co ten przewodnik — liczby zadań czytaj
-> z tabel `Podsumowanie zadań` w plikach, a nie z tego akapitu.
 
 ---
 
 ## 1. Po co jest backlog
 
-Backlog ma **dwa źródła prawdy** i jeden kierunek przepływu: **plik epiku → issue**.
-Plik jest źródłem prawdy dla **treści**, issue — dla **pracy**.
+Backlog ma **trzy warstwy** i jeden kierunek przepływu: **epik → pakiet → issue**.
 
-| Co | Źródło prawdy | Kto zmienia | Jak |
+| Warstwa | Plik | Po co istnieje | Kto zmienia |
 | --- | --- | --- | --- |
-| Treść zadania: cel, kontekst, pliki, kroki, kontrakt, testy, kryteria akceptacji, dowód, ADR, ryzyka | plik `docs/backlog/epiki/E<N>-*.md` | autor zadania | edycja pliku + Pull Request; zmiana trafia do issue przez `scripts/sync-issues.mjs` |
-| Podsumowanie i kolejność: ID, tytuł, „Zależy od”, rozmiar, pliki | tabela `## Podsumowanie zadań` w pliku epiku; dla konkretnego zadania **pierwszeństwo ma pole `**Zależy od:**` z jego sekcji** | autor zadania | 5 kolumn w stałej kolejności; sekcja `## <ID> — <tytuł>` musi istnieć, bo tylko sekcje stają się issues (§ 6.3) |
-| Status pracy: kto robi, na jakim etapie, komentarze, wklejony dowód, zamknięcie | GitHub Issue (repo `pasjonatprogramowania/ordynariat-app`) | osoba wykonująca zadanie | komentarz z postępem, odhaczone kryteria, dowód; zamknięcie dopiero po spełnieniu kryteriów |
-| Decyzje architektoniczne (dlaczego tak, a nie inaczej) | `docs/adr/` | autor zmiany | nowy ADR **przed** kodem, osobny commit `docs(adr): ...` |
-| Historia ustaleń między epikami | `docs/architecture/*.md` | autor zmiany | zmiana kontraktu wymaga ADR-a |
+| **Epik** — szczegółowa specyfikacja | `docs/backlog/epiki/E<N>-*.md` | Pełny opis jednego zadania: cel, kontekst z cytowanym `plik:linia`, tabela plików, numerowane kroki, kontrakt, testy z przypadkiem negatywnym, kryteria akceptacji, dowód wykonania, ADR, ryzyka. **Tu zaglądasz, gdy siadasz do pracy.** | autor zadania |
+| **Pakiet** — zadanie robocze | `docs/backlog/zadania/P-NN.md` | Jedno GitHub Issue. Zawiera listę kontrolną konkretnych zadań z epików. **To jest jednostka, którą bierzesz do realizacji.** | autor zadania |
+| **Issue** — status pracy | GitHub, repo `pasjonatprogramowania/ordynariat-app` | Kto robi, na jakim etapie, komentarze, wklejony dowód, zamknięcie | wykonawca zadania |
 
-**Skrypt `scripts/sync-issues.mjs`** czyta pliki `docs/backlog/epiki/E<N>-*.md` i tworzy
-z nich issues: jedno zadanie = jedno issue, tytuł `<ID> — <tytuł>`, treść = sekcja
-`## <ID> — <tytuł>` (z nagłówkiem, zależnościami i linkiem do pliku źródłowego), etykiety
-= epik + rozmiar + etykiety wynikające z treści (§ 5). Issues **nie są edytowane ręcznie
-w treści merytorycznej** — poprawka opisu idzie do pliku epiku, a do issue tylko
-komentarz i dowód. Powód: kolejny przebieg skryptu z `--force` utworzy issue na nowo
-(§ 6), więc treść wpisana ręcznie w issue zostanie rozjechana z plikiem.
+**Dlaczego tak, a nie „jedno zadanie = jedno issue”.** Szczegółowych specyfikacji jest 121.
+Tyle issues na starcie projektu jest nieczytelne: tablica robi się nieprzejrzysta, a żadne
+z pojedynczych zadań nie daje działającej funkcji. Dlatego łączymy je w **20 pakietów
+roboczych** — każdy obejmuje spójny obszar i kończy się czymś, co da się pokazać.
+**Nie tracimy przy tym szczegółów:** każde zadanie z epiku należy do dokładnie jednego
+pakietu, a skrypt pilnuje tego liczbowo (suma pozycji na listach kontrolnych musi równać
+się liczbie sekcji w epikach — patrz § 6.1).
 
-Praktyczna konsekwencja dla wykonawcy (AGENTS.md § 10.2): **zadanie jest skończone, gdy
-wszystkie kryteria akceptacji z issue są spełnione i dowód jest wklejony** — nie wtedy,
-gdy kod „wygląda dobrze”.
+| Co | Źródło prawdy | Jak trafia dalej |
+| --- | --- | --- |
+| Treść pakietu: cel, zakres, kryteria akceptacji | `docs/backlog/zadania/P-NN.md` | `scripts/sync-issues.mjs` tworzy issue |
+| Szczegóły realizacji: kroki, pliki, testy, dowód | `docs/backlog/epiki/E<N>-*.md` | linkowane z listy kontrolnej pakietu; **nie duplikowane** |
+| Status pracy, komentarze, dowód | GitHub Issue | komentarz + odhaczone kryteria; zamknięcie po spełnieniu kryteriów |
+| Decyzje architektoniczne | `docs/adr/` | nowy ADR **przed** kodem, osobny commit `docs(adr): ...` |
+
+Praktyczna konsekwencja dla wykonawcy (AGENTS.md § 10.2): **pakiet jest skończony, gdy
+wszystkie pozycje listy kontrolnej są odhaczone, a dowód jest wklejony do issue** — nie
+wtedy, gdy kod „wygląda dobrze”.
 
 ---
 
 ## 2. Struktura backlogu
 
-### 2.1 Epiki — stan plików
+### 2.1 Pakiety robocze (to staje się issues)
 
-| Epik | Plik | Prefix i zakres ID | Zadań | Zależy od epików | ADR-y | Stan |
-| --- | --- | --- | --- | --- | --- | --- |
-| **E1 — Fundament backendu** (PocketBase: kolekcje, migracje, hooki OTP, reguły dostępu) | w pliku docelowym: `E1-<nazwa>.md` | `B-01`..`B-14` | 14 (zakres zadeklarowany) | — | 0002, 0003, 0010 (wg [model-danych.md:4](../architecture/model-danych.md)), 0011 (hooki OTP, obraz, limity) | **brak pliku** |
-| **E2 — Frontend aplikacji pielgrzyma** | [epiki/E2-frontend-pielgrzym.md](epiki/E2-frontend-pielgrzym.md) | `F-01`..`F-22` | 22 | E1 | 0001, 0003, 0004, 0005, 0007, 0008, 0010; **nowe ADR-y** dla F-04 (kontrakt warstwy danych) i F-17 (kafelki mapy, geolokalizacja) | plik istnieje (1313 linii) |
-| **E3 — Panel administratora** | [epiki/E3-panel-administratora.md](epiki/E3-panel-administratora.md) | `E3-01`..`E3-14` | 14 | E1, E2 (F-01, F-05, F-08, F-09, F-10, F-13, F-15, F-17) | 0001, 0002, 0003, 0004, 0007, 0008, 0009, 0010; **nowe ADR-y** dla E3-10 (kafelki mapy — wspólny z F-17) i E3-13 (biblioteka XLSX) | plik istnieje (815 linii) |
-| **E4 — PWA i wydajność** | [epiki/E4-pwa-wydajnosc.md](epiki/E4-pwa-wydajnosc.md) | `P-01`..`P-10` | 10 | E2 (F-01, F-02, F-04, F-06, F-10), E7 (D-05) | 0005, 0006, 0007, 0009, 0010; **nowy ADR** dla P-02 (self-host fontów i ikon) | plik istnieje (560 linii) |
-| **E5 — Backend: dane, kalendarz i powiadomienia** (etykieta skryptu: `epik:E5-backend-dane`) | w pliku docelowym: `E5-<nazwa>.md` | `C-01`..`C-03` | 3 (zakres zadeklarowany) | E1 (wg tabeli `EPIC_DEPS` skryptu) | brak danych — wynikną z treści pliku; wiadomo z [E8:38](epiki/E8-bezpieczenstwo-dane.md) i [E8:52](epiki/E8-bezpieczenstwo-dane.md), że `C-01` to feed iCal, a `C-03` powiadomienia push, i że oba wymagają nowego ADR-a oraz wpisu w rejestrze RODO | **brak pliku** |
-| **E6 — Jakość i testy** | [epiki/E6-jakosc-testow.md](epiki/E6-jakosc-testow.md) | `T-01`..`T-16` | 16 | E1, E2, E3, E4, E7 (D-01, D-05, D-14) | 0006 (główny), odwołania do 0001–0010 | plik istnieje (875 linii) |
-| **E7 — DevOps i wdrożenie** | [epiki/E7-devops-wdrozenie.md](epiki/E7-devops-wdrozenie.md) | `D-01`..`D-18` (ADR-0009:125 deklaruje `D-01`..`D-20` — patrz § 2.3 pkt 2) | 18 | E2 (F-01), E3 (E3-01), E6 (T-01, T-02, T-10) | 0002, 0003, 0005, 0006, 0007, 0009 | plik istnieje (297 linii; autor dopisywał sekcje w trakcie odczytu) |
-| **E8 — Bezpieczeństwo i dane** | [epiki/E8-bezpieczenstwo-dane.md](epiki/E8-bezpieczenstwo-dane.md) | `R-01`..`R-14` (ADR-0010:128 deklaruje `R-01`..`R-12` — patrz § 2.3 pkt 2) | 14 | E1 (B-02, B-03, B-06, B-07, B-08, B-11, B-14), E2 (F-04, F-10, F-11, F-14, F-17), E3 (E3-13, E3-14), E6 (T-06, T-08), E7 (D-04, D-17), E5 (C-01, C-03) | 0002, 0003, 0006, 0009, 0010, 0011, 0012 (planowany dla kanałów z E5 — patrz § 2.3 pkt 8) | plik istnieje (547 linii) |
-| **E9 — Dokumentacja** | w pliku docelowym: `E9-<nazwa>.md` | brak zadeklarowanego zakresu; w treści E3 i E4 są odwołania do `N-02` (E4:133) i `N-07` (E3:637) | brak danych | — (wg `EPIC_DEPS`) | brak danych | **brak pliku** |
+| ID | Pakiet | Faza | Zadań w środku | Zależy od |
+| --- | --- | --- | --- | --- |
+| `Z-01` | Backend PocketBase w Dockerze: obraz, migracje 14 kolekcji, reguły dostępu | 1 (E1) | 6 | — |
+| `Z-02` | Logowanie OTP: rejestracja konta, limity, szablony, SMTP | 1 (E1) | 3 | Z-01 |
+| `Z-03` | Zapis na pielgrzymkę: walidacje, rejestr RODO, seed, testy migracji | 1 (E1) | 5 | Z-01, Z-02 |
+| `Z-04` | Aplikacja pielgrzyma: szkielet, router, motyw, biblioteki wspólne | 2 (E2) | 5 | Z-01–Z-03 |
+| `Z-05` | Warstwa danych offline, sesja i wybór pielgrzymki | 2 (E2) | 3 | Z-01–Z-03 |
+| `Z-06` | Logowanie, zapis na pielgrzymkę i konto pielgrzyma | 2 (E2) | 3 | Z-01–Z-03 |
+| `Z-07` | Treści pielgrzymki: plan, wydarzenia, modlitwy, śpiewnik | 2 (E2) | 5 | Z-01–Z-03 |
+| `Z-08` | Mapa, punkty, kontakt i dostępność WCAG 2.1 AA | 2 (E2) | 4 | Z-01–Z-03 |
+| `Z-09` | Ustawienia użytkownika i wielojęzyczność (i18n) | 2 (E2) | 2 | Z-01–Z-03 |
+| `Z-10` | Panel organizatora: szkielet, guard roli, kontekst pielgrzymki | 3 (E3) | 3 | fazy 1–2 |
+| `Z-11` | Tabela uczestników i edycja rekordu | 3 (E3) | 2 | fazy 1–2 |
+| `Z-12` | Zarządzanie pielgrzymkami, grupami, użytkownikami, treściami i zgodami | 3 (E3) | 9 | fazy 1–2 |
+| `Z-13` | PWA: service worker, tryb offline, aktualizacje | 4 (E4) | 5 | fazy 1–3 |
+| `Z-14` | Wydajność i manifest: budżety, optymalizacja startu, pomiar | 4 (E4) | 5 | fazy 1–3 |
+| `Z-20` | Kalendarz (feed iCal) i powiadomienia push | 5 (E5) | 3 | fazy 1–4 |
+| `Z-16` | CI/CD, Docker Compose, Caddy i wdrożenie z rollbackiem | 6 (E7) | 14 | fazy 1–5 |
+| `Z-17` | Backup, odtworzenie, monitoring i dokumentacja operacyjna | 6 (E7) | 4 | fazy 1–5 |
+| `Z-15` | RODO w działaniu, bezpieczeństwo aplikacji i ochrona danych | 7 (E8) | 14 | fazy 1–6 |
+| `Z-18` | Testy: jednostkowe, integracyjne, reguły dostępu, E2E, dostępność | 8 (E6) | 16 | fazy 1–7 |
+| `Z-19` | Dokumentacja, onboarding i przewodniki użytkownika | 9 (E9) | 10 | fazy 1–8 |
 
-Uwagi do tabeli:
+**Razem: 20 pakietów, 121 zadań szczegółowych.**
 
-- Nazwa pliku po prefiksie `E<N>-` jest dowolna — skrypt wybiera pliki wzorcem
-  `^E\d+-.*\.md$`, a numer epiku bierze z nagłówka `# E<n> — tytuł`. Wiążący jest
-  nagłówek i tabela `Podsumowanie zadań`, nie nazwa pliku.
-- Dla epików bez pliku kolumna „Zależy od epików” podaje mapowanie z tabeli `EPIC_DEPS`
-  w skrypcie: `E1: []`, `E2: [E1]`, `E3: [E1]`, `E4: [E2]`, `E5: [E1]`,
-  `E6: [E1, E2, E3]`, `E7: [E1]`, `E8: [E5]`, `E9: []`. Skrypt używa jej **tylko**
-  dla zadań, które nie mają jawnego „Zależy od”: dopisuje im zależność od pierwszego
-  zadania pierwszego epiku z listy (np. zadanie E6 bez zależności dostanie pierwsze
-  zadanie E1). Dlatego zależność wpisujemy **jawnie** — mechanizm automatyczny jest
-  wyłącznie siatką bezpieczeństwa.
-- Rozkład rozmiarów w istniejących plikach: **L — 19 zadań, M — 40, S — 3**.
-  Trzy zadania `S` to F-18, T-13, T-14; wszystko powyżej `L` (2–3 dni) musi być
-  rozbite przed rozpoczęciem (§ 7).
+### 2.2 Epiki — szczegółowe specyfikacje
 
-### 2.2 Bramki: zadania, od których zależy najwięcej innych
+Wszystkie 9 epików istnieje. Każde zadanie z tabeli poniżej należy do jakiegoś pakietu
+z § 2.1 — pokrycie jest sprawdzane automatycznie przy generowaniu issues.
 
-Poniżej zadania mające **≥ 3 zależnych** w całym backlogu — to one dostają automatycznie
-etykietę `blokuje-inne` i to od nich zależy kolejność etapów z § 8. Kolumna „Zależy od
-niego” wymienia realne ID z tabel podsumowań.
+| Epik | Plik | Zakres ID | Zadań | Faza |
+| --- | --- | --- | --- | --- |
+| **E1 — Fundament backendu** | [epiki/E1-fundament-backend.md](epiki/E1-fundament-backend.md) | `B-01`..`B-14` | 14 | 1 |
+| **E2 — Frontend aplikacji pielgrzyma** | [epiki/E2-frontend-pielgrzym.md](epiki/E2-frontend-pielgrzym.md) | `F-01`..`F-22` | 22 | 2 |
+| **E3 — Panel administratora** | [epiki/E3-panel-administratora.md](epiki/E3-panel-administratora.md) | `E3-01`..`E3-14` | 14 | 3 |
+| **E4 — PWA i wydajność** | [epiki/E4-pwa-wydajnosc.md](epiki/E4-pwa-wydajnosc.md) | `P-01`..`P-10` | 10 | 4 |
+| **E5 — Kalendarz, eksport i powiadomienia** | [epiki/E5-kalendarz-powiadomienia.md](epiki/E5-kalendarz-powiadomienia.md) | `C-01`..`C-03` | 3 | 5 |
+| **E7 — DevOps i wdrożenie** | [epiki/E7-devops-wdrozenie.md](epiki/E7-devops-wdrozenie.md) | `D-01`..`D-18` | 18 | 6 |
+| **E8 — Bezpieczeństwo i dane** | [epiki/E8-bezpieczenstwo-dane.md](epiki/E8-bezpieczenstwo-dane.md) | `R-01`..`R-14` | 14 | 7 |
+| **E6 — Jakość i testy** | [epiki/E6-jakosc-testow.md](epiki/E6-jakosc-testow.md) | `T-01`..`T-16` | 16 | 8 |
+| **E9 — Dokumentacja i onboarding** | [epiki/E9-dokumentacja-onboarding.md](epiki/E9-dokumentacja-onboarding.md) | `N-01`..`N-10` | 10 | 9 |
 
-| ID | Zadań zależnych | Kto zależy |
-| --- | --- | --- |
-| F-04 (`packages/api-client`) | 12 | F-06, F-07, F-08, F-12, F-14, F-15, F-17, F-19, E3-04, P-03, T-05, R-05 |
-| F-01 (szkielet `apps/web`) | 11 | F-02, F-03, F-05, F-20, E3-01, P-01, P-02, P-09, T-01, D-01, D-03 |
-| F-09 (kontekst pielgrzymki) | 7 | F-10, F-12, F-14, F-15, F-17, F-19, E3-03 |
-| T-01 (konfiguracja Vitest) | 7 | T-02, T-03, T-05, T-13, T-15, D-05, D-06 |
-| D-01 (docker-compose całego systemu) | 7 | T-02, T-10, D-02, D-03, D-04, D-05, D-15 |
-| T-02 (harness PocketBase w Dockerze) | 6 | T-04, T-06, T-07, T-08, T-09, D-07 |
-| F-06 (cache offline) | 5 | F-09, F-12, P-03, P-04, P-07 |
-| E3-03 (przełącznik kontekstu w panelu) | 5 | E3-04, E3-06, E3-08, E3-09, E3-10 |
-| E3-04 (tabela uczestników) | 5 | E3-05, E3-07, E3-12, E3-13, T-10 |
-| P-01 (migracja na Workbox) | 5 | P-02, P-03, P-05, P-06, P-08 |
-| F-02 (router history + 404) | 4 | F-07, P-01, P-09, T-10 |
-| F-05 (`packages/ui`) | 4 | F-07, F-16, F-20, E3-01 |
-| F-10 (formularz zapisu) | 5 | F-11, E3-14, P-04, T-10, R-02 |
-| F-17 (mapa) | 4 | F-18, F-21, E3-10, R-07 |
-| E3-01 (szkielet `apps/admin`) | 4 | E3-02, E3-03, D-01, D-03 |
-| T-10 (konfiguracja Playwright E2E) | 4 | T-11, T-12, T-16, D-07 |
-| D-06 (workflow CI) | 4 | D-07, D-08, D-09, D-17 |
-| F-03 (`packages/shared`) | 3 | F-04, F-10, T-03 |
-| F-07 (logowanie OTP) | 3 | F-08, F-21, T-10 |
-| F-08 (sesja) | 3 | F-09, F-11, E3-02 |
-| F-15 (śpiewnik) | 3 | F-16, F-21, E3-08 |
-| E3-02 (guard roli `admin`) | 3 | E3-04, E3-06, E3-11 |
-| D-05 (budżety i Lighthouse w CI) | 3 | P-08, T-15, D-06 |
-| T-04 (strategia danych testowych) | 3 | T-06, T-08, T-14 |
-| D-02 (Dockerfile API) | 3 | D-10, D-12, D-14 |
-| D-10 (deploy na tag) | 3 | D-11, D-13, D-18 |
-| D-15 (skrypt backupu) | 3 | D-10, D-16, D-18 |
+> **Uwaga o identyfikatorach.** Prefiksy zadań szczegółowych (`B-`, `F-`,
+> `E3-`, `P-`, `C-`, `D-`, `R-`, `T-`, `N-`) służą
+> do nawigacji w epikach i na listach kontrolnych. **Issues mają identyfikatory pakietów**
+> (`Z-01`..`Z-20`). Pakiety mają prefiks `Z-`, żeby nie kolidowały z zadaniami szczegółowymi E4 (`P-01`..`P-10`).
+> a `P-0N` wewnątrz epiku E4 to zadanie szczegółowe — rozróżnia je kontekst
+> (nazwa pliku, numer issue, obecność w tabeli § 2.1).
 
-Zadania poza tą tabelą (m.in. F-11, F-14, F-16, F-18, F-19, F-22, E3-05, E3-07..E3-14,
-P-04, P-05, P-06, P-07, P-10, T-03, T-05, T-07, T-09, T-11..T-16, D-03, D-04, D-07, D-08,
-D-10..D-16) nie blokują trzech innych zadań — można je wykonywać w dowolnej kolejności
-po ich własnych zależnościach.
+### 2.3 Bramki: pakiety, od których zależy najwięcej innych
 
-Liczby pochodzą z **tabel podsumowań** plików `E2`, `E3`, `E4`, `E6`, `E7` i `E8`
-w stanie odczytu 2026-10-11 (pliki `E7` i `E8` były wtedy jeszcze dopisywane, więc
-po ich ustabilizowaniu przelicz tabelę ponownie). Skrypt liczy zależnych **wyłącznie
-z sekcji zadań, które już istnieją** — zadanie dopisane tylko do tabeli podsumowania
-nie dostanie etykiety `blokuje-inne`, dopóki nie ma swojej sekcji `## <ID> — <tytuł>` (§ 6.3).
+Pakiety z największą liczbą zależnych wyznaczają kolejność prac z § 8. Im więcej pakietów
+na nich czeka, tym drożej kosztuje ich opóźnienie.
 
-### 2.3 Rozbieżności między dokumentami — stan rozstrzygnięć
+| ID | Pakiet | Zależnych pakietów | Kto zależy |
+| --- | --- | --- | --- |
+| `Z-01` | Backend PocketBase (obraz, kolekcje, reguły dostępu) | **19** | wszystkie pozostałe pakiety — dosłownie cały system |
+| `Z-02` | Logowanie OTP (hook rejestracji, limity) | 17 | Z-03, Z-04–Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-03` | Zapis na pielgrzymkę (walidacje, rejestr RODO) | 16 | Z-04–Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-04` | Szkielet aplikacji pielgrzyma + biblioteki wspólne | 14 | Z-05–Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-05` | Warstwa danych offline i sesja | 13 | Z-06–Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-06` | Logowanie, zapis i konto pielgrzyma | 12 | Z-07–Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-07` | Treści pielgrzymki (plan, modlitwy, śpiewnik) | 11 | Z-08, Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-08` | Mapa, kontakt i dostępność WCAG | 10 | Z-09, Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-09` | Ustawienia i wielojęzyczność | 9 | Z-10–Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-10` | Panel organizatora: szkielet i guard roli | 8 | Z-11, Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-11` | Tabela uczestników | 7 | Z-12, Z-13–Z-14, Z-15–Z-20 |
+| `Z-12` | Zarządzanie treściami i zgodami | 6 | Z-13, Z-14, Z-15–Z-20 |
+| `Z-13` | PWA: offline i aktualizacje | 5 | Z-14, Z-15–Z-20 |
+| `Z-14` | Wydajność i manifest | 4 | Z-15, Z-16, Z-18, Z-19 |
+| `Z-20` | Kalendarz i powiadomienia push | 3 | Z-16, Z-18, Z-19 |
+| `Z-16` | CI/CD, Docker, wdrożenie i rollback | 2 | Z-18, Z-19 |
+| `Z-17` | Backup, monitoring, runbook | 2 | Z-18, Z-19 |
+| `Z-15` | RODO i bezpieczeństwo aplikacji | 2 | Z-18, Z-19 |
+| `Z-18` | Testy (wszystkie warstwy) | 1 | Z-19 |
+| `Z-19` | Dokumentacja i onboarding | 0 | — (domyka projekt) |
+
+**Jak to czytać:** pakiet zależy od wszystkich pakietów z faz wcześniejszych, więc liczba
+zależnych wynika wprost z fazy. To celowe uproszczenie — szczegółowe zależności między
+zadaniami (np. że `F-04` blokuje dwanaście innych) są w tabelach epików i **tam**
+należy ich szukać, planując pracę wewnątrz pakietu.
+
+### 2.4 Rozbieżności między dokumentami — stan rozstrzygnięć
 
 Wszystkie epiki (E1–E9) są napisane i przechodzą `npm run backlog:validate` bez błędów
 i ostrzeżeń. Poniżej rozbieżności wykryte w trakcie pisania backlogu **wraz z rozstrzygnięciem**.
@@ -203,40 +205,43 @@ jakikolwiek wybór — przy audycie nikt nie wie, które zadanie ma wykonać.
 
 ## 4. Konwencja identyfikatorów
 
-| Prefix | Epik | Znaczenie | Przykład (realny, z plików) |
+W backlogu są **dwie warstwy identyfikatorów** i trzeba je rozróżniać:
+
+| Warstwa | Format | Gdzie żyje | Co identyfikuje |
 | --- | --- | --- | --- |
-| `B-` | E1 | Backend: kolekcje, migracje, hooki OTP, reguły dostępu | `B-04` — reguły dostępu i test negatywny (cytowany w model-danych.md:39,313,379 i rodo.md:103); `B-11` — kolekcja `access_logs`; `B-12` — rozstrzygnięcie kolekcji `news` |
-| `C-` | E5 | Kalendarz i powiadomienia (backend) | `C-01`; pliku jeszcze nie ma, więc nie znam tytułów zadań |
-| `F-` | E2 | Frontend aplikacji pielgrzyma | `F-01` — szkielet `apps/web`; `F-07` — ekran logowania OTP; `F-21` — dostępność WCAG |
-| `E3-` | E3 | Panel administratora | `E3-04` — tabela uczestników (`VDataTableServer`); `E3-13` — eksport CSV |
+| **Pakiet roboczy** | `Z-01` … `Z-20` | `docs/backlog/zadania/`, GitHub Issues | jedno zadanie do wykonania i zamknięcia |
+| **Zadanie szczegółowe** | `B-`, `F-`, `E3-`, `P-`, `C-`, `D-`, `R-`, `T-`, `N-` | `docs/backlog/epiki/`, listy kontrolne pakietów | jedna pozycja do odhaczenia w ramach pakietu |
+
+| Prefix | Epik | Znaczenie | Przykład |
+| --- | --- | --- | --- |
+| `B-` | E1 | Backend: kolekcje, migracje, hooki OTP, reguły dostępu | `B-06` — reguły dostępu i test negatywny; `B-11` — kolekcja `access_logs` |
+| `F-` | E2 | Frontend aplikacji pielgrzyma | `F-01` — szkielet `apps/web`; `F-07` — ekran logowania OTP |
+| `E3-` | E3 | Panel administratora | `E3-04` — tabela uczestników; `E3-13` — eksport CSV |
 | `P-` | E4 | PWA i wydajność | `P-01` — migracja na `vite-plugin-pwa`; `P-08` — budżety i Lighthouse CI |
-| `T-` | E6 | Jakość i testy | `T-02` — harness PocketBase w Dockerze; `T-06` — testy reguł dostępu |
-| `D-` | E7 | DevOps: Docker, Caddy, CI, backup | `D-01` — środowisko compose dla testów; `D-04` — fallback SPA w Caddy; `D-05` — CI |
-| `R-` | E8 | Bezpieczeństwo i RODO | `R-02` — zgody po stronie serwera; `R-08` — limity OTP na serwerze; `R-10` — procesor poczty |
-| `N-` | E9 | Dokumentacja | `N-02` — procedura dodania fontu/ikony w `CONTRIBUTING.md`; `N-07` — przewodnik organizatora |
+| `C-` | E5 | Kalendarz i powiadomienia | `C-01` — feed iCal; `C-03` — powiadomienia push |
+| `D-` | E7 | DevOps: Docker, Caddy, CI, backup | `D-01` — docker compose; `D-04` — fallback SPA w Caddy |
+| `R-` | E8 | Bezpieczeństwo i RODO | `R-08` — limity OTP; `R-10` — dostawca poczty (blokada produkcji) |
+| `T-` | E6 | Jakość i testy | `T-02` — harness PocketBase; `T-06` — testy reguł dostępu |
+| `N-` | E9 | Dokumentacja | `N-02` — onboarding juniora; `N-07` — przewodnik organizatora |
 
-**Dlaczego panel administratora używa prefiksu `E3-`, a nie jednej litery.** Trzy powody,
-wszystkie praktyczne:
+**Pakiety mają prefiks `Z-`, zadania szczegółowe — literowe.** `Z-01`..`Z-20` to pakiety
+robocze, a `P-01`..`P-10` wewnątrz epiku E4 to zadania szczegółowe PWA. Rozróżnia je
+kontekst: nazwa pliku (`zadania/P-NN.md` vs `epiki/E4-*.md`), numer issue
+i obecność w tabeli § 2.1. W wątpliwościach pytaj o numer issue, nie o samo ID.
 
-1. Litery „oczywiste” dla panelu są już zajęte: `A-` opisuje w [ADR-0003](../adr/0003-auth-email-otp.md)
-   i [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) zadania uwierzytelniania i hooków
-   OTP (`A-01`..`A-12`), a `K-` obraz Dockera i kontrakt API (`K-01`, `K1`).
-   Nowy prefix `A-` znaczyłby dwie różne rzeczy w jednym backlogu.
-2. `E3-` jest jednoznaczne w tytule issue, w nazwie gałęzi i w `grep`: numer epiku
-   widzisz od razu, bez zaglądania do tabeli.
-3. Parser skryptu akceptuje prefix wieloznakowy (`[A-Z]-?\d+[A-Za-z0-9-]*`), więc
-   `E3-04` działa tak samo jak `F-04` — nie wymagało to żadnej zmiany w narzędziach.
+**Dlaczego panel administratora używa prefiksu `E3-`.** Litera `E` jest zajęta
+przez oznaczenia epików, a „oczywiste” litery dla panelu (`A-`, `K-`) występują
+w ADR-0003 i ADR-0011 w innym znaczeniu. `E3-` jest jednoznaczne w tytule issue,
+w nazwie gałęzi i w wyszukiwaniu.
 
 Zasady twarde:
 
-- **ID jest unikalne w całym backlogu** (nie tylko w epiku). Skrypt przerywa pracę
-  komunikatem `zduplikowane ID: ...`, jeśli to naruszysz.
-- ID w tabeli `Podsumowanie zadań` i w nagłówku sekcji muszą być **identyczne**;
-  skrypt scala je po ID, a różnica oznacza zadanie bez metadanych (rozmiar, zależności).
-- Separator w nagłówku to **półpauza z odstępami**: `## F-04 — Tytuł` (skrypt
-  akceptuje też zwykły dywiz, ale trzymamy się półpauzy).
-- Każdy identyfikator w kolumnie „Zależy od” **musi istnieć** w którymś pliku epiku;
-  brakujące ID zatrzymują cały przebieg (§ 6).
+- **ID zadania szczegółowego jest unikalne w całym backlogu** (nie tylko w epiku).
+  Walidator przerywa pracę komunikatem `zduplikowane ID: ...`, jeśli to naruszysz.
+- ID w tabeli `Podsumowanie zadań` i w nagłówku sekcji muszą być **identyczne**.
+- Separator w nagłówku to **półpauza z odstępami**: `## F-04 — Tytuł`.
+- Każde zadanie szczegółowe należy do **dokładnie jednego** pakietu. Pilnuje tego
+  kontrola pokrycia w `sync-issues.mjs` (§ 6.1) — niezgodność zatrzymuje generowanie.
 
 ---
 
@@ -246,44 +251,44 @@ Etykiety tworzy **automatycznie skrypt** (`gh label create <nazwa> --color <kolo
 — nie zakładasz ich ręcznie. Kolory są zdefiniowane w tabeli `LABEL_COLORS`
 w [scripts/sync-issues.mjs](../../scripts/sync-issues.mjs).
 
-**Etykiety epików** (jedna na issue, wynika z numeru epiku):
+**Etykiety faz** (jedna na issue, wynika z epiku, do którego należy pakiet):
 
-| Etykieta | Kolor | Epik |
+| Etykieta | Kolor | Faza |
 | --- | --- | --- |
-| `epik:E1-fundament` | `35444C` | E1 — fundament backendu |
-| `epik:E2-frontend-pielgrzym` | `1f6feb` | E2 — frontend pielgrzyma |
-| `epik:E3-panel-admina` | `6f42c1` | E3 — panel administratora (uwaga: etykieta jest **krótsza** niż nazwa pliku epiku) |
-| `epik:E4-pwa-wydajnosc` | `0e8a16` | E4 — PWA i wydajność |
-| `epik:E5-backend-dane` | `b60205` | E5 — dane, kalendarz, powiadomienia |
-| `epik:E6-jakosc-testy` | `fbca04` | E6 — jakość i testy |
-| `epik:E7-devops` | `5319e7` | E7 — DevOps |
-| `epik:E8-bezpieczenstwo` | `d93f0b` | E8 — bezpieczeństwo i RODO |
-| `epik:E9-dokumentacja` | `0075ca` | E9 — dokumentacja |
+| `faza:1-fundament-backend` | `35444C` | E1 — fundament backendu |
+| `faza:2-aplikacja-pielgrzyma` | `1f6feb` | E2 — aplikacja pielgrzyma |
+| `faza:3-panel-organizatora` | `6f42c1` | E3 — panel organizatora |
+| `faza:4-pwa-wydajnosc` | `0e8a16` | E4 — PWA i wydajność |
+| `faza:5-kalendarz-powiadomienia` | `16a34a` | E5 — kalendarz i powiadomienia |
+| `faza:6-testy` | `fbca04` | E6 — testy |
+| `faza:7-devops` | `5319e7` | E7 — DevOps |
+| `faza:8-rodo-bezpieczenstwo` | `d93f0b` | E8 — RODO i bezpieczeństwo |
+| `faza:9-dokumentacja` | `0075ca` | E9 — dokumentacja |
 
-**Etykiety przekrojowe** (dokładane warunkowo, na podstawie treści zadania):
+**Etykiety przekrojowe** (dokładane warunkowo, na podstawie treści pakietu):
 
-| Etykieta | Kolor | Znaczenie | Warunek nadania (automatyczny) |
+| Etykieta | Kolor | Znaczenie | Warunek nadania |
 | --- | --- | --- | --- |
-| `rozmiar:S` | `c2e0c6` | do 2 godzin — jedno polecenie, jeden plik, jedna asercja | rozmiar `S` w tabeli podsumowania |
-| `rozmiar:M` | `fef2c0` | do 1 dnia — jeden ekran, jedna warstwa, jedna migracja | rozmiar `M` |
-| `rozmiar:L` | `f9d0c4` | 2–3 dni — zadanie do podziału, jeśli urośnie (AGENTS.md § 13 pkt 7) | rozmiar `L` |
-| `wymaga-ADR` | `b4a7d6` | najpierw decyzja (ADR), potem kod | pole `**ADR:**` zadania zawiera frazę „wymaga nowego ADR”. W obecnym backlogu dotyczy: **F-04, F-17, E3-10, E3-13, P-02** |
-| `blokuje-inne` | `e99695` | od tego zadania zależą co najmniej 3 inne — bierz je pierwsze | liczba zadań z `Zależy od: <ID>` ≥ 3 (lista w § 2.2) |
-| `dane-osobowe` | `d4c5f9` | zadanie dotyka RODO, danych osobowych lub danych o zdrowiu — wymaga szczególnej uwagi w review | treść zadania zawiera `RODO`, `dane osobowe` albo `zdrowi` |
-| `dobry-start` | `7057ff` | zadanie dla nowej osoby: szkielet, konfiguracja, scaffold | tytuł zawiera `Parser`, `scaffold`, `szkielet` albo `konfiguracj` — w obecnym backlogu m.in. **F-01** („Szkielet apps/web...”) i **E3-01** („Szkielet apps/admin...”) |
+| `rozmiar:L` | `f9d0c4` | pakiet zbiorczy — realizuj warstwami, nie jednym Pull Requestem | pole `**Rozmiar:**` w pliku pakietu |
+| `wymaga-ADR` | `b4a7d6` | najpierw decyzja (ADR), potem kod | pole `**ADR:**` pakietu zawiera frazę „wymaga nowego ADR” |
+| `blokuje-inne` | `e99695` | od tego pakietu zależy co najmniej 3 inne — bierz go pierwsze | liczba zależnych pakietów ≥ 3 (lista w § 2.3) |
+| `dane-osobowe` | `d4c5f9` | pakiet dotyka RODO, danych osobowych lub danych o zdrowiu — wymaga szczególnej uwagi w review | treść pakietu zawiera `RODO`, `dane osobowe` albo `zdrowi` |
+| `dobry-start` | `7057ff` | pakiet dla nowej osoby: szkielet, konfiguracja, scaffold | tytuł zawiera `szkielet`, `konfiguracj`, `obrazy Docker` albo `docker-compose` |
 
 Uwagi:
 
-- `wymaga-ADR` czyta **wyłącznie pole `**ADR:**`** zadania. Wzmianka o potrzebnym ADR-ze
-  w sekcji „Ryzyka / uwagi” **nie nada etykiety** — tak jest np. w F-11 i F-12 (eksport PDF
-  wymaga nowej zależności, decyzja w Ryzykach). Przy planowaniu zakładaj, że takich decyzji
-  jest więcej, niż widać po etykiecie: przejrzyj pole `**ADR:**` **i** „Ryzyka / uwagi”.
-- Etykiety nie są usuwane ani aktualizowane przy ponownym przebiegu — skrypt pomija
-  istniejące issue (§ 6), więc zmiana rozmiaru w pliku epiku **nie** zmieni etykiety
-  na już utworzonym issue. Zmianę etykiety robisz ręcznie (⛔ operacja na GitHubie,
-  wymaga zgody człowieka).
+- **Nie ma już etykiet `rozmiar:S` ani `rozmiar:M`** — wszystkie pakiety są
+  zbiorcze i mają rozmiar `L`. Rozmiary pojedynczych zadań (S/M/L) są w epikach
+  i służą do szacowania pracy **wewnątrz** pakietu.
+- `wymaga-ADR` czyta **wyłącznie pole `**ADR:**`**. Wzmianka o potrzebnym ADR-ze
+  w sekcji „Ryzyka / uwagi” **nie nada etykiety** — tak jest np. w `F-11` i `F-12`
+  (eksport PDF wymaga nowej zależności, decyzja w Ryzykach). Przy planowaniu zakładaj,
+  że takich decyzji jest więcej, niż widać po etykiecie.
+- **Zmiana treści pakietu w repo nie zmienia istniejącego issue.** Skrypt pomija issue
+  obecne w snapshocie. Żeby zaktualizować treść, użyj trybu `--relink` (§ 6.1) albo
+  zaktualizuj issue ręcznie (⛔ operacja na GitHubie — wymaga zgody człowieka).
 - Poza skryptem funkcjonuje etykieta `dlug-techniczny` — używana przy świadomym długu
-  zapisywanym jako issue (AGENTS.md § 2.4), nie jest tworzona przez `sync-issues.mjs`.
+  zapisywanym jako issue (AGENTS.md § 2.4); nie jest tworzona przez `sync-issues.mjs`.
 
 ---
 
@@ -292,18 +297,24 @@ Uwagi:
 Polecenia (kolejność ma znaczenie):
 
 ```bash
-# 1. Plan: nic nie wysyła, pokazuje listę zadań w kolejności topologicznej.
+# 0. Regeneracja pakietów z epików (po zmianie treści epiku).
+node scripts/generate-tasks.mjs
+
+# 1. Walidacja struktury backlogu — nic nie wysyła, sprawdza spójność.
+npm run backlog:validate
+
+# 2. Plan: pokazuje pakiety w kolejności topologicznej, nic nie wysyła.
 node scripts/sync-issues.mjs --dry-run
 
-# 2. Zapis do GitHuba: wymaga jawnej zmiany środowiska i zgody człowieka (AGENTS.md § 3).
+# 3. Zapis do GitHuba: wymaga jawnej zmiany środowiska i zgody człowieka (AGENTS.md § 3).
 ALLOW_GH_WRITE=1 node scripts/sync-issues.mjs
 
-# 3. Jedno zadanie (przydatne, gdy trzeba szybko odblokować kogoś).
-ALLOW_GH_WRITE=1 node scripts/sync-issues.mjs --only B-04
+# 4. Wpisanie numerów issues w zależności istniejących issues.
+ALLOW_GH_WRITE=1 node scripts/sync-issues.mjs --relink
 
-# 4. Świadome odtworzenie issue (patrz ostrzeżenie o --force niżej).
-ALLOW_GH_WRITE=1 node scripts/sync-issues.mjs --force
-```
+# 5. Jeden pakiet (przydatne, gdy trzeba szybko odblokować kogoś).
+ALLOW_GH_WRITE=1 node scripts/sync-issues.mjs --only Z-04
+`````
 
 Windows/PowerShell: zmienną ustawiasz w tej samej linii, np.
 `$env:ALLOW_GH_WRITE='1'; node scripts/sync-issues.mjs`.
@@ -312,98 +323,55 @@ Windows/PowerShell: zmienną ustawiasz w tej samej linii, np.
 
 | Mechanizm | Zachowanie |
 | --- | --- |
-| Tryb domyślny | `DRY = --dry-run LUB brak ALLOW_GH_WRITE=1`. Bez zmiennej środowiskowej skrypt **nie wykona ani jednego zapisu** — to realizacja AGENTS.md § 3 (zakaz operacji na GitHubie bez zgody człowieka). Na końcu wypisuje `tryb: DRY-RUN — nic nie wysłano`. |
-| Walidacja przed zapisem | Sprawdza zduplikowane ID, istnienie każdego ID z „Zależy od” i znany numer epiku. Przy błędzie **nie tworzy niczego**, tylko wypisuje `BŁĘDY W BACKLOGU:` i kończy pracę z kodem wyjścia 1. |
-| Kolejność | Zadania są sortowane topologicznie po zależnościach; cykl kończy pracę błędem `cykl zależności: ...` |
-| Idempotencja | Wpis w `docs/backlog/.issues.json` (snapshot: numer i URL issue) pamięta, co już powstało. Zadanie obecne w snapshotcie jest **pomijane** (`= F-01  #12  (istnieje)`), więc wielokrotne uruchomienie nie tworzy duplikatów. Plik nie istnieje jeszcze w repozytorium — powstaje przy pierwszym przebiegu z zapisem. |
-| `--only <ID>` | Tworzy wyłącznie wskazane zadanie (i tylko jego zależności „domyka” w treści, jeśli mają już numery). Nieznane ID kończy pracę komunikatem `Nie znaleziono zadania <ID>`. |
-| `--force` | **Nie aktualizuje istniejącego issue** — pomija kontrolę duplikatu i tworzy **drugie** issue o tym samym tytule, a snapshot przepina na nowy numer. Stare issue zostaje osierocone. Używaj tylko świadomie (np. po ręcznym skasowaniu issue). |
-| Wpinanie zależności | Issue powstaje z listą „Zależy od”, w której zależności bez numeru są opisane jako *(issue jeszcze nie utworzone)*. Po utworzeniu wszystkich issues druga pętla **patchuje treść** i podmienia je na `- [ ] #<nr> — \`ID\` tytuł`; fakt domknięcia zapisuje w snapshotcie (`deps_done`), żeby nie patchować w kółko. To dlatego issues trzeba tworzyć **wszystkie naraz**, a nie po kolei. |
+| Tryb domyślny | `DRY = --dry-run LUB brak ALLOW_GH_WRITE=1`. Bez zmiennej środowiskowej skrypt **nie wykona ani jednego zapisu** — realizacja AGENTS.md § 3. Na końcu wypisuje `tryb: DRY-RUN — nic nie wysłano`. |
+| Źródło danych | Czyta `docs/backlog/zadania/P-*.md` (20 pakietów). Epiki służą jako materiał źródłowy dla generatora pakietów. |
+| Kontrola pokrycia | Sumuje pozycje list kontrolnych wszystkich pakietów i porównuje z liczbą sekcji `## <ID> —` we wszystkich epikach. **Niezgodność przerywa pracę** — to zabezpieczenie przed cichym zgubieniem zadania przy konsolidacji. |
+| Walidacja przed zapisem | Sprawdza zduplikowane ID, istnienie każdego ID z „Zależy od” i znany numer fazy. Przy błędzie **nie tworzy niczego**, wypisuje `BŁĘDY W BACKLOGU:` i kończy pracę z kodem 1. |
+| Kolejność | Pakiety sortowane topologicznie po zależnościach; cykl kończy pracę błędem `cykl zależności: ...`. |
+| Idempotencja | `docs/backlog/.issues.json` pamięta numer i URL każdego issue. Pakiet obecny w snapshocie jest **pomijany** (`= Z-01  #8  (istnieje)`), więc wielokrotne uruchomienie nie tworzy duplikatów. |
+| `--only <ID>` | Tworzy wyłącznie wskazany pakiet. Nieznane ID kończy pracę komunikatem `Nie znaleziono zadania <ID>`. |
+| `--relink` | Przepisuje treści **istniejących** issues, wpisując w sekcje „Zależy od” i „Blokuje” rzeczywiste numery (`#8`, `#15`). Bez tego kroku zależności byłyby widoczne tylko jako identyfikatory. Uruchom po utworzeniu wszystkich issues. |
 | Etykiety | Przed utworzeniem issue zakłada brakujące etykiety (`gh label create ... --force`) — patrz § 5. |
-| Czego skrypt NIE robi | Nie edytuje plików epików, nie tworzy PR-ów, nie zamyka issues, nie usuwa etykiet, nie poprawia treści istniejących issues. |
+| Czego skrypt NIE robi | Nie edytuje plików epików ani pakietów, nie tworzy Pull Requestów, nie zamyka ani nie usuwa issues, nie zmienia etykiet istniejących issues. |
 
-### 6.2 Walidacja zależności i plan — dowód z 2026-10-11 (stan przejściowy)
+### 6.2 Dowód działania — przebieg z 2026-10-11
 
-Pliki epików powstawały w tym samym czasie co ten przewodnik, więc liczby poniżej to
-**migawka**, a nie wartość stała. Warto zobaczyć oba stany, bo pokazują, jak działa
-walidacja i gdzie jest jej granica.
+Poniżej rzeczywiste wyjście narzędzi w dniu, w którym powstał backlog. Warto je znać,
+bo pokazuje, **jak wygląda poprawny przebieg** i gdzie leży granica walidacji.
 
-**Stan 1 — brakujące zależności (przed dopisaniem pliku E7).** Zadania z E4 i E6
-odwoływały się do `D-01`, `D-05` i `D-14`, których nie definiował żaden plik. Skrypt
-**nie utworzyłby wtedy żadnego issue** — i to jest zachowanie poprawne, nie błąd:
+**Walidacja struktury:**
 
 ```text
-$ node scripts/sync-issues.mjs --dry-run
-BŁĘDY W BACKLOGU:
-  - P-08: zależy od nieistniejącego "D-05"
-  - T-02: zależy od nieistniejącego "D-01"
-  - T-02: zależy od nieistniejącego "D-14"
-  - T-10: zależy od nieistniejącego "D-01"
-  - T-15: zależy od nieistniejącego "D-05"
-(kod wyjścia 1, nic nie wysłano)
+$ npm run backlog:validate
+epików: 9
+zadań: 121
+błędów: 0
+ostrzeżeń: 0
+
+Struktura backlogu poprawna.
 ```
 
-**Stan 2 — walidacja przechodzi, ale plan jest niepełny.** Po dopisaniu pliku E7
-z sekcjami `D-01`..`D-05` (reszta tabeli jeszcze bez sekcji) przebieg kończy się
-sukcesem i planuje **67 zadań**, choć tabele podsumowań deklarowały wtedy **78**:
+**Plan generowania (skrót wyjścia):**
 
 ```text
 $ node scripts/sync-issues.mjs --dry-run
++ Z-01   [L] Backend PocketBase w Dockerze: obraz, migracje 14 kolekcji, reguły dos...
++ Z-02   [L] Logowanie OTP na e-mail: rejestracja konta, limity wysyłki, szablony ...
 ...
-Epiki:
-  E2: 22 zadań — Frontend aplikacji pielgrzyma
-  E3: 14 zadań — Panel administratora
-  E4: 10 zadań — PWA i wydajność
-  E6: 16 zadań — Jakość i testy
-  E7: 5 zadań — DevOps i wdrożenie
++ Z-20   [L] Kalendarz (feed iCal) i powiadomienia push o zmianie planu
 
-zadań razem: 67
+pakietów roboczych: 20
+zadań szczegółowych w pakietach: 121
+utworzonych w tym przebiegu: 20
 tryb: DRY-RUN — nic nie wysłano
-(kod wyjścia 0)
 ```
 
-**Stan 3 — brakujący epik E1 (ostatni odczyt w dniu 2026-10-11).** Po dopisaniu pliku E8
-z zadaniami `R-01`..`R-14` walidacja znów się zatrzymuje — tym razem na zależnościach
-do E1, którego pliku jeszcze nie ma:
-
-```text
-$ node scripts/sync-issues.mjs --dry-run
-BŁĘDY W BACKLOGU:
-  - R-02: zależy od nieistniejącego "B-03"
-  - R-03: zależy od nieistniejącego "B-03"
-  - R-03: zależy od nieistniejącego "B-11"
-  - R-04: zależy od nieistniejącego "B-14"
-  - R-04: zależy od nieistniejącego "B-11"
-  - R-05: zależy od nieistniejącego "B-02"
-  - R-08: zależy od nieistniejącego "B-08"
-  - R-08: zależy od nieistniejącego "B-07"
-  - R-09: zależy od nieistniejącego "B-07"
-  - R-11: zależy od nieistniejącego "B-06"
-(kod wyjścia 1, nic nie wysłano)
-```
-
-Dopóki plik E1 nie istnieje, **żadne issue nie powstanie**: E8 zależy od siedmiu zadań
-z E1 — `B-02`, `B-03`, `B-06`, `B-07`, `B-08`, `B-11`, `B-14` (w tym odczycie
-walidacja zgłosiła 10 brakujących zależności).
-
-**Trzy wnioski operacyjne:**
-
-1. **Zielony `--dry-run` nie znaczy „backlog kompletny”.** Zadaniem staje się wyłącznie
-   sekcja `## <ID> — <tytuł>`. Wiersz w tabeli `Podsumowanie zadań` bez sekcji jest
-   **po cichu pomijany** — dlatego po każdym przebiegu porównaj liczbę z nagłówka
-   `zadań razem` z liczbą wierszy w tabelach podsumowań wszystkich plików. Różnica to
-   zadania, które nie powstaną.
-2. **Zależności są walidowane względem sekcji, nie tabeli.** Jeśli zadanie istnieje tylko
-   w tabeli, każde odwołanie do niego w „Zależy od” zatrzyma cały przebieg komunikatem
-   `zależy od nieistniejącego "..."`.
-3. **`--dry-run` trzeba uruchomić ponownie po każdej zmianie epików.** Pliki powstawały
-   równolegle i każda dopisana sekcja oraz każda nowa zależność zmieniają wynik. Zielony
-   przebieg sprzed godziny nie mówi nic o obecnym stanie — dowodem jest zawsze **ostatni**
-   przebieg, wklejony do issue.
-
-Kolejność prac przed pierwszym zapisem: **wszystkie pliki epików** (E1, E5, E9; E7 i E8
-są już dopisane, ale mogą być jeszcze uzupełniane) → `--dry-run` do zielonego wyniku
-i zgodnej liczby zadań → zgoda człowieka → `ALLOW_GH_WRITE=1`.
+**Granica walidacji — czego skrypt NIE wykryje.** Walidator sprawdza **strukturę**
+(sekcje, kolumny, obecność pól, istnienie identyfikatorów w „Zależy od”), ale **nie
+ocenia treści merytorycznej**. Zadanie może przejść walidację, a mimo to być niewykonalne
+(np. brakuje mu kroków albo testy nie mają przypadku negatywnego). Dlatego każdy pakiet
+przed wzięciem do pracy przeczytaj — walidator chroni przed błędem formalnym, nie przed
+błędem myślenia.
 
 ### 6.3 Pułapki
 
@@ -489,142 +457,107 @@ Czego **nie wolno**:
 
 ## 8. Kolejność realizacji (roadmapa)
 
-Kolejność wynika z realnych zależności z tabel podsumowań (§ 2.2) i z bramek opisanych
-w epikach. Każdy etap ma **bramkę wejścia** (czego potrzebuje) i **bramkę wyjścia**
-(co musi być udowodnione, żeby iść dalej).
+Kolejność wynika z **9 faz** (§ 2.1). Pakiet z fazy N zależy od wszystkich pakietów
+z faz wcześniejszych, więc fazy realizujesz po kolei, a **wewnątrz fazy** pakiety możesz
+prowadzić równolegle. Każdy etap ma bramkę wejścia i bramkę wyjścia.
 
-**Etap 0 — decyzje przed kodem (równolegle z etapem 1).**
-Zadania z etykietą `wymaga-ADR` nie mogą się zacząć bez zatwierdzonego ADR-a:
-`F-04` (kontrakt warstwy danych: `Result`, timeout 3 s, polityka retry, zakaz cache'owania
-danych osobowych), `F-17` + `E3-10` (dostawca kafelków mapy i przetwarzanie danych
-lokalizacyjnych), `P-02` (self-host fontów i ikon), `E3-13` (biblioteka XLSX — do czasu
-ADR-a dostarczamy CSV). Nowe ADR-y dostają kolejne wolne numery od `0012`; numer `0012`
-jest już zarezerwowany w [E8](epiki/E8-bezpieczenstwo-dane.md) dla kanałów komunikacji
-z E5 (feed iCal `C-01`, powiadomienia push `C-03`) — ostateczny numer zależy od
-kolejności zatwierdzania (ADR-y numeruje się w kolejności powstawania).
-*Równolegle:* można to robić razem z etapem 1 — decyzje nie zależą od kodu backendu.
+### Etap 0 — decyzje przed kodem (równolegle z fazą 1)
 
-**Etap 1 — backend (E1).**
-Zadania `B-01`..`B-14`; twarde bramki: `B-04` (reguły dostępu — wymaga testu
-integracyjnego, bo składnia reguł PocketBase jest projektem intencji, nie sprawdzonym
-kodem) i `B-11` (kolekcja `access_logs`). Po drodze muszą się rozstrzygnąć pytania
-otwarte modelu danych: `B-06` (struktura `lines`), `B-10` (`favorites.item_id`),
-`B-12` (kolekcja `news`).
-*Bramka wyjścia:* migracje przechodzą na czystej bazie (`T-07`), reguły dostępu mają test
-negatywny (`T-06`), OTP działa end-to-end z hookiem `onRecordRequestOTPRequest`
-(ADR-0011 pkt 5) i limitami per e-mail (ADR-0011 pkt 4).
-*Dodatkowo:* plik E1 musi **nazwać i zdefiniować** siedem zadań, od których zależy cały
-E8: `B-02`, `B-03`, `B-06`, `B-07`, `B-08`, `B-11`, `B-14`. Bez nich E8 nie ruszy,
-a skrypt nie wygeneruje issues (§ 6.2).
-*Równolegle:* nic z E7 nie może wystartować przed etapem 2 — `D-01` (compose z `api`,
-`web`, `admin`, `caddy`) zależy od `F-01` i `E3-01`. Testy integracyjne (`T-02`)
-ruszają dopiero po `D-01` i `D-14`, czyli po szkieletach obu aplikacji.
+Pakiety z etykietą `wymaga-ADR` nie mogą się zacząć bez zatwierdzonego ADR-a.
+Aktualnie dotyczy to zadań: `F-04` (kontrakt warstwy danych), `F-17` i `E3-10`
+(dostawca kafelków mapy), `P-02` w epiku E4 (self-host fontów), `E3-13` (biblioteka XLSX —
+do czasu ADR-a dostarczamy CSV), `C-03` (**ADR-0012 przed implementacją** — powiadomienia
+push dodają kolekcję i nowy cel przetwarzania danych osobowych).
 
-**Etap 2 — fundament frontendu i paczek (E2, część 1).**
-`F-01` (szkielet `apps/web`) → równolegle `F-03` (`packages/shared`) i `F-05`
-(`packages/ui`) → `F-04` (`packages/api-client`, po zatwierdzeniu ADR-a z etapu 0) →
-`F-02` (router). `F-01`, `F-03`, `F-05` są bramkami dla większości dalszych zadań
-(§ 2.2), więc nie warto ich rozciągać.
-*Bramka wyjścia:* `npm run build` z budżetem initial JS < 250 kB gzip, typy współdzielone
-w jednym miejscu, `packages/shared` bez zależności od Vue.
-*Równolegle:* `T-01` (konfiguracja Vitest) startuje natychmiast po `F-01`. CI
-(`D-05` → `D-06` → `D-07`) wymaga dodatkowo `D-01`, czyli szkieletu panelu
-(`E3-01`) — pierwszy workflow CI powstaje więc realnie na granicy etapów 2 i 5.
+Nowe ADR-y dostają kolejne wolne numery od `0012`. *Równolegle:* można to prowadzić
+razem z fazą 1 — decyzje nie zależą od kodu backendu.
 
-**Etap 3 — logowanie, sesja, kontekst pielgrzymki (E2, część 2).**
-`F-07` (OTP: po `F-02`, `F-04`, `F-05`; limity serwerowe z `R-08`) → `F-08` (sesja) →
-`F-06` (cache offline) i `F-09` (kontekst pielgrzymki). To najwęższe gardło projektu:
-`F-09` jest wymagane przez 7 zadań, a `F-06` przez 5.
-*Równolegle:* `T-05` (MSW), `T-03` (fabryki), `E3-01` (szkielet panelu — po `F-01` i `F-05`).
+### Faza 1 — backend (E1): `Z-01` → `Z-02` → `Z-03`
 
-**Etap 4 — ekrany pielgrzyma (E2, część 3).**
-Po `F-09` można równolegle prowadzić: `F-12` → `F-13` (plan), `F-14` (modlitwy), `F-15` →
-`F-16` (śpiewnik), `F-17` → `F-18` (mapa), `F-19` (kontakt/aktualności/dokumenty),
-`F-10` → `F-11` (zapis i konto). Kolejność merytoryczna z planu migracji: **śpiewnik
-pierwszy** (najprostszy model danych), potem plan, na końcu mapa i geolokalizacja.
-*Bramka wyjścia:* każda trasa działa po odświeżeniu (deep link), brak importów z
-`legacy/**`, stan offline/ładowanie/błąd pokryty testami.
+| Pakiet | Co daje | Bramka wyjścia |
+| --- | --- | --- |
+| `Z-01` | obraz PocketBase, 14 kolekcji, reguły dostępu | migracje przechodzą na czystej bazie; reguły mają **test negatywny** (A nie widzi B) |
+| `Z-02` | OTP: rejestracja konta, limity, SMTP | logowanie end-to-end działa; 6. żądanie kodu daje 429 |
+| `Z-03` | walidacje zapisu, rejestr RODO, seed, eksport | zapis przechodzi siedem reguł biznesowych; seed odtwarza środowisko |
 
-**Etap 5 — panel administratora (E3) i PWA (E4) — dwie równoległe ścieżki.**
-Ścieżka panelu: `E3-01` → `E3-02` (po `F-08`) i `E3-03` (po `F-09`) → `E3-04` (po `F-04`)
-→ `E3-05`..`E3-14`. `E3-03` i `E3-04` są bramkami dla całej reszty panelu.
-Ścieżka PWA: `P-01` (po `F-01`, `F-02`) → `P-02`, `P-05`, `P-06` oraz `P-03` (po `F-04`,
-`F-06`) → `P-04` (po `F-10`), `P-07`, `P-08`, `P-09`, `P-10`.
-*Bramka wejścia dla obu:* ukończony etap 3. *Bramka wyjścia:* panel działa pod `/admin/`
-z fallbackiem SPA (`D-04`), offline pokryty testem `T-11`, budżety `P-08` zielone,
-żadna odpowiedź z danymi osobowymi nie trafia do Cache Storage.
-*Dodatkowo:* ukończony `E3-01` odblokowuje `D-01` i `D-03` (compose i obrazy obu
-aplikacji), a `D-04` jest warunkiem akceptacji `F-02` i `E3-01` — to najkrótsza droga
-do uruchomienia całości przez `http://localhost:8080`.
-*Równolegle:* `E3-*` i `P-*` nie dzielą plików (poza `packages/api-client` — `E3-04`
-i `P-03`/P-04 czytają, ale nie piszą w tych samych plikach), więc mogą iść jednocześnie.
+**To najważniejsza faza projektu.** Błąd w regułach dostępu oznacza, że pielgrzym jednej
+pielgrzymki widzi dane innej — dlatego `Z-01` nie może być zamknięty bez testu
+negatywnego. Nie skracaj tej fazy.
 
-**Etap 6 — bramki jakości, bezpieczeństwo i dokumentacja (E6, E7, E8, E9) — równolegle.**
-- **E6 (testy):** `T-01` → `T-02` (wymaga `D-01`, `D-14`) → `T-04` → `T-06` (reguły
-  dostępu, w tym negatywne), `T-07` (migracje), `T-08` (OTP); `T-10` (E2E, wymaga
-  `F-02`, `F-07`, `F-10`, `E3-04`, `D-01`) → `T-11`, `T-12`, `T-16`; `T-15` (próg
-  pokrycia, wymaga `D-05`).
-- **E7 (DevOps i wdrożenie, `D-01`..`D-18`):** `D-01` (compose) → `D-02` (Dockerfile API:
-  PocketBase 0.40.5 z pinem i sumą SHA256), `D-03` (obrazy web i admin), `D-04`
-  (Caddyfile: HTTPS, fallback SPA, blokada `/_/` — **warunek akceptacji** `F-02` i
-  `E3-01`), `D-14` (idempotentne migracje przy starcie); `D-05` (budżety i Lighthouse
-  w CI) → `D-06` (workflow CI) → `D-07` (joby integracyjne i E2E), `D-08` (ochrona
-  `master`), `D-09` (szablon PR i konwencje commitów), `D-17` (kwartalny test
-  odtworzenia backupu oraz Dependabot, CodeQL i skan sekretów); `D-12` (obrazy do
-  `ghcr.io`), `D-10` (deploy na tag: backup przed, smoke test po) → `D-11` (rollback
-  przez tag), `D-13` (staging), `D-18` (monitoring, alerty, runbook i cykliczny
-  przegląd wydań PocketBase); `D-15` (skrypt backupu) → `D-16` (szyfrowanie i retencja
-  7 dni / 4 tygodnie / 12 miesięcy).
-- **E8 (bezpieczeństwo i dane, `R-01`..`R-14`):** `R-01` (domknięcie rejestru RODO —
-  punkt startowy, bez zależności), `R-02` (zgody z wersją treści, czasem UTC i skrótem
-  IP — wymagane, żeby `F-10` był zgodny z RODO), `R-03` (retencja: **najpierw raport,
-  potem usunięcie**, 30 dni karencji), `R-04` (prawa osób: dostęp, sprostowanie, eksport
-  JSON, usunięcie konta), `R-05` (maskowanie danych i zakaz kodów OTP w logach),
-  `R-06` (nagłówki bezpieczeństwa w Caddy, po `D-04`), `R-07` (ochrona przed XSS:
-  popupy mapy, zakaz `v-html`, sanityzacja treści), `R-08`/`R-09` (limity OTP i brak
-  enumeracji kont — domykają `F-07`), `R-11` (przegląd reguł dostępu i testy
-  wielodostępności — zabezpieczenie, którego **nie zastąpi** guard kliencki `E3-02`),
-  `R-10` (dostawca poczty, SPF/DKIM/DMARC i umowa powierzenia — **blokada produkcji**),
-  `R-12` (skan podatności, po `D-17`), `R-13` (procedura incydentów), `R-14`
-  (rotacja sekretów).
-- **E9 (dokumentacja):** `N-02` (procedury w `CONTRIBUTING.md`, m.in. dodanie fontu/ikony
-  i wyrejestrowanie starego service workera), `N-07` (przewodnik organizatora — po E3);
-  dokumentacja idzie **w tym samym PR-ze** co zmiana, nie „kiedyś”.
-*Równolegle:* cztery ścieżki, każda startuje od swojego triggera; nie ma między nimi
-konfliktu plików poza `package.json` (root) i `.github/workflows/ci.yml` — te dwa pliki
-zmieniaj w jednym zadaniu naraz.
+*Równolegle:* nic z DevOps nie ruszy przed fazą 2, bo `D-01` (compose) wymaga
+szkieletów obu aplikacji.
 
-**Etap 7 — domknięcie (E2 końcówka + E4 budżety + E9).**
-`F-20` → `F-21` → `F-22` (ustawienia, dostępność, i18n), `P-08`/`P-10` (budżety i pomiar),
-`T-12` (axe-core 0 naruszeń serious i critical), `T-16` (wydajność w CI).
-*Bramka wyjścia:* cztery polecenia z AGENTS.md § 9 zielone, brak naruszeń a11y, budżety
-spełnione.
+### Faza 2 — aplikacja pielgrzyma (E2): `Z-04` → `Z-05` → `Z-06` → `Z-07`, `Z-08`, `Z-09`
 
-**Etap 8 — przed produkcją.**
-`R-10` (dostawca poczty, SPF/DKIM/DMARC i umowa powierzenia — **na dziś nie wybrano
-dostawcy, co jest blokadą uruchomienia produkcji**), `R-13` (procedura incydentów),
-`R-14` (rotacja sekretów), `R-01` (rejestr RODO domknięty, z wpisami `[PLANOWANE]`
-dla `C-01`/`C-03`), `D-15`/`D-16`/`D-17` (backup: skrypt, szyfrowanie, retencja 7/4/12,
-kwartalny test odtworzenia), `D-10`/`D-11` (wdrożenie i rollback), `D-13` (staging),
-`D-18` (monitoring, alerty, runbook i przegląd wydań PocketBase), `D-12` (obrazy do
-`ghcr.io`), `R-03` (retencja z raportem), usunięcie `legacy/` razem z aktualizacją
-dokumentacji (plan migracji § 8).
-**Numeracja:** ADR-0011:126 i :159 wiążą przegląd wydań PocketBase z `D-16`, a w pliku E7
-`D-16` to szyfrowanie backupów — wymaganie ma właściciela w `D-18`, ale różnicę numerów
-trzeba odnotować (§ 2.3 pkt 7).
-⛔ Wszystkie operacje na GitHubie (push, PR, tag, wydanie) wymagają zgody człowieka.
+| Pakiet | Co daje | Bramka wyjścia |
+| --- | --- | --- |
+| `Z-04` | szkielet, router, motyw, trzy biblioteki wspólne | build w budżecie; `packages/shared` bez zależności od Vue |
+| `Z-05` | cache offline, sesja, wybór pielgrzymki | stan „kod wysłany" przeżywa odświeżenie; kontekst pielgrzymki widoczny |
+| `Z-06` | logowanie, zapis na pielgrzymkę, konto | pełna ścieżka użytkownika przechodzi na telefonie |
+| `Z-07`–`Z-09` | treści, mapa, dostępność, ustawienia | każda trasa działa po odświeżeniu; brak importów z `legacy/**` |
 
-**Co można robić równolegle — w skrócie:** E3 i E4 po etapie 3; w E2 po `F-09` równolegle
-plan, modlitwy, śpiewnik, mapa i kontakt; w E4 po `P-01` równolegle `P-02`, `P-05`,
-`P-06`; E7 startuje po `F-01` i `E3-01`; E6 po `F-01` (`T-01`) i `D-01`; E8 po E1,
-a jego późniejsze zadania po E2/E3/E6/E7; E9 nie ma zależności technicznych, ale
-dokumentuje zmiany w **tym samym** PR-ze, więc idzie równolegle z każdym etapem.
-**Czego nie można zrównoleglać:** `F-04` przed `F-03`; `F-09` przed `F-08`; `T-02`
-przed `D-01`/`D-14`; `D-01` przed `F-01`/`E3-01`; `D-05` przed `D-01`/`T-01`;
-`E3-04` przed `E3-02`/`E3-03`/`F-04`; `T-06` przed `T-02`/`T-04`;
-`D-09` przed `D-02`/`D-03`/`D-11`/`D-15`.
+Kolejność merytoryczna ekranów z planu migracji: **śpiewnik pierwszy** (najprostszy model
+danych), potem plan, na końcu mapa i geolokalizacja.
 
----
+### Faza 3 — panel organizatora (E3): `Z-10` → `Z-11` → `Z-12`
+
+Panel wstaje po fazie 2, bo używa tych samych bibliotek wspólnych. `Z-11` (tabela
+uczestników) jest sercem panelu — bez niej organizator nie ma po co wchodzić.
+`Z-12` jest duży (9 zadań): prowadź go modułami (pielgrzymki → grupy → treści → zgody).
+
+### Faza 4 — PWA i wydajność (E4): `Z-13`, `Z-14`
+
+PWA ma sens dopiero, gdy ekrany istnieją i jest co cache'ować. Zamiana ręcznego service
+workera na Workbox **usuwa** stary `public/sw.js` — dwa service workery na jednym
+zakresie to konflikt.
+
+### Faza 5 — kalendarz i powiadomienia (E5): `Z-20`
+
+⚠️ `C-03` **nie zaczyna się przed zatwierdzeniem ADR-0012**. `C-01` i `C-02`
+(feed iCal i pojedyncze wydarzenie) mogą powstać wcześniej.
+
+### Faza 6 — DevOps i wdrożenie (E7): `Z-16`, `Z-17`
+
+Dopiero teraz ma sens stawianie `docker compose` na produkcję — jest co wdrażać.
+⛔ Część `Z-16` dotyczy workflowów na GitHubie i **wymaga zgody człowieka**
+(AGENTS.md § 3): zadania opisują gotowe polecenia, nie do samodzielnego uruchomienia.
+
+### Faza 7 — RODO i bezpieczeństwo (E8): `Z-15`
+
+Utwardzenie aplikacji po tym, jak funkcje działają. ⚠️ `R-10` (dostawca poczty zgodny
+z RODO) jest **blokadą uruchomienia produkcji** — bez podpisanej umowy powierzenia
+produkcja nie startuje, niezależnie od stanu kodu.
+
+### Faza 8 — testy (E6): `Z-18`
+
+Testy celowo na końcu: testują cały system, więc muszą mieć co testować. Wyjątki, które
+powstają **wcześniej** (bo są potrzebne do bramek faz 1–2): `T-01` (Vitest),
+`T-02` (harness PocketBase), `T-06` (testy reguł dostępu), `T-08` (przepływ OTP).
+Traktuj je jako część bramek tych faz, a nie pracy z fazy 8.
+
+### Faza 9 — dokumentacja (E9): `Z-19`
+
+Dokumentacja opisuje stan, który testy potwierdziły — dlatego na końcu. Wyjątki:
+`N-01` (README startowe) i `N-09` (przewodnik dla agentów) powinny powstać
+**wcześniej**, bo z nich korzystają wykonawcy poprzednich faz.
+
+### Podsumowanie
+
+```text
+Faza 1  Z-01 → Z-02 → Z-03           backend (najważniejsza, nie skracaj)
+Faza 2  Z-04 → Z-05 → Z-06 → Z-07…Z-09   aplikacja pielgrzyma
+Faza 3  Z-10 → Z-11 → Z-12           panel organizatora
+Faza 4  Z-13, Z-14                   PWA i wydajność
+Faza 5  Z-20                         kalendarz i push (C-03 wymaga ADR-0012)
+Faza 6  Z-16, Z-17                   DevOps i wdrożenie (wymaga zgody człowieka)
+Faza 7  Z-15                         RODO i bezpieczeństwo (R-10 blokuje produkcję)
+Faza 8  Z-18                         testy
+Faza 9  Z-19                         dokumentacja
+```
+
+**Razem: 20 pakietów w 9 fazach.** Osiągnięcie końca fazy 4 daje działającą aplikację
+pielgrzyma z panelem organizatora — to pierwszy moment, w którym system ma sens dla
+użytkownika.
 
 ## 9. Czego NIE ma w backlogu (świadomie)
 
@@ -637,7 +570,7 @@ ale wymagają zatwierdzonego ADR-a (`0012`) i wpisu w rejestrze RODO (§ 2.3 pkt
 | Poza backlogiem | Dlaczego świadomie | Kiedy wracamy do tematu |
 | --- | --- | --- |
 | **Osobna kolekcja `consents`** | Świadomie odrzucona: zgody są **polami rekordu `participants`** (`consent_processing`, `consent_health`, `consent_image` + wersja treści, czas, skrót IP) — jedno źródło prawdy to `model-danych.md` § 3.4, potwierdza to [E8/R-01](epiki/E8-bezpieczenstwo-dane.md) w kroku 6 | gdy pojawi się wymóg niezależnego cyklu życia zgody (np. zgody ważne między pielgrzymkami, z pełną historią) — wymaga nowego ADR-a |
-| **Zewnętrzna analityka i telemetria** | AGENTS.md § 5 zakazuje wywołań do zewnętrznych API bez zgody użytkownika; pomiar wydajności (`P-10`) zostaje lokalnie | gdy powstanie własny, zgodny z RODO kanał pomiaru i zapadnie decyzja człowieka (nowy ADR) |
+| **Zewnętrzna analityka i telemetria** | AGENTS.md § 5 zakazuje wywołań do zewnętrznych API bez zgody użytkownika; pomiar wydajności (`Z-10`) zostaje lokalnie | gdy powstanie własny, zgodny z RODO kanał pomiaru i zapadnie decyzja człowieka (nowy ADR) |
 | **Wersja angielska interfejsu i treści** | ADR-0008: tłumaczenie bez odbiorcy to praca bez wartości; i18n jest przygotowane, brakuje tylko `en.json` | gdy pojawi się pielgrzymka międzynarodowa (`docs/architecture/README.md` § 9) |
 | **Aplikacje natywne (Capacitor, React Native)** | ADR-0005 (rozważone alternatywy): podwaja koszt utrzymania, wymaga sklepów i procesu wydawniczego, a wymaganie brzmi „webowa SPA dostępna jako PWA” | gdy pojawi się wymóg dystrybucji ze sklepu albo funkcja niedostępna w PWA |
 | **Migracja na PostgreSQL / Supabase** | ADR-0002 i `docs/recon/04-backend-eval.md` § 4: przy tej skali PocketBase wygrywa jednym kontenerem i wolumenem; SQLite ma jednego zapisującego | gdy potrzebna będzie analityka SQL/BI, setki równoległych zapisów, HA/redundancja albo zespół z kompetencjami Postgresa i maszyną 8 GB RAM (recon/04 § 4) |
@@ -655,3 +588,14 @@ ale wymagają zatwierdzonego ADR-a (`0012`) i wpisu w rejestrze RODO (§ 2.3 pkt
 | Dokument | Czego dotyczy |
 | --- | --- |
 | [AGENTS.md](../../AGENTS.md) | Zasady pracy agentów: § 3 (zgoda na operacje GitHub), § 9 (bramka jakości), § 10 (ADR i backlog) |
+| [CONTRIBUTING.md](../../CONTRIBUTING.md) | To samo dla ludzi: git flow, uruchomienie, rozwiązywanie problemów |
+| [docs/adr/README.md](../adr/README.md) | Wszystkie decyzje architektoniczne i zasady ich dodawania |
+| [docs/architecture/README.md](../architecture/README.md) | Jak system jest zbudowany i dlaczego |
+| [docs/architecture/model-danych.md](../architecture/model-danych.md) | Kolekcje, pola, relacje, reguły dostępu |
+| [docs/architecture/rodo.md](../architecture/rodo.md) | Rejestr czynności przetwarzania i analiza ryzyka |
+| [docs/architecture/operacje.md](../architecture/operacje.md) | Wdrożenie, backup, rollback, monitoring |
+| [docs/migracja/README.md](../migracja/README.md) | Plan przejścia z prototypu `legacy/` do `apps/web` |
+| [docs/recon/](../recon/) | Analizy wejściowe: audyt prototypu, design, wybór frameworka i backendu |
+| [scripts/generate-tasks.mjs](../../scripts/generate-tasks.mjs) | Generuje pakiety z epików |
+| [scripts/validate-backlog.mjs](../../scripts/validate-backlog.mjs) | Sprawdza strukturę backlogu |
+| [scripts/sync-issues.mjs](../../scripts/sync-issues.mjs) | Tworzy i aktualizuje issues |
