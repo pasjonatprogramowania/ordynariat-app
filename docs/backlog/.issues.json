@@ -1,5 +1,106 @@
 {
   "repo": "pasjonatprogramowania/ordynariat-app",
-  "generatedAt": "2026-10-11T14:03:30.622Z",
-  "issues": {}
+  "generatedAt": "2026-10-11T14:34:42.711Z",
+  "issues": {
+    "Z-01": {
+      "number": 130,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/130",
+      "title": "Backend PocketBase w Dockerze: obraz, migracje 14 kolekcji, reguły dostępu z testami negatywnymi"
+    },
+    "Z-02": {
+      "number": 131,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/131",
+      "title": "Logowanie OTP na e-mail: rejestracja konta, limity wysyłki, szablony i SMTP"
+    },
+    "Z-03": {
+      "number": 132,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/132",
+      "title": "Zapis na pielgrzymkę: walidacje, rejestr dostępu RODO, seed i testy migracji"
+    },
+    "Z-04": {
+      "number": 133,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/133",
+      "title": "Aplikacja pielgrzyma: szkielet, router, motyw i trzy biblioteki wspólne"
+    },
+    "Z-05": {
+      "number": 134,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/134",
+      "title": "Warstwa danych offline, sesja i wybór pielgrzymki"
+    },
+    "Z-06": {
+      "number": 135,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/135",
+      "title": "Logowanie, zapis na pielgrzymkę i konto pielgrzyma"
+    },
+    "Z-07": {
+      "number": 136,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/136",
+      "title": "Treści pielgrzymki: plan, wydarzenia, modlitwy i śpiewnik"
+    },
+    "Z-08": {
+      "number": 137,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/137",
+      "title": "Mapa, punkty, kontakt i dostępność WCAG 2.1 AA"
+    },
+    "Z-09": {
+      "number": 138,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/138",
+      "title": "Ustawienia użytkownika i wielojęzyczność (i18n)"
+    },
+    "Z-10": {
+      "number": 139,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/139",
+      "title": "Panel organizatora: szkielet, guard roli i kontekst pielgrzymki"
+    },
+    "Z-11": {
+      "number": 140,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/140",
+      "title": "Tabela uczestników i edycja rekordu"
+    },
+    "Z-12": {
+      "number": 141,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/141",
+      "title": "Zarządzanie pielgrzymkami, grupami, użytkownikami, treściami i zgodami RODO"
+    },
+    "Z-13": {
+      "number": 142,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/142",
+      "title": "PWA: service worker, tryb offline i aktualizacje"
+    },
+    "Z-14": {
+      "number": 143,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/143",
+      "title": "Wydajność i manifest: budżety, optymalizacja startu, pomiar"
+    },
+    "Z-15": {
+      "number": 147,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/147",
+      "title": "RODO w działaniu, bezpieczeństwo aplikacji i ochrona danych osobowych"
+    },
+    "Z-16": {
+      "number": 145,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/145",
+      "title": "CI/CD, Docker Compose, Caddy i wdrożenie z rollbackiem"
+    },
+    "Z-17": {
+      "number": 146,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/146",
+      "title": "Backup, odtworzenie, monitoring i dokumentacja operacyjna"
+    },
+    "Z-18": {
+      "number": 148,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/148",
+      "title": "Testy: jednostkowe, integracyjne, reguły dostępu, E2E i dostępność"
+    },
+    "Z-19": {
+      "number": 149,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/149",
+      "title": "Dokumentacja, onboarding i przewodniki użytkownika"
+    },
+    "Z-20": {
+      "number": 144,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/144",
+      "title": "Kalendarz (feed iCal) i powiadomienia push o zmianie planu"
+    }
+  }
 }
