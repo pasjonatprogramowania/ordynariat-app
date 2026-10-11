@@ -44,28 +44,28 @@ wtedy, gdy kod „wygląda dobrze”.
 
 ### 2.1 Pakiety robocze (to staje się issues)
 
-| ID | Pakiet | Faza | Zadań w środku | Zależy od |
-| --- | --- | --- | --- | --- |
-| `Z-01` | Backend PocketBase w Dockerze: obraz, migracje 14 kolekcji, reguły dostępu | 1 (E1) | 6 | — |
-| `Z-02` | Logowanie OTP: rejestracja konta, limity, szablony, SMTP | 1 (E1) | 3 | Z-01 |
-| `Z-03` | Zapis na pielgrzymkę: walidacje, rejestr RODO, seed, testy migracji | 1 (E1) | 5 | Z-01, Z-02 |
-| `Z-04` | Aplikacja pielgrzyma: szkielet, router, motyw, biblioteki wspólne | 2 (E2) | 5 | Z-01–Z-03 |
-| `Z-05` | Warstwa danych offline, sesja i wybór pielgrzymki | 2 (E2) | 3 | Z-01–Z-03 |
-| `Z-06` | Logowanie, zapis na pielgrzymkę i konto pielgrzyma | 2 (E2) | 3 | Z-01–Z-03 |
-| `Z-07` | Treści pielgrzymki: plan, wydarzenia, modlitwy, śpiewnik | 2 (E2) | 5 | Z-01–Z-03 |
-| `Z-08` | Mapa, punkty, kontakt i dostępność WCAG 2.1 AA | 2 (E2) | 4 | Z-01–Z-03 |
-| `Z-09` | Ustawienia użytkownika i wielojęzyczność (i18n) | 2 (E2) | 2 | Z-01–Z-03 |
-| `Z-10` | Panel organizatora: szkielet, guard roli, kontekst pielgrzymki | 3 (E3) | 3 | fazy 1–2 |
-| `Z-11` | Tabela uczestników i edycja rekordu | 3 (E3) | 2 | fazy 1–2 |
-| `Z-12` | Zarządzanie pielgrzymkami, grupami, użytkownikami, treściami i zgodami | 3 (E3) | 9 | fazy 1–2 |
-| `Z-13` | PWA: service worker, tryb offline, aktualizacje | 4 (E4) | 5 | fazy 1–3 |
-| `Z-14` | Wydajność i manifest: budżety, optymalizacja startu, pomiar | 4 (E4) | 5 | fazy 1–3 |
-| `Z-20` | Kalendarz (feed iCal) i powiadomienia push | 5 (E5) | 3 | fazy 1–4 |
-| `Z-16` | CI/CD, Docker Compose, Caddy i wdrożenie z rollbackiem | 6 (E7) | 14 | fazy 1–5 |
-| `Z-17` | Backup, odtworzenie, monitoring i dokumentacja operacyjna | 6 (E7) | 4 | fazy 1–5 |
-| `Z-15` | RODO w działaniu, bezpieczeństwo aplikacji i ochrona danych | 7 (E8) | 14 | fazy 1–6 |
-| `Z-18` | Testy: jednostkowe, integracyjne, reguły dostępu, E2E, dostępność | 8 (E6) | 16 | fazy 1–7 |
-| `Z-19` | Dokumentacja, onboarding i przewodniki użytkownika | 9 (E9) | 10 | fazy 1–8 |
+| ID | Pakiet | Faza | Warstwa | Zadań w środku | Zależy od |
+| --- | --- | --- | --- | --- | --- |
+| `Z-01` | Backend PocketBase: obraz, migracje 14 kolekcji, reguły dostępu | 1 (E1) | `backend` | 6 | — |
+| `Z-02` | Logowanie OTP: rejestracja konta, limity, szablony, SMTP | 1 (E1) | `backend` | 3 | Z-01 |
+| `Z-03` | Zapis na pielgrzymkę: walidacje, rejestr RODO, seed, testy migracji | 1 (E1) | `backend` | 5 | Z-01, Z-02 |
+| `Z-04` | Aplikacja pielgrzyma: szkielet, router, motyw, biblioteki wspólne | 2 (E2) | `frontend` | 5 | Z-01–Z-03 |
+| `Z-05` | Warstwa danych offline, sesja i wybór pielgrzymki | 2 (E2) | `frontend` | 3 | Z-01–Z-03 |
+| `Z-06` | Logowanie, zapis na pielgrzymkę i konto pielgrzyma | 2 (E2) | `frontend, backend` | 3 | Z-01–Z-03 |
+| `Z-07` | Treści pielgrzymki: plan, wydarzenia, modlitwy, śpiewnik | 2 (E2) | `frontend` | 5 | Z-01–Z-03 |
+| `Z-08` | Mapa, punkty, kontakt i dostępność WCAG 2.1 AA | 2 (E2) | `frontend, backend` | 4 | Z-01–Z-03 |
+| `Z-09` | Ustawienia użytkownika i wielojęzyczność (i18n) | 2 (E2) | `frontend` | 2 | Z-01–Z-03 |
+| `Z-10` | Panel organizatora: szkielet, guard roli, kontekst pielgrzymki | 3 (E3) | `frontend` | 3 | fazy 1–2 |
+| `Z-11` | Tabela uczestników i edycja rekordu | 3 (E3) | `frontend` | 2 | fazy 1–2 |
+| `Z-12` | Zarządzanie pielgrzymkami, grupami, użytkownikami, treściami i zgodami | 3 (E3) | `frontend, backend` | 9 | fazy 1–2 |
+| `Z-13` | PWA: service worker, tryb offline, aktualizacje | 4 (E4) | `frontend, infrastruktura` | 5 | fazy 1–3 |
+| `Z-14` | Wydajność i manifest: budżety, optymalizacja startu, pomiar | 4 (E4) | `frontend, infrastruktura` | 5 | fazy 1–3 |
+| `Z-20` | Kalendarz (feed iCal) i powiadomienia push | 5 (E5) | `backend, frontend` | 3 | fazy 1–4 |
+| `Z-16` | CI/CD, Docker Compose, Caddy i wdrożenie z rollbackiem | 6 (E7) | `infrastruktura` | 14 | fazy 1–5 |
+| `Z-17` | Backup, odtworzenie, monitoring i dokumentacja operacyjna | 6 (E7) | `infrastruktura` | 4 | fazy 1–5 |
+| `Z-15` | RODO w działaniu, bezpieczeństwo aplikacji i ochrona danych | 7 (E8) | `backend` | 14 | fazy 1–6 |
+| `Z-18` | Testy: jednostkowe, integracyjne, reguły dostępu, E2E, dostępność | 8 (E6) | `jakosc` | 16 | fazy 1–7 |
+| `Z-19` | Dokumentacja, onboarding i przewodniki użytkownika | 9 (E9) | `dokumentacja` | 10 | fazy 1–8 |
 
 **Razem: 20 pakietów, 121 zadań szczegółowych.**
 
@@ -265,10 +265,27 @@ w [scripts/sync-issues.mjs](../../scripts/sync-issues.mjs).
 | `faza:8-rodo-bezpieczenstwo` | `d93f0b` | E8 — RODO i bezpieczeństwo |
 | `faza:9-dokumentacja` | `0075ca` | E9 — dokumentacja |
 
+**Etykiety warstwy** (jedna lub więcej na issue — **po tym poznasz, gdzie pracujesz**):
+
+| Etykieta | Kolor | Warstwa | Co obejmuje |
+| --- | --- | --- | --- |
+| `warstwa:backend` | `1d76db` | Backend | PocketBase: kolekcje, migracje, hooki, reguły dostępu, walidacje serwerowe, wysyłka e-maili |
+| `warstwa:frontend` | `0075ca` | Frontend | Vue 3 + Vuetify: aplikacja pielgrzyma (`apps/web`) i panel organizatora (`apps/admin`) |
+| `warstwa:infrastruktura` | `5319e7` | Infrastruktura | Docker, Caddy, CI/CD, wdrożenie, backup, monitoring |
+| `warstwa:jakosc` | `fbca04` | Jakość | Testy wszystkich warstw: jednostkowe, integracyjne, E2E, dostępność, wydajność |
+| `warstwa:dokumentacja` | `0075ca` | Dokumentacja | README, przewodniki, opis architektury i API |
+
+Pakiet może mieć **więcej niż jedną** etykietę warstwy. To nie błąd, tylko informacja:
+`Z-06` (logowanie i zapis) wymaga pracy w Vue **i** w hookach PocketBase,
+`Z-13` (PWA) to frontend plus konfiguracja infrastruktury, a `Z-20` (kalendarz)
+dotyka obu stron. Przy wyborze zadania kieruj się swoimi kompetencjami — jeśli nie znasz
+PocketBase, nie bierz pakietu z etykietą `warstwa:backend` jako pierwszego.
+
 **Etykiety przekrojowe** (dokładane warunkowo, na podstawie treści pakietu):
 
 | Etykieta | Kolor | Znaczenie | Warunek nadania |
 | --- | --- | --- | --- |
+| `bezpieczenstwo` | `b60205` | pakiet dotyka uwierzytelniania, tokenów, reguł dostępu albo utwardzenia aplikacji — **nie pomijaj testów negatywnych** | pole `**Bezpieczeństwo:**` w pliku pakietu |
 | `rozmiar:L` | `f9d0c4` | pakiet zbiorczy — realizuj warstwami, nie jednym Pull Requestem | pole `**Rozmiar:**` w pliku pakietu |
 | `wymaga-ADR` | `b4a7d6` | najpierw decyzja (ADR), potem kod | pole `**ADR:**` pakietu zawiera frazę „wymaga nowego ADR” |
 | `blokuje-inne` | `e99695` | od tego pakietu zależy co najmniej 3 inne — bierz go pierwsze | liczba zależnych pakietów ≥ 3 (lista w § 2.3) |

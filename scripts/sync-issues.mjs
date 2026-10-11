@@ -134,6 +134,12 @@ const COLORS = {
   'rozmiar:S': 'c2e0c6',
   'rozmiar:M': 'fef2c0',
   'rozmiar:L': 'f9d0c4',
+  'warstwa:backend': '1d76db',
+  'warstwa:frontend': '0075ca',
+  'warstwa:infrastruktura': '5319e7',
+  'warstwa:jakosc': 'fbca04',
+  'warstwa:dokumentacja': '0075ca',
+  'bezpieczenstwo': 'b60205',
   'wymaga-ADR': 'b4a7d6',
   'blokuje-inne': 'e99695',
   'dane-osobowe': 'd4c5f9',
@@ -160,10 +166,13 @@ function parseTaskFile(file) {
   const subtasks = [...raw.matchAll(/^- \[ \] \*\*([A-Z]-?\d+[A-Za-z0-9-]*)\*\*/gm)].map((m) => m[1])
   const depLine = field('Zależy od')
   const depends_on = !depLine || depLine === '—' || depLine === '-' ? [] : depLine.split(',').map((x) => x.trim()).filter(Boolean)
+  const warstwaRaw = field('Warstwa')
+  const warstwa = warstwaRaw ? warstwaRaw.split(',').map((x) => x.trim()).filter(Boolean) : []
+  const sec = /^tak/i.test(field('Bezpieczeństwo'))
   const sizeLine = field('Rozmiar')
   const size = ['S', 'M', 'L'].includes(sizeLine) ? sizeLine : 'L'
   const body = raw.slice(h.index + h[0].length).trim()
-  return { id, title, epic, epicTitle: field('Faza \\(epik źródłowy\\)'), size, depends_on, subtasks, body, file: file.split(/[\\/]/).pop() }
+  return { id, title, epic, epicTitle: field('Faza \\(epik źródłowy\\)'), size, depends_on, subtasks, warstwa, sec, body, file: file.split(/[\\/]/).pop() }
 }
 
 const taskFiles = readdirSync(TASKS_DIR).filter((f) => /^Z-\d+\.md$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
@@ -244,6 +253,12 @@ if (!DRY) {
 function buildBody(t, snapshot, byId) {
   const blocks = tasks.filter((x) => x.depends_on.includes(t.id)).map((x) => x.id)
   const labels = [EPIC_LABEL[t.epic], 'rozmiar:' + t.size]
+  // Warstwa (platforma pracy) — po czym poznasz, czy zadanie jest backendowe,
+  // frontendowe, infrastrukturalne, testowe czy dokumentacyjne.
+  for (const w of (t.warstwa ?? [])) labels.push('warstwa:' + w)
+  // Zadania dotykające uwierzytelniania, danych osobowych lub utwardzenia aplikacji
+  // wymagają szczególnej uwagi w przeglądzie kodu.
+  if (t.sec) labels.push('bezpieczenstwo')
   if (/wymaga nowego ADR/i.test(t.adr)) labels.push('wymaga-ADR')
   if (/RODO|dane osobowe|zdrowi/i.test(t.body)) labels.push('dane-osobowe')
   if (blocks.length >= 3) labels.push('blokuje-inne')
