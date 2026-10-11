@@ -57,8 +57,21 @@ Konkretnie:
 7. **Adresy czytelne po polsku**, bez znaków diakrytycznych i bez końcowego slasha:
    `/plan`, `/plan/:id`, `/modlitwy`, `/modlitwy/:id`, `/spiewnik`, `/spiewnik/:slug`,
    `/mapa`, `/mapa/punkty`, `/kontakt`, `/zapis`, `/moje-konto`.
-   Panel: `/admin/pielgrzymki`, `/admin/pielgrzymki/:id/uczestnicy`, `/admin/uczestnicy/:id`,
-   `/admin/piesni`, `/admin/modlitwy`, `/admin/plan`, `/admin/punkty`, `/admin/uzytkownicy`.
+   Aplikacja pielgrzyma: `/` (przekierowanie na `/plan`), `/plan`, `/plan/:slug`,
+   `/modlitwy`, `/modlitwy/:slug`, `/spiewnik`, `/spiewnik/:slug`, `/mapa`, `/mapa/punkty`,
+   `/kontakt`, `/aktualnosci`, `/aktualnosci/:slug`, `/dokumenty`, `/ustawienia`,
+   `/logowanie`, `/logowanie/kod`, `/zapis`, `/moje-konto`, `/:pathMatch(.*)*` (widok 404).
+
+   Panel organizatora: `/admin/`, `/admin/pielgrzymki`, `/admin/pielgrzymki/:id/uczestnicy`,
+   `/admin/uczestnicy/:id`, `/admin/grupy`, `/admin/piesni`, `/admin/modlitwy`, `/admin/plan`,
+   `/admin/punkty`, `/admin/uzytkownicy`, `/admin/zgody`, `/admin/log-dostepu`, `/admin/statystyki`.
+
+   > **Uwaga:** ten wykaz rozszerza pierwotny zapis ADR-0007 o trasy logowania OTP
+   > (`/logowanie`, `/logowanie/kod`), konta (`/moje-konto`), aktualności z identyfikatorem
+   > oraz trasy panelu (`/admin/grupy`, `/admin/zgody`, `/admin/log-dostepu`, `/admin/statystyki`).
+   > Nie zmienia to decyzji o trybie history ani o podziale na dwie aplikacje — precyzuje tylko wykaz.
+   > Dodanie **nowej** trasy nie wymaga ADR-a; wymaga go zmiana modelu routingu
+   > (np. przejście na hash albo na segment pielgrzymki w każdej ścieżce).
 8. **Kontekst pielgrzymki w adresie:** identyfikator aktywnej pielgrzymki **nie** jest
    segmentem ścieżki (byłby w każdym linku i psuł udostępnianie), lecz parametrem
    zapisywanym w store i `localStorage`. Wyjątek: trasy admina, gdzie jawny

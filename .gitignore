@@ -59,3 +59,9 @@ desktop.ini
 .tmp/
 tmp/
 *.local
+
+# --- pliki robocze narzędzia issues ---
+# Skrypty .gh-tmp/ i logi przebiegu są efemeryczne; stan (mapowanie ID -> numer
+# issue) trzyma docs/backlog/.issues.json, który JEST wersjonowany.
+.gh-tmp/
+scripts/.sync-run.log

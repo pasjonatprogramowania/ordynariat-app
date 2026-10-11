@@ -52,7 +52,13 @@ Konkretnie:
 6. **Formatowanie dat, liczb i walut** przez `Intl` z lokalizacją z i18n
    (a nie ręczne `toLocaleDateString('pl-PL')` rozsiane po kodzie). Daty prezentujemy
    w strefie czasowej urządzenia, przechowujemy w UTC.
-7. **Treść z bazy danych nie jest tłumaczona w v1.** Pieśni, modlitwy, opisy wydarzeń
+7. **Wartości słownikowe w bazie są po angielsku** (`events.type`: `departure`, `mass`,
+   `meal`…), a ich etykiety polskie żyją w `locales/pl.json`. Baza nie przechowuje tekstu
+   widocznego dla użytkownika, bo zmiana treści interfejsu nie może wymagać migracji danych.
+   Wyjątek: treści autorskie (pieśni, modlitwy, opisy wydarzeń) są w języku, w jakim
+   wprowadził je organizator — patrz punkt 8.
+
+8. **Treść z bazy danych nie jest tłumaczona w v1.** Pieśni, modlitwy, opisy wydarzeń
    są w języku, w jakim wprowadził je organizator. Model danych **przewiduje** pole
    `locale` na rekordach treści (domyślnie `pl`), ale UI go nie filtruje.
    Dzięki temu dodanie wersji angielskiej treści nie wymaga migracji schema.

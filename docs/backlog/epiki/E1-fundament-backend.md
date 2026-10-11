@@ -18,13 +18,13 @@
 | B-02 | Migracja kolekcji `users` i konfiguracja OTP | B-01 | M | `apps/api/migrations/1751000000_users.js`, `docs/architecture/auth-kontrakt.md` |
 | B-03 | Migracje kolekcji domenowych: `pilgrimages`, `groups`, `participants` | B-02 | M | `apps/api/migrations/1751000100_domain.js` |
 | B-04 | Migracje kolekcji treści: `songs`, `prayers`, `plan_days`, `events`, `map_points` | B-03 | M | `apps/api/migrations/1751000200_content.js` |
-| B-05 | Migracje kolekcji użytkownika: `user_points`, `favorites`, `access_logs`, `email_messages` | B-03 | M | `apps/api/migrations/1751000300_userdata.js` |
-| B-06 | Reguły dostępu dla wszystkich kolekcji i testy negatywne | B-02, B-03, B-04, B-05, B-07 | L | `apps/api/migrations/1751000400_access_rules.js`, `apps/api/tests/access-rules.test.mjs` |
-| B-07 | Hook samodzielnej rejestracji przy pierwszym żądaniu kodu | B-02 | M | `apps/api/hooks/otp.pb.js` |
-| B-08 | Limity wysyłki kodu per e-mail: 1 na 60 s i 5 na godzinę | B-05, B-07 | M | `apps/api/hooks/otp-limits.pb.js` |
-| B-09 | Szablony e-mail, SMTP i brak kodu OTP w logach | B-01, B-02, B-07 | M | `apps/api/hooks/settings.pb.js`, `apps/api/hooks/templates/otp-pl.txt` |
-| B-10 | Walidacje biznesowe zapisu uczestnika i ochrona roli | B-03, B-06 | L | `apps/api/hooks/participants.pb.js` |
-| B-11 | Rejestr dostępu do danych osobowych | B-05, B-06 | M | `apps/api/hooks/access-log.pb.js` |
+| B-05 | Migracje kolekcji użytkownika: `user_points`, `favorites`, `push_subscriptions`, `access_logs`, `email_messages` | B-03 | M | `apps/api/migrations/1751000300_userdata.js` |
+| B-06 | Reguły dostępu dla wszystkich kolekcji i testy negatywne | B-02, B-03, B-04, B-05, B-07 | L | `apps/api/migrations/1751000400_access_rules.js`, `tests/integration/rules/access-rules.test.mjs` |
+| B-07 | Hook samodzielnej rejestracji przy pierwszym żądaniu kodu | B-02 | M | `apps/api/hooks/onRecordRequestOTPRequest.pb.js` |
+| B-08 | Limity wysyłki kodu per e-mail: 1 na 60 s i 5 na godzinę | B-05, B-07 | M | `apps/api/hooks/otpRateLimit.pb.js` |
+| B-09 | Szablony e-mail, SMTP i brak kodu OTP w logach | B-01, B-02, B-07 | M | `apps/api/hooks/mailTemplates.pb.js`, `apps/api/hooks/templates/otp-pl.txt` |
+| B-10 | Walidacje biznesowe zapisu uczestnika i ochrona roli | B-03, B-06 | L | `apps/api/hooks/participantsValidate.pb.js` |
+| B-11 | Rejestr dostępu do danych osobowych | B-05, B-06 | M | `apps/api/hooks/accessLog.pb.js` |
 | B-12 | Idempotentny seed pielgrzymki demonstracyjnej | B-03, B-04, B-05 | M | `apps/api/seed/seed.mjs` |
 | B-13 | Test migracji na czystej bazie jako bramka merge | B-02, B-03, B-04, B-05 | M | `scripts/check-migrations.mjs`, `apps/api/migrations/expected-schema.json` |
 | B-14 | Eksport danych do JSON | B-03, B-04, B-05 | S | `apps/api/seed/export.mjs` |
@@ -104,7 +104,7 @@
 - `docker compose -f infra/docker/docker-compose.yml build api` → wklejone ostatnie 15 linii wyjścia (w tym linia z `sha256sum -c`).
 - `docker compose -f infra/docker/docker-compose.yml exec api wget -qO- http://127.0.0.1:8090/api/health` → wklejona odpowiedź `200`.
 - Build z błędnym `PB_SHA256` → wklejony komunikat błędu i kod wyjścia.
-- `docker volume inspect` (fragment z `Mountpoint`) oraz `docker compose ps@@ ze stanem `healthy`.
+- `docker volume inspect` (fragment z `Mountpoint`) oraz `docker compose ps` ze stanem `healthy`.
 
 **ADR:** ADR-0002 (PocketBase, wolumen, migracje w repo), ADR-0011 § 1, 2 i 8 (pin 0.40.5, własny obraz z weryfikacją SHA256, `GOMEMLIMIT`, healthcheck), ADR-0009 § 4 i 5 (obrazy z pinem, sekrety wyłącznie ze środowiska), ADR-0010 (wolumen objęty backupem).
 **Ryzyka / uwagi:** Własny obraz oznacza, że aktualizacje bezpieczeństwa PocketBase zależą od nas (ADR-0011, konsekwencje negatywne) — aktualizacja wersji to osobne zadanie z testem OTP jako bramką. Sumę `PB_SHA256` trzeba zaktualizować przy każdej zmianie `PB_VERSION`; build bez tej zmiany ma **failować**, nie „przechodzić z ostrzeżeniem”. Nie publikuj portu `8090` na produkcji i nigdy nie używaj `docker compose down -v` na wolumenie produkcyjnym (`docs/architecture/operacje.md:213`).
@@ -124,7 +124,7 @@
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
 | utwórz | `apps/api/migrations/1751000000_users.js` | kolekcja `users` (pola z 3.1) + konfiguracja `passwordAuth`, `otp`, `authToken`, `createRule` |
-| utwórz | `apps/api/hooks/settings.pb.js` | `onBootstrap@@: włączenie limitera żądań i reguły `*:requestOTP` / `*:authWithOTP` z `PB_RATE_OTP_PER_HOUR` |
+| utwórz | `apps/api/hooks/settings.pb.js` | `onBootstrap`: włączenie limitera żądań i reguły `*:requestOTP` / `*:authWithOTP` z `PB_RATE_OTP_PER_HOUR` |
 | utwórz | `docs/architecture/auth-kontrakt.md` | zweryfikowany kontrakt uwierzytelniania: pola, TTL, endpointy, limity, zachowanie przy wielu kodach |
 | zmień | `.env.example` | `PB_RATE_OTP_PER_HOUR=40` z komentarzem o wspólnym WiFi |
 
@@ -144,7 +144,7 @@
 8. Uruchom migrację i sprawdź stan: `docker compose -f infra/docker/docker-compose.yml up -d --force-recreate api`, następnie `docker compose -f infra/docker/docker-compose.yml exec api /pb/pocketbase migrate history`.
 
 **Kontrakt / interfejsy:**
-- `users` (typ `auth@@): `email` (identity, unikalny), `name`, `phone`, `role` (`user`|`admin`, required, bez wartości domyślnej ustawianej po stronie bazy — domyślną rolę nadaje hook z B-07), `consent_marketing` (bool, `false`), `last_login_at` (date).
+- `users` (typ `auth`): `email` (identity, unikalny), `name`, `phone`, `role` (`user`|`admin`, required, bez wartości domyślnej ustawianej po stronie bazy — domyślną rolę nadaje hook z B-07), `consent_marketing` (bool, `false`), `last_login_at` (date).
 - Ustawienia auth obowiązujące w całym projekcie: `passwordAuth.enabled=false`, `otp.enabled=true`, `otp.duration=900`, `otp.length=6`, `authToken.duration=2592000`, `createRule=""`.
 - `request-otp` zwraca `200` z ciałem `{ "otpId": "<id>" }` i **nigdy** nie zwraca kodu (`docs/adr/0010-lokalizacja-bezpieczenstwo-danych.md:74`).
 - `auth-with-otp` przyjmuje `{ "otpId": "<id>", "password": "<6 cyfr>" }` i zwraca `{ "token": "...", "record": { ... } }` (`docs/recon/04-backend-eval.md:21`).
@@ -152,23 +152,23 @@
 - E2 (F-07, F-08) i E3 (E3-02) używają wyłącznie tych dwóch endpointów i tego kształtu odpowiedzi — żadnego własnego logowania.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/users-config.test.mjs`: (a) `GET /api/collections/users` z tokenem superusera zwraca pola `role`, `consent_marketing`, `last_login_at` i **nie** zwraca `active_pilgrimage` (dodaje je B-03); (b) `options.otp.duration === 900`, `options.otp.length === 6`, `options.authToken.duration === 2592000`, `options.passwordAuth.enabled === false`.
+- `tests/integration/users-config.test.mjs`: (a) `GET /api/collections/users` z tokenem superusera zwraca pola `role`, `consent_marketing`, `last_login_at` i **nie** zwraca `active_pilgrimage` (dodaje je B-03); (b) `options.otp.duration === 900`, `options.otp.length === 6`, `options.authToken.duration === 2592000`, `options.passwordAuth.enabled === false`.
 - Test pozytywny przepływu: `POST /api/collections/users/request-otp` z nowym adresem → status `200` i niepuste `otpId`.
 - **Test negatywny (zero haseł):** `POST /api/collections/users/auth-with-password` z dowolnym ciałem → odpowiedź **nie** zawiera pola `token` (oczekiwane `400` albo `404`); brak odpowiedzi `200` to warunek przejścia.
 - **Test negatywny (brak wycieku kodu):** odpowiedź `request-otp` nie zawiera 6-cyfrowego kodu ani informacji, czy konto istnieje.
 - Limiter: przy `PB_RATE_OTP_PER_HOUR=2` trzecie żądanie z tego samego IP w ciągu godziny zwraca `429`. Uruchom kontener testowy z tą wartością (dowód, że limiter jest faktycznie włączony), a potem wróć do `40`.
-- Komenda: `node --test apps/api/tests/users-config.test.mjs`.
+- Komenda: `node --test tests/integration/users-config.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] `migrate history` pokazuje migrację `1751000000_users` jako zastosowaną.
 - [ ] `passwordAuth.enabled` ma wartość `false`, a próba logowania hasłem nie zwraca tokenu.
 - [ ] `otp.duration = 900`, `otp.length = 6`, `authToken.duration = 2592000` — potwierdzone odczytem z API, nie tylko z pliku migracji.
 - [ ] Limiter żądań jest włączony i przetestowany negatywnie (429), a wybrany wariant konfiguracji jest opisany w `docs/architecture/auth-kontrakt.md`.
-- [ ] `docs/architecture/auth-kontrakt.md` zawiera wszystkie pięć sekcji z kroku 7 i nie zawiera słowa „TBD”.
+- [ ] `docs/architecture/auth-kontrakt.md` zawiera wszystkie pięć sekcji z kroku 7 i nie zawiera znaczników odroczenia (odroczenie opisujemy issue, nie komentarzem w kodzie — `AGENTS.md` § 2.4).
 
 **Dowód wykonania (wymagany w PR):**
 - `docker compose exec api /pb/pocketbase migrate history` → wklejony wiersz z migracją `users`.
-- `node --test apps/api/tests/users-config.test.mjs` → wklejony wynik (liczba testów, w tym testy negatywne).
+- `node --test tests/integration/users-config.test.mjs` → wklejony wynik (liczba testów, w tym testy negatywne).
 - Wklejony fragment `auth-kontrakt.md` z sekcją RateLimits (wybrany wariant + komenda weryfikacji).
 - `Invoke-RestMethod -Method Post -Uri http://localhost:8090/api/collections/users/auth-with-password -ContentType "application/json" -Body '{"identity":"a@example.com","password":"x"}'` → wklejony błąd (bez tokenu).
 
@@ -195,15 +195,15 @@
 
 **Jak to zrobić (kroki):**
 1. Utwórz `apps/api/migrations/1751000100_domain.js`. Kolejność tworzenia: najpierw `pilgrimages`, potem `groups` (relacja do pielgrzymki), na końcu `participants` (relacje do pielgrzymki, grup i użytkowników).
-2. `pilgrimages` — pola dokładnie z `docs/architecture/model-danych.md:80-99`: `name` (text, required), `slug` (text, required, unikalny), `edition` (number, required), `start_date` i `end_date` (date, required), `description` (editor), `hero_image` (file, `maxSelect: 1`), `status` (select: `draft`/`published`/`archived`, required), `enrollment_open` (bool, required), `enrollment_opens_at` i `enrollment_closes_at` (date), `capacity` (number), `contact_name`/`contact_phone`/`contact_email`, `privacy_policy_url` (url), `collect_pesel` (bool, required, domyślnie `false`), `retention_months` (number, required, domyślnie `12`).
-   Indeksy: `CREATE UNIQUE INDEX `idx_pilgrimages_slug` ON `pilgrimages` (slug)` oraz `CREATE INDEX `idx_pilgrimages_status` ON `pilgrimages` (status)`.
+2. `pilgrimages` — pola dokładnie z `docs/architecture/model-danych.md:80-99`: `name` (text, required), `slug` (text, required, unikalny), `edition` (number, required), `start_date` i `end_date` (date, required), `description` (editor), `hero_image` (file, `maxSelect: 1`), `status` (select: `draft`/`published`/`archived`, required), `enrollment_open` (bool, required), `enrollment_opens_at` i `enrollment_closes_at` (date), `capacity` (number), `contact_name`/`contact_phone`/`contact_email`, `privacy_policy_url` (url), `collect_pesel` (bool, required, domyślnie `false`), `retention_months` (number, required, domyślnie `12`), `ical_token` (text, **unikalny**, opcjonalne, **min. 32 znaki** — token publicznego feedu ICS dla zadania `C-01`; kalendarze w telefonach nie obsługują OTP, więc dostęp do feedu jest po tokenie, `docs/architecture/model-danych.md:100`).
+   Indeksy: `CREATE UNIQUE INDEX idx_pilgrimages_slug ON pilgrimages (slug)`, `CREATE INDEX idx_pilgrimages_status ON pilgrimages (status)` i `CREATE UNIQUE INDEX idx_pilgrimages_ical_token ON pilgrimages (ical_token)` (wiele rekordów z pustym tokenem jest dozwolone — pole jest opcjonalne).
 3. `groups` — `docs/architecture/model-danych.md:106-114`: `pilgrimage` (relation, required, `maxSelect: 1`, `cascadeDelete: true`), `name` (text, required), `leader_name`, `leader_phone`, `color` (text), `capacity` (number), `sort_order` (number).
-   Indeks: `CREATE INDEX `idx_groups_pilgrimage` ON `groups` (pilgrimage)`.
+   Indeks: `CREATE INDEX idx_groups_pilgrimage ON groups (pilgrimage)`.
 4. `participants` — `docs/architecture/model-danych.md:118-146`. Pola osobowe: `first_name`, `last_name`, `email` (email, required), `phone` (required), `birth_date`, `pesel` (text, **domyślnie puste**), `address`, `shirt_size` (select `XS`…`XXXL`), `health_notes`, `emergency_contact_name`, `emergency_contact_phone`, `notes` (notatki organizatora).
    Relacje: `pilgrimage` (**required**), `user` (opcjonalna — pusta dla zapisu „papierowego”), `group` (opcjonalna).
    Pola zgód: `consent_processing` (bool), `consent_health` (bool), `consent_image` (bool), `consent_version` (text), `consent_at` (date), `consent_ip_hash` (text).
    `status` (select: `pending`/`confirmed`/`waitlist`/`cancelled`, required, domyślnie `pending`).
-   Indeksy: `idx_participants_pilgrimage` (pilgrimage)`, `idx_participants_user` (user)`, `idx_participants_status` (status)` oraz `idx_participants_pilgrimage_user` (pilgrimage, user)` — ostatni obsługuje regułę unikalności z B-10.
+   Indeksy: `idx_participants_pilgrimage` (pilgrimage), `idx_participants_user` (user), `idx_participants_status` (status) oraz `idx_participants_pilgrimage_user` (pilgrimage, user) — ostatni obsługuje regułę unikalności z B-10.
 5. Utwórz `apps/api/migrations/1751000101_users_active_pilgrimage.js`: `migrate` pobiera kolekcję `users` przez `app.findCollectionByNameOrId("users")`, dokłada pole `active_pilgrimage` (relation → `pilgrimages`, `maxSelect: 1`, nie wymagane) i zapisuje. `down` usuwa to pole. **Nie** dodawaj tego pola do migracji z B-02 — kolejność ma znaczenie.
 6. Ustaw w obu migracjach reguły dostępu na `null` (tylko superuser). To jest świadome: cały zestaw reguł powstaje w jednym pliku w B-06, żeby dał się przejrzeć i przetestować w jednym miejscu.
 7. Zastosuj migracje: `docker compose -f infra/docker/docker-compose.yml up -d --force-recreate api` i sprawdź `docker compose exec api /pb/pocketbase migrate history`.
@@ -219,26 +219,29 @@
 - Indeksy są częścią kontraktu: B-13 sprawdza ich obecność, a B-06 opiera na nich reguły.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/domain-collections.test.mjs`: (a) każda z trzech kolekcji istnieje i ma wszystkie pola z modelu (porównanie listy nazw pól); (b) typy pól są zgodne (`select` ma poprawne wartości, `relation` wskazuje właściwą kolekcję); (c) `participants.pilgrimage.required === true`.
+- `ical_token`: **test negatywny** — `POST /api/collections/pilgrimages/records` z `ical_token` krótszym niż 32 znaki → `400`; drugi **test negatywny** — dwa rekordy z tym samym niepustym `ical_token` → `400` (naruszenie indeksu unikalnego).
+- `tests/integration/domain-collections.test.mjs`: (a) każda z trzech kolekcji istnieje i ma wszystkie pola z modelu (porównanie listy nazw pól); (b) typy pól są zgodne (`select` ma poprawne wartości, `relation` wskazuje właściwą kolekcję); (c) `participants.pilgrimage.required === true`.
 - Indeksy: `GET /api/collections/participants` zwraca w `indexes` wpisy dla `pilgrimage`, `user` i `status`.
 - Relacja w osobnej migracji: `GET /api/collections/users` zwraca pole `active_pilgrimage`, a `migrate history` pokazuje `1751000101_users_active_pilgrimage` **po** `1751000100_domain`.
 - **Test negatywny (brak pielgrzymki):** `POST /api/collections/participants/records` z tokenem superusera, bez pola `pilgrimage` → `400` i komunikat walidacji; rekord nie powstaje.
 - **Test negatywny (duplikat slug):** druga pielgrzymka z tym samym `slug` → `400` z naruszeniem indeksu unikalnego.
 - **Test negatywny (kolejność migracji):** `down` migracji `1751000101` usuwa pole `active_pilgrimage`, a ponowne `up` je przywraca.
-- Komenda: `node --test apps/api/tests/domain-collections.test.mjs`.
+- Komenda: `node --test tests/integration/domain-collections.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Trzy kolekcje istnieją z kompletem pól z rozdz. 3.2–3.4 (żadne pole nie zostało pominięte ani „uproszczone”).
 - [ ] `participants.pilgrimage` jest wymagane, a rekord bez niego jest odrzucany przez API.
 - [ ] Wszystkie cztery indeksy z kroku 4 są widoczne w definicji kolekcji.
 - [ ] `users.active_pilgrimage` powstaje w osobnej migracji i przechodzi `down`/`up` bez błędu.
+- [ ] `pilgrimages.ical_token` istnieje, jest unikalny i odrzuca wartość krótszą niż 32 znaki (test negatywny) — zadanie `C-01` ma na czym oprzeć feed ICS.
 - [ ] Reguły dostępu wszystkich trzech kolekcji mają wartość `null` (zamknięte) i są jawnie otwierane dopiero w B-06.
 
 **Dowód wykonania (wymagany w PR):**
 - `docker compose exec api /pb/pocketbase migrate history` → wklejone trzy wiersze migracji w kolejności.
-- `node --test apps/api/tests/domain-collections.test.mjs` → wklejony wynik.
+- `node --test tests/integration/domain-collections.test.mjs` → wklejony wynik.
 - Wklejony fragment odpowiedzi `GET /api/collections/participants` z sekcją `indexes` i listą pól.
 - Wklejony komunikat `400` z testu negatywnego (brak `pilgrimage`).
+- Wklejony fragment `GET /api/collections/pilgrimages` z polem `ical_token` i indeksem unikalnym `idx_pilgrimages_ical_token`.
 
 **ADR:** ADR-0002 § 3 (schema wyłącznie plikami migracji), ADR-0010 § 2, 3 i 11 (minimalizacja, zgody z wersją i skrótem IP, aktualizacja RCP w tym samym PR), ADR-0003 (konto użytkownika jako relacja, nie lista).
 **Ryzyka / uwagi:** Dodanie pola z danymi osobowymi wymaga jednoczesnej aktualizacji `docs/architecture/rodo.md` w tym samym Pull Requeście (`docs/architecture/rodo.md:3-6`) — jeśli pole nie jest tam opisane, zadanie nie jest skończone. `participants` używa soft delete (status `cancelled`) — nie dodawaj tu kaskadowego usuwania z `users`: usunięcie konta to operacja z E8. Model **nie** zawiera relacji przypisania organizatora do pielgrzymki, więc „swoje pielgrzymki” z `model-danych.md:31` nie da się wyrazić regułą — zob. Ryzyka w B-06.
@@ -263,16 +266,16 @@
 **Jak to zrobić (kroki):**
 1. Utwórz `apps/api/migrations/1751000200_content.js`. Kolejność: `songs`, `prayers`, `plan_days`, `events` (wymaga `plan_days` i `groups`), `map_points`.
 2. `songs` (`docs/architecture/model-danych.md:161-171`): `pilgrimage` (relation, required), `slug` (text, required), `title` (text, required), `author` (text), `category` (text), `tags` (json, `maxSize` 20000), `lines` (json, required), `sort_order` (number), `is_published` (bool, required, domyślnie `true`).
-   Indeks: `CREATE UNIQUE INDEX `idx_songs_pilgrimage_slug` ON `songs` (pilgrimage, slug)`.
+   Indeks: `CREATE UNIQUE INDEX idx_songs_pilgrimage_slug ON songs (pilgrimage, slug)`.
    Kształt `lines` jest kontraktem: tablica obiektów `{ "text": string, "chords": string }`, gdzie `chords` to symbole rozdzielone spacją (np. `"D G D"`). Zapisz ten kształt w `apps/api/README.md` — używają go E2 (F-16) i seed (B-12).
 3. `prayers` (`docs/architecture/model-danych.md:178-189`): `pilgrimage` (required), `slug` (required), `title` (required), `category`, `subtitle` (dawne `sub` z prototypu), `body` (editor, required), `sort_order`, `is_published` (required).
-   Indeks: `CREATE UNIQUE INDEX `idx_prayers_pilgrimage_slug` ON `prayers` (pilgrimage, slug)`.
+   Indeks: `CREATE UNIQUE INDEX idx_prayers_pilgrimage_slug ON prayers (pilgrimage, slug)`.
 4. `plan_days` (`docs/architecture/model-danych.md:191-200`): `pilgrimage` (required), `date` (date, required — **realna data ISO**, nie etykieta „Dzień 1: 15 sierpnia”), `day_number` (number, required), `title`, `route`, `is_published` (required).
-   Indeks: `CREATE UNIQUE INDEX `idx_plan_days_pilgrimage_number` ON `plan_days` (pilgrimage, day_number)`.
+   Indeks: `CREATE UNIQUE INDEX idx_plan_days_pilgrimage_number ON plan_days (pilgrimage, day_number)`.
 5. `events` (`docs/architecture/model-danych.md:202-226`): `pilgrimage` (required), `day` (relation → `plan_days`, required), `slug` (required), `title` (required), `type` (select: `departure`/`mass`/`meal`/`rest`/`prayer`/`transport`/`other`, required), `starts_at` (date, required), `ends_at` (date), `place_name`, `address`, `lat` (number), `lng` (number), `description` (text), `tips` (json), `groups` (relation multi → `groups`, `maxSelect: 12`), `contact_name`, `contact_role`, `contact_phone`, `sort_order`.
-   Indeksy: `idx_events_pilgrimage_slug` unikalny (pilgrimage, slug)`, `idx_events_day` (day)`, `idx_events_starts_at` (starts_at)`.
+   Indeksy: `idx_events_pilgrimage_slug` unikalny (pilgrimage, slug), `idx_events_day` (day), `idx_events_starts_at` (starts_at).
 6. `map_points` (`docs/architecture/model-danych.md:228-239`): `pilgrimage` (required), `name` (required), `description`, `lat` (number, required), `lng` (number, required), `category`, `distance_km` (number — **liczba**, nie „2,4 km”), `is_published` (required).
-   Indeks: `idx_map_points_pilgrimage` (pilgrimage)`.
+   Indeks: `idx_map_points_pilgrimage` (pilgrimage).
 7. **Nie twórz** żadnej kolekcji dla chwytów. `chords.json` pozostaje w bundlu klienta; jeśli ktoś zaproponuje kolekcję `chords`, odsyła do `docs/recon/01-frontend-audit.md:159` i `docs/architecture/model-danych.md:173-176`.
 8. Wszystkie reguły dostępu ustaw na `null` (zamknięte) — otwiera je B-06.
 9. Zastosuj migrację (`docker compose -f infra/docker/docker-compose.yml up -d --force-recreate api`) i sprawdź `migrate history`.
@@ -287,12 +290,12 @@
 - Nazwy kolekcji: `plan_days` (nie `days`) — to jest nazwa z modelu danych i obowiązuje w migracjach, regułach, seedzie i kliencie.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/content-collections.test.mjs`: (a) pięć kolekcji istnieje z kompletem pól z rozdz. 3.5–3.9; (b) `events.type` ma dokładnie siedem wartości i są to wartości z modelu; (c) `songs.lines` i `map_points.distance_km` mają typy `json` i `number`; (d) indeksy unikalne istnieją (`songs`, `prayers`, `plan_days`, `events`).
+- `tests/integration/content-collections.test.mjs`: (a) pięć kolekcji istnieje z kompletem pól z rozdz. 3.5–3.9; (b) `events.type` ma dokładnie siedem wartości i są to wartości z modelu; (c) `songs.lines` i `map_points.distance_km` mają typy `json` i `number`; (d) indeksy unikalne istnieją (`songs`, `prayers`, `plan_days`, `events`).
 - Test pozytywny zapisu: `POST /api/collections/songs/records` z `lines: [{"text":"...","chords":"D G"}]` → `200` i odczyt zwraca identyczną strukturę JSON.
 - **Test negatywny (brak chwytów w bazie):** `GET /api/collections` nie zawiera kolekcji o nazwie `chords`; test failuje, jeśli taka kolekcja istnieje.
 - **Test negatywny (nieznany typ wydarzenia):** `POST /api/collections/events/records` z `type: "koncert"` → `400`.
 - **Test negatywny (duplikat sluga w obrębie pielgrzymki):** druga pieśń z tym samym `slug` i tą samą pielgrzymką → `400`; ten sam `slug` w **innej** pielgrzymce → `200` (dowód, że unikalność jest złożona).
-- Komenda: `node --test apps/api/tests/content-collections.test.mjs`.
+- Komenda: `node --test tests/integration/content-collections.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Pięć kolekcji istnieje z kompletem pól; żadne pole z rozdz. 3.5–3.9 nie zostało pominięte.
@@ -302,7 +305,7 @@
 - [ ] Unikalność `(pilgrimage, slug)` działa w obrębie pielgrzymki i nie blokuje tego samego sluga w innej pielgrzymce.
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/content-collections.test.mjs` → wklejony wynik.
+- `node --test tests/integration/content-collections.test.mjs` → wklejony wynik.
 - `docker compose exec api /pb/pocketbase migrate history` → wklejony wiersz `1751000200_content`.
 - Wklejony fragment odpowiedzi `GET /api/collections/songs` z definicją pola `lines` i indeksem unikalnym.
 - Wklejony komunikat `400` z testu negatywnego (nieznany `type`).
@@ -313,9 +316,9 @@
 
 ---
 
-## B-05 — Migracje kolekcji użytkownika: `user_points`, `favorites`, `access_logs`, `email_messages`
+## B-05 — Migracje kolekcji użytkownika: `user_points`, `favorites`, `push_subscriptions`, `access_logs`, `email_messages`
 
-**Cel:** powstają cztery kolekcje należące do użytkownika i do systemu: prywatne punkty mapy, polimorficzne ulubione, rejestr dostępu do danych osobowych oraz kolejka i historia wysyłki e-maili — z indeksami i jawnym zakazem zapisywania kodów OTP.
+**Cel:** powstaje pięć kolekcji: prywatne punkty mapy, polimorficzne ulubione, subskrypcje powiadomień push, rejestr dostępu do danych osobowych oraz kolejka i historia wysyłki e-maili — z indeksami i jawnym zakazem zapisywania kodów OTP.
 
 **Kontekst:** W prototypie punkty i ulubione żyły w `localStorage` pod kluczami `pielgrzym:points` i `pielgrzym:favs` i ginęły przy czyszczeniu danych (`docs/recon/01-frontend-audit.md:109-118`, `docs/architecture/model-danych.md:252-253`). `favorites` jest **jedną** kolekcją polimorficzną zamiast trzech kolekcji per typ — kosztem jest brak więzu klucza obcego, więc integralność pilnuje walidacja w B-10 (`docs/architecture/model-danych.md:264-266`). `access_logs` realizuje obowiązek rejestrowania dostępu z ADR-0010 § 6 (`docs/adr/0010-lokalizacja-bezpieczenstwo-danych.md:58-62`) i wiersz 7 rejestru czynności przetwarzania (`docs/architecture/rodo.md:32`). Kody OTP **nigdy** nie trafiają do `email_messages` — trzyma je wbudowana kolekcja systemowa `_otps` (`docs/architecture/model-danych.md:292-296`).
 
@@ -328,20 +331,23 @@
 | zmień | `apps/api/README.md` | tabela kolekcji użytkownika + adnotacja „kody OTP nie są tu zapisywane” |
 
 **Jak to zrobić (kroki):**
-1. Utwórz `apps/api/migrations/1751000300_userdata.js` z czterema kolekcjami.
+1. Utwórz `apps/api/migrations/1751000300_userdata.js` z pięcioma kolekcjami.
 2. `user_points` (`docs/architecture/model-danych.md:241-250`): `user` (relation → `users`, required), `pilgrimage` (relation → `pilgrimages`, required), `name` (text, required), `lat` (number, required), `lng` (number, required), `note` (text).
-   Indeks: `CREATE INDEX `idx_user_points_user` ON `user_points` (user)`.
+   Indeks: `CREATE INDEX idx_user_points_user ON user_points (user)`.
 3. `favorites` (`docs/architecture/model-danych.md:255-266`): `user` (required), `pilgrimage` (required), `item_type` (select: `song`/`prayer`, required), `item_id` (text, required).
-   Indeks: `CREATE UNIQUE INDEX `idx_favorites_unique` ON `favorites` (user, pilgrimage, item_type, item_id)` — jeden użytkownik nie może dodać tego samego elementu dwa razy.
-4. `access_logs` (`docs/architecture/model-danych.md:268-278`): `user` (relation → `users`), `pilgrimage` (relation → `pilgrimages`), `action` (select: `list_participants`/`view_participant`/`export_participants`/@@delete_data`, required), `record_count` (number).
-   Indeksy: `idx_access_logs_created` (created)`, `idx_access_logs_pilgrimage` (pilgrimage)` — pierwszy obsługuje retencję 12 miesięcy, drugi raportowanie.
+   Indeks: `CREATE UNIQUE INDEX idx_favorites_unique ON favorites (user, pilgrimage, item_type, item_id)` — jeden użytkownik nie może dodać tego samego elementu dwa razy.
+4. `access_logs` (`docs/architecture/model-danych.md:268-278`): `user` (relation → `users`), `pilgrimage` (relation → `pilgrimages`), `action` (select: `list_participants`/`view_participant`/`export_participants`/`delete_data`, required), `record_count` (number).
+   Indeksy: `idx_access_logs_created` (created), `idx_access_logs_pilgrimage` (pilgrimage) — pierwszy obsługuje retencję 12 miesięcy, drugi raportowanie.
    Pole `created` jest prowadzone automatycznie przez PocketBase — nie dodawaj własnego znacznika czasu.
 5. `email_messages` (`docs/architecture/model-danych.md:280-296`): `to` (email), `template` (text: `otp`/`enrollment_confirmation`/`reminder`), `status` (select: `queued`/`sent`/`failed`), `error` (text), `attempts` (number), `pilgrimage` (relation), plus automatyczne `created`.
-   Indeksy: `idx_email_messages_to_created` (to, created)` — używa go licznik limitów z B-08.
-6. **Zakaz:** nie dodawaj do `email_messages` żadnego pola z kodem, jego skrótem ani identyfikatorem OTP. Kody żyją w `_otps` i tylko tam. Test z kroku 9 tego pilnuje.
-7. Wszystkie reguły dostępu ustaw na `null` (zamknięte) — otwiera je B-06.
-8. Zastosuj migrację i sprawdź `migrate history`.
-9. Uzupełnij `apps/api/README.md` o tabelę czterech kolekcji oraz zdanie: „Kody OTP nie są zapisywane w `email_messages`; trzyma je systemowa kolekcja `_otps`”.
+   Indeksy: `idx_email_messages_to_created` (to, created) — używa go licznik limitów z B-08.
+6. `push_subscriptions` (`docs/architecture/model-danych.md:271-278`): `user` (relation → `users`, required), `pilgrimage` (relation → `pilgrimages`, opcjonalna), `endpoint` (text, required, **unikalny**), `p256dh` (text, required), `auth` (text, required), `user_agent` (text).
+   Indeks: `CREATE UNIQUE INDEX idx_push_subscriptions_endpoint ON push_subscriptions (endpoint)` — ponowna rejestracja tej samej przeglądarki aktualizuje rekord, nie tworzy drugiego.
+   Kolekcja należy do właściciela; regułę `user = @request.auth.id` ustawia B-06 (tutaj reguły pozostają `null`). Powiadomienia push to zadanie `C-03` i wymagają **ADR-0012** (nowy cel przetwarzania danych) — ta migracja tworzy wyłącznie miejsce na dane.
+7. **Zakaz:** nie dodawaj do `email_messages` żadnego pola z kodem, jego skrótem ani identyfikatorem OTP. Kody żyją w `_otps` i tylko tam. Test z kroku 10 tego pilnuje.
+8. Wszystkie reguły dostępu ustaw na `null` (zamknięte) — otwiera je B-06.
+9. Zastosuj migrację i sprawdź `migrate history`.
+10. Uzupełnij `apps/api/README.md` o tabelę pięciu kolekcji oraz zdanie: „Kody OTP nie są zapisywane w `email_messages`; trzyma je systemowa kolekcja `_otps`”.
 
 **Kontrakt / interfejsy:**
 - `favorites.item_id` wskazuje rekord z `songs` albo `prayers` zależnie od `item_type`; **brak więzu klucza obcego** — integralność zapewnia walidacja zapisu (B-10) i cykliczne czyszczenie sierot (E8).
@@ -349,30 +355,35 @@
 - `email_messages.template` przyjmuje wartości `otp`, `enrollment_confirmation`, `reminder`; wiersz OTP zapisuje B-08, a jego status aktualizuje B-09 (`queued` → `sent`/`failed`).
 - Indeksy są kontraktem wydajnościowym: lista uczestników, licznik limitów i retencja logów polegają na nich.
 - Rekordy w `user_points` i `favorites` są widoczne **wyłącznie** dla właściciela (reguła z B-06).
+- `push_subscriptions` jest widoczna **wyłącznie** dla właściciela (`user = @request.auth.id`, `docs/architecture/model-danych.md:280-283`); `endpoint` jest unikalny w skali systemu.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/userdata-collections.test.mjs`: (a) cztery kolekcje istnieją z kompletem pól; (b) trzy indeksy z kroków 2–5 są obecne; (c) `favorites.item_type` ma dokładnie wartości `song` i `prayer`.
+- `tests/integration/userdata-collections.test.mjs`: (a) pięć kolekcji istnieje z kompletem pól; (b) cztery indeksy z kroków 2–6 są obecne; (c) `favorites.item_type` ma dokładnie wartości `song` i `prayer`.
 - Test pozytywny: `POST /api/collections/favorites/records` z tokenem superusera → `200`.
 - **Test negatywny (duplikat ulubionego):** drugi identyczny rekord w `favorites` → `400` (naruszenie indeksu unikalnego).
 - **Test negatywny (brak kodu OTP w bazie):** żądanie kodu OTP, następnie odczyt wszystkich rekordów `email_messages` i sprawdzenie, że **żadne** pole nie zawiera 6-cyfrowego kodu ani wartości zwróconej w polu `otpId`; dodatkowo sprawdzenie, że żadne pole kolekcji nie nazywa się `otp`, `code` ani `otp_id`.
 - **Test negatywny (nieznana akcja):** `POST /api/collections/access_logs/records` z `action: "read"` → `400`.
-- Komenda: `node --test apps/api/tests/userdata-collections.test.mjs`.
+- **Test negatywny (cudza subskrypcja):** użytkownik A listuje `push_subscriptions` → nie widzi rekordu użytkownika B (lista pusta, bez wycieku treści).
+- **Test negatywny (duplikat `endpoint`):** drugi rekord z tym samym `endpoint` → `400` (naruszenie indeksu unikalnego).
+- Komenda: `node --test tests/integration/userdata-collections.test.mjs`.
 
 **Kryteria akceptacji:**
-- [ ] Cztery kolekcje istnieją z kompletem pól z rozdz. 3.10–3.13.
+- [ ] Pięć kolekcji istnieje z kompletem pól z rozdz. 3.10–3.13 (w tym `push_subscriptions`, rozdz. 3.11.1).
 - [ ] `favorites` jest jedną kolekcją polimorficzną z indeksem unikalnym na czterech polach.
 - [ ] `access_logs` ma dokładnie cztery dozwolone akcje i indeks na `created`.
 - [ ] W `email_messages` nie ma żadnego pola z kodem OTP ani jego identyfikatorem (potwierdzone testem negatywnym).
-- [ ] Reguły wszystkich czterech kolekcji mają wartość `null` i są otwierane dopiero w B-06.
+- [ ] Reguły wszystkich pięciu kolekcji mają wartość `null` i są otwierane dopiero w B-06.
+- [ ] `push_subscriptions` ma unikalny indeks na `endpoint`, a regułę właściciela ustawia B-06.
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/userdata-collections.test.mjs` → wklejony wynik.
+- `node --test tests/integration/userdata-collections.test.mjs` → wklejony wynik.
 - `docker compose exec api /pb/pocketbase migrate history` → wklejony wiersz `1751000300_userdata`.
 - Wklejona definicja `favorites` z API (pola + indeks unikalny) i definicja `access_logs` (wartości `action`).
 - Wklejony wynik testu negatywnego „brak kodu OTP w bazie”.
+- Wklejona definicja `push_subscriptions` z API (pola + indeks unikalny `idx_push_subscriptions_endpoint`).
 
 **ADR:** ADR-0010 § 3, 4 i 6 (zgody i ich wersjonowanie, retencja 12 miesięcy dla logów, rejestrowanie dostępu), ADR-0003 § 3 (kod w bazie systemowej, nie w naszej kolekcji), ADR-0002 § 3 (schema wyłącznie migracjami).
-**Ryzyka / uwagi:** `favorites` nie ma więzów klucza obcego, więc po skasowaniu pieśni mogą zostać sieroty — obsługa sierot należy do E8 (retencja i czyszczenie); nie dokładaj tu kaskad, bo usunięcie pieśni nie może usuwać ulubionych innych użytkowników bez decyzji. Nazwa pola w `access_logs` to `user` (nie `actor@@) i wartości akcji są czteroelementowe — jeżeli E3 (E3-12) używa innych nazw, to E3 wymaga korekty, a nie migracja (patrz Ryzyka w B-11).
+**Ryzyka / uwagi:** `favorites` nie ma więzów klucza obcego, więc po skasowaniu pieśni mogą zostać sieroty — obsługa sierot należy do E8 (retencja i czyszczenie); nie dokładaj tu kaskad, bo usunięcie pieśni nie może usuwać ulubionych innych użytkowników bez decyzji. Nazwa pola w `access_logs` to `user` (nie `actor`) i wartości akcji są czteroelementowe — jeżeli E3 (E3-12) używa innych nazw, to E3 wymaga korekty, a nie migracja (patrz Ryzyka w B-11). Uwaga o `push_subscriptions`: tabela reguł w `docs/architecture/model-danych.md` § 4 nie ma jeszcze wiersza dla tej kolekcji — regułę ustawiamy zgodnie z rozdz. 3.11.1 (`user = @request.auth.id`), a uzupełnienie tabeli to zadanie dokumentacyjne w E9.
 **Rozmiar:** M
 
 ---
@@ -388,14 +399,14 @@
 **Pliki do zmiany:**
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `apps/api/migrations/1751000400_access_rules.js` | reguły `list`/`view`/`create`/`update`/`delete` dla wszystkich 13 kolekcji |
-| utwórz | `apps/api/tests/helpers/api.mjs` | `apiUrl()`, `asAdmin()`, `asUser(email)`, `listRecords()`, `createRecord()`, `updateRecord()` |
-| utwórz | `apps/api/tests/access-rules.test.mjs` | macierz pozytywnych i negatywnych przypadków reguł |
+| utwórz | `apps/api/migrations/1751000400_access_rules.js` | reguły `list`/`view`/`create`/`update`/`delete` dla wszystkich 14 kolekcji |
+| utwórz | `tests/integration/helpers/api.mjs` | `apiUrl()`, `asAdmin()`, `asUser(email)`, `listRecords()`, `createRecord()`, `updateRecord()` |
+| utwórz | `tests/integration/rules/access-rules.test.mjs` | macierz pozytywnych i negatywnych przypadków reguł |
 | zmień | `apps/api/README.md` | tabela „kolekcja → kto może → dokładny string reguły → status weryfikacji” |
-| zmień | `package.json` (root) | skrypt `test:api` = `node --test apps/api/tests/` |
+| zmień | `package.json` (root) | skrypt `test:api` = `node --test tests/integration/` |
 
 **Jak to zrobić (kroki):**
-1. Utwórz `apps/api/tests/helpers/api.mjs` — **jeden** helper dla wszystkich zadań E1 (B-07…B-14 go używają; nie twórz drugiego).
+1. Utwórz `tests/integration/helpers/api.mjs` — **jeden** helper dla wszystkich zadań E1 (B-07…B-14 go używają; nie twórz drugiego).
    `apiUrl()` zwraca `process.env.PB_URL || "http://127.0.0.1:8090"`.
    `asAdmin()` wysyła `POST /api/collections/_superusers/auth-with-password` z `PB_ADMIN_EMAIL`/`PB_ADMIN_PASSWORD` i zwraca nagłówek `Authorization`.
    `asUser(email)` wykonuje trzy kroki: `POST /api/collections/users/request-otp` → odczyt `otpId`; `GET /api/ordynariat/test/last-otp?email=<adres>` → kod (endpoint powstaje w B-07 i działa **tylko** poza produkcją); `POST /api/collections/users/auth-with-otp` z ciałem `{ otpId, password: kod }` → `{ token, record }`.
@@ -409,18 +420,18 @@
    `updateRule = '(user = @request.auth.id && status != "cancelled") || @request.auth.role = "admin"'`; `deleteRule = '@request.auth.role = "admin"'`.
    `songs`, `prayers`, `map_points`, `plan_days`: `listRule = viewRule = '(pilgrimage.status = "published" && is_published = true) || @request.auth.role = "admin"'`; zapis: `'@request.auth.role = "admin"'`.
    `events`: `listRule = viewRule = '(pilgrimage.status = "published" && day.is_published = true) || @request.auth.role = "admin"'`; zapis: `'@request.auth.role = "admin"'` (kolekcja `events` nie ma własnego pola publikacji — publikacja wynika z dnia i pielgrzymki).
-   `user_points`, `favorites`: wszystkie cztery operacje `'user = @request.auth.id'`.
+   `user_points`, `favorites`, `push_subscriptions`: wszystkie cztery operacje `'user = @request.auth.id'` (widoczność wyłącznie właściciela — `docs/architecture/model-danych.md:280-283`).
    `access_logs`: `listRule = viewRule = '@request.auth.role = "admin"'`, `createRule = updateRule = deleteRule = null` (zapis wyłącznie z hooka — kod po stronie serwera zapisuje przez `$app.save()`, omijając reguły API).
    `email_messages`: `listRule = viewRule = '@request.auth.role = "admin"'`, `createRule = null`, `updateRule = deleteRule = '@request.auth.role = "admin"'`.
 3. **Nie ufaj składni z kroku 2.** Uruchom testy i dla każdej reguły, która nie działa zgodnie z intencją, popraw string i **zapisz działającą wersję** w tabeli w `apps/api/README.md` wraz z informacją, co było nie tak. Reguła bez testu nie istnieje.
 4. Zastosuj migrację i sprawdź efekt: `docker compose -f infra/docker/docker-compose.yml up -d --force-recreate api`, potem `GET /api/collections` z tokenem superusera → każda kolekcja ma wszystkie pięć reguł ustawionych zgodnie z tabelą.
 5. Zbuduj dane testowe (przez `asAdmin()`): pielgrzymka A (status `published`, `enrollment_open: true`) i pielgrzymka B (status `draft`). W A: dwa zapisy — uczestnik `a1@example.com` i `a2@example.com`; w B: jeden zapis `b1@example.com`. Wszystkie dane fikcyjne (AGENTS.md § 5).
 6. Napisz macierz przypadków tak, by każdy wiersz tabeli z rozdz. 4 miał co najmniej jeden test pozytywny i jeden negatywny. Nazwy testów w konwencji: `<kolekcja> — <rola> — <operacja> — <oczekiwany wynik>`.
-7. Dodaj do `package.json` (root) skrypt `"test:api": "node --test apps/api/tests/"` i uruchom `npm run test:api`.
-8. Uzupełnij `apps/api/README.md` tabelą: kolekcja → rola → dozwolona operacja → **dokładny string reguły** → czy potwierdzona testem. Tabela jest źródłem prawdy dla E3 i E6; `docs/architecture/reguly-dostepu.md` powstaje dopiero w E6 (T-06) jako dokument przekrojowy — nie twórz go tutaj, żeby nie było dwóch wersji.
+7. Dodaj do `package.json` (root) skrypt `"test:api": "node --test tests/integration/"` i uruchom `npm run test:api`.
+8. Uzupełnij `apps/api/README.md` tabelą: kolekcja → rola → dozwolona operacja → **dokładny string reguły** → czy potwierdzona testem. Tabela jest źródłem prawdy dla E3 i E6; `docs/architecture/reguly-dostepu.md` powstaje dopiero w E6 (T-06) jako dokument przekrojowy — nie twórz go tutaj, żeby nie było dwóch wersji. Test z tego zadania (`tests/integration/rules/access-rules.test.mjs`) jest szybką bramką E1 bez zależności od Vitest; E6 (T-06) przenosi tę samą macierz na wspólny harness (`tests/integration/access-rules/**`, T-02) i ta wersja jest docelowa.
 
 **Kontrakt / interfejsy:**
-- `apps/api/tests/helpers/api.mjs` eksportuje: `apiUrl(): string`, `asAdmin(): Promise<{ token: string }>`, `asUser(email: string): Promise<{ token: string, record: object }>`, `listRecords(collection: string, auth: { token?: string } | null, query?: string): Promise<{ status: number, items: any[] }>`, `createRecord(collection: string, body: object, auth: { token?: string } | null): Promise<{ status: number, body: any }>`, `updateRecord(collection: string, id: string, body: object, auth): Promise<{ status: number }>`. Zmienne środowiskowe: `PB_URL`, `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`.
+- `tests/integration/helpers/api.mjs` eksportuje: `apiUrl(): string`, `asAdmin(): Promise<{ token: string }>`, `asUser(email: string): Promise<{ token: string, record: object }>`, `listRecords(collection: string, auth: { token?: string } | null, query?: string): Promise<{ status: number, items: any[] }>`, `createRecord(collection: string, body: object, auth: { token?: string } | null): Promise<{ status: number, body: any }>`, `updateRecord(collection: string, id: string, body: object, auth): Promise<{ status: number }>`. Zmienne środowiskowe: `PB_URL`, `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`.
 - Reguła „nie widzi” oznacza dla testu jedną z trzech rzeczy i **każda jest akceptowana**: pusta lista przy `200`, `403` albo `404`. Test failuje wtedy i tylko wtedy, gdy w odpowiedzi pojawi się rekord, którego nie powinno być. Kod statusu sam w sobie nie jest dowodem.
 - `@request.auth.role` to pole z kolekcji `users` (select). Zmiana nazwy pola `role` wymaga zmiany **wszystkich** reguł w tym pliku.
 - Tabela w `apps/api/README.md` jest kontraktem dla E3 (guardy i log dostępu), E6 (T-06) i E8 (dostęp do danych).
@@ -437,10 +448,10 @@
 - Żądanie **bez tokenu** do każdej kolekcji z danymi osobowymi (`participants`, `users`, `favorites`, `user_points`, `access_logs`, `email_messages`) → zero rekordów w odpowiedzi (pętla po liście kolekcji; nowa kolekcja z danymi osobowymi musi zostać dodana do tej listy).
 - Test pozytywny: `asAdmin()` widzi rekordy z obu pielgrzymek; `asUser('a1@example.com')` widzi własny rekord i tylko jego.
 - **Test negatywny, który dowodzi, że testy nie są puste:** na kopii gałęzi zmień w `1751000400_access_rules.js` regułę `listRule` kolekcji `participants` na `""`, przebuduj kontener i uruchom testy — przypadki negatywne **muszą** być czerwone. Wróć do poprawnej reguły.
-- Komenda: `npm run test:api` (albo `node --test apps/api/tests/access-rules.test.mjs`).
+- Komenda: `npm run test:api` (albo `node --test tests/integration/rules/access-rules.test.mjs`).
 
 **Kryteria akceptacji:**
-- [ ] Wszystkie 13 kolekcji ma ustawione pięć reguł; żadna nie ma wartości „domyślnej” ani pustej reguły zapisu.
+- [ ] Wszystkie 14 kolekcji ma ustawione pięć reguł; żadna nie ma wartości „domyślnej” ani pustej reguły zapisu.
 - [ ] Każdy wiersz tabeli z `docs/architecture/model-danych.md:316-326` ma co najmniej jeden test pozytywny i jeden negatywny.
 - [ ] Test „A nie widzi B” i test „A nie widzi innej pielgrzymki” przechodzą i są nazwane wprost w wyniku.
 - [ ] Celowe otwarcie reguły (`""`) powoduje czerwone testy negatywne; wynik obu przebiegów jest wklejony.
@@ -449,7 +460,7 @@
 **Dowód wykonania (wymagany w PR):**
 - `npm run test:api` → wklejony wynik z liczbą przypadków (osobno liczba negatywnych).
 - Przebieg na kopii z celowo otwartą regułą `participants.listRule` → wklejone czerwone testy negatywne; potem przebieg po przywróceniu → zielony.
-- Wklejona tabela reguł z `apps/api/README.md` (13 wierszy).
+- Wklejona tabela reguł z `apps/api/README.md` (14 wierszy).
 - Wklejona odpowiedź `GET /api/collections/participants` z sekcją reguł (dowód, że migracja faktycznie je ustawiła).
 
 **ADR:** ADR-0006 pkt 2 (test reguł dostępu obowiązkowy, negatywny ważniejszy od pozytywnego), ADR-0010 § 6 (zakres dostępu: własny rekord, pielgrzymka organizatora), ADR-0002 § 3-4 (reguły w migracjach, nie w panelu), AGENTS.md § 9.2.
@@ -469,20 +480,20 @@
 **Pliki do zmiany:**
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `apps/api/hooks/otp.pb.js` | `onRecordRequestOTPRequest` (rejestracja), `routerAdd@@ dla dev-only endpointu testowego |
+| utwórz | `apps/api/hooks/onRecordRequestOTPRequest.pb.js` | `onRecordRequestOTPRequest` (rejestracja), `routerAdd` dla dev-only endpointu testowego |
 | utwórz | `apps/api/hooks/lib/test-mailbox.js` | pamięć procesu: `remember(email, code, otpId)`, `last(email)`, `clear()` |
-| utwórz | `apps/api/tests/otp-registration.test.mjs` | testy rejestracji i normalizacji adresu |
+| utwórz | `tests/integration/otp-registration.test.mjs` | testy rejestracji i normalizacji adresu |
 | zmień | `apps/api/README.md` | opis endpointu testowego i warunku, pod jakim działa |
 
 **Jak to zrobić (kroki):**
-1. Utwórz `apps/api/hooks/lib/test-mailbox.js` (bez sufiksu `.pb.js`, więc PocketBase go nie załaduje automatycznie — będzie wymagany przez hook). Trzyma `Map@@ w pamięci procesu: `remember(email, code, otpId)` zapisuje `{ code, otpId, at }`, `last(email)` zwraca ostatni wpis albo `null`, `clear()` czyści mapę (używane w testach). Pamięć procesu jest tu zaletą: **kod nigdy nie trafia do logów ani do bazy**.
-2. W `apps/api/hooks/otp.pb.js` zarejestruj `onRecordRequestOTPRequest((e) => { ... })`:
+1. Utwórz `apps/api/hooks/lib/test-mailbox.js` (bez sufiksu `.pb.js`, więc PocketBase go nie załaduje automatycznie — będzie wymagany przez hook). Trzyma `Map` w pamięci procesu: `remember(email, code, otpId)` zapisuje `{ code, otpId, at }`, `last(email)` zwraca ostatni wpis albo `null`, `clear()` czyści mapę (używane w testach). Pamięć procesu jest tu zaletą: **kod nigdy nie trafia do logów ani do bazy**.
+2. W `apps/api/hooks/onRecordRequestOTPRequest.pb.js` zarejestruj `onRecordRequestOTPRequest((e) => { ... })`:
    pobierz adres z żądania, znormalizuj go (przycięcie białych znaków + `toLowerCase()`),
    poszukaj rekordu w `users` przez `$app.findAuthRecordByEmail("users", email)` w bloku `try/catch` (brak rekordu to nie błąd),
    jeżeli rekord nie istnieje — utwórz nowy przez `new Record(collection)`, ustaw `email`, `role = "user"`, `consent_marketing = false`, `verified = true` i zapisz przez `$app.save(record)`,
    jeżeli rekord **istnieje** — nie zmieniaj mu roli ani innych pól (nadanie roli `admin` musi przetrwać ponowne logowanie).
 3. Hook **nie może** przerywać przepływu: po wykonaniu pracy wywołaj `e.next()`. Wyjątek w tym hooku oznacza, że użytkownik nie dostanie kodu.
-4. Obsłuż wyścig: dwóch równoległych żądań dla tego samego nowego adresu nie może utworzyć dwóch kont. Zapisz rekord w `try/catch` i przy błędzie unikalności ponów odczyt przez `findAuthRecordByEmail`. E-mail w kolekcji `auth@@ jest unikalny, więc baza jest ostatnią linią obrony.
+4. Obsłuż wyścig: dwóch równoległych żądań dla tego samego nowego adresu nie może utworzyć dwóch kont. Zapisz rekord w `try/catch` i przy błędzie unikalności ponów odczyt przez `findAuthRecordByEmail`. E-mail w kolekcji `auth` jest unikalny, więc baza jest ostatnią linią obrony.
 5. W tym samym pliku zarejestruj endpoint testowy:
    `routerAdd("GET", "/api/ordynariat/test/last-otp", (c) => { ... })`.
    Warunek działania: `$os.getenv("APP_ENV") !== "production"`. Gdy warunek nie jest spełniony, zwróć `404` **bez** ciała (endpoint nie może nawet ujawniać, że istnieje).
@@ -490,7 +501,7 @@
    Adres bierz z parametru zapytania `email` i normalizuj tak samo jak w kroku 2.
 6. W `onMailerRecordOTPSend((e) => { ... })` w tym samym pliku (pełna obsługa treści i SMTP jest w B-09) zapisz kod w test-mailboxie: odczytaj kod z kontekstu wysyłki (pole OTP w rekordzie zdarzenia) i wywołaj `remember(email, code, otpId)`. Wywołaj `e.next()` na końcu.
 7. Zrestartuj kontener: `docker compose -f infra/docker/docker-compose.yml restart api`. Błąd składni w hooku pojawia się w `docker compose logs api` — sprawdź logi po restarcie, zanim uznasz, że hook działa.
-8. Napisz `apps/api/tests/otp-registration.test.mjs` z użyciem helpera z B-06.
+8. Napisz `tests/integration/otp-registration.test.mjs` z użyciem helpera z B-06.
 9. Sprawdź ręcznie pełny przepływ: `Invoke-RestMethod -Method Post -Uri http://localhost:8090/api/collections/users/request-otp -ContentType "application/json" -Body '{"email":"nowy@example.com"}'` → odpowiedź z `otpId`; `Invoke-RestMethod "http://localhost:8090/api/ordynariat/test/last-otp?email=nowy@example.com"` → kod; `POST .../auth-with-otp` z `{ otpId, password }` → token.
 
 **Kontrakt / interfejsy:**
@@ -502,13 +513,13 @@
 - Nazwy hooków są kontraktem z E6 (T-08) i E2 (F-07): `onRecordRequestOTPRequest`, `onMailerRecordOTPSend`.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/otp-registration.test.mjs`: (a) pierwsze `request-otp` dla nowego adresu tworzy dokładnie jeden rekord w `users` z `role = "user"`; (b) drugie żądanie dla tego samego adresu **nie** tworzy drugiego rekordu (liczba rekordów nadal 1); (c) pełny przepływ: żądanie → kod z endpointu testowego → `auth-with-otp` → odpowiedź zawiera `token` i `record.role === "user"`.
+- `tests/integration/otp-registration.test.mjs`: (a) pierwsze `request-otp` dla nowego adresu tworzy dokładnie jeden rekord w `users` z `role = "user"`; (b) drugie żądanie dla tego samego adresu **nie** tworzy drugiego rekordu (liczba rekordów nadal 1); (c) pełny przepływ: żądanie → kod z endpointu testowego → `auth-with-otp` → odpowiedź zawiera `token` i `record.role === "user"`.
 - Normalizacja: `Nowy@Example.COM` i `nowy@example.com` to **jedno** konto (drugie żądanie nie tworzy rekordu; logowanie kodem działa dla obu zapisów).
 - Rola nie jest nadpisywana: ustaw ręcznie `role = "admin"` istniejącemu użytkownikowi, wywołaj `request-otp`, sprawdź, że rola nadal ma wartość `admin`.
 - **Test negatywny (produkcja):** uruchom kontener z `APP_ENV=production` i wywołaj `GET /api/ordynariat/test/last-otp` → `404`, a ciało odpowiedzi **nie** zawiera kodu ani informacji o koncie.
 - **Test negatywny (zły adres):** `request-otp` z adresem bez domeny (`"nie-adres"`) → `400` i **żaden** nowy rekord w `users` nie powstaje.
 - **Test negatywny (brak kodu w logach):** po żądaniu kodu sprawdź `docker compose logs api --since 1m` → wiersze nie zawierają kodu zwróconego przez endpoint testowy.
-- Komenda: `node --test apps/api/tests/otp-registration.test.mjs`.
+- Komenda: `node --test tests/integration/otp-registration.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Nowy adres e-mail po pierwszym `request-otp` ma konto z rolą `user` i może się zalogować kodem (dowód: token w odpowiedzi).
@@ -518,7 +529,7 @@
 - [ ] `docker compose logs api` po restarcie nie zawiera błędów ładowania hooka.
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/otp-registration.test.mjs` → wklejony wynik.
+- `node --test tests/integration/otp-registration.test.mjs` → wklejony wynik.
 - Wklejony ciąg poleceń PowerShell: `request-otp` → `last-otp` → `auth-with-otp` z widocznym tokenem (kod zamaskowany gwiazdkami).
 - `docker compose logs api --since 1m` → wklejone 5 linii po żądaniu kodu (bez kodu w treści).
 - Wklejony wynik testu negatywnego z `APP_ENV=production` (`404`).
@@ -540,14 +551,14 @@
 **Pliki do zmiany:**
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `apps/api/hooks/otp-limits.pb.js` | `onRecordRequestOTPRequest` z licznikiem: okno 60 s i 3600 s na adres |
-| zmień | `apps/api/hooks/otp.pb.js` | wywołanie sprawdzenia limitów przed utworzeniem kodu (jeden łańcuch hooków) |
-| utwórz | `apps/api/tests/otp-limits.test.mjs` | testy progów i testy negatywne |
+| utwórz | `apps/api/hooks/otpRateLimit.pb.js` | `onRecordRequestOTPRequest` z licznikiem: okno 60 s i 3600 s na adres |
+| zmień | `apps/api/hooks/onRecordRequestOTPRequest.pb.js` | wywołanie sprawdzenia limitów przed utworzeniem kodu (jeden łańcuch hooków) |
+| utwórz | `tests/integration/otp-limits.test.mjs` | testy progów i testy negatywne |
 | zmień | `docs/architecture/auth-kontrakt.md` | sekcja limitów per e-mail: progi, źródło licznika, treść komunikatu |
 
 **Jak to zrobić (kroki):**
 1. Licznikiem jest kolekcja `email_messages` (B-05) — **nie** tworzymy nowej kolekcji. Każde przyjęte żądanie kodu zapisuje wiersz `{ to: <adres>, template: "otp", status: "queued", attempts: 0 }` **przed** próbą wysyłki. Dzięki temu limit działa nawet wtedy, gdy SMTP zawiedzie.
-2. W `apps/api/hooks/otp-limits.pb.js`, w hooku `onRecordRequestOTPRequest`, przed utworzeniem kodu:
+2. W `apps/api/hooks/otpRateLimit.pb.js`, w hooku `onRecordRequestOTPRequest`, przed utworzeniem kodu:
    `const sixty = $app.findRecordsByFilter("email_messages", "to = {:email} && created > {:since}", "-created", 1, 0, { email, since: <ISO sprzed 60 s> })` — jeżeli wynik niepusty, przerwij żądaniem 429;
    `const hour = $app.findRecordsByFilter("email_messages", "to = {:email} && created > {:since} && template = 'otp'", "", 0, 0, { email, since: <ISO sprzed 3600 s> })` — jeżeli liczba wierszy jest równa 5 lub większa, przerwij żądaniem 429.
    Wartości progów czytaj z `$os.getenv("OTP_COOLDOWN_SECONDS", "60")` i `$os.getenv("OTP_MAX_PER_HOUR", "5")`.
@@ -567,11 +578,11 @@
 - E2 (F-07) pokazuje użytkownikowi odliczanie 60 s i komunikat „użyj kodu z poprzedniej wiadomości” — ten hook jest źródłem prawdy dla obu zachowań.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/otp-limits.test.mjs`: (a) pierwsze żądanie dla adresu → `200`; (b) natychmiastowe drugie żądanie dla **tego samego** adresu → `429`; (c) żądanie dla **innego** adresu w tym samym momencie → `200` (dowód, że limit jest per e-mail, a nie globalny).
+- `tests/integration/otp-limits.test.mjs`: (a) pierwsze żądanie dla adresu → `200`; (b) natychmiastowe drugie żądanie dla **tego samego** adresu → `429`; (c) żądanie dla **innego** adresu w tym samym momencie → `200` (dowód, że limit jest per e-mail, a nie globalny).
 - **Test negatywny (szóste żądanie w godzinie):** wyślij pięć żądań dla jednego adresu, rozsuwając je w czasie powyżej okna 60 s (w teście użyj pięciu różnych adresów, aby nie czekać — patrz uwaga niżej) → szóste żądanie musi zwrócić `429`. Realizacja bez czekania: wywołaj hook z wstrzykniętym czasem albo ustaw w kontenerze testowym `OTP_COOLDOWN_SECONDS=0` i wykonaj sześć żądań pod rząd — piąte przechodzi, szóste zwraca `429`.
 - **Test negatywny (po przekroczeniu limitu nie powstaje nowy wiersz):** po szóstym żądaniu liczba wierszy w `email_messages` dla tego adresu wynosi dokładnie 5.
 - **Test pozytywny (odblokowanie po oknie):** z `OTP_COOLDOWN_SECONDS=2` dwa żądania w odstępie 3 s kończą się `200` (dowód, że okno faktycznie mija, a nie blokuje na stałe).
-- Komenda: `OTP_COOLDOWN_SECONDS=0 node --test apps/api/tests/otp-limits.test.mjs` — wolny przypadek z prawdziwym oczekiwaniem 61 s oznacz jako pomijalny przez `SKIP_SLOW=1` i udokumentuj to w README.
+- Komenda: `OTP_COOLDOWN_SECONDS=0 node --test tests/integration/otp-limits.test.mjs` — wolny przypadek z prawdziwym oczekiwaniem 61 s oznacz jako pomijalny przez `SKIP_SLOW=1` i udokumentuj to w README.
 
 **Kryteria akceptacji:**
 - [ ] Drugie żądanie kodu dla tego samego adresu w ciągu 60 s zwraca `429`, a żądanie dla innego adresu w tym samym czasie przechodzi.
@@ -581,7 +592,7 @@
 - [ ] Progi są konfigurowalne zmiennymi środowiskowymi i opisane w `docs/architecture/auth-kontrakt.md`.
 
 **Dowód wykonania (wymagany w PR):**
-- `OTP_COOLDOWN_SECONDS=0 node --test apps/api/tests/otp-limits.test.mjs` → wklejony wynik z widocznym przypadkiem „szóste żądanie → 429”.
+- `OTP_COOLDOWN_SECONDS=0 node --test tests/integration/otp-limits.test.mjs` → wklejony wynik z widocznym przypadkiem „szóste żądanie → 429”.
 - Wklejony wynik `Invoke-RestMethod` dla dwóch żądań pod rząd (drugie z błędem 429).
 - Wklejony fragment `auth-kontrakt.md` z tabelą limitów.
 - `docker compose exec api ...` albo `Invoke-RestMethod` na `GET /api/collections/email_messages/records?filter=(to='<adres>')` → pięć wierszy, żaden z kodem.
@@ -604,9 +615,9 @@
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
 | utwórz | `apps/api/hooks/templates/otp-pl.txt` | treść wiadomości z kodem, po polsku, bez linków |
-| utwórz | `apps/api/hooks/settings.pb.js` | `onBootstrap`: SMTP, nadawca i szablon z env; idempotentnie |
-| zmień | `apps/api/hooks/otp.pb.js` | `onMailerRecordOTPSend`: podstawienie treści, aktualizacja `email_messages` |
-| utwórz | `apps/api/tests/email-templates.test.mjs` | treść wiadomości, wersja polska, brak linku, brak kodu w logach |
+| zmień | `apps/api/hooks/settings.pb.js` | `onBootstrap`: SMTP, nadawca i szablon z env (plik powstaje w B-02); idempotentnie |
+| utwórz | `apps/api/hooks/mailTemplates.pb.js` | `onMailerRecordOTPSend`: podstawienie treści, aktualizacja `email_messages` |
+| utwórz | `tests/integration/email-templates.test.mjs` | treść wiadomości, wersja polska, brak linku, brak kodu w logach |
 | zmień | `.env.example` | `SMTP_*`, `MAIL_FROM`, `MAIL_FROM_NAME` z opisem wariantu API |
 
 **Jak to zrobić (kroki):**
@@ -626,7 +637,7 @@
    Zapisuj ustawienia **tylko wtedy, gdy wartości faktycznie się różnią** (hook działa przy każdym starcie; bezwarunkowy zapis nadpisuje ustawienia z panelu i generuje szum w logach).
    Gdy `SMTP_HOST` jest pusty, **nie** włączaj SMTP i wypisz w logu jedną linię: `SMTP nie skonfigurowane — kody OTP nie będą wysyłane`. Kontener musi wstać mimo braku poczty (dev bez SMTP jest normalnym scenariuszem).
 3. Ustaw szablon w konfiguracji kolekcji: w migracji z B-02 (albo nową migracją `1751000500_otp_template.js`, jeśli migracja `1751000000_users` jest już zmergowana — `docs/architecture/operacje.md:200`: „Nigdy nie edytujemy migracji, która trafiła już na produkcję”) ustaw `otp.emailTemplate` na treść z pliku. Placeholdery `{OTP}` i `{OTP_ID}` muszą pozostać nietknięte.
-4. W `onMailerRecordOTPSend` w `apps/api/hooks/otp.pb.js`: podstaw treść z pliku (odczyt przez `$os.readFile` z katalogu hooków), zapisz kod do test-mailboxa (B-07), a po udanej wysyłce zaktualizuj wiersz w `email_messages`: `status = "sent"`, `attempts = attempts + 1`. Przy błędzie wysyłki ustaw `status = "failed"`, `attempts` zwiększ, a w `error` wpisz **zredagowany** komunikat dostawcy (bez adresu odbiorcy i bez kodu). Wywołaj `e.next()`.
+4. Utwórz `apps/api/hooks/mailTemplates.pb.js` i w `onMailerRecordOTPSend`: podstaw treść z pliku (odczyt przez `$os.readFile` z katalogu hooków), zapisz kod do test-mailboxa (B-07), a po udanej wysyłce zaktualizuj wiersz w `email_messages`: `status = "sent"`, `attempts = attempts + 1`. Przy błędzie wysyłki ustaw `status = "failed"`, `attempts` zwiększ, a w `error` wpisz **zredagowany** komunikat dostawcy (bez adresu odbiorcy i bez kodu). Wywołaj `e.next()`.
 5. **Nigdy** nie wypisuj kodu ani pełnego adresu e-mail w logach. Adresy w logach aplikacji maskuj do postaci `j***@example.com` (AGENTS.md § 5). Jeżeli do diagnozy potrzebujesz wypisać adres, użyj maskowania.
 6. Wariant dostawcy API (Resend/Postmark) **nie** jest częścią tego zadania: rdzeń 0.40.5 wysyła przez SMTP (`docs/recon/04-backend-eval.md:170`), a wysyłka przez HTTP wymaga osobnego hooka i nie została zweryfikowana (`docs/recon/04-backend-eval.md:171`, luka 6). Zmienne `MAIL_API_KEY` i `SMTP_MODE` zostają w `.env.example` jako nieaktywny wariant opisany komentarzem.
 7. Zrestartuj kontener i sprawdź w logach, że nie ma błędu konfiguracji SMTP: `docker compose -f infra/docker/docker-compose.yml logs api --since 1m`.
@@ -642,12 +653,12 @@
 - Brak SMTP w dev nie blokuje startu kontenera — wypisywane jest jedno czytelne ostrzeżenie.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/email-templates.test.mjs`: (a) `GET /api/collections/users` (jako admin) pokazuje `otp.emailTemplate` zawierający `{OTP}`; (b) wyrenderowana wiadomość zawiera kod zwrócony przez endpoint testowy; (c) treść nie zawiera wzorca URL (`http://` ani `https://`) — test failuje przy jakimkolwiek linku; (d) treść zawiera frazę „zignoruj”.
+- `tests/integration/email-templates.test.mjs`: (a) `GET /api/collections/users` (jako admin) pokazuje `otp.emailTemplate` zawierający `{OTP}`; (b) wyrenderowana wiadomość zawiera kod zwrócony przez endpoint testowy; (c) treść nie zawiera wzorca URL (`http://` ani `https://`) — test failuje przy jakimkolwiek linku; (d) treść zawiera frazę „zignoruj”.
 - Wersja językowa: treść wiadomości składa się wyłącznie ze znaków z zakresu polskiego alfabetu, cyfr i podstawowej interpunkcji; test sprawdza, że brak w niej ciągów typowych dla angielskiego szablonu domyślnego (np. `Your OTP`, `verification code`).
 - **Test negatywny (kod w logach):** po wysłaniu kodu pobierz `docker compose logs api --since 1m` i sprawdź, że kod z test-mailboxa **nie występuje** w logach; sprawdź też, że logi nie zawierają pełnego adresu odbiorcy (dozwolona wyłącznie forma maskowana `j***@example.com`).
 - **Test negatywny (brak SMTP):** uruchom kontener bez `SMTP_HOST` i sprawdź, że kontener startuje, `GET /api/health` zwraca `200`, a w logach jest dokładnie jedno ostrzeżenie o braku SMTP.
 - **Test negatywny (status wysyłki):** przy wymuszonym błędzie wysyłki wiersz w `email_messages` ma `status = "failed"`, `attempts` większe od zera i pole `error` bez adresu e-mail.
-- Komenda: `node --test apps/api/tests/email-templates.test.mjs`.
+- Komenda: `node --test tests/integration/email-templates.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Treść wiadomości jest po polsku, zawiera kod w treści i informację „jeśli to nie Ty, zignoruj”; nie zawiera żadnego adresu URL.
@@ -657,7 +668,7 @@
 - [ ] `email_messages` przechodzi ze stanu `queued` do `sent` albo `failed`, a pole `error` nie zawiera danych osobowych.
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/email-templates.test.mjs` → wklejony wynik.
+- `node --test tests/integration/email-templates.test.mjs` → wklejony wynik.
 - Wklejona pełna treść wyrenderowanej wiadomości z test-mailboxa (kod zamaskowany gwiazdkami).
 - `docker compose logs api --since 1m` → wklejone 5 linii po wysłaniu kodu (bez kodu, bez pełnego adresu).
 - Wklejony wiersz z `email_messages` ze statusem `sent` i wartością `attempts`.
@@ -679,13 +690,13 @@
 **Pliki do zmiany:**
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `apps/api/hooks/participants.pb.js` | reguły 1–7 dla `participants` (create i update) |
+| utwórz | `apps/api/hooks/participantsValidate.pb.js` | reguły 1–7 dla `participants` (create i update) |
 | utwórz | `apps/api/hooks/users-guard.pb.js` | blokada zmiany `role` i pól systemowych przez użytkownika |
-| utwórz | `apps/api/tests/participants-validation.test.mjs` | po jednym przypadku pozytywnym i negatywnym na każdą regułę |
+| utwórz | `tests/integration/participants-validation.test.mjs` | po jednym przypadku pozytywnym i negatywnym na każdą regułę |
 | zmień | `apps/api/README.md` | tabela reguł 1–7: warunek, komunikat, plik hooka |
 
 **Jak to zrobić (kroki):**
-1. W `apps/api/hooks/participants.pb.js` zarejestruj `onRecordCreateRequest` i `onRecordUpdateRequest` dla kolekcji `participants`. Wywołuj `e.next()` tylko wtedy, gdy wszystkie warunki są spełnione.
+1. W `apps/api/hooks/participantsValidate.pb.js` zarejestruj `onRecordCreateRequest` i `onRecordUpdateRequest` dla kolekcji `participants`. Wywołuj `e.next()` tylko wtedy, gdy wszystkie warunki są spełnione.
 2. Reguła 1 (`user` = zalogowany): jeżeli żądanie pochodzi od zalogowanego użytkownika (`@request.auth.id` niepuste) i nie jest to rola `admin`, pole `user` musi być równe identyfikatorowi żądającego. Zapis anonimowy (brak sesji) może mieć `user` puste — to zapis „papierowy” obsługiwany przez organizatora albo zapis z formularza publicznego. Naruszenie → `BadRequestError("Zapis musi być powiązany z Twoim kontem.")`.
 3. Reguła 2 (zgoda na przetwarzanie): `consent_processing` musi być `true`, inaczej żądanie jest odrzucane z komunikatem „Zgoda na przetwarzanie danych jest wymagana do zapisu.”
 4. Reguła 3 (dane o zdrowiu): jeżeli `health_notes` jest niepuste, `consent_health` musi być `true`. Odwrotnie nie jest wymagane (zgoda może istnieć bez wypełnionego pola). To jest dana szczególnej kategorii — komunikat musi być jednoznaczny: „Zapisaliśmy informacje o zdrowiu, więc potrzebna jest osobna zgoda (art. 9 RODO).”
@@ -707,7 +718,7 @@
 - Lista pól edytowalnych przez właściciela (krok 10) jest kontraktem z E2 F-11 („Moje konto”).
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/participants-validation.test.mjs` — po jednym przypadku pozytywnym i jednym negatywnym na każdą z reguł 1–7:
+- `tests/integration/participants-validation.test.mjs` — po jednym przypadku pozytywnym i jednym negatywnym na każdą z reguł 1–7:
   (1a) użytkownik tworzy zapis z `user` równym własnemu ID → sukces; (1b) z cudzym ID → `400`;
   (2a) `consent_processing: true` → sukces; (2b) `false` → `400`;
   (3a) `health_notes` z `consent_health: true` → sukces; (3b) z `false` → `400`;
@@ -718,7 +729,7 @@
 - **Test negatywny (eskalacja roli):** użytkownik wysyła `PATCH /api/collections/users/records/<własne id>` z `{ "role": "admin" }` → `403`; kolejny odczyt pokazuje rolę `user`.
 - **Test negatywny (pola serwerowe):** klient podaje `consent_ip_hash: "1.2.3.4"` → w rekordzie ląduje skrót SHA256, a nie podana wartość.
 - **Test negatywny (pełny IP):** rekord nie zawiera ciągu przypominającego adres IP w polu `consent_ip_hash` (wyrażenie regularne na cztery oktety).
-- Komenda: `node --test apps/api/tests/participants-validation.test.mjs`.
+- Komenda: `node --test tests/integration/participants-validation.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Każda z siedmiu reguł ma test pozytywny i negatywny; łączna liczba przypadków jest wklejona w PR.
@@ -728,7 +739,7 @@
 - [ ] Użytkownik nie może zmienić sobie roli ani adresu e-mail (test negatywny przechodzi).
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/participants-validation.test.mjs` → wklejony wynik z nazwami przypadków odpowiadającymi regułom 1–7.
+- `node --test tests/integration/participants-validation.test.mjs` → wklejony wynik z nazwami przypadków odpowiadającymi regułom 1–7.
 - Wklejony rekord z `status = "waitlist"` (test 7a) i wklejony komunikat `400` z testu 6b.
 - Wklejony wynik testu eskalacji roli (`403`) oraz odczyt rekordu użytkownika po próbie (rola `user`).
 - Wklejony fragment tabeli reguł z `apps/api/README.md`.
@@ -750,15 +761,15 @@
 **Pliki do zmiany:**
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `apps/api/hooks/access-log.pb.js` | `onRecordListRequest`, `onRecordViewRequest`, `onRecordDeleteRequest` dla `participants` |
+| utwórz | `apps/api/hooks/accessLog.pb.js` | `onRecordListRequest`, `onRecordViewRequest`, `onRecordDeleteRequest` dla `participants` |
 | utwórz | `apps/api/hooks/lib/access-log.js` | `logAccess(user, pilgrimage, action, recordCount)` — jedno miejsce zapisu |
-| utwórz | `apps/api/tests/access-log.test.mjs` | logowanie listy, podglądu, braku logu dla własnego rekordu, zakaz zapisu z klienta |
+| utwórz | `tests/integration/access-log.test.mjs` | logowanie listy, podglądu, braku logu dla własnego rekordu, zakaz zapisu z klienta |
 | zmień | `apps/api/README.md` | tabela: zdarzenie → akcja w logu → liczba rekordów |
 
 **Jak to zrobić (kroki):**
 1. Utwórz `apps/api/hooks/lib/access-log.js` (bez sufiksu `.pb.js`, więc nie jest ładowany automatycznie) z jedną funkcją `logAccess({ userId, pilgrimageId, action, recordCount })`, która tworzy rekord w `access_logs` i zapisuje go przez `$app.save(record)`. Zapis z hooka omija reguły API — i o to chodzi, bo `createRule` tej kolekcji ma wartość `null`.
 2. Funkcja **nigdy** nie rzuca wyjątku na zewnątrz: nieudany zapis logu nie może przerwać operacji organizatora. Błąd zapisz w logu serwera jako `access_log_write_failed` bez danych osobowych i bez identyfikatorów rekordów.
-3. W `apps/api/hooks/access-log.pb.js` zarejestruj:
+3. W `apps/api/hooks/accessLog.pb.js` zarejestruj:
    `onRecordListRequest` dla `participants` → jeżeli żądający ma rolę `admin`, po wykonaniu żądania zapisz `action = "list_participants"` z `recordCount` równym liczbie zwróconych rekordów;
    `onRecordViewRequest` dla `participants` → `action = "view_participant"`, `recordCount = 1` (wyłącznie gdy odczyt dotyczy **cudzego** rekordu, czyli żądający ma rolę `admin`);
    `onRecordDeleteRequest` dla `participants` → `action = "delete_data"` z liczbą usuniętych rekordów.
@@ -779,12 +790,12 @@
 - Retencja logów: 12 miesięcy (`docs/architecture/rodo.md:70`) — zadanie cykliczne należy do E8; tutaj powstaje wyłącznie indeks `idx_access_logs_created` z B-05, na którym ta retencja się opiera.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/access-log.test.mjs`: (a) administrator listuje `participants` pielgrzymki A → powstaje **jeden** nowy wiersz z `action = "list_participants"`, poprawnym `user`, poprawnym `pilgrimage` i `record_count` równym liczbie zwróconych rekordów; (b) administrator odczytuje cudzy rekord uczestnika → wiersz z `action = "view_participant"` i `record_count = 1`; (c) administrator eksportuje listę przez `logExport` → wiersz z `action = "export_participants"`.
+- `tests/integration/access-log.test.mjs`: (a) administrator listuje `participants` pielgrzymki A → powstaje **jeden** nowy wiersz z `action = "list_participants"`, poprawnym `user`, poprawnym `pilgrimage` i `record_count` równym liczbie zwróconych rekordów; (b) administrator odczytuje cudzy rekord uczestnika → wiersz z `action = "view_participant"` i `record_count = 1`; (c) administrator eksportuje listę przez `logExport` → wiersz z `action = "export_participants"`.
 - **Test negatywny (własny rekord nie jest logowany):** użytkownik z rolą `user` odczytuje własny rekord uczestnika → liczba wierszy w `access_logs` **nie rośnie**.
 - **Test negatywny (zakaz zapisu z klienta):** `POST /api/collections/access_logs/records` z tokenem administratora → odrzucone; liczba wierszy nie rośnie.
-- **Test negatywny (zakaz modyfikacji i usuwania):** `PATCH@@ i `DELETE@@ na istniejącym wierszu logu (nawet z tokenem administratora) → odrzucone; wiersz pozostaje niezmieniony.
+- **Test negatywny (zakaz modyfikacji i usuwania):** `PATCH` i `DELETE` na istniejącym wierszu logu (nawet z tokenem administratora) → odrzucone; wiersz pozostaje niezmieniony.
 - **Test negatywny (brak danych osobowych w logu):** żadne pole wiersza nie zawiera adresu e-mail, numeru telefonu ani adresu IP (wyrażenia regularne na wszystkie trzy wzorce).
-- Komenda: `node --test apps/api/tests/access-log.test.mjs`.
+- Komenda: `node --test tests/integration/access-log.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Wejście na listę uczestników tworzy wpis z poprawnym `record_count`, niezależnie od tego, czy panel działa (test na poziomie API).
@@ -794,13 +805,13 @@
 - [ ] Funkcja logująca nie przerywa operacji organizatora, gdy zapis logu się nie powiedzie.
 
 **Dowód wykonania (wymagany w PR):**
-- `node --test apps/api/tests/access-log.test.mjs` → wklejony wynik z widocznymi trzema testami negatywnymi.
+- `node --test tests/integration/access-log.test.mjs` → wklejony wynik z widocznymi trzema testami negatywnymi.
 - Wklejony wiersz z `access_logs` dla akcji `list_participants` z liczbą rekordów.
 - Wklejony wynik próby zapisu z klienta (odrzucone) i liczba wierszy przed oraz po próbie.
 - Wklejona tabela z `apps/api/README.md` (zdarzenie → akcja → `record_count`).
 
 **ADR:** ADR-0010 § 6 (rejestrowanie dostępu, retencja logów), ADR-0002 § 4 (logika spoza CRUD w hookach), ADR-0006 pkt 2 (test reguł dla nowej kolekcji razem z testem negatywnym).
-**Ryzyka / uwagi:** (1) **Rozbieżność nazewnictwa do rozstrzygnięcia:** niniejsze zadanie implementuje kontrakt z `docs/architecture/model-danych.md:268-278` — pole `user` (nie `actor@@) i cztery wartości `action`. `docs/backlog/epiki/E3-panel-administratora.md:669` opisuje pole `actor` i inne wartości (np. `participants.list`). Model danych jest źródłem prawdy, więc **E3 wymaga korekty** w osobnym zadaniu — nie zmieniaj migracji, żeby dopasować się do E3. (2) Logowanie w hooku listy działa po wykonaniu żądania, więc przy błędzie po stronie klienta wiersz może nie powstać — to akceptowalne, ale musi być opisane w README. (3) Nie loguj odczytów treści (pieśni, modlitwy, plan) — one nie zawierają danych osobowych i logowanie ich tylko zaśmieca rejestr. (4) Wpis w logu sam jest danymi osobowymi (identyfikator organizatora) — obowiązuje go retencja 12 miesięcy i zasada minimalizacji.
+**Ryzyka / uwagi:** (1) **Rozbieżność nazewnictwa do rozstrzygnięcia:** niniejsze zadanie implementuje kontrakt z `docs/architecture/model-danych.md:268-278` — pole `user` (nie `actor`) i cztery wartości `action`. `docs/backlog/epiki/E3-panel-administratora.md:669` opisuje pole `actor` i inne wartości (np. `participants.list`). Model danych jest źródłem prawdy, więc **E3 wymaga korekty** w osobnym zadaniu — nie zmieniaj migracji, żeby dopasować się do E3. (2) Logowanie w hooku listy działa po wykonaniu żądania, więc przy błędzie po stronie klienta wiersz może nie powstać — to akceptowalne, ale musi być opisane w README. (3) Nie loguj odczytów treści (pieśni, modlitwy, plan) — one nie zawierają danych osobowych i logowanie ich tylko zaśmieca rejestr. (4) Wpis w logu sam jest danymi osobowymi (identyfikator organizatora) — obowiązuje go retencja 12 miesięcy i zasada minimalizacji.
 **Rozmiar:** M
 
 ---
@@ -809,7 +820,7 @@
 
 **Cel:** jedno polecenie tworzy pielgrzymkę demonstracyjną z pieśniami, modlitwami, planem dni i punktami mapy na podstawie danych prototypu, w wersji zgodnej z nowym modelem i wyłącznie z danymi fikcyjnymi; drugie uruchomienie nie duplikuje rekordów.
 
-**Kontekst:** Prototyp trzymał dane w czterech plikach JSON bez `pilgrimageId` i bez dat ISO (`docs/recon/01-frontend-audit.md:95-99`). Tabela mapowania jest w `docs/architecture/model-danych.md:356-365`: `songs.json` → `songs` (dodać `pilgrimage`, `slug`, `sort_order`), `prayers.json` → `prayers` (`sub` → `subtitle`, `text` → `body`), `plan.json` (`day`) → `plan_days` („Dzień 1: 15 sierpnia” → `date` + `day_number`), `plan.json` (`events[]`) → `events` (`time`/`end` → `starts_at`/`ends_at`), `places.json` → `map_points` (`dist` „2,4 km” → `distance_km` liczba), a `chords.json` **nie jest migrowany**. `package.json@@ w katalogu głównym ma już skrypt `pb:seed` wskazujący na `apps/api/seed/seed.mjs`. Dane osobowe w seedzie są zakazane, nawet „przykładowe, które wyglądają jak prawdziwe” (`docs/adr/0010-lokalizacja-bezpieczenstwo-danych.md:19-21`).
+**Kontekst:** Prototyp trzymał dane w czterech plikach JSON bez `pilgrimageId` i bez dat ISO (`docs/recon/01-frontend-audit.md:95-99`). Tabela mapowania jest w `docs/architecture/model-danych.md:356-365`: `songs.json` → `songs` (dodać `pilgrimage`, `slug`, `sort_order`), `prayers.json` → `prayers` (`sub` → `subtitle`, `text` → `body`), `plan.json` (`day`) → `plan_days` („Dzień 1: 15 sierpnia” → `date` + `day_number`), `plan.json` (`events[]`) → `events` (`time`/`end` → `starts_at`/`ends_at`), `places.json` → `map_points` (`dist` „2,4 km” → `distance_km` liczba), a `chords.json` **nie jest migrowany**. `package.json` w katalogu głównym ma już skrypt `pb:seed` wskazujący na `apps/api/seed/seed.mjs`. Dane osobowe w seedzie są zakazane, nawet „przykładowe, które wyglądają jak prawdziwe” (`docs/adr/0010-lokalizacja-bezpieczenstwo-danych.md:19-21`).
 
 **Zależy od:** B-03, B-04, B-05
 
@@ -818,7 +829,7 @@
 | --- | --- | --- |
 | utwórz | `apps/api/seed/seed.mjs` | idempotentny seed: pielgrzymka, grupy, treści, plan, punkty mapy |
 | utwórz | `apps/api/seed/README.md` | tabela mapowania prototyp → kolekcja, lista pominiętych pól, sposób uruchomienia |
-| utwórz | `apps/api/tests/seed-idempotency.test.mjs` | dwukrotne uruchomienie, brak duplikatów, brak danych osobowych |
+| utwórz | `tests/integration/seed-idempotency.test.mjs` | dwukrotne uruchomienie, brak duplikatów, brak danych osobowych |
 | zmień | `package.json` (root) | bez zmian, jeżeli `pb:seed` już istnieje; w przeciwnym razie dopisz |
 
 **Jak to zrobić (kroki):**
@@ -826,7 +837,7 @@
 2. Uwierzytelnienie: `POST /api/collections/_superusers/auth-with-password` z `PB_ADMIN_EMAIL`/`PB_ADMIN_PASSWORD` ze zmiennych środowiskowych; przy niepowodzeniu zakończ z czytelnym komunikatem i kodem wyjścia 1 (żadnych sekretów w komunikacie).
 3. Pielgrzymka demonstracyjna (wszystkie dane fikcyjne): `slug = "pielgrzymka-demo-2026"`, `name = "Pielgrzymka Demonstracyjna 2026"`, `edition = 2026`, `start_date = "2026-08-15"`, `end_date = "2026-08-17"`, `status = "published"`, `enrollment_open = true`, `capacity = 100`, `collect_pesel = false` (pole PESEL pozostaje puste — zasada minimalizacji), `retention_months = 12`, `contact_email = "organizator@example.com"`, `contact_phone = "+48 000 000 000"`.
 4. Mapowanie danych (dokładnie według tabeli w `apps/api/seed/README.md`):
-   `songs.json` → `songs`: `id` → `slug` (wartość `id` z prototypu jest już w formacie sluga, np. `barka@@), `lines` bez zmian, `sort_order` = indeks w tablicy, `is_published = true`.
+   `songs.json` → `songs`: `id` → `slug` (wartość `id` z prototypu jest już w formacie sluga, np. `barka`), `lines` bez zmian, `sort_order` = indeks w tablicy, `is_published = true`.
    `prayers.json` → `prayers`: `sub` → `subtitle`, `text` → `body`, `id` → `slug`.
    `plan.json` → `plan_days`: `day` = `"Dzień 1: 15 sierpnia"` → `day_number = 1` i `date = "2026-08-15"` (data zgodna z `start_date` pielgrzymki), `title` zachowuje oryginalny tekst dnia, `route` bez zmian.
    `plan.json` → `events`: `id` → `slug`, `time`/`end` → `starts_at`/`ends_at`, `place` → `place_name`, `desc` → `description`, `tips` bez zmian, `contact.*` → pola `contact_name`/`contact_role`/`contact_phone`, `groups` (nazwy z prototypu) → rekordy w `groups` tej samej pielgrzymki, przypisane przez relację multi. `sort_order` = kolejność w tablicy.
@@ -847,13 +858,13 @@
 - Pole `pesel` w seedzie pozostaje puste przy `collect_pesel = false`.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/seed-idempotency.test.mjs`: (a) pierwsze uruchomienie tworzy oczekiwane liczby rekordów (5 pieśni, 5 modlitw, 1 dzień, 6 wydarzeń, 3 punkty mapy, 3 grupy — wartości wynikają z plików prototypu); (b) drugie uruchomienie **nie zmienia** żadnej z tych liczb; (c) modyfikacja rekordu przed drugim uruchomieniem zostaje nadpisana wartością z seeda (dowód, że seed aktualizuje, a nie tylko pomija).
+- `tests/integration/seed-idempotency.test.mjs`: (a) pierwsze uruchomienie tworzy oczekiwane liczby rekordów (5 pieśni, 5 modlitw, 1 dzień, 6 wydarzeń, 3 punkty mapy, 3 grupy — wartości wynikają z plików prototypu); (b) drugie uruchomienie **nie zmienia** żadnej z tych liczb; (c) modyfikacja rekordu przed drugim uruchomieniem zostaje nadpisana wartością z seeda (dowód, że seed aktualizuje, a nie tylko pomija).
 - Konwersja czasu: `starts_at` pierwszego wydarzenia to `2026-08-15T04:00:00.000Z` (06:00 czasu polskiego w sierpniu).
 - Przeliczenie odległości: punkt `kosciol-garnizonowy` ma `distance_km === 2.4` (typ `number`, nie string), punkt `kapliczka-huberta` ma `12.3`.
 - **Test negatywny (brak duplikatów):** po trzech uruchomieniach liczba rekordów jest identyczna jak po pierwszym.
 - **Test negatywny (brak danych osobowych):** w wyniku seeda nie występuje żaden adres e-mail poza domeną `example.com` ani żadna wartość zgodna z wzorcem PESEL (11 cyfr); test używa wyrażeń regularnych na polach `email`, `contact_email`, `pesel` wszystkich kolekcji.
 - **Test negatywny (brak kodu wyjścia 1 przy błędzie):** przy zatrzymanym kontenerze seed kończy się kodem 1 i komunikatem, który **nie** zawiera hasła ani adresu e-mail administratora.
-- Komenda: `node --test apps/api/tests/seed-idempotency.test.mjs`.
+- Komenda: `node --test tests/integration/seed-idempotency.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] `npm run pb:seed` tworzy kompletną pielgrzymkę demonstracyjną (pieśni, modlitwy, dzień, wydarzenia, punkty mapy, grupy).
@@ -864,7 +875,7 @@
 
 **Dowód wykonania (wymagany w PR):**
 - `npm run pb:seed` → wklejone podsumowanie z liczbami przy pierwszym i drugim uruchomieniu (identyczne).
-- `node --test apps/api/tests/seed-idempotency.test.mjs` → wklejony wynik.
+- `node --test tests/integration/seed-idempotency.test.mjs` → wklejony wynik.
 - Wklejony rekord wydarzenia z `starts_at = "2026-08-15T04:00:00.000Z"` i rekord punktu mapy z `distance_km = 2.4`.
 - Wynik zapytania o liczbę rekordów w każdej kolekcji po trzech uruchomieniach.
 
@@ -899,10 +910,10 @@
    (e) normalizuje schemat do deterministycznej postaci (kolekcje i pola posortowane po nazwie; pominięte pola generowane czasowo i identyfikatory systemowe);
    (f) porównuje z `apps/api/migrations/expected-schema.json` i wypisuje **czytelny diff**: dodane pole, usunięte pole, zmieniony typ, zmieniona reguła, brakujący indeks;
    (g) kończy kodem 1 przy jakiejkolwiek różnicy.
-2. `apps/api/migrations/expected-schema.json` zawiera dla każdej z 13 kolekcji: `type` (`base`/`auth`), mapę `fields` (nazwa → typ), listę `indexes` oraz pięć reguł (`listRule`, `viewRule`, `createRule`, `updateRule`, `deleteRule`). Plik jest generowany przez `node scripts/check-migrations.mjs --update` — **ręczna edycja jest błędem**, a flaga `--update` wypisuje różnice przed zapisem, żeby zmiana była widoczna w diffie PR-a.
+2. `apps/api/migrations/expected-schema.json` zawiera dla każdej z 14 kolekcji: `type` (`base`/`auth`), mapę `fields` (nazwa → typ), listę `indexes` oraz pięć reguł (`listRule`, `viewRule`, `createRule`, `updateRule`, `deleteRule`). Plik jest generowany przez `node scripts/check-migrations.mjs --update` — **ręczna edycja jest błędem**, a flaga `--update` wypisuje różnice przed zapisem, żeby zmiana była widoczna w diffie PR-a.
 3. Wymagane asercje poza samym porównaniem:
    (a) migracje przeszły bez błędu (kod wyjścia kontenera `healthy` i brak wpisu o błędzie migracji w logach);
-   (b) liczba kolekcji w schemacie wynosi 13 (kolekcje systemowe PocketBase nie liczą się);
+   (b) liczba kolekcji w schemacie wynosi 14 (kolekcje systemowe PocketBase nie liczą się);
    (c) każda kolekcja mająca pole relacji `pilgrimage` ma indeks zaczynający się od tego pola;
    (d) `participants` ma pole `pilgrimage` z `required: true`;
    (e) żadna kolekcja nie ma jednocześnie reguły zapisu otwartej (`""`) i danych osobowych — poza `users`, gdzie otwarta jest wyłącznie reguła tworzenia (rejestracja).
@@ -918,10 +929,10 @@
 - Struktura pliku: `{ "collections": { "<nazwa>": { "type": "base|auth", "fields": { "<pole>": "<typ>" }, "indexes": ["..."], "listRule": string|null, "viewRule": string|null, "createRule": string|null, "updateRule": string|null, "deleteRule": string|null } } }`.
 - Nazwa wolumenu testowego: `ordynariat_pb_data_check` — oddzielona od deweloperskiego `pb_data`; bramka nigdy nie dotyka wolumenu deweloperskiego.
 - Wymagane zmienne środowiskowe: `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`, opcjonalnie `PB_URL`.
-- Kolejne zadania (E6 T-07, E7 D-06) używają tego samego pliku oczekiwanego schematu i tego samego polecenia.
+- Kolejne zadania (E6 T-07, E7 D-06) używają tego samego pliku oczekiwanego schematu i tego samego polecenia. Testy E6 (T-07) w `tests/integration/migrations/**` korzystają z tej samej bramki — nie tworzą drugiego pliku oczekiwań.
 
 **Testy (obowiązkowe):**
-- `node scripts/check-migrations.mjs` na czystej bazie → kod `0`, wypisane „13 kolekcji, 0 różnic”.
+- `node scripts/check-migrations.mjs` na czystej bazie → kod `0`, wypisane „14 kolekcji, 0 różnic”.
 - Idempotencja: drugie `migrate up` na tej samej bazie → brak zmian schematu, kod `0`.
 - **Test negatywny (nowe pole bez aktualizacji oczekiwań):** dodaj tymczasowo pole `test_field` (typ `text`) do dowolnej migracji, uruchom bramkę → kod `1` i diff zawierający nazwę pola oraz typ; usuń pole.
 - **Test negatywny (brak indeksu):** usuń indeks `idx_participants_pilgrimage` → bramka czerwona z komunikatem o brakującym indeksie.
@@ -931,7 +942,7 @@
 
 **Kryteria akceptacji:**
 - [ ] Bramka startuje z absolutnie pustej bazy (nowy wolumen) i przechodzi w ≤ 90 s.
-- [ ] Plik oczekiwanego schematu obejmuje pola, indeksy i wszystkie pięć reguł dla 13 kolekcji.
+- [ ] Plik oczekiwanego schematu obejmuje pola, indeksy i wszystkie pięć reguł dla 14 kolekcji.
 - [ ] Różnica schematu jest wypisywana jako czytelny diff, nie jako „assert failed”.
 - [ ] Brak indeksu na relacji `pilgrimage` w `participants` powoduje czerwony wynik.
 - [ ] Bramka nigdy nie dotyka wolumenu deweloperskiego ani produkcyjnego (dowód: `docker volume ls` po przebiegu).
@@ -960,7 +971,7 @@
 | Akcja | Ścieżka | Co się zmienia |
 | --- | --- | --- |
 | utwórz | `apps/api/seed/export.mjs` | eksport wszystkich kolekcji oraz tryb per użytkownik |
-| utwórz | `apps/api/tests/export.test.mjs` | manifest, komplet kolekcji, izolacja danych w trybie per użytkownik |
+| utwórz | `tests/integration/export.test.mjs` | manifest, komplet kolekcji, izolacja danych w trybie per użytkownik |
 | zmień | `package.json` (root) | skrypt `pb:export` = `node apps/api/seed/export.mjs` |
 | zmień | `apps/api/README.md` | opis trybów eksportu i zakazu commitowania wyniku |
 
@@ -986,13 +997,13 @@
 - Kolejne zadania korzystają z tego kontraktu: E8 (realizacja praw użytkownika) używa trybu `--user`; E7 (D-11…D-14) używa eksportu pełnego jako jednego z wariantów zabezpieczenia danych.
 
 **Testy (obowiązkowe):**
-- `apps/api/tests/export.test.mjs`: (a) eksport pełny tworzy plik dla każdej z 13 kolekcji albo wymienia ją w sekcji `skipped` z powodem; (b) manifest zawiera sumę SHA256, która zgadza się z rzeczywistą sumą pliku; (c) liczba rekordów w manifeście zgadza się z liczbą elementów w pliku.
+- `tests/integration/export.test.mjs`: (a) eksport pełny tworzy plik dla każdej z 14 kolekcji albo wymienia ją w sekcji `skipped` z powodem; (b) manifest zawiera sumę SHA256, która zgadza się z rzeczywistą sumą pliku; (c) liczba rekordów w manifeście zgadza się z liczbą elementów w pliku.
 - Tryb per użytkownik: (a) eksport dla `a1@example.com` zawiera dokładnie rekordy tej osoby; (b) plik `participants.json` zawiera wyłącznie jej zapisy.
 - **Test negatywny (izolacja):** w treści **żadnego** pliku z trybu `--user` nie występuje adres `a2@example.com` ani `b1@example.com` (ani żaden inny adres z fikstury poza adresem wskazanej osoby) — test przechodzi po wyszukaniu wzorca we wszystkich plikach katalogu wyjściowego.
 - **Test negatywny (katalog nieignorowany):** eksport do katalogu śledzonego przez git (np. `apps/api/seed/`) → kod wyjścia `1` i komunikat o danych osobowych; **żaden** plik nie zostaje zapisany.
 - **Test negatywny (brak sekretów w wyniku):** żaden plik wynikowy ani manifest nie zawiera hasła superusera ani tokenu (wyszukanie wartości ze zmiennych środowiskowych w treści plików).
 - **Test negatywny (błąd autoryzacji):** eksport z błędnym hasłem → kod wyjścia `1`, komunikat bez hasła, żadne pliki nie powstają.
-- Komenda: `node --test apps/api/tests/export.test.mjs`.
+- Komenda: `node --test tests/integration/export.test.mjs`.
 
 **Kryteria akceptacji:**
 - [ ] Eksport pełny tworzy pliki wszystkich kolekcji oraz manifest z liczbami i sumami kontrolnymi.
@@ -1005,7 +1016,7 @@
 - `node apps/api/seed/export.mjs --out tmp/export` → wklejone podsumowanie liczbowe i wklejony `manifest.json` (bez danych osobowych).
 - `node apps/api/seed/export.mjs --user a1@example.com --out tmp/export-a1` → wklejona lista plików i wynik testu izolacji.
 - `git check-ignore -q tmp/export` → wklejony kod wyjścia `0`.
-- `node --test apps/api/tests/export.test.mjs` → wklejony wynik z widocznymi czterema testami negatywnymi.
+- `node --test tests/integration/export.test.mjs` → wklejony wynik z widocznymi czterema testami negatywnymi.
 
 **ADR:** ADR-0010 § 5 i 7 (prawa użytkownika, eksport jako funkcja systemu, dane osobowe poza repozytorium), ADR-0002 (SQLite bez ścieżki migracji — eksport własnym skryptem), ADR-0009 (backup i wyjście awaryjne).
 **Ryzyka / uwagi:** Wynik eksportu pełnego to **zbiór danych osobowych** — nie commituj go, nie wysyłaj e-mailem i nie zostawiaj na dysku współdzielonym; przechowywanie i szyfrowanie reguluje `docs/architecture/operacje.md:87-116`. Eksport strukturalny nie jest zamiennikiem backupu: nie odtworzy klucza podpisu tokenów ani katalogu `storage/` — do odtworzenia służy procedura z operacji (§ 4). Przy bardzo dużej bazie eksport stronami po 500 rekordów może trwać — nie zwiększaj `perPage` powyżej 500, bo PocketBase ma limity i rośnie zużycie pamięci kontenera (SQLite = jeden zapisujący, `docs/recon/04-backend-eval.md:191`).

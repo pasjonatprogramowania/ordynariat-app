@@ -1,0 +1,611 @@
+{
+  "repo": "pasjonatprogramowania/ordynariat-app",
+  "generatedAt": "2026-10-11T14:03:30.622Z",
+  "issues": {
+    "B-01": {
+      "number": 8,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/8",
+      "title": "Własny obraz Docker PocketBase 0.40.5 z weryfikacją SHA256"
+    },
+    "B-02": {
+      "number": 10,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/10",
+      "title": "Migracja kolekcji `users` i konfiguracja OTP"
+    },
+    "B-03": {
+      "number": 11,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/11",
+      "title": "Migracje kolekcji domenowych: `pilgrimages`, `groups`, `participants`"
+    },
+    "B-04": {
+      "number": 12,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/12",
+      "title": "Migracje kolekcji treści: `songs`, `prayers`, `plan_days`, `events`, `map_points`"
+    },
+    "B-05": {
+      "number": 13,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/13",
+      "title": "Migracje kolekcji użytkownika: `user_points`, `favorites`, `push_subscriptions`, `access_logs`, `email_messages`"
+    },
+    "B-06": {
+      "number": 15,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/15",
+      "title": "Reguły dostępu dla wszystkich kolekcji i testy negatywne"
+    },
+    "B-07": {
+      "number": 14,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/14",
+      "title": "Hook samodzielnej rejestracji przy pierwszym żądaniu kodu"
+    },
+    "B-08": {
+      "number": 16,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/16",
+      "title": "Limity wysyłki kodu per e-mail: 1 na 60 s i 5 na godzinę"
+    },
+    "B-09": {
+      "number": 17,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/17",
+      "title": "Szablony e-mail, SMTP i brak kodu OTP w logach"
+    },
+    "B-10": {
+      "number": 18,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/18",
+      "title": "Walidacje biznesowe zapisu uczestnika i ochrona roli"
+    },
+    "B-11": {
+      "number": 19,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/19",
+      "title": "Rejestr dostępu do danych osobowych"
+    },
+    "B-12": {
+      "number": 20,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/20",
+      "title": "Idempotentny seed pielgrzymki demonstracyjnej"
+    },
+    "B-13": {
+      "number": 21,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/21",
+      "title": "Test migracji na czystej bazie jako bramka merge"
+    },
+    "B-14": {
+      "number": 22,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/22",
+      "title": "Eksport danych do JSON"
+    },
+    "F-01": {
+      "number": 23,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/23",
+      "title": "Szkielet `apps/web`: Vite 7, TS strict, Vuetify 4, i18n, Pinia, Vitest, lint"
+    },
+    "F-02": {
+      "number": 24,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/24",
+      "title": "Router history, struktura features, lazy trasy, 404, guardy, tytuł dokumentu"
+    },
+    "F-03": {
+      "number": 25,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/25",
+      "title": "`packages/shared`: typy domenowe, schematy zod, mapowania DTO"
+    },
+    "F-04": {
+      "number": 26,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/26",
+      "title": "`packages/api-client`: klient PocketBase, typowane repozytoria, timeout, retry, `Result`"
+    },
+    "F-05": {
+      "number": 27,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/27",
+      "title": "`packages/ui`: motyw Vuetify, tokeny CSS, komponenty wspólne"
+    },
+    "F-06": {
+      "number": 28,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/28",
+      "title": "Warstwa cache offline (IndexedDB) z wersją schematu, TTL i stanem błędu"
+    },
+    "F-07": {
+      "number": 29,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/29",
+      "title": "Ekran logowania OTP: e-mail, kod, odliczanie, odtworzenie stanu po odświeżeniu"
+    },
+    "F-08": {
+      "number": 30,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/30",
+      "title": "Sesja: token, odświeżanie, wylogowanie, wygaśnięcie, obsługa 401"
+    },
+    "F-09": {
+      "number": 31,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/31",
+      "title": "Wybór pielgrzymki (multi-pilgrimage) i widoczny kontekst w UI"
+    },
+    "F-10": {
+      "number": 32,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/32",
+      "title": "Formularz zapisu na pielgrzymkę z walidacją i zgodami RODO"
+    },
+    "F-11": {
+      "number": 33,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/33",
+      "title": "„Moje konto”: podgląd, edycja, eksport danych, usunięcie konta"
+    },
+    "F-12": {
+      "number": 34,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/34",
+      "title": "Plan pielgrzyma z backendu"
+    },
+    "F-13": {
+      "number": 35,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/35",
+      "title": "Szczegóły wydarzenia: szyna czasu, typ wydarzenia, logistyka grup"
+    },
+    "F-14": {
+      "number": 36,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/36",
+      "title": "Modlitwy z backendu"
+    },
+    "F-15": {
+      "number": 37,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/37",
+      "title": "Śpiewnik z wyszukiwaniem i filtrem, dane z backendu"
+    },
+    "F-16": {
+      "number": 38,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/38",
+      "title": "Widok pieśni: `ChordDiagram`, kolor z tokenu, stepper czcionki"
+    },
+    "F-17": {
+      "number": 39,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/39",
+      "title": "Mapa (Leaflet): warstwy, punkty z backendu, geolokalizacja, escapowanie popupów"
+    },
+    "F-18": {
+      "number": 40,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/40",
+      "title": "Zapisane punkty: potwierdzenie usunięcia i undo"
+    },
+    "F-19": {
+      "number": 41,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/41",
+      "title": "Kontakt, aktualności i dokumenty z backendu"
+    },
+    "F-20": {
+      "number": 42,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/42",
+      "title": "Ustawienia: motyw z `prefers-color-scheme`, duży tekst dla wszystkich elementów, język"
+    },
+    "F-21": {
+      "number": 43,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/43",
+      "title": "Dostępność WCAG 2.1 AA"
+    },
+    "F-22": {
+      "number": 44,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/44",
+      "title": "i18n: `locales/pl.json`, test brakujących kluczy, pluralizacja PL"
+    },
+    "E3-01": {
+      "number": 45,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/45",
+      "title": "Szkielet `apps/admin` pod `/admin/`, motyw i layout panelu"
+    },
+    "E3-02": {
+      "number": 46,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/46",
+      "title": "Guard roli `admin` i logowanie w panelu"
+    },
+    "E3-03": {
+      "number": 47,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/47",
+      "title": "Przełącznik kontekstu pielgrzymki z zawsze widocznym wskaźnikiem"
+    },
+    "E3-04": {
+      "number": 48,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/48",
+      "title": "Tabela uczestników (`VDataTableServer`: paginacja, sort, filtr server-side)"
+    },
+    "E3-05": {
+      "number": 49,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/49",
+      "title": "Widok i edycja rekordu uczestnika (dialog + trasa)"
+    },
+    "E3-06": {
+      "number": 50,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/50",
+      "title": "CRUD pielgrzymek"
+    },
+    "E3-07": {
+      "number": 51,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/51",
+      "title": "CRUD grup i przypisanie uczestników do grup"
+    },
+    "E3-08": {
+      "number": 52,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/52",
+      "title": "CRUD treści: pieśni i modlitwy"
+    },
+    "E3-09": {
+      "number": 53,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/53",
+      "title": "CRUD planu: dni, wydarzenia, typ wydarzenia"
+    },
+    "E3-10": {
+      "number": 54,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/54",
+      "title": "CRUD punktów mapy"
+    },
+    "E3-11": {
+      "number": 55,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/55",
+      "title": "Zarządzanie użytkownikami i nadawanie roli `admin`"
+    },
+    "E3-12": {
+      "number": 56,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/56",
+      "title": "Log dostępu do listy uczestników i ekran statusu systemu"
+    },
+    "E3-13": {
+      "number": 57,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/57",
+      "title": "Eksport listy uczestników (CSV) z uprawnieniami i logowaniem"
+    },
+    "E3-14": {
+      "number": 58,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/58",
+      "title": "Obsługa zgód RODO i żądań usunięcia danych z panelu"
+    },
+    "P-01": {
+      "number": 59,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/59",
+      "title": "Migracja na `vite-plugin-pwa` (Workbox) i usunięcie starego SW"
+    },
+    "P-02": {
+      "number": 60,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/60",
+      "title": "Precache fontów i ikon: self-host Poppins i Material Symbols"
+    },
+    "P-03": {
+      "number": 61,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/61",
+      "title": "Strategia API w Workbox: NetworkFirst 3 s i NetworkOnly dla danych osobowych"
+    },
+    "P-04": {
+      "number": 62,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/62",
+      "title": "Kolejka zapisów offline z idempotencją"
+    },
+    "P-05": {
+      "number": 63,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/63",
+      "title": "Tryb aktualizacji `prompt` i pasek „Dostępna nowa wersja”"
+    },
+    "P-06": {
+      "number": 64,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/64",
+      "title": "Manifest PWA: `id`, `lang`, `description`, `screenshots`, ikony 180 i maskable"
+    },
+    "P-07": {
+      "number": 65,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/65",
+      "title": "Wskaźnik online/offline i informacja „dane z HH:MM”"
+    },
+    "P-08": {
+      "number": 69,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/69",
+      "title": "Budżety wydajności i Lighthouse CI jako bramka"
+    },
+    "P-09": {
+      "number": 70,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/70",
+      "title": "Optymalizacja startu: lazy trasy, preload fontów, brak blokującego CSS"
+    },
+    "P-10": {
+      "number": 71,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/71",
+      "title": "Pomiar i raport realnego czasu pierwszego renderu"
+    },
+    "C-01": {
+      "number": 72,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/72",
+      "title": "Subskrypcja kalendarza: publiczny feed iCal z tokenem w adresie"
+    },
+    "C-02": {
+      "number": 73,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/73",
+      "title": "Dodanie pojedynczego wydarzenia do kalendarza: plik `.ics` i Google Calendar"
+    },
+    "C-03": {
+      "number": 74,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/74",
+      "title": "Powiadomienia push o zmianie planu (wymaga ADR-0012)"
+    },
+    "T-01": {
+      "number": 67,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/67",
+      "title": "Konfiguracja Vitest: unit + component, jsdom, Vuetify, polyfill"
+    },
+    "T-02": {
+      "number": 75,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/75",
+      "title": "Harness integracyjny z PocketBase w Dockerze"
+    },
+    "T-03": {
+      "number": 76,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/76",
+      "title": "Fabryki danych testowych"
+    },
+    "T-04": {
+      "number": 77,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/77",
+      "title": "Strategia danych testowych i seed fixtures"
+    },
+    "T-05": {
+      "number": 78,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/78",
+      "title": "MSW dla kontraktów API"
+    },
+    "T-06": {
+      "number": 79,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/79",
+      "title": "Testy reguł dostępu (pozytywne i negatywne)"
+    },
+    "T-07": {
+      "number": 80,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/80",
+      "title": "Testy migracji na czystej bazie"
+    },
+    "T-08": {
+      "number": 81,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/81",
+      "title": "Test przepływu OTP bez prawdziwego SMTP"
+    },
+    "T-09": {
+      "number": 82,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/82",
+      "title": "Test kontraktu api-client ↔ API"
+    },
+    "T-10": {
+      "number": 83,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/83",
+      "title": "Playwright E2E: konfiguracja i scenariusze krytyczne"
+    },
+    "T-11": {
+      "number": 84,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/84",
+      "title": "E2E offline"
+    },
+    "T-12": {
+      "number": 85,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/85",
+      "title": "axe-core: testy dostępności w E2E"
+    },
+    "T-13": {
+      "number": 86,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/86",
+      "title": "Test brakujących kluczy i18n i pluralizacji"
+    },
+    "T-14": {
+      "number": 87,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/87",
+      "title": "Test wykrywający dane osobowe i sekrety w seedach"
+    },
+    "T-15": {
+      "number": 88,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/88",
+      "title": "Pokrycie kodu z progiem 70%"
+    },
+    "T-16": {
+      "number": 89,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/89",
+      "title": "Testy wydajnościowe i budżety w CI"
+    },
+    "D-01": {
+      "number": 66,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/66",
+      "title": "docker-compose: `api`, `web`, `admin`, `caddy` z wolumenami, healthcheckami i limitami"
+    },
+    "D-02": {
+      "number": 90,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/90",
+      "title": "Dockerfile API: PocketBase z przypiętą wersją"
+    },
+    "D-03": {
+      "number": 91,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/91",
+      "title": "Dockerfile web i admin: wieloetapowe buildy na nginx"
+    },
+    "D-04": {
+      "number": 92,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/92",
+      "title": "Caddyfile: HTTPS i fallback SPA dla obu aplikacji"
+    },
+    "D-05": {
+      "number": 68,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/68",
+      "title": "Budżety wydajnościowe i Lighthouse CI jako bramka w CI"
+    },
+    "D-06": {
+      "number": 93,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/93",
+      "title": "Workflow CI: lint, typecheck, test jednostkowy, build, build obrazów"
+    },
+    "D-07": {
+      "number": 94,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/94",
+      "title": "Joby integracyjne i E2E w CI (PocketBase jako service)"
+    },
+    "D-08": {
+      "number": 95,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/95",
+      "title": "Ochrona gałęzi `master`: wymagany PR i wymagane checki"
+    },
+    "D-09": {
+      "number": 96,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/96",
+      "title": "Szablon PR i konwencja commitów egzekwowana w CI"
+    },
+    "D-10": {
+      "number": 100,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/100",
+      "title": "Deploy na tag: backup przed, smoke test po"
+    },
+    "D-11": {
+      "number": 101,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/101",
+      "title": "Rollback przez tag obrazu"
+    },
+    "D-12": {
+      "number": 97,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/97",
+      "title": "Publikacja obrazów do `ghcr.io` (tagi `sha-*` i wersja)"
+    },
+    "D-13": {
+      "number": 102,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/102",
+      "title": "Środowisko staging"
+    },
+    "D-14": {
+      "number": 98,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/98",
+      "title": "Migracje automatyczne i idempotentne przy starcie kontenera"
+    },
+    "D-15": {
+      "number": 99,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/99",
+      "title": "Skrypt backupu: Backups API, `sqlite3 .backup` i `rsync storage/`"
+    },
+    "D-16": {
+      "number": 103,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/103",
+      "title": "Szyfrowanie i retencja backupów (age, 7 dni / 4 tygodnie / 12 miesięcy)"
+    },
+    "D-17": {
+      "number": 104,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/104",
+      "title": "Kwartalny test odtworzenia backupu oraz Dependabot, CodeQL i skanowanie sekretów"
+    },
+    "D-18": {
+      "number": 105,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/105",
+      "title": "Monitoring, alerty i runbook oraz cykliczny przegląd wydań PocketBase"
+    },
+    "R-01": {
+      "number": 106,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/106",
+      "title": "Rejestr czynności przetwarzania: domknięcie `rodo.md`"
+    },
+    "R-02": {
+      "number": 107,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/107",
+      "title": "Zgody: klauzule w UI i zapis zgody z wersją, czasem i skrótem IP"
+    },
+    "R-03": {
+      "number": 108,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/108",
+      "title": "Zadanie retencyjne: raport przed usunięciem i 30 dni karencji"
+    },
+    "R-04": {
+      "number": 109,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/109",
+      "title": "Prawa osób: dostęp, sprostowanie, eksport JSON, usunięcie konta"
+    },
+    "R-05": {
+      "number": 110,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/110",
+      "title": "Maskowanie danych osobowych i zakaz kodów OTP w logach"
+    },
+    "R-06": {
+      "number": 111,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/111",
+      "title": "Nagłówki bezpieczeństwa: CSP bez `unsafe-inline` dla skryptów, HSTS, Permissions-Policy"
+    },
+    "R-07": {
+      "number": 112,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/112",
+      "title": "Ochrona przed XSS: escapowanie popupów mapy, zakaz `v-html`, sanityzacja treści z edytora"
+    },
+    "R-08": {
+      "number": 113,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/113",
+      "title": "Ochrona OTP przed nadużyciem: limiter IP i monitoring"
+    },
+    "R-09": {
+      "number": 114,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/114",
+      "title": "Brak enumeracji kont: identyczna odpowiedź `request-otp`"
+    },
+    "R-10": {
+      "number": 115,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/115",
+      "title": "Dostawca e-mail zgodny z RODO: SPF, DKIM, DMARC, umowa powierzenia"
+    },
+    "R-11": {
+      "number": 116,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/116",
+      "title": "Przegląd reguł dostępu i testy penetracyjne wielodostępności"
+    },
+    "R-12": {
+      "number": 117,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/117",
+      "title": "Skanowanie podatności zależności i obrazów"
+    },
+    "R-13": {
+      "number": 118,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/118",
+      "title": "Procedura reagowania na incydenty (art. 33–34)"
+    },
+    "R-14": {
+      "number": 119,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/119",
+      "title": "Rotacja sekretów: inwentarz, kalendarz, weryfikacja"
+    },
+    "N-01": {
+      "number": 120,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/120",
+      "title": "README dewelopera: uruchomienie w 5 minut"
+    },
+    "N-02": {
+      "number": 121,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/121",
+      "title": "Onboarding juniora: pierwsze dwa tygodnie i procedury w `CONTRIBUTING.md`"
+    },
+    "N-03": {
+      "number": 122,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/122",
+      "title": "Architektura systemu z diagramami (C4-ish, Mermaid)"
+    },
+    "N-04": {
+      "number": 123,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/123",
+      "title": "Model danych: ERD generowany z migracji"
+    },
+    "N-05": {
+      "number": 124,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/124",
+      "title": "Dokumentacja API: endpointy, payloady, curl, błędy, paginacja"
+    },
+    "N-06": {
+      "number": 125,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/125",
+      "title": "Runbook operacyjny: audyt i domknięcie `operacje.md`"
+    },
+    "N-07": {
+      "number": 126,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/126",
+      "title": "Przewodnik organizatora pielgrzymki (język nietechniczny)"
+    },
+    "N-08": {
+      "number": 127,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/127",
+      "title": "Indeks ADR i lista tematów wymagających nowych ADR-ów"
+    },
+    "N-09": {
+      "number": 128,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/128",
+      "title": "Przewodnik dla agentów AI po `AGENTS.md`"
+    },
+    "N-10": {
+      "number": 129,
+      "url": "https://github.com/pasjonatprogramowania/ordynariat-app/issues/129",
+      "title": "Konwencja changeloga i release notes"
+    }
+  }
+}

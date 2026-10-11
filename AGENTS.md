@@ -312,7 +312,7 @@ tests/integration/  testy przeciwko PocketBase w kontenerze
 | Vuetify | **4.x** | [0004](docs/adr/0004-ui-framework-vuetify.md) |
 | Vite | **7.x** (wymóg `vite-plugin-pwa@2`: `^7 || ^8`) — prototyp ma 5.x, to część migracji | [0005](docs/adr/0005-pwa-offline-first.md) |
 | TypeScript | 5.6+, `strict: true` | — |
-| Pinia | 3.x (setup stores) | — |
+| Pinia | 4.x (setup stores) — wersja zgodna z tym, co zweryfikowano w prototypie (`legacy/pielgrzym-vue` ma 4.0.3) | — |
 | Vue Router | 4.x, **history mode** | [0007](docs/adr/0007-routing-history-mode.md) |
 | vue-i18n | 10.x, `legacy: false` | [0008](docs/adr/0008-wielojezycznosc.md) |
 | PocketBase | **0.40.5** (przypięta w `PB_VERSION`) | [0002](docs/adr/0002-backend-pocketbase.md) |

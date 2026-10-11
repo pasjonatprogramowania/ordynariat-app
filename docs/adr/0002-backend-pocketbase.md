@@ -29,9 +29,13 @@ docelowo. To **nie** jest system o wysokiej współbieżności zapisu.
 
 ## Decyzja
 
-**Przyjmujemy PocketBase** (pojedynczy plik binarny Go, wersja `0.30.x` lub nowsza stabilna,
-licencja MIT) jako backend, bazę danych i źródło panelu administracyjnego, uruchamiany
-w kontenerze Docker z trwałym wolumenem.
+**Przyjmujemy PocketBase** (pojedynczy plik binarny Go, licencja MIT) jako backend,
+bazę danych i źródło panelu administracyjnego, uruchamiany w kontenerze Docker
+z trwałym wolumenem.
+
+**Wersja produkcyjna: `0.40.5`** — przypięta w `PB_VERSION`. Pierwotny zapis tego ADR-a
+(„`0.30.x` lub nowsza stabilna") został skorygowany przez [ADR-0011](0011-pocketbase-0-40-ustalenia.md) § 1
+po weryfikacji kodu źródłowego; **ADR-0011 jest wiążący w zakresie wersji**.
 
 Konkretnie:
 

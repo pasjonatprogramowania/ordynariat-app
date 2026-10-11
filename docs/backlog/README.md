@@ -124,62 +124,32 @@ po ich ustabilizowaniu przelicz tabelę ponownie). Skrypt liczy zależnych **wy�
 z sekcji zadań, które już istnieją** — zadanie dopisane tylko do tabeli podsumowania
 nie dostanie etykiety `blokuje-inne`, dopóki nie ma swojej sekcji `## <ID> — <tytuł>` (§ 6.3).
 
-### 2.3 Uwagi o spójności — do rozstrzygnięcia przy dopisywaniu brakujących epików
+### 2.3 Rozbieżności między dokumentami — stan rozstrzygnięć
 
-Poniższe rozbieżności są **realne i sprawdzone w plikach**. Nie blokują generowania
-issues, ale muszą być rozstrzygnięte, zanim powstaną pliki E1, E5, E8 i E9 (plik E7 już istnieje):
+Wszystkie epiki (E1–E9) są napisane i przechodzą `npm run backlog:validate` bez błędów
+i ostrzeżeń. Poniżej rozbieżności wykryte w trakcie pisania backlogu **wraz z rozstrzygnięciem**.
+Ten rejestr jest obowiązkowy: bez niego kolejna osoba „naprawi" numer, nie wiedząc, dlaczego
+jest taki, jaki jest.
 
-1. **Zakres E1:** ten przewodnik i zlecenie mówią o `B-01`..`B-14`, natomiast
-   [model-danych.md:3](../architecture/model-danych.md) deklaruje `B-01`..`B-12`,
-   a [ADR-0002:107](../adr/0002-backend-pocketbase.md) pisze ogólnie `B-01`..`B-0n`.
-   Jedno z tych źródeł trzeba poprawić w tym samym PR-ze, w którym powstaje plik E1.
-2. **Zakresy E6, E7 i E8:** [ADR-0006:102](../adr/0006-strategia-testow.md) i
-   [docs/migracja/README.md:154](../migracja/README.md) mówią o `T-01`..`T-18`,
-   a plik [E6](epiki/E6-jakosc-testow.md) definiuje `T-01`..`T-16`;
-   [ADR-0009:125](../adr/0009-cicd-github-actions.md) mówi o `D-01`..`D-20`,
-   a plik [E7](epiki/E7-devops-wdrozenie.md) definiuje `D-01`..`D-18`;
-   [ADR-0010:128](../adr/0010-lokalizacja-bezpieczenstwo-danych.md) mówi o
-   `R-01`..`R-12`, a plik [E8](epiki/E8-bezpieczenstwo-dane.md) definiuje
-   `R-01`..`R-14`. ADR-y są zatwierdzone i nie podlegają edycji — rozjazd rozstrzyga
-   nowy ADR albo korekta planu migracji (`[PLANOWANE]` + link do issue).
-3. **Nazwy kolekcji:** [E2:220](epiki/E2-frontend-pielgrzym.md) definiuje
-   `COLLECTIONS.days = 'days'`, a [model-danych.md § 3.7](../architecture/model-danych.md)
-   nazywa kolekcję `plan_days`. Rozstrzygnięcie należy do E1 (migracja) i musi być
-   odzwierciedlone w `packages/shared` (F-03) **przed** pierwszym zapytaniem do API.
-4. **Kolekcje nieobjęte modelem:** `COLLECTIONS` w E2 wymienia `news`, `documents`,
-   `contact_persons` i `consents`, których nie ma w spisie kolekcji modelu danych
-   (`model-danych.md` § 3 kończy się na `email_messages`). Część jest już rozstrzygnięta:
-   `consents` **nie jest kolekcją** — zgody to pola rekordu `participants`
-   (`consent_processing`, `consent_health`, `consent_image`, `consent_version`,
-   `consent_at`, `consent_ip_hash`), co wprost ustala [E8/R-01](epiki/E8-bezpieczenstwo-dane.md)
-   w kroku 6. Pozostają `news`, `documents` i `contact_persons`; kolekcja `news` jest
-   jawnie **pytaniem otwartym** `B-12` ([model-danych.md:377](../architecture/model-danych.md)).
-   Do rozstrzygnięcia w E1; E2 nie może wystartować z F-12/F-19 przed zamknięciem `B-12`.
-5. **Relacja E6 ↔ E7 — ustalona, cyklu nie ma.** `D-05` zależy od `D-01` i `T-01`,
-   a `T-15` zależy od `T-01` i `D-05`; kolejność to `T-01` → `D-05` → `T-15`.
-   Pilnuj tego przy dopisywaniu zadań: skrypt przerywa pracę komunikatem
-   `cykl zależności: ...`, jeśli ktoś odwróci strzałkę.
-6. **Identyfikatory spoza konwencji:** ADR-y i plan migracji wspominają `K1`, `S1`,
-   `A-01`..`A-12` i `K-01` (ADR-0001:96, ADR-0002:40,107, ADR-0003, ADR-0011:159,
-   migracja/README.md:146,154,162). To **nie są** bieżące ID backlogu z § 4. Jeśli
-   pojawią się w kolumnie „Zależy od”, skrypt zakończy pracę błędem
-   `zależy od nieistniejącego "..."` — trzeba je przemapować na `B-*`/`D-*`.
-8. **Kanały komunikacji z E5 wymagają nowej decyzji.** Feed iCal (`C-01`) i powiadomienia
-   push (`C-03`) to nowe kategorie przetwarzania danych, których nie ma w rejestrze RODO.
-   [E8/R-01, krok 2](epiki/E8-bezpieczenstwo-dane.md) nakazuje wpisać je do rejestru jako
-   `[PLANOWANE]` z adnotacją „wymaga ADR-0012 i decyzji człowieka przed uruchomieniem”.
-   Nie uruchamiaj tych funkcji, dopóki ADR nie zostanie zatwierdzony.
-7. **Numeracja zadań backupu i przeglądu wersji (ADR-0011 vs E7):**
-   [ADR-0011:159](../adr/0011-pocketbase-0-40-ustalenia.md) wskazuje backup w zadaniach
-   `D-11`..`D-14`, a cykliczny przegląd wydań PocketBase w `D-16`. W pliku
-   [E7](epiki/E7-devops-wdrozenie.md) numery są inne, ale **każde wymaganie ma
-   właściciela**: `D-15` to skrypt backupu (Backups API + `sqlite3 .backup` +
-   `rsync storage/`), `D-16` — szyfrowanie i retencja 7 dni / 4 tygodnie / 12 miesięcy,
-   `D-17` — kwartalny test odtworzenia oraz Dependabot, CodeQL i skanowanie sekretów,
-   `D-18` — monitoring, alerty, runbook **i cykliczny przegląd wydań PocketBase**.
-   ADR-0011 jest zatwierdzony i nie podlega edycji, więc różnicę numerów trzeba
-   odnotować nowym ADR-em albo adnotacją w `docs/architecture/operacje.md` — inaczej
-   przy audycie nikt nie znajdzie zadania `D-16` z ADR-a.
+| # | Rozbieżność | Rozstrzygnięcie | Źródło rozstrzygnięcia |
+| --- | --- | --- | --- |
+| 1 | Zakres E1: `B-01`..`B-14` (backlog) vs `B-01`..`B-12` (`model-danych.md`) | **Wiążące `B-01`..`B-14`** — model danych opisuje 12 obszarów, backlog dzieli je na 14 zadań (obraz Docker i test migracji to osobne zadania) | `docs/backlog/epiki/E1-fundament-backend.md` |
+| 2 | `T-18` (ADR-0006) vs `T-16` (plik E6) | **`T-01`..`T-16`** — ADR-0006 podawał zakres szacunkowy | `docs/adr/0006-strategia-testow.md` § 7 (orientacyjny), plik E6 |
+| 3 | `D-20` (ADR-0009) vs `D-18` (plik E7) | **`D-01`..`D-18`** | `docs/adr/0009-cicd-github-actions.md` zaktualizowany do `D-01`..`D-18` |
+| 4 | `R-12` (ADR-0010) vs `R-14` (plik E8) | **`R-01`..`R-14`** | plik E8; liczba zadań wzrosła wraz ze szczegółowością |
+| 5 | Kolekcja `days` (E2) vs `plan_days` (`model-danych.md` § 3.7, E1/`B-04`) | **`plan_days`** — wiążący jest model danych; E2/`F-03` wymaga korekty stałej `COLLECTIONS` | `docs/architecture/model-danych.md` § 7 poz. 10 |
+| 6 | Kolekcja `consents` (E2/`F-10`) vs pola `participants` (`model-danych.md` § 3.4) | **Zgody to POLA rekordu `participants`** — druga kolekcja oznaczałaby duplikację podstawy prawnej (ryzyko RODO) | `model-danych.md` § 7 poz. 9 |
+| 7 | Pola `access_logs`: `user`+`created` (model) vs `actor`+`occurred_at` (E3-12) | **Wiążący model danych** (`user`, `created`, akcje `list_participants`/`view_participant`/`export_participants`/`delete_data`); E3-12 wymaga korekty | `model-danych.md` § 7 poz. 8 |
+| 8 | Wartości `events.type`: angielskie (model, E1) vs polskie (E2/`F-03`) | **Angielskie w bazie**, polskie etykiety w `locales/pl.json` — kod po angielsku (AGENTS.md § 2.5), a zmiana treści UI nie może wymagać migracji | `model-danych.md` § 7 poz. 10, `ADR-0008` pkt 7 |
+| 9 | Numeracja zadań backupu: `D-11`..`D-14` (ADR-0011) vs `D-15`..`D-17` (E7) | **Wiążący plik E7.** Każde wymaganie ma właściciela: `D-15` skrypt backupu, `D-16` szyfrowanie i retencja, `D-17` test odtworzenia + Dependabot/CodeQL/skan sekretów, `D-18` monitoring i przegląd wydań PocketBase | odwołania w `rodo.md`, `operacje.md` i ADR-0011 zaktualizowane |
+| 10 | Identyfikatory spoza konwencji (`K1`, `S1`, `A-01`..`A-12`, `K-01`) w ADR-ach | **Nie istnieją w backlogu.** Mapowanie: `A-02`→`B-07`, `A-04`→`B-08`, `K-01`/`K1`→`B-01`, `S1`→`E1` jako całość | ADR-0011 i ADR-0002 zaktualizowane; skrypt kończy pracę błędem przy nieznanym ID |
+| 11 | Relacja E6 ↔ E7 | **Cyklu nie ma:** `T-01` → `D-05` → `T-15` (`D-05` = budżety i job `lighthouse`) | pliki E6 i E7 |
+| 12 | Organizator a pielgrzymki: „swoje" (`model-danych.md` § 3.1) vs reguła dająca `admin` dostęp do wszystkich | **Świadoma luka** — model nie ma relacji przypisania organizatora. Przy jednym organizatorze bez znaczenia, przy wielu wymaga nowego ADR-a | `model-danych.md` § 7 poz. 11 |
+| 13 | Kanały z E5 (`C-01` feed iCal, `C-03` push) jako nowe cele przetwarzania | **Wymagają wpisu do rejestru RODO i — dla push — nowego ADR-0012 przed implementacją** | `docs/architecture/rodo.md`, E8/`R-01`, E5/`C-03` |
+
+**Zasada na przyszłość:** rozbieżność rozstrzyga się **w jednym Pull Requeście**, aktualizując
+wszystkie odwołania naraz. Zostawienie dwóch sprzecznych numerów w repo jest gorsze niż
+jakikolwiek wybór — przy audycie nikt nie wie, które zadanie ma wykonać.
 
 ---
 
@@ -685,16 +655,3 @@ ale wymagają zatwierdzonego ADR-a (`0012`) i wpisu w rejestrze RODO (§ 2.3 pkt
 | Dokument | Czego dotyczy |
 | --- | --- |
 | [AGENTS.md](../../AGENTS.md) | Zasady pracy agentów: § 3 (zgoda na operacje GitHub), § 9 (bramka jakości), § 10 (ADR i backlog) |
-| [docs/adr/README.md](../adr/README.md) | Indeks decyzji architektonicznych i procedura dodania ADR-a |
-| [ADR-0006](../adr/0006-strategia-testow.md) | Piramida testów, MSW, Playwright, axe, pokrycie ≥ 70% |
-| [ADR-0009](../adr/0009-cicd-github-actions.md) | CI/CD, Docker Compose, fallback SPA, backup |
-| [ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md) | Dane osobowe, retencja, logowanie dostępu, backupy |
-| [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) | Ustalenia PocketBase 0.40.5: wersja, brak `backup` w CLI, limity OTP, hook rejestracji, panel `/_/` |
-| [docs/architecture/model-danych.md](../architecture/model-danych.md) | Kolekcje, pola, reguły dostępu, pytania otwarte (`B-04`, `B-06`, `B-10`, `B-12`) |
-| [docs/architecture/rodo.md](../architecture/rodo.md) | Rejestr czynności przetwarzania, retencja, prawa osób |
-| [docs/architecture/operacje.md](../architecture/operacje.md) | Wdrożenie, backup, rollback, healthcheck |
-| [docs/recon/01-frontend-audit.md](../recon/01-frontend-audit.md) | Audyt prototypu: 24 pozycje długu technicznego i mapa migracji |
-| [docs/recon/04-backend-eval.md](../recon/04-backend-eval.md) | Weryfikacja PocketBase 0.40.5 i warunki powrotu do Postgresa |
-| [docs/migracja/README.md](../migracja/README.md) | Plan wykonawczy migracji prototypu: 8 etapów z bramkami |
-| [scripts/sync-issues.mjs](../../scripts/sync-issues.mjs) | Generator issues z plików epików (`--dry-run`, `ALLOW_GH_WRITE=1`, `--only`, `--force`) |
-| [CONTRIBUTING.md](../../CONTRIBUTING.md) | To samo dla ludzi, z poleceniami bash i PowerShell |
