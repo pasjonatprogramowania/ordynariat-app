@@ -177,7 +177,7 @@ docker compose up -d
 | Rozmiar `data.db` | cron | wzrost > 50% w tydzień bez wyjaśnienia |
 
 **Kanał alertów:** e-mail na adres utrzymującego + (opcjonalnie) powiadomienie na telefon.
-Alert bez odbiorcy jest bezużyteczny — adres musi być aktualny (zadanie `D-15`).
+Alert bez odbiorcy jest bezużyteczny — adres musi być aktualny (zadanie `D-18`).
 
 ## 6. Migracje bazy
 
@@ -214,7 +214,7 @@ docker compose exec api /pb/pocketbase migrate history
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2) |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużywanych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | 429 przy wysyłce kodu dla całej grupy naraz | wbudowany limiter kluczuje po adresie IP, a pielgrzymi dzielą jedno WiFi | poluzuj próg IP w ustawieniach `RateLimits` (nie wyłączaj) i polegaj na limitach per e-mail z hooka |
-| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | `backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-12`) |
+| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | `backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |
 
 ## 8. Dostęp awaryjny do bazy

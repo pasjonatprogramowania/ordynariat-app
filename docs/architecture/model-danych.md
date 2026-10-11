@@ -97,6 +97,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `privacy_policy_url` | url | nie | link do klauzuli informacyjnej |
 | `collect_pesel` | bool | tak (domyślnie `false`) | czy zbierać PESEL (patrz ADR-0010 § 2) |
 | `retention_months` | number | tak (domyślnie `12`) | retencja danych po zakończeniu |
+| `ical_token` | text (unikalny) | nie | nieodgadywalny token (min. 32 znaki) do publicznego feedu ICS — kalendarze w telefonach nie obsługują logowania OTP (zadanie C-01) |
 
 > `status` decyduje o publicznym widoku treści. `enrollment_open` **i** okno dat
 > decydują o możliwości zapisu. Pielgrzymka bez `end_date` nie może zostać zarchiwizowana.
@@ -265,6 +266,22 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 > `favorites`. Uzasadnienie: identyczna logika, jedno miejsce do pilnowania reguł.
 > Koszt: brak więzów klucza obcego — integralność pilnuje walidacja aplikacji.
 
+### 3.11.1 `push_subscriptions` — subskrypcje powiadomień push
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `user` | relation → `users` | tak | właściciel subskrypcji |
+| `pilgrimage` | relation → `pilgrimages` | nie | kontekst, jeśli subskrypcja dotyczy konkretnej pielgrzymki |
+| `endpoint` | text (unikalny) | tak | adres endpointu push zwrócony przez przeglądarkę |
+| `p256dh` | text | tak | klucz publiczny klienta |
+| `auth` | text | tak | sekret uwierzytelniający |
+| `user_agent` | text | nie | do diagnostyki i czyszczenia martwych subskrypcji |
+
+> Widoczne **wyłącznie** dla właściciela (`user = @request.auth.id`); organizator nie
+> potrzebuje dostępu do treści subskrypcji. Wysyłka powiadomień (zadanie `C-03`) wymaga
+> **nowego ADR-0012**, ponieważ dodaje nowy cel przetwarzania danych osobowych — patrz
+> [`rodo.md`](rodo.md) § 2 (rejestr czynności) i § 9 (transfer poza EOG).
+
 ### 3.12 `access_logs` — rejestr dostępu do danych osobowych
 
 | Pole | Typ | Opis |
@@ -342,6 +359,7 @@ users ──┬── participants ──── groups ──── pilgrimages
         │        └──── pilgrimages ────────────┤
         ├── favorites                            │
         ├── user_points ──── pilgrimages ────────┤
+        ├── push_subscriptions                   │
         └── access_logs ──── pilgrimages ────────┤
                                                  │
 pilgrimages ──┬── songs                          │
@@ -349,6 +367,8 @@ pilgrimages ──┬── songs                          │
               ├── map_points                     │
               ├── plan_days ── events ───────────┘
               └── email_messages
+
+pilgrimages.ical_token ──► publiczny feed ICS (bez logowania, zadanie C-01)
 ```
 
 ## 6. Migracja z prototypu
@@ -376,4 +396,6 @@ nowej aplikacji** (jednorazowa migracja w `apps/web`). Szczegóły w zadaniu `F-
 | 2 | Czy `favorites.item_id` ma być walidowane po stronie bazy (brak FK)? | `B-10` | Integralność na razie w aplikacji |
 | 3 | Czy potrzebujemy kolekcji `news`/aktualności, czy wystarczy pole na pielgrzymce? | `B-12` | Wpływa na ekran `/aktualnosci` |
 | 4 | Czy `access_logs` ma obejmować też eksport plików? | `R-09` | Tak — `action = export_participants` |
-| 5 | Dokładna składnia reguł PocketBase dla `@request.auth.id = ""` | `B-04` | Wymaga testu integracyjnego |
+| 5 | Dokładna składnia reguł PocketBase dla `@request.auth.id = ""` | `B-06` | Wymaga testu integracyjnego |
+| 6 | Czy feed ICS ma być publiczny z tokenem, czy wymagać sesji? | `C-01` | Wybrano token — kalendarze w telefonach nie obsługują OTP; token musi być rotowalny |
+| 7 | Czy powiadomienia push wchodzą do MVP? | `C-03` | Wymaga ADR-0012 i zgody użytkownika; iOS ma ograniczone wsparcie |

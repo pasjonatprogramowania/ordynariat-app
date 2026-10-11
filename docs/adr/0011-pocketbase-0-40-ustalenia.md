@@ -123,7 +123,7 @@ Smoke test po wdrożeniu sprawdza ten endpoint oraz `POST .../request-otp`
   linii kodu i testy, ale to kod, którego nie mieliśmy w planie.
 - Własny Dockerfile oznacza, że **aktualizacje bezpieczeństwa PocketBase zależą od nas**
   (brak automatycznych aktualizacji obrazu). Mitygacja: Dependabot nie obejmuje
-  binarek — dodajemy zadanie cyklicznego przeglądu wydań PocketBase (`D-16`).
+  binarek — dodajemy zadanie cyklicznego przeglądu wydań PocketBase (`D-18`).
 - Backup przez API wymaga konta superusera w skrypcie — kolejny sekret do zarządzania
   (klucz API zamiast hasła, ograniczony do kopii zapasowych).
 - Weryfikacja SHA256 binarki to dodatkowy krok, który trzeba zaktualizować przy
@@ -156,4 +156,4 @@ Smoke test po wdrożeniu sprawdza ten endpoint oraz `POST .../request-otp`
 - [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — backupy i retencja
 - Weryfikacja: [`docs/recon/04-backend-eval.md`](../recon/04-backend-eval.md) § 2.1, § 2.2, § 5, § 6
 - Operacje: [`docs/architecture/operacje.md`](../architecture/operacje.md)
-- Issues: `A-01`..`A-06` (hooki i limity), `K-01` (obraz), `D-11`..`D-14` (backup), `D-16` (przegląd wersji)
+- Issues: `B-01` (obraz), `B-07`/`B-08` (hook rejestracji i limity OTP), `D-15`..`D-17` (backup, szyfrowanie, test odtworzenia), `D-18` (przegląd wydań PocketBase)

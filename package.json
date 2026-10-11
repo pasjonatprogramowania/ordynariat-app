@@ -28,8 +28,10 @@
     "docker:logs": "docker compose -f infra/docker/docker-compose.yml logs -f",
     "pb:migrate": "docker compose -f infra/docker/docker-compose.yml exec api /pb/pocketbase migrate up",
     "pb:seed": "node apps/api/seed/seed.mjs",
-    "issues:sync": "node scripts/create-issues.mjs",
-    "prepare": "husky || true"
+    "backlog:validate": "node scripts/validate-backlog.mjs",
+    "issues:sync": "node scripts/sync-issues.mjs",
+    "issues:plan": "node scripts/sync-issues.mjs --dry-run",
+    "prepare": "husky || exit 0"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

@@ -98,13 +98,13 @@ Brak odpowiedzi w tym terminie jest błędem procesu i wymaga eskalacji do admin
 | Środek | Realizacja | Status |
 | --- | --- | --- |
 | Szyfrowanie w tranzycie | HTTPS wymuszony, HSTS, Caddy | do zrobienia: `D-04` |
-| Szyfrowanie w spoczynku | szyfrowanie wolumenu dysku + szyfrowane backupy | do zrobienia: `D-12` |
+| Szyfrowanie w spoczynku | szyfrowanie wolumenu dysku + szyfrowane backupy | do zrobienia: `D-16` |
 | Kontrola dostępu | reguły PocketBase per rekord + rola `admin` | do zrobienia: `B-04` |
 | Rozdzielenie danych między pielgrzymkami | pole `pilgrimage` + testy negatywne | do zrobienia: `B-04`, `T-05` |
 | Minimalizacja uprawnień | organizator nie ma konta superusera | [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | Rejestrowanie dostępu | kolekcja `access_logs` | do zrobienia: `B-11` |
 | Maskowanie danych w logach | e-maile jako `j***@example.com`, brak kodów OTP w logach | do zrobienia: `R-04` |
-| Kopie zapasowe | dwuwariantowy backup, retencja, test odtworzenia kwartalnie | do zrobienia: `D-11`–`D-13` |
+| Kopie zapasowe | dwuwariantowy backup, retencja, test odtworzenia kwartalnie | do zrobienia: `D-15`–`D-17` |
 | Bezpieczeństwo aplikacji | CSP, brak `v-html`, escapowanie popupów mapy | do zrobienia: `R-05` |
 | Ochrona przed nadużyciem OTP | limity per e-mail i per IP | do zrobienia: `A-04` |
 

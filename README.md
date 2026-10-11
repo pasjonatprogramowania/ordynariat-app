@@ -135,6 +135,14 @@ npm run dev
 
 Pełny, wykonalny backlog: [`docs/backlog/`](docs/backlog/README.md).
 
+Zadania są utrzymywane jako pliki epików i generowane jako **GitHub Issues**:
+
+```bash
+npm run backlog:validate    # sprawdza strukturę i spójność zależności (blokuje przy błędzie)
+npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysyła
+ALLOW_GH_WRITE=1 npm run issues:sync   # tworzy issues (wymaga zgody człowieka — AGENTS.md § 3)
+```
+
 ---
 
 ## 6. Zasady współpracy

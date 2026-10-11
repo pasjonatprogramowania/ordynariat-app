@@ -122,4 +122,4 @@ Konkretnie:
 - [ADR-0002](0002-backend-pocketbase.md) — backup PocketBase
 - [ADR-0006](0006-strategia-testow.md) — joby testowe
 - [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — backup i retencja
-- Issues: `D-01`..`D-20`
+- Issues: `D-01`..`D-18`

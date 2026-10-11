@@ -53,7 +53,7 @@ Konkretnie:
 6. **Panel PocketBase** (`/_/`) służy do diagnostyki i awaryjnej edycji przez administratora
    systemu. **Nie jest** panelem dla organizatora pielgrzymki — od tego jest `apps/admin`.
 7. **Backup:** `pocketbase backup` w zadaniu cyklicznym + kopia wolumenu; procedura
-   odtworzenia opisana i **przetestowana** (patrz zadanie `D-07`).
+   odtworzenia opisana i **przetestowana** (patrz zadanie `D-17`).
 
 ## Konsekwencje
 
@@ -104,5 +104,5 @@ Konkretnie:
 
 - [ADR-0003](0003-auth-email-otp.md) — logowanie OTP (wykorzystuje mechanizm PocketBase)
 - [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — dane osobowe i backupy
-- Issues: `K1`, `B-01`..`B-0n`
+- Issues: `B-01`..`B-14` (fundament backendu), `D-01`..`D-18` (infrastruktura)
 - Źródła: [PocketBase — OTP authentication](https://pocketbase.io/docs/authentication/#otp), [PocketBase — Going to production](https://pocketbase.io/docs/going-to-production/)

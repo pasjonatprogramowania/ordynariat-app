@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Zasady pracy w repozytorium
+    url: https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/AGENTS.md
+    about: Przeczytaj AGENTS.md przed zgłoszeniem — szczególnie § 3 (zgoda na operacje na GitHubie).
+  - name: Backlog i sposób pracy z zadaniami
+    url: https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/docs/backlog/README.md
+    about: Jak wygląda cykl życia zadania i jakiego dowodu wymagamy.
