@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+
+<html lang="pl"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Mapa Pielgrzymki</title>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config injected by system -->
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "secondary-fixed": "#e7e5b5",
+                    "secondary-container": "#e4e2b2",
+                    "on-secondary-container": "#65653e",
+                    "error-container": "#ffdad6",
+                    "surface-container-highest": "#e2e2e2",
+                    "on-surface": "#1a1c1c",
+                    "inverse-surface": "#2f3131",
+                    "on-secondary-fixed": "#1d1d01",
+                    "on-primary": "#ffffff",
+                    "surface": "#f9f9f9",
+                    "on-tertiary-container": "#c5a995",
+                    "on-surface-variant": "#43474a",
+                    "on-background": "#1a1c1c",
+                    "surface-container-high": "#e8e8e8",
+                    "surface-variant": "#e2e2e2",
+                    "error": "#ba1a1a",
+                    "outline-variant": "#c3c7ca",
+                    "background": "#f9f9f9",
+                    "primary": "#1f2e35",
+                    "surface-tint": "#516169",
+                    "secondary-fixed-dim": "#cac99a",
+                    "text-primary": "#000000",
+                    "inverse-on-surface": "#f1f1f1",
+                    "tertiary-fixed": "#fcddc6",
+                    "tertiary-container": "#523e2e",
+                    "tertiary": "#3a281a",
+                    "primary-fixed": "#d5e5ef",
+                    "on-tertiary-fixed-variant": "#574332",
+                    "surface-bright": "#f9f9f9",
+                    "surface-container": "#eeeeee",
+                    "on-error-container": "#93000a",
+                    "on-primary-fixed-variant": "#3a4951",
+                    "primary-container": "#35444c",
+                    "on-secondary": "#ffffff",
+                    "on-error": "#ffffff",
+                    "on-tertiary-fixed": "#28180b",
+                    "tertiary-fixed-dim": "#dec1ac",
+                    "surface-dark": "#2A363D",
+                    "primary-fixed-dim": "#b9c9d3",
+                    "on-primary-fixed": "#0e1d25",
+                    "liturgical-olive": "#1A1A00",
+                    "surface-container-low": "#f4f3f3",
+                    "surface-container-lowest": "#ffffff",
+                    "secondary": "#61603a",
+                    "on-primary-container": "#a1b1ba",
+                    "outline": "#73787b",
+                    "inverse-primary": "#b9c9d3",
+                    "on-tertiary": "#ffffff",
+                    "on-secondary-fixed-variant": "#494825",
+                    "surface-dim": "#dadada"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0px",
+                    "lg": "0px",
+                    "xl": "0px",
+                    "full": "0px"
+            },
+            "spacing": {
+                    "gutter": "16px",
+                    "margin": "16px",
+                    "stack-lg": "24px",
+                    "stack-md": "16px",
+                    "stack-sm": "8px",
+                    "unit": "4px"
+            },
+            "fontFamily": {
+                    "body-md": [
+                            "Poppins"
+                    ],
+                    "headline-md": [
+                            "Poppins"
+                    ],
+                    "body-lg": [
+                            "Poppins"
+                    ],
+                    "headline-sm": [
+                            "Poppins"
+                    ],
+                    "label-sm": [
+                            "Poppins"
+                    ],
+                    "label-lg": [
+                            "Poppins"
+                    ],
+                    "headline-lg": [
+                            "Poppins"
+                    ]
+            },
+            "fontSize": {
+                    "body-md": [
+                            "14px",
+                            {
+                                    "lineHeight": "20px",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-md": [
+                            "24px",
+                            {
+                                    "lineHeight": "32px",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "body-lg": [
+                            "16px",
+                            {
+                                    "lineHeight": "24px",
+                                    "fontWeight": "400"
+                            }
+                    ],
+                    "headline-sm": [
+                            "20px",
+                            {
+                                    "lineHeight": "28px",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "label-sm": [
+                            "12px",
+                            {
+                                    "lineHeight": "16px",
+                                    "fontWeight": "500"
+                            }
+                    ],
+                    "label-lg": [
+                            "14px",
+                            {
+                                    "lineHeight": "20px",
+                                    "fontWeight": "600"
+                            }
+                    ],
+                    "headline-lg": [
+                            "32px",
+                            {
+                                    "lineHeight": "40px",
+                                    "letterSpacing": "-0.02em",
+                                    "fontWeight": "700"
+                            }
+                    ]
+            }
+          }
+        }
+      }
+    </script>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Hide scrollbar for clean institutional look */
+        ::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface h-screen flex flex-col overflow-hidden">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface-dark docked full-width top-0 border-b border-outline-variant flat no shadows transition-colors duration-200 flex justify-between items-center w-full px-4 h-16 z-40 shrink-0">
+<button aria-label="Menu" class="text-primary dark:text-on-primary-container p-2 hover:bg-surface-container-high transition-colors duration-200">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">menu</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm uppercase tracking-widest text-primary dark:text-on-primary-container">
+            ORDYNARIAT POLOWY
+        </h1>
+<button aria-label="Ustawienia" class="text-primary dark:text-on-primary-container p-2 hover:bg-surface-container-high transition-colors duration-200">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">settings</span>
+</button>
+</header>
+<!-- Main Content Area -->
+<main class="flex-1 relative overflow-hidden flex flex-col">
+<!-- Tab Navigation (Map Layers) -->
+<nav class="bg-surface-container-low border-b border-outline-variant flex overflow-x-auto hide-scroll shrink-0">
+<button class="flex-1 py-3 px-4 text-center font-label-lg text-label-lg text-primary border-b-2 border-primary bg-surface transition-colors">
+                Trasa
+            </button>
+<button class="flex-1 py-3 px-4 text-center font-label-lg text-label-lg text-on-surface-variant hover:bg-surface-container-high transition-colors border-b-2 border-transparent">
+                Atrakcje
+            </button>
+</nav>
+<!-- Map Container -->
+<div class="flex-1 relative w-full h-full bg-surface-variant">
+<!-- Simulated Map Background -->
+<div class="absolute inset-0 bg-cover bg-center opacity-80 mix-blend-multiply" data-alt="A highly detailed top-down view of a topographic map showing a pilgrimage route winding through forested areas and small towns. The map uses a sophisticated light-mode palette with muted greens for forests, sharp dark gray lines for roads, and subtle topographical contour lines. The aesthetic is modern, clean, and institutional, lacking any clutter or drop shadows. Soft, diffused lighting enhances the readability of the cartographic elements." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAUkJiTLMCQRZY5AWILATrxafED9yLgs_UuDs7LVCyWyXM9m0WtrTLLW4-dzaJckZuIbjQ_yMg8E3rC2U-eWN1RJ2rCyJ3FuNsE0MxvkSngQcmRk4rAwMaB9SaYDmwo_hwDEtxf8Wsy6qitSv59KSw5QssSM1e9hveXoICmdSOFN42z2c27mG5SeGk6flRjx_c2VfHI9h_PuBZhFMPMgRmo208M3iO4JyKeHY2wT3tbqnLJPCf3OJXs')"></div>
+<!-- Map Overlay Controls -->
+<div class="absolute top-4 right-4 flex flex-col gap-2">
+<button aria-label="Przybliż" class="w-10 h-10 bg-surface border border-outline-variant flex items-center justify-center text-primary shadow-sm hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined">add</span>
+</button>
+<button aria-label="Oddal" class="w-10 h-10 bg-surface border border-outline-variant flex items-center justify-center text-primary shadow-sm hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined">remove</span>
+</button>
+<button aria-label="Moja lokalizacja" class="w-10 h-10 bg-surface border border-outline-variant flex items-center justify-center text-primary shadow-sm hover:bg-surface-container-high transition-colors mt-2">
+<span class="material-symbols-outlined">my_location</span>
+</button>
+</div>
+<!-- Pilgrimage Route Path (Simulated SVG) -->
+<svg class="absolute inset-0 w-full h-full pointer-events-none" preserveaspectratio="none" viewbox="0 0 100 100">
+<path d="M 20,80 Q 40,60 50,40 T 80,20" fill="none" stroke="#ba1a1a" stroke-dasharray="2 1" stroke-width="0.5"></path>
+</svg>
+<!-- Map Markers -->
+<!-- Current Location -->
+<div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+<div class="w-4 h-4 bg-error rounded-none border-2 border-surface animate-pulse shadow-[0_0_0_2px_rgba(186,26,26,0.2)]"></div>
+</div>
+<!-- Stop Point -->
+<div class="absolute top-[38%] left-[52%] flex flex-col items-center cursor-pointer group">
+<div class="bg-primary-container text-on-primary w-8 h-8 flex items-center justify-center border border-outline shadow-sm z-10 group-hover:bg-primary transition-colors">
+<span class="material-symbols-outlined text-[18px]">church</span>
+</div>
+<div class="bg-surface border border-outline-variant px-2 py-1 mt-1 text-center hidden group-hover:block absolute top-full whitespace-nowrap z-20">
+<p class="font-label-sm text-label-sm text-on-surface">Postój Gdynia</p>
+<p class="text-[10px] text-on-surface-variant">12:30 - Msza Św.</p>
+</div>
+</div>
+<!-- Water Point -->
+<div class="absolute top-[62%] left-[38%] flex flex-col items-center cursor-pointer group">
+<div class="bg-surface-container-highest text-primary w-6 h-6 flex items-center justify-center border border-outline shadow-sm z-10 group-hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[14px]">water_drop</span>
+</div>
+<div class="bg-surface border border-outline-variant px-2 py-1 mt-1 text-center hidden group-hover:block absolute top-full whitespace-nowrap z-20">
+<p class="font-label-sm text-label-sm text-on-surface">Punkt Czerpalny</p>
+</div>
+</div>
+</div>
+<!-- Bottom Information Panel (Bento Grid Style) -->
+<div class="bg-surface border-t border-outline-variant p-4 shrink-0 flex flex-col gap-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface mb-2">Atrakcje w okolicy</h2>
+<div class="flex flex-col gap-3">
+<div class="bg-surface-container p-3 border border-outline-variant flex items-start gap-3">
+<span class="material-symbols-outlined text-[#35444C]">museum</span>
+<div class="flex-1">
+<span class="font-label-lg text-label-lg text-on-surface block mb-1">Muzeum Marynarki Wojennej</span>
+<p class="font-body-md text-body-md text-on-surface-variant">Otwarte do 16:00. Zniżka dla pielgrzymów po okazaniu identyfikatora.</p>
+</div>
+<button class="text-[#35444C] hover:bg-surface-container-high p-1 transition-colors"><span class="material-symbols-outlined">arrow_forward</span></button>
+</div>
+<div class="bg-surface-container p-3 border border-outline-variant flex items-start gap-3">
+<span class="material-symbols-outlined text-[#35444C]">sailing</span>
+<div class="flex-1">
+<span class="font-label-lg text-label-lg text-on-surface block mb-1">Skwer Kościuszki</span>
+<p class="font-body-md text-body-md text-on-surface-variant">Idealne miejsce na wieczorny spacer wzdłuż brzegu morza.</p>
+</div>
+<button class="text-[#35444C] hover:bg-surface-container-high p-1 transition-colors"><span class="material-symbols-outlined">arrow_forward</span></button>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 border-t border-outline-variant bg-surface dark:bg-surface-dark flat no shadows fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-safe h-16 shrink-0">
+<!-- Tab: Plan -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">event_note</span>
+<span class="font-label-sm text-label-sm-mobile">Plan</span>
+</a>
+<!-- Tab: Modlitwa -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">menu_book</span>
+<span class="font-label-sm text-label-sm-mobile">Modlitwa</span>
+</a>
+<!-- Tab: Śpiewnik -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">music_note</span>
+<span class="font-label-sm text-label-sm-mobile">Śpiewnik</span>
+</a>
+<!-- Tab: Mapa (ACTIVE) -->
+<a class="flex flex-col items-center justify-center text-[#35444C] dark:text-on-primary-container border-t-2 border-[#35444C] dark:border-on-primary-container pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">map</span>
+<span class="font-label-sm text-label-sm-mobile font-semibold">Mapa</span>
+</a>
+<!-- Tab: Duch -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">church</span>
+<span class="font-label-sm text-label-sm-mobile">Duch</span>
+</a>
+</nav>
+<!-- Padding block to prevent content from being hidden behind bottom nav -->
+<div class="h-16 w-full shrink-0 md:hidden bg-surface"></div>
+</body></html>

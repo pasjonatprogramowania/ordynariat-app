@@ -1,0 +1,379 @@
+# Model danych — Ordynariat App
+
+> **Status:** projekt zatwierdzony, implementacja w zadaniach `B-01`..`B-12`.
+> **Realizuje:** [ADR-0002](../adr/0002-backend-pocketbase.md), [ADR-0003](../adr/0003-auth-email-otp.md), [ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md).
+> **Zmiana tego pliku wymaga decyzji i — jeśli zmienia kontrakty — nowego ADR-a.**
+
+## 1. Zasady ogólne
+
+1. **Backend:** PocketBase (SQLite). Schema definiowana **wyłącznie** plikami migracji
+   w `apps/api/migrations/`. Ręczna zmiana w panelu `/_/` jest błędem w procesie.
+2. **Nazwy kolekcji:** `snake_case`, liczba mnoga, po angielsku.
+   **Nazwy pól:** `snake_case`, po angielsku.
+3. **Każda kolekcja treści i zapisów ma `pilgrimage`** (relacja do `pilgrimages`).
+   To jest fundament wielodostępności — bez tego pola nie da się rozdzielić danych.
+4. **Identyfikatory:** PocketBase generuje 15-znakowe ID. Nie używamy własnych kluczy
+   liczbowych ani UUID-ów, chyba że jest ku temu powód (np. `slug` dla czytelnych adresów).
+5. **Znaczniki czasu:** PocketBase prowadzi `created` i `updated` automatycznie, w UTC.
+   Wszystkie kontenery mają `TZ=UTC`. Pola własne typu data przechowujemy jako UTC.
+6. **Kwoty i liczby:** `number`, nigdy string. Wyjątek: wartości prezentacyjne
+   (np. „2,4 km") rozbijamy na liczbę + jednostkę — string prezentacyjny to błąd modelu.
+7. **Pola wyliczane w aplikacji, nie w bazie.** Baza przechowuje fakty.
+8. **Soft delete tam, gdzie ważna jest historia** (`participants`: status `cancelled`
+   zamiast usunięcia). Twarde usunięcie tylko dla realizacji prawa do usunięcia danych.
+
+## 2. Role i uprawnienia
+
+| Rola | Kto | Co może |
+| --- | --- | --- |
+| (niezalogowany) | każdy | widzi **publiczne** treści opublikowanych pielgrzymek (plan, pieśni, modlitwy, informacje) i może się zapisać, jeśli pielgrzymka ma otwarte zapisy |
+| `user` | pielgrzym | wszystko powyżej + własny profil, własne zapisy, treści pielgrzymek, na które jest zapisany |
+| `admin` | organizator | pełny dostęp do swoich pielgrzymek: uczestnicy, grupy, treści, eksport |
+
+Rola jest polem wbudowanym kolekcji `users` (PocketBase: `role` w kolekcji typu auth).
+**Nie tworzymy osobnej kolekcji ról.** Administrator systemu nadaje `admin` ręcznie
+w panelu `/_/` lub przez migrację seedującą.
+
+> **Uwaga implementacyjna:** dokładna semantyka operatorów w regułach PocketBase
+> (`@request.auth.id`, porównania z pustym stringiem, obsługa `null`) **musi być
+> zweryfikowana testem integracyjnym** (`B-04`, `T-05`). Reguły poniżej są projektem
+> intencji, nie sprawdzonym kodem.
+
+> **Rejestracja przy pierwszym żądaniu kodu:** PocketBase **nie tworzy** konta
+> automatycznie przy `request-otp` dla nieznanego adresu. Wymagany jest hook
+> `onRecordRequestOTPRequest` w `apps/api/hooks/`, który zakłada rekord
+> w `users` z `role = "user"`. Bez tego hooka nowy użytkownik nigdy się nie
+> zaloguje. To pierwszy test integracyjny projektu (`A-02`);
+> szczegóły w [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md).
+
+## 3. Kolekcje
+
+### 3.1 `users` (typ: auth, wbudowana)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `email` | email | tak | unikalny; jedyny identyfikator logowania |
+| `name` | text | nie | imię i nazwisko wpisane przez użytkownika (może być puste) |
+| `phone` | text | nie | telefon kontaktowy |
+| `role` | select | tak | `user` (domyślnie) | `admin` |
+| `active_pilgrimage` | relation → `pilgrimages` | nie | ostatnio wybrana pielgrzymka — kontekst startowy UI |
+| `consent_marketing` | bool | tak (domyślnie `false`) | zgoda na informacje organizacyjne |
+| `last_login_at` | date | nie | do diagnostyki i audytu |
+
+**Konfiguracja auth:**
+
+| Ustawienie | Wartość | Uzasadnienie |
+| --- | --- | --- |
+| `passwordAuth.enabled` | **`false`** | nie ma haseł ([ADR-0003](../adr/0003-auth-email-otp.md)) |
+| `otp.enabled` | **`true`** | logowanie kodem z e-maila |
+| `otp.duration` | **900` s (15 min)** | wymóg właściciela produktu |
+| `otp.length` | 6 | kompromis wygoda/entropia; bezpieczeństwo opiera się na limitach |
+| `authToken.duration` | 2592000 (30 dni) | sesja długa, żeby offline działał dla zalogowanych |
+| `createRule` | `""` (otwarta) | każdy może założyć konto |
+| `verificationTemplate` | — | **nie używamy** weryfikacji e-mail osobnym linkiem; wystarcza potwierdzenie kodem |
+
+Relacje użytkownik↔pielgrzymka wynikają z kolekcji `participants`, **nie** z listy
+w rekordzie użytkownika. Jedno źródło prawdy.
+
+### 3.2 `pilgrimages`
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `name` | text | tak | np. „Pielgrzymka Wojskowa 2026" |
+| `slug` | text (unikalny) | tak | identyfikator w adresach i logach, np. `pielgrzymka-2026` |
+| `edition` | number | tak | rok lub numer edycji — do sortowania i filtrowania |
+| `start_date` | date | tak | początek |
+| `end_date` | date | tak | koniec |
+| `description` | editor | nie | opis dla uczestników |
+| `hero_image` | file | nie | zdjęcie nagłówkowe |
+| `status` | select | tak | `draft` | `published` | `archived` |
+| `enrollment_open` | bool | tak | czy przyjmujemy zapisy |
+| `enrollment_opens_at` | date | nie | okno zapisów — od |
+| `enrollment_closes_at` | date | nie | okno zapisów — do |
+| `capacity` | number | nie | limit miejsc (`0`/puste = bez limitu) |
+| `contact_name` | text | nie | osoba kontaktowa |
+| `contact_phone` | text | nie | telefon kontaktowy |
+| `contact_email` | email | nie | e-mail kontaktowy |
+| `privacy_policy_url` | url | nie | link do klauzuli informacyjnej |
+| `collect_pesel` | bool | tak (domyślnie `false`) | czy zbierać PESEL (patrz ADR-0010 § 2) |
+| `retention_months` | number | tak (domyślnie `12`) | retencja danych po zakończeniu |
+
+> `status` decyduje o publicznym widoku treści. `enrollment_open` **i** okno dat
+> decydują o możliwości zapisu. Pielgrzymka bez `end_date` nie może zostać zarchiwizowana.
+
+### 3.3 `groups`
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | kontekst |
+| `name` | text | tak | np. „Grupa 1 — Biało-czerwona" |
+| `leader_name` | text | nie | prowadzący |
+| `leader_phone` | text | nie | kontakt |
+| `color` | text | nie | kolor identyfikacyjny (hex) |
+| `capacity` | number | nie | limit miejsc w grupie |
+| `sort_order` | number | nie | kolejność prezentacji |
+
+### 3.4 `participants` — zapis na pielgrzymkę
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | **tak** | kontekst wielodostępności |
+| `user` | relation → `users` | nie | puste dla zapisu „papierowego" prowadzonego przez admina |
+| `group` | relation → `groups` | nie | przypisanie do grupy |
+| `first_name` | text | tak | |
+| `last_name` | text | tak | |
+| `email` | email | tak | e-mail kontaktowy (może różnić się od konta) |
+| `phone` | text | tak | |
+| `birth_date` | date | nie | |
+| `pesel` | text | nie | tylko gdy `pilgrimage.collect_pesel = true`; **domyślnie puste** |
+| `address` | text | nie | adres zamieszkania |
+| `shirt_size` | select | nie | `XS`..`XXXL` |
+| `health_notes` | text | nie | **dane szczególnej kategorii (art. 9 RODO)** — tylko za osobną zgodą |
+| `emergency_contact_name` | text | nie | osoba do kontaktu w nagłym wypadku |
+| `emergency_contact_phone` | text | nie | |
+| `status` | select | tak | `pending` | `confirmed` | `waitlist` | `cancelled` |
+| `notes` | text | nie | notatki organizatora (niewidoczne dla uczestnika) |
+
+**Zgody** (rejestrowane z datą i wersją treści — wymóg ADR-0010 § 3):
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `consent_processing` | bool | zgoda na przetwarzanie danych — **wymagana do zapisu** |
+| `consent_health` | bool | **osobna** zgoda na dane o zdrowiu (art. 9) — wymagana, jeśli `health_notes` niepuste |
+| `consent_image` | bool | zgoda na wykorzystanie wizerunku |
+| `consent_version` | text | wersja treści klauzuli, np. `2026-01` |
+| `consent_at` | date | znacznik czasu wyrażenia zgód |
+| `consent_ip_hash` | text | **skrót** adresu IP (nie pełny adres) |
+
+**Reguły biznesowe (walidowane w hooku, nie tylko w UI):**
+1. `user` = `@request.auth.id` dla zapisów przez użytkownika; puste dla zapisów admina.
+2. `consent_processing` musi być `true` — inaczej odrzucenie.
+3. Jeśli `health_notes` niepuste, `consent_health` musi być `true`.
+4. Jeśli `pilgrimage.collect_pesel = false`, pole `pesel` musi być puste.
+5. Zapis możliwy tylko gdy pielgrzymka ma `status = published` i `enrollment_open = true`
+   i bieżąca data mieści się w oknie zapisów.
+6. Duplikat: jeden `user` może mieć najwyżej jeden **nieanulowany** zapis
+   na daną pielgrzymkę.
+7. Gdy `capacity` jest osiągnięta, nowy zapis dostaje `status = waitlist`.
+
+### 3.5 `songs` — pieśni (per pielgrzymka)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `slug` | text | tak | unikalny w obrębie pielgrzymki; używany w adresie `/spiewnik/:slug` |
+| `title` | text | tak | |
+| `author` | text | nie | |
+| `category` | text | nie | np. „Maryjne", „Patriotyczne" |
+| `tags` | json | nie | tablica stringów |
+| `lines` | json | tak | `[{ "text": string, "chords": string }]` — `chords` to symbole rozdzielone spacją |
+| `sort_order` | number | nie | kolejność w śpiewniku |
+| `is_published` | bool | tak (domyślnie `true`) | |
+
+**Uwaga:** `lines` zostaje JSON-em (struktura wewnętrzna pieśni nie jest filtrowana
+ani relacyjna). **Słownik chwytów `chords` NIE trafia do bazy** — to dane wejściowe
+biblioteki `svguitar` i pozostaje w bundlu klienta
+(`apps/web/src/features/songbook/data/chords.json`). Uzasadnienie: patrz audyt, poz. 6.
+
+### 3.6 `prayers` — modlitwy (per pielgrzymka)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `slug` | text | tak | unikalny w obrębie pielgrzymki |
+| `title` | text | tak | |
+| `category` | text | nie | np. „Poranne", „Wieczorne" |
+| `subtitle` | text | nie | dawna pole `sub` |
+| `body` | editor | tak | treść; **renderowana jako tekst, nie HTML** (bez `v-html`) |
+| `sort_order` | number | nie | |
+| `is_published` | bool | tak | |
+
+### 3.7 `plan_days` — dni pielgrzymki
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `date` | date | tak | **realna data ISO** (w prototypie był tylko string „Dzień 1: 15 sierpnia") |
+| `day_number` | number | tak | 1, 2, 3… |
+| `title` | text | nie | np. „Dzień 1 — Wyjście" |
+| `route` | text | nie | opis trasy |
+| `is_published` | bool | tak | |
+
+### 3.8 `events` — wydarzenia w planie
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | denormalizacja dla prostych reguł dostępu |
+| `day` | relation → `plan_days` | tak | |
+| `slug` | text | tak | adres `/plan/:slug` |
+| `title` | text | tak | |
+| `type` | select | tak | `departure` | `mass` | `meal` | `rest` | `prayer` | `transport` | `other` |
+| `starts_at` | date | tak | pełny znacznik czasu UTC |
+| `ends_at` | date | nie | |
+| `place_name` | text | nie | |
+| `address` | text | nie | |
+| `lat` | number | nie | |
+| `lng` | number | nie | |
+| `description` | text | nie | |
+| `tips` | json | nie | tablica stringów |
+| `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich |
+| `contact_name` | text | nie | |
+| `contact_role` | text | nie | |
+| `contact_phone` | text | nie | |
+| `sort_order` | number | nie | kolejność w dniu |
+
+> Pole `type` **nie istnieje w prototypie** — to luka wykryta w mockupach
+> (`docs/recon/02-stitch-design-spec.md`, sekcja „Luki").
+
+### 3.9 `map_points` — punkty na mapie (per pielgrzymka)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `name` | text | tak | |
+| `description` | text | nie | |
+| `lat` | number | tak | |
+| `lng` | number | tak | |
+| `category` | text | nie | np. „atrakcja", „postój", „kaplica" |
+| `distance_km` | number | nie | **liczba**, nie „2,4 km" (poprawa modelu) |
+| `is_published` | bool | tak | |
+
+### 3.10 `user_points` — prywatne punkty użytkownika
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `user` | relation → `users` | tak | |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `name` | text | tak | |
+| `lat` | number | tak | |
+| `lng` | number | tak | |
+| `note` | text | nie | |
+
+> Widoczne **wyłącznie** dla właściciela. W prototypie punkty były w `localStorage`
+> i ginęły przy czyszczeniu danych — po zalogowaniu mają być trwałe w bazie.
+
+### 3.11 `favorites`
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `user` | relation → `users` | tak | |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `item_type` | select | tak | `song` | `prayer` |
+| `item_id` | text | tak | ID rekordu z `songs` lub `prayers` |
+
+> Zamiast trzech kolekcji (`favorite_songs`, `favorite_prayers`) jedno polimorficzne
+> `favorites`. Uzasadnienie: identyczna logika, jedno miejsce do pilnowania reguł.
+> Koszt: brak więzów klucza obcego — integralność pilnuje walidacja aplikacji.
+
+### 3.12 `access_logs` — rejestr dostępu do danych osobowych
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `user` | relation → `users` | kto przeglądał |
+| `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
+| `action` | select | `list_participants` | `view_participant` | `export_participants` | `delete_data` |
+| `record_count` | number | ile rekordów objął dostęp |
+| `created` | date | automatyczne |
+
+> Wymóg ADR-0010 § 6. Retencja logów: 12 miesięcy.
+
+### 3.13 `email_messages` — kolejka i historia wysyłki
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `to` | email | odbiorca (maskowany w logach aplikacji) |
+| `template` | text | `otp` | `enrollment_confirmation` | `reminder` |
+| `status` | select | `queued` | `sent` | `failed` |
+| `error` | text | treść błędu dostawcy |
+| `attempts` | number | liczba prób |
+| `pilgrimage` | relation | kontekst (jeśli dotyczy) |
+| `created` | date | |
+
+> **Kody OTP NIE są tu zapisywane.** PocketBase trzyma je we **wbudowanej kolekcji
+> systemowej `_otps`** (w SQLite, nie w pamięci procesu — dzięki temu kod przeżywa
+> restart kontenera i wolną wysyłkę). Rekordy wygasłe są czyszczone zadaniem cron.
+> Kolekcja `email_messages` służy **wyłącznie** do diagnostyki dostarczalności
+> i ponowień — nigdy nie zawiera kodu.
+
+### 3.13.1 Zachowanie wbudowanego OTP, które wpływa na model
+
+Ustalenia zweryfikowane na kodzie PocketBase 0.40.5 ([ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md)):
+
+| Zachowanie | Konsekwencja dla modelu i UI |
+| --- | --- |
+| Kod jest wierszem w `_otps`, nie w pamięci | Wymaganie „kod nie może wygasnąć przed użyciem" jest spełnione; wolumen `pb_data` **musi** być w backupie |
+| Ponowne żądanie **nie kasuje** poprzedniego kodu | Użytkownik może użyć starszego kodu — komunikat „użyj kodu z poprzedniej wiadomości" |
+| Powyżej **10** świeżych kodów dla jednego adresu nowa wiadomość **nie jest wysyłana** | Twardy cooldown 60 s w UI i w hooku jest obowiązkowy, nie kosmetyczny |
+| Limit prób: **5 na 180 s**, zahardkodowany | UI nie może pozwolić na szóstą próbę bez ponownego wysłania kodu |
+| Limiter żądań domyślnie **wyłączony** i kluczowany po **IP** | Limity „per e-mail" wymagają własnego hooka z licznikiem w kolekcji |
+| Po udanym logowaniu kod jest kasowany, a e-mail oznaczany jako zweryfikowany | Brak dodatkowej weryfikacji e-maila w modelu |
+
+## 4. Reguły dostępu (API rules)
+
+Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-05`).
+`@request.auth.role` to pole z kolekcji `users`.
+
+| Kolekcja | List / View | Create | Update / Delete |
+| --- | --- | --- | --- |
+| `users` | własny rekord: `id = @request.auth.id` | admin: wszystko | `""` (otwarta rejestracja) | własny rekord lub admin; **roli `role` nie może zmienić sam użytkownik** |
+| `pilgrimages` | `status = "published"` (publicznie) | admin: wszystko | admin | admin |
+| `groups` | pielgrzymka publiczna | admin | admin | admin |
+| `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
+| `songs`, `prayers`, `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
+| `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
+| `email_messages` | admin | tylko backend (hook) | admin |
+
+**Zasady, których nie wolno złamać:**
+
+1. **Żadna reguła nie może pozwalać na dostęp do danych innej pielgrzymki** niż ta,
+   do której użytkownik należy. To jest jedyny powód istnienia tego całego modelu.
+2. **Każda nowa kolekcja z danymi osobowymi wymaga testu negatywnego** („A nie widzi B").
+3. **Nie wyłączamy reguł „na czas testów"** w kodzie produkcyjnym.
+4. Reguły są wąskie: jeśli reguła listy zwraca wszystko `.id != ""`, to znaczy, że
+   ktoś zapomniał o filtrowaniu.
+
+## 5. Diagram relacji
+
+```
+users ──┬── participants ──── groups ──── pilgrimages
+        │        │                              │
+        │        └──── pilgrimages ────────────┤
+        ├── favorites                            │
+        ├── user_points ──── pilgrimages ────────┤
+        └── access_logs ──── pilgrimages ────────┤
+                                                 │
+pilgrimages ──┬── songs                          │
+              ├── prayers                        │
+              ├── map_points                     │
+              ├── plan_days ── events ───────────┘
+              └── email_messages
+```
+
+## 6. Migracja z prototypu
+
+| Prototyp (`legacy/pielgrzym-vue/src/data/`) | Kolekcja docelowa | Uwagi |
+| --- | --- | --- |
+| `songs.json` | `songs` | dodać `pilgrimage`, `slug`, `sort_order` |
+| `prayers.json` | `prayers` | pole `sub` → `subtitle`, `text` → `body` |
+| `plan.json` (`day`) | `plan_days` | string „Dzień 1: 15 sierpnia" → `date` + `day_number` |
+| `plan.json` (`events[]`) | `events` | `time`/`end` ("HH:MM") → `starts_at`/`ends_at` (UTC) |
+| `places.json` | `map_points` | `dist` („2,4 km") → `distance_km` (liczba) |
+| `chords.json` | **nie migrujemy** | zostaje w bundlu klienta (format `svguitar`) |
+| `localStorage: pielgrzym:points` | `user_points` | wymaga logowania; przewidzieć import po pierwszym logowaniu |
+| `localStorage: pielgrzym:favs` | `favorites` | jak wyżej |
+
+**Wersjonowanie cache u klienta:** klucze `localStorage` z prototypu (`pielgrzym:*`)
+należy uznać za niekompatybilne z nową strukturą i **usunąć przy pierwszym starcie
+nowej aplikacji** (jednorazowa migracja w `apps/web`). Szczegóły w zadaniu `F-06`.
+
+## 7. Pytania otwarte (do rozstrzygnięcia w zadaniach)
+
+| # | Pytanie | Zadanie | Wpływ |
+| --- | --- | --- | --- |
+| 1 | Czy struktura `lines` w pieśniach ma zostać JSON-em, czy osobną kolekcją `song_lines`? | `B-06` | JSON wybrany świadomie; zmiana tylko jeśli zajdzie potrzeba filtrowania po wersach |
+| 2 | Czy `favorites.item_id` ma być walidowane po stronie bazy (brak FK)? | `B-10` | Integralność na razie w aplikacji |
+| 3 | Czy potrzebujemy kolekcji `news`/aktualności, czy wystarczy pole na pielgrzymce? | `B-12` | Wpływa na ekran `/aktualnosci` |
+| 4 | Czy `access_logs` ma obejmować też eksport plików? | `R-09` | Tak — `action = export_participants` |
+| 5 | Dokładna składnia reguł PocketBase dla `@request.auth.id = ""` | `B-04` | Wymaga testu integracyjnego |

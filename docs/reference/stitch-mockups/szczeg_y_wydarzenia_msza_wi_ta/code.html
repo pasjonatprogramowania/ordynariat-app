@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+
+<html lang="pl"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Szczegóły Wydarzenia - Ordynariat Polowy</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "primary-container": "#35444c",
+                      "on-secondary-fixed": "#1d1d01",
+                      "inverse-surface": "#2f3131",
+                      "on-tertiary-fixed-variant": "#574332",
+                      "tertiary-container": "#523e2e",
+                      "on-secondary-container": "#65653e",
+                      "liturgical-olive": "#1A1A00",
+                      "surface-dim": "#dadada",
+                      "secondary-container": "#e4e2b2",
+                      "error-container": "#ffdad6",
+                      "tertiary": "#3a281a",
+                      "primary-fixed-dim": "#b9c9d3",
+                      "outline": "#73787b",
+                      "surface-container-lowest": "#ffffff",
+                      "on-primary-fixed": "#0e1d25",
+                      "surface-variant": "#e2e2e2",
+                      "tertiary-fixed": "#fcddc6",
+                      "error": "#ba1a1a",
+                      "secondary-fixed-dim": "#cac99a",
+                      "inverse-on-surface": "#f1f1f1",
+                      "tertiary-fixed-dim": "#dec1ac",
+                      "secondary": "#61603a",
+                      "on-tertiary-fixed": "#28180b",
+                      "surface": "#f9f9f9",
+                      "on-tertiary": "#ffffff",
+                      "on-surface-variant": "#43474a",
+                      "surface-tint": "#516169",
+                      "inverse-primary": "#b9c9d3",
+                      "surface-container": "#eeeeee",
+                      "surface-container-high": "#e8e8e8",
+                      "on-primary": "#ffffff",
+                      "secondary-fixed": "#e7e5b5",
+                      "on-tertiary-container": "#c5a995",
+                      "on-primary-container": "#a1b1ba",
+                      "on-error": "#ffffff",
+                      "primary-fixed": "#d5e5ef",
+                      "surface-bright": "#f9f9f9",
+                      "on-error-container": "#93000a",
+                      "outline-variant": "#c3c7ca",
+                      "on-surface": "#1a1c1c",
+                      "on-primary-fixed-variant": "#3a4951",
+                      "primary": "#1f2e35",
+                      "on-background": "#1a1c1c",
+                      "surface-container-highest": "#e2e2e2",
+                      "background": "#f9f9f9",
+                      "on-secondary-fixed-variant": "#494825",
+                      "on-secondary": "#ffffff",
+                      "surface-container-low": "#f4f3f3",
+                      "surface-dark": "#2A363D",
+                      "text-primary": "#000000"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0px",
+                      "lg": "0px",
+                      "xl": "0px",
+                      "full": "0px"
+              },
+              "spacing": {
+                      "margin": "16px",
+                      "stack-md": "16px",
+                      "stack-sm": "8px",
+                      "stack-lg": "24px",
+                      "gutter": "16px",
+                      "unit": "4px"
+              },
+              "fontFamily": {
+                      "label-sm": [
+                              "Poppins"
+                      ],
+                      "headline-lg": [
+                              "Poppins"
+                      ],
+                      "headline-sm": [
+                              "Poppins"
+                      ],
+                      "label-lg": [
+                              "Poppins"
+                      ],
+                      "headline-md": [
+                              "Poppins"
+                      ],
+                      "body-lg": [
+                              "Poppins"
+                      ],
+                      "body-md": [
+                              "Poppins"
+                      ]
+              },
+              "fontSize": {
+                      "label-sm": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "headline-sm": [
+                              "20px",
+                              {
+                                      "lineHeight": "28px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "label-lg": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-md": [
+                              "24px",
+                              {
+                                      "lineHeight": "32px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-lg": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-md": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "400"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface min-h-screen flex flex-col font-body-md antialiased selection:bg-primary-container selection:text-white">
+<!-- Top App Bar (Modified for transactional sub-page: Back button instead of menu) -->
+<header class="bg-surface border-b border-outline-variant flex justify-between items-center w-full px-4 h-16 sticky top-0 z-40">
+<button aria-label="Wróć do planu" class="p-2 -ml-2 text-primary hover:bg-surface-container-high transition-colors duration-200">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">arrow_back</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm uppercase tracking-widest text-primary text-center truncate px-2">Msza Św. Inauguracyjna</h1>
+<div class="w-10"></div> <!-- Spacer for centering -->
+</header>
+<main class="flex-grow flex flex-col md:max-w-3xl md:mx-auto w-full px-4 py-6 gap-stack-lg">
+<!-- Hero Section -->
+<section class="flex flex-col border border-primary-container bg-surface-container-lowest">
+<div class="bg-cover bg-center w-full h-48 border-b border-primary-container" data-alt="A highly detailed photograph of a solemn, architectural cathedral interior, focusing on an austere stone altar. The lighting is cinematic and natural, filtering through high windows to create stark, dramatic contrasts. The mood is reverent and disciplined, fitting an institutional, dark-themed ecclesiastical aesthetic with deep blacks and cool, muted grays." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCEdZVlpo_6_zqfKU2IaHNatAIiOxMay2G497fyBXDhp8_xSpEJMVQ1c7yI516vdrBGrLNExEc56FkPVxulGSbBpCGptak_rgYY7r0zn5amftCeX1sH3YoQ2qEBLw3x12Uatc-6J81VE5r5CC2XvgPAFGCGd9lH1g1u4_ACHYfIu4D0OVejo_yK1ILOyp_TgT07U0dV3ZtxKZ6KU24Hqm-1qail-8LZwRafkYGxzGjqHoGilN6iQKQM')"></div>
+<div class="p-4 flex flex-col gap-stack-sm">
+<div class="flex items-center gap-2 text-primary-container">
+<span class="material-symbols-outlined text-sm">schedule</span>
+<span class="font-label-lg text-label-lg uppercase tracking-wide">Dzisiaj, 08:00 - 09:30</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-primary">Katedra Polowa Wojska Polskiego</h2>
+</div>
+</section>
+<!-- Details Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-stack-lg">
+<!-- Description & Liturgical Notes -->
+<section class="flex flex-col gap-stack-md">
+<div class="flex items-center border-b border-primary-container pb-2">
+<h3 class="font-headline-sm text-headline-sm text-primary uppercase tracking-wide">Opis i Wskazania</h3>
+</div>
+<div class="font-body-lg text-body-lg text-on-surface-variant flex flex-col gap-stack-sm">
+<p>Uroczysta Eucharystia rozpoczynająca pielgrzymkę. Przewodniczy Biskup Polowy Wojska Polskiego.</p>
+<div class="bg-surface-container-low border-l-4 border-primary-container p-3 mt-2">
+<span class="font-label-lg text-label-lg block mb-1">Kolor liturgiczny: Biały</span>
+<p class="font-body-md text-body-md">Sztandary pocztów wojskowych zajmują miejsca po lewej stronie ołtarza do godziny 07:45.</p>
+</div>
+</div>
+</section>
+<!-- Location & Contact -->
+<section class="flex flex-col gap-stack-md">
+<div class="flex items-center border-b border-primary-container pb-2">
+<h3 class="font-headline-sm text-headline-sm text-primary uppercase tracking-wide">Lokalizacja</h3>
+</div>
+<div class="border border-outline-variant p-4 flex flex-col gap-stack-sm bg-surface-container-lowest">
+<p class="font-body-md text-body-md text-on-surface-variant">ul. Długa 13/15, 00-238 Warszawa</p>
+<!-- Map Placeholder -->
+<div class="w-full h-32 bg-surface-variant border border-outline flex items-center justify-center mb-2">
+<img class="w-full h-full object-cover" data-alt="A minimal, high-contrast monochrome map snippet showing a specific building footprint in a city center. The style is strictly architectural and brutalist, with sharp black lines on a pristine white background. A severe, angular dark marker indicates the location. The overall aesthetic is disciplined, tactical, and highly legible, reflecting a modern military institution's design language." data-location="Warszawa Katedra Polowa" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD4wCJfR6AD2H4wa4AtA9s6z9tTqPgth86_e6BAZkq-dksYmZAWkCScyu0ODGj1nCI0VEqK-wH95HchNEgWGl8IKqR4aFVDkBPdGghw7uT4vr7lm3Y14kptxFdunpDK6EKPviTwUJGnoIDOKRstWY2S2W3uoBbKzuNtGP-T6hfOplN_7YVDW9q1kFrbPLKo69qVkchKM2qLmFXukMRJOPxNxHcfxLcg3vVYZibenzWAc7OW7F_zvioE"/>
+</div>
+<button class="w-full bg-primary-container text-white py-3 px-4 font-label-lg text-label-lg uppercase tracking-wider hover:bg-primary transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">navigation</span>
+                        Nawiguj
+                    </button>
+</div>
+<div class="flex items-center border-b border-primary-container pb-2 mt-4">
+<h3 class="font-headline-sm text-headline-sm text-primary uppercase tracking-wide">Osoba Kontaktowa</h3>
+</div>
+<div class="flex items-center gap-4 p-4 border border-outline-variant bg-surface-container-lowest">
+<div class="w-12 h-12 bg-surface-variant border border-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-primary-container">person</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-lg text-label-lg text-primary">ks. mjr Jan Kowalski</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Koordynator Liturgii</span>
+</div>
+<button class="ml-auto p-2 text-primary-container hover:bg-surface-container-high border border-transparent hover:border-outline-variant transition-all">
+<span class="material-symbols-outlined">call</span>
+</button>
+</div>
+</section>
+</div>
+</main>
+<!-- Navigation shell suppressed due to specific instruction for task-focused sub-page -->
+</body></html>

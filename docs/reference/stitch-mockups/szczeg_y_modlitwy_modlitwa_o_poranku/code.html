@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+
+<html lang="pl"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Modlitwa o poranku - Modlitwy Poranne</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "secondary-container": "#e4e2b2",
+                        "primary-fixed": "#d5e5ef",
+                        "on-secondary": "#ffffff",
+                        "surface-container": "#eeeeee",
+                        "on-tertiary-fixed": "#28180b",
+                        "secondary-fixed": "#e7e5b5",
+                        "tertiary-container": "#523e2e",
+                        "liturgical-olive": "#1A1A00",
+                        "text-primary": "#000000",
+                        "on-background": "#1a1c1c",
+                        "tertiary": "#3a281a",
+                        "inverse-surface": "#2f3131",
+                        "on-error": "#ffffff",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-fixed": "#0e1d25",
+                        "background": "#f9f9f9",
+                        "primary-fixed-dim": "#b9c9d3",
+                        "surface": "#f9f9f9",
+                        "outline": "#73787b",
+                        "on-primary": "#ffffff",
+                        "surface-container-low": "#f4f3f3",
+                        "surface-variant": "#e2e2e2",
+                        "primary": "#1f2e35",
+                        "on-secondary-fixed": "#1d1d01",
+                        "surface-dim": "#dadada",
+                        "on-primary-fixed-variant": "#3a4951",
+                        "on-surface": "#1a1c1c",
+                        "on-error-container": "#93000a",
+                        "error-container": "#ffdad6",
+                        "surface-dark": "#2A363D",
+                        "surface-container-lowest": "#ffffff",
+                        "on-tertiary-fixed-variant": "#574332",
+                        "secondary": "#61603a",
+                        "primary-container": "#35444c",
+                        "secondary-fixed-dim": "#cac99a",
+                        "inverse-primary": "#b9c9d3",
+                        "surface-tint": "#516169",
+                        "on-tertiary-container": "#c5a995",
+                        "outline-variant": "#c3c7ca",
+                        "inverse-on-surface": "#f1f1f1",
+                        "surface-container-high": "#e8e8e8",
+                        "on-secondary-fixed-variant": "#494825",
+                        "on-surface-variant": "#43474a",
+                        "tertiary-fixed": "#fcddc6",
+                        "on-primary-container": "#a1b1ba",
+                        "on-secondary-container": "#65653e",
+                        "tertiary-fixed-dim": "#dec1ac",
+                        "surface-container-highest": "#e2e2e2",
+                        "surface-bright": "#f9f9f9",
+                        "error": "#ba1a1a"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0",
+                        "lg": "0",
+                        "xl": "0",
+                        "full": "0"
+                    },
+                    "spacing": {
+                        "gutter": "16px",
+                        "stack-md": "16px",
+                        "margin": "16px",
+                        "stack-sm": "8px",
+                        "stack-lg": "24px",
+                        "unit": "4px",
+                        "safe": "env(safe-area-inset-bottom, 20px)"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Poppins"],
+                        "body-md": ["Poppins"],
+                        "headline-sm": ["Poppins"],
+                        "headline-md": ["Poppins"],
+                        "label-sm": ["Poppins"],
+                        "label-lg": ["Poppins"],
+                        "headline-lg": ["Poppins"]
+                    },
+                    "fontSize": {
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "headline-sm": ["20px", {"lineHeight": "28px", "fontWeight": "600"}],
+                        "headline-sm-mobile": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "label-sm": ["12px", {"lineHeight": "16px", "fontWeight": "500"}],
+                        "label-sm-mobile": ["10px", {"lineHeight": "14px", "fontWeight": "500"}],
+                        "label-lg": ["14px", {"lineHeight": "20px", "fontWeight": "600"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}]
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface-dark docked full-width top-0 border-b border-outline-variant flat no shadows transition-colors duration-200 flex justify-between items-center w-full px-4 h-16 sticky z-40">
+<button aria-label="Wróć" class="text-primary dark:text-on-primary-container hover:bg-surface-container-high p-2 -ml-2">
+<span class="material-symbols-outlined" data-icon="arrow_back">arrow_back</span>
+</button>
+<h1 class="font-headline-sm-mobile text-headline-sm-mobile md:font-headline-sm md:text-headline-sm uppercase tracking-widest text-primary dark:text-on-primary-container truncate mx-4 flex-1 text-center font-bold">
+            MODLITWY PORANNE
+        </h1>
+<button aria-label="Ustawienia" class="text-outline dark:text-outline-variant hover:bg-surface-container-high p-2 -mr-2">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 pb-32">
+<!-- Hero Background Image (Ecclesiastical/Subtle) -->
+<div class="w-full h-48 md:h-64 relative bg-surface-container-high border-b border-primary-container">
+<div class="absolute inset-0 bg-cover bg-center opacity-90 mix-blend-multiply" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuALLB7sYeoh40ErioVE2L9ROc6zK9RZ2TcY-91JkQWFNoXPVS6G5y5MZKkz-1l7WEYRKtbQnPJ6PxHiXl9u8SaBfG12rbgeNiXqSWcBTPlw6xB1cTXxnU0aEnGuSZkISHbEBqOcx6ZCwLFAqG_h8pxBOPbTqdmuLUIrngdsw6rGTiovXHmqPMJ6oYpvMcXbbNfukkvN0EHHSK-rgllL08sZau4Sjl1kH_TeUEu-ZmPs06Am4tN4GJdwaSygIgA37EACdA')"></div>
+<!-- Gradient Overlay for legibility -->
+<div class="absolute inset-0 bg-gradient-to-t from-surface via-transparent to-transparent"></div>
+</div>
+<!-- Prayer Content Container -->
+<article class="px-gutter pt-stack-lg max-w-3xl mx-auto">
+<!-- Prayer Title -->
+<header class="mb-stack-lg border-b border-primary pb-stack-sm">
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight">Modlitwa o poranku</h2>
+<div class="mt-2 flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">wb_sunny</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Codzienna praktyka</span>
+</div>
+</header>
+<!-- Prayer Text -->
+<div class="font-body-lg text-body-lg text-text-primary leading-relaxed space-y-6">
+<p>
+                    Panie Boże, Ojcze Wszechmogący, dziękuję Ci za dar nowego dnia, za światło, które rozprasza mroki nocy. Proszę Cię, obudź we mnie ducha prawdy i miłości, abym w dzisiejszym dniu mógł wypełniać Twoją świętą wolę.
+                </p>
+<p>
+                    Kieruj moimi myślami, słowami i czynami. Niech wszystko, co dzisiaj podejmę, służy Twojej chwale i dobru moich braci i sióstr. Strzeż mnie przed pokusami, które oddalają od Ciebie, i daj mi odwagę do przezwyciężania własnych słabości.
+                </p>
+<p>
+                    Zawierzam Ci ten dzień, moje trudności i radości. Niech Twój Duch Święty prowadzi mnie drogą pokoju, cierpliwości i miłosierdzia. Przez Chrystusa, Pana naszego.
+                </p>
+<p class="font-bold text-center mt-stack-lg italic">
+                    Amen.
+                </p>
+</div>
+<!-- Action Buttons Area -->
+<div class="mt-stack-lg pt-stack-md border-t border-outline-variant flex flex-col md:flex-row gap-stack-md">
+<button class="flex-1 bg-transparent border-2 border-primary-container text-primary-container font-label-lg text-label-lg h-12 flex items-center justify-center uppercase tracking-wide hover:bg-surface-container-low transition-colors rounded-none">
+<span class="material-symbols-outlined mr-2">favorite_border</span>
+                    Dodaj do ulubionych
+                </button>
+<button class="flex-1 bg-surface-container text-primary font-label-lg text-label-lg h-12 flex items-center justify-center uppercase tracking-wide hover:bg-surface-container-high transition-colors rounded-none">
+<span class="material-symbols-outlined mr-2">share</span>
+                    Udostępnij
+                </button>
+</div>
+</article>
+</main>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="md:hidden bg-surface dark:bg-surface-dark fixed bottom-0 w-full z-50 border-t border-outline-variant flat no shadows fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-safe h-16">
+<!-- Item 1: Plan (Inactive) -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 scale-95 active:scale-90 transition-transform duration-150 hover:bg-surface-container-low flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="event_note">event_note</span>
+<span class="font-label-sm-mobile text-label-sm-mobile">Plan</span>
+</a>
+<!-- Item 2: Modlitwa (ACTIVE) -->
+<a class="flex flex-col items-center justify-center text-primary dark:text-on-primary-container border-t-2 border-primary dark:border-on-primary-container pt-1 scale-95 active:scale-90 transition-transform duration-150 hover:bg-surface-container-low flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="menu_book" data-weight="fill" style="font-variation-settings: 'FILL' 1;">menu_book</span>
+<span class="font-label-sm-mobile text-label-sm-mobile">Modlitwa</span>
+</a>
+<!-- Item 3: Śpiewnik (Inactive) -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 scale-95 active:scale-90 transition-transform duration-150 hover:bg-surface-container-low flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="music_note">music_note</span>
+<span class="font-label-sm-mobile text-label-sm-mobile">Śpiewnik</span>
+</a>
+<!-- Item 4: Mapa (Inactive) -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 scale-95 active:scale-90 transition-transform duration-150 hover:bg-surface-container-low flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="map">map</span>
+<span class="font-label-sm-mobile text-label-sm-mobile">Mapa</span>
+</a>
+<!-- Item 5: Duch (Inactive) -->
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 scale-95 active:scale-90 transition-transform duration-150 hover:bg-surface-container-low flex-1 h-full" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="church">church</span>
+<span class="font-label-sm-mobile text-label-sm-mobile">Duch</span>
+</a>
+</nav>
+</body></html>

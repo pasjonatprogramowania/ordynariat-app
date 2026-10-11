@@ -1,0 +1,25 @@
+[
+{"id":"barka","title":"Barka","category":"Tradycyjne","author":"ks. Stanisław Szmidt","tags":["PiesniOazowe","Eucharystyczne"],"lines":[
+{"text":"Pan kiedyś stanął nad brzegiem","chords":"D"},
+{"text":"Szukał ludzi gotowych pójść za Nim","chords":"G A"},
+{"text":"By łowić serca słów Bożych Prawdą","chords":"D"},
+{"text":"O Panie, to Ty na mnie spojrzałeś","chords":"D G D"},
+{"text":"Twoje usta dziś wyrzekły me imię","chords":"A"},
+{"text":"Swoją barkę pozostawiam na brzegu","chords":"D G"},
+{"text":"Razem z Tobą nowy zacznę dziś łów","chords":"A D"},
+{"text":"Jestem ubogim człowiekiem","chords":"D"},
+{"text":"Moim skarbem są ręce gotowe","chords":"G A"},
+{"text":"Do pracy z Tobą i czyste serce","chords":"D"}]},
+{"id":"czarna-madonna","title":"Czarna Madonna","category":"Maryjne","author":"","tags":[],"lines":[
+{"text":"Jest zakątek na tej ziemi, gdzie powracać każdy chce","chords":"a d E a"},
+{"text":"Gdzie króluje Jej oblicze, na nim cięte rysy dwie","chords":"a d E a"}]},
+{"id":"boze-cos-polske","title":"Boże coś Polskę","category":"Patriotyczne","author":"","tags":[],"lines":[
+{"text":"Boże, coś Polskę przez tak liczne wieki","chords":"C G C"},
+{"text":"Otaczał blaskiem potęgi i chwały","chords":"F G C"}]},
+{"id":"jezus-sila","title":"Jezus siłą mą","category":"Uwielbienie","author":"","tags":[],"lines":[
+{"text":"Jezus siłą mą, Jezus pieśnią mego życia","chords":"e C D e"},
+{"text":"Królem wiecznym On, nie zachwieje się nigdy","chords":"e C D e"}]},
+{"id":"abba-ojcze","title":"Abba Ojcze","category":"Uwielbienie","author":"","tags":[],"lines":[
+{"text":"Ty wyzwoliłeś nas Panie, z kajdan i samych siebie","chords":"D A h G"},
+{"text":"A Chrystus stając się bratem, nauczył nas wołać do Ciebie","chords":"D A h G"}]}
+]

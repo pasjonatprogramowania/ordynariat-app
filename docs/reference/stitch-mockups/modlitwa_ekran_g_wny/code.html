@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+
+<html lang="pl"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Modlitwa - Ordynariat Polowy</title>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config injected from system prompt -->
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-dim": "#dadada",
+                        "on-primary-fixed-variant": "#3a4951",
+                        "inverse-on-surface": "#f1f1f1",
+                        "surface-dark": "#2A363D",
+                        "text-primary": "#000000",
+                        "inverse-surface": "#2f3131",
+                        "surface-container-low": "#f4f3f3",
+                        "primary-fixed-dim": "#b9c9d3",
+                        "on-tertiary-container": "#c5a995",
+                        "background": "#f9f9f9",
+                        "secondary-container": "#e4e2b2",
+                        "surface": "#f9f9f9",
+                        "on-primary-container": "#a1b1ba",
+                        "on-surface-variant": "#43474a",
+                        "surface-tint": "#516169",
+                        "error": "#ba1a1a",
+                        "surface-container": "#eeeeee",
+                        "secondary-fixed": "#e7e5b5",
+                        "on-error-container": "#93000a",
+                        "on-secondary": "#ffffff",
+                        "tertiary-fixed": "#fcddc6",
+                        "error-container": "#ffdad6",
+                        "on-surface": "#1a1c1c",
+                        "surface-container-lowest": "#ffffff",
+                        "primary": "#1f2e35",
+                        "on-primary-fixed": "#0e1d25",
+                        "inverse-primary": "#b9c9d3",
+                        "surface-variant": "#e2e2e2",
+                        "tertiary-fixed-dim": "#dec1ac",
+                        "surface-container-highest": "#e2e2e2",
+                        "outline": "#73787b",
+                        "on-tertiary": "#ffffff",
+                        "on-error": "#ffffff",
+                        "liturgical-olive": "#1A1A00",
+                        "on-secondary-fixed": "#1d1d01",
+                        "on-background": "#1a1c1c",
+                        "tertiary": "#3a281a",
+                        "surface-bright": "#f9f9f9",
+                        "tertiary-container": "#523e2e",
+                        "on-tertiary-fixed": "#28180b",
+                        "primary-container": "#35444c",
+                        "on-primary": "#ffffff",
+                        "surface-container-high": "#e8e8e8",
+                        "outline-variant": "#c3c7ca",
+                        "secondary": "#61603a",
+                        "primary-fixed": "#d5e5ef",
+                        "secondary-fixed-dim": "#cac99a",
+                        "on-secondary-container": "#65653e",
+                        "on-tertiary-fixed-variant": "#574332",
+                        "on-secondary-fixed-variant": "#494825"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0px",
+                        "lg": "0px",
+                        "xl": "0px",
+                        "full": "0px"
+                    },
+                    "spacing": {
+                        "gutter": "16px",
+                        "margin": "16px",
+                        "stack-sm": "8px",
+                        "unit": "4px",
+                        "stack-lg": "24px",
+                        "stack-md": "16px"
+                    },
+                    "fontFamily": {
+                        "headline-sm": ["Poppins"],
+                        "label-sm": ["Poppins"],
+                        "headline-md": ["Poppins"],
+                        "headline-lg": ["Poppins"],
+                        "label-lg": ["Poppins"],
+                        "body-md": ["Poppins"],
+                        "body-lg": ["Poppins"]
+                    },
+                    "fontSize": {
+                        "headline-sm-mobile": ["20px", {"lineHeight": "28px", "fontWeight": "600"}],
+                        "headline-sm": ["20px", {"lineHeight": "28px", "fontWeight": "600"}],
+                        "label-sm-mobile": ["12px", {"lineHeight": "16px", "fontWeight": "500"}],
+                        "label-sm": ["12px", {"lineHeight": "16px", "fontWeight": "500"}],
+                        "headline-md-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "label-lg": ["14px", {"lineHeight": "20px", "fontWeight": "600"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body-lg min-h-screen pb-[env(safe-area-inset-bottom)] md:pb-0 flex flex-col md:flex-row antialiased selection:bg-primary-container selection:text-on-primary">
+<!-- Main Nav Shell - Responsive Navigation -->
+<!-- Desktop Side Nav -->
+<nav class="hidden md:flex flex-col h-screen py-8 bg-surface border-r border-outline-variant w-80 shrink-0 sticky top-0 left-0 transition-all duration-300 z-40">
+<div class="px-6 mb-12">
+<h2 class="font-headline-md text-headline-md text-primary font-bold uppercase tracking-widest">ORDYNARIAT POLOWY</h2>
+</div>
+<div class="flex-1 overflow-y-auto w-full">
+<ul class="flex flex-col space-y-2 w-full px-4">
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="event_note">event_note</span><span class="font-body-lg text-body-lg">Plan</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 bg-primary-container text-on-primary-container font-bold hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="menu_book" data-weight="fill" style="font-variation-settings: 'FILL' 1;">menu_book</span><span class="font-body-lg text-body-lg">Modlitwa</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="music_note">music_note</span><span class="font-body-lg text-body-lg">Śpiewnik</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="map">map</span><span class="font-body-lg text-body-lg">Mapa</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="church">church</span><span class="font-body-lg text-body-lg">Duch</span></a></li>
+<li class="my-4 border-t border-outline-variant"></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="person">person</span><span class="font-body-lg text-body-lg">Profil Pielgrzyma</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="campaign">campaign</span><span class="font-body-lg text-body-lg">Aktualności</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="description">description</span><span class="font-body-lg text-body-lg">Dokumenty</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="contact_support">contact_support</span><span class="font-body-lg text-body-lg">Kontakt</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="settings">settings</span><span class="font-body-lg text-body-lg">Ustawienia</span></a></li>
+<li><a class="flex items-center space-x-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container transition-colors duration-200" href="#"><span class="material-symbols-outlined" data-icon="logout">logout</span><span class="font-body-lg text-body-lg">Wyloguj</span></a></li>
+</ul>
+</div>
+</nav>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col w-full relative min-h-screen">
+<!-- Mobile TopAppBar -->
+<header class="md:hidden flex justify-between items-center w-full px-4 h-16 bg-surface border-b border-outline-variant transition-colors duration-200 sticky top-0 z-40 shadow-sm">
+<button aria-label="Menu" class="p-2 text-primary hover:bg-surface-container-high transition-colors duration-200 rounded-none focus:outline-none focus:ring-2 focus:ring-primary-container">
+<span class="material-symbols-outlined" data-icon="menu">menu</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm-mobile uppercase tracking-widest text-primary font-bold">STREFA DUCHA</h1>
+<button aria-label="Settings" class="p-2 text-primary hover:bg-surface-container-high transition-colors duration-200 rounded-none focus:outline-none focus:ring-2 focus:ring-primary-container">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</header>
+<div class="flex-1 flex flex-col w-full max-w-5xl mx-auto pb-24 md:pb-8">
+<!-- Hero Section: Inspiracja na dziś -->
+<section class="relative w-full h-[353px] md:h-[442px] min-h-[300px] flex items-center justify-center overflow-hidden mb-6 group border-b border-outline-variant md:mt-0">
+<!-- Background Image Placeholder -->
+<div class="absolute inset-0 z-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="A solemn, majestic interior of a traditional Catholic church bathed in soft, dramatic morning sunlight streaming through stained glass windows. The lighting is chiaroscuro, highlighting ancient stone pillars and a large wooden cross in the distance. The mood is reverent, silent, and contemplative, perfectly suited for an austere institutional religious app. Colors are muted greys, soft golds, and deep shadows, adhering to a minimalist, high-contrast light mode aesthetic." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDqfcxEbKtyepnbhKvNbUDQi7KQaxe_nw6kY-XELb57K3pv1bgupog8GQg3siisXOTFpawr9dS8flF0YAeZs2m-rWz0KBihRWE5Qjcu3EDbhbNctCit0cDXdjODFoveWZGxo8JBM9Ja57uX4JM_615ltfMze0ojBrN9ipa4jQHAxSi15W3jRmno_n4XfSSARR06e-h5hFcfZR-wJ5-dlbdOKlXU7QLZr8AwdyL56mWvLDxTwO1Rm6K1')">
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent z-10"></div>
+</div>
+<div class="relative z-20 px-6 text-center text-white flex flex-col items-center justify-end h-full pb-8 w-full max-w-3xl">
+<span class="font-label-lg text-label-lg tracking-widest uppercase mb-4 opacity-80 border-b border-white/30 pb-1">Inspiracja na dziś</span>
+<blockquote class="font-headline-md text-headline-md md:font-headline-lg md:text-headline-lg font-bold leading-tight drop-shadow-md">
+                        "Niech twoje życie mówi głośniej o Bogu niż twoje usta."
+                    </blockquote>
+</div>
+</section>
+<!-- Categories List -->
+<section class="px-4 md:px-8 w-full max-w-4xl mx-auto flex-1">
+<h2 class="font-headline-sm text-headline-sm text-primary mb-4 pb-2 border-b-2 border-primary w-full tracking-wide">Kategorie Modlitw</h2>
+<div class="flex flex-col space-y-0 border border-outline-variant bg-surface-container-lowest">
+<!-- Item 1: Modlitwy Poranne -->
+<a class="flex items-center justify-between p-4 md:p-6 border-b border-outline-variant hover:bg-surface-container-low transition-colors duration-200 group active:bg-surface-container" href="#">
+<div class="flex items-center space-x-4">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-high border border-outline-variant group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="light_mode">light_mode</span>
+</div>
+<span class="font-body-lg text-body-lg font-semibold text-on-surface">Modlitwy Poranne</span>
+</div>
+<span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors transform group-hover:translate-x-1" data-icon="chevron_right">chevron_right</span>
+</a>
+<!-- Item 2: Modlitwy Wieczorne -->
+<a class="flex items-center justify-between p-4 md:p-6 border-b border-outline-variant hover:bg-surface-container-low transition-colors duration-200 group active:bg-surface-container" href="#">
+<div class="flex items-center space-x-4">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-high border border-outline-variant group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="dark_mode">dark_mode</span>
+</div>
+<span class="font-body-lg text-body-lg font-semibold text-on-surface">Modlitwy Wieczorne</span>
+</div>
+<span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors transform group-hover:translate-x-1" data-icon="chevron_right">chevron_right</span>
+</a>
+<!-- Item 3: Modlitwy w drodze -->
+<a class="flex items-center justify-between p-4 md:p-6 border-b border-outline-variant hover:bg-surface-container-low transition-colors duration-200 group active:bg-surface-container" href="#">
+<div class="flex items-center space-x-4">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-high border border-outline-variant group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="directions_walk">directions_walk</span>
+</div>
+<span class="font-body-lg text-body-lg font-semibold text-on-surface">Modlitwy w drodze</span>
+</div>
+<span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors transform group-hover:translate-x-1" data-icon="chevron_right">chevron_right</span>
+</a>
+<!-- Item 4: Różaniec -->
+<a class="flex items-center justify-between p-4 md:p-6 border-b border-outline-variant hover:bg-surface-container-low transition-colors duration-200 group active:bg-surface-container" href="#">
+<div class="flex items-center space-x-4">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-high border border-outline-variant group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="join_inner">join_inner</span>
+</div>
+<span class="font-body-lg text-body-lg font-semibold text-on-surface">Różaniec</span>
+</div>
+<span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors transform group-hover:translate-x-1" data-icon="chevron_right">chevron_right</span>
+</a>
+<!-- Item 5: Gorzkie Żale -->
+<a class="flex items-center justify-between p-4 md:p-6 hover:bg-surface-container-low transition-colors duration-200 group active:bg-surface-container" href="#">
+<div class="flex items-center space-x-4">
+<div class="w-12 h-12 flex items-center justify-center bg-surface-container-high border border-outline-variant group-hover:border-primary transition-colors">
+<span class="material-symbols-outlined text-primary text-2xl" data-icon="menu_book">menu_book</span>
+</div>
+<span class="font-body-lg text-body-lg font-semibold text-on-surface">Gorzkie Żale</span>
+</div>
+<span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors transform group-hover:translate-x-1" data-icon="chevron_right">chevron_right</span>
+</a>
+</div>
+</section>
+</div>
+</main>
+<!-- Mobile BottomNavBar -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-[env(safe-area-inset-bottom)] h-16 bg-surface border-t border-outline-variant shadow-[0_-1px_3px_rgba(0,0,0,0.05)]">
+<a class="flex flex-col items-center justify-center text-outline pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 w-full h-full" href="#">
+<span class="material-symbols-outlined mb-1 text-[20px]" data-icon="event_note">event_note</span>
+<span class="font-label-sm text-label-sm-mobile">Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center text-primary border-t-2 border-primary pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 w-full h-full" href="#">
+<span class="material-symbols-outlined mb-1 text-[20px]" data-icon="menu_book" data-weight="fill" style="font-variation-settings: 'FILL' 1;">menu_book</span>
+<span class="font-label-sm text-label-sm-mobile font-bold">Modlitwa</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 w-full h-full" href="#">
+<span class="material-symbols-outlined mb-1 text-[20px]" data-icon="music_note">music_note</span>
+<span class="font-label-sm text-label-sm-mobile">Śpiewnik</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 w-full h-full" href="#">
+<span class="material-symbols-outlined mb-1 text-[20px]" data-icon="map">map</span>
+<span class="font-label-sm text-label-sm-mobile">Mapa</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline pt-1 hover:bg-surface-container-low scale-95 active:scale-90 transition-transform duration-150 w-full h-full" href="#">
+<span class="material-symbols-outlined mb-1 text-[20px]" data-icon="church">church</span>
+<span class="font-label-sm text-label-sm-mobile">Duch</span>
+</a>
+</nav>
+</body></html>

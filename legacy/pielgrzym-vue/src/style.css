@@ -1,0 +1,231 @@
+/* Design-system przepisany ze wzorów Stitch: Poppins, radius 0, paleta instytucjonalna. */
+:root {
+  --primary: #1f2e35;
+  --primary-container: #35444c;
+  --surface: #f9f9f9;
+  --surface-lowest: #ffffff;
+  --surface-low: #f4f3f3;
+  --surface-high: #e8e8e8;
+  --on-surface: #1a1c1c;
+  --on-surface-variant: #43474a;
+  --outline: #73787b;
+  --outline-variant: #c3c7ca;
+  --chip-bg: rgba(53, 68, 76, 0.1);
+  --bar-h: 64px;
+}
+* { box-sizing: border-box; border-radius: 0 !important; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: Poppins, sans-serif;
+  background: var(--surface);
+  color: var(--on-surface);
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined', sans-serif;
+  font-weight: normal; font-style: normal; line-height: 1;
+  letter-spacing: normal; text-transform: none; display: inline-block;
+  white-space: nowrap; word-wrap: normal; direction: ltr;
+  -webkit-font-smoothing: antialiased; font-size: 24px;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+.wrap { max-width: 768px; margin: 0 auto; padding: calc(var(--bar-h) + 16px) 16px calc(var(--bar-h) + 24px); }
+
+/* Typografia jak we wzorach */
+h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 16px; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 24px 0 8px; }
+p { font-size: 14px; line-height: 20px; margin: 0 0 8px; }
+.page-title { margin-bottom: 24px; }
+.section-label {
+  font-size: 12px; font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--outline); margin: 0 0 4px;
+}
+.eyebrow { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: var(--outline); }
+
+/* TopBar */
+.top {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--bar-h); z-index: 50;
+  background: var(--surface); border-bottom: 1px solid var(--outline-variant);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
+  color: var(--primary); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.top .title { font-size: 20px; line-height: 28px; }
+.top .icon-btn {
+  background: none; border: none; cursor: pointer; padding: 8px;
+  color: var(--primary); text-decoration: none; display: inline-flex;
+}
+.top .icon-btn:hover { background: var(--surface-high); }
+
+/* BottomNav — 5 pozycji jak we wzorach */
+.bottom {
+  position: fixed; bottom: 0; left: 0; right: 0; height: var(--bar-h); z-index: 50;
+  background: var(--surface); border-top: 1px solid var(--outline-variant);
+  display: flex; justify-content: space-around; align-items: stretch; padding: 0 16px;
+}
+.bottom a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; color: var(--outline); text-decoration: none; font-size: 12px; font-weight: 500; padding-top: 4px;
+}
+.bottom a .material-symbols-outlined { font-size: 24px; margin-bottom: 2px; }
+.bottom a.router-link-active { color: var(--primary); border-top: 2px solid var(--primary); font-weight: 600; }
+.bottom a.router-link-active .material-symbols-outlined { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+/* Drawer */
+.drawer-mask { position: fixed; inset: 0; background: rgba(26, 28, 28, 0.4); z-index: 60; }
+.drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; width: 320px; max-width: 85vw; z-index: 61;
+  background: var(--surface); border-right: 1px solid var(--outline-variant);
+  display: flex; flex-direction: column; padding: 32px 0 16px; overflow-y: auto;
+}
+.drawer h2 { padding: 0 16px; margin-bottom: 16px; color: var(--primary); }
+.drawer a, .drawer .drawer-foot, .drawer .drawer-link {
+  display: flex; align-items: center; gap: 16px; padding: 12px 16px;
+  color: var(--on-surface-variant); text-decoration: none; font-size: 16px;
+}
+.drawer button.drawer-link {
+  background: none; border: none; width: 100%; cursor: pointer;
+  font: inherit; text-align: left;
+}
+.drawer a:hover, .drawer .drawer-link:hover { background: var(--surface-low); }
+.drawer a.router-link-active { background: var(--surface-high); color: var(--primary-container); font-weight: 600; }
+.drawer hr { border: none; border-top: 1px solid var(--outline-variant); margin: 8px 16px; }
+
+/* Karty i listy */
+.card {
+  background: var(--surface-lowest); border: 1px solid var(--outline-variant); padding: 16px; margin-bottom: 12px;
+}
+.list { display: flex; flex-direction: column; border: 1px solid var(--outline-variant); background: var(--surface-lowest); }
+.list-item {
+  display: flex; flex-direction: column; padding: 16px; text-decoration: none; color: inherit;
+  border-bottom: 1px solid var(--outline-variant);
+}
+.list-item:last-child { border-bottom: none; }
+.list-item:hover { background: var(--surface-low); }
+.list-item:hover .item-title { color: var(--primary-container); }
+.item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
+.item-title { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0; }
+.item-sub { font-size: 14px; color: var(--on-surface-variant); margin: 0; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.tag {
+  flex-shrink: 0; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--outline); border: 1px solid var(--outline-variant); padding: 4px 8px; white-space: nowrap;
+}
+.chip-row { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font-size: 12px; font-weight: 500; color: var(--primary-container);
+  background: var(--chip-bg); padding: 2px 8px;
+}
+.meta-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--on-surface-variant); margin-bottom: 8px; }
+.meta-row .material-symbols-outlined { font-size: 20px; color: var(--outline); }
+.meta-row b { color: var(--on-surface); }
+
+/* Search */
+.search-wrap { position: relative; width: 100%; margin-bottom: 24px; }
+.search-wrap .material-symbols-outlined {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--outline); pointer-events: none;
+}
+.search-input {
+  width: 100%; height: 48px; padding: 0 12px 0 40px; font: inherit; font-size: 16px;
+  background: var(--surface-lowest); border: 1px solid var(--outline-variant); color: var(--on-surface);
+}
+.search-input:focus { outline: none; border-color: var(--primary-container); }
+
+/* Linki powrotu i przyciski */
+.back-link, .btn-link {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 16px;
+  color: var(--primary-container); font-weight: 600; font-size: 14px; text-decoration: none;
+}
+.back-link:hover, .btn-link:hover { text-decoration: underline; }
+.loading { padding: 32px 0; color: var(--on-surface-variant); }
+.empty { padding: 32px 16px; text-align: center; color: var(--on-surface-variant); }
+
+/* Śpiewnik: diagramy akordów i linie */
+.diagrams { display: flex; gap: 16px; overflow-x: auto; padding: 16px; margin-bottom: 12px; }
+.song-line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--outline-variant); font-size: 14px; }
+.song-line:last-child { border-bottom: none; }
+.song-line b { color: var(--primary-container); font-weight: 600; white-space: nowrap; }
+.chord { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.chord .badge { padding: 8px 12px; background: var(--primary-container); color: #fff; font-weight: 600; font-size: 14px; }
+.chord .name { font-weight: 600; font-size: 14px; }
+
+/* Kontakt: wiersze z ikonami */
+.contact-row { display: flex; gap: 16px; align-items: flex-start; }
+.contact-row .material-symbols-outlined { color: var(--primary-container); }
+
+/* Nawigacja górna na desktop (mobilnie ukryta) */
+.top-nav { display: none; }
+
+/* Przełączniki mobile/desktop */
+.only-desktop { display: none !important; }
+
+/* Desktop ≥1024px: stały sidebar, nawigacja w TopBar, listy jako siatka kart */
+@media (min-width: 1024px) {
+  .only-mobile { display: none !important; }
+  .only-desktop { display: block !important; }
+  .top { padding: 0 24px; }
+  .top .menu-btn { display: none; }
+  .top-nav { display: flex; gap: 4px; }
+  .top-nav a {
+    padding: 8px 12px; color: var(--on-surface-variant); text-decoration: none;
+    font-size: 14px; font-weight: 500; letter-spacing: 0.02em; text-transform: none;
+  }
+  .top-nav a:hover { background: var(--surface-high); }
+  .top-nav a.router-link-active { color: var(--primary); font-weight: 600; box-shadow: inset 0 -2px 0 var(--primary); }
+  .shell { display: flex; align-items: flex-start; max-width: 1200px; margin: 0 auto; padding-top: var(--bar-h); }
+  .side { flex: 0 0 280px; border-right: 1px solid var(--outline-variant); }
+  .drawer.permanent {
+    position: sticky; top: var(--bar-h); height: calc(100dvh - var(--bar-h));
+    width: auto; max-width: none; border-right: none;
+  }
+  .wrap { flex: 1; min-width: 0; max-width: none; margin: 0; padding: 24px 32px 64px; }
+  .list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border: none; background: none; }
+  .list .list-item { border: 1px solid var(--outline-variant); background: var(--surface-lowest); }
+  .list.lines { display: flex; border: 1px solid var(--outline-variant); background: var(--surface-lowest); }
+  .diagrams { flex-wrap: wrap; overflow: visible; }
+}
+
+/* Przyciski funkcyjne */
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  background: var(--primary-container); color: #fff; border: none;
+  font: inherit; font-size: 14px; font-weight: 600; padding: 12px 16px; text-decoration: none;
+}
+.btn .material-symbols-outlined { font-size: 20px; }
+.btn:hover { filter: brightness(1.1); }
+.btn.active { outline: 2px solid var(--primary); outline-offset: 2px; }
+button.btn-link { background: none; border: none; cursor: pointer; padding: 0; font: inherit; }
+.btn-link.danger { color: var(--error, #ba1a1a); }
+
+/* Treści */
+.pre { white-space: pre-line; }
+.tips { margin: 8px 0 0; padding-left: 20px; font-size: 14px; line-height: 20px; }
+.tips li { margin-bottom: 4px; }
+
+/* Mapa Leaflet */
+.map { height: 320px; border: 1px solid var(--outline-variant); background: var(--surface-high); margin-bottom: 12px; }
+.leaflet-container { z-index: 0; font: inherit; }
+.leaflet-container a { color: var(--primary-container); }
+.map button[data-save] {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--primary-container); font: inherit; font-weight: 600; text-decoration: underline;
+}
+
+/* Motyw ciemny */
+[data-theme="dark"] {
+  --primary: #e6ecef;
+  --primary-container: #b9c9d3;
+  --surface: #1a1c1c;
+  --surface-lowest: #242727;
+  --surface-low: #202424;
+  --surface-high: #2e3333;
+  --on-surface: #f1f1f1;
+  --on-surface-variant: #c3c7ca;
+  --outline: #8a9194;
+  --outline-variant: #3a4043;
+  --chip-bg: rgba(185, 201, 211, 0.15);
+}
+
+/* Duży tekst */
+body.big-text p, body.big-text .song-line { font-size: 16px; line-height: 24px; }
+body.big-text .item-sub { font-size: 15px; }

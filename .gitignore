@@ -1,0 +1,61 @@
+# --- zależności ---
+node_modules/
+.pnpm-store/
+.npm/
+
+# --- build ---
+dist/
+dist-ssr/
+build/
+.output/
+*.tsbuildinfo
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# --- dane backendu (PocketBase) ---
+# Wolumen danych PocketBase nigdy nie trafia do repo: zawiera bazę SQLite,
+# wygenerowane klucze administracyjne i backupy.
+apps/api/pb_data/
+apps/api/pb_migrations/*_snapshot_*.js
+pb_data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# --- sekrety / środowisko ---
+.env
+.env.*
+!.env.example
+!apps/*/.env.example
+!packages/*/.env.example
+*.pem
+*.key
+!apps/**/public/*.key
+
+# --- logi ---
+logs/
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# --- edytory / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# --- artefakty pomocnicze ---
+.cache/
+.tmp/
+tmp/
+*.local

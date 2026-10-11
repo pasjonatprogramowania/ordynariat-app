@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+
+<html lang="pl"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Song View - Barka</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1f2e35",
+                        "text-primary": "#000000",
+                        "on-primary-fixed-variant": "#3a4951",
+                        "surface-tint": "#516169",
+                        "surface": "#f9f9f9",
+                        "on-primary": "#ffffff",
+                        "on-surface": "#1a1c1c",
+                        "primary-fixed-dim": "#b9c9d3",
+                        "liturgical-olive": "#1A1A00",
+                        "surface-container-lowest": "#ffffff",
+                        "surface-container-highest": "#e2e2e2",
+                        "inverse-surface": "#2f3131",
+                        "on-surface-variant": "#43474a",
+                        "on-tertiary-fixed": "#28180b",
+                        "secondary-fixed-dim": "#cac99a",
+                        "surface-container": "#eeeeee",
+                        "secondary-container": "#e4e2b2",
+                        "outline-variant": "#c3c7ca",
+                        "inverse-primary": "#b9c9d3",
+                        "inverse-on-surface": "#f1f1f1",
+                        "secondary": "#61603a",
+                        "background": "#f9f9f9",
+                        "surface-dark": "#2A363D",
+                        "on-primary-container": "#a1b1ba",
+                        "tertiary-fixed-dim": "#dec1ac",
+                        "on-tertiary": "#ffffff",
+                        "primary-container": "#35444c",
+                        "on-tertiary-container": "#c5a995",
+                        "outline": "#73787b",
+                        "on-tertiary-fixed-variant": "#574332",
+                        "error": "#ba1a1a",
+                        "on-secondary-fixed-variant": "#494825",
+                        "on-background": "#1a1c1c",
+                        "tertiary-fixed": "#fcddc6",
+                        "primary-fixed": "#d5e5ef",
+                        "tertiary": "#3a281a",
+                        "on-secondary-container": "#65653e",
+                        "on-secondary-fixed": "#1d1d01",
+                        "on-error-container": "#93000a",
+                        "surface-container-low": "#f4f3f3",
+                        "surface-container-high": "#e8e8e8",
+                        "surface-bright": "#f9f9f9",
+                        "tertiary-container": "#523e2e",
+                        "error-container": "#ffdad6",
+                        "on-secondary": "#ffffff",
+                        "on-error": "#ffffff",
+                        "surface-dim": "#dadada",
+                        "secondary-fixed": "#e7e5b5",
+                        "on-primary-fixed": "#0e1d25",
+                        "surface-variant": "#e2e2e2"
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0px",
+                        "lg": "0px",
+                        "xl": "0px",
+                        "full": "0px"
+                    },
+                    spacing: {
+                        "unit": "4px",
+                        "margin": "16px",
+                        "stack-sm": "8px",
+                        "stack-md": "16px",
+                        "stack-lg": "24px",
+                        "gutter": "16px"
+                    },
+                    fontFamily: {
+                        "body-md": ["Poppins"],
+                        "label-lg": ["Poppins"],
+                        "headline-sm": ["Poppins"],
+                        "headline-md": ["Poppins"],
+                        "headline-lg": ["Poppins"],
+                        "body-lg": ["Poppins"],
+                        "label-sm": ["Poppins"]
+                    },
+                    fontSize: {
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+                        "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "label-sm": ["12px", { "lineHeight": "16px", "fontWeight": "500" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Poppins', sans-serif; }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-text-primary min-h-screen flex flex-col pt-16 pb-32">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface-dark border-b border-outline-variant fixed top-0 w-full z-50 h-16 flex justify-between items-center px-4">
+<button aria-label="Menu" class="text-primary dark:text-on-primary-container p-2 hover:bg-surface-container-high transition-colors duration-200">
+<span class="material-symbols-outlined" data-icon="menu">menu</span>
+</button>
+<h1 class="font-headline-sm text-headline-sm uppercase tracking-widest text-primary dark:text-on-primary-container">ORDYNARIAT POLOWY</h1>
+<button aria-label="Settings" class="text-primary dark:text-on-primary-container p-2 hover:bg-surface-container-high transition-colors duration-200">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</header>
+<main class="flex-grow max-w-4xl w-full mx-auto p-4 flex flex-col gap-6">
+<!-- Metadata Header -->
+<section class="bg-surface-container border border-primary-container p-6">
+<h2 class="font-headline-lg text-headline-lg text-primary text-center mb-4">Barka</h2>
+<div class="flex flex-col gap-2 font-body-md text-body-md text-on-surface-variant">
+<div class="flex">
+<span class="w-24 font-label-lg text-label-lg text-primary">Autor sł.:</span>
+<span>ks. Stanisław Szmidt</span>
+</div>
+<div class="flex">
+<span class="w-24 font-label-lg text-label-lg text-primary">Kategoria:</span>
+<span>Tradycyjne</span>
+</div>
+</div>
+<div class="mt-4 flex gap-2 flex-wrap">
+<span class="bg-primary-container text-on-primary px-3 py-1 font-label-sm text-label-sm border border-primary-container">#PiesniOazowe</span>
+<span class="bg-primary-container text-on-primary px-3 py-1 font-label-sm text-label-sm border border-primary-container">#Eucharystyczne</span>
+</div>
+</section>
+<!-- Chord Diagrams (Faux representation for style) -->
+<section class="border-b border-outline-variant pb-4 mb-2">
+<div class="flex gap-4 overflow-x-auto py-2 items-center justify-start">
+<div class="flex flex-col items-center">
+<div class="w-12 h-16 border-2 border-primary grid grid-cols-3 grid-rows-4 gap-0 relative">
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div>
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-primary"></div><div class="border-r border-primary"></div><div></div>
+</div>
+<span class="font-label-lg text-label-lg mt-1">D</span>
+</div>
+<div class="flex flex-col items-center">
+<div class="w-12 h-16 border-2 border-primary grid grid-cols-3 grid-rows-4 gap-0 relative">
+<div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div>
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-b border-primary"></div>
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-primary"></div><div class="border-r border-primary"></div><div></div>
+</div>
+<span class="font-label-lg text-label-lg mt-1">G</span>
+</div>
+<div class="flex flex-col items-center">
+<div class="w-12 h-16 border-2 border-primary grid grid-cols-3 grid-rows-4 gap-0 relative">
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-b border-primary"></div>
+<div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div>
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-primary"></div><div class="border-r border-primary"></div><div></div>
+</div>
+<span class="font-label-lg text-label-lg mt-1">A</span>
+</div>
+<div class="flex flex-col items-center">
+<div class="w-12 h-16 border-2 border-primary grid grid-cols-3 grid-rows-4 gap-0 relative">
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-r border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div><div class="border-b border-primary bg-primary rounded-full w-2 h-2 m-auto"></div>
+<div class="border-r border-b border-primary"></div><div class="border-r border-b border-primary"></div><div class="border-b border-primary"></div>
+<div class="border-r border-primary"></div><div class="border-r border-primary"></div><div></div>
+</div>
+<span class="font-label-lg text-label-lg mt-1">D</span>
+</div>
+</div>
+<div class="text-right text-outline font-label-sm text-label-sm uppercase mt-1">Gitara</div>
+</section>
+<!-- Lyrics & Chords -->
+<section class="font-body-lg text-body-lg relative">
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">1</div>
+<div class="col-span-8">Pan kiedyś stanął nad brzegiem</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">D</div>
+</div>
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">2</div>
+<div class="col-span-8">Szukał ludzi gotowych pójść za Nim</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">G A</div>
+</div>
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">3</div>
+<div class="col-span-8">By łowić serca słów Bożych Prawdą</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">D</div>
+</div>
+<div class="grid grid-cols-12 gap-2 mt-4 ml-4 border-l-2 border-primary pl-4 bg-surface-container-lowest p-2">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">4</div>
+<div class="col-span-7 italic font-semibold text-primary">O Panie, to Ty na mnie spojrzałeś</div>
+<div class="col-span-4 text-primary font-bold text-right tracking-widest">D G D</div>
+</div>
+<div class="grid grid-cols-12 gap-2 ml-4 border-l-2 border-primary pl-4 bg-surface-container-lowest p-2">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">5</div>
+<div class="col-span-7 italic font-semibold text-primary">Twoje usta dziś wyrzekły me imię</div>
+<div class="col-span-4 text-primary font-bold text-right tracking-widest">A</div>
+</div>
+<div class="grid grid-cols-12 gap-2 ml-4 border-l-2 border-primary pl-4 bg-surface-container-lowest p-2">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">6</div>
+<div class="col-span-7 italic font-semibold text-primary">Swoją barkę pozostawiam na brzegu</div>
+<div class="col-span-4 text-primary font-bold text-right tracking-widest">D G</div>
+</div>
+<div class="grid grid-cols-12 gap-2 ml-4 border-l-2 border-primary pl-4 bg-surface-container-lowest p-2 mb-4">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">7</div>
+<div class="col-span-7 italic font-semibold text-primary">Razem z Tobą nowy zacznę dziś łów</div>
+<div class="col-span-4 text-primary font-bold text-right tracking-widest">A D</div>
+</div>
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">8</div>
+<div class="col-span-8">Jestem ubogim człowiekiem</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">D</div>
+</div>
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">9</div>
+<div class="col-span-8">Moim skarbem są ręce gotowe</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">G A</div>
+</div>
+<div class="grid grid-cols-12 gap-2 hover:bg-surface-container-low p-2 transition-colors">
+<div class="col-span-1 text-outline font-label-sm text-right pr-2">10</div>
+<div class="col-span-8">Do pracy z Tobą i czyste serce</div>
+<div class="col-span-3 text-primary font-bold text-right tracking-widest">D</div>
+</div>
+</section>
+</main>
+<!-- Floating Actions Panel -->
+<div class="fixed bottom-20 right-4 flex flex-col gap-2 z-40">
+<button class="bg-primary-container text-on-primary p-4 shadow-none border border-primary hover:bg-surface-tint transition-colors flex items-center gap-2 group">
+<span class="material-symbols-outlined group-hover:scale-110 transition-transform" data-icon="search">search</span>
+<span class="font-label-lg text-label-lg hidden md:block group-hover:underline">Spis treści</span>
+</button>
+</div>
+<div class="fixed bottom-20 left-1/2 transform -translate-x-1/2 flex gap-4 bg-surface border border-primary-container p-2 shadow-none z-40 hidden md:flex">
+<button aria-label="Copy" class="p-2 text-primary hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined" data-icon="content_copy">content_copy</span>
+</button>
+<button aria-label="Play" class="p-2 text-primary hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined" data-icon="play_circle">play_circle</span>
+</button>
+<button aria-label="Transpose" class="p-2 text-primary hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined" data-icon="music_note">music_note</span>
+</button>
+<button aria-label="Text Size" class="p-2 text-primary hover:bg-surface-container-high transition-colors font-headline-sm">
+            AA
+        </button>
+</div>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-safe h-16 bg-surface dark:bg-surface-dark border-t border-outline-variant md:hidden">
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low transition-transform duration-150 active:scale-90 w-full h-full" href="#">
+<span class="material-symbols-outlined text-2xl" data-icon="event_note">event_note</span>
+<span class="font-label-sm text-label-sm mt-1">Plan</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low transition-transform duration-150 active:scale-90 w-full h-full" href="#">
+<span class="material-symbols-outlined text-2xl" data-icon="menu_book">menu_book</span>
+<span class="font-label-sm text-label-sm mt-1">Modlitwa</span>
+</a>
+<a class="flex flex-col items-center justify-center text-primary dark:text-on-primary-container border-t-2 border-primary dark:border-on-primary-container pt-1 hover:bg-surface-container-low transition-transform duration-150 active:scale-90 w-full h-full" href="#">
+<span class="material-symbols-outlined text-2xl" data-icon="music_note" data-weight="fill" style="font-variation-settings: 'FILL' 1;">music_note</span>
+<span class="font-label-sm text-label-sm mt-1 font-bold">Śpiewnik</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low transition-transform duration-150 active:scale-90 w-full h-full" href="#">
+<span class="material-symbols-outlined text-2xl" data-icon="map">map</span>
+<span class="font-label-sm text-label-sm mt-1">Mapa</span>
+</a>
+<a class="flex flex-col items-center justify-center text-outline dark:text-outline-variant pt-1 hover:bg-surface-container-low transition-transform duration-150 active:scale-90 w-full h-full" href="#">
+<span class="material-symbols-outlined text-2xl" data-icon="church">church</span>
+<span class="font-label-sm text-label-sm mt-1">Duch</span>
+</a>
+</nav>
+</body></html>
