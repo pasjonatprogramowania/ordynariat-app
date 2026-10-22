@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cacheKey, clearCache, readCache, staleWhileRevalidate, writeCache } from './cache.js'
+
+describe('cache', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('buduje klucz z wersją schematu', () => {
+    expect(cacheKey('songs', 'p1')).toBe('ordynariat:cache:v1:songs:p1')
+  })
+
+  it('zapisuje i odczytuje wpis', () => {
+    writeCache(cacheKey('demo'), [1, 2, 3])
+    expect(readCache<number[]>(cacheKey('demo'))?.data).toEqual([1, 2, 3])
+  })
+
+  it('zwraca dane z cache natychmiast i odświeża je w tle', async () => {
+    writeCache(cacheKey('demo'), ['stare'])
+    const fetcher = vi.fn().mockResolvedValue(['nowe'])
+    const data = await staleWhileRevalidate(cacheKey('demo'), fetcher, ['fallback'])
+    expect(data).toEqual(['stare'])
+    await vi.waitFor(() => expect(readCache<string[]>(cacheKey('demo'))?.data).toEqual(['nowe']))
+  })
+
+  it('gdy brak cache, zwraca dane z API', async () => {
+    const fetcher = vi.fn().mockResolvedValue(['z API'])
+    const data = await staleWhileRevalidate(cacheKey('demo'), fetcher, ['fallback'])
+    expect(data).toEqual(['z API'])
+  })
+
+  it('gdy API zawiedzie, zwraca fallback', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new Error('offline'))
+    const data = await staleWhileRevalidate(cacheKey('demo'), fetcher, ['fallback'])
+    expect(data).toEqual(['fallback'])
+  })
+
+  it('wygasły wpis nie jest czytany', () => {
+    const key = cacheKey('demo')
+    writeCache(key, ['stare'])
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: ['stare'], updatedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }),
+    )
+
+    expect(readCache(key)).toBeNull()
+  })
+
+  it('czyszczenie kasuje wpisy cache', () => {
+    writeCache(cacheKey('songs', 'p1'), ['a'])
+    writeCache(cacheKey('events', 'p1'), ['b'])
+
+    clearCache()
+
+    expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+})

@@ -1,0 +1,753 @@
+/**
+ * Repozytoria danych - jedno na kolekcję. To JEDYNA warstwa dostępu do danych
+ * dla aplikacji pielgrzyma i panelu organizatora.
+ *
+ * Zasady (ADR-0005, ADR-0014):
+ * - każda metoda zwraca `Promise<Result<T>>` i NIGDY nie rzuca wyjątku do UI,
+ * - mapowanie snake_case -> camelCase jest w `packages/shared/src/mappers`
+ *   (surowy rekord jest walidowany, a potem zamieniany na model domenowy),
+ * - filtr po pielgrzymce jest parametryzowany w treściach (`pilgrimage = "<id>"`),
+ * - paginacja jest ustawiana per kolekcja (`DEFAULT_PER_PAGE`),
+ * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
+ */
+import { COLLECTIONS, DEFAULT_PER_PAGE } from '@ordynariat/shared'
+import {
+  toAccessLog,
+  toEmailMessage,
+  toEvent,
+  toFavorite,
+  toGroup,
+  toMapPoint,
+  toParticipant,
+  toPilgrimage,
+  toPlanDay,
+  toPrayer,
+  toPushSubscription,
+  toSong,
+  toUser,
+  toUserPoint,
+  toRawEvent,
+  toRawFavorite,
+  toRawGroup,
+  toRawMapPoint,
+  toRawParticipant,
+  toRawParticipantEdit,
+  toRawPilgrimage,
+  toRawPlanDay,
+  toRawPrayer,
+  toRawPushSubscription,
+  toRawSong,
+  toRawUserPoint,
+} from '@ordynariat/shared'
+import type {
+  AccessLog,
+  AppErrorDetail,
+  AuthSession,
+  EmailMessage,
+  EventFormInput,
+  Favorite,
+  FavoriteItemType,
+  Group,
+  MapPoint,
+  MapPointFormInput,
+  Paginated,
+  Participant,
+  ParticipantEdit,
+  Pilgrimage,
+  PilgrimageEvent,
+  PlanDay,
+  PlanDayFormInput,
+  Prayer,
+  PrayerFormInput,
+  PushSubscription,
+  Result,
+  Song,
+  SongFormInput,
+  User,
+  UserPoint,
+} from '@ordynariat/shared'
+import { cachedResult } from './cache.js'
+import type { PocketBaseClient } from './client.js'
+import { fail, ok, toAppError } from './result.js'
+import { expiresAtFromToken } from './session.js'
+
+export interface ListOptions {
+  page?: number
+  perPage?: number
+  sort?: string
+  filter?: string
+  search?: string
+}
+
+/** Dekoder rekordu: surowy rekord -> model domenowy (albo błąd walidacji). */
+type Decoder<T> = (record: unknown) => Result<T>
+
+const queryFrom = (
+  options: ListOptions,
+  perPage: number,
+): Record<string, string | number | boolean | undefined> => ({
+  page: options.page ?? 1,
+  perPage: options.perPage ?? perPage,
+  ...(options.filter ? { filter: options.filter } : {}),
+  ...(options.sort ? { sort: options.sort } : {}),
+  ...(options.search ? { search: options.search } : {}),
+})
+
+const pilgrimageFilter = (pilgrimageId: string): string => `pilgrimage = "${pilgrimageId}"`
+
+const recordId = (record: unknown): string => {
+  if (typeof record === 'object' && record !== null && 'id' in record) {
+    const id = (record as { id?: unknown }).id
+    if (typeof id === 'string' && id.length > 0) return id
+  }
+  return '(rekord)'
+}
+
+/**
+ * Dekoduje listę rekordów. Rekord niespełniający kontraktu NIE jest cicho pomijany -
+ * zwracamy błąd walidacji z listą problematycznych rekordów.
+ */
+const decodeList = <T>(decode: Decoder<T>, items: readonly unknown[]): Result<T[]> => {
+  const decoded: T[] = []
+  const details: AppErrorDetail[] = []
+  for (const item of items) {
+    const result = decode(item)
+    if (result.ok) {
+      decoded.push(result.data)
+    } else {
+      details.push({ path: recordId(item), messageKey: 'validation.record' })
+    }
+  }
+  if (details.length > 0) {
+    return fail({
+      kind: 'validation',
+      message: 'Dane z serwera są niepoprawne. Spróbuj ponownie.',
+      retryable: false,
+      details,
+    })
+  }
+  return ok(decoded)
+}
+
+abstract class BaseRepository {
+  constructor(protected readonly client: PocketBaseClient) {}
+
+  protected async listRecords<T>(
+    collection: string,
+    decode: Decoder<T>,
+    query: Record<string, string | number | boolean | undefined>,
+  ): Promise<Result<T[]>> {
+    try {
+      const response = await this.client.list<unknown>(collection, { query })
+      return decodeList(decode, response.items)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  /** Lista ze metadanymi paginacji - dla tabel serwerowych panelu organizatora. */
+  protected async listPageRecords<T>(
+    collection: string,
+    decode: Decoder<T>,
+    query: Record<string, string | number | boolean | undefined>,
+  ): Promise<Result<Paginated<T>>> {
+    try {
+      const response = await this.client.list<unknown>(collection, { query })
+      const decoded = decodeList(decode, response.items)
+      if (!decoded.ok) return decoded
+      return ok({
+        items: decoded.data,
+        page: response.page,
+        perPage: response.perPage,
+        totalItems: response.totalItems,
+        totalPages: response.totalPages,
+      })
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  protected async viewRecord<T>(collection: string, id: string, decode: Decoder<T>): Promise<Result<T>> {
+    try {
+      const response = await this.client.view<unknown>(collection, id)
+      return decode(response)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  protected async createRecord<T>(
+    collection: string,
+    body: Record<string, unknown>,
+    decode: Decoder<T>,
+  ): Promise<Result<T>> {
+    try {
+      const response = await this.client.create<unknown>(collection, body)
+      return decode(response)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  protected async updateRecord<T>(
+    collection: string,
+    id: string,
+    body: Record<string, unknown>,
+    decode: Decoder<T>,
+  ): Promise<Result<T>> {
+    try {
+      const response = await this.client.update<unknown>(collection, id, body)
+      return decode(response)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  protected async removeRecord(collection: string, id: string): Promise<Result<void>> {
+    try {
+      await this.client.remove(collection, id)
+      return ok(undefined)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pielgrzymki                                                         */
+/* ------------------------------------------------------------------ */
+
+export class PilgrimagesRepository extends BaseRepository {
+  /** Wszystkie pielgrzymki (organizator) - bez cache, zawiera szkice. */
+  async list(options: ListOptions = {}): Promise<Result<Pilgrimage[]>> {
+    return this.listRecords(
+      COLLECTIONS.pilgrimages,
+      toPilgrimage,
+      queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimages] ?? 50),
+    )
+  }
+
+  /** Opublikowane pielgrzymki (pielgrzym) - treść publiczna, więc z cache. */
+  async published(options: ListOptions = {}): Promise<Result<Pilgrimage[]>> {
+    const filter = options.filter ?? 'status = "published"'
+    return cachedResult(COLLECTIONS.pilgrimages, filter, async () =>
+      this.listRecords(
+        COLLECTIONS.pilgrimages,
+        toPilgrimage,
+        queryFrom({ ...options, filter }, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimages] ?? 50),
+      ),
+    )
+  }
+
+  async getById(id: string): Promise<Result<Pilgrimage>> {
+    return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage)
+  }
+
+  async create(input: Partial<Pilgrimage>): Promise<Result<Pilgrimage>> {
+    return this.createRecord(COLLECTIONS.pilgrimages, toRawPilgrimage(input), toPilgrimage)
+  }
+
+  async update(id: string, patch: Partial<Pilgrimage>): Promise<Result<Pilgrimage>> {
+    return this.updateRecord(COLLECTIONS.pilgrimages, id, toRawPilgrimage(patch), toPilgrimage)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.pilgrimages, id)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Grupy                                                               */
+/* ------------------------------------------------------------------ */
+
+export class GroupsRepository extends BaseRepository {
+  /** Grupy pielgrzymki - treść publiczna, więc z cache. */
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Group[]>> {
+    return cachedResult(COLLECTIONS.groups, pilgrimageId, async () =>
+      this.listRecords(COLLECTIONS.groups, toGroup, {
+        ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
+        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+      }),
+    )
+  }
+
+  async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Group>>> {
+    return this.listPageRecords(COLLECTIONS.groups, toGroup, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async getById(id: string): Promise<Result<Group>> {
+    return this.viewRecord(COLLECTIONS.groups, id, toGroup)
+  }
+
+  async create(input: Partial<Group>): Promise<Result<Group>> {
+    return this.createRecord(COLLECTIONS.groups, toRawGroup(input), toGroup)
+  }
+
+  async update(id: string, patch: Partial<Group>): Promise<Result<Group>> {
+    return this.updateRecord(COLLECTIONS.groups, id, toRawGroup(patch), toGroup)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.groups, id)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Treści pielgrzymki - wspólna baza (dzień, wydarzenie, pieśń, ...)   */
+/* ------------------------------------------------------------------ */
+
+abstract class PilgrimageContentRepository<T, TInput extends object> extends BaseRepository {
+  protected abstract readonly collection: string
+  protected abstract readonly decoder: Decoder<T>
+  protected abstract toRaw(input: Partial<TInput>): Record<string, unknown>
+
+  /** Lista treści pielgrzymki - filtr i paginacja idą do zapytania. */
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<T[]>> {
+    return cachedResult(this.collection, pilgrimageId, async () =>
+      this.listRecords(this.collection, this.decoder, {
+        ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
+        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+      }),
+    )
+  }
+
+  /** Lista ze metadanymi paginacji (panel organizatora) - bez cache. */
+  async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<T>>> {
+    return this.listPageRecords(this.collection, this.decoder, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async getById(id: string): Promise<Result<T>> {
+    return this.viewRecord(this.collection, id, this.decoder)
+  }
+
+  async create(input: TInput): Promise<Result<T>> {
+    return this.createRecord(this.collection, this.toRaw(input), this.decoder)
+  }
+
+  async update(id: string, patch: Partial<TInput>): Promise<Result<T>> {
+    return this.updateRecord(this.collection, id, this.toRaw(patch), this.decoder)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(this.collection, id)
+  }
+}
+
+export class SongsRepository extends PilgrimageContentRepository<Song, SongFormInput> {
+  protected readonly collection = COLLECTIONS.songs
+  protected readonly decoder = toSong
+  protected toRaw(input: Partial<SongFormInput>): Record<string, unknown> {
+    return toRawSong(input)
+  }
+
+  async bySlug(pilgrimageId: string, slug: string): Promise<Result<Song>> {
+    const result = await this.list(pilgrimageId)
+    const found = result.ok ? result.data.find((song) => song.slug === slug) : undefined
+    return found
+      ? ok(found)
+      : fail({ kind: 'server', message: 'Nie znaleziono pieśni.', status: 404, retryable: false })
+  }
+}
+
+export class PrayersRepository extends PilgrimageContentRepository<Prayer, PrayerFormInput> {
+  protected readonly collection = COLLECTIONS.prayers
+  protected readonly decoder = toPrayer
+  protected toRaw(input: Partial<PrayerFormInput>): Record<string, unknown> {
+    return toRawPrayer(input)
+  }
+
+  async bySlug(pilgrimageId: string, slug: string): Promise<Result<Prayer>> {
+    const result = await this.list(pilgrimageId)
+    const found = result.ok ? result.data.find((prayer) => prayer.slug === slug) : undefined
+    return found
+      ? ok(found)
+      : fail({ kind: 'server', message: 'Nie znaleziono modlitwy.', status: 404, retryable: false })
+  }
+}
+
+export class PlanDaysRepository extends PilgrimageContentRepository<PlanDay, PlanDayFormInput> {
+  protected readonly collection = COLLECTIONS.planDays
+  protected readonly decoder = toPlanDay
+  protected toRaw(input: Partial<PlanDayFormInput>): Record<string, unknown> {
+    return toRawPlanDay(input)
+  }
+}
+
+export class EventsRepository extends PilgrimageContentRepository<PilgrimageEvent, EventFormInput> {
+  protected readonly collection = COLLECTIONS.events
+  protected readonly decoder = toEvent
+  protected toRaw(input: Partial<EventFormInput>): Record<string, unknown> {
+    return toRawEvent(input)
+  }
+}
+
+export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, MapPointFormInput> {
+  protected readonly collection = COLLECTIONS.mapPoints
+  protected readonly decoder = toMapPoint
+  protected toRaw(input: Partial<MapPointFormInput>): Record<string, unknown> {
+    return toRawMapPoint(input)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Uczestnicy - DANE OSOBOWE, BEZ CACHE                               */
+/* ------------------------------------------------------------------ */
+
+export class ParticipantsRepository extends BaseRepository {
+  /** Zapis na pielgrzymkę przez użytkownika. */
+  async create(input: {
+    pilgrimageId: string
+    firstName: string
+    lastName: string
+    email: string
+    phone: string
+    birthDate?: string
+    pesel?: string
+    address?: string
+    shirtSize?: string
+    healthNotes?: string
+    emergencyContactName?: string
+    emergencyContactPhone?: string
+    consentProcessing: boolean
+    consentHealth: boolean
+    consentImage: boolean
+    consentVersion?: string
+  }): Promise<Result<Participant>> {
+    return this.createRecord(COLLECTIONS.participants, toRawParticipant(input), toParticipant)
+  }
+
+  /** Lista uczestników pielgrzymki (organizator). */
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Participant[]>> {
+    return this.listRecords(COLLECTIONS.participants, toParticipant, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.participants] ?? 50),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  /** Lista ze metadanymi paginacji - tabela uczestników w panelu. */
+  async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Participant>>> {
+    return this.listPageRecords(COLLECTIONS.participants, toParticipant, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.participants] ?? 50),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  /** Zapisy własne użytkownika (F-11). */
+  async getMine(userId: string, options: ListOptions = {}): Promise<Result<Participant[]>> {
+    return this.listRecords(COLLECTIONS.participants, toParticipant, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.participants] ?? 50),
+      filter: options.filter ?? `user = "${userId}"`,
+    })
+  }
+
+  async getById(id: string): Promise<Result<Participant>> {
+    return this.viewRecord(COLLECTIONS.participants, id, toParticipant)
+  }
+
+  async update(id: string, patch: ParticipantEdit): Promise<Result<Participant>> {
+    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantEdit(patch), toParticipant)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.participants, id)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Ulubione i własne punkty - DANE OSOBOWE, BEZ CACHE                  */
+/* ------------------------------------------------------------------ */
+
+export class FavoritesRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Favorite[]>> {
+    return this.listRecords(COLLECTIONS.favorites, toFavorite, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.favorites] ?? 200),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async add(input: {
+    user?: string
+    pilgrimage: string
+    itemType: FavoriteItemType
+    itemId: string
+  }): Promise<Result<Favorite>> {
+    return this.createRecord(COLLECTIONS.favorites, toRawFavorite(input), toFavorite)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.favorites, id)
+  }
+}
+
+export class UserPointsRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<UserPoint[]>> {
+    return this.listRecords(COLLECTIONS.userPoints, toUserPoint, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.userPoints] ?? 200),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async create(input: {
+    user?: string
+    pilgrimage: string
+    name: string
+    lat: number
+    lng: number
+    note?: string
+  }): Promise<Result<UserPoint>> {
+    return this.createRecord(COLLECTIONS.userPoints, toRawUserPoint(input), toUserPoint)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.userPoints, id)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Subskrypcje push - DANE OSOBOWE, BEZ CACHE                         */
+/* ------------------------------------------------------------------ */
+
+export class PushSubscriptionsRepository extends BaseRepository {
+  async create(input: {
+    user?: string
+    pilgrimage?: string
+    endpoint: string
+    p256dh: string
+    auth: string
+    userAgent?: string
+  }): Promise<Result<PushSubscription>> {
+    return this.createRecord(COLLECTIONS.pushSubscriptions, toRawPushSubscription(input), toPushSubscription)
+  }
+
+  async listMine(userId: string, options: ListOptions = {}): Promise<Result<PushSubscription[]>> {
+    return this.listRecords(COLLECTIONS.pushSubscriptions, toPushSubscription, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pushSubscriptions] ?? 100),
+      filter: options.filter ?? `user = "${userId}"`,
+    })
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.pushSubscriptions, id)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Logi dostępu i kolejka e-mail - ODCZYT                             */
+/* ------------------------------------------------------------------ */
+
+export class AccessLogsRepository extends BaseRepository {
+  async list(pilgrimageId?: string, options: ListOptions = {}): Promise<Result<AccessLog[]>> {
+    const filter = options.filter ?? (pilgrimageId ? pilgrimageFilter(pilgrimageId) : undefined)
+    return this.listRecords(COLLECTIONS.accessLogs, toAccessLog, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.accessLogs] ?? 100),
+      ...(filter ? { filter } : {}),
+    })
+  }
+
+  async listPage(pilgrimageId?: string, options: ListOptions = {}): Promise<Result<Paginated<AccessLog>>> {
+    const filter = options.filter ?? (pilgrimageId ? pilgrimageFilter(pilgrimageId) : undefined)
+    return this.listPageRecords(COLLECTIONS.accessLogs, toAccessLog, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.accessLogs] ?? 100),
+      ...(filter ? { filter } : {}),
+    })
+  }
+}
+
+export class EmailMessagesRepository extends BaseRepository {
+  async list(options: ListOptions = {}): Promise<Result<EmailMessage[]>> {
+    return this.listRecords(COLLECTIONS.emailMessages, toEmailMessage, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.emailMessages] ?? 100),
+    })
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Użytkownicy i logowanie OTP                                          */
+/* ------------------------------------------------------------------ */
+
+export class UsersRepository extends BaseRepository {
+  async getById(id: string): Promise<Result<User>> {
+    return this.viewRecord(COLLECTIONS.users, id, toUser)
+  }
+
+  async list(options: ListOptions = {}): Promise<Result<User[]>> {
+    return this.listRecords(COLLECTIONS.users, toUser, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.users] ?? 100),
+    })
+  }
+}
+
+export class AuthRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  /**
+   * Żądanie kodu OTP. Odpowiedź jest identyczna dla adresu istniejącego
+   * i nieistniejącego - brak enumeracji kont (ADR-0003 § 6).
+   */
+  async requestOtp(input: {
+    email: string
+    name?: string
+    phone?: string
+  }): Promise<Result<{ otpId: string }>> {
+    try {
+      const response = await this.client.requestOtp(input)
+      return ok(response)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  /** Logowanie kodem OTP - endpoint `auth-with-otp` PocketBase. */
+  async authWithOtp(input: { otpId: string; password: string }): Promise<Result<AuthSession>> {
+    try {
+      const response = await this.client.authWithOtp(input)
+      const user = toUser(response.record)
+      if (!user.ok) return user
+      return ok({
+        token: response.token,
+        user: user.data,
+        expiresAt: expiresAtFromToken(response.token),
+      })
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  /**
+   * Nazwa z kontraktu epiku (F-04): `verifyOtp({ otpId, code })`.
+   * Pole `code` trafia do API jako `password` - tak nazywa je PocketBase.
+   */
+  async verifyOtp(input: { otpId: string; code: string }): Promise<Result<AuthSession>> {
+    return this.authWithOtp({ otpId: input.otpId, password: input.code })
+  }
+
+  async refresh(): Promise<Result<AuthSession>> {
+    try {
+      const response = await this.client.authRefresh()
+      const user = toUser(response.record)
+      if (!user.ok) return user
+      return ok({
+        token: response.token,
+        user: user.data,
+        expiresAt: expiresAtFromToken(response.token),
+      })
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Wszystkie repozytoria w jednym miejscu                              */
+/* ------------------------------------------------------------------ */
+
+export interface Repositories {
+  pilgrimages: PilgrimagesRepository
+  groups: GroupsRepository
+  songs: SongsRepository
+  prayers: PrayersRepository
+  planDays: PlanDaysRepository
+  events: EventsRepository
+  mapPoints: MapPointsRepository
+  participants: ParticipantsRepository
+  favorites: FavoritesRepository
+  userPoints: UserPointsRepository
+  pushSubscriptions: PushSubscriptionsRepository
+  accessLogs: AccessLogsRepository
+  emailMessages: EmailMessagesRepository
+  users: UsersRepository
+  auth: AuthRepository
+}
+
+/** Jedno wywołanie daje aplikacji komplet repozytoriów. */
+export const createRepositories = (client: PocketBaseClient): Repositories => ({
+  pilgrimages: new PilgrimagesRepository(client),
+  groups: new GroupsRepository(client),
+  songs: new SongsRepository(client),
+  prayers: new PrayersRepository(client),
+  planDays: new PlanDaysRepository(client),
+  events: new EventsRepository(client),
+  mapPoints: new MapPointsRepository(client),
+  participants: new ParticipantsRepository(client),
+  favorites: new FavoritesRepository(client),
+  userPoints: new UserPointsRepository(client),
+  pushSubscriptions: new PushSubscriptionsRepository(client),
+  accessLogs: new AccessLogsRepository(client),
+  emailMessages: new EmailMessagesRepository(client),
+  users: new UsersRepository(client),
+  auth: new AuthRepository(client),
+})
+
+/* ------------------------------------------------------------------ */
+/* Adapter dla istniejącej aplikacji (apps/web/src/stores/library.ts)  */
+/* ------------------------------------------------------------------ */
+
+export interface LibraryFallback {
+  pilgrimages: Pilgrimage[]
+  songs: Song[]
+  prayers: Prayer[]
+  planDays: PlanDay[]
+  events: PilgrimageEvent[]
+  mapPoints: MapPoint[]
+}
+
+/**
+ * Cienka warstwa zgodna z dotychczasowym API aplikacji: zwraca tablicę,
+ * a w razie błędu - dane zapasowe (dane demonstracyjne aplikacji).
+ */
+export class LibraryRepository {
+  private readonly pilgrimagesRepo: PilgrimagesRepository
+  private readonly songsRepo: SongsRepository
+  private readonly prayersRepo: PrayersRepository
+  private readonly planDaysRepo: PlanDaysRepository
+  private readonly eventsRepo: EventsRepository
+  private readonly mapPointsRepo: MapPointsRepository
+
+  constructor(
+    client: PocketBaseClient,
+    private readonly fallback: LibraryFallback,
+  ) {
+    this.pilgrimagesRepo = new PilgrimagesRepository(client)
+    this.songsRepo = new SongsRepository(client)
+    this.prayersRepo = new PrayersRepository(client)
+    this.planDaysRepo = new PlanDaysRepository(client)
+    this.eventsRepo = new EventsRepository(client)
+    this.mapPointsRepo = new MapPointsRepository(client)
+  }
+
+  async pilgrimages(): Promise<Pilgrimage[]> {
+    const result = await this.pilgrimagesRepo.published()
+    return result.ok ? result.data : this.fallback.pilgrimages
+  }
+
+  async songs(pilgrimageId: string): Promise<Song[]> {
+    const result = await this.songsRepo.list(pilgrimageId)
+    return result.ok ? result.data : this.fallback.songs
+  }
+
+  async prayers(pilgrimageId: string): Promise<Prayer[]> {
+    const result = await this.prayersRepo.list(pilgrimageId)
+    return result.ok ? result.data : this.fallback.prayers
+  }
+
+  async planDays(pilgrimageId: string): Promise<PlanDay[]> {
+    const result = await this.planDaysRepo.list(pilgrimageId)
+    return result.ok ? result.data : this.fallback.planDays
+  }
+
+  async events(pilgrimageId: string): Promise<PilgrimageEvent[]> {
+    const result = await this.eventsRepo.list(pilgrimageId)
+    return result.ok ? result.data : this.fallback.events
+  }
+
+  async mapPoints(pilgrimageId: string): Promise<MapPoint[]> {
+    const result = await this.mapPointsRepo.list(pilgrimageId)
+    return result.ok ? result.data : this.fallback.mapPoints
+  }
+}
