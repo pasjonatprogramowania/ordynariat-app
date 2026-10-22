@@ -1,0 +1,51 @@
+/**
+ * Paleta barw marki i domyślne ustawienia wtyczek Quasara.
+ *
+ * Źródło prawdy: niezmienniki designu (AGENTS.md § 8.3) oraz ADR-0015. Z tych kolorów Quasar generuje klasy
+ * `bg-primary`, `text-negative` itd. - własnych klas CSS nie dodajemy.
+ */
+import type { QDialogOptions, QuasarUIConfiguration } from 'quasar'
+
+/** Motyw jasny - paleta bazowa Ordynariatu. */
+export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
+  primary: '#35444C',
+  secondary: '#1A1A00',
+  accent: '#516169',
+  dark: '#1A1A1A',
+  positive: '#2E6B4F',
+  negative: '#BA1A1A',
+  info: '#516169',
+  warning: '#8A6D1F',
+  // Kolory własne (poza paletą Quasara) - dostępne jako `bg-*` / `text-*`.
+  background: '#E6E6E6',
+  surface: '#FFFFFF',
+}
+
+/**
+ * Motyw ciemny - wartości dopasowane do ciemnego tła, nie kopie jasnych.
+ * Ten sam odcień `primary` na ciemnym tle byłby nieczytelny.
+ */
+export const ordinariatDarkBrand: NonNullable<QuasarUIConfiguration['brand']> = {
+  primary: '#93A7B1',
+  secondary: '#C9C08A',
+  accent: '#93A7B1',
+  dark: '#E6E6E6',
+  positive: '#6FBF92',
+  negative: '#E08585',
+  info: '#9DB4BE',
+  warning: '#D8B96A',
+  background: '#121212',
+  surface: '#1D2328',
+}
+
+/** Domyślne ustawienia komunikatów (wtyczka Notify). */
+export const ordinariatNotifyOptions: NonNullable<QuasarUIConfiguration['notify']> = {
+  position: 'top',
+  timeout: 4000,
+  textColor: 'white',
+}
+
+/** Domyślne ustawienia okien dialogowych (wtyczka Dialog). */
+export const ordinariatDialogOptions: QDialogOptions = {
+  stackButtons: true,
+}

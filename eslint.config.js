@@ -1,0 +1,98 @@
+import js from '@eslint/js'
+import vue from 'eslint-plugin-vue'
+import tseslint from 'typescript-eslint'
+import prettier from 'eslint-config-prettier'
+import globals from 'globals'
+
+export default tseslint.config(
+  {
+    ignores: ['**/dist/**', '**/node_modules/**', '**/pb_data/**', '**/coverage/**', 'legacy/**', 'docs/**'],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  ...vue.configs['flat/recommended'],
+  prettier,
+  {
+    // Reguły JS dla plików JS/TS - nie ruszamy parsera .vue ustawionego wyżej.
+    files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.ts', '**/*.mts'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
+    },
+    rules: {
+      'no-unused-vars': 'off',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'no-undef': 'off',
+    },
+  },
+  {
+    files: ['**/*.ts', '**/*.mts', '**/*.vue'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-undef': 'off',
+    },
+  },
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      // Bloki `<script setup lang="ts">` parsuje parser TypeScript.
+      parserOptions: { parser: tseslint.parser },
+    },
+    rules: {
+      'vue/multi-word-component-names': 'off',
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+    },
+  },
+  {
+    // Narzędzia CLI w repo - ich wyjściem jest konsola.
+    files: ['scripts/**/*.mjs', 'apps/api/seed/**/*.mjs', 'infra/scripts/**/*.mjs', 'tests/**/*.mjs'],
+    rules: { 'no-console': 'off' },
+  },
+  {
+    // Kod PocketBase JSVM: globalne `migrate`, klasy pól i `app` z runtime.
+    files: ['apps/api/migrations/**/*.js', 'apps/api/hooks/**/*.js'],
+    languageOptions: {
+      globals: {
+        migrate: 'readonly',
+        app: 'readonly',
+        $app: 'readonly',
+        $os: 'readonly',
+        $security: 'readonly',
+        Collection: 'readonly',
+        Field: 'readonly',
+        TextField: 'readonly',
+        NumberField: 'readonly',
+        BoolField: 'readonly',
+        DateField: 'readonly',
+        SelectField: 'readonly',
+        MultiSelectField: 'readonly',
+        RelationField: 'readonly',
+        JSONField: 'readonly',
+        FileField: 'readonly',
+        EditorField: 'readonly',
+        EmailField: 'readonly',
+        URLField: 'readonly',
+        PasswordField: 'readonly',
+        AutodateField: 'readonly',
+        onRecordCreate: 'readonly',
+        onRecordUpdate: 'readonly',
+        onRecordDelete: 'readonly',
+        onRecordAfterCreateSuccess: 'readonly',
+        onRecordAfterUpdateSuccess: 'readonly',
+        onRecordRequestOTPRequest: 'readonly',
+        onRecordRequestPasswordReset: 'readonly',
+        onRecordRequestVerification: 'readonly',
+        onRecordAuthRequest: 'readonly',
+        onBootstrap: 'readonly',
+        onServe: 'readonly',
+        cronAdd: 'readonly',
+        require: 'readonly',
+        module: 'writable',
+        record: 'readonly',
+        request: 'readonly',
+      },
+    },
+  },
+)
