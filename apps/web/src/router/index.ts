@@ -1,0 +1,35 @@
+/**
+ * Trasy aplikacji pielgrzyma - wykaz z ADR-0007 § 7.
+ * Kontekst pielgrzymki NIE jest segmentem ścieżki (jest w store i localStorage).
+ */
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  { path: '/', redirect: '/plan' },
+  { path: '/plan', name: 'plan', component: () => import('@/views/PlanView.vue') },
+  { path: '/plan/:slug', name: 'plan-event', component: () => import('@/views/EventView.vue') },
+  { path: '/modlitwy', name: 'modlitwy', component: () => import('@/views/PrayersView.vue') },
+  { path: '/modlitwy/:slug', name: 'modlitwa', component: () => import('@/views/PrayerView.vue') },
+  { path: '/spiewnik', name: 'spiewnik', component: () => import('@/views/SongbookView.vue') },
+  { path: '/spiewnik/:slug', name: 'utwor', component: () => import('@/views/SongView.vue') },
+  { path: '/mapa', name: 'mapa', component: () => import('@/views/MapView.vue') },
+  { path: '/mapa/punkty', name: 'mapa-punkty', component: () => import('@/views/SavedPointsView.vue') },
+  { path: '/kontakt', name: 'kontakt', component: () => import('@/views/ContactView.vue') },
+  { path: '/aktualnosci', name: 'aktualnosci', component: () => import('@/views/NewsView.vue') },
+  { path: '/dokumenty', name: 'dokumenty', component: () => import('@/views/DocumentsView.vue') },
+  { path: '/ustawienia', name: 'ustawienia', component: () => import('@/views/SettingsView.vue') },
+  { path: '/logowanie', name: 'logowanie', component: () => import('@/views/LoginView.vue') },
+  { path: '/logowanie/kod', name: 'logowanie-kod', component: () => import('@/views/OtpCodeView.vue') },
+  { path: '/zapis', name: 'zapis', component: () => import('@/views/SignupView.vue') },
+  { path: '/moje-konto', name: 'moje-konto', component: () => import('@/views/AccountView.vue') },
+  // Nieznana trasa ma własny widok - nie cicha zmiana adresu na `/` (ADR-0007 § 9).
+  { path: '/:pathMatch(.*)*', name: 'nie-znaleziono', component: () => import('@/views/NotFoundView.vue') },
+]
+
+export const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+export default router
