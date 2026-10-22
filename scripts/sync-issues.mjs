@@ -154,7 +154,7 @@ const TASKS_DIR = join(ROOT, 'docs', 'backlog', 'zadania')
 
 function parseTaskFile(file) {
   const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
-  const h = raw.match(/^#\s*(Z-\d+)\s*[—\-]\s*(.+)$/m)
+  const h = raw.match(/^#\s*(Z-\d+)\s*[—-]\s*(.+)$/m)
   if (!h) throw new Error(file + ': brak nagłówka "# P-<nr> — tytuł"')
   const id = h[1].trim()
   const title = h[2].trim()
@@ -186,7 +186,7 @@ function countEpicSubtasks() {
   let n = 0
   for (const f of readdirSync(EPICS_DIR).filter((x) => /^E\d+-.*\.md$/.test(x))) {
     const raw = readFileSync(join(EPICS_DIR, f), 'utf8')
-    n += (raw.match(/^##\s+[A-Z]-?\d+[A-Za-z0-9-]*\s*[—\-]/gm) ?? []).length
+    n += (raw.match(/^##\s+[A-Z]-?\d+[A-Za-z0-9-]*\s*[—-]/gm) ?? []).length
   }
   return n
 }

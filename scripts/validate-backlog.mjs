@@ -49,7 +49,7 @@ for (const file of files) {
   const path = join(EPICS_DIR, file)
   const text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
 
-  if (!/^#\s*E\d+\s*[—\-]\s*.+$/m.test(text)) errors.push(`${file}: brak nagłówka "# E<n> — tytuł"`)
+  if (!/^#\s*E\d+\s*[—-]\s*.+$/m.test(text)) errors.push(`${file}: brak nagłówka "# E<n> — tytuł"`)
   if (!/^##\s*Podsumowanie zadań\s*$/m.test(text)) errors.push(`${file}: brak sekcji "## Podsumowanie zadań"`)
   for (const [needle, label] of [['**Cel epiku:**', 'Cel epiku'], ['**Wartość dla użytkownika:**', 'Wartość dla użytkownika'], ['**Zależne epiki:**', 'Zależne epiki'], ['**Definicja ukończenia epiku (DoD):**', 'DoD']]) {
     if (!text.includes(needle)) errors.push(`${file}: brak pola "${label}" w nagłówku epiku`)
@@ -75,7 +75,7 @@ for (const file of files) {
 
   // sekcje zadań
   const marks = []
-  const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—\-]\s*(.+)$/gm
+  const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—-]\s*(.+)$/gm
   let m
   while ((m = re.exec(text)) !== null) marks.push({ id: m[1].trim(), title: m[2].trim(), start: m.index, bodyStart: re.lastIndex })
   const sectionIds = marks.map((x) => x.id)
