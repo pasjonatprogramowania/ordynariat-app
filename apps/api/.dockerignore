@@ -1,0 +1,11 @@
+# Kontekst budowania obrazu API — wchodzi tylko to, co potrzebne.
+pb_data
+node_modules
+*.zip
+*.log
+.env
+.env.*
+tests/
+.git
+.gitignore
+README.md
