@@ -102,3 +102,40 @@ zamknąć zapisów ani odmówić zgody marketingowej. Dlatego wszystkie `BoolFie
 mają `required: false` (kolumna zawsze istnieje, serializuje się jako true/false),
 a wartości domyślne (`false`) nadają hooki z B-07. „Wymagalność" z epiku jest
 spełniona przez obecność kolumny, nie przez flagę bazy.
+
+## Hooki (B-07–B-11)
+
+| Plik                                    | Zdarzenie                                                                                                   | Co robi                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hooks/onRecordRequestOTPRequest.pb.js` | `onRecordRequestOTPRequest` + `routerAdd` + `onMailerRecordOTPSend`                                         | rejestracja konta przy pierwszym kodzie (B-07); limity 60 s / 5 h per e-mail, licznik `email_messages` (B-08); mailbox testowy `GET /api/ordynariat/test/last-otp` (tylko poza produkcją); zapamiętanie kodu z wysyłki + status wiersza `sent`/`failed` (B-09); lazy-init szablonu OTP i SMTP z env przy pierwszym żądaniu |
+| `hooks/participantsValidate.pb.js`      | `onRecordCreateRequest` + `onRecordUpdateRequest`                                                           | reguły 1–7 zapisu uczestnika + pola serwerowe (`consent_at`, `consent_ip_hash` = SHA-256(IP + sól), `consent_version`) (B-10)                                                                                                                                                                                              |
+| `hooks/users-guard.pb.js`               | `onRecordCreateRequest` + `onRecordUpdateRequest`                                                           | create: wymuszenie `role = user` dla zwykłych (B-06 nie blokuje); update: `role`/`email`/`verified` niezmienne dla użytkownika (B-10)                                                                                                                                                                                      |
+| `hooks/accessLog.pb.js`                 | `onRecordsListRequest` + `onRecordViewRequest` + `onRecordDeleteRequest` + `GET /api/ordynariat/log-export` | wpisy `list_participants` / `view_participant` (tylko cudze) / `delete_data` / `export_participants` — wyłącznie dla roli `admin` (B-11)                                                                                                                                                                                   |
+| `hooks/templates/otp-pl.txt`            | —                                                                                                           | treść e-maila z kodem po polsku, `{OTP}` + `{OTP_ID}`, zero linków (B-09)                                                                                                                                                                                                                                                  |
+
+Reguły 1–7 (B-10): 1: `user` = zalogowany · 2: `consent_processing` wymagana ·
+3: `health_notes` wymaga `consent_health` (art. 9 RODO) · 4: PESEL tylko gdy
+`collect_pesel` · 5: okno zapisów (status + `enrollment_open` + granice dat;
+admin poza oknem) · 6: brak drugiego nieanulowanego zapisu · 7: pełny limit →
+`status = "waitlist"` (sukces, nie błąd). Komunikaty po polsku (kontrakt dla UI).
+
+## Ustalenia platformowe JSVM 0.40.5 (empiryczne)
+
+- Deklaracje z góry pliku `.pb.js` **nie są widoczne** w callbackach hooków
+  (`normEmail is not defined`); domknięcia utworzone w jednym wykonaniu
+  nie działają po jego zakończeniu (np. parametr fabryki handlera).
+  Wszystko definiujemy wewnątrz callbacków.
+- `onBootstrap` + zapytanie o kolekcję = panic goja (DAO niegotowe).
+  Globalne `onServe` nie istnieje; `$app.onServe` istnieje, ale callback się
+  nie odpala. Ustawienia robimy lazy przy pierwszym żądaniu (idempotentnie).
+- `e.requestInfo()` wołać RAZ (body może być strumieniem jednokrotnego odczytu);
+  wartości body wymusić na string (`String(...)`) — opakowania Go nie mają metod JS.
+- `new ApiError(429, msg)` działa; `ForbiddenError(msg)` rzuca TypeError (403 przez ApiError).
+- `onRecordRequestOTPRequest`: `e.record = record` nie podmienia rekordu dla handlera.
+- Porównania dat w filtrach: format PB to `YYYY-MM-DD HH:mm:ss.sssZ` (spacja, nie `T`).
+- `$os.readFile` zwraca tablicę bajtów — dekodujemy ręcznie do UTF-8.
+- `users.otp.emailTemplate` to OBIEKT `{subject, body}`, nie string.
+- Mailer wysyła asynchronicznie — test odczytuje kod z mailboxa w pętli do 10 s.
+- `onMailerRecordOTPSend` odpala się PRZED transportem: status wiersza ustalamy
+  po `e.next()` na podstawie `_otps.sentTo` (`sent` / `failed` + zredagowany `error`).
+- `created` w `email_messages` to data bez `T` — testy porównują przez `Date.parse().

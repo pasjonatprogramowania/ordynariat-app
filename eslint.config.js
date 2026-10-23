@@ -95,4 +95,16 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // Hooki PocketBase (JSVM/goja, nie Node): console to jedyna obserwowalność,
+    // a puste catch celowo nie przerywają żądania (hook nigdy nie blokuje).
+    // Zmienne catch nie są sprawdzane — reszta reguł bez zmian.
+    files: ['apps/api/hooks/**/*.js'],
+    rules: {
+      'no-console': 'off',
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      '@typescript-eslint/no-unused-vars': 'off',
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
+    },
+  },
 )
