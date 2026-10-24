@@ -99,10 +99,21 @@ async function main() {
   }
   let token
   try {
-    const a = await api('/api/collections/_superusers/auth-with-password', 'POST', null, {
-      identity: ADMIN_EMAIL,
-      password: ADMIN_PASSWORD,
-    })
+    // B-02: serwer limituje auth per IP (`*:auth` 2/3 s) — przy 429 czekamy
+    // na koniec okna zamiast przerywać (np. serie wywołań w CI).
+    let a
+    for (let i = 0; i < 8; i++) {
+      try {
+        a = await api('/api/collections/_superusers/auth-with-password', 'POST', null, {
+          identity: ADMIN_EMAIL,
+          password: ADMIN_PASSWORD,
+        })
+        break
+      } catch (err) {
+        if (!String(err.message).includes('→ 429') || i === 7) throw err
+        await new Promise((res) => setTimeout(res, 600))
+      }
+    }
     token = a.token
   } catch {
     console.error('BŁĄD: logowanie superusera nieudane (serwer działa? dane poprawne?).')

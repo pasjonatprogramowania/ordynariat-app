@@ -28,14 +28,22 @@ async function main() {
     console.error('BŁĄD: ustaw PB_ADMIN_EMAIL i PB_ADMIN_PASSWORD.')
     process.exit(1)
   }
-  const auth = await (
-    await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
+  // B-02: serwer limituje auth per IP (`*:auth` 2/3 s) — przy 429 czekamy
+  // na koniec okna zamiast przerywać (np. serie wywołań w CI).
+  let auth = null
+  for (let i = 0; i < 8; i++) {
+    const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ identity: email, password }),
     })
-  ).json()
-  if (!auth.token) {
+    if (r.status !== 429) {
+      auth = await r.json()
+      break
+    }
+    await new Promise((res) => setTimeout(res, 600))
+  }
+  if (!auth?.token) {
     console.error('BŁĄD: logowanie superusera nieudane.')
     process.exit(1)
   }
