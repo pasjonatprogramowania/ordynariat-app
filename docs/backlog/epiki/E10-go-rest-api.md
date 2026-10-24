@@ -29,48 +29,182 @@ Rekomendacja autora zadania: zacząć od Opcji B (najniższe zużycie zasobów �
 | G-04 | Limity (3 s na żądanie w górę rzeki), cache treści publicznych, metryki `/healthz` | G-03 | M | `apps/api-go/middleware/*` |
 | G-05 | Testy Go (jednostkowe + kontraktowe przeciw PocketBase w kontenerze) i bramka CI | G-03 | M | `apps/api-go/**/*_test.go`, `.github/workflows/*` |
 
-## G-01 — ADR-0016 (S)
+## G-01 — ADR-0016: kształt API w Go (A albo B), budżet pamięci, kontrakt błędów
+
+**Cel:** rozstrzygnąć PRZED kodem, czy API w Go to osobny serwis (Opcja A), czy endpointy w procesie PocketBase (Opcja B), oraz zapisać mierzalne budżety zasobów i kontrakt błędów.
+
+**Zależy od:** —
+
+**Pliki do zmiany:** `docs/adr/0016-go-rest-api.md` (kopia `docs/adr/0000-szablon.md`), wiersz w `docs/adr/README.md`.
+
+**Jak to zrobić (kroki):**
 
 1. Skopiuj `docs/adr/0000-szablon.md` do `docs/adr/0016-go-rest-api.md`.
 2. Rozstrzygnij: Opcja A albo B (uzasadnienie + odrzucona opcja, zgodnie z zasadami ADR).
 3. Zapisz liczby: maksymalny RSS w spoczynku, maksymalny rozmiar obrazu, limit czasu odpowiedzi p95, format błędu API (kontrakt dla `packages/api-client`).
 4. Dopisz wiersz do `docs/adr/README.md`. Commit `docs(adr): 0016 go rest api`.
 
-Kryteria akceptacji: ADR istnieje przed kodem; liczby są mierzalne (nie „mało pamięci").
+**Kontrakt / interfejsy:**
+
+- ADR istnieje przed jakimkolwiek kodem Go; liczby są mierzalne (nie „mało pamięci").
+- Format błędu API: `{ "code": "...", "message": "..." }` — kontrakt dla `packages/api-client`.
+
+**Testy (obowiązkowe):**
+
+- Test negatywny procesu: review ADR-a odrzuca wariant bez mierzalnych progów (brak liczb = ADR do poprawy, nie do zatwierdzenia).
+- Sprawdzenie kompletności: ADR zawiera rozstrzygnięcie A/B, budżet RSS, budżet obrazu, limit p95 i kontrakt błędów; brak którejkolwiek sekcji to błąd i odrzucenie review.
+
+**Kryteria akceptacji:**
+
+- [ ] ADR istnieje przed kodem i zawiera liczby mierzalne (nie „mało pamięci").
+- [ ] Rozstrzygnięta Opcja A albo B z uzasadnieniem i odrzuconą alternatywą.
+
+**Dowód wykonania (wymagany w PR):**
+
+- Wklejony commit `docs(adr): 0016 go rest api` oraz fragment ADR-a z tabelą budżetów.
+
+**ADR:** ADR-0002 (backend PocketBase), ADR-0011 (pin wersji, obraz, limity).
 
 ## G-02 — Szkielet Go (M)
+
+**Cel:** szkielet serwisu Go z Dockerfile multi-stage (runtime `distroless` albo `alpine`, użytkownik `nonroot`) i wpisem w compose, z endpointem `GET /healthz` zwracającym `200 {"status":"ok"}` w mniej niż 50 ms.
+
+**Zależy od:** G-01
+
+**Pliki do zmiany:** `apps/api-go/*` (moduł Go; przy Opcji B kod w `apps/api/` obok migracji), `infra/docker/docker-compose.yml`.
+
+**Jak to zrobić (kroki):**
 
 1. Moduł Go (osobny katalog tylko przy Opcji A; przy Opcji B kod w `apps/api/` obok migracji, kompilowany do obrazu z B-01).
 2. `Dockerfile` multi-stage: budowanie na `golang:alpine`, runtime `distroless` lub `alpine` — bez powłoki, użytkownik `nonroot`, tylko potrzebne certyfikaty CA.
 3. Wpis usługi w `infra/docker/docker-compose.yml` (limity `mem_limit` zgodne z ADR-0016, `restart: unless-stopped`, healthcheck na `/healthz`).
-4. `GET /healthz` zwraca `200 {"status":"ok"}` w < 50 ms; log startu z wersją i limitem pamięci.
+4. `GET /healthz` zwraca `200 {"status":"ok"}` w mniej niż 50 ms; log startu z wersją i limitem pamięci.
 
-Kryteria akceptacji: `docker compose up` stawia całość; `docker stats` pokazuje RSS poniżej progu z ADR; restart kontenera < 2 s.
+**Kontrakt / interfejsy:**
+
+- `GET /healthz` → `200 {"status":"ok"}`; gotowość = osiągalny PocketBase.
+- Limity `mem_limit` zgodne z ADR-0016; restart kontenera poniżej 2 s.
+
+**Testy (obowiązkowe):**
+
+- Test pozytywny: `docker compose up` stawia całość; `docker stats` pokazuje RSS poniżej progu z ADR.
+- Test negatywny: ubity PocketBase → `/readyz` zwraca 503 (serwis zgłasza niegotowość zamiast wieszać żądania).
+
+**Kryteria akceptacji:**
+
+- [ ] `docker compose up` stawia całość; `docker stats` pokazuje RSS poniżej progu z ADR.
+- [ ] Restart kontenera poniżej 2 s (wklejony log startu).
+
+**Dowód wykonania (wymagany w PR):**
+
+- Wklejone `docker stats` (RSS), log startu z czasem oraz odpowiedź `GET /healthz`.
+
+**ADR:** ADR-0016 (kształt A/B, budżet pamięci).
 
 ## G-03 — Endpointy domenowe (L)
 
-1. Endpointy dokładnie dla potrzeb aplikacji (nie kopia 1:1 API PocketBase): lista pielgrzymek opublikowanych, plan + wydarzenia, pieśni/modlitwy, zapis na pielgrzymkę, konto (OTP dalej w PocketBase lub zgodnie z ADR).
+**Cel:** endpointy dokładnie dla potrzeb aplikacji (nie kopia 1:1 API PocketBase): lista pielgrzymek opublikowanych, plan + wydarzenia, pieśni/modlitwy, zapis na pielgrzymkę, konto (OTP dalej w PocketBase lub zgodnie z ADR).
+
+**Zależy od:** G-02
+
+**Pliki do zmiany:** `apps/api-go/handlers/*`.
+
+**Jak to zrobić (kroki):**
+
+1. Endpointy dokładnie dla potrzeb aplikacji: lista pielgrzymek opublikowanych, plan + wydarzenia, pieśni/modlitwy, zapis na pielgrzymkę, konto.
 2. Każdy endpoint egzekwuje reguły z B-06 (kontekst pielgrzymki + rola); brak obejść „na czas testów".
 3. Błędy po polsku dla użytkownika, kody: `400` walidacja, `401` brak sesji, `403` cudze dane, `404` brak zasobu, `429` limit; ciało `{ "code": "...", "message": "..." }`.
-4. Walidacja wejścia po stronie Go (długości, typy, `signupSchema`-równoważne reguły) — zanim zapytanie dotknie bazy.
+4. Walidacja wejścia po stronie Go (długości, typy, reguły równoważne `signupSchema`) — zanim zapytanie dotknie bazy.
 
-Kryteria akceptacji: test kontraktowy każdego endpointu (pozytywny + negatywny „cudze dane → 403"); `packages/api-client` przełączony na nowe endpointy bez zmian w komponentach.
+**Kontrakt / interfejsy:**
+
+- Kody: `400` walidacja, `401` brak sesji, `403` cudze dane, `404` brak zasobu, `429` limit; ciało `{ "code": "...", "message": "..." }`.
+- `packages/api-client` przełączony na nowe endpointy bez zmian w komponentach.
+
+**Testy (obowiązkowe):**
+
+- Test kontraktowy każdego endpointu (pozytywny + negatywny „cudze dane → 403").
+- Test negatywny bezpieczeństwa: użytkownik A nie odczyta ani nie zapisze danych użytkownika B ani danych innej pielgrzymki (odpowiedź 403, bez wycieku treści).
+
+**Kryteria akceptacji:**
+
+- [ ] Każdy endpoint ma test pozytywny i negatywny („cudze dane → 403").
+- [ ] `packages/api-client` przełączony na nowe endpointy bez zmian w komponentach.
+
+**Dowód wykonania (wymagany w PR):**
+
+- Wklejony wynik `go test ./...` z nazwami przypadków kontraktowych oraz przykładowa odpowiedź `403` dla cudzych danych.
+
+**ADR:** ADR-0016 (kontrakt błędów), ADR-0003 (OTP), B-06 (reguły dostępu).
 
 ## G-04 — Limity, cache, metryki (M)
+
+**Cel:** timeout 3 s na każde żądanie do PocketBase, cache w pamięci tylko dla treści publicznych oraz `/healthz` + `/readyz` z licznikami i czasami p95 w logach (bez danych osobowych).
+
+**Zależy od:** G-03
+
+**Pliki do zmiany:** `apps/api-go/middleware/*`.
+
+**Jak to zrobić (kroki):**
 
 1. Timeout 3 s na każde żądanie do PocketBase (jak w aplikacjach); przekroczenie → `503` z kodem `upstream_timeout`.
 2. Cache w pamięci tylko dla treści publicznych (plan, pieśni); dane osobowe i OTP nigdy (ADR-0005, ADR-0010).
 3. `/healthz` + `/readyz` (gotowość = osiągalny PocketBase); liczniki żądań i czasów p95 w logach (bez danych osobowych).
 
-Kryteria akceptacji: test: ubity PocketBase → `/readyz` 503, a treści publiczne dalej z cache; logi nie zawierają e-maili ani kodów.
+**Kontrakt / interfejsy:**
+
+- Przekroczenie timeoutu → `503 { "code": "upstream_timeout", ... }`.
+- Cache wyłącznie dla treści publicznych; dane osobowe i OTP nigdy nie trafiają do cache.
+
+**Testy (obowiązkowe):**
+
+- Test pozytywny: treści publiczne serwowane z cache po ubiciu PocketBase; `/readyz` zwraca wtedy 503.
+- Test negatywny: logi nie zawierają e-maili ani kodów OTP po żądaniach (przeszukanie logów wyrażeniem na adres i 6 cyfr).
+
+**Kryteria akceptacji:**
+
+- [ ] Ubity PocketBase → `/readyz` 503, a treści publiczne dalej z cache.
+- [ ] Logi nie zawierają e-maili ani kodów.
+
+**Dowód wykonania (wymagany w PR):**
+
+- Wklejona odpowiedź `/readyz` przy ubitym PocketBase oraz fragment logów z licznikami (bez danych osobowych).
+
+**ADR:** ADR-0016, ADR-0005 (cache offline), ADR-0010 (zakaz danych osobowych w logach).
 
 ## G-05 — Testy i CI (M)
 
+**Cel:** testy jednostkowe handlerów i walidacji (fail → pass), testy kontraktowe przeciw PocketBase 0.40.5 w kontenerze oraz bramka CI (`go vet`, `go test ./...`, budżet obrazu i RSS).
+
+**Zależy od:** G-03
+
+**Pliki do zmiany:** `apps/api-go/**/*_test.go`, `.github/workflows/*`.
+
+**Jak to zrobić (kroki):**
+
 1. TDD: testy jednostkowe handlerów i walidacji (fail → pass), testy kontraktowe przeciw PocketBase 0.40.5 w kontenerze (jak `scripts/check-migrations.mjs`: czysty katalog danych, fikcyjne dane).
-2. Test negatywny bezpieczeństwa: użytkownik A nie odczyta/zapisze danych B ani innej pielgrzymki.
+2. Test negatywny bezpieczeństwa: użytkownik A nie odczyta ani nie zapisze danych B ani danych innej pielgrzymki.
 3. Bramka CI: `go vet`, `go test ./...`, budżet obrazu i RSS (fail przy przekroczeniu).
 
-Kryteria akceptacji: zielona CI na PR; dowód w postaci wklejonego wyniku jak w innych epikach.
+**Kontrakt / interfejsy:**
+
+- CI failuje przy przekroczeniu budżetu obrazu/RSS z ADR-0016 oraz przy czerwonym `go vet` / `go test`.
+
+**Testy (obowiązkowe):**
+
+- Test jednostkowy walidacji: niepoprawne wejście odrzucone z kodem `400` i polskim komunikatem.
+- Test negatywny bezpieczeństwa: użytkownik A nie odczyta ani nie zapisze danych użytkownika B ani danych innej pielgrzymki (kontraktowy, przeciw żywemu PocketBase w kontenerze).
+
+**Kryteria akceptacji:**
+
+- [ ] Zielona CI na PR; `go vet` i `go test ./...` przechodzą.
+- [ ] Budżet obrazu i RSS egzekwowany w CI (fail przy przekroczeniu).
+
+**Dowód wykonania (wymagany w PR):**
+
+- Wklejony wynik `go vet` + `go test ./...` oraz fragment workflow CI z bramką budżetu.
+
+**ADR:** ADR-0016, ADR-0006 (strategia testów), ADR-0009 (CI/CD).
 
 ## Ryzyka
 
