@@ -23,13 +23,20 @@ const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || 'admin@example.com'
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345'
 
 async function adminToken(base) {
-  const r = await fetch(`${base}/api/collections/_superusers/auth-with-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identity: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
-  })
-  assert.equal(r.status, 200)
-  return (await r.json()).token
+  // B-02: limiter `*:auth` (2 logowania / 3 s) jest aktywny — przy 429 czekamy.
+  for (let i = 0; i < 8; i++) {
+    const r = await fetch(`${base}/api/collections/_superusers/auth-with-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identity: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    })
+    if (r.status !== 429) {
+      assert.equal(r.status, 200)
+      return (await r.json()).token
+    }
+    await new Promise((res) => setTimeout(res, 600))
+  }
+  assert.fail('logowanie superusera ciągle 429 po retry')
 }
 
 const uid = () => `${Date.now().toString(36)}${process.pid.toString(36)}`

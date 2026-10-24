@@ -12,6 +12,9 @@ export function startSink(port = 1025) {
       if (process.env.SMTP_DEBUG) console.log('[sink]', ...a)
     }
     socket.write('220 ordynariat-test ESMTP sink\r\n')
+    // B-02: PB jest ubijany w cleanup przy otwartych połączeniach SMTP —
+    // bez tego handlera ECONNRESET wywala cały plik testowy (uncaught).
+    socket.on('error', () => {})
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8')
       let idx
@@ -49,6 +52,10 @@ export function startSink(port = 1025) {
   })
   return new Promise((resolve, reject) => {
     server.on('error', reject)
-    server.listen(port, '127.0.0.1', () => resolve({ messages, stop: () => server.close() }))
+    server.listen(port, '127.0.0.1', () => {
+      server.removeAllListeners('error')
+      server.on('error', () => {})
+      resolve({ messages, stop: () => server.close() })
+    })
   })
 }
