@@ -1,0 +1,21 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// JEDYNE MIEJSCE ZMIANY WYGLĄDU APLIKACJI (AGENTS.md § 8.3, ADR-0015).
+//
+// Plik jest wstrzykiwany przez @quasar/vite-plugin (opcja `sassVariables`)
+// PRZED `quasar/src/css/variables.sass`, więc ustawione tutaj wartości
+// wygrywają z wartości `!default` Quasara.
+//
+// Nazwy zmiennych sprawdzone w node_modules/quasar/src/css/variables.sass
+// (nie wymyślajmy nazw, których Quasar nie zna).
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Niezmiennik: brak zaokrągleń - krawędzie 0px (element tożsamości instytucjonalnej).
+$generic-border-radius: 0px
+$button-border-radius: 0px
+$button-rounded-border-radius: 0px
+
+// Niezmiennik: krój Poppins (font ładowany lokalnie z @fontsource, bez sieci).
+$typography-font-family: 'Poppins', sans-serif
+
+// Tekst dla osób 30-70 lat na telefonie (AGENTS.md § 1).
+$body-font-size: 16px

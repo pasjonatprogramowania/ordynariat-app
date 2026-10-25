@@ -1,0 +1,118 @@
+// B-12: idempotencja seeda + brak danych osobowych + konwersja czasu i odległości.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { ensureTestServer } from './_server.mjs'
+import { superToken } from './_auth.mjs'
+
+const { base, cleanup } = await ensureTestServer({ port: 8097, env: { APP_ENV: 'test' } })
+after(() => cleanup())
+
+function seed(extraEnv = {}) {
+  return execFileSync('node', ['apps/api/seed/seed.mjs'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PB_URL: base,
+      PB_ADMIN_EMAIL: process.env.PB_ADMIN_EMAIL || 'admin@example.com',
+      PB_ADMIN_PASSWORD: process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
+      ...extraEnv,
+    },
+  })
+}
+
+async function counts() {
+  const t = await superToken(base)
+  const out = {}
+  for (const c of ['pilgrimages', 'groups', 'songs', 'prayers', 'plan_days', 'events', 'map_points']) {
+    const r = await fetch(`${base}/api/collections/${c}/records?perPage=1`, {
+      headers: { Authorization: t },
+    })
+    assert.equal(r.status, 200)
+    out[c] = (await r.json()).totalItems
+  }
+  return out
+}
+
+test('seed — pierwsze uruchomienie tworzy oczekiwane liczby (B-12)', () => {
+  const out = seed()
+  assert.match(out, /OK: seed zakończony/)
+  return counts().then((c) => {
+    assert.deepEqual(c, {
+      pilgrimages: 1,
+      groups: 3,
+      songs: 5,
+      prayers: 5,
+      plan_days: 1,
+      events: 6,
+      map_points: 3,
+    })
+  })
+})
+
+test('seed — drugie i trzecie uruchomienie nie zmienia liczb (B-12)', async () => {
+  seed()
+  const before = await counts()
+  seed()
+  assert.deepEqual(await counts(), before)
+})
+
+test('seed — konwersja czasu PL→UTC i odległości (B-12)', async () => {
+  const t = await superToken(base)
+  const ev = await (
+    await fetch(`${base}/api/collections/events/records?filter=${encodeURIComponent("slug='pobudka'")}`, {
+      headers: { Authorization: t },
+    })
+  ).json()
+  assert.equal(Date.parse(ev.items[0].starts_at), Date.parse('2026-08-15T04:00:00.000Z'))
+  const mp = await (
+    await fetch(
+      `${base}/api/collections/map_points/records?filter=${encodeURIComponent("name='Kościół Garnizonowy'")}`,
+      { headers: { Authorization: t } },
+    )
+  ).json()
+  assert.equal(mp.items[0].distance_km, 2.4)
+  assert.equal(typeof mp.items[0].distance_km, 'number')
+})
+
+test('seed NEGATYWNY — brak danych osobowych i PESEL-i (B-12)', async () => {
+  const t = await superToken(base)
+  const dump = []
+  for (const c of [
+    'pilgrimages',
+    'groups',
+    'songs',
+    'prayers',
+    'plan_days',
+    'events',
+    'map_points',
+    'users',
+    'participants',
+  ]) {
+    const r = await fetch(`${base}/api/collections/${c}/records?perPage=200`, {
+      headers: { Authorization: t },
+    })
+    dump.push(JSON.stringify(await r.json()))
+  }
+  const all = dump.join(' ')
+  const emails = all.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []
+  assert.deepEqual([...new Set(emails.map((e) => e.split('@')[1]))], ['example.com'])
+  assert.ok(!/\b\d{11}\b/.test(all.replace(/"[0-9a-f]{15}"/g, '')), 'brak PESEL-i (11 cyfr)')
+})
+
+test('seed NEGATYWNY — zatrzymany serwer to kod 1 bez sekretów (B-12)', () => {
+  let code = 0
+  let out = ''
+  try {
+    seed({
+      PB_URL: 'http://127.0.0.1:9',
+      PB_ADMIN_EMAIL: 'adm@example.com',
+      PB_ADMIN_PASSWORD: 'sekret-tajny-123',
+    })
+  } catch (err) {
+    code = err.status
+    out = String(err.stdout || '') + String(err.stderr || '')
+  }
+  assert.equal(code, 1)
+  assert.ok(!out.includes('sekret-tajny-123'), 'komunikat bez hasła')
+})

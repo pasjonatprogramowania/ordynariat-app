@@ -1,0 +1,71 @@
+/**
+ * Stałe wspólne dla obu aplikacji.
+ * Nazwy kolekcji muszą być zgodne z migracjami w `apps/api/migrations/`
+ * i z `docs/architecture/model-danych.md`.
+ */
+
+/** Nazwy kolekcji PocketBase - jedno miejsce w całym repo. */
+export const COLLECTIONS = {
+  users: 'users',
+  pilgrimages: 'pilgrimages',
+  groups: 'groups',
+  participants: 'participants',
+  songs: 'songs',
+  prayers: 'prayers',
+  planDays: 'plan_days',
+  events: 'events',
+  mapPoints: 'map_points',
+  userPoints: 'user_points',
+  favorites: 'favorites',
+  pushSubscriptions: 'push_subscriptions',
+  accessLogs: 'access_logs',
+  emailMessages: 'email_messages',
+} as const
+
+export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
+
+/** Czas ważności kodu OTP w minutach (ADR-0003). */
+export const OTP_TTL_MINUTES = 15
+/** Twardy cooldown między żądaniami kodu w sekundach (ADR-0011 § 4). */
+export const OTP_RESEND_SECONDS = 60
+/** Limit żądań kodu na godzinę dla jednego adresu (ADR-0003). */
+export const OTP_MAX_PER_HOUR = 5
+/** Limit prób wpisania kodu (ADR-0011 § 4). */
+export const OTP_MAX_ATTEMPTS = 5
+
+/** Twardy limit czasu żądania HTTP w milisekundach (AGENTS.md § 8.4). */
+export const API_TIMEOUT_MS = 3000
+
+/** Wersja schematu cache - podniesienie kasuje cache bez migracji (F-06). */
+export const CACHE_SCHEMA_VERSION = 1
+
+/**
+ * Prefiks kluczy cache w `localStorage`. Wersja schematu jest w kluczu,
+ * więc podbicie `CACHE_SCHEMA_VERSION` czyści stare wpisy automatycznie
+ * (ADR-0014 § 5.2).
+ */
+export const CACHE_KEY_PREFIX = 'ordynariat:cache'
+
+/** Czas życia wpisu cache dla treści pielgrzymki (7 dni, ADR-0014 § 5.3). */
+export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * Domyślna liczba rekordów na stronę per kolekcja.
+ * Paginacja jest ustawiana per kolekcja, nie globalnie.
+ */
+export const DEFAULT_PER_PAGE: Record<string, number> = {
+  users: 100,
+  pilgrimages: 50,
+  groups: 100,
+  participants: 50,
+  songs: 200,
+  prayers: 200,
+  plan_days: 100,
+  events: 300,
+  map_points: 200,
+  user_points: 200,
+  favorites: 200,
+  push_subscriptions: 100,
+  access_logs: 100,
+  email_messages: 100,
+}

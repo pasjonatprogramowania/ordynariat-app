@@ -1,0 +1,133 @@
+/**
+ * Cache w localStorage: dane są dostępne natychmiast, odświeżenie z API leci w tle
+ * (stale-while-revalidate, ADR-0005 § 3). Brak localStorage (tryb prywatny) = brak cache.
+ *
+ * UWAGA (ADR-0005 pkt 2, ADR-0010 § 6): przez cache PRZECHODZĄ WYŁĄCZNIE treści
+ * publiczne pielgrzymki (plan, pieśni, modlitwy, punkty mapy, grupy, pielgrzymki).
+ * Dane osobowe (uczestnicy, ulubione, własne punkty, logi dostępu, token sesji)
+ * NIGDY nie są cache'owane - repozytoria danych osobowych nie wołają `cachedResult`.
+ *
+ * Klucz cache ma postać `ordynariat:cache:v<CACHE_SCHEMA_VERSION>:<kolekcja>:<zakres>`
+ * (ADR-0014 § 5.2) - wersja jest w kluczu, więc podbicie wersji czyści stare wpisy.
+ */
+import { CACHE_KEY_PREFIX, CACHE_SCHEMA_VERSION, CACHE_TTL_MS, COLLECTIONS } from '@ordynariat/shared'
+import type { Result } from '@ordynariat/shared'
+import { ok } from './result.js'
+
+const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
+
+/** Czas życia wpisu per kolekcja (F-06 § 4). */
+const TTL_MS: Record<string, number> = {
+  [COLLECTIONS.pilgrimages]: 7 * DAY,
+  [COLLECTIONS.groups]: 24 * HOUR,
+  [COLLECTIONS.songs]: 24 * HOUR,
+  [COLLECTIONS.prayers]: 24 * HOUR,
+  [COLLECTIONS.planDays]: 6 * HOUR,
+  [COLLECTIONS.events]: 6 * HOUR,
+  [COLLECTIONS.mapPoints]: 7 * DAY,
+}
+
+export interface CacheEntry<T> {
+  data: T
+  updatedAt: number
+}
+
+/** Klucz cache z wersją schematu - zmiana wersji automatycznie czyści stare wpisy. */
+export const cacheKey = (collection: string, scope = ''): string =>
+  `${CACHE_KEY_PREFIX}:v${CACHE_SCHEMA_VERSION}:${collection}${scope ? `:${scope}` : ''}`
+
+const storage = (): Storage | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+/** Odczyt wpisu; wygasły wpis to brak danych (ADR-0014 § 5.3). */
+export function readCache<T>(key: string, ttlMs: number = CACHE_TTL_MS): CacheEntry<T> | null {
+  const raw = storage()?.getItem(key)
+  if (!raw) return null
+  try {
+    const entry = JSON.parse(raw) as CacheEntry<T>
+    if (typeof entry?.updatedAt !== 'number') return null
+    if (Date.now() - entry.updatedAt > ttlMs) return null
+    return entry
+  } catch {
+    return null
+  }
+}
+
+export function writeCache<T>(key: string, data: T): void {
+  try {
+    storage()?.setItem(key, JSON.stringify({ data, updatedAt: Date.now() }))
+  } catch {
+    /* brak miejsca w storage - działa dalej bez cache */
+  }
+}
+
+/**
+ * Czyści cache. Bez argumentu kasuje WSZYSTKIE wpisy `ordynariat:cache:*`
+ * (wylogowanie, zmiana pielgrzymki - ADR-0014 § 6.4).
+ */
+export function clearCache(scope?: string): void {
+  const store = storage()
+  if (!store) return
+  const prefix = scope ? `${CACHE_KEY_PREFIX}:v${CACHE_SCHEMA_VERSION}:${scope}` : `${CACHE_KEY_PREFIX}:`
+  for (const key of Object.keys(store)) {
+    if (key.startsWith(prefix)) store.removeItem(key)
+  }
+}
+
+/**
+ * Zwraca dane z cache natychmiast i odświeża je w tle.
+ * Gdy cache jest pusty, czeka na pierwszą odpowiedź (fallback przy błędzie).
+ */
+export async function staleWhileRevalidate<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  const cached = readCache<T>(key)
+  if (cached) {
+    void fetcher()
+      .then((fresh) => writeCache(key, fresh))
+      .catch(() => undefined)
+    return cached.data
+  }
+  try {
+    const fresh = await fetcher()
+    writeCache(key, fresh)
+    return fresh
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * Wariant dla repozytoriów zwracających `Result<T>`.
+ * Błąd z API przy obecnym cache NIE kasuje danych - UI pokazuje dane i stan świeżości.
+ *
+ * UWAGA: wolają TYLKO dla treści publicznych. Dane osobowe nie mają tu drogi.
+ */
+export async function cachedResult<T>(
+  collection: string,
+  scope: string,
+  fetcher: () => Promise<Result<T>>,
+): Promise<Result<T>> {
+  const key = cacheKey(collection, scope)
+  const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
+  const cached = readCache<T>(key, ttl)
+  if (cached) {
+    void fetcher()
+      .then((result) => {
+        if (result.ok) writeCache(key, result.data)
+      })
+      .catch(() => undefined)
+    return ok(cached.data)
+  }
+  const result = await fetcher()
+  if (result.ok) writeCache(key, result.data)
+  return result
+}

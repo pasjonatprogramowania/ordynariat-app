@@ -1,0 +1,303 @@
+// B-10: walidacje biznesowe zapisu uczestnika (reguły 1–7) + pola serwerowe.
+// Wszystko wewnątrz callbacków (JSVM nie widzi deklaracji z góry pliku).
+const participantRulesHandler = () => (e) => {
+  // Tylko kolekcja participants (hook bez kwalifikatora odpala się dla wszystkich).
+  // e.collection.name bywa nieczytelne w goja — rozstrzyga e.record.collection().id.
+  let cname = ''
+  try {
+    if (e.collection) cname = String(e.collection.name || '')
+  } catch (collErr) {}
+  if (cname !== 'participants') {
+    try {
+      const pcol = $app.findCollectionByNameOrId('participants')
+      const rid = String(
+        (e.record && typeof e.record.collection === 'function' && e.record.collection().id) || '',
+      )
+      cname = rid && pcol && rid === String(pcol.id) ? 'participants' : 'other'
+    } catch (collErr2) {
+      if (cname !== 'users' && cname !== '') {
+        e.next()
+        return
+      }
+      cname = 'other'
+    }
+  }
+  if (cname !== 'participants') {
+    e.next()
+    return
+  }
+  const fail = (msg) => {
+    throw new BadRequestError(msg)
+  }
+  const info = (() => {
+    try {
+      return e.requestInfo()
+    } catch (err) {
+      return null
+    }
+  })()
+  const authRec = e.auth || (info && info.auth) || null
+  const isSU = (() => {
+    try {
+      if (typeof e.hasSuperuserAuth === 'function') return !!e.hasSuperuserAuth()
+    } catch (err) {}
+    try {
+      if (info && typeof info.hasSuperuserAuth === 'function') return !!info.hasSuperuserAuth()
+    } catch (err) {}
+    try {
+      if (info && typeof info.hasSuperuserAuth === 'boolean') return !!info.hasSuperuserAuth
+    } catch (err) {}
+    return false
+  })()
+  const role = (() => {
+    try {
+      return authRec ? String(authRec.get('role') || '') : ''
+    } catch (err) {
+      return ''
+    }
+  })()
+  const isAdmin = role === 'admin'
+  // Superuser (seed, testy, devops) omija reguły biznesowe.
+  if (isSU) {
+    e.next()
+    return
+  }
+
+  const rec = e.record
+  const get = (name) => {
+    try {
+      return rec.get(name)
+    } catch (err) {
+      return null
+    }
+  }
+  const str = (v) => (v === null || v === undefined ? '' : String(v))
+
+  const pilgrimageId = str(get('pilgrimage'))
+  if (!pilgrimageId) fail('Wybierz pielgrzymkę.')
+  let pg = null
+  try {
+    pg = $app.findRecordById('pilgrimages', pilgrimageId)
+  } catch (err) {
+    pg = null
+  }
+  if (!pg) fail('Wybrana pielgrzymka nie istnieje.')
+
+  // Create/update wykrywamy przez istnienie rekordu (bez parametru z zewnątrz:
+  // domknięcia żyją tylko w ramach jednego wykonania).
+  // MUSI być przed wszystkimi regułami (TDZ: let/const przed użyciem).
+  let selfId = '000000000000000'
+  let isUpdate = false
+  try {
+    const cid = String(rec.id || '')
+    if (cid) {
+      const probe = $app.findRecordById('participants', cid)
+      if (probe) {
+        selfId = cid
+        isUpdate = true
+      }
+    }
+  } catch (probeErr) {}
+  // Reguła 1: user = zalogowany (poza adminem).
+  const ownerId = str(get('user'))
+  const requesterId = (() => {
+    try {
+      return authRec ? String(authRec.id) : ''
+    } catch (err) {
+      return ''
+    }
+  })()
+  if (!isAdmin) {
+    if (!requesterId) {
+      if (ownerId) fail('Zapis musi być powiązany z Twoim kontem.')
+    } else if (ownerId && ownerId !== requesterId) {
+      fail('Zapis musi być powiązany z Twoim kontem.')
+    }
+  }
+
+  if (!isAdmin) {
+    // Reguła 2: zgoda na przetwarzanie.
+    if (get('consent_processing') !== true) fail('Zgoda na przetwarzanie danych jest wymagana do zapisu.')
+    // Reguła 3: dane o zdrowiu → osobna zgoda (art. 9 RODO).
+    const healthNotes = str(get('health_notes'))
+    if (healthNotes && get('consent_health') !== true) {
+      fail('Zapisaliśmy informacje o zdrowiu, więc potrzebna jest osobna zgoda (art. 9 RODO).')
+    }
+    // Reguła 4: PESEL tylko gdy pielgrzymka go zbiera.
+    let collectPesel = false
+    try {
+      collectPesel = pg.get('collect_pesel') === true
+    } catch (err) {
+      collectPesel = false
+    }
+    if (!collectPesel) {
+      const pesel = str(get('pesel'))
+      if (pesel) fail('Ta pielgrzymka nie zbiera numerów PESEL.')
+      try {
+        rec.set('pesel', '')
+      } catch (err) {}
+    }
+    // Reguła 5: okno zapisów (status + enrollment_open + granice dat).
+    let status = ''
+    let open = false
+    try {
+      status = String(pg.get('status') || '')
+      open = pg.get('enrollment_open') === true
+    } catch (err) {}
+    if (status !== 'published' || !open) fail('Zapisy na tę pielgrzymkę są zamknięte.')
+    const nowMs = Date.now()
+    const bound = (name) => {
+      try {
+        const v = pg.get(name)
+        if (!v) return null
+        const t = Date.parse(String(v))
+        return isNaN(t) ? null : t
+      } catch (err) {
+        return null
+      }
+    }
+    const from = bound('enrollment_opens_at')
+    const to = bound('enrollment_closes_at')
+    if (from !== null && nowMs < from) fail('Zapisy na tę pielgrzymkę jeszcze się nie rozpoczęły.')
+    if (to !== null && nowMs > to) fail('Zapisy na tę pielgrzymkę już się zakończyły.')
+    // Reguła 10 (krok 10 epiku): właściciel zmienia tylko dane kontaktowe.
+    if (isUpdate && requesterId) {
+      let stored = null
+      try {
+        stored = $app.findRecordById('participants', String(rec.id))
+      } catch (err) {
+        stored = null
+      }
+      if (stored) {
+        const editable = [
+          'phone',
+          'email',
+          'address',
+          'emergency_contact_name',
+          'emergency_contact_phone',
+          'shirt_size',
+          'health_notes',
+        ]
+        const sget = (n) => {
+          try {
+            return stored.get(n)
+          } catch (err) {
+            return null
+          }
+        }
+        const names = [
+          'user',
+          'pilgrimage',
+          'group',
+          'first_name',
+          'last_name',
+          'birth_date',
+          'pesel',
+          'status',
+          'notes',
+          'consent_processing',
+          'consent_health',
+          'consent_image',
+          'consent_version',
+          'consent_at',
+          'consent_ip_hash',
+        ]
+        for (const n of names) {
+          if (
+            String(get(n) === null || get(n) === undefined ? '' : get(n)) !==
+            String(sget(n) === null || sget(n) === undefined ? '' : sget(n))
+          ) {
+            fail('Tego pola nie możesz zmienić w swoim zapisie.')
+          }
+        }
+        void editable
+        let storedStatus = ''
+        try {
+          storedStatus = String(stored.get('status') || '')
+        } catch (err) {}
+        if (storedStatus === 'cancelled') fail('Anulowanego zapisu nie można edytować.')
+      }
+    }
+  }
+
+  // Reguła 6: brak drugiego nieanulowanego zapisu (też dla admina — higiena danych).
+  const checkUser = ownerId || requesterId
+  if (checkUser) {
+    let dups = []
+    try {
+      dups = $app.findRecordsByFilter(
+        'participants',
+        "user = {:user} && pilgrimage = {:pg} && status != 'cancelled' && id != {:id}",
+        '',
+        1,
+        0,
+        { user: checkUser, pg: pilgrimageId, id: selfId },
+      )
+    } catch (err) {
+      dups = []
+    }
+    if (dups && dups.length > 0) fail('Masz już zapis na tę pielgrzymkę.')
+  }
+
+  // Reguła 7: lista rezerwowa przy pełnym limicie (sukces, nie błąd).
+  let st = ''
+  try {
+    st = String(get('status') || '')
+  } catch (err) {}
+  if (!st) {
+    try {
+      rec.set('status', 'pending')
+      st = 'pending'
+    } catch (err) {}
+  }
+  if (st === 'pending') {
+    let cap = 0
+    try {
+      cap = Number(pg.get('capacity') || 0) || 0
+    } catch (err) {}
+    if (cap > 0) {
+      let taken = -1
+      try {
+        const rows = $app.findRecordsByFilter(
+          'participants',
+          "pilgrimage = {:pg} && status != 'cancelled' && id != {:id}",
+          '',
+          cap + 1,
+          0,
+          { pg: pilgrimageId, id: selfId },
+        )
+        taken = rows ? rows.length : -1
+      } catch (err) {
+        taken = -1
+      }
+      if (taken >= 0 && taken >= cap) {
+        try {
+          rec.set('status', 'waitlist')
+        } catch (err) {}
+      }
+    }
+  }
+
+  // Pola serwerowe (klient nie może ich ustawić): consent_at, consent_ip_hash, consent_version.
+  try {
+    rec.set('consent_at', new Date().toISOString())
+  } catch (err) {}
+  try {
+    let ip = ''
+    try {
+      ip = typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
+    } catch (ipErr) {
+      ip = ''
+    }
+    const salt = $os.getenv('OTP_IP_SALT') || 'ordynariat-dev-salt'
+    rec.set('consent_ip_hash', $security.sha256(ip + ':' + salt))
+  } catch (err) {}
+  try {
+    rec.set('consent_version', $os.getenv('CONSENT_VERSION') || '2026-01')
+  } catch (err) {}
+
+  e.next()
+}
+
+onRecordCreateRequest(participantRulesHandler())
+onRecordUpdateRequest(participantRulesHandler())

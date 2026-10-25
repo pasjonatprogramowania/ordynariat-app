@@ -1,0 +1,103 @@
+/**
+ * Testy szkieletu E3-01: base `/admin/`, pełna tabela tras, leniwe widoki
+ * i brak odwołań do `/assets/` bez prefiksu w zbudowanym index.html.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { routes } from '../routes'
+import pl from '@/locales/pl.json'
+
+const REQUIRED_ROUTES = [
+  'admin-login',
+  'admin-otp',
+  'admin-no-access',
+  'admin-pilgrimages',
+  'admin-pilgrimage',
+  'admin-participants',
+  'admin-participant',
+  'admin-groups',
+  'admin-songs',
+  'admin-prayers',
+  'admin-plan',
+  'admin-map-points',
+  'admin-users',
+  'admin-consents',
+  'admin-access-log',
+  'admin-statistics',
+  'admin-not-found',
+]
+
+const titleOf = (key: string): unknown =>
+  key.split('.').reduce<unknown>((acc, part) => {
+    if (typeof acc === 'object' && acc !== null && part in acc) {
+      return (acc as Record<string, unknown>)[part]
+    }
+    return undefined
+  }, pl)
+
+describe('base aplikacji', () => {
+  it('base pochodzi z env, domyślnie /admin/ - nie jest wpisany na sztywno', () => {
+    const config = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8')
+    expect(config).toContain("base: process.env.VITE_BASE_PATH ?? '/admin/'")
+  })
+
+  it('zbudowany index.html odwołuje się wyłącznie do /admin/assets/', () => {
+    const file = resolve(process.cwd(), 'dist/index.html')
+    if (!existsSync(file)) return
+
+    const html = readFileSync(file, 'utf-8')
+    const assetUrls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+      .map((match) => match[1] ?? '')
+      .filter((url) => url.startsWith('/') && !url.startsWith('//'))
+
+    expect(assetUrls.length).toBeGreaterThan(0)
+    for (const url of assetUrls) expect(url.startsWith('/admin/')).toBe(true)
+  })
+})
+
+describe('tabela tras panelu', () => {
+  it('zawiera wszystkie trasy z kontraktu E3-01', () => {
+    const names = routes.map((route) => route.name).filter(Boolean)
+    expect(names).toEqual(expect.arrayContaining(REQUIRED_ROUTES))
+  })
+
+  it('każda trasa z widokiem ma titleKey obecny w pl.json', () => {
+    for (const route of routes) {
+      if (typeof route.component !== 'function') continue
+      const key = (route.meta?.titleKey as string | undefined) ?? ''
+      expect(key.length, `trasa ${String(route.name)}`).toBeGreaterThan(0)
+      expect(titleOf(key), `klucz ${key}`).toBeTypeOf('string')
+    }
+  })
+
+  it('wszystkie widoki są leniwe (funkcje, nie obiekty)', () => {
+    for (const route of routes) {
+      if (route.redirect) continue
+      expect(typeof route.component, `trasa ${String(route.name)}`).toBe('function')
+    }
+  })
+
+  it('trasy kontekstowe wymagają roli admin i kontekstu pielgrzymki', () => {
+    const contextRoutes = routes.filter((route) => route.meta?.requiresAdminContext === true)
+    expect(contextRoutes.map((route) => route.name)).toEqual(
+      expect.arrayContaining([
+        'admin-participants',
+        'admin-participant',
+        'admin-groups',
+        'admin-songs',
+        'admin-prayers',
+        'admin-plan',
+        'admin-map-points',
+        'admin-consents',
+      ]),
+    )
+    for (const route of contextRoutes) expect(route.meta?.requiresAdmin).toBe(true)
+  })
+
+  it('nieznana trasa ma własny widok, nie redirect na /', () => {
+    const fallback = routes.find((route) => route.path === '/:pathMatch(.*)*')
+    expect(fallback?.name).toBe('admin-not-found')
+    expect(fallback?.redirect).toBeUndefined()
+  })
+})

@@ -12,16 +12,16 @@
 
 ## 0. Skrót dla niecierpliwych (TL;DR)
 
-| # | Zasada | Konsekwencja złamania |
-| --- | --- | --- |
-| 1 | **Nie pushujesz niczego na GitHub bez wyraźnej zgody człowieka w tej konkretnej rozmowie.** | Najpoważniejsze naruszenie. Natychmiastowy stop i raport. |
-| 2 | Nie commitujesz na `master` — pracujesz na gałęzi i przez Pull Request. | Cofnięcie commita i raport. |
-| 3 | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem. | Cofnięcie zmiany. |
-| 4 | Każda zmiana zachowania ma test, który **najpierw failuje**. | Zmiana nie jest uznana za wykonaną. |
-| 5 | Zero danych osobowych, sekretów, kluczy i haseł w repozytorium. | Natychmiastowe usunięcie i rotacja sekretów. |
-| 6 | Nie usypiasz problemu komentarzem `// TODO` — zakładasz issue. | Zadanie wraca do Ciebie. |
-| 7 | Nie dodajesz zależności bez sprawdzenia, czy problem da się rozwiązać bez niej. | Cofnięcie zmiany. |
-| 8 | Nie twierdzisz, że coś działa, jeśli nie uruchomiłeś tego i nie widziałeś wyniku. | Raport uznany za nieważny. |
+| #   | Zasada                                                                                               | Konsekwencja złamania                                     |
+| --- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | **Nie pushujesz niczego na GitHub bez wyraźnej zgody człowieka w tej konkretnej rozmowie.**          | Najpoważniejsze naruszenie. Natychmiastowy stop i raport. |
+| 2   | Nie commitujesz na `master` — pracujesz na gałęzi i przez Pull Request.                              | Cofnięcie commita i raport.                               |
+| 3   | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem. | Cofnięcie zmiany.                                         |
+| 4   | Każda zmiana zachowania ma test, który **najpierw failuje**.                                         | Zmiana nie jest uznana za wykonaną.                       |
+| 5   | Zero danych osobowych, sekretów, kluczy i haseł w repozytorium.                                      | Natychmiastowe usunięcie i rotacja sekretów.              |
+| 6   | Nie usypiasz problemu komentarzem `// TODO` — zakładasz issue.                                       | Zadanie wraca do Ciebie.                                  |
+| 7   | Nie dodajesz zależności bez sprawdzenia, czy problem da się rozwiązać bez niej.                      | Cofnięcie zmiany.                                         |
+| 8   | Nie twierdzisz, że coś działa, jeśli nie uruchomiłeś tego i nie widziałeś wyniku.                    | Raport uznany za nieważny.                                |
 
 ---
 
@@ -30,11 +30,11 @@
 **Ordynariat App** — system informatyczny wspierający organizację pielgrzymek
 Ordynariatu Polowego Wojska Polskiego. Trzy części:
 
-| Część | Katalog | Kto używa | Co robi |
-| --- | --- | --- | --- |
-| API + baza | `apps/api` | — | PocketBase: dane, uwierzytelnianie OTP, reguły dostępu, migracje |
-| Aplikacja pielgrzyma | `apps/web` | pielgrzym | plan, modlitwy, śpiewnik, mapa, zapis na pielgrzymkę, własne konto |
-| Panel organizatora | `apps/admin` | organizator | tabele danych, edycja treści, lista uczestników, przełącznik pielgrzymek |
+| Część                | Katalog      | Kto używa   | Co robi                                                                  |
+| -------------------- | ------------ | ----------- | ------------------------------------------------------------------------ |
+| API + baza           | `apps/api`   | —           | PocketBase: dane, uwierzytelnianie OTP, reguły dostępu, migracje         |
+| Aplikacja pielgrzyma | `apps/web`   | pielgrzym   | plan, modlitwy, śpiewnik, mapa, zapis na pielgrzymkę, własne konto       |
+| Panel organizatora   | `apps/admin` | organizator | tabele danych, edycja treści, lista uczestników, przełącznik pielgrzymek |
 
 Kontekst biznesowy, którego **nie wolno zgubić** w implementacji:
 
@@ -111,17 +111,17 @@ wyraźnej, jednorazowej zgody człowieka udzielonej w tej samej rozmowie.**
 
 Operacje wymagające zgody (lista nie jest zamknięta):
 
-| Operacja | Przykład |
-| --- | --- |
-| Wypchnięcie commitów | `git push`, `git push -u origin <branch>` |
-| Wymuszone wypchnięcie | `git push --force`, `--force-with-lease` |
-| Wypchnięcie tagów | `git push --tags`, `git push origin v1.0.0` |
-| Utworzenie/aktualizacja PR | `gh pr create`, `gh pr merge`, `gh pr edit` |
-| Zamknięcie/scalenie PR | `gh pr close`, `gh pr merge` |
-| Utworzenie/edycja/zamknięcie issue | `gh issue create`, `gh issue edit`, `gh issue close` |
-| Zmiana ustawień repozytorium | `gh repo edit`, ochrona gałęzi, sekrety, współpracownicy |
-| Publikacja pakietu lub obrazu | `npm publish`, `docker push` |
-| Zmiana zdalnych referencji | `git remote add/remove/set-url` |
+| Operacja                           | Przykład                                                 |
+| ---------------------------------- | -------------------------------------------------------- |
+| Wypchnięcie commitów               | `git push`, `git push -u origin <branch>`                |
+| Wymuszone wypchnięcie              | `git push --force`, `--force-with-lease`                 |
+| Wypchnięcie tagów                  | `git push --tags`, `git push origin v1.0.0`              |
+| Utworzenie/aktualizacja PR         | `gh pr create`, `gh pr merge`, `gh pr edit`              |
+| Zamknięcie/scalenie PR             | `gh pr close`, `gh pr merge`                             |
+| Utworzenie/edycja/zamknięcie issue | `gh issue create`, `gh issue edit`, `gh issue close`     |
+| Zmiana ustawień repozytorium       | `gh repo edit`, ochrona gałęzi, sekrety, współpracownicy |
+| Publikacja pakietu lub obrazu      | `npm publish`, `docker push`                             |
+| Zmiana zdalnych referencji         | `git remote add/remove/set-url`                          |
 
 ### 3.2 Jak wygląda poprawna zgoda
 
@@ -250,16 +250,16 @@ Refs #51
 
 ## 5. Zasady bezpieczeństwa i danych
 
-| Zakaz | Dlaczego |
-| --- | --- |
-| Sekrety, klucze API, hasła, tokeny w kodzie lub w plikach repo | Wyciek jest nieodwracalny, nawet po usunięciu commita |
+| Zakaz                                                                      | Dlaczego                                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Sekrety, klucze API, hasła, tokeny w kodzie lub w plikach repo             | Wyciek jest nieodwracalny, nawet po usunięciu commita                |
 | Rzeczywiste dane osobowe w seedach, testach, zrzutach ekranu, dokumentacji | RODO; repo jest współdzielone z agentami i kopiowane do środowisk CI |
-| Pełne adresy e-mail w logach | Maskuj: `j***@example.com` |
-| Kody OTP w logach, odpowiedziach API, telemetrii | Kod to jednorazowy sekret równoważny hasłu |
-| `console.log` z danymi użytkownika w kodzie produkcyjnym | Trafia do logów przeglądarki i systemów monitoringu |
-| Wyłączanie reguł dostępu „na czas testów" w kodzie produkcyjnym | Test, który wymaga wyłączenia bezpieczeństwa, jest źle napisany |
-| `v-html` na treści pochodzącej od użytkownika | XSS |
-| Wywołania do zewnętrznych API bez zgody użytkownika (telemetria) | RODO i zaufanie |
+| Pełne adresy e-mail w logach                                               | Maskuj: `j***@example.com`                                           |
+| Kody OTP w logach, odpowiedziach API, telemetrii                           | Kod to jednorazowy sekret równoważny hasłu                           |
+| `console.log` z danymi użytkownika w kodzie produkcyjnym                   | Trafia do logów przeglądarki i systemów monitoringu                  |
+| Wyłączanie reguł dostępu „na czas testów" w kodzie produkcyjnym            | Test, który wymaga wyłączenia bezpieczeństwa, jest źle napisany      |
+| `v-html` na treści pochodzącej od użytkownika                              | XSS                                                                  |
+| Wywołania do zewnętrznych API bez zgody użytkownika (telemetria)           | RODO i zaufanie                                                      |
 
 Dane do testów i seedów: wyłącznie fikcyjne, w domenie `example.com` / `example.org`
 (zarezerwowane przez IANA) i z nazwiskami oczywiście przykładowymi.
@@ -276,7 +276,7 @@ apps/web/           SPA pielgrzyma: src/{components,views,stores,router,features
 apps/admin/         SPA organizatora: struktura jak apps/web
 packages/shared/    typy domenowe, walidacja zod, stałe, locale — ZERO zależności od Vue
 packages/api-client/ klient PocketBase + typowane repozytoria per kolekcja
-packages/ui/        motyw Vuetify + komponenty domenowe wspólne dla obu appek
+packages/ui/        motyw Quasara + komponenty domenowe wspólne dla obu appek
 infra/docker/       docker-compose.yml, Dockerfile'e
 infra/caddy/        Caddyfile
 infra/scripts/      backup.sh, restore.sh, smoke.sh
@@ -305,24 +305,24 @@ tests/integration/  testy przeciwko PocketBase w kontenerze
 
 ## 7. Stack i wersje
 
-| Element | Wersja / decyzja | ADR |
-| --- | --- | --- |
-| Node.js | `>=22` (LTS), `.nvmrc` = 22 | — |
-| Menedżer pakietów | `npm` z workspaces (nie pnpm, nie yarn) | [0001](docs/adr/0001-monorepo-npm-workspaces.md) |
-| Vue | 3.5+ (Composition API, `<script setup>`) | — |
-| Vuetify | **4.x** | [0004](docs/adr/0004-ui-framework-vuetify.md) |
-| Vite | **7.x** (wymóg `vite-plugin-pwa@2`: `^7 || ^8`) — prototyp ma 5.x, to część migracji | [0005](docs/adr/0005-pwa-offline-first.md) |
-| TypeScript | 5.6+, `strict: true` | — |
-| Pinia | 4.x (setup stores) — wersja zgodna z tym, co zweryfikowano w prototypie (`legacy/pielgrzym-vue` ma 4.0.3) | — |
-| Vue Router | 4.x, **history mode** | [0007](docs/adr/0007-routing-history-mode.md) |
-| vue-i18n | 10.x, `legacy: false` | [0008](docs/adr/0008-wielojezycznosc.md) |
-| PocketBase | **0.40.5** (przypięta w `PB_VERSION`) | [0002](docs/adr/0002-backend-pocketbase.md) |
-| Testy | Vitest + `@vue/test-utils` + MSW, Playwright | [0006](docs/adr/0006-strategia-testow.md) |
-| PWA | `vite-plugin-pwa` (Workbox) | [0005](docs/adr/0005-pwa-offline-first.md) |
-| CI/CD | GitHub Actions + Docker Compose | [0009](docs/adr/0009-cicd-github-actions.md) |
+| Element           | Wersja / decyzja                                                                                          | ADR                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Node.js           | `>=22` (LTS), `.nvmrc` = 22                                                                               | —                                                |
+| Menedżer pakietów | `npm` z workspaces (nie pnpm, nie yarn)                                                                   | [0001](docs/adr/0001-monorepo-npm-workspaces.md) |
+| Vue               | 3.5+ (Composition API, `<script setup>`)                                                                  | —                                                |
+| Quasar            | **2.x** (przez `@quasar/vite-plugin`; styl wyłącznie z Quasara — zero własnego CSS)                       | [0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
+| Vite              | **7.x** (wymóg `vite-plugin-pwa@2`: `^7                                                                   |                                                  | ^8`) — prototyp ma 5.x, to część migracji | [0005](docs/adr/0005-pwa-offline-first.md) |
+| TypeScript        | 5.6+, `strict: true`                                                                                      | —                                                |
+| Pinia             | 4.x (setup stores) — wersja zgodna z tym, co zweryfikowano w prototypie (`legacy/pielgrzym-vue` ma 4.0.3) | —                                                |
+| Vue Router        | 4.x, **history mode**                                                                                     | [0007](docs/adr/0007-routing-history-mode.md)    |
+| vue-i18n          | 10.x, `legacy: false`                                                                                     | [0008](docs/adr/0008-wielojezycznosc.md)         |
+| PocketBase        | **0.40.5** (przypięta w `PB_VERSION`)                                                                     | [0002](docs/adr/0002-backend-pocketbase.md)      |
+| Testy             | Vitest + `@vue/test-utils` + MSW, Playwright                                                              | [0006](docs/adr/0006-strategia-testow.md)        |
+| PWA               | `vite-plugin-pwa` (Workbox)                                                                               | [0005](docs/adr/0005-pwa-offline-first.md)       |
+| CI/CD             | GitHub Actions + Docker Compose                                                                           | [0009](docs/adr/0009-cicd-github-actions.md)     |
 
 **Zawsze sprawdzasz dokumentację dla wersji, którą mamy w repo** — nie dla najnowszej
-ani nie dla tej, którą pamiętasz. Vuetify 4 różni się od 3; PocketBase zmienia API
+ani nie dla tej, którą pamiętasz. Quasar 2 różni się od 1; PocketBase zmienia API
 między wersjami minor.
 
 ### Zależności
@@ -430,11 +430,11 @@ status `Zastąpiony przez ADR-YYYY`.
 
 Backlog ma **trzy warstwy** i musisz je rozróżniać:
 
-| Warstwa | Gdzie | Rola |
-| --- | --- | --- |
-| Epik (9 plików) | `docs/backlog/epiki/E<N>-*.md` | szczegółowa specyfikacja pojedynczego zadania: kroki, pliki, testy, dowód |
-| **Pakiet roboczy (20)** | `docs/backlog/zadania/Z-NN.md` | **jednostka pracy** — to staje się GitHub Issue i to Ty je zamykasz |
-| Issue | GitHub | status pracy, komentarze, wklejony dowód |
+| Warstwa                 | Gdzie                          | Rola                                                                      |
+| ----------------------- | ------------------------------ | ------------------------------------------------------------------------- |
+| Epik (9 plików)         | `docs/backlog/epiki/E<N>-*.md` | szczegółowa specyfikacja pojedynczego zadania: kroki, pliki, testy, dowód |
+| **Pakiet roboczy (20)** | `docs/backlog/zadania/Z-NN.md` | **jednostka pracy** — to staje się GitHub Issue i to Ty je zamykasz       |
+| Issue                   | GitHub                         | status pracy, komentarze, wklejony dowód                                  |
 
 - Źródłem prawdy dla **pracy** są **GitHub Issues**; źródłem prawdy dla **treści** —
   pliki w `docs/backlog/`. Nie edytuj treści issue ręcznie: popraw plik i użyj
@@ -515,12 +515,12 @@ Zatrzymanie się z pytaniem jest **dobre**. Cicha improwizacja jest zła.
 
 ## 14. Powiązane dokumenty
 
-| Dokument | Czego dotyczy |
-| --- | --- |
-| [`docs/adr/README.md`](docs/adr/README.md) | Wszystkie decyzje architektoniczne |
-| [`docs/architecture/README.md`](docs/architecture/README.md) | Jak system jest zbudowany |
-| [`docs/architecture/model-danych.md`](docs/architecture/model-danych.md) | Kolekcje, pola, relacje |
-| [`docs/architecture/rodo.md`](docs/architecture/rodo.md) | Rejestr czynności przetwarzania |
-| [`docs/architecture/operacje.md`](docs/architecture/operacje.md) | Wdrożenie, backup, rollback |
-| [`docs/backlog/README.md`](docs/backlog/README.md) | Backlog i sposób pracy z zadaniami |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | To samo dla ludzi, z poleceniami bash |
+| Dokument                                                                 | Czego dotyczy                         |
+| ------------------------------------------------------------------------ | ------------------------------------- |
+| [`docs/adr/README.md`](docs/adr/README.md)                               | Wszystkie decyzje architektoniczne    |
+| [`docs/architecture/README.md`](docs/architecture/README.md)             | Jak system jest zbudowany             |
+| [`docs/architecture/model-danych.md`](docs/architecture/model-danych.md) | Kolekcje, pola, relacje               |
+| [`docs/architecture/rodo.md`](docs/architecture/rodo.md)                 | Rejestr czynności przetwarzania       |
+| [`docs/architecture/operacje.md`](docs/architecture/operacje.md)         | Wdrożenie, backup, rollback           |
+| [`docs/backlog/README.md`](docs/backlog/README.md)                       | Backlog i sposób pracy z zadaniami    |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md)                                     | To samo dla ludzi, z poleceniami bash |

@@ -55,6 +55,10 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0009](0009-cicd-github-actions.md) | CI/CD na GitHub Actions i wdrożenie przez Docker Compose | Zatwierdzony | 2026-10-11 |
 | [0010](0010-lokalizacja-bezpieczenstwo-danych.md) | Przechowywanie danych, backupy i RODO | Zatwierdzony | 2026-10-11 |
 | [0011](0011-pocketbase-0-40-ustalenia.md) | Ustalenia implementacyjne PocketBase 0.40.5 (korekta ADR-0002/0003/0009) | Zatwierdzony | 2026-10-11 |
+| [0012](0012-powiadomienia-push.md) | Powiadomienia push o zmianie planu pielgrzymki | Zatwierdzony | 2026-10-22 |
+| [0013](0013-dostawca-kafelkow-mapy.md) | Dostawca kafelków mapy i renderowanie mapy | Zatwierdzony | 2026-10-22 |
+| [0014](0014-kontrakt-warstwy-danych.md) | Kontrakt warstwy danych (`packages/shared` + `packages/api-client`) | Zatwierdzony | 2026-10-22 |
+| [0015](0015-quasar-zamiast-vuetify.md) | Quasar zamiast Vuetify jako warstwa UI | Zatwierdzony | 2026-10-22 |
 
 ## Jak dodać ADR
 

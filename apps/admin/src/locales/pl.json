@@ -1,0 +1,139 @@
+{
+  "common": {
+    "appTitle": "Panel organizatora",
+    "loading": "Wczytywanie...",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "close": "Zamknij",
+    "back": "Wróć",
+    "retry": "Spróbuj ponownie",
+    "delete": "Usuń",
+    "edit": "Edytuj",
+    "open": "Otwórz",
+    "export": "Eksportuj",
+    "empty": "Brak danych do wyświetlenia",
+    "all": "Wszystkie",
+    "modulePending": "Moduł w przygotowaniu",
+    "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe."
+  },
+  "nav": {
+    "pilgrimages": "Pielgrzymki",
+    "participants": "Uczestnicy",
+    "groups": "Grupy",
+    "content": "Treści",
+    "songs": "Pieśni",
+    "prayers": "Modlitwy",
+    "plan": "Plan",
+    "mapPoints": "Punkty mapy",
+    "users": "Użytkownicy",
+    "consents": "RODO (Zgody)",
+    "accessLog": "Log dostępu",
+    "status": "Status",
+    "logout": "Wyloguj",
+    "login": "Logowanie"
+  },
+  "auth": {
+    "title": "Logowanie organizatora",
+    "emailLabel": "Adres e-mail",
+    "emailHint": "Na ten adres wyślemy jednorazowy kod",
+    "sendCode": "Wyślij kod",
+    "codeSent": "Wysłaliśmy kod na {email}",
+    "codeLabel": "Kod z e-maila",
+    "verify": "Zaloguj",
+    "resend": "Wyślij kod ponownie",
+    "cooldown": "Kolejny kod możesz poprosić za {seconds} s",
+    "invalidCode": "Kod to 6 cyfr",
+    "error": "Nie udało się zalogować. Spróbuj ponownie.",
+    "notAdmin": "Brak uprawnień",
+    "notAdminHint": "To konto nie ma roli organizatora. Poproś administratora o nadanie roli.",
+    "sessionExpired": "Sesja wygasła. Zaloguj się ponownie."
+  },
+  "context": {
+    "label": "Aktywna pielgrzymka",
+    "choose": "Wybierz pielgrzymkę",
+    "change": "Zmień pielgrzymkę",
+    "missing": "Nie wybrano pielgrzymki",
+    "missingHint": "Wybierz pielgrzymkę, żeby zobaczyć jej dane. Bez kontekstu nie edytujemy żadnych danych.",
+    "required": "Najpierw wybierz pielgrzymkę.",
+    "use": "Użyj jako aktywnej"
+  },
+  "pilgrimages": {
+    "title": "Pielgrzymki",
+    "detail": "Szczegóły pielgrzymki",
+    "name": "Nazwa",
+    "dates": "Termin",
+    "status": "Status",
+    "active": "Aktywna",
+    "empty": "Brak pielgrzymek",
+    "statusLabel": {
+      "draft": "robocza",
+      "published": "opublikowana",
+      "archived": "archiwalna"
+    }
+  },
+  "participants": {
+    "title": "Uczestnicy",
+    "detail": "Karta uczestnika",
+    "search": "Szukaj po nazwisku, imieniu, e-mailu...",
+    "statusFilter": "Status zapisu",
+    "groupFilter": "Grupa",
+    "clearFilters": "Wyczyść filtry",
+    "firstName": "Imię",
+    "lastName": "Nazwisko",
+    "group": "Grupa",
+    "status": "Status",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "created": "Zapisano",
+    "actions": "Akcje",
+    "noGroup": "bez grupy",
+    "error": "Nie udało się wczytać uczestników.",
+    "keptPrevious": "Pokazujemy poprzednie dane.",
+    "statusLabel": {
+      "pending": "oczekujący",
+      "confirmed": "potwierdzony",
+      "waitlist": "lista rezerwowa",
+      "cancelled": "anulowany"
+    },
+    "editTitle": "Edycja uczestnika",
+    "notes": "Notatka organizatora",
+    "deleteTitle": "Usunięcie danych uczestnika",
+    "deleteConfirm": "Usunąć dane uczestnika {name}? Operacja jest nieodwracalna i dotyczy danych osobowych (RODO).",
+    "deleted": "Dane uczestnika usunięto.",
+    "saved": "Zapisano zmiany.",
+    "exported": "Wyeksportowano {count} rekordów (JSON).",
+    "exportSelected": "Eksportuj zaznaczonych (JSON)"
+  },
+  "groups": {
+    "title": "Grupy"
+  },
+  "songs": {
+    "title": "Pieśni"
+  },
+  "prayers": {
+    "title": "Modlitwy"
+  },
+  "plan": {
+    "title": "Plan pielgrzymki"
+  },
+  "mapPoints": {
+    "title": "Punkty mapy"
+  },
+  "users": {
+    "title": "Użytkownicy"
+  },
+  "consents": {
+    "title": "Zgody RODO"
+  },
+  "accessLog": {
+    "title": "Log dostępu"
+  },
+  "status": {
+    "title": "Status systemu"
+  },
+  "notFound": {
+    "title": "Nie znaleziono strony",
+    "description": "Adres może być nieaktualny. Wróć do listy pielgrzymek.",
+    "cta": "Pielgrzymki"
+  }
+}

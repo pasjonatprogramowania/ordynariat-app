@@ -1,0 +1,171 @@
+<script setup lang="ts">
+/**
+ * Korzeń panelu: szkielet, nawigacja boczna, przełącznik pielgrzymki
+ * widoczny w nagłówku NA KAŻDYM ekranie (E3-03 - nigdy edycja bez kontekstu).
+ */
+import { computed, watch, watchEffect } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import AppShell from '@ordynariat/ui/AppShell.vue'
+import ContextBar from '@/features/context/components/ContextBar.vue'
+import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
+import { useAdminContextStore } from '@/stores/adminContext'
+import { useAdminSessionStore } from '@/stores/adminSession'
+
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const title = computed(() => {
+  const key = route.meta.titleKey
+  return typeof key === 'string' ? t(key) : t('common.appTitle')
+})
+
+watchEffect(() => {
+  document.title = `${title.value} - ${t('common.appTitle')}`
+})
+
+const onLoginScreen = computed(() => route.name === 'admin-login' || route.name === 'admin-otp')
+
+const participantsTarget = computed(() =>
+  context.activeId
+    ? { name: 'admin-participants', params: { id: context.activeId } }
+    : { name: 'admin-pilgrimages' },
+)
+
+const logout = () => {
+  session.logout()
+  context.clear()
+  void router.push({ name: 'admin-login' })
+}
+
+watch(
+  () => session.isAuthenticated,
+  (authenticated) => {
+    if (authenticated) void context.load()
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <AppShell :title="title" data-testid="admin-shell">
+    <template #actions>
+      <ContextBar v-if="session.isAuthenticated" />
+    </template>
+
+    <template #drawer>
+      <q-list>
+        <q-item clickable :to="{ name: 'admin-pilgrimages' }" data-testid="admin-nav-pielgrzymki">
+          <q-item-section avatar><q-icon name="mdi-flag-variant" /></q-item-section>
+          <q-item-section>{{ t('nav.pilgrimages') }}</q-item-section>
+        </q-item>
+        <q-item
+          clickable
+          :to="participantsTarget"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-uczestnicy"
+        >
+          <q-item-section avatar><q-icon name="mdi-account-group" /></q-item-section>
+          <q-item-section>{{ t('nav.participants') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-groups' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-grupy"
+        >
+          <q-item-section avatar><q-icon name="mdi-account-multiple-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.groups') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+
+        <q-separator class="q-my-sm" />
+        <q-item-label header>{{ t('nav.content') }}</q-item-label>
+
+        <q-item
+          clickable
+          :to="{ name: 'admin-songs' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-piesni"
+        >
+          <q-item-section avatar><q-icon name="mdi-music-note" /></q-item-section>
+          <q-item-section>{{ t('nav.songs') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-prayers' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-modlitwy"
+        >
+          <q-item-section avatar><q-icon name="mdi-book-open-variant" /></q-item-section>
+          <q-item-section>{{ t('nav.prayers') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-plan' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-plan"
+        >
+          <q-item-section avatar><q-icon name="mdi-calendar-month" /></q-item-section>
+          <q-item-section>{{ t('nav.plan') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-map-points' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-punkty"
+        >
+          <q-item-section avatar><q-icon name="mdi-map-marker-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.mapPoints') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+
+        <q-separator class="q-my-sm" />
+
+        <q-item clickable :to="{ name: 'admin-users' }" data-testid="admin-nav-uzytkownicy">
+          <q-item-section avatar><q-icon name="mdi-account-cog-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.users') }}</q-item-section>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-consents' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-zgody"
+        >
+          <q-item-section avatar><q-icon name="mdi-shield-check-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.consents') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item clickable :to="{ name: 'admin-access-log' }" data-testid="admin-nav-log-dostepu">
+          <q-item-section avatar><q-icon name="mdi-file-document-multiple-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.accessLog') }}</q-item-section>
+        </q-item>
+        <q-item clickable :to="{ name: 'admin-statistics' }" data-testid="admin-nav-statystyki">
+          <q-item-section avatar><q-icon name="mdi-chart-box-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.status') }}</q-item-section>
+        </q-item>
+
+        <q-separator class="q-my-sm" />
+
+        <q-item v-if="session.isAuthenticated" clickable data-testid="admin-logout" @click="logout">
+          <q-item-section avatar><q-icon name="mdi-logout" /></q-item-section>
+          <q-item-section>{{ t('nav.logout') }}</q-item-section>
+        </q-item>
+        <q-item v-else-if="!onLoginScreen" clickable :to="{ name: 'admin-login' }">
+          <q-item-section avatar><q-icon name="mdi-login" /></q-item-section>
+          <q-item-section>{{ t('nav.login') }}</q-item-section>
+        </q-item>
+      </q-list>
+    </template>
+
+    <ContextGuardBanner v-if="session.isAuthenticated && !context.hasContext && !onLoginScreen" />
+    <router-view />
+  </AppShell>
+</template>

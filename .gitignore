@@ -58,6 +58,7 @@ desktop.ini
 .cache/
 .tmp/
 tmp/
+.vite-tmp/
 *.local
 
 # --- pliki robocze narzędzia issues ---

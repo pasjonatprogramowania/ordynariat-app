@@ -1,0 +1,131 @@
+/**
+ * Tabela tras panelu - osobny moduł, żeby testy mogły ją sprawdzać
+ * bez tworzenia instancji routera (node, bez DOM).
+ */
+import type { RouteRecordRaw } from 'vue-router'
+
+/**
+ * Widoki modułów, których funkcje powstają w Z-12. Trasa istnieje już teraz,
+ * żeby nawigacja i guard działały spójnie; widok zastąpi placeholder.
+ */
+const ModulePlaceholderView = () => import('@/views/ModulePlaceholderView.vue')
+
+export const routes: RouteRecordRaw[] = [
+  { path: '/', redirect: '/pielgrzymki' },
+  {
+    path: '/logowanie',
+    name: 'admin-login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { titleKey: 'auth.title', guestOnly: true },
+  },
+  {
+    path: '/logowanie/kod',
+    name: 'admin-otp',
+    component: () => import('@/views/OtpView.vue'),
+    meta: { titleKey: 'auth.codeLabel', guestOnly: true },
+  },
+  {
+    path: '/brak-dostepu',
+    name: 'admin-no-access',
+    component: () => import('@/views/NoAccessView.vue'),
+    meta: { titleKey: 'auth.notAdmin' },
+  },
+  {
+    path: '/pielgrzymki',
+    name: 'admin-pilgrimages',
+    component: () => import('@/views/PilgrimagesView.vue'),
+    meta: { titleKey: 'pilgrimages.title', requiresAdmin: true },
+  },
+  {
+    path: '/pielgrzymki/:id',
+    name: 'admin-pilgrimage',
+    component: ModulePlaceholderView,
+    meta: {
+      titleKey: 'pilgrimages.detail',
+      requiresAdmin: true,
+      contextFromParams: true,
+    },
+  },
+  {
+    path: '/pielgrzymki/:id/uczestnicy',
+    name: 'admin-participants',
+    component: () => import('@/views/ParticipantsView.vue'),
+    meta: {
+      titleKey: 'participants.title',
+      requiresAdmin: true,
+      requiresAdminContext: true,
+      contextFromParams: true,
+    },
+  },
+  {
+    path: '/uczestnicy/:id',
+    name: 'admin-participant',
+    component: ModulePlaceholderView,
+    meta: {
+      titleKey: 'participants.detail',
+      requiresAdmin: true,
+      requiresAdminContext: true,
+    },
+  },
+  {
+    path: '/grupy',
+    name: 'admin-groups',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'groups.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/piesni',
+    name: 'admin-songs',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'songs.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/modlitwy',
+    name: 'admin-prayers',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'prayers.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/plan',
+    name: 'admin-plan',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'plan.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/punkty',
+    name: 'admin-map-points',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'mapPoints.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/uzytkownicy',
+    name: 'admin-users',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'users.title', requiresAdmin: true },
+  },
+  {
+    path: '/zgody',
+    name: 'admin-consents',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/log-dostepu',
+    name: 'admin-access-log',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'accessLog.title', requiresAdmin: true },
+  },
+  {
+    path: '/statystyki',
+    name: 'admin-statistics',
+    component: ModulePlaceholderView,
+    meta: { titleKey: 'status.title', requiresAdmin: true },
+  },
+  // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'admin-not-found',
+    component: () => import('@/views/NotFoundView.vue'),
+    meta: { titleKey: 'notFound.title' },
+  },
+]

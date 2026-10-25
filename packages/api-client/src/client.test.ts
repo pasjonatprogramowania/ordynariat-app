@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPocketBaseClient } from './client.js'
+import { ApiError } from './http.js'
+import { installFetch, jsonResponse, pbError } from './testing.js'
+
+const BASE = 'http://pb.test'
+
+const client = (options: { onUnauthorized?: () => void } = {}) =>
+  createPocketBaseClient({ baseUrl: BASE, retries: 2, retryDelaysMs: [0, 0], ...options })
+
+/** Klient rzuca `ApiError` - test wyłuskuje go z obietnicy. */
+const apiError = async (promise: Promise<unknown>): Promise<ApiError> => {
+  try {
+    await promise
+  } catch (error) {
+    return error as ApiError
+  }
+  throw new Error('oczekiwano błędu, a żądanie się powiodło')
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('PocketBaseClient', () => {
+  it('wysyła filtr i paginację w zapytaniu', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ page: 1, perPage: 200, totalItems: 0, totalPages: 0, items: [] }),
+    )
+
+    await client().list('songs', { query: { filter: 'pilgrimage = "p1"', perPage: 200 } })
+
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.pathname).toBe('/api/collections/songs/records')
+    expect(url.searchParams.get('filter')).toBe('pilgrimage = "p1"')
+    expect(url.searchParams.get('perPage')).toBe('200')
+  })
+
+  it('dokłada token do nagłówka Authorization', async () => {
+    const { calls } = installFetch(() => jsonResponse({ items: [] }))
+    const api = client()
+    api.setToken('token-123')
+
+    await api.list('pilgrimages')
+
+    expect(calls[0]?.headers.Authorization).toBe('token-123')
+  })
+
+  it('mapuje błąd 400 na czytelny komunikat walidacji', async () => {
+    installFetch(() => pbError(400, { email: { code: 'validation_invalid_email', message: 'invalid' } }))
+
+    const error = await apiError(client().create('participants', { email: 'zly' }))
+
+    expect(error.status).toBe(400)
+    expect(error.kind).toBe('validation')
+    expect(error.field).toBe('email')
+    expect(error.message).toBe('Niektóre dane są nieprawidłowe. Popraw zaznaczone pola.')
+  })
+
+  it('mapuje błąd 403 na zabroniony dostęp', async () => {
+    installFetch(() => pbError(403))
+
+    const error = await apiError(client().list('participants'))
+
+    expect(error.kind).toBe('forbidden')
+    expect(error.message).toBe('Brak uprawnień do tej operacji.')
+    expect(error.retryable).toBe(false)
+  })
+
+  it('obsługuje 429 jako błąd powtarzalny', async () => {
+    installFetch(() => pbError(429))
+
+    const error = await apiError(client().list('songs'))
+
+    expect(error.status).toBe(429)
+    expect(error.retryable).toBe(true)
+    expect(error.message).toBe('Zbyt wiele żądań. Spróbuj ponownie za chwilę.')
+  })
+
+  it('wywołuje onUnauthorized po odpowiedzi 401', async () => {
+    installFetch(() => pbError(401))
+    const onUnauthorized = vi.fn()
+
+    await client({ onUnauthorized })
+      .list('users')
+      .catch(() => undefined)
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  })
+
+  it('ponawia żądanie GET po błędzie serwera (1 + 2 ponowienia)', async () => {
+    const { calls } = installFetch(() => pbError(500))
+
+    await client()
+      .list('songs')
+      .catch(() => undefined)
+
+    expect(calls).toHaveLength(3)
+  })
+
+  it('nie ponawia żądania zapisującego', async () => {
+    const { calls } = installFetch(() => pbError(500))
+
+    await client()
+      .create('participants', {})
+      .catch(() => undefined)
+
+    expect(calls).toHaveLength(1)
+  })
+
+  it('mapuje przerwane żądanie na timeout', async () => {
+    const { calls } = installFetch(() => {
+      const error = new Error('przerwane')
+      error.name = 'AbortError'
+      throw error
+    })
+
+    const error = await apiError(client().list('songs'))
+
+    expect(error.kind).toBe('timeout')
+    expect(error.retryable).toBe(true)
+    // 1 wywołanie + 2 ponowienia (ADR-0014 § 11.3).
+    expect(calls).toHaveLength(3)
+  })
+
+  it('wysyła kod OTP i zwraca identyfikator bez kodu', async () => {
+    const { calls } = installFetch(() => jsonResponse({ otpId: 'otp-1' }))
+
+    const result = await client().requestOtp({ email: 'jan@example.com' })
+
+    expect(result).toEqual({ otpId: 'otp-1' })
+    expect(calls[0]?.url).toContain('/api/collections/users/request-otp')
+    expect(calls[0]?.body).toEqual({ email: 'jan@example.com' })
+  })
+
+  it('bez adresu serwera zwraca błąd konfiguracji, a nie wyjątek', async () => {
+    const { calls } = installFetch(() => jsonResponse({ items: [] }))
+
+    const error = await apiError(createPocketBaseClient({ baseUrl: '' }).list('songs'))
+
+    expect(error.kind).toBe('network')
+    expect(error.retryable).toBe(false)
+    expect(calls).toHaveLength(0)
+  })
+})

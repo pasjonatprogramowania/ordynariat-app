@@ -1,0 +1,85 @@
+<script setup lang="ts">
+/**
+ * Wspólny szkielet ekranu: nagłówek z tytułem, szuflada nawigacji, treść, stopka.
+ *
+ * Styl wyłącznie z Quasara - zero własnych reguł CSS. Szuflada jest na
+ * desktopie stała (`show-if-above`), a na telefonie sterowana modelem
+ * `drawerOpen`.
+ */
+import {
+  QBanner,
+  QBtn,
+  QDrawer,
+  QFooter,
+  QHeader,
+  QIcon,
+  QLayout,
+  QPage,
+  QPageContainer,
+  QToolbar,
+  QToolbarTitle,
+} from 'quasar'
+
+withDefaults(
+  defineProps<{
+    /** Tytuł ekranu. */
+    title: string
+    /** Brak połączenia z internetem - pokazujemy ostrzeżenie. */
+    offline?: boolean
+    /** Dostępna jest nowa wersja aplikacji - pokazujemy akcję odświeżenia. */
+    updateAvailable?: boolean
+  }>(),
+  { offline: false, updateAvailable: false },
+)
+
+/** Otwartość szuflady (v-model). */
+const drawerOpen = defineModel<boolean>('drawerOpen', { default: false })
+
+const emit = defineEmits<{
+  /** Użytkownik poprosił o odświeżenie aplikacji (nowa wersja). */
+  refresh: []
+}>()
+</script>
+
+<template>
+  <QLayout view="hHh Lpr lFf">
+    <QHeader bordered>
+      <QToolbar>
+        <QBtn flat dense icon="mdi-menu" class="lt-md" aria-label="Menu" @click="drawerOpen = !drawerOpen" />
+        <QToolbarTitle class="text-h6 ellipsis">{{ title }}</QToolbarTitle>
+        <slot name="actions" />
+      </QToolbar>
+    </QHeader>
+
+    <QDrawer v-model="drawerOpen" side="left" bordered show-if-above :width="280">
+      <slot name="drawer" />
+    </QDrawer>
+
+    <QPageContainer>
+      <QBanner v-if="offline" dense class="bg-warning text-black">
+        <template #avatar>
+          <QIcon name="mdi-cloud-off-outline" />
+        </template>
+        Brak sieci. Wyświetlane są dane z ostatniej synchronizacji.
+      </QBanner>
+
+      <QBanner v-if="updateAvailable" dense class="bg-info text-white">
+        <template #avatar>
+          <QIcon name="mdi-update" />
+        </template>
+        Dostępna jest nowa wersja aplikacji.
+        <template #action>
+          <QBtn flat dense no-caps label="Odśwież" @click="emit('refresh')" />
+        </template>
+      </QBanner>
+
+      <QPage>
+        <slot />
+      </QPage>
+    </QPageContainer>
+
+    <QFooter bordered>
+      <slot name="bottom-nav" />
+    </QFooter>
+  </QLayout>
+</template>

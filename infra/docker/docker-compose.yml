@@ -1,0 +1,63 @@
+# Podstawowy compose — produkcja i CI (ADR-0009 § 6).
+# Uruchomienie (plik .env leży w katalogu głównym repo):
+#   docker compose --env-file ../../.env -f infra/docker/docker-compose.yml up -d
+# Wariant deweloperski (publikacja portu 8090) — infra/docker/docker-compose.override.yml
+#
+# Port 8090 NIE jest publikowany w tym pliku: na produkcji API wystawia
+# wyłącznie Caddy (docs/architecture/operacje.md § 1).
+
+name: ordynariat
+
+services:
+  api:
+    build:
+      context: ../../apps/api
+      args:
+        PB_VERSION: '${PB_VERSION:-0.40.5}'
+        # Suma SHA256 archiwum pobranego w trakcie builda. Bez niej build
+        # kończy się błędem — brak weryfikacji binarki = brak kontroli
+        # łańcucha dostaw (ADR-0011 § 2).
+        PB_SHA256: '${PB_SHA256:-}'
+    # Jawny tag obrazu — compose bez `image:` oznaczałby domyślne `latest`.
+    image: 'ordynariat-api:local'
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      APP_ENV: '${APP_ENV:-development}'
+      # GOMEMLIMIT to miękki limit pamięci procesu Go; mem_limit poniżej to
+      # twardy limit kontenera. Zależność: GOMEMLIMIT ≈ 75% mem_limit
+      # (512m -> 384MiB). Zmiana jednej wartości bez drugiej jest błędem —
+      # przy zbyt niskim GOMEMLIMIT Go throttluje, przy zbyt wysokim kontener
+      # dostanie OOM kill. Szczegóły: infra/docker/README.md
+      GOMEMLIMIT: '${GOMEMLIMIT:-384MiB}'
+      PB_ENCRYPTION_KEY: '${PB_ENCRYPTION_KEY:-}'
+      # Wyłącznie do pierwszego uruchomienia — po utworzeniu konta usuń te
+      # zmienne ze środowiska.
+      PB_ADMIN_EMAIL: '${PB_ADMIN_EMAIL:-}'
+      PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:-}'
+    volumes:
+      - pb_data:/pb/pb_data
+      - ../../apps/api/migrations:/pb/pb_migrations:ro
+      - ../../apps/api/hooks:/pb/pb_hooks:ro
+    # Twardy limit pamięci kontenera — powiązany z GOMEMLIMIT powyżej.
+    mem_limit: '${PB_MEM_LIMIT:-512m}'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8090/api/health']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    networks:
+      - ordynariat
+
+volumes:
+  pb_data:
+    # Jawna nazwa — wolumen jest ten sam w dev i na produkcji, więc skrypt
+    # backupu ma stabilną ścieżkę. Nigdy `docker compose down -v`.
+    name: pb_data
+
+networks:
+  # Most domyślny (nie `internal: true`) — API musi mieć wyjście na zewnątrz
+  # do wysyłki kodów OTP przez SMTP.
+  ordynariat:
+    driver: bridge

@@ -1,0 +1,226 @@
+/**
+ * Walidacja danych WEJŚCIOWYCH (formularze, żądania API) - zod.
+ * Dane z `JSON.parse`, z formularza i z `localStorage` są `unknown`,
+ * dopóki nie przejdą walidacji.
+ *
+ * KONTRAKT (ADR-0014 § 4.2): schemat formularza jest OSOBNY od schematu rekordu.
+ * Schematy surowych rekordów (snake_case) żyją w `./schemas/records.ts`,
+ * a model domenowy powstaje w `./mappers`.
+ *
+ * Komunikaty błędów to KLUCZE i18n (`validation.*`), nie gotowe zdania.
+ */
+import { z } from 'zod'
+import type { User } from './types.js'
+
+/* ------------------------------------------------------------------ */
+/* Elementy wspólne                                                    */
+/* ------------------------------------------------------------------ */
+
+export const emailSchema = z.string().trim().min(1, 'validation.email').email('validation.email')
+export const phoneSchema = z.string().trim().min(6, 'validation.phone').max(40, 'validation.phone')
+export const otpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'validation.otp')
+
+const optionalText = (max: number, message: string) => z.string().trim().max(max, message).optional()
+
+const shirtSize = z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'])
+const userRole = z.enum(['user', 'admin'])
+const pilgrimageStatus = z.enum(['draft', 'published', 'archived'])
+const eventType = z.enum(['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other'])
+
+/* ------------------------------------------------------------------ */
+/* Sesja - rekord użytkownika zapisany w localStorage                   */
+/* ------------------------------------------------------------------ */
+
+export const userSchema = z.object({
+  id: z.string().min(1),
+  email: z.string().min(1),
+  name: optionalText(120, 'validation.name'),
+  phone: optionalText(40, 'validation.phone'),
+  role: userRole,
+  activePilgrimage: z.string().optional(),
+  consentMarketing: z.boolean(),
+  lastLoginAt: z.string().optional(),
+}) satisfies z.ZodType<User>
+
+/* ------------------------------------------------------------------ */
+/* Logowanie OTP (F-07, F-08)                                          */
+/* ------------------------------------------------------------------ */
+
+/** Żądanie kodu OTP - adres jest jedynym identyfikatorem logowania. */
+export const otpRequestSchema = z.object({
+  email: emailSchema,
+  name: optionalText(120, 'validation.name'),
+  phone: optionalText(40, 'validation.phone'),
+})
+export type OtpRequest = z.infer<typeof otpRequestSchema>
+
+/** Weryfikacja kodu OTP (`password` to nazwa pola w API PocketBase). */
+export const otpVerifySchema = z.object({
+  otpId: z.string().min(1, 'validation.required'),
+  password: otpCodeSchema,
+})
+export type OtpVerify = z.infer<typeof otpVerifySchema>
+
+/* ------------------------------------------------------------------ */
+/* Zapis na pielgrzymkę (F-10)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Formularz zapisu - model pól jest zgodny z `participants`
+ * (`docs/architecture/model-danych.md` § 3.4).
+ */
+export const signupSchema = z
+  .object({
+    pilgrimageId: z.string().min(1, 'validation.pilgrimage'),
+    firstName: z.string().trim().min(1, 'validation.firstName').max(80, 'validation.firstName'),
+    lastName: z.string().trim().min(1, 'validation.lastName').max(80, 'validation.lastName'),
+    email: emailSchema,
+    phone: phoneSchema,
+    birthDate: z.string().optional(),
+    pesel: optionalText(11, 'validation.pesel'),
+    address: optionalText(200, 'validation.address'),
+    shirtSize: shirtSize.optional(),
+    healthNotes: optionalText(1000, 'validation.healthNotes'),
+    emergencyContactName: optionalText(120, 'validation.emergencyContact'),
+    emergencyContactPhone: optionalText(40, 'validation.emergencyContact'),
+    consentProcessing: z.literal(true, { error: 'validation.consentProcessing' }),
+    consentHealth: z.boolean(),
+    consentImage: z.boolean(),
+  })
+  .refine((data) => !data.healthNotes || data.consentHealth, {
+    message: 'validation.consentHealth',
+    path: ['consentHealth'],
+  })
+export type SignupInput = z.infer<typeof signupSchema>
+
+/** Ten sam schemat co `signupSchema` - nazwa z kontraktu F-10. */
+export const registrationFormSchema = signupSchema
+export type RegistrationFormInput = SignupInput
+
+/** Pola uczestnika, które może zmienić sam (F-11). */
+export const participantEditSchema = z.object({
+  phone: phoneSchema.optional(),
+  shirtSize: shirtSize.nullish(),
+  healthNotes: optionalText(1000, 'validation.healthNotes'),
+  emergencyContactName: optionalText(120, 'validation.emergencyContact'),
+  emergencyContactPhone: optionalText(40, 'validation.emergencyContact'),
+})
+export type ParticipantEditInput = z.infer<typeof participantEditSchema>
+
+/* ------------------------------------------------------------------ */
+/* Treści organizatora (panel, E3)                                      */
+/* ------------------------------------------------------------------ */
+
+/** Pielgrzymka - formularz organizatora. */
+export const pilgrimageFormSchema = z.object({
+  name: z.string().trim().min(1, 'validation.name').max(200, 'validation.name'),
+  slug: z.string().trim().min(1, 'validation.slug').max(120, 'validation.slug'),
+  edition: z.number({ error: 'validation.edition' }),
+  startDate: z.string().min(1, 'validation.startDate'),
+  endDate: z.string().min(1, 'validation.endDate'),
+  description: optionalText(20000, 'validation.description'),
+  heroImage: z.string().optional(),
+  status: pilgrimageStatus,
+  enrollmentOpen: z.boolean(),
+  enrollmentOpensAt: z.string().optional(),
+  enrollmentClosesAt: z.string().optional(),
+  capacity: z.number().optional(),
+  contactName: optionalText(120, 'validation.name'),
+  contactPhone: optionalText(40, 'validation.phone'),
+  contactEmail: z.string().optional(),
+  privacyPolicyUrl: z.string().optional(),
+  collectPesel: z.boolean(),
+  retentionMonths: z.number({ error: 'validation.retentionMonths' }),
+  icalToken: z.string().optional(),
+})
+export type PilgrimageFormInput = z.infer<typeof pilgrimageFormSchema>
+
+export const groupFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  name: z.string().trim().min(1, 'validation.name').max(120, 'validation.name'),
+  leaderName: optionalText(120, 'validation.leaderName'),
+  leaderPhone: optionalText(40, 'validation.leaderPhone'),
+  color: optionalText(32, 'validation.color'),
+  capacity: z.number().optional(),
+  sortOrder: z.number().optional(),
+})
+export type GroupFormInput = z.infer<typeof groupFormSchema>
+
+export const songFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
+  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+  author: optionalText(120, 'validation.author'),
+  category: optionalText(80, 'validation.category'),
+  tags: z.array(z.string()).optional(),
+  lines: z
+    .array(
+      z.object({
+        text: z.string(),
+        chords: z.string(),
+      }),
+    )
+    .min(1, 'validation.lines'),
+  sortOrder: z.number().optional(),
+  isPublished: z.boolean().optional(),
+})
+export type SongFormInput = z.infer<typeof songFormSchema>
+
+export const prayerFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
+  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+  category: optionalText(80, 'validation.category'),
+  subtitle: optionalText(200, 'validation.subtitle'),
+  body: z.string().trim().min(1, 'validation.body'),
+  sortOrder: z.number().optional(),
+  isPublished: z.boolean().optional(),
+})
+export type PrayerFormInput = z.infer<typeof prayerFormSchema>
+
+export const planDayFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  date: z.string().min(1, 'validation.date'),
+  dayNumber: z.number({ error: 'validation.dayNumber' }),
+  title: optionalText(200, 'validation.title'),
+  route: optionalText(500, 'validation.route'),
+  isPublished: z.boolean().optional(),
+})
+export type PlanDayFormInput = z.infer<typeof planDayFormSchema>
+
+export const eventFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  day: z.string().min(1, 'validation.pilgrimage'),
+  slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
+  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+  type: eventType,
+  startsAt: z.string().min(1, 'validation.startAt'),
+  endsAt: z.string().optional(),
+  placeName: optionalText(200, 'validation.place'),
+  address: optionalText(300, 'validation.address'),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  description: optionalText(20000, 'validation.description'),
+  tips: z.array(z.string()).optional(),
+  groups: z.array(z.string()).optional(),
+  contactName: optionalText(120, 'validation.name'),
+  contactRole: optionalText(120, 'validation.role'),
+  contactPhone: optionalText(40, 'validation.phone'),
+  sortOrder: z.number().optional(),
+})
+export type EventFormInput = z.infer<typeof eventFormSchema>
+
+export const mapPointFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  name: z.string().trim().min(1, 'validation.name').max(200, 'validation.name'),
+  description: optionalText(2000, 'validation.description'),
+  lat: z.number({ error: 'validation.lat' }),
+  lng: z.number({ error: 'validation.lng' }),
+  category: optionalText(80, 'validation.category'),
+  distanceKm: z.number().optional(),
+  isPublished: z.boolean().optional(),
+})
+export type MapPointFormInput = z.infer<typeof mapPointFormSchema>

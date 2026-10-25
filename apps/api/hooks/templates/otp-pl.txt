@@ -1,0 +1,9 @@
+Przewodnik Pielgrzyma — kod potwierdzający
+
+Twój kod: {OTP}
+
+Identyfikator żądania: {OTP_ID}
+
+Kod jest ważny 15 minut. Wpisz go w aplikacji.
+Jeśli to nie Ty prosiłeś o kod, zignoruj tę wiadomość — nic się nie stanie.
+Nie przekazuj tego kodu nikomu.
