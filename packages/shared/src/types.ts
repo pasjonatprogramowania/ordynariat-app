@@ -19,6 +19,7 @@ export type AccessLogAction =
   | 'view_participant'
   | 'update_participant'
   | 'export_participants'
+  | 'export_own_data'
   | 'delete_data'
   | 'create_pilgrimage'
   | 'update_pilgrimage'
@@ -385,4 +386,77 @@ export interface ListQuery {
   sort?: string
   filter?: string
   search?: string
+}
+
+/* ------------------------------------------------------------------ */
+/* RODO: retencja, wnioski osób, zdarzenia bezpieczeństwa (R-03/R-04)  */
+/* ------------------------------------------------------------------ */
+
+export type RetentionStatus = 'planned' | 'approved' | 'executed' | 'cancelled'
+
+export interface RetentionScope {
+  pilgrimageIds: string[]
+  participantIds: string[]
+  accessLogIds: string[]
+  emailMessageIds: string[]
+  participantCount: number
+  accessLogCount: number
+  emailMessageCount: number
+  oldestRecordAt: string | null
+  newestRecordAt: string | null
+  warnings: string[]
+}
+
+export interface RetentionReport {
+  id: string
+  plannedFor: string
+  scopeHash: string
+  recordCount: number
+  anonymizedCount: number
+  scopes: RetentionScope
+  status: RetentionStatus
+  executedAt: string | null
+  executedBy: string | null
+}
+
+export type DataRequestKind = 'access' | 'rectification' | 'export' | 'erasure' | 'restriction' | 'objection'
+
+export type DataRequestStatus = 'open' | 'done' | 'overdue'
+
+export interface DataRequest {
+  id: string
+  user?: string
+  kind: DataRequestKind
+  receivedAt: string
+  dueAt: string
+  status: DataRequestStatus
+  evidenceUrl?: string
+  notes?: string
+}
+
+export type SecurityEventType = 'otp_abuse' | 'otp_lockout' | 'rate_limit' | 'incident'
+
+export interface SecurityEvent {
+  id: string
+  type: SecurityEventType
+  emailMasked: string
+  ipHash: string
+  count: number
+  windowSeconds: number
+  occurredAt: string
+  details?: string
+}
+
+/** Dane zwracane przez `exportMyData` (bez tokenów i sekretów). */
+export interface GdprExport {
+  exportedAt: string
+  formatVersion: 1
+  subject: 'user'
+  user: Record<string, unknown>
+  participants: Record<string, unknown>[]
+  favorites: Record<string, unknown>[]
+  userPoints: Record<string, unknown>[]
+  pushSubscriptions: Record<string, unknown>[]
+  accessLogs: Record<string, unknown>[]
+  thirdPartyNotice: string
 }

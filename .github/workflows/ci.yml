@@ -1,43 +1,80 @@
+# Bramka jakości (D-05/D-06, ADR-0009 pkt 1) + budżety wydajności (Z-14/P-08, P-10).
+# Uruchamiana na każdym PR i na push do master. Wymagane checki ustawiane
+# w ochronie gałęzi (D-08); ten plik tylko definiuje przebieg.
 name: CI
 
-# Z-14 / P-08, P-10: budżety wydajności i raport Lighthouse jako bramka.
-# Pełny pipeline (lint/test/e2e) dochodzi w Z-16 - ten plik pilnuje budżetów.
 on:
   pull_request:
-    branches: [master]
   push:
-    branches: [master]
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  secrets:
-    name: Skan sekretów (gitleaks)
+  quality:
+    name: Lint, typecheck, test, build i bramki repo
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GITLEAKS_CONFIG: .gitleaks.toml
-          GITLEAKS_ENABLE_SUMMARY: true
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  audit:
-    name: Audyt zależności (npm audit)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node 22 + cache npm
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22'
           cache: npm
-      - run: npm ci
-      # Blokujemy podatności w zależnościach produkcyjnych. Znane wysokie
-      # podatności wyłącznie w devDependencies (Lighthouse/puppeteer) są
-      # raportowane osobno — nie trafiają do obrazu produkcyjnego.
-      - run: npm audit --omit=dev --audit-level=high
-      - name: Raport pełnego audytu (bez blokady)
-        run: npm audit --audit-level=high || true
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Testy jednostkowe
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: PocketBase 0.40.5 (bramka migracji)
+        run: |
+          curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          unzip -q /tmp/pb.zip -d /tmp/pb
+          chmod +x /tmp/pb/pocketbase
+          echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
+
+      - name: Migracje na czystej bazie (B-13)
+        run: node scripts/check-migrations.mjs
+
+      - name: Rejestr RODO (R-01)
+        run: node scripts/check-rodo.mjs
+
+      - name: Logi bez danych osobowych i OTP (R-05)
+        run: node scripts/check-logs.mjs
+
+      - name: Reguły dostępu zgodne z migracjami (R-11)
+        run: node scripts/dump-rules.mjs --check
+
+      - name: Brak sekretów w repo (R-14)
+        run: node scripts/check-secrets.mjs
+
+      - name: Rejestr wyjątków podatności (R-12)
+        run: node scripts/check-audit-exceptions.mjs
+
+      - name: Rejestr incydentów (R-13)
+        run: node scripts/check-incident-register.mjs
 
   build:
     name: Build aplikacji pielgrzyma

@@ -10,6 +10,8 @@
 > z administratorem danych. Przed uruchomieniem produkcyjnym wymaga zatwierdzenia
 > przez administratora danych (Ordynariat Polowy WP).
 
+> **Wersja:** 1.1 (2026-10-25). Rejestr zmian i zatwierdzenie: § 12.
+
 ## 1. Role
 
 | Rola | Kto |
@@ -23,13 +25,15 @@
 
 | # | Cel przetwarzania | Kategorie osób | Kategorie danych | Podstawa prawna | Odbiorcy | Retencja |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Organizacja zapisu na pielgrzymkę | pielgrzymi | imię, nazwisko, e-mail, telefon, data urodzenia, adres, rozmiar koszulki | zgoda (art. 6 ust. 1 lit. a) | organizator pielgrzymki | 12 mies. od zakończenia pielgrzymki |
-| 2 | Opieka i bezpieczeństwo uczestników | pielgrzymi | informacje o ograniczeniach zdrowotnych, kontakt do osoby bliskiej | **wyraźna zgoda (art. 9 ust. 2 lit. a)** | organizator, służby medyczne na trasie | 12 mies. od zakończenia pielgrzymki |
-| 3 | Ubezpieczenie uczestników (jeśli wymagane) | pielgrzymi objęci ubezpieczeniem | PESEL, dane do polisy | zgoda / obowiązek umowny | ubezpieczyciel | 12 mies. od zakończenia pielgrzymki |
-| 4 | Uwierzytelnianie i bezpieczeństwo konta | wszyscy użytkownicy | e-mail, adres IP (skrót), znaczniki logowania | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | — | 12 mies. (logi) |
-| 5 | Komunikacja organizacyjna | pielgrzymi, którzy wyrazili zgodę | e-mail, imię | zgoda (art. 6 ust. 1 lit. a) | — | do wycofania zgody |
-| 6 | Dokumentacja wizerunkowa (jeśli dotyczy) | uczestnicy, którzy wyrazili zgodę | wizerunek | zgoda (art. 6 ust. 1 lit. a) | — | 12 mies. od zakończenia |
-| 7 | Audyt dostępu do danych osobowych | organizatorzy | identyfikator, data i zakres dostępu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | — | 12 mies. |
+| 1 | Organizacja zapisu i korzystanie z aplikacji pielgrzyma | pielgrzymi (z kontem i bez), organizatorzy | `users`: `email`, `name`, `phone`, `active_pilgrimage`; `participants`: `first_name`, `last_name`, `email`, `phone`, `birth_date`, `address`, `shirt_size`, `group`, `status`, `notes`, `consent_processing`, `consent_image`, `consent_version`, `consent_at`; `favorites`: `user`, `pilgrimage`, `item_type`, `item_id`; `user_points`: `user`, `pilgrimage`, `name`, `lat`, `lng`, `note`; `pilgrimages`: `contact_name`, `contact_phone`, `contact_email`; `groups`: `leader_name`, `leader_phone`; `events`: `contact_name`, `contact_role`, `contact_phone`; treści organizatora: `songs`, `prayers`, `map_points`, `plan_days` (bez danych osobowych uczestników) | zgoda (art. 6 ust. 1 lit. a) dla zapisu i danych kontaktowych; prawnie uzasadniony interes (art. 6 ust. 1 lit. f) dla obsługi własnych treści w aplikacji i kontaktu organizacyjnego | organizator pielgrzymki; dostawca hostingu (UE) | 12 mies. od `pilgrimages.end_date`; `favorites` i `user_points` usuwane z kontem w `R-04` |
+| 2 | Opieka i bezpieczeństwo uczestników | pielgrzymi | `participants`: `health_notes` (art. 9), `emergency_contact_name`, `emergency_contact_phone`, `group`; `participants.consent_health` | **wyraźna zgoda (art. 9 ust. 2 lit. a)** | organizator, służby medyczne na trasie | 12 mies. od `pilgrimages.end_date` |
+| 3 | Ubezpieczenie uczestników (jeśli wymagane) | pielgrzymi objęci ubezpieczeniem | `participants`: `pesel`, `first_name`, `last_name`, `birth_date`, `address`; flaga `pilgrimages.collect_pesel` | zgoda (art. 6 ust. 1 lit. a) / obowiązek umowny, wyłącznie gdy `pilgrimages.collect_pesel = true` | ubezpieczyciel | 12 mies. od `pilgrimages.end_date` |
+| 4 | Uwierzytelnianie i bezpieczeństwo konta | wszyscy użytkownicy | `users`: `email`, `last_login_at`, `role`; `participants.consent_ip_hash`; `email_messages`: `to`, `template` (`otp`), `status`, `attempts`, `error`; `access_logs` (wpisy o charakterze bezpieczeństwa) | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) dla bezpieczeństwa systemu i rozliczalności; zgoda (art. 6 ust. 1 lit. a) dla skrótu IP jako dowodu zgody | dostawca poczty e-mail (podmiot przetwarzający, UE); administrator systemu | 12 mies. dla logów; `email_messages` 90 dni |
+| 5 | Komunikacja organizacyjna | pielgrzymi, którzy wyrazili zgodę | `users`: `email`, `name`, `consent_marketing`; `participants`: `email`, `first_name`; `email_messages`: `to`, `template` (`enrollment_confirmation`, `reminder`), `status`, `attempts`, `error` | zgoda (art. 6 ust. 1 lit. a) | dostawca poczty e-mail (podmiot przetwarzający, UE) | do wycofania zgody; `email_messages` 90 dni |
+| 6 | Dokumentacja wizerunkowa (jeśli dotyczy) | uczestnicy, którzy wyrazili zgodę | `participants.consent_image`; pliki wizerunku w `storage/` powiązane z pielgrzymką | zgoda (art. 6 ust. 1 lit. a) | organizator pielgrzymki | 12 mies. od `pilgrimages.end_date` |
+| 7 | Audyt dostępu do danych osobowych | organizatorzy; użytkownicy jako podmioty wpisów | `access_logs`: `user`, `pilgrimage`, `action`, `record_count`, `created`; `security_events`: `email_masked`, `email_hash`, `ip_hash`, `count`, `occurred_at`; `retention_reports`: `scope_json`, `planned_for`, `executed_at`; `data_requests`: `user`, `kind`, `received_at`, `due_at`, `status`, `notes`; `deletion_tokens`: `user`, `token_hash`, `code_hash`, `expires_at`; `users.role` | prawnie uzasadniony interes (art. 6 ust. 1 lit. f), rozliczalność i bezpieczeństwo | administrator danych; administrator systemu | 12 mies. |
+| 8 | Eksport iCal | pielgrzymi zapisani na pielgrzymkę; osoby posiadające token feedu | `pilgrimages.ical_token`; treść publiczna `plan_days` i `events`; skrót IP w logach dostępu do feedu | `[PLANOWANE]` projektowana podstawa: prawnie uzasadniony interes (art. 6 ust. 1 lit. f); wymaga ADR-0012 i decyzji człowieka przed uruchomieniem | dostawca hostingu (UE); aplikacje kalendarza użytkownika | 12 mies. od `pilgrimages.end_date`; token unieważniany przy archiwizacji |
+| 9 | Powiadomienia push o zmianie planu | pielgrzymi, którzy wyrazili zgodę | `push_subscriptions`: `user`, `pilgrimage`, `endpoint`, `p256dh`, `auth`, `user_agent`, `consent_version`, `consent_at`; `push_outbox` (bez danych osobowych) | `[PLANOWANE]` projektowana zgoda (art. 6 ust. 1 lit. a); wymaga ADR-0012 i decyzji człowieka przed uruchomieniem | usługi powiadomień dostawców przeglądarek (metadane: adres IP, endpoint, czas) | do wycofania zgody; maks. 12 mies. od `pilgrimages.end_date`; `push_outbox` 30 dni po wysyłce |
 
 ## 3. Minimalizacja — czego NIE zbieramy
 
@@ -51,6 +55,13 @@
 | Wizerunek | `participants.consent_image` | nie | formularz zapisu |
 | Komunikacja informacyjna | `users.consent_marketing` | nie | rejestracja / konto |
 
+**Zgody to pola rekordu `participants`, nie kolekcja.** Rejestr zgód tworzą pola
+`consent_processing`, `consent_health`, `consent_image`, `consent_version`,
+`consent_at` i `consent_ip_hash` w rekordzie `participants`. **Nie istnieje**
+kolekcja `consents` i nie wolno jej tworzyć — jedno źródło prawdy to
+[`model-danych.md`](model-danych.md) § 3.4. Nazwa „kolekcja zgód" w innych
+dokumentach jest opisowa i nie zmienia tego ustalenia.
+
 **Wymagania techniczne zgód:**
 
 1. Checkbox zgody **nigdy** nie jest zaznaczony domyślnie.
@@ -71,7 +82,10 @@
 | Logi uwierzytelniania | 12 mies. | zadanie cykliczne |
 | Kody OTP (`_otps`) | automatycznie po wygaśnięciu (15 min) | cron PocketBase |
 | Kolejka e-maili | 90 dni | zadanie cykliczne |
-| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` |
+| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` (`D-15`-`D-17`) |
+| Raporty retencyjne (`retention_reports`) | 24 mies. | raport jest nieodwracalnym dowodem procesu; usuwany zadaniem cyklicznym po 24 mies. |
+| Wnioski osób (rejestr) | 24 mies. | rejestr w panelu organizatora; wpis usuwany po 24 mies. od zamknięcia wniosku |
+| Subskrypcje push (`push_subscriptions`) `[PLANOWANE]` | do wycofania zgody; maks. 12 mies. od `pilgrimages.end_date` | kasowanie przy wyłączeniu powiadomień + zadanie cykliczne |
 
 **Zasada bezpieczeństwa procedury usuwania:** zadanie najpierw **raportuje liczbę
 rekordów do usunięcia** i wysyła raport, a usuwa dopiero po 30 dniach karencji
@@ -97,16 +111,28 @@ Brak odpowiedzi w tym terminie jest błędem procesu i wymaga eskalacji do admin
 
 | Środek | Realizacja | Status |
 | --- | --- | --- |
-| Szyfrowanie w tranzycie | HTTPS wymuszony, HSTS, Caddy | do zrobienia: `D-04` |
-| Szyfrowanie w spoczynku | szyfrowanie wolumenu dysku + szyfrowane backupy | do zrobienia: `D-16` |
-| Kontrola dostępu | reguły PocketBase per rekord + rola `admin` | do zrobienia: `B-04` |
-| Rozdzielenie danych między pielgrzymkami | pole `pilgrimage` + testy negatywne | do zrobienia: `B-04`, `T-05` |
+| Szyfrowanie w tranzycie | HTTPS wymuszony, HSTS, Caddy | zrealizowane w repo: `R-06` (`infra/caddy/Caddyfile`, test E2E); wdrożenie `D-04` po stronie serwera |
+| Szyfrowanie w spoczynku | szyfrowanie wolumenu dysku + szyfrowane backupy | do zrobienia: `D-16`; szyfrowanie wolumenu to konfiguracja serwera |
+| Kontrola dostępu | reguły PocketBase per rekord + rola `admin` | zrealizowane: `B-06` (migracja 1751000400, testy reguł) |
+| Rozdzielenie danych między pielgrzymkami | pole `pilgrimage` + testy negatywne | zrealizowane: `B-06`, `T-06`, `R-11` (`penetration.test.mjs`) |
 | Minimalizacja uprawnień | organizator nie ma konta superusera | [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
-| Rejestrowanie dostępu | kolekcja `access_logs` | do zrobienia: `B-11` |
-| Maskowanie danych w logach | e-maile jako `j***@example.com`, brak kodów OTP w logach | do zrobienia: `R-04` |
+| Rejestrowanie dostępu | kolekcja `access_logs` | zrealizowane: `B-11` (`accessLog.pb.js`) |
+| Maskowanie danych w logach | e-maile jako `j***@example.com`, brak kodów OTP w logach | zrealizowane: `R-05` (`logging/maskEmail.ts`, `check-logs.mjs`, test `logs-no-otp`) |
 | Kopie zapasowe | dwuwariantowy backup, retencja, test odtworzenia kwartalnie | do zrobienia: `D-15`–`D-17` |
-| Bezpieczeństwo aplikacji | CSP, brak `v-html`, escapowanie popupów mapy | do zrobienia: `R-05` |
-| Ochrona przed nadużyciem OTP | limity per e-mail i per IP | do zrobienia: `A-04` |
+| Bezpieczeństwo aplikacji — nagłówki i CSP | CSP bez `unsafe-inline` dla skryptów, HSTS, Permissions-Policy | do zrobienia: `R-06` |
+| Ochrona przed XSS | escapowanie popupów mapy, zakaz `v-html`, sanityzacja treści | zrealizowane: `R-07` (`sanitizeRichText`, `RichText.vue`, reguła ESLint) |
+| Ochrona przed nadużyciem OTP | limity per e-mail i per IP, monitoring | zrealizowane: `R-08` (migracja limitera, `security_events`, testy abuse) |
+| Brak enumeracji kont | identyczna odpowiedź `request-otp` | zrealizowane: `R-09` (`no-enumeration.test.mjs`, mediana ≤ 50 ms) |
+| Rejestrowanie i wycofywanie zgód | pola `consent_*` w `participants` | zrealizowane: `R-02` (`consent.pb.js`, `ConsentCheckbox.vue`, testy zgód) |
+| Skanowanie podatności | zależności npm, obrazy, licencje | zrealizowane w repo: `R-12` (`security.yml`, `podatnosci.md`); wymaga przebiegu CI |
+| Reakcja na incydenty | procedura art. 33–34, rejestr, szablony | do zrobienia: `R-13` |
+| Rotacja sekretów | inwentarz, kalendarz, weryfikacja | zrealizowane: `R-14` (`sekrety.md`, `check-secrets.mjs`) |
+| Retencja i prawa osób | raport przed usunięciem, karencja 30 dni, eksport i usunięcie | zrealizowane: `R-03`, `R-04` (`retention.pb.js`, `gdpr.pb.js`, testy) |
+
+> **Numeracja zadań backupu:** w E7 zadania backupu mają numery `D-15`–`D-17`
+> (`D-15` skrypt, `D-16` szyfrowanie i retencja, `D-17` test odtworzenia).
+> Numery `D-11`–`D-13` oznaczają odpowiednio rollback, publikację obrazów
+> i środowisko staging.
 
 ### 7.1 Świadomie przyjęty dług techniczny
 
@@ -139,11 +165,19 @@ Brak odpowiedzi w tym terminie jest błędem procesu i wymaga eskalacji do admin
 4. region serwerów możliwy do wskazania w konfiguracji.
 
 Wybór dostawcy i jego uzasadnienie odnotowujemy tutaj **przed** wdrożeniem produkcji
-(zadanie `R-10`). Na dziś: **nie wybrano dostawcy** — to blokada uruchomienia produkcji.
+(zadanie [`R-10`](../backlog/epiki/E8-bezpieczenstwo-dane.md#r-10--dostawca-e-mail-zgodny-z-rodo-spf-dkim-dmarc-umowa-powierzenia)).
+Na dziś: **nie wybrano dostawcy i nie podpisano umowy powierzenia** — to blokada
+uruchomienia produkcji. Nie wpisujemy numeru umowy ani daty, dopóki umowa nie zostanie
+faktycznie podpisana.
+
+> **BLOKADA PRODUKCJI.** Uruchomienie produkcji bez podpisanej umowy powierzenia
+> przetwarzania jest niedozwolone. Status i dokument decyzyjny: [`poczta.md`](poczta.md)
+> oraz zadanie [`R-10`](../backlog/epiki/E8-bezpieczenstwo-dane.md#r-10--dostawca-e-mail-zgodny-z-rodo-spf-dkim-dmarc-umowa-powierzenia).
 
 | Dostawca | Region UE | Umowa powierzenia | Decyzja |
 | --- | --- | --- | --- |
-| — | — | — | do uzupełnienia w zadaniu `R-10` |
+| **DO DECYZJI CZŁOWIEKA** — nie wybrano | do potwierdzenia | **nie podpisano** | **BLOKADA PRODUKCJI** — wybór, weryfikacja i umowa w zadaniu `R-10`; szczegóły w [`poczta.md`](poczta.md) |
+| Usługi Web Push dostawców przeglądarek `[PLANOWANE]` | nie dotyczy — przepływ obejmuje wyłącznie metadane | nie dotyczy — treść powiadomienia jest szyfrowana end-to-end | dopuszczone wyłącznie w zakresie metadanych (adres IP, endpoint, czas); wymaga zatwierdzenia administratora danych przed włączeniem `C-03` ([ADR-0012](../adr/0012-powiadomienia-push.md)) |
 
 ## 10. Naruszenia ochrony danych (art. 33–34)
 
@@ -158,11 +192,10 @@ Procedura w razie podejrzenia naruszenia:
 6. **Zapisz** incydent: data wykrycia, przyczyna, zakres, działania, wnioski.
 7. **Wyciągnij wnioski** — zmiana w kodzie lub procedurze z linkiem do wpisu o incydencie.
 
-Rejestr incydentów (uzupełniany na bieżąco):
-
-| Data | Opis | Zakres | Działania | Zgłoszono |
-| --- | --- | --- | --- | --- |
-| — | brak incydentów | — | — | — |
+Pełna procedura — role i zastępcy, kroki z komendami, źródła detekcji, rejestr
+incydentów i rejestr ćwiczeń — jest w [`incydenty.md`](incydenty.md). Ten dokument
+nie duplikuje tabeli incydentów; rejestr prowadzimy wyłącznie w
+[`incydenty.md` § 5](incydenty.md#5-rejestr-incydentów).
 
 ## 11. Powiązane dokumenty
 
@@ -171,3 +204,19 @@ Rejestr incydentów (uzupełniany na bieżąco):
 - [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) — ustalenia implementacyjne PocketBase
 - [`model-danych.md`](model-danych.md) — pola, w których te dane faktycznie leżą
 - [`operacje.md`](operacje.md) — backup, odtwarzanie, rotacja sekretów
+- [`poczta.md`](poczta.md) — decyzja o dostawcy e-mail, SPF/DKIM/DMARC (R-10)
+- [`poczta-dostarczalnosc.md`](poczta-dostarczalnosc.md) — protokół testu czterech skrzynek
+- [`incydenty.md`](incydenty.md) — procedura art. 33–34 i rejestr incydentów (R-13)
+- [`sekrety.md`](sekrety.md) — inwentarz, kalendarz i rejestr rotacji sekretów (R-14)
+
+## 12. Rejestr zmian i zatwierdzenie
+
+| Wersja | Data | Autor / rola | Zakres zmiany | Zatwierdził |
+| --- | --- | --- | --- | --- |
+| 1.0 | 2026-10-11 | zespół techniczny | Utworzenie rejestru czynności przetwarzania i analizy ryzyka (ADR-0010 pkt 11) | do zatwierdzenia przez administratora danych |
+| 1.1 | 2026-10-25 | zespół techniczny | Z-15: domknięcie rejestru, R-01..R-14 — cele 8–9 `[PLANOWANE]`, pełne kategorie pól, korekta odwołań do zadań, blokada dostawcy poczty, odesłanie do procedury incydentów | do zatwierdzenia przez administratora danych |
+
+**Zasada:** każda zmiana zakresu danych osobowych albo modelu danych wymaga
+aktualizacji tego rejestru w tym samym Pull Requeście (ADR-0010 pkt 11). Wersję
+i datę wpisujemy do tabeli powyżej; zatwierdzenie przez administratora danych
+jest warunkiem uruchomienia produkcyjnego.

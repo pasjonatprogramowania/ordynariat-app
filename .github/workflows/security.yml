@@ -1,0 +1,171 @@
+# Skan bezpieczeństwa (R-12, ADR-0009 pkt 7).
+# Progi i terminy naprawy: docs/architecture/podatnosci.md.
+# Osobny plik od ci.yml (D-05/D-06), żeby cotygodniowy skan nie blokował
+# szybkiej bramki jakości, a wynik był widoczny także bez PR-a.
+name: Security
+
+on:
+  schedule:
+    # poniedziałek 04:00 UTC
+    - cron: '0 4 * * 1'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm-audit:
+    name: npm audit (high+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 22 + cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      # Kod 1 przy podatności high lub critical (próg: podatnosci.md § 1).
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high --json > audit-report.json
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit
+          path: audit-report.json
+          if-no-files-found: ignore
+
+  licenses:
+    name: Licencje (allowlista)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 22 + cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      # Allowlista: MIT, Apache-2.0, BSD (2/3), ISC, OFL-1.1 — podatnosci.md § 5.
+      # Wersja narzędzia przypięta; brak nowej zależności produkcyjnej.
+      #
+      # Wykluczenie techniczne: lightningcss to natywne narzędzie buildowe
+      # Vite/Quasar (MPL-2.0), nie trafia do bundla. Wersje są jawne celowo:
+      # po aktualizacji wpis przestaje pasować i CI czerwienieje do przeglądu.
+      - name: license-checker (tylko zależności produkcyjne)
+        run: >-
+          npx --yes license-checker@25.0.1
+          --production
+          --excludePrivatePackages
+          --excludePackages "lightningcss@1.33.0;lightningcss-win32-x64-msvc@1.33.0"
+          --onlyAllow "MIT;Apache-2.0;BSD;BSD-2-Clause;BSD-3-Clause;ISC;OFL;OFL-1.1"
+
+  images:
+    name: Trivy (obraz bazowy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Tylko obrazy, które faktycznie istnieją w repo. Źródło: apps/api/Dockerfile
+        # (alpine:3.22). Nowy Dockerfile = nowy wpis w tej macierzy w tym samym PR.
+        # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
+        image:
+          - alpine:3.22
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Skan Trivy (JSON, high+critical)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: json
+          output: trivy-${{ strategy.job-index }}.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: '0'
+
+      # Próg z podatnosci.md: critical blokuje natychmiast, high jest raportowane
+      # i ma 30 dni. Dzięki temu jeden high nie zatrzymuje wszystkich PR-ów,
+      # ale critical nigdy nie przechodzi niezauważony.
+      - name: Blokuj przy CRITICAL
+        run: |
+          jq -e '([.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length) == 0' \
+            "trivy-${{ strategy.job-index }}.json"
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ strategy.job-index }}
+          path: trivy-${{ strategy.job-index }}.json
+          if-no-files-found: ignore
+
+  codeql:
+    name: CodeQL (JS/TS)
+    runs-on: ubuntu-latest
+    # Wymaga włączenia code scanning w ustawieniach repozytorium (operacja człowieka).
+    # Do tego czasu uruchamiamy CodeQL tylko poza PR-em; wynik jest raportowany,
+    # ale nie blokuje merge (inaczej żaden PR nie przejdzie).
+    if: github.event_name != 'pull_request'
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: CodeQL init
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-and-quality
+
+      # JS/TS nie wymaga kompilacji — analyze sam wyodrębnia kod.
+      - name: CodeQL analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:javascript-typescript'
+
+  secrets:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout (pełna historia)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          # Token wbudowany w przebieg; nie dodajemy własnych sekretów.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Allowlista wyłącznie fikcyjnych haseł testowych (D-17).
+          GITLEAKS_CONFIG: .gitleaks.toml

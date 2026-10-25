@@ -12,6 +12,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { Notify } from 'quasar'
+import { escapeHtml } from '@ordynariat/ui'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -51,7 +52,7 @@ const draw = (): void => {
   for (const event of events) {
     routeLayer.addLayer(
       L.marker([event.lat as number, event.lng as number]).bindPopup(
-        `<strong>${event.title}</strong><br>${event.placeName ?? ''}<br><a href="${navigationUrl(event.lat as number, event.lng as number)}" target="_blank" rel="noopener">${t('plan.navigate')}</a>`,
+        `<strong>${escapeHtml(event.title)}</strong><br>${escapeHtml(event.placeName ?? '')}<br><a href="${navigationUrl(event.lat as number, event.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
       ),
     )
   }
@@ -66,7 +67,7 @@ const draw = (): void => {
   for (const point of library.mapPoints) {
     savedLayer.addLayer(
       L.marker([point.lat, point.lng]).bindPopup(
-        `<strong>${point.name}</strong><br>${point.description ?? ''}<br><a href="${navigationUrl(point.lat, point.lng)}" target="_blank" rel="noopener">${t('plan.navigate')}</a>`,
+        `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br><a href="${navigationUrl(point.lat, point.lng)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
       ),
     )
   }

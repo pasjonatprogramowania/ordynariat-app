@@ -1,37 +1,78 @@
+# Dependabot: npm, Docker i GitHub Actions (R-12, ADR-0009 pkt 7).
+# Właściciel przeglądu: utrzymujący repozytorium (właściciel produktu wyznacza
+# osobę; brak wyznaczenia = PR nie jest mergowany). Progi i terminy naprawy:
+# docs/architecture/podatnosci.md § 1.
+#
+# UWAGA: Dependabot NIE obejmuje binarki PocketBase. Jest pobierana w
+# apps/api/Dockerfile z wydania GitHub o przypiętej wersji i SHA256 — nie jest
+# zależnością npm, obrazem bazowym ani akcją. Przegląd wydań: D-18.
+
 version: 2
 updates:
-  # Zależności npm (jeden lockfile na całe monorepo — ADR-0001 pkt 5).
+  # Jedna PR na tydzień dla npm (grupa obejmuje wszystkie aktualizacje;
+  # aktualizacje bezpieczeństwa Dependabot i tak dostarcza osobno).
   - package-ecosystem: npm
-    directory: /
+    directory: '/'
     schedule:
       interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: 'Europe/Warsaw'
+    open-pull-requests-limit: 5
     groups:
-      minor-patch:
+      npm-weekly:
         patterns:
           - '*'
-        update-types:
-          - minor
-          - patch
     commit-message:
       prefix: 'chore(deps)'
-  # Obrazy Dockera: kontekst buildu API.
+      include: 'scope'
+
+  # Obraz bazowy z Dockerfile API (alpine:3.21).
   - package-ecosystem: docker
-    directory: /apps/api
+    directory: '/apps/api'
     schedule:
       interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: 'Europe/Warsaw'
+    open-pull-requests-limit: 3
+    groups:
+      docker-api:
+        patterns:
+          - '*'
     commit-message:
       prefix: 'chore(deps)'
-  # Obrazy Dockera: compose i Caddy.
+      include: 'scope'
+
+  # Obrazy w compose (gdy dojdą web/admin/Caddy — D-02/D-03/D-04).
   - package-ecosystem: docker
-    directory: /infra/docker
+    directory: '/infra/docker'
     schedule:
       interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: 'Europe/Warsaw'
+    open-pull-requests-limit: 3
+    groups:
+      docker-compose:
+        patterns:
+          - '*'
     commit-message:
       prefix: 'chore(deps)'
-  # Workflowy GitHub Actions.
+      include: 'scope'
+
   - package-ecosystem: github-actions
-    directory: /
+    directory: '/'
     schedule:
       interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: 'Europe/Warsaw'
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns:
+          - '*'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'ci(deps)'
+      include: 'scope'

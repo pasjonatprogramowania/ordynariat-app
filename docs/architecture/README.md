@@ -206,8 +206,19 @@ Porty lokalne: `5173` web · `5174` admin · `8090` API · `8080` Caddy.
 | --- | --- |
 | [`docs/adr/`](../adr/README.md) | decyzje architektoniczne wraz z odrzuconymi alternatywami |
 | [`model-danych.md`](model-danych.md) | kolekcje, pola, relacje, reguły dostępu |
-| [`rodo.md`](rodo.md) | rejestr czynności przetwarzania i analiza ryzyka |
+| [`rodo.md`](rodo.md) | **Dokument obowiązkowy** — aktualizowany w tym samym PR-ze co model danych; rejestr czynności przetwarzania i analiza ryzyka |
 | [`operacje.md`](operacje.md) | wdrożenie, backup, rollback, monitoring |
+| [`poczta.md`](poczta.md) | decyzja o dostawcy e-mail, SPF/DKIM/DMARC, szablon OTP — **BLOKADA PRODUKCJI** do czasu podpisania umowy (R-10) |
+| [`poczta-dostarczalnosc.md`](poczta-dostarczalnosc.md) | protokół testu dostarczalności na czterech skrzynkach (R-10) |
+| [`incydenty.md`](incydenty.md) | procedura art. 33–34, role, rejestr incydentów i ćwiczeń (R-13) |
+| [`incydenty/_szablon-zgloszenia.md`](incydenty/_szablon-zgloszenia.md) | szablon wpisu do rejestru i zgłoszenia naruszenia |
+| [`incydenty/_szablon-zawiadomienia-osoby.md`](incydenty/_szablon-zawiadomienia-osoby.md) | szablon zawiadomienia osoby, której dane dotyczą |
+| [`incydenty/_szablon-post-mortem.md`](incydenty/_szablon-post-mortem.md) | szablon analizy po incydencie i zadań naprawczych |
+| [`sekrety.md`](sekrety.md) | inwentarz, kalendarz i rejestr rotacji sekretów (R-14) |
+| [`bezpieczenstwo.md`](bezpieczenstwo.md) | nagłówki bezpieczeństwa, CSP i powierzchnie XSS (R-06, R-07) |
+| [`reguly-dostepu.md`](reguly-dostepu.md) | reguły dostępu PocketBase i macierz scenariuszy penetracyjnych (R-11) |
+| [`przeglad-regul.md`](przeglad-regul.md) | checklista przeglądu reguł dostępu przed wydaniem (R-11) |
+| [`podatnosci.md`](podatnosci.md) | progi naprawy, rejestr wyjątków i proces skanowania podatności (R-12) |
 | [`wydajnosc.md`](wydajnosc.md) | budżety startu, chunki, cache Workboxa i pomiar pierwszego renderu |
 | [`docs/backlog/`](../backlog/README.md) | zadania do wykonania |
 | [`AGENTS.md`](../../AGENTS.md) | zasady pracy agentów i ludzi |

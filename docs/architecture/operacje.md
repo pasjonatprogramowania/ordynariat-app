@@ -243,6 +243,17 @@ Zmiana progu jest widoczna w diffie i nie wymaga zmiany skryptu.
 | Wiek ostatniego backupu | > 26 h albo brak `last-backup.json` (krytyczny) | `last-backup.json` |
 | Błędy 5xx | > 1% żądań w logu | `/var/log/caddy/access.log` (JSON) |
 
+Pozostałe alerty poza `healthcheck.sh` (panel, `security.yml`, zadania cykliczne):
+
+| Co | Narzędzie | Próg alertu |
+| --- | --- | --- |
+| Nowa podatność krytyczna | `security.yml` / Dependabot | CVSS ? 9,0 lub `critical` |
+| Zaległy raport retencyjny | `retention_reports` | raport `planned` po terminie > 24 h |
+| Rozmiar `data.db` | cron | wzrost > 50% w tydzień bez wyjaśnienia |
+| Nieudane wysyłki e-mail | tabela `email_messages` | > 5 w 15 min |
+| Liczba żądań OTP na IP | logi limitera / Caddy | > 100/h |
+| Nieudane weryfikacje OTP | `security_events` / logi | > 20/h |
+
 ```bash
 # Cron co 5 minut; kod 0/1/2 = ok/ostrzeżenie/krytyczny
 BACKUP_DEST=/var/backups/ordynariat \
@@ -350,6 +361,49 @@ docker compose exec api /pb/pocketbase migrate history
 | Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | `backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |
 
+### 7.1 Progi OTP
+
+Wartości są kompromisem między ochroną przed spamem a dostępem pielgrzymów
+dzielących jedno WiFi. Zmiana progu to zmiana migracji i testu integracyjnego,
+nie ustawienie w panelu `/_/` (ADR-0002 pkt 3).
+
+| Zakres | Próg | Egzekwuje | Skutek przekroczenia |
+| --- | --- | --- | --- |
+| IP — `request-otp` | 20 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` z `Retry-After` |
+| IP — `auth-with-otp` | 30 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` |
+| E-mail — ponowna wysyłka | 1 żądanie / 60 s | hook `B-08` (`OTP_COOLDOWN_SECONDS`) | `429` „użyj kodu z poprzedniej wiadomości" |
+| E-mail — wysyłki | 5 żądań / h | hook `B-08` (`OTP_MAX_PER_HOUR`) | `429` |
+| Próby wpisania kodu | 5 prób / 180 s | rdzeń PocketBase (zahardkodowane) | odrzucenie; wymagany nowy kod |
+
+> **Uwaga:** [`auth-kontrakt.md`](auth-kontrakt.md) opisuje historyczny próg
+> 40 żądań/h na IP. Wiążące dla tego runbooka są wartości z tabeli powyżej
+> (20/30); rozjazd wymaga aktualizacji `auth-kontrakt.md` w ramach `R-08`.
+
+### 7.2 Procedura „429 dla całej grupy"
+
+Objaw: wielu pielgrzymów w jednym autokarze lub na jednej parafii dostaje `429`
+przy wysyłce kodu, bo dzielą jeden publiczny adres IP.
+
+1. **Potwierdź przyczynę:** w logach Caddy i API sprawdź, że żądania pochodzą
+   z jednego IP i że to limiter IP, a nie limit per e-mail.
+2. **Nie wyłączaj limitera.** Wyłączenie „na wyjazd" zostawia endpoint OTP bez
+   ochrony i jest incydentem procesu.
+3. **Podnieś próg czasowo w migracji** (nie w panelu): dla okna wyjazdu ustaw
+   `*:requestOTP` na `100/h` i `*:authWithOTP` na `150/h`, zachowując limity
+   per e-mail (1/60 s, 5/h) i limit prób 5/180 s.
+4. **Wdróż i sprawdź:** 21. żądanie z tego samego IP powinno przejść; test NAT
+   (dwa konta z jednego IP) musi nadal działać.
+5. **Przywróć wartości po wyjeździe** nową migracją — nie edytuj migracji, która
+   trafiła już na produkcję.
+6. **Zapisz zmianę** w rejestrze operacyjnym i poinformuj organizatora, że
+   uczestnicy powinni zalogować się przed wyjazdem, jeśli to możliwe.
+
+```bash
+# Sprawdzenie historii migracji i restart API po wdrożeniu zmiany
+docker compose exec api /pb/pocketbase migrate history
+docker compose up -d --force-recreate api
+```
+
 ## 8. Dostęp awaryjny do bazy
 
 Panel `/_/` jest zablokowany publicznie. Dostęp wyłącznie przez tunel SSH:
@@ -364,21 +418,25 @@ trzeba przepisać do migracji, inaczej zniknie przy następnym wdrożeniu.
 
 ## 9. Rotacja sekretów
 
-| Sekret | Kiedy rotować | Jak |
-| --- | --- | --- |
-| Hasło konta superadministratora PocketBase | co 6 miesięcy i po każdej zmianie personelu | panel `/_/` przez tunel SSH |
-| Klucz API dostawcy e-mail | co 12 miesięcy lub po podejrzeniu | panel dostawcy + `.env` + restart |
-| Klucz SSH wdrożeniowy | co 12 miesięcy | nowy klucz, aktualizacja sekretu `DEPLOY_SSH_KEY` w GitHubie, usunięcie starego z `authorized_keys` |
-| Klucz szyfrowania backupów (`age`) | co 24 miesiące | nowy klucz, stare backupy pozostają odszyfrowywalne starym |
+Pełny inwentarz — nazwy, miejsce przechowywania, właściciel, okres rotacji, blast
+radius, procedury wymiany z komendami, weryfikacja „stare nie działa", kalendarz
+i rejestr rotacji — jest w [`sekrety.md`](sekrety.md). Ten dokument **nie duplikuje**
+tabeli.
 
 **Po rotacji:** sprawdź, czy stare poświadczenia nie działają. Sekret, o którym nie
-wiesz, czy został unieważniony, jest sekretem aktywnym.
+wiesz, czy został unieważniony, jest sekretem aktywnym. Każdy nowy sekret wymaga
+wiersza w [`sekrety.md`](sekrety.md) w tym samym Pull Requeście.
 
 ## 10. Kontakt i eskalacja
 
-| Sytuacja | Kto | Czas reakcji |
-| --- | --- | --- |
-| System niedostępny w trakcie pielgrzymki | utrzymujący + organizator | natychmiast |
-| Podejrzenie wycieku danych | utrzymujący → administrator danych (Ordynariat) | natychmiast, zgłoszenie do organu nadzorczego w 72 h |
-| Błąd uniemożliwiający zapis uczestnika | utrzymujący | tego samego dnia |
-| Prośba o usunięcie danych | administrator danych | 30 dni |
+Role i zastępcy są zdefiniowani w [`incydenty.md`](incydenty.md) § 1; lista
+nazwisk i numerów jest w menedżerze haseł zespołu, nie w repozytorium.
+
+| Sytuacja | Rola odpowiedzialna | Zastępca | Czas reakcji |
+| --- | --- | --- | --- |
+| System niedostępny w trakcie pielgrzymki | koordynator incydentu (utrzymujący) + organizator | druga osoba techniczna | natychmiast |
+| Podejrzenie wycieku danych | koordynator incydentu → administrator danych (Ordynariat) | zastępca koordynatora | natychmiast; zgłoszenie do organu w 72 h |
+| Błąd uniemożliwiający zapis uczestnika | koordynator incydentu (utrzymujący) | druga osoba techniczna | tego samego dnia |
+| Prośba o usunięcie danych | administrator danych | koordynator incydentu | 30 dni |
+| Nowa podatność krytyczna | administrator systemu | koordynator incydentu | 7 dni (R-12) |
+| Incydent z danymi osobowymi | administrator danych | zastępca wyznaczony pisemnie | natychmiast, procedura [`incydenty.md`](incydenty.md) |

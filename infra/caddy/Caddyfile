@@ -1,55 +1,61 @@
-# Ordynariat App — Caddy (D-04, log JSON z D-18).
+# Caddy - wejście produkcyjne (R-05/R-06).
+# Panel PocketBase /_/ jest niedostępny publicznie (respond 404 - nie 403,
+# żeby nie potwierdzać istnienia panelu).
 #
-# Jeden plik na lokal i produkcję (ADR-0007 pkt 3) — różnice tylko przez
-# zmienne środowiskowe APP_DOMAIN i CADDY_EMAIL (plik .env).
-# Ten sam plik działa lokalnie (localhost, certyfikat wewnętrzny Caddy).
+# Weryfikacja nagłówków:
+#   curl -sI https://<domena>/ | Select-String "content-security-policy|strict-transport|x-frame|permissions-policy|referrer-policy"
 #
-# Kolejność bloków handle ma znaczenie: szczegółowe przed ogólnym.
-# Nagłówki bezpieczeństwa (CSP, HSTS itd.) dostarcza R-06 (E8) — tutaj tylko
-# miejsce jest zarezerwowane komentarzem, bez duplikowania wartości.
+# Polityka CSP: script-src BEZ unsafe-inline i BEZ unsafe-eval.
+# Wyjątek style-src 'unsafe-inline' jest udokumentowany w
+# docs/architecture/bezpieczenstwo.md (Vuetify/Leaflet wstrzykują style w runtime).
+
 {
 	email {$CADDY_EMAIL}
 }
 
 {$APP_DOMAIN} {
-	encode zstd gzip
+	encode gzip zstd
 
-	# Log dostępu w JSON — czyta go healthcheck.sh (D-18).
-	# Rotacja: 10 MiB na plik, 5 plików. Bez ciał żądań.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
+		-Server
+	}
+
+	# Log bez query stringów i bez nagłówka Authorization (R-05).
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
 			roll_keep 5
 		}
-		format json
+		format json {
+			time_format iso8601
+			fields {
+				request>headers>Authorization delete
+				request>uri query delete
+			}
+		}
 	}
 
-	# Miejsce na nagłówki bezpieczeństwa (R-06) — nie duplikować wartości tutaj.
-
-	# Smoke test nie zależy od bazy.
-	handle /healthz {
-		respond "ok" 200
+	# Panel diagnostyczny PocketBase - nigdy publicznie.
+	handle /_/* {
+		respond 404
 	}
 
-	# Panel diagnostyczny PocketBase — zablokowany na reverse proxy (ADR-0002 pkt 6).
-	# Bez przekierowania i bez informacji o istnieniu. Dostęp tylko przez tunel SSH.
-	handle /_* {
-		respond "Not Found" 404
+	handle /admin/* {
+		header X-Robots-Tag "noindex"
+		reverse_proxy admin:80
 	}
 
 	handle /api/* {
 		reverse_proxy api:8090
 	}
 
-	handle /admin/* {
-		root * /srv/admin
-		try_files {path} /index.html
-		file_server
-	}
-
 	handle {
-		root * /srv/web
-		try_files {path} /index.html
-		file_server
+		reverse_proxy web:80
 	}
 }
