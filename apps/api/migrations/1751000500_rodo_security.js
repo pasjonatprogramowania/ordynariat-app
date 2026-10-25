@@ -163,13 +163,9 @@ migrate(
     // --- access_logs: nowa akcja eksportu własnych danych ---------------
     const accessLogs = app.findCollectionByNameOrId('access_logs')
     const action = accessLogs.fields.getByName('action')
-    action.values = [
-      'list_participants',
-      'view_participant',
-      'export_participants',
-      'export_own_data',
-      'delete_data',
-    ]
+    const nextActions = [...(action.values || [])]
+    if (nextActions.indexOf('export_own_data') === -1) nextActions.push('export_own_data')
+    action.values = nextActions
     app.save(accessLogs)
 
     // --- limiter IP (R-08) ----------------------------------------------
@@ -204,7 +200,7 @@ migrate(
     }
     const accessLogs = app.findCollectionByNameOrId('access_logs')
     const action = accessLogs.fields.getByName('action')
-    action.values = ['list_participants', 'view_participant', 'export_participants', 'delete_data']
+    action.values = (action.values || []).filter((value) => value !== 'export_own_data')
     app.save(accessLogs)
     const settings = app.settings()
     settings.rateLimits = { enabled: false, rules: [], excludedIPs: [] }

@@ -220,6 +220,23 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
+  // Reguła 5b: grupa musi należeć do tej samej pielgrzymki (E3-07).
+  const groupId = str(get('group'))
+  if (groupId) {
+    let group = null
+    try {
+      group = $app.findRecordById('groups', groupId)
+    } catch (err) {
+      group = null
+    }
+    if (!group) fail('Wybrana grupa nie istnieje.')
+    let groupPilgrimage = ''
+    try {
+      groupPilgrimage = String(group.get('pilgrimage') || '')
+    } catch (err) {}
+    if (groupPilgrimage !== pilgrimageId) fail('Grupa należy do innej pielgrzymki.')
+  }
+
   // Reguła 6: brak drugiego nieanulowanego zapisu (też dla admina — higiena danych).
   const checkUser = ownerId || requesterId
   if (checkUser) {

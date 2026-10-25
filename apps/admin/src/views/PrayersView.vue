@@ -1,0 +1,247 @@
+<script setup lang="ts">
+/**
+ * Lista modlitw aktywnej pielgrzymki (E3-08) - filtry, publikacja, usuwanie.
+ * Edycja i tworzenie w `PrayerFormDialog`.
+ */
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { Notify } from 'quasar'
+import type { Prayer } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
+import { useAdminSessionStore } from '@/stores/adminSession'
+import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
+
+const { t } = useI18n()
+const route = useRoute()
+const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const items = ref<Prayer[]>([])
+const loading = ref(false)
+const error = ref('')
+const categoryFilter = ref<string | null>(null)
+const statusFilter = ref<'published' | 'draft' | null>(null)
+
+const formOpen = ref(false)
+const editTarget = ref<Prayer | null>(null)
+const deleteOpen = ref(false)
+const deleteTarget = ref<Prayer | null>(null)
+const busyId = ref('')
+
+const categories = computed(
+  () => [...new Set(items.value.map((p) => p.category).filter(Boolean))] as string[],
+)
+
+const statusOptions = computed(() => [
+  { label: t('prayers.published'), value: 'published' as const },
+  { label: t('prayers.draft'), value: 'draft' as const },
+])
+
+const filtered = computed(() => {
+  let rows = items.value
+  if (categoryFilter.value) rows = rows.filter((p) => p.category === categoryFilter.value)
+  if (statusFilter.value === 'published') rows = rows.filter((p) => p.isPublished)
+  if (statusFilter.value === 'draft') rows = rows.filter((p) => !p.isPublished)
+  return rows
+})
+
+const columns = computed(() => [
+  { name: 'title', label: t('prayers.prayerTitle'), field: 'title', align: 'left' as const },
+  { name: 'category', label: t('prayers.category'), field: 'category', align: 'left' as const },
+  { name: 'status', label: t('prayers.status'), field: 'isPublished', align: 'left' as const },
+  { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
+])
+
+const statusLabel = (row: Prayer): string => (row.isPublished ? t('prayers.published') : t('prayers.draft'))
+
+const fetchList = async (): Promise<void> => {
+  error.value = ''
+  loading.value = true
+  try {
+    const result = await session.repos.prayers.list(pilgrimageId.value)
+    if (!result.ok) {
+      error.value = result.error.message || t('common.error')
+      return
+    }
+    items.value = result.data
+  } finally {
+    loading.value = false
+  }
+}
+
+const openCreate = (): void => {
+  editTarget.value = null
+  formOpen.value = true
+}
+
+const openEdit = (row: Prayer): void => {
+  editTarget.value = row
+  formOpen.value = true
+}
+
+/** Publikacja/wycofanie - jedna flaga `isPublished`. */
+const togglePublish = async (row: Prayer): Promise<void> => {
+  busyId.value = row.id
+  try {
+    const result = await session.repos.prayers.update(row.id, { isPublished: !row.isPublished })
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    const index = items.value.findIndex((p) => p.id === row.id)
+    if (index >= 0) items.value[index] = result.data
+    Notify.create({ type: 'positive', message: t('prayers.saved') })
+  } finally {
+    busyId.value = ''
+  }
+}
+
+const askDelete = (row: Prayer): void => {
+  deleteTarget.value = row
+  deleteOpen.value = true
+}
+
+const confirmDelete = async (): Promise<void> => {
+  const target = deleteTarget.value
+  if (!target) return
+  busyId.value = target.id
+  try {
+    const result = await session.repos.prayers.remove(target.id)
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    items.value = items.value.filter((p) => p.id !== target.id)
+    deleteOpen.value = false
+    Notify.create({ type: 'positive', message: t('common.deleted') })
+  } finally {
+    busyId.value = ''
+  }
+}
+
+const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
+
+onMounted(async () => {
+  context.syncFromRoute(String(route.params.id ?? ''))
+  await context.load()
+  await fetchList()
+})
+</script>
+
+<template>
+  <q-page padding>
+    <h1 class="text-h5 q-mb-xs">{{ t('prayers.title') }} — {{ activeName || pilgrimageId }}</h1>
+    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+
+    <div class="row q-col-gutter-sm q-mb-md items-center">
+      <div class="col-6 col-md-4">
+        <q-select
+          v-model="categoryFilter"
+          :options="categories"
+          :label="t('prayers.category')"
+          outlined
+          dense
+          clearable
+        />
+      </div>
+      <div class="col-6 col-md-4">
+        <q-select
+          v-model="statusFilter"
+          :options="statusOptions"
+          emit-value
+          map-options
+          :label="t('prayers.status')"
+          outlined
+          dense
+          clearable
+        />
+      </div>
+      <div class="col-12 col-md-4 row justify-end">
+        <q-btn color="primary" no-caps icon="mdi-plus" :label="t('prayers.create')" @click="openCreate" />
+      </div>
+    </div>
+
+    <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
+      {{ error }}
+      <template #action>
+        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchList" />
+      </template>
+    </q-banner>
+
+    <q-table
+      :rows="filtered"
+      :columns="columns"
+      row-key="id"
+      :loading="loading"
+      data-testid="admin-prayers-list"
+      :no-data-label="t('prayers.empty')"
+    >
+      <template #body-cell-status="props">
+        <q-td :props="props">
+          <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+            {{ statusLabel(props.row) }}
+          </q-badge>
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-pencil"
+            :aria-label="t('common.edit')"
+            @click="openEdit(props.row)"
+          />
+          <q-btn
+            flat
+            dense
+            round
+            :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
+            :aria-label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
+            :loading="busyId === props.row.id"
+            @click="togglePublish(props.row)"
+          />
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-delete"
+            color="negative"
+            :aria-label="t('common.delete')"
+            @click="askDelete(props.row)"
+          />
+        </q-td>
+      </template>
+    </q-table>
+
+    <PrayerFormDialog
+      v-model="formOpen"
+      :pilgrimage-id="pilgrimageId"
+      :prayer="editTarget"
+      @saved="fetchList"
+    />
+
+    <q-dialog v-model="deleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('common.delete') }}</div>
+        </q-card-section>
+        <q-card-section>{{ t('common.confirm') }}: {{ deleteTarget?.title }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="Boolean(busyId)"
+            @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>

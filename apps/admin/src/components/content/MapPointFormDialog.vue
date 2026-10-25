@@ -1,0 +1,171 @@
+<script setup lang="ts">
+/** Dialog punktu mapy (E3-10): walidacja mapPointFormSchema + coordinatesError. */
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Notify } from 'quasar'
+import { mapPointFormSchema } from '@ordynariat/shared'
+import type { MapPoint } from '@ordynariat/shared'
+import { useAdminSessionStore } from '@/stores/adminSession'
+import { coordinatesError } from '@/utils/plan'
+import CoordinatePicker from './CoordinatePicker.vue'
+
+const CATEGORIES = ['stop', 'water', 'attraction', 'other']
+
+const { t } = useI18n()
+const session = useAdminSessionStore()
+
+const props = defineProps<{ modelValue: boolean; pilgrimageId: string; point?: MapPoint | null }>()
+const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+
+const categoryOptions = computed(() =>
+  CATEGORIES.map((value) => ({ label: t(`mapPoints.categories.${value}`), value })),
+)
+
+const form = ref({
+  name: '',
+  description: '',
+  category: 'other',
+  lat: 52.23,
+  lng: 21.01,
+  distanceKm: undefined as number | undefined,
+  isPublished: false,
+})
+const errors = ref<Record<string, string>>({})
+const busy = ref(false)
+
+const resetFromPoint = (): void => {
+  form.value = {
+    name: props.point?.name ?? '',
+    description: props.point?.description ?? '',
+    category: props.point?.category ?? 'other',
+    lat: props.point?.lat ?? 52.23,
+    lng: props.point?.lng ?? 21.01,
+    distanceKm: props.point?.distanceKm,
+    isPublished: props.point?.isPublished ?? false,
+  }
+  errors.value = {}
+}
+
+// Otwarcie dialogu zawsze startuje ze świeżych danych edytowanego punktu.
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) resetFromPoint()
+  },
+)
+
+const coords = computed({
+  get: () => ({ lat: form.value.lat, lng: form.value.lng }),
+  set: (value: { lat: number; lng: number }) => {
+    form.value.lat = value.lat
+    form.value.lng = value.lng
+  },
+})
+
+const close = (): void => emit('update:modelValue', false)
+
+const save = async (): Promise<void> => {
+  const coordKey = coordinatesError(form.value.lat, form.value.lng)
+  const parsed = mapPointFormSchema.safeParse({
+    pilgrimage: props.pilgrimageId,
+    name: form.value.name.trim(),
+    description: form.value.description.trim() || undefined,
+    lat: form.value.lat,
+    lng: form.value.lng,
+    category: form.value.category || undefined,
+    distanceKm: form.value.distanceKm,
+    isPublished: form.value.isPublished,
+  })
+  const next: Record<string, string> = {}
+  if (coordKey) next.lat = t(coordKey)
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = String(issue.path[0] ?? 'form')
+      if (!(key in next)) {
+        const raw = String(issue.message)
+        next[key] = raw.startsWith('validation.') ? t(raw) : raw
+      }
+    }
+  }
+  errors.value = next
+  // Blokada zapisu przy błędnych współrzędnych (E3-10 § 4).
+  if (!parsed.success || coordKey) return
+  busy.value = true
+  try {
+    const result = props.point
+      ? await session.repos.mapPoints.update(props.point.id, parsed.data)
+      : await session.repos.mapPoints.create(parsed.data)
+    if (!result.ok) {
+      errors.value = { form: result.error.message || t('common.error') }
+      return
+    }
+    Notify.create({ type: 'positive', message: t('mapPoints.saved') })
+    emit('saved')
+    close()
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+    <q-card style="min-width: 360px; max-width: 560px">
+      <q-card-section>
+        <div class="text-h6">{{ props.point ? t('mapPoints.edit') : t('mapPoints.create') }}</div>
+      </q-card-section>
+      <q-card-section>
+        <q-form data-testid="admin-mappoint-form" class="q-gutter-sm" @submit.prevent="save">
+          <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
+          <q-input
+            v-model="form.name"
+            :label="t('mapPoints.name')"
+            outlined
+            dense
+            :error="Boolean(errors.name)"
+            :error-message="errors.name"
+          />
+          <q-input
+            v-model="form.description"
+            type="textarea"
+            :label="t('mapPoints.description')"
+            outlined
+            dense
+          />
+          <q-select
+            v-model="form.category"
+            :options="categoryOptions"
+            emit-value
+            map-options
+            :label="t('mapPoints.category')"
+            outlined
+            dense
+          />
+          <CoordinatePicker v-model="coords" />
+          <div v-if="errors.lat" class="text-negative text-caption">{{ errors.lat }}</div>
+          <div class="row q-col-gutter-sm">
+            <div class="col-6">
+              <q-input
+                v-model.number="form.distanceKm"
+                type="number"
+                step="any"
+                min="0"
+                :label="t('mapPoints.distanceKm')"
+                outlined
+                dense
+                clearable
+              />
+            </div>
+            <div class="col-6 row items-center">
+              <q-toggle v-model="form.isPublished" :label="t('mapPoints.published')" />
+            </div>
+          </div>
+        </q-form>
+      </q-card-section>
+      <q-card-actions align="right">
+        <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
+        <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
+</template>

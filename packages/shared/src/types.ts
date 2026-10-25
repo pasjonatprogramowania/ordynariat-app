@@ -12,12 +12,46 @@ export type PilgrimageStatus = 'draft' | 'published' | 'archived'
 export type ParticipantStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled'
 export type EventType = 'departure' | 'mass' | 'meal' | 'rest' | 'prayer' | 'transport' | 'other'
 export type FavoriteItemType = 'song' | 'prayer'
+export type ConsentSource = 'web' | 'paper'
+export type ConsentType = 'processing' | 'health_data' | 'photo' | 'other'
 export type AccessLogAction =
   | 'list_participants'
   | 'view_participant'
+  | 'update_participant'
   | 'export_participants'
   | 'export_own_data'
   | 'delete_data'
+  | 'create_pilgrimage'
+  | 'update_pilgrimage'
+  | 'archive_pilgrimage'
+  | 'remove_pilgrimage'
+  | 'create_group'
+  | 'update_group'
+  | 'remove_group'
+  | 'assign_group'
+  | 'create_song'
+  | 'update_song'
+  | 'remove_song'
+  | 'create_prayer'
+  | 'update_prayer'
+  | 'remove_prayer'
+  | 'create_day'
+  | 'update_day'
+  | 'remove_day'
+  | 'create_event'
+  | 'update_event'
+  | 'remove_event'
+  | 'publish_plan'
+  | 'create_map_point'
+  | 'update_map_point'
+  | 'remove_map_point'
+  | 'grant_role'
+  | 'revoke_role'
+  | 'change_email'
+  | 'export_consents'
+  | 'create_consent'
+  | 'request_deletion'
+  | 'access_log.view'
 export type ShirtSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL'
 export type EmailTemplate = 'otp' | 'enrollment_confirmation' | 'reminder'
 export type EmailStatus = 'queued' | 'sent' | 'failed'
@@ -31,6 +65,12 @@ export interface User {
   activePilgrimage?: string
   consentMarketing: boolean
   lastLoginAt?: string
+  createdAt?: string
+}
+
+/** Wiersz tabeli użytkowników w panelu (E3-11). */
+export interface AdminUser extends User {
+  registrationsCount: number
 }
 
 export interface Pilgrimage {
@@ -90,7 +130,9 @@ export interface Participant {
   consentImage: boolean
   consentVersion?: string
   consentAt?: string
+  consentSource?: ConsentSource
   consentIpHash?: string
+  deletionRequestedAt?: string
   /** Znaczniki czasu z bazy - potrzebne do wykrycia konfliktu edycji. */
   createdAt?: string
   updatedAt?: string
@@ -210,7 +252,56 @@ export interface AccessLog {
   pilgrimage?: string
   action: AccessLogAction
   recordCount?: number
+  details?: string
   created?: string
+  /** Z pola `expand` PocketBase - pełny adres wyłącznie do zamaskowania w widoku. */
+  actorEmail?: string
+  actorEmailMasked?: string
+  pilgrimageName?: string
+}
+
+/** Wpis rejestru zgód (E3-14) - metadane zgody, bez danych o zdrowiu. */
+export interface ConsentEntry {
+  id: string
+  participantId: string
+  participantName: string
+  type: ConsentType
+  textVersion: string
+  acceptedAt: string
+  source: ConsentSource
+  acceptedByEmailMasked: string | null
+}
+
+/** Wniosek o usunięcie danych - liczony od `deletionRequestedAt` (30 dni). */
+export interface DeletionRequest {
+  participantId: string
+  participantName: string
+  requestedAt: string
+  daysLeft: number
+  overdue: boolean
+}
+
+/** Stan systemu na ekranie statusu (E3-12). */
+export interface SystemStatus {
+  apiHealthy: boolean
+  migrationVersion: string
+  pilgrimagesCount: number
+  participantsCount: number
+  lastBackupAt: string | null
+  lastBackupSizeBytes: number | null
+  diskFreePercent: number | null
+  adminAppVersion: string
+}
+
+/** Zapytanie tabeli serwerowej panelu (E3-04/E3-11). */
+export interface TableQuery {
+  page: number
+  perPage: number
+  sortBy: string | null
+  sortDesc: boolean
+  search: string
+  status?: ParticipantStatus
+  groupId?: string
 }
 
 export interface EmailMessage {
@@ -233,11 +324,17 @@ export interface ParticipantEdit {
   emergencyContactPhone?: string | null
 }
 
-/** Pola, które organizator może zmienić w panelu (E3-05). */
+/** Pola, które organizator może zmienić w panelu (E3-05, E3-14). */
 export interface ParticipantAdminEdit extends ParticipantEdit {
   status?: ParticipantStatus
   groupId?: string | null
   notes?: string | null
+  consentProcessing?: boolean
+  consentHealth?: boolean
+  consentImage?: boolean
+  consentVersion?: string
+  consentSource?: ConsentSource
+  deletionRequestedAt?: string | null
 }
 
 /**

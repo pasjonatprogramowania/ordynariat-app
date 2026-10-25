@@ -86,13 +86,15 @@ const consentHandler = () => (e) => {
   }
 
   // Pola dowodowe zawsze z serwera - data z przeglądarki jest niezaufana (ADR-0003).
-  try {
-    rec.set('consent_at', new Date().toISOString())
-  } catch (err) {}
-  try {
-    rec.set('consent_version', currentVersion())
-  } catch (err) {}
+  // Organizator (admin) może wprowadzić zgodę papierową z datą podpisania - jego
+  // wartości NIE są nadpisywane (E3-14).
   if (!isAdmin) {
+    try {
+      rec.set('consent_at', new Date().toISOString())
+    } catch (err) {}
+    try {
+      rec.set('consent_version', currentVersion())
+    } catch (err) {}
     try {
       rec.set('consent_ip_hash', ipHash())
     } catch (err) {}
