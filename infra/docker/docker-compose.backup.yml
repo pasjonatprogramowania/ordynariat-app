@@ -1,0 +1,37 @@
+# Jednorazowy kontener backupu (D-15/D-16) — ścieżka awaryjna sqlite3 + rsync.
+# Uruchomienie z katalogu głównego repo:
+#   BACKUP_DEST=/var/backups/ordynariat docker compose \
+#     -f infra/docker/docker-compose.backup.yml run --rm backup
+# Kontener instaluje narzędzia przy starcie (wymaga sieci), nie ma sekretów:
+# klucz publiczny age jest w infra/age/recipient.txt, klucz prywatny NIGDY
+# nie trafia na serwer. Bez poprawnego klucza backup odmówi (wymóg D-16).
+name: ordynariat-backup
+
+services:
+  backup:
+    image: alpine:3.21
+    profiles: ['backup']
+    restart: 'no'
+    environment:
+      TZ: UTC
+      PB_DATA_DIR: /pb/pb_data
+      BACKUP_DEST: /backup
+      BACKUP_REPO_ROOT: /repo
+      BACKUP_AGE_RECIPIENT: /repo/infra/age/recipient.txt
+      BACKUP_REQUIRE_ENCRYPTION: '1'
+    volumes:
+      - pb_data:/pb/pb_data:ro
+      - ${BACKUP_DEST:-/var/backups/ordynariat}:/backup
+      - ../scripts:/scripts:ro
+      - ../..:/repo:ro
+    entrypoint: ['/bin/sh', '-c']
+    # --mode sqlite: spójny snapshot działającej bazy bez zatrzymywania API.
+    command:
+      - >
+        apk add --no-cache bash sqlite rsync age util-linux tar >/dev/null
+        && bash /scripts/backup.sh --mode sqlite
+
+volumes:
+  pb_data:
+    external: true
+    name: pb_data
