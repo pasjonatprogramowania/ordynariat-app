@@ -1,15 +1,19 @@
 <script setup lang="ts">
-/** Ustawienia - motyw, rozmiar tekstu i ręczne sprawdzenie aktualizacji (P-05). */
+/** Ustawienia - motyw, rozmiar tekstu, aktualizacje i stan aplikacji (P-05, P-10). */
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { useUiStore } from '@/stores/ui'
+import { getPerformanceReport } from '@/app/performance/report'
 
 const { t } = useI18n()
 const ui = useUiStore()
 const { checkForUpdate } = useUpdatePrompt()
 const appVersion = import.meta.env.VITE_APP_VERSION ?? '0.1.0'
 const checking = ref(false)
+
+/** Mediana z lokalnych pomiarów startu - tylko liczby, bez danych osobowych (P-10). */
+const performanceReport = getPerformanceReport()
 
 const checkUpdates = async (): Promise<void> => {
   checking.value = true
@@ -79,6 +83,21 @@ const checkUpdates = async (): Promise<void> => {
           data-testid="check-updates"
           @click="checkUpdates"
         />
+      </div>
+    </q-card>
+
+    <q-card flat bordered class="q-pa-md q-mt-md" data-testid="app-status">
+      <div class="row items-center q-gutter-md">
+        <q-icon name="mdi-clock-outline" color="primary" size="28px" />
+        <div>
+          <p class="text-body1 text-weight-bold">{{ t('settings.status') }}</p>
+          <p class="text-body2">
+            {{ t('settings.firstRenderMedian') }}:
+            {{ performanceReport.median?.firstContentfulPaintMs ?? '—' }} ms ({{
+              performanceReport.samples.length
+            }})
+          </p>
+        </div>
       </div>
     </q-card>
   </q-page>

@@ -219,5 +219,6 @@ Porty lokalne: `5173` web · `5174` admin · `8090` API · `8080` Caddy.
 | [`reguly-dostepu.md`](reguly-dostepu.md) | reguły dostępu PocketBase i macierz scenariuszy penetracyjnych (R-11) |
 | [`przeglad-regul.md`](przeglad-regul.md) | checklista przeglądu reguł dostępu przed wydaniem (R-11) |
 | [`podatnosci.md`](podatnosci.md) | progi naprawy, rejestr wyjątków i proces skanowania podatności (R-12) |
+| [`wydajnosc.md`](wydajnosc.md) | budżety startu, chunki, cache Workboxa i pomiar pierwszego renderu |
 | [`docs/backlog/`](../backlog/README.md) | zadania do wykonania |
 | [`AGENTS.md`](../../AGENTS.md) | zasady pracy agentów i ludzi |

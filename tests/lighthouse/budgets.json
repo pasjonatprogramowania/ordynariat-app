@@ -1,0 +1,12 @@
+{
+  "initialJsBytes": 256000,
+  "cssBytes": 60000,
+  "fontsBytes": 400000,
+  "imagesBytes": 300000,
+  "totalBytes": 1500000,
+  "lcpMs": 2500,
+  "ttiMs": 3500,
+  "cls": 0.1,
+  "tbtMs": 300,
+  "performanceScore": 0.9
+}

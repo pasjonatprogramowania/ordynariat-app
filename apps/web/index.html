@@ -3,13 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#35444C" />
+    <!-- Jasny i ciemny wariant - brak białego błysku przy starcie (P-06/P-09). -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#35444C" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
     <title>Cyfrowy Przewodnik Pielgrzyma - Ordynariat Polowy</title>
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" sizes="180x180" />
+    <!-- Poppins jest lokalny - preload tylko dwóch plików używanych na starcie. -->
+    <link rel="preload" href="/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/poppins-latin-ext-400.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Motyw przed pierwszym malowaniem - ten sam kontrakt co src/app/plugins/earlyTheme.ts.
+      ;(function () {
+        var dark = false
+        var big = false
+        try {
+          dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          var raw = localStorage.getItem('ordynariat:prefs')
+          if (raw) {
+            var prefs = JSON.parse(raw)
+            if (typeof prefs.dark === 'boolean') dark = prefs.dark
+            big = prefs.bigText === true
+          }
+        } catch (e) {
+          /* tryb prywatny / uszkodzony wpis - zostają wartości systemowe */
+        }
+        var root = document.documentElement
+        root.dataset.theme = dark ? 'dark' : 'light'
+        root.dataset.fontScale = big ? 'big' : 'normal'
+        if (big) root.style.fontSize = '118%'
+        root.style.backgroundColor = dark ? '#121212' : '#E6E6E6'
+      })()
+    </script>
+    <style>
+      /* App shell w HTML: pierwszy render nie czeka na JS (P-09). Vue go zastępuje. */
+      html,
+      body {
+        margin: 0;
+        background: #e6e6e6;
+      }
+      html[data-theme='dark'],
+      html[data-theme='dark'] body {
+        background: #121212;
+      }
+      #app-splash {
+        box-sizing: border-box;
+        min-height: 100vh;
+        padding: 24px;
+        background: #e6e6e6;
+        color: #000;
+        font-family: Poppins, sans-serif;
+      }
+      html[data-theme='dark'] #app-splash {
+        background: #121212;
+        color: #fff;
+      }
+      #app-splash .bar {
+        margin: -24px -24px 32px;
+        padding: 14px 16px;
+        background: #35444c;
+        color: #fff;
+        font-size: 18px;
+        font-weight: 500;
+      }
+      #app-splash h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+      }
+      html[data-font-scale='big'] #app-splash {
+        font-size: 118%;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div id="app-splash" aria-hidden="true">
+        <div class="bar">Ordynariat Polowy</div>
+        <h1>Cyfrowy Przewodnik Pielgrzyma</h1>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -67,5 +67,9 @@ tmp/
 .gh-tmp/
 scripts/.sync-run.log
 
-# --- stan lokalny narzędzia Serena (nie wersjonujemy) ---
+# --- raporty Lighthouse (generowane lokalnie i w CI) ---
+tests/lighthouse/reports/
+.lighthouseci/
+
+# --- Serena (dane narzędzia, nie część repo) ---
 .serena/

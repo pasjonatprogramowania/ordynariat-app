@@ -60,13 +60,20 @@ const toggleFavorite = async (): Promise<void> => {
       </q-card>
 
       <div class="row q-gutter-sm q-mt-md">
-        <q-btn outline color="primary" no-caps icon="mdi-share-variant" :label="t('prayer.share')" @click="share" />
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-share-variant"
+          :label="t('prayer.share')"
+          @click="share"
+        />
         <q-btn
           v-if="session.isAuthenticated"
           outline
           color="primary"
           no-caps
-          :icon="isFavorite ? 'favorite' : 'favorite_border'"
+          :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
           :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
           @click="toggleFavorite"
         />

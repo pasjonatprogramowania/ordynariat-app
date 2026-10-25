@@ -1,0 +1,30 @@
+{
+  "ci": {
+    "collect": {
+      "startServerCommand": "cd apps/web && node ../../node_modules/vite/bin/vite.js preview --port 4173 --strictPort",
+      "startServerReadyPattern": "Local",
+      "url": ["http://localhost:4173/plan"],
+      "numberOfRuns": 3,
+      "settings": {
+        "formFactor": "mobile",
+        "throttlingMethod": "simulate"
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": ["error", { "minScore": 0.9, "aggregationMethod": "median" }],
+        "largest-contentful-paint": ["error", { "maxNumericValue": 2500, "aggregationMethod": "median" }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1, "aggregationMethod": "median" }],
+        "interactive": ["error", { "maxNumericValue": 3500, "aggregationMethod": "median" }],
+        "total-blocking-time": ["error", { "maxNumericValue": 300, "aggregationMethod": "median" }],
+        "resource-summary:script:size": ["error", { "maxNumericValue": 256000 }],
+        "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 60000 }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 1500000 }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "tests/lighthouse/reports"
+    }
+  }
+}

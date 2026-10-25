@@ -4,13 +4,12 @@
  * Treści ładują się tu centralnie (pielgrzymki → treści → dane prywatne),
  * żeby widoki tylko czytały ze store'ów (stale-while-revalidate, ADR-0005 § 3).
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import AppShell from '@ordynariat/ui/AppShell.vue'
-import OfflineQueueBanner from '@/app/components/OfflineQueueBanner.vue'
-import UpdatePromptBar from '@/app/components/UpdatePromptBar.vue'
+import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
 import { useFavoritesStore } from '@/stores/favorites'
@@ -19,16 +18,21 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
 
+/** Nawigacja i wybór pielgrzymki poza krytyczną ścieżką startu (P-09). */
+const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
+const NavDrawer = defineAsyncComponent(() => import('@/app/components/NavDrawer.vue'))
+const BottomNav = defineAsyncComponent(() => import('@/app/components/BottomNav.vue'))
+const UpdatePromptBar = defineAsyncComponent(() => import('@/app/components/UpdatePromptBar.vue'))
+const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/OfflineQueueBanner.vue'))
+
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const session = useSessionStore()
 const pilgrimage = usePilgrimageStore()
 const library = useLibraryStore()
 const favorites = useFavoritesStore()
 const userPoints = useUserPointsStore()
 
-const online = ref(navigator.onLine)
 const {
   visible: updateVisible,
   offlineReady,
@@ -58,27 +62,22 @@ const loadAll = async (): Promise<void> => {
   }
 }
 
-const setOnline = () => (online.value = navigator.onLine)
 const retryPendingWrites = () => {
   if (navigator.onLine) void writeQueue.flush().catch(() => undefined)
 }
 const refreshApp = () => void applyUpdate()
-const logout = () => {
-  session.logout()
-  void router.push({ name: 'plan' })
+const onReconnect = () => {
+  retryPendingWrites()
+  void loadAll()
 }
 
 onMounted(() => {
-  window.addEventListener('online', setOnline)
-  window.addEventListener('offline', setOnline)
-  window.addEventListener('online', retryPendingWrites)
+  window.addEventListener('online', onReconnect)
   void loadAll()
   retryPendingWrites()
 })
 onUnmounted(() => {
-  window.removeEventListener('online', setOnline)
-  window.removeEventListener('offline', setOnline)
-  window.removeEventListener('online', retryPendingWrites)
+  window.removeEventListener('online', onReconnect)
 })
 
 // Jednorazowy komunikat „gotowe offline" - nie wraca po każdym starcie.
@@ -112,63 +111,22 @@ watch(
 </script>
 
 <template>
-  <AppShell :title="title" :offline="!online">
+  <AppShell :title="title">
+    <template #status>
+      <NetworkStatusBar :last-updated-at="library.lastUpdatedAt" />
+    </template>
+
     <template #actions>
-      <q-select
-        :model-value="pilgrimage.activeId"
-        :options="pilgrimage.pilgrimages.map((p) => ({ label: p.name, value: p.id }))"
-        emit-value
-        map-options
-        dense
-        borderless
-        :aria-label="t('pilgrimage.choose')"
-        style="max-width: 180px"
-        @update:model-value="(id) => pilgrimage.select(String(id))"
-      />
+      <PilgrimageSelect />
       <q-btn flat dense round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
     </template>
 
     <template #drawer>
-      <q-list>
-        <q-item clickable :to="{ name: 'moje-konto' }">
-          <q-item-section avatar><q-icon name="mdi-account-circle" /></q-item-section>
-          <q-item-section>{{ t('nav.profile') }}</q-item-section>
-        </q-item>
-        <q-item clickable :to="{ name: 'aktualnosci' }">
-          <q-item-section avatar><q-icon name="mdi-bullhorn" /></q-item-section>
-          <q-item-section>{{ t('nav.news') }}</q-item-section>
-        </q-item>
-        <q-item clickable :to="{ name: 'dokumenty' }">
-          <q-item-section avatar><q-icon name="mdi-file-document-outline" /></q-item-section>
-          <q-item-section>{{ t('nav.documents') }}</q-item-section>
-        </q-item>
-        <q-item clickable :to="{ name: 'kontakt' }">
-          <q-item-section avatar><q-icon name="mdi-lifebuoy" /></q-item-section>
-          <q-item-section>{{ t('nav.contact') }}</q-item-section>
-        </q-item>
-        <q-separator class="q-my-sm" />
-        <q-item clickable :to="{ name: 'ustawienia' }">
-          <q-item-section avatar><q-icon name="settings" /></q-item-section>
-          <q-item-section>{{ t('nav.settings') }}</q-item-section>
-        </q-item>
-        <q-item v-if="session.isAuthenticated" clickable @click="logout">
-          <q-item-section avatar><q-icon name="mdi-logout" /></q-item-section>
-          <q-item-section>{{ t('nav.logout') }}</q-item-section>
-        </q-item>
-        <q-item v-else clickable :to="{ name: 'logowanie' }">
-          <q-item-section avatar><q-icon name="mdi-login" /></q-item-section>
-          <q-item-section>{{ t('nav.login') }}</q-item-section>
-        </q-item>
-      </q-list>
+      <NavDrawer />
     </template>
 
     <template #bottom-nav>
-      <q-tabs align="justify" dense no-caps>
-        <q-route-tab :to="{ name: 'plan' }" icon="mdi-calendar-month" :label="t('nav.plan')" />
-        <q-route-tab :to="{ name: 'modlitwy' }" icon="mdi-book-open-variant" :label="t('nav.prayers')" />
-        <q-route-tab :to="{ name: 'spiewnik' }" icon="mdi-music-note" :label="t('nav.songbook')" />
-        <q-route-tab :to="{ name: 'mapa' }" icon="mdi-map-outline" :label="t('nav.map')" />
-      </q-tabs>
+      <BottomNav />
     </template>
 
     <UpdatePromptBar :visible="updateVisible" @update="refreshApp" @later="dismissUpdate" />

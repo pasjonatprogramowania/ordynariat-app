@@ -1,7 +1,9 @@
 # Wydajność i cache PWA
 
 Dokument opisuje, co aplikacja pielgrzyma trzyma na urządzeniu, na jak długo
-i dlaczego. Źródło decyzji: [ADR-0005](../adr/0005-pwa-offline-first.md),
+i dlaczego, oraz jak mierzymy budżety startu. Źródło decyzji:
+[ADR-0005](../adr/0005-pwa-offline-first.md),
+[ADR-0006](../adr/0006-strategia-testow.md),
 [ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md),
 [ADR-0016](../adr/0016-lokalne-fonty-i-ikony.md).
 
@@ -47,35 +49,119 @@ w `apps/web/src/pwa/runtimeCaching.ts`. Brak wpisu oznacza brak cache — nigdy
 
 | Zasób | Pliki | Rozmiar |
 | --- | --- | --- |
-| Poppins 400/500/600/700, `latin` + `latin-ext` | 8 × `woff2` | ok. 54 kB |
-| Material Design Icons (`mdi-v7`) | 1 × `woff2` | ok. 403 kB |
+| Poppins 400/500/600/700, `latin` + `latin-ext` | 8 × `woff2` w `public/fonts` | 52,3 kB |
+| Ikony MDI | 45 glifów SVG w `src/icon-set.ts` | 0 kB fontu (kod w bundlu) |
 
-Razem ok. **457 kB** — powyżej orientacyjnego budżetu 400 kB z P-02.
-Ikony to pełny font MDI dostarczany z `@quasar/extras`; podział na używane
-glify wymaga narzędzia do subsektyzacji i osobnego zadania (ADR-0016).
-Poppins jest w podzbiorach `latin` i `latin-ext` — bez devanagari.
+Z-14 usunął font MDI (403 kB) i jego CSS (417 kB) na rzecz importowanych glifów
+SVG - dzięki temu precache zmalał o ~780 KiB, a ikony działają offline bez fontu.
+Poppins jest hostowany lokalnie (bez Google Fonts) w podzbiorach `latin`
+i `latin-ext`; preload dotyczy tylko wariantu 400. Dodanie nowej ikony `mdi-*`
+wymaga wpisu w `src/icon-set.ts` - pilnuje tego test `icons.spec.ts`.
 
 ## Budżety (bramka CI)
 
+Progi są w [`tests/lighthouse/budgets.json`](../../tests/lighthouse/budgets.json)
+i w asercjach [`tests/lighthouse/lighthouserc.json`](../../tests/lighthouse/lighthouserc.json).
+Zmiana progu wymaga zmiany pliku **i** nowego ADR-a.
+
 | Metryka | Limit | Gdzie sprawdzane |
 | --- | --- | --- |
-| Initial JS | < 250 kB gzip | P-08 / Lighthouse CI |
-| LCP na 4G | < 2,5 s | P-08 / Lighthouse CI |
-| CLS | < 0,1 | P-08 / Lighthouse CI |
-| TTI | < 3,5 s | P-08 / Lighthouse CI |
+| Initial JS w HTML | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs`, Lighthouse |
+| Start JS (do interaktywności) | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs` |
+| CSS | ≤ 60 kB gzip | Lighthouse |
+| Fonty | ≤ 400 kB | Lighthouse / `budgets.json` |
+| Obrazy | ≤ 300 kB | Lighthouse / `budgets.json` |
+| Suma zasobów | ≤ 1,5 MB | Lighthouse |
+| LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
+| TTI | ≤ 3 500 ms | Lighthouse CI |
+| TBT | ≤ 300 ms | Lighthouse CI |
+| CLS | ≤ 0,1 | Lighthouse CI |
+| Performance score | ≥ 0,9 | Lighthouse CI |
 | Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs` |
 
-Lokalna bramka PWA:
+Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
+uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
+Pomiar to **mediana z 3 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
+przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
+względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
+
+## Start aplikacji (P-09)
+
+Start jest dwufazowy:
+
+1. **App shell z HTML** - statyczny nagłówek i tytuł w `index.html` renderują się
+   bez JS (`FCP ≈ 0,8 s` na mobile 4G). Motyw i skala tekstu są ustawiane inline
+   przed pierwszym malowaniem.
+2. **Bootstrap po pierwszej klatce** - `main.ts` nie importuje Vue ani Quasara;
+   po dwóch `requestAnimationFrame` dynamicznie ładuje `bootstrap.ts`. LCP nie
+   czeka na wykonanie ~142 kB gzip JS, a użytkownik od razu widzi shell.
+
+Po zamontowaniu aplikacji osobno doczytują się: wybór pielgrzymki (`QSelect`),
+nawigacja boczna i dolna oraz leniwe widoki. Dzięki temu zadania na głównym
+wątku są krótsze (TBT), a zmiana kodu aplikacji nie unieważnia vendorów.
+
+### Wyniki po optymalizacji
+
+| Miara | Przed Z-14 | Po Z-14 | Zmiana |
+| --- | --- | --- | --- |
+| Initial JS w HTML (gzip) | 174,5 kB | **1,1 kB** | −173,4 kB |
+| Start JS do interaktywności (gzip) | 174,5 kB | **142,3 kB** | −32,2 kB |
+| CSS (gzip) | 88,8 kB | **23,2 kB** | −65,6 kB |
+| Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
+| Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
+
+Lighthouse mobile 4G dla `/plan` (mediana z 3 przebiegów): **performance 0,94**,
+**LCP ≈ 980 ms**, **TBT ≈ 290 ms**, **TTI ≈ 2,9 s**, **CLS 0,016**.
+Pojedyncze przebiegi: LCP 960–1 068 ms, TBT 265–275 ms na nieobciążonej maszynie.
+
+### Chunki (nazwy stabilne)
+
+| Chunk | Rozmiar (gzip) | Ładowany na starcie |
+| --- | --- | --- |
+| `index` (wejście) | 1,1 kB | tak (HTML) |
+| `bootstrap` (aplikacja + Quasar dla shella) | 55,9 kB | tak, po pierwszej klatce |
+| `vendor-vue` (vue, router, pinia, i18n) | 60,8 kB | tak, po pierwszej klatce |
+| `vendor-zod` (walidacja odpowiedzi API) | 24,6 kB | tak, po pierwszej klatce |
+| `QSelect` (wybór pielgrzymki) | 50,8 kB | tuż po mount (osobny chunk) |
+| `vendor-leaflet` | 48,6 kB | tylko `/mapa` (dynamiczny import) |
+| `vendor-svguitar` | 69,9 kB | tylko widok pieśni z akordami |
+
+`/plan` nie pobiera Leaflet ani `svguitar` - pilnuje tego test
+`apps/web/src/app/__tests__/chunks.spec.ts` (analiza `dist/.vite/manifest.json`).
+
+## Jak zmierzyć samemu
 
 ```bash
+# 1. Budżet JS (czyta dist/.vite/manifest.json)
 npm run build -w @ordynariat/web
+node scripts/check-bundle-size.mjs apps/web/dist
+
+# 2. Bramka PWA (precache i manifest)
 node scripts/check-pwa-build.mjs
+
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 3 przebiegi)
+npx lhci autorun --config tests/lighthouse/lighthouserc.json
+
+# 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
+node tests/lighthouse/report.mjs
 ```
+
+Podgląd lokalny: `npm run preview -w @ordynariat/web` i profilowanie w DevTools.
+Wynik na zajętej maszynie traktuj jako sygnał regresji, nie wartość bezwzględną.
+
+## Pierwszy render na urządzeniu użytkownika (P-10)
+
+Po każdym starcie `measureFirstRender()` (`apps/web/src/app/performance/firstRender.ts`)
+zapisuje w `localStorage` pod kluczem `ordynariat:perf` maksymalnie 50 próbek:
+`ttfBMs`, `domContentLoadedMs`, `firstContentfulPaintMs`, `loadEventEndMs`, `recordedAt`.
+Zero danych osobowych i zero wysyłki na zewnątrz - zgodnie z AGENTS.md § 5.
+Mediana jest widoczna w `/ustawienia` → „Stan aplikacji".
 
 ## Testy
 
 ```bash
 npm run test -w @ordynariat/web -- runtimeCaching
 npm run test -w @ordynariat/web -- fonts
+npm run test -w @ordynariat/web -- manifest
 npm run test -w @ordynariat/api-client -- writeQueue
 ```

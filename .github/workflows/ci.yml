@@ -1,4 +1,4 @@
-# Podstawowa bramka jakości (D-05/D-06, ADR-0009 pkt 1).
+# Bramka jakości (D-05/D-06, ADR-0009 pkt 1) + budżety wydajności (Z-14/P-08, P-10).
 # Uruchamiana na każdym PR i na push do master. Wymagane checki ustawiane
 # w ochronie gałęzi (D-08); ten plik tylko definiuje przebieg.
 name: CI
@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -47,11 +48,6 @@ jobs:
       - name: Build
         run: npm run build
 
-      # Skrypty powstają w zadaniach R-01 (check-rodo), R-05 (check-logs),
-      # R-11 (dump-rules), R-12 (check-audit-exceptions),
-      # R-13 (check-incident-register), R-14 (check-secrets).
-      # Do czasu ich dodania ten fragment będzie czerwony — to zamierzone:
-      # bramka nie może udawać, że sprawdza coś, czego nie ma.
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
 
@@ -72,3 +68,67 @@ jobs:
 
       - name: Rejestr incydentów (R-13)
         run: node scripts/check-incident-register.mjs
+
+  build:
+    name: Build aplikacji pielgrzyma
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @ordynariat/web
+      - name: Budżet initial JS
+        run: node scripts/check-bundle-size.mjs apps/web/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 7
+
+  lighthouse:
+    name: Lighthouse CI (mobile 4G)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+      - name: Lighthouse CI
+        run: npx lhci autorun --config tests/lighthouse/lighthouserc.json
+      - name: Raport porównawczy z bazą
+        run: |
+          set -o pipefail
+          node tests/lighthouse/report.mjs | tee lighthouse-summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: |
+            tests/lighthouse/reports
+            lighthouse-summary.txt
+          retention-days: 30
+      - name: Komentarz z wynikiem w PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const summary = fs.existsSync('lighthouse-summary.txt')
+              ? fs.readFileSync('lighthouse-summary.txt', 'utf8')
+              : 'Brak raportu - sprawdź artefakt lighthouse-report.'
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Lighthouse (mobile 4G)\n\n\`\`\`\n${summary}\n\`\`\``,
+            })

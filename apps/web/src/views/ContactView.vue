@@ -46,7 +46,7 @@ const copy = async (name: string): Promise<void> => {
     <h2 class="text-subtitle1 q-mb-sm">{{ t('contact.caregivers') }}</h2>
     <q-card v-for="person in caregivers" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
       <div class="row items-start q-gutter-md">
-        <q-icon name="call" color="primary" size="28px" />
+        <q-icon name="mdi-phone" color="primary" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ person.name }}</p>
           <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
