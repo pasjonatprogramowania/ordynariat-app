@@ -44,7 +44,8 @@ test('włączona jest kompresja zstd i gzip', () => {
 })
 
 test('logi są w formacie json', () => {
-  assert.match(tresc, /format json/)
+  // Filtr usuwa Authorization/query, a `wrap json` koduje wynik jako JSON.
+  assert.match(tresc, /wrap json|format json/)
 })
 
 test('kolejność bloków: /api, potem /admin, na końcu ogólny handle', () => {

@@ -236,6 +236,7 @@ jobs:
       APP_ADDRESS: http://localhost
       VITE_PB_URL: http://localhost:8080
       IMAGE_TAG: ci
+      E2E_BASE_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup

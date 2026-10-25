@@ -48,8 +48,8 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
   })
 }
 
-test('API buduje na alpine:3.21', () => {
-  assert.match(api, /FROM alpine:3\.21/)
+test('API buduje na alpine:3.22', () => {
+  assert.match(api, /FROM alpine:3\.22/)
 })
 
 test('API weryfikuje sumę SHA256 binarki (PB_SHA256 i sha256sum -c)', () => {

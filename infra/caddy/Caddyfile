@@ -8,7 +8,6 @@
 # Polityka CSP: script-src BEZ unsafe-inline i BEZ unsafe-eval.
 # Wyjątek style-src 'unsafe-inline' jest udokumentowany w
 # docs/architecture/bezpieczenstwo.md (Quasar/Leaflet wstrzykują style w runtime).
-
 {
 	email {$CADDY_EMAIL:admin@example.com}
 	admin off
@@ -33,12 +32,12 @@
 			roll_size 10MiB
 			roll_keep 5
 		}
-		format json {
-			time_format iso8601
-			fields {
-				request>headers>Authorization delete
-				request>uri query delete
-			}
+		# Filtry działają w module `filter`, nie w `json` (Caddy 2.8+).
+		# Usuwamy nagłówek Authorization i cały query string, potem kodujemy JSON.
+		format filter {
+			request>headers>Authorization delete
+			request>uri regexp "[?].*" ""
+			wrap json
 		}
 	}
 

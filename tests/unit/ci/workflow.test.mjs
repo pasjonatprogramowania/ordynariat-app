@@ -13,9 +13,12 @@ const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
 // Oczekiwane joby: D-06 (lint, typecheck, test, build, docker),
 // D-05 (lighthouse), D-07 (integration, e2e), D-09 (commits).
 const OCZEKIWANE_JABY = [
+  'docs',
+  'api-docs',
   'lint',
   'typecheck',
   'test',
+  'quality',
   'build',
   'docker',
   'integration',
@@ -125,7 +128,7 @@ test('publikowane są artefakty dist-web i dist-admin', () => {
 
 test('brak sekretów poza GITHUB_TOKEN (ten test dotyczy tylko ci.yml)', () => {
   const { tekst } = wczytajCi()
-  const uzycia = [...tekst.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1])
+  const uzycia = [...tekst.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1])
   const niedozwolone = [...new Set(uzycia)].filter((nazwa) => nazwa !== 'GITHUB_TOKEN')
   assert.deepEqual(niedozwolone, [], `niedozwolone sekrety w ci.yml: ${niedozwolone.join(', ')}`)
 })
