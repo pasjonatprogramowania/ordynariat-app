@@ -1,0 +1,84 @@
+// Boot serwera PocketBase do testów hooków (B-07..B-11).
+// Jeśli pod PB_TEST_URL stoi już serwer — używa go (jak reszta testów).
+// W przeciwnym razie stawia własny na czystym katalogu w temp OS:
+// migracje + superuser + serve z hookami z apps/api/hooks.
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const MIGRATIONS_DIR = join(ROOT, 'apps', 'api', 'migrations')
+const HOOKS_DIR = join(ROOT, 'apps', 'api', 'hooks')
+const PB_BIN = process.env.PB_BIN || 'C:/Users/pawel/AppData/Local/Temp/opencode/pb0405/bin/pocketbase.exe'
+
+export async function serverUp(base) {
+  try {
+    const r = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(3000) })
+    return r.status === 200
+  } catch {
+    return false
+  }
+}
+
+function sh(bin, args, extraEnv) {
+  const r = spawnSync(bin, args, {
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  })
+  if (r.status !== 0) throw new Error(`${bin} ${args.join(' ')}\n${r.stdout}\n${r.stderr}`)
+  return r.stdout
+}
+
+export async function ensureTestServer({ port = 8091, env = {} } = {}) {
+  const dedicated = Object.keys(env).length > 0
+  // Jawny env (SMTP, limity) wymaga DEDYKOWANEGO serwera — współdzielony
+  // mógł wystartować z innymi zmiennymi. Bez env używamy PB_TEST_URL/portu.
+  const base = dedicated ? `http://127.0.0.1:${port}` : process.env.PB_TEST_URL || `http://127.0.0.1:${port}`
+  if (!dedicated && (await serverUp(base))) return { base, cleanup: () => {} }
+  const data = mkdtempSync(join(tmpdir(), 'ordynariat-hooks-'))
+  sh(PB_BIN, ['migrate', 'up', `--dir=${data}`, `--migrationsDir=${MIGRATIONS_DIR}`], env)
+  sh(
+    PB_BIN,
+    [
+      'superuser',
+      'upsert',
+      process.env.PB_ADMIN_EMAIL || 'admin@example.com',
+      process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
+      `--dir=${data}`,
+    ],
+    env,
+  )
+  const proc = spawn(
+    PB_BIN,
+    [
+      'serve',
+      `--http=127.0.0.1:${port}`,
+      `--dir=${data}`,
+      `--migrationsDir=${MIGRATIONS_DIR}`,
+      `--hooksDir=${HOOKS_DIR}`,
+    ],
+    { env: { ...process.env, ...env }, stdio: 'ignore' },
+  )
+  const deadline = Date.now() + 60000
+  while (!(await serverUp(base))) {
+    if (proc.exitCode !== null) throw new Error('serwer PB zakończył się przedwcześnie')
+    if (Date.now() > deadline) throw new Error('timeout oczekiwania na serwer PB')
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  const cleanup = () => {
+    try {
+      proc.kill()
+    } catch {
+      // proces już nie żyje — sprzątanie katalogu i tak się odbędzie
+    }
+    try {
+      rmSync(data, { recursive: true, force: true })
+    } catch {
+      // katalog już usunięty (np. równoległy cleanup)
+    }
+  }
+  process.on('exit', cleanup)
+  return { base, cleanup }
+}

@@ -1,0 +1,163 @@
+/**
+ * Klient REST PocketBase - minimalny, bez zależności zewnętrznych.
+ * Kolekcje i nazwy pól zgodne z `docs/architecture/model-danych.md`.
+ *
+ * Klient NIE czyta `import.meta.env` - adres podaje caller (tworzy `createPocketBaseClient`),
+ * dzięki czemu pakiet jest testowalny w Vitest.
+ */
+import type { RawRecord } from '@ordynariat/shared'
+import { ApiError, request, type RequestOptions } from './http.js'
+
+export interface ListResult<T> {
+  page: number
+  perPage: number
+  totalItems: number
+  totalPages: number
+  items: T[]
+}
+
+export interface PocketBaseClientOptions {
+  token?: string
+  timeoutMs?: number
+  /** Liczba ponowień żądania (domyślnie 2 dla GET, 0 dla zapisów). */
+  retries?: number
+  /** Opóźnienia między ponowieniami (ms) - nadpisywalne w testach. */
+  retryDelaysMs?: number[]
+  /** Wywoływane po odpowiedzi 401 (F-08). */
+  onUnauthorized?: () => void
+}
+
+export interface PocketBaseClientConfig extends PocketBaseClientOptions {
+  baseUrl: string
+}
+
+export class PocketBaseClient {
+  private token: string
+  private readonly options: PocketBaseClientOptions
+
+  /** Wywoływane po odpowiedzi 401 - podpina się je w store sesji (F-08). */
+  onUnauthorized: (() => void) | undefined
+
+  constructor(
+    private readonly baseUrl: string,
+    options: PocketBaseClientOptions = {},
+  ) {
+    this.token = options.token ?? ''
+    this.options = options
+    this.onUnauthorized = options.onUnauthorized
+  }
+
+  get authToken(): string {
+    return this.token
+  }
+
+  get url(): string {
+    return this.baseUrl
+  }
+
+  setToken(token: string): void {
+    this.token = token
+  }
+
+  private async send<T>(path: string, options: RequestOptions): Promise<T> {
+    const method = options.method ?? 'GET'
+    const merged: RequestOptions = {
+      timeout: this.options.timeoutMs,
+      retryDelaysMs: this.options.retryDelaysMs,
+      ...options,
+    }
+    // Ponowienia dotyczą tylko żądań idempotentnych - zapis nie może się powtórzyć (F-04).
+    if (options.retries === undefined && method === 'GET' && this.options.retries !== undefined) {
+      merged.retries = this.options.retries
+    }
+    try {
+      return await request<T>(this.baseUrl, path, merged)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) this.onUnauthorized?.()
+      throw error
+    }
+  }
+
+  async list<T>(collection: string, options: RequestOptions = {}): Promise<ListResult<T>> {
+    const response = await this.send<ListResult<T>>(`/api/collections/${collection}/records`, {
+      ...options,
+      method: 'GET',
+      token: options.token ?? this.token,
+    })
+    return {
+      page: response?.page ?? 1,
+      perPage: response?.perPage ?? 0,
+      totalItems: response?.totalItems ?? 0,
+      totalPages: response?.totalPages ?? 0,
+      items: response?.items ?? [],
+    }
+  }
+
+  async view<T>(collection: string, id: string, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(`/api/collections/${collection}/records/${id}`, {
+      ...options,
+      method: 'GET',
+      token: options.token ?? this.token,
+    })
+  }
+
+  async create<T>(collection: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(`/api/collections/${collection}/records`, {
+      ...options,
+      method: 'POST',
+      body,
+      token: options.token ?? this.token,
+    })
+  }
+
+  async update<T>(collection: string, id: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(`/api/collections/${collection}/records/${id}`, {
+      ...options,
+      method: 'PATCH',
+      body,
+      token: options.token ?? this.token,
+    })
+  }
+
+  async remove(collection: string, id: string, options: RequestOptions = {}): Promise<void> {
+    await this.send<void>(`/api/collections/${collection}/records/${id}`, {
+      ...options,
+      method: 'DELETE',
+      token: options.token ?? this.token,
+    })
+  }
+
+  /** Żądanie kodu OTP - odpowiedź nigdy nie zawiera kodu (ADR-0010 § 9). */
+  async requestOtp(body: { email: string; name?: string; phone?: string }): Promise<{ otpId: string }> {
+    const response = await this.send<{ otpId?: string } | null>('/api/collections/users/request-otp', {
+      method: 'POST',
+      body,
+    })
+    return { otpId: response?.otpId ?? '' }
+  }
+
+  /** Logowanie kodem OTP. */
+  async authWithOtp(body: { otpId: string; password: string }): Promise<{
+    token: string
+    record: RawRecord
+  }> {
+    const response = await this.send<{ token: string; record: RawRecord }>(
+      '/api/collections/users/auth-with-otp',
+      { method: 'POST', body },
+    )
+    return { token: response.token, record: response.record }
+  }
+
+  /** Odświeżenie tokenu sesji (30 dni, ADR-0003). */
+  async authRefresh(options: RequestOptions = {}): Promise<{ token: string; record: RawRecord }> {
+    const response = await this.send<{ token: string; record: RawRecord }>(
+      '/api/collections/users/auth-refresh',
+      { ...options, method: 'POST', token: options.token ?? this.token },
+    )
+    return { token: response.token, record: response.record }
+  }
+}
+
+/** Fabryka klienta - adres podaje caller, klient nie czyta `import.meta.env`. */
+export const createPocketBaseClient = (config: PocketBaseClientConfig): PocketBaseClient =>
+  new PocketBaseClient(config.baseUrl, config)

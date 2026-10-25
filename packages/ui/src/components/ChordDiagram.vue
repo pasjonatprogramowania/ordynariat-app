@@ -1,0 +1,66 @@
+<script setup lang="ts">
+/**
+ * Diagram chwytu gitarowego - renderowany biblioteką `svguitar`.
+ * Własny renderer diagramów jest wykluczony (ADR-0015: zero własnego renderera).
+ * Nieznany chwyt dostaje etykietę tekstową zamiast pustego miejsca.
+ *
+ * Styl wyłącznie z Quasara - zero własnych reguł CSS.
+ */
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { QChip } from 'quasar'
+import { SVGuitarChord } from 'svguitar'
+import type { Barre, Finger } from 'svguitar'
+
+const props = defineProps<{
+  /** Nazwa chwytu, np. `D` - trafia w podpis diagramu. */
+  chord: string
+  /** Palce w formacie `chords.json`: [struna, próg], gdzie `'x'` to struna martwa. */
+  fingers?: Finger[]
+  /** Podpórki (barrés) w formacie `chords.json`. */
+  barres?: Barre[]
+}>()
+
+const el = ref<HTMLElement | null>(null)
+const failed = ref(false)
+
+let instance: SVGuitarChord | null = null
+
+function draw() {
+  if (!el.value) return
+  instance?.remove()
+  instance = null
+  failed.value = false
+  try {
+    instance = new SVGuitarChord(el.value)
+    instance.chord({
+      fingers: props.fingers ?? [],
+      barres: props.barres ?? [],
+      title: props.chord,
+    })
+    instance.configure({
+      strings: 6,
+      frets: 4,
+      position: 1,
+      color: '#35444C',
+      titleFontSize: 28,
+    })
+    instance.draw()
+  } catch {
+    failed.value = true
+  }
+}
+
+onMounted(draw)
+watch(() => [props.chord, props.fingers, props.barres], draw, { deep: true })
+onBeforeUnmount(() => {
+  instance?.remove()
+  instance = null
+})
+</script>
+
+<template>
+  <div class="text-center">
+    <div v-if="fingers && !failed" ref="el" role="img" :aria-label="`Chwyt ${chord}`" />
+    <QChip v-else square color="primary" :label="chord" />
+  </div>
+</template>

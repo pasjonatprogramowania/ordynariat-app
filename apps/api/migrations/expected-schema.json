@@ -1,0 +1,361 @@
+{
+  "collections": {
+    "access_logs": {
+      "type": "base",
+      "fields": {
+        "action": "select",
+        "created": "autodate",
+        "pilgrimage": "relation",
+        "record_count": "number",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_access_logs_created` ON `access_logs` (`created`)",
+        "CREATE INDEX `idx_access_logs_pilgrimage` ON `access_logs` (`pilgrimage`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\"",
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
+    "email_messages": {
+      "type": "base",
+      "fields": {
+        "attempts": "number",
+        "created": "autodate",
+        "error": "text",
+        "pilgrimage": "relation",
+        "status": "select",
+        "template": "text",
+        "to": "email",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_email_messages_pilgrimage` ON `email_messages` (`pilgrimage`)",
+        "CREATE INDEX `idx_email_messages_to_created` ON `email_messages` (`to`, `created`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\"",
+      "createRule": null,
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "events": {
+      "type": "base",
+      "fields": {
+        "address": "text",
+        "contact_name": "text",
+        "contact_phone": "text",
+        "contact_role": "text",
+        "created": "autodate",
+        "day": "relation",
+        "description": "text",
+        "ends_at": "date",
+        "groups": "relation",
+        "lat": "number",
+        "lng": "number",
+        "pilgrimage": "relation",
+        "place_name": "text",
+        "slug": "text",
+        "sort_order": "number",
+        "starts_at": "date",
+        "tips": "json",
+        "title": "text",
+        "type": "select",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_events_day` ON `events` (`day`)",
+        "CREATE INDEX `idx_events_starts_at` ON `events` (`starts_at`)",
+        "CREATE UNIQUE INDEX `idx_events_pilgrimage_slug` ON `events` (`pilgrimage`, `slug`)"
+      ],
+      "listRule": "(pilgrimage.status = \"published\" && day.is_published = true) || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && day.is_published = true) || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "favorites": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "item_id": "text",
+        "item_type": "select",
+        "pilgrimage": "relation",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_favorites_unique` ON `favorites` (`user`, `pilgrimage`, `item_type`, `item_id`)"
+      ],
+      "listRule": "user = @request.auth.id",
+      "viewRule": "user = @request.auth.id",
+      "createRule": "user = @request.auth.id",
+      "updateRule": "user = @request.auth.id",
+      "deleteRule": "user = @request.auth.id"
+    },
+    "groups": {
+      "type": "base",
+      "fields": {
+        "capacity": "number",
+        "color": "text",
+        "created": "autodate",
+        "leader_name": "text",
+        "leader_phone": "text",
+        "name": "text",
+        "pilgrimage": "relation",
+        "sort_order": "number",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_groups_pilgrimage` ON `groups` (`pilgrimage`)"
+      ],
+      "listRule": "pilgrimage.status = \"published\" || @request.auth.role = \"admin\"",
+      "viewRule": "pilgrimage.status = \"published\" || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "map_points": {
+      "type": "base",
+      "fields": {
+        "category": "text",
+        "created": "autodate",
+        "description": "text",
+        "distance_km": "number",
+        "is_published": "bool",
+        "lat": "number",
+        "lng": "number",
+        "name": "text",
+        "pilgrimage": "relation",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_map_points_pilgrimage` ON `map_points` (`pilgrimage`)"
+      ],
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "participants": {
+      "type": "base",
+      "fields": {
+        "address": "text",
+        "birth_date": "date",
+        "consent_at": "date",
+        "consent_health": "bool",
+        "consent_image": "bool",
+        "consent_ip_hash": "text",
+        "consent_processing": "bool",
+        "consent_version": "text",
+        "created": "autodate",
+        "email": "email",
+        "emergency_contact_name": "text",
+        "emergency_contact_phone": "text",
+        "first_name": "text",
+        "group": "relation",
+        "health_notes": "text",
+        "last_name": "text",
+        "notes": "text",
+        "pesel": "text",
+        "phone": "text",
+        "pilgrimage": "relation",
+        "shirt_size": "select",
+        "status": "select",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_participants_pilgrimage_user` ON `participants` (`pilgrimage`, `user`)",
+        "CREATE INDEX `idx_participants_pilgrimage` ON `participants` (`pilgrimage`)",
+        "CREATE INDEX `idx_participants_status` ON `participants` (`status`)",
+        "CREATE INDEX `idx_participants_user` ON `participants` (`user`)"
+      ],
+      "listRule": "(@request.auth.id != \"\" && user = @request.auth.id) || @request.auth.role = \"admin\"",
+      "viewRule": "(@request.auth.id != \"\" && user = @request.auth.id) || @request.auth.role = \"admin\"",
+      "createRule": "(@request.auth.id != \"\" && user = @request.auth.id) || (@request.auth.id = \"\" && user = \"\" && pilgrimage.status = \"published\" && pilgrimage.enrollment_open = true) || @request.auth.role = \"admin\"",
+      "updateRule": "(@request.auth.id != \"\" && user = @request.auth.id && status != \"cancelled\") || @request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "pilgrimages": {
+      "type": "base",
+      "fields": {
+        "capacity": "number",
+        "collect_pesel": "bool",
+        "contact_email": "email",
+        "contact_name": "text",
+        "contact_phone": "text",
+        "created": "autodate",
+        "description": "editor",
+        "edition": "number",
+        "end_date": "date",
+        "enrollment_closes_at": "date",
+        "enrollment_open": "bool",
+        "enrollment_opens_at": "date",
+        "hero_image": "file",
+        "ical_token": "text",
+        "name": "text",
+        "privacy_policy_url": "url",
+        "retention_months": "number",
+        "slug": "text",
+        "start_date": "date",
+        "status": "select",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_pilgrimages_status` ON `pilgrimages` (`status`)",
+        "CREATE UNIQUE INDEX `idx_pilgrimages_ical_token` ON `pilgrimages` (`ical_token`)",
+        "CREATE UNIQUE INDEX `idx_pilgrimages_slug` ON `pilgrimages` (`slug`)"
+      ],
+      "listRule": "status = \"published\" || @request.auth.role = \"admin\"",
+      "viewRule": "status = \"published\" || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "plan_days": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "date": "date",
+        "day_number": "number",
+        "is_published": "bool",
+        "pilgrimage": "relation",
+        "route": "text",
+        "title": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_plan_days_pilgrimage_number` ON `plan_days` (`pilgrimage`, `day_number`)"
+      ],
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "prayers": {
+      "type": "base",
+      "fields": {
+        "body": "editor",
+        "category": "text",
+        "created": "autodate",
+        "is_published": "bool",
+        "pilgrimage": "relation",
+        "slug": "text",
+        "sort_order": "number",
+        "subtitle": "text",
+        "title": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_prayers_pilgrimage_slug` ON `prayers` (`pilgrimage`, `slug`)"
+      ],
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "push_subscriptions": {
+      "type": "base",
+      "fields": {
+        "auth": "text",
+        "created": "autodate",
+        "endpoint": "text",
+        "p256dh": "text",
+        "pilgrimage": "relation",
+        "updated": "autodate",
+        "user": "relation",
+        "user_agent": "text"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_push_subscriptions_pilgrimage` ON `push_subscriptions` (`pilgrimage`)",
+        "CREATE UNIQUE INDEX `idx_push_subscriptions_endpoint` ON `push_subscriptions` (`endpoint`)"
+      ],
+      "listRule": "user = @request.auth.id",
+      "viewRule": "user = @request.auth.id",
+      "createRule": "user = @request.auth.id",
+      "updateRule": "user = @request.auth.id",
+      "deleteRule": "user = @request.auth.id"
+    },
+    "songs": {
+      "type": "base",
+      "fields": {
+        "author": "text",
+        "category": "text",
+        "created": "autodate",
+        "is_published": "bool",
+        "lines": "json",
+        "pilgrimage": "relation",
+        "slug": "text",
+        "sort_order": "number",
+        "tags": "json",
+        "title": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_songs_pilgrimage_slug` ON `songs` (`pilgrimage`, `slug`)"
+      ],
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "user_points": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "lat": "number",
+        "lng": "number",
+        "name": "text",
+        "note": "text",
+        "pilgrimage": "relation",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_user_points_pilgrimage` ON `user_points` (`pilgrimage`)",
+        "CREATE INDEX `idx_user_points_user` ON `user_points` (`user`)"
+      ],
+      "listRule": "user = @request.auth.id",
+      "viewRule": "user = @request.auth.id",
+      "createRule": "user = @request.auth.id",
+      "updateRule": "user = @request.auth.id",
+      "deleteRule": "user = @request.auth.id"
+    },
+    "users": {
+      "type": "auth",
+      "fields": {
+        "active_pilgrimage": "relation",
+        "avatar": "file",
+        "consent_marketing": "bool",
+        "created": "autodate",
+        "email": "email",
+        "emailVisibility": "bool",
+        "last_login_at": "date",
+        "name": "text",
+        "password": "password",
+        "phone": "text",
+        "role": "select",
+        "tokenKey": "text",
+        "updated": "autodate",
+        "verified": "bool"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
+        "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)"
+      ],
+      "listRule": "id = @request.auth.id",
+      "viewRule": "id = @request.auth.id",
+      "createRule": "",
+      "updateRule": "id = @request.auth.id || @request.auth.role = \"admin\"",
+      "deleteRule": "id = @request.auth.id || @request.auth.role = \"admin\""
+    }
+  }
+}

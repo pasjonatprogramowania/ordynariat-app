@@ -1,0 +1,362 @@
+// B-07: samodzielna rejestracja przy pierwszym żądaniu kodu.
+// B-08: limity wysyłki (1 kod / 60 s, 5 kodów / godzinę na adres).
+// Jeden plik, jeden łańcuch: rejestracja → limity → wiersz licznika → e.next().
+// (Rozdzielenie na dwa pliki groziłoby odwrotną kolejnością hooków;
+// epik B-08 krok 6 dopuszcza połączenie.)
+//
+// UWAGA JSVM: deklaracje z poziomu pliku NIE są widoczne wewnątrz
+// callbacków hooków — WSZYSTKO (mailbox, helpery) definiujemy wewnątrz
+// każdego handlera. Nie przenosić na górę pliku.
+console.log('HOOKLOAD onRecordRequestOTPRequest.pb.js')
+
+onRecordRequestOTPRequest((e) => {
+  // --- helpers lokalne (muszą być tutaj, nie na górze pliku) ---
+  const mailbox =
+    globalThis.__otpMailbox ||
+    (globalThis.__otpMailbox = {
+      entries: {},
+      remember(email, code, otpId, text) {
+        this.entries[email] = { code: code, otpId: otpId || null, text: text || null }
+      },
+      last(email) {
+        return Object.prototype.hasOwnProperty.call(this.entries, email) ? this.entries[email] : null
+      },
+    })
+  const maskEmail = (addr) => {
+    if (!addr || addr.indexOf('@') < 0) return '???'
+    const parts = addr.split('@')
+    return parts[0].charAt(0) + '***@' + parts[1]
+  }
+  const normEmail = (raw) => {
+    const s = raw === null || raw === undefined ? '' : String(raw)
+    return s.trim().toLowerCase()
+  }
+  const cooldownSeconds = () => {
+    const v = parseInt(($os.getenv('OTP_COOLDOWN_SECONDS') || '60').trim(), 10)
+    return isNaN(v) || v < 0 ? 60 : v
+  }
+  const maxPerHour = () => {
+    const v = parseInt(($os.getenv('OTP_MAX_PER_HOUR') || '5').trim(), 10)
+    return isNaN(v) || v < 1 ? 5 : v
+  }
+  void mailbox
+
+  let email = ''
+  try {
+    // requestInfo() wołamy RAZ — body może być strumieniem jednokrotnego odczytu.
+    const ri = e.requestInfo()
+    const body = (ri && ri.body) || {}
+    email = normEmail(body.email)
+  } catch (err) {
+    throw new BadRequestError('Podaj poprawny adres e-mail.')
+  }
+  if (!email || email.indexOf('@') < 0 || email.indexOf('.') < 0) {
+    throw new BadRequestError('Podaj poprawny adres e-mail.')
+  }
+
+  // 0. Lazy-init ustawień (B-09): szablon OTP + SMTP. Nie da się tego zrobić
+  // w onBootstrap (panic DAO) ani w $app.onServe (callback nie odpala się),
+  // więc konfigurujemy przy pierwszym żądaniu — idempotentnie (porównanie).
+  // UWAGA: otp.emailTemplate to OBIEKT {subject, body}, nie string (PB 0.40),
+  // a $os.readFile zwraca TABLICĘ BAJTÓW — dekodujemy ją ręcznie do UTF-8
+  // (TextDecoder nie istnieje w goja).
+  const decodeUtf8 = (raw) => {
+    if (typeof raw === 'string') return raw
+    const bytes = []
+    try {
+      const n = raw.length
+      for (let i = 0; i < n; i++) bytes.push(raw[i] & 0xff)
+    } catch (arrErr) {
+      return ''
+    }
+    let out = ''
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i]
+      if (b < 0x80) {
+        out += String.fromCharCode(b)
+      } else if ((b & 0xe0) === 0xc0 && i + 1 < bytes.length) {
+        out += String.fromCharCode(((b & 0x1f) << 6) | (bytes[i + 1] & 0x3f))
+        i++
+      } else if ((b & 0xf0) === 0xe0 && i + 2 < bytes.length) {
+        out += String.fromCharCode(((b & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f))
+        i += 2
+      } else {
+        out += '?'
+      }
+    }
+    return out
+  }
+  if (!globalThis.__otpSettingsDone) {
+    try {
+      const usersCol = $app.findCollectionByNameOrId('users')
+      let template = ''
+      try {
+        template = decodeUtf8($os.readFile(__hooks + '/templates/otp-pl.txt'))
+      } catch (readErr) {
+        template = ''
+      }
+      if (template) {
+        const current = usersCol.otp.emailTemplate || {}
+        if (current.body !== template) {
+          current.subject = 'Przewodnik Pielgrzyma — kod potwierdzający'
+          current.body = template
+          usersCol.otp.emailTemplate = current
+          $app.save(usersCol)
+        }
+      }
+      const host = $os.getenv('SMTP_HOST') || ''
+      if (!host) {
+        console.log('SMTP nie skonfigurowane — kody OTP nie będą wysyłane')
+      } else {
+        const st = $app.settings()
+        const senderName = $os.getenv('MAIL_FROM_NAME') || 'Przewodnik Pielgrzyma'
+        const senderAddress = $os.getenv('MAIL_FROM') || 'noreply@example.com'
+        const port = parseInt($os.getenv('SMTP_PORT') || '587', 10) || 587
+        const tls = ($os.getenv('SMTP_TLS') || 'true').trim().toLowerCase() !== 'false'
+        let changed = false
+        if (st.meta.senderName !== senderName) {
+          st.meta.senderName = senderName
+          changed = true
+        }
+        if (st.meta.senderAddress !== senderAddress) {
+          st.meta.senderAddress = senderAddress
+          changed = true
+        }
+        if (
+          !st.smtp.enabled ||
+          st.smtp.host !== host ||
+          st.smtp.port !== port ||
+          st.smtp.username !== ($os.getenv('SMTP_USERNAME') || '') ||
+          st.smtp.tls !== tls
+        ) {
+          st.smtp.enabled = true
+          st.smtp.host = host
+          st.smtp.port = port
+          st.smtp.username = $os.getenv('SMTP_USERNAME') || ''
+          st.smtp.password = $os.getenv('SMTP_PASSWORD') || ''
+          st.smtp.tls = tls
+          changed = true
+        }
+        if (changed) $app.save(st)
+      }
+      globalThis.__otpSettingsDone = true
+    } catch (err) {
+      console.log('OTP settings lazy-init nieudany')
+    }
+  }
+
+  // 1. Rejestracja (B-07): konto powstaje ZANIM handler sprawdzi rekord.
+  //    Limit (krok 2) nie może jej blokować — nowe konto musi powstać nawet
+  //    wtedy, gdy samo żądanie kodu zostanie odrzucone.
+  const nowMs = Date.now()
+  let collection = null
+  try {
+    collection = $app.findCollectionByNameOrId('users')
+  } catch (err) {
+    throw new BadRequestError('Logowanie jest chwilowo niedostępne.')
+  }
+  let existing = null
+  try {
+    existing = $app.findAuthRecordByEmail('users', email)
+  } catch (err) {
+    existing = null // brak rekordu to nie błąd
+  }
+  if (!existing) {
+    try {
+      const record = new Record(collection, {
+        email: email,
+        // Rekord OTP nie ma hasła używalnego do logowania (passwordAuth wyłączone
+        // w B-02); losowa wartość spełnia wymóg niepustego hasła w kolekcji auth.
+        password: 'otp-' + nowMs.toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
+        role: 'user',
+        consent_marketing: false,
+        verified: true,
+      })
+      $app.save(record)
+      // Podmieniamy rekord w zdarzeniu, żeby handler PB nie szukał go
+      // po surowym (nieznormalizowanym) adresie — wyszukiwanie PB jest
+      // case-sensitive, a konto zakładamy zawsze małymi literami (B-07).
+      try {
+        e.record = record
+      } catch (assignErr) {
+        // zdarzenie read-only — handler sam znajdzie po dokładnym adresie
+      }
+    } catch (err) {
+      console.log(
+        'OTP rejestracja nieudana dla ' + maskEmail(email) + ': ' + (err && err.message ? err.message : err),
+      )
+      // Wyścig dwóch równoległych żądań: baza (unikalny e-mail) rozstrzyga.
+      try {
+        existing = $app.findAuthRecordByEmail('users', email)
+      } catch (retryErr) {
+        throw new BadRequestError('Logowanie jest chwilowo niedostępne.')
+      }
+      if (!existing) throw new BadRequestError('Logowanie jest chwilowo niedostępne.')
+    }
+  }
+  // Istniejącego rekordu nie dotykamy (rola admin musi przetrwać).
+
+  // 2. Limity (B-08): licznikiem są wiersze email_messages (template otp).
+  //    Porównanie dat robi baza (kolumna created, UTC) — format daty MUSI mieć
+  //    spację zamiast 'T' (tak zapisuje PB), inaczej porównanie leksykalne kłamie.
+  const pbDate = (ms) => new Date(ms).toISOString().replace('T', ' ')
+  const since60 = pbDate(nowMs - cooldownSeconds() * 1000)
+  let recent = []
+  try {
+    recent = $app.findRecordsByFilter(
+      'email_messages',
+      "to = {:email} && created > {:since} && template = 'otp'",
+      '-created',
+      1,
+      0,
+      { email: email, since: since60 },
+    )
+  } catch (err) {
+    recent = []
+  }
+  if (recent && recent.length > 0) {
+    throw new ApiError(429, 'Zbyt wiele żądań o kod. Użyj kodu z poprzedniej wiadomości.')
+  }
+  const sinceHour = pbDate(nowMs - 3600 * 1000)
+  let hourly = []
+  try {
+    hourly = $app.findRecordsByFilter(
+      'email_messages',
+      "to = {:email} && created > {:since} && template = 'otp'",
+      '',
+      maxPerHour() + 1,
+      0,
+      { email: email, since: sinceHour },
+    )
+  } catch (err) {
+    hourly = []
+  }
+  if (hourly && hourly.length >= maxPerHour()) {
+    throw new ApiError(429, 'Wykorzystano limit kodów na tę godzinę. Spróbuj później.')
+  }
+
+  // 3. Wiersz licznika PRZED wysyłką (liczy się nawet awaria SMTP).
+  try {
+    const counter = new Record($app.findCollectionByNameOrId('email_messages'), {
+      to: email,
+      template: 'otp',
+      status: 'queued',
+      attempts: 0,
+    })
+    $app.save(counter)
+  } catch (err) {
+    // Brak wiersza nie blokuje logowania; limit zadziała przy kolejnym żądaniu.
+    console.log('OTP counter zapis nieudany dla ' + maskEmail(email))
+  }
+
+  e.next()
+})
+
+// B-07 krok 5: endpoint testowy — TYLKO poza produkcją.
+routerAdd('GET', '/api/ordynariat/test/last-otp', (e) => {
+  const normEmail = (raw) => {
+    const s = raw === null || raw === undefined ? '' : String(raw)
+    return s.trim().toLowerCase()
+  }
+  if (($os.getenv('APP_ENV') || 'development') === 'production') {
+    return e.noContent(404)
+  }
+  let email = ''
+  try {
+    const ri = e.requestInfo()
+    email = normEmail(ri && ri.query ? ri.query.email : '')
+  } catch (err) {
+    return e.noContent(404)
+  }
+  const box = globalThis.__otpMailbox
+  const entry = box ? box.last(email) : null
+  if (!entry) return e.noContent(404)
+  return e.json(200, { code: entry.code, otpId: entry.otpId })
+})
+
+// B-09 (część): zapamiętanie kodu z wysyłki + aktualizacja wiersza licznika.
+// Kolejność celowa: kod zapamiętujemy PRZED e.next() (z treści wiadomości),
+// a status wiersza ustalamy PO e.next() na podstawie _otps.sentTo
+// (PB wpisuje adresata tylko po udanej wysyłce). Dzięki temu awaria
+// transportu daje status failed, a nie sent.
+onMailerRecordOTPSend((e) => {
+  const maskEmail = (addr) => {
+    if (!addr || addr.indexOf('@') < 0) return '???'
+    const parts = addr.split('@')
+    return parts[0].charAt(0) + '***@' + parts[1]
+  }
+  const normEmail = (raw) => {
+    const s = raw === null || raw === undefined ? '' : String(raw)
+    return s.trim().toLowerCase()
+  }
+  const markRow = (to, ok) => {
+    try {
+      const rows = $app.findRecordsByFilter(
+        'email_messages',
+        "to = {:email} && template = 'otp' && status = 'queued'",
+        '-created',
+        1,
+        0,
+        { email: to },
+      )
+      if (rows && rows.length > 0) {
+        rows[0].set('status', ok ? 'sent' : 'failed')
+        rows[0].set('attempts', (rows[0].get('attempts') || 0) + 1)
+        // error bez danych osobowych i bez kodu: przyczyna ogólna.
+        if (!ok) rows[0].set('error', 'dostawca odrzucił wiadomość')
+        $app.save(rows[0])
+      }
+    } catch (rowErr) {
+      console.log('OTP counter aktualizacja nieudana dla ' + maskEmail(to))
+    }
+  }
+  let to = ''
+  let otpId = null
+  try {
+    try {
+      if (e.message && e.message.to && e.message.to.length > 0) to = normEmail(e.message.to[0].address)
+    } catch (addrErr) {
+      to = ''
+    }
+    let text = ''
+    try {
+      // Treść renderowana: text, awaryjnie html (obie po podstawieniu {OTP}).
+      const msgText = (e.message && (e.message.text || e.message.html)) || ''
+      text = '' + msgText
+    } catch (textErr) {
+      text = ''
+    }
+    try {
+      if (e.record && e.record.id) otpId = e.record.id
+    } catch (idErr) {
+      otpId = null
+    }
+    let code = null
+    try {
+      const m = text.match(/(\d{6})/)
+      if (m) code = m[1]
+    } catch (matchErr) {
+      code = null
+    }
+    if (to && code && globalThis.__otpMailbox) globalThis.__otpMailbox.remember(to, code, otpId, text)
+  } catch (err) {
+    // Mailbox nigdy nie blokuje wysyłki.
+    console.log('OTP mailbox zapamiętanie nieudane')
+  }
+  let sendOk = false
+  try {
+    e.next()
+    // Po wysyłce: PB wpisuje adresata w _otps.sentTo tylko przy sukcesie.
+    try {
+      if (otpId) {
+        const otpRec = $app.findRecordById('_otps', otpId)
+        if (otpRec && otpRec.get('sentTo')) sendOk = true
+      }
+    } catch (checkErr) {
+      sendOk = false
+    }
+  } catch (nextErr) {
+    sendOk = false
+  }
+  if (to) markRow(to, sendOk)
+})

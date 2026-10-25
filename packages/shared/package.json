@@ -1,0 +1,24 @@
+{
+  "name": "@ordynariat/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Typy domenowe, walidacja (zod) i wspólne locale. Bez zależności od Vue.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales/pl.json": "./src/locales/pl.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^5.0.5"
+  }
+}

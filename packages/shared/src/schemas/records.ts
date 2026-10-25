@@ -1,0 +1,235 @@
+/**
+ * Schematy SUROWYCH rekordów PocketBase (nazwy pól snake_case).
+ *
+ * KONTRAKT (ADR-0014 § 4.2): schemat rekordu opisuje to, co przychodzi z API
+ * (`first_name`, `is_published`, `starts_at`), a NIE model domenowy.
+ * Model domenowy (camelCase) powstaje dopiero w maperze `packages/shared/src/mappers`.
+ *
+ * Opcjonalne pola tekstowe w PocketBase wracają jako pusty string `""`,
+ * a relacje i daty jako `null` - dlatego schematy dopuszczają oba warianty,
+ * a maper zamienia puste wartości na `undefined`.
+ */
+import { z } from 'zod'
+
+const id = z.string().min(1)
+/** Wymagany tekst - pusty string nie jest dopuszczany. */
+const text = (max = 5000) => z.string().min(1).max(max)
+/** Opcjonalny tekst: brak wartości to `null` albo `""` (tak zwraca PocketBase). */
+const optionalText = (max = 5000) => z.union([z.string().max(max), z.null()]).optional()
+const optionalNumber = z.union([z.number(), z.null()]).optional()
+const optionalBool = z.union([z.boolean(), z.null()]).optional()
+const optionalRelation = z.union([z.string(), z.null()]).optional()
+const stringList = z.array(z.string())
+
+export const shirtSizeSchema = z
+  .union([z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']), z.literal('')])
+  .optional()
+
+export const songLineRecordSchema = z.object({
+  text: z.string(),
+  chords: z.string(),
+})
+
+export const userRecordSchema = z.object({
+  id,
+  email: text(320),
+  name: optionalText(120),
+  phone: optionalText(40),
+  role: z.enum(['user', 'admin']),
+  active_pilgrimage: optionalRelation,
+  consent_marketing: optionalBool,
+  last_login_at: optionalText(64),
+})
+
+export const pilgrimageRecordSchema = z.object({
+  id,
+  name: text(200),
+  slug: text(120),
+  edition: z.number(),
+  start_date: text(64),
+  end_date: text(64),
+  description: optionalText(20000),
+  hero_image: optionalText(512),
+  status: z.enum(['draft', 'published', 'archived']),
+  enrollment_open: z.boolean(),
+  enrollment_opens_at: optionalText(64),
+  enrollment_closes_at: optionalText(64),
+  capacity: optionalNumber,
+  contact_name: optionalText(120),
+  contact_phone: optionalText(40),
+  contact_email: optionalText(320),
+  privacy_policy_url: optionalText(512),
+  collect_pesel: z.boolean(),
+  retention_months: z.number(),
+  ical_token: optionalText(128),
+})
+
+export const groupRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  name: text(120),
+  leader_name: optionalText(120),
+  leader_phone: optionalText(40),
+  color: optionalText(32),
+  capacity: optionalNumber,
+  sort_order: optionalNumber,
+})
+
+export const participantRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  user: optionalRelation,
+  group: optionalRelation,
+  first_name: text(80),
+  last_name: text(80),
+  email: text(320),
+  phone: text(40),
+  birth_date: optionalText(64),
+  pesel: optionalText(11),
+  address: optionalText(200),
+  shirt_size: shirtSizeSchema,
+  health_notes: optionalText(1000),
+  emergency_contact_name: optionalText(120),
+  emergency_contact_phone: optionalText(40),
+  status: z.enum(['pending', 'confirmed', 'waitlist', 'cancelled']),
+  notes: optionalText(1000),
+  consent_processing: optionalBool,
+  consent_health: optionalBool,
+  consent_image: optionalBool,
+  consent_version: optionalText(32),
+  consent_at: optionalText(64),
+  consent_ip_hash: optionalText(128),
+})
+
+export const songRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  slug: text(160),
+  title: text(200),
+  author: optionalText(120),
+  category: optionalText(80),
+  tags: stringList.optional(),
+  lines: z.array(songLineRecordSchema),
+  sort_order: optionalNumber,
+  is_published: optionalBool,
+})
+
+export const prayerRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  slug: text(160),
+  title: text(200),
+  category: optionalText(80),
+  subtitle: optionalText(200),
+  body: text(50000),
+  sort_order: optionalNumber,
+  is_published: optionalBool,
+})
+
+export const planDayRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  date: text(64),
+  day_number: z.number(),
+  title: optionalText(200),
+  route: optionalText(500),
+  is_published: optionalBool,
+})
+
+export const eventRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  day: text(32),
+  slug: text(160),
+  title: text(200),
+  // Nieznany typ nie odrzuca rekordu - UI pokazuje wtedy „inne” (F-12).
+  type: z.string(),
+  starts_at: text(64),
+  ends_at: optionalText(64),
+  place_name: optionalText(200),
+  address: optionalText(300),
+  lat: optionalNumber,
+  lng: optionalNumber,
+  description: optionalText(20000),
+  tips: stringList.optional(),
+  groups: stringList.optional(),
+  contact_name: optionalText(120),
+  contact_role: optionalText(120),
+  contact_phone: optionalText(40),
+  sort_order: optionalNumber,
+})
+
+export const mapPointRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  name: text(200),
+  description: optionalText(2000),
+  lat: z.number(),
+  lng: z.number(),
+  category: optionalText(80),
+  distance_km: optionalNumber,
+  is_published: optionalBool,
+})
+
+export const userPointRecordSchema = z.object({
+  id,
+  user: text(32),
+  pilgrimage: text(32),
+  name: text(200),
+  lat: z.number(),
+  lng: z.number(),
+  note: optionalText(1000),
+})
+
+export const favoriteRecordSchema = z.object({
+  id,
+  user: text(32),
+  pilgrimage: text(32),
+  item_type: z.enum(['song', 'prayer']),
+  item_id: text(64),
+})
+
+export const pushSubscriptionRecordSchema = z.object({
+  id,
+  user: text(32),
+  pilgrimage: optionalRelation,
+  endpoint: text(1024),
+  p256dh: text(255),
+  auth: text(255),
+  user_agent: optionalText(300),
+})
+
+export const accessLogRecordSchema = z.object({
+  id,
+  user: optionalRelation,
+  pilgrimage: optionalRelation,
+  action: z.enum(['list_participants', 'view_participant', 'export_participants', 'delete_data']),
+  record_count: optionalNumber,
+  created: optionalText(64),
+})
+
+export const emailMessageRecordSchema = z.object({
+  id,
+  to: text(320),
+  template: z.enum(['otp', 'enrollment_confirmation', 'reminder']),
+  status: z.enum(['queued', 'sent', 'failed']),
+  error: optionalText(1000),
+  attempts: z.number(),
+  pilgrimage: optionalRelation,
+  created: optionalText(64),
+})
+
+export type UserRecord = z.infer<typeof userRecordSchema>
+export type PilgrimageRecord = z.infer<typeof pilgrimageRecordSchema>
+export type GroupRecord = z.infer<typeof groupRecordSchema>
+export type ParticipantRecord = z.infer<typeof participantRecordSchema>
+export type SongRecord = z.infer<typeof songRecordSchema>
+export type PrayerRecord = z.infer<typeof prayerRecordSchema>
+export type PlanDayRecord = z.infer<typeof planDayRecordSchema>
+export type EventRecord = z.infer<typeof eventRecordSchema>
+export type MapPointRecord = z.infer<typeof mapPointRecordSchema>
+export type UserPointRecord = z.infer<typeof userPointRecordSchema>
+export type FavoriteRecord = z.infer<typeof favoriteRecordSchema>
+export type PushSubscriptionRecord = z.infer<typeof pushSubscriptionRecordSchema>
+export type AccessLogRecord = z.infer<typeof accessLogRecordSchema>
+export type EmailMessageRecord = z.infer<typeof emailMessageRecordSchema>

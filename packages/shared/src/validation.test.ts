@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest'
+import {
+  eventFormSchema,
+  groupFormSchema,
+  mapPointFormSchema,
+  otpCodeSchema,
+  otpRequestSchema,
+  otpVerifySchema,
+  participantEditSchema,
+  pilgrimageFormSchema,
+  planDayFormSchema,
+  prayerFormSchema,
+  signupSchema,
+  songFormSchema,
+  userSchema,
+} from './validation.js'
+
+const validSignup = {
+  pilgrimageId: 'p-1',
+  firstName: 'Jan',
+  lastName: 'Kowalski',
+  email: 'jan@example.com',
+  phone: '123456789',
+  consentProcessing: true as const,
+  consentHealth: false,
+  consentImage: false,
+}
+
+describe('signupSchema', () => {
+  it('przyjmuje poprawny zapis', () => {
+    expect(signupSchema.safeParse(validSignup).success).toBe(true)
+  })
+
+  it('odrzuca zapis bez zgody na przetwarzanie danych', () => {
+    const result = signupSchema.safeParse({ ...validSignup, consentProcessing: false })
+    expect(result.success).toBe(false)
+  })
+
+  it('wymaga osobnej zgody przy informacjach o zdrowiu', () => {
+    const result = signupSchema.safeParse({ ...validSignup, healthNotes: 'alergia na penicylinę' })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path.includes('consentHealth'))).toBe(true)
+    }
+  })
+
+  it('odrzuca błędny adres e-mail', () => {
+    expect(signupSchema.safeParse({ ...validSignup, email: 'nie-adres' }).success).toBe(false)
+  })
+
+  it('odrzuca zapis bez pielgrzymki', () => {
+    const bezPielgrzymki: Record<string, unknown> = { ...validSignup }
+    delete bezPielgrzymki.pilgrimageId
+    expect(signupSchema.safeParse(bezPielgrzymki).success).toBe(false)
+  })
+})
+
+describe('schematy OTP', () => {
+  it('akceptuje sześć cyfr', () => {
+    expect(otpCodeSchema.safeParse('123456').success).toBe(true)
+  })
+
+  it('odrzuca kod innej długości', () => {
+    expect(otpCodeSchema.safeParse('12345').success).toBe(false)
+  })
+
+  it('odrzuca żądanie kodu bez adresu e-mail', () => {
+    expect(otpRequestSchema.safeParse({ email: 'nie-adres' }).success).toBe(false)
+    expect(otpRequestSchema.safeParse({ email: 'jan@example.com' }).success).toBe(true)
+  })
+
+  it('odrzuca weryfikację bez identyfikatora kodu', () => {
+    expect(otpVerifySchema.safeParse({ otpId: '', password: '123456' }).success).toBe(false)
+    expect(otpVerifySchema.safeParse({ otpId: 'otp-1', password: '123456' }).success).toBe(true)
+  })
+})
+
+describe('participantEditSchema', () => {
+  it('przyjmuje zmianę telefonu', () => {
+    expect(participantEditSchema.safeParse({ phone: '123456789' }).success).toBe(true)
+  })
+
+  it('dopuszcza wyczyszczenie rozmiaru koszulki', () => {
+    const result = participantEditSchema.safeParse({ shirtSize: null })
+    expect(result.success).toBe(true)
+  })
+
+  it('odrzuca za krótki telefon', () => {
+    expect(participantEditSchema.safeParse({ phone: '123' }).success).toBe(false)
+  })
+})
+
+describe('userSchema (sesja)', () => {
+  it('przyjmuje rekord użytkownika z modelu domenowego', () => {
+    const result = userSchema.safeParse({
+      id: 'usr1',
+      email: 'jan@example.com',
+      role: 'admin',
+      consentMarketing: false,
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('odrzuca rekord bez zgody marketingowej', () => {
+    const result = userSchema.safeParse({ id: 'usr1', email: 'jan@example.com', role: 'user' })
+    expect(result.success).toBe(false)
+  })
+})
+
+describe('formularze organizatora', () => {
+  const pilgrimage = {
+    name: 'Pielgrzymka Wojskowa 2026',
+    slug: 'pielgrzymka-2026',
+    edition: 2026,
+    startDate: '2026-08-15',
+    endDate: '2026-08-20',
+    status: 'published',
+    enrollmentOpen: true,
+    collectPesel: false,
+    retentionMonths: 12,
+  }
+
+  it('przyjmuje komplet danych pielgrzymki', () => {
+    expect(pilgrimageFormSchema.safeParse(pilgrimage).success).toBe(true)
+  })
+
+  it('odrzuca pielgrzymkę bez adresu slug', () => {
+    const bezSlug: Record<string, unknown> = { ...pilgrimage }
+    delete bezSlug.slug
+    expect(pilgrimageFormSchema.safeParse(bezSlug).success).toBe(false)
+  })
+
+  it('odrzuca grupę bez pielgrzymki', () => {
+    expect(groupFormSchema.safeParse({ name: 'Grupa 1' }).success).toBe(false)
+    expect(groupFormSchema.safeParse({ pilgrimage: 'p-1', name: 'Grupa 1' }).success).toBe(true)
+  })
+
+  it('przyjmuje pieśń z liniami', () => {
+    const song = {
+      pilgrimage: 'p-1',
+      slug: 'barka',
+      title: 'Barka',
+      lines: [{ text: 'Witaj', chords: 'C' }],
+    }
+    expect(songFormSchema.safeParse(song).success).toBe(true)
+    expect(songFormSchema.safeParse({ ...song, lines: [] }).success).toBe(false)
+  })
+
+  it('odrzuca modlitwę bez treści', () => {
+    const prayer = { pilgrimage: 'p-1', slug: 'ojcze', title: 'Ojcze' }
+    expect(prayerFormSchema.safeParse(prayer).success).toBe(false)
+    expect(prayerFormSchema.safeParse({ ...prayer, body: 'Tekst' }).success).toBe(true)
+  })
+
+  it('odrzuca dzień planu bez numeru dnia', () => {
+    const day = { pilgrimage: 'p-1', date: '2026-08-15' }
+    expect(planDayFormSchema.safeParse(day).success).toBe(false)
+    expect(planDayFormSchema.safeParse({ ...day, dayNumber: 1 }).success).toBe(true)
+  })
+
+  it('odrzuca wydarzenie bez godziny rozpoczęcia', () => {
+    const event = {
+      pilgrimage: 'p-1',
+      day: 'd-1',
+      slug: 'msza-poranna',
+      title: 'Msza poranna',
+      type: 'mass',
+    }
+    expect(eventFormSchema.safeParse(event).success).toBe(false)
+    expect(eventFormSchema.safeParse({ ...event, startsAt: '2026-08-15T06:00:00Z' }).success).toBe(true)
+  })
+
+  it('odrzuca nieznany typ wydarzenia', () => {
+    const event = {
+      pilgrimage: 'p-1',
+      day: 'd-1',
+      slug: 'msza-poranna',
+      title: 'Msza poranna',
+      type: 'pobudka',
+      startsAt: '2026-08-15T06:00:00Z',
+    }
+    expect(eventFormSchema.safeParse(event).success).toBe(false)
+  })
+
+  it('odrzuca punkt mapy bez współrzędnych', () => {
+    const point = { pilgrimage: 'p-1', name: 'Kaplica' }
+    expect(mapPointFormSchema.safeParse(point).success).toBe(false)
+    expect(mapPointFormSchema.safeParse({ ...point, lat: 52.1, lng: 21.2 }).success).toBe(true)
+  })
+})

@@ -1,0 +1,591 @@
+/**
+ * Jawne mapowanie rekordów PocketBase (snake_case) na model domenowy (camelCase).
+ *
+ * KONTRAKT (ADR-0014 § 4):
+ * - surowy rekord z API to `unknown` - nigdy `as` i nigdy `any`,
+ * - walidacja zod dotyczy SUROWEGO rekordu (pola snake_case),
+ * - mapowanie jest pisane ręcznie, per kolekcja: każda linia jest pokryta testem,
+ * - `toX(record)` NIE rzuca wyjątku - zwraca `Result<X>`,
+ * - brak automatycznej konwersji nazw pól (literówka = błąd walidacji, nie `undefined`).
+ *
+ * Funkcje `toRawX` działają w drugą stronę: model domenowy -> rekord do zapisu.
+ */
+import { z } from 'zod'
+import { fail, ok } from '../result.js'
+import type { AppError, Result } from '../types.js'
+import type {
+  AccessLog,
+  EmailMessage,
+  Favorite,
+  Group,
+  MapPoint,
+  Participant,
+  ParticipantEdit,
+  Pilgrimage,
+  PilgrimageEvent,
+  PlanDay,
+  Prayer,
+  PushSubscription,
+  Song,
+  SongLine,
+  User,
+  UserPoint,
+} from '../types.js'
+import {
+  accessLogRecordSchema,
+  emailMessageRecordSchema,
+  eventRecordSchema,
+  favoriteRecordSchema,
+  groupRecordSchema,
+  mapPointRecordSchema,
+  participantRecordSchema,
+  pilgrimageRecordSchema,
+  planDayRecordSchema,
+  prayerRecordSchema,
+  pushSubscriptionRecordSchema,
+  songRecordSchema,
+  userPointRecordSchema,
+  userRecordSchema,
+} from '../schemas/records.js'
+
+/** Surowy rekord z API - dopóki nie przejdzie walidacji, to `unknown`. */
+export type RawRecord = Record<string, unknown>
+
+/** Błąd walidacji rekordu - komunikat jest kluczem i18n, pole wskazuje problem. */
+export const validationError = (error: z.ZodError): AppError => ({
+  kind: 'validation',
+  message: 'Dane z serwera są niepoprawne.',
+  retryable: false,
+  details: error.issues.map((issue) => ({
+    path: issue.path.join('.') || '(rekord)',
+    messageKey: 'validation.record',
+  })),
+})
+
+/** Pusty tekst z bazy (`""`) i `null` to brak wartości. */
+const text = (value: string | null | undefined): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined
+
+const number = (value: number | null | undefined): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined
+
+const bool = (value: boolean | null | undefined, fallback: boolean): boolean =>
+  typeof value === 'boolean' ? value : fallback
+
+/** Usuwa pola o wartości `undefined` - nie wysyłamy ich do bazy. */
+const compact = (record: RawRecord): RawRecord => {
+  const out: RawRecord = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (value !== undefined) out[key] = value
+  }
+  return out
+}
+
+const EVENT_TYPES = ['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other'] as const
+
+const eventType = (value: string): (typeof EVENT_TYPES)[number] =>
+  (EVENT_TYPES.find((type) => type === value) ?? 'other') as (typeof EVENT_TYPES)[number]
+
+/* ------------------------------------------------------------------ */
+/* users                                                               */
+/* ------------------------------------------------------------------ */
+
+export const toUser = (record: unknown): Result<User> => {
+  const parsed = userRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    email: raw.email,
+    name: text(raw.name),
+    phone: text(raw.phone),
+    role: raw.role,
+    activePilgrimage: text(raw.active_pilgrimage),
+    consentMarketing: bool(raw.consent_marketing, false),
+    lastLoginAt: text(raw.last_login_at),
+  })
+}
+
+export const toRawUser = (user: Partial<User>): RawRecord =>
+  compact({
+    name: user.name,
+    phone: user.phone,
+    role: user.role,
+    active_pilgrimage: user.activePilgrimage,
+    consent_marketing: user.consentMarketing,
+    last_login_at: user.lastLoginAt,
+  })
+
+/* ------------------------------------------------------------------ */
+/* pilgrimages                                                         */
+/* ------------------------------------------------------------------ */
+
+export const toPilgrimage = (record: unknown): Result<Pilgrimage> => {
+  const parsed = pilgrimageRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    name: raw.name,
+    slug: raw.slug,
+    edition: raw.edition,
+    startDate: raw.start_date,
+    endDate: raw.end_date,
+    description: text(raw.description),
+    heroImage: text(raw.hero_image),
+    status: raw.status,
+    enrollmentOpen: raw.enrollment_open,
+    enrollmentOpensAt: text(raw.enrollment_opens_at),
+    enrollmentClosesAt: text(raw.enrollment_closes_at),
+    capacity: number(raw.capacity),
+    contactName: text(raw.contact_name),
+    contactPhone: text(raw.contact_phone),
+    contactEmail: text(raw.contact_email),
+    privacyPolicyUrl: text(raw.privacy_policy_url),
+    collectPesel: raw.collect_pesel,
+    retentionMonths: raw.retention_months,
+    icalToken: text(raw.ical_token),
+  })
+}
+
+export const toRawPilgrimage = (pilgrimage: Partial<Pilgrimage>): RawRecord =>
+  compact({
+    name: pilgrimage.name,
+    slug: pilgrimage.slug,
+    edition: pilgrimage.edition,
+    start_date: pilgrimage.startDate,
+    end_date: pilgrimage.endDate,
+    description: pilgrimage.description,
+    hero_image: pilgrimage.heroImage,
+    status: pilgrimage.status,
+    enrollment_open: pilgrimage.enrollmentOpen,
+    enrollment_opens_at: pilgrimage.enrollmentOpensAt,
+    enrollment_closes_at: pilgrimage.enrollmentClosesAt,
+    capacity: pilgrimage.capacity,
+    contact_name: pilgrimage.contactName,
+    contact_phone: pilgrimage.contactPhone,
+    contact_email: pilgrimage.contactEmail,
+    privacy_policy_url: pilgrimage.privacyPolicyUrl,
+    collect_pesel: pilgrimage.collectPesel,
+    retention_months: pilgrimage.retentionMonths,
+    ical_token: pilgrimage.icalToken,
+  })
+
+/* ------------------------------------------------------------------ */
+/* groups                                                              */
+/* ------------------------------------------------------------------ */
+
+export const toGroup = (record: unknown): Result<Group> => {
+  const parsed = groupRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    leaderName: text(raw.leader_name),
+    leaderPhone: text(raw.leader_phone),
+    color: text(raw.color),
+    capacity: number(raw.capacity),
+    sortOrder: number(raw.sort_order),
+  })
+}
+
+export const toRawGroup = (group: Partial<Group>): RawRecord =>
+  compact({
+    pilgrimage: group.pilgrimage,
+    name: group.name,
+    leader_name: group.leaderName,
+    leader_phone: group.leaderPhone,
+    color: group.color,
+    capacity: group.capacity,
+    sort_order: group.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
+/* participants - DANE OSOBOWE                                         */
+/* ------------------------------------------------------------------ */
+
+export const toParticipant = (record: unknown): Result<Participant> => {
+  const parsed = participantRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    user: text(raw.user),
+    group: text(raw.group),
+    firstName: raw.first_name,
+    lastName: raw.last_name,
+    email: raw.email,
+    phone: raw.phone,
+    birthDate: text(raw.birth_date),
+    pesel: text(raw.pesel),
+    address: text(raw.address),
+    shirtSize: raw.shirt_size === '' ? undefined : raw.shirt_size,
+    healthNotes: text(raw.health_notes),
+    emergencyContactName: text(raw.emergency_contact_name),
+    emergencyContactPhone: text(raw.emergency_contact_phone),
+    status: raw.status,
+    notes: text(raw.notes),
+    consentProcessing: bool(raw.consent_processing, false),
+    consentHealth: bool(raw.consent_health, false),
+    consentImage: bool(raw.consent_image, false),
+    consentVersion: text(raw.consent_version),
+    consentAt: text(raw.consent_at),
+    consentIpHash: text(raw.consent_ip_hash),
+  })
+}
+
+/** Formularz zapisu (camelCase) -> rekord `participants` (snake_case). */
+export const toRawParticipant = (participant: {
+  pilgrimageId?: string
+  firstName?: string
+  lastName?: string
+  email?: string
+  phone?: string
+  birthDate?: string
+  pesel?: string
+  address?: string
+  shirtSize?: string
+  healthNotes?: string
+  emergencyContactName?: string
+  emergencyContactPhone?: string
+  consentProcessing?: boolean
+  consentHealth?: boolean
+  consentImage?: boolean
+  consentVersion?: string
+}): RawRecord =>
+  compact({
+    pilgrimage: participant.pilgrimageId,
+    first_name: participant.firstName,
+    last_name: participant.lastName,
+    email: participant.email,
+    phone: participant.phone,
+    birth_date: participant.birthDate,
+    pesel: participant.pesel,
+    address: participant.address,
+    shirt_size: participant.shirtSize,
+    health_notes: participant.healthNotes,
+    emergency_contact_name: participant.emergencyContactName,
+    emergency_contact_phone: participant.emergencyContactPhone,
+    consent_processing: participant.consentProcessing,
+    consent_health: participant.consentHealth,
+    consent_image: participant.consentImage,
+    consent_version: participant.consentVersion,
+  })
+
+/** Zmiana własnych danych przez uczestnika (F-11). */
+export const toRawParticipantEdit = (patch: ParticipantEdit): RawRecord =>
+  compact({
+    phone: patch.phone,
+    shirt_size: patch.shirtSize,
+    health_notes: patch.healthNotes,
+    emergency_contact_name: patch.emergencyContactName,
+    emergency_contact_phone: patch.emergencyContactPhone,
+  })
+
+/* ------------------------------------------------------------------ */
+/* songs                                                               */
+/* ------------------------------------------------------------------ */
+
+export const toSong = (record: unknown): Result<Song> => {
+  const parsed = songRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  const lines: SongLine[] = raw.lines.map((line) => ({ text: line.text, chords: line.chords }))
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    slug: raw.slug,
+    title: raw.title,
+    author: text(raw.author),
+    category: text(raw.category),
+    tags: raw.tags,
+    lines,
+    sortOrder: number(raw.sort_order),
+    isPublished: bool(raw.is_published, true),
+  })
+}
+
+export const toRawSong = (song: Partial<Song>): RawRecord =>
+  compact({
+    pilgrimage: song.pilgrimage,
+    slug: song.slug,
+    title: song.title,
+    author: song.author,
+    category: song.category,
+    tags: song.tags,
+    lines: song.lines,
+    sort_order: song.sortOrder,
+    is_published: song.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* prayers                                                             */
+/* ------------------------------------------------------------------ */
+
+export const toPrayer = (record: unknown): Result<Prayer> => {
+  const parsed = prayerRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    slug: raw.slug,
+    title: raw.title,
+    category: text(raw.category),
+    subtitle: text(raw.subtitle),
+    body: raw.body,
+    sortOrder: number(raw.sort_order),
+    isPublished: bool(raw.is_published, true),
+  })
+}
+
+export const toRawPrayer = (prayer: Partial<Prayer>): RawRecord =>
+  compact({
+    pilgrimage: prayer.pilgrimage,
+    slug: prayer.slug,
+    title: prayer.title,
+    category: prayer.category,
+    subtitle: prayer.subtitle,
+    body: prayer.body,
+    sort_order: prayer.sortOrder,
+    is_published: prayer.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* plan_days                                                           */
+/* ------------------------------------------------------------------ */
+
+export const toPlanDay = (record: unknown): Result<PlanDay> => {
+  const parsed = planDayRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    date: raw.date,
+    dayNumber: raw.day_number,
+    title: text(raw.title),
+    route: text(raw.route),
+    isPublished: bool(raw.is_published, true),
+  })
+}
+
+export const toRawPlanDay = (day: Partial<PlanDay>): RawRecord =>
+  compact({
+    pilgrimage: day.pilgrimage,
+    date: day.date,
+    day_number: day.dayNumber,
+    title: day.title,
+    route: day.route,
+    is_published: day.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* events                                                              */
+/* ------------------------------------------------------------------ */
+
+export const toEvent = (record: unknown): Result<PilgrimageEvent> => {
+  const parsed = eventRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    day: raw.day,
+    slug: raw.slug,
+    title: raw.title,
+    type: eventType(raw.type),
+    startsAt: raw.starts_at,
+    endsAt: text(raw.ends_at),
+    placeName: text(raw.place_name),
+    address: text(raw.address),
+    lat: number(raw.lat),
+    lng: number(raw.lng),
+    description: text(raw.description),
+    tips: raw.tips,
+    groups: raw.groups,
+    contactName: text(raw.contact_name),
+    contactRole: text(raw.contact_role),
+    contactPhone: text(raw.contact_phone),
+    sortOrder: number(raw.sort_order),
+  })
+}
+
+export const toRawEvent = (event: Partial<PilgrimageEvent>): RawRecord =>
+  compact({
+    pilgrimage: event.pilgrimage,
+    day: event.day,
+    slug: event.slug,
+    title: event.title,
+    type: event.type,
+    starts_at: event.startsAt,
+    ends_at: event.endsAt,
+    place_name: event.placeName,
+    address: event.address,
+    lat: event.lat,
+    lng: event.lng,
+    description: event.description,
+    tips: event.tips,
+    groups: event.groups,
+    contact_name: event.contactName,
+    contact_role: event.contactRole,
+    contact_phone: event.contactPhone,
+    sort_order: event.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
+/* map_points                                                          */
+/* ------------------------------------------------------------------ */
+
+export const toMapPoint = (record: unknown): Result<MapPoint> => {
+  const parsed = mapPointRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    description: text(raw.description),
+    lat: raw.lat,
+    lng: raw.lng,
+    category: text(raw.category),
+    distanceKm: number(raw.distance_km),
+    isPublished: bool(raw.is_published, true),
+  })
+}
+
+export const toRawMapPoint = (point: Partial<MapPoint>): RawRecord =>
+  compact({
+    pilgrimage: point.pilgrimage,
+    name: point.name,
+    description: point.description,
+    lat: point.lat,
+    lng: point.lng,
+    category: point.category,
+    distance_km: point.distanceKm,
+    is_published: point.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* user_points, favorites, push_subscriptions - DANE OSOBOWE            */
+/* ------------------------------------------------------------------ */
+
+export const toUserPoint = (record: unknown): Result<UserPoint> => {
+  const parsed = userPointRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    user: raw.user,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    lat: raw.lat,
+    lng: raw.lng,
+    note: text(raw.note),
+  })
+}
+
+export const toRawUserPoint = (point: Partial<UserPoint>): RawRecord =>
+  compact({
+    user: point.user,
+    pilgrimage: point.pilgrimage,
+    name: point.name,
+    lat: point.lat,
+    lng: point.lng,
+    note: point.note,
+  })
+
+export const toFavorite = (record: unknown): Result<Favorite> => {
+  const parsed = favoriteRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    user: raw.user,
+    pilgrimage: raw.pilgrimage,
+    itemType: raw.item_type,
+    itemId: raw.item_id,
+  })
+}
+
+export const toRawFavorite = (favorite: {
+  user?: string
+  pilgrimage?: string
+  itemType?: string
+  itemId?: string
+}): RawRecord =>
+  compact({
+    user: favorite.user,
+    pilgrimage: favorite.pilgrimage,
+    item_type: favorite.itemType,
+    item_id: favorite.itemId,
+  })
+
+export const toPushSubscription = (record: unknown): Result<PushSubscription> => {
+  const parsed = pushSubscriptionRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    user: raw.user,
+    pilgrimage: text(raw.pilgrimage),
+    endpoint: raw.endpoint,
+    p256dh: raw.p256dh,
+    auth: raw.auth,
+    userAgent: text(raw.user_agent),
+  })
+}
+
+export const toRawPushSubscription = (subscription: {
+  user?: string
+  pilgrimage?: string
+  endpoint?: string
+  p256dh?: string
+  auth?: string
+  userAgent?: string
+}): RawRecord =>
+  compact({
+    user: subscription.user,
+    pilgrimage: subscription.pilgrimage,
+    endpoint: subscription.endpoint,
+    p256dh: subscription.p256dh,
+    auth: subscription.auth,
+    user_agent: subscription.userAgent,
+  })
+
+/* ------------------------------------------------------------------ */
+/* access_logs, email_messages - tylko odczyt                         */
+/* ------------------------------------------------------------------ */
+
+export const toAccessLog = (record: unknown): Result<AccessLog> => {
+  const parsed = accessLogRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    user: text(raw.user),
+    pilgrimage: text(raw.pilgrimage),
+    action: raw.action,
+    recordCount: number(raw.record_count),
+    created: text(raw.created),
+  })
+}
+
+export const toEmailMessage = (record: unknown): Result<EmailMessage> => {
+  const parsed = emailMessageRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    to: raw.to,
+    template: raw.template,
+    status: raw.status,
+    error: text(raw.error),
+    attempts: raw.attempts,
+    pilgrimage: text(raw.pilgrimage),
+    created: text(raw.created),
+  })
+}

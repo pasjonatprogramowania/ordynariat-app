@@ -1,0 +1,325 @@
+import { describe, expect, it } from 'vitest'
+import {
+  toAccessLog,
+  toEmailMessage,
+  toEvent,
+  toFavorite,
+  toGroup,
+  toMapPoint,
+  toParticipant,
+  toPilgrimage,
+  toPlanDay,
+  toPrayer,
+  toPushSubscription,
+  toSong,
+  toUser,
+  toUserPoint,
+  toRawParticipant,
+  toRawSong,
+} from './mappers/index.js'
+
+describe('mapowanie snake_case -> camelCase', () => {
+  it('mapuje pielgrzymkę', () => {
+    const result = toPilgrimage({
+      id: 'p1',
+      name: 'Pielgrzymka 2026',
+      slug: 'pielgrzymka-2026',
+      edition: 2026,
+      start_date: '2026-08-15',
+      end_date: '2026-08-20',
+      status: 'published',
+      enrollment_open: true,
+      enrollment_opens_at: '2026-01-01',
+      collect_pesel: false,
+      retention_months: 12,
+      ical_token: 'token-abc',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.startDate).toBe('2026-08-15')
+    expect(result.data.enrollmentOpen).toBe(true)
+    expect(result.data.enrollmentOpensAt).toBe('2026-01-01')
+    expect(result.data.collectPesel).toBe(false)
+    expect(result.data.retentionMonths).toBe(12)
+    expect(result.data.icalToken).toBe('token-abc')
+  })
+
+  it('mapuje uczestnika wraz ze zgodami', () => {
+    const result = toParticipant({
+      id: 'u1',
+      pilgrimage: 'p1',
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      birth_date: '1990-01-01',
+      shirt_size: 'M',
+      health_notes: 'alergia',
+      emergency_contact_name: 'Anna',
+      emergency_contact_phone: '987654321',
+      status: 'confirmed',
+      consent_processing: true,
+      consent_health: true,
+      consent_image: false,
+      consent_version: '2026-01',
+      consent_at: '2026-02-01T10:00:00Z',
+      consent_ip_hash: 'hash',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.firstName).toBe('Jan')
+    expect(result.data.lastName).toBe('Kowalski')
+    expect(result.data.birthDate).toBe('1990-01-01')
+    expect(result.data.shirtSize).toBe('M')
+    expect(result.data.emergencyContactName).toBe('Anna')
+    expect(result.data.emergencyContactPhone).toBe('987654321')
+    expect(result.data.status).toBe('confirmed')
+    expect(result.data.consentProcessing).toBe(true)
+    expect(result.data.consentHealth).toBe(true)
+    expect(result.data.consentVersion).toBe('2026-01')
+  })
+
+  it('mapuje pieśń z liniami i tagami', () => {
+    const result = toSong({
+      id: 's1',
+      pilgrimage: 'p1',
+      slug: 'barka',
+      title: 'Barka',
+      author: 'Stanisław',
+      tags: ['Maryjne'],
+      lines: [{ text: 'Witaj', chords: 'C G' }],
+      sort_order: 3,
+      is_published: false,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.tags).toEqual(['Maryjne'])
+    expect(result.data.lines).toEqual([{ text: 'Witaj', chords: 'C G' }])
+    expect(result.data.sortOrder).toBe(3)
+    expect(result.data.isPublished).toBe(false)
+  })
+
+  it('mapuje modlitwę, dzień planu i wydarzenie', () => {
+    const prayer = toPrayer({
+      id: 'pr1',
+      pilgrimage: 'p1',
+      slug: 'ojcze',
+      title: 'Ojcze',
+      body: 'Tekst',
+    })
+    expect(prayer.ok && prayer.data.body).toBe('Tekst')
+
+    const day = toPlanDay({
+      id: 'd1',
+      pilgrimage: 'p1',
+      date: '2026-08-15',
+      day_number: 1,
+    })
+    expect(day.ok && day.data.dayNumber).toBe(1)
+
+    const event = toEvent({
+      id: 'e1',
+      pilgrimage: 'p1',
+      day: 'd1',
+      slug: 'msza',
+      title: 'Msza',
+      type: 'mass',
+      starts_at: '2026-08-15T06:00:00Z',
+      ends_at: '2026-08-15T07:00:00Z',
+      place_name: 'Bazylika',
+      contact_role: 'Kapelan',
+      sort_order: 2,
+      groups: ['g1', 'g2'],
+    })
+    expect(event.ok).toBe(true)
+    if (!event.ok) return
+    expect(event.data.startsAt).toBe('2026-08-15T06:00:00Z')
+    expect(event.data.endsAt).toBe('2026-08-15T07:00:00Z')
+    expect(event.data.placeName).toBe('Bazylika')
+    expect(event.data.contactRole).toBe('Kapelan')
+    expect(event.data.sortOrder).toBe(2)
+    expect(event.data.groups).toEqual(['g1', 'g2'])
+  })
+
+  it('mapuje punkt mapy, użytkownika i ulubione', () => {
+    const point = toMapPoint({
+      id: 'mp1',
+      pilgrimage: 'p1',
+      name: 'Kaplica',
+      lat: 52.1,
+      lng: 21.2,
+      distance_km: 2.4,
+    })
+    expect(point.ok && point.data.distanceKm).toBe(2.4)
+
+    const user = toUser({
+      id: 'usr1',
+      email: 'jan@example.com',
+      role: 'admin',
+      active_pilgrimage: 'p1',
+      consent_marketing: true,
+      last_login_at: '2026-03-01T08:00:00Z',
+    })
+    expect(user.ok).toBe(true)
+    if (!user.ok) return
+    expect(user.data.role).toBe('admin')
+    expect(user.data.activePilgrimage).toBe('p1')
+    expect(user.data.consentMarketing).toBe(true)
+    expect(user.data.lastLoginAt).toBe('2026-03-01T08:00:00Z')
+
+    const favorite = toFavorite({
+      id: 'f1',
+      user: 'usr1',
+      pilgrimage: 'p1',
+      item_type: 'prayer',
+      item_id: 'pr1',
+    })
+    expect(favorite.ok && favorite.data.itemType).toBe('prayer')
+    expect(favorite.ok && favorite.data.itemId).toBe('pr1')
+  })
+
+  it('mapuje grupę, punkt użytkownika, subskrypcję push, log i e-mail', () => {
+    const group = toGroup({ id: 'g1', pilgrimage: 'p1', name: 'Biało-czerwona', color: '#fff' })
+    expect(group.ok && group.data.color).toBe('#fff')
+
+    const userPoint = toUserPoint({
+      id: 'up1',
+      user: 'usr1',
+      pilgrimage: 'p1',
+      name: 'Mój punkt',
+      lat: 1,
+      lng: 2,
+    })
+    expect(userPoint.ok && userPoint.data.name).toBe('Mój punkt')
+
+    const subscription = toPushSubscription({
+      id: 'ps1',
+      user: 'usr1',
+      endpoint: 'https://push.example.com/1',
+      p256dh: 'key',
+      auth: 'secret',
+      user_agent: 'Firefox',
+    })
+    expect(subscription.ok && subscription.data.p256dh).toBe('key')
+    expect(subscription.ok && subscription.data.userAgent).toBe('Firefox')
+
+    const log = toAccessLog({
+      id: 'al1',
+      user: 'usr1',
+      pilgrimage: 'p1',
+      action: 'list_participants',
+      record_count: 12,
+    })
+    expect(log.ok && log.data.action).toBe('list_participants')
+    expect(log.ok && log.data.recordCount).toBe(12)
+
+    const email = toEmailMessage({
+      id: 'em1',
+      to: 'jan@example.com',
+      template: 'otp',
+      status: 'sent',
+      attempts: 1,
+    })
+    expect(email.ok && email.data.template).toBe('otp')
+    expect(email.ok && email.data.attempts).toBe(1)
+  })
+})
+
+describe('mapowanie camelCase -> snake_case (zapis)', () => {
+  it('buduje rekord pieśni w nazwy pól z bazy', () => {
+    const raw = toRawSong({
+      pilgrimage: 'p1',
+      slug: 'barka',
+      title: 'Barka',
+      sortOrder: 3,
+      isPublished: true,
+    })
+
+    expect(raw).toEqual({
+      pilgrimage: 'p1',
+      slug: 'barka',
+      title: 'Barka',
+      sort_order: 3,
+      is_published: true,
+    })
+  })
+
+  it('buduje rekord uczestnika w nazwy pól z bazy', () => {
+    const raw = toRawParticipant({
+      pilgrimageId: 'p1',
+      firstName: 'Jan',
+      lastName: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      emergencyContactName: 'Anna',
+      consentProcessing: true,
+      consentHealth: false,
+      consentImage: false,
+    })
+
+    expect(raw.first_name).toBe('Jan')
+    expect(raw.last_name).toBe('Kowalski')
+    expect(raw.pilgrimage).toBe('p1')
+    expect(raw.emergency_contact_name).toBe('Anna')
+    expect(raw.consent_processing).toBe(true)
+    expect(raw.health_notes).toBeUndefined()
+  })
+})
+
+describe('rekordy niezgodne z kontraktem', () => {
+  it('odrzuca pusty rekord i nie rzuca wyjątku', () => {
+    const result = toSong({})
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.kind).toBe('validation')
+    expect(result.error.retryable).toBe(false)
+    expect(result.error.details?.[0]?.messageKey).toBe('validation.record')
+  })
+
+  it('odrzuca rekord bez wymaganego pola', () => {
+    const result = toSong({ id: 'zla', pilgrimage: 'p1', slug: 'x' })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.details?.some((detail) => detail.path.includes('title'))).toBe(true)
+  })
+
+  it('nie zamienia braku współrzędnych na NaN', () => {
+    const result = toMapPoint({ id: 'mp1', pilgrimage: 'p1', name: 'Kaplica' })
+
+    expect(result.ok).toBe(false)
+  })
+
+  it('odrzuca rekord o nieznanym statusie uczestnika', () => {
+    const result = toParticipant({
+      id: 'u1',
+      pilgrimage: 'p1',
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      status: 'nie_ma_takiego',
+    })
+
+    expect(result.ok).toBe(false)
+  })
+
+  it('nieznany typ wydarzenia mapuje się na "other", a nie na błąd', () => {
+    const result = toEvent({
+      id: 'e1',
+      pilgrimage: 'p1',
+      day: 'd1',
+      slug: 'x',
+      title: 'Coś',
+      type: 'nieznany',
+      starts_at: '2026-08-15T06:00:00Z',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.data.type).toBe('other')
+  })
+})

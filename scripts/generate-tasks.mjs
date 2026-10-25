@@ -9,7 +9,7 @@
  *
  * Użycie: node scripts/generate-tasks.mjs
  */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,7 +22,7 @@ mkdirSync(OUT, { recursive: true })
 const info = new Map()
 for (const f of readdirSync(EPICS).filter((x) => /^E\d+-.*\.md$/.test(x)).sort()) {
   const raw = readFileSync(join(EPICS, f), 'utf8')
-  const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—\-]\s*(.+)$/gm
+  const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—-]\s*(.+)$/gm
   const marks = []
   let m
   while ((m = re.exec(raw)) !== null) marks.push({ id: m[1].trim(), title: m[2].trim(), start: m.index, bodyStart: re.lastIndex })

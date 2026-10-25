@@ -1,0 +1,235 @@
+<script setup lang="ts">
+/**
+ * Zapis na pielgrzymkę - formularz wg `signupSchema`, zapis do `participants`
+ * przez repozytorium (user = zalogowany, pilgrimage = wybrana, zgody RODO
+ * z wersją i datą po stronie API).
+ */
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { signupSchema, type SignupInput } from '@ordynariat/shared'
+import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
+import { writeQueue } from '@/app/queue'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
+
+const { t } = useI18n()
+const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
+const updatePrompt = useUpdatePrompt()
+
+const form = reactive<SignupInput>({
+  pilgrimageId: pilgrimage.active?.id ?? '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  consentProcessing: true,
+  consentHealth: false,
+  consentImage: false,
+})
+
+const errors = ref<Record<string, string>>({})
+const done = ref(false)
+const queued = ref(false)
+const busy = ref(false)
+
+const fieldError = (field: string): string | undefined => errors.value[field]
+const enrollmentOpen = computed(() => pilgrimage.active?.enrollmentOpen ?? false)
+
+const newIdempotencyKey = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+/** Szkic w sessionStorage przeżywa przeładowanie przy aktualizacji (P-05, F-10). */
+const DRAFT_KEY = 'ordynariat:signup:draft'
+const saveDraft = (): void => {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form))
+  } catch {
+    /* tryb prywatny - szkic tylko w pamięci */
+  }
+}
+const clearDraft = (): void => {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+// „Odśwież" w pasku aktualizacji nie może zgubić wypełnionego formularza (P-05).
+const initialForm = JSON.stringify(form)
+let unregisterDirtyGuard: (() => void) | null = null
+watch(form, saveDraft, { deep: true })
+onMounted(() => {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (raw) Object.assign(form, JSON.parse(raw))
+  } catch {
+    /* uszkodzony szkic ignorujemy */
+  }
+  unregisterDirtyGuard = updatePrompt.registerDirtyGuard(() => JSON.stringify(form) !== initialForm)
+})
+onUnmounted(() => unregisterDirtyGuard?.())
+
+const submit = async (): Promise<void> => {
+  errors.value = {}
+  const parsed = signupSchema.safeParse({ ...form, pilgrimageId: pilgrimage.active?.id ?? '' })
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join('.')
+      if (!errors.value[key]) errors.value[key] = String(issue.message)
+    }
+    return
+  }
+  busy.value = true
+  const input = {
+    ...parsed.data,
+    consentVersion: '2026-01',
+  }
+  const idempotencyKey = newIdempotencyKey()
+
+  try {
+    // Bez sieci nie ma po co czekać na timeout - od razu do kolejki.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      queued.value = true
+      clearDraft()
+      return
+    }
+
+    const result = await session.repos.participants.create(input, {
+      headers: { 'X-Idempotency-Key': idempotencyKey },
+    })
+    if (result.ok) {
+      done.value = true
+      clearDraft()
+      return
+    }
+    if (result.error.retryable) {
+      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      queued.value = true
+      clearDraft()
+      return
+    }
+    errors.value = { form: result.error.message }
+  } catch (error) {
+    errors.value = {
+      form: error instanceof Error ? error.message : t('signup.error'),
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
+</script>
+
+<template>
+  <q-page padding>
+    <div class="q-mx-auto" style="max-width: 640px">
+      <h1 class="text-h5 q-mb-md">{{ t('signup.title') }}</h1>
+
+      <q-banner v-if="done" dense class="bg-positive text-white q-mb-md">{{ t('signup.done') }}</q-banner>
+      <q-banner v-else-if="queued" dense class="bg-info text-white q-mb-md" data-testid="signup-queued">
+        {{ t('signup.queued') }}
+      </q-banner>
+      <q-banner v-else-if="!enrollmentOpen" dense class="bg-warning text-black q-mb-md">
+        {{ t('signup.closed') }}
+      </q-banner>
+
+      <q-form v-else @submit.prevent="submit">
+        <q-banner v-if="errors['form']" dense class="bg-negative text-white q-mb-md">{{
+          errors['form']
+        }}</q-banner>
+
+        <q-input
+          v-model="form.firstName"
+          :label="t('signup.firstName')"
+          :error-message="fieldError('firstName')"
+          :error="!!fieldError('firstName')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.lastName"
+          :label="t('signup.lastName')"
+          :error-message="fieldError('lastName')"
+          :error="!!fieldError('lastName')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.email"
+          :label="t('signup.email')"
+          type="email"
+          :error-message="fieldError('email')"
+          :error="!!fieldError('email')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.phone"
+          :label="t('signup.phone')"
+          type="tel"
+          :error-message="fieldError('phone')"
+          :error="!!fieldError('phone')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.birthDate"
+          :label="t('signup.birthDate')"
+          type="date"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-select
+          v-model="form.shirtSize"
+          :options="[...shirtSizes]"
+          :label="t('signup.shirtSize')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.healthNotes"
+          :label="t('signup.healthNotes')"
+          :error-message="fieldError('consentHealth')"
+          :error="!!fieldError('consentHealth')"
+          type="textarea"
+          rows="2"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.emergencyContactName"
+          :label="t('signup.emergencyName')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.emergencyContactPhone"
+          :label="t('signup.emergencyPhone')"
+          type="tel"
+          outlined
+          class="q-mb-sm"
+        />
+
+        <q-checkbox v-model="form.consentProcessing" :label="t('signup.consentProcessing')" />
+        <q-checkbox v-model="form.consentHealth" :label="t('signup.consentHealth')" />
+        <q-checkbox v-model="form.consentImage" :label="t('signup.consentImage')" />
+
+        <q-btn
+          type="submit"
+          color="primary"
+          no-caps
+          size="lg"
+          class="full-width q-mt-md"
+          :loading="busy"
+          :label="t('signup.submit')"
+        />
+      </q-form>
+    </div>
+  </q-page>
+</template>

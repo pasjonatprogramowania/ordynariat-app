@@ -1,0 +1,36 @@
+{
+  "name": "@ordynariat/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel organizatora pielgrzymek Ordynariatu Polowego (SPA, Quasar).",
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 5174",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@fontsource/poppins": "^5.3.0",
+    "@ordynariat/api-client": "*",
+    "@ordynariat/shared": "*",
+    "@ordynariat/ui": "*",
+    "@quasar/extras": "^2.1.0",
+    "pinia": "^4.1.0",
+    "quasar": "^2.35.0",
+    "vue": "^3.5.44",
+    "vue-i18n": "^11.4.16",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@quasar/vite-plugin": "^1.12.0",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vue/test-utils": "^2.5.1",
+    "sass-embedded": "^1.93.2",
+    "typescript": "^5.6.0",
+    "vite": "^7.3.7",
+    "vitest": "^5.0.5",
+    "vue-tsc": "^3.3.13"
+  }
+}

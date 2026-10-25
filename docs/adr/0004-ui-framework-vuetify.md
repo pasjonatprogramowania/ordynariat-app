@@ -1,6 +1,6 @@
 # ADR-0004: Vuetify jako biblioteka komponentów UI
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0015
 - **Data:** 2026-10-11
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `apps/web`, `apps/admin`, `packages/ui`

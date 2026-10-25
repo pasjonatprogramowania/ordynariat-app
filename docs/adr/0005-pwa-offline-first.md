@@ -1,6 +1,6 @@
 # ADR-0005: PWA offline-first ze strategią stale-while-revalidate
 
-- **Status:** Zatwierdzony
+- **Status:** Zatwierdzony (punkt 4 — biblioteka `idb` — skorygowany przez ADR-0017)
 - **Data:** 2026-10-11
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `apps/web`, `vite.config.ts`, `infra/caddy`
