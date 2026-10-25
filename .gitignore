@@ -66,3 +66,6 @@ tmp/
 # issue) trzyma docs/backlog/.issues.json, który JEST wersjonowany.
 .gh-tmp/
 scripts/.sync-run.log
+
+# --- stan lokalny narzędzia Serena (nie wersjonujemy) ---
+.serena/
