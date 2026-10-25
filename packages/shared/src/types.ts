@@ -132,7 +132,9 @@ export interface Participant {
   consentSource?: ConsentSource
   consentIpHash?: string
   deletionRequestedAt?: string
+  /** Znaczniki czasu z bazy - potrzebne do wykrycia konfliktu edycji. */
   createdAt?: string
+  updatedAt?: string
 }
 
 export interface SongLine {
@@ -321,7 +323,7 @@ export interface ParticipantEdit {
   emergencyContactPhone?: string | null
 }
 
-/** Pola administracyjne uczestnika - tylko rola `admin` (E3-05, panel). */
+/** Pola, które organizator może zmienić w panelu (E3-05, E3-14). */
 export interface ParticipantAdminEdit extends ParticipantEdit {
   status?: ParticipantStatus
   groupId?: string | null

@@ -6,6 +6,7 @@ import {
   otpCodeSchema,
   otpRequestSchema,
   otpVerifySchema,
+  participantAdminEditSchema,
   participantEditSchema,
   pilgrimageFormSchema,
   planDayFormSchema,
@@ -87,6 +88,32 @@ describe('participantEditSchema', () => {
 
   it('odrzuca za krótki telefon', () => {
     expect(participantEditSchema.safeParse({ phone: '123' }).success).toBe(false)
+  })
+})
+
+describe('participantAdminEditSchema', () => {
+  it('przyjmuje status, grupę i notatkę', () => {
+    const result = participantAdminEditSchema.safeParse({
+      status: 'confirmed',
+      groupId: 'g-1',
+      notes: 'Zgłoszenie telefoniczne',
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('dopuszcza wyczyszczenie grupy', () => {
+    expect(participantAdminEditSchema.safeParse({ status: 'pending', groupId: null }).success).toBe(true)
+  })
+
+  it('odrzuca nieznany status', () => {
+    expect(participantAdminEditSchema.safeParse({ status: 'inny' }).success).toBe(false)
+  })
+
+  it('usuwa PESEL z danych formularza (formularz go nie edytuje)', () => {
+    const result = participantAdminEditSchema.safeParse({ status: 'pending', pesel: '90010112345' })
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data).not.toHaveProperty('pesel')
   })
 })
 

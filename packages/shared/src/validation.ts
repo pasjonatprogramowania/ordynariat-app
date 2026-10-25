@@ -26,6 +26,7 @@ export const otpCodeSchema = z
 const optionalText = (max: number, message: string) => z.string().trim().max(max, message).optional()
 
 const shirtSize = z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'])
+const participantStatus = z.enum(['pending', 'confirmed', 'waitlist', 'cancelled'])
 const userRole = z.enum(['user', 'admin'])
 const pilgrimageStatus = z.enum(['draft', 'published', 'archived'])
 const eventType = z.enum(['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other'])
@@ -109,6 +110,14 @@ export const participantEditSchema = z.object({
   emergencyContactPhone: optionalText(40, 'validation.emergencyContact'),
 })
 export type ParticipantEditInput = z.infer<typeof participantEditSchema>
+
+/** Pola uczestnika edytowane przez organizatora w panelu (E3-05). */
+export const participantAdminEditSchema = participantEditSchema.extend({
+  status: participantStatus,
+  groupId: z.string().nullable().optional(),
+  notes: optionalText(1000, 'validation.notes'),
+})
+export type ParticipantAdminEditInput = z.infer<typeof participantAdminEditSchema>
 
 /* ------------------------------------------------------------------ */
 /* Treści organizatora (panel, E3)                                      */

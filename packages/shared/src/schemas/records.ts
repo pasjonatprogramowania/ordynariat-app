@@ -103,6 +103,7 @@ export const participantRecordSchema = z.object({
   consent_ip_hash: optionalText(128),
   deletion_requested_at: optionalText(64),
   created: optionalText(64),
+  updated: optionalText(64),
 })
 
 export const songRecordSchema = z.object({

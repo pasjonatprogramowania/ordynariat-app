@@ -241,3 +241,76 @@ describe('komplet repozytoriów', () => {
     expect(repositories.auth).toBeDefined()
   })
 })
+
+const participantRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'u1',
+  pilgrimage: 'p1',
+  first_name: 'Jan',
+  last_name: 'Kowalski',
+  email: 'jan@example.com',
+  phone: '123456789',
+  status: 'pending',
+  updated: '2026-01-01 10:00:00.000Z',
+  ...overrides,
+})
+
+describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
+  it('wysyła paginację, sortowanie i filtr jako parametry serwera', async () => {
+    const { calls } = installFetch(() => listBody([]))
+
+    await new ParticipantsRepository(client()).listPage('p1', {
+      page: 2,
+      perPage: 50,
+      sort: '-lastName',
+      filter: 'pilgrimage = "p1" && status = "confirmed"',
+    })
+
+    const params = new URL(calls[0]?.url ?? '').searchParams
+    expect(params.get('page')).toBe('2')
+    expect(params.get('perPage')).toBe('50')
+    expect(params.get('sort')).toBe('-lastName')
+    expect(params.get('filter')).toBe('pilgrimage = "p1" && status = "confirmed"')
+  })
+
+  it('updateAdmin wysyła PATCH wyłącznie ze zmienionym polem', async () => {
+    const { calls } = installFetch(() => jsonResponse(participantRecord({ status: 'confirmed' })))
+
+    const result = await new ParticipantsRepository(client()).updateAdmin('u1', { status: 'confirmed' })
+
+    expect(result.ok).toBe(true)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.body).toEqual({ status: 'confirmed' })
+  })
+
+  it('konflikt wersji kończy się błędem 409 bez wysłania PATCH-a', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse(participantRecord({ updated: '2026-02-02 10:00:00.000Z' })),
+    )
+
+    const result = await new ParticipantsRepository(client()).updateAdmin(
+      'u1',
+      { status: 'confirmed' },
+      '2026-01-01 10:00:00.000Z',
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.status).toBe(409)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.method).toBe('GET')
+  })
+
+  it('błąd 422 wskazuje konkretne pole formularza', async () => {
+    installFetch(() =>
+      pbError(422, { phone: { code: 'validation_invalid_format', message: 'Nieprawidłowy telefon' } }),
+    )
+
+    const result = await new ParticipantsRepository(client()).updateAdmin('u1', { phone: '123' })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.kind).toBe('validation')
+    expect(result.error.details?.[0]?.path).toBe('phone')
+  })
+})

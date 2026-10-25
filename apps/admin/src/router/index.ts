@@ -1,6 +1,5 @@
 /**
- * Trasy panelu organizatora - wykaz z E3-01 (podzbiór na fale W1-W3:
- * szkielet, guard, kontekst, tabela uczestników; reszta w Z-12).
+ * Trasy panelu organizatora - pełna tabela z E3-01.
  *
  * `base` to `/admin/` (vite.config), więc ścieżki są względne wobec niego.
  * Każdy widok ładuje się leniwie; kontekst pielgrzymki NIE jest segmentem
@@ -21,14 +20,16 @@ export const router = createRouter({
 router.beforeEach((to) => {
   const session = useAdminSessionStore()
   const context = useAdminContextStore()
-  const contextParam = to.meta.contextParam === 'id' ? String(to.params.id ?? '') : ''
+  const fromParams =
+    to.meta.contextFromParams === true && typeof to.params.id === 'string' && to.params.id.length > 0
   const decision = decideGuard(
     {
       authenticated: session.isAuthenticated,
       isAdmin: session.isAdmin,
-      hasContext: context.hasContext || Boolean(contextParam),
+      hasContext: context.hasContext || fromParams,
       requiresAdmin: to.meta.requiresAdmin === true,
-      requiresContext: to.meta.requiresContext === true,
+      requiresContext: to.meta.requiresAdminContext === true,
+      guestOnly: to.meta.guestOnly === true,
     },
     to.fullPath,
   )
@@ -38,10 +39,11 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  // Tylko trasa, w której `:id` jest pielgrzymką, ustawia kontekst (E3-03 § 7).
-  if (to.meta.contextParam !== 'id') return
+  // Trasa z jawnym :id pielgrzymki ustawia kontekst (link działa po wklejeniu, E3-03 § 7).
+  // Uwaga: :id uczestnika NIE jest identyfikatorem pielgrzymki - dlatego flaga w meta.
+  if (to.meta.contextFromParams !== true) return
   const id = to.params.id
-  if (typeof id === 'string') useAdminContextStore().syncFromRoute(id)
+  if (typeof id === 'string' && id.length > 0) useAdminContextStore().syncFromRoute(id)
 })
 
 export default router

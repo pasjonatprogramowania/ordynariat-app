@@ -521,8 +521,28 @@ export class ParticipantsRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantEdit(patch), toParticipant)
   }
 
-  /** Edycja administracyjna (status, grupa, notatka, zgody) - tylko rola `admin`. */
-  async updateAdmin(id: string, patch: ParticipantAdminEdit): Promise<Result<Participant>> {
+  /**
+   * Edycja organizatora (E3-05, E3-14) z optymistyczną blokadą: gdy podano
+   * `expectedUpdatedAt`, najpierw sprawdzamy, czy rekord nie zmienił się
+   * od czasu otwarcia formularza. Konflikt kończy się błędem 409 bez zapisu.
+   */
+  async updateAdmin(
+    id: string,
+    patch: ParticipantAdminEdit,
+    expectedUpdatedAt?: string,
+  ): Promise<Result<Participant>> {
+    if (expectedUpdatedAt) {
+      const current = await this.getById(id)
+      if (!current.ok) return current
+      if (current.data.updatedAt && current.data.updatedAt !== expectedUpdatedAt) {
+        return fail({
+          kind: 'server',
+          status: 409,
+          message: 'Rekord został zmieniony przez inną osobę - odśwież dane.',
+          retryable: false,
+        })
+      }
+    }
     return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
   }
 
@@ -1055,3 +1075,4 @@ export class LibraryRepository {
     return result.ok ? result.data : this.fallback.mapPoints
   }
 }
+

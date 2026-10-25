@@ -240,6 +240,7 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentIpHash: text(raw.consent_ip_hash),
     deletionRequestedAt: text(raw.deletion_requested_at),
     createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -291,20 +292,30 @@ export const toRawParticipantEdit = (patch: ParticipantEdit): RawRecord =>
     emergency_contact_phone: patch.emergencyContactPhone,
   })
 
-/** Zmiana pól administracyjnych uczestnika przez organizatora (E3-05/E3-14). */
-export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecord =>
-  compact({
-    ...toRawParticipantEdit(patch),
-    status: patch.status,
-    group: patch.groupId === null ? '' : patch.groupId,
-    notes: patch.notes === null ? '' : patch.notes,
-    consent_processing: patch.consentProcessing,
-    consent_health: patch.consentHealth,
-    consent_image: patch.consentImage,
-    consent_version: patch.consentVersion,
-    consent_source: patch.consentSource,
-    deletion_requested_at: patch.deletionRequestedAt === null ? '' : patch.deletionRequestedAt,
-  })
+/**
+ * Zmiana rekordu przez organizatora (E3-05, E3-14). `undefined` = pole bez zmian,
+ * `null` = wyczyszczenie pola (PocketBase przyjmuje pusty string w polach
+ * opcjonalnych i relacji).
+ */
+export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecord => {
+  const raw: RawRecord = {}
+  if (patch.status !== undefined) raw.status = patch.status
+  if (patch.groupId !== undefined) raw.group = patch.groupId ?? ''
+  if (patch.notes !== undefined) raw.notes = patch.notes ?? ''
+  if (patch.phone !== undefined) raw.phone = patch.phone
+  if (patch.shirtSize !== undefined) raw.shirt_size = patch.shirtSize ?? ''
+  if (patch.healthNotes !== undefined) raw.health_notes = patch.healthNotes ?? ''
+  if (patch.emergencyContactName !== undefined) raw.emergency_contact_name = patch.emergencyContactName ?? ''
+  if (patch.emergencyContactPhone !== undefined)
+    raw.emergency_contact_phone = patch.emergencyContactPhone ?? ''
+  if (patch.consentProcessing !== undefined) raw.consent_processing = patch.consentProcessing
+  if (patch.consentHealth !== undefined) raw.consent_health = patch.consentHealth
+  if (patch.consentImage !== undefined) raw.consent_image = patch.consentImage
+  if (patch.consentVersion !== undefined) raw.consent_version = patch.consentVersion
+  if (patch.consentSource !== undefined) raw.consent_source = patch.consentSource
+  if (patch.deletionRequestedAt !== undefined) raw.deletion_requested_at = patch.deletionRequestedAt ?? ''
+  return raw
+}
 
 /* ------------------------------------------------------------------ */
 /* songs                                                               */
