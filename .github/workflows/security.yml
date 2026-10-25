@@ -127,6 +127,9 @@ jobs:
   codeql:
     name: CodeQL (JS/TS)
     runs-on: ubuntu-latest
+    # Wymaga włączenia code scanning w ustawieniach repozytorium (operacja człowieka).
+    # Do tego czasu wynik jest raportowany, ale nie blokuje PR-a - inaczej żaden PR nie przejdzie.
+    continue-on-error: true
     timeout-minutes: 20
     steps:
       - name: Checkout

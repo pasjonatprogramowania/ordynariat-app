@@ -50,7 +50,7 @@ Rejestr jest częścią tego dokumentu, a nie komentarzem w workflow. Wpis w iss
 | --- | --- | --- | --- | --- |
 | Zależności npm (produkcyjne) | `npm audit --omit=dev --audit-level=high --json` | PR + poniedziałek 04:00 UTC | podatność `high` lub `critical` | `audit-report.json` jako artefakt CI |
 | Obrazy Docker (baza) | `trivy image` | PR + poniedziałek | `critical` (skanowanie `high` jest raportowane, ale nie blokuje) | `trivy-*.json` jako artefakt CI |
-| Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | znaleziska CodeQL wg konfiguracji GitHub | alert w Security tab |
+| Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | znaleziska CodeQL wg konfiguracji GitHub | alert w Security tab; **wymaga włączenia code scanning w ustawieniach repo** (do tego czasu `continue-on-error`, wynik w adnotacjach) |
 | Sekrety | `gitleaks` | PR + poniedziałek | wykrycie wzorca sekretu w historii/PR | raport akcji |
 | Licencje | `npx license-checker@25.0.1` | PR + poniedziałek | licencja spoza allowlisty | log akcji |
 | Podatności zależności | Dependabot (npm, Docker, Actions) | tygodniowo | nie blokuje; otwiera PR | PR + alert |
