@@ -1,0 +1,48 @@
+# Nadpisanie staging (D-13, ADR-0018) — nakładka na docker-compose.yml.
+# Ten sam zestaw usług co produkcja, ale: osobny projekt compose
+# (`ordynariat-staging`), osobne wolumeny, inne porty hosta, seed startowy
+# i Basic Auth + noindex przez montowany snippet staging.caddy.
+#
+# Base nie buduje obrazów (produkcja robi pull z ghcr.io) — staging też nie.
+# Uruchomienie:
+#   docker compose -f infra/docker/docker-compose.yml \
+#     -f infra/docker/docker-compose.staging.yml --env-file .env.staging up -d
+
+name: ordynariat-staging
+
+services:
+  api:
+    # `!override` zastępuje listy z pliku podstawowego (Compose >= 2.24).
+    ports: !override
+      - '8091:8090'
+    volumes: !override
+      - pb_data_staging:/pb/pb_data
+    environment:
+      APP_ENV: staging
+      # Na stagingu dane demonstracyjne są potrzebne (osobna baza, fikstury).
+      SEED_ON_START: '${SEED_ON_START:-true}'
+
+  caddy:
+    ports: !override
+      - '8081:80'
+      - '8444:443'
+    volumes: !override
+      - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../infra/caddy/staging.caddy:/etc/caddy/extra/staging.caddy:ro
+      - caddy_data_staging:/data
+      - caddy_config_staging:/config
+      - caddy_logs_staging:/var/log/caddy
+    environment:
+      APP_ADDRESS: '${APP_ADDRESS:-http://localhost}'
+      STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'
+      STAGING_BASIC_AUTH_HASH: '${STAGING_BASIC_AUTH_HASH:-}'
+
+volumes:
+  pb_data_staging:
+    name: pb_data_staging
+  caddy_data_staging:
+    name: caddy_data_staging
+  caddy_config_staging:
+    name: caddy_config_staging
+  caddy_logs_staging:
+    name: caddy_logs_staging

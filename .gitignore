@@ -31,6 +31,7 @@ pb_data/
 .env
 .env.*
 !.env.example
+!.env.staging.example
 !apps/*/.env.example
 !packages/*/.env.example
 *.pem

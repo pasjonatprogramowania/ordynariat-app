@@ -1,6 +1,8 @@
-# Obraz API — PocketBase 0.40.5 budowany ze źródeł binarki (ADR-0011 § 2).
+# Obraz API — PocketBase 0.40.5 budowany z binarki (ADR-0011 § 2, D-02).
 #
-# PocketBase nie ma oficjalnego obrazu Docker. Budujemy własny, żeby:
+# Kontekst budowania = katalog główny repozytorium
+# (compose override ustawia context ../..), więc ścieżki COPY liczone są
+# od korzenia repo. Własny obraz, żeby:
 #   - jednoznacznie ustalić ścieżkę wolumenu (/pb/pb_data) i port (8090),
 #   - mieć kontrolę nad łańcuchem dostaw (binarka po wersji + weryfikacja SHA256),
 #   - móc ustawić GOMEMLIMIT zgodnie z limitem pamięci kontenera.
@@ -30,26 +32,35 @@ RUN set -eux; \
 # --- etap docelowy ---------------------------------------------------------
 FROM alpine:3.21
 
-# wget — healthcheck kontenera; tzdata — strefa czasowa UTC; ca-certificates — SMTP/TLS.
-RUN apk add --no-cache ca-certificates tzdata wget \
+# wget — healthcheck kontenera i oczekiwanie entrypointu na /api/health;
+# tzdata — strefa czasowa UTC; ca-certificates — SMTP/TLS; nodejs — seed startowy.
+RUN apk add --no-cache ca-certificates tzdata wget nodejs \
  && addgroup -S pocketbase \
- && adduser -S -G pocketbase pocketbase
+ && adduser -S -u 1000 -G pocketbase pocketbase
 
-WORKDIR /pb
+# Katalog roboczy aplikacji (seed liczy ROOT = ../../.. od apps/api/seed/seed.mjs).
+WORKDIR /app
+
 COPY --from=download /tmp/pb/pocketbase /pb/pocketbase
-COPY docker-entrypoint.sh /pb/docker-entrypoint.sh
+COPY apps/api/docker-entrypoint.sh /pb/docker-entrypoint.sh
+# Migracje i hooki są częścią obrazu — wersjonowane razem z kodem (D-02 krok 4).
+COPY apps/api/migrations /pb/pb_migrations
+COPY apps/api/hooks /pb/pb_hooks
+# Seed idempotentny i dane prototypu, z których czyta (ROOT = ../../..).
+COPY apps/api/seed /app/apps/api/seed
+COPY legacy/pielgrzym-vue/src/data /app/legacy/pielgrzym-vue/src/data
 
-# Katalogi montowane z repo (migracje/hooki) muszą istnieć w obrazie, żeby
-# kontener działał także bez montowania (np. test obrazu, smoke test).
+# Katalogi robocze PocketBase muszą istnieć także bez montowania wolumenu.
 RUN chmod +x /pb/docker-entrypoint.sh /pb/pocketbase \
  && mkdir -p /pb/pb_data /pb/pb_migrations /pb/pb_hooks \
- && chown -R pocketbase:pocketbase /pb
+ && chown -R pocketbase:pocketbase /pb /app
 
 ENV TZ=UTC
 EXPOSE 8090
 # Kontener działa jako użytkownik nieuprzywilejowany (ADR-0009 § 5).
 USER pocketbase
-# Wolumen danych — nazwa w compose: pb_data.
+# Wolumen danych — nazwa w compose: pb_data (staging: pb_data_staging).
 VOLUME /pb/pb_data
+HEALTHCHECK --interval=30s --timeout=3s --retries=5 CMD wget -qO- http://127.0.0.1:8090/api/health || exit 1
 
 ENTRYPOINT ["/pb/docker-entrypoint.sh"]

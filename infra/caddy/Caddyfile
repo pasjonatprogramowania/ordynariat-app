@@ -1,0 +1,58 @@
+# Caddy - reverse proxy: jeden adres dla web, admin i API.
+# Ten sam plik lokalnie i na produkcji, roznice tylko przez zmienne
+# srodowiskowe (ADR-0007 pkt 3, ADR-0009 pkt 6).
+#
+# Naglowki bezpieczenstwa (CSP, HSTS, X-Frame-Options) dostarcza R-06 w E8 -
+# nie duplikuj ich tutaj, zostaw to zadanie R-06.
+{
+	email {$CADDY_EMAIL:admin@example.com}
+	admin off
+}
+
+{$APP_ADDRESS:http://localhost} {
+	encode zstd gzip
+
+	# Logi dostepu w JSON, z rotacja. Bez cial zadan - nie logujemy
+	# kodow OTP ani danych osobowych (ADR-0010).
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+
+	# Opcjonalne rozszerzenia (np. staging Basic Auth). Pusty katalog nie jest
+	# bledem - pusty glob w import nie failuje. Na stagingu D-13 montuje tutaj
+	# infra/caddy/staging.caddy.
+	import /etc/caddy/extra/*.caddy
+
+	# Wazne: `respond` jest w kolejnosci Caddy PO grupach `handle`, wiec
+	# blokady MUSZA byc w `handle` - inaczej /_/ trafia do fallbacku SPA
+	# i zwraca 200 (sprawdzone na zywym stosie).
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Panel diagnostyczny PocketBase nie jest panelem organizatora
+	# (ADR-0002 pkt 6). Blokada bez przekierowania i bez zdradzania,
+	# ze panel istnieje (brak naglowka Location).
+	handle /_/* {
+		respond 404
+	}
+
+	# Kolejnosc blokow decyduje o poprawnosci: /api i /admin przed ogolnym.
+	# Zadanie do /api/* nigdy nie zwraca HTML (dowod poprawnej kolejnosci).
+	handle /api/* {
+		reverse_proxy api:8090
+	}
+
+	handle /admin/* {
+		# Bez stripowania prefiksu - nginx w obrazie admin obsluguje /admin/ sam.
+		reverse_proxy admin:8080
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}
