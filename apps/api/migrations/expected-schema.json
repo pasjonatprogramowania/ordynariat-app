@@ -111,9 +111,7 @@
         "sort_order": "number",
         "updated": "autodate"
       },
-      "indexes": [
-        "CREATE INDEX `idx_groups_pilgrimage` ON `groups` (`pilgrimage`)"
-      ],
+      "indexes": ["CREATE INDEX `idx_groups_pilgrimage` ON `groups` (`pilgrimage`)"],
       "listRule": "pilgrimage.status = \"published\" || @request.auth.role = \"admin\"",
       "viewRule": "pilgrimage.status = \"published\" || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",
@@ -134,9 +132,7 @@
         "pilgrimage": "relation",
         "updated": "autodate"
       },
-      "indexes": [
-        "CREATE INDEX `idx_map_points_pilgrimage` ON `map_points` (`pilgrimage`)"
-      ],
+      "indexes": ["CREATE INDEX `idx_map_points_pilgrimage` ON `map_points` (`pilgrimage`)"],
       "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",
@@ -257,19 +253,43 @@
         "title": "text",
         "updated": "autodate"
       },
-      "indexes": [
-        "CREATE UNIQUE INDEX `idx_prayers_pilgrimage_slug` ON `prayers` (`pilgrimage`, `slug`)"
-      ],
+      "indexes": ["CREATE UNIQUE INDEX `idx_prayers_pilgrimage_slug` ON `prayers` (`pilgrimage`, `slug`)"],
       "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",
       "updateRule": "@request.auth.role = \"admin\"",
       "deleteRule": "@request.auth.role = \"admin\""
     },
+    "push_outbox": {
+      "type": "base",
+      "fields": {
+        "attempts": "number",
+        "body": "text",
+        "created": "autodate",
+        "event": "relation",
+        "last_error": "text",
+        "pilgrimage": "relation",
+        "sent_at": "date",
+        "title": "text",
+        "updated": "autodate",
+        "url": "text"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_push_outbox_pending` ON `push_outbox` (`sent_at`, `created`)",
+        "CREATE INDEX `idx_push_outbox_pilgrimage` ON `push_outbox` (`pilgrimage`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "push_subscriptions": {
       "type": "base",
       "fields": {
         "auth": "text",
+        "consent_at": "date",
+        "consent_version": "text",
         "created": "autodate",
         "endpoint": "text",
         "p256dh": "text",
@@ -303,9 +323,7 @@
         "title": "text",
         "updated": "autodate"
       },
-      "indexes": [
-        "CREATE UNIQUE INDEX `idx_songs_pilgrimage_slug` ON `songs` (`pilgrimage`, `slug`)"
-      ],
+      "indexes": ["CREATE UNIQUE INDEX `idx_songs_pilgrimage_slug` ON `songs` (`pilgrimage`, `slug`)"],
       "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "viewRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",

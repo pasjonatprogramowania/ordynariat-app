@@ -30,6 +30,7 @@
 | 5 | Komunikacja organizacyjna | pielgrzymi, którzy wyrazili zgodę | e-mail, imię | zgoda (art. 6 ust. 1 lit. a) | — | do wycofania zgody |
 | 6 | Dokumentacja wizerunkowa (jeśli dotyczy) | uczestnicy, którzy wyrazili zgodę | wizerunek | zgoda (art. 6 ust. 1 lit. a) | — | 12 mies. od zakończenia |
 | 7 | Audyt dostępu do danych osobowych | organizatorzy | identyfikator, data i zakres dostępu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | — | 12 mies. |
+| 8 | Powiadomienia o zmianie planu pielgrzymki ([ADR-0012](../adr/0012-powiadomienia-push.md)) | pielgrzymi, którzy wyrazili zgodę | identyfikator subskrypcji (`endpoint`), klucze kryptograficzne (`p256dh`, `auth`), `user_agent`, wersja i znacznik czasu zgody (`consent_version`, `consent_at`) | **[PLANOWANE]** — projektowana zgoda (art. 6 ust. 1 lit. a), do zatwierdzenia przez administratora danych; do czasu zatwierdzenia funkcja pozostaje wyłączona | usługi powiadomień dostawców przeglądarek (wyłącznie metadane: IP, endpoint, czas; treść szyfrowana end-to-end) | do wycofania zgody, maks. 12 mies. od `pilgrimages.end_date` |
 
 ## 3. Minimalizacja — czego NIE zbieramy
 
@@ -50,6 +51,7 @@
 | Dane o zdrowiu (art. 9) | `participants.consent_health` | tak, **jeśli** wypełniono `health_notes` | osobny, niezaznaczony domyślnie checkbox |
 | Wizerunek | `participants.consent_image` | nie | formularz zapisu |
 | Komunikacja informacyjna | `users.consent_marketing` | nie | rejestracja / konto |
+| Powiadomienia o zmianie planu ([ADR-0012](../adr/0012-powiadomienia-push.md)) | `push_subscriptions.consent_version` i `push_subscriptions.consent_at` | nie | przełącznik w ustawieniach (wyłącznie po geście użytkownika); checkbox nigdy domyślnie zaznaczony; wycofanie z poziomu konta (usunięcie subskrypcji), bez kontaktu z organizatorem |
 
 **Wymagania techniczne zgód:**
 
@@ -71,6 +73,8 @@
 | Logi uwierzytelniania | 12 mies. | zadanie cykliczne |
 | Kody OTP (`_otps`) | automatycznie po wygaśnięciu (15 min) | cron PocketBase |
 | Kolejka e-maili | 90 dni | zadanie cykliczne |
+| Subskrypcje push (`push_subscriptions`) | do wycofania zgody; maks. 12 mies. od `pilgrimages.end_date` (zgodnie z `pilgrimages.retention_months`) | zadanie cykliczne + kasowanie przy wyłączeniu powiadomień; subskrypcje martwe (`404`/`410` od dostawcy) kasowane natychmiast przez workera |
+| Kolejka powiadomień (`push_outbox`, bez danych osobowych) | 30 dni po `sent_at`; wiersze niewysłane kasowane przy archiwizacji pielgrzymki | zadanie cykliczne workera |
 | Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `backup.sh` |
 
 **Zasada bezpieczeństwa procedury usuwania:** zadanie najpierw **raportuje liczbę
@@ -128,6 +132,7 @@ Brak odpowiedzi w tym terminie jest błędem procesu i wymaga eskalacji do admin
 | Błąd ludzki — edycja cudzej pielgrzymki | średnie | średnie | zawsze widoczny kontekst pielgrzymki; log dostępu |
 | Dane osobowe w repozytorium | niskie | wysokie | zakaz w `AGENTS.md`, dane fikcyjne w seedach, test wykrywający (`T-13`) |
 | Brak realizacji prawa do usunięcia w terminie | średnie | średnie | funkcja w panelu + monitoring zaległych wniosków |
+| Przechwycenie subskrypcji push (kradzież urządzenia) → powiadomienie o zmianie planu trafia do niewłaściciela ([ADR-0012](../adr/0012-powiadomienia-push.md)) | niskie | średnie | wycofanie zgody jednym przełącznikiem, brak danych osobowych w treści powiadomienia, kasowanie subskrypcji po `404`/`410` |
 
 ## 9. Transfer danych poza EOG
 
@@ -144,6 +149,7 @@ Wybór dostawcy i jego uzasadnienie odnotowujemy tutaj **przed** wdrożeniem pro
 | Dostawca | Region UE | Umowa powierzenia | Decyzja |
 | --- | --- | --- | --- |
 | — | — | — | do uzupełnienia w zadaniu `R-10` |
+| Usługi Web Push dostawców przeglądarek (Google/Firefox, Mozilla, Apple) — wyłącznie metadane (IP, endpoint, czas wysyłki); treść szyfrowana end-to-end ([ADR-0012](../adr/0012-powiadomienia-push.md)) | nie (Google/Apple) | nie dotyczy (przepływ ograniczony do metadanych, treść szyfrowana) | dopuszczone w zakresie metadanych, wymaga zatwierdzenia administratora danych; bez zatwierdzenia powiadomienia nie są włączane na produkcji |
 
 ## 10. Naruszenia ochrony danych (art. 33–34)
 

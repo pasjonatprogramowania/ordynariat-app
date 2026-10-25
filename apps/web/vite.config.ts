@@ -7,7 +7,6 @@ import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { manifestOptions } from './src/pwa/manifest'
-import { runtimeCachingOptions } from './src/pwa/runtimeCaching'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
 // (polityka systemu, "Access is denied" przy transformacie quasar.client.js).
@@ -38,7 +37,11 @@ export default defineConfig({
       // Nowy SW czeka na decyzję użytkownika - zakaz automatycznego skipWaiting
       // (ADR-0005 § 5). Rejestracją zajmuje się `src/pwa/registerServiceWorker.ts`.
       registerType: 'prompt',
-      strategies: 'generateSW',
+      // Własne źródło SW (ADR-0012 § 8): strategie cache i handlery push
+      // są w `src/pwa/sw.ts`, Workbox nie generuje ich z konfiguracji.
+      strategies: 'injectManifest',
+      srcDir: 'src/pwa',
+      filename: 'sw.ts',
       injectRegister: false,
       includeAssets: [
         'icons/icon-96.png',
@@ -49,15 +52,8 @@ export default defineConfig({
         'fonts/*.woff2',
       ],
       manifest: manifestOptions,
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
-        // Dane osobowe nigdy nie trafiają do cache (ADR-0005 § 2).
-        navigateFallback: '/index.html',
-        // Żądanie do API bez sieci ma zwrócić błąd, nie `index.html`.
-        navigateFallbackDenylist: [/^\/api\//],
-        cleanupOutdatedCaches: true,
-        // Jedno źródło prawdy dla strategii API (P-03).
-        runtimeCaching: runtimeCachingOptions,
       },
       devOptions: { enabled: false },
     }),

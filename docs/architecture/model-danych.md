@@ -278,11 +278,33 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `p256dh` | text | tak | klucz publiczny klienta |
 | `auth` | text | tak | sekret uwierzytelniający |
 | `user_agent` | text | nie | do diagnostyki i czyszczenia martwych subskrypcji |
+| `consent_version` | text | nie | wersja treści zgody na powiadomienia, np. `2026-01` ([ADR-0012](../adr/0012-powiadomienia-push.md)) |
+| `consent_at` | date | nie | znacznik czasu wyrażenia zgody na powiadomienia |
 
 > Widoczne **wyłącznie** dla właściciela (`user = @request.auth.id`); organizator nie
-> potrzebuje dostępu do treści subskrypcji. Wysyłka powiadomień (zadanie `C-03`) wymaga
-> **nowego ADR-0012**, ponieważ dodaje nowy cel przetwarzania danych osobowych — patrz
-> [`rodo.md`](rodo.md) § 2 (rejestr czynności) i § 9 (transfer poza EOG).
+> potrzebuje dostępu do treści subskrypcji. Wysyłka powiadomień (zadanie `C-03`) realizuje
+> **[ADR-0012](../adr/0012-powiadomienia-push.md)**, który dodaje nowy cel przetwarzania
+> danych osobowych — patrz [`rodo.md`](rodo.md) § 2 (rejestr czynności) i § 9 (transfer poza EOG).
+
+### 3.11.2 `push_outbox` — kolejka powiadomień o zmianie planu
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | kontekst (cascadeDelete) |
+| `event` | relation → `events` | nie | wydarzenie, którego dotyczy zmiana |
+| `title` | text | tak | zawsze `Zmiana planu` |
+| `body` | text | tak | czytelny opis, np. `<data/godzina> — <tytuł>`; sanitowany z e-maili i telefonów |
+| `url` | text | tak | `/plan/<slug>` — router aplikacji używa sluga, nie id |
+| `attempts` | number | nie | liczba prób wysyłki (hook ustawia `0`; NumberField nie ma wartości domyślnej w schemacie) |
+| `last_error` | text | nie | treść ostatniego błędu wysyłki |
+| `sent_at` | date | nie | puste = do wysłania; worker ustawia przy wysyłce |
+
+> **Reguły: wszystkie `null`** — brak dostępu przez API dla roli `user`; zapis
+> wyłącznie przez hook (`pushNotifications.pb.js`), odczyt i aktualizacja przez
+> konto techniczne workera. **Kolejka nie zawiera danych osobowych** — to komunikaty
+> o wydarzeniach. **Retencja: 30 dni po `sent_at`**; wiersze niewysłane kasowane przy
+> archiwizacji pielgrzymki ([ADR-0012](../adr/0012-powiadomienia-push.md) § 4).
+> Indeksy: `idx_push_outbox_pending` (`sent_at`, `created`), `idx_push_outbox_pilgrimage` (`pilgrimage`).
 
 ### 3.12 `access_logs` — rejestr dostępu do danych osobowych
 
@@ -342,6 +364,8 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `songs`, `prayers`, `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `push_outbox` | brak dostępu (`null`) | tylko backend (hook) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
 

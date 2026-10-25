@@ -212,6 +212,8 @@ docker compose exec api /pb/pocketbase migrate history
 | Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `docker compose exec api /pb/pocketbase migrate history`; sprawdź czy `pb_data` jest zapisywalne |
 | Wolumen `pb_data` pusty po restarcie | brak nazwanego wolumenu w compose | popraw `volumes:` i **nie** używaj `down -v` |
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2) |
+| Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker albo pusta kolejka | 1) `docker compose ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? 4) `docker compose logs push-worker` — błędy wysyłki i `last_error` w kolejce |
+| Feed iCal zwraca 404 po zmianie tokenu | patrz § 9 (rotacja `pilgrimages.ical_token`) | użytkownik musi dodać kalendarz ponownie z nowym adresem |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużywanych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | 429 przy wysyłce kodu dla całej grupy naraz | wbudowany limiter kluczuje po adresie IP, a pielgrzymi dzielą jedno WiFi | poluzuj próg IP w ustawieniach `RateLimits` (nie wyłączaj) i polegaj na limitach per e-mail z hooka |
 | Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | `backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
@@ -237,6 +239,8 @@ trzeba przepisać do migracji, inaczej zniknie przy następnym wdrożeniu.
 | Klucz API dostawcy e-mail | co 12 miesięcy lub po podejrzeniu | panel dostawcy + `.env` + restart |
 | Klucz SSH wdrożeniowy | co 12 miesięcy | nowy klucz, aktualizacja sekretu `DEPLOY_SSH_KEY` w GitHubie, usunięcie starego z `authorized_keys` |
 | Klucz szyfrowania backupów (`age`) | co 24 miesiące | nowy klucz, stare backupy pozostają odszyfrowywalne starym |
+| Para kluczy VAPID (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`) | tylko przy podejrzeniu wycieku klucza prywatnego | `npx web-push generate-vapid-keys`, wpis do `.env` + restart `push-worker`; **rotacja unieważnia wszystkie subskrypcje** — każdy użytkownik musi włączyć powiadomienia ponownie (przełącznik w ustawieniach) |
+| Token feedu iCal (`pilgrimages.ical_token`) | po podejrzeniu wycieku adresu subskrypcji lub na żądanie organizatora | wygeneruj nową wartość (min. 32 znaki `[a-z0-9]`), zapisz w rekordzie pielgrzymki w panelu; **stare adresy natychmiast zwracają 404** — użytkownik musi dodać kalendarz ponownie |
 
 **Po rotacji:** sprawdź, czy stare poświadczenia nie działają. Sekret, o którym nie
 wiesz, czy został unieważniony, jest sekretem aktywnym.

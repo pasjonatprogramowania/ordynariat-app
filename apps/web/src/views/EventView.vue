@@ -1,14 +1,22 @@
 <script setup lang="ts">
 /** Szczegóły wydarzenia z planu - dane z API, nawigacja przez OpenStreetMap. */
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import AddToCalendarButton from '@/features/plan/components/AddToCalendarButton.vue'
+import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
+import { buildGoogleCalendarUrl } from '@/features/plan/utils/googleCalendarLink'
 import { useLibraryStore } from '@/stores/library'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const route = useRoute()
 const library = useLibraryStore()
+const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
+const calendar = useCalendarFeed()
 
 const event = computed(() => library.eventBySlug(String(route.params.slug)))
 const time = (value?: string): string =>
@@ -18,6 +26,18 @@ const navigationUrl = computed(() =>
     ? `https://www.openstreetmap.org/directions?to=${event.value.lat},${event.value.lng}`
     : '',
 )
+/** Adres Google Calendar (czysty link, bez żądań) i pliku `.ics` wydarzenia. */
+const googleUrl = computed(() =>
+  event.value ? buildGoogleCalendarUrl(event.value, pilgrimage.active?.name ?? '') : '',
+)
+const icsUrl = computed(() => (event.value ? calendar.eventIcsUrl(event.value.id) : null))
+
+onMounted(() => {
+  const pilgrimageId = pilgrimage.active?.id
+  if (event.value && pilgrimageId && session.isAuthenticated) {
+    void calendar.ensureFeedUrl(pilgrimageId)
+  }
+})
 </script>
 
 <template>
@@ -71,16 +91,19 @@ const navigationUrl = computed(() =>
         </a>
       </q-card>
 
-      <q-btn
-        v-if="navigationUrl"
-        color="primary"
-        no-caps
-        icon="mdi-navigation"
-        :label="t('plan.navigate')"
-        :href="navigationUrl"
-        target="_blank"
-        rel="noopener"
-      />
+      <div class="row q-gutter-sm">
+        <q-btn
+          v-if="navigationUrl"
+          color="primary"
+          no-caps
+          icon="mdi-navigation"
+          :label="t('plan.navigate')"
+          :href="navigationUrl"
+          target="_blank"
+          rel="noopener"
+        />
+        <AddToCalendarButton v-if="event" :event="event" :ics-url="icsUrl" :google-url="googleUrl" />
+      </div>
     </template>
 
     <EmptyState v-else icon="mdi-calendar-remove" :title="t('common.empty')" />

@@ -669,6 +669,127 @@ export class PushSubscriptionsRepository extends BaseRepository {
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.pushSubscriptions, id)
   }
+
+  /**
+   * Zapis subskrypcji push bez duplikatu (E5, C-02). Najpierw szuka po `endpoint`;
+   * jeśli istnieje - aktualizuje rekord, jeśli nie - tworzy. Przy 409 (wyścig
+   * dwóch urządzeń) ponawia szukanie i aktualizuje znaleziony rekord.
+   */
+  async upsert(input: {
+    user?: string
+    pilgrimage?: string
+    endpoint: string
+    p256dh: string
+    auth: string
+    userAgent?: string
+    consentVersion: string
+    consentAt: string
+  }): Promise<Result<PushSubscription>> {
+    const found = await this.findByEndpoint(input.endpoint)
+    if (!found.ok) return found
+    if (found.data) {
+      return this.updateRecord(
+        COLLECTIONS.pushSubscriptions,
+        found.data.id,
+        toRawPushSubscription(input),
+        toPushSubscription,
+      )
+    }
+    try {
+      const response = await this.client.create<unknown>(
+        COLLECTIONS.pushSubscriptions,
+        toRawPushSubscription(input),
+      )
+      return toPushSubscription(response)
+    } catch (error) {
+      const appError = toAppError(error)
+      if (appError.status !== 409) return fail(appError)
+      const retry = await this.findByEndpoint(input.endpoint)
+      if (!retry.ok) return retry
+      if (!retry.data) return fail(appError)
+      return this.updateRecord(
+        COLLECTIONS.pushSubscriptions,
+        retry.data.id,
+        toRawPushSubscription(input),
+        toPushSubscription,
+      )
+    }
+  }
+
+  /** Usuwa wszystkie subskrypcje o danym endpoincie (wyrejestrowanie). */
+  async removeByEndpoint(endpoint: string): Promise<Result<void>> {
+    const found = await this.listRecords(COLLECTIONS.pushSubscriptions, toPushSubscription, {
+      page: 1,
+      perPage: 50,
+      filter: `endpoint = "${endpoint.replace(/"/g, '\\"')}"`,
+    })
+    if (!found.ok) return found
+    for (const subscription of found.data) {
+      const removed = await this.removeRecord(COLLECTIONS.pushSubscriptions, subscription.id)
+      if (!removed.ok) return removed
+    }
+    return ok(undefined)
+  }
+
+  /**
+   * Subskrypcje bieżącego użytkownika - bez filtra użytkownika, reguły
+   * PocketBase zwracają wyłącznie własne rekordy.
+   */
+  async listCurrentUser(options: ListOptions = {}): Promise<Result<PushSubscription[]>> {
+    return this.listRecords(
+      COLLECTIONS.pushSubscriptions,
+      toPushSubscription,
+      queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pushSubscriptions] ?? 100),
+    )
+  }
+
+  async findByEndpoint(endpoint: string): Promise<Result<PushSubscription | null>> {
+    const result = await this.listRecords(COLLECTIONS.pushSubscriptions, toPushSubscription, {
+      page: 1,
+      perPage: 1,
+      filter: `endpoint = "${endpoint.replace(/"/g, '\\"')}"`,
+    })
+    if (!result.ok) return result
+    return ok(result.data[0] ?? null)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Kalendarz iCal - link do feeda i adresy pojedynczych wydarzeń (E5)  */
+/* ------------------------------------------------------------------ */
+
+export class CalendarRepository extends BaseRepository {
+  /**
+   * Link do osobistego feeda iCal pielgrzymki (C-03).
+   * Endpoint weryfikuje uprawnienia i zwraca `{ url }`.
+   */
+  async feedUrl(pilgrimageId: string): Promise<Result<string>> {
+    try {
+      const response = await this.client.get<{ url?: unknown }>(
+        `/api/ordynariat/ical/link/${encodeURIComponent(pilgrimageId)}`,
+      )
+      if (typeof response?.url !== 'string' || response.url.length === 0) {
+        return fail({
+          kind: 'server',
+          message: 'Serwer zwrócił niepoprawny link do kalendarza. Spróbuj ponownie.',
+          retryable: false,
+        })
+      }
+      return ok(response.url)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  /**
+   * Adres pliku ICS pojedynczego wydarzenia na podstawie adresu feeda.
+   * Feed kończy się na `/feed.ics` - zamieniamy na `/event/<id>.ics`, inaczej null.
+   */
+  eventIcsUrl(feedUrl: string, eventId: string): string | null {
+    const suffix = '/feed.ics'
+    if (!feedUrl.endsWith(suffix)) return null
+    return `${feedUrl.slice(0, -suffix.length)}/event/${encodeURIComponent(eventId)}.ics`
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -995,6 +1116,7 @@ export interface Repositories {
   favorites: FavoritesRepository
   userPoints: UserPointsRepository
   pushSubscriptions: PushSubscriptionsRepository
+  calendar: CalendarRepository
   accessLogs: AccessLogsRepository
   emailMessages: EmailMessagesRepository
   users: UsersRepository
@@ -1016,6 +1138,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   favorites: new FavoritesRepository(client),
   userPoints: new UserPointsRepository(client),
   pushSubscriptions: new PushSubscriptionsRepository(client),
+  calendar: new CalendarRepository(client),
   accessLogs: new AccessLogsRepository(client),
   emailMessages: new EmailMessagesRepository(client),
   users: new UsersRepository(client),
@@ -1091,4 +1214,3 @@ export class LibraryRepository {
     return result.ok ? result.data : this.fallback.mapPoints
   }
 }
-

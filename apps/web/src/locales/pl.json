@@ -50,6 +50,26 @@
     "navigate": "Nawiguj",
     "groups": "Logistyka grup"
   },
+  "calendar": {
+    "title": "Plan w kalendarzu",
+    "subscriptionHint": "Dodaj plan pielgrzymki do kalendarza telefonu — będzie dostępny także bez internetu.",
+    "copyLink": "Kopiuj adres kalendarza",
+    "copied": "Skopiowano adres kalendarza",
+    "copyFailed": "Nie udało się skopiować. Zaznacz adres i skopiuj go ręcznie.",
+    "refreshHint": "Kalendarz odświeża plan co kilka godzin — najświeższy plan zawsze w aplikacji.",
+    "feedUnavailable": "Adres kalendarza jest chwilowo niedostępny. Spróbuj ponownie później.",
+    "addToCalendar": "Dodaj do kalendarza",
+    "downloadIcs": "Pobierz plik .ics",
+    "google": "Dodaj do Google Calendar",
+    "googleNotice": "Otworzy się Google Calendar — dane wydarzenia zostaną przesłane do Google.",
+    "assumedDuration": "Przyjęto czas trwania 1 godzina",
+    "pushTitle": "Powiadomienia o zmianie planu",
+    "pushConsent": "Chcę otrzymywać powiadomienia, gdy plan pielgrzymki się zmieni. Zgodę mogę wycofać w każdej chwili, wyłączając ten przełącznik.",
+    "pushIosInstall": "Dodaj aplikację do ekranu głównego, aby włączyć powiadomienia.",
+    "pushDenied": "Powiadomienia są zablokowane w ustawieniach przeglądarki.",
+    "pushUnsupported": "Ta przeglądarka nie obsługuje powiadomień push.",
+    "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie."
+  },
   "prayer": {
     "title": "Strefa Ducha",
     "categories": "Kategorie modlitw",

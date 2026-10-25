@@ -66,6 +66,7 @@ function normalize(collections) {
     'push_subscriptions',
     'access_logs',
     'email_messages',
+    'push_outbox',
   ]
   const out = {}
   for (const c of collections) {
@@ -151,7 +152,7 @@ try {
 
   // Asercje strukturalne (B-13 krok 3).
   const errors = []
-  if (count !== 14) errors.push(`liczba kolekcji: ${count}, oczekiwano 14`)
+  if (count !== 15) errors.push(`liczba kolekcji: ${count}, oczekiwano 15`)
   const parts = actual.collections.participants
   if (parts && !Object.values(parts.fields).length) errors.push('participants bez pól')
   if (parts && parts.fields.pilgrimage === undefined) errors.push('participants bez pola pilgrimage')
@@ -187,7 +188,7 @@ try {
     for (const e of errors) console.error(` - ${e}`)
     process.exitCode = 1
   } else {
-    console.log('ZIELONE: 14 kolekcji, 0 różnic.')
+    console.log('ZIELONE: 15 kolekcji, 0 różnic.')
   }
 } catch (e) {
   console.error(`BŁĄD BRAMKI: ${e.message}`)

@@ -127,6 +127,18 @@ export class PocketBaseClient {
     })
   }
 
+  /**
+   * Żądanie GET pod dowolną ścieżkę API (E5, C-03) - np. `/api/ordynariat/ical/link/...`.
+   * Ścieżka musi zaczynać się od `/api/...`.
+   */
+  async get<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(path, {
+      ...options,
+      method: 'GET',
+      token: options.token ?? this.token,
+    })
+  }
+
   /** Żądanie kodu OTP - odpowiedź nigdy nie zawiera kodu (ADR-0010 § 9). */
   async requestOtp(body: { email: string; name?: string; phone?: string }): Promise<{ otpId: string }> {
     const response = await this.send<{ otpId?: string } | null>('/api/collections/users/request-otp', {

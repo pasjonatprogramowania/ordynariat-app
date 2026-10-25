@@ -2,6 +2,7 @@
 /** Plan pielgrzymki - dni i wydarzenia z API (store `library`). */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CalendarFeedCard from '@/features/plan/components/CalendarFeedCard.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 
@@ -43,6 +44,8 @@ const printPlan = () => window.print()
         </q-item>
       </q-list>
     </section>
+
+    <CalendarFeedCard v-if="pilgrimage.active" :pilgrimage-id="pilgrimage.active.id" />
 
     <q-btn
       outline
