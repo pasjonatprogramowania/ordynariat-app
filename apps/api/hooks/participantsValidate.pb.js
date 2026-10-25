@@ -220,6 +220,23 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
+  // Reguła 5b: grupa musi należeć do tej samej pielgrzymki (E3-07).
+  const groupId = str(get('group'))
+  if (groupId) {
+    let group = null
+    try {
+      group = $app.findRecordById('groups', groupId)
+    } catch (err) {
+      group = null
+    }
+    if (!group) fail('Wybrana grupa nie istnieje.')
+    let groupPilgrimage = ''
+    try {
+      groupPilgrimage = String(group.get('pilgrimage') || '')
+    } catch (err) {}
+    if (groupPilgrimage !== pilgrimageId) fail('Grupa należy do innej pielgrzymki.')
+  }
+
   // Reguła 6: brak drugiego nieanulowanego zapisu (też dla admina — higiena danych).
   const checkUser = ownerId || requesterId
   if (checkUser) {
@@ -279,22 +296,26 @@ const participantRulesHandler = () => (e) => {
   }
 
   // Pola serwerowe (klient nie może ich ustawić): consent_at, consent_ip_hash, consent_version.
-  try {
-    rec.set('consent_at', new Date().toISOString())
-  } catch (err) {}
-  try {
-    let ip = ''
+  // Organizator (admin) może wprowadzić zgodę papierową z datą podpisania - jego
+  // wartości NIE są nadpisywane (E3-14).
+  if (!isAdmin) {
     try {
-      ip = typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
-    } catch (ipErr) {
-      ip = ''
-    }
-    const salt = $os.getenv('OTP_IP_SALT') || 'ordynariat-dev-salt'
-    rec.set('consent_ip_hash', $security.sha256(ip + ':' + salt))
-  } catch (err) {}
-  try {
-    rec.set('consent_version', $os.getenv('CONSENT_VERSION') || '2026-01')
-  } catch (err) {}
+      rec.set('consent_at', new Date().toISOString())
+    } catch (err) {}
+    try {
+      let ip = ''
+      try {
+        ip = typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
+      } catch (ipErr) {
+        ip = ''
+      }
+      const salt = $os.getenv('OTP_IP_SALT') || 'ordynariat-dev-salt'
+      rec.set('consent_ip_hash', $security.sha256(ip + ':' + salt))
+    } catch (err) {}
+    try {
+      rec.set('consent_version', $os.getenv('CONSENT_VERSION') || '2026-01')
+    } catch (err) {}
+  }
 
   e.next()
 }

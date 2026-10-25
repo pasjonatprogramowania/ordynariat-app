@@ -143,6 +143,16 @@ watch(
           <q-item-section>{{ t('nav.consents') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-data-requests' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-wnioski"
+        >
+          <q-item-section avatar><q-icon name="mdi-delete-alert-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.dataRequests') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
         <q-item clickable :to="{ name: 'admin-access-log' }" data-testid="admin-nav-log-dostepu">
           <q-item-section avatar><q-icon name="mdi-file-document-multiple-outline" /></q-item-section>
           <q-item-section>{{ t('nav.accessLog') }}</q-item-section>

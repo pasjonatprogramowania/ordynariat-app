@@ -13,11 +13,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
+import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import {
   PARTICIPANT_STATUSES,
   applyParticipantsTablePatch,
+  buildParticipantFilter,
   maskEmail,
   pageSnapshotAfter,
   participantStatusColor,
@@ -213,22 +216,31 @@ const onSaved = (updated: Participant): void => {
   editTarget.value = updated
 }
 
-/* ------------------------- RODO: eksport, usuwanie ------------------------- */
+/* ------------------------- zbiorcze przypisanie do grupy ------------------------- */
 
-const downloadJson = (name: string, data: unknown): void => {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  URL.revokeObjectURL(url)
+const assignOpen = ref(false)
+const selectedIds = computed(() => selected.value.map((p) => p.id))
+
+const afterAssign = async (): Promise<void> => {
+  selected.value = []
+  await fetchPage()
 }
 
-const exportSelected = (): void => {
-  const rows = selected.value.length > 0 ? selected.value : items.value
-  downloadJson(`uczestnicy-${pilgrimageId.value}.json`, rows)
-  Notify.create({ type: 'positive', message: t('participants.exported', { count: rows.length }) })
+/* ------------------------- RODO: eksport CSV, usuwanie ------------------------- */
+
+const exportOpen = ref(false)
+const exportFilter = computed(() =>
+  buildParticipantFilter({
+    pilgrimageId: pilgrimageId.value,
+    status: statusFilter.value,
+    groupId: groupFilter.value,
+    search: search.value,
+  }),
+)
+const pilgrimageSlug = computed(() => context.active?.slug ?? pilgrimageId.value)
+
+const afterExport = (): void => {
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: total.value }) })
 }
 
 const deleteOpen = ref(false)
@@ -317,6 +329,17 @@ onMounted(async () => {
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
         <q-btn
+          v-if="selected.length > 0"
+          outline
+          dense
+          no-caps
+          color="primary"
+          icon="mdi-account-group"
+          :label="t('participants.assignGroup')"
+          data-testid="admin-participants-assign"
+          @click="assignOpen = true"
+        />
+        <q-btn
           flat
           dense
           no-caps
@@ -331,7 +354,8 @@ onMounted(async () => {
           color="primary"
           icon="mdi-download"
           :label="t('common.export')"
-          @click="exportSelected"
+          data-testid="admin-export-open"
+          @click="exportOpen = true"
         />
       </div>
     </div>
@@ -426,6 +450,24 @@ onMounted(async () => {
       :participant="editTarget"
       :groups="groups"
       @saved="onSaved"
+    />
+
+    <AssignParticipantsDialog
+      v-model="assignOpen"
+      :pilgrimage-id="pilgrimageId"
+      :participant-ids="selectedIds"
+      :groups="groups"
+      @saved="afterAssign"
+    />
+
+    <ExportDialog
+      v-model="exportOpen"
+      :pilgrimage-id="pilgrimageId"
+      :pilgrimage-slug="pilgrimageSlug"
+      :selected-ids="selectedIds"
+      :filter="exportFilter"
+      :total="total"
+      @exported="afterExport"
     />
 
     <q-dialog v-model="deleteOpen" persistent>

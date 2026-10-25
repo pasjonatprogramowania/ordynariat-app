@@ -102,7 +102,7 @@ onRecordDeleteRequest((e) => {
   let snapshot = null
   try {
     const cname = String((e.collection && (e.collection.name || e.collection)) || '')
-    if (cname === 'participants' && e.record) {
+    if (e.record) {
       let info = null
       try {
         info = e.requestInfo()
@@ -119,21 +119,31 @@ onRecordDeleteRequest((e) => {
       if (role === 'admin') {
         let pg = ''
         try {
-          pg = String(e.record.get('pilgrimage') || '')
+          pg = cname === 'pilgrimages' ? String(e.record.id || '') : String(e.record.get('pilgrimage') || '')
         } catch (err) {}
-        snapshot = { userId: id, pilgrimageId: pg }
+        const ACTIONS = {
+          participants: 'delete_data',
+          pilgrimages: 'remove_pilgrimage',
+          groups: 'remove_group',
+          songs: 'remove_song',
+          prayers: 'remove_prayer',
+          plan_days: 'remove_day',
+          events: 'remove_event',
+          map_points: 'remove_map_point',
+        }
+        snapshot = { userId: id, pilgrimageId: pg, action: ACTIONS[cname] || '' }
       }
     }
   } catch (err) {
     snapshot = null
   }
   e.next()
-  if (snapshot) {
+  if (snapshot && snapshot.action) {
     try {
       const r = new Record($app.findCollectionByNameOrId('access_logs'), {
         user: snapshot.userId,
         pilgrimage: snapshot.pilgrimageId,
-        action: 'delete_data',
+        action: snapshot.action,
         record_count: 1,
       })
       $app.save(r)
@@ -143,6 +153,137 @@ onRecordDeleteRequest((e) => {
   }
 })
 
+// E3-06..E3-11: log operacji zapisu wykonywanych przez organizatora.
+// Wpisy powstaja po stronie API - panel nie jest zrodlem prawdy o wlasnym dostepie.
+// UWAGA JSVM: helpery MUSZA byc zdefiniowane lokalnie w kazdym handlerze.
+onRecordCreateRequest((e) => {
+  e.next()
+  try {
+    const cname = String((e.collection && (e.collection.name || e.collection)) || '')
+    const ACTIONS = {
+      pilgrimages: 'create_pilgrimage',
+      groups: 'create_group',
+      songs: 'create_song',
+      prayers: 'create_prayer',
+      plan_days: 'create_day',
+      events: 'create_event',
+      map_points: 'create_map_point',
+    }
+    const action = ACTIONS[cname]
+    if (!action) return
+    const info = e.requestInfo()
+    const a = e.auth || (info && info.auth)
+    if (!a || String(a.get('role') || '') !== 'admin') return
+    let pg = ''
+    try {
+      pg = cname === 'pilgrimages' ? String(e.record.id || '') : String(e.record.get('pilgrimage') || '')
+    } catch (err) {}
+    const r = new Record($app.findCollectionByNameOrId('access_logs'), {
+      user: String(a.id || ''),
+      pilgrimage: pg,
+      action: action,
+      record_count: 1,
+    })
+    $app.save(r)
+  } catch (err) {
+    console.log('access_log_write_failed')
+  }
+})
+
+onRecordUpdateRequest((e) => {
+  let snapshot = null
+  try {
+    const cname = String((e.collection && (e.collection.name || e.collection)) || '')
+    const ACTIONS = {
+      participants: 'update_participant',
+      pilgrimages: 'update_pilgrimage',
+      groups: 'update_group',
+      songs: 'update_song',
+      prayers: 'update_prayer',
+      plan_days: 'update_day',
+      events: 'update_event',
+      map_points: 'update_map_point',
+    }
+    const action = ACTIONS[cname] || ''
+    if (action || cname === 'users') {
+      let info = null
+      try {
+        info = e.requestInfo()
+      } catch (err) {}
+      const a = e.auth || (info && info.auth)
+      let role = ''
+      let id = ''
+      try {
+        if (a) {
+          role = String(a.get('role') || '')
+          id = String(a.id || '')
+        }
+      } catch (err) {}
+      if (role === 'admin') {
+        if (cname === 'users') {
+          const mask = (value) => {
+            const at = value.indexOf('@')
+            if (at <= 0) return '***'
+            return value.slice(0, 1) + '***' + value.slice(at)
+          }
+          let newRole = ''
+          let newEmail = ''
+          let oldRole = ''
+          let oldEmail = ''
+          try {
+            newRole = String(e.record.get('role') || '')
+            newEmail = String(e.record.get('email') || '')
+          } catch (err) {}
+          try {
+            if (e.record.original()) {
+              oldRole = String(e.record.original().get('role') || '')
+              oldEmail = String(e.record.original().get('email') || '')
+            }
+          } catch (err) {}
+          if (newRole !== oldRole) {
+            snapshot = {
+              userId: id,
+              pilgrimageId: '',
+              action: newRole === 'admin' ? 'grant_role' : 'revoke_role',
+              details: mask(newEmail),
+            }
+          } else if (newEmail !== oldEmail) {
+            snapshot = {
+              userId: id,
+              pilgrimageId: '',
+              action: 'change_email',
+              details: mask(oldEmail) + ' -> ' + mask(newEmail),
+            }
+          }
+        } else {
+          let pg = ''
+          try {
+            pg = cname === 'pilgrimages' ? String(e.record.id || '') : String(e.record.get('pilgrimage') || '')
+          } catch (err) {}
+          snapshot = { userId: id, pilgrimageId: pg, action: action, details: '' }
+        }
+      }
+    }
+  } catch (err) {
+    snapshot = null
+  }
+  // Zawsze przepuszczamy zapis - log nigdy nie blokuje operacji.
+  e.next()
+  if (snapshot) {
+    try {
+      const r = new Record($app.findCollectionByNameOrId('access_logs'), {
+        user: snapshot.userId,
+        pilgrimage: snapshot.pilgrimageId,
+        action: snapshot.action,
+        record_count: 1,
+        details: snapshot.details,
+      })
+      $app.save(r)
+    } catch (err) {
+      console.log('access_log_write_failed')
+    }
+  }
+})
 // Eksport (E3-13, B-14): jawne logowanie po stronie backendu.
 routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   const normStr = (v) => (v === null || v === undefined ? '' : String(v))
@@ -155,17 +296,33 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   if (who.role !== 'admin') return e.noContent(403)
   let pg = ''
   let n = 0
+  let action = 'export_participants'
+  let details = ''
   try {
     const ri = e.requestInfo()
-    pg = normStr(ri && ri.query ? ri.query.pilgrimage : '')
-    n = parseInt(normStr(ri && ri.query ? ri.query.count : '0'), 10) || 0
+    const q = ri && ri.query ? ri.query : {}
+    pg = normStr(q.pilgrimage)
+    n = parseInt(normStr(q.count || '0'), 10) || 0
+    const requested = normStr(q.action)
+    if (
+      requested === 'export_consents' ||
+      requested === 'create_consent' ||
+      requested === 'request_deletion' ||
+      requested === 'assign_group' ||
+      requested === 'publish_plan' ||
+      requested === 'access_log.view'
+    ) {
+      action = requested
+    }
+    details = normStr(q.details).slice(0, 300)
   } catch (err) {}
   try {
     const r = new Record($app.findCollectionByNameOrId('access_logs'), {
       user: who.id,
       pilgrimage: pg,
-      action: 'export_participants',
+      action: action,
       record_count: n,
+      details: details,
     })
     $app.save(r)
   } catch (err) {
@@ -173,3 +330,4 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   }
   return e.json(200, { logged: true })
 })
+

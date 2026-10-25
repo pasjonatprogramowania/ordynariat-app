@@ -9,6 +9,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { Notify } from 'quasar'
 import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -81,6 +82,34 @@ const load = async (): Promise<void> => {
 
 const onSaved = (updated: Participant): void => {
   participant.value = updated
+}
+
+/* ------------------------- wniosek o usunięcie (E3-14) ------------------------- */
+
+const deletionNote = ref('')
+const requestingDeletion = ref(false)
+
+const requestDeletion = async (): Promise<void> => {
+  const current = participant.value
+  if (!current) return
+  requestingDeletion.value = true
+  try {
+    const result = await session.repos.consents.requestDeletion(current.id, deletionNote.value.trim())
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message })
+      return
+    }
+    participant.value = result.data
+    deletionNote.value = ''
+    await session.repos.accessLogs.logClientEvent({
+      action: 'request_deletion',
+      pilgrimageId: current.pilgrimage,
+      count: 1,
+    })
+    Notify.create({ type: 'positive', message: t('participants.requestDeletionDone') })
+  } finally {
+    requestingDeletion.value = false
+  }
 }
 
 onMounted(() => {
@@ -226,6 +255,33 @@ onMounted(() => {
                   })
                 }}
               </div>
+            </q-card-section>
+          </q-card>
+
+          <q-card flat bordered class="q-mb-md" data-testid="admin-participant-request-deletion">
+            <q-card-section>
+              <div class="text-subtitle1 q-mb-sm">{{ t('participants.requestDeletion') }}</div>
+              <q-banner v-if="participant.deletionRequestedAt" dense class="bg-warning text-black q-mb-sm">
+                {{ t('participants.deletionRequested') }}:
+                {{ formatDateTime(participant.deletionRequestedAt) }}
+              </q-banner>
+              <q-input
+                v-model="deletionNote"
+                :label="t('participants.requestDeletionNote')"
+                type="textarea"
+                outlined
+                dense
+                class="q-mb-sm"
+              />
+              <q-btn
+                color="negative"
+                outline
+                no-caps
+                :loading="requestingDeletion"
+                :disable="Boolean(participant.deletionRequestedAt)"
+                :label="t('participants.requestDeletion')"
+                @click="requestDeletion"
+              />
             </q-card-section>
           </q-card>
 
