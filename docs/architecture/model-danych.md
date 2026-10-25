@@ -288,7 +288,7 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | --- | --- | --- |
 | `user` | relation → `users` | kto przeglądał |
 | `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
-| `action` | select | `list_participants` | `view_participant` | `export_participants` | `delete_data` |
+| `action` | select | `list_participants` | `view_participant` | `export_participants` | `export_own_data` | `delete_data` |
 | `record_count` | number | ile rekordów objął dostęp |
 | `created` | date | automatyczne |
 
@@ -311,6 +311,49 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 > restart kontenera i wolną wysyłkę). Rekordy wygasłe są czyszczone zadaniem cron.
 > Kolekcja `email_messages` służy **wyłącznie** do diagnostyki dostarczalności
 > i ponowień — nigdy nie zawiera kodu.
+
+### 3.14 `retention_reports` — raporty retencji (R-03)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `scope_hash` | text (unikalny) | idempotencja raportu dla tego samego zakresu |
+| `planned_for` | date | data wykonania po 30-dniowej karencji |
+| `record_count` / `anonymized_count` | number | ile rekordów do usunięcia / anonimizacji |
+| `scope_json` | json | identyfikatory rekordów objętych raportem (dowód procesu) |
+| `status` | select | `planned` \| `approved` \| `executed` \| `cancelled` |
+| `executed_at` / `executed_by` | date / text | kiedy i przez kogo wykonano |
+
+### 3.15 `security_events` — zdarzenia bezpieczeństwa (R-08)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `type` | select | `otp_abuse` \| `otp_lockout` \| `rate_limit` \| `incident` |
+| `email_masked` | text | maskowany adres (`j***@example.com`) |
+| `email_hash` | text | nieodwracalny skrót do precyzyjnego resetu licznika |
+| `ip_hash` | text | skrót IP (bez pełnego adresu) |
+| `count` / `window_seconds` | number | licznik i okno czasowe |
+| `occurred_at` | date | znacznik UTC |
+| `details` | text | opis bez kodu OTP i danych osobowych |
+
+### 3.16 `data_requests` — rejestr wniosków osób (R-04)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `user` | relation → `users` | wnioskodawca (puste dla wniosku papierowego) |
+| `kind` | select | `access` \| `rectification` \| `export` \| `erasure` \| `restriction` \| `objection` |
+| `received_at` / `due_at` | date | data wpływu i termin 30 dni |
+| `status` | select | `open` \| `done` \| `overdue` |
+| `evidence_url` / `notes` | url / text | dowód odpowiedzi, uwagi |
+
+### 3.17 `deletion_tokens` — potwierdzenie usunięcia konta (R-04)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `user` | relation → `users` | właściciel wniosku |
+| `token_hash` / `code_hash` | text (unikalny) | skróty tokenu i kodu (nigdy jawnie) |
+| `expires_at` | date | ważność 15 minut |
+| `attempts` | number | liczba błędnych prób (max 5) |
+| `confirmed` | bool | czy kod został potwierdzony |
 
 ### 3.13.1 Zachowanie wbudowanego OTP, które wpływa na model
 
@@ -341,6 +384,10 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
+| `retention_reports` | admin | tylko backend | admin (bez usuwania) |
+| `security_events` | admin | tylko backend | zakaz edycji i usuwania |
+| `data_requests` | admin lub właściciel | tylko backend | admin (zmiana statusu) |
+| `deletion_tokens` | brak | tylko backend | brak |
 
 **Zasady, których nie wolno złamać:**
 

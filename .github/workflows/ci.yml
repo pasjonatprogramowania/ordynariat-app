@@ -1,0 +1,74 @@
+# Podstawowa bramka jakości (D-05/D-06, ADR-0009 pkt 1).
+# Uruchamiana na każdym PR i na push do master. Wymagane checki ustawiane
+# w ochronie gałęzi (D-08); ten plik tylko definiuje przebieg.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, test, build i bramki repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 22 + cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Testy jednostkowe
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Skrypty powstają w zadaniach R-01 (check-rodo), R-05 (check-logs),
+      # R-11 (dump-rules), R-12 (check-audit-exceptions),
+      # R-13 (check-incident-register), R-14 (check-secrets).
+      # Do czasu ich dodania ten fragment będzie czerwony — to zamierzone:
+      # bramka nie może udawać, że sprawdza coś, czego nie ma.
+      - name: Migracje na czystej bazie (B-13)
+        run: node scripts/check-migrations.mjs
+
+      - name: Rejestr RODO (R-01)
+        run: node scripts/check-rodo.mjs
+
+      - name: Logi bez danych osobowych i OTP (R-05)
+        run: node scripts/check-logs.mjs
+
+      - name: Reguły dostępu zgodne z migracjami (R-11)
+        run: node scripts/dump-rules.mjs --check
+
+      - name: Brak sekretów w repo (R-14)
+        run: node scripts/check-secrets.mjs
+
+      - name: Rejestr wyjątków podatności (R-12)
+        run: node scripts/check-audit-exceptions.mjs
+
+      - name: Rejestr incydentów (R-13)
+        run: node scripts/check-incident-register.mjs

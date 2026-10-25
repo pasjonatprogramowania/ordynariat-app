@@ -50,6 +50,7 @@ test('userdata — indeksy i wartości select (B-05)', { skip: !UP && 'brak serw
   const { body: al } = await getCollection('access_logs', token)
   assert.deepEqual([...fieldByName(al, 'action').values].sort(), [
     'delete_data',
+    'export_own_data',
     'export_participants',
     'list_participants',
     'view_participant',

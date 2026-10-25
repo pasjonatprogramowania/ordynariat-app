@@ -22,7 +22,8 @@ export default tseslint.config(
     },
     rules: {
       'no-unused-vars': 'off',
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
+      // R-05: logowanie produkcyjne wyłącznie przez logger z redact.
+      'no-console': 'error',
       'no-undef': 'off',
     },
   },
@@ -43,7 +44,14 @@ export default tseslint.config(
       'vue/multi-word-component-names': 'off',
       'vue/max-attributes-per-line': 'off',
       'vue/singleline-html-element-content-newline': 'off',
+      // R-07: jedyny dopuszczalny wyjątek to RichText.vue (inline disable).
+      'vue/no-v-html': 'error',
     },
+  },
+  {
+    // Logger jest jedynym dozwolonym miejscem użycia console w kodzie produkcyjnym.
+    files: ['packages/shared/src/logging/**/*.ts'],
+    rules: { 'no-console': 'off' },
   },
   {
     // Narzędzia CLI w repo - ich wyjściem jest konsola.
@@ -85,9 +93,18 @@ export default tseslint.config(
         onRecordRequestPasswordReset: 'readonly',
         onRecordRequestVerification: 'readonly',
         onRecordAuthRequest: 'readonly',
+        onRecordAuthWithOTPRequest: 'readonly',
         onBootstrap: 'readonly',
         onServe: 'readonly',
         cronAdd: 'readonly',
+        __hooks: 'readonly',
+        routerAdd: 'readonly',
+        routerUse: 'readonly',
+        MailerMessage: 'readonly',
+        onMailerRecordOTPSend: 'readonly',
+        onRecordsListRequest: 'readonly',
+        onRecordViewRequest: 'readonly',
+        onRecordDeleteRequest: 'readonly',
         require: 'readonly',
         module: 'writable',
         record: 'readonly',
@@ -104,6 +121,7 @@ export default tseslint.config(
       'no-console': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
       '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
     },
   },

@@ -13,20 +13,29 @@ export async function serverUp() {
   }
 }
 
+let cachedAdminToken = null
 export async function adminToken() {
-  const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      identity: process.env.PB_ADMIN_EMAIL || 'admin@example.com',
-      password: process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
-    }),
-  })
-  if (!r.ok) throw new Error(`auth superusera: ${r.status}`)
-  const body = await r.json()
-  return body.token
+  if (cachedAdminToken) return cachedAdminToken
+  // B-02: wbudowany limiter `*:auth` (2/3 s) obowiązuje też superusera.
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identity: process.env.PB_ADMIN_EMAIL || 'admin@example.com',
+        password: process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
+      }),
+    })
+    if (r.status === 429) {
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      continue
+    }
+    if (!r.ok) throw new Error(`auth superusera: ${r.status}`)
+    const body = await r.json()
+    return body.token
+  }
+  throw new Error('auth superusera: 429 po retry')
 }
-
 export function authHeaders(token) {
   return { 'Content-Type': 'application/json', Authorization: token }
 }
