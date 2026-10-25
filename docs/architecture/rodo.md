@@ -71,7 +71,7 @@
 | Logi uwierzytelniania | 12 mies. | zadanie cykliczne |
 | Kody OTP (`_otps`) | automatycznie po wygaśnięciu (15 min) | cron PocketBase |
 | Kolejka e-maili | 90 dni | zadanie cykliczne |
-| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `backup.sh` |
+| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` |
 
 **Zasada bezpieczeństwa procedury usuwania:** zadanie najpierw **raportuje liczbę
 rekordów do usunięcia** i wysyła raport, a usuwa dopiero po 30 dniach karencji
