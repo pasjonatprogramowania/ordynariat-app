@@ -1,0 +1,232 @@
+<script setup lang="ts">
+/**
+ * Rejestr zgód RODO (E3-14) - widok metadanych zgód, BEZ danych o zdrowiu i PESEL.
+ *
+ * Eksport CSV zawiera wyłącznie kolumny: participant, type, version, acceptedAt, source.
+ */
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { Notify } from 'quasar'
+import type { ConsentEntry, ConsentType } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
+import { useAdminSessionStore } from '@/stores/adminSession'
+import { downloadCsv, toCsv } from '@/utils/csv'
+import PaperConsentDialog from '@/components/gdpr/PaperConsentDialog.vue'
+
+const { t, locale } = useI18n()
+const route = useRoute()
+const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const items = ref<ConsentEntry[]>([])
+const total = ref(0)
+const loading = ref(false)
+const error = ref('')
+const page = ref(1)
+const perPage = ref(100)
+
+const typeFilter = ref<ConsentType | null>(null)
+const versionFilter = ref('')
+
+const paperOpen = ref(false)
+
+const typeOptions = computed(() => [
+  { value: 'processing', label: t('consents.types.processing') },
+  { value: 'health_data', label: t('consents.types.health_data') },
+  { value: 'photo', label: t('consents.types.photo') },
+])
+
+const columns = computed(() => [
+  { name: 'participant', label: t('consents.participant'), field: 'participantName', align: 'left' as const },
+  { name: 'type', label: t('consents.type'), field: 'type', align: 'left' as const },
+  { name: 'version', label: t('consents.version'), field: 'textVersion', align: 'left' as const },
+  { name: 'acceptedAt', label: t('consents.acceptedAt'), field: 'acceptedAt', align: 'left' as const },
+  { name: 'source', label: t('consents.source'), field: 'source', align: 'left' as const },
+  { name: 'email', label: t('participants.email'), field: 'acceptedByEmailMasked', align: 'left' as const },
+])
+
+/** Data akceptacji w lokalnej strefie czasowej przeglądarki. */
+const formatLocal = (iso: string): string => {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(locale.value)
+}
+
+const fetchPage = async (): Promise<void> => {
+  error.value = ''
+  loading.value = true
+  try {
+    const result = await session.repos.consents.list({
+      pilgrimageId: pilgrimageId.value,
+      type: typeFilter.value ?? undefined,
+      version: versionFilter.value.trim() || undefined,
+      page: page.value,
+      perPage: perPage.value,
+    })
+    if (!result.ok) {
+      error.value = result.error.message
+      return
+    }
+    items.value = result.data.items
+    total.value = result.data.totalItems
+  } finally {
+    loading.value = false
+  }
+}
+
+watch([typeFilter, versionFilter], () => {
+  page.value = 1
+  void fetchPage()
+})
+
+const clearFilters = (): void => {
+  typeFilter.value = null
+  versionFilter.value = ''
+  page.value = 1
+  void fetchPage()
+}
+
+/** Eksport rejestru: tylko metadane zgód, nigdy dane o zdrowiu ani PESEL. */
+const exportRegister = async (): Promise<void> => {
+  const result = await session.repos.consents.list({
+    pilgrimageId: pilgrimageId.value,
+    type: typeFilter.value ?? undefined,
+    version: versionFilter.value.trim() || undefined,
+    page: 1,
+    perPage: 500,
+  })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.items.map((entry) => ({
+      participant: entry.participantName,
+      type: entry.type,
+      version: entry.textVersion,
+      acceptedAt: entry.acceptedAt,
+      source: entry.source,
+    })),
+    [
+      { key: 'participant', label: t('consents.participant') },
+      { key: 'type', label: t('consents.type') },
+      { key: 'version', label: t('consents.version') },
+      { key: 'acceptedAt', label: t('consents.acceptedAt') },
+      { key: 'source', label: t('consents.source') },
+    ],
+  )
+  downloadCsv(`zgody-${pilgrimageId.value}.csv`, csv)
+  await session.repos.accessLogs.logClientEvent({
+    action: 'export_consents',
+    pilgrimageId: pilgrimageId.value,
+    count: result.data.items.length,
+  })
+  Notify.create({
+    type: 'positive',
+    message: t('consents.exported', { count: result.data.items.length }),
+  })
+}
+
+onMounted(async () => {
+  context.syncFromRoute(String(route.params.id ?? ''))
+  await context.load()
+  await fetchPage()
+})
+</script>
+
+<template>
+  <q-page padding>
+    <h1 class="text-h5 q-mb-md">{{ t('consents.title') }}</h1>
+    <p class="text-caption text-grey-7 q-mb-md">
+      {{ t('context.label') }}: {{ context.active?.name ?? pilgrimageId }}
+    </p>
+    <p class="text-caption text-grey-7 q-mb-md">{{ t('consents.retentionInfo') }}</p>
+
+    <div class="row q-col-gutter-sm q-mb-md">
+      <div class="col-12 col-md-4">
+        <q-select
+          v-model="typeFilter"
+          :options="typeOptions"
+          emit-value
+          map-options
+          :label="t('consents.type')"
+          outlined
+          dense
+          clearable
+        />
+      </div>
+      <div class="col-12 col-md-4">
+        <q-input v-model="versionFilter" :label="t('consents.versionFilter')" outlined dense clearable />
+      </div>
+      <div class="col-12 col-md-4 row q-gutter-xs justify-end">
+        <q-btn
+          flat
+          dense
+          no-caps
+          color="primary"
+          :label="t('participants.clearFilters')"
+          @click="clearFilters"
+        />
+        <q-btn
+          outline
+          dense
+          no-caps
+          color="primary"
+          icon="mdi-plus"
+          :label="t('consents.addPaper')"
+          @click="paperOpen = true"
+        />
+        <q-btn
+          outline
+          dense
+          no-caps
+          color="primary"
+          icon="mdi-download"
+          :label="t('consents.export')"
+          data-testid="admin-consents-export"
+          @click="exportRegister"
+        />
+      </div>
+    </div>
+
+    <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
+      {{ error }}
+      <template #action>
+        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+      </template>
+    </q-banner>
+
+    <q-table
+      :rows="items"
+      :columns="columns"
+      row-key="id"
+      :loading="loading"
+      :rows-per-page-options="[100]"
+      :pagination="{ page, rowsPerPage: perPage, rowsNumber: total }"
+      data-testid="admin-consents-table"
+      :no-data-label="t('consents.empty')"
+      @request="
+        (props) => {
+          page = props.pagination.page
+          void fetchPage()
+        }
+      "
+    >
+      <template #body-cell-type="props">
+        <q-td :props="props">{{ t(`consents.types.${props.row.type}`) }}</q-td>
+      </template>
+      <template #body-cell-acceptedAt="props">
+        <q-td :props="props">{{ formatLocal(props.row.acceptedAt) }}</q-td>
+      </template>
+      <template #body-cell-source="props">
+        <q-td :props="props">{{ t(`consents.sources.${props.row.source}`) }}</q-td>
+      </template>
+    </q-table>
+
+    <PaperConsentDialog v-model="paperOpen" :pilgrimage-id="pilgrimageId" @saved="fetchPage" />
+  </q-page>
+</template>

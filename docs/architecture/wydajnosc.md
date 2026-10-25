@@ -1,36 +1,106 @@
-# Wydajność i budżety - Ordynariat App
+# Wydajność i cache PWA
 
-> Dokument opisuje **zmierzone** budżety startu aplikacji pielgrzyma, podział na chunki,
-> strategię cache i sposób powtórzenia pomiaru. Decyzje: [ADR-0005](../adr/0005-pwa-offline-first.md)
-> i [ADR-0006](../adr/0006-strategia-testow.md). Wymaganie: AGENTS.md § 8.4.
+Dokument opisuje, co aplikacja pielgrzyma trzyma na urządzeniu, na jak długo
+i dlaczego, oraz jak mierzymy budżety startu. Źródło decyzji:
+[ADR-0005](../adr/0005-pwa-offline-first.md),
+[ADR-0006](../adr/0006-strategia-testow.md),
+[ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md),
+[ADR-0016](../adr/0016-lokalne-fonty-i-ikony.md).
 
-## 1. Budżety (egzekwowane w CI)
+## Dwa poziomy cache — nie duplikują się
 
-Progi są zapisane w [`tests/lighthouse/budgets.json`](../../tests/lighthouse/budgets.json)
-i w asercjach [`tests/lighthouse/lighthouserc.json`](../../tests/lighthouse/lighthouserc.json).
-Zmiana progu wymaga zmiany pliku **i** nowego ADR-a - inaczej bramka „przyzwyczaja się" do regresji.
+| Poziom | Co przechowuje | Gdzie | Kto nim zarządza |
+| --- | --- | --- | --- |
+| Transportowy | odpowiedzi HTTP (GET) na treści publiczne | Cache Storage (Workbox) | service worker z `vite-plugin-pwa` |
+| Domenowy | dane po walidacji zod, z wersją schematu i TTL | IndexedDB / localStorage | repozytoria `packages/api-client` |
 
-| Metryka | Budżet | Źródło pomiaru |
+Kolejność odczytu przy starcie: **store Pinia → IndexedDB/localStorage →
+odpowiedź z Workbox → sieć**. Workbox daje szybki pierwszy render, zanim
+wystartuje warstwa domenowa; warstwa domenowa rozstrzyga, czy dane są świeże
+i zgodne ze schematem.
+
+Kolejka zapisów offline jest trzecim, niezależnym mechanizmem: trzyma
+**operacje do wysłania**, nie odpowiedzi HTTP (P-04, ADR-0017).
+
+## Co cache'ujemy
+
+| Wzorzec | Strategia | Cache / TTL | Uzasadnienie |
+| --- | --- | --- | --- |
+| `/api/collections/(songs\|prayers\|plan_days\|events\|map_points\|news\|documents\|contact_persons\|pilgrimages\|groups)` | `NetworkFirst`, timeout **3 s** | `ordynariat-api-v1`, max 200 wpisów, 7 dni, tylko 200 | Konfiguracja pielgrzymki musi być dostępna bez sieci; 3 s to limit z AGENTS.md § 8.4. |
+| `/api/collections/(participants\|users\|consents\|access_logs\|favorites\|user_points\|push_subscriptions\|email_messages)` | `NetworkOnly` | — | Dane osobowe i per-użytkownik — **nigdy** w Cache Storage (ADR-0010 § 6). |
+| `/api/collections/users/(auth-with-otp\|request-otp\|auth-refresh)` | `NetworkOnly` | — | Kody OTP i tokeny nie mogą zostać na urządzeniu. |
+| `POST`, `PATCH`, `PUT`, `DELETE` pod `/api/` | `NetworkOnly` | — | Workbox nie cache'uje metod zapisu; jawne reguły blokują przypadkowe rozszerzenia. |
+| `request.destination === 'font'` | `CacheFirst` | `ordynariat-fonts-v1`, 30 wpisów, 365 dni, tylko 200 | Pliki `woff2` mają hash w nazwie — są niezmienne. |
+| App shell (JS, CSS, HTML, ikony, manifest) | precache | `workbox-precache-v2` | Offline start bez sieci (ADR-0005 § 1). |
+
+**Zasada wiążąca:** nowa kolekcja musi być jawnie dopisana do jednej z grup
+w `apps/web/src/pwa/runtimeCaching.ts`. Brak wpisu oznacza brak cache — nigdy
+„domyślne cache-first". Pilnuje tego `runtimeCaching.test.ts`.
+
+## Unieważnianie
+
+- Zmiana kontraktu API → nowa nazwa cache (`ordynariat-api-v2`);
+  `cleanupOutdatedCaches` usuwa starą.
+- Nowa wersja aplikacji → nowy precache manifest i nowy service worker;
+  aktywacja dopiero po kliknięciu „Odśwież" (P-05).
+- TTL (7 dni) jest zabezpieczeniem, nie głównym mechanizmem unieważniania.
+
+## Fonty i ikony
+
+| Zasób | Pliki | Rozmiar |
 | --- | --- | --- |
-| Initial JS (gzip) | ≤ 250 kB (256 000 B) | `scripts/check-bundle-size.mjs` + Lighthouse |
-| CSS (gzip) | ≤ 60 kB | Lighthouse `resource-summary:stylesheet:size` |
+| Poppins 400/500/600/700, `latin` + `latin-ext` | 8 × `woff2` w `public/fonts` | 52,3 kB |
+| Ikony MDI | 45 glifów SVG w `src/icon-set.ts` | 0 kB fontu (kod w bundlu) |
+
+Z-14 usunął font MDI (403 kB) i jego CSS (417 kB) na rzecz importowanych glifów
+SVG - dzięki temu precache zmalał o ~780 KiB, a ikony działają offline bez fontu.
+Poppins jest hostowany lokalnie (bez Google Fonts) w podzbiorach `latin`
+i `latin-ext`; preload dotyczy tylko wariantu 400. Dodanie nowej ikony `mdi-*`
+wymaga wpisu w `src/icon-set.ts` - pilnuje tego test `icons.spec.ts`.
+
+## Budżety (bramka CI)
+
+Progi są w [`tests/lighthouse/budgets.json`](../../tests/lighthouse/budgets.json)
+i w asercjach [`tests/lighthouse/lighthouserc.json`](../../tests/lighthouse/lighthouserc.json).
+Zmiana progu wymaga zmiany pliku **i** nowego ADR-a.
+
+| Metryka | Limit | Gdzie sprawdzane |
+| --- | --- | --- |
+| Initial JS w HTML | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs`, Lighthouse |
+| Start JS (do interaktywności) | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs` |
+| CSS | ≤ 60 kB gzip | Lighthouse |
 | Fonty | ≤ 400 kB | Lighthouse / `budgets.json` |
 | Obrazy | ≤ 300 kB | Lighthouse / `budgets.json` |
-| Suma zasobów | ≤ 1,5 MB | Lighthouse `resource-summary:total:size` |
-| LCP (mobile 4G) | ≤ 2 500 ms | Lighthouse CI |
-| TTI / interactive | ≤ 3 500 ms | Lighthouse CI |
+| Suma zasobów | ≤ 1,5 MB | Lighthouse |
+| LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
+| TTI | ≤ 3 500 ms | Lighthouse CI |
 | TBT | ≤ 300 ms | Lighthouse CI |
 | CLS | ≤ 0,1 | Lighthouse CI |
-| Lighthouse performance | ≥ 0,9 | Lighthouse CI |
+| Performance score | ≥ 0,9 | Lighthouse CI |
+| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs` |
 
-Bramka: job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
-uruchamia się po `build`, publikuje raport jako artefakt, wkleja podsumowanie do PR
-i blokuje merge przy naruszeniu asercji lub regresji LCP > 15% względem
-[`tests/lighthouse/baseline.json`](../../tests/lighthouse/baseline.json).
+Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
+uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
+Pomiar to **mediana z 3 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
+przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
+względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
 
-## 2. Wyniki po optymalizacji (P-08, P-09)
+## Start aplikacji (P-09)
 
-Pomiar na zbudowanej aplikacji (`npm run build -w @ordynariat/web` + `node scripts/check-bundle-size.mjs apps/web/dist`).
+Start jest dwufazowy:
+
+1. **App shell z HTML** - statyczny nagłówek i tytuł w `index.html` renderują się
+   bez JS (`FCP ≈ 0,8 s` na mobile 4G). Motyw i skala tekstu są ustawiane inline
+   przed pierwszym malowaniem.
+2. **Bootstrap po pierwszej klatce** - `main.ts` nie importuje Vue ani Quasara;
+   po dwóch `requestAnimationFrame` dynamicznie ładuje `bootstrap.ts`. LCP nie
+   czeka na wykonanie ~142 kB gzip JS, a użytkownik od razu widzi shell.
+
+Po zamontowaniu aplikacji osobno doczytują się: wybór pielgrzymki (`QSelect`),
+nawigacja boczna i dolna oraz leniwe widoki. Dzięki temu zadania na głównym
+wątku są krótsze (TBT), a zmiana kodu aplikacji nie unieważnia vendorów.
+
+### Wyniki po optymalizacji
 
 | Miara | Przed Z-14 | Po Z-14 | Zmiana |
 | --- | --- | --- | --- |
@@ -38,40 +108,13 @@ Pomiar na zbudowanej aplikacji (`npm run build -w @ordynariat/web` + `node scrip
 | Start JS do interaktywności (gzip) | 174,5 kB | **142,3 kB** | −32,2 kB |
 | CSS (gzip) | 88,8 kB | **23,2 kB** | −65,6 kB |
 | Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
-| Fonty tekstu | @fontsource (wiele podzbiorów) | **52,3 kB** (Poppins 400–700, latin + latin-ext) | mniej pobieranych plików |
 | Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
 
-Start aplikacji jest dwufazowy (P-09):
+Lighthouse mobile 4G dla `/plan` (mediana z 3 przebiegów): **performance 0,94**,
+**LCP ≈ 980 ms**, **TBT ≈ 290 ms**, **TTI ≈ 2,9 s**, **CLS 0,016**.
+Pojedyncze przebiegi: LCP 960–1 068 ms, TBT 265–275 ms na nieobciążonej maszynie.
 
-1. **App shell z HTML** - statyczny nagłówek i tytuł w `index.html` renderują się bez JS
-   (`FCP ≈ 0,8 s` na mobile 4G). Motyw i skala tekstu są ustawiane inline przed
-   pierwszym malowaniem.
-2. **Bootstrap po pierwszej klatce** - `main.ts` nie importuje Vue ani Quasara;
-   po dwóch `requestAnimationFrame` dynamicznie ładuje `bootstrap.ts`. Dzięki temu
-   LCP nie czeka na wykonanie ~142 kB gzip JS, a użytkownik od razu widzi shell.
-
-Aplikacja staje się interaktywna po ~2,5–3,0 s (TTI), co również jest budżetowane.
-Glify SVG zastąpiły 403 kB fontu ikon i 417 kB jego CSS - netto pobieramy znacznie
-mniej, a start JS zmalał o 32,4 kB względem poprzedniego pomiaru.
-
-### Wynik Lighthouse (mobile 4G, `/plan`, po optymalizacji)
-
-Mediana z 3 przebiegów (`aggregationMethod: "median"` w LHCI) - pojedynczy przebieg
-waha się o ±15 ms TBT, więc bramka nie może zależeć od jednego pomiaru.
-
-| Metryka | Wynik (mediana) | Budżet |
-| --- | --- | --- |
-| Performance score | **0,94** | ≥ 0,9 |
-| LCP | **≈ 980 ms** | ≤ 2 500 ms |
-| FCP | ≈ 810 ms | — |
-| TBT | **≈ 290 ms** | ≤ 300 ms |
-| TTI (interactive) | ≈ 2 900 ms | ≤ 3 500 ms |
-| CLS | 0,0158 | ≤ 0,1 |
-| Transfer JS | 194,9 kB | ≤ 256 000 B |
-| Transfer CSS | 23,5 kB | ≤ 60 000 B |
-| Transfer łącznie | 260–270 kB | ≤ 1,5 MB |
-
-### Chunki (nazwy stabilne, używane w raportach)
+### Chunki (nazwy stabilne)
 
 | Chunk | Rozmiar (gzip) | Ładowany na starcie |
 | --- | --- | --- |
@@ -82,53 +125,31 @@ waha się o ±15 ms TBT, więc bramka nie może zależeć od jednego pomiaru.
 | `QSelect` (wybór pielgrzymki) | 50,8 kB | tuż po mount (osobny chunk) |
 | `vendor-leaflet` | 48,6 kB | tylko `/mapa` (dynamiczny import) |
 | `vendor-svguitar` | 69,9 kB | tylko widok pieśni z akordami |
-| `MapView` + CSS mapy | 7,1 kB + 6,5 kB | tylko `/mapa` |
 
 `/plan` nie pobiera Leaflet ani `svguitar` - pilnuje tego test
 `apps/web/src/app/__tests__/chunks.spec.ts` (analiza `dist/.vite/manifest.json`).
 
-## 3. Co cache'ujemy, na jak długo i dlaczego
-
-Dwa poziomy, które się nie duplikują:
-
-1. **Workbox** - warstwa transportowa (odpowiedzi HTTP). Działa przed inicjalizacją
-   IndexedDB, więc pierwszy render nie czeka na sieć.
-2. **Store + IndexedDB** (`withCache` w `packages/api-client`) - warstwa domenowa:
-   wersjonowanie schematu, TTL i walidacja zod.
-
-Kolejność odczytu: store → IndexedDB → odpowiedź z Workbox → sieć.
-
-| Zasób | Strategia | Cache | TTL / limit | Dlaczego |
-| --- | --- | --- | --- | --- |
-| App shell (JS/CSS/HTML/woff2/png/webmanifest) | precache | `workbox-precache` | do zmiany wersji | start bez sieci |
-| Konfiguracja pielgrzymki (`songs`, `prayers`, `days`, `events`, `map_points`, `news`, `documents`, `contact_persons`) | `NetworkFirst`, timeout 3 s | `ordynariat-api` | 7 dni / 200 wpisów | dane publiczne, mogą być chwilę nieaktualne |
-| `participants`, `users`, `consents`, `access_logs` | `NetworkOnly` | - | - | dane osobowe - zakaz cache (ADR-0005 § 2, ADR-0010 § 6) |
-| Uwierzytelnianie (`request-otp`, `auth-with-otp`, `auth-refresh`) | `NetworkOnly` | - | - | kody OTP to sekrety |
-| Zapis (`POST`, `PATCH`, `DELETE`) | `NetworkOnly` | - | - | kolejka zapisów obsługuje ponowienia |
-| Fonty lokalne | `CacheFirst` | `ordynariat-fonts` | wersja pliku | niezmienne |
-
-Po zmianie kontraktu API podnieś nazwę cache (`ordynariat-api-v2`) - `cleanupOutdatedCaches`
-usuwa starą. Nowa kolekcja bez wpisu w `runtimeCaching` **nie jest cache'owana**.
-
-## 4. Jak zmierzyć samemu
+## Jak zmierzyć samemu
 
 ```bash
-# 1. Budżet initial JS (czyta dist/.vite/manifest.json)
+# 1. Budżet JS (czyta dist/.vite/manifest.json)
 npm run build -w @ordynariat/web
 node scripts/check-bundle-size.mjs apps/web/dist
 
-# 2. Lighthouse na zbudowanej aplikacji (mobile 4G)
+# 2. Bramka PWA (precache i manifest)
+node scripts/check-pwa-build.mjs
+
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 3 przebiegi)
 npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
-# 3. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
+# 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
 node tests/lighthouse/report.mjs
 ```
 
-Podgląd lokalny: `npm run preview -w @ordynariat/web` i profilowanie w DevTools
-(Lighthouse → mobile, throttling „Simulated Slow 4G"). Wynik na komputerze deweloperskim
-traktuj jako sygnał regresji, nie wartość bezwzględną.
+Podgląd lokalny: `npm run preview -w @ordynariat/web` i profilowanie w DevTools.
+Wynik na zajętej maszynie traktuj jako sygnał regresji, nie wartość bezwzględną.
 
-### Pierwszy render na urządzeniu użytkownika (P-10)
+## Pierwszy render na urządzeniu użytkownika (P-10)
 
 Po każdym starcie `measureFirstRender()` (`apps/web/src/app/performance/firstRender.ts`)
 zapisuje w `localStorage` pod kluczem `ordynariat:perf` maksymalnie 50 próbek:
@@ -136,12 +157,11 @@ zapisuje w `localStorage` pod kluczem `ordynariat:perf` maksymalnie 50 próbek:
 Zero danych osobowych i zero wysyłki na zewnątrz - zgodnie z AGENTS.md § 5.
 Mediana jest widoczna w `/ustawienia` → „Stan aplikacji".
 
-## 5. Zasady, których nie łamiemy
+## Testy
 
-- Brak `<link rel="stylesheet">` do domen zewnętrznych i brak blokujących skryptów
-  w `index.html`; motyw i skala tekstu są ustawiane przed pierwszym malowaniem
-  (`applyEarlyPrefs`, inline skrypt w `index.html`).
-- Preload tylko dwóch plików Poppins (400 latin i latin-ext); nie preloadujemy
-  zasobów używanych dopiero po interakcji.
-- Żaden widok poza `/plan` nie jest w initial chunku (trasy przez `() => import()`).
-- Nowa zależność: sprawdź, do którego chunku trafiła (`dist/.vite/manifest.json`).
+```bash
+npm run test -w @ordynariat/web -- runtimeCaching
+npm run test -w @ordynariat/web -- fonts
+npm run test -w @ordynariat/web -- manifest
+npm run test -w @ordynariat/api-client -- writeQueue
+```

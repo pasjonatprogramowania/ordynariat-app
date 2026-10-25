@@ -1,0 +1,225 @@
+<script setup lang="ts">
+/**
+ * Log dostępu (E3-12) - tabela serwerowa, tylko odczyt.
+ * Widok pokazuje ZAMASKOWANE adresy (`actorEmailMasked`) - pełne e-maile
+ * i adresy IP nigdy nie trafiają do logów ani na ekran (RODO, ADR-0010).
+ */
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
+import { useAdminSessionStore } from '@/stores/adminSession'
+
+const { t, te } = useI18n()
+const session = useAdminSessionStore()
+
+/** Akcje dostępne w filtrze - pełna lista ze słownika `AccessLogAction`. */
+const ACTION_OPTIONS: readonly AccessLogAction[] = [
+  'list_participants',
+  'view_participant',
+  'update_participant',
+  'export_participants',
+  'delete_data',
+  'create_pilgrimage',
+  'update_pilgrimage',
+  'archive_pilgrimage',
+  'remove_pilgrimage',
+  'create_group',
+  'update_group',
+  'remove_group',
+  'assign_group',
+  'create_song',
+  'update_song',
+  'remove_song',
+  'create_prayer',
+  'update_prayer',
+  'remove_prayer',
+  'create_day',
+  'update_day',
+  'remove_day',
+  'create_event',
+  'update_event',
+  'remove_event',
+  'publish_plan',
+  'create_map_point',
+  'update_map_point',
+  'remove_map_point',
+  'grant_role',
+  'revoke_role',
+  'change_email',
+  'export_consents',
+  'create_consent',
+  'request_deletion',
+]
+
+const items = ref<AccessLog[]>([])
+const total = ref(0)
+const loading = ref(false)
+const error = ref('')
+
+const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'created', descending: true })
+const actionFilter = ref<AccessLogAction | null>(null)
+const dateFrom = ref('')
+const dateTo = ref('')
+
+/** Escapowanie cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/"/g, '\\"')
+
+/** Filtr PocketBase: akcja + zakres dat (`created >= ... && created <= ...`). */
+const buildFilter = (): string => {
+  const parts: string[] = []
+  if (actionFilter.value) parts.push(`action = "${actionFilter.value}"`)
+  if (dateFrom.value) parts.push(`created >= "${esc(dateFrom.value)} 00:00:00"`)
+  if (dateTo.value) parts.push(`created <= "${esc(dateTo.value)} 23:59:59"`)
+  return parts.join(' && ')
+}
+
+const actionOptions = computed(() => ACTION_OPTIONS.map((a) => ({ label: actionLabel(a), value: a })))
+
+/** Etykieta akcji z fallbackiem do surowego kodu, gdy brak klucza. */
+const actionLabel = (action: AccessLogAction): string => {
+  const key = `accessLog.actions.${action}`
+  return te(key) ? t(key) : action
+}
+
+const columns = computed(() => [
+  {
+    name: 'created',
+    label: t('accessLog.occurredAt'),
+    field: 'created',
+    sortable: true,
+    align: 'left' as const,
+  },
+  { name: 'actor', label: t('accessLog.actor'), field: 'actorEmailMasked', align: 'left' as const },
+  { name: 'action', label: t('accessLog.action'), field: 'action', align: 'left' as const },
+  { name: 'pilgrimage', label: t('accessLog.pilgrimage'), field: 'pilgrimageName', align: 'left' as const },
+  { name: 'recordCount', label: t('accessLog.recordCount'), field: 'recordCount', align: 'right' as const },
+  { name: 'details', label: t('accessLog.details'), field: 'details', align: 'left' as const },
+])
+
+/** Czas lokalny - pusty, gdy brak danych. */
+const formatTime = (value: string | undefined): string => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+}
+
+const fetchPage = async (): Promise<void> => {
+  error.value = ''
+  loading.value = true
+  try {
+    const filter = buildFilter()
+    const result = await session.repos.accessLogs.listPage(undefined, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'created'}`,
+      ...(filter ? { filter } : {}),
+    })
+    if (!result.ok) {
+      error.value = result.error.message
+      return
+    }
+    items.value = result.data.items
+    total.value = result.data.totalItems
+    pagination.value.page = result.data.page
+  } finally {
+    loading.value = false
+  }
+}
+
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchPage()
+}
+
+/** Filtry resetują stronę do 1. */
+watch([actionFilter, dateFrom, dateTo], () => {
+  pagination.value.page = 1
+  void fetchPage()
+})
+
+const clearFilters = (): void => {
+  actionFilter.value = null
+  dateFrom.value = ''
+  dateTo.value = ''
+  pagination.value.page = 1
+  void fetchPage()
+}
+
+onMounted(() => {
+  void fetchPage()
+  // Wejście do logu też jest zdarzeniem - inaczej rejestr nie jest kompletny.
+  void session.repos.accessLogs.logClientEvent({ action: 'access_log.view' })
+})
+</script>
+
+<template>
+  <q-page padding>
+    <h1 class="text-h5 q-mb-xs">{{ t('accessLog.title') }}</h1>
+    <!-- Retencja logów: 12 miesięcy (ADR-0010). -->
+    <p class="text-caption text-grey-7 q-mb-md">{{ t('accessLog.retention') }}</p>
+
+    <div class="row q-col-gutter-sm q-mb-md">
+      <div class="col-12 col-md-4">
+        <q-select
+          v-model="actionFilter"
+          :options="actionOptions"
+          emit-value
+          map-options
+          :label="t('accessLog.filterAction')"
+          outlined
+          dense
+          clearable
+          data-testid="admin-access-log-filter-action"
+        />
+      </div>
+      <div class="col-6 col-md-3">
+        <q-input v-model="dateFrom" :label="t('accessLog.filterFrom')" outlined dense type="date" clearable />
+      </div>
+      <div class="col-6 col-md-3">
+        <q-input v-model="dateTo" :label="t('accessLog.filterTo')" outlined dense type="date" clearable />
+      </div>
+      <div class="col-12 col-md-2 row justify-end">
+        <q-btn flat dense no-caps color="primary" :label="t('common.all')" @click="clearFilters" />
+      </div>
+    </div>
+
+    <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
+      {{ error }}
+      <template #action>
+        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+      </template>
+    </q-banner>
+
+    <q-table
+      v-model:pagination="pagination"
+      :rows="items"
+      :columns="columns"
+      row-key="id"
+      :rows-per-page-options="[25, 50, 100]"
+      :loading="loading"
+      :rows-number="total"
+      binary-state-sort
+      data-testid="admin-access-log-table"
+      :no-data-label="t('accessLog.empty')"
+      @request="onRequest"
+    >
+      <template #body-cell-created="props">
+        <q-td :props="props">{{ formatTime(props.row.created) }}</q-td>
+      </template>
+      <template #body-cell-actor="props">
+        <q-td :props="props">{{ props.row.actorEmailMasked ?? '—' }}</q-td>
+      </template>
+      <template #body-cell-action="props">
+        <q-td :props="props">{{ actionLabel(props.row.action) }}</q-td>
+      </template>
+      <template #body-cell-pilgrimage="props">
+        <q-td :props="props">{{ props.row.pilgrimageName ?? '—' }}</q-td>
+      </template>
+      <template #body-cell-recordCount="props">
+        <q-td :props="props">{{ props.row.recordCount ?? '—' }}</q-td>
+      </template>
+    </q-table>
+  </q-page>
+</template>

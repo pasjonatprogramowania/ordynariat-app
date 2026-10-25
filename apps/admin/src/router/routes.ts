@@ -4,12 +4,6 @@
  */
 import type { RouteRecordRaw } from 'vue-router'
 
-/**
- * Widoki modułów, których funkcje powstają w Z-12. Trasa istnieje już teraz,
- * żeby nawigacja i guard działały spójnie; widok zastąpi placeholder.
- */
-const ModulePlaceholderView = () => import('@/views/ModulePlaceholderView.vue')
-
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/pielgrzymki' },
   {
@@ -39,7 +33,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/pielgrzymki/:id',
     name: 'admin-pilgrimage',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/PilgrimageDetailView.vue'),
     meta: {
       titleKey: 'pilgrimages.detail',
       requiresAdmin: true,
@@ -70,55 +64,61 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/grupy',
     name: 'admin-groups',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/GroupsView.vue'),
     meta: { titleKey: 'groups.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/piesni',
     name: 'admin-songs',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/SongsView.vue'),
     meta: { titleKey: 'songs.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/modlitwy',
     name: 'admin-prayers',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/PrayersView.vue'),
     meta: { titleKey: 'prayers.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/plan',
     name: 'admin-plan',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/PlanAdminView.vue'),
     meta: { titleKey: 'plan.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/punkty',
     name: 'admin-map-points',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/MapPointsView.vue'),
     meta: { titleKey: 'mapPoints.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/uzytkownicy',
     name: 'admin-users',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/UsersView.vue'),
     meta: { titleKey: 'users.title', requiresAdmin: true },
   },
   {
     path: '/zgody',
     name: 'admin-consents',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/ConsentsView.vue'),
     meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/wnioski',
+    name: 'admin-data-requests',
+    component: () => import('@/views/DataRequestsView.vue'),
+    meta: { titleKey: 'dataRequests.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/log-dostepu',
     name: 'admin-access-log',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/AccessLogView.vue'),
     meta: { titleKey: 'accessLog.title', requiresAdmin: true },
   },
   {
     path: '/statystyki',
     name: 'admin-statistics',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/SystemStatusView.vue'),
     meta: { titleKey: 'status.title', requiresAdmin: true },
   },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
@@ -129,3 +129,4 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'notFound.title' },
   },
 ]
+

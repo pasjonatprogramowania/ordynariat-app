@@ -47,6 +47,8 @@ export interface RequestOptions {
   token?: string
   query?: Record<string, string | number | boolean | undefined>
   timeout?: number
+  /** Dodatkowe nagłówki, np. `X-Idempotency-Key` dla kolejki offline. */
+  headers?: Record<string, string>
   /** Liczba ponowień. Domyślnie 2 dla GET/HEAD, 0 dla metod zapisujących. */
   retries?: number
   /** Opóźnienia między ponowieniami (ms) - nadpisywalne w testach. */
@@ -146,6 +148,7 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
       headers: {
         'Content-Type': 'application/json',
         ...(options.token ? { Authorization: options.token } : {}),
+        ...options.headers,
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     })

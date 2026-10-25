@@ -12,6 +12,7 @@
  */
 import { z } from 'zod'
 import { fail, ok } from '../result.js'
+import { maskEmail } from '../utils.js'
 import type { AppError, Result } from '../types.js'
 import type {
   AccessLog,
@@ -104,6 +105,7 @@ export const toUser = (record: unknown): Result<User> => {
     activePilgrimage: text(raw.active_pilgrimage),
     consentMarketing: bool(raw.consent_marketing, false),
     lastLoginAt: text(raw.last_login_at),
+    createdAt: text(raw.created),
   })
 }
 
@@ -234,7 +236,9 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentImage: bool(raw.consent_image, false),
     consentVersion: text(raw.consent_version),
     consentAt: text(raw.consent_at),
+    consentSource: raw.consent_source === '' ? undefined : (raw.consent_source ?? undefined),
     consentIpHash: text(raw.consent_ip_hash),
+    deletionRequestedAt: text(raw.deletion_requested_at),
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
   })
@@ -289,7 +293,7 @@ export const toRawParticipantEdit = (patch: ParticipantEdit): RawRecord =>
   })
 
 /**
- * Zmiana rekordu przez organizatora (E3-05). `undefined` = pole bez zmian,
+ * Zmiana rekordu przez organizatora (E3-05, E3-14). `undefined` = pole bez zmian,
  * `null` = wyczyszczenie pola (PocketBase przyjmuje pusty string w polach
  * opcjonalnych i relacji).
  */
@@ -304,6 +308,12 @@ export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecor
   if (patch.emergencyContactName !== undefined) raw.emergency_contact_name = patch.emergencyContactName ?? ''
   if (patch.emergencyContactPhone !== undefined)
     raw.emergency_contact_phone = patch.emergencyContactPhone ?? ''
+  if (patch.consentProcessing !== undefined) raw.consent_processing = patch.consentProcessing
+  if (patch.consentHealth !== undefined) raw.consent_health = patch.consentHealth
+  if (patch.consentImage !== undefined) raw.consent_image = patch.consentImage
+  if (patch.consentVersion !== undefined) raw.consent_version = patch.consentVersion
+  if (patch.consentSource !== undefined) raw.consent_source = patch.consentSource
+  if (patch.deletionRequestedAt !== undefined) raw.deletion_requested_at = patch.deletionRequestedAt ?? ''
   return raw
 }
 
@@ -592,7 +602,11 @@ export const toAccessLog = (record: unknown): Result<AccessLog> => {
     pilgrimage: text(raw.pilgrimage),
     action: raw.action,
     recordCount: number(raw.record_count),
+    details: text(raw.details),
     created: text(raw.created),
+    actorEmail: raw.expand?.user?.email,
+    actorEmailMasked: raw.expand?.user?.email ? maskEmail(raw.expand.user.email) : undefined,
+    pilgrimageName: raw.expand?.pilgrimage?.name,
   })
 }
 

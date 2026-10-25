@@ -1,19 +1,24 @@
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
+
+const fromRoot = (path: string): string => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: [
-      // Ten sam alias, którego używa @quasar/vite-plugin: bez niego Vitest
-      // ładuje build SSR Quasara i nie da się zamontować komponentów.
+      { find: '@', replacement: fromRoot('./src') },
+      // W testach nie ma pluginu PWA - podmieniamy wirtualny moduł na atrapę.
+      {
+        find: /^virtual:pwa-register$/,
+        replacement: fromRoot('./src/pwa/__mocks__/pwaRegister.ts'),
+      },
+      // Ten sam alias co w @ordynariat/ui: bez niego Vitest łapie build SSR Quasara.
       { find: /^quasar$/, replacement: 'quasar/dist/quasar.client.js' },
-      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
     ],
   },
   test: {
     environment: 'happy-dom',
-    include: ['src/**/*.spec.ts'],
   },
 })

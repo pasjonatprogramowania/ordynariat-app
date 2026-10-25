@@ -8,7 +8,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { Dark, Notify, Quasar } from 'quasar'
-import { registerSW } from 'virtual:pwa-register'
+import { registerServiceWorker } from './pwa/registerServiceWorker'
 
 import './quasar-styles.sass'
 import './assets/fonts/fonts.css'
@@ -60,9 +60,5 @@ export const bootstrap = (): void => {
   measureFirstRender()
 
   // Aktualizacja czeka na zgodę użytkownika - `skipWaiting` gwałciłaby pracę w trakcie (ADR-0005 § 5).
-  registerSW({
-    onNeedRefresh() {
-      window.dispatchEvent(new CustomEvent('app:update-available'))
-    },
-  })
+  void registerServiceWorker()
 }

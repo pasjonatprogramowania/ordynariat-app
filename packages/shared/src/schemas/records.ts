@@ -39,6 +39,7 @@ export const userRecordSchema = z.object({
   active_pilgrimage: optionalRelation,
   consent_marketing: optionalBool,
   last_login_at: optionalText(64),
+  created: optionalText(64),
 })
 
 export const pilgrimageRecordSchema = z.object({
@@ -98,7 +99,9 @@ export const participantRecordSchema = z.object({
   consent_image: optionalBool,
   consent_version: optionalText(32),
   consent_at: optionalText(64),
+  consent_source: z.union([z.enum(['web', 'paper']), z.literal(''), z.null()]).optional(),
   consent_ip_hash: optionalText(128),
+  deletion_requested_at: optionalText(64),
   created: optionalText(64),
   updated: optionalText(64),
 })
@@ -205,9 +208,53 @@ export const accessLogRecordSchema = z.object({
   id,
   user: optionalRelation,
   pilgrimage: optionalRelation,
-  action: z.enum(['list_participants', 'view_participant', 'export_participants', 'delete_data']),
+  action: z.enum([
+    'list_participants',
+    'view_participant',
+    'update_participant',
+    'export_participants',
+    'delete_data',
+    'create_pilgrimage',
+    'update_pilgrimage',
+    'archive_pilgrimage',
+    'remove_pilgrimage',
+    'create_group',
+    'update_group',
+    'remove_group',
+    'assign_group',
+    'create_song',
+    'update_song',
+    'remove_song',
+    'create_prayer',
+    'update_prayer',
+    'remove_prayer',
+    'create_day',
+    'update_day',
+    'remove_day',
+    'create_event',
+    'update_event',
+    'remove_event',
+    'publish_plan',
+    'create_map_point',
+    'update_map_point',
+    'remove_map_point',
+    'grant_role',
+    'revoke_role',
+    'change_email',
+    'export_consents',
+    'create_consent',
+    'request_deletion',
+    'access_log.view',
+  ]),
   record_count: optionalNumber,
+  details: optionalText(300),
   created: optionalText(64),
+  expand: z
+    .object({
+      user: z.object({ email: z.string() }).optional(),
+      pilgrimage: z.object({ name: z.string() }).optional(),
+    })
+    .optional(),
 })
 
 export const emailMessageRecordSchema = z.object({

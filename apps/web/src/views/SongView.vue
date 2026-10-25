@@ -9,7 +9,7 @@ import { useFavoritesStore } from '@/stores/favorites'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
-import chords from '@/assets/chords.json'
+import { CHORD_DICTIONARY } from '@ordynariat/shared'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -18,11 +18,7 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const favorites = useFavoritesStore()
 
-interface ChordShape {
-  fingers: [number, number | 'x'][]
-  barres: { fromString: number; toString: number; fret: number }[]
-}
-const dictionary = chords as unknown as Record<string, ChordShape>
+const dictionary = CHORD_DICTIONARY
 
 const song = computed(() => library.songBySlug(String(route.params.slug)))
 const uniqueChords = computed(() => [

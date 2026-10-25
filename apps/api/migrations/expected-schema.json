@@ -5,12 +5,14 @@
       "fields": {
         "action": "select",
         "created": "autodate",
+        "details": "text",
         "pilgrimage": "relation",
         "record_count": "number",
         "updated": "autodate",
         "user": "relation"
       },
       "indexes": [
+        "CREATE INDEX `idx_access_logs_action` ON `access_logs` (`action`)",
         "CREATE INDEX `idx_access_logs_created` ON `access_logs` (`created`)",
         "CREATE INDEX `idx_access_logs_pilgrimage` ON `access_logs` (`pilgrimage`)"
       ],
@@ -151,8 +153,10 @@
         "consent_image": "bool",
         "consent_ip_hash": "text",
         "consent_processing": "bool",
+        "consent_source": "select",
         "consent_version": "text",
         "created": "autodate",
+        "deletion_requested_at": "date",
         "email": "email",
         "emergency_contact_name": "text",
         "emergency_contact_phone": "text",
@@ -170,6 +174,7 @@
         "user": "relation"
       },
       "indexes": [
+        "CREATE INDEX `idx_participants_deletion_requested` ON `participants` (`deletion_requested_at`)",
         "CREATE INDEX `idx_participants_pilgrimage_user` ON `participants` (`pilgrimage`, `user`)",
         "CREATE INDEX `idx_participants_pilgrimage` ON `participants` (`pilgrimage`)",
         "CREATE INDEX `idx_participants_status` ON `participants` (`status`)",
@@ -351,8 +356,8 @@
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)"
       ],
-      "listRule": "id = @request.auth.id",
-      "viewRule": "id = @request.auth.id",
+      "listRule": "id = @request.auth.id || @request.auth.role = \"admin\"",
+      "viewRule": "id = @request.auth.id || @request.auth.role = \"admin\"",
       "createRule": "",
       "updateRule": "id = @request.auth.id || @request.auth.role = \"admin\"",
       "deleteRule": "id = @request.auth.id || @request.auth.role = \"admin\""

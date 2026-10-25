@@ -10,7 +10,7 @@
  * - paginacja jest ustawiana per kolekcja (`DEFAULT_PER_PAGE`),
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
-import { COLLECTIONS, DEFAULT_PER_PAGE } from '@ordynariat/shared'
+import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail } from '@ordynariat/shared'
 import {
   toAccessLog,
   toEmailMessage,
@@ -42,8 +42,13 @@ import {
 } from '@ordynariat/shared'
 import type {
   AccessLog,
+  AccessLogAction,
+  AdminUser,
   AppErrorDetail,
   AuthSession,
+  ConsentEntry,
+  ConsentType,
+  DeletionRequest,
   EmailMessage,
   EventFormInput,
   Favorite,
@@ -55,6 +60,7 @@ import type {
   Participant,
   ParticipantAdminEdit,
   ParticipantEdit,
+  ParticipantStatus,
   Pilgrimage,
   PilgrimageEvent,
   PlanDay,
@@ -65,11 +71,13 @@ import type {
   Result,
   Song,
   SongFormInput,
+  SystemStatus,
   User,
   UserPoint,
 } from '@ordynariat/shared'
 import { cachedResult } from './cache.js'
 import type { PocketBaseClient } from './client.js'
+import type { RequestOptions } from './http.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -96,6 +104,12 @@ const queryFrom = (
 })
 
 const pilgrimageFilter = (pilgrimageId: string): string => `pilgrimage = "${pilgrimageId}"`
+
+const toAdminUser = (record: unknown): Result<AdminUser> => {
+  const base = toUser(record)
+  if (!base.ok) return base
+  return ok({ ...base.data, registrationsCount: 0 })
+}
 
 const recordId = (record: unknown): string => {
   if (typeof record === 'object' && record !== null && 'id' in record) {
@@ -182,9 +196,10 @@ abstract class BaseRepository {
     collection: string,
     body: Record<string, unknown>,
     decode: Decoder<T>,
+    options: RequestOptions = {},
   ): Promise<Result<T>> {
     try {
-      const response = await this.client.create<unknown>(collection, body)
+      const response = await this.client.create<unknown>(collection, body, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -196,9 +211,10 @@ abstract class BaseRepository {
     id: string,
     body: Record<string, unknown>,
     decode: Decoder<T>,
+    options: RequestOptions = {},
   ): Promise<Result<T>> {
     try {
-      const response = await this.client.update<unknown>(collection, id, body)
+      const response = await this.client.update<unknown>(collection, id, body, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -253,6 +269,11 @@ export class PilgrimagesRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.pilgrimages, id, toRawPilgrimage(patch), toPilgrimage)
   }
 
+  /** Archiwizacja zamiast usuwania - dane zostają do czasu retencji (ADR-0010 § 4). */
+  async archive(id: string): Promise<Result<Pilgrimage>> {
+    return this.update(id, { status: 'archived' })
+  }
+
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.pilgrimages, id)
   }
@@ -294,6 +315,40 @@ export class GroupsRepository extends BaseRepository {
 
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.groups, id)
+  }
+
+  /**
+   * Przypisanie uczestników do grupy w partiach (E3-07). Partie chronią
+   * SQLite przed długim blokowaniem zapisu; `groupId = null` usuwa z grupy.
+   */
+  async assignParticipants(
+    pilgrimageId: string,
+    participantIds: readonly string[],
+    groupId: string | null,
+    batchSize = 50,
+  ): Promise<Result<{ updated: number }>> {
+    let updated = 0
+    for (let index = 0; index < participantIds.length; index += batchSize) {
+      const batch = participantIds.slice(index, index + batchSize)
+      for (const id of batch) {
+        try {
+          const record = await this.client.view<Record<string, unknown>>(COLLECTIONS.participants, id)
+          if (String(record.pilgrimage ?? '') !== pilgrimageId) {
+            return fail({
+              kind: 'forbidden',
+              message: 'Uczestnik należy do innej pielgrzymki.',
+              status: 403,
+              retryable: false,
+            })
+          }
+          await this.client.update(COLLECTIONS.participants, id, { group: groupId ?? '' })
+          updated += 1
+        } catch (error) {
+          return fail(toAppError(error))
+        }
+      }
+    }
+    return ok({ updated })
   }
 }
 
@@ -379,6 +434,19 @@ export class PlanDaysRepository extends PilgrimageContentRepository<PlanDay, Pla
   protected toRaw(input: Partial<PlanDayFormInput>): Record<string, unknown> {
     return toRawPlanDay(input)
   }
+
+  /** Publikacja/wycofanie całego planu - stan planu to flaga każdego dnia. */
+  async setPlanPublished(pilgrimageId: string, published: boolean): Promise<Result<{ updated: number }>> {
+    const list = await this.list(pilgrimageId, { perPage: 500 })
+    if (!list.ok) return list
+    let updated = 0
+    for (const day of list.data) {
+      const result = await this.update(day.id, { isPublished: published })
+      if (!result.ok) return result
+      updated += 1
+    }
+    return ok({ updated })
+  }
 }
 
 export class EventsRepository extends PilgrimageContentRepository<PilgrimageEvent, EventFormInput> {
@@ -403,25 +471,28 @@ export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, M
 
 export class ParticipantsRepository extends BaseRepository {
   /** Zapis na pielgrzymkę przez użytkownika. */
-  async create(input: {
-    pilgrimageId: string
-    firstName: string
-    lastName: string
-    email: string
-    phone: string
-    birthDate?: string
-    pesel?: string
-    address?: string
-    shirtSize?: string
-    healthNotes?: string
-    emergencyContactName?: string
-    emergencyContactPhone?: string
-    consentProcessing: boolean
-    consentHealth: boolean
-    consentImage: boolean
-    consentVersion?: string
-  }): Promise<Result<Participant>> {
-    return this.createRecord(COLLECTIONS.participants, toRawParticipant(input), toParticipant)
+  async create(
+    input: {
+      pilgrimageId: string
+      firstName: string
+      lastName: string
+      email: string
+      phone: string
+      birthDate?: string
+      pesel?: string
+      address?: string
+      shirtSize?: string
+      healthNotes?: string
+      emergencyContactName?: string
+      emergencyContactPhone?: string
+      consentProcessing: boolean
+      consentHealth: boolean
+      consentImage: boolean
+      consentVersion?: string
+    },
+    options: RequestOptions = {},
+  ): Promise<Result<Participant>> {
+    return this.createRecord(COLLECTIONS.participants, toRawParticipant(input), toParticipant, options)
   }
 
   /** Lista uczestników pielgrzymki (organizator). */
@@ -452,12 +523,22 @@ export class ParticipantsRepository extends BaseRepository {
     return this.viewRecord(COLLECTIONS.participants, id, toParticipant)
   }
 
-  async update(id: string, patch: ParticipantEdit): Promise<Result<Participant>> {
-    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantEdit(patch), toParticipant)
+  async update(
+    id: string,
+    patch: ParticipantEdit,
+    options: RequestOptions = {},
+  ): Promise<Result<Participant>> {
+    return this.updateRecord(
+      COLLECTIONS.participants,
+      id,
+      toRawParticipantEdit(patch),
+      toParticipant,
+      options,
+    )
   }
 
   /**
-   * Edycja organizatora (E3-05) z optymistyczną blokadą: gdy podano
+   * Edycja organizatora (E3-05, E3-14) z optymistyczną blokadą: gdy podano
    * `expectedUpdatedAt`, najpierw sprawdzamy, czy rekord nie zmienił się
    * od czasu otwarcia formularza. Konflikt kończy się błędem 409 bez zapisu.
    */
@@ -473,12 +554,38 @@ export class ParticipantsRepository extends BaseRepository {
         return fail({
           kind: 'server',
           status: 409,
-          message: 'Rekord został zmieniony przez inną osobę — odśwież dane.',
+          message: 'Rekord został zmieniony przez inną osobę - odśwież dane.',
           retryable: false,
         })
       }
     }
     return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
+  }
+
+  /** Liczba uczestników wg statusu - kafelki podsumowania tabeli (E3-04). */
+  async countByStatus(pilgrimageId: string): Promise<Result<Record<ParticipantStatus, number>>> {
+    const statuses: ParticipantStatus[] = ['pending', 'confirmed', 'waitlist', 'cancelled']
+    const counts: Record<ParticipantStatus, number> = {
+      pending: 0,
+      confirmed: 0,
+      waitlist: 0,
+      cancelled: 0,
+    }
+    try {
+      for (const status of statuses) {
+        const response = await this.client.list<unknown>(COLLECTIONS.participants, {
+          query: {
+            page: 1,
+            perPage: 1,
+            filter: `${pilgrimageFilter(pilgrimageId)} && status = "${status}"`,
+          },
+        })
+        counts[status] = response.totalItems
+      }
+      return ok(counts)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -574,6 +681,7 @@ export class AccessLogsRepository extends BaseRepository {
     return this.listRecords(COLLECTIONS.accessLogs, toAccessLog, {
       ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.accessLogs] ?? 100),
       ...(filter ? { filter } : {}),
+      expand: 'user,pilgrimage',
     })
   }
 
@@ -582,7 +690,26 @@ export class AccessLogsRepository extends BaseRepository {
     return this.listPageRecords(COLLECTIONS.accessLogs, toAccessLog, {
       ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.accessLogs] ?? 100),
       ...(filter ? { filter } : {}),
+      expand: 'user,pilgrimage',
     })
+  }
+
+  /**
+   * Zdarzenia, których API nie widzi jako operacji na rekordzie (eksport,
+   * zgoda papierowa, wniosek o usunięcie) - endpoint weryfikuje rolę i loguje.
+   */
+  async logClientEvent(input: {
+    action: AccessLogAction
+    pilgrimageId?: string
+    count?: number
+    details?: string
+  }): Promise<Result<void>> {
+    try {
+      await this.client.logClientEvent(input)
+      return ok(undefined)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 }
 
@@ -607,6 +734,188 @@ export class UsersRepository extends BaseRepository {
     return this.listRecords(COLLECTIONS.users, toUser, {
       ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.users] ?? 100),
     })
+  }
+
+  /** Tabela użytkowników panelu (E3-11) - paginacja i filtr serwerowy. */
+  async listPage(options: ListOptions = {}): Promise<Result<Paginated<AdminUser>>> {
+    return this.listPageRecords(COLLECTIONS.users, toAdminUser, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.users] ?? 100),
+    })
+  }
+
+  async setRole(id: string, role: 'user' | 'admin'): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { role }, toAdminUser)
+  }
+
+  /** Zmiana adresu e-mail - jedyna ścieżka odzyskania dostępu (ADR-0003). */
+  async changeEmail(id: string, email: string): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Status systemu (E3-12)                                              */
+/* ------------------------------------------------------------------ */
+
+export class SystemRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async status(adminAppVersion = '0.0.0'): Promise<Result<SystemStatus>> {
+    try {
+      const health = await this.client.health()
+      const pilgrimages = await this.client.list<unknown>(COLLECTIONS.pilgrimages, {
+        query: { page: 1, perPage: 1 },
+      })
+      const participants = await this.client.list<unknown>(COLLECTIONS.participants, {
+        query: { page: 1, perPage: 1 },
+      })
+      return ok({
+        apiHealthy: health.healthy,
+        migrationVersion: 'n/d',
+        pilgrimagesCount: pilgrimages.totalItems,
+        participantsCount: participants.totalItems,
+        lastBackupAt: null,
+        lastBackupSizeBytes: null,
+        diskFreePercent: null,
+        adminAppVersion,
+      })
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Zgody RODO i wnioski o usunięcie (E3-14)                             */
+/* ------------------------------------------------------------------ */
+
+const CONSENT_FIELDS: Record<Exclude<ConsentType, 'other'>, keyof Participant> = {
+  processing: 'consentProcessing',
+  health_data: 'consentHealth',
+  photo: 'consentImage',
+}
+
+export class ConsentsAdminRepository extends BaseRepository {
+  /**
+   * Rejestr zgód - jedno zdarzenie zgody na wiersz. Wersja i data pochodzą
+   * z rekordu uczestnika; widok NIE pokazuje danych o zdrowiu.
+   */
+  async list(query: {
+    pilgrimageId: string
+    type?: ConsentType
+    version?: string
+    page: number
+    perPage: number
+  }): Promise<Result<Paginated<ConsentEntry>>> {
+    const filter = [pilgrimageFilter(query.pilgrimageId)]
+    if (query.version) filter.push(`consent_version = "${query.version.replace(/"/g, '\\"')}"`)
+    const result = await this.listPageRecords(COLLECTIONS.participants, toParticipant, {
+      page: query.page,
+      perPage: query.perPage,
+      sort: 'lastName',
+      filter: filter.join(' && '),
+    })
+    if (!result.ok) return result
+    const items: ConsentEntry[] = []
+    for (const participant of result.data.items) {
+      const types: ConsentType[] = query.type ? [query.type] : ['processing', 'health_data', 'photo']
+      for (const type of types) {
+        if (type === 'other') continue
+        if (participant[CONSENT_FIELDS[type]] !== true) continue
+        items.push({
+          id: `${participant.id}:${type}`,
+          participantId: participant.id,
+          participantName: `${participant.lastName} ${participant.firstName}`,
+          type,
+          textVersion: participant.consentVersion ?? '',
+          acceptedAt: participant.consentAt ?? '',
+          source: participant.consentSource ?? 'web',
+          acceptedByEmailMasked: maskEmail(participant.email),
+        })
+      }
+    }
+    return ok({ ...result.data, items })
+  }
+
+  /** Zgoda papierowa wprowadzona ręcznie przez organizatora (E3-14 § 2). */
+  async recordPaper(input: {
+    participantId: string
+    type: ConsentType
+    acceptedAt: string
+    textVersion: string
+  }): Promise<Result<Participant>> {
+    const patch: ParticipantAdminEdit = {
+      consentVersion: input.textVersion,
+      consentSource: 'paper',
+    }
+    if (input.type === 'processing') patch.consentProcessing = true
+    if (input.type === 'health_data') patch.consentHealth = true
+    if (input.type === 'photo') patch.consentImage = true
+    return this.updateRecord(
+      COLLECTIONS.participants,
+      input.participantId,
+      {
+        ...toRawParticipantAdminEdit(patch),
+        consent_at: input.acceptedAt,
+      },
+      toParticipant,
+    )
+  }
+
+  /** Wniosek o usunięcie danych - 30 dni liczony od tej daty (ADR-0010 § 5). */
+  async requestDeletion(participantId: string, note = ''): Promise<Result<Participant>> {
+    const now = new Date().toISOString()
+    const result = await this.viewRecord(COLLECTIONS.participants, participantId, toParticipant)
+    if (!result.ok) return result
+    const notes = [result.data.notes, note].filter(Boolean).join('\n')
+    return this.updateAdminParticipant(participantId, {
+      deletionRequestedAt: now,
+      notes: notes || null,
+    })
+  }
+
+  async listDeletionRequests(pilgrimageId: string): Promise<Result<DeletionRequest[]>> {
+    const result = await this.listRecords(COLLECTIONS.participants, toParticipant, {
+      page: 1,
+      perPage: 500,
+      sort: 'deletionRequestedAt',
+      filter: `${pilgrimageFilter(pilgrimageId)} && deletion_requested_at != ""`,
+    })
+    if (!result.ok) return result
+    const now = Date.now()
+    const day = 24 * 60 * 60 * 1000
+    return ok(
+      result.data.map((participant) => {
+        const requestedAt = participant.deletionRequestedAt ?? ''
+        const requested = Date.parse(requestedAt)
+        const elapsed = Number.isNaN(requested) ? 0 : Math.floor((now - requested) / day)
+        const daysLeft = 30 - elapsed
+        return {
+          participantId: participant.id,
+          participantName: `${participant.lastName} ${participant.firstName}`,
+          requestedAt,
+          daysLeft,
+          overdue: daysLeft < 0,
+        }
+      }),
+    )
+  }
+
+  private async updateAdminParticipant(
+    id: string,
+    patch: ParticipantAdminEdit,
+  ): Promise<Result<Participant>> {
+    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
+  }
+
+  /** Twarde usunięcie rekordu i konta - serwer weryfikuje nazwisko (E3-14 § 4). */
+  async executeDeletion(participantId: string, confirmationName: string): Promise<Result<void>> {
+    try {
+      await this.client.deleteParticipantAccount({ participantId, confirmationName })
+      return ok(undefined)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 }
 
@@ -689,6 +998,8 @@ export interface Repositories {
   accessLogs: AccessLogsRepository
   emailMessages: EmailMessagesRepository
   users: UsersRepository
+  system: SystemRepository
+  consents: ConsentsAdminRepository
   auth: AuthRepository
 }
 
@@ -708,6 +1019,8 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   accessLogs: new AccessLogsRepository(client),
   emailMessages: new EmailMessagesRepository(client),
   users: new UsersRepository(client),
+  system: new SystemRepository(client),
+  consents: new ConsentsAdminRepository(client),
   auth: new AuthRepository(client),
 })
 
@@ -778,3 +1091,4 @@ export class LibraryRepository {
     return result.ok ? result.data : this.fallback.mapPoints
   }
 }
+
