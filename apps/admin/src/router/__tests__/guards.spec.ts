@@ -73,6 +73,38 @@ describe('decideGuard - przekierowania', () => {
       ),
     ).toBeNull()
   })
+
+  it('zalogowany admin nie zostaje na ekranie logowania', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: true,
+          hasContext: false,
+          requiresAdmin: false,
+          requiresContext: false,
+          guestOnly: true,
+        },
+        '/logowanie',
+      ),
+    ).toEqual({ name: 'admin-pilgrimages' })
+  })
+
+  it('zalogowany użytkownik bez roli admin trafia na brak dostępu', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          hasContext: false,
+          requiresAdmin: false,
+          requiresContext: false,
+          guestOnly: true,
+        },
+        '/logowanie',
+      ),
+    ).toEqual({ name: 'admin-no-access' })
+  })
 })
 
 describe('tabela tras - kompletność', () => {
@@ -123,6 +155,15 @@ describe('izolacja od apps/web', () => {
     const offenders = sources(dir).filter((file) =>
       /from\s+['"]@?apps\/web\//.test(readFileSync(file, 'utf-8')),
     )
+    expect(offenders).toEqual([])
+  })
+
+  it('komponenty OTP istnieją wyłącznie w packages/ui', () => {
+    const directories = [resolve(process.cwd(), 'src'), resolve(process.cwd(), '../web/src')]
+    const offenders = directories
+      .flatMap((dir) => sources(dir))
+      .filter((file) => /[\\/](OtpCodeInput|ResendCooldown)\.vue$/.test(file))
+
     expect(offenders).toEqual([])
   })
 })

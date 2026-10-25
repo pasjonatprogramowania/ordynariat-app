@@ -2,11 +2,13 @@
 /**
  * Weryfikacja kodu OTP - 6 cyfr, ponowne wysłanie z limitem `OTP_RESEND_SECONDS`.
  * Kod wygasa po 15 minutach (ADR-0003) - po wygaśnięciu prosimy o nowy.
+ * R-08: po pięciu błędnych próbach UI wymaga wysłania nowego kodu.
  */
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { OTP_MAX_ATTEMPTS, OTP_RESEND_SECONDS, otpCodeSchema } from '@ordynariat/shared'
+import { OtpCodeInput, ResendCooldown } from '@ordynariat/ui'
+import { OTP_MAX_ATTEMPTS, otpCodeSchema } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -17,12 +19,8 @@ const code = ref('')
 const error = ref('')
 const busy = ref(false)
 const attempts = ref(0)
-const now = ref(Date.now())
-const timer = window.setInterval(() => (now.value = Date.now()), 1000)
-onUnmounted(() => window.clearInterval(timer))
 
 const valid = computed(() => otpCodeSchema.safeParse(code.value).success)
-const cooldownLeft = computed(() => Math.max(0, Math.ceil((session.resendAvailableAt - now.value) / 1000)))
 const blocked = computed(() => attempts.value >= OTP_MAX_ATTEMPTS)
 
 const verify = async (): Promise<void> => {
@@ -71,16 +69,7 @@ const resend = async (): Promise<void> => {
 
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
-      <q-input
-        v-model="code"
-        :label="t('auth.codeLabel')"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        maxlength="6"
-        outlined
-        class="q-mb-md"
-        @keyup.enter="verify"
-      />
+      <OtpCodeInput v-model="code" :disabled="busy || blocked" class="q-mb-md" @submit="verify" />
 
       <q-btn
         color="primary"
@@ -93,18 +82,7 @@ const resend = async (): Promise<void> => {
         @click="verify"
       />
 
-      <q-btn
-        flat
-        color="primary"
-        no-caps
-        class="full-width q-mt-sm"
-        :disable="cooldownLeft > 0"
-        :label="cooldownLeft > 0 ? t('auth.cooldown', { seconds: cooldownLeft }) : t('auth.resend')"
-        @click="resend"
-      />
-      <p class="text-caption text-grey-7 q-mt-xs text-center">
-        {{ t('auth.resendHint', { seconds: OTP_RESEND_SECONDS }) }}
-      </p>
+      <ResendCooldown :resend-available-at="session.resendAvailableAt" :loading="busy" @resend="resend" />
     </div>
   </q-page>
 </template>

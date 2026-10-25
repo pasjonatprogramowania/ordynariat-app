@@ -91,6 +91,9 @@ export interface Participant {
   consentVersion?: string
   consentAt?: string
   consentIpHash?: string
+  /** Znaczniki czasu z bazy - potrzebne do wykrycia konfliktu edycji. */
+  createdAt?: string
+  updatedAt?: string
 }
 
 export interface SongLine {
@@ -228,6 +231,13 @@ export interface ParticipantEdit {
   healthNotes?: string | null
   emergencyContactName?: string | null
   emergencyContactPhone?: string | null
+}
+
+/** Pola, które organizator może zmienić w panelu (E3-05). */
+export interface ParticipantAdminEdit extends ParticipantEdit {
+  status?: ParticipantStatus
+  groupId?: string | null
+  notes?: string | null
 }
 
 /**

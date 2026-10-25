@@ -23,22 +23,37 @@ export const useAdminContextStore = defineStore('adminContext', () => {
   )
   const hasContext = computed(() => activeId.value.length > 0)
 
+  /** Wspólne żądanie dla równoległych wywołań (App + widok po deep linku). */
+  let inFlight: Promise<void> | null = null
+
   /** Lista pielgrzymek organizatora - bez cache, zawiera też robocze. */
-  const load = async (): Promise<void> => {
-    const { repos } = useAdminSessionStore()
-    loading.value = true
-    const result = await repos.pilgrimages.list({ perPage: 100, sort: '-startDate' })
-    loading.value = false
-    if (!result.ok) {
-      error.value = result.error.message
-      return
-    }
-    error.value = null
-    available.value = result.data
-    // Zapisany wybór wskazuje nieistniejącą pielgrzymkę - czyścimy, nie zgadujemy.
-    if (activeId.value && !result.data.some((p) => p.id === activeId.value)) {
-      clear()
-    }
+  const load = (): Promise<void> => {
+    if (inFlight) return inFlight
+
+    const task = (async (): Promise<void> => {
+      const session = useAdminSessionStore()
+      // Rola `user` nie może wywołać żadnego żądania do kolekcji panelu (E3-02).
+      if (!session.isAuthenticated || !session.isAdmin) return
+      const { repos } = session
+      loading.value = true
+      const result = await repos.pilgrimages.list({ perPage: 100, sort: '-startDate' })
+      loading.value = false
+      if (!result.ok) {
+        error.value = result.error.message
+        return
+      }
+      error.value = null
+      available.value = result.data
+      // Zapisany wybór wskazuje nieistniejącą pielgrzymkę - czyścimy, nie zgadujemy.
+      if (activeId.value && !result.data.some((p) => p.id === activeId.value)) {
+        clear()
+      }
+    })().finally(() => {
+      inFlight = null
+    })
+
+    inFlight = task
+    return task
   }
 
   /**

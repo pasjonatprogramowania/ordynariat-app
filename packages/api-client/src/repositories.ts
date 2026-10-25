@@ -31,6 +31,7 @@ import {
   toRawGroup,
   toRawMapPoint,
   toRawParticipant,
+  toRawParticipantAdminEdit,
   toRawParticipantEdit,
   toRawPilgrimage,
   toRawPlanDay,
@@ -52,6 +53,7 @@ import type {
   MapPointFormInput,
   Paginated,
   Participant,
+  ParticipantAdminEdit,
   ParticipantEdit,
   Pilgrimage,
   PilgrimageEvent,
@@ -453,6 +455,31 @@ export class ParticipantsRepository extends BaseRepository {
 
   async update(id: string, patch: ParticipantEdit): Promise<Result<Participant>> {
     return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantEdit(patch), toParticipant)
+  }
+
+  /**
+   * Edycja organizatora (E3-05) z optymistyczną blokadą: gdy podano
+   * `expectedUpdatedAt`, najpierw sprawdzamy, czy rekord nie zmienił się
+   * od czasu otwarcia formularza. Konflikt kończy się błędem 409 bez zapisu.
+   */
+  async updateAdmin(
+    id: string,
+    patch: ParticipantAdminEdit,
+    expectedUpdatedAt?: string,
+  ): Promise<Result<Participant>> {
+    if (expectedUpdatedAt) {
+      const current = await this.getById(id)
+      if (!current.ok) return current
+      if (current.data.updatedAt && current.data.updatedAt !== expectedUpdatedAt) {
+        return fail({
+          kind: 'server',
+          status: 409,
+          message: 'Rekord został zmieniony przez inną osobę — odśwież dane.',
+          retryable: false,
+        })
+      }
+    }
+    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
   }
 
   async remove(id: string): Promise<Result<void>> {

@@ -12,12 +12,24 @@
     "open": "Otwórz",
     "export": "Eksportuj",
     "empty": "Brak danych do wyświetlenia",
-    "all": "Wszystkie"
+    "all": "Wszystkie",
+    "modulePending": "Moduł w przygotowaniu",
+    "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe."
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",
     "participants": "Uczestnicy",
     "gdpr": "Wnioski RODO",
+    "groups": "Grupy",
+    "content": "Treści",
+    "songs": "Pieśni",
+    "prayers": "Modlitwy",
+    "plan": "Plan",
+    "mapPoints": "Punkty mapy",
+    "users": "Użytkownicy",
+    "consents": "RODO (Zgody)",
+    "accessLog": "Log dostępu",
+    "status": "Status",
     "logout": "Wyloguj",
     "login": "Logowanie"
   },
@@ -43,10 +55,12 @@
     "change": "Zmień pielgrzymkę",
     "missing": "Nie wybrano pielgrzymki",
     "missingHint": "Wybierz pielgrzymkę, żeby zobaczyć jej dane. Bez kontekstu nie edytujemy żadnych danych.",
+    "required": "Najpierw wybierz pielgrzymkę.",
     "use": "Użyj jako aktywnej"
   },
   "pilgrimages": {
     "title": "Pielgrzymki",
+    "detail": "Szczegóły pielgrzymki",
     "name": "Nazwa",
     "dates": "Termin",
     "status": "Status",
@@ -60,6 +74,7 @@
   },
   "participants": {
     "title": "Uczestnicy",
+    "detail": "Karta uczestnika",
     "search": "Szukaj po nazwisku, imieniu, e-mailu...",
     "statusFilter": "Status zapisu",
     "groupFilter": "Grupa",
@@ -82,6 +97,33 @@
       "cancelled": "anulowany"
     },
     "editTitle": "Edycja uczestnika",
+    "detailTitle": "Karta uczestnika",
+    "backToList": "Lista uczestników",
+    "notFound": "Nie znaleziono uczestnika.",
+    "noChanges": "Brak zmian do zapisania.",
+    "conflict": "Rekord został zmieniony przez inną osobę — odśwież dane.",
+    "forbidden": "Brak uprawnień do edycji tego rekordu.",
+    "invalidField": "Popraw to pole.",
+    "contactData": "Dane kontaktowe",
+    "birthDate": "Data urodzenia",
+    "address": "Adres",
+    "shirtSize": "Rozmiar koszulki",
+    "pesel": "PESEL",
+    "emergencyContact": "Kontakt w nagłym wypadku",
+    "emergencyContactName": "Imię i nazwisko kontaktu",
+    "emergencyContactPhone": "Telefon kontaktu",
+    "consents": "Zgody",
+    "consent": {
+      "processing": "Przetwarzanie danych",
+      "health": "Dane o zdrowiu",
+      "image": "Wizerunek"
+    },
+    "consentMeta": "Treść zgody: wersja {version}, złożona {date}",
+    "healthData": "Dane o zdrowiu",
+    "healthWarning": "Dane szczególnej kategorii — dostęp tylko dla organizatora.",
+    "metadata": "Metadane rekordu",
+    "createdAt": "Zapisano",
+    "updatedAt": "Ostatnia zmiana",
     "notes": "Notatka organizatora",
     "deleteTitle": "Usunięcie danych uczestnika",
     "deleteConfirm": "Usunąć dane uczestnika {name}? Operacja jest nieodwracalna i dotyczy danych osobowych (RODO).",
@@ -112,6 +154,33 @@
       "done": "zrealizowany",
       "overdue": "po terminie"
     }
+  },
+  "groups": {
+    "title": "Grupy"
+  },
+  "songs": {
+    "title": "Pieśni"
+  },
+  "prayers": {
+    "title": "Modlitwy"
+  },
+  "plan": {
+    "title": "Plan pielgrzymki"
+  },
+  "mapPoints": {
+    "title": "Punkty mapy"
+  },
+  "users": {
+    "title": "Użytkownicy"
+  },
+  "consents": {
+    "title": "Zgody RODO"
+  },
+  "accessLog": {
+    "title": "Log dostępu"
+  },
+  "status": {
+    "title": "Status systemu"
   },
   "notFound": {
     "title": "Nie znaleziono strony",
