@@ -1,0 +1,24 @@
+# Wspólna akcja przygotowująca Node.js i zależności (D-06).
+# Używają jej wszystkie joby w .github/workflows/ci.yml, żeby instalacja
+# wyglądała tak samo i korzystała z cache npm.
+name: Przygotuj Node i zależności
+description: Instaluje wskazaną wersję Node.js i zależności przez npm ci (z cache npm).
+
+inputs:
+  node-version:
+    description: Wersja Node.js (domyślnie 22, zgodnie ze zmienną NODE_VERSION w ci.yml).
+    required: false
+    default: '22'
+
+runs:
+  using: composite
+  steps:
+    - name: Ustaw Node.js z cache npm
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - name: Instaluj zależności
+      run: npm ci
+      shell: bash

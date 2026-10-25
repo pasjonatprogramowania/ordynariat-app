@@ -1,0 +1,89 @@
+// Testy obrazów Docker (D-02, D-03): wieloetapowość, przypięte wersje,
+// brak sekretów i wycieków kontekstu, jedna wersja PocketBase w repo.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const WEB_SCIEZKA = join(ROOT, 'infra', 'docker', 'web.Dockerfile')
+const ADMIN_SCIEZKA = join(ROOT, 'infra', 'docker', 'admin.Dockerfile')
+const API_SCIEZKA = join(ROOT, 'apps', 'api', 'Dockerfile')
+
+const web = readFileSync(WEB_SCIEZKA, 'utf8')
+const admin = readFileSync(ADMIN_SCIEZKA, 'utf8')
+const api = readFileSync(API_SCIEZKA, 'utf8')
+
+const etapy = (tresc) => tresc.split('\n').filter((linia) => linia.trimStart().startsWith('FROM'))
+
+const DOCKERFILE_FRONTU = { 'web.Dockerfile': web, 'admin.Dockerfile': admin }
+
+for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
+  test(`${nazwa} jest wieloetapowy (co najmniej 2 FROM)`, () => {
+    assert.ok(etapy(tresc).length >= 2, `${nazwa} ma mieć co najmniej 2 etapy`)
+  })
+
+  test(`${nazwa} buduje na node:22-alpine`, () => {
+    assert.match(tresc, /FROM node:22-alpine/)
+  })
+
+  test(`${nazwa} serwuje przez przypięty nginx 1.27-alpine`, () => {
+    assert.ok(
+      /FROM nginxinc\/nginx-unprivileged:1\.27-alpine/.test(tresc) || /FROM nginx:1\.27-alpine/.test(tresc),
+      `${nazwa} ma używać nginx:1.27-alpine albo nginxinc/nginx-unprivileged:1.27-alpine`,
+    )
+  })
+
+  test(`${nazwa} kopiuje wynik buildu (COPY --from=build)`, () => {
+    assert.match(tresc, /COPY --from=build/)
+  })
+
+  test(`${nazwa} nie kopiuje .env z hosta`, () => {
+    assert.ok(!/COPY.*\.env/.test(tresc), `${nazwa} kopiuje .env`)
+  })
+
+  test(`${nazwa} nie kopiuje node_modules z hosta`, () => {
+    assert.ok(!/COPY.*node_modules/.test(tresc), `${nazwa} kopiuje node_modules`)
+  })
+}
+
+test('API buduje na alpine:3.21', () => {
+  assert.match(api, /FROM alpine:3\.21/)
+})
+
+test('API weryfikuje sumę SHA256 binarki (PB_SHA256 i sha256sum -c)', () => {
+  assert.match(api, /PB_SHA256/)
+  assert.match(api, /sha256sum -c/)
+})
+
+test('API działa jako użytkownik pocketbase (USER)', () => {
+  assert.match(api, /USER pocketbase/)
+})
+
+test('API wystawia port 8090', () => {
+  assert.match(api, /EXPOSE 8090/)
+})
+
+test('API deklaruje wolumen /pb/pb_data', () => {
+  assert.match(api, /VOLUME \/pb\/pb_data/)
+})
+
+test('API ma HEALTHCHECK', () => {
+  assert.match(api, /HEALTHCHECK/)
+})
+
+test('w infra/docker i .env.example jest tylko wersja PocketBase 0.40.5', () => {
+  const pliki = readdirSync(join(ROOT, 'infra', 'docker'))
+    .filter((nazwa) => !nazwa.endsWith('.md') && nazwa !== '.gitkeep')
+    .map((nazwa) => join(ROOT, 'infra', 'docker', nazwa))
+  pliki.push(join(ROOT, '.env.example'))
+  // Sprawdzamy wyłącznie przypisania PB_VERSION - adresy IP w healthcheckach
+  // (127.0.0.1, 0.0.0.0) nie są wersjami PocketBase.
+  const znalezione = new Set()
+  for (const sciezka of pliki) {
+    const tresc = readFileSync(sciezka, 'utf8')
+    for (const m of tresc.matchAll(/PB_VERSION[=:\s'"]+v?(\d+\.\d+\.\d+)/g)) znalezione.add(m[1])
+  }
+  assert.deepEqual([...znalezione], ['0.40.5'], `wersje PocketBase: ${[...znalezione].join(', ')}`)
+})

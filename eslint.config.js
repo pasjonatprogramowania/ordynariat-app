@@ -6,7 +6,20 @@ import globals from 'globals'
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/pb_data/**', '**/coverage/**', 'legacy/**', 'docs/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/pb_data/**',
+      '**/coverage/**',
+      'legacy/**',
+      'docs/**',
+      // Artefakty narzędzi (generowane lokalnie/CI) - nie są kodem źródłowym.
+      'playwright-report/**',
+      'test-results/**',
+      'blob-report/**',
+      '.husky/**',
+      '**/.vite-tmp/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

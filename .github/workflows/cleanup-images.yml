@@ -1,0 +1,38 @@
+# Czyszczenie starych wersji obrazów w ghcr.io (D-12 krok 7).
+# Harmonogram co tydzień w poniedziałek o 03:00 UTC + ręcznie.
+#
+# Ograniczenie akcji delete-package-versions: nie ma filtra wieku (np. 90 dni).
+# Utrzymujemy `min-versions-to-keep: 10`, a GitHub usuwa najstarsze wersje
+# poza tym limitem. Tag `latest` jest zawsze ignorowany (ignore-versions).
+# Pełne "usuń sha-* starsze niż 90 dni" wymagałoby osobnego skryptu z API
+# (do dopisania, gdy rejestr urośnie) — nie udajemy, że ten workflow to robi.
+name: Cleanup images
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+jobs:
+  cleanup:
+    name: Usuń stare wersje (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - ordynariat-api
+          - ordynariat-web
+          - ordynariat-admin
+    steps:
+      - name: Usuń wersje poza limitem 10
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          min-versions-to-keep: 10
+          delete-only-untagged-versions: false
+          ignore-versions: '^latest$'
