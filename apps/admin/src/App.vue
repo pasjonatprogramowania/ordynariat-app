@@ -72,6 +72,10 @@ watch(
           <q-item-section>{{ t('nav.participants') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+        <q-item clickable :to="{ name: 'admin-gdpr' }" data-testid="admin-nav-rodo">
+          <q-item-section avatar><q-icon name="mdi-shield-account" /></q-item-section>
+          <q-item-section>{{ t('nav.gdpr') }}</q-item-section>
+        </q-item>
         <q-item
           clickable
           :to="{ name: 'admin-groups' }"

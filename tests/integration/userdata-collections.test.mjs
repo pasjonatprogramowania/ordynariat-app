@@ -48,12 +48,18 @@ test('userdata — indeksy i wartości select (B-05)', { skip: !UP && 'brak serw
   const { body: ps } = await getCollection('push_subscriptions', token)
   assert.ok(ps.indexes.some((x) => x.includes('idx_push_subscriptions_endpoint')))
   const { body: al } = await getCollection('access_logs', token)
-  assert.deepEqual([...fieldByName(al, 'action').values].sort(), [
-    'delete_data',
-    'export_participants',
+  const actions = [...fieldByName(al, 'action').values]
+  for (const expected of [
     'list_participants',
     'view_participant',
-  ])
+    'export_participants',
+    'export_own_data',
+    'delete_data',
+    'export_consents',
+    'access_log.view',
+  ]) {
+    assert.ok(actions.includes(expected), `brak akcji ${expected}`)
+  }
   assert.ok(al.indexes.some((x) => x.includes('idx_access_logs_created')))
   assert.ok(al.indexes.some((x) => x.includes('idx_access_logs_pilgrimage')))
   const { body: em } = await getCollection('email_messages', token)

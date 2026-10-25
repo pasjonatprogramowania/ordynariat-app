@@ -9,6 +9,7 @@
     "consentHealth": "Informacje o zdrowiu wymagają osobnej zgody",
     "consentImage": "Zgoda na wizerunek jest wymagana",
     "consentProcessing": "Zgoda na przetwarzanie danych jest wymagana",
+    "consentVersion": "Treść zgody zmieniła się. Odśwież formularz i spróbuj ponownie",
     "date": "Podaj datę",
     "dayNumber": "Podaj numer dnia pielgrzymki",
     "description": "Podaj opis (maksymalnie 5000 znaków)",
