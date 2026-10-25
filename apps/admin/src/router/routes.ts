@@ -60,7 +60,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/uczestnicy/:id',
     name: 'admin-participant',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/ParticipantDetailView.vue'),
     meta: {
       titleKey: 'participants.detail',
       requiresAdmin: true,

@@ -15,6 +15,7 @@ import {
   toUser,
   toUserPoint,
   toRawParticipant,
+  toRawParticipantAdminEdit,
   toRawSong,
 } from './mappers/index.js'
 
@@ -79,6 +80,25 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.consentProcessing).toBe(true)
     expect(result.data.consentHealth).toBe(true)
     expect(result.data.consentVersion).toBe('2026-01')
+  })
+
+  it('mapuje znaczniki czasu uczestnika potrzebne do wykrycia konfliktu', () => {
+    const result = toParticipant({
+      id: 'u1',
+      pilgrimage: 'p1',
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      status: 'pending',
+      created: '2026-02-01 10:00:00.000Z',
+      updated: '2026-02-02 10:00:00.000Z',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.createdAt).toBe('2026-02-01 10:00:00.000Z')
+    expect(result.data.updatedAt).toBe('2026-02-02 10:00:00.000Z')
   })
 
   it('mapuje pieśń z liniami i tagami', () => {
@@ -266,6 +286,20 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
     expect(raw.emergency_contact_name).toBe('Anna')
     expect(raw.consent_processing).toBe(true)
     expect(raw.health_notes).toBeUndefined()
+  })
+
+  it('buduje PATCH organizatora tylko z podanych pól; null czyści pole', () => {
+    const raw = toRawParticipantAdminEdit({
+      status: 'confirmed',
+      groupId: null,
+      notes: 'Zgłoszenie telefoniczne',
+    })
+
+    expect(raw).toEqual({
+      status: 'confirmed',
+      group: '',
+      notes: 'Zgłoszenie telefoniczne',
+    })
   })
 })
 
