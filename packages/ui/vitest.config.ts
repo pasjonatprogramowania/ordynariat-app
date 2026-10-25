@@ -11,5 +11,13 @@ export default defineConfig({
   test: {
     // Komponenty Quasara renderują się w przeglądarce.
     environment: 'happy-dom',
+    environmentOptions: {
+      happyDOM: {
+        settings: {
+          // DOMPurify parsuje ładunki XSS w testach; nie ładujemy iframe'ów z sieci.
+          disableIframePageLoading: true,
+        },
+      },
+    },
   },
 })
