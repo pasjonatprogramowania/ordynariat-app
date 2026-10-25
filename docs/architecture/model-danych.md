@@ -296,6 +296,13 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `created` | date | automatyczne |
 
 > Wymóg ADR-0010 § 6. Retencja logów: 12 miesięcy.
+>
+> Weryfikacja generatora ERD (N-04, 2026-10-25): migracje `1751000300`
+> i `1751000500` potwierdzają pola `user, pilgrimage, action, record_count,
+> details, created` (plus automatyczne `updated`); słownik `action` rozszerzono
+> w `1751000500` o akcje panelu. Rozjazd z E3-12 (`actor`, `occurred_at`,
+> `ip_hash`, `user_agent`) rozstrzygnięto na korzyść migracji — wiążące są pola
+> z tego paragrafu.
 
 ### 3.13 `email_messages` — kolejka i historia wysyłki
 
@@ -356,23 +363,402 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 
 ## 5. Diagram relacji
 
-```
-users ──┬── participants ──── groups ──── pilgrimages
-        │        │                              │
-        │        └──── pilgrimages ────────────┤
-        ├── favorites                            │
-        ├── user_points ──── pilgrimages ────────┤
-        ├── push_subscriptions                   │
-        └── access_logs ──── pilgrimages ────────┤
-                                                 │
-pilgrimages ──┬── songs                          │
-              ├── prayers                        │
-              ├── map_points                     │
-              ├── plan_days ── events ───────────┘
-              └── email_messages
+Diagram ERD jest **generowany z migracji** skryptem `node scripts/gen-erd.mjs`
+(zadanie N-04, wariant A: parsowanie tekstowe `apps/api/migrations/*.js`).
+Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuje
+rozjazd dokumentu i kodu.
 
-pilgrimages.ical_token ──► publiczny feed ICS (bez logowania, zadanie C-01)
+<!-- ERD:START -->
+<!-- WYGENEROWANO z migracji 38552d8 2026-10-25 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+
+```mermaid
+erDiagram
+    _otps {
+        string _system "kolekcja systemowa: kody OTP"
+    }
+    _superusers {
+        string _system "kolekcja systemowa: administratorzy techniczni"
+    }
+    access_logs {
+        select action "wymagane"
+        autodate created
+        text details
+        relation pilgrimage "-> pilgrimages"
+        number record_count
+        autodate updated
+        relation user "-> users"
+    }
+    email_messages {
+        number attempts
+        autodate created
+        text error
+        relation pilgrimage "-> pilgrimages"
+        select status
+        text template
+        email to
+        autodate updated
+    }
+    events {
+        text address
+        text contact_name
+        text contact_phone
+        text contact_role
+        autodate created
+        relation day "-> plan_days"
+        text description
+        date ends_at
+        relation groups "-> groups"
+        number lat
+        number lng
+        relation pilgrimage "-> pilgrimages"
+        text place_name
+        text slug "wymagane"
+        number sort_order
+        date starts_at "wymagane"
+        json tips
+        text title "wymagane"
+        select type "wymagane"
+        autodate updated
+    }
+    favorites {
+        autodate created
+        text item_id "wymagane"
+        select item_type "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        autodate updated
+        relation user "-> users"
+    }
+    groups {
+        number capacity
+        text color
+        autodate created
+        text leader_name
+        text leader_phone
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        number sort_order
+        autodate updated
+    }
+    map_points {
+        text category
+        autodate created
+        text description
+        number distance_km
+        bool is_published
+        number lat "wymagane"
+        number lng "wymagane"
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        autodate updated
+    }
+    participants {
+        text address
+        date birth_date
+        date consent_at
+        bool consent_health
+        bool consent_image
+        text consent_ip_hash
+        bool consent_processing
+        select consent_source
+        text consent_version
+        autodate created
+        date deletion_requested_at
+        email email "wymagane"
+        text emergency_contact_name
+        text emergency_contact_phone
+        text first_name "wymagane"
+        relation group "-> groups"
+        text health_notes
+        text last_name "wymagane"
+        text notes
+        text pesel
+        text phone "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        select shirt_size
+        select status "wymagane"
+        autodate updated
+        relation user "-> users"
+    }
+    pilgrimages {
+        number capacity
+        bool collect_pesel
+        email contact_email
+        text contact_name
+        text contact_phone
+        autodate created
+        editor description
+        number edition "wymagane"
+        date end_date "wymagane"
+        date enrollment_closes_at
+        bool enrollment_open
+        date enrollment_opens_at
+        file hero_image
+        text ical_token
+        text name "wymagane"
+        url privacy_policy_url
+        number retention_months "wymagane"
+        text slug "wymagane"
+        date start_date "wymagane"
+        select status "wymagane"
+        autodate updated
+    }
+    plan_days {
+        autodate created
+        date date "wymagane"
+        number day_number "wymagane"
+        bool is_published
+        relation pilgrimage "-> pilgrimages"
+        text route
+        text title
+        autodate updated
+    }
+    prayers {
+        editor body "wymagane"
+        text category
+        autodate created
+        bool is_published
+        relation pilgrimage "-> pilgrimages"
+        text slug "wymagane"
+        number sort_order
+        text subtitle
+        text title "wymagane"
+        autodate updated
+    }
+    push_subscriptions {
+        text auth "wymagane"
+        autodate created
+        text endpoint "wymagane"
+        text p256dh "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        autodate updated
+        relation user "-> users"
+        text user_agent
+    }
+    songs {
+        text author
+        text category
+        autodate created
+        bool is_published
+        json lines "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        text slug "wymagane"
+        number sort_order
+        json tags
+        text title "wymagane"
+        autodate updated
+    }
+    user_points {
+        autodate created
+        number lat "wymagane"
+        number lng "wymagane"
+        text name "wymagane"
+        text note
+        relation pilgrimage "-> pilgrimages"
+        autodate updated
+        relation user "-> users"
+    }
+    users {
+        relation active_pilgrimage "-> pilgrimages"
+        bool consent_marketing
+        date last_login_at
+        text phone
+        select role "wymagane"
+    }
+    groups ||--o{ participants : group
+    groups }o--o{ events : groups
+    pilgrimages ||--o{ access_logs : pilgrimage
+    pilgrimages ||--o{ email_messages : pilgrimage
+    pilgrimages ||--o{ events : pilgrimage
+    pilgrimages ||--o{ favorites : pilgrimage
+    pilgrimages ||--o{ groups : pilgrimage
+    pilgrimages ||--o{ map_points : pilgrimage
+    pilgrimages ||--o{ participants : pilgrimage
+    pilgrimages ||--o{ plan_days : pilgrimage
+    pilgrimages ||--o{ prayers : pilgrimage
+    pilgrimages ||--o{ push_subscriptions : pilgrimage
+    pilgrimages ||--o{ songs : pilgrimage
+    pilgrimages ||--o{ user_points : pilgrimage
+    pilgrimages ||--o{ users : active_pilgrimage
+    plan_days ||--o{ events : day
+    users ||--o{ access_logs : user
+    users ||--o{ favorites : user
+    users ||--o{ participants : user
+    users ||--o{ push_subscriptions : user
+    users ||--o{ user_points : user
 ```
+
+### Tabela: pole → dane osobowe → retencja
+
+Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP trzyma `_otps`, patrz § 3.13.1).
+
+| Pole | Typ | Dane osobowe | Retencja |
+| --- | --- | --- | --- |
+| access_logs.action | select | nie | brak danych osobowych |
+| access_logs.created | autodate | nie | brak danych osobowych |
+| access_logs.details | text | nie | brak danych osobowych |
+| access_logs.pilgrimage | relation | nie | brak danych osobowych |
+| access_logs.record_count | number | nie | brak danych osobowych |
+| access_logs.updated | autodate | nie | brak danych osobowych |
+| access_logs.user | relation | tak | 12 mies. |
+| email_messages.attempts | number | nie | brak danych osobowych |
+| email_messages.created | autodate | nie | brak danych osobowych |
+| email_messages.error | text | nie | brak danych osobowych |
+| email_messages.pilgrimage | relation | nie | brak danych osobowych |
+| email_messages.status | select | nie | brak danych osobowych |
+| email_messages.template | text | nie | brak danych osobowych |
+| email_messages.to | email | tak | 90 dni |
+| email_messages.updated | autodate | nie | brak danych osobowych |
+| events.address | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_role | text | nie | brak danych osobowych |
+| events.created | autodate | nie | brak danych osobowych |
+| events.day | relation | nie | brak danych osobowych |
+| events.description | text | nie | brak danych osobowych |
+| events.ends_at | date | nie | brak danych osobowych |
+| events.groups | relation | nie | brak danych osobowych |
+| events.lat | number | nie | brak danych osobowych |
+| events.lng | number | nie | brak danych osobowych |
+| events.pilgrimage | relation | nie | brak danych osobowych |
+| events.place_name | text | nie | brak danych osobowych |
+| events.slug | text | nie | brak danych osobowych |
+| events.sort_order | number | nie | brak danych osobowych |
+| events.starts_at | date | nie | brak danych osobowych |
+| events.tips | json | nie | brak danych osobowych |
+| events.title | text | nie | brak danych osobowych |
+| events.type | select | nie | brak danych osobowych |
+| events.updated | autodate | nie | brak danych osobowych |
+| favorites.created | autodate | nie | brak danych osobowych |
+| favorites.item_id | text | nie | brak danych osobowych |
+| favorites.item_type | select | nie | brak danych osobowych |
+| favorites.pilgrimage | relation | nie | brak danych osobowych |
+| favorites.updated | autodate | nie | brak danych osobowych |
+| favorites.user | relation | tak | okres pielgrzymki + 12 mies. |
+| groups.capacity | number | nie | brak danych osobowych |
+| groups.color | text | nie | brak danych osobowych |
+| groups.created | autodate | nie | brak danych osobowych |
+| groups.leader_name | text | tak | okres pielgrzymki + 12 mies. |
+| groups.leader_phone | text | tak | okres pielgrzymki + 12 mies. |
+| groups.name | text | tak | okres pielgrzymki + 12 mies. |
+| groups.pilgrimage | relation | nie | brak danych osobowych |
+| groups.sort_order | number | nie | brak danych osobowych |
+| groups.updated | autodate | nie | brak danych osobowych |
+| map_points.category | text | nie | brak danych osobowych |
+| map_points.created | autodate | nie | brak danych osobowych |
+| map_points.description | text | nie | brak danych osobowych |
+| map_points.distance_km | number | nie | brak danych osobowych |
+| map_points.is_published | bool | nie | brak danych osobowych |
+| map_points.lat | number | nie | brak danych osobowych |
+| map_points.lng | number | nie | brak danych osobowych |
+| map_points.name | text | tak | okres pielgrzymki + 12 mies. |
+| map_points.pilgrimage | relation | nie | brak danych osobowych |
+| map_points.updated | autodate | nie | brak danych osobowych |
+| participants.address | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.birth_date | date | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.consent_at | date | nie | brak danych osobowych |
+| participants.consent_health | bool | nie | brak danych osobowych |
+| participants.consent_image | bool | nie | brak danych osobowych |
+| participants.consent_ip_hash | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.consent_processing | bool | nie | brak danych osobowych |
+| participants.consent_source | select | nie | brak danych osobowych |
+| participants.consent_version | text | nie | brak danych osobowych |
+| participants.created | autodate | nie | brak danych osobowych |
+| participants.deletion_requested_at | date | nie | brak danych osobowych |
+| participants.email | email | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.emergency_contact_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.emergency_contact_phone | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.first_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.group | relation | nie | brak danych osobowych |
+| participants.health_notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.last_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.pesel | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.phone | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.pilgrimage | relation | nie | brak danych osobowych |
+| participants.shirt_size | select | nie | brak danych osobowych |
+| participants.status | select | nie | brak danych osobowych |
+| participants.updated | autodate | nie | brak danych osobowych |
+| participants.user | relation | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| pilgrimages.capacity | number | nie | brak danych osobowych |
+| pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
+| pilgrimages.contact_email | email | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.contact_name | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.created | autodate | nie | brak danych osobowych |
+| pilgrimages.description | editor | nie | brak danych osobowych |
+| pilgrimages.edition | number | nie | brak danych osobowych |
+| pilgrimages.end_date | date | nie | brak danych osobowych |
+| pilgrimages.enrollment_closes_at | date | nie | brak danych osobowych |
+| pilgrimages.enrollment_open | bool | nie | brak danych osobowych |
+| pilgrimages.enrollment_opens_at | date | nie | brak danych osobowych |
+| pilgrimages.hero_image | file | nie | brak danych osobowych |
+| pilgrimages.ical_token | text | nie | brak danych osobowych |
+| pilgrimages.name | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.privacy_policy_url | url | nie | brak danych osobowych |
+| pilgrimages.retention_months | number | nie | brak danych osobowych |
+| pilgrimages.slug | text | nie | brak danych osobowych |
+| pilgrimages.start_date | date | nie | brak danych osobowych |
+| pilgrimages.status | select | nie | brak danych osobowych |
+| pilgrimages.updated | autodate | nie | brak danych osobowych |
+| plan_days.created | autodate | nie | brak danych osobowych |
+| plan_days.date | date | nie | brak danych osobowych |
+| plan_days.day_number | number | nie | brak danych osobowych |
+| plan_days.is_published | bool | nie | brak danych osobowych |
+| plan_days.pilgrimage | relation | nie | brak danych osobowych |
+| plan_days.route | text | nie | brak danych osobowych |
+| plan_days.title | text | nie | brak danych osobowych |
+| plan_days.updated | autodate | nie | brak danych osobowych |
+| prayers.body | editor | nie | brak danych osobowych |
+| prayers.category | text | nie | brak danych osobowych |
+| prayers.created | autodate | nie | brak danych osobowych |
+| prayers.is_published | bool | nie | brak danych osobowych |
+| prayers.pilgrimage | relation | nie | brak danych osobowych |
+| prayers.slug | text | nie | brak danych osobowych |
+| prayers.sort_order | number | nie | brak danych osobowych |
+| prayers.subtitle | text | nie | brak danych osobowych |
+| prayers.title | text | nie | brak danych osobowych |
+| prayers.updated | autodate | nie | brak danych osobowych |
+| push_subscriptions.auth | text | tak | do wycofania subskrypcji |
+| push_subscriptions.created | autodate | nie | brak danych osobowych |
+| push_subscriptions.endpoint | text | tak | do wycofania subskrypcji |
+| push_subscriptions.p256dh | text | tak | do wycofania subskrypcji |
+| push_subscriptions.pilgrimage | relation | nie | brak danych osobowych |
+| push_subscriptions.updated | autodate | nie | brak danych osobowych |
+| push_subscriptions.user | relation | tak | do wycofania subskrypcji |
+| push_subscriptions.user_agent | text | tak | do wycofania subskrypcji |
+| songs.author | text | nie | brak danych osobowych |
+| songs.category | text | nie | brak danych osobowych |
+| songs.created | autodate | nie | brak danych osobowych |
+| songs.is_published | bool | nie | brak danych osobowych |
+| songs.lines | json | nie | brak danych osobowych |
+| songs.pilgrimage | relation | nie | brak danych osobowych |
+| songs.slug | text | nie | brak danych osobowych |
+| songs.sort_order | number | nie | brak danych osobowych |
+| songs.tags | json | nie | brak danych osobowych |
+| songs.title | text | nie | brak danych osobowych |
+| songs.updated | autodate | nie | brak danych osobowych |
+| user_points.created | autodate | nie | brak danych osobowych |
+| user_points.lat | number | nie | brak danych osobowych |
+| user_points.lng | number | nie | brak danych osobowych |
+| user_points.name | text | tak | okres pielgrzymki + 12 mies. |
+| user_points.note | text | nie | brak danych osobowych |
+| user_points.pilgrimage | relation | nie | brak danych osobowych |
+| user_points.updated | autodate | nie | brak danych osobowych |
+| user_points.user | relation | tak | okres pielgrzymki + 12 mies. |
+| users.active_pilgrimage | relation | nie | brak danych osobowych |
+| users.consent_marketing | bool | nie | brak danych osobowych |
+| users.last_login_at | date | tak | okres pielgrzymki + 12 mies. |
+| users.phone | text | tak | okres pielgrzymki + 12 mies. |
+| users.role | select | nie | brak danych osobowych |
+
+**Legenda:**
+
+- `||--o{` — jeden-do-wielu: rekord po prawej należy do jednego rekordu po lewej (np. wiele `participants` do jednej `pilgrimages`).
+- `}o--o{` — wiele-do-wielu: pole-relacja z `maxSelect > 1` (np. `events.groups`).
+- Etykieta przy relacji to nazwa pola-relacji w kolekcji po prawej.
+- `(systemowa)` — kolekcja wbudowana PocketBase (`_otps`, `_superusers`), nie pochodzi z migracji.
+- Kolumna „Dane osobowe" wynika ze stałej `PERSONAL_FIELDS` w `scripts/gen-erd.mjs`; „Retencja" — z mapy retencji w tym samym skrypcie.
+<!-- ERD:END -->
 
 ## 6. Migracja z prototypu
 

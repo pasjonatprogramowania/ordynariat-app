@@ -4,7 +4,7 @@
 - **Data:** 2026-10-22
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `apps/web/src/features/map`, `apps/admin/src/features/content/mapPoints`, `packages/shared/src/constants/maps.ts`, `packages/ui`, `apps/web/vite.config.ts`, `infra/caddy`
-- **Realizuje:** [ADR-0004](0004-ui-framework-vuetify.md) (motyw i tokeny), [ADR-0005](0005-pwa-offline-first.md) (offline-first, budżet bundla), [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) (dane lokalizacyjne, zakaz transferu poza EOG)
+- **Realizuje:** [ADR-0004](0004-ui-framework-vuetify.md) (motyw i tokeny), [ADR-0005](0005-pwa-offline-first.md) (offline-first, budżet bundla), [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) (dane lokalizacyjne, zakaz transferu poza EOG)
 - **Blokuje implementację:** zadania `F-17` (epik E2) i `E3-10` (epik E3)
 
 ## Kontekst
@@ -246,7 +246,7 @@ oznaczałoby dodatkowy serwis do utrzymania bez rozwiązywania realnego problemu
 
 - [ADR-0004](0004-ui-framework-vuetify.md) — motyw, tokeny kolorów, brak zaokrągleń
 - [ADR-0005](0005-pwa-offline-first.md) — offline-first, budżet bundla, `registerType`
-- [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) — dane osobowe, transfer poza EOG, rejestr czynności
+- [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — dane osobowe, transfer poza EOG, rejestr czynności
 - [ADR-0012](0012-powiadomienia-push.md) — kafelki nie wchodzą do `injectManifest.globPatterns`
 - [ADR-0014](0014-kontrakt-warstwy-danych.md) — typ `MapPoint` i mapowanie pól `map_points`
 - Dokumentacja: [`docs/architecture/rodo.md`](../architecture/rodo.md) § 2 i § 9 (wpis o dostawcy kafelków — wymagany przy implementacji `F-17`, ADR-0010 pkt 11), [`docs/architecture/model-danych.md`](../architecture/model-danych.md) § 3.9 (`map_points`)
