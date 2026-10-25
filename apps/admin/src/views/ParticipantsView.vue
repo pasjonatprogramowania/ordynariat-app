@@ -255,7 +255,7 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs" data-testid="admin-context-name">
+    <h1 class="text-h5 q-mb-xs" data-testid="admin-participants-context">
       {{ t('participants.title') }} — {{ activeName || pilgrimageId }}
     </h1>
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
