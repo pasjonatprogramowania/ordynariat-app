@@ -1,0 +1,9 @@
+# Gitleaks: przykłady curl w dokumentacji używają zmiennych środowiskowych
+# ($TOKEN, $BASE), a nie prawdziwych sekretów. Allowlista jest wąska:
+# wyłącznie wzorzec nagłówka Authorization z literalnym $TOKEN oraz sam plik
+# konfiguracji (żeby jego treść nie była skanowana jako sekret).
+[allowlist]
+description = 'Zmienne w przykładach curl (N-05) - nie sekrety'
+regexTarget = 'match'
+regexes = ['''Authorization:\s*"?\$TOKEN"?''']
+paths = ['''\.gitleaks\.toml$''']

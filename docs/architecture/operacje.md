@@ -6,6 +6,8 @@
 
 ## 1. Porty i adresy
 
+> Zweryfikowano: 2026-10-25 · 38552d8 · deweloper
+
 | Usługa | Port lokalny | Ścieżka produkcyjna |
 | --- | --- | --- |
 | Caddy (wejście) | 8080 | `https://<domena>/` |
@@ -19,7 +21,17 @@
 
 ## 2. Wdrożenie
 
-### 2.1 Wdrożenie standardowe (z CI)
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+
+### 2.1 Przed tagiem: wpis w CHANGELOG i release notes
+
+Zanim utworzysz tag wydania, dopisz wpis w `CHANGELOG.md` i przygotuj release notes
+według konwencji z zadania N-10. Pliki `CHANGELOG.md` i `scripts/changelog.mjs`
+powstają równolegle w N-10 — do tego czasu wpis zrób ręcznie: data, lista zmian
+pogrupowana (dodane / poprawione / bezpieczeństwo), numer tagu. Wydanie bez wpisu
+w changelogu jest niekompletne — organizator nie dowie się, co się zmieniło.
+
+### 2.2 Wdrożenie standardowe (z CI)
 
 ```bash
 # 1. Utwórz tag — to uruchamia workflow deploy
@@ -30,27 +42,27 @@ git push origin v0.2.0     # WYMAGA ZGODY CZŁOWIEKA
 Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 
 1. build obrazów i push do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
-2. **backup bazy** (`infra/scripts/backup.sh`),
+2. **backup bazy** (`infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)),
 3. SSH na serwer: `docker compose pull && docker compose up -d`,
-4. **smoke test** (`infra/scripts/smoke.sh`),
+4. **smoke test** (`infra/scripts/smoke.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)),
 5. przy niepowodzeniu smoke testu — **automatyczny rollback** do poprzedniego tagu.
 
-### 2.2 Wdrożenie ręczne (awaryjne)
+### 2.3 Wdrożenie ręczne (awaryjne)
 
 ```bash
 ssh deploy@<serwer>
 cd /srv/ordynariat
-./infra/scripts/backup.sh                    # ZAWSZE przed zmianą
+./infra/scripts/backup.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) — ZAWSZE przed zmianą
 sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.2.0/' .env
 docker compose pull
 docker compose up -d
-./infra/scripts/smoke.sh || ./infra/scripts/rollback.sh
+./infra/scripts/smoke.sh || ./infra/scripts/rollback.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ```
 
-### 2.3 Rollback
+### 2.4 Rollback
 
 ```bash
-./infra/scripts/rollback.sh
+./infra/scripts/rollback.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 # skrypt: cofa IMAGE_TAG do poprzedniego działającego wydania i podnosi stack
 ```
 
@@ -58,7 +70,7 @@ docker compose up -d
 (dodaj pole → wypełnij → dopiero w kolejnym wydaniu usuwaj stare). Jeśli wydanie
 zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz § 4.
 
-### 2.4 Smoke test — co dokładnie sprawdza
+### 2.5 Smoke test — co dokładnie sprawdza
 
 | # | Sprawdzenie | Oczekiwany wynik |
 | --- | --- | --- |
@@ -73,6 +85,8 @@ zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz 
 Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane.
 
 ## 3. Backup
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
 
 ### 3.1 Co jest w wolumenie `pb_data`
 
@@ -105,17 +119,23 @@ Wszystkie backupy wysyłane poza serwer są **szyfrowane** przed wysłaniem.
 > 2. **Kopia wolumenu** — `sqlite3 data.db ".backup ..."` (spójny snapshot bazy
 >    mimo działającego serwera) + `rsync` katalogu `storage/`.
 >
-> Skrypt `infra/scripts/backup.sh` wykonuje oba. Kopia z dnia jest uznana za udaną
+> Skrypt `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) wykonuje oba. Kopia z dnia jest uznana za udaną
 > tylko wtedy, gdy **oba** warianty się powiodły.
 
 ### 3.3 Backup ręczny przed ryzykowną operacją
 
 ```bash
-./infra/scripts/backup.sh --label "przed-migracja-2026-11"
+./infra/scripts/backup.sh --label "przed-migracja-2026-11"  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ls -lh /var/backups/ordynariat/ | tail -5
 ```
 
-## 4. Odtworzenie z backupu (procedura ćwiczona kwartalnie)
+Sukces: na liście jest świeży plik `.tar.gz.age` z dzisiejszą datą i rozmiarem
+zbliżonym do poprzednich (nie zero, nie kilka KB). Niepowodzenie: brak pliku
+albo rozmiar o rząd wielkości mniejszy — patrz § 12(e).
+
+## 4. Odtworzenie z backupu
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
 
 > **Ta procedura jest testowana na środowisku stagingowym raz na kwartał.**
 > Nietestowany backup nie jest backupem. Wynik testu zapisujemy w § 4.4.
@@ -134,7 +154,7 @@ age -d -i ~/.age/key.txt /var/backups/ordynariat/ordynariat-2026-11-01.tar.gz.ag
 docker compose -f docker-compose.staging.yml up -d
 
 # 4. Zweryfikuj
-./infra/scripts/smoke.sh --base-url https://staging.<domena>
+./infra/scripts/smoke.sh --base-url https://staging.<domena>  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ```
 
 ### 4.2 Weryfikacja po odtworzeniu (obowiązkowa)
@@ -154,7 +174,7 @@ docker compose down
 mv pb_data pb_data_broken_$(date +%F)
 # rozpakuj wybrany backup do pb_data
 docker compose up -d
-./infra/scripts/smoke.sh
+./infra/scripts/smoke.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ```
 
 **Nie usuwaj `pb_data_broken`** przed potwierdzeniem, że odtworzenie się powiodło.
@@ -167,23 +187,28 @@ docker compose up -d
 
 ## 5. Monitoring
 
-| Co | Narzędzie | Próg alertu |
-| --- | --- | --- |
-| Dostępność `/healthz` | zewnętrzny uptime monitor | 2 nieudane próby z rzędu |
-| Miejsce na dysku | cron + skrypt | < 20% wolnego |
-| Wiek ostatniego backupu | cron + skrypt | > 26 h |
-| Błędy 5xx w API | logi Caddy | > 10 w 5 min |
-| Nieudane wysyłki e-mail | tabela `email_messages` | > 5 w 15 min |
-| Liczba żądań OTP na IP | logi limitera / Caddy | > 100/h |
-| Nieudane weryfikacje OTP | `security_events` / logi | > 20/h |
-| Nowa podatność krytyczna | `security.yml` / Dependabot | CVSS ≥ 9,0 lub `critical` |
-| Zaległy raport retencyjny | `retention_reports` | raport `planned` po terminie > 24 h |
-| Rozmiar `data.db` | cron | wzrost > 50% w tydzień bez wyjaśnienia |
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
 
-**Kanał alertów:** e-mail na adres utrzymującego + (opcjonalnie) powiadomienie na telefon.
-Alert bez odbiorcy jest bezużyteczny — adres musi być aktualny (zadanie `D-18`).
+**Alert bez odbiorcy jest bezużyteczny** — każdy wiersz poniżej ma przypisaną rolę,
+kanał i czas reakcji. Lista kontaktów (numery, adresy) jest poza repozytorium,
+w miejscu wskazanym w § 10.
+
+| Alert | Próg | Narzędzie | Odbiorca (rola i kanał) | Czas reakcji | Procedura |
+| --- | --- | --- | --- | --- | --- |
+| Dostępność `/healthz` | 2 nieudane próby z rzędu | zewnętrzny monitor uptime | utrzymujący system, telefon i e-mail z listy kontaktów (§ 10) | 15 min w dzień, 1 h w nocy | § 11, potem § 12(a) |
+| Miejsce na dysku | poniżej 20% wolnego | cron i skrypt na serwerze | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 12(b) |
+| Wiek ostatniego backupu | powyżej 26 h | cron i skrypt na serwerze | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 3 i § 12(e) |
+| Błędy 5xx w API | powyżej 10 w 5 min | logi Caddy | utrzymujący system, telefon z listy kontaktów (§ 10) | 30 min | § 11 krok 4, potem § 12(a) |
+| Nieudane wysyłki e-mail | powyżej 5 w 15 min | tabela `email_messages` i cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz SMTP) i panel dostawcy poczty |
+| Liczba żądań OTP na IP | powyżej 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz 429) i ADR-0011 |
+| Nieudane weryfikacje OTP | powyżej 20/h | tabela `security_events` i logi | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (OTP) i przegląd `security_events` |
+| Nowa podatność krytyczna | CVSS ≥ 9,0 lub `critical` | `security.yml` i Dependabot | administrator systemu, e-mail z listy kontaktów (§ 10) | 7 dni | rejestr wyjątków R-12 i `security.md` |
+| Zaległy raport retencyjny | raport `planned` po terminie powyżej 24 h | tabela `retention_reports` | administrator danych, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 12(f) i procedura R-03 |
+| Rozmiar `data.db` | wzrost o ponad 50% w tydzień bez wyjaśnienia | cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | w tym samym tygodniu | § 7 i uzgodnienie z organizatorem |
 
 ## 6. Migracje bazy
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · deweloper
 
 ```bash
 # Sprawdź stan
@@ -205,6 +230,8 @@ docker compose exec api /pb/pocketbase migrate history
 
 ## 7. Częste problemy
 
+> Zweryfikowano: 2026-10-25 · 38552d8 · deweloper
+
 | Objaw | Przyczyna | Rozwiązanie |
 | --- | --- | --- |
 | Aplikacja biała po `docker compose up` | brak `VITE_PB_URL` w buildzie frontendu | zmienne `VITE_*` wstrzykiwane w **czasie budowy**; przebuduj obraz |
@@ -215,10 +242,10 @@ docker compose exec api /pb/pocketbase migrate history
 | `/admin/` puste, assety 404 | zły `base` w Vite dla admina | `base: '/admin/'` w `apps/admin/vite.config.ts` |
 | Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `docker compose exec api /pb/pocketbase migrate history`; sprawdź czy `pb_data` jest zapisywalne |
 | Wolumen `pb_data` pusty po restarcie | brak nazwanego wolumenu w compose | popraw `volumes:` i **nie** używaj `down -v` |
-| Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2) |
-| Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużywanych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
+| Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2); szczegóły w § 12(b) |
+| Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużytych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | 429 przy wysyłce kodu dla całej grupy naraz | wbudowany limiter kluczuje po adresie IP, a pielgrzymi dzielą jedno WiFi | poluzuj próg IP w ustawieniach `RateLimits` (nie wyłączaj) i polegaj na limitach per e-mail z hooka |
-| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | `backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
+| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | skrypt `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |
 
 ### 7.1 Progi OTP
@@ -266,6 +293,8 @@ docker compose up -d --force-recreate api
 
 ## 8. Dostęp awaryjny do bazy
 
+> Zweryfikowano: 2026-10-25 · 38552d8 · administrator danych
+
 Panel `/_/` jest zablokowany publicznie. Dostęp wyłącznie przez tunel SSH:
 
 ```bash
@@ -278,6 +307,8 @@ trzeba przepisać do migracji, inaczej zniknie przy następnym wdrożeniu.
 
 ## 9. Rotacja sekretów
 
+> Zweryfikowano: 2026-10-25 · 38552d8 · administrator danych
+
 Pełny inwentarz — nazwy, miejsce przechowywania, właściciel, okres rotacji, blast
 radius, procedury wymiany z komendami, weryfikacja „stare nie działa", kalendarz
 i rejestr rotacji — jest w [`sekrety.md`](sekrety.md). Ten dokument **nie duplikuje**
@@ -288,6 +319,8 @@ wiesz, czy został unieważniony, jest sekretem aktywnym. Każdy nowy sekret wym
 wiersza w [`sekrety.md`](sekrety.md) w tym samym Pull Requeście.
 
 ## 10. Kontakt i eskalacja
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
 
 Role i zastępcy są zdefiniowani w [`incydenty.md`](incydenty.md) § 1; lista
 nazwisk i numerów jest w menedżerze haseł zespołu, nie w repozytorium.
@@ -300,3 +333,189 @@ nazwisk i numerów jest w menedżerze haseł zespołu, nie w repozytorium.
 | Prośba o usunięcie danych | administrator danych | koordynator incydentu | 30 dni |
 | Nowa podatność krytyczna | administrator systemu | koordynator incydentu | 7 dni (R-12) |
 | Incydent z danymi osobowymi | administrator danych | zastępca wyznaczony pisemnie | natychmiast, procedura [`incydenty.md`](incydenty.md) |
+
+Zasady eskalacji:
+
+1. **Kto odbiera alert:** utrzymujący system — wszystkie alerty z § 5 trafiają do niego.
+2. **Kto decyduje o rollbacku:** utrzymujący system samodzielnie, gdy awaria zaczęła się
+   po wdrożeniu i restart nie pomógł (§ 12(a), § 2.4).
+3. **Kto kontaktuje administratora danych:** utrzymujący system — przy każdym podejrzeniu
+   wycieku oraz przed odtworzeniem backupu na produkcji (§ 4.3, § 12(e), § 12(f)).
+4. **Noc i weekend:** alerty krytyczne (niedostępność, 5xx) budzą telefonem; reszta czeka
+   do rana. Jeśli utrzymujący jest nieosiągalny przez 1 h, organizator dzwoni do
+   administratora danych, który wyznacza zastępstwo z listy kontaktów.
+5. **Deweloper** jest wzywany, gdy przyczyna leży w kodzie (nieudana migracja, błąd
+   wydania) — utrzymujący przekazuje mu logi i numer wydania.
+
+## 11. Pierwsze 10 minut po awarii w trakcie pielgrzymki
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+
+> Cel: w 10 minut ustalić, czy padł serwer, i dać organizatorowi komunikat. Szczegóły w § 12.
+
+1. Potwierdź awarię: `curl -s -o /dev/null -w "%{http_code}" https://<domena>/healthz` — sukces: `200`.
+2. Stan kontenerów: `docker compose ps` — sukces: wszystkie `running (healthy)`.
+3. Zasoby: `df -h / && free -m` — sukces: ponad 20% wolnego miejsca i wolna pamięć.
+4. Logi (ostatnie 50 linii): `docker compose logs --tail=50 caddy api` — sukces: widać przyczynę (5xx, OOM, restart).
+5. Restart TYLKO jednego kontenera: `docker compose up -d <usługa>` — sukces: `healthy` w `ps`.
+6. Komunikat do organizatora (kanał: telefon lub SMS; nadaje: utrzymujący): co nie działa, co robimy, kiedy następna wiadomość (za 30 min).
+7. Rollback (§ 2.4), gdy padło po wdrożeniu i restart nie pomógł — decyduje utrzymujący.
+8. Restore (§ 4.3), gdy baza uszkodzona albo miejsca nie da się odzyskać — decyzja z administratorem danych.
+
+## 12. Scenariusze awarii
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+
+### 12.1 Serwer nie odpowiada w trakcie pielgrzymki
+
+**Objawy:** `/healthz` nie odpowiada, uczestnicy nie mogą się zalogować, organizator zgłasza „nic się nie ładuje".
+
+**Kroki:**
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://<domena>/healthz
+docker compose ps
+df -h / && free -m
+docker compose logs --tail=50 caddy api
+docker compose up -d <usługa>   # tylko ta, która jest down/unhealthy
+```
+
+**Kryterium sukcesu:** `/healthz` zwraca `200`, a `docker compose ps` pokazuje wszystkie
+kontenery `healthy`. Potwierdź jednym zapisem testowym w panelu organizatora.
+
+**Czego nie robić:** nie restartuj całego stacka naraz (tracisz logi przyczyny),
+nie zmieniaj konfiguracji „na czuja" w trakcie pielgrzymki, nie ukrywaj awarii
+przed organizatorem.
+
+### 12.2 Brak miejsca na dysku
+
+**Objawy:** alert „poniżej 20% wolnego", błędy zapisu w logach API, backupy padają.
+
+**Kroki:**
+
+```bash
+df -h /
+du -sh /var/lib/docker/containers/* | sort -h | tail -5
+docker system prune -f --volumes=false   # tylko nieużywane obrazy i sieci
+ls -lt /var/backups/ordynariat/ | tail -10
+# usuń backupy starsze niż retencja z § 3.2, np.:
+find /var/backups/ordynariat/ -name "*.age" -mtime +7 -delete
+df -h /
+```
+
+**Kryterium sukcesu:** ponad 20% wolnego miejsca i udany backup ręczny
+(`./infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)) po sprzątaniu.
+
+**Czego nie robić:** NIE usuwaj wolumenu `pb_data`, NIE usuwaj ostatniego dobrego
+backupu, NIE używaj `docker compose down -v`, NIE kasuj logów bieżącej awarii
+przed diagnozą.
+
+### 12.3 Domena wygasła albo DNS się zepsuł
+
+**Objawy:** `curl` na IP działa, na domenę nie; przeglądarka pokazuje błąd certyfikatu
+albo „nie można odnaleźć serwera"; zewnętrzny monitor krzyczy, a kontenery są zdrowe.
+
+**Kroki:**
+
+```bash
+nslookup <domena> 8.8.8.8
+curl -sk -o /dev/null -w "%{http_code}\n" https://<adres-IP>/healthz
+# sprawdź datę wygaśnięcia domeny i certyfikatu:
+whois <domena> | grep -i expir
+echo | openssl s_client -connect <domena>:443 2>/dev/null | openssl x509 -noout -dates
+```
+
+**Kryterium sukcesu:** domena rozwiązuje się na adres serwera, certyfikat ważny,
+`/healthz` przez domenę zwraca `200`. Awaryjnie (do czasu przedłużenia): dostęp
+przez adres IP z tymczasowym certyfikatem + komunikat do organizatora, że adres
+tymczasowy obowiązuje do odwołania.
+
+**Czego nie robić:** nie przedłużaj domeny „na szybko" cudzą kartą bez zgody
+administratora danych, nie wyłączaj wymuszania HTTPS na stałe, nie zostawiaj
+dostępu po IP jako rozwiązania docelowego.
+
+### 12.4 Nieudana aktualizacja PocketBase
+
+**Objawy:** po wdrożeniu kontener `api` jest w pętli restartów, w logach błąd migracji
+albo niezgodność schematu; smoke test pada na krokach 4–6 z § 2.5.
+
+**Kroki:**
+
+```bash
+docker compose logs --tail=100 api
+docker compose exec api /pb/pocketbase migrate history
+# jeśli przyczyna to wydanie, a nie dane: rollback obrazu
+./infra/scripts/rollback.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
+./infra/scripts/smoke.sh     # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
+```
+
+**Kryterium sukcesu:** stack na poprzednim tagu przechodzi pełny smoke test (§ 2.5),
+a migracje z nieudanego wydania nie zostawiły połowicznego schematu (porównaj
+`migrate history` ze stanem sprzed wdrożenia).
+
+**Czego nie robić:** nie edytuj migracji, która trafiła na produkcję (napisz nową,
+§ 6 pkt 5); nie odtwarzaj backupu, jeśli wystarczy rollback obrazu — backup to
+ostateczność, bo cofa też dane użytkowników. Backup odtwarzaj tylko, gdy migracja
+nieodwracalna uszkodziła schemat (§ 4.3, za zgodą administratora danych).
+
+### 12.5 Backup uszkodzony
+
+**Objawy:** alert „wiek backupu powyżej 26 h", plik podejrzanie mały, błąd odszyfrowania
+albo rozpakowania, `integrity_check` zwraca coś innego niż `ok`.
+
+**Kroki:**
+
+```bash
+ls -lh /var/backups/ordynariat/ | tail -5
+age -d -i ~/.age/key.txt /var/backups/ordynariat/<plik>.age | tar -tzf - | head
+mkdir -p /tmp/restore-check && tar -xzf <rozpakowany> -C /tmp/restore-check
+sqlite3 /tmp/restore-check/pb_data/data.db "PRAGMA integrity_check;"
+# wykonaj świeży backup ręczny:
+./infra/scripts/backup.sh --label "po-wykryciu-uszkodzenia"  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
+```
+
+**Kryterium sukcesu:** `integrity_check` zwraca `ok`, archiwum zawiera `data.db`
+i katalog `storage/`, a świeży backup ręczny przeszedł oba warianty (§ 3.2).
+
+**Czego nie robić:** nie kasuj „podejrzanego" backupu, dopóki nie masz potwierdzonej
+dobrej kopii; nie odtwarzaj produkcji z niesprawdzonego archiwum. Gdy ostatnia
+dobra kopia jest starsza niż doba: natychmiast zgłoś to administratorowi danych
+i wykonaj świeży backup ręczny przed jakąkolwiek operacją na bazie.
+
+### 12.6 Wyciek sekretu
+
+**Objawy:** sekret (klucz API, hasło, klucz SSH) trafił do repozytorium, logów albo
+maila; podejrzane logowania; alert dostawcy o wycieku klucza.
+
+**Kroki (skrót procedury R-14; pełna w rejestrze incydentów R-13):**
+
+```bash
+# 1. Unieważnij sekret u dostawcy (panel dostawcy, GitHub Secrets, authorized_keys)
+# 2. Wprowadź nowy sekret na serwer (.env) i zrestartuj stack
+docker compose up -d
+# 3. Sprawdź, czy stary sekret nie działa (negatywny test dostępu)
+```
+
+Następnie zapisz incydent w rejestrze z [rodo.md § 10](rodo.md) (data wykrycia,
+przyczyna, zakres, działania, wnioski) i zgłoś administratorowi danych
+**natychmiast** — on ocenia obowiązek zgłoszenia do organu w 72 h.
+
+**Kryterium sukcesu:** stary sekret nie działa (sprawdzone), nowy działa, wpis
+w rejestrze incydentów uzupełniony, administrator danych powiadomiony.
+
+**Czego nie robić:** nie „sprzątaj" logów przed analizą (dowody), nie commituj
+poprawki zawierającej nowy sekret, nie ukrywaj wycieku — historia gita pamięta
+wszystko, sekret w historii jest sekretem spalonym.
+
+## 13. Kalendarz przeglądów
+
+> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+
+| Co | Jak często | Kto | Gdzie zapisujemy wynik |
+| --- | --- | --- | --- |
+| Test odtworzenia backupu na stagingu | kwartalnie | utrzymujący system | § 4.4 (rejestr testów odtworzenia) |
+| Przegląd reguł dostępu | przy każdym wydaniu i przed sezonem pielgrzymkowym | deweloper z utrzymującym system | opis PR-a i wpis w rejestrze incydentów, jeśli znaleziono lukę |
+| Rotacja sekretów | według inwentarza sekretów (R-14) | administrator danych z utrzymującym system | inwentarz sekretów poza repozytorium |
+| Przegląd wydań PocketBase | miesięcznie | deweloper | issue z decyzją „aktualizujemy / zostajemy" |
+| Ćwiczenie procedury incydentów | rocznie | utrzymujący system z administratorem danych | notatka z ćwiczenia u administratora danych |
+| Kontrola dostępu do serwera (klucze SSH, konta) | półrocznie | utrzymujący system | lista kont na serwerze, nieuprawnione usunięte |
