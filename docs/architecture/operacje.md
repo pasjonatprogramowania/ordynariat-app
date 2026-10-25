@@ -40,18 +40,22 @@ Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 ```bash
 ssh deploy@<serwer>
 cd /srv/ordynariat
-./infra/scripts/backup.sh                    # ZAWSZE przed zmianą
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.2.0/' .env
-docker compose pull
-docker compose up -d
-./infra/scripts/smoke.sh || ./infra/scripts/rollback.sh
+docker login ghcr.io                       # obraz prywatny; token z packages:read
+DEPLOY_ENV=production BASE_URL=https://<domena> \
+  ./infra/scripts/deploy.sh v0.2.0
 ```
+
+`deploy.sh` sam wykonuje backup (przez `infra/scripts/backup.sh`), czeka na
+obrazy w ghcr.io (maks. 10 min), zmienia `IMAGE_TAG`, robi `pull`/`up -d`,
+czeka na healthcheck i uruchamia smoke test. Brak backupu = kod 2 i brak zmian.
 
 ### 2.3 Rollback
 
 ```bash
-./infra/scripts/rollback.sh
-# skrypt: cofa IMAGE_TAG do poprzedniego działającego wydania i podnosi stack
+DEPLOY_ENV=production BASE_URL=https://<domena> \
+  ./infra/scripts/rollback.sh v0.1.0 --reason "regresja po v0.2.0"
+# skrypt: sprawdza obraz i migracje, zmienia IMAGE_TAG, podnosi stack,
+# robi smoke test; przy błędzie przywraca wersję sprzed rollbacku.
 ```
 
 **Rollback kodu nie cofa migracji bazy.** Migracje muszą być zgodne wstecz
@@ -66,11 +70,34 @@ zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz 
 | 2 | `GET /` | `200`, zawiera `<div id="app">` |
 | 3 | `GET /admin/` | `200` |
 | 4 | `GET /api/health` | `200` |
-| 5 | `POST /api/collections/users/request-otp` z nieistniejącym adresem | `204` (bez ujawniania, czy konto istnieje) |
-| 6 | `GET /api/collections/pilgrimages/records` | `200`, tablica (może być pusta) |
-| 7 | głęboki link `/spiewnik/cokolwiek` | `200` (fallback SPA działa) |
+| 5 | `POST /api/collections/users/request-otp` z nieistniejącym adresem | `200 {"otpId":...}` (PocketBase 0.40.5; bez kodu OTP — patrz `auth-kontrakt.md` § 3) |
+| 6 | `GET /api/collections/songs/records` | `200`, `Content-Type: application/json` |
+| 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
+| 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
 
-Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane.
+Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane. Skrypt:
+`bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
+
+### 2.5 Środowiska
+
+| Środowisko | Plik compose | Domena | Sekrety | Dane |
+| --- | --- | --- | --- | --- |
+| local | `docker-compose.yml` + `docker-compose.override.yml` | `http://localhost:8080` | `.env` (lokalny) | fikstury demo |
+| staging | `docker-compose.yml` + `docker-compose.staging.yml` | `staging.<domena>`, Basic Auth | `STAGING_*` | wyłącznie fikstury `example.com` |
+| production | `docker-compose.yml` | `<domena>`, HTTPS | `DEPLOY_*` | dane rzeczywiste uczestników |
+
+Staging: osobny projekt compose (`ordynariat-staging`), osobne wolumeny,
+`SEED_ON_START=true` i Basic Auth + `X-Robots-Tag: noindex`. **Zakaz kopiowania
+bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0018).
+
+### 2.6 Rejestr wdrożeń i rollbacków
+
+| Data | Wersja | Kto | Smoke | Rollback | Powód |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | pierwszy wpis po wdrożeniu |
+
+`deploy.sh` i `rollback.sh` wypisują linię `ROLLBACK|data|z_tag|na_tag|powód|wynik`,
+którą człowiek wkleja do tabeli. Rollback obrazu nie cofa migracji bazy — patrz § 6.
 
 ## 3. Backup
 
@@ -182,15 +209,31 @@ Alert bez odbiorcy jest bezużyteczny — adres musi być aktualny (zadanie `D-1
 ## 6. Migracje bazy
 
 ```bash
-# Sprawdź stan
-docker compose exec api /pb/pocketbase migrate up --dry-run
+# Stan: entrypoint przy starcie wypisuje liczbę plików i wynik migrate up.
+# Ponowny start na aktualnej bazie daje "No new migrations to apply."
+docker compose logs api | Select-String -Pattern "entrypoint|migrations"
 
-# Wykonaj (automatycznie przy starcie kontenera)
-docker compose exec api /pb/pocketbase migrate up
+# Wykonaj ręcznie (normalnie robi to entrypoint przy starcie kontenera)
+docker compose exec api /pb/pocketbase migrate up \
+  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
 
-# Historia
-docker compose exec api /pb/pocketbase migrate history
+# Porządki w _migrations po USUNIĘCIU pliku migracji (nie w normalnym wdrożeniu)
+docker compose exec api /pb/pocketbase migrate history-sync \
+  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
+
+# Kontrola kompatybilności wstecz (przed rollbackiem i w PR)
+node scripts/check-migration-compat.mjs
 ```
+
+> PocketBase 0.40.5 **nie ma** podkomend `history` ani `up --dry-run`
+> (potwierdzone na binarcie; patrz ADR-0011). Stan odczytujemy z logów
+> entrypointu, a `history-sync` służy wyłącznie do czyszczenia wpisów
+> po skasowanym pliku migracji.
+
+Skrypt analizuje sekcje `up` plików `apps/api/migrations/*.js` i blokuje
+usunięcie pola/kolekcji oraz zmianę typu pola. To heurystyka — przy wątpliwości
+decyduje człowiek (AGENTS.md § 13 pkt 2). Zasady pisania migracji:
+`apps/api/migrations/README.md`.
 
 **Zasady:**
 1. Migracja uruchamia się automatycznie przy starcie kontenera — nie trzeba jej wywoływać ręcznie na produkcji.
@@ -209,7 +252,7 @@ docker compose exec api /pb/pocketbase migrate history
 | Brak e-maili z kodem | SMTP nie skonfigurowane albo trafia do spamu | `docker compose logs api \| Select-String -Pattern "mail"`; sprawdź tabelę `email_messages`; skonfiguruj SPF/DKIM/DMARC |
 | `404` po odświeżeniu `/spiewnik/barka` | brak fallbacku SPA w Caddy | sprawdź sekcję `handle` w `Caddyfile` (zadanie `D-04`) |
 | `/admin/` puste, assety 404 | zły `base` w Vite dla admina | `base: '/admin/'` w `apps/admin/vite.config.ts` |
-| Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `docker compose exec api /pb/pocketbase migrate history`; sprawdź czy `pb_data` jest zapisywalne |
+| Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `docker compose logs api` (linia `[entrypoint] migracje...`); sprawdź, czy `pb_data` jest zapisywalne |
 | Wolumen `pb_data` pusty po restarcie | brak nazwanego wolumenu w compose | popraw `volumes:` i **nie** używaj `down -v` |
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2) |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużywanych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
@@ -249,3 +292,28 @@ wiesz, czy został unieważniony, jest sekretem aktywnym.
 | Podejrzenie wycieku danych | utrzymujący → administrator danych (Ordynariat) | natychmiast, zgłoszenie do organu nadzorczego w 72 h |
 | Błąd uniemożliwiający zapis uczestnika | utrzymujący | tego samego dnia |
 | Prośba o usunięcie danych | administrator danych | 30 dni |
+
+## 11. Ustawienia repozytorium (ochrona gałęzi master)
+
+Ustawienia zmienia człowiek w panelu GitHub (AGENTS.md § 3) — agent przygotowuje
+instrukcję i pliki, nie klika w ustawieniach. Bezpośredni push na master jest
+zabroniony; zmiany wchodzą wyłącznie przez Pull Request.
+
+Wymagane checki (dokładnie nazwy jobów z `.github/workflows/ci.yml`):
+
+- `lint`
+- `typecheck`
+- `test`
+- `build`
+- `docker`
+- `integration`
+- `e2e`
+- `lighthouse`
+- `commits`
+
+Do włączenia w GitHubie: Require a pull request before merging, Require status
+checks to pass (lista powyżej), Require branches to be up to date, zakaz force
+push i usuwania gałęzi, Do not allow bypassing. Wyjątek: pierwszy commit
+inicjalizujący repozytorium, wykonany przez właściciela. Zmiana nazwy joba bez
+aktualizacji tej listy cicho znosi bramkę — pilnuje tego
+`tests/unit/ci/branch-protection.test.mjs`.
