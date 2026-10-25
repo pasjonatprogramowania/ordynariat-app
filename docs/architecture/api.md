@@ -51,7 +51,7 @@ Filtr po pielgrzymce (obowiązkowy przy listach panelu — patrz § 8):
 # expected: 200
 # Lista uczestników jednej pielgrzymki (reguła serwera i tak odcina cudze dane).
 curl -sS "$BASE/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=last_name%2Cfirst_name&perPage=50" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 Filtr tekstowy po pieśniach (szukajka w śpiewniku):
@@ -61,7 +61,7 @@ Filtr tekstowy po pieśniach (szukajka w śpiewniku):
 # expected: 200
 # Szukanie pieśni po fragmencie tytułu w obrębie pielgrzymki.
 curl -sS "$BASE/api/collections/songs/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22%20%26%26%20title~%22Maryja%22&perPage=50" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### 1.4 Relacje (`expand`), wybór pól (`fields`)
@@ -253,7 +253,7 @@ Pliki pól `file` (np. `hero_image` pielgrzymki). Miniatury: `?thumb=100x100`
 # expected: 404
 # Nieistniejący plik (zły id albo nazwa) — tak wygląda odpowiedź zamiast obrazka.
 curl -sS "$BASE/api/files/pilgrimages/$PILGRIMAGE_ID/nie-ma-takiego.png?thumb=100x100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ## 4. Skąd wziąć `$TOKEN`
@@ -261,7 +261,7 @@ curl -sS "$BASE/api/files/pilgrimages/$PILGRIMAGE_ID/nie-ma-takiego.png?thumb=10
 1. `request-otp` z własnym adresem (przykład `request-otp`) → `otpId`.
 2. Kod z e-maila (skrzynka testowa / prawdziwa) + `auth-with-otp` (przykład
    `auth-with-otp-success`) → `token`.
-3. `export TOKEN=<wklejony token>` i używamy `-H "Authorization: $TOKEN"`.
+3. `export TOKEN=<wklejony token>` i używamy `--oauth2-bearer "$TOKEN"`.
 4. Operacje panelu (tworzenie treści, listy uczestników) wymagają tokenu **admina**
    (nadaje administrator w panelu `/_/`). Próba z tokenem zwykłego użytkownika → `400`
    (odmowa `createRule`, § 5) albo `403` (odmowa `list/view`):
@@ -351,14 +351,14 @@ curl -sS "$BASE/api/collections/users/records/$USER_ID" \
 # expected: 200
 # Publiczna lista opublikowanych pielgrzymek (50 na stronę).
 curl -sS "$BASE/api/collections/pilgrimages/records?page=1&perPage=50&sort=-edition" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
 # api-example: pilgrimages-view
 # expected: 200
 curl -sS "$BASE/api/collections/pilgrimages/records/$PILGRIMAGE_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -367,7 +367,7 @@ curl -sS "$BASE/api/collections/pilgrimages/records/$PILGRIMAGE_ID" \
 # Tworzenie pielgrzymki (tylko admin). Daty w UTC, format ze spacją.
 curl -sS -X POST "$BASE/api/collections/pilgrimages/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"name": "Pielgrzymka Wojskowa 2026", "slug": "pielgrzymka-2026", "edition": 2026, "start_date": "2026-08-15 06:00:00.000Z", "end_date": "2026-08-20 18:00:00.000Z", "status": "published", "enrollment_open": true, "collect_pesel": false, "retention_months": 12}'
 ```
 
@@ -377,7 +377,7 @@ curl -sS -X POST "$BASE/api/collections/pilgrimages/records" \
 # api-example: groups-list
 # expected: 200
 curl -sS "$BASE/api/collections/groups/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -385,7 +385,7 @@ curl -sS "$BASE/api/collections/groups/records?filter=pilgrimage%3D%22$PILGRIMAG
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/groups/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Grupa 1 — Biało-czerwona", "color": "#C8102E", "sort_order": 1}'
 ```
 
@@ -397,7 +397,7 @@ curl -sS -X POST "$BASE/api/collections/groups/records" \
 # Zapis uczestnika ze zgodami (wersja klauzuli musi być aktualna).
 curl -sS -X POST "$BASE/api/collections/participants/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "first_name": "Jan", "last_name": "Kowalski", "email": "jan.kowalski@example.com", "phone": "600100200", "consent_processing": true, "consent_version": "2026-01", "consent_at": "2026-10-25 10:00:00.000Z", "consent_source": "web", "status": "pending"}'
 ```
 
@@ -405,7 +405,7 @@ curl -sS -X POST "$BASE/api/collections/participants/records" \
 # api-example: participants-view
 # expected: 200
 curl -sS "$BASE/api/collections/participants/records/$PARTICIPANT_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -414,7 +414,7 @@ curl -sS "$BASE/api/collections/participants/records/$PARTICIPANT_ID" \
 # Organizator potwierdza zapis (tylko admin zmienia status).
 curl -sS -X PATCH "$BASE/api/collections/participants/records/$PARTICIPANT_ID" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"status": "confirmed"}'
 ```
 
@@ -424,7 +424,7 @@ curl -sS -X PATCH "$BASE/api/collections/participants/records/$PARTICIPANT_ID" \
 # api-example: songs-view
 # expected: 200
 curl -sS "$BASE/api/collections/songs/records/$SONG_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -432,7 +432,7 @@ curl -sS "$BASE/api/collections/songs/records/$SONG_ID" \
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/songs/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "slug": "boze-cos-polske", "title": "Boże, coś Polskę", "category": "Patriotyczne", "tags": ["hymn"], "lines": [{"text": "Boże, coś Polskę", "chords": "D G"}], "sort_order": 1, "is_published": true}'
 ```
 
@@ -441,7 +441,7 @@ curl -sS -X POST "$BASE/api/collections/songs/records" \
 # expected: 200
 curl -sS -X PATCH "$BASE/api/collections/songs/records/$SONG_ID" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"sort_order": 2}'
 ```
 
@@ -450,7 +450,7 @@ curl -sS -X PATCH "$BASE/api/collections/songs/records/$SONG_ID" \
 # expected: 204
 # Usunięcie pieśni (tylko admin). Sukces to pusta odpowiedź 204.
 curl -sS -X DELETE "$BASE/api/collections/songs/records/$SONG_DELETE_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### prayers
@@ -459,7 +459,7 @@ curl -sS -X DELETE "$BASE/api/collections/songs/records/$SONG_DELETE_ID" \
 # api-example: prayers-list
 # expected: 200
 curl -sS "$BASE/api/collections/prayers/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -467,7 +467,7 @@ curl -sS "$BASE/api/collections/prayers/records?filter=pilgrimage%3D%22$PILGRIMA
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/prayers/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "slug": "modlitwa-poranna", "title": "Modlitwa poranna", "category": "Poranne", "body": "Panie, dziękujemy za nowy dzień.", "sort_order": 1, "is_published": true}'
 ```
 
@@ -477,7 +477,7 @@ curl -sS -X POST "$BASE/api/collections/prayers/records" \
 # api-example: plan-days-list
 # expected: 200
 curl -sS "$BASE/api/collections/plan_days/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=day_number&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -485,7 +485,7 @@ curl -sS "$BASE/api/collections/plan_days/records?filter=pilgrimage%3D%22$PILGRI
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/plan_days/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "date": "2026-08-16 00:00:00.000Z", "day_number": 2, "title": "Dzień 2 — Droga", "is_published": true}'
 ```
 
@@ -495,14 +495,14 @@ curl -sS -X POST "$BASE/api/collections/plan_days/records" \
 # api-example: events-list
 # expected: 200
 curl -sS "$BASE/api/collections/events/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=starts_at&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
 # api-example: events-view
 # expected: 200
 curl -sS "$BASE/api/collections/events/records/$EVENT_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### map_points
@@ -511,7 +511,7 @@ curl -sS "$BASE/api/collections/events/records/$EVENT_ID" \
 # api-example: map-points-list
 # expected: 200
 curl -sS "$BASE/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ```bash
@@ -519,7 +519,7 @@ curl -sS "$BASE/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGR
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/map_points/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Kaplica polowa", "lat": 52.2297, "lng": 21.0122, "category": "kaplica", "distance_km": 2.4, "is_published": true}'
 ```
 
@@ -538,7 +538,7 @@ curl -sS "$BASE/api/collections/user_points/records?perPage=100" \
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/user_points/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"user": "$USER_ID", "pilgrimage": "$PILGRIMAGE_ID", "name": "Miejsce biwaku", "lat": 52.23, "lng": 21.01, "note": "Dobre zejście ze szlaku"}'
 ```
 
@@ -557,7 +557,7 @@ curl -sS -X POST "$BASE/api/collections/favorites/records" \
 # api-example: favorites-delete
 # expected: 204
 curl -sS -X DELETE "$BASE/api/collections/favorites/records/$FAV_DELETE_ID" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### push_subscriptions
@@ -567,7 +567,7 @@ curl -sS -X DELETE "$BASE/api/collections/favorites/records/$FAV_DELETE_ID" \
 # expected: 200
 curl -sS -X POST "$BASE/api/collections/push_subscriptions/records" \
   -H "Content-Type: application/json" \
-  -H "Authorization: $TOKEN" \
+  --oauth2-bearer "$TOKEN" \
   -d '{"user": "$USER_ID", "pilgrimage": "$PILGRIMAGE_ID", "endpoint": "https://push.example.com/subskrypcja-testowa", "p256dh": "testowy-klucz-p256dh", "auth": "testowy-sekret-auth"}'
 ```
 
@@ -578,7 +578,7 @@ curl -sS -X POST "$BASE/api/collections/push_subscriptions/records" \
 # expected: 200
 # Rejestr dostępu — tylko admin. Zwykły użytkownik dostaje 403.
 curl -sS "$BASE/api/collections/access_logs/records?sort=-created&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### email_messages
@@ -588,7 +588,7 @@ curl -sS "$BASE/api/collections/access_logs/records?sort=-created&perPage=100" \
 # expected: 200
 # Kolejka wysyłki (diagnostyka dostarczalności) — tylko admin, bez treści kodów.
 curl -sS "$BASE/api/collections/email_messages/records?sort=-created&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### data_requests
@@ -598,7 +598,7 @@ curl -sS "$BASE/api/collections/email_messages/records?sort=-created&perPage=100
 # expected: 200
 # Wnioski o usunięcie danych — admin widzi wszystkie, użytkownik własny.
 curl -sS "$BASE/api/collections/data_requests/records?sort=-received_at&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### deletion_tokens
@@ -608,7 +608,7 @@ curl -sS "$BASE/api/collections/data_requests/records?sort=-received_at&perPage=
 # expected: 200
 # Tokeny potwierdzające usunięcie konta — dostęp wyłącznie dla superusera.
 curl -sS "$BASE/api/collections/deletion_tokens/records?perPage=10" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### retention_reports
@@ -618,7 +618,7 @@ curl -sS "$BASE/api/collections/deletion_tokens/records?perPage=10" \
 # expected: 200
 # Raporty retencji — tylko admin; zakres bez danych osobowych.
 curl -sS "$BASE/api/collections/retention_reports/records?sort=-planned_for&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### security_events
@@ -628,7 +628,7 @@ curl -sS "$BASE/api/collections/retention_reports/records?sort=-planned_for&perP
 # expected: 200
 # Zdarzenia bezpieczeństwa — tylko admin; e-mail maskowany, brak kodów OTP.
 curl -sS "$BASE/api/collections/security_events/records?sort=-occurred_at&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ## 8. Operacje panelu: lista uczestników i eksport
@@ -650,7 +650,7 @@ z węższym wyborem pól (mniej danych przez sieć):
 # Wiersze pod eksport: filtr po pielgrzymce + tylko pola do druku + sortowanie.
 # Reguła serwera i tak odcina wszystko spoza uprawnień wywołującego.
 curl -sS "$BASE/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&fields=id%2Cfirst_name%2Clast_name%2Cemail%2Cphone%2Cstatus&sort=last_name%2Cfirst_name&perPage=100" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 Nieistniejący rekord (albo ukryty regułą — odpowiedź identyczna, patrz § 5):
@@ -659,7 +659,7 @@ Nieistniejący rekord (albo ukryty regułą — odpowiedź identyczna, patrz § 
 # api-example: record-missing
 # expected: 404
 curl -sS "$BASE/api/collections/participants/records/000000000000000" \
-  -H "Authorization: $TOKEN"
+  --oauth2-bearer "$TOKEN"
 ```
 
 ## 9. Cheatsheet filtrów

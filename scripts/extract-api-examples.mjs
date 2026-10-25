@@ -76,6 +76,9 @@ export function toCurlRequest(name, commandText) {
       const raw = tokens[++i] || ''
       const idx = raw.indexOf(':')
       if (idx > 0) headers[raw.slice(0, idx).trim()] = raw.slice(idx + 1).trim()
+    } else if (t === '--oauth2-bearer' || t.startsWith('--oauth2-bearer=')) {
+      const raw = t.includes('=') ? t.slice(t.indexOf('=') + 1) : tokens[++i] || ''
+      headers.Authorization = raw.startsWith('Bearer ') ? raw : `Bearer ${raw}`
     } else if (t === '-d' || t === '--data' || t === '--data-raw' || t === '--data-binary') {
       hasBody = true
       const raw = tokens[++i] || ''

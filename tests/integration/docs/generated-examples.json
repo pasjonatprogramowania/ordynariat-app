@@ -4,7 +4,7 @@
     "method": "GET",
     "path": "/api/collections/access_logs/records?sort=-created&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -70,7 +70,7 @@
     "method": "GET",
     "path": "/api/collections/data_requests/records?sort=-received_at&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -80,7 +80,7 @@
     "method": "GET",
     "path": "/api/collections/deletion_tokens/records?perPage=10",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -90,7 +90,7 @@
     "method": "GET",
     "path": "/api/collections/email_messages/records?sort=-created&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -100,7 +100,7 @@
     "method": "GET",
     "path": "/api/collections/events/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=starts_at&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -110,7 +110,7 @@
     "method": "GET",
     "path": "/api/collections/events/records/$EVENT_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -136,7 +136,7 @@
     "method": "DELETE",
     "path": "/api/collections/favorites/records/$FAV_DELETE_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 204
@@ -146,7 +146,7 @@
     "method": "GET",
     "path": "/api/files/pilgrimages/$PILGRIMAGE_ID/nie-ma-takiego.png?thumb=100x100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 404
@@ -157,7 +157,7 @@
     "path": "/api/collections/groups/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -172,7 +172,7 @@
     "method": "GET",
     "path": "/api/collections/groups/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -191,7 +191,7 @@
     "path": "/api/collections/map_points/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -209,7 +209,7 @@
     "method": "GET",
     "path": "/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -220,7 +220,7 @@
     "path": "/api/collections/participants/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -260,7 +260,7 @@
     "method": "GET",
     "path": "/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&fields=id%2Cfirst_name%2Clast_name%2Cemail%2Cphone%2Cstatus&sort=last_name%2Cfirst_name&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -270,7 +270,7 @@
     "method": "GET",
     "path": "/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=last_name%2Cfirst_name&perPage=50",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -281,7 +281,7 @@
     "path": "/api/collections/participants/records/$PARTICIPANT_ID",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "status": "confirmed"
@@ -293,7 +293,7 @@
     "method": "GET",
     "path": "/api/collections/participants/records/$PARTICIPANT_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -304,7 +304,7 @@
     "path": "/api/collections/pilgrimages/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "name": "Pielgrzymka Wojskowa 2026",
@@ -345,7 +345,7 @@
     "method": "GET",
     "path": "/api/collections/pilgrimages/records?page=1&perPage=50&sort=-edition",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -355,7 +355,7 @@
     "method": "GET",
     "path": "/api/collections/pilgrimages/records/$PILGRIMAGE_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -366,7 +366,7 @@
     "path": "/api/collections/plan_days/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -382,7 +382,7 @@
     "method": "GET",
     "path": "/api/collections/plan_days/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=day_number&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -393,7 +393,7 @@
     "path": "/api/collections/prayers/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -411,7 +411,7 @@
     "method": "GET",
     "path": "/api/collections/prayers/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -422,7 +422,7 @@
     "path": "/api/collections/push_subscriptions/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "user": "$USER_ID",
@@ -438,7 +438,7 @@
     "method": "GET",
     "path": "/api/collections/participants/records/000000000000000",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 404
@@ -484,7 +484,7 @@
     "method": "GET",
     "path": "/api/collections/retention_reports/records?sort=-planned_for&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -494,7 +494,7 @@
     "method": "GET",
     "path": "/api/collections/security_events/records?sort=-occurred_at&perPage=100",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -505,7 +505,7 @@
     "path": "/api/collections/songs/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "pilgrimage": "$PILGRIMAGE_ID",
@@ -531,7 +531,7 @@
     "method": "DELETE",
     "path": "/api/collections/songs/records/$SONG_DELETE_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 204
@@ -541,7 +541,7 @@
     "method": "GET",
     "path": "/api/collections/songs/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22%20%26%26%20title~%22Maryja%22&perPage=50",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -552,7 +552,7 @@
     "path": "/api/collections/songs/records/$SONG_ID",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "sort_order": 2
@@ -564,7 +564,7 @@
     "method": "GET",
     "path": "/api/collections/songs/records/$SONG_ID",
     "headers": {
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": null,
     "expectedStatus": 200
@@ -575,7 +575,7 @@
     "path": "/api/collections/user_points/records",
     "headers": {
       "Content-Type": "application/json",
-      "Authorization": "$TOKEN"
+      "Authorization": "Bearer $TOKEN"
     },
     "body": {
       "user": "$USER_ID",
