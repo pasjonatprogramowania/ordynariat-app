@@ -10,8 +10,6 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
-import OfflineQueueBanner from '@/app/components/OfflineQueueBanner.vue'
-import UpdatePromptBar from '@/app/components/UpdatePromptBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
 import { useFavoritesStore } from '@/stores/favorites'
@@ -24,6 +22,8 @@ import { useUserPointsStore } from '@/stores/userPoints'
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
 const NavDrawer = defineAsyncComponent(() => import('@/app/components/NavDrawer.vue'))
 const BottomNav = defineAsyncComponent(() => import('@/app/components/BottomNav.vue'))
+const UpdatePromptBar = defineAsyncComponent(() => import('@/app/components/UpdatePromptBar.vue'))
+const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/OfflineQueueBanner.vue'))
 
 const { t } = useI18n()
 const route = useRoute()
