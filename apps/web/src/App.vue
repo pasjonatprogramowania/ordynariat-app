@@ -7,7 +7,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { Notify } from 'quasar'
 import AppShell from '@ordynariat/ui/AppShell.vue'
+import OfflineQueueBanner from '@/app/components/OfflineQueueBanner.vue'
+import UpdatePromptBar from '@/app/components/UpdatePromptBar.vue'
+import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
+import { writeQueue } from '@/app/queue'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -24,7 +29,13 @@ const favorites = useFavoritesStore()
 const userPoints = useUserPointsStore()
 
 const online = ref(navigator.onLine)
-const updateAvailable = ref(false)
+const {
+  visible: updateVisible,
+  offlineReady,
+  update: applyUpdate,
+  dismiss: dismissUpdate,
+  dismissOfflineReady,
+} = useUpdatePrompt()
 
 const title = computed(() => {
   const name = route.name as string | undefined
@@ -48,8 +59,10 @@ const loadAll = async (): Promise<void> => {
 }
 
 const setOnline = () => (online.value = navigator.onLine)
-const onUpdate = () => (updateAvailable.value = true)
-const refreshApp = () => window.location.reload()
+const retryPendingWrites = () => {
+  if (navigator.onLine) void writeQueue.flush().catch(() => undefined)
+}
+const refreshApp = () => void applyUpdate()
 const logout = () => {
   session.logout()
   void router.push({ name: 'plan' })
@@ -58,14 +71,36 @@ const logout = () => {
 onMounted(() => {
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOnline)
-  window.addEventListener('app:update-available', onUpdate)
+  window.addEventListener('online', retryPendingWrites)
   void loadAll()
+  retryPendingWrites()
 })
 onUnmounted(() => {
   window.removeEventListener('online', setOnline)
   window.removeEventListener('offline', setOnline)
-  window.removeEventListener('app:update-available', onUpdate)
+  window.removeEventListener('online', retryPendingWrites)
 })
+
+// Jednorazowy komunikat „gotowe offline" - nie wraca po każdym starcie.
+watch(offlineReady, (ready) => {
+  if (!ready) return
+  Notify.create({ message: t('pwa.offlineReady'), icon: 'mdi-cloud-check-outline', timeout: 4000 })
+  dismissOfflineReady()
+})
+
+// Wylogowanie (także przez 401) nie zostawia danych osobowych w kolejce.
+watch(
+  () => session.isAuthenticated,
+  (authenticated) => {
+    if (authenticated) return
+    void writeQueue.clear().catch(() => undefined)
+    try {
+      sessionStorage.removeItem('ordynariat:signup:draft')
+    } catch {
+      /* ignore */
+    }
+  },
+)
 
 // Zmiana pielgrzymki przeładowuje treści (cache czyści store).
 watch(
@@ -77,7 +112,7 @@ watch(
 </script>
 
 <template>
-  <AppShell :title="title" :offline="!online" :update-available="updateAvailable" @refresh="refreshApp">
+  <AppShell :title="title" :offline="!online">
     <template #actions>
       <q-select
         :model-value="pilgrimage.activeId"
@@ -136,6 +171,8 @@ watch(
       </q-tabs>
     </template>
 
+    <UpdatePromptBar :visible="updateVisible" @update="refreshApp" @later="dismissUpdate" />
+    <OfflineQueueBanner />
     <router-view />
   </AppShell>
 </template>

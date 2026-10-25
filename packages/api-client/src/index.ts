@@ -2,7 +2,7 @@
  * Publiczne API `packages/api-client` - jedyna warstwa dostępu do danych
  * dla aplikacji pielgrzyma i panelu organizatora (ADR-0014).
  *
- * Pakieta NIE zawiera Vue ani logiki UI. Typy domenowe żyją w `@ordynariat/shared`.
+ * Pakiet NIE zawiera Vue ani logiki UI. Typy domenowe żyją w `@ordynariat/shared`.
  */
 export * from './http.js'
 export * from './result.js'
@@ -11,3 +11,5 @@ export * from './client.js'
 export * from './session.js'
 export * from './repositories.js'
 export * from './repositories/gdprRepo.js'
+export * from './queue/types.js'
+export * from './queue/writeQueue.js'

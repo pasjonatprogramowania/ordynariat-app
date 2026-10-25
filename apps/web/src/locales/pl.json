@@ -109,7 +109,9 @@
     "toggleTheme": "Przełącz motyw",
     "bigText": "Duży tekst",
     "toggleBigText": "Przełącz rozmiar tekstu",
-    "language": "Język"
+    "language": "Język",
+    "version": "Wersja aplikacji",
+    "checkUpdates": "Sprawdź aktualizacje"
   },
   "auth": {
     "title": "Logowanie kodem",
@@ -143,6 +145,8 @@
     "consentImage": "Wyrażam zgodę na wykorzystanie mojego wizerunku",
     "submit": "Zapisz się na pielgrzymkę",
     "done": "Dziękujemy! Zapis przyjęty.",
+    "queued": "Brak sieci — zapis trafił do kolejki i wyśle się automatycznie.",
+    "error": "Nie udało się zapisać. Spróbuj ponownie.",
     "closed": "Zapisy na tę pielgrzymkę są zamknięte.",
     "required": "To pole jest wymagane",
     "status": {
@@ -151,6 +155,17 @@
       "waitlist": "lista rezerwowa",
       "cancelled": "anulowany"
     }
+  },
+  "pwa": {
+    "newVersion": "Dostępna nowa wersja aplikacji.",
+    "refresh": "Odśwież",
+    "later": "Później",
+    "offlineReady": "Aplikacja gotowa do pracy offline.",
+    "queuePending": "Zapisów czeka na wysłanie: {count}",
+    "queueSendNow": "Wyślij teraz",
+    "queueRetry": "Wyślij ponownie",
+    "queueDiscard": "Odrzuć",
+    "queueFailed": "Zapis nie został wysłany."
   },
   "account": {
     "title": "Moje konto",

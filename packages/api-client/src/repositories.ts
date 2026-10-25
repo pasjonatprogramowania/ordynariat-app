@@ -70,6 +70,7 @@ import type {
 } from '@ordynariat/shared'
 import { cachedResult } from './cache.js'
 import type { PocketBaseClient } from './client.js'
+import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
@@ -183,9 +184,10 @@ abstract class BaseRepository {
     collection: string,
     body: Record<string, unknown>,
     decode: Decoder<T>,
+    options: RequestOptions = {},
   ): Promise<Result<T>> {
     try {
-      const response = await this.client.create<unknown>(collection, body)
+      const response = await this.client.create<unknown>(collection, body, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -197,9 +199,10 @@ abstract class BaseRepository {
     id: string,
     body: Record<string, unknown>,
     decode: Decoder<T>,
+    options: RequestOptions = {},
   ): Promise<Result<T>> {
     try {
-      const response = await this.client.update<unknown>(collection, id, body)
+      const response = await this.client.update<unknown>(collection, id, body, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -404,25 +407,28 @@ export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, M
 
 export class ParticipantsRepository extends BaseRepository {
   /** Zapis na pielgrzymkę przez użytkownika. */
-  async create(input: {
-    pilgrimageId: string
-    firstName: string
-    lastName: string
-    email: string
-    phone: string
-    birthDate?: string
-    pesel?: string
-    address?: string
-    shirtSize?: string
-    healthNotes?: string
-    emergencyContactName?: string
-    emergencyContactPhone?: string
-    consentProcessing: boolean
-    consentHealth: boolean
-    consentImage: boolean
-    consentVersion?: string
-  }): Promise<Result<Participant>> {
-    return this.createRecord(COLLECTIONS.participants, toRawParticipant(input), toParticipant)
+  async create(
+    input: {
+      pilgrimageId: string
+      firstName: string
+      lastName: string
+      email: string
+      phone: string
+      birthDate?: string
+      pesel?: string
+      address?: string
+      shirtSize?: string
+      healthNotes?: string
+      emergencyContactName?: string
+      emergencyContactPhone?: string
+      consentProcessing: boolean
+      consentHealth: boolean
+      consentImage: boolean
+      consentVersion?: string
+    },
+    options: RequestOptions = {},
+  ): Promise<Result<Participant>> {
+    return this.createRecord(COLLECTIONS.participants, toRawParticipant(input), toParticipant, options)
   }
 
   /** Lista uczestników pielgrzymki (organizator). */
@@ -453,8 +459,18 @@ export class ParticipantsRepository extends BaseRepository {
     return this.viewRecord(COLLECTIONS.participants, id, toParticipant)
   }
 
-  async update(id: string, patch: ParticipantEdit): Promise<Result<Participant>> {
-    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantEdit(patch), toParticipant)
+  async update(
+    id: string,
+    patch: ParticipantEdit,
+    options: RequestOptions = {},
+  ): Promise<Result<Participant>> {
+    return this.updateRecord(
+      COLLECTIONS.participants,
+      id,
+      toRawParticipantEdit(patch),
+      toParticipant,
+      options,
+    )
   }
 
   /**

@@ -33,6 +33,7 @@
     "pb:migrate": "docker compose -f infra/docker/docker-compose.yml exec api /pb/pocketbase migrate up",
     "pb:seed": "node apps/api/seed/seed.mjs",
     "backlog:validate": "node scripts/validate-backlog.mjs",
+    "check:pwa": "node scripts/check-pwa-build.mjs",
     "issues:sync": "node scripts/sync-issues.mjs",
     "issues:plan": "node scripts/sync-issues.mjs --dry-run",
     "prepare": "husky || exit 0"
