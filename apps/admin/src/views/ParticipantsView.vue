@@ -272,7 +272,7 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs" data-testid="admin-context-name">
+    <h1 class="text-h5 q-mb-xs" data-testid="admin-participants-context">
       {{ t('participants.title') }} — {{ activeName || pilgrimageId }}
     </h1>
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
@@ -391,10 +391,7 @@ onMounted(async () => {
             round
             icon="mdi-eye"
             :aria-label="t('common.open')"
-            :to="{
-              name: 'admin-participant-detail',
-              params: { id: pilgrimageId, participantId: props.row.id },
-            }"
+            :to="{ name: 'admin-participant', params: { id: props.row.id } }"
           />
           <q-btn
             flat

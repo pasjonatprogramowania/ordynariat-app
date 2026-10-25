@@ -20,8 +20,9 @@ const route = useRoute()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
-const pilgrimageId = computed(() => String(route.params.id ?? context.activeId ?? ''))
-const participantId = computed(() => String(route.params.participantId ?? ''))
+const participantId = computed(() => String(route.params.id ?? route.params.participantId ?? ''))
+/** Pielgrzymka pochodzi z rekordu uczestnika, nie z adresu (trasa E3-01). */
+const pilgrimageId = computed(() => participant.value?.pilgrimage ?? context.activeId)
 
 const participant = ref<Participant | null>(null)
 const pilgrimage = ref<Pilgrimage | null>(null)
@@ -63,17 +64,15 @@ const load = async (): Promise<void> => {
       error.value = t('participants.notFound')
       return
     }
-    const [record, pilgrimageRecord, groupList] = await Promise.all([
-      session.repos.participants.getById(participantId.value),
-      session.repos.pilgrimages.getById(pilgrimageId.value),
-      session.repos.groups.list(pilgrimageId.value),
-    ])
+    const record = await session.repos.participants.getById(participantId.value)
     if (!record.ok) {
       error.value = record.error.message
       return
     }
     participant.value = record.data
+    const pilgrimageRecord = await session.repos.pilgrimages.getById(record.data.pilgrimage)
     if (pilgrimageRecord.ok) pilgrimage.value = pilgrimageRecord.data
+    const groupList = await session.repos.groups.list(record.data.pilgrimage)
     if (groupList.ok) groups.value = groupList.data
   } finally {
     loading.value = false
@@ -84,9 +83,8 @@ const onSaved = (updated: Participant): void => {
   participant.value = updated
 }
 
-onMounted(async () => {
-  context.syncFromRoute(String(route.params.id ?? ''))
-  await load()
+onMounted(() => {
+  void load()
 })
 </script>
 

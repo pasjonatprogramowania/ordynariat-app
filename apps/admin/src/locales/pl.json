@@ -12,11 +12,23 @@
     "open": "Otwórz",
     "export": "Eksportuj",
     "empty": "Brak danych do wyświetlenia",
-    "all": "Wszystkie"
+    "all": "Wszystkie",
+    "modulePending": "Moduł w przygotowaniu",
+    "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe."
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",
     "participants": "Uczestnicy",
+    "groups": "Grupy",
+    "content": "Treści",
+    "songs": "Pieśni",
+    "prayers": "Modlitwy",
+    "plan": "Plan",
+    "mapPoints": "Punkty mapy",
+    "users": "Użytkownicy",
+    "consents": "RODO (Zgody)",
+    "accessLog": "Log dostępu",
+    "status": "Status",
     "logout": "Wyloguj",
     "login": "Logowanie"
   },
@@ -42,10 +54,12 @@
     "change": "Zmień pielgrzymkę",
     "missing": "Nie wybrano pielgrzymki",
     "missingHint": "Wybierz pielgrzymkę, żeby zobaczyć jej dane. Bez kontekstu nie edytujemy żadnych danych.",
+    "required": "Najpierw wybierz pielgrzymkę.",
     "use": "Użyj jako aktywnej"
   },
   "pilgrimages": {
     "title": "Pielgrzymki",
+    "detail": "Szczegóły pielgrzymki",
     "name": "Nazwa",
     "dates": "Termin",
     "status": "Status",
@@ -59,6 +73,7 @@
   },
   "participants": {
     "title": "Uczestnicy",
+    "detail": "Karta uczestnika",
     "search": "Szukaj po nazwisku, imieniu, e-mailu...",
     "statusFilter": "Status zapisu",
     "groupFilter": "Grupa",
@@ -115,6 +130,33 @@
     "saved": "Zapisano zmiany.",
     "exported": "Wyeksportowano {count} rekordów (JSON).",
     "exportSelected": "Eksportuj zaznaczonych (JSON)"
+  },
+  "groups": {
+    "title": "Grupy"
+  },
+  "songs": {
+    "title": "Pieśni"
+  },
+  "prayers": {
+    "title": "Modlitwy"
+  },
+  "plan": {
+    "title": "Plan pielgrzymki"
+  },
+  "mapPoints": {
+    "title": "Punkty mapy"
+  },
+  "users": {
+    "title": "Użytkownicy"
+  },
+  "consents": {
+    "title": "Zgody RODO"
+  },
+  "accessLog": {
+    "title": "Log dostępu"
+  },
+  "status": {
+    "title": "Status systemu"
   },
   "notFound": {
     "title": "Nie znaleziono strony",
