@@ -1,26 +1,26 @@
-// B-02: włącznik wbudowanego limitera żądań PocketBase (per IP) dla OTP.
-// Limiter jest domyślnie WYŁĄCZONY (rateLimits.enabled = false) — bez tego
-// hooka żaden limit per IP nie działa. Próg: PB_RATE_OTP_PER_HOUR (domyślnie
-// 40 żądań/godzinę z jednego IP — hojnie, bo pielgrzymi dzielą jedno WiFi).
-// Realną ochroną przed spamem są limity per e-mail z B-08
-// (onRecordRequestOTPRequest.pb.js) — tego pliku ten hook nie rusza.
-// Idempotentny: zapis ustawień tylko gdy wartości się różnią (hook startuje
-// przy KAŻDYM starcie kontenera). Nigdy nie rzuca — błąd konfiguracji nie
-// może położyć startu API.
-// UWAGA JSVM: wszystko definiujemy wewnątrz handlera (jak w innych hookach).
-//
-// DLACZEGO e.next() NA POCZĄTKU: dostęp do bazy przed e.next() w onBootstrap
-// jest nielegalny (panikuje na poziomie Go — nil pointer w DAO, try/catch tego
-// NIE łapie; por. komentarz w onRecordRequestOTPRequest.pb.js:57-58). Dopiero
-// po e.next() DAO jest gotowe. onServe nie istnieje w JSVM 0.40.5, a routerUse
-// odpada — globalny middleware psuł wysyłkę maili OTP (mailbox testowy 404).
-
+// R-08: wbudowany limiter żądań PocketBase (per IP) dla OTP.
+// Limiter jest domyślnie WYŁĄCZONY w czystej bazie - migracja 1751000500
+// włącza go i ustawia progi, a ten hook utrwala je przy starcie (idempotentnie):
+//   *:requestOTP  20 żądań / 3600 s (PB_RATE_OTP_PER_HOUR)
+//   *:authWithOTP 30 żądań / 3600 s (PB_RATE_AUTH_OTP_PER_HOUR)
+// Realną ochroną przed spamem pozostają limity per e-mail (B-08) w
+// onRecordRequestOTPRequest.pb.js. Zmiana progu = nowa migracja, nie panel.
+// UWAGA JSVM: wszystko definiujemy wewnątrz handlera; e.next() NA POCZĄTKU,
+// bo DAO przed e.next() w onBootstrap panikuje.
 onBootstrap((e) => {
   e.next()
   try {
-    const raw = String($os.getenv('PB_RATE_OTP_PER_HOUR') || '40').trim()
-    let perHour = parseInt(raw, 10)
-    if (isNaN(perHour) || perHour < 1) perHour = 40
+    const intEnv = (name, fallback) => {
+      const raw = String($os.getenv(name) || '').trim()
+      const value = parseInt(raw, 10)
+      return isNaN(value) || value < 1 ? fallback : value
+    }
+    const perRequest = intEnv('PB_RATE_OTP_PER_HOUR', 20)
+    // Zgodność wstecz z B-02: gdy ustawiono tylko PB_RATE_OTP_PER_HOUR,
+    // oba endpointy dostają ten sam próg. Domyślnie auth ma 30/h.
+    const rawAuth = String($os.getenv('PB_RATE_AUTH_OTP_PER_HOUR') || '').trim()
+    const rawRequest = String($os.getenv('PB_RATE_OTP_PER_HOUR') || '').trim()
+    const perAuth = rawAuth ? intEnv('PB_RATE_AUTH_OTP_PER_HOUR', 30) : rawRequest ? perRequest : 30
     const st = $app.settings()
     const rl = st.rateLimits || {}
     const current = rl.rules || []
@@ -34,18 +34,18 @@ onBootstrap((e) => {
         maxRequests: Number(r.maxRequests) || 0,
       })
     }
-    const upsert = (label) => {
+    const upsert = (label, maxRequests) => {
       let found = null
       for (let i = 0; i < plain.length; i++) {
         if (plain[i].label === label) found = plain[i]
       }
       if (!found) {
-        plain.push({ label: label, audience: '', duration: 3600, maxRequests: perHour })
+        plain.push({ label: label, audience: '', duration: 3600, maxRequests: maxRequests })
         return true
       }
       let touched = false
-      if (found.maxRequests !== perHour) {
-        found.maxRequests = perHour
+      if (found.maxRequests !== maxRequests) {
+        found.maxRequests = maxRequests
         touched = true
       }
       if (found.duration !== 3600) {
@@ -55,16 +55,20 @@ onBootstrap((e) => {
       return touched
     }
     let changed = rl.enabled !== true
-    if (upsert('*:requestOTP')) changed = true
-    if (upsert('*:authWithOTP')) changed = true
+    if (upsert('*:requestOTP', perRequest)) changed = true
+    if (upsert('*:authWithOTP', perAuth)) changed = true
     if (changed) {
       st.rateLimits = { enabled: true, rules: plain, excludedIPs: rl.excludedIPs || [] }
       $app.save(st)
     }
     console.log(
-      'HOOKLOAD settings.pb.js rateLimits IP włączone: *:requestOTP i *:authWithOTP po ' + perHour + '/h',
+      'HOOKLOAD settings.pb.js rateLimits: requestOTP ' +
+        perRequest +
+        '/h, authWithOTP ' +
+        perAuth +
+        '/h (IP)',
     )
   } catch (err) {
-    console.log('rateLimits konfiguracja nieudana — limiter IP nieaktywny')
+    console.log('rateLimits konfiguracja nieudana - limiter IP nieaktywny')
   }
 })

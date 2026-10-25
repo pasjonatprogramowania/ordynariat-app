@@ -278,24 +278,6 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
-  // Pola serwerowe (klient nie może ich ustawić): consent_at, consent_ip_hash, consent_version.
-  try {
-    rec.set('consent_at', new Date().toISOString())
-  } catch (err) {}
-  try {
-    let ip = ''
-    try {
-      ip = typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
-    } catch (ipErr) {
-      ip = ''
-    }
-    const salt = $os.getenv('OTP_IP_SALT') || 'ordynariat-dev-salt'
-    rec.set('consent_ip_hash', $security.sha256(ip + ':' + salt))
-  } catch (err) {}
-  try {
-    rec.set('consent_version', $os.getenv('CONSENT_VERSION') || '2026-01')
-  } catch (err) {}
-
   e.next()
 }
 
