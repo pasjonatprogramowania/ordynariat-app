@@ -4,15 +4,18 @@
  * przez repozytorium (user = zalogowany, pilgrimage = wybrana, zgody RODO
  * z wersją i datą po stronie API).
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { signupSchema, type SignupInput } from '@ordynariat/shared'
+import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
+import { writeQueue } from '@/app/queue'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
+const updatePrompt = useUpdatePrompt()
 
 const form = reactive<SignupInput>({
   pilgrimageId: pilgrimage.active?.id ?? '',
@@ -27,10 +30,48 @@ const form = reactive<SignupInput>({
 
 const errors = ref<Record<string, string>>({})
 const done = ref(false)
+const queued = ref(false)
 const busy = ref(false)
 
 const fieldError = (field: string): string | undefined => errors.value[field]
 const enrollmentOpen = computed(() => pilgrimage.active?.enrollmentOpen ?? false)
+
+const newIdempotencyKey = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+/** Szkic w sessionStorage przeżywa przeładowanie przy aktualizacji (P-05, F-10). */
+const DRAFT_KEY = 'ordynariat:signup:draft'
+const saveDraft = (): void => {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form))
+  } catch {
+    /* tryb prywatny - szkic tylko w pamięci */
+  }
+}
+const clearDraft = (): void => {
+  try {
+    sessionStorage.removeItem(DRAFT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+// „Odśwież" w pasku aktualizacji nie może zgubić wypełnionego formularza (P-05).
+const initialForm = JSON.stringify(form)
+let unregisterDirtyGuard: (() => void) | null = null
+watch(form, saveDraft, { deep: true })
+onMounted(() => {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (raw) Object.assign(form, JSON.parse(raw))
+  } catch {
+    /* uszkodzony szkic ignorujemy */
+  }
+  unregisterDirtyGuard = updatePrompt.registerDirtyGuard(() => JSON.stringify(form) !== initialForm)
+})
+onUnmounted(() => unregisterDirtyGuard?.())
 
 const submit = async (): Promise<void> => {
   errors.value = {}
@@ -43,30 +84,40 @@ const submit = async (): Promise<void> => {
     return
   }
   busy.value = true
+  const input = {
+    ...parsed.data,
+    consentVersion: '2026-01',
+  }
+  const idempotencyKey = newIdempotencyKey()
+
   try {
-    const result = await session.repos.participants.create({
-      pilgrimageId: parsed.data.pilgrimageId,
-      firstName: parsed.data.firstName,
-      lastName: parsed.data.lastName,
-      email: parsed.data.email,
-      phone: parsed.data.phone,
-      birthDate: parsed.data.birthDate,
-      pesel: parsed.data.pesel,
-      address: parsed.data.address,
-      shirtSize: parsed.data.shirtSize,
-      healthNotes: parsed.data.healthNotes,
-      emergencyContactName: parsed.data.emergencyContactName,
-      emergencyContactPhone: parsed.data.emergencyContactPhone,
-      consentProcessing: parsed.data.consentProcessing,
-      consentHealth: parsed.data.consentHealth,
-      consentImage: parsed.data.consentImage,
-      consentVersion: '2026-01',
-    })
-    if (!result.ok) {
-      errors.value = { form: result.error.message }
+    // Bez sieci nie ma po co czekać na timeout - od razu do kolejki.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      queued.value = true
+      clearDraft()
       return
     }
-    done.value = true
+
+    const result = await session.repos.participants.create(input, {
+      headers: { 'X-Idempotency-Key': idempotencyKey },
+    })
+    if (result.ok) {
+      done.value = true
+      clearDraft()
+      return
+    }
+    if (result.error.retryable) {
+      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      queued.value = true
+      clearDraft()
+      return
+    }
+    errors.value = { form: result.error.message }
+  } catch (error) {
+    errors.value = {
+      form: error instanceof Error ? error.message : t('signup.error'),
+    }
   } finally {
     busy.value = false
   }
@@ -81,6 +132,9 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
       <h1 class="text-h5 q-mb-md">{{ t('signup.title') }}</h1>
 
       <q-banner v-if="done" dense class="bg-positive text-white q-mb-md">{{ t('signup.done') }}</q-banner>
+      <q-banner v-else-if="queued" dense class="bg-info text-white q-mb-md" data-testid="signup-queued">
+        {{ t('signup.queued') }}
+      </q-banner>
       <q-banner v-else-if="!enrollmentOpen" dense class="bg-warning text-black q-mb-md">
         {{ t('signup.closed') }}
       </q-banner>
