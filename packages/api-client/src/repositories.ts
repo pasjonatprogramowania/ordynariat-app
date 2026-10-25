@@ -68,6 +68,7 @@ import type {
 } from '@ordynariat/shared'
 import { cachedResult } from './cache.js'
 import type { PocketBaseClient } from './client.js'
+import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -663,6 +664,7 @@ export interface Repositories {
   emailMessages: EmailMessagesRepository
   users: UsersRepository
   auth: AuthRepository
+  gdpr: GdprRepository
 }
 
 /** Jedno wywołanie daje aplikacji komplet repozytoriów. */
@@ -682,6 +684,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   emailMessages: new EmailMessagesRepository(client),
   users: new UsersRepository(client),
   auth: new AuthRepository(client),
+  gdpr: new GdprRepository(client),
 })
 
 /* ------------------------------------------------------------------ */
