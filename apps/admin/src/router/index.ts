@@ -21,11 +21,12 @@ export const router = createRouter({
 router.beforeEach((to) => {
   const session = useAdminSessionStore()
   const context = useAdminContextStore()
+  const contextParam = to.meta.contextParam === 'id' ? String(to.params.id ?? '') : ''
   const decision = decideGuard(
     {
       authenticated: session.isAuthenticated,
       isAdmin: session.isAdmin,
-      hasContext: context.hasContext || typeof to.params.id === 'string',
+      hasContext: context.hasContext || Boolean(contextParam),
       requiresAdmin: to.meta.requiresAdmin === true,
       requiresContext: to.meta.requiresContext === true,
     },
@@ -37,7 +38,8 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  // Trasa z jawnym `:id` ustawia kontekst (link działa po wklejeniu, E3-03 § 7).
+  // Tylko trasa, w której `:id` jest pielgrzymką, ustawia kontekst (E3-03 § 7).
+  if (to.meta.contextParam !== 'id') return
   const id = to.params.id
   if (typeof id === 'string') useAdminContextStore().syncFromRoute(id)
 })

@@ -144,7 +144,9 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `consent_image` | bool | zgoda na wykorzystanie wizerunku |
 | `consent_version` | text | wersja treści klauzuli, np. `2026-01` |
 | `consent_at` | date | znacznik czasu wyrażenia zgód |
+| `consent_source` | select | `web` (formularz) albo `paper` (zgoda papierowa wprowadzona przez organizatora) |
 | `consent_ip_hash` | text | **skrót** adresu IP (nie pełny adres) |
+| `deletion_requested_at` | date | znacznik wniosku o usunięcie danych; termin 30 dni liczony od tej daty |
 
 **Reguły biznesowe (walidowane w hooku, nie tylko w UI):**
 1. `user` = `@request.auth.id` dla zapisów przez użytkownika; puste dla zapisów admina.
@@ -288,8 +290,9 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | --- | --- | --- |
 | `user` | relation → `users` | kto przeglądał |
 | `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
-| `action` | select | `list_participants` | `view_participant` | `export_participants` | `delete_data` |
+| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `export_consents`, `create_consent`, `request_deletion`) |
 | `record_count` | number | ile rekordów objął dostęp |
+| `details` | text | krótki, zanonimizowany opis operacji (np. cel eksportu), maks. 300 znaków |
 | `created` | date | automatyczne |
 
 > Wymóg ADR-0010 § 6. Retencja logów: 12 miesięcy.
@@ -397,7 +400,7 @@ nowej aplikacji** (jednorazowa migracja w `apps/web`). Szczegóły w zadaniu `F-
 | 3 | Czy potrzebujemy kolekcji `news`/aktualności, czy wystarczy pole na pielgrzymce? | `B-12` | Wpływa na ekran `/aktualnosci` |
 | 4 | Czy `access_logs` ma obejmować też eksport plików? | `R-09` | Tak — `action = export_participants` |
 | 5 | Dokładna składnia reguł PocketBase dla `@request.auth.id = ""` | `B-06` | Wymaga testu integracyjnego |
-| 8 | **Konflikt do rozstrzygnięcia:** `access_logs` — ten dokument (§ 3.12) używa pola `user` i akcji `list_participants`/`view_participant`/`export_participants`/`delete_data`; epik E3 (zadanie `E3-12`) używa pola `actor` i akcji `participants.list`. **Wiążący jest ten dokument** — E3 wymaga korekty przed implementacją | `E3-12` | Bez uzgodnienia powstaną dwa różne rejestry dostępu |
+| 8 | **Rozstrzygnięte (Z-12):** `access_logs` używa pola `user` (nie `actor`) i akcji w konwencji snake_case. Rejestr rozszerzono o akcje panelu i pole `details`; kontrakt z E3-12 obowiązuje w tej postaci | `E3-12` | Jeden rejestr dostępu dla listy uczestników i operacji organizatora |
 | 9 | **Konflikt do rozstrzygnięcia:** kolekcja `consents` — epik E2 (zadanie `F-10`) wspomina osobną kolekcję zgód, a ten dokument (§ 3.4) i `rodo.md` § 4 trzymają zgody jako **pola** w `participants`. **Wiążące są pola** — nie tworzymy drugiej kolekcji (duplikacja podstawy prawnej to ryzyko RODO) | `F-10` | Wymaga korekty E2 |
 | 10 | Wartości `events.type` — ten dokument (§ 3.8) i E1/`B-04` używają wartości angielskich (`departure`, `mass`…), a E2/`F-03` wartości polskich. **Wiążące są wartości angielskie** (kod po angielsku, AGENTS.md § 2.5); tłumaczenie na etykiety polskie należy do warstwy i18n | `F-03` | Wymaga korekty E2 |
 | 11 | Dostęp organizatora do pielgrzymek — § 4 daje roli `admin` dostęp do **wszystkich** pielgrzymek, a § 3.1 mówi o „swoich". Model **nie ma** relacji przypisania organizatora do pielgrzymki. Przy jednym organizatorze jest to bez znaczenia, ale przy wielu wymaga decyzji i nowego ADR-a | nowy ADR | Świadoma luka: dopóki nie ma relacji, każdy `admin` widzi wszystko |

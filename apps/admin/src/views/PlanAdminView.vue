@@ -1,0 +1,428 @@
+<script setup lang="ts">
+/**
+ * Plan pielgrzymki (E3-09): dni z zagnieżdżonymi wydarzeniami, publikacja planu,
+ * usuwanie dnia (kaskada albo przeniesienie wydarzeń do innego dnia).
+ */
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { Notify } from 'quasar'
+import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
+import { useAdminSessionStore } from '@/stores/adminSession'
+import DayFormDialog from '@/components/content/DayFormDialog.vue'
+import EventFormDialog from '@/components/content/EventFormDialog.vue'
+
+const { t } = useI18n()
+const route = useRoute()
+const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const days = ref<PlanDay[]>([])
+const events = ref<PilgrimageEvent[]>([])
+const loading = ref(false)
+const error = ref('')
+const busy = ref(false)
+
+const eventsByDay = computed(() => {
+  const grouped = new Map<string, PilgrimageEvent[]>()
+  for (const event of events.value) {
+    const list = grouped.get(event.day) ?? []
+    list.push(event)
+    grouped.set(event.day, list)
+  }
+  return grouped
+})
+
+/** Status publikacji: plan opublikowany, gdy każdy dzień ma isPublished. */
+const allPublished = computed(() => days.value.length > 0 && days.value.every((day) => day.isPublished))
+
+const eventsCount = computed(() => events.value.length)
+
+const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
+
+const fetchAll = async (): Promise<void> => {
+  error.value = ''
+  loading.value = true
+  try {
+    const daysResult = await session.repos.planDays.list(pilgrimageId.value, { sort: 'dayNumber' })
+    if (!daysResult.ok) {
+      error.value = daysResult.error.message
+      return
+    }
+    days.value = daysResult.data
+    const eventsResult = await session.repos.events.list(pilgrimageId.value, { sort: 'startsAt' })
+    if (!eventsResult.ok) {
+      error.value = eventsResult.error.message
+      return
+    }
+    events.value = eventsResult.data
+  } finally {
+    loading.value = false
+  }
+}
+
+/* ------------------------- dialogi dnia/wydarzenia ------------------------- */
+
+const dayOpen = ref(false)
+const dayTarget = ref<PlanDay | null>(null)
+
+const openCreateDay = (): void => {
+  dayTarget.value = null
+  dayOpen.value = true
+}
+
+const openEditDay = (day: PlanDay): void => {
+  dayTarget.value = day
+  dayOpen.value = true
+}
+
+const eventOpen = ref(false)
+const eventTarget = ref<PilgrimageEvent | null>(null)
+const eventDay = ref<PlanDay | null>(null)
+
+const openCreateEvent = (day: PlanDay): void => {
+  eventTarget.value = null
+  eventDay.value = day
+  eventOpen.value = true
+}
+
+const openEditEvent = (day: PlanDay, event: PilgrimageEvent): void => {
+  eventTarget.value = event
+  eventDay.value = day
+  eventOpen.value = true
+}
+
+const onSaved = async (): Promise<void> => {
+  await fetchAll()
+}
+
+/* ------------------------- publikacja planu ------------------------- */
+
+const publishOpen = ref(false)
+const publishTarget = ref(true)
+
+const askPublish = (published: boolean): void => {
+  publishTarget.value = published
+  publishOpen.value = true
+}
+
+const confirmPublish = async (): Promise<void> => {
+  busy.value = true
+  try {
+    const result = await session.repos.planDays.setPlanPublished(pilgrimageId.value, publishTarget.value)
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    if (publishTarget.value) {
+      await session.repos.accessLogs.logClientEvent({
+        action: 'publish_plan',
+        pilgrimageId: pilgrimageId.value,
+      })
+      Notify.create({ type: 'positive', message: t('plan.publishedDone') })
+    } else {
+      Notify.create({ type: 'positive', message: t('common.saved') })
+    }
+    publishOpen.value = false
+    await fetchAll()
+  } finally {
+    busy.value = false
+  }
+}
+
+/* ------------------------- usuwanie dnia ------------------------- */
+
+const deleteOpen = ref(false)
+const deleteTarget = ref<PlanDay | null>(null)
+const deleteMode = ref<'cascade' | 'move'>('cascade')
+const moveTargetId = ref('')
+
+const askDeleteDay = (day: PlanDay): void => {
+  deleteTarget.value = day
+  deleteMode.value = 'cascade'
+  moveTargetId.value = days.value.find((candidate) => candidate.id !== day.id)?.id ?? ''
+  deleteOpen.value = true
+}
+
+const confirmDeleteDay = async (): Promise<void> => {
+  const target = deleteTarget.value
+  if (!target) return
+  if (deleteMode.value === 'move' && !moveTargetId.value) return
+  busy.value = true
+  try {
+    const dayEvents = eventsOf(target.id)
+    if (deleteMode.value === 'move') {
+      // Przeniesienie: każde wydarzenie dostaje nowy dzień, potem usuwamy dzień.
+      for (const event of dayEvents) {
+        const result = await session.repos.events.update(event.id, { day: moveTargetId.value })
+        if (!result.ok) {
+          Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+          return
+        }
+      }
+    } else {
+      for (const event of dayEvents) {
+        const result = await session.repos.events.remove(event.id)
+        if (!result.ok) {
+          Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+          return
+        }
+      }
+    }
+    const removed = await session.repos.planDays.remove(target.id)
+    if (!removed.ok) {
+      Notify.create({ type: 'negative', message: removed.error.message || t('common.error') })
+      return
+    }
+    deleteOpen.value = false
+    Notify.create({ type: 'positive', message: t('common.deleted') })
+    await fetchAll()
+  } finally {
+    busy.value = false
+  }
+}
+
+const confirmDeleteEvent = async (event: PilgrimageEvent): Promise<void> => {
+  busy.value = true
+  try {
+    const result = await session.repos.events.remove(event.id)
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    Notify.create({ type: 'positive', message: t('common.deleted') })
+    await fetchAll()
+  } finally {
+    busy.value = false
+  }
+}
+
+const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
+
+onMounted(async () => {
+  context.syncFromRoute(String(route.params.id ?? ''))
+  await context.load()
+  await fetchAll()
+})
+</script>
+
+<template>
+  <q-page padding>
+    <div class="row items-center q-gutter-sm q-mb-md">
+      <h1 class="text-h5 q-my-none col" data-testid="admin-plan-days">
+        {{ t('plan.title') }} — {{ activeName || pilgrimageId }}
+      </h1>
+      <q-btn color="primary" no-caps :label="t('plan.addDay')" @click="openCreateDay" />
+      <q-btn
+        v-if="allPublished"
+        outline
+        no-caps
+        color="primary"
+        :label="t('plan.unpublish')"
+        data-testid="admin-plan-publish"
+        @click="askPublish(false)"
+      />
+      <q-btn
+        v-else
+        color="primary"
+        no-caps
+        :label="t('plan.publish')"
+        data-testid="admin-plan-publish"
+        @click="askPublish(true)"
+      />
+    </div>
+
+    <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
+      {{ error }}
+      <template #action>
+        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchAll" />
+      </template>
+    </q-banner>
+
+    <q-banner v-if="!context.hasContext" dense class="bg-warning text-black q-mb-md">
+      {{ t('context.missing') }}. {{ t('context.missingHint') }}
+    </q-banner>
+
+    <q-banner v-else-if="allPublished" dense class="bg-positive text-white q-mb-md">
+      {{ t('plan.published') }}
+    </q-banner>
+    <q-banner v-else dense class="bg-info text-white q-mb-md">
+      {{ t('plan.notPublished') }}
+    </q-banner>
+
+    <div v-if="loading">{{ t('common.loading') }}</div>
+
+    <q-banner v-else-if="days.length === 0" dense class="bg-info text-white">
+      {{ t('plan.empty') }}
+    </q-banner>
+
+    <template v-else-if="days.length > 0">
+      <q-card
+        v-for="day in days"
+        :key="day.id"
+        class="q-mb-md"
+        :data-testid="`admin-plan-day-${day.dayNumber}`"
+      >
+        <q-card-section class="row items-center q-gutter-sm">
+          <div class="col">
+            <div class="text-subtitle1">{{ day.date }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}</div>
+            <div v-if="day.title" class="text-body2">{{ day.title }}</div>
+            <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
+          </div>
+          <q-badge :color="day.isPublished ? 'positive' : 'grey-6'">
+            {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
+          </q-badge>
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-pencil"
+            :aria-label="t('common.edit')"
+            @click="openEditDay(day)"
+          />
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-delete"
+            color="negative"
+            :aria-label="t('plan.remove')"
+            @click="askDeleteDay(day)"
+          />
+          <q-btn
+            outline
+            dense
+            no-caps
+            color="primary"
+            :label="t('plan.addEvent')"
+            data-testid="admin-plan-add-event"
+            @click="openCreateEvent(day)"
+          />
+        </q-card-section>
+        <q-list separator>
+          <q-item
+            v-for="event in eventsOf(day.id)"
+            :key="event.id"
+            :data-testid="`admin-plan-event-${event.id}`"
+          >
+            <q-item-section>
+              <q-item-label>{{ event.title }}</q-item-label>
+              <q-item-label caption>
+                {{ t(`plan.eventTypes.${event.type}`) }} · {{ event.startsAt
+                }}<span v-if="event.endsAt"> – {{ event.endsAt }}</span>
+                <span v-if="event.placeName"> · {{ event.placeName }}</span>
+              </q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <div class="row q-gutter-xs">
+                <q-btn
+                  flat
+                  dense
+                  round
+                  icon="mdi-pencil"
+                  :aria-label="t('common.edit')"
+                  @click="openEditEvent(day, event)"
+                />
+                <q-btn
+                  flat
+                  dense
+                  round
+                  icon="mdi-delete"
+                  color="negative"
+                  :aria-label="t('plan.removeEvent')"
+                  @click="confirmDeleteEvent(event)"
+                />
+              </div>
+            </q-item-section>
+          </q-item>
+        </q-list>
+      </q-card>
+    </template>
+
+    <DayFormDialog v-model="dayOpen" :pilgrimage-id="pilgrimageId" :day="dayTarget" @saved="onSaved" />
+    <EventFormDialog
+      v-model="eventOpen"
+      :pilgrimage-id="pilgrimageId"
+      :day-id="eventDay?.id ?? ''"
+      :day-date="eventDay?.date.slice(0, 10) ?? ''"
+      :event="eventTarget"
+      @saved="onSaved"
+    />
+
+    <q-dialog v-model="publishOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">
+            {{ publishTarget ? t('plan.publish') : t('plan.unpublish') }}
+          </div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('plan.publishConfirm', { days: days.length, events: eventsCount }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="publishOpen = false" />
+          <q-btn
+            color="primary"
+            no-caps
+            :label="t('common.confirm')"
+            :loading="busy"
+            @click="confirmPublish"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="deleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('plan.deleteDayTitle') }}</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <p>
+            {{
+              t('plan.deleteDayConfirm', {
+                number: deleteTarget?.dayNumber,
+                count: deleteTarget ? eventsOf(deleteTarget.id).length : 0,
+              })
+            }}
+          </p>
+          <q-option-group
+            v-model="deleteMode"
+            :options="[
+              { label: t('plan.cascade'), value: 'cascade' },
+              { label: t('plan.moveTo'), value: 'move' },
+            ]"
+          />
+          <q-select
+            v-if="deleteMode === 'move'"
+            v-model="moveTargetId"
+            :options="
+              days
+                .filter((d) => d.id !== deleteTarget?.id)
+                .map((d) => ({ label: `${d.date} · ${d.dayNumber}`, value: d.id }))
+            "
+            emit-value
+            map-options
+            :label="t('plan.moveTo')"
+            outlined
+            dense
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('plan.remove')"
+            :loading="busy"
+            :disable="deleteMode === 'move' && !moveTargetId"
+            @click="confirmDeleteDay"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>

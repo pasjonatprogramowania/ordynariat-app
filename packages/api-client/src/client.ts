@@ -156,6 +156,51 @@ export class PocketBaseClient {
     )
     return { token: response.token, record: response.record }
   }
+
+  /** Health check PocketBase - ekran statusu panelu (E3-12). */
+  async health(options: RequestOptions = {}): Promise<{ healthy: boolean; message: string }> {
+    const response = await this.send<{ code?: number; message?: string }>('/api/health', {
+      ...options,
+      method: 'GET',
+      token: options.token ?? this.token,
+    })
+    return {
+      healthy: (response?.code ?? 200) === 200,
+      message: response?.message ?? '',
+    }
+  }
+
+  /**
+   * Zapis zdarzenia eksportu/akcji panelu po stronie API (E3-12).
+   * Endpoint weryfikuje rolę `admin` i uzupełnia wpis; UI nie jest źródłem prawdy.
+   */
+  async logClientEvent(input: {
+    action: string
+    pilgrimageId?: string
+    count?: number
+    details?: string
+  }): Promise<void> {
+    await this.send<{ logged?: boolean }>('/api/ordynariat/log-export', {
+      method: 'GET',
+      query: {
+        action: input.action,
+        pilgrimage: input.pilgrimageId ?? '',
+        count: input.count ?? 0,
+        details: input.details ?? '',
+      },
+    })
+  }
+
+  /** Twarde usunięcie uczestnika wraz z kontem (E3-14) - tylko rola `admin`. */
+  async deleteParticipantAccount(input: {
+    participantId: string
+    confirmationName: string
+  }): Promise<{ deleted: boolean }> {
+    return this.send<{ deleted: boolean }>('/api/ordynariat/delete-participant', {
+      method: 'POST',
+      body: input,
+    })
+  }
 }
 
 /** Fabryka klienta - adres podaje caller, klient nie czyta `import.meta.env`. */

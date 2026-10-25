@@ -24,6 +24,24 @@ export const COLLECTIONS = {
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
 
+/**
+ * Paleta kolorów grup (E3-07) - wspólna dla panelu i aplikacji pielgrzyma.
+ * Kolory mają kontrast >= 4,5:1 na białym tle i są rozróżnialne bez koloru
+ * (nazwa grupy zawsze obok swatcha).
+ */
+export const GROUP_COLORS = [
+  '#35444C',
+  '#8B0000',
+  '#1B5E20',
+  '#0D47A1',
+  '#4A148C',
+  '#8D6E00',
+  '#00695C',
+  '#4E342E',
+] as const
+
+export type GroupColor = (typeof GROUP_COLORS)[number]
+
 /** Czas ważności kodu OTP w minutach (ADR-0003). */
 export const OTP_TTL_MINUTES = 15
 /** Twardy cooldown między żądaniami kodu w sekundach (ADR-0011 § 4). */

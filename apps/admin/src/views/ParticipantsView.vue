@@ -8,14 +8,17 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
-import { COLLECTIONS, participantEditSchema } from '@ordynariat/shared'
+import { participantEditSchema } from '@ordynariat/shared'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import ExportDialog from '@/components/participants/ExportDialog.vue'
 import {
   PARTICIPANT_STATUSES,
+  buildParticipantFilter,
   maskEmail,
   participantStatusColor,
   participantStatusKey,
@@ -24,6 +27,7 @@ import {
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
@@ -155,10 +159,8 @@ const openEdit = (row: Participant): void => {
 }
 
 /**
- * Zapis edycji. `participants.update` w api-client przyjmuje tylko pola
- * uczestnika (`ParticipantEdit`) - status trafia przez `client.update`
- * z tą samą walidacją odpowiedzi (`toParticipant`); docelowo repo `updateAdmin`
- * w pakiecie (zadanie na Z-12, odnotowane w raporcie).
+ * Zapis edycji przez repozytorium panelu (updateAdmin) - status, telefon
+ * i notatka w jednym wywołaniu; błędy pokazujemy z error.message.
  */
 const saveEdit = async (): Promise<void> => {
   const target = editTarget.value
@@ -174,19 +176,17 @@ const saveEdit = async (): Promise<void> => {
   if (!parsed.success) return
   editBusy.value = true
   try {
-    const updated = await session.client.update<unknown>(COLLECTIONS.participants, target.id, {
+    const result = await session.repos.participants.updateAdmin(target.id, {
       status: editForm.value.status,
       phone: parsed.data.phone,
       notes: editForm.value.notes.trim() || null,
     })
-    const { toParticipant } = await import('@ordynariat/shared')
-    const decoded = toParticipant(updated)
-    if (!decoded.ok) {
-      editErrors.value = { form: decoded.error.message }
+    if (!result.ok) {
+      editErrors.value = { form: result.error.message }
       return
     }
     const index = items.value.findIndex((p) => p.id === target.id)
-    if (index >= 0) items.value[index] = decoded.data
+    if (index >= 0) items.value[index] = result.data
     editOpen.value = false
     Notify.create({ type: 'positive', message: t('participants.saved') })
   } catch (err) {
@@ -196,22 +196,31 @@ const saveEdit = async (): Promise<void> => {
   }
 }
 
-/* ------------------------- RODO: eksport, usuwanie ------------------------- */
+/* ------------------------- zbiorcze przypisanie do grupy ------------------------- */
 
-const downloadJson = (name: string, data: unknown): void => {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  URL.revokeObjectURL(url)
+const assignOpen = ref(false)
+const selectedIds = computed(() => selected.value.map((p) => p.id))
+
+const afterAssign = async (): Promise<void> => {
+  selected.value = []
+  await fetchPage()
 }
 
-const exportSelected = (): void => {
-  const rows = selected.value.length > 0 ? selected.value : items.value
-  downloadJson(`uczestnicy-${pilgrimageId.value}.json`, rows)
-  Notify.create({ type: 'positive', message: t('participants.exported', { count: rows.length }) })
+/* ------------------------- RODO: eksport CSV, usuwanie ------------------------- */
+
+const exportOpen = ref(false)
+const exportFilter = computed(() =>
+  buildParticipantFilter({
+    pilgrimageId: pilgrimageId.value,
+    status: statusFilter.value,
+    groupId: groupFilter.value,
+    search: search.value,
+  }),
+)
+const pilgrimageSlug = computed(() => context.active?.slug ?? pilgrimageId.value)
+
+const afterExport = (): void => {
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: total.value }) })
 }
 
 const deleteOpen = ref(false)
@@ -300,6 +309,17 @@ onMounted(async () => {
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
         <q-btn
+          v-if="selected.length > 0"
+          outline
+          dense
+          no-caps
+          color="primary"
+          icon="mdi-account-group"
+          :label="t('participants.assignGroup')"
+          data-testid="admin-participants-assign"
+          @click="assignOpen = true"
+        />
+        <q-btn
           flat
           dense
           no-caps
@@ -314,7 +334,8 @@ onMounted(async () => {
           color="primary"
           icon="mdi-download"
           :label="t('common.export')"
-          @click="exportSelected"
+          data-testid="admin-export-open"
+          @click="exportOpen = true"
         />
       </div>
     </div>
@@ -365,6 +386,14 @@ onMounted(async () => {
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-open-in-new"
+            :aria-label="t('common.open')"
+            @click="router.push({ name: 'admin-participant', params: { id: props.row.id } })"
+          />
           <q-btn
             flat
             dense
@@ -433,6 +462,24 @@ onMounted(async () => {
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <AssignParticipantsDialog
+      v-model="assignOpen"
+      :pilgrimage-id="pilgrimageId"
+      :participant-ids="selectedIds"
+      :groups="groups"
+      @saved="afterAssign"
+    />
+
+    <ExportDialog
+      v-model="exportOpen"
+      :pilgrimage-id="pilgrimageId"
+      :pilgrimage-slug="pilgrimageSlug"
+      :selected-ids="selectedIds"
+      :filter="exportFilter"
+      :total="total"
+      @exported="afterExport"
+    />
 
     <q-dialog v-model="deleteOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px">

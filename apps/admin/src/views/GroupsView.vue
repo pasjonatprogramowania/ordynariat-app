@@ -1,0 +1,250 @@
+<script setup lang="ts">
+/**
+ * Lista grup aktywnej pielgrzymki (E3-07).
+ * Liczba uczestników liczona po stronie klienta z jednego pobrania (perPage 500).
+ * Usunięcie grupy nigdy nie usuwa uczestników - najpierw przeniesienie lub odpięcie.
+ */
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { Notify } from 'quasar'
+import type { Group } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
+import { useAdminSessionStore } from '@/stores/adminSession'
+import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
+
+const { t } = useI18n()
+const route = useRoute()
+const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const groups = ref<Group[]>([])
+const memberCount = ref<Record<string, number>>({})
+const loading = ref(false)
+const error = ref('')
+
+const formOpen = ref(false)
+const formGroup = ref<Group | null>(null)
+
+const deleteOpen = ref(false)
+const deleteTarget = ref<Group | null>(null)
+const deleteCount = ref(0)
+const deleteBusy = ref(false)
+const deleteMoveTo = ref<string | null>(null)
+
+const columns = computed(() => [
+  { name: 'name', label: t('groups.name'), field: 'name', sortable: true, align: 'left' as const },
+  { name: 'leader', label: t('groups.leaderName'), field: 'leaderName', align: 'left' as const },
+  { name: 'color', label: t('groups.color'), field: 'color', align: 'left' as const },
+  {
+    name: 'count',
+    label: t('groups.participantsCount'),
+    field: (row: Group) => memberCount.value[row.id] ?? 0,
+    sortable: true,
+    align: 'left' as const,
+  },
+  { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
+])
+
+const sortedGroups = computed(() => [...groups.value].sort((a, b) => a.name.localeCompare(b.name, 'pl')))
+
+const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
+
+const fetchAll = async (): Promise<void> => {
+  error.value = ''
+  loading.value = true
+  try {
+    const groupResult = await session.repos.groups.list(pilgrimageId.value)
+    if (!groupResult.ok) {
+      error.value = groupResult.error.message
+      return
+    }
+    groups.value = groupResult.data
+    // Jedno pobranie uczestników i zliczenie po grupie (bez N zapytań).
+    const page = await session.repos.participants.listPage(pilgrimageId.value, { perPage: 500 })
+    const counts: Record<string, number> = {}
+    if (page.ok) {
+      for (const p of page.data.items) {
+        if (p.group) counts[p.group] = (counts[p.group] ?? 0) + 1
+      }
+    }
+    memberCount.value = counts
+  } finally {
+    loading.value = false
+  }
+}
+
+const openCreate = (): void => {
+  formGroup.value = null
+  formOpen.value = true
+}
+
+const openEdit = (row: Group): void => {
+  formGroup.value = row
+  formOpen.value = true
+}
+
+const deleteOptions = computed(() =>
+  groups.value.filter((g) => g.id !== deleteTarget.value?.id).map((g) => ({ label: g.name, value: g.id })),
+)
+
+const askDelete = (row: Group): void => {
+  deleteTarget.value = row
+  deleteCount.value = memberCount.value[row.id] ?? 0
+  deleteMoveTo.value = null
+  deleteOpen.value = true
+}
+
+/**
+ * Usunięcie grupy: najpierw przenosimy lub odpinamy jej uczestników,
+ * dopiero potem usuwamy samą grupę. Uczestnicy nigdy nie są usuwani.
+ */
+const confirmDelete = async (): Promise<void> => {
+  const target = deleteTarget.value
+  if (!target) return
+  deleteBusy.value = true
+  try {
+    const page = await session.repos.participants.listPage(pilgrimageId.value, {
+      perPage: 500,
+      filter: `pilgrimage = "${pilgrimageId.value}" && group = "${target.id}"`,
+    })
+    if (!page.ok) {
+      Notify.create({ type: 'negative', message: page.error.message })
+      return
+    }
+    const ids = page.data.items.map((p) => p.id)
+    if (ids.length > 0) {
+      const moved = await session.repos.groups.assignParticipants(pilgrimageId.value, ids, deleteMoveTo.value)
+      if (!moved.ok) {
+        Notify.create({ type: 'negative', message: moved.error.message })
+        return
+      }
+    }
+    const removed = await session.repos.groups.remove(target.id)
+    if (!removed.ok) {
+      Notify.create({ type: 'negative', message: removed.error.message })
+      return
+    }
+    deleteOpen.value = false
+    Notify.create({ type: 'positive', message: t('groups.removed') })
+    await fetchAll()
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+onMounted(async () => {
+  context.syncFromRoute(typeof route.params.id === 'string' ? route.params.id : '')
+  await context.load()
+  await fetchAll()
+})
+</script>
+
+<template>
+  <q-page padding>
+    <h1 class="text-h5 q-mb-xs">{{ t('groups.title') }} — {{ activeName || pilgrimageId }}</h1>
+    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+
+    <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
+      {{ error }}
+      <template #action>
+        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchAll" />
+      </template>
+    </q-banner>
+
+    <div class="row justify-end q-mb-md">
+      <q-btn color="primary" no-caps icon="mdi-plus" :label="t('groups.create')" @click="openCreate" />
+    </div>
+
+    <q-table
+      :rows="sortedGroups"
+      :columns="columns"
+      row-key="id"
+      :loading="loading"
+      :no-data-label="t('groups.empty')"
+      data-testid="admin-groups-list"
+    >
+      <template #body-cell-color="props">
+        <q-td :props="props">
+          <span
+            v-if="props.row.color"
+            class="inline-block"
+            :style="{
+              backgroundColor: props.row.color,
+              width: '16px',
+              height: '16px',
+              verticalAlign: 'middle',
+            }"
+          />
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-pencil"
+            :aria-label="t('common.edit')"
+            @click="openEdit(props.row)"
+          />
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-delete"
+            color="negative"
+            :aria-label="t('common.delete')"
+            @click="askDelete(props.row)"
+          />
+        </q-td>
+      </template>
+      <template #no-data>
+        <div class="full-width text-center q-pa-md">{{ t('groups.empty') }}</div>
+      </template>
+    </q-table>
+
+    <GroupFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :group="formGroup" @saved="fetchAll" />
+
+    <q-dialog v-model="deleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('groups.removeTitle') }}</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <div>{{ t('groups.removeConfirm', { name: deleteTarget?.name, count: deleteCount }) }}</div>
+          <q-select
+            v-model="deleteMoveTo"
+            :options="deleteOptions"
+            emit-value
+            map-options
+            :label="t('groups.reassignTo')"
+            outlined
+            dense
+            clearable
+          />
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            :label="t('groups.leaveWithoutGroup')"
+            @click="deleteMoveTo = null"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="deleteBusy"
+            @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>

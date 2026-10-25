@@ -12,6 +12,7 @@
  */
 import { z } from 'zod'
 import { fail, ok } from '../result.js'
+import { maskEmail } from '../utils.js'
 import type { AppError, Result } from '../types.js'
 import type {
   AccessLog,
@@ -20,6 +21,7 @@ import type {
   Group,
   MapPoint,
   Participant,
+  ParticipantAdminEdit,
   ParticipantEdit,
   Pilgrimage,
   PilgrimageEvent,
@@ -103,6 +105,7 @@ export const toUser = (record: unknown): Result<User> => {
     activePilgrimage: text(raw.active_pilgrimage),
     consentMarketing: bool(raw.consent_marketing, false),
     lastLoginAt: text(raw.last_login_at),
+    createdAt: text(raw.created),
   })
 }
 
@@ -233,7 +236,10 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentImage: bool(raw.consent_image, false),
     consentVersion: text(raw.consent_version),
     consentAt: text(raw.consent_at),
+    consentSource: raw.consent_source === '' ? undefined : (raw.consent_source ?? undefined),
     consentIpHash: text(raw.consent_ip_hash),
+    deletionRequestedAt: text(raw.deletion_requested_at),
+    createdAt: text(raw.created),
   })
 }
 
@@ -283,6 +289,21 @@ export const toRawParticipantEdit = (patch: ParticipantEdit): RawRecord =>
     health_notes: patch.healthNotes,
     emergency_contact_name: patch.emergencyContactName,
     emergency_contact_phone: patch.emergencyContactPhone,
+  })
+
+/** Zmiana pól administracyjnych uczestnika przez organizatora (E3-05/E3-14). */
+export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecord =>
+  compact({
+    ...toRawParticipantEdit(patch),
+    status: patch.status,
+    group: patch.groupId === null ? '' : patch.groupId,
+    notes: patch.notes === null ? '' : patch.notes,
+    consent_processing: patch.consentProcessing,
+    consent_health: patch.consentHealth,
+    consent_image: patch.consentImage,
+    consent_version: patch.consentVersion,
+    consent_source: patch.consentSource,
+    deletion_requested_at: patch.deletionRequestedAt === null ? '' : patch.deletionRequestedAt,
   })
 
 /* ------------------------------------------------------------------ */
@@ -570,7 +591,11 @@ export const toAccessLog = (record: unknown): Result<AccessLog> => {
     pilgrimage: text(raw.pilgrimage),
     action: raw.action,
     recordCount: number(raw.record_count),
+    details: text(raw.details),
     created: text(raw.created),
+    actorEmail: raw.expand?.user?.email,
+    actorEmailMasked: raw.expand?.user?.email ? maskEmail(raw.expand.user.email) : undefined,
+    pilgrimageName: raw.expand?.pilgrimage?.name,
   })
 }
 
