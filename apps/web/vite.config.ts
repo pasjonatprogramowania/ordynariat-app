@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { runtimeCachingOptions } from './src/pwa/runtimeCaching'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
 // (polityka systemu, „Access is denied" przy transformacie quasar.client.js).
@@ -33,8 +34,11 @@ export default defineConfig({
     // jest dopisywany na górze quasar/src/css/index.sass).
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
     VitePWA({
+      // Nowy SW czeka na decyzję użytkownika - zakaz automatycznego skipWaiting
+      // (ADR-0005 § 5). Rejestracją zajmuje się `src/pwa/registerServiceWorker.ts`.
       registerType: 'prompt',
-      includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
+      strategies: 'generateSW',
+      injectRegister: false,
       manifest: {
         name: 'Cyfrowy Przewodnik Pielgrzyma',
         short_name: 'Przewodnik',
@@ -50,29 +54,14 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
         // Dane osobowe nigdy nie trafiają do cache (ADR-0005 § 2).
         navigateFallback: '/index.html',
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => /\/api\/collections\/(users|participants)\//.test(url.pathname),
-            handler: 'NetworkOnly',
-          },
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-            handler: 'NetworkFirst',
-            options: {
-              networkTimeoutSeconds: 3,
-              cacheName: 'ordynariat-api',
-              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 },
-            },
-          },
-          {
-            urlPattern: ({ request }) => request.destination === 'font',
-            handler: 'CacheFirst',
-            options: { cacheName: 'ordynariat-fonts' },
-          },
-        ],
+        // Żądanie do API bez sieci ma zwrócić błąd, nie `index.html`.
+        navigateFallbackDenylist: [/^\/api\//],
+        cleanupOutdatedCaches: true,
+        // Jedno źródło prawdy dla strategii API (P-03).
+        runtimeCaching: runtimeCachingOptions,
       },
       devOptions: { enabled: false },
     }),
