@@ -44,7 +44,7 @@ Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 1. `release.yml` buduje obrazy i publikuje do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
 2. SSH na serwer wywołuje `infra/scripts/deploy.sh v0.2.0` (D-10),
 3. `deploy.sh` czeka na obrazy w ghcr.io, wykonuje **backup bazy**
-   (`infra/scripts/backup.sh` — pakiet Z-17), `pull`, `up -d`, healthcheck,
+   (`infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)), `pull`, `up -d`, healthcheck,
 4. **smoke test** (`infra/scripts/smoke.sh`, D-10),
 5. przy niepowodzeniu smoke testu — **automatyczny rollback** do poprzedniego tagu.
 
@@ -58,7 +58,7 @@ DEPLOY_ENV=production BASE_URL=https://<domena> \
   ./infra/scripts/deploy.sh v0.2.0
 ```
 
-`deploy.sh` sam wykonuje backup (przez `infra/scripts/backup.sh` z Z-17), czeka
+`deploy.sh` sam wykonuje backup (przez `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)), czeka
 na obrazy w ghcr.io (maks. 10 min), zmienia `IMAGE_TAG`, robi `pull`/`up -d`,
 czeka na healthcheck i uruchamia smoke test. Brak backupu = kod 2 i brak zmian.
 
@@ -565,6 +565,8 @@ wszystko, sekret w historii jest sekretem spalonym.
 | Kontrola dostępu do serwera (klucze SSH, konta) | półrocznie | utrzymujący system | lista kont na serwerze, nieuprawnione usunięte |
 
 ## 14. Ustawienia repozytorium (ochrona gałęzi master)
+
+> Zweryfikowano: 2026-10-25 · fde1473 · utrzymujący system
 
 Ustawienia zmienia człowiek w panelu GitHub (AGENTS.md § 3) — agent przygotowuje
 instrukcję i pliki, nie klika w ustawieniach. Bezpośredni push na master jest
