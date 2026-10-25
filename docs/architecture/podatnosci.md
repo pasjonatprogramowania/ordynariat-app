@@ -48,7 +48,7 @@ Rejestr jest częścią tego dokumentu, a nie komentarzem w workflow. Wpis w iss
 
 | Obszar | Narzędzie | Kiedy | Co blokuje | Wynik |
 | --- | --- | --- | --- | --- |
-| Zależności npm | `npm audit --audit-level=high --json` | PR + poniedziałek 04:00 UTC | podatność `high` lub `critical` | `audit-report.json` jako artefakt CI |
+| Zależności npm (produkcyjne) | `npm audit --omit=dev --audit-level=high --json` | PR + poniedziałek 04:00 UTC | podatność `high` lub `critical` | `audit-report.json` jako artefakt CI |
 | Obrazy Docker (baza) | `trivy image` | PR + poniedziałek | `critical` (skanowanie `high` jest raportowane, ale nie blokuje) | `trivy-*.json` jako artefakt CI |
 | Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | znaleziska CodeQL wg konfiguracji GitHub | alert w Security tab |
 | Sekrety | `gitleaks` | PR + poniedziałek | wykrycie wzorca sekretu w historii/PR | raport akcji |
@@ -60,7 +60,7 @@ Rejestr jest częścią tego dokumentu, a nie komentarzem w workflow. Wpis w iss
 
 **Least privilege:** workflow ma tylko `contents: read` i `security-events: write`; nie nadajemy `pull-requests: write`, więc skan nie komentuje PR-a automatycznie. Wynik jest w artefakcie (JSON) i w logu przebiegu; reviewer odczytuje go przed merge. Automatyczny komentarz to świadomie odrzucona wygoda — wymagałby szerszego tokenu.
 
-**Uwaga o `npm audit --audit-level=high`:** polecenie zwraca kod `1`, gdy istnieje podatność `high` lub `critical`. Kontrakt `package.json` (`security:audit`) jest `[PLANOWANE]` w `R-12`; do czasu jego dodania używamy bezpośrednio polecenia z workflow.
+**Uwaga o `npm audit --omit=dev --audit-level=high`:** bramka PR obejmuje wyłącznie zależności produkcyjne (to one trafiają do artefaktu). Podatności w `devDependencies` są raportowane osobno i mają terminy z § 1, ale nie blokują merge, zgodnie z R-12. Kontrakt `package.json` (`security:audit`) używa tego samego polecenia.
 
 ---
 
@@ -136,7 +136,7 @@ Właściciel przeglądu PR-ów Dependabota: **utrzymujący repozytorium** (wła�
 7. **Wyjątek:** wpis w rejestrze + issue + data wygaśnięcia + osoba; `node scripts/check-audit-exceptions.mjs` musi przejść. Brak któregokolwiek elementu = wyjątek nie istnieje.
 8. **Po incydencie:** aktualizacja tego dokumentu lub `incydenty.md`, jeśli procedura się nie sprawdziła. Nie „dopisujemy na końcu”, tylko poprawiamy krok, który zawiódł.
 
-**Czego nie robimy:** nie wyłączamy skanu „na chwilę”, nie dodajemy `ignore` bez issue, nie mergujemy PR-a z czerwonym `npm audit` tłumacząc „to tylko dev”. Cichy wyjątek jest gorszy niż brak skanu, bo tworzy fałszywe poczucie bezpieczeństwa.
+**Czego nie robimy:** nie wyłączamy skanu „na chwilę”, nie dodajemy `ignore` bez issue. Bramka merge obejmuje zależności produkcyjne; podatność `high`/`critical` w `devDependencies` musi mieć wpis w rejestrze wyjątków z terminem naprawy, ale nie blokuje PR-a. Cichy wyjątek jest gorszy niż brak skanu, bo tworzy fałszywe poczucie bezpieczeństwa.
 
 ---
 

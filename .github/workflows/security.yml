@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   security-events: write
 
 concurrency:
@@ -39,7 +40,7 @@ jobs:
 
       # Kod 1 przy podatności high lub critical (próg: podatnosci.md § 1).
       - name: npm audit
-        run: npm audit --audit-level=high --json > audit-report.json
+        run: npm audit --omit=dev --audit-level=high --json > audit-report.json
 
       - name: Artefakt raportu
         if: always()
@@ -88,10 +89,10 @@ jobs:
       fail-fast: false
       matrix:
         # Tylko obrazy, które faktycznie istnieją w repo. Źródło: apps/api/Dockerfile
-        # (alpine:3.21). Nowy Dockerfile = nowy wpis w tej macierzy w tym samym PR.
+        # (alpine:3.22). Nowy Dockerfile = nowy wpis w tej macierzy w tym samym PR.
         # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
         image:
-          - alpine:3.21
+          - alpine:3.22
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -48,6 +48,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: PocketBase 0.40.5 (bramka migracji)
+        run: |
+          curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          unzip -q /tmp/pb.zip -d /tmp/pb
+          chmod +x /tmp/pb/pocketbase
+          echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
+
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
 
