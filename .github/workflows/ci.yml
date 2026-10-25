@@ -1,0 +1,74 @@
+name: CI
+
+# Z-14 / P-08, P-10: budżety wydajności i raport Lighthouse jako bramka.
+# Pełny pipeline (lint/test/e2e) dochodzi w Z-16 - ten plik pilnuje budżetów.
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+jobs:
+  build:
+    name: Build aplikacji pielgrzyma
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @ordynariat/web
+      - name: Budżet initial JS
+        run: node scripts/check-bundle-size.mjs apps/web/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 7
+
+  lighthouse:
+    name: Lighthouse CI (mobile 4G)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+      - name: Lighthouse CI
+        run: npx lhci autorun --config tests/lighthouse/lighthouserc.json
+      - name: Raport porównawczy z bazą
+        run: |
+          set -o pipefail
+          node tests/lighthouse/report.mjs | tee lighthouse-summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: |
+            tests/lighthouse/reports
+            lighthouse-summary.txt
+          retention-days: 30
+      - name: Komentarz z wynikiem w PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const summary = fs.existsSync('lighthouse-summary.txt')
+              ? fs.readFileSync('lighthouse-summary.txt', 'utf8')
+              : 'Brak raportu - sprawdź artefakt lighthouse-report.'
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Lighthouse (mobile 4G)\n\n\`\`\`\n${summary}\n\`\`\``,
+            })

@@ -6,10 +6,11 @@ import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { manifestOptions } from './src/pwa/manifest'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
-// (polityka systemu, „Access is denied" przy transformacie quasar.client.js).
-// Przekierowanie na katalog lokalny — ustawione, zanim wystartuje esbuild.
+// (polityka systemu, "Access is denied" przy transformacie quasar.client.js).
+// Przekierowanie na katalog lokalny - ustawione, zanim wystartuje esbuild.
 if (process.platform === 'win32') {
   const local = join(fileURLToPath(new URL('.', import.meta.url)), '.vite-tmp')
   try {
@@ -34,28 +35,25 @@ export default defineConfig({
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
-      manifest: {
-        name: 'Cyfrowy Przewodnik Pielgrzyma',
-        short_name: 'Przewodnik',
-        description: 'Przewodnik pielgrzyma Ordynariatu Polowego Wojska Polskiego',
-        lang: 'pl',
-        theme_color: '#35444C',
-        background_color: '#E6E6E6',
-        display: 'standalone',
-        start_url: '/',
-        icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-        ],
-      },
+      includeAssets: [
+        'icons/icon-96.png',
+        'icons/icon-180.png',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/icon-maskable-512.png',
+        'fonts/*.woff2',
+      ],
+      manifest: manifestOptions,
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
         // Dane osobowe nigdy nie trafiają do cache (ADR-0005 § 2).
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => /\/api\/collections\/(users|participants)\//.test(url.pathname),
+            urlPattern: ({ url }) =>
+              /\/api\/collections\/(users|participants|consents|access_logs)\//.test(url.pathname),
             handler: 'NetworkOnly',
           },
           {
@@ -83,12 +81,21 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2022',
+    sourcemap: false,
+    // Manifest Rollup -> scripts/check-bundle-size.mjs i testy chunków (P-08/P-09).
+    manifest: true,
+    cssCodeSplit: true,
     rollupOptions: {
       output: {
-        // Vue i Quasar w osobnym chunku: cache service workera nie traci ich
-        // przy zmianie kodu aplikacji (budżet initial JS wg ADR-0005).
-        manualChunks: {
-          vendor: ['vue', 'vue-router', 'pinia', 'vue-i18n', 'quasar'],
+        // Stabilne grupy (P-09): zmiana kodu aplikacji nie unieważnia cache
+        // vendorów, a mapa i śpiewnik ładują się tylko z własnych tras.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (/[\\/]zod[\\/]/.test(id)) return 'vendor-zod'
+          if (/[\\/](vue|vue-router|pinia|vue-i18n|@intlify)[\\/]/.test(id)) return 'vendor-vue'
+          if (id.includes('leaflet')) return 'vendor-leaflet'
+          if (id.includes('svguitar')) return 'vendor-svguitar'
         },
       },
     },

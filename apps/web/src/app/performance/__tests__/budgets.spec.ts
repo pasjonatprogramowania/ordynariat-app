@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest'
+import budgets from '../../../../../../tests/lighthouse/budgets.json'
+
+describe('budżety wydajności', () => {
+  it('zawiera wszystkie progi z ADR-0005 § 7', () => {
+    expect(budgets.initialJsBytes).toBe(256000)
+    expect(budgets.lcpMs).toBe(2500)
+    expect(budgets.ttiMs).toBe(3500)
+    expect(budgets.cls).toBe(0.1)
+    expect(budgets.tbtMs).toBe(300)
+    expect(budgets.performanceScore).toBe(0.9)
+    expect(budgets.cssBytes).toBe(60000)
+  })
+
+  it('nie podnosi budżetu initial JS powyżej 250 kB', () => {
+    expect(budgets.initialJsBytes).toBeLessThanOrEqual(250 * 1024)
+  })
+
+  it('suma zasobów mieści się w 1,5 MB', () => {
+    expect(budgets.totalBytes).toBe(1500000)
+    expect(budgets.fontsBytes).toBeLessThanOrEqual(budgets.totalBytes)
+  })
+})

@@ -120,7 +120,7 @@ const toggleFavorite = async (): Promise<void> => {
           outline
           color="primary"
           no-caps
-          :icon="isFavorite ? 'favorite' : 'favorite_border'"
+          :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
           :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
           @click="toggleFavorite"
         />
@@ -128,7 +128,7 @@ const toggleFavorite = async (): Promise<void> => {
           outline
           color="primary"
           no-caps
-          icon="format_size"
+          icon="mdi-format-size"
           :label="`${t('songbook.fontSize')} ${fontSize}`"
           @click="fontSize = fontSize >= 20 ? 14 : fontSize + 2"
         />

@@ -66,3 +66,7 @@ tmp/
 # issue) trzyma docs/backlog/.issues.json, który JEST wersjonowany.
 .gh-tmp/
 scripts/.sync-run.log
+
+# --- raporty Lighthouse (generowane lokalnie i w CI) ---
+tests/lighthouse/reports/
+.lighthouseci/

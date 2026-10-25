@@ -208,5 +208,6 @@ Porty lokalne: `5173` web · `5174` admin · `8090` API · `8080` Caddy.
 | [`model-danych.md`](model-danych.md) | kolekcje, pola, relacje, reguły dostępu |
 | [`rodo.md`](rodo.md) | rejestr czynności przetwarzania i analiza ryzyka |
 | [`operacje.md`](operacje.md) | wdrożenie, backup, rollback, monitoring |
+| [`wydajnosc.md`](wydajnosc.md) | budżety startu, chunki, cache Workboxa i pomiar pierwszego renderu |
 | [`docs/backlog/`](../backlog/README.md) | zadania do wykonania |
 | [`AGENTS.md`](../../AGENTS.md) | zasady pracy agentów i ludzi |

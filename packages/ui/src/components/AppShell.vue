@@ -56,6 +56,8 @@ const emit = defineEmits<{
     </QDrawer>
 
     <QPageContainer>
+      <slot name="status" />
+
       <QBanner v-if="offline" dense class="bg-warning text-black">
         <template #avatar>
           <QIcon name="mdi-cloud-off-outline" />

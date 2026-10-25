@@ -14,6 +14,10 @@
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia"
   },
+  "offline": {
+    "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
+    "updated": "Zaktualizowano"
+  },
   "nav": {
     "plan": "Plan",
     "prayers": "Modlitwa",
@@ -103,6 +107,8 @@
   },
   "settings": {
     "title": "Ustawienia",
+    "status": "Stan aplikacji",
+    "firstRenderMedian": "Mediana pierwszego renderu (FCP)",
     "theme": "Motyw",
     "themeLight": "jasny",
     "themeDark": "ciemny",

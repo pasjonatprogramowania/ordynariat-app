@@ -47,7 +47,13 @@ export default tseslint.config(
   },
   {
     // Narzędzia CLI w repo - ich wyjściem jest konsola.
-    files: ['scripts/**/*.mjs', 'apps/api/seed/**/*.mjs', 'infra/scripts/**/*.mjs', 'tests/**/*.mjs'],
+    files: [
+      'scripts/**/*.mjs',
+      'apps/web/scripts/**/*.mjs',
+      'apps/api/seed/**/*.mjs',
+      'infra/scripts/**/*.mjs',
+      'tests/**/*.mjs',
+    ],
     rules: { 'no-console': 'off' },
   },
   {

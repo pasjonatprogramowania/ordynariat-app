@@ -18,6 +18,8 @@ export const useLibraryStore = defineStore('library', () => {
   const mapPoints = ref<MapPoint[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** Znacznik ostatniej udanej synchronizacji treści (UTC, P-07). */
+  const lastUpdatedAt = ref<string | null>(null)
 
   /** Wydarzenia pogrupowane po dniu planu (klucz: id dnia). */
   const eventsByDay = computed(() => {
@@ -52,6 +54,7 @@ export const useLibraryStore = defineStore('library', () => {
     if (sngs.ok) songs.value = sngs.data
     if (prys.ok) prayers.value = prys.data
     if (points.ok) mapPoints.value = points.data
+    if (!failed) lastUpdatedAt.value = new Date().toISOString()
   }
 
   const songBySlug = (slug: string): Song | null => songs.value.find((song) => song.slug === slug) ?? null
@@ -70,6 +73,7 @@ export const useLibraryStore = defineStore('library', () => {
     mapPoints,
     loading,
     error,
+    lastUpdatedAt,
     eventsByDay,
     load,
     songBySlug,

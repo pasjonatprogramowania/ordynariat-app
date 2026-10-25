@@ -1,0 +1,124 @@
+import { mount } from '@vue/test-utils'
+import { Quasar } from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { defineComponent, nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { useNetworkStatus } from '../composables/useNetworkStatus'
+import NetworkStatusBar from '../components/NetworkStatusBar.vue'
+
+let online = true
+
+const Probe = defineComponent({
+  setup() {
+    return useNetworkStatus()
+  },
+  render: () => null,
+})
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'pl',
+  messages: { pl: { offline: { banner: 'Brak połączenia - dane z urządzenia' } } },
+})
+
+const mountBar = (lastUpdatedAt: string | null = null) =>
+  mount(NetworkStatusBar, {
+    props: { lastUpdatedAt },
+    global: { plugins: [Quasar, i18n] },
+  })
+
+beforeEach(() => {
+  online = true
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online })
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('useNetworkStatus', () => {
+  it('reaguje na zdarzenie offline i online', async () => {
+    const wrapper = mount(Probe)
+    const state = wrapper.vm as unknown as { isOnline: boolean }
+
+    online = false
+    window.dispatchEvent(new Event('offline'))
+    await nextTick()
+    expect(state.isOnline).toBe(false)
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await nextTick()
+    expect(state.isOnline).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('nieudane żądanie ustawia offline mimo navigator.onLine = true', async () => {
+    const wrapper = mount(Probe)
+    const state = wrapper.vm as unknown as {
+      isOnline: boolean
+      reportNetworkFailure: () => void
+    }
+
+    state.reportNetworkFailure()
+    await nextTick()
+    expect(state.isOnline).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('udane żądanie przywraca online', async () => {
+    const wrapper = mount(Probe)
+    const state = wrapper.vm as unknown as {
+      isOnline: boolean
+      reportNetworkFailure: () => void
+      reportNetworkSuccess: () => void
+    }
+
+    state.reportNetworkFailure()
+    state.reportNetworkSuccess()
+    await nextTick()
+    expect(state.isOnline).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('NetworkStatusBar', () => {
+  it('pokazuje pasek offline z testid', async () => {
+    const wrapper = mountBar()
+    online = false
+    window.dispatchEvent(new Event('offline'))
+    await nextTick()
+
+    expect(wrapper.find('[data-testid="network-status-bar"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="network-offline-text"]').text()).toContain('Brak połączenia')
+    expect(wrapper.find('[data-testid="network-stale-text"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('pokazuje wiek danych starszych niż 15 minut', async () => {
+    const twentyMinutesAgo = new Date(Date.now() - 20 * 60_000).toISOString()
+    const wrapper = mountBar(twentyMinutesAgo)
+    await nextTick()
+
+    expect(wrapper.get('[data-testid="network-stale-text"]').text()).toContain('min temu')
+    wrapper.unmount()
+  })
+
+  it('nie zajmuje miejsca, gdy sieć działa i dane są świeże', async () => {
+    const wrapper = mountBar(new Date().toISOString())
+    await nextTick()
+
+    expect(wrapper.find('[data-testid="network-status-bar"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('przy braku danych nie pokazuje czasu i nie rzuca', async () => {
+    const wrapper = mountBar(null)
+    online = false
+    window.dispatchEvent(new Event('offline'))
+    await nextTick()
+
+    expect(wrapper.find('[data-testid="network-stale-text"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

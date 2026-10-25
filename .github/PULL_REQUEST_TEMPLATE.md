@@ -32,16 +32,18 @@ $ npm run build
 ```
 
 <!-- Dla zmian UI: zrzuty ekranu 360 px (mobile) i 1280 px (desktop). Dla zmian PWA: wynik Lighthouse. -->
+<!-- Z-14: wpisz zmierzone wartości: LCP ___ ms, CLS ___, initial JS ___ kB gzip (budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 250 kB). -->
 
 ## Zakres zmian
 
 | Plik | Co się zmienia |
-| --- | --- |
-|  |  |
+| ---- | -------------- |
+|      |                |
 
 ## Checklista
 
 ### Zawsze
+
 - [ ] Przeczytałem `AGENTS.md` i odpowiednie ADR-y
 - [ ] Zmieniłem tylko pliki w zakresie zadania (`git diff --stat`)
 - [ ] Brak sekretów, kluczy, danych osobowych w zmianach
@@ -52,6 +54,7 @@ $ npm run build
 - [ ] Dowód wykonania wklejony powyżej (nie zapewnienie)
 
 ### Gdy dotyczy
+
 - [ ] Zmiana architektury → nowy ADR w `docs/adr/` (numer w tytule commita)
 - [ ] Zmiana modelu danych → aktualizacja `docs/architecture/model-danych.md`
 - [ ] Nowa kolekcja → test reguł dostępu, w tym **negatywny**

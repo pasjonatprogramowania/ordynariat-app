@@ -16,3 +16,41 @@ declare module 'quasar/icon-set/mdi-v7' {
   const iconSet: QuasarIconSet
   export default iconSet
 }
+
+/** Zestaw SVG (P-08) - Quasar nie publikuje dla niego typów. */
+declare module 'quasar/icon-set/svg-mdi-v7' {
+  import type { QuasarIconSet } from 'quasar'
+  const iconSet: QuasarIconSet
+  export default iconSet
+}
+
+/** Skrypty Node używane w testach budżetów (P-08/P-10). */
+declare module '*/scripts/check-bundle-size.mjs' {
+  export const INITIAL_JS_LIMIT_BYTES: number
+  export function computeInitialJs(distDir?: string): {
+    files: Array<{ file: string; bytes: number }>
+    totalBytes: number
+  }
+  export function computeStartJs(distDir?: string): {
+    files: Array<{ file: string; bytes: number }>
+    totalBytes: number
+  }
+}
+
+declare module '*/tests/lighthouse/report.mjs' {
+  export const LCP_REGRESSION_LIMIT: number
+  export function metricsFromLighthouse(report: unknown): {
+    lcpMs: number
+    cls: number
+    tbtMs: number
+    scriptBytes: number | null
+  }
+  export function compareReports(
+    current: { lcpMs: number; cls: number; tbtMs: number; initialJsKb: number },
+    baseline: { lcpMs: number; cls: number; tbtMs: number; initialJsKb: number },
+  ): {
+    rows: Array<{ name: string; current: number; baseline: number; change: string }>
+    lcpRegressed: boolean
+  }
+  export function findLatestReport(dir?: string): string | null
+}
