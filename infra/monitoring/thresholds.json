@@ -1,0 +1,7 @@
+{
+  "backupMaxAgeHours": 26,
+  "diskCriticalPercent": 5,
+  "diskWarnPercent": 15,
+  "errorRateWarnPercent": 1,
+  "uptimeCriticalMinutes": 2
+}

@@ -1,0 +1,55 @@
+# Ordynariat App — Caddy (D-04, log JSON z D-18).
+#
+# Jeden plik na lokal i produkcję (ADR-0007 pkt 3) — różnice tylko przez
+# zmienne środowiskowe APP_DOMAIN i CADDY_EMAIL (plik .env).
+# Ten sam plik działa lokalnie (localhost, certyfikat wewnętrzny Caddy).
+#
+# Kolejność bloków handle ma znaczenie: szczegółowe przed ogólnym.
+# Nagłówki bezpieczeństwa (CSP, HSTS itd.) dostarcza R-06 (E8) — tutaj tylko
+# miejsce jest zarezerwowane komentarzem, bez duplikowania wartości.
+{
+	email {$CADDY_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Log dostępu w JSON — czyta go healthcheck.sh (D-18).
+	# Rotacja: 10 MiB na plik, 5 plików. Bez ciał żądań.
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+
+	# Miejsce na nagłówki bezpieczeństwa (R-06) — nie duplikować wartości tutaj.
+
+	# Smoke test nie zależy od bazy.
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Panel diagnostyczny PocketBase — zablokowany na reverse proxy (ADR-0002 pkt 6).
+	# Bez przekierowania i bez informacji o istnieniu. Dostęp tylko przez tunel SSH.
+	handle /_* {
+		respond "Not Found" 404
+	}
+
+	handle /api/* {
+		reverse_proxy api:8090
+	}
+
+	handle /admin/* {
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
