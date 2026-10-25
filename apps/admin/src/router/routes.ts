@@ -40,6 +40,16 @@ export const routes: RouteRecordRaw[] = [
       requiresContext: true,
     },
   },
+  {
+    path: '/pielgrzymki/:id/uczestnicy/:participantId',
+    name: 'admin-participant-detail',
+    component: () => import('@/views/ParticipantDetailView.vue'),
+    meta: {
+      titleKey: 'participants.detailTitle',
+      requiresAdmin: true,
+      requiresContext: true,
+    },
+  },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {
     path: '/:pathMatch(.*)*',
