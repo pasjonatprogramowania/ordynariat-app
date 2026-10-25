@@ -1,0 +1,16 @@
+# D-17: konfiguracja skanu sekretów (gitleaks).
+# useDefault = wbudowane reguły. Allowlist poniżej obejmuje wyłącznie
+# fałszywe trafienia: fikcyjne hasła użyte w testach integracyjnych jako
+# atrapy (nigdy nie trafiają na produkcję). Nie dodawaj tu prawdziwych
+# sekretów — sekret w historii wymaga rotacji (AGENTS.md §3.5).
+title = "Ordynariat App"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "fikcyjne hasła testowe (atrapy, nie sekrety)"
+regexes = [
+  '''Testowe-haslo-12345''',
+  '''sekret-tajny-123''',
+]

@@ -1,0 +1,37 @@
+version: 2
+updates:
+  # Zależności npm (jeden lockfile na całe monorepo — ADR-0001 pkt 5).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      minor-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: 'chore(deps)'
+  # Obrazy Dockera: kontekst buildu API.
+  - package-ecosystem: docker
+    directory: /apps/api
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(deps)'
+  # Obrazy Dockera: compose i Caddy.
+  - package-ecosystem: docker
+    directory: /infra/docker
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(deps)'
+  # Workflowy GitHub Actions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(deps)'

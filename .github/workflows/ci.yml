@@ -9,6 +9,36 @@ on:
     branches: [master]
 
 jobs:
+  secrets:
+    name: Skan sekretów (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_SUMMARY: true
+
+  audit:
+    name: Audyt zależności (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Blokujemy podatności w zależnościach produkcyjnych. Znane wysokie
+      # podatności wyłącznie w devDependencies (Lighthouse/puppeteer) są
+      # raportowane osobno — nie trafiają do obrazu produkcyjnego.
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Raport pełnego audytu (bez blokady)
+        run: npm audit --audit-level=high || true
+
   build:
     name: Build aplikacji pielgrzyma
     runs-on: ubuntu-latest
