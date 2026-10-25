@@ -14,12 +14,12 @@ wiele pielgrzymek równocześnie.
 
 Aplikacja wspiera organizację i przebieg pielgrzymek:
 
-| Obszar | Dla kogo | Opis |
-| --- | --- | --- |
-| Przewodnik pielgrzyma | pielgrzym | plan dnia, modlitwy, śpiewnik z diagramami chwytów, mapa punktów, kontakt |
-| Zapisy na pielgrzymkę | pielgrzym | wybór pielgrzymki, zapis, dane uczestnika, status zapisu |
-| Panel administracyjny | organizator | widok tabelaryczny, edycja danych, lista uczestników danej pielgrzymki |
-| Wiele pielgrzymek | oba | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu |
+| Obszar                | Dla kogo    | Opis                                                                      |
+| --------------------- | ----------- | ------------------------------------------------------------------------- |
+| Przewodnik pielgrzyma | pielgrzym   | plan dnia, modlitwy, śpiewnik z diagramami chwytów, mapa punktów, kontakt |
+| Zapisy na pielgrzymkę | pielgrzym   | wybór pielgrzymki, zapis, dane uczestnika, status zapisu                  |
+| Panel administracyjny | organizator | widok tabelaryczny, edycja danych, lista uczestników danej pielgrzymki    |
+| Wiele pielgrzymek     | oba         | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu       |
 
 Kluczowe wymagania niefunkcjonalne: **offline-first PWA**, **minimalne opóźnienie
 renderu UI** (dane z cache natychmiast, sieć tylko odświeża w tle), **logowanie
@@ -29,18 +29,18 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 
 ## 2. Stack
 
-| Warstwa | Technologia | Decyzja |
-| --- | --- | --- |
-| Backend | PocketBase (Go + SQLite) na Dockerze | [ADR-0002](docs/adr/0002-backend-pocketbase.md) |
-| Baza danych | SQLite w wolumenie PocketBase | [ADR-0002](docs/adr/0002-backend-pocketbase.md) |
-| Frontend | Vue 3 + Vite + TypeScript + Pinia | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
-| Biblioteka UI | Vuetify 4 | [ADR-0004](docs/adr/0004-ui-framework-vuetify.md) |
-| Routing | Vue Router 4 (history mode) | [ADR-0007](docs/adr/0007-routing-history-mode.md) |
-| Logowanie | OTP na e-mail (bez haseł, bez resetu hasła) | [ADR-0003](docs/adr/0003-auth-email-otp.md) |
-| PWA | vite-plugin-pwa + Workbox | [ADR-0005](docs/adr/0005-pwa-offline-first.md) |
-| Testy | Vitest (unit/component), Playwright (E2E), Playwright + compose (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md) |
-| CI/CD | GitHub Actions + Docker Compose | [ADR-0009](docs/adr/0009-cicd-github-actions.md) |
-| Reverse proxy | Caddy (automatyczny HTTPS) | [ADR-0009](docs/adr/0009-cicd-github-actions.md) |
+| Warstwa       | Technologia                                                                  | Decyzja                                              |
+| ------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Backend       | PocketBase (Go + SQLite) na Dockerze                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
+| Baza danych   | SQLite w wolumenie PocketBase                                                | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
+| Frontend      | Vue 3 + Vite + TypeScript + Pinia                                            | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
+| Biblioteka UI | Vuetify 4                                                                    | [ADR-0004](docs/adr/0004-ui-framework-vuetify.md)    |
+| Routing       | Vue Router 4 (history mode)                                                  | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
+| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                                  | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |
+| PWA           | vite-plugin-pwa + Workbox                                                    | [ADR-0005](docs/adr/0005-pwa-offline-first.md)       |
+| Testy         | Vitest (unit/component), Playwright (E2E), Playwright + compose (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)        |
+| CI/CD         | GitHub Actions + Docker Compose                                              | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
+| Reverse proxy | Caddy (automatyczny HTTPS)                                                   | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
 
 Wszystkie decyzje architektoniczne wraz z uzasadnieniem i odrzuconymi
 alternatywami: [`docs/adr/`](docs/adr/README.md).
@@ -124,15 +124,15 @@ npm run dev
 
 ## 5. Stan projektu
 
-| Etap | Zakres | Status |
-| --- | --- | --- |
-| 0 | Analiza istniejącego kodu, designu i wybór stacku | ✅ zakończony |
-| 1 | Struktura monorepo, ADR-y, zasady repo, backlog (20 pakietów) | ✅ zakończony |
-| 2 | Backend: model danych, migracje, OTP, API | ⬜ do zrobienia |
-| 3 | Frontend: migracja na Vuetify, warstwa danych, logowanie | ⬜ do zrobienia |
-| 4 | Panel administratora | ⬜ do zrobienia |
-| 5 | PWA offline-first + wydajność | ⬜ do zrobienia |
-| 6 | DevOps: CI/CD, środowiska, backupy, monitoring | ⬜ do zrobienia |
+| Etap | Zakres                                                        | Status          |
+| ---- | ------------------------------------------------------------- | --------------- |
+| 0    | Analiza istniejącego kodu, designu i wybór stacku             | ✅ zakończony   |
+| 1    | Struktura monorepo, ADR-y, zasady repo, backlog (20 pakietów) | ✅ zakończony   |
+| 2    | Backend: model danych, migracje, OTP, API                     | ⬜ do zrobienia |
+| 3    | Frontend: migracja na Vuetify, warstwa danych, logowanie      | ⬜ do zrobienia |
+| 4    | Panel administratora                                          | ⬜ do zrobienia |
+| 5    | PWA offline-first + wydajność                                 | ⬜ do zrobienia |
+| 6    | DevOps: CI/CD, środowiska, backupy, monitoring                | ⬜ do zrobienia |
 
 Pełny, wykonalny backlog: [`docs/backlog/`](docs/backlog/README.md).
 

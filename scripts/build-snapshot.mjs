@@ -1,19 +1,35 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 const pkg = JSON.parse(readFileSync('.gh-tmp/pkgs.json', 'utf8'))
-const norm = (s) => s.replace(/[\u2014\u2013]/g, '-').replace(/\s+/g, ' ').trim()
+const norm = (s) =>
+  s
+    .replace(/[\u2014\u2013]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
 const byTitle = new Map(pkg.map((i) => [norm(i.title), i]))
-const snapshot = { repo: 'pasjonatprogramowania/ordynariat-app', generatedAt: new Date().toISOString(), issues: {} }
+const snapshot = {
+  repo: 'pasjonatprogramowania/ordynariat-app',
+  generatedAt: new Date().toISOString(),
+  issues: {},
+}
 const { readdirSync } = await import('node:fs')
 let mapped = 0
 const missing = []
-for (const f of readdirSync('docs/backlog/zadania').filter((x) => /^Z-\d+\.md$/.test(x)).sort()) {
+for (const f of readdirSync('docs/backlog/zadania')
+  .filter((x) => /^Z-\d+\.md$/.test(x))
+  .sort()) {
   const raw = readFileSync('docs/backlog/zadania/' + f, 'utf8')
   const h = raw.match(/^#\s*(Z-\d+)\s*[\u2014-]\s*(.+)$/m)
-  if (!h) { missing.push(f); continue }
+  if (!h) {
+    missing.push(f)
+    continue
+  }
   const id = h[1].trim()
   const title = h[2].trim()
   const found = byTitle.get(norm(id + ' — ' + title))
-  if (!found) { missing.push(id + ' (' + title.slice(0, 40) + ')'); continue }
+  if (!found) {
+    missing.push(id + ' (' + title.slice(0, 40) + ')')
+    continue
+  }
   snapshot.issues[id] = {
     number: found.number,
     url: 'https://github.com/pasjonatprogramowania/ordynariat-app/issues/' + found.number,
