@@ -3,7 +3,14 @@
  * rozstrzyganie rozjazdu na korzyść adresu, niezależny klucz storage.
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const clearCacheMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@ordynariat/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
+  return { ...actual, clearCache: clearCacheMock }
+})
 import {
   ADMIN_PILGRIMAGE_KEY,
   clearStoredPilgrimage,
@@ -52,7 +59,23 @@ describe('persistence wyboru (selectedPilgrimage)', () => {
 })
 
 describe('adminContext store', () => {
-  beforeEach(() => setActivePinia(createPinia()))
+  beforeEach(() => {
+    clearCacheMock.mockClear()
+    setActivePinia(createPinia())
+  })
+
+  it('zmiana kontekstu czyści cache, ten sam wybór nie', () => {
+    const context = useAdminContextStore()
+
+    context.select('A')
+    expect(clearCacheMock).toHaveBeenCalledTimes(1)
+
+    context.select('A')
+    expect(clearCacheMock).toHaveBeenCalledTimes(1)
+
+    context.select('B')
+    expect(clearCacheMock).toHaveBeenCalledTimes(2)
+  })
 
   it('trasa z :id ustawia kontekst i nadpisuje zapisany wybór', () => {
     const context = useAdminContextStore()

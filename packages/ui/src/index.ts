@@ -7,6 +7,9 @@
 export { default as AppShell } from './components/AppShell.vue'
 export { default as EmptyState } from './components/EmptyState.vue'
 export { default as ChordDiagram } from './components/ChordDiagram.vue'
+export { default as OtpCodeInput } from './components/OtpCodeInput.vue'
+export { default as ResendCooldown } from './components/ResendCooldown.vue'
+export { default as PilgrimageSwitcher } from './components/PilgrimageSwitcher.vue'
 export {
   ordinariatBrand,
   ordinariatDarkBrand,

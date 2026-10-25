@@ -3,27 +3,34 @@
  * Tabela uczestników aktywnej pielgrzymki - paginacja, sortowanie i filtry
  * po stronie serwera (E3-04). Żadnego pobierania całej kolekcji do przeglądarki.
  *
- * Edycja w dialogu (status, telefon, notatka) z walidacją zod; akcje RODO:
- * eksport JSON i usuwanie rekordu. E-mail na liście jest maskowany.
+ * Edycja w dialogu (E3-05) z walidacją zod; akcje RODO: eksport JSON
+ * i usuwanie rekordu. E-mail na liście jest maskowany, pełny rekord jest
+ * dostępny pod osobną trasą.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
-import { COLLECTIONS, participantEditSchema } from '@ordynariat/shared'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
+import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import {
   PARTICIPANT_STATUSES,
+  applyParticipantsTablePatch,
   maskEmail,
+  pageSnapshotAfter,
   participantStatusColor,
   participantStatusKey,
+  tableStateFromQuery,
+  tableStateToQuery,
   toTableQuery,
 } from '@/utils/participants'
+import type { ParticipantsTableState } from '@/utils/participants'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
@@ -38,10 +45,33 @@ const keptPrevious = ref(false)
 const groups = ref<Group[]>([])
 const selected = ref<Participant[]>([])
 
-const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'lastName', descending: false })
-const search = ref('')
-const statusFilter = ref<ParticipantStatus | null>(null)
-const groupFilter = ref<string | null>(null)
+// Stan początkowy z adresu (E3-04 § 7) - link do konkretnej strony i filtra działa po wklejeniu.
+const initial = tableStateFromQuery(route.query)
+const pagination = ref({
+  page: initial.page,
+  rowsPerPage: initial.perPage,
+  sortBy: initial.sortBy,
+  descending: initial.descending,
+})
+const search = ref(initial.search)
+const statusFilter = ref<ParticipantStatus | null>(initial.status)
+const groupFilter = ref<string | null>(initial.groupId)
+
+const syncUrl = (): void => {
+  void router.replace({
+    query: tableStateToQuery({
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      sortBy: pagination.value.sortBy,
+      descending: pagination.value.descending,
+      search: search.value,
+      status: statusFilter.value,
+      groupId: groupFilter.value,
+    }),
+  })
+}
+
+const formatDate = (value?: string): string => (value ? value.slice(0, 10) : '')
 
 const groupName = (id: string | undefined): string =>
   groups.value.find((g) => g.id === id)?.name ?? t('participants.noGroup')
@@ -71,6 +101,13 @@ const columns = computed(() => [
   },
   { name: 'phone', label: t('participants.phone'), field: 'phone', align: 'left' as const },
   { name: 'email', label: t('participants.email'), field: 'email', align: 'left' as const },
+  {
+    name: 'created',
+    label: t('participants.created'),
+    field: 'created',
+    sortable: true,
+    align: 'left' as const,
+  },
   { name: 'actions', label: t('participants.actions'), field: 'id', align: 'right' as const },
 ])
 
@@ -96,15 +133,16 @@ const fetchPage = async (): Promise<void> => {
       sort: query.sort,
       filter: query.filter,
     })
-    if (!result.ok) {
-      error.value = result.error.message
-      keptPrevious.value = items.value.length > 0
-      return
-    }
-    keptPrevious.value = false
-    items.value = result.data.items
-    total.value = result.data.totalItems
-    pagination.value.page = result.data.page
+    const snapshot = pageSnapshotAfter(
+      { items: items.value, total: total.value, page: pagination.value.page },
+      result,
+    )
+    items.value = snapshot.items
+    total.value = snapshot.total
+    pagination.value.page = snapshot.page
+    error.value = snapshot.error
+    keptPrevious.value = snapshot.keptPrevious
+    if (result.ok) syncUrl()
   } finally {
     loading.value = false
   }
@@ -114,19 +152,37 @@ const onRequest = (props: {
   pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
 }): void => {
   pagination.value = { ...pagination.value, ...props.pagination }
+  syncUrl()
   void fetchPage()
 }
 
 /** Filtry resetują stronę do 1 (E3-04 § 3). */
+const currentTableState = (): ParticipantsTableState => ({
+  page: pagination.value.page,
+  perPage: pagination.value.rowsPerPage,
+  sortBy: pagination.value.sortBy,
+  descending: pagination.value.descending,
+  search: search.value,
+  status: statusFilter.value,
+  groupId: groupFilter.value,
+})
+
 let searchTimer = 0
 watch([statusFilter, groupFilter], () => {
-  pagination.value.page = 1
+  pagination.value.page = applyParticipantsTablePatch(currentTableState(), {
+    status: statusFilter.value,
+    groupId: groupFilter.value,
+  }).page
+  syncUrl()
   void fetchPage()
 })
 watch(search, () => {
   window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
-    pagination.value.page = 1
+    pagination.value.page = applyParticipantsTablePatch(currentTableState(), {
+      search: search.value,
+    }).page
+    syncUrl()
     void fetchPage()
   }, 300)
 })
@@ -136,6 +192,7 @@ const clearFilters = (): void => {
   statusFilter.value = null
   groupFilter.value = null
   pagination.value.page = 1
+  syncUrl()
   void fetchPage()
 }
 
@@ -143,57 +200,17 @@ const clearFilters = (): void => {
 
 const editOpen = ref(false)
 const editTarget = ref<Participant | null>(null)
-const editForm = ref({ status: 'pending' as ParticipantStatus, phone: '', notes: '' })
-const editErrors = ref<Record<string, string>>({})
-const editBusy = ref(false)
 
 const openEdit = (row: Participant): void => {
   editTarget.value = row
-  editForm.value = { status: row.status, phone: row.phone, notes: row.notes ?? '' }
-  editErrors.value = {}
   editOpen.value = true
 }
 
-/**
- * Zapis edycji. `participants.update` w api-client przyjmuje tylko pola
- * uczestnika (`ParticipantEdit`) - status trafia przez `client.update`
- * z tą samą walidacją odpowiedzi (`toParticipant`); docelowo repo `updateAdmin`
- * w pakiecie (zadanie na Z-12, odnotowane w raporcie).
- */
-const saveEdit = async (): Promise<void> => {
-  const target = editTarget.value
-  if (!target) return
-  const parsed = participantEditSchema.safeParse({ phone: editForm.value.phone.trim() })
-  const errors: Record<string, string> = {}
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      errors[String(issue.path[0] ?? 'form')] = t(`validation.${issue.message}`)
-    }
-  }
-  editErrors.value = errors
-  if (!parsed.success) return
-  editBusy.value = true
-  try {
-    const updated = await session.client.update<unknown>(COLLECTIONS.participants, target.id, {
-      status: editForm.value.status,
-      phone: parsed.data.phone,
-      notes: editForm.value.notes.trim() || null,
-    })
-    const { toParticipant } = await import('@ordynariat/shared')
-    const decoded = toParticipant(updated)
-    if (!decoded.ok) {
-      editErrors.value = { form: decoded.error.message }
-      return
-    }
-    const index = items.value.findIndex((p) => p.id === target.id)
-    if (index >= 0) items.value[index] = decoded.data
-    editOpen.value = false
-    Notify.create({ type: 'positive', message: t('participants.saved') })
-  } catch (err) {
-    editErrors.value = { form: err instanceof Error ? err.message : t('participants.error') }
-  } finally {
-    editBusy.value = false
-  }
+/** Po zapisie podmieniamy tylko wiersz - bez przeładowania całej listy. */
+const onSaved = (updated: Participant): void => {
+  const index = items.value.findIndex((p) => p.id === updated.id)
+  if (index >= 0) items.value[index] = updated
+  editTarget.value = updated
 }
 
 /* ------------------------- RODO: eksport, usuwanie ------------------------- */
@@ -255,7 +272,7 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs" data-testid="admin-context-name">
+    <h1 class="text-h5 q-mb-xs" data-testid="admin-participants-context">
       {{ t('participants.title') }} — {{ activeName || pilgrimageId }}
     </h1>
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
@@ -363,8 +380,19 @@ onMounted(async () => {
       <template #body-cell-email="props">
         <q-td :props="props">{{ maskEmail(props.row.email) }}</q-td>
       </template>
+      <template #body-cell-created="props">
+        <q-td :props="props">{{ formatDate(props.row.createdAt) }}</q-td>
+      </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            dense
+            round
+            icon="mdi-eye"
+            :aria-label="t('common.open')"
+            :to="{ name: 'admin-participant', params: { id: props.row.id } }"
+          />
           <q-btn
             flat
             dense
@@ -392,47 +420,13 @@ onMounted(async () => {
       </template>
     </q-table>
 
-    <q-dialog v-model="editOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 520px">
-        <q-card-section>
-          <div class="text-h6">{{ t('participants.editTitle') }} — {{ activeName }}</div>
-        </q-card-section>
-        <q-card-section class="q-gutter-sm">
-          <q-banner v-if="editErrors.form" dense class="bg-negative text-white">
-            {{ editErrors.form }}
-          </q-banner>
-          <q-select
-            v-model="editForm.status"
-            :options="PARTICIPANT_STATUSES.map((s) => ({ label: t(participantStatusKey(s)), value: s }))"
-            emit-value
-            map-options
-            :label="t('participants.status')"
-            outlined
-            dense
-          />
-          <q-input
-            v-model="editForm.phone"
-            :label="t('participants.phone')"
-            :error="Boolean(editErrors.phone)"
-            :error-message="editErrors.phone"
-            outlined
-            dense
-          />
-          <q-input v-model="editForm.notes" :label="t('participants.notes')" type="textarea" outlined dense />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="editOpen = false" />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="t('common.save')"
-            :loading="editBusy"
-            data-testid="admin-participant-edit"
-            @click="saveEdit"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <ParticipantEditDialog
+      v-if="editTarget"
+      v-model="editOpen"
+      :participant="editTarget"
+      :groups="groups"
+      @saved="onSaved"
+    />
 
     <q-dialog v-model="deleteOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px">

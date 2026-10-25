@@ -14,6 +14,7 @@ import '@fontsource/poppins/600.css'
 
 import App from './App.vue'
 import router from './router'
+import { createUnauthorizedHandler } from './router/unauthorized'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui'
 import { useAdminSessionStore } from './stores/adminSession'
@@ -33,6 +34,15 @@ app.use(Quasar, {
 })
 
 // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
-useAdminSessionStore().restore()
+const adminSession = useAdminSessionStore()
+adminSession.restore()
+
+// Pierwsze 401 kończy sesję i wraca na logowanie raz, nawet przy kilku żądaniach.
+adminSession.client.onUnauthorized = createUnauthorizedHandler({
+  logout: () => adminSession.handleUnauthorized(),
+  isLoginRoute: () => router.currentRoute.value.name === 'admin-login',
+  currentPath: () => router.currentRoute.value.fullPath,
+  replace: (location) => router.replace(location),
+})
 
 app.mount('#app')

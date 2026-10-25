@@ -99,6 +99,8 @@ export const participantRecordSchema = z.object({
   consent_version: optionalText(32),
   consent_at: optionalText(64),
   consent_ip_hash: optionalText(128),
+  created: optionalText(64),
+  updated: optionalText(64),
 })
 
 export const songRecordSchema = z.object({

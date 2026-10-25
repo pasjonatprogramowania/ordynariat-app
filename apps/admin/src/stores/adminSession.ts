@@ -97,8 +97,11 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     clearCache()
   }
 
-  // 401 z API kończy sesję; guard przekieruje na logowanie przy zmianie trasy.
-  client.onUnauthorized = () => logout()
+  /** Reakcja na 401: sesja wygasa; przekierowanie robi warstwa routera (main.ts). */
+  const handleUnauthorized = (): void => logout()
+
+  // Domyślna reakcja, dopóki main.ts nie podłączy przekierowania.
+  client.onUnauthorized = handleUnauthorized
 
   return {
     client,
@@ -115,5 +118,6 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     requestOtp,
     verifyOtp,
     logout,
+    handleUnauthorized,
   }
 })

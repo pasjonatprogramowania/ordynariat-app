@@ -20,6 +20,7 @@ import type {
   Group,
   MapPoint,
   Participant,
+  ParticipantAdminEdit,
   ParticipantEdit,
   Pilgrimage,
   PilgrimageEvent,
@@ -234,6 +235,8 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentVersion: text(raw.consent_version),
     consentAt: text(raw.consent_at),
     consentIpHash: text(raw.consent_ip_hash),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -284,6 +287,25 @@ export const toRawParticipantEdit = (patch: ParticipantEdit): RawRecord =>
     emergency_contact_name: patch.emergencyContactName,
     emergency_contact_phone: patch.emergencyContactPhone,
   })
+
+/**
+ * Zmiana rekordu przez organizatora (E3-05). `undefined` = pole bez zmian,
+ * `null` = wyczyszczenie pola (PocketBase przyjmuje pusty string w polach
+ * opcjonalnych i relacji).
+ */
+export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecord => {
+  const raw: RawRecord = {}
+  if (patch.status !== undefined) raw.status = patch.status
+  if (patch.groupId !== undefined) raw.group = patch.groupId ?? ''
+  if (patch.notes !== undefined) raw.notes = patch.notes ?? ''
+  if (patch.phone !== undefined) raw.phone = patch.phone
+  if (patch.shirtSize !== undefined) raw.shirt_size = patch.shirtSize ?? ''
+  if (patch.healthNotes !== undefined) raw.health_notes = patch.healthNotes ?? ''
+  if (patch.emergencyContactName !== undefined) raw.emergency_contact_name = patch.emergencyContactName ?? ''
+  if (patch.emergencyContactPhone !== undefined)
+    raw.emergency_contact_phone = patch.emergencyContactPhone ?? ''
+  return raw
+}
 
 /* ------------------------------------------------------------------ */
 /* songs                                                               */
