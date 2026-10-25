@@ -76,6 +76,10 @@ onMounted(() => {
           <q-item-section avatar><q-icon name="mdi-account-group" /></q-item-section>
           <q-item-section>{{ t('nav.participants') }}</q-item-section>
         </q-item>
+        <q-item clickable :to="{ name: 'admin-gdpr' }" data-testid="admin-nav-rodo">
+          <q-item-section avatar><q-icon name="mdi-shield-account" /></q-item-section>
+          <q-item-section>{{ t('nav.gdpr') }}</q-item-section>
+        </q-item>
         <q-separator class="q-my-sm" />
         <q-item v-if="session.isAuthenticated" clickable @click="logout">
           <q-item-section avatar><q-icon name="mdi-logout" /></q-item-section>

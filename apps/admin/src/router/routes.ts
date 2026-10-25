@@ -40,6 +40,12 @@ export const routes: RouteRecordRaw[] = [
       requiresContext: true,
     },
   },
+  {
+    path: '/wnioski-rodo',
+    name: 'admin-gdpr',
+    component: () => import('@/features/gdpr/views/GdprRequestsView.vue'),
+    meta: { titleKey: 'gdpr.title', requiresAdmin: true },
+  },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {
     path: '/:pathMatch(.*)*',

@@ -17,6 +17,7 @@
   "nav": {
     "pilgrimages": "Pielgrzymki",
     "participants": "Uczestnicy",
+    "gdpr": "Wnioski RODO",
     "logout": "Wyloguj",
     "login": "Logowanie"
   },
@@ -88,6 +89,29 @@
     "saved": "Zapisano zmiany.",
     "exported": "Wyeksportowano {count} rekordów (JSON).",
     "exportSelected": "Eksportuj zaznaczonych (JSON)"
+  },
+  "gdpr": {
+    "title": "Wnioski RODO",
+    "kind": "Rodzaj wniosku",
+    "received": "Data wpływu",
+    "due": "Termin (30 dni)",
+    "status": "Status",
+    "notes": "Uwagi",
+    "daysLeft": "pozostało {days} dni",
+    "overdueBy": "przekroczono o {days} dni",
+    "kindLabel": {
+      "access": "dostęp",
+      "rectification": "sprostowanie",
+      "export": "eksport",
+      "erasure": "usunięcie",
+      "restriction": "ograniczenie",
+      "objection": "sprzeciw"
+    },
+    "statusLabel": {
+      "open": "otwarty",
+      "done": "zrealizowany",
+      "overdue": "po terminie"
+    }
   },
   "notFound": {
     "title": "Nie znaleziono strony",
