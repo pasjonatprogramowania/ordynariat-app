@@ -4,7 +4,7 @@
 - **Data:** 2026-10-22
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `apps/push-worker`, `apps/web/src/pwa`, `apps/web/vite.config.ts`, `apps/api/migrations/1751001000_push_notifications.js`, `apps/api/hooks/pushNotifications.pb.js`, `packages/api-client/src/repositories/pushSubscriptionsRepo.ts`, `infra/docker/docker-compose.yml`, `docs/architecture/model-danych.md`, `docs/architecture/rodo.md`
-- **Realizuje:** [ADR-0002](0002-backend-pocketbase.md) (model danych), [ADR-0005](0005-pwa-offline-first.md) (service worker, `registerType: 'prompt'`), [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) (zgody, retencja, rejestr czynności), [ADR-0011](0011-pocketbase-0-40-ustalenia.md) (ograniczenia JSVM PocketBase 0.40.5)
+- **Realizuje:** [ADR-0002](0002-backend-pocketbase.md) (model danych), [ADR-0005](0005-pwa-offline-first.md) (service worker, `registerType: 'prompt'`), [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) (zgody, retencja, rejestr czynności), [ADR-0011](0011-pocketbase-0-40-ustalenia.md) (ograniczenia JSVM PocketBase 0.40.5)
 - **Blokuje implementację:** zadanie `C-03` (epik E5)
 
 ## Kontekst
@@ -290,7 +290,7 @@ Bez tych wpisów funkcja nie jest uruchamiana na produkcji.
 
 - [ADR-0002](0002-backend-pocketbase.md) — PocketBase jako backend i źródło modelu danych
 - [ADR-0005](0005-pwa-offline-first.md) — PWA offline-first, `registerType: 'prompt'`
-- [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) — zgody, retencja, zakaz transferu poza EOG, rejestr czynności
+- [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — zgody, retencja, zakaz transferu poza EOG, rejestr czynności
 - [ADR-0011](0011-pocketbase-0-40-ustalenia.md) — ograniczenia JSVM PocketBase 0.40.5
 - [ADR-0013](0013-dostawca-kafelkow-mapy.md) — polityka kafelków mapy (nie preloadujemy ich do service workera)
 - Dokumentacja: [`docs/architecture/model-danych.md`](../architecture/model-danych.md) § 3.11.1 (kolekcje), [`docs/architecture/rodo.md`](../architecture/rodo.md) § 2, § 4, § 5, § 8, § 9 (wpisy wymagane przez § 12 tego ADR-u), [`docs/architecture/operacje.md`](../architecture/operacje.md) § 9 (rotacja kluczy VAPID)

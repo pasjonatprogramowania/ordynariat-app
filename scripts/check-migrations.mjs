@@ -66,6 +66,10 @@ function normalize(collections) {
     'push_subscriptions',
     'access_logs',
     'email_messages',
+    'retention_reports',
+    'security_events',
+    'data_requests',
+    'deletion_tokens',
   ]
   const out = {}
   for (const c of collections) {
@@ -151,7 +155,9 @@ try {
 
   // Asercje strukturalne (B-13 krok 3).
   const errors = []
-  if (count !== 14) errors.push(`liczba kolekcji: ${count}, oczekiwano 14`)
+  const expectedDoc = JSON.parse(readFileSync(EXPECTED_PATH, 'utf8'))
+  const expectedCount = Object.keys(expectedDoc.collections).length
+  if (count !== expectedCount) errors.push(`liczba kolekcji: ${count}, oczekiwano ${expectedCount}`)
   const parts = actual.collections.participants
   if (parts && !Object.values(parts.fields).length) errors.push('participants bez pól')
   if (parts && parts.fields.pilgrimage === undefined) errors.push('participants bez pola pilgrimage')
@@ -187,7 +193,7 @@ try {
     for (const e of errors) console.error(` - ${e}`)
     process.exitCode = 1
   } else {
-    console.log('ZIELONE: 14 kolekcji, 0 różnic.')
+    console.log(`ZIELONE: ${count} kolekcji, 0 różnic.`)
   }
 } catch (e) {
   console.error(`BŁĄD BRAMKI: ${e.message}`)

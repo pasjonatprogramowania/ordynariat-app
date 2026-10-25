@@ -4,7 +4,7 @@
 - **Data:** 2026-10-22
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `packages/shared`, `packages/api-client`, `apps/web/src`, `apps/admin/src`
-- **Realizuje:** [ADR-0001](0001-monorepo-npm-workspaces.md) (podział `apps/` i `packages/`), [ADR-0002](0002-backend-pocketbase.md) (model danych), [ADR-0005](0005-pwa-offline-first.md) (cache i stale-while-revalidate), [ADR-0006](0006-strategia-testow.md) (TDD dla logiki domenowej), [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) (minimalizacja, zakaz cache'owania danych osobowych)
+- **Realizuje:** [ADR-0001](0001-monorepo-npm-workspaces.md) (podział `apps/` i `packages/`), [ADR-0002](0002-backend-pocketbase.md) (model danych), [ADR-0005](0005-pwa-offline-first.md) (cache i stale-while-revalidate), [ADR-0006](0006-strategia-testow.md) (TDD dla logiki domenowej), [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) (minimalizacja, zakaz cache'owania danych osobowych)
 - **Blokuje implementację:** zadanie `F-04` (epik E2), wraz z `F-03` i `F-06`
 
 ## Kontekst
@@ -293,7 +293,7 @@ Konsekwencja praktyczna: zmiana sposobu komunikacji z backendem oznacza zmianę
 - [ADR-0003](0003-auth-email-otp.md) — brak haseł, brak enumeracji kont, token sesji
 - [ADR-0005](0005-pwa-offline-first.md) — stale-while-revalidate, `NetworkOnly` dla danych osobowych, budżet bundla
 - [ADR-0006](0006-strategia-testow.md) — TDD dla logiki domenowej, testy kontraktowe z MSW
-- [ADR-0010](0010-lokalizacja-bezpieczenstwo-dane.md) — minimalizacja, brak cache'owania danych osobowych, maskowanie w logach
+- [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) — minimalizacja, brak cache'owania danych osobowych, maskowanie w logach
 - [ADR-0013](0013-dostawca-kafelkow-mapy.md) — typ `MapPoint` i wspólny dostawca kafelków
 - Dokumentacja: [`docs/architecture/model-danych.md`](../architecture/model-danych.md) (źródło prawdy typów, § 1 pkt 2 i § 7 pkt 9–10), [`docs/architecture/rodo.md`](../architecture/rodo.md) § 7.1 (dług techniczny: token w `localStorage`)
 - Weryfikacja: [`docs/recon/01-frontend-audit.md`](../recon/01-frontend-audit.md) poz. 5, 6, 8

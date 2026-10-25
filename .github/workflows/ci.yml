@@ -1,30 +1,72 @@
-# CI: lint, typecheck, test, build, docker, integration, e2e, lighthouse, commits.
-# D-05/D-06/D-07/D-09. Nazwy jobów są wymagane checkami ochrony gałęzi master
-# (D-08) — zmiana nazwy joba cicho znosi bramkę, więc nazw nie ruszamy.
+# Bramka jakości (D-05..D-09, ADR-0009 pkt 1) + bramki repo z Z-15/Z-19.
+# Uruchamiana na każdym PR i na push do master. Wymagane checki ustawiane
+# w ochronie gałęzi (D-08); ten plik tylko definiuje przebieg.
+# Zmiana nazwy joba bez aktualizacji docs/architecture/operacje.md cicho
+# znosi bramkę - pilnuje tego tests/unit/ci/branch-protection.test.mjs.
 name: CI
 
 on:
   pull_request:
-    branches: [master]
   push:
-    branches: [master]
+    branches:
+      - master
+  workflow_dispatch:
 
-# Kolejny push anuluje poprzedni przebieg na tej samej gałęzi/PR.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-# Tylko odczyt; publikacja obrazów (D-12) ma osobny workflow z packages: write.
 permissions:
   contents: read
   packages: read
+  # Komentarz z wynikiem Lighthouse w PR (job lighthouse).
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   TZ: UTC
   NODE_VERSION: 22
 
 jobs:
+  docs:
+    name: Dokumentacja (linki, komendy, diagramy, ERD)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Kontrole dokumentacji
+        run: npm run docs:check
+      - name: Przykłady API aktualne
+        run: |
+          node scripts/extract-api-examples.mjs
+          git diff --exit-code -- tests/integration/docs/generated-examples.json
+      - name: Testy skryptów dokumentacyjnych
+        run: npm run test:unit
+
+  api-docs:
+    name: Wykonywalne przykłady API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Pobierz PocketBase 0.40.5 (weryfikacja sumy)
+        run: |
+          curl -fsSL -o pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  pb.zip" | sha256sum -c -
+          unzip -o pb.zip -d "$RUNNER_TEMP/pb"
+          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+      - name: Uruchom przykłady curl przeciwko PocketBase
+        env:
+          PB_BIN: ${{ runner.temp }}/pb/pocketbase
+        run: node --test tests/integration/docs/api-examples.test.mjs
+
   lint:
+    name: Lint i formatowanie
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -38,6 +80,7 @@ jobs:
         run: npm run format:check
 
   typecheck:
+    name: Typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -49,14 +92,15 @@ jobs:
         run: npm run typecheck
 
   test:
+    name: Testy jednostkowe i komponentowe
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Testy jednostkowe i komponentowe
+      - name: Testy
         run: npm run test
       - name: Raport pokrycia
         uses: actions/upload-artifact@v4
@@ -66,7 +110,40 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  quality:
+    name: Bramki repo (migracje, RODO, logi, reguły, sekrety)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: PocketBase 0.40.5 (bramka migracji)
+        run: |
+          curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          unzip -q /tmp/pb.zip -d /tmp/pb
+          chmod +x /tmp/pb/pocketbase
+          echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
+      - name: Migracje na czystej bazie (B-13)
+        run: node scripts/check-migrations.mjs
+      - name: Rejestr RODO (R-01)
+        run: node scripts/check-rodo.mjs
+      - name: Logi bez danych osobowych i OTP (R-05)
+        run: node scripts/check-logs.mjs
+      - name: Reguły dostępu zgodne z migracjami (R-11)
+        run: node scripts/dump-rules.mjs --check
+      - name: Brak sekretów w repo (R-14)
+        run: node scripts/check-secrets.mjs
+      - name: Rejestr wyjątków podatności (R-12)
+        run: node scripts/check-audit-exceptions.mjs
+      - name: Rejestr incydentów (R-13)
+        run: node scripts/check-incident-register.mjs
+      - name: Kompatybilność wstecz migracji (D-14)
+        run: node scripts/check-migration-compat.mjs
+
   build:
+    name: Build aplikacji i budżet initial JS
     needs: [lint, typecheck]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -93,6 +170,7 @@ jobs:
           retention-days: 7
 
   docker:
+    name: Build obrazów (bez pushu)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -101,8 +179,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Build obrazów bez pushu; same zmienne co job e2e.
-      - name: Build obrazów (bez pushu)
+      - name: Build obrazów
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml build
         env:
           PB_VERSION: 0.40.5
@@ -114,8 +191,9 @@ jobs:
           IMAGE_TAG: ci
 
   integration:
+    name: Testy integracyjne (PocketBase)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -129,7 +207,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/pb/pocketbase"
           echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
       - name: Testy integracyjne
-        run: node --test "tests/integration/**/*.test.mjs"
+        run: npm run test:integration
         env:
           PB_ADMIN_EMAIL: test@example.com
           PB_ADMIN_PASSWORD: test-not-a-secret
@@ -144,9 +222,10 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
+    name: E2E Playwright (docker compose)
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     # Zmienne na poziomie joba - dotyczą też kroków logów i sprzątania,
     # które inaczej nie interpolation compose (wymagane IMAGE_TAG itd.).
     env:
@@ -164,17 +243,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Instaluj przeglądarki Playwright
         run: npx playwright install --with-deps chromium webkit
-      # Ten sam stos co produkcja; zmienne jak w jobie docker.
       - name: Podnieś stos (docker compose)
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
-        env:
-          PB_VERSION: 0.40.5
-          PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
-          PB_ADMIN_EMAIL: ci@example.com
-          PB_ADMIN_PASSWORD: ci-not-a-secret
-          APP_ADDRESS: http://localhost
-          VITE_PB_URL: http://localhost:8080
-          IMAGE_TAG: ci
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do
@@ -206,6 +276,7 @@ jobs:
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml down -v
 
   lighthouse:
+    name: Lighthouse CI (mobile 4G)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -221,15 +292,36 @@ jobs:
           path: apps/web/dist
       - name: Lighthouse CI
         run: npx lhci autorun --config tests/lighthouse/lighthouserc.json
-      - name: Raport Lighthouse
+      - name: Raport porównawczy z bazą
+        run: |
+          set -o pipefail
+          node tests/lighthouse/report.mjs | tee lighthouse-summary.txt
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
           name: lighthouse-report
-          path: tests/lighthouse/reports
+          path: |
+            tests/lighthouse/reports
+            lighthouse-summary.txt
           retention-days: 30
+      - name: Komentarz z wynikiem w PR
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const summary = fs.existsSync('lighthouse-summary.txt')
+              ? fs.readFileSync('lighthouse-summary.txt', 'utf8')
+              : 'Brak raportu - sprawdź artefakt lighthouse-report.'
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Lighthouse (mobile 4G)\n\n\`\`\`\n${summary}\n\`\`\``,
+            })
 
   commits:
+    name: Conventional Commits
     # Tylko PR: na pushu na master nie ma zakresu base...head do sprawdzenia.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -241,5 +333,5 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Sprawdź format komunikatów (Conventional Commits)
+      - name: Sprawdź format komunikatów
         run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose

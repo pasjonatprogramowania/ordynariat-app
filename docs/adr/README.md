@@ -47,7 +47,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0001](0001-monorepo-npm-workspaces.md) | Monorepo na npm workspaces | Zatwierdzony | 2026-10-11 |
 | [0002](0002-backend-pocketbase.md) | PocketBase jako backend i baza danych | Zatwierdzony | 2026-10-11 |
 | [0003](0003-auth-email-otp.md) | Logowanie kodem jednorazowym (OTP) na e-mail, bez haseł | Zatwierdzony | 2026-10-11 |
-| [0004](0004-ui-framework-vuetify.md) | Vuetify jako biblioteka komponentów UI | Zatwierdzony | 2026-10-11 |
+| [0004](0004-ui-framework-vuetify.md) | Vuetify jako biblioteka komponentów UI | Zastąpiony przez ADR-0015 | 2026-10-11 |
 | [0005](0005-pwa-offline-first.md) | PWA offline-first ze strategią stale-while-revalidate | Zatwierdzony | 2026-10-11 |
 | [0006](0006-strategia-testow.md) | Piramida testów i narzędzia | Zatwierdzony | 2026-10-11 |
 | [0007](0007-routing-history-mode.md) | Routing w trybie history (nie hash) i dwa frontendy | Zatwierdzony | 2026-10-11 |
@@ -62,6 +62,59 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0016](0016-lokalne-fonty-i-ikony.md) | Lokalne hostowanie fontów i ikon (bez Google Fonts) | Zatwierdzony | 2026-10-25 |
 | [0017](0017-kolejka-offline-natywny-indexeddb.md) | Kolejka zapisów offline na natywnym IndexedDB | Zatwierdzony | 2026-10-25 |
 | [0018](0018-srodowisko-staging.md) | Środowisko staging na tym samym serwerze co produkcja | Zatwierdzony | 2026-10-25 |
+
+## Errata: odwołania do zadań (stan na 2026-10-25)
+
+Zatwierdzonych ADR-ów nie edytujemy (zasada 3 powyżej), więc rozjazdy między
+odwołaniami w ADR-ach a faktycznym backlogiem zapisujemy tutaj. Errata to
+**nawigacja, nie zmiana decyzji** — jeśli wiersz zaczyna interpretować decyzję,
+to znak, że potrzebny jest nowy ADR, a nie kolejny wiersz erraty.
+
+| ADR | Miejsce w ADR | Nieaktualne odwołanie | Aktualny stan | Wyjaśnienie |
+| --- | --- | --- | --- | --- |
+| ADR-0002 | Decyzja pkt 1 (obraz) | `K1` | B-01 | ID `K1` nie istnieje w backlogu; własny obraz Dockera z przypiętą wersją realizuje B-01 (epik E1). |
+| ADR-0002 | Decyzja (wersja produkcyjna) | `0.30.x` | B-01 (wersja 0.40.5 wg ADR-0011 § 1) | Pin `0.30.x` był nieaktualny; wiążąca jest wersja 0.40.5 zweryfikowana na kodzie (ADR-0011), a obraz buduje B-01. |
+| ADR-0002 pkt 7, ADR-0009 § 3, ADR-0010 § 7 | Backup | `pocketbase backup` (komenda CLI) | D-15, D-17 | PocketBase 0.40.5 nie ma podkomendy `backup` (są tylko `serve` i `superuser`); wiążąca metoda to Backups API + `sqlite3 .backup` + kopia wolumenu (ADR-0011 pkt 3); skrypt backupu realizuje D-15, kwartalny test odtworzenia — D-17. |
+| ADR-0010 | Powiązane | `R-01`..`R-12` | R-01..R-14 | Epik E8 ma 14 zadań; brakowało R-13 (procedura reagowania na incydenty) i R-14 (rotacja sekretów). |
+| ADR-0010 | Powiązane | `D-0x` (backupy) | D-15, D-16, D-17 | Ogólnik `D-0x` zastąpiony konkretami z epiku E7: D-15 (skrypt backupu), D-16 (szyfrowanie i retencja), D-17 (test odtworzenia). |
+| ADR-0010 | § 9 (logi) | maskowanie mylone z R-04 | R-05 | Maskowanie e-maili (`j***@example.com`) i zakaz kodów OTP w logach realizuje R-05; R-04 to prawa osób (dostęp, sprostowanie, eksport, usunięcie konta). |
+| ADR-0003 | Konsekwencje: dostarczalność e-maili | `B-0x` (SPF/DKIM/DMARC) | R-10, B-09 | Rekordy SPF/DKIM/DMARC, dostawcę zgodnego z RODO i umowę powierzenia realizuje R-10; szablony i SMTP — B-09. |
+| ADR-0009 § 9, ADR-0005 § 7, ADR-0004 | Budżety i procedura odtworzenia | `D-0x` | D-05, D-17 | Budżety wydajnościowe i Lighthouse CI jako bramka to D-05; przetestowana procedura odtworzenia z backupu to D-17. |
+| ADR-0007 | Powiązane | `E-01`, `D-0x` | E3-01, D-04 | ID `E-01` nie istnieje; szkielet panelu administratora to E3-01 (epik E3); fallback SPA i HTTPS w Caddy to D-04. |
+
+## Kandydaci na nowe ADR-y
+
+Temat trafia tutaj, gdy zmiana wymaga decyzji **przed kodem** (AGENTS.md § 10.1).
+Pozycje nieblokujące to decyzje „przed pierwszym użyciem" — nie mają terminu
+i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
+
+| Temat | Dlaczego wymaga decyzji | Zadanie/blokada | Właściciel |
+| --- | --- | --- | --- |
+| Powiadomienia push o zmianie planu | **ADR-0012 JUŻ ISTNIEJE (2026-10-22)** — nowego ADR-a nie trzeba. Brakuje implementacji wysyłki: w `apps/api/hooks` nie ma `pushNotifications.pb.js`, nie ma `apps/push-worker` ani migracji `push_outbox`; istnieją kolekcja `push_subscriptions` (migracja `1751000300_userdata.js`) i model w `docs/architecture/model-danych.md` § 3.11.1 | C-03 — **nie blokuje** (decyzja jest; do zrobienia kod) | zespół C-03 |
+| Analityka i telemetria | ADR-0010 zakazuje wywołań do zewnętrznych API bez zgody użytkownika; potrzebna decyzja, czy mierzymy cokolwiek poza lokalnym pomiarem wydajności z P-10 | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+| Wersja angielska (EN) | ADR-0008 wybiera tylko polski w v1; włączenie EN wymaga nowej decyzji i przeglądu treści pod kątem RODO | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+| Migracja na Postgres/Supabase | `docs/recon/04-backend-eval.md` § 4 opisuje warunki (analityka SQL, współbieżność zapisu, HA) — decyzja przed migracją, nie po | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+| Proxy kafelków mapy | Dziś kafelki pobiera przeglądarka użytkownika, co ujawnia jego adres IP dostawcy; ADR-0013 § 9 pkt 3 odrzucił proxy warunkowo — temat wraca, gdy administrator danych zażąda braku ujawniania IP | R-06; przed pierwszym użyciem (nie blokuje v1) | administrator danych |
+| CSP bez `unsafe-inline` dla stylów (nonce/hash) | R-06 odnotowuje dług: CSP bez `unsafe-inline` tylko dla skryptów; zaostrzenie dla stylów wymaga decyzji o mechanizmie | R-06; przed pierwszym użyciem (nie blokuje v1) | zespół R-06 |
+| Przechowywanie treści jako markdown zamiast HTML | R-07 („Ryzyka"): rich text w bazie to dług (XSS, pokusa `v-html`); zmiana formatu treści wymaga decyzji | R-07; przed pierwszym użyciem (nie blokuje v1) | zespół R-07 |
+| Litestream / replikacja ciągła | ADR-0011 pkt 3 wspomina Litestream jako opcję; decyzja wymaga porównania z backupem dwuwariantowym (Backups API + kopia wolumenu) | D-15; przed pierwszym użyciem (nie blokuje v1) | zespół D-15 |
+| MFA dla organizatorów | `docs/architecture/rodo.md` § 7.1 wymienia jako dług: przejęcie skrzynki organizatora = dostęp do listy uczestników, a OTP jest jedynym czynnikiem | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+
+## Jak zgłosić nowy ADR w cyklu pracy
+
+1. Sprawdź w indeksie powyżej i w sekcji „Kandydaci", czy decyzja już zapadła
+   (np. push: ADR-0012 istnieje — nie pisz drugiego ADR-a o tym samym).
+2. Skopiuj `0000-szablon.md` do `docs/adr/NNNN-temat.md` (kolejny wolny numer)
+   i uzupełnij **wszystkie** sekcje — zwłaszcza „Rozważone alternatywy"
+   (bez niej ADR nie przechodzi kontroli `node scripts/check-adr-index.mjs`).
+3. Dodaj wiersz do tabeli „Indeks" powyżej (numer, link, tytuł, status, data
+   zgodna z nagłówkiem pliku).
+4. Zgłoś ADR-a **w tym samym Pull Requeście co implementacja, ale jako osobny
+   commit** `docs(adr): ...` (zasada 7 powyżej) — najpierw commit z ADR-em,
+   dopiero potem kod, który go realizuje.
+5. Pełny cykl pracy (gałąź → test → commit → PR) opisuje
+   [`CONTRIBUTING.md`](../../CONTRIBUTING.md) (procedury z N-02);
+   zasady dla agentów AI — `AGENTS.md` § 10.1.
 
 ## Jak dodać ADR
 

@@ -14,7 +14,12 @@ Zasady: AGENTS.md (agenci) i CONTRIBUTING.md (ludzie).
 - Pakiet:
 - Zadanie:
 
-## Jak przetestować (dla recenzenta)
+## Powiązane issue
+
+Closes #
+Refs #
+
+## Jak to przetestować (dla recenzenta)
 
 <!-- Kroki, które recenzent wykona samodzielnie. Nie "testy przechodzą". -->
 
@@ -26,12 +31,6 @@ Zasady: AGENTS.md (agenci) i CONTRIBUTING.md (ludzie).
 <!-- Wklej WYNIK poleceń, nie ich opis. Fragment wystarczy. -->
 
 ```
-$ npm run lint
-...
-
-$ npm run typecheck
-...
-
 $ npm run test
 ...
 
@@ -39,13 +38,16 @@ $ npm run build
 ...
 ```
 
+<!-- Dla zmian UI: zrzuty ekranu 360 px (mobile) i 1280 px (desktop). Dla zmian PWA: wynik Lighthouse. -->
+
 ## Wynik Lighthouse
 
-<!-- Dla zmian w apps/web. Budżet: LCP <= 2500 ms, CLS <= 0.1, initial JS <= 250 kB gzip. -->
+<!-- Z-14/D-05: wpisz zmierzone wartości. Budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 250 kB gzip. -->
 
 - LCP: ___ ms
 - CLS: ___
 - initial JS: ___ kB gzip
+- performance: ___
 
 ## Zakres zmian
 
@@ -53,22 +55,30 @@ $ npm run build
 | ---- | -------------- |
 |      |                |
 
-## Checklista (AGENTS.md §12)
+## Checklista
+
+### Zawsze
 
 - [ ] Przeczytałem `AGENTS.md` i odpowiednie ADR-y
 - [ ] Zmieniłem tylko pliki w zakresie zadania (`git diff --stat`)
-- [ ] Sprawdziłem, czy nie naruszam niezmienników designu (`AGENTS.md` §8.3)
 - [ ] Brak sekretów, kluczy, danych osobowych w zmianach
-- [ ] Nowe testy dodane dla nowego zachowania, wszystkie testy przechodzą (wynik wklejony powyżej)
-- [ ] `npm run lint` przechodzi (wynik wklejony powyżej)
-- [ ] `npm run typecheck` przechodzi (wynik wklejony powyżej)
-- [ ] `npm run build` przechodzi (wynik wklejony powyżej)
-- [ ] Zaktualizowałem dokumentację, jeśli zmiana jej dotyczy
-- [ ] Dodałem ADR, jeśli zmiana dotyczy architektury
-- [ ] Zaktualizowałem issue / kryteria akceptacji
-- [ ] Podałem dowód wykonania (polecenia + wyniki), nie zapewnienie
-- [ ] Nie wykonano żadnej operacji na GitHubie bez zgody (`AGENTS.md` §3)
-- [ ] Wskazałem, czego nie udało się zrobić lub co wymaga decyzji człowieka
+- [ ] `npm run lint` przechodzi
+- [ ] `npm run typecheck` przechodzi
+- [ ] `npm run test` przechodzi (nowe testy dodane dla nowego zachowania)
+- [ ] `npm run build` przechodzi
+- [ ] Dowód wykonania wklejony powyżej (nie zapewnienie)
+- [ ] Nie wykonano żadnej operacji na GitHubie bez zgody (AGENTS.md § 3)
+
+### Gdy dotyczy
+
+- [ ] Zmiana architektury → nowy ADR w `docs/adr/` (numer w tytule commita)
+- [ ] Zmiana modelu danych → aktualizacja `docs/architecture/model-danych.md`
+- [ ] Nowa kolekcja → test reguł dostępu, w tym **negatywny**
+- [ ] Zmiana zakresu danych osobowych → aktualizacja `docs/architecture/rodo.md` i wskazanie wiersza rejestru (numer w § 2)
+- [ ] Nowa zależność → uzasadnienie w 3 pytaniach z `AGENTS.md` § 7
+- [ ] Zmiana UI → zrzuty ekranu przed/po
+- [ ] Zmiana niezmiennika designu (radius 0, paleta, Poppins) → **wymaga zgody właściciela**
+- [ ] Zmiana kontraktu API → aktualizacja `packages/api-client` i dokumentacji API
 
 ## Czego ten PR NIE obejmuje
 

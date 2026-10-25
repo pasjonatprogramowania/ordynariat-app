@@ -1,0 +1,292 @@
+# Sekrety — inwentarz, rotacja i rejestr
+
+> **Dokument obowiązkowy dla każdego sekretu.** Realizuje zadanie
+> [`R-14`](../backlog/epiki/E8-bezpieczenstwo-dane.md#r-14--rotacja-sekretów-inwentarz-kalendarz-weryfikacja)
+> i uzupełnia [`operacje.md`](operacje.md) § 9. **Ten plik nie zawiera wartości
+> sekretów** — wyłącznie nazwy, miejsca przechowywania i procedury.
+>
+> **Zasada wiążąca:** każdy nowy sekret wprowadzony przez inne zadanie (R-02, R-03,
+> R-10, C-01, C-03, D-08, D-12) **musi** dostać wiersz w tym dokumencie w tym samym
+> Pull Requeście. Sekret bez wiersza w inwentarzu jest sekretem niezarządzanym.
+
+## 1. Inwentarz
+
+| Nazwa | Przechowywanie | Właściciel (rola) | Okres rotacji | Blast radius | Procedura wymiany | Weryfikacja „stare nie działa" | Ostatnia rotacja | Następna rotacja |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hasło superusera PocketBase (`PB_ADMIN_PASSWORD`) | menedżer haseł zespołu; `.env` tylko do pierwszego uruchomienia, potem usunięte | administrator systemu | 6 mies. i po każdej zmianie personelu | pełny dostęp do bazy z pominięciem reguł dostępu | § 4.1 | § 4.1 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `PB_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł; kopia w backupie | administrator systemu | 12 mies. lub po podejrzeniu | odszyfrowanie ustawień PocketBase, w tym danych SMTP; możliwość wysyłki w imieniu systemu | § 4.2 | § 4.2 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| Klucz podpisu tokenów PocketBase (w `pb_data/data.db`) | `pb_data` na serwerze + backup; wartość w menedżerze haseł | administrator systemu | 12 mies. lub natychmiast po incydencie | podszycie się pod dowolnego użytkownika; rotacja wylogowuje wszystkich | § 4.3 | § 4.3 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `SMTP_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości z domeny systemu, phishing, zużycie limitu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `MAIL_API_KEY` | `.env` na serwerze + panel dostawcy + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości i zużycie planu w imieniu systemu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `CONSENT_IP_PEPPER` (w `.env.example`: `OTP_IP_SALT`) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | odwrócenie skrótów IP z `consent_ip_hash` i częściowa re-identyfikacja | § 4.5 | § 4.5 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `OTP_IP_SALT` | j.w. — ta sama wartość co `CONSENT_IP_PEPPER`; docelowo jedna nazwa | administrator systemu | 12 mies. lub po incydencie | j.w. | § 4.5 | § 4.5 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| Klucz prywatny `age` do backupów | offline (menedżer haseł + kopia poza serwerem); publiczny klucz w skrypcie backupu | administrator systemu + osoba backupu | 24 mies. | odszyfrowanie **wszystkich** backupów | § 4.6 | § 4.6 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `DEPLOY_SSH_KEY` | GitHub Secrets + menedżer haseł; klucz publiczny w `authorized_keys` serwera | administrator systemu | 12 mies. lub po zmianie personelu | wdrożenie i wykonanie poleceń na serwerze | § 4.7 | § 4.7 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| Token odczytu raportów DMARC (`DMARC_REPORT_TOKEN`) | menedżer haseł + konto dostawcy raportów | administrator systemu | 12 mies. | odczyt raportów agregowanych (adresy IP, wyniki uwierzytelnienia) | § 4.8 | § 4.8 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `GHCR_TOKEN` | GitHub Secrets + menedżer haseł | administrator systemu | 12 mies. | publikacja lub podmiana obrazów w rejestrze (łańcuch dostaw) | § 4.9 | § 4.9 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `RETENTION_REPORT_TO` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | raporty usunięcia danych trafiają do niewłaściwej osoby | § 4.10 | § 4.10 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `ICAL_TOKEN_SECRET` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenów feedu i unieważnienie wszystkich subskrypcji kalendarza | § 4.11 | § 4.11 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `VAPID_PRIVATE_KEY` `[PLANOWANE]` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przed włączeniem `C-03` |
+
+**Uwaga o nazwach:** `CONSENT_IP_PEPPER` i `OTP_IP_SALT` oznaczają tę samą sól
+skrótu adresu IP. W `.env.example` występuje `OTP_IP_SALT`; w zadaniu `R-02`
+używana jest nazwa `CONSENT_IP_PEPPER`. Do czasu ujednolicenia konfiguracji
+traktujemy je jako jeden sekret i rotujemy razem.
+
+## 2. Zasady ogólne
+
+1. **Wartości sekretów nie trafiają do repozytorium, dokumentacji, issue, czatu,
+   zrzutów ekranu ani logów.** Wyjątkiem jest `.env.example`, który zawiera wyłącznie
+   puste wartości lub znaczniki `ZMIEŃ-MNIE`.
+2. **Nie logujemy sekretów.** `echo` z `${{ secrets.X }}` w workflow to wyciek
+   w trwałym logu CI.
+3. **Sekret, o którym nie wiesz, czy został unieważniony, jest sekretem aktywnym.**
+   Po każdej rotacji wykonaj weryfikację „stare nie działa".
+4. **Rotacja wymaga backupu** (`D-15`) i wpisu w rejestrze (§ 5).
+5. **Rotacja klucza podpisu tokenów i `PB_ENCRYPTION_KEY` wylogowuje wszystkich**
+   albo wymaga ponownego wprowadzenia ustawień — planuj je poza pielgrzymką.
+6. **Zmiana w GitHub Secrets to operacja na zdalnym repozytorium** — agent
+   przygotowuje polecenia, a wykonuje je człowiek (AGENTS.md § 3).
+
+## 3. Kalendarz rotacji
+
+Data następnej rotacji = data ostatniej rotacji + okres z § 1. Brak wpisu oznacza,
+że rotacja jeszcze się nie odbyła — nie jest to błąd, dopóki sekret nie jest
+używany produkcyjnie. Skrypt `scripts/check-secrets.mjs` (zadanie `R-14`) ma
+blokować build, gdy data następnej rotacji minie.
+
+| Sekret | Okres | Ostatnia rotacja | Następna rotacja | Status |
+| --- | --- | --- | --- | --- |
+| Hasło superusera PocketBase | 6 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `PB_ENCRYPTION_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| Klucz podpisu tokenów | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `SMTP_PASSWORD` / `MAIL_API_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `CONSENT_IP_PEPPER` / `OTP_IP_SALT` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| Klucz `age` | 24 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `DEPLOY_SSH_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| Token DMARC | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `GHCR_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `RETENTION_REPORT_TO` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `ICAL_TOKEN_SECRET` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `VAPID_PRIVATE_KEY` | 12 mies. | brak wpisów | do ustalenia przed `C-03` | OCZEKUJE |
+
+## 4. Procedury wymiany
+
+Poniższe komendy są wzorcem dla serwera Linux z `docker compose` w `/srv/ordynariat`.
+Wartości sekretów wpisuj wyłącznie w `.env` na serwerze lub w menedżerze haseł.
+
+### 4.1 Hasło superusera PocketBase
+
+```bash
+# 1. Otwórz panel wyłącznie przez tunel SSH
+ssh -L 8090:127.0.0.1:8090 deploy@<serwer>
+# 2. W przeglądarce: http://localhost:8090/_/ → konto superusera → zmiana hasła
+# 3. Nowe hasło (32+ znaków) zapisz w menedżerze haseł
+# 4. Usuń PB_ADMIN_PASSWORD z .env serwera, jeśli nadal tam jest
+```
+
+**Weryfikacja:** wyloguj się, spróbuj zalogować starym hasłem (musi zostać
+odrzucone), zaloguj się nowym. Sprawdź, że panel `/_/` nie jest dostępny publicznie.
+
+### 4.2 `PB_ENCRYPTION_KEY`
+
+```bash
+# 1. Backup przed zmianą
+./infra/scripts/backup.sh --label "przed-rotacja-pb-encryption-key"
+
+# 2. Nowy klucz
+openssl rand -base64 32
+
+# 3. Wstaw wartość do .env na serwerze (nie do repo), zrestartuj API
+docker compose up -d --force-recreate api
+
+# 4. Ponownie wprowadź ustawienia SMTP w panelu /_/ (stary klucz ich nie odszyfruje)
+# 5. Wyślij testowy kod OTP
+```
+
+**Weryfikacja:** start API bez błędu, testowy e-mail wychodzi, stary klucz na kopii
+bazy nie odszyfrowuje ustawień SMTP. **Uwaga:** rotacja wymaga przerwy w wysyłce
+i ponownego wprowadzenia konfiguracji poczty.
+
+### 4.3 Klucz podpisu tokenów PocketBase
+
+```bash
+# 1. Backup przed zmianą — klucz jest w pb_data/data.db
+./infra/scripts/backup.sh --label "przed-rotacja-token-key"
+
+# 2. Panel /_/ przez tunel SSH → Settings → Application → Auth token secret
+#    (jeżeli pole nie jest dostępne w 0.40.5, użyj PATCH /api/settings po
+#     potwierdzeniu kontraktu w dokumentacji wersji; nie edytuj SQLite ręcznie)
+
+# 3. Restart API
+docker compose up -d --force-recreate api
+```
+
+**Weryfikacja:** stary token sesji zwraca `401`; nowe logowanie OTP działa; liczba
+aktywnych sesji spada do zera. **Skutek:** wszyscy użytkownicy są wylogowani —
+zaplanuj rotację poza pielgrzymką i po backupie.
+
+### 4.4 `SMTP_PASSWORD` / `MAIL_API_KEY`
+
+```bash
+# 1. Unieważnij stary klucz w panelu dostawcy poczty
+# 2. Utwórz nowy klucz o minimalnych uprawnieniach (tylko wysyłka)
+# 3. Wstaw nową wartość do .env na serwerze
+docker compose up -d --force-recreate api
+
+# 4. Wyślij testowy kod OTP i sprawdź email_messages
+```
+
+**Weryfikacja:** stary klucz zwraca `401`/`403` u dostawcy; nowy wysyła wiadomość;
+`email_messages` ma status `sent`; w logach nie ma kodu OTP ani pełnego adresu.
+
+### 4.5 `CONSENT_IP_PEPPER` / `OTP_IP_SALT`
+
+```bash
+# 1. Nowa sól
+openssl rand -base64 32
+
+# 2. Wstaw do .env (jedna wartość dla obu nazw) i zrestartuj API
+docker compose up -d --force-recreate api
+
+# 3. Sprawdź, że nowa sól daje inny skrót dla tego samego testowego IP
+node -e "const c=require('crypto');console.log(c.createHash('sha256').update('203.0.113.10'+process.env.CONSENT_IP_PEPPER).digest('hex'))"
+```
+
+**Weryfikacja:** nowy skrót różni się od skrótu policzonego starą solą; historia
+`consent_ip_hash` pozostaje nieodwracalna dla nowej soli. **Uwaga:** rotacja
+uniemożliwia porównanie nowych zgód z historycznymi skrótami — zapisz decyzję
+w rejestrze rotacji. Nie loguj soli ani skrótu razem z identyfikatorem użytkownika.
+
+### 4.6 Klucz `age` do backupów
+
+```bash
+# 1. Nowa para kluczy (klucz prywatny poza serwerem)
+age-keygen -o age-key-2026.txt
+
+# 2. Klucz publiczny wpisz do konfiguracji backupu (BACKUP_AGE_RECIPIENT)
+# 3. Zrób nowy backup i sprawdź odszyfrowanie nowym kluczem
+age -d -i age-key-2026.txt /var/backups/ordynariat/<nowy-backup>.age > /dev/null
+```
+
+**Weryfikacja:** nowy klucz odszyfrowuje nowy backup; stary klucz **nie** odszyfrowuje
+nowego backupu, ale nadal odszyfrowuje backupy z okresu retencji. Stary klucz usuń
+dopiero po wygaśnięciu najstarszego backupu, który go wymaga.
+
+### 4.7 `DEPLOY_SSH_KEY`
+
+```bash
+# 1. Nowy klucz wdrożeniowy
+ssh-keygen -t ed25519 -C "deploy@ordynariat" -f deploy_key_2026
+
+# 2. Dodaj klucz publiczny na serwerze
+ssh deploy@<serwer> 'cat >> ~/.ssh/authorized_keys' < deploy_key_2026.pub
+
+# 3. Wstaw klucz prywatny do GitHub Secrets jako DEPLOY_SSH_KEY
+# 4. Wykonaj testowe wdrożenie na tagu
+# 5. Usuń stary klucz publiczny z authorized_keys
+```
+
+**Weryfikacja:** `ssh -i deploy_key_2026 deploy@<serwer> true` działa; stary klucz
+zwraca `Permission denied`. Nie commituj klucza prywatnego.
+
+### 4.8 Token odczytu raportów DMARC
+
+```bash
+# 1. Unieważnij stary token w panelu dostawcy raportów DMARC
+# 2. Utwórz nowy token tylko do odczytu
+# 3. Wstaw do menedżera haseł i konfiguracji zadania pobierającego raporty
+```
+
+**Weryfikacja:** stary token zwraca `401`; nowy pobiera raport agregowany; w raporcie
+nie ma pełnych adresów e-mail (tylko metadane). Token nie trafia do repo.
+
+### 4.9 `GHCR_TOKEN`
+
+```bash
+# 1. Unieważnij stary token/personal access token w GitHubie
+# 2. Utwórz nowy z zakresem packages: read/write (tylko jeśli publikujesz obrazy)
+# 3. Wstaw do GitHub Secrets jako GHCR_TOKEN
+# 4. Uruchom workflow publikacji obrazów
+```
+
+**Weryfikacja:** `docker login ghcr.io` starym tokenem kończy się błędem; nowy token
+pozwala na `docker pull`/`push`; obrazy mają nowy tag.
+
+### 4.10 `RETENTION_REPORT_TO`
+
+```bash
+# 1. Ustal nowy adres odbiorcy raportów retencyjnych (example.org w testach)
+# 2. Wstaw do .env na serwerze
+docker compose up -d --force-recreate api
+
+# 3. Uruchom zadanie w trybie raportu (bez usuwania)
+RETENTION_EXECUTE=false <komenda_crona_lub_skryptu>
+```
+
+**Weryfikacja:** nowy odbiorca dostaje raport; stary nie dostaje; raport nie zawiera
+danych osobowych, tylko liczby i identyfikatory pielgrzymek.
+
+### 4.11 `ICAL_TOKEN_SECRET`
+
+```bash
+# 1. Nowy sekret
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+
+# 2. Wstaw do .env na serwerze i zrestartuj API
+docker compose up -d --force-recreate api
+
+# 3. Wygeneruj nowy link do feedu i sprawdź, że stary zwraca 404
+```
+
+**Weryfikacja:** stary adres feedu zwraca `404`; nowy link działa; użytkownicy
+zostali poinformowani, że muszą dodać subskrypcję ponownie. Rotacja nie dotyczy
+danych osobowych, ale zrywa wszystkie subskrypcje kalendarza.
+
+### 4.12 `VAPID_PRIVATE_KEY` `[PLANOWANE]`
+
+```bash
+# 1. Nowa para kluczy VAPID
+npx web-push generate-vapid-keys
+
+# 2. Klucz prywatny do .env, publiczny do VITE_VAPID_PUBLIC_KEY
+# 3. Przebuduj frontend i zrestartuj push-worker
+docker compose up -d --force-recreate push-worker
+```
+
+**Weryfikacja:** stary klucz powoduje błąd `401`/`403` u dostawcy push; nowy klucz
+wymaga ponownej subskrypcji użytkownika. Rotacja unieważnia wszystkie subskrypcje —
+poinformuj użytkowników. Funkcja pozostaje wyłączona do zatwierdzenia `C-03`.
+
+## 5. Rejestr rotacji
+
+| Data (UTC) | Sekret | Osoba (rola) | Wynik weryfikacji „stare nie działa" | Uwagi |
+| --- | --- | --- | --- | --- |
+| — | brak wpisów | — | — | — |
+
+Wpis jest dowodem. Brak wpisu po rotacji oznacza, że rotacja się nie odbyła.
+Rejestr nie zawiera wartości sekretów ani pełnych adresów e-mail.
+
+## 6. Procedura awaryjna (podejrzenie wycieku)
+
+1. **Unieważnij** sekret u dostawcy lub w systemie, którego dotyczy (revoke).
+2. **Wygeneruj** nowy sekret i wdróż go natychmiast — nie czekaj na okno serwisowe.
+3. **Unieważnij wszystkie sesje**, jeśli podejrzenie dotyczy klucza podpisu tokenów.
+4. **Sprawdź `access_logs`** pod kątem nietypowych dostępów i eksportów.
+5. **Zabezpiecz dowody** przed rotacją, jeśli wyciek mógł pozostawić ślad w logach
+   ([`incydenty.md`](incydenty.md) krok 2).
+6. **Wpisz zdarzenie** do rejestru incydentów ([`incydenty.md`](incydenty.md) § 5)
+   i wykonaj post-mortem w 14 dni.
+
+**Zasada:** wyciek nie czeka na okno serwisowe. Powstrzymanie ma pierwszeństwo
+przed porządkami, ale zabezpieczenie dowodów ma pierwszeństwo przed rotacją, jeśli
+rotacja zatarłaby ślad.
+
+## 7. Powiązane dokumenty
+
+- [`operacje.md`](operacje.md) § 9 — skrót i odesłanie do tego inwentarza
+- [`incydenty.md`](incydenty.md) — procedura naruszenia i rejestr
+- [`poczta.md`](poczta.md) — sekrety poczty i token DMARC
+- [`rodo.md`](rodo.md) § 9 — transfer i blokada produkcji
+- [ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md) pkt 9 — sekrety poza repo i logami
+- [ADR-0012](../adr/0012-powiadomienia-push.md) § 9 — klucze VAPID

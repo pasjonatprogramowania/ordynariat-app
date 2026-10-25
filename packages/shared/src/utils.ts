@@ -4,14 +4,10 @@
  */
 
 /**
- * Maskuje adres e-mail w logach: `j***@example.com` (AGENTS.md § 5).
- * Pełny adres w logu to wyciek danych osobowych.
+ * Maskuje adres e-mail w logach: `j***@example.com` (AGENTS.md § 5, R-05).
+ * Implementacja żyje w `logging/maskEmail.ts` - jedno źródło prawdy.
  */
-export const maskEmail = (email: string): string => {
-  const at = email.indexOf('@')
-  if (at <= 0) return '***'
-  return `${email.slice(0, 1)}***${email.slice(at)}`
-}
+export { maskEmail } from './logging/maskEmail.js'
 
 /** Zamienia tekst na bezpieczny slug (adresy, nazwy plików). */
 export const slugify = (value: string): string =>

@@ -1,0 +1,610 @@
+[
+  {
+    "name": "access-logs-list",
+    "method": "GET",
+    "path": "/api/collections/access_logs/records?sort=-created&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "auth-refresh",
+    "method": "POST",
+    "path": "/api/collections/users/auth-refresh",
+    "headers": {
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "auth-refresh-bad-token",
+    "method": "POST",
+    "path": "/api/collections/users/auth-refresh",
+    "headers": {
+      "Authorization": "nie-prawdziwy-token"
+    },
+    "body": null,
+    "expectedStatus": 401
+  },
+  {
+    "name": "auth-with-otp-success",
+    "method": "POST",
+    "path": "/api/collections/users/auth-with-otp",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "otpId": "$OTP_ID",
+      "password": "$OTP_CODE"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "auth-with-otp-wrong-code",
+    "method": "POST",
+    "path": "/api/collections/users/auth-with-otp",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "otpId": "$OTP_ID",
+      "password": "000000"
+    },
+    "expectedStatus": 400
+  },
+  {
+    "name": "backups-requires-auth",
+    "method": "POST",
+    "path": "/api/backups",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {},
+    "expectedStatus": 401
+  },
+  {
+    "name": "data-requests-list",
+    "method": "GET",
+    "path": "/api/collections/data_requests/records?sort=-received_at&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "deletion-tokens-list",
+    "method": "GET",
+    "path": "/api/collections/deletion_tokens/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "email-messages-list",
+    "method": "GET",
+    "path": "/api/collections/email_messages/records?sort=-created&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "events-list",
+    "method": "GET",
+    "path": "/api/collections/events/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=starts_at&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "events-view",
+    "method": "GET",
+    "path": "/api/collections/events/records/$EVENT_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "favorites-create",
+    "method": "POST",
+    "path": "/api/collections/favorites/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": {
+      "user": "$USER_ID",
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "item_type": "song",
+      "item_id": "$SONG_ID"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "favorites-delete",
+    "method": "DELETE",
+    "path": "/api/collections/favorites/records/$FAV_DELETE_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 204
+  },
+  {
+    "name": "files-missing",
+    "method": "GET",
+    "path": "/api/files/pilgrimages/$PILGRIMAGE_ID/nie-ma-takiego.png?thumb=100x100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 404
+  },
+  {
+    "name": "groups-create",
+    "method": "POST",
+    "path": "/api/collections/groups/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "name": "Grupa 1 — Biało-czerwona",
+      "color": "#C8102E",
+      "sort_order": 1
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "groups-list",
+    "method": "GET",
+    "path": "/api/collections/groups/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "health-check",
+    "method": "GET",
+    "path": "/api/health",
+    "headers": {},
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "map-points-create",
+    "method": "POST",
+    "path": "/api/collections/map_points/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "name": "Kaplica polowa",
+      "lat": 52.2297,
+      "lng": 21.0122,
+      "category": "kaplica",
+      "distance_km": 2.4,
+      "is_published": true
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "map-points-list",
+    "method": "GET",
+    "path": "/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "participants-create",
+    "method": "POST",
+    "path": "/api/collections/participants/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "first_name": "Jan",
+      "last_name": "Kowalski",
+      "email": "jan.kowalski@example.com",
+      "phone": "600100200",
+      "consent_processing": true,
+      "consent_version": "2026-01",
+      "consent_at": "2026-10-25 10:00:00.000Z",
+      "consent_source": "web",
+      "status": "pending"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "participants-create-invalid",
+    "method": "POST",
+    "path": "/api/collections/participants/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": {
+      "user": "$USER_ID",
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "first_name": "Jan",
+      "last_name": "Kowalski",
+      "email": "uczestnik@example.com",
+      "phone": "600100200",
+      "status": "pending"
+    },
+    "expectedStatus": 400
+  },
+  {
+    "name": "participants-export",
+    "method": "GET",
+    "path": "/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&fields=id%2Cfirst_name%2Clast_name%2Cemail%2Cphone%2Cstatus&sort=last_name%2Cfirst_name&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "participants-list-filtered",
+    "method": "GET",
+    "path": "/api/collections/participants/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=last_name%2Cfirst_name&perPage=50",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "participants-update",
+    "method": "PATCH",
+    "path": "/api/collections/participants/records/$PARTICIPANT_ID",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "status": "confirmed"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "participants-view",
+    "method": "GET",
+    "path": "/api/collections/participants/records/$PARTICIPANT_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "pilgrimages-create",
+    "method": "POST",
+    "path": "/api/collections/pilgrimages/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "name": "Pielgrzymka Wojskowa 2026",
+      "slug": "pielgrzymka-2026",
+      "edition": 2026,
+      "start_date": "2026-08-15 06:00:00.000Z",
+      "end_date": "2026-08-20 18:00:00.000Z",
+      "status": "published",
+      "enrollment_open": true,
+      "collect_pesel": false,
+      "retention_months": 12
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "pilgrimages-create-forbidden",
+    "method": "POST",
+    "path": "/api/collections/pilgrimages/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": {
+      "name": "Nie moja pielgrzymka",
+      "slug": "cudza-2026",
+      "edition": 2026,
+      "start_date": "2026-08-15 06:00:00.000Z",
+      "end_date": "2026-08-20 18:00:00.000Z",
+      "status": "draft",
+      "enrollment_open": false,
+      "collect_pesel": false,
+      "retention_months": 12
+    },
+    "expectedStatus": 400
+  },
+  {
+    "name": "pilgrimages-list",
+    "method": "GET",
+    "path": "/api/collections/pilgrimages/records?page=1&perPage=50&sort=-edition",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "pilgrimages-view",
+    "method": "GET",
+    "path": "/api/collections/pilgrimages/records/$PILGRIMAGE_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "plan-days-create",
+    "method": "POST",
+    "path": "/api/collections/plan_days/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "date": "2026-08-16 00:00:00.000Z",
+      "day_number": 2,
+      "title": "Dzień 2 — Droga",
+      "is_published": true
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "plan-days-list",
+    "method": "GET",
+    "path": "/api/collections/plan_days/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&sort=day_number&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "prayers-create",
+    "method": "POST",
+    "path": "/api/collections/prayers/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "slug": "modlitwa-poranna",
+      "title": "Modlitwa poranna",
+      "category": "Poranne",
+      "body": "Panie, dziękujemy za nowy dzień.",
+      "sort_order": 1,
+      "is_published": true
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "prayers-list",
+    "method": "GET",
+    "path": "/api/collections/prayers/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "push-subscriptions-create",
+    "method": "POST",
+    "path": "/api/collections/push_subscriptions/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "user": "$USER_ID",
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "endpoint": "https://push.example.com/subskrypcja-testowa",
+      "p256dh": "testowy-klucz-p256dh",
+      "auth": "testowy-sekret-auth"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "record-missing",
+    "method": "GET",
+    "path": "/api/collections/participants/records/000000000000000",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 404
+  },
+  {
+    "name": "request-otp",
+    "method": "POST",
+    "path": "/api/collections/users/request-otp",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "email": "jan.kowalski@example.com"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "request-otp-invalid",
+    "method": "POST",
+    "path": "/api/collections/users/request-otp",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "email": "nie-email"
+    },
+    "expectedStatus": 400
+  },
+  {
+    "name": "request-otp-unknown",
+    "method": "POST",
+    "path": "/api/collections/users/request-otp",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "email": "nieznany-czytelnik@example.com"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "retention-reports-list",
+    "method": "GET",
+    "path": "/api/collections/retention_reports/records?sort=-planned_for&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "security-events-list",
+    "method": "GET",
+    "path": "/api/collections/security_events/records?sort=-occurred_at&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "songs-create",
+    "method": "POST",
+    "path": "/api/collections/songs/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "slug": "boze-cos-polske",
+      "title": "Boże, coś Polskę",
+      "category": "Patriotyczne",
+      "tags": [
+        "hymn"
+      ],
+      "lines": [
+        {
+          "text": "Boże, coś Polskę",
+          "chords": "D G"
+        }
+      ],
+      "sort_order": 1,
+      "is_published": true
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "songs-delete",
+    "method": "DELETE",
+    "path": "/api/collections/songs/records/$SONG_DELETE_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 204
+  },
+  {
+    "name": "songs-list-filtered",
+    "method": "GET",
+    "path": "/api/collections/songs/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22%20%26%26%20title~%22Maryja%22&perPage=50",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "songs-update",
+    "method": "PATCH",
+    "path": "/api/collections/songs/records/$SONG_ID",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "sort_order": 2
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "songs-view",
+    "method": "GET",
+    "path": "/api/collections/songs/records/$SONG_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "user-points-create",
+    "method": "POST",
+    "path": "/api/collections/user_points/records",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": {
+      "user": "$USER_ID",
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "name": "Miejsce biwaku",
+      "lat": 52.23,
+      "lng": 21.01,
+      "note": "Dobre zejście ze szlaku"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "user-points-list",
+    "method": "GET",
+    "path": "/api/collections/user_points/records?perPage=100",
+    "headers": {
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "users-view-own",
+    "method": "GET",
+    "path": "/api/collections/users/records/$USER_ID",
+    "headers": {
+      "Authorization": "$USER_TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  }
+]

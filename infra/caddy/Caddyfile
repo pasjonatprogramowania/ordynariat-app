@@ -1,9 +1,14 @@
-# Caddy - reverse proxy: jeden adres dla web, admin i API.
-# Ten sam plik lokalnie i na produkcji, roznice tylko przez zmienne
-# srodowiskowe (ADR-0007 pkt 3, ADR-0009 pkt 6).
+# Caddy - wejście produkcyjne (R-05/R-06) i routing Z-16 (D-04).
+# Panel PocketBase /_/ jest niedostępny publicznie (respond 404 - nie 403,
+# żeby nie potwierdzać istnienia panelu).
 #
-# Naglowki bezpieczenstwa (CSP, HSTS, X-Frame-Options) dostarcza R-06 w E8 -
-# nie duplikuj ich tutaj, zostaw to zadanie R-06.
+# Weryfikacja nagłówków:
+#   curl -sI https://<domena>/ | Select-String "content-security-policy|strict-transport|x-frame|permissions-policy|referrer-policy"
+#
+# Polityka CSP: script-src BEZ unsafe-inline i BEZ unsafe-eval.
+# Wyjątek style-src 'unsafe-inline' jest udokumentowany w
+# docs/architecture/bezpieczenstwo.md (Quasar/Leaflet wstrzykują style w runtime).
+
 {
 	email {$CADDY_EMAIL:admin@example.com}
 	admin off
@@ -12,43 +17,60 @@
 {$APP_ADDRESS:http://localhost} {
 	encode zstd gzip
 
-	# Logi dostepu w JSON, z rotacja. Bez cial zadan - nie logujemy
-	# kodow OTP ani danych osobowych (ADR-0010).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
+		-Server
+	}
+
+	# Log bez query stringów i bez nagłówka Authorization (R-05).
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
 			roll_keep 5
 		}
-		format json
+		format json {
+			time_format iso8601
+			fields {
+				request>headers>Authorization delete
+				request>uri query delete
+			}
+		}
 	}
 
 	# Opcjonalne rozszerzenia (np. staging Basic Auth). Pusty katalog nie jest
-	# bledem - pusty glob w import nie failuje. Na stagingu D-13 montuje tutaj
+	# błędem - pusty glob w import nie failuje. Na stagingu D-13 montuje tutaj
 	# infra/caddy/staging.caddy.
 	import /etc/caddy/extra/*.caddy
 
-	# Wazne: `respond` jest w kolejnosci Caddy PO grupach `handle`, wiec
-	# blokady MUSZA byc w `handle` - inaczej /_/ trafia do fallbacku SPA
-	# i zwraca 200 (sprawdzone na zywym stosie).
+	# Ważne: `respond` jest w kolejności Caddy PO grupach `handle`, więc
+	# blokady MUSZĄ być w `handle` - inaczej /_/ trafia do fallbacku SPA
+	# i zwraca 200 (sprawdzone na żywym stosie).
 	handle /healthz {
 		respond "ok" 200
 	}
 
 	# Panel diagnostyczny PocketBase nie jest panelem organizatora
 	# (ADR-0002 pkt 6). Blokada bez przekierowania i bez zdradzania,
-	# ze panel istnieje (brak naglowka Location).
+	# że panel istnieje (brak nagłówka Location).
 	handle /_/* {
 		respond 404
 	}
 
-	# Kolejnosc blokow decyduje o poprawnosci: /api i /admin przed ogolnym.
-	# Zadanie do /api/* nigdy nie zwraca HTML (dowod poprawnej kolejnosci).
+	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
+	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
 	handle /api/* {
 		reverse_proxy api:8090
 	}
 
 	handle /admin/* {
-		# Bez stripowania prefiksu - nginx w obrazie admin obsluguje /admin/ sam.
+		# Panel nie może być indeksowany; nginx w obrazie admin obsługuje
+		# prefiks /admin/ sam (bez stripowania).
+		header X-Robots-Tag "noindex"
 		reverse_proxy admin:8080
 	}
 

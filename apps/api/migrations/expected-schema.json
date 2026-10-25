@@ -22,6 +22,51 @@
       "updateRule": null,
       "deleteRule": null
     },
+    "data_requests": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "due_at": "date",
+        "evidence_url": "url",
+        "kind": "select",
+        "notes": "text",
+        "received_at": "date",
+        "status": "select",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_data_requests_status_due` ON `data_requests` (`status`, `due_at`)",
+        "CREATE INDEX `idx_data_requests_user` ON `data_requests` (`user`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\" || user = @request.auth.id",
+      "createRule": null,
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": null
+    },
+    "deletion_tokens": {
+      "type": "base",
+      "fields": {
+        "attempts": "number",
+        "code_hash": "text",
+        "confirmed": "bool",
+        "created": "autodate",
+        "expires_at": "date",
+        "token_hash": "text",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_deletion_tokens_user` ON `deletion_tokens` (`user`)",
+        "CREATE UNIQUE INDEX `idx_deletion_tokens_hash` ON `deletion_tokens` (`token_hash`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "email_messages": {
       "type": "base",
       "fields": {
@@ -281,6 +326,55 @@
       "createRule": "user = @request.auth.id",
       "updateRule": "user = @request.auth.id",
       "deleteRule": "user = @request.auth.id"
+    },
+    "retention_reports": {
+      "type": "base",
+      "fields": {
+        "anonymized_count": "number",
+        "created": "autodate",
+        "executed_at": "date",
+        "executed_by": "text",
+        "planned_for": "date",
+        "record_count": "number",
+        "scope_hash": "text",
+        "scope_json": "json",
+        "status": "select",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_retention_reports_planned` ON `retention_reports` (`planned_for`)",
+        "CREATE INDEX `idx_retention_reports_status` ON `retention_reports` (`status`)",
+        "CREATE UNIQUE INDEX `idx_retention_reports_hash` ON `retention_reports` (`scope_hash`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\"",
+      "createRule": null,
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": null
+    },
+    "security_events": {
+      "type": "base",
+      "fields": {
+        "count": "number",
+        "created": "autodate",
+        "details": "text",
+        "email_hash": "text",
+        "email_masked": "text",
+        "ip_hash": "text",
+        "occurred_at": "date",
+        "type": "select",
+        "updated": "autodate",
+        "window_seconds": "number"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_security_events_email` ON `security_events` (`email_masked`)",
+        "CREATE INDEX `idx_security_events_type_at` ON `security_events` (`type`, `occurred_at`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\"",
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
     },
     "songs": {
       "type": "base",
