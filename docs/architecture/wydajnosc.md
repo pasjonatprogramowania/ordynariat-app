@@ -35,11 +35,11 @@ Pomiar na zbudowanej aplikacji (`npm run build -w @ordynariat/web` + `node scrip
 | Miara | Przed Z-14 | Po Z-14 | Zmiana |
 | --- | --- | --- | --- |
 | Initial JS w HTML (gzip) | 174,5 kB | **1,1 kB** | −173,4 kB |
-| Start JS do interaktywności (gzip) | 174,5 kB | **142,1 kB** | −32,4 kB |
+| Start JS do interaktywności (gzip) | 174,5 kB | **142,3 kB** | −32,2 kB |
 | CSS (gzip) | 88,8 kB | **23,2 kB** | −65,6 kB |
 | Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
 | Fonty tekstu | @fontsource (wiele podzbiorów) | **52,3 kB** (Poppins 400–700, latin + latin-ext) | mniej pobieranych plików |
-| Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 189 KiB** | −784 KiB |
+| Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
 
 Start aplikacji jest dwufazowy (P-09):
 
@@ -76,7 +76,7 @@ waha się o ±15 ms TBT, więc bramka nie może zależeć od jednego pomiaru.
 | Chunk | Rozmiar (gzip) | Ładowany na starcie |
 | --- | --- | --- |
 | `index` (wejście) | 1,1 kB | tak (HTML) |
-| `bootstrap` (aplikacja + Quasar dla shella) | 55,6 kB | tak, po pierwszej klatce |
+| `bootstrap` (aplikacja + Quasar dla shella) | 55,9 kB | tak, po pierwszej klatce |
 | `vendor-vue` (vue, router, pinia, i18n) | 60,8 kB | tak, po pierwszej klatce |
 | `vendor-zod` (walidacja odpowiedzi API) | 24,6 kB | tak, po pierwszej klatce |
 | `QSelect` (wybór pielgrzymki) | 50,8 kB | tuż po mount (osobny chunk) |
