@@ -56,7 +56,7 @@ export function slugify(text) {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[^\p{L}\p{N}\s-]/gu, '')
     .trim()
-    .replace(/\s+/g, '-')
+    .replace(/\s/g, '-')
 }
 
 export function headingsOf(markdown) {

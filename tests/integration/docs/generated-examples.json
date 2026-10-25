@@ -66,6 +66,26 @@
     "expectedStatus": 401
   },
   {
+    "name": "data-requests-list",
+    "method": "GET",
+    "path": "/api/collections/data_requests/records?sort=-received_at&perPage=100",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "deletion-tokens-list",
+    "method": "GET",
+    "path": "/api/collections/deletion_tokens/records?perPage=10",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "email-messages-list",
     "method": "GET",
     "path": "/api/collections/email_messages/records?sort=-created&perPage=100",
@@ -457,6 +477,26 @@
     "body": {
       "email": "nieznany-czytelnik@example.com"
     },
+    "expectedStatus": 200
+  },
+  {
+    "name": "retention-reports-list",
+    "method": "GET",
+    "path": "/api/collections/retention_reports/records?sort=-planned_for&perPage=100",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "security-events-list",
+    "method": "GET",
+    "path": "/api/collections/security_events/records?sort=-occurred_at&perPage=100",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
     "expectedStatus": 200
   },
   {

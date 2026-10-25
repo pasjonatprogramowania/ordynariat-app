@@ -290,7 +290,7 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | --- | --- | --- |
 | `user` | relation → `users` | kto przeglądał |
 | `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
-| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `export_consents`, `create_consent`, `request_deletion`) |
+| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `export_own_data`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `export_consents`, `create_consent`, `request_deletion`) |
 | `record_count` | number | ile rekordów objął dostęp |
 | `details` | text | krótki, zanonimizowany opis operacji (np. cel eksportu), maks. 300 znaków |
 | `created` | date | automatyczne |
@@ -322,6 +322,49 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 > Kolekcja `email_messages` służy **wyłącznie** do diagnostyki dostarczalności
 > i ponowień — nigdy nie zawiera kodu.
 
+### 3.14 `retention_reports` — raporty retencji (R-03)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `scope_hash` | text (unikalny) | idempotencja raportu dla tego samego zakresu |
+| `planned_for` | date | data wykonania po 30-dniowej karencji |
+| `record_count` / `anonymized_count` | number | ile rekordów do usunięcia / anonimizacji |
+| `scope_json` | json | identyfikatory rekordów objętych raportem (dowód procesu) |
+| `status` | select | `planned` \| `approved` \| `executed` \| `cancelled` |
+| `executed_at` / `executed_by` | date / text | kiedy i przez kogo wykonano |
+
+### 3.15 `security_events` — zdarzenia bezpieczeństwa (R-08)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `type` | select | `otp_abuse` \| `otp_lockout` \| `rate_limit` \| `incident` |
+| `email_masked` | text | maskowany adres (`j***@example.com`) |
+| `email_hash` | text | nieodwracalny skrót do precyzyjnego resetu licznika |
+| `ip_hash` | text | skrót IP (bez pełnego adresu) |
+| `count` / `window_seconds` | number | licznik i okno czasowe |
+| `occurred_at` | date | znacznik UTC |
+| `details` | text | opis bez kodu OTP i danych osobowych |
+
+### 3.16 `data_requests` — rejestr wniosków osób (R-04)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `user` | relation → `users` | wnioskodawca (puste dla wniosku papierowego) |
+| `kind` | select | `access` \| `rectification` \| `export` \| `erasure` \| `restriction` \| `objection` |
+| `received_at` / `due_at` | date | data wpływu i termin 30 dni |
+| `status` | select | `open` \| `done` \| `overdue` |
+| `evidence_url` / `notes` | url / text | dowód odpowiedzi, uwagi |
+
+### 3.17 `deletion_tokens` — potwierdzenie usunięcia konta (R-04)
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `user` | relation → `users` | właściciel wniosku |
+| `token_hash` / `code_hash` | text (unikalny) | skróty tokenu i kodu (nigdy jawnie) |
+| `expires_at` | date | ważność 15 minut |
+| `attempts` | number | liczba błędnych prób (max 5) |
+| `confirmed` | bool | czy kod został potwierdzony |
+
 ### 3.13.1 Zachowanie wbudowanego OTP, które wpływa na model
 
 Ustalenia zweryfikowane na kodzie PocketBase 0.40.5 ([ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md)):
@@ -351,6 +394,10 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
+| `retention_reports` | admin | tylko backend | admin (bez usuwania) |
+| `security_events` | admin | tylko backend | zakaz edycji i usuwania |
+| `data_requests` | admin lub właściciel | tylko backend | admin (zmiana statusu) |
+| `deletion_tokens` | brak | tylko backend | brak |
 
 **Zasady, których nie wolno złamać:**
 
@@ -369,7 +416,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 38552d8 2026-10-25 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 61bf970 2026-10-25 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -388,6 +435,27 @@ erDiagram
         autodate updated
         relation user "-> users"
     }
+    data_requests {
+        autodate created
+        date due_at "wymagane"
+        url evidence_url
+        select kind "wymagane"
+        text notes
+        date received_at "wymagane"
+        select status "wymagane"
+        autodate updated
+        relation user "-> users"
+    }
+    deletion_tokens {
+        number attempts
+        text code_hash "wymagane"
+        bool confirmed
+        autodate created
+        date expires_at "wymagane"
+        text token_hash "wymagane"
+        autodate updated
+        relation user "-> users"
+    }
     email_messages {
         number attempts
         autodate created
@@ -399,26 +467,6 @@ erDiagram
         autodate updated
     }
     events {
-        text address
-        text contact_name
-        text contact_phone
-        text contact_role
-        autodate created
-        relation day "-> plan_days"
-        text description
-        date ends_at
-        relation groups "-> groups"
-        number lat
-        number lng
-        relation pilgrimage "-> pilgrimages"
-        text place_name
-        text slug "wymagane"
-        number sort_order
-        date starts_at "wymagane"
-        json tips
-        text title "wymagane"
-        select type "wymagane"
-        autodate updated
     }
     favorites {
         autodate created
@@ -534,6 +582,47 @@ erDiagram
         relation user "-> users"
         text user_agent
     }
+    retention_reports {
+        number anonymized_count
+        autodate created
+        date executed_at
+        text executed_by
+        date planned_for "wymagane"
+        number record_count
+        text scope_hash "wymagane"
+        json scope_json "wymagane"
+        select status "wymagane"
+        autodate updated
+    }
+    security_events {
+        text address
+        text contact_name
+        text contact_phone
+        text contact_role
+        number count
+        autodate created
+        relation day "-> plan_days"
+        text description
+        text details
+        text email_hash
+        text email_masked
+        date ends_at
+        relation groups "-> groups"
+        text ip_hash
+        number lat
+        number lng
+        date occurred_at "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        text place_name
+        text slug "wymagane"
+        number sort_order
+        date starts_at "wymagane"
+        json tips
+        text title "wymagane"
+        select type "wymagane"
+        autodate updated
+        number window_seconds
+    }
     songs {
         text author
         text category
@@ -565,10 +654,9 @@ erDiagram
         select role "wymagane"
     }
     groups ||--o{ participants : group
-    groups }o--o{ events : groups
+    groups }o--o{ security_events : groups
     pilgrimages ||--o{ access_logs : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
-    pilgrimages ||--o{ events : pilgrimage
     pilgrimages ||--o{ favorites : pilgrimage
     pilgrimages ||--o{ groups : pilgrimage
     pilgrimages ||--o{ map_points : pilgrimage
@@ -576,11 +664,14 @@ erDiagram
     pilgrimages ||--o{ plan_days : pilgrimage
     pilgrimages ||--o{ prayers : pilgrimage
     pilgrimages ||--o{ push_subscriptions : pilgrimage
+    pilgrimages ||--o{ security_events : pilgrimage
     pilgrimages ||--o{ songs : pilgrimage
     pilgrimages ||--o{ user_points : pilgrimage
     pilgrimages ||--o{ users : active_pilgrimage
-    plan_days ||--o{ events : day
+    plan_days ||--o{ security_events : day
     users ||--o{ access_logs : user
+    users ||--o{ data_requests : user
+    users ||--o{ deletion_tokens : user
     users ||--o{ favorites : user
     users ||--o{ participants : user
     users ||--o{ push_subscriptions : user
@@ -600,6 +691,23 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| data_requests.created | autodate | nie | brak danych osobowych |
+| data_requests.due_at | date | nie | brak danych osobowych |
+| data_requests.evidence_url | url | nie | brak danych osobowych |
+| data_requests.kind | select | nie | brak danych osobowych |
+| data_requests.notes | text | tak | okres pielgrzymki + 12 mies. |
+| data_requests.received_at | date | nie | brak danych osobowych |
+| data_requests.status | select | nie | brak danych osobowych |
+| data_requests.updated | autodate | nie | brak danych osobowych |
+| data_requests.user | relation | tak | okres pielgrzymki + 12 mies. |
+| deletion_tokens.attempts | number | nie | brak danych osobowych |
+| deletion_tokens.code_hash | text | nie | brak danych osobowych |
+| deletion_tokens.confirmed | bool | nie | brak danych osobowych |
+| deletion_tokens.created | autodate | nie | brak danych osobowych |
+| deletion_tokens.expires_at | date | nie | brak danych osobowych |
+| deletion_tokens.token_hash | text | nie | brak danych osobowych |
+| deletion_tokens.updated | autodate | nie | brak danych osobowych |
+| deletion_tokens.user | relation | tak | okres pielgrzymki + 12 mies. |
 | email_messages.attempts | number | nie | brak danych osobowych |
 | email_messages.created | autodate | nie | brak danych osobowych |
 | email_messages.error | text | nie | brak danych osobowych |
@@ -608,26 +716,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | email_messages.template | text | nie | brak danych osobowych |
 | email_messages.to | email | tak | 90 dni |
 | email_messages.updated | autodate | nie | brak danych osobowych |
-| events.address | text | tak | okres pielgrzymki + 12 mies. |
-| events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
-| events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
-| events.contact_role | text | nie | brak danych osobowych |
-| events.created | autodate | nie | brak danych osobowych |
-| events.day | relation | nie | brak danych osobowych |
-| events.description | text | nie | brak danych osobowych |
-| events.ends_at | date | nie | brak danych osobowych |
-| events.groups | relation | nie | brak danych osobowych |
-| events.lat | number | nie | brak danych osobowych |
-| events.lng | number | nie | brak danych osobowych |
-| events.pilgrimage | relation | nie | brak danych osobowych |
-| events.place_name | text | nie | brak danych osobowych |
-| events.slug | text | nie | brak danych osobowych |
-| events.sort_order | number | nie | brak danych osobowych |
-| events.starts_at | date | nie | brak danych osobowych |
-| events.tips | json | nie | brak danych osobowych |
-| events.title | text | nie | brak danych osobowych |
-| events.type | select | nie | brak danych osobowych |
-| events.updated | autodate | nie | brak danych osobowych |
 | favorites.created | autodate | nie | brak danych osobowych |
 | favorites.item_id | text | nie | brak danych osobowych |
 | favorites.item_type | select | nie | brak danych osobowych |
@@ -726,6 +814,43 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | push_subscriptions.updated | autodate | nie | brak danych osobowych |
 | push_subscriptions.user | relation | tak | do wycofania subskrypcji |
 | push_subscriptions.user_agent | text | tak | do wycofania subskrypcji |
+| retention_reports.anonymized_count | number | nie | brak danych osobowych |
+| retention_reports.created | autodate | nie | brak danych osobowych |
+| retention_reports.executed_at | date | nie | brak danych osobowych |
+| retention_reports.executed_by | text | nie | brak danych osobowych |
+| retention_reports.planned_for | date | nie | brak danych osobowych |
+| retention_reports.record_count | number | nie | brak danych osobowych |
+| retention_reports.scope_hash | text | nie | brak danych osobowych |
+| retention_reports.scope_json | json | nie | brak danych osobowych |
+| retention_reports.status | select | nie | brak danych osobowych |
+| retention_reports.updated | autodate | nie | brak danych osobowych |
+| security_events.address | text | tak | okres pielgrzymki + 12 mies. |
+| security_events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
+| security_events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| security_events.contact_role | text | nie | brak danych osobowych |
+| security_events.count | number | nie | brak danych osobowych |
+| security_events.created | autodate | nie | brak danych osobowych |
+| security_events.day | relation | nie | brak danych osobowych |
+| security_events.description | text | nie | brak danych osobowych |
+| security_events.details | text | nie | brak danych osobowych |
+| security_events.email_hash | text | nie | brak danych osobowych |
+| security_events.email_masked | text | nie | brak danych osobowych |
+| security_events.ends_at | date | nie | brak danych osobowych |
+| security_events.groups | relation | nie | brak danych osobowych |
+| security_events.ip_hash | text | nie | brak danych osobowych |
+| security_events.lat | number | nie | brak danych osobowych |
+| security_events.lng | number | nie | brak danych osobowych |
+| security_events.occurred_at | date | nie | brak danych osobowych |
+| security_events.pilgrimage | relation | nie | brak danych osobowych |
+| security_events.place_name | text | nie | brak danych osobowych |
+| security_events.slug | text | nie | brak danych osobowych |
+| security_events.sort_order | number | nie | brak danych osobowych |
+| security_events.starts_at | date | nie | brak danych osobowych |
+| security_events.tips | json | nie | brak danych osobowych |
+| security_events.title | text | nie | brak danych osobowych |
+| security_events.type | select | nie | brak danych osobowych |
+| security_events.updated | autodate | nie | brak danych osobowych |
+| security_events.window_seconds | number | nie | brak danych osobowych |
 | songs.author | text | nie | brak danych osobowych |
 | songs.category | text | nie | brak danych osobowych |
 | songs.created | autodate | nie | brak danych osobowych |

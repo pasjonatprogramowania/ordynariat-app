@@ -10,22 +10,10 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..', '..', '..')
 const REAL_FILE = join(ROOT, 'docs', 'architecture', 'api.md')
 
-const COLLECTIONS = [
-  'users',
-  'pilgrimages',
-  'groups',
-  'participants',
-  'songs',
-  'prayers',
-  'plan_days',
-  'events',
-  'map_points',
-  'user_points',
-  'favorites',
-  'push_subscriptions',
-  'access_logs',
-  'email_messages',
-]
+const SCHEMA = JSON.parse(
+  readFileSync(join(ROOT, 'apps', 'api', 'migrations', 'expected-schema.json'), 'utf8'),
+) as { collections: Record<string, unknown> }
+const COLLECTIONS = Object.keys(SCHEMA.collections)
 
 const marker = (name: string): string => `# api-example: ${name}`
 
@@ -92,7 +80,7 @@ describe('extractExamples', () => {
     expect(out.expectedStatus).toBe(200)
   })
 
-  it('(d) prawdziwy api.md: >=15 przykładów, każda z 14 kolekcji ma >=1', () => {
+  it('(d) prawdziwy api.md: >=15 przykładów, każda kolekcja z migracji ma >=1', () => {
     const out = extractExamples(readFileSync(REAL_FILE, 'utf8'))
     expect(out.length).toBeGreaterThanOrEqual(15)
     for (const col of COLLECTIONS) {

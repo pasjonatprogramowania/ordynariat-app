@@ -112,6 +112,10 @@ Konwencja ścieżek (wbudowane API PocketBase, żadnych własnych CRUD):
 | `push_subscriptions` | wyłącznie właściciel | właściciel | właściciel | organizator nie widzi subskrypcji |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania | rejestr dostępu, retencja 12 mies. |
 | `email_messages` | admin | tylko backend (hook) | admin | diagnostyka wysyłki, **bez kodów OTP** |
+| `data_requests` | admin; właściciel widzi własny wniosek | tylko backend (hook) | admin | wniosek o usunięcie danych, termin `due_at` |
+| `deletion_tokens` | tylko superuser | tylko backend (hook) | tylko superuser | jednorazowe tokeny potwierdzające usunięcie; wyłącznie hashe |
+| `retention_reports` | admin | tylko backend (cron) | admin | raport retencji; `scope_json` bez danych osobowych |
+| `security_events` | admin | tylko backend (hook) | zakaz edycji i usuwania | zdarzenia bezpieczeństwa; e-mail maskowany i hash |
 
 ## 3. Endpointy specjalne
 
@@ -584,6 +588,46 @@ curl -sS "$BASE/api/collections/access_logs/records?sort=-created&perPage=100" \
 # expected: 200
 # Kolejka wysyłki (diagnostyka dostarczalności) — tylko admin, bez treści kodów.
 curl -sS "$BASE/api/collections/email_messages/records?sort=-created&perPage=100" \
+  -H "Authorization: $TOKEN"
+```
+
+### data_requests
+
+```bash
+# api-example: data-requests-list
+# expected: 200
+# Wnioski o usunięcie danych — admin widzi wszystkie, użytkownik własny.
+curl -sS "$BASE/api/collections/data_requests/records?sort=-received_at&perPage=100" \
+  -H "Authorization: $TOKEN"
+```
+
+### deletion_tokens
+
+```bash
+# api-example: deletion-tokens-list
+# expected: 200
+# Tokeny potwierdzające usunięcie konta — dostęp wyłącznie dla superusera.
+curl -sS "$BASE/api/collections/deletion_tokens/records?perPage=10" \
+  -H "Authorization: $TOKEN"
+```
+
+### retention_reports
+
+```bash
+# api-example: retention-reports-list
+# expected: 200
+# Raporty retencji — tylko admin; zakres bez danych osobowych.
+curl -sS "$BASE/api/collections/retention_reports/records?sort=-planned_for&perPage=100" \
+  -H "Authorization: $TOKEN"
+```
+
+### security_events
+
+```bash
+# api-example: security-events-list
+# expected: 200
+# Zdarzenia bezpieczeństwa — tylko admin; e-mail maskowany, brak kodów OTP.
+curl -sS "$BASE/api/collections/security_events/records?sort=-occurred_at&perPage=100" \
   -H "Authorization: $TOKEN"
 ```
 

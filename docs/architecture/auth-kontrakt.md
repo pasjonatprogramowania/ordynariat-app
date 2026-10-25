@@ -29,11 +29,11 @@ testowe) muszą przy 429 czekać na koniec okna i ponawiać (`_auth.mjs`,
 
 | Zakres | Próg | Zmienna | Odpowiedź po przekroczeniu |
 | --- | --- | --- | --- |
-| IP / 3600 s | 40 żądań `request-otp` i 40 żądań `auth-with-otp` | `PB_RATE_OTP_PER_HOUR` (domyślnie 40) | `429` `{"message":"Too Many Requests."}` |
+| IP / 3600 s | 20 żądań `request-otp` i 30 żądań `auth-with-otp` | `PB_RATE_OTP_PER_HOUR` (20) / `PB_RATE_AUTH_OTP_PER_HOUR` (30) | `429` `{"message":"Too Many Requests."}` |
 
 - Limiter jest domyślnie WYŁĄCZONY (`rateLimits.enabled = false`); włącza go
   hook `apps/api/hooks/settings.pb.js`, który dokłada reguły `*:requestOTP`
-  i `*:authWithOTP` (`duration 3600`, `maxRequests = PB_RATE_OTP_PER_HOUR`).
+  i `*:authWithOTP` (`duration 3600`, `maxRequests = PB_RATE_OTP_PER_HOUR` / `PB_RATE_AUTH_OTP_PER_HOUR`; domyślnie 20 i 30).
 - Wariant: `onBootstrap` w `apps/api/hooks/settings.pb.js`, ALE z `e.next()`
   NA POCZĄTKU handlera (dostęp do bazy przed `e.next()` jest nielegalny —
   panikuje na poziomie Go, try/catch tego nie łapie, serwer ginie; po `e.next()`
@@ -63,6 +63,6 @@ testowe) muszą przy 429 czekać na koniec okna i ponawiać (`_auth.mjs`,
 sinków testowych `false`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`,
 `MAIL_FROM_NAME`, `PB_ENCRYPTION_KEY` (szyfrowanie ustawień w bazie;
 utrata = utrata konfiguracji SMTP), `OTP_COOLDOWN_SECONDS` (60),
-`OTP_MAX_PER_HOUR` (5), `PB_RATE_OTP_PER_HOUR` (40, limiter per IP),
+`OTP_MAX_PER_HOUR` (5), `PB_RATE_OTP_PER_HOUR` (20, limiter per IP), `PB_RATE_AUTH_OTP_PER_HOUR` (30),
 `OTP_IP_SALT` (sól skrótu IP), `CONSENT_VERSION`
 (domyślnie `2026-01` — wersja treści klauzuli, nie aplikacji).

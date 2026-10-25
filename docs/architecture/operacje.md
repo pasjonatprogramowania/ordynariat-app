@@ -200,6 +200,10 @@ w miejscu wskazanym w § 10.
 | Wiek ostatniego backupu | powyżej 26 h | cron i skrypt na serwerze | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 3 i § 12(e) |
 | Błędy 5xx w API | powyżej 10 w 5 min | logi Caddy | utrzymujący system, telefon z listy kontaktów (§ 10) | 30 min | § 11 krok 4, potem § 12(a) |
 | Nieudane wysyłki e-mail | powyżej 5 w 15 min | tabela `email_messages` i cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz SMTP) i panel dostawcy poczty |
+| Liczba żądań OTP na IP | powyżej 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz 429) i ADR-0011 |
+| Nieudane weryfikacje OTP | powyżej 20/h | tabela `security_events` i logi | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (OTP) i przegląd `security_events` |
+| Nowa podatność krytyczna | CVSS ≥ 9,0 lub `critical` | `security.yml` i Dependabot | administrator systemu, e-mail z listy kontaktów (§ 10) | 7 dni | rejestr wyjątków R-12 i `security.md` |
+| Zaległy raport retencyjny | raport `planned` po terminie powyżej 24 h | tabela `retention_reports` | administrator danych, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 12(f) i procedura R-03 |
 | Rozmiar `data.db` | wzrost o ponad 50% w tydzień bez wyjaśnienia | cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | w tym samym tygodniu | § 7 i uzgodnienie z organizatorem |
 
 ## 6. Migracje bazy
@@ -244,6 +248,49 @@ docker compose exec api /pb/pocketbase migrate history
 | Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | skrypt `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |
 
+### 7.1 Progi OTP
+
+Wartości są kompromisem między ochroną przed spamem a dostępem pielgrzymów
+dzielących jedno WiFi. Zmiana progu to zmiana migracji i testu integracyjnego,
+nie ustawienie w panelu `/_/` (ADR-0002 pkt 3).
+
+| Zakres | Próg | Egzekwuje | Skutek przekroczenia |
+| --- | --- | --- | --- |
+| IP — `request-otp` | 20 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` z `Retry-After` |
+| IP — `auth-with-otp` | 30 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` |
+| E-mail — ponowna wysyłka | 1 żądanie / 60 s | hook `B-08` (`OTP_COOLDOWN_SECONDS`) | `429` „użyj kodu z poprzedniej wiadomości" |
+| E-mail — wysyłki | 5 żądań / h | hook `B-08` (`OTP_MAX_PER_HOUR`) | `429` |
+| Próby wpisania kodu | 5 prób / 180 s | rdzeń PocketBase (zahardkodowane) | odrzucenie; wymagany nowy kod |
+
+> **Uwaga:** [`auth-kontrakt.md`](auth-kontrakt.md) opisuje historyczny próg
+> 40 żądań/h na IP. Wiążące dla tego runbooka są wartości z tabeli powyżej
+> (20/30); rozjazd wymaga aktualizacji `auth-kontrakt.md` w ramach `R-08`.
+
+### 7.2 Procedura „429 dla całej grupy"
+
+Objaw: wielu pielgrzymów w jednym autokarze lub na jednej parafii dostaje `429`
+przy wysyłce kodu, bo dzielą jeden publiczny adres IP.
+
+1. **Potwierdź przyczynę:** w logach Caddy i API sprawdź, że żądania pochodzą
+   z jednego IP i że to limiter IP, a nie limit per e-mail.
+2. **Nie wyłączaj limitera.** Wyłączenie „na wyjazd" zostawia endpoint OTP bez
+   ochrony i jest incydentem procesu.
+3. **Podnieś próg czasowo w migracji** (nie w panelu): dla okna wyjazdu ustaw
+   `*:requestOTP` na `100/h` i `*:authWithOTP` na `150/h`, zachowując limity
+   per e-mail (1/60 s, 5/h) i limit prób 5/180 s.
+4. **Wdróż i sprawdź:** 21. żądanie z tego samego IP powinno przejść; test NAT
+   (dwa konta z jednego IP) musi nadal działać.
+5. **Przywróć wartości po wyjeździe** nową migracją — nie edytuj migracji, która
+   trafiła już na produkcję.
+6. **Zapisz zmianę** w rejestrze operacyjnym i poinformuj organizatora, że
+   uczestnicy powinni zalogować się przed wyjazdem, jeśli to możliwe.
+
+```bash
+# Sprawdzenie historii migracji i restart API po wdrożeniu zmiany
+docker compose exec api /pb/pocketbase migrate history
+docker compose up -d --force-recreate api
+```
+
 ## 8. Dostęp awaryjny do bazy
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · administrator danych
@@ -262,31 +309,30 @@ trzeba przepisać do migracji, inaczej zniknie przy następnym wdrożeniu.
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · administrator danych
 
-| Sekret | Kiedy rotować | Jak |
-| --- | --- | --- |
-| Hasło konta superadministratora PocketBase | co 6 miesięcy i po każdej zmianie personelu | panel `/_/` przez tunel SSH |
-| Klucz API dostawcy e-mail | co 12 miesięcy lub po podejrzeniu | panel dostawcy + `.env` + restart |
-| Klucz SSH wdrożeniowy | co 12 miesięcy | nowy klucz, aktualizacja sekretu `DEPLOY_SSH_KEY` w GitHubie, usunięcie starego z `authorized_keys` |
-| Klucz szyfrowania backupów (`age`) | co 24 miesiące | nowy klucz, stare backupy pozostają odszyfrowywalne starym |
+Pełny inwentarz — nazwy, miejsce przechowywania, właściciel, okres rotacji, blast
+radius, procedury wymiany z komendami, weryfikacja „stare nie działa", kalendarz
+i rejestr rotacji — jest w [`sekrety.md`](sekrety.md). Ten dokument **nie duplikuje**
+tabeli.
 
 **Po rotacji:** sprawdź, czy stare poświadczenia nie działają. Sekret, o którym nie
-wiesz, czy został unieważniony, jest sekretem aktywnym.
+wiesz, czy został unieważniony, jest sekretem aktywnym. Każdy nowy sekret wymaga
+wiersza w [`sekrety.md`](sekrety.md) w tym samym Pull Requeście.
 
 ## 10. Kontakt i eskalacja
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
 
-Bez nazwisk i bez adresów e-mail w repozytorium. Lista kontaktów (numery telefonów,
-adresy e-mail) jest przechowywana **poza repozytorium**: zaszyfrowana notatka
-u administratora danych z kopią u utrzymującego system. Ten paragraf wskazuje role
-i kanały; konkretne numery bierz z listy kontaktów.
+Role i zastępcy są zdefiniowani w [`incydenty.md`](incydenty.md) § 1; lista
+nazwisk i numerów jest w menedżerze haseł zespołu, nie w repozytorium.
 
-| Sytuacja | Kto działa | Kanał | Czas reakcji |
+| Sytuacja | Rola odpowiedzialna | Zastępca | Czas reakcji |
 | --- | --- | --- | --- |
-| System niedostępny w trakcie pielgrzymki | utrzymujący system usuwa awarię, organizator informuje uczestników | telefon do utrzymującego, potem SMS z aktualizacją co 30 min | natychmiast |
-| Podejrzenie wycieku danych | utrzymujący system odcina dostęp, administrator danych ocenia i zgłasza | telefon do obu ról równolegle | natychmiast, zgłoszenie do organu nadzorczego w 72 h |
-| Błąd uniemożliwiający zapis uczestnika | utrzymujący system | e-mail z listy kontaktów | tego samego dnia |
-| Prośba o usunięcie danych | administrator danych | e-mail z listy kontaktów | 30 dni |
+| System niedostępny w trakcie pielgrzymki | koordynator incydentu (utrzymujący) + organizator | druga osoba techniczna | natychmiast |
+| Podejrzenie wycieku danych | koordynator incydentu → administrator danych (Ordynariat) | zastępca koordynatora | natychmiast; zgłoszenie do organu w 72 h |
+| Błąd uniemożliwiający zapis uczestnika | koordynator incydentu (utrzymujący) | druga osoba techniczna | tego samego dnia |
+| Prośba o usunięcie danych | administrator danych | koordynator incydentu | 30 dni |
+| Nowa podatność krytyczna | administrator systemu | koordynator incydentu | 7 dni (R-12) |
+| Incydent z danymi osobowymi | administrator danych | zastępca wyznaczony pisemnie | natychmiast, procedura [`incydenty.md`](incydenty.md) |
 
 Zasady eskalacji:
 

@@ -249,6 +249,60 @@ onRecordRequestOTPRequest((e) => {
     console.log('OTP counter zapis nieudany dla ' + maskEmail(email))
   }
 
+  // 3b. Monitoring nadużycia (R-08): 15 żądań kodu dla jednego adresu w godzinie
+  // to sygnał nadużycia. Zdarzenie nie zawiera kodu ani pełnego adresu (R-05).
+  const requestCount = (hourly ? hourly.length : 0) + 1
+  if (requestCount >= 15) {
+    try {
+      let ip = ''
+      try {
+        ip = typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
+      } catch (ipErr) {
+        ip = ''
+      }
+      const pepper =
+        String($os.getenv('CONSENT_IP_PEPPER') || '').trim() ||
+        String($os.getenv('OTP_IP_SALT') || '').trim() ||
+        'ordynariat-dev-pepper'
+      const hash = $security.sha256(ip + ':' + pepper)
+      const emailHash = $security.sha256(email + ':' + pepper)
+      const masked = maskEmail(email)
+      let event = null
+      try {
+        const rows = $app.findRecordsByFilter(
+          'security_events',
+          'type = {:type} && email_hash = {:ehash} && occurred_at > {:since}',
+          '-occurred_at',
+          1,
+          0,
+          { type: 'otp_abuse', ehash: emailHash, since: sinceHour },
+        )
+        if (rows && rows.length > 0) event = rows[0]
+      } catch (findErr) {
+        event = null
+      }
+      if (event) {
+        event.set('count', requestCount)
+        event.set('occurred_at', new Date().toISOString())
+        $app.save(event)
+      } else {
+        const created = new Record($app.findCollectionByNameOrId('security_events'), {
+          type: 'otp_abuse',
+          email_masked: masked,
+          email_hash: emailHash,
+          ip_hash: hash,
+          count: requestCount,
+          window_seconds: 3600,
+          occurred_at: new Date().toISOString(),
+          details: 'limit żądań OTP na adres',
+        })
+        $app.save(created)
+      }
+    } catch (eventErr) {
+      console.log('OTP abuse event zapis nieudany')
+    }
+  }
+
   e.next()
 })
 
