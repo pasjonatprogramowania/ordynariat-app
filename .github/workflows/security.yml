@@ -128,7 +128,9 @@ jobs:
     name: CodeQL (JS/TS)
     runs-on: ubuntu-latest
     # Wymaga włączenia code scanning w ustawieniach repozytorium (operacja człowieka).
-    # Do tego czasu wynik jest raportowany, ale nie blokuje PR-a - inaczej żaden PR nie przejdzie.
+    # Do tego czasu uruchamiamy CodeQL tylko poza PR-em; wynik jest raportowany,
+    # ale nie blokuje merge (inaczej żaden PR nie przejdzie).
+    if: github.event_name != 'pull_request'
     continue-on-error: true
     timeout-minutes: 20
     steps:
