@@ -244,6 +244,22 @@ test('restore-test.sh dopisuje wiersz do rejestru (--record-file)', (t) => {
   )
 })
 
+test('restore-test.sh na obciętym .age: kod 1 i brak częściowo odtworzonego środowiska', (t) => {
+  if (!needAge(t) || !shared.ageFile) {
+    t.skip('brak backupu .age')
+    return
+  }
+  const dir = tempDir('ord-corrupt-')
+  const broken = join(dir, 'backup-2026-10-01_0200-daily.tar.gz.age')
+  const bytes = readFileSync(shared.ageFile).subarray(0, 40)
+  writeFileSync(broken, bytes)
+  const r = runBash(RESTORE_TEST_SH, ['--backup', broken, '--no-record'], {
+    env: bashEnv({ AGE_IDENTITY_FILE: shared.key }),
+  })
+  assert.equal(r.status, 1, `stdout=${r.stdout} stderr=${r.stderr}`)
+  assert.match(r.stderr, /odtworzenie nie powiodło się/)
+})
+
 test('restore-test.sh bez klucza: kod 2', (t) => {
   if (!shared.ageFile) {
     t.skip('brak backupu .age')

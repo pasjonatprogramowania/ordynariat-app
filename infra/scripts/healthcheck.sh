@@ -6,7 +6,7 @@
 # Zmienne środowiskowe (wszystkie opcjonalne):
 #   HEALTHCHECK_BASE_URL    bazowy URL API (domyślnie http://127.0.0.1:8090)
 #   HEALTHCHECK_THRESHOLDS  ścieżka do thresholds.json
-#   HEALTHCHECK_DISK_PATH   monitorowany punkt montowania (domyślnie /)
+#   HEALTHCHECK_DISK_PATH   monitorowany punkt montowania (domyślnie $BACKUP_DEST albo /)
 #   HEALTHCHECK_BACKUP_STATE ścieżka do last-backup.json (domyślnie $BACKUP_DEST/last-backup.json)
 #   HEALTHCHECK_CADDY_LOG   log dostępu Caddy w formacie JSON (brak pliku = pominięcie kontroli 5xx)
 #   ALERT_EMAIL             adres odbiorcy alertu (wymaga programu `mail`)
@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 BASE_URL="${HEALTHCHECK_BASE_URL:-http://127.0.0.1:8090}"
 THRESHOLDS="${HEALTHCHECK_THRESHOLDS:-$REPO_ROOT/infra/monitoring/thresholds.json}"
-DISK_PATH="${HEALTHCHECK_DISK_PATH:-/}"
+DISK_PATH="${HEALTHCHECK_DISK_PATH:-${BACKUP_DEST:-/}}"
 BACKUP_STATE="${HEALTHCHECK_BACKUP_STATE:-${BACKUP_DEST:-/var/backups/ordynariat}/last-backup.json}"
 CADDY_LOG="${HEALTHCHECK_CADDY_LOG:-/var/log/caddy/access.log}"
 
