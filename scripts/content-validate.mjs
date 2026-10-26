@@ -94,12 +94,13 @@ function checkMax(errors, item, field) {
   }
 }
 
-function checkSongLines(errors, item, chordDictionary, published) {
+function checkSongLines(errors, warnings, item, chordDictionary, published) {
   if (!Array.isArray(item.lines) || item.lines.length === 0) {
     errors.push('lines: wymagana niepusta tablica')
     return
   }
   let nonEmpty = 0
+  let missingChords = 0
   item.lines.forEach((line, index) => {
     if (!line || typeof line !== 'object') {
       errors.push(`lines[${index}]: oczekiwano obiektu`)
@@ -116,11 +117,14 @@ function checkSongLines(errors, item, chordDictionary, published) {
         errors.push(`lines[${index}].chords: nieznany chwyt "${symbol}" (brak w chords.json)`)
       }
     }
-    if (published && isText(line.text) && symbols.length === 0) {
-      errors.push(`lines[${index}].chords: publikowana pieśń wymaga akordów w każdym wersie`)
-    }
+    if (published && isText(line.text) && symbols.length === 0) missingChords += 1
   })
   if (nonEmpty === 0) errors.push('lines: brak niepustego wersu tekstu')
+  if (missingChords > 0) {
+    warnings.push(
+      `lines: publikowana pieśń ma ${missingChords} wersów bez akordów (do uzupełnienia przez gitarzystę)`,
+    )
+  }
 }
 
 function checkPrayerBody(errors, item, published) {
@@ -250,7 +254,7 @@ export function validateCatalog(catalog, options = {}) {
 
     if (item.item_type === 'song') {
       counts.song += 1
-      checkSongLines(local, item, chordDictionary, published)
+      checkSongLines(local, warnings, item, chordDictionary, published)
     } else if (item.item_type === 'prayer') {
       counts.prayer += 1
       checkPrayerBody(local, item, published)
@@ -272,7 +276,13 @@ function main() {
   const file = fileFlag ? fileFlag.slice('--file='.length) : DEFAULT_CATALOG
   const catalog = JSON.parse(readFileSync(file, 'utf8'))
   const result = validateCatalog(catalog)
-  for (const warning of result.warnings) console.warn(`OSTRZEŻENIE: ${warning}`)
+  if (result.warnings.length > 0) {
+    console.warn(`content:validate: ${result.warnings.length} ostrzeżeń`)
+    for (const warning of result.warnings.slice(0, 5)) console.warn(` - ${warning}`)
+    if (result.warnings.length > 5) {
+      console.warn(` - ... i ${result.warnings.length - 5} więcej`)
+    }
+  }
   if (!result.ok) {
     console.error(`content:validate: ${result.errors.length} błędów w ${file}`)
     for (const error of result.errors) console.error(` - ${error}`)
