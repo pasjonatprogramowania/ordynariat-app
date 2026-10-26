@@ -81,7 +81,7 @@ Zmiana progu wymaga zmiany pliku **i** nowego ADR-a.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
-Pomiar to **mediana z 3 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
+Pomiar to **mediana z 5 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
 przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
 
@@ -110,9 +110,9 @@ wątku są krótsze (TBT), a zmiana kodu aplikacji nie unieważnia vendorów.
 | Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
 | Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
 
-Lighthouse mobile 4G dla `/plan` (mediana z 3 przebiegów): **performance 0,94**,
-**LCP ≈ 980 ms**, **TBT ≈ 290 ms**, **TTI ≈ 2,9 s**, **CLS 0,016**.
-Pojedyncze przebiegi: LCP 960–1 068 ms, TBT 265–275 ms na nieobciążonej maszynie.
+Lighthouse mobile 4G dla `/plan` (mediana z 5 przebiegów): **performance 0,97–0,99**,
+**LCP ≈ 1 090 ms**, **TBT 120–196 ms**, **TTI 2,44–2,59 s**, **CLS 0,0**.
+Pojedyncze przebiegi na nieobciążonej maszynie: LCP 1 089–1 094 ms, TBT 120–196 ms.
 
 ### Chunki (nazwy stabilne)
 
@@ -139,7 +139,7 @@ node scripts/check-bundle-size.mjs apps/web/dist
 # 2. Bramka PWA (precache i manifest)
 node scripts/check-pwa-build.mjs
 
-# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 3 przebiegi)
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 5 przebiegów)
 npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
 # 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)

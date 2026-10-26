@@ -321,6 +321,12 @@ jobs:
         with:
           name: dist-web
           path: apps/web/dist
+      # Zimny start runnera daje pojedynczy długi task >1 s. Rozgrzewka poza
+      # medianą usuwa ten outlier bez zmiany progów i throttlingu.
+      - name: Rozgrzewka Lighthouse (poza medianą)
+        run: npx lhci collect --config tests/lighthouse/lighthouserc.json --collect.numberOfRuns=1
+      - name: Usuń raport rozgrzewki
+        run: rm -rf .lighthouseci
       - name: Lighthouse CI
         run: npx lhci autorun --config tests/lighthouse/lighthouserc.json
       - name: Raport porównawczy z bazą
