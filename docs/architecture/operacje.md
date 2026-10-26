@@ -21,7 +21,7 @@
 
 ## 2. Wdrożenie
 
-> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+> Zweryfikowano: 2026-10-26 · 31a4bad · utrzymujący system
 
 ### 2.1 Przed tagiem: wpis w CHANGELOG i release notes
 
@@ -75,6 +75,11 @@ DEPLOY_ENV=production BASE_URL=https://<domena> \
 (dodaj pole → wypełnij → dopiero w kolejnym wydaniu usuwaj stare). Jeśli wydanie
 zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz § 4.
 
+`rollback.sh` akceptuje obraz obecny lokalnie (nie wymaga wtedy rejestru) i uruchamia
+kontrolę migracji przez Node, a gdy serwer go nie ma — w kontenerze bieżącego obrazu
+API (`--entrypoint node`). Dzięki temu rollback działa na serwerze, na którym jest
+tylko Docker.
+
 ### 2.5 Smoke test — co dokładnie sprawdza
 
 | # | Sprawdzenie | Oczekiwany wynik |
@@ -83,13 +88,18 @@ zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz 
 | 2 | `GET /` | `200`, zawiera `<div id="app">` |
 | 3 | `GET /admin/` | `200` |
 | 4 | `GET /api/health` | `200` |
-| 5 | `POST /api/collections/users/request-otp` z nieistniejącym adresem | `200 {"otpId":...}` (PocketBase 0.40.5; bez kodu OTP — patrz `auth-kontrakt.md` § 3) |
+| 5 | `POST /api/collections/users/request-otp` z unikalnym adresem `smoke-<czas>-<pid>@example.com` | `200 {"otpId":...}` (PocketBase 0.40.5; bez kodu OTP — patrz `auth-kontrakt.md` § 3). Unikalny adres omija limit OTP per e-mail przy kolejnych smoke testach |
 | 6 | `GET /api/collections/songs/records` | `200`, `Content-Type: application/json` |
 | 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
 | 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
 
 Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane. Skrypt:
 `bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
+
+Na stagingu cały ruch poza `/healthz` jest chroniony Basic Auth (D-13), dlatego
+smoke test potrzebuje danych logowania w zmiennej `SMOKE_AUTH` (format
+`użytkownik:hasło`). `/healthz` jest wyłączony z Basic Auth, żeby healthcheck
+Dockera, deploy i monitoring działały bez sekretów w adresie.
 
 ### 2.6 Środowiska
 
@@ -100,17 +110,72 @@ Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane. Skrypt:
 | production | `docker-compose.yml` | `<domena>`, HTTPS | `DEPLOY_*` | dane rzeczywiste uczestników |
 
 Staging: osobny projekt compose (`ordynariat-staging`), osobne wolumeny,
-`SEED_ON_START=true` i Basic Auth + `X-Robots-Tag: noindex`. **Zakaz kopiowania
-bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
+`SEED_ON_START=true` i Basic Auth + `X-Robots-Tag: noindex`. `/healthz` jest
+wyłączony z Basic Auth (healthcheck). Deploy na staging czyta `.env.staging`
+(`DEPLOY_ENV=staging`) i domyślnie bierze dane z wolumenu `pb_data_staging`.
+**Zakaz kopiowania bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
 
 ### 2.7 Rejestr wdrożeń i rollbacków
 
 | Data | Wersja | Kto | Smoke | Rollback | Powód |
 | --- | --- | --- | --- | --- | --- |
-| — | — | — | — | — | pierwszy wpis po wdrożeniu |
+| 2026-10-26 | `v0.1.0-drill` → `v0.2.0-drill` | agent (ćwiczenie lokalne, NIE staging) | PASS 9/9 | nie | deploy na stosie staging-equivalent |
+| 2026-10-26 | `v0.2.0-drill` → `v0.1.0-drill` | agent (ćwiczenie lokalne, NIE staging) | PASS 9/9 | tak (drill) | rollback przez `IMAGE_TAG` |
 
 `deploy.sh` i `rollback.sh` wypisują linię `ROLLBACK|data|z_tag|na_tag|powód|wynik`,
-którą człowiek wkleja do tabeli. Rollback obrazu nie cofa migracji bazy — patrz § 6.
+którą człowiek wkleja do tabeli. `rollback.sh` zapisuje ją też do `ROLLBACK_LOG`
+(domyślnie plik `rollback.log` obok skryptu, ignorowany przez git). Rollback
+obrazu nie cofa migracji bazy — patrz § 6.
+
+### 2.8 Ćwiczenie runtime wdrożenia i rollbacku (D-10/D-11)
+
+Ćwiczenie odtwarza całą procedurę bez zewnętrznego serwera i bez sekretów:
+buduje obrazy z bieżącego commita, publikuje je w lokalnym rejestrze
+(`registry:2.8.3`), podnosi compose stagingowy z nakładką
+`infra/docker/docker-compose.drill.yml`, robi backup (age), smoke, deploy nowego
+tagu, rollback do poprzedniego i dwa testy negatywne.
+
+```bash
+bash infra/scripts/verify-deploy-runtime.sh
+# Windows/WSL: uruchom w WSL (Docker Desktop); skrypt sam wybierze katalog roboczy
+```
+
+Wynik pierwszego przebiegu z 2026-10-26 (commit `0719d61`, WSL + Docker Desktop):
+
+```text
+DRILL RESULT: PASS
+commit: 0719d61
+stos początkowy: v0.1.0-drill (smoke 9/9)
+deploy: v0.1.0-drill -> v0.2.0-drill (backup OK, smoke 9/9)
+rollback: v0.2.0-drill -> v0.1.0-drill (smoke 9/9, wpis ROLLBACK|)
+backup age: 1 archiwum(a)
+test negatywny rollback: exit 2, wersja bez zmian
+test negatywny deploy: exit 2, wersja bez zmian
+sekrety w logach: brak
+```
+
+Log API po starcie i po deployu zawierał `[entrypoint] migracje zastosowane`,
+a `check-migration-compat.mjs` zwrócił `OK: brak naruszeń kompatybilności
+(10 plików migracji)`.
+
+Po scaleniu mastera (`31a4bad`, 11 plików migracji) ćwiczenie powtórzono:
+`DRILL RESULT: PASS`, deploy i rollback po smoke 9/9, backup age OK, testy
+negatywne z kodami 2 i bez zmiany wersji.
+
+To samo ćwiczenie uruchamia workflow `.github/workflows/deploy-drill.yml`
+(`workflow_dispatch`, runner Ubuntu, bez sekretów). Po wypchnięciu gałęzi link
+do przebiegu znajdziesz w Actions → „Deploy drill (runtime, bez sekretów)”.
+Workflow jest źródłem linku do runa wymaganego w issue #169.
+
+Ćwiczenie **nie zastępuje** wdrożenia na serwer staging: nie testuje SSH,
+sekretów `STAGING_*`, logowania do `ghcr.io` ani prawdziwej domeny. Taki przebieg
+pozostaje do wykonania, gdy środowisko staging i sekrety będą skonfigurowane;
+jego wynik dopisz do tabeli w § 2.7.
+
+Przy okazji ćwiczenie wykryło i domknęło błędy runtime: Basic Auth obejmował
+`/healthz` (staging był `unhealthy`), powtórzony smoke test dostawał `429` przez
+stały adres OTP, a `rollback.sh` wymagał Node i manifestu w rejestrze nawet gdy
+obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 
 ## 3. Backup
 
@@ -375,7 +440,7 @@ Aktualizacja to **zmiana backendu**, nie rutynowy bump:
 
 ## 6. Migracje bazy
 
-> Zweryfikowano: 2026-10-25 · 38552d8 · deweloper
+> Zweryfikowano: 2026-10-26 · 31a4bad · deweloper
 
 ```bash
 # Stan: entrypoint przy starcie wypisuje liczbę plików i wynik migrate up.
@@ -402,7 +467,16 @@ node scripts/check-migration-compat.mjs
 Skrypt `check-migration-compat.mjs` analizuje sekcje `up` plików
 `apps/api/migrations/*.js` i blokuje usunięcie pola/kolekcji oraz zmianę typu
 pola. To heurystyka — przy wątpliwości decyduje człowiek (AGENTS.md § 13 pkt 2).
+Gdy `--from` jest tagiem obrazu, a nie refem gita (`sha-*`, tag drill), skrypt
+nie przerywa rollbacku: wypisuje ostrzeżenie i analizuje bieżący katalog migracji.
 Zasady pisania migracji: `apps/api/migrations/README.md`.
+
+**Wynik ćwiczenia runtime (2026-10-26):** po starcie stosu i po deployu log API
+zawierał `[entrypoint] migracje zastosowane`; `check-migration-compat.mjs`
+zwrócił `OK: brak naruszeń kompatybilności (10 plików migracji; po scaleniu
+mastera 11)`, a rollback do poprzedniego `IMAGE_TAG` przeszedł smoke test 9/9.
+Na serwerze bez Node kontrola uruchamia się w kontenerze bieżącego obrazu API
+(`--entrypoint node`).
 
 **Zasady:**
 1. Migracja uruchamia się automatycznie przy starcie kontenera — nie trzeba jej wywoływać ręcznie na produkcji.
@@ -429,6 +503,8 @@ Zasady pisania migracji: `apps/api/migrations/README.md`.
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużytych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker albo pusta kolejka | 1) `docker compose ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? 4) `docker compose logs push-worker` — błędy wysyłki i `last_error` w kolejce |
 | Feed iCal zwraca 404 po zmianie tokenu | patrz [`sekrety.md`](sekrety.md) (rotacja `pilgrimages.ical_token`) | użytkownik musi dodać kalendarz ponownie z nowym adresem |
+| Caddy na stagingu `unhealthy`, deploy czeka na `/healthz` | Basic Auth obejmował `/healthz` | `infra/caddy/staging.caddy` musi mieć `@protected not path /healthz` |
+| Smoke po deployu dostaje `429` na `request-otp` | stały adres testowy trafił w limit OTP per e-mail | skrypt używa unikalnego `SMOKE_EMAIL`; nie ustawiaj stałego adresu |
 | 429 przy wysyłce kodu dla całej grupy naraz | wbudowany limiter kluczuje po adresie IP, a pielgrzymi dzielą jedno WiFi | poluzuj próg IP w ustawieniach `RateLimits` (nie wyłączaj) i polegaj na limitach per e-mail z hooka |
 | Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | skrypt `infra/scripts/backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |

@@ -6,7 +6,11 @@
 # UWAGA: Caddy nie ma składni `:?` (twardy błąd przy braku zmiennej).
 # Pusty STAGING_BASIC_AUTH_HASH rozwali walidację Caddy - i dobrze: staging
 # bez hasła nie może wystartować. Hash generuje `caddy hash-password`.
-basic_auth {
+# /healthz MUSI być dostępny bez Basic Auth: korzystają z niego healthcheck
+# Dockera, deploy.sh (bramka wdrożenia) i monitoring. Reszta ruchu wymaga
+# logowania — inaczej staging byłby publiczny (D-13).
+@protected not path /healthz
+basic_auth @protected {
 	{$STAGING_BASIC_AUTH_USER:staging} {$STAGING_BASIC_AUTH_HASH}
 }
 header X-Robots-Tag "noindex, nofollow"

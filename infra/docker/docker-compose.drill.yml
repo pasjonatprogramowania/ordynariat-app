@@ -1,0 +1,41 @@
+# Nakładka WYŁĄCZNIE do ćwiczenia runtime (infra/scripts/verify-deploy-runtime.sh).
+# Nie używać na produkcji ani na stagingu.
+#
+# Izoluje ćwiczenie od prawdziwego stagingu:
+#   - osobny projekt compose i osobne porty hosta,
+#   - katalog danych z hosta (bind mount), żeby backup.sh mógł go odczytać
+#     bez wchodzenia do wnętrza VM Dockera,
+#   - własne wolumeny Caddy (bez globalnych nazw stagingu).
+name: ordynariat-drill
+
+services:
+  api:
+    ports: !override
+      - '18091:8090'
+    volumes: !override
+      - '${DRILL_PB_DATA_DIR:?Ustaw DRILL_PB_DATA_DIR na katalog tymczasowy}:/pb/pb_data'
+    environment:
+      APP_ENV: drill
+      # Ćwiczenie nie może zależeć od seeda ani wydłużać startu.
+      SEED_ON_START: 'false'
+
+  # Ćwiczenie nie testuje powiadomień push; bez tego profilu compose
+  # próbowałby zbudować push-worker z kodu źródłowego.
+  push-worker:
+    profiles: ['drill-disabled']
+
+  caddy:
+    ports: !override
+      - '18081:80'
+      - '18444:443'
+    volumes: !override
+      - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../infra/caddy/staging.caddy:/etc/caddy/extra/staging.caddy:ro
+      - caddy_data_drill:/data
+      - caddy_config_drill:/config
+      - caddy_logs_drill:/var/log/caddy
+
+volumes:
+  caddy_data_drill:
+  caddy_config_drill:
+  caddy_logs_drill:

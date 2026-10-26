@@ -7,15 +7,31 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ENV_FILE="${ROOT}/.env"
 DEPLOY_ENV="${DEPLOY_ENV:-production}"
-BASE_URL="${BASE_URL:-http://localhost:8080}"
-REGISTRY_OWNER="pasjonatprogramowania"
-
-if [ "$DEPLOY_ENV" = "staging" ]; then
-  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml -f ${ROOT}/infra/docker/docker-compose.staging.yml"
+if [ -n "${ENV_FILE:-}" ]; then
+  case "$ENV_FILE" in
+    /*) ;;
+    *) ENV_FILE="${ROOT}/${ENV_FILE}" ;;
+  esac
+elif [ "$DEPLOY_ENV" = "staging" ]; then
+  ENV_FILE="${ROOT}/.env.staging"
 else
-  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml"
+  ENV_FILE="${ROOT}/.env"
+fi
+if [ "$DEPLOY_ENV" = "staging" ]; then
+  BASE_URL="${BASE_URL:-http://localhost:8081}"
+else
+  BASE_URL="${BASE_URL:-http://localhost:8080}"
+fi
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}"
+
+COMPOSE_FILES=(-f "${ROOT}/infra/docker/docker-compose.yml")
+if [ "$DEPLOY_ENV" = "staging" ]; then
+  COMPOSE_FILES+=(-f "${ROOT}/infra/docker/docker-compose.staging.yml")
+fi
+# Dodatkowa nakładka (ćwiczenie runtime); wyłącznie testowa.
+if [ -n "${COMPOSE_EXTRA_FILE:-}" ]; then
+  COMPOSE_FILES+=(-f "${COMPOSE_EXTRA_FILE}")
 fi
 
 log_step() {
@@ -41,30 +57,66 @@ if [ -z "$CURRENT_TAG" ]; then
   echo "BŁĄD: brak klucza IMAGE_TAG w .env." >&2
   exit 1
 fi
+# Rejestr lokalny ćwiczenia nie może brudzić repozytorium (domyślnie plik
+# jest ignorowany przez git, ale można wskazać inny przez ROLLBACK_LOG).
+ROLLBACK_LOG="${ROLLBACK_LOG:-${ROOT}/infra/scripts/rollback.log}"
 
 # (0) Sprawdzenie kompatybilności migracji — blokuje rollback przy zmianach
 # nieodwracalnych (D-11 krok 3). Brak skryptu = pomiń z ostrzeżeniem.
 COMPAT_SCRIPT="${ROOT}/scripts/check-migration-compat.mjs"
+
+# Serwer wdrożeniowy może nie mieć Node (uruchamia tylko Dockera), dlatego
+# sprawdzenie działa też w kontenerze bieżącego obrazu API — ten sam, który
+# właśnie działa. Kod 1 = realne naruszenie, inny = brak możliwości sprawdzenia.
+run_compat_check() {
+  local from="$1" to="$2" runner
+  if command -v node >/dev/null 2>&1; then
+    node "$COMPAT_SCRIPT" --from "$from" --to "$to"
+    return
+  fi
+  runner="${IMAGE_REGISTRY}/ordynariat-api:${CURRENT_TAG}"
+  if ! docker image inspect "$runner" >/dev/null 2>&1; then
+    echo "OSTRZEŻENIE: brak node i obrazu ${runner} — nie można sprawdzić migracji." >&2
+    return 3
+  fi
+  docker run --rm --entrypoint node \
+    -v "${ROOT}:/repo:ro" -w /repo \
+    "$runner" scripts/check-migration-compat.mjs --from "$from" --to "$to"
+}
+
 if [ -f "$COMPAT_SCRIPT" ]; then
   log_step "sprawdzam kompatybilność migracji ${CURRENT_TAG} -> ${TARGET_TAG}"
-  if ! node "$COMPAT_SCRIPT" --from "$CURRENT_TAG" --to "$TARGET_TAG"; then
-    echo "BŁĄD: rollback zablokowany — nowsza migracja usunęła pole używane przez starszą wersję." >&2
-    echo "Decyzja człowieka wymagana (AGENTS.md §13 pkt 2). Bezpieczna droga: odtworzenie backupu." >&2
+  if run_compat_check "$CURRENT_TAG" "$TARGET_TAG"; then
+    log_step "kompatybilność migracji: OK"
+  else
+    COMPAT_RC=$?
+    if [ "$COMPAT_RC" -eq 1 ]; then
+      echo "BŁĄD: rollback zablokowany — nowsza migracja usunęła pole używane przez starszą wersję." >&2
+      echo "Decyzja człowieka wymagana (AGENTS.md §13 pkt 2). Bezpieczna droga: odtworzenie backupu." >&2
+    else
+      echo "BŁĄD: nie udało się sprawdzić kompatybilności migracji (kod ${COMPAT_RC}) — rollback przerwany." >&2
+    fi
     exit 1
   fi
-  log_step "kompatybilność migracji: OK"
 else
   echo "OSTRZEŻENIE: brak scripts/check-migration-compat.mjs — pomijam sprawdzenie migracji." >&2
 fi
 
-# (a) Sprawdź, czy obraz z danym tagiem istnieje w rejestrze.
-# Bez tego nie zmieniamy wersji (exit 2).
-log_step "sprawdzam obraz ghcr.io/${REGISTRY_OWNER}/ordynariat-api:${TARGET_TAG}"
-if ! docker manifest inspect "ghcr.io/${REGISTRY_OWNER}/ordynariat-api:${TARGET_TAG}" >/dev/null 2>&1; then
-  echo "BŁĄD: obraz ${TARGET_TAG} nie istnieje w rejestrze — wersja niezmieniona." >&2
+# (a) Sprawdź, czy obraz z danym tagiem jest dostępny.
+# Obraz obecny lokalnie wystarczy do rollbacku — rejestr bywa nieosiągalny
+# w trakcie incydentu, a liczy się to, co serwer może uruchomić.
+# Bez obrazu nie zmieniamy wersji (exit 2).
+TARGET_IMAGE="${IMAGE_REGISTRY}/ordynariat-api:${TARGET_TAG}"
+log_step "sprawdzam obraz ${TARGET_IMAGE}"
+if docker image inspect "$TARGET_IMAGE" >/dev/null 2>&1; then
+  log_step "obraz ${TARGET_TAG} jest dostępny lokalnie"
+elif ! docker manifest inspect "$TARGET_IMAGE" >/dev/null 2>&1 \
+  && ! docker pull "$TARGET_IMAGE" >/dev/null 2>&1; then
+  echo "BŁĄD: obraz ${TARGET_TAG} nie jest dostępny lokalnie ani w rejestrze ${IMAGE_REGISTRY} — wersja niezmieniona." >&2
   exit 2
+else
+  log_step "obraz ${TARGET_TAG} pobrany z rejestru ${IMAGE_REGISTRY}"
 fi
-log_step "obraz ${TARGET_TAG} istnieje w rejestrze"
 
 # (b)-(c) Zapisz bieżący tag jako wycofany, ustaw docelowy (atomowo, 600).
 set_image_tag() {
@@ -86,12 +138,10 @@ log_step "IMAGE_TAG ustawiony na ${TARGET_TAG} (poprzedni: ${CURRENT_TAG})"
 
 bring_up() {
   log_step "docker compose pull: start"
-  # shellcheck disable=SC2086
-  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES pull
+  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull
   log_step "docker compose pull: OK"
   log_step "docker compose up -d: start"
-  # shellcheck disable=SC2086
-  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES up -d
+  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
   log_step "docker compose up -d: OK"
   log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
   local waited=0
@@ -118,12 +168,12 @@ else
   bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL" || true
   ROLLBACK_LINE="ROLLBACK|$(date -u +%F)|${CURRENT_TAG}|${TARGET_TAG}|${REASON:-brak powodu}|FAIL (przywrócono ${CURRENT_TAG})"
   echo "$ROLLBACK_LINE"
-  echo "$ROLLBACK_LINE" >> "${ROOT}/infra/scripts/rollback.log" || true
+  echo "$ROLLBACK_LINE" >> "$ROLLBACK_LOG" || true
   exit 1
 fi
 
 # Wpis do wklejenia do rejestru wdrożeń w docs/architecture/operacje.md.
 ROLLBACK_LINE="ROLLBACK|$(date -u +%F)|${CURRENT_TAG}|${TARGET_TAG}|${REASON:-brak powodu}|${SMOKE_RESULT}"
 echo "$ROLLBACK_LINE"
-echo "$ROLLBACK_LINE" >> "${ROOT}/infra/scripts/rollback.log" || true
+echo "$ROLLBACK_LINE" >> "$ROLLBACK_LOG" || true
 log_step "rollback finished: ${TARGET_TAG} działa"

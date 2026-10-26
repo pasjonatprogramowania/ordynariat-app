@@ -189,6 +189,16 @@ function loadFromWorkdir() {
 }
 
 // Wczytanie migracji z rewizji gita (bez shella — execFileSync z argv).
+// Zwraca null, gdy ref nie istnieje (np. tag obrazu `sha-*` nie jest tagiem
+// gita) — rollback nie może się wtedy wywrócić na `git ls-tree`.
+function tryLoadFromRef(ref) {
+  try {
+    return loadFromRef(ref)
+  } catch {
+    return null
+  }
+}
+
 function loadFromRef(ref) {
   const tree = execFileSync('git', ['ls-tree', '-r', '--name-only', ref, '--', 'apps/api/migrations'], {
     cwd: ROOT,
@@ -216,10 +226,22 @@ if (IS_MAIN) {
   // `--from` jest aliasem `--base` (kontrakt rollback.sh z D-11).
   const baseFlag =
     process.argv.indexOf('--base') !== -1 ? process.argv.indexOf('--base') : process.argv.indexOf('--from')
-  const files =
-    baseFlag !== -1 && process.argv[baseFlag + 1]
-      ? loadFromRef(process.argv[baseFlag + 1])
-      : loadFromWorkdir()
+  // `--to` jest przyjmowane dla zgodności z kontraktem rollback.sh, ale
+  // analiza jest konserwatywna: sprawdzamy historię od wskazanego refu
+  // (albo bieżący katalog), więc wykrywa każde usunięcie pola, nie tylko
+  // różnicę między dwiema wersjami.
+  let files
+  if (baseFlag !== -1 && process.argv[baseFlag + 1]) {
+    files = tryLoadFromRef(process.argv[baseFlag + 1])
+    if (!files) {
+      console.error(
+        `OSTRZEŻENIE: '${process.argv[baseFlag + 1]}' nie jest refem gita — analizuję bieżący katalog migracji.`,
+      )
+      files = loadFromWorkdir()
+    }
+  } else {
+    files = loadFromWorkdir()
+  }
 
   const violations = analyzeMigrations(files)
   if (violations.length > 0) {
