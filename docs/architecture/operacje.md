@@ -177,6 +177,8 @@ nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
 
 ## 4. Odtworzenie z backupu (procedura ćwiczona kwartalnie)
 
+> Zweryfikowano: 2026-10-26 · d0df759 · utrzymujący system
+
 > **Ta procedura jest testowana raz na kwartał** (`restore-test.sh`, § 4.5).
 > Nietestowany backup nie jest backupem. Wynik testu zapisujemy w § 4.4.
 
@@ -248,6 +250,8 @@ prywatnego. Test nigdy nie dotyka produkcji — używa katalogu tymczasowego i
 opcjonalnego `SMOKE_URL` wskazującego staging.
 
 ## 5. Monitoring
+
+> Zweryfikowano: 2026-10-26 · d0df759 · utrzymujący system
 
 ### 5.1 Alerty, odbiorcy i progi
 
