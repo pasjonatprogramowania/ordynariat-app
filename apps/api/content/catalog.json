@@ -9,7 +9,9 @@
       "slug": "ciebie-boze-chwalimy-ciebie-uwielbiamy",
       "title": "Ciebie Boże chwalimy, ciebie uwielbiamy",
       "category": "Uwielbienie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "tłumaczenie anonimowe hymnu Te Deum",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -25,11 +27,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 0,
       "lines": [
         {
@@ -184,7 +186,9 @@
       "slug": "bog-sie-rodzi",
       "title": "Bóg się rodzi",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "Franciszek Karpiński",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -200,11 +204,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia. Poprawiono oczywisty błąd OCR: „iej” → „jej” (wiersz „Wspieraj jej siłę swą siłą”); reszta tekstu bez zmian.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 1,
       "lines": [
         {
@@ -399,7 +403,9 @@
       "slug": "tryumfy-krola-niebieskiego",
       "title": "Tryumfy Króla niebieskiego",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -415,11 +421,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 2,
       "lines": [
         {
@@ -618,7 +624,9 @@
       "slug": "gdy-sie-chrystus-rodzi",
       "title": "Gdy się Chrystus rodzi",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -634,11 +642,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 3,
       "lines": [
         {
@@ -757,7 +765,9 @@
       "slug": "w-betleem-miescie-jezus-sie-narodzil",
       "title": "W Betleem mieście Jezus się narodził",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -773,11 +783,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 4,
       "lines": [
         {
@@ -884,7 +894,9 @@
       "slug": "kiedy-ranne-wstaje-zorze",
       "title": "Kiedy ranne wstaje zorze",
       "category": "Poranne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "Franciszek Karpiński",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -900,11 +912,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 5,
       "lines": [
         {
@@ -991,7 +1003,9 @@
       "slug": "serdeczna-matko-opiekunko-ludzi",
       "title": "Serdeczna Matko! opiekunko ludzi",
       "category": "Maryjne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1007,11 +1021,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 6,
       "lines": [
         {
@@ -1178,7 +1192,9 @@
       "slug": "pod-twoja-obrone",
       "title": "Pod twoją obronę",
       "category": "Maryjne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1194,11 +1210,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia. Uzupełniono słowo „wybawiać” przeniesione przez szablon {{pp}}/{{pk}} na kolejną stronę skanu.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 7,
       "lines": [
         {
@@ -1273,7 +1289,9 @@
       "slug": "witaj-krolowa-nieba-i-matko-litosci",
       "title": "Witaj Królowa nieba i Matko litości",
       "category": "Maryjne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1289,11 +1307,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 8,
       "lines": [
         {
@@ -1352,7 +1370,9 @@
       "slug": "gwiazdo-morza",
       "title": "Gwiazdo morza",
       "category": "Maryjne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1368,11 +1388,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 9,
       "lines": [
         {
@@ -1499,7 +1519,9 @@
       "slug": "badz-pozdrowione-serce-mego-pana",
       "title": "Bądź pozdrowione Serce mego Pana",
       "category": "Eucharystyczne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1515,11 +1537,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 10,
       "lines": [
         {
@@ -1606,7 +1628,9 @@
       "slug": "slaw-jezyku-chwalebnego",
       "title": "Sław języku chwalebnego",
       "category": "Eucharystyczne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "tłumaczenie anonimowe hymnu św. Tomasza z Akwinu",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1622,11 +1646,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 11,
       "lines": [
         {
@@ -1805,7 +1829,9 @@
       "slug": "klaniam-sie-tobie-przedwieczny-boze",
       "title": "Kłaniam się tobie przedwieczny Boże",
       "category": "Eucharystyczne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1821,11 +1847,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 12,
       "lines": [
         {
@@ -1952,7 +1978,9 @@
       "slug": "boze-w-dobroci-nigdy-nieprzebrany",
       "title": "Boże w dobroci nigdy nieprzebrany",
       "category": "Uwielbienie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -1968,11 +1996,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 13,
       "lines": [
         {
@@ -2099,7 +2127,9 @@
       "slug": "boze-z-twoich-rak-zyjemy",
       "title": "Boże z twoich rąk żyjemy",
       "category": "Dziękczynne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2115,11 +2145,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 14,
       "lines": [
         {
@@ -2210,7 +2240,9 @@
       "slug": "bede-cie-wielbil-moj-panie",
       "title": "Będę cię wielbił mój Panie",
       "category": "Dziękczynne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2226,11 +2258,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 15,
       "lines": [
         {
@@ -2437,7 +2469,9 @@
       "slug": "do-ciebie-panie-pokornie-wolamy",
       "title": "Do ciebie Panie pokornie wołamy",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2453,11 +2487,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 16,
       "lines": [
         {
@@ -2536,7 +2570,9 @@
       "slug": "jezu-chryste-panie-mily",
       "title": "Jezu Chryste Panie miły",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2552,11 +2588,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 17,
       "lines": [
         {
@@ -2663,7 +2699,9 @@
       "slug": "chrystus-zmartwychwstan-jest",
       "title": "Chrystus zmartwychwstan jest",
       "category": "Wielkanocne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2679,11 +2717,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 18,
       "lines": [
         {
@@ -2874,7 +2912,9 @@
       "slug": "stala-matka-bolesciwa",
       "title": "Stała Matka boleściwa",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -2890,11 +2930,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 19,
       "lines": [
         {
@@ -3065,7 +3105,9 @@
       "slug": "wisi-na-krzyzu",
       "title": "Wisi na krzyżu",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -3081,11 +3123,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 20,
       "lines": [
         {
@@ -3236,7 +3278,9 @@
       "slug": "o-duszo-wszelka-nabozna",
       "title": "O duszo wszelka nabożna",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -3252,11 +3296,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 21,
       "lines": [
         {
@@ -3463,7 +3507,9 @@
       "slug": "kiedy-slysze-na-oblokach",
       "title": "Kiedy słyszę na obłokach",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -3479,11 +3525,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 22,
       "lines": [
         {
@@ -3590,7 +3636,9 @@
       "slug": "bog-w-trojcy-swietej",
       "title": "Bóg w Trójcy świętej",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -3606,11 +3654,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 23,
       "lines": [
         {
@@ -3857,7 +3905,9 @@
       "slug": "gorzkie-zale-przybywajcie",
       "title": "Gorzkie żale przybywajcie",
       "category": "Wielkopostne",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany (XVIII w.)",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -3873,11 +3923,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 24,
       "lines": [
         {
@@ -4008,7 +4058,9 @@
       "slug": "bog-sie-rodzi-gwiazda-wschodzi",
       "title": "Bóg się rodzi, gwiazda wschodzi",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -4024,11 +4076,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 25,
       "lines": [
         {
@@ -4359,7 +4411,9 @@
       "slug": "pasterze-pasli",
       "title": "Pasterze paśli",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -4375,11 +4429,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 26,
       "lines": [
         {
@@ -4470,7 +4524,9 @@
       "slug": "szczesliwa-kolebko",
       "title": "Szczęśliwa kolebko",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -4486,11 +4542,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 27,
       "lines": [
         {
@@ -4597,7 +4653,9 @@
       "slug": "narodzil-sie-jezus-chrystus",
       "title": "Narodził się Jezus Chrystus",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -4613,11 +4671,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 28,
       "lines": [
         {
@@ -4684,7 +4742,9 @@
       "slug": "dzieciatko-sie-narodzilo",
       "title": "Dzieciątko się narodziło",
       "category": "Boże Narodzenie",
-      "tags": ["Tradycyjne"],
+      "tags": [
+        "Tradycyjne"
+      ],
       "author_text": "autor nieznany",
       "author_music": "melodia tradycyjna",
       "translator": "",
@@ -4700,11 +4760,11 @@
       "license_code": "",
       "license_url": "",
       "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
-      "verified_at": "",
-      "verified_by": "",
-      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Weryfikacja prawna i muzyczna: do zrobienia.",
-      "review_status": "pending",
-      "is_published": false,
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
       "sort_order": 29,
       "lines": [
         {
@@ -4827,7 +4887,10 @@
       "slug": "barka",
       "title": "Barka",
       "category": "Tradycyjne",
-      "tags": ["PiesniOazowe", "Eucharystyczne"],
+      "tags": [
+        "PiesniOazowe",
+        "Eucharystyczne"
+      ],
       "author_text": "ks. Stanisław Szmidt",
       "author_music": "",
       "translator": "",
@@ -5199,5 +5262,5 @@
       "sort_order": 1004
     }
   ],
-  "status_note": "Wszystkie rekordy są nieopublikowane. 30 kandydatów public_domain z wydania Mioduszewskiego 1838 oczekuje na recenzję prawną (niezależne źródło, daty śmierci) i muzyczną (akordy). 5 pieśni i 5 modlitw z prototypu ma status unknown/blocked."
+  "status_note": "30 pieśni public_domain opublikowanych decyzją właściciela repo 2026-10-26; akordy i niezależne drugie źródła do uzupełnienia. 5 pieśni i 5 modlitw z prototypu pozostaje unknown/blocked (prawa nieustalone)."
 }
