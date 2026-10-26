@@ -171,7 +171,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `tags` | json | nie | tablica stringów |
 | `lines` | json | tak | `[{ "text": string, "chords": string }]` — `chords` to symbole rozdzielone spacją |
 | `sort_order` | number | nie | kolejność w śpiewniku |
-| `is_published` | bool | tak (domyślnie `true`) | |
+| `is_published` | bool | tak (domyślnie `false`) | publikacja wymaga pól proweniencji (3.6a) |
 
 **Uwaga:** `lines` zostaje JSON-em (struktura wewnętrzna pieśni nie jest filtrowana
 ani relacyjna). **Słownik chwytów `chords` NIE trafia do bazy** — to dane wejściowe
@@ -189,7 +189,45 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `subtitle` | text | nie | dawna pole `sub` |
 | `body` | editor | tak | treść; **renderowana jako tekst, nie HTML** (bez `v-html`) |
 | `sort_order` | number | nie | |
-| `is_published` | bool | tak | |
+| `is_published` | bool | tak | publikacja wymaga pól proweniencji (3.6a) |
+
+### 3.6a Proweniencja treści (ADR-0018)
+
+Pola wspólne dla `songs` i `prayers`. Bez nich nie da się odtworzyć źródła ani
+podstawy prawnej publikacji, dlatego bramka publikacji jest w regule dostępu
+PocketBase, a nie tylko w aplikacji.
+
+| Pole | Typ | Opis |
+| --- | --- | --- |
+| `author_text` | text(200) | autor tekstu |
+| `author_music` | text(200) | autor melodii |
+| `translator` | text(200) | tłumacz (jeśli tekst jest tłumaczeniem) |
+| `arrangement` | text(200) | autor opracowania/harmonizacji |
+| `death_dates` | text(300) | daty śmierci wszystkich chronionych elementów albo `autor nieznany; wyd. <rok>` |
+| `source_name` | text(300) | nazwa wydania lub dokumentu |
+| `source_url` | url(512) | adres źródła (http/https) |
+| `source_page` | text(120) | strona, pieśń lub sekcja źródła |
+| `source_accessed_at` | date | data dostępu |
+| `second_source_name` | text(300) | niezależne źródło tekstu (wymagane przez procedurę recenzji) |
+| `second_source_url` | url(512) | adres drugiego źródła |
+| `license_status` | select | `public_domain`, `cc_by`, `cc_by_sa`, `cc_by_nd`, `permission`, `licensed`, `unknown`, `forbidden` |
+| `license_code` | text(120) | numer licencji lub dokumentu zgody |
+| `license_url` | url(512) | adres licencji (wymagany dla CC) |
+| `attribution` | text(1000) | wymagane oznaczenie autorstwa (wymagane dla CC) |
+| `verified_at` | date | data recenzji przez drugą osobę |
+| `verified_by` | text(160) | identyfikator recenzenta (nie e-mail w plaintext) |
+| `verification_note` | text(4000) | drugie źródło, różnice między wydaniami, uwagi |
+
+**Bramka publikacji:** rekord jest publicznie czytelny tylko wtedy, gdy
+`is_published = true`, `license_status` jest jedną z wartości
+`public_domain`/`cc_*`/`permission`/`licensed`, a `source_name`, `source_url`,
+`source_accessed_at`, `verified_at` i `verified_by` są niepuste. Dla
+`public_domain` wymagane jest `death_dates`; dla `cc_*` — `attribution` i
+`license_url`. `unknown` i `forbidden` nie przechodzą bramki nigdy.
+
+`verified_by` jest **człowiekiem** — recenzentem, nie autorem wpisu i nie
+agentem AI. Pełny rejestr redakcyjny (wraz z drugim źródłem i notatkami) żyje w
+`apps/api/content/catalog.json`; baza dostaje tylko pola z tabeli powyżej.
 
 ### 3.7 `plan_days` — dni pielgrzymki
 
@@ -389,7 +427,8 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `pilgrimages` | `status = "published"` (publicznie) | admin: wszystko | admin | admin |
 | `groups` | pielgrzymka publiczna | admin | admin | admin |
 | `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
-| `songs`, `prayers`, `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
+| `songs`, `prayers` | `pilgrimage.status = "published"`, `is_published = true` **i** kompletna proweniencja (3.6a) | admin | admin | admin |
+| `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
