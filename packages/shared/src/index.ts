@@ -5,6 +5,7 @@
  * Pakieta NIE zawiera Vue, Vuetify, Pinia ani logiki sieciowej.
  */
 export * from './types.js'
+export * from './provenance.js'
 export * from './constants.js'
 export * from './i18n.js'
 export * from './result.js'

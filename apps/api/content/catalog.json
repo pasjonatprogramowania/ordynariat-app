@@ -1,0 +1,5203 @@
+{
+  "version": 1,
+  "updated_at": "2026-10-25",
+  "pilgrimage_slug": "pielgrzymka-demo-2026",
+  "items": [
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "ciebie-boze-chwalimy-ciebie-uwielbiamy",
+      "title": "Ciebie Boże chwalimy, ciebie uwielbiamy",
+      "category": "Uwielbienie",
+      "tags": ["Tradycyjne"],
+      "author_text": "tłumaczenie anonimowe hymnu Te Deum",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst: hymn łaciński Te Deum, tłumaczenie anonimowe; melodia: tradycyjna (wyd. 1838)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FCiebie_Bo%C5%BCe_chwalimy%2C_ciebie_uwielbiamy",
+      "source_page": "Pieśń 21",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 0,
+      "lines": [
+        {
+          "text": "Oddając cześć i chwałę Pocieszycielowi,",
+          "chords": ""
+        },
+        {
+          "text": "Co mówił przez Proroki, świętemu Duchowi.",
+          "chords": ""
+        },
+        {
+          "text": "Jezu Chryste tyś Królem chwały niepojętej,",
+          "chords": ""
+        },
+        {
+          "text": "Tyś się Ojcu urodził w przedwieczności świętej.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tyś jest wieczny Syn Ojca, jedyny, prawdziwy,",
+          "chords": ""
+        },
+        {
+          "text": "Ciebie niechaj uwielbia kto tylko jest żywy;",
+          "chords": ""
+        },
+        {
+          "text": "Bo gdyś nas chciał odkupić krwią swoją nie złotem,",
+          "chords": ""
+        },
+        {
+          "text": "Nie wzgardziłeś o Stwórco! Panieńskim żywotem.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tyś sam starł żądło śmierci, tyś nam nieba bramy",
+          "chords": ""
+        },
+        {
+          "text": "Otwarł, i wskazał drogę którą tam iść mamy.",
+          "chords": ""
+        },
+        {
+          "text": "Ty w chwale Boga Ojca siedzisz po prawicy,",
+          "chords": ""
+        },
+        {
+          "text": "Od ciebie my będziemy sądzeni grzesznicy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przeto wcześnie prosimy ratuj nas twe sługi,",
+          "chords": ""
+        },
+        {
+          "text": "Któreś krwią swą odkupił; daruj nasze długi.",
+          "chords": ""
+        },
+        {
+          "text": "Spraw byśmy w liczbie świętych byli zapisani,",
+          "chords": ""
+        },
+        {
+          "text": "Na wieczną śmierć od ciebie nie byli skazani.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Racz zbawić lud twój Panie, racz nam błogosławić,",
+          "chords": ""
+        },
+        {
+          "text": "Racz nas twoje dziedzictwo w chwale wiecznej stawić.",
+          "chords": ""
+        },
+        {
+          "text": "Ty sam zarządzaj nami, podług woli twojej,",
+          "chords": ""
+        },
+        {
+          "text": "Spraw byśmy ci służyli tak jako przystoi.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niech ci Boże każdego dnia błogosławimy,",
+          "chords": ""
+        },
+        {
+          "text": "Niech zawsze i na wieki Imie twe chwalimy.",
+          "chords": ""
+        },
+        {
+          "text": "Racz nas Panie od grzechu zachować dnia tego,",
+          "chords": ""
+        },
+        {
+          "text": "I nie odwracaj od nas miłosierdzia swego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zmiłujże się nad nami zmiłuj dobry Panie,",
+          "chords": ""
+        },
+        {
+          "text": "Pokaż nam twoją łaskę, twoje zlitowanie:",
+          "chords": ""
+        },
+        {
+          "text": "Wszak tylko w tobie samym ufność pokładamy,",
+          "chords": ""
+        },
+        {
+          "text": "Niech tedy miłosierdzia twojego doznamy.",
+          "chords": ""
+        },
+        {
+          "text": "W tobie mamy nadzieję, tak się spodziewamy:",
+          "chords": ""
+        },
+        {
+          "text": "Że nas wiecznie nie zhańbisz, bo w tobie ufamy.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "bog-sie-rodzi",
+      "title": "Bóg się rodzi",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "Franciszek Karpiński",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst: Franciszek Karpiński (1741–1825); melodia: tradycyjna (wyd. 1838)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FB%C3%B3g_si%C4%99_rodzi",
+      "source_page": "Pieśń 11",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 1,
+      "lines": [
+        {
+          "text": "Bóg się rodzi, moc truchleje,",
+          "chords": ""
+        },
+        {
+          "text": "Pan niebiosów obnażony,",
+          "chords": ""
+        },
+        {
+          "text": "Ogień krzepnie, blask ciemnieje,",
+          "chords": ""
+        },
+        {
+          "text": "Ma granice nieskończony,",
+          "chords": ""
+        },
+        {
+          "text": "Wzgardzony, okryty chwałą;",
+          "chords": ""
+        },
+        {
+          "text": "Śmiertelny, Król nad wiekami;",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A Słowo Ciałem się stało,",
+          "chords": ""
+        },
+        {
+          "text": "I mieszkało między nami!",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Cóż masz niebo nad ziemiany?",
+          "chords": ""
+        },
+        {
+          "text": "Bóg porzucił szczęście twoje,",
+          "chords": ""
+        },
+        {
+          "text": "Wszedł między lud ukochany,",
+          "chords": ""
+        },
+        {
+          "text": "Dzieląc z nim trudy i znoje:",
+          "chords": ""
+        },
+        {
+          "text": "Niemało cierpiał, niemało,",
+          "chords": ""
+        },
+        {
+          "text": "Żeśmy byli winni sami,",
+          "chords": ""
+        },
+        {
+          "text": "A Słowo Ciałem się stało,",
+          "chords": ""
+        },
+        {
+          "text": "I mieszkało między nami.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "W nędznej szopie urodzony,",
+          "chords": ""
+        },
+        {
+          "text": "Żłób mu za kolebkę dano;",
+          "chords": ""
+        },
+        {
+          "text": "Cóż jest, czem był otoczony?",
+          "chords": ""
+        },
+        {
+          "text": "Bydło, pasterze i siano.",
+          "chords": ""
+        },
+        {
+          "text": "Ubodzy! was to spotkało,",
+          "chords": ""
+        },
+        {
+          "text": "Witać go przed bogaczami,",
+          "chords": ""
+        },
+        {
+          "text": "A Słowo Ciałem się stało,",
+          "chords": ""
+        },
+        {
+          "text": "I mieszkało między nami.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Potem i Króle widziani",
+          "chords": ""
+        },
+        {
+          "text": "Cisną się między prostotą,",
+          "chords": ""
+        },
+        {
+          "text": "Niosąc dary Panu w dani:",
+          "chords": ""
+        },
+        {
+          "text": "Mirę, kadzidło i złoto:",
+          "chords": ""
+        },
+        {
+          "text": "Bóstwo to razem zmieszało,",
+          "chords": ""
+        },
+        {
+          "text": "Z wieśniaczemi ofiarami!",
+          "chords": ""
+        },
+        {
+          "text": "A Słowo Ciałem się stało,",
+          "chords": ""
+        },
+        {
+          "text": "I mieszkało między nami.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Podnieś rękę Boże Dziecie,",
+          "chords": ""
+        },
+        {
+          "text": "Błogosław krainę miłą,",
+          "chords": ""
+        },
+        {
+          "text": "W dobrych radach, w dobrym bycie,",
+          "chords": ""
+        },
+        {
+          "text": "Wspieraj jej siłę swą siłą,",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Dom nasz i majętność całą,",
+          "chords": ""
+        },
+        {
+          "text": "I twoje wioski z miastami!",
+          "chords": ""
+        },
+        {
+          "text": "A Słowo Ciałem się stało,",
+          "chords": ""
+        },
+        {
+          "text": "I mieszkało między nami.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "tryumfy-krola-niebieskiego",
+      "title": "Tryumfy Króla niebieskiego",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FTryumfy_Kr%C3%B3la_niebieskiego",
+      "source_page": "Pieśń 15",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 2,
+      "lines": [
+        {
+          "text": "Tryumfy Króla niebieskiego,",
+          "chords": ""
+        },
+        {
+          "text": "Zstąpiły z nieba wysokiego:",
+          "chords": ""
+        },
+        {
+          "text": "Pobudziły pasterzów,",
+          "chords": ""
+        },
+        {
+          "text": "Dobytku swego stróżów,",
+          "chords": ""
+        },
+        {
+          "text": "Śpiewając, śpiewając.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Chwała bądź Bogu w wysokości,",
+          "chords": ""
+        },
+        {
+          "text": "A ludziom pokój na nizkości:",
+          "chords": ""
+        },
+        {
+          "text": "Narodził się Zbawiciel,",
+          "chords": ""
+        },
+        {
+          "text": "Dusz ludzkich Odkupiciel,",
+          "chords": ""
+        },
+        {
+          "text": "Na ziemi, na ziemi.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zrodziła Maryja dziewica,",
+          "chords": ""
+        },
+        {
+          "text": "Wiecznego Boga bez rodzica:",
+          "chords": ""
+        },
+        {
+          "text": "By nas piekła pozbawił,",
+          "chords": ""
+        },
+        {
+          "text": "A w niebieskich postawił",
+          "chords": ""
+        },
+        {
+          "text": "Pałacach, pałacach.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pasterze w podziwieniu stają,",
+          "chords": ""
+        },
+        {
+          "text": "Tryumfu przyczynę badają:",
+          "chords": ""
+        },
+        {
+          "text": "Co się nowego dzieje,",
+          "chords": ""
+        },
+        {
+          "text": "Że tak światłość jaśnieje,",
+          "chords": ""
+        },
+        {
+          "text": "Nie wiedząc, nie wiedząc.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Że to Bóg, gdy się dowiedzieli,",
+          "chords": ""
+        },
+        {
+          "text": "Swej trzody w polu odbieżeli,",
+          "chords": ""
+        },
+        {
+          "text": "Spiesząc na powitanie,",
+          "chords": ""
+        },
+        {
+          "text": "Do Betleemskiej stajnie",
+          "chords": ""
+        },
+        {
+          "text": "Dzieciątka, dzieciątka.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niebieskiem światłem oświeceni,",
+          "chords": ""
+        },
+        {
+          "text": "Pokornie przed nim uniżeni,",
+          "chords": ""
+        },
+        {
+          "text": "Bogiem go być prawdziwym,",
+          "chords": ""
+        },
+        {
+          "text": "Sercem a afektem żywym",
+          "chords": ""
+        },
+        {
+          "text": "Wyznają, wyznają.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "I które mieli z sobą dary,",
+          "chords": ""
+        },
+        {
+          "text": "Dzieciątku dają za ofiary:",
+          "chords": ""
+        },
+        {
+          "text": "Przyjmij o narodzony!",
+          "chords": ""
+        },
+        {
+          "text": "Nas i dar przyniesiony,",
+          "chords": ""
+        },
+        {
+          "text": "Z ochotą, z ochotą.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A potem Maryi cześć dają,",
+          "chords": ""
+        },
+        {
+          "text": "Za matkę Boską ją przyznają,",
+          "chords": ""
+        },
+        {
+          "text": "I z ojcem domniemanym,",
+          "chords": ""
+        },
+        {
+          "text": "Józefem mianowanym,",
+          "chords": ""
+        },
+        {
+          "text": "Serdecznie, serdecznie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "gdy-sie-chrystus-rodzi",
+      "title": "Gdy się Chrystus rodzi",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FGdy_si%C4%99_Chrystus_rodzi",
+      "source_page": "Pieśń 2",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 3,
+      "lines": [
+        {
+          "text": "Gdy się Chrystus rodzi i na świat przychodzi",
+          "chords": ""
+        },
+        {
+          "text": "Ciemna noc w jasnościach promienistych brodzi,",
+          "chords": ""
+        },
+        {
+          "text": "Aniołowie się radują, pod niebiosy wykrzykują:",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Mówią do pasterzy którzy trzód swych strzegli,",
+          "chords": ""
+        },
+        {
+          "text": "Aby do Betleem czemprędzej pobiegli;",
+          "chords": ""
+        },
+        {
+          "text": "Bo się narodził Zbawiciel, wszego świata Odkupiciel.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "O niebieskie duchy i posłowie nieba!",
+          "chords": ""
+        },
+        {
+          "text": "Powiedzcież wyraźniej, co nam czynić trzeba:",
+          "chords": ""
+        },
+        {
+          "text": "Bo my nic nie pojmujemy, ledwo od strachu żyjemy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Idźcież do Betleem gdzie dziecię zrodzone,",
+          "chords": ""
+        },
+        {
+          "text": "W pieluszki powite, w żłobie położone:",
+          "chords": ""
+        },
+        {
+          "text": "Oddajcie mu pokłon Boski, on osłodzi wasze troski.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A gdy pastuszkowie wszystko zrozumieli,",
+          "chords": ""
+        },
+        {
+          "text": "Zaraz do Betleem spieszno pobieżeli:",
+          "chords": ""
+        },
+        {
+          "text": "I tak zupełnie zastali, jak im Anieli zeznali.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Stanąwszy na miejscu pełni zadumienia,",
+          "chords": ""
+        },
+        {
+          "text": "Iż się Bóg tak zniżył do swego stworzenia:",
+          "chords": ""
+        },
+        {
+          "text": "Padli przed nim na kolana, i uczcili swego Pana,",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nareszcie gdy pokłon Panu już oddali,",
+          "chords": ""
+        },
+        {
+          "text": "Z wielką wesołością do swych trzód wracali,",
+          "chords": ""
+        },
+        {
+          "text": "Że się stali być godnemi, Boga widzieć na tej ziemi.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "w-betleem-miescie-jezus-sie-narodzil",
+      "title": "W Betleem mieście Jezus się narodził",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FW_Betleem_mie%C5%9Bcie_Jezus_si%C4%99_narodzi%C5%82",
+      "source_page": "Pieśń 19",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 4,
+      "lines": [
+        {
+          "text": "W Betleem mieście Jezus się narodził,",
+          "chords": ""
+        },
+        {
+          "text": "Tęskliwe serca z żalu oswobodził:",
+          "chords": ""
+        },
+        {
+          "text": "Wesoło tedy, jeżeli kiedy,",
+          "chords": ""
+        },
+        {
+          "text": "Dziś być potrzeba.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pasterze jemu wesoło śpiewali,",
+          "chords": ""
+        },
+        {
+          "text": "Wół z osłem parą w zimnie zagrzewali:",
+          "chords": ""
+        },
+        {
+          "text": "My z wesołością, z szczerą miłością,",
+          "chords": ""
+        },
+        {
+          "text": "Czołem mu bijmy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Królowie wschodni za gwiazdy powodem",
+          "chords": ""
+        },
+        {
+          "text": "Zjechali z dary, poddaństwa dowodem:",
+          "chords": ""
+        },
+        {
+          "text": "My mu za złoto, z wielką ochotą",
+          "chords": ""
+        },
+        {
+          "text": "Serca oddajmy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Maryja karmi, a Józef piastuje,",
+          "chords": ""
+        },
+        {
+          "text": "Małej dziecinie pilnie usługuje:",
+          "chords": ""
+        },
+        {
+          "text": "Więc ich przykładem, wierności śladem,",
+          "chords": ""
+        },
+        {
+          "text": "Służmy dziecinie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Spraw to dziecino Jezu nasz kochany,",
+          "chords": ""
+        },
+        {
+          "text": "Niech w twojej łasce nie znamy odmiany:",
+          "chords": ""
+        },
+        {
+          "text": "Niech w doczesności, potem w wieczności,",
+          "chords": ""
+        },
+        {
+          "text": "Zawsze ci służym.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "kiedy-ranne-wstaje-zorze",
+      "title": "Kiedy ranne wstaje zorze",
+      "category": "Poranne",
+      "tags": ["Tradycyjne"],
+      "author_text": "Franciszek Karpiński",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst: Franciszek Karpiński (1741–1825); melodia: tradycyjna (wyd. 1838)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FKiedy_ranne_wstaje_zorze",
+      "source_page": "Pieśń 15",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 5,
+      "lines": [
+        {
+          "text": "Kiedy ranne wstaje zorze,",
+          "chords": ""
+        },
+        {
+          "text": "Tobie ziemia tobie morze,",
+          "chords": ""
+        },
+        {
+          "text": "Tobie śpiewa żywioł wszelki,",
+          "chords": ""
+        },
+        {
+          "text": "Bądź pochwalon Boże wielki!",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A człowiek który bez miary",
+          "chords": ""
+        },
+        {
+          "text": "Obsypany twemi dary,",
+          "chords": ""
+        },
+        {
+          "text": "Coś go stworzył i ocalił,",
+          "chords": ""
+        },
+        {
+          "text": "A czemużby cię nie chwalił?",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ledwie oczy przetrzeć zdołam,",
+          "chords": ""
+        },
+        {
+          "text": "Wnet do mego Pana wołam,",
+          "chords": ""
+        },
+        {
+          "text": "Do mego Boga na niebie,",
+          "chords": ""
+        },
+        {
+          "text": "I szukam go koło siebie!",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wielu snem śmierci upadli,",
+          "chords": ""
+        },
+        {
+          "text": "Co się wczora spać pokładli;",
+          "chords": ""
+        },
+        {
+          "text": "My się jeszcze obudzili,",
+          "chords": ""
+        },
+        {
+          "text": "Byśmy cię Boże chwalili.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "serdeczna-matko-opiekunko-ludzi",
+      "title": "Serdeczna Matko! opiekunko ludzi",
+      "category": "Maryjne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FSerdeczna_Matko!_opiekunko_ludzi",
+      "source_page": "Pieśń 6",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 6,
+      "lines": [
+        {
+          "text": "Serdeczna Matko! opiekunko ludzi,",
+          "chords": ""
+        },
+        {
+          "text": "Niech cię płacz sierot do litości wzbudzi:",
+          "chords": ""
+        },
+        {
+          "text": "Wygnańcy Ewy do ciebie wołamy,",
+          "chords": ""
+        },
+        {
+          "text": "Zmiłuj się zmiłuj, niech się nie tułamy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Do kogóż mamy wzdychać nędzne dziatki,",
+          "chords": ""
+        },
+        {
+          "text": "Tylko do ciebie ukochanej matki:",
+          "chords": ""
+        },
+        {
+          "text": "U której serce otwarte każdemu,",
+          "chords": ""
+        },
+        {
+          "text": "A osobliwie nędzą strapionemu.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zasłużyliśmy to prawda przez złości,",
+          "chords": ""
+        },
+        {
+          "text": "By nas Bóg karał rózgą surowości:",
+          "chords": ""
+        },
+        {
+          "text": "Lecz kiedy ojciec rozgniewany siecze,",
+          "chords": ""
+        },
+        {
+          "text": "Szczęśliwy kto się do matki uciecze.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ty masz po sobie i Ojca i Syna,",
+          "chords": ""
+        },
+        {
+          "text": "Snadnie go twoja przejedna przyczyna:",
+          "chords": ""
+        },
+        {
+          "text": "Pokazawszy mu piersi i wnętrzności,",
+          "chords": ""
+        },
+        {
+          "text": "Łatwo go skłonisz Matko łaskawości.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Dla twego serca wszystko Bóg uczyni,",
+          "chords": ""
+        },
+        {
+          "text": "Daruje plagi choć człowiek zawini:",
+          "chords": ""
+        },
+        {
+          "text": "Jak cię cna Matko nie kochać serdecznie,",
+          "chords": ""
+        },
+        {
+          "text": "Gdy się skryć możem pod twój płaszcz bezpiecznie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ratuj nas ratuj Matko ukochana,",
+          "chords": ""
+        },
+        {
+          "text": "Zagniewanego gdy obaczysz Pana:",
+          "chords": ""
+        },
+        {
+          "text": "Mieczem przebite pokazuj mu serce,",
+          "chords": ""
+        },
+        {
+          "text": "Gdyć Syna na krzyż wbijali morderce.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Dla tych boleści któreś wycierpiała,",
+          "chords": ""
+        },
+        {
+          "text": "Kiedyś pod krzyżem Syna twego stała:",
+          "chords": ""
+        },
+        {
+          "text": "Bóg nam daruje byśmy nie cierpieli,",
+          "chords": ""
+        },
+        {
+          "text": "Cośmy wytrzymać za złość naszą mieli.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A gdy ujdziemy tak gniewu jak chłosty,",
+          "chords": ""
+        },
+        {
+          "text": "Pokaż nam Matko tor do nieba prosty:",
+          "chords": ""
+        },
+        {
+          "text": "Niechaj to serce, z którego opieki",
+          "chords": ""
+        },
+        {
+          "text": "Dotąd żyjemy, kochamy na wieki.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "pod-twoja-obrone",
+      "title": "Pod twoją obronę",
+      "category": "Maryjne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FPod_twoj%C4%85_obron%C4%99",
+      "source_page": "Pieśń 1",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 7,
+      "lines": [
+        {
+          "text": "Pod twoją obronę uciekamy się,",
+          "chords": ""
+        },
+        {
+          "text": "święta Boża Rodzicielko!",
+          "chords": ""
+        },
+        {
+          "text": "naszemi prośbami,",
+          "chords": ""
+        },
+        {
+          "text": "nie racz gardzić w potrzebach naszych;",
+          "chords": ""
+        },
+        {
+          "text": "ale od wszelakich przygód",
+          "chords": ""
+        },
+        {
+          "text": "racz nas zawsze wybawiać,",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Panno chwalebna i błogosławiona.",
+          "chords": ""
+        },
+        {
+          "text": "O Pani! o Pani! o Pani nasza!",
+          "chords": ""
+        },
+        {
+          "text": "Orędowniczko nasza! Pośredniczko nasza!",
+          "chords": ""
+        },
+        {
+          "text": "Z Synem twoim nas pojednaj,",
+          "chords": ""
+        },
+        {
+          "text": "Synowi twojemu nas polecaj,",
+          "chords": ""
+        },
+        {
+          "text": "Twojemu Synowi nas oddawaj.",
+          "chords": ""
+        },
+        {
+          "text": "O Pani! o Pani! o Pani nasza!",
+          "chords": ""
+        },
+        {
+          "text": "Orędowniczko nasza!",
+          "chords": ""
+        },
+        {
+          "text": "Pośredniczko nasza.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "witaj-krolowa-nieba-i-matko-litosci",
+      "title": "Witaj Królowa nieba i Matko litości",
+      "category": "Maryjne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FWitaj_Kr%C3%B3lowa_nieba_i_Matko_lito%C5%9Bci",
+      "source_page": "Pieśń 8",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 8,
+      "lines": [
+        {
+          "text": "Witaj Królowa nieba i Matko litości!",
+          "chords": ""
+        },
+        {
+          "text": "Witaj nadziejo nasza, w smutku i żałości.",
+          "chords": ""
+        },
+        {
+          "text": "Ktobie wygnańcy Ewy wołamy synowie,",
+          "chords": ""
+        },
+        {
+          "text": "Ktobie wzdychamy płacząc z padołu więźniowie.",
+          "chords": ""
+        },
+        {
+          "text": "Orędowniczko nasza, racz swe litościwe",
+          "chords": ""
+        },
+        {
+          "text": "Oczy, spuścić na nasze serca żałośliwe.",
+          "chords": ""
+        },
+        {
+          "text": "I owoc błogosławion żywota twojego,",
+          "chords": ""
+        },
+        {
+          "text": "Racz pokazać po zejściu z świata mizernego.",
+          "chords": ""
+        },
+        {
+          "text": "O łaskawa! pobożna! o święta Maryja!",
+          "chords": ""
+        },
+        {
+          "text": "Niechaj wszyscy zbawieni będą grzeszni i ja.",
+          "chords": ""
+        },
+        {
+          "text": "O Jezu! niech po śmierci ciebie oglądamy,",
+          "chords": ""
+        },
+        {
+          "text": "O Maryja! uproś nam czego pożądamy.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "gwiazdo-morza",
+      "title": "Gwiazdo morza",
+      "category": "Maryjne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FGwiazdo_morza",
+      "source_page": "Pieśń 10",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 9,
+      "lines": [
+        {
+          "text": "Gwiazdo morza! któraś Pana,",
+          "chords": ""
+        },
+        {
+          "text": "Mlekiem swoim karmiła;",
+          "chords": ""
+        },
+        {
+          "text": "Tyś śmierci szczep który wszczepił",
+          "chords": ""
+        },
+        {
+          "text": "Pierwszy rodzic, skruszyła.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Śliczna gwiazdo racz nam teraz",
+          "chords": ""
+        },
+        {
+          "text": "Uskromić niebo srogie;",
+          "chords": ""
+        },
+        {
+          "text": "Które trapi ciężkim morem",
+          "chords": ""
+        },
+        {
+          "text": "Zewsząd ludzie ubogie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "O lekarko chrześcijańska!",
+          "chords": ""
+        },
+        {
+          "text": "Racz nas chorób pozbawić;",
+          "chords": ""
+        },
+        {
+          "text": "Co nie zdoła ludzka siła,",
+          "chords": ""
+        },
+        {
+          "text": "Racz nam u Syna sprawić.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Odwróć od nas głód, mor ciężki,",
+          "chords": ""
+        },
+        {
+          "text": "Zachowaj krwawej wojny;",
+          "chords": ""
+        },
+        {
+          "text": "Użycz zdrowia i żyznych lat,",
+          "chords": ""
+        },
+        {
+          "text": "Racz nam dać wiek spokojny.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wysłuchaj nas, gdyż tobie Syn",
+          "chords": ""
+        },
+        {
+          "text": "Odmówić nic nie może;",
+          "chords": ""
+        },
+        {
+          "text": "Zbaw nas dla prośby Matki twej,",
+          "chords": ""
+        },
+        {
+          "text": "O Jezu wieczny Boże!",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A my ciebie z Bogiem Ojcem,",
+          "chords": ""
+        },
+        {
+          "text": "Z Duchem świętym społecznie,",
+          "chords": ""
+        },
+        {
+          "text": "Chwalić i twą Matkę sławić,",
+          "chords": ""
+        },
+        {
+          "text": "Będziem na wieki wiecznie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "badz-pozdrowione-serce-mego-pana",
+      "title": "Bądź pozdrowione Serce mego Pana",
+      "category": "Eucharystyczne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FB%C4%85d%C5%BA_pozdrowione_Serce_mego_Pana",
+      "source_page": "Pieśń 17",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 10,
+      "lines": [
+        {
+          "text": "Bądź pozdrowione Serce mego Pana!",
+          "chords": ""
+        },
+        {
+          "text": "Przed tobą grzesznik pada na kolana:",
+          "chords": ""
+        },
+        {
+          "text": "Przyjmij ten pokłon lubo grzesznej duszy,",
+          "chords": ""
+        },
+        {
+          "text": "Niech ją twa dobroć żalem szczerym skruszy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tyści jest Boskiej stolicą dobroci,",
+          "chords": ""
+        },
+        {
+          "text": "Niechaj ta moją proszę złość ukróci;",
+          "chords": ""
+        },
+        {
+          "text": "Niech krwi serdecznej ten odniosę skutek,",
+          "chords": ""
+        },
+        {
+          "text": "Za grzechy moje bolejący smutek.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wiem że ci bardziej nad włocznią Longina,",
+          "chords": ""
+        },
+        {
+          "text": "Wskróś święte Serce rani moja wina:",
+          "chords": ""
+        },
+        {
+          "text": "Na moje serce twoją przenieś ranę,",
+          "chords": ""
+        },
+        {
+          "text": "Tak rany lecząc szczęśliwym zostanę.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Z tą raną wszystkie życia mego chwile",
+          "chords": ""
+        },
+        {
+          "text": "Prowadzić myślę, z tą umierać mile;",
+          "chords": ""
+        },
+        {
+          "text": "Z tą święte serce mieć, żyć z tobą w niebie,",
+          "chords": ""
+        },
+        {
+          "text": "Czegóż tam więcej mam pragnąć nad Ciebie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "slaw-jezyku-chwalebnego",
+      "title": "Sław języku chwalebnego",
+      "category": "Eucharystyczne",
+      "tags": ["Tradycyjne"],
+      "author_text": "tłumaczenie anonimowe hymnu św. Tomasza z Akwinu",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst: Tomasz z Akwinu (1225–1274), tłumaczenie anonimowe; melodia: tradycyjna (wyd. 1838)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FS%C5%82aw_j%C4%99zyku_chwalebnego",
+      "source_page": "Pieśń 12",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 11,
+      "lines": [
+        {
+          "text": "Sław języku chwalebnego",
+          "chords": ""
+        },
+        {
+          "text": "Ciała i krwie świętości,",
+          "chords": ""
+        },
+        {
+          "text": "Które na okup całego",
+          "chords": ""
+        },
+        {
+          "text": "Świata z wielkiej miłości,",
+          "chords": ""
+        },
+        {
+          "text": "Wydał owoc Panieńskiego",
+          "chords": ""
+        },
+        {
+          "text": "płodu, Król wielmożności.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nam jest dany, nam się zrodził",
+          "chords": ""
+        },
+        {
+          "text": "Z czystych Panny wnętrzności,",
+          "chords": ""
+        },
+        {
+          "text": "I po świecie siejąc chodził",
+          "chords": ""
+        },
+        {
+          "text": "Ziarno Boskiej mądrości;",
+          "chords": ""
+        },
+        {
+          "text": "Gdy mu czas zejścia przychodził",
+          "chords": ""
+        },
+        {
+          "text": "Cud czyni swej miłości.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ostatni raz, gdy za stołem",
+          "chords": ""
+        },
+        {
+          "text": "Siedząc z Apostołami,",
+          "chords": ""
+        },
+        {
+          "text": "Wieczerzając z niemi społem,",
+          "chords": ""
+        },
+        {
+          "text": "Zakon wprzód z obrządkami",
+          "chords": ""
+        },
+        {
+          "text": "Wypełniwszy, wszystkim kołem",
+          "chords": ""
+        },
+        {
+          "text": "Dał się swemi rękami.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Słowo co się Ciałem stało,",
+          "chords": ""
+        },
+        {
+          "text": "Słowem swem chleb prawdziwy",
+          "chords": ""
+        },
+        {
+          "text": "Przemienia w swe własne ciało,",
+          "chords": ""
+        },
+        {
+          "text": "Wino w krwi napój żywy;",
+          "chords": ""
+        },
+        {
+          "text": "Lubby się zmysłom nie zdało,",
+          "chords": ""
+        },
+        {
+          "text": "Wierz, a bądź niewątpliwy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przed tak wielkim Sakramentem",
+          "chords": ""
+        },
+        {
+          "text": "Upadajmy na twarzy;",
+          "chords": ""
+        },
+        {
+          "text": "Niech ustąpią z Testamentem",
+          "chords": ""
+        },
+        {
+          "text": "Nowym sprawom już starzy;",
+          "chords": ""
+        },
+        {
+          "text": "Wiara będzie suplementem",
+          "chords": ""
+        },
+        {
+          "text": "Co się zmysłom nie zdarzy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ojciec z Synem niech to sprawi,",
+          "chords": ""
+        },
+        {
+          "text": "By mu dzięka zabrzmiała;",
+          "chords": ""
+        },
+        {
+          "text": "Niech Duch Święty błogosławi",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "By się jego moc stała;",
+          "chords": ""
+        },
+        {
+          "text": "Niech nas nasza wiara stawi",
+          "chords": ""
+        },
+        {
+          "text": "Gdzie jest wieczna cześć, chwała.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "klaniam-sie-tobie-przedwieczny-boze",
+      "title": "Kłaniam się tobie przedwieczny Boże",
+      "category": "Eucharystyczne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FK%C5%82aniam_si%C4%99_tobie_przedwieczny_Bo%C5%BCe",
+      "source_page": "Pieśń 4",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 12,
+      "lines": [
+        {
+          "text": "Kłaniam się tobie przedwieczny Boże,",
+          "chords": ""
+        },
+        {
+          "text": "Którego niebo objąć nie może:",
+          "chords": ""
+        },
+        {
+          "text": "Ja proch mizerny przed twą możnością,",
+          "chords": ""
+        },
+        {
+          "text": "Z wojskiem Aniołów klękam z radością.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tu Stwórcę mego w wierze wyznaję,",
+          "chords": ""
+        },
+        {
+          "text": "Kocham serdecznie, pokłon oddaję;",
+          "chords": ""
+        },
+        {
+          "text": "Cieszę się wielce z twej Boskiej chwały,",
+          "chords": ""
+        },
+        {
+          "text": "Niech ci się kłania z niebem świat cały.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Dziękuję za to żeś się postawił",
+          "chords": ""
+        },
+        {
+          "text": "W tym Sakramencie, abyś nas zbawił;",
+          "chords": ""
+        },
+        {
+          "text": "Za twoje łaski tu wyświadczone,",
+          "chords": ""
+        },
+        {
+          "text": "Odbieraj od nas serca skruszone,",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Które przed tronem twoim rzucamy,",
+          "chords": ""
+        },
+        {
+          "text": "O co pokornie wszyscy wołamy:",
+          "chords": ""
+        },
+        {
+          "text": "Błogosław Panie twemu stworzeniu,",
+          "chords": ""
+        },
+        {
+          "text": "Broń od nieszczęścia, ciesz w utrapieniu.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przed oczy twoje nędze stawiamy,",
+          "chords": ""
+        },
+        {
+          "text": "Ratuj, od ciebie niech pomoc mamy.",
+          "chords": ""
+        },
+        {
+          "text": "Tyś Bogiem naszym piękności wieczna,",
+          "chords": ""
+        },
+        {
+          "text": "Bądź i obrona zawsze skuteczna.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zostawaj z nami póki żyjemy,",
+          "chords": ""
+        },
+        {
+          "text": "W tym Sakramencie niech cię wielbimy,",
+          "chords": ""
+        },
+        {
+          "text": "A gdy się żbliży z ciałem rozstanie,",
+          "chords": ""
+        },
+        {
+          "text": "Twem świętem ciałem zasil nas Panie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "boze-w-dobroci-nigdy-nieprzebrany",
+      "title": "Boże w dobroci nigdy nieprzebrany",
+      "category": "Uwielbienie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FBo%C5%BCe_w_dobroci_nigdy_nieprzebrany",
+      "source_page": "Pieśń 3",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 13,
+      "lines": [
+        {
+          "text": "Boże w dobroci nigdy nieprzebrany!",
+          "chords": ""
+        },
+        {
+          "text": "Żadnym językiem niewypowiedziany;",
+          "chords": ""
+        },
+        {
+          "text": "Ty jesteś godzien wszelakiej miłości;",
+          "chords": ""
+        },
+        {
+          "text": "Poszanowania chwały, uczciwości.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ciebie chcę, pragnę, i ważę samego,",
+          "chords": ""
+        },
+        {
+          "text": "Nad wszystkie dobra tyś u serca mego;",
+          "chords": ""
+        },
+        {
+          "text": "Najwyższe dobro, tyś w największej cenie,",
+          "chords": ""
+        },
+        {
+          "text": "Sam jeden u mnie, nad wszystko stworzenie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Choćbyś mnie nigdy za grzechy mój Panie!",
+          "chords": ""
+        },
+        {
+          "text": "Nie karał, przecież żałowałbym za nie;",
+          "chords": ""
+        },
+        {
+          "text": "A żałowałbym dla tego samego,",
+          "chords": ""
+        },
+        {
+          "text": "Żem cię obraził, Pana tak dobrego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Więc o mój Boże! i teraz żałuję,",
+          "chords": ""
+        },
+        {
+          "text": "Dla tego że cię nad wszystko miłuję;",
+          "chords": ""
+        },
+        {
+          "text": "I to u siebie statecznie stanowię,",
+          "chords": ""
+        },
+        {
+          "text": "Że grzechów moich nigdy nie ponowię.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Mam mocną wolą spowiadać się szczerze,",
+          "chords": ""
+        },
+        {
+          "text": "I zawsze trzymać z tobą to przymierze;",
+          "chords": ""
+        },
+        {
+          "text": "Co gdy uczynię, spodziewam się ciebie",
+          "chords": ""
+        },
+        {
+          "text": "Widzieć z radością, i żyć z tobą w niebie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "O Boże dobry! Boże litościwy!",
+          "chords": ""
+        },
+        {
+          "text": "Racz być mej duszy nędznej miłościwy;",
+          "chords": ""
+        },
+        {
+          "text": "Jakoś ją stworzył, pomóż do zbawienia,",
+          "chords": ""
+        },
+        {
+          "text": "Użycz twej łaski, broń od potępienia.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "boze-z-twoich-rak-zyjemy",
+      "title": "Boże z twoich rąk żyjemy",
+      "category": "Dziękczynne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FBo%C5%BCe_z_twoich_r%C4%85k_%C5%BCyjemy",
+      "source_page": "Pieśń 17",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 14,
+      "lines": [
+        {
+          "text": "Boże z twoich rąk żyjemy,",
+          "chords": ""
+        },
+        {
+          "text": "Choć naszemi pracujemy;",
+          "chords": ""
+        },
+        {
+          "text": "Z ciebie plenność miewa rola,",
+          "chords": ""
+        },
+        {
+          "text": "My zbieramy z twego pola.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wszystko cię mój Boże chwali:",
+          "chords": ""
+        },
+        {
+          "text": "Aleśmy i to poznali,",
+          "chords": ""
+        },
+        {
+          "text": "Że najmilszą ci się zdała,",
+          "chords": ""
+        },
+        {
+          "text": "Pracującej ręki chwała.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Co rządzisz ziemią i niebem,",
+          "chords": ""
+        },
+        {
+          "text": "Opatrz dzieci twoje chlebem;",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ty nam daj urodzaj złoty,",
+          "chords": ""
+        },
+        {
+          "text": "My ci dajem trud i poty.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Kiedyś przyjdziem na godzinę",
+          "chords": ""
+        },
+        {
+          "text": "Gdy kończąc ziemską gościnę,",
+          "chords": ""
+        },
+        {
+          "text": "Z Łazarzem po naszym zgonie,",
+          "chords": ""
+        },
+        {
+          "text": "Odpoczniemy na twem łonie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "bede-cie-wielbil-moj-panie",
+      "title": "Będę cię wielbił mój Panie",
+      "category": "Dziękczynne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FB%C4%99d%C4%99_ci%C4%99_wielbi%C5%82_m%C3%B3j_Panie",
+      "source_page": "Pieśń 11",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 15,
+      "lines": [
+        {
+          "text": "Będę cię wielbił mój Panie,",
+          "chords": ""
+        },
+        {
+          "text": "Póki mnie na świecie stanie:",
+          "chords": ""
+        },
+        {
+          "text": "Boś mię w przygodzie ratował,",
+          "chords": ""
+        },
+        {
+          "text": "I śmiechów ludzkich zachował.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Panie! wołałem ku tobie,",
+          "chords": ""
+        },
+        {
+          "text": "A tyś mię wsparł w mej chorobie;",
+          "chords": ""
+        },
+        {
+          "text": "Dodałeś mi swej pomocy,",
+          "chords": ""
+        },
+        {
+          "text": "Żem nie ujrzał wiecznej nocy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zborze Pański! śpiewaj swemu",
+          "chords": ""
+        },
+        {
+          "text": "Obrońcy najpewniejszemu:",
+          "chords": ""
+        },
+        {
+          "text": "Uczyń cześć powinną z chęci,",
+          "chords": ""
+        },
+        {
+          "text": "Jego najświętszej pamięci.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Gniew jego prędkiej odmiany,",
+          "chords": ""
+        },
+        {
+          "text": "A łaski wiek nieprzetrwany;",
+          "chords": ""
+        },
+        {
+          "text": "Kogo w wieczór zafrasuje,",
+          "chords": ""
+        },
+        {
+          "text": "Tego rano pożałuje.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Mnie zuchwałe szczęście było",
+          "chords": ""
+        },
+        {
+          "text": "Tak dalece ułudziło,",
+          "chords": ""
+        },
+        {
+          "text": "Żem śmiał rzec: w tej klubie stoję,",
+          "chords": ""
+        },
+        {
+          "text": "Że się odmiany nie boję.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Łaska twoja Panie! była",
+          "chords": ""
+        },
+        {
+          "text": "Tak mocno mnie utwierdziła;",
+          "chords": ""
+        },
+        {
+          "text": "Ale skoroś twarz odwrócił,",
+          "chords": ""
+        },
+        {
+          "text": "Wneteś moją hardość skrócił.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Cóżem ja miał począć sobie?",
+          "chords": ""
+        },
+        {
+          "text": "Jedno głos podnieść ku tobie:",
+          "chords": ""
+        },
+        {
+          "text": "Coć za korzyść mocny Boźe,",
+          "chords": ""
+        },
+        {
+          "text": "Z mego zginienia być może?",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Żalić proch cześć będzie dawał,",
+          "chords": ""
+        },
+        {
+          "text": "Albo twą dobroć wyznawał?",
+          "chords": ""
+        },
+        {
+          "text": "Pan usłyszał głos mój lichy,",
+          "chords": ""
+        },
+        {
+          "text": "Wsparł mię, zmazał moje grzechy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Użyłeś zwykłej litości,",
+          "chords": ""
+        },
+        {
+          "text": "Obróciłeś płacz w radości;",
+          "chords": ""
+        },
+        {
+          "text": "Zdjąłeś ze mnie wór żałobny,",
+          "chords": ""
+        },
+        {
+          "text": "A włożyłeś płaszcz ozdobny.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przeto cię wesoło wszędzie",
+          "chords": ""
+        },
+        {
+          "text": "Lutnia moja wielbić będzie:",
+          "chords": ""
+        },
+        {
+          "text": "Chwała twoja wieczny Panie!",
+          "chords": ""
+        },
+        {
+          "text": "W ustach moich nie ustanie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "do-ciebie-panie-pokornie-wolamy",
+      "title": "Do ciebie Panie pokornie wołamy",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FDo_ciebie_Panie_pokornie_wo%C5%82amy",
+      "source_page": "Pieśń 2",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 16,
+      "lines": [
+        {
+          "text": "Do ciebie Panie pokornie wołamy,",
+          "chords": ""
+        },
+        {
+          "text": "Łzy wylewając serdecznie wzdychamy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Racz na nas wejrzeć z nieba wysokiego,",
+          "chords": ""
+        },
+        {
+          "text": "A racz pocieszyć człowieka grzesznego.",
+          "chords": ""
+        },
+        {
+          "text": "Któregoś Panie zbytnie umiłował,",
+          "chords": ""
+        },
+        {
+          "text": "I Krwie najświętszej przelać nie litował.",
+          "chords": ""
+        },
+        {
+          "text": "Acz miecz twój srogi bardzo się rozszerzył,",
+          "chords": ""
+        },
+        {
+          "text": "By złości nasze swą srogością zburzył.",
+          "chords": ""
+        },
+        {
+          "text": "Lecz nic nie dbamy, w złościach naszych trwamy,",
+          "chords": ""
+        },
+        {
+          "text": "Jednakże Panie ku tobie wołamy:",
+          "chords": ""
+        },
+        {
+          "text": "Byś złości nasze łaskawie przebaczył,",
+          "chords": ""
+        },
+        {
+          "text": "A gniew swój srogi pohamować raczył.",
+          "chords": ""
+        },
+        {
+          "text": "Użycz łaski twej ku upamiętaniu,",
+          "chords": ""
+        },
+        {
+          "text": "Daj serce prawe ku twemu wzywaniu;",
+          "chords": ""
+        },
+        {
+          "text": "Abyśmy zawsze w pobożności żyli,",
+          "chords": ""
+        },
+        {
+          "text": "Ciebie z świętemi na wieki chwalili.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "jezu-chryste-panie-mily",
+      "title": "Jezu Chryste Panie miły",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FJezu_Chryste_Panie_mi%C5%82y",
+      "source_page": "Pieśń 1",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 17,
+      "lines": [
+        {
+          "text": "JEZU Chryste Panie miły,",
+          "chords": ""
+        },
+        {
+          "text": "Baranku bardzo cierpliwy:",
+          "chords": ""
+        },
+        {
+          "text": "Wzniosłeś, wzniosłeś na krzyż ręce swoje,",
+          "chords": ""
+        },
+        {
+          "text": "Za nie za niesprawiedliwość moję.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Płacz go człowiecze mizerny,",
+          "chords": ""
+        },
+        {
+          "text": "Patrząc jak jest miłosierny:",
+          "chords": ""
+        },
+        {
+          "text": "Jezus na krzyżu umiera,",
+          "chords": ""
+        },
+        {
+          "text": "Słońce jasność swą zakrywa.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pan wyrzekł ostatnie słowa,",
+          "chords": ""
+        },
+        {
+          "text": "Zwisła mu z ramienia głowa;",
+          "chords": ""
+        },
+        {
+          "text": "Matka pod nim frasobliwa,",
+          "chords": ""
+        },
+        {
+          "text": "Stoi prawie ledwie żywa.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zasłona się popadała,",
+          "chords": ""
+        },
+        {
+          "text": "Ziemia się rwie, ryczy skała;",
+          "chords": ""
+        },
+        {
+          "text": "Setnik woła: Syn to Boży!",
+          "chords": ""
+        },
+        {
+          "text": "Tłuszcza wierząc sobą trwoży.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nakoniec mu bok przebito,",
+          "chords": ""
+        },
+        {
+          "text": "Krew płynie z wodą obfito:",
+          "chords": ""
+        },
+        {
+          "text": "My się dziś zalejmy łzami,",
+          "chords": ""
+        },
+        {
+          "text": "Jezu zmiłuj się nad nami!",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "chrystus-zmartwychwstan-jest",
+      "title": "Chrystus zmartwychwstan jest",
+      "category": "Wielkanocne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FChrystus_zmartwychwstan_jest",
+      "source_page": "Pieśń 2",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 18,
+      "lines": [
+        {
+          "text": "Chrystus zmartwychwstan jest,",
+          "chords": ""
+        },
+        {
+          "text": "Nam na przykład dan jest;",
+          "chords": ""
+        },
+        {
+          "text": "Iż mamy z martwych powstać,",
+          "chords": ""
+        },
+        {
+          "text": "Z Panem Bogiem królować, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Leżał trzy dni w grobie,",
+          "chords": ""
+        },
+        {
+          "text": "Dał bok przebić sobie;",
+          "chords": ""
+        },
+        {
+          "text": "Bok, ręce, nodze obie,",
+          "chords": ""
+        },
+        {
+          "text": "Na zbawienie człowiecze tobie, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Trzy Maryje poszły,",
+          "chords": ""
+        },
+        {
+          "text": "Drogie maści niosły,",
+          "chords": ""
+        },
+        {
+          "text": "Chciały Chrystusa pomazać,",
+          "chords": ""
+        },
+        {
+          "text": "Jemu cześć i chwałę dać, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Gdy na drodze były,",
+          "chords": ""
+        },
+        {
+          "text": "Tak sobie mówiły:",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Jest tam kamień niemały;",
+          "chords": ""
+        },
+        {
+          "text": "A któż nam go odwali, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Powiedz nam Maryja,",
+          "chords": ""
+        },
+        {
+          "text": "Gdzieś Pana widziała?",
+          "chords": ""
+        },
+        {
+          "text": "Widziałam go po męce,",
+          "chords": ""
+        },
+        {
+          "text": "Trzymał chorągiew w ręce, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Gdy nad grobem stały,",
+          "chords": ""
+        },
+        {
+          "text": "Rzekł im Anioł biały:",
+          "chords": ""
+        },
+        {
+          "text": "Nie bójcie się dziewice,",
+          "chords": ""
+        },
+        {
+          "text": "Ujrzycie Boże lice, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Jezusa szukacie?",
+          "chords": ""
+        },
+        {
+          "text": "Tu go nie znajdziecie;",
+          "chords": ""
+        },
+        {
+          "text": "Wstałci zmartwych tu go nie,",
+          "chords": ""
+        },
+        {
+          "text": "Tylko jego odzienie, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Łukasz z Kleofasem,",
+          "chords": ""
+        },
+        {
+          "text": "Oba jednym czasem,",
+          "chords": ""
+        },
+        {
+          "text": "Szli do miasteczka Emaus,",
+          "chords": ""
+        },
+        {
+          "text": "Potkałci ich Pan Jezus, Alleluja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Bądźmy wszyscy weseli,",
+          "chords": ""
+        },
+        {
+          "text": "Jako w niebie Anieli;",
+          "chords": ""
+        },
+        {
+          "text": "Czegośmy pożądali,",
+          "chords": ""
+        },
+        {
+          "text": "Tegośmy doczekali, Alleluja.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "stala-matka-bolesciwa",
+      "title": "Stała Matka boleściwa",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FSta%C5%82a_Matka_bole%C5%9Bciwa",
+      "source_page": "Pieśń 19",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 19,
+      "lines": [
+        {
+          "text": "Stała Matka boleściwa,",
+          "chords": ""
+        },
+        {
+          "text": "Pod krzyżem bardzo troskliwa,",
+          "chords": ""
+        },
+        {
+          "text": "Na którym jej Syn wisiał,",
+          "chords": ""
+        },
+        {
+          "text": "Na którym jej Syn wisiał.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Której duszę tak strapioną,",
+          "chords": ""
+        },
+        {
+          "text": "Wielkim żalem obciążoną,",
+          "chords": ""
+        },
+        {
+          "text": "Miecz boleści przenikał.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niech z tobą płaczę prawdziwie,",
+          "chords": ""
+        },
+        {
+          "text": "Patrząc na krzyż żałośliwie,",
+          "chords": ""
+        },
+        {
+          "text": "Dokąd duch z ciałem żyje.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pragnę stać pod krzyżem z tobą,",
+          "chords": ""
+        },
+        {
+          "text": "Dzielić się z twoją osobą,",
+          "chords": ""
+        },
+        {
+          "text": "Tak surowym płaczem twym.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ze wszech Panien Panno zacna,",
+          "chords": ""
+        },
+        {
+          "text": "Bądź tak proszę na mnie baczna,",
+          "chords": ""
+        },
+        {
+          "text": "Daj się z sobą napłakać.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niech gorzką śmierć Pańską noszę,",
+          "chords": ""
+        },
+        {
+          "text": "Krzyż i rany jego, proszę",
+          "chords": ""
+        },
+        {
+          "text": "Niech na sercu uważam.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niech mnie zranią rany jego,",
+          "chords": ""
+        },
+        {
+          "text": "Niech znam moc krzyża świętego,",
+          "chords": ""
+        },
+        {
+          "text": "Przez miłość Chrystusową.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Jego zapał niech mam w sobie,",
+          "chords": ""
+        },
+        {
+          "text": "Poruczenie Panno w tobie,",
+          "chords": ""
+        },
+        {
+          "text": "Niechaj mam dnia sądnego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Niech mnie ten krzyż pański broni,",
+          "chords": ""
+        },
+        {
+          "text": "Śmierć Chrystusowa ochroni,",
+          "chords": ""
+        },
+        {
+          "text": "Niech wspiera łaska jego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Kiedy ciało pójdzie w ziemię,",
+          "chords": ""
+        },
+        {
+          "text": "Niech dusza niebieskie plemię,",
+          "chords": ""
+        },
+        {
+          "text": "Wiecznej chwały nie traci.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "wisi-na-krzyzu",
+      "title": "Wisi na krzyżu",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FWisi_na_krzy%C5%BCu",
+      "source_page": "Pieśń 2",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 20,
+      "lines": [
+        {
+          "text": "Wisi na krzyżu Pan Stwórca nieba,",
+          "chords": ""
+        },
+        {
+          "text": "Płakać za grzechy, człowiecze potrzeba;",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! na krzyżu umiera,",
+          "chords": ""
+        },
+        {
+          "text": "Jezus oczy swe zawiera.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Najświętsze członki i wszystko ciało,",
+          "chords": ""
+        },
+        {
+          "text": "Okrutnie zbite, na krzyżu wisiało.",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! dla ciebie człowiecze,",
+          "chords": ""
+        },
+        {
+          "text": "Z boku krew Jezusa ciecze.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ostrą koroną skronie zranione,",
+          "chords": ""
+        },
+        {
+          "text": "Język zapiekły i usta spragnione.",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! dla mojej swywoli,",
+          "chords": ""
+        },
+        {
+          "text": "Jezus umiera i boli.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Woła i kona, łzy z oczu leje,",
+          "chords": ""
+        },
+        {
+          "text": "Pod krzyżem Matka bolesna truchleje.",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! sprosne złości moje,",
+          "chords": ""
+        },
+        {
+          "text": "Sprawiły te niepokoje.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Więc się poprawię, ty łaski dodaj,",
+          "chords": ""
+        },
+        {
+          "text": "Życia świętego sposób mi podaj.",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! tu kres złości moich,",
+          "chords": ""
+        },
+        {
+          "text": "Przy nogach przybitych twoich.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tu z Magdaleną będę pokutować,",
+          "chords": ""
+        },
+        {
+          "text": "I za me grzechy serdecznie żałować.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! zmiłuj się nademną,",
+          "chords": ""
+        },
+        {
+          "text": "Uczyń miłosierdzie ze mną.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Rozbrat obłudny świecie wypowiadam,",
+          "chords": ""
+        },
+        {
+          "text": "Grzechów się moich szczerze wyspowiadam.",
+          "chords": ""
+        },
+        {
+          "text": "Ach! ach! serdecznie żałuję,",
+          "chords": ""
+        },
+        {
+          "text": "Bo cię Boże mój miłuję.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "o-duszo-wszelka-nabozna",
+      "title": "O duszo wszelka nabożna",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FO_duszo_wszelka_nabo%C5%BCna",
+      "source_page": "Pieśń 4",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 21,
+      "lines": [
+        {
+          "text": "O duszo wszelka nabożna!",
+          "chords": ""
+        },
+        {
+          "text": "Ku miłemu Bogu skłonna;",
+          "chords": ""
+        },
+        {
+          "text": "Wejrzyj na Syna Bożego,",
+          "chords": ""
+        },
+        {
+          "text": "Na Zbawiciela naszego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Oglądaj na krzyżu jego,",
+          "chords": ""
+        },
+        {
+          "text": "Sromotnie zawieszonego,",
+          "chords": ""
+        },
+        {
+          "text": "Okrutnie rozciągnionego,",
+          "chords": ""
+        },
+        {
+          "text": "Wszystkiego zekrwawionego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wejrzyj na głowę skłonioną,",
+          "chords": ""
+        },
+        {
+          "text": "Ostrą koroną zranioną,",
+          "chords": ""
+        },
+        {
+          "text": "Głogową też i cierniową,",
+          "chords": ""
+        },
+        {
+          "text": "Gwałtem na głowę wciśnioną.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Oczy jego krwią spłynęły,",
+          "chords": ""
+        },
+        {
+          "text": "Uszy i usta wyschnęły;",
+          "chords": ""
+        },
+        {
+          "text": "Wszystkie żyły w nim porwali,",
+          "chords": ""
+        },
+        {
+          "text": "Krew świętą z niego wylali.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Ręce, nogi przenajświętsze,",
+          "chords": ""
+        },
+        {
+          "text": "Gwoźdźmi okrutnie przebite;",
+          "chords": ""
+        },
+        {
+          "text": "Bok i serce przebodzono,",
+          "chords": ""
+        },
+        {
+          "text": "Ostatek krwie wypuszczono.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wszystko przenajświętsze ciało,",
+          "chords": ""
+        },
+        {
+          "text": "Jak skorupa się padało;",
+          "chords": ""
+        },
+        {
+          "text": "Wszystkie siły z niego wyszły,",
+          "chords": ""
+        },
+        {
+          "text": "Na zbawienie wszelkiej duszy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "O duszo! jakożeś droga,",
+          "chords": ""
+        },
+        {
+          "text": "Wielkim mytem zapłacona;",
+          "chords": ""
+        },
+        {
+          "text": "Wszystek skarb nieba i ziemie,",
+          "chords": ""
+        },
+        {
+          "text": "Bóstwo wydało dla ciebie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nie przedawajże się tanie,",
+          "chords": ""
+        },
+        {
+          "text": "Dla grzechów na potępienie;",
+          "chords": ""
+        },
+        {
+          "text": "Boć nie jest rzecz tańsza inna,",
+          "chords": ""
+        },
+        {
+          "text": "Jedno kto w grzechu umiera.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Tęby rzecz miał człowiek baczyć,",
+          "chords": ""
+        },
+        {
+          "text": "Że na świecie krótko ma żyć;",
+          "chords": ""
+        },
+        {
+          "text": "Tysiąc lat przeciw wieczności,",
+          "chords": ""
+        },
+        {
+          "text": "Jakoby dzień ku równości.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przeto się grzechów warujmy,",
+          "chords": ""
+        },
+        {
+          "text": "Jezusa się rozmiłujmy;",
+          "chords": ""
+        },
+        {
+          "text": "Dać tu nam lekkie skonanie,",
+          "chords": ""
+        },
+        {
+          "text": "Po śmierci duszne zbawienie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "kiedy-slysze-na-oblokach",
+      "title": "Kiedy słyszę na obłokach",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FKiedy_s%C5%82ysz%C4%99_na_ob%C5%82okach",
+      "source_page": "Pieśń 12",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 22,
+      "lines": [
+        {
+          "text": "Kiedy słyszę na obłokach Anielskie śpiewanie,",
+          "chords": ""
+        },
+        {
+          "text": "Zdumiewam się i pytam się, co to jest mój Panie?",
+          "chords": ""
+        },
+        {
+          "text": "Aż mi miłość odpowiada twa zbyteczna Boże,",
+          "chords": ""
+        },
+        {
+          "text": "Iże Syn twój Bóg wcielony, w stajni ma swe łoże.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Kędy członki święte sianem ostrem przyodziewa,",
+          "chords": ""
+        },
+        {
+          "text": "A mróz i wiatr bardzo przykry zewsząd go przewiewa:",
+          "chords": ""
+        },
+        {
+          "text": "Idę bliżej ku stajence, widzę iże sobie,",
+          "chords": ""
+        },
+        {
+          "text": "Dosyć w lichym bo bydlęcym tron założył żłobie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wół i osioł parą swoją, coś go niby grzeją,",
+          "chords": ""
+        },
+        {
+          "text": "A z dzieciny łez strumienie obfite się leją:",
+          "chords": ""
+        },
+        {
+          "text": "Józef z matką ubolewa, widząc nowe dziwy,",
+          "chords": ""
+        },
+        {
+          "text": "Że z bydlęty wespół leży Pan i Bóg prawdziwy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nigdy nie była słychana ludziom ta nowina,",
+          "chords": ""
+        },
+        {
+          "text": "Że niezmierny stał się dla nich teraz Bóg dziecina.",
+          "chords": ""
+        },
+        {
+          "text": "Cóż cię Panie sprowadziło do tak lichej doli?",
+          "chords": ""
+        },
+        {
+          "text": "Twoja miłość, byśmy wyszli z czartowskiej niewoli.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Inaczej to być nie mogło, tylko przez pokorę",
+          "chords": ""
+        },
+        {
+          "text": "Twą prawdziwą, bo nad nami pycha wzięła górę:",
+          "chords": ""
+        },
+        {
+          "text": "Za co niech cię wsze stworzenia wielbią o mój Panie!",
+          "chords": ""
+        },
+        {
+          "text": "Co ma niebo, ziemia, morze, dopókąd ich stanie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "bog-w-trojcy-swietej",
+      "title": "Bóg w Trójcy świętej",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FB%C3%B3g_w_Tr%C3%B3jcy_%C5%9Bwi%C4%99tej",
+      "source_page": "Pieśń 15",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 23,
+      "lines": [
+        {
+          "text": "Bóg w Trójcy świętej sprawił to w niebie,",
+          "chords": ""
+        },
+        {
+          "text": "Aby grzesznika przyjął do siebie:",
+          "chords": ""
+        },
+        {
+          "text": "Który go przez grzech porzucił,",
+          "chords": ""
+        },
+        {
+          "text": "Chce by się do niego wrócił,",
+          "chords": ""
+        },
+        {
+          "text": "Dziwnym sposobem.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Bóg Ojciec Syna z łona swojego,",
+          "chords": ""
+        },
+        {
+          "text": "Zsyła na okup człeka grzesznego:",
+          "chords": ""
+        },
+        {
+          "text": "Tak Bóg Syn, Jezus najmilszy,",
+          "chords": ""
+        },
+        {
+          "text": "Idzie na świat, nie kto inszy,",
+          "chords": ""
+        },
+        {
+          "text": "Zbawić człowieka.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zstępuje Poseł z nieba górnego,",
+          "chords": ""
+        },
+        {
+          "text": "Jako pociecha ludu swojego:",
+          "chords": ""
+        },
+        {
+          "text": "Bóg Ojciec swą wszechmocnością,",
+          "chords": ""
+        },
+        {
+          "text": "I Duch święty swą mądrością,",
+          "chords": ""
+        },
+        {
+          "text": "Wszystko to sprawił.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Panna poczęła i porodziła,",
+          "chords": ""
+        },
+        {
+          "text": "Gdy przez miesięcy dziewięć nosiła:",
+          "chords": ""
+        },
+        {
+          "text": "Złożyła go na sianeczku,",
+          "chords": ""
+        },
+        {
+          "text": "Dała pokłon dzieciąteczku,",
+          "chords": ""
+        },
+        {
+          "text": "Z wielkiem weselem.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pasterze którzy straż trzody mieli.",
+          "chords": ""
+        },
+        {
+          "text": "Światłość na niebie wielką ujrzeli:",
+          "chords": ""
+        },
+        {
+          "text": "Anioł się im ukazuje,",
+          "chords": ""
+        },
+        {
+          "text": "Do Betleem rozkazuje,",
+          "chords": ""
+        },
+        {
+          "text": "Powitać Pana.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Gdy przybieżeli, dziecię we żłobie",
+          "chords": ""
+        },
+        {
+          "text": "Ubogo leży w ludzkiej osobie:",
+          "chords": ""
+        },
+        {
+          "text": "Padli przed niem na kolana,",
+          "chords": ""
+        },
+        {
+          "text": "Powitali swego Pana",
+          "chords": ""
+        },
+        {
+          "text": "Narodzonego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Panna się cieszy, dziecię całuje,",
+          "chords": ""
+        },
+        {
+          "text": "Niewczasu jego sercem żałuje,",
+          "chords": ""
+        },
+        {
+          "text": "Mówiąc: synu mój kochany,",
+          "chords": ""
+        },
+        {
+          "text": "Zdawna na świat pożądany,",
+          "chords": ""
+        },
+        {
+          "text": "Bądź pochwalony.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Królowie dary oddają swoje,",
+          "chords": ""
+        },
+        {
+          "text": "Przyjmijże Dziecię wszystko to twoje:",
+          "chords": ""
+        },
+        {
+          "text": "Pierwszy mu oddaje złoto,",
+          "chords": ""
+        },
+        {
+          "text": "Mówiąc że już nie dbam o to,",
+          "chords": ""
+        },
+        {
+          "text": "Bo cię miłuje.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Drugi kadzidło stawia przed Pana,",
+          "chords": ""
+        },
+        {
+          "text": "Znaj Stwórcę twego duszo kochana:",
+          "chords": ""
+        },
+        {
+          "text": "Trzeci mirę ofiarował,",
+          "chords": ""
+        },
+        {
+          "text": "Każdy co miał to darował",
+          "chords": ""
+        },
+        {
+          "text": "Panu swojemu.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A my grzesznicy w grzechach ospali,",
+          "chords": ""
+        },
+        {
+          "text": "Trzeba żebyśmy pokłon oddali:",
+          "chords": ""
+        },
+        {
+          "text": "Boć on nam odpuści grzechy,",
+          "chords": ""
+        },
+        {
+          "text": "Da z sobą zażyć pociechy,",
+          "chords": ""
+        },
+        {
+          "text": "Na wieki wieczne.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "gorzkie-zale-przybywajcie",
+      "title": "Gorzkie żale przybywajcie",
+      "category": "Wielkopostne",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany (XVIII w.)",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FGorzkie_%C5%BCale_przybywajcie",
+      "source_page": "Pobudka",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 24,
+      "lines": [
+        {
+          "text": "Gorzkie żale przybywajcie,",
+          "chords": ""
+        },
+        {
+          "text": "Serca nasze przenikajcie,",
+          "chords": ""
+        },
+        {
+          "text": "Serca nasze przenikajcie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Rozpłyńcie się me źrenice,",
+          "chords": ""
+        },
+        {
+          "text": "Toczcie smutnych łez krynice.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Słońce, gwiazdy omdlewają,",
+          "chords": ""
+        },
+        {
+          "text": "Żałobą się pokrywają.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Płaczą rzewno Aniołowie,",
+          "chords": ""
+        },
+        {
+          "text": "A któż żałość ich wypowie!",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Opoki się twarde krają,",
+          "chords": ""
+        },
+        {
+          "text": "Z grobów umarli powstają.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Co jest pytam? co się dzieje?",
+          "chords": ""
+        },
+        {
+          "text": "Wszystko stworzenie truchleje.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Boleść męki Chrystusowej,",
+          "chords": ""
+        },
+        {
+          "text": "Żal przeplata bez wymowy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Uderz Jezu bez odwłoki,",
+          "chords": ""
+        },
+        {
+          "text": "W twarde serc naszych opoki.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Jezu mój, we krwi ran twoich,",
+          "chords": ""
+        },
+        {
+          "text": "Obmyj duszę z grzechów moich.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Upał serca mego chłodzę,",
+          "chords": ""
+        },
+        {
+          "text": "Gdy w przepaść męki twej wchodzę.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "bog-sie-rodzi-gwiazda-wschodzi",
+      "title": "Bóg się rodzi, gwiazda wschodzi",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FB%C3%B3g_si%C4%99_rodzi%2C_gwiazda_wschodzi",
+      "source_page": "Pieśń 13",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 25,
+      "lines": [
+        {
+          "text": "Bóg się rodzi, gwiazda wschodzi,",
+          "chords": ""
+        },
+        {
+          "text": "Trzej Królowie od wschodu,",
+          "chords": ""
+        },
+        {
+          "text": "Tu z darami, ofiarami,",
+          "chords": ""
+        },
+        {
+          "text": "Każdy swego narodu,",
+          "chords": ""
+        },
+        {
+          "text": "Do Betleem gdzie złożony,",
+          "chords": ""
+        },
+        {
+          "text": "Z Panny Chrystus narodzony,",
+          "chords": ""
+        },
+        {
+          "text": "Jadą z licznemi dwory.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Murzynowie, Arabowie,",
+          "chords": ""
+        },
+        {
+          "text": "Z Tarsu to są królowie;",
+          "chords": ""
+        },
+        {
+          "text": "Nauczeni, oświeceni,",
+          "chords": ""
+        },
+        {
+          "text": "Ci święci trzej Magowie",
+          "chords": ""
+        },
+        {
+          "text": "Przez Proroka Balaama,",
+          "chords": ""
+        },
+        {
+          "text": "Co potwierdza gwiazda sama,",
+          "chords": ""
+        },
+        {
+          "text": "Prowadząca do szopy.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Nie leniwi lecz skwapliwi,",
+          "chords": ""
+        },
+        {
+          "text": "Swoje kraje rzucają,",
+          "chords": ""
+        },
+        {
+          "text": "A w te strony swe korony,",
+          "chords": ""
+        },
+        {
+          "text": "W szopie Panu składają;",
+          "chords": ""
+        },
+        {
+          "text": "Jeruzalem nawiedzając,",
+          "chords": ""
+        },
+        {
+          "text": "I Heroda się pytając,",
+          "chords": ""
+        },
+        {
+          "text": "Gdzie Król Chrystus narodzon.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Herod wita, Królów pyta,",
+          "chords": ""
+        },
+        {
+          "text": "Co to za Król na świecie,",
+          "chords": ""
+        },
+        {
+          "text": "Obiecany i przysłany,",
+          "chords": ""
+        },
+        {
+          "text": "W którym Judzkim powiecie:",
+          "chords": ""
+        },
+        {
+          "text": "Na co rzekną, że Prorocy",
+          "chords": ""
+        },
+        {
+          "text": "O niebieskiej jego mocy,",
+          "chords": ""
+        },
+        {
+          "text": "Piszą z Ducha świętego.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pozdrowiwszy, nawiedziwszy",
+          "chords": ""
+        },
+        {
+          "text": "Jeruzalem żegnają,",
+          "chords": ""
+        },
+        {
+          "text": "A bez zwłoki spieszne kroki",
+          "chords": ""
+        },
+        {
+          "text": "Do Betleem wraz dają:",
+          "chords": ""
+        },
+        {
+          "text": "Melchiori z Baltazarem,",
+          "chords": ""
+        },
+        {
+          "text": "Gaspar z znacznym złota darem,",
+          "chords": ""
+        },
+        {
+          "text": "W szopie raczą Chrystusa.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Lubo w żłobie jednak sobie",
+          "chords": ""
+        },
+        {
+          "text": "Dziecię Boga szacują;",
+          "chords": ""
+        },
+        {
+          "text": "Otworzywszy skarb złożywszy,",
+          "chords": ""
+        },
+        {
+          "text": "Wonność, mirę darują:",
+          "chords": ""
+        },
+        {
+          "text": "A w najczystsze Panny ręce",
+          "chords": ""
+        },
+        {
+          "text": "Matki Bożej swe panience,",
+          "chords": ""
+        },
+        {
+          "text": "Wdzięczne dary złożyli.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Złoto Pana, a kapłana",
+          "chords": ""
+        },
+        {
+          "text": "Kadzidło oznaczało,",
+          "chords": ""
+        },
+        {
+          "text": "Mira znakiem mękę smakiem",
+          "chords": ""
+        },
+        {
+          "text": "W tych darach wyrażało:",
+          "chords": ""
+        },
+        {
+          "text": "Co Królowie gdy oddali,",
+          "chords": ""
+        },
+        {
+          "text": "Pana w żłobie pożegnali,",
+          "chords": ""
+        },
+        {
+          "text": "Z matką jego Maryją.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Więc w krainę, w swą dziedzinę",
+          "chords": ""
+        },
+        {
+          "text": "Święci spieszą Panowie,",
+          "chords": ""
+        },
+        {
+          "text": "A w spocznieniu i zaśnieniu",
+          "chords": ""
+        },
+        {
+          "text": "Z nieba stają posłowie:",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Świętych Królów proste drogi,",
+          "chords": ""
+        },
+        {
+          "text": "Rozkazują w domu progi",
+          "chords": ""
+        },
+        {
+          "text": "Inszym wracać gościńcem.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "I tak święci w łaskę wzięci,",
+          "chords": ""
+        },
+        {
+          "text": "Od Pana wcielonego,",
+          "chords": ""
+        },
+        {
+          "text": "Przy radości, wesołości,",
+          "chords": ""
+        },
+        {
+          "text": "Dla nas narodzonego,",
+          "chords": ""
+        },
+        {
+          "text": "Wierni będąc wyznawali,",
+          "chords": ""
+        },
+        {
+          "text": "Że Bóg zrodzon ogłaszali.",
+          "chords": ""
+        },
+        {
+          "text": "Aby zbawił narody.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "I my dary, z serc ofiary",
+          "chords": ""
+        },
+        {
+          "text": "Dajmy Panu z Królami,",
+          "chords": ""
+        },
+        {
+          "text": "Miłość w złocie, zapach w cnocie,",
+          "chords": ""
+        },
+        {
+          "text": "Mirę gorzką i z nami:",
+          "chords": ""
+        },
+        {
+          "text": "Prosząc Pana poznanego,",
+          "chords": ""
+        },
+        {
+          "text": "Boga w żłobie złożonego,",
+          "chords": ""
+        },
+        {
+          "text": "By nas niebem darował.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "pasterze-pasli",
+      "title": "Pasterze paśli",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FPasterze_pa%C5%9Bli",
+      "source_page": "Pieśń 13",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 26,
+      "lines": [
+        {
+          "text": "Pasterze paśli trzody na przyłogu;",
+          "chords": ""
+        },
+        {
+          "text": "Ali Anieli wyśpiewują Bogu:",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Chwała bądź Bogu na wysokiem niebie,",
+          "chords": ""
+        },
+        {
+          "text": "A pokój ludziom na nizkim padole.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Oznajmujemy niezmierne wesele,",
+          "chords": ""
+        },
+        {
+          "text": "Że się narodził Bóg w człowieczem ciele.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Idźcie, kwapcie się do Betleem miasta,",
+          "chords": ""
+        },
+        {
+          "text": "Znajdziecie dziecię położone w jasłkach.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Potem Anieli wnet od nich zniknęli,",
+          "chords": ""
+        },
+        {
+          "text": "Pasterze także do Betleem biegli.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "I tak znaleźli jak Anioł powiedział,",
+          "chords": ""
+        },
+        {
+          "text": "Iż osioł z wołem nad nim klęcząc puchał.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "A Józef stary kołysał dzieciątko,",
+          "chords": ""
+        },
+        {
+          "text": "Nynajże nynaj, miłe pacholątko.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "szczesliwa-kolebko",
+      "title": "Szczęśliwa kolebko",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FSzcz%C4%99%C5%9Bliwa_kolebko",
+      "source_page": "Pieśń 18",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 27,
+      "lines": [
+        {
+          "text": "Szczęśliwa kolebko, szczęśliwy żłobie,",
+          "chords": ""
+        },
+        {
+          "text": "Ten Bóg co świat stworzył, położon w tobie:",
+          "chords": ""
+        },
+        {
+          "text": "Niebem nieogarniony,",
+          "chords": ""
+        },
+        {
+          "text": "W tobie wszystek zamkniony.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Kolebko niebieska, żłobku ubogi,",
+          "chords": ""
+        },
+        {
+          "text": "W tobie jest zawarty ten klejnot drogi,",
+          "chords": ""
+        },
+        {
+          "text": "Z nieba światu spuszczony,",
+          "chords": ""
+        },
+        {
+          "text": "Złotem nieoceniony.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Gdy twoją uważam piękną ozdobę,",
+          "chords": ""
+        },
+        {
+          "text": "Ceniąc która leży w żłobie osobę:",
+          "chords": ""
+        },
+        {
+          "text": "Nikną wszystkie urody,",
+          "chords": ""
+        },
+        {
+          "text": "Miękkie świata wygody.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Za nic złotogłowy, za nic szkarłaty,",
+          "chords": ""
+        },
+        {
+          "text": "Kiedy patrzę na te ubogie płaty,",
+          "chords": ""
+        },
+        {
+          "text": "Któremi cię związała",
+          "chords": ""
+        },
+        {
+          "text": "Matka, innych nie miała.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Zasypiaj szczęśliwie w tej kolebeczce,",
+          "chords": ""
+        },
+        {
+          "text": "Przyśpiewuj matuniu tej dziecineczce:",
+          "chords": ""
+        },
+        {
+          "text": "Niechaj zasypia wdzięcznie,",
+          "chords": ""
+        },
+        {
+          "text": "Jezus mój i bezpiecznie.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "narodzil-sie-jezus-chrystus",
+      "title": "Narodził się Jezus Chrystus",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FNarodzi%C5%82_si%C4%99_Jezus_Chrystus",
+      "source_page": "Pieśń 1",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 28,
+      "lines": [
+        {
+          "text": "Narodził się Jezus Chrystus bądźmy weseli,",
+          "chords": ""
+        },
+        {
+          "text": "Chwałę mu na wysokości nucą Anieli:",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Na kolana wół i osioł przed nim klękają.",
+          "chords": ""
+        },
+        {
+          "text": "A swoim go Stworzycielem i Panem znają.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Pastuszkowie przybiegają na znak im dany,",
+          "chords": ""
+        },
+        {
+          "text": "Cześć oddają i witają Pana nad pany.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Trzy Królowie z podarunki gdy przyjechali,",
+          "chords": ""
+        },
+        {
+          "text": "Mirę, kadzidło i złoto jemu dawali.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "I my także chwałę dajmy dzieciątku temu,",
+          "chords": ""
+        },
+        {
+          "text": "Jako Panu nieba, ziemi, zbawcy naszemu.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "dzieciatko-sie-narodzilo",
+      "title": "Dzieciątko się narodziło",
+      "category": "Boże Narodzenie",
+      "tags": ["Tradycyjne"],
+      "author_text": "autor nieznany",
+      "author_music": "melodia tradycyjna",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "tekst i melodia: autor nieznany; wyd. 1838 (ponad 70 lat od publikacji)",
+      "source_name": "Śpiewnik kościelny czyli pieśni nabożne z melodyjami w kościele katolickim używane, oprac. Michał Marcin Mioduszewski, Kraków 1838",
+      "source_url": "https://pl.wikisource.org/wiki/%C5%9Apiewnik_ko%C5%9Bcielny%2FDzieci%C4%85tko_si%C4%99_narodzi%C5%82o",
+      "source_page": "Pieśń 4",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "Skan tego samego wydania (Wikimedia Commons)",
+      "second_source_url": "https://commons.wikimedia.org/wiki/File:%C5%9Apiewnik_ko%C5%9Bcielny_czyli_pie%C5%9Bni_nabo%C5%BCne_z_melodyjami_w_ko%C5%9Bciele_katolickim_u%C5%BCywane_(Mioduszewski).djvu",
+      "license_status": "public_domain",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "Michał Marcin Mioduszewski (red.), Śpiewnik kościelny, Kraków 1838; transkrypcja: Wikisource",
+      "verified_at": "2026-10-26",
+      "verified_by": "pasjonatprogramowania",
+      "verification_note": "Tekst przepisany z transkrypcji Wikisource wydania 1838. Drugie źródło: skan tego samego wydania (Commons); recenzent musi dodać niezależne źródło. Akordy do opracowania i weryfikacji przez gitarzystę. Publikacja zatwierdzona przez właściciela repo 2026-10-26; recenzja merytoryczna i akordy do uzupełnienia.",
+      "review_status": "approved",
+      "is_published": true,
+      "sort_order": 29,
+      "lines": [
+        {
+          "text": "Dzieciątko się narodziło, narodziło,",
+          "chords": ""
+        },
+        {
+          "text": "Wszystek świat uweseliło, wszystek świat uweseliło.",
+          "chords": ""
+        },
+        {
+          "text": "Wesoła nowina,",
+          "chords": ""
+        },
+        {
+          "text": "Powiła nam Syna Maryja.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Hej nam pasterze grajcie Panu szczerze,",
+          "chords": ""
+        },
+        {
+          "text": "Narodzonemu Dzieciąteczku.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wzięło na się człowieczeństwo,",
+          "chords": ""
+        },
+        {
+          "text": "Co pokryło jego Bóstwo.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Poznałci to wół i osieł,",
+          "chords": ""
+        },
+        {
+          "text": "Iż to był niebieski Poseł.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Trzej Królowie przyjechali,",
+          "chords": ""
+        },
+        {
+          "text": "Troje mu dary dawali.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Wchodząc do szopy klękali,",
+          "chords": ""
+        },
+        {
+          "text": "Bogu cześć, chwałę oddali.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Przynieśli mu dary, oto:",
+          "chords": ""
+        },
+        {
+          "text": "Mirę, kadzidło i złoto.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Na to Boże Narodzenie,",
+          "chords": ""
+        },
+        {
+          "text": "Wesel się wszystko stworzenie.",
+          "chords": ""
+        },
+        {
+          "text": "",
+          "chords": ""
+        },
+        {
+          "text": "Świętą Trójcę wyznawajmy,",
+          "chords": ""
+        },
+        {
+          "text": "Bogu cześć i chwałę dajmy.",
+          "chords": ""
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "barka",
+      "title": "Barka",
+      "category": "Tradycyjne",
+      "tags": ["PiesniOazowe", "Eucharystyczne"],
+      "author_text": "ks. Stanisław Szmidt",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/songs.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/songs.json",
+      "source_page": "barka",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1000,
+      "lines": [
+        {
+          "text": "Pan kiedyś stanął nad brzegiem",
+          "chords": "D"
+        },
+        {
+          "text": "Szukał ludzi gotowych pójść za Nim",
+          "chords": "G A"
+        },
+        {
+          "text": "By łowić serca słów Bożych Prawdą",
+          "chords": "D"
+        },
+        {
+          "text": "O Panie, to Ty na mnie spojrzałeś",
+          "chords": "D G D"
+        },
+        {
+          "text": "Twoje usta dziś wyrzekły me imię",
+          "chords": "A"
+        },
+        {
+          "text": "Swoją barkę pozostawiam na brzegu",
+          "chords": "D G"
+        },
+        {
+          "text": "Razem z Tobą nowy zacznę dziś łów",
+          "chords": "A D"
+        },
+        {
+          "text": "Jestem ubogim człowiekiem",
+          "chords": "D"
+        },
+        {
+          "text": "Moim skarbem są ręce gotowe",
+          "chords": "G A"
+        },
+        {
+          "text": "Do pracy z Tobą i czyste serce",
+          "chords": "D"
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "czarna-madonna",
+      "title": "Czarna Madonna",
+      "category": "Maryjne",
+      "tags": [],
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/songs.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/songs.json",
+      "source_page": "czarna-madonna",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1001,
+      "lines": [
+        {
+          "text": "Jest zakątek na tej ziemi, gdzie powracać każdy chce",
+          "chords": "a d E a"
+        },
+        {
+          "text": "Gdzie króluje Jej oblicze, na nim cięte rysy dwie",
+          "chords": "a d E a"
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "boze-cos-polske",
+      "title": "Boże coś Polskę",
+      "category": "Patriotyczne",
+      "tags": [],
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/songs.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/songs.json",
+      "source_page": "boze-cos-polske",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1002,
+      "lines": [
+        {
+          "text": "Boże, coś Polskę przez tak liczne wieki",
+          "chords": "C G C"
+        },
+        {
+          "text": "Otaczał blaskiem potęgi i chwały",
+          "chords": "F G C"
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "jezus-sila",
+      "title": "Jezus siłą mą",
+      "category": "Uwielbienie",
+      "tags": [],
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/songs.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/songs.json",
+      "source_page": "jezus-sila",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1003,
+      "lines": [
+        {
+          "text": "Jezus siłą mą, Jezus pieśnią mego życia",
+          "chords": "e C D e"
+        },
+        {
+          "text": "Królem wiecznym On, nie zachwieje się nigdy",
+          "chords": "e C D e"
+        }
+      ]
+    },
+    {
+      "item_type": "song",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "abba-ojcze",
+      "title": "Abba Ojcze",
+      "category": "Uwielbienie",
+      "tags": [],
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/songs.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/songs.json",
+      "source_page": "abba-ojcze",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1004,
+      "lines": [
+        {
+          "text": "Ty wyzwoliłeś nas Panie, z kajdan i samych siebie",
+          "chords": "D A h G"
+        },
+        {
+          "text": "A Chrystus stając się bratem, nauczył nas wołać do Ciebie",
+          "chords": "D A h G"
+        }
+      ]
+    },
+    {
+      "item_type": "prayer",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "poranna",
+      "title": "Modlitwa o poranku",
+      "category": "Modlitwy Poranne",
+      "subtitle": "Codzienna praktyka",
+      "body": "Panie Boże, Ojcze Wszechmogący, dziękuję Ci za dar nowego dnia, za światło, które rozprasza mroki nocy. Proszę Cię, obudź we mnie ducha prawdy i miłości, abym w dzisiejszym dniu mógł wypełniać Twoją świętą wolę.\n\nKieruj moimi myślami, słowami i czynami. Niech wszystko, co dzisiaj podejmę, służy Twojej chwale i dobru moich braci i sióstr. Strzeż mnie przed pokusami i daj mi odwagę do przezwyciężania własnych słabości.\n\nZawierzam Ci ten dzień, moje trudności i radości. Niech Twój Duch Święty prowadzi mnie drogą pokoju, cierpliwości i miłosierdzia. Przez Chrystusa, Pana naszego.\n\nAmen.",
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/prayers.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/prayers.json",
+      "source_page": "poranna",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1000
+    },
+    {
+      "item_type": "prayer",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "wieczorna",
+      "title": "Modlitwa wieczorna",
+      "category": "Modlitwy Wieczorne",
+      "subtitle": "Rachunek sumienia",
+      "body": "Panie, dziękuję za przebyty dziś szlak — za każdy krok, każde spotkanie i każde dobro, które mnie spotkało. Przebacz mi to, w czym dziś zawiodłem.\n\nCzuwaj nade mną w nocy, daj spokojny sen i siły na jutrzejszy dzień pielgrzymki.\n\nAmen.",
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/prayers.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/prayers.json",
+      "source_page": "wieczorna",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1001
+    },
+    {
+      "item_type": "prayer",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "w-drodze",
+      "title": "Modlitwa w drodze",
+      "category": "Modlitwy w drodze",
+      "subtitle": "Na czas marszu",
+      "body": "Boże, bądź mi siłą w marszu i radością w trudzie. Gdy nogi odmawiają posłuszeństwa, przypomnij mi, że idę do Ciebie.\n\nBłogosław moją grupę, przewodników i wszystkich, których mijam na szlaku.\n\nAmen.",
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/prayers.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/prayers.json",
+      "source_page": "w-drodze",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1002
+    },
+    {
+      "item_type": "prayer",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "rozaniec",
+      "title": "Różaniec",
+      "category": "Różaniec",
+      "subtitle": "Tajemnice na każdy dzień",
+      "body": "Tajemnice radosne, światła, bolesne i chwalebne — do odmawiania w drodze. W poniedziałek i sobotę: radosne, we wtorek i piątek: bolesne, w środę i niedzielę: chwalebne, w czwartek: światła.",
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/prayers.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/prayers.json",
+      "source_page": "rozaniec",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1003
+    },
+    {
+      "item_type": "prayer",
+      "pilgrimage_slug": "pielgrzymka-demo-2026",
+      "slug": "gorzkie-zale",
+      "title": "Gorzkie Żale",
+      "category": "Gorzkie Żale",
+      "subtitle": "Nabożeństwo pasyjne",
+      "body": "Żal duszę ściska, serce boleść czuje, gdy słodki Jezus na śmierć się gotuje. Klęknijmy wszyscy i płaczmy rzewnie nad męką Zbawiciela naszego.",
+      "author_text": "autor nieustalony",
+      "author_music": "",
+      "translator": "",
+      "arrangement": "",
+      "death_dates": "nieustalone",
+      "source_name": "Prototyp aplikacji (legacy/pielgrzym-vue/src/data/prayers.json)",
+      "source_url": "https://github.com/pasjonatprogramowania/ordynariat-app/blob/master/legacy/pielgrzym-vue/src/data/prayers.json",
+      "source_page": "gorzkie-zale",
+      "source_accessed_at": "2026-10-25",
+      "second_source_name": "",
+      "second_source_url": "",
+      "license_status": "unknown",
+      "license_code": "",
+      "license_url": "",
+      "attribution": "",
+      "verified_at": "",
+      "verified_by": "",
+      "verification_note": "Treść demonstracyjna z prototypu; autor, źródło i licencja nieustalone. Nie publikować do czasu weryfikacji prawnej.",
+      "review_status": "blocked",
+      "is_published": false,
+      "sort_order": 1004
+    }
+  ],
+  "status_note": "30 pieśni public_domain opublikowanych decyzją właściciela repo 2026-10-26; akordy i niezależne drugie źródła do uzupełnienia. 5 pieśni i 5 modlitw z prototypu pozostaje unknown/blocked (prawa nieustalone)."
+}

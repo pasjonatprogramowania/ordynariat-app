@@ -24,16 +24,7 @@ function seed(extraEnv = {}) {
 async function counts() {
   const t = await superToken(base)
   const out = {}
-  for (const c of [
-    'pilgrimages',
-    'groups',
-    'participants',
-    'songs',
-    'prayers',
-    'plan_days',
-    'events',
-    'map_points',
-  ]) {
+  for (const c of ['pilgrimages', 'groups', 'songs', 'prayers', 'plan_days', 'events', 'map_points']) {
     const r = await fetch(`${base}/api/collections/${c}/records?perPage=1`, {
       headers: { Authorization: t },
     })
@@ -48,16 +39,41 @@ test('seed — pierwsze uruchomienie tworzy oczekiwane liczby (B-12)', () => {
   assert.match(out, /OK: seed zakończony/)
   return counts().then((c) => {
     assert.deepEqual(c, {
-      pilgrimages: 2,
+      pilgrimages: 1,
       groups: 3,
-      participants: 8,
-      songs: 5,
+      songs: 35,
       prayers: 5,
-      plan_days: 2,
+      plan_days: 1,
       events: 6,
       map_points: 3,
     })
   })
+})
+
+test('seed — treści demonstracyjne są nieopublikowane i oznaczone unknown (ADR-0018)', async () => {
+  seed()
+  const t = await superToken(base)
+  const songs = await (
+    await fetch(`${base}/api/collections/songs/records?perPage=200`, {
+      headers: { Authorization: t },
+    })
+  ).json()
+  for (const slug of ['barka', 'czarna-madonna', 'boze-cos-polske', 'jezus-sila', 'abba-ojcze']) {
+    const item = songs.items.find((s) => s.slug === slug)
+    assert.ok(item, `brak pieśni ${slug}`)
+    assert.equal(item.license_status, 'unknown', `${slug}: licencja nieunknown`)
+    assert.equal(item.is_published, false, `${slug}: rekord opublikowany`)
+  }
+  const prayers = await (
+    await fetch(`${base}/api/collections/prayers/records?perPage=200`, {
+      headers: { Authorization: t },
+    })
+  ).json()
+  for (const item of prayers.items) {
+    if (item.license_status === 'unknown') {
+      assert.equal(item.is_published, false, `${item.slug}: modlitwa unknown opublikowana`)
+    }
+  }
 })
 
 test('seed — drugie i trzecie uruchomienie nie zmienia liczb (B-12)', async () => {

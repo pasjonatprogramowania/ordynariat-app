@@ -6,7 +6,13 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
-import { CHORD_DICTIONARY, slugify, songFormSchema, validateSongChords } from '@ordynariat/shared'
+import {
+  canPublishContent,
+  CHORD_DICTIONARY,
+  slugify,
+  songFormSchema,
+  validateSongChords,
+} from '@ordynariat/shared'
 import type { Song, SongLine } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import SongLinesEditor from './SongLinesEditor.vue'
@@ -31,6 +37,8 @@ const open = computed({
 })
 
 const isEdit = computed(() => Boolean(props.song))
+/** Bramka publikacji (ADR-0018) - formularz nie edytuje pól proweniencji. */
+const provenanceReady = computed(() => canPublishContent(props.song?.provenance))
 
 const title = ref('')
 const slug = ref('')
@@ -58,7 +66,7 @@ watch(
     tagsText.value = (song?.tags ?? []).join(', ')
     lines.value =
       song && song.lines.length > 0 ? song.lines.map((l) => ({ ...l })) : [{ text: '', chords: '' }]
-    isPublished.value = song?.isPublished ?? false
+    isPublished.value = canPublishContent(song?.provenance) ? (song?.isPublished ?? false) : false
     errors.value = {}
     chordErrorLines.value = []
   },
@@ -89,6 +97,7 @@ const save = async (): Promise<void> => {
     tags: tagList(),
     lines: lines.value,
     isPublished: isPublished.value,
+    provenance: props.song?.provenance,
   }
   const parsed = songFormSchema.safeParse(payload)
   if (!parsed.success) {
@@ -173,7 +182,10 @@ const save = async (): Promise<void> => {
         <q-input v-model="tagsText" :label="t('songs.tags')" outlined dense />
         <div class="text-caption text-grey-7">{{ t('songs.lines') }}</div>
         <SongLinesEditor v-model="lines" :error-lines="chordErrorLines" />
-        <q-toggle v-model="isPublished" :label="t('songs.status')" />
+        <q-toggle v-model="isPublished" :label="t('songs.status')" :disable="!provenanceReady" />
+        <div v-if="!provenanceReady" class="text-caption text-grey-7">
+          {{ t('songs.provenanceLocked') }}
+        </div>
       </q-card-section>
       <q-card-actions align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />

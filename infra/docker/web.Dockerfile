@@ -1,0 +1,45 @@
+# Obraz aplikacji pielgrzyma: build Vite -> nginx (non-root).
+# ADR-0009 § 5: obraz wieloetapowy, użytkownik nieuprzywilejowany, wersje
+# obrazów bazowych przypięte (bez `latest`).
+#
+# Kontekst budowania: katalog główny repozytorium (npm workspaces).
+#   docker build -f infra/docker/web.Dockerfile -t ordynariat-web .
+
+# --- etap budowania -------------------------------------------------------
+FROM node:22-alpine AS build
+
+WORKDIR /app
+ENV HUSKY=0
+
+# Manifesty najpierw - warstwa `npm ci` jest cache'owana do zmiany zależności.
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY apps/admin/package.json apps/admin/
+COPY packages/shared/package.json packages/shared/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/ui/package.json packages/ui/
+RUN npm ci
+
+COPY tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+# Testy w apps/web importują budżety i skrypt budżetu (P-08) - vue-tsc
+# sprawdza także pliki __tests__, więc te ścieżki muszą istnieć w obrazie.
+COPY scripts/check-bundle-size.mjs scripts/check-bundle-size.mjs
+COPY tests/lighthouse tests/lighthouse
+
+# Adres API jest publiczny (nie sekret) i wstrzykiwany w czasie budowy.
+ARG VITE_PB_URL=http://localhost:8090
+ENV VITE_PB_URL=${VITE_PB_URL}
+
+RUN npm run build -w @ordynariat/web
+
+# --- etap serwowania ------------------------------------------------------
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+
+COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

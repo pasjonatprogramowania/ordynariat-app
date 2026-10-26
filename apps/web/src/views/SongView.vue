@@ -10,6 +10,7 @@ import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
+import type { Barre, Finger } from 'svguitar'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -18,7 +19,16 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const favorites = useFavoritesStore()
 
-const dictionary = CHORD_DICTIONARY
+/** Słownik w formacie wejściowym `svguitar` - typy ze shared są readonly i szersze niż `Finger`/`Barre`. */
+const dictionary: Record<string, { fingers: Finger[]; barres: Barre[] }> = Object.fromEntries(
+  Object.entries(CHORD_DICTIONARY).map(([chord, shape]) => [
+    chord,
+    {
+      fingers: shape.fingers.map(([string, fret]): Finger => [Number(string), fret]),
+      barres: shape.barres.map((barre): Barre => ({ ...barre })),
+    },
+  ]),
+)
 
 const song = computed(() => library.songBySlug(String(route.params.slug)))
 const uniqueChords = computed(() => [
@@ -82,7 +92,8 @@ const toggleFavorite = async (): Promise<void> => {
             v-for="chord in uniqueChords"
             :key="chord"
             :chord="chord"
-            :shape="dictionary[chord]"
+            :fingers="dictionary[chord]?.fingers"
+            :barres="dictionary[chord]?.barres"
           />
         </div>
       </q-card>

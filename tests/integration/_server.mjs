@@ -37,7 +37,7 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
   // Jawny env (SMTP, limity) wymaga DEDYKOWANEGO serwera — współdzielony
   // mógł wystartować z innymi zmiennymi. Bez env używamy PB_TEST_URL/portu.
   const base = dedicated ? `http://127.0.0.1:${port}` : process.env.PB_TEST_URL || `http://127.0.0.1:${port}`
-  if (!dedicated && (await serverUp(base))) return { base, cleanup: () => {} }
+  if (!dedicated && (await serverUp(base))) return { base, dataDir: null, cleanup: () => {} }
   const data = mkdtempSync(join(tmpdir(), 'ordynariat-hooks-'))
   sh(PB_BIN, ['migrate', 'up', `--dir=${data}`, `--migrationsDir=${MIGRATIONS_DIR}`], env)
   sh(
@@ -104,5 +104,5 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
     }
   }
   process.on('exit', cleanup)
-  return { base, cleanup, restart }
+  return { base, dataDir: data, cleanup, restart }
 }

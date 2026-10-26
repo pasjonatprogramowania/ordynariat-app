@@ -10,6 +10,8 @@
  * Komunikaty błędów to KLUCZE i18n (`validation.*`), nie gotowe zdania.
  */
 import { z } from 'zod'
+import { canPublishContent, LICENSE_STATUSES } from './provenance.js'
+import type { ContentProvenance } from './provenance.js'
 import type { User } from './types.js'
 
 /* ------------------------------------------------------------------ */
@@ -158,36 +160,92 @@ export const groupFormSchema = z.object({
 })
 export type GroupFormInput = z.infer<typeof groupFormSchema>
 
-export const songFormSchema = z.object({
-  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
-  slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
-  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
-  author: optionalText(120, 'validation.author'),
-  category: optionalText(80, 'validation.category'),
-  tags: z.array(z.string()).optional(),
-  lines: z
-    .array(
-      z.object({
-        text: z.string(),
-        chords: z.string(),
-      }),
-    )
-    .min(1, 'validation.lines'),
-  sortOrder: z.number().optional(),
-  isPublished: z.boolean().optional(),
+const httpUrl = (message: string) =>
+  z
+    .string()
+    .trim()
+    .max(512)
+    .refine((value) => /^https?:\/\//.test(value), message)
+    .optional()
+
+const isoDate = (message: string) =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, message)
+    .optional()
+
+/** Proweniencja treści (ADR-0018) - te same pola dla pieśni i modlitw. */
+export const contentProvenanceSchema = z.object({
+  authorText: optionalText(200, 'validation.author'),
+  authorMusic: optionalText(200, 'validation.author'),
+  translator: optionalText(200, 'validation.author'),
+  arrangement: optionalText(200, 'validation.author'),
+  deathDates: optionalText(300, 'validation.deathDates'),
+  sourceName: optionalText(300, 'validation.sourceName'),
+  sourceUrl: httpUrl('validation.sourceUrl'),
+  sourcePage: optionalText(120, 'validation.sourcePage'),
+  sourceAccessedAt: isoDate('validation.sourceAccessedAt'),
+  secondSourceName: optionalText(300, 'validation.sourceName'),
+  secondSourceUrl: httpUrl('validation.sourceUrl'),
+  licenseStatus: z.enum(LICENSE_STATUSES, { error: 'validation.licenseStatus' }),
+  licenseCode: optionalText(120, 'validation.licenseCode'),
+  licenseUrl: httpUrl('validation.licenseUrl'),
+  attribution: optionalText(1000, 'validation.attribution'),
+  verifiedAt: isoDate('validation.verifiedAt'),
+  verifiedBy: optionalText(160, 'validation.verifiedBy'),
+  verificationNote: optionalText(4000, 'validation.verificationNote'),
 })
+
+const requirePublishedProvenance = (
+  data: { isPublished?: boolean; provenance?: ContentProvenance },
+  ctx: z.RefinementCtx,
+): void => {
+  if (!data.isPublished) return
+  if (canPublishContent(data.provenance)) return
+  ctx.addIssue({
+    code: 'custom',
+    path: ['provenance', 'licenseStatus'],
+    message: 'validation.provenanceRequired',
+  })
+}
+
+export const songFormSchema = z
+  .object({
+    pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+    slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
+    title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+    author: optionalText(120, 'validation.author'),
+    category: optionalText(80, 'validation.category'),
+    tags: z.array(z.string()).optional(),
+    lines: z
+      .array(
+        z.object({
+          text: z.string(),
+          chords: z.string(),
+        }),
+      )
+      .min(1, 'validation.lines'),
+    sortOrder: z.number().optional(),
+    isPublished: z.boolean().optional(),
+    provenance: contentProvenanceSchema.optional(),
+  })
+  .superRefine(requirePublishedProvenance)
 export type SongFormInput = z.infer<typeof songFormSchema>
 
-export const prayerFormSchema = z.object({
-  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
-  slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
-  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
-  category: optionalText(80, 'validation.category'),
-  subtitle: optionalText(200, 'validation.subtitle'),
-  body: z.string().trim().min(1, 'validation.body'),
-  sortOrder: z.number().optional(),
-  isPublished: z.boolean().optional(),
-})
+export const prayerFormSchema = z
+  .object({
+    pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+    slug: z.string().trim().min(1, 'validation.slug').max(160, 'validation.slug'),
+    title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+    category: optionalText(80, 'validation.category'),
+    subtitle: optionalText(200, 'validation.subtitle'),
+    body: z.string().trim().min(1, 'validation.body'),
+    sortOrder: z.number().optional(),
+    isPublished: z.boolean().optional(),
+    provenance: contentProvenanceSchema.optional(),
+  })
+  .superRefine(requirePublishedProvenance)
 export type PrayerFormInput = z.infer<typeof prayerFormSchema>
 
 export const planDayFormSchema = z.object({

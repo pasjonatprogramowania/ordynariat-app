@@ -36,7 +36,10 @@ const REPO = 'pasjonatprogramowania/ordynariat-app'
 
 const argv = process.argv.slice(2)
 const has = (f) => argv.includes(f)
-const valueOf = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
+const valueOf = (f) => {
+  const i = argv.indexOf(f)
+  return i >= 0 ? argv[i + 1] : undefined
+}
 const ALLOWED = process.env.ALLOW_GH_WRITE === '1'
 const ONLY = valueOf('--only')
 const DRY = has('--dry-run') || !ALLOWED
@@ -73,7 +76,9 @@ function ghApiWrite(method, endpoint, payload) {
   const payloadFile = tmp('.json')
   writeFileSync(payloadFile, JSON.stringify(payload), 'utf8')
   const res = spawnSync(GH, ['api', endpoint, '-X', method, '--input', payloadFile], {
-    cwd: ROOT, stdio: ['ignore', 'ignore', 'ignore'], env: ENV,
+    cwd: ROOT,
+    stdio: ['ignore', 'ignore', 'ignore'],
+    env: ENV,
   })
   if (res.error) throw res.error
   if (res.status !== 0) throw new Error('gh api ' + method + ' ' + endpoint + ' -> kod ' + res.status)
@@ -85,19 +90,35 @@ function ghApiGetJson(endpoint) {
   writeFileSync(outFile, '', 'utf8')
   const cmd = '"' + GH + '" api ' + endpoint + ' > "' + outFile + '" 2>&1'
   const res = spawnSync('cmd', ['/d', '/s', '/c', cmd], {
-    cwd: ROOT, stdio: ['ignore', 'ignore', 'ignore'], env: ENV,
+    cwd: ROOT,
+    stdio: ['ignore', 'ignore', 'ignore'],
+    env: ENV,
   })
   if (res.error) throw res.error
   let raw = ''
-  try { raw = readFileSync(outFile, 'utf8').trim() } catch { raw = '' }
-  try { return JSON.parse(raw) } catch { return null }
+  try {
+    raw = readFileSync(outFile, 'utf8').trim()
+  } catch {
+    raw = ''
+  }
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
 }
 
 /** Tworzy etykietę; brak uprawnień lub istniejąca etykieta nie przerywa pracy. */
 function ghLabelCreate(name, color, description) {
-  const res = spawnSync(GH, ['label', 'create', name, '--repo', REPO, '--color', color, '--description', description, '--force'], {
-    cwd: ROOT, stdio: ['ignore', 'ignore', 'ignore'], env: ENV,
-  })
+  const res = spawnSync(
+    GH,
+    ['label', 'create', name, '--repo', REPO, '--color', color, '--description', description, '--force'],
+    {
+      cwd: ROOT,
+      stdio: ['ignore', 'ignore', 'ignore'],
+      env: ENV,
+    },
+  )
   return !res.error && res.status === 0
 }
 
@@ -139,7 +160,7 @@ const COLORS = {
   'warstwa:infrastruktura': '5319e7',
   'warstwa:jakosc': 'fbca04',
   'warstwa:dokumentacja': '0075ca',
-  'bezpieczenstwo': 'b60205',
+  bezpieczenstwo: 'b60205',
   'wymaga-ADR': 'b4a7d6',
   'blokuje-inne': 'e99695',
   'dane-osobowe': 'd4c5f9',
@@ -165,18 +186,46 @@ function parseTaskFile(file) {
   const epic = (field('Faza \\(epik źródłowy\\)') || 'E1').match(/E\d+/)?.[0] ?? 'E1'
   const subtasks = [...raw.matchAll(/^- \[ \] \*\*([A-Z]-?\d+[A-Za-z0-9-]*)\*\*/gm)].map((m) => m[1])
   const depLine = field('Zależy od')
-  const depends_on = !depLine || depLine === '—' || depLine === '-' ? [] : depLine.split(',').map((x) => x.trim()).filter(Boolean)
+  const depends_on =
+    !depLine || depLine === '—' || depLine === '-'
+      ? []
+      : depLine
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean)
   const warstwaRaw = field('Warstwa')
-  const warstwa = warstwaRaw ? warstwaRaw.split(',').map((x) => x.trim()).filter(Boolean) : []
+  const warstwa = warstwaRaw
+    ? warstwaRaw
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : []
   const sec = /^tak/i.test(field('Bezpieczeństwo'))
   const sizeLine = field('Rozmiar')
   const size = ['S', 'M', 'L'].includes(sizeLine) ? sizeLine : 'L'
   const body = raw.slice(h.index + h[0].length).trim()
-  return { id, title, epic, epicTitle: field('Faza \\(epik źródłowy\\)'), size, depends_on, subtasks, warstwa, sec, body, file: file.split(/[\\/]/).pop() }
+  return {
+    id,
+    title,
+    epic,
+    epicTitle: field('Faza \\(epik źródłowy\\)'),
+    size,
+    depends_on,
+    subtasks,
+    warstwa,
+    sec,
+    body,
+    file: file.split(/[\\/]/).pop(),
+  }
 }
 
-const taskFiles = readdirSync(TASKS_DIR).filter((f) => /^Z-\d+\.md$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
-if (!taskFiles.length) { console.error('Brak plików zadań w ' + TASKS_DIR); process.exit(1) }
+const taskFiles = readdirSync(TASKS_DIR)
+  .filter((f) => /^Z-\d+\.md$/.test(f))
+  .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+if (!taskFiles.length) {
+  console.error('Brak plików zadań w ' + TASKS_DIR)
+  process.exit(1)
+}
 const tasks = taskFiles.map((f) => parseTaskFile(join(TASKS_DIR, f)))
 const byId = new Map(tasks.map((t) => [t.id, t]))
 
@@ -193,8 +242,12 @@ function countEpicSubtasks() {
 const covered = tasks.reduce((acc, t) => acc + t.subtasks.length, 0)
 const inEpics = countEpicSubtasks()
 if (covered !== inEpics) {
-  console.error('BŁĄD POKRYCIA: pakiety obejmują ' + covered + ' zadań szczegółowych, a epiki mają ' + inEpics + '.')
-  console.error('Każde zadanie szczegółowe musi należeć do dokładnie jednego pakietu — uruchom scripts/generate-tasks.mjs.')
+  console.error(
+    'BŁĄD POKRYCIA: pakiety obejmują ' + covered + ' zadań szczegółowych, a epiki mają ' + inEpics + '.',
+  )
+  console.error(
+    'Każde zadanie szczegółowe musi należeć do dokładnie jednego pakietu — uruchom scripts/generate-tasks.mjs.',
+  )
   process.exit(1)
 }
 
@@ -202,7 +255,8 @@ const problems = []
 const ids = tasks.map((t) => t.id)
 for (const d of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) problems.push('zduplikowane ID: ' + d)
 for (const t of tasks) {
-  for (const dep of t.depends_on) if (!byId.has(dep)) problems.push(t.id + ': zależy od nieistniejącego "' + dep + '"')
+  for (const dep of t.depends_on)
+    if (!byId.has(dep)) problems.push(t.id + ': zależy od nieistniejącego "' + dep + '"')
   if (!EPIC_LABEL[t.epic]) problems.push(t.id + ': nieznany epik "' + t.epic + '"')
 }
 if (problems.length) {
@@ -222,12 +276,17 @@ const visit = (t, stack = []) => {
 }
 for (const t of tasks) visit(t)
 
-const snapshot = existsSync(SNAPSHOT) ? JSON.parse(readFileSync(SNAPSHOT, 'utf8')) : { repo: REPO, issues: {} }
+const snapshot = existsSync(SNAPSHOT)
+  ? JSON.parse(readFileSync(SNAPSHOT, 'utf8'))
+  : { repo: REPO, issues: {} }
 snapshot.repo = REPO
 snapshot.issues ??= {}
 
 const wanted = ONLY ? ordered.filter((t) => t.id === ONLY) : ordered
-if (ONLY && !wanted.length) { console.error('Nie znaleziono zadania ' + ONLY); process.exit(1) }
+if (ONLY && !wanted.length) {
+  console.error('Nie znaleziono zadania ' + ONLY)
+  process.exit(1)
+}
 
 function ensureLabel(name) {
   if (DRY) return
@@ -255,7 +314,7 @@ function buildBody(t, snapshot, byId) {
   const labels = [EPIC_LABEL[t.epic], 'rozmiar:' + t.size]
   // Warstwa (platforma pracy) — po czym poznasz, czy zadanie jest backendowe,
   // frontendowe, infrastrukturalne, testowe czy dokumentacyjne.
-  for (const w of (t.warstwa ?? [])) labels.push('warstwa:' + w)
+  for (const w of t.warstwa ?? []) labels.push('warstwa:' + w)
   // Zadania dotykające uwierzytelniania, danych osobowych lub utwardzenia aplikacji
   // wymagają szczególnej uwagi w przeglądzie kodu.
   if (t.sec) labels.push('bezpieczenstwo')
@@ -263,17 +322,43 @@ function buildBody(t, snapshot, byId) {
   if (/RODO|dane osobowe|zdrowi/i.test(t.body)) labels.push('dane-osobowe')
   if (blocks.length >= 3) labels.push('blokuje-inne')
 
-  let body = '> Zadanie `' + t.id + '` · epik **' + t.epic + ' — ' + t.epicTitle + '** · rozmiar **' + t.size + '**\n' +
-    '> Źródło: [`docs/backlog/epiki/' + t.file + '`](https://github.com/' + REPO + '/blob/master/docs/backlog/epiki/' + t.file + ')\n' +
-    '>\n> Zasady pracy: [AGENTS.md](https://github.com/' + REPO + '/blob/master/AGENTS.md) · **dowód wykonania jest obowiązkowy**.\n\n' + t.body
+  let body =
+    '> Zadanie `' +
+    t.id +
+    '` · epik **' +
+    t.epic +
+    ' — ' +
+    t.epicTitle +
+    '** · rozmiar **' +
+    t.size +
+    '**\n' +
+    '> Źródło: [`docs/backlog/epiki/' +
+    t.file +
+    '`](https://github.com/' +
+    REPO +
+    '/blob/master/docs/backlog/epiki/' +
+    t.file +
+    ')\n' +
+    '>\n> Zasady pracy: [AGENTS.md](https://github.com/' +
+    REPO +
+    '/blob/master/AGENTS.md) · **dowód wykonania jest obowiązkowy**.\n\n' +
+    t.body
   if (t.adr) body += '\n\n---\n\n**ADR:** ' + t.adr
   if (t.depends_on.length) {
-    body += '\n\n### Zależy od\n\n' + t.depends_on.map((d) => {
-      const num = snapshot.issues[d]?.number
-      return num ? '- [ ] #' + num + ' — `' + d + '` ' + (byId.get(d)?.title ?? '') : '- [ ] `' + d + '` ' + (byId.get(d)?.title ?? '')
-    }).join('\n')
+    body +=
+      '\n\n### Zależy od\n\n' +
+      t.depends_on
+        .map((d) => {
+          const num = snapshot.issues[d]?.number
+          return num
+            ? '- [ ] #' + num + ' — `' + d + '` ' + (byId.get(d)?.title ?? '')
+            : '- [ ] `' + d + '` ' + (byId.get(d)?.title ?? '')
+        })
+        .join('\n')
   }
-  if (blocks.length) body += '\n\n### Blokuje\n\n' + blocks.map((b) => '- `' + b + '` ' + (byId.get(b)?.title ?? '')).join('\n')
+  if (blocks.length)
+    body +=
+      '\n\n### Blokuje\n\n' + blocks.map((b) => '- `' + b + '` ' + (byId.get(b)?.title ?? '')).join('\n')
   return { body, labels }
 }
 
@@ -303,7 +388,11 @@ for (const t of wanted) {
     continue
   }
   const { body, labels } = buildBody(t, snapshot, byId)
-  if (DRY) { console.log('+ ' + t.id.padEnd(6) + ' [' + t.size + '] ' + t.title.slice(0, 70)); created.push(t.id); continue }
+  if (DRY) {
+    console.log('+ ' + t.id.padEnd(6) + ' [' + t.size + '] ' + t.title.slice(0, 70))
+    created.push(t.id)
+    continue
+  }
   for (const l of labels) ensureLabel(l)
   const title = t.id + ' — ' + t.title
   if (existing && existing.number && ONLY) {
@@ -335,10 +424,21 @@ if (!DRY) {
 
 console.log('')
 console.log('Epiki:')
-for (const t of tasks) console.log('  ' + t.id.padEnd(6) + ' [' + t.epic + ']  ' + String(t.subtasks.length).padStart(2) + ' zadań szczegółowych  ' + t.title.slice(0, 58))
+for (const t of tasks)
+  console.log(
+    '  ' +
+      t.id.padEnd(6) +
+      ' [' +
+      t.epic +
+      ']  ' +
+      String(t.subtasks.length).padStart(2) +
+      ' zadań szczegółowych  ' +
+      t.title.slice(0, 58),
+  )
 console.log('')
 console.log('pakietów roboczych: ' + tasks.length)
 console.log('zadań szczegółowych w pakietach: ' + covered)
 console.log('utworzonych w tym przebiegu: ' + created.length)
 console.log('tryb: ' + (DRY ? 'DRY-RUN — nic nie wysłano' : 'ZAPIS DO GITHUB'))
-if (DRY && !ALLOWED) console.log('\nAby utworzyć issues: ALLOW_GH_WRITE=1 (wymaga zgody człowieka — AGENTS.md § 3).')
+if (DRY && !ALLOWED)
+  console.log('\nAby utworzyć issues: ALLOW_GH_WRITE=1 (wymaga zgody człowieka — AGENTS.md § 3).')

@@ -33,14 +33,24 @@ const REQUIRED_FIELDS = [
 ]
 const ID_RE = /^[A-Z]-?\d+[A-Za-z0-9-]*$/
 const PLACEHOLDERS = [/\bTBD\b/, /\bTODO\b/, /do uzupełnienia/i, /uzupełnić później/i, /\.\.\.\s*$/m]
-const NEGATIVE_HINTS = [/negatywn/i, /nie widzi/i, /odrzuc/i, /musi (zwrócić|przerwać|failować|odrzucić)/i, /\b(400|401|403|404|429|500)\b/, /brak uprawnie/i, /odmow/i]
+const NEGATIVE_HINTS = [
+  /negatywn/i,
+  /nie widzi/i,
+  /odrzuc/i,
+  /musi (zwrócić|przerwać|failować|odrzucić)/i,
+  /\b(400|401|403|404|429|500)\b/,
+  /brak uprawnie/i,
+  /odmow/i,
+]
 
 if (!existsSync(EPICS_DIR)) {
   console.error('Brak katalogu docs/backlog/epiki/')
   process.exit(1)
 }
 
-const files = readdirSync(EPICS_DIR).filter((f) => /^E\d+-.*\.md$/.test(f)).sort()
+const files = readdirSync(EPICS_DIR)
+  .filter((f) => /^E\d+-.*\.md$/.test(f))
+  .sort()
 const errors = []
 const warnings = []
 const allTasks = []
@@ -51,7 +61,12 @@ for (const file of files) {
 
   if (!/^#\s*E\d+\s*[—-]\s*.+$/m.test(text)) errors.push(`${file}: brak nagłówka "# E<n> — tytuł"`)
   if (!/^##\s*Podsumowanie zadań\s*$/m.test(text)) errors.push(`${file}: brak sekcji "## Podsumowanie zadań"`)
-  for (const [needle, label] of [['**Cel epiku:**', 'Cel epiku'], ['**Wartość dla użytkownika:**', 'Wartość dla użytkownika'], ['**Zależne epiki:**', 'Zależne epiki'], ['**Definicja ukończenia epiku (DoD):**', 'DoD']]) {
+  for (const [needle, label] of [
+    ['**Cel epiku:**', 'Cel epiku'],
+    ['**Wartość dla użytkownika:**', 'Wartość dla użytkownika'],
+    ['**Zależne epiki:**', 'Zależne epiki'],
+    ['**Definicja ukończenia epiku (DoD):**', 'DoD'],
+  ]) {
     if (!text.includes(needle)) errors.push(`${file}: brak pola "${label}" w nagłówku epiku`)
   }
 
@@ -60,15 +75,28 @@ for (const file of files) {
   let inSummary = false
   const tableIds = []
   for (const [i, line] of lines.entries()) {
-    if (/^##\s*Podsumowanie zadań/.test(line)) { inSummary = true; continue }
+    if (/^##\s*Podsumowanie zadań/.test(line)) {
+      inSummary = true
+      continue
+    }
     if (inSummary && /^##\s/.test(line)) inSummary = false
     if (!inSummary || !line.startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    const cells = line
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim())
     if (cells.every((c) => /^-+$/.test(c) || c === '')) continue
     if (cells[0] === 'ID') continue
-    if (cells.length !== 5) { errors.push(`${file}:${i + 1}: wiersz tabeli ma ${cells.length} kolumn, oczekiwano 5`); continue }
-    if (!ID_RE.test(cells[0])) { errors.push(`${file}:${i + 1}: nieprawidłowe ID zadania "${cells[0]}"`); continue }
-    if (!['S', 'M', 'L'].includes(cells[3])) errors.push(`${file}:${i + 1}: rozmiar "${cells[3]}" spoza S/M/L`)
+    if (cells.length !== 5) {
+      errors.push(`${file}:${i + 1}: wiersz tabeli ma ${cells.length} kolumn, oczekiwano 5`)
+      continue
+    }
+    if (!ID_RE.test(cells[0])) {
+      errors.push(`${file}:${i + 1}: nieprawidłowe ID zadania "${cells[0]}"`)
+      continue
+    }
+    if (!['S', 'M', 'L'].includes(cells[3]))
+      errors.push(`${file}:${i + 1}: rozmiar "${cells[3]}" spoza S/M/L`)
     tableIds.push(cells[0])
   }
   if (!tableIds.length) errors.push(`${file}: tabela podsumowania nie zawiera żadnego zadania`)
@@ -77,10 +105,14 @@ for (const file of files) {
   const marks = []
   const re = /^##\s+([A-Z]-?\d+[A-Za-z0-9-]*)\s*[—-]\s*(.+)$/gm
   let m
-  while ((m = re.exec(text)) !== null) marks.push({ id: m[1].trim(), title: m[2].trim(), start: m.index, bodyStart: re.lastIndex })
+  while ((m = re.exec(text)) !== null)
+    marks.push({ id: m[1].trim(), title: m[2].trim(), start: m.index, bodyStart: re.lastIndex })
   const sectionIds = marks.map((x) => x.id)
-  for (const id of tableIds) if (!sectionIds.includes(id)) errors.push(`${file}: zadanie ${id} jest w tabeli, ale nie ma sekcji "## ${id} — ..."`)
-  for (const id of sectionIds) if (!tableIds.includes(id)) warnings.push(`${file}: sekcja ${id} nie występuje w tabeli podsumowania`)
+  for (const id of tableIds)
+    if (!sectionIds.includes(id))
+      errors.push(`${file}: zadanie ${id} jest w tabeli, ale nie ma sekcji "## ${id} — ..."`)
+  for (const id of sectionIds)
+    if (!tableIds.includes(id)) warnings.push(`${file}: sekcja ${id} nie występuje w tabeli podsumowania`)
 
   for (const [i, mark] of marks.entries()) {
     const end = i + 1 < marks.length ? marks[i + 1].start : text.length
@@ -88,8 +120,13 @@ for (const file of files) {
     for (const [needle, label] of REQUIRED_FIELDS) {
       if (!body.includes(needle)) errors.push(`${file}: zadanie ${mark.id} nie ma pola "${label}"`)
     }
-    if (!NEGATIVE_HINTS.some((r) => r.test(body))) warnings.push(`${file}: zadanie ${mark.id} nie zawiera przypadku negatywnego w testach`)
-    for (const p of PLACEHOLDERS) if (p.test(body)) { warnings.push(`${file}: zadanie ${mark.id} zawiera placeholder (${p})`); break }
+    if (!NEGATIVE_HINTS.some((r) => r.test(body)))
+      warnings.push(`${file}: zadanie ${mark.id} nie zawiera przypadku negatywnego w testach`)
+    for (const p of PLACEHOLDERS)
+      if (p.test(body)) {
+        warnings.push(`${file}: zadanie ${mark.id} zawiera placeholder (${p})`)
+        break
+      }
     allTasks.push({ id: mark.id, title: mark.title, file, body })
   }
 }
@@ -103,8 +140,14 @@ for (const t of allTasks) {
   if (!depsLine) continue
   const raw = depsLine[1].replace(/\*\*/g, '').trim()
   if (raw === '—' || raw === '-' || raw === '') continue
-  for (const dep of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
-    if (!ID_RE.test(dep)) { warnings.push(`${t.id}: "Zależy od" zawiera nierozpoznany wpis "${dep}"`); continue }
+  for (const dep of raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)) {
+    if (!ID_RE.test(dep)) {
+      warnings.push(`${t.id}: "Zależy od" zawiera nierozpoznany wpis "${dep}"`)
+      continue
+    }
     if (!ids.has(dep)) errors.push(`${t.id} (${t.file}): zależy od nieistniejącego zadania "${dep}"`)
   }
 }
@@ -113,6 +156,13 @@ console.log(`epików: ${files.length}`)
 console.log(`zadań: ${allTasks.length}`)
 console.log(`błędów: ${errors.length}`)
 console.log(`ostrzeżeń: ${warnings.length}`)
-if (warnings.length) { console.log('\nOSTRZEŻENIA:'); for (const w of warnings) console.log('  ! ' + w) }
-if (errors.length) { console.log('\nBŁĘDY:'); for (const e of errors) console.log('  x ' + e); process.exit(1) }
+if (warnings.length) {
+  console.log('\nOSTRZEŻENIA:')
+  for (const w of warnings) console.log('  ! ' + w)
+}
+if (errors.length) {
+  console.log('\nBŁĘDY:')
+  for (const e of errors) console.log('  x ' + e)
+  process.exit(1)
+}
 console.log('\nStruktura backlogu poprawna.')

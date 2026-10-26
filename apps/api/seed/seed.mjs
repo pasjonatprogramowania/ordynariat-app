@@ -1,30 +1,23 @@
-// T-04: idempotentny seed z tests/fixtures/seed.fixture.json.
-// Walidacja zod PRZED zapisem, upsert po kluczu naturalnym.
-// Flagi: --dry-run (plan bez sieci i bez logowania), --force (nadpisz ręczne zmiany).
-// Bez --force istniejący rekord jest tylko liczony jako pominięty (PATCH tylko z --force).
-// Tylko stdlib Node + zod (przez fixture-schema.mjs), fetch globalny.
+// B-12: idempotentny seed pielgrzymki demonstracyjnej.
+// Źródło: legacy/pielgrzym-vue/src/data/*.json (prototyp).
+// Mapowanie pól: apps/api/seed/README.md. Tylko stdlib Node, fetch globalny.
 // Uruchomienie: npm run pb:seed (PB_URL domyślnie http://127.0.0.1:8090,
-// PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD ze środowiska — niewymagane przy --dry-run).
+// PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD ze środowiska).
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { validateFixture } from './fixture-schema.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const FIXTURE_PATH = join(ROOT, 'tests', 'fixtures', 'seed.fixture.json')
+const DATA = join(ROOT, 'legacy', 'pielgrzym-vue', 'src', 'data')
+const CONTENT = join(ROOT, 'apps', 'api', 'content', 'catalog.json')
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
-const DRY_RUN = process.argv.includes('--dry-run')
-const FORCE = process.argv.includes('--force')
 
-const stats = { created: {}, updated: {}, skipped: {} }
+const stats = { created: {}, updated: {} }
 function tally(action, collection) {
   stats[action][collection] = (stats[action][collection] || 0) + 1
 }
-
-/** Cudzysłów i backslash w filtrach PocketBase. */
-const esc = (value) => String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 
 async function api(path, method, token, body) {
   const r = await fetch(`${BASE}${path}`, {
@@ -45,239 +38,235 @@ async function findFirst(collection, filter, token) {
   return r.items && r.items.length > 0 ? r.items[0] : null
 }
 
-// Pola dat — PocketBase zwraca je ze spacją zamiast `T`, więc porównanie
-// normalizuje obie strony (tylko te pola, nie tytuły z literą T).
-const DATE_FIELDS = new Set([
-  'date',
-  'starts_at',
-  'ends_at',
-  'birth_date',
-  'consent_at',
-  'start_date',
-  'end_date',
-  'enrollment_opens_at',
-  'enrollment_closes_at',
-])
-const norm = (key, value) =>
-  DATE_FIELDS.has(key) && typeof value === 'string' ? value.replace('T', ' ') : value
-
-/** Prawda, gdy rekord w bazie ma te same wartości we WSZYSTKICH polach fikstury. */
-function sameAsFixture(existing, payload) {
-  return Object.entries(payload).every(
-    ([key, value]) =>
-      JSON.stringify(norm(key, existing[key] ?? null)) === JSON.stringify(norm(key, value ?? null)),
-  )
-}
-
-// Idempotentny upsert po kluczu naturalnym. Bez --force ręczne zmiany
-// w panelu nie są nadpisywane (rekord liczony jako pominięty).
+// Idempotentny upsert po kluczu naturalnym (filtr PB). Zwraca 'created' | 'updated'.
 async function upsert(collection, filter, data, token) {
   const existing = await findFirst(collection, filter, token)
-  if (!existing) {
-    await api(`/api/collections/${collection}/records`, 'POST', token, data)
-    tally('created', collection)
-    return 'created'
+  if (existing) {
+    await api(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, data)
+    tally('updated', collection)
+    return 'updated'
   }
-  if (sameAsFixture(existing, data)) {
-    tally('skipped', collection)
-    return 'skipped'
-  }
-  if (!FORCE) {
-    tally('skipped', collection)
-    return 'skipped'
-  }
-  await api(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, data)
-  tally('updated', collection)
-  return 'updated'
+  await api(`/api/collections/${collection}/records`, 'POST', token, data)
+  tally('created', collection)
+  return 'created'
 }
 
-function loadFixture() {
-  let raw
-  try {
-    raw = readFileSync(FIXTURE_PATH, 'utf8')
-  } catch {
-    console.error(`BŁĄD: brak fikstury ${FIXTURE_PATH}.`)
-    process.exit(1)
-  }
-  try {
-    return validateFixture(JSON.parse(raw))
-  } catch (err) {
-    console.error(`BŁĄD: ${err.message}`)
-    process.exit(1)
-  }
+const MONTHS = {
+  stycznia: 0,
+  lutego: 1,
+  marca: 2,
+  kwietnia: 3,
+  maja: 4,
+  czerwca: 5,
+  lipca: 6,
+  sierpnia: 7,
+  września: 8,
+  października: 9,
+  listopada: 10,
+  grudnia: 11,
 }
 
-/** Czytelny plan seeda: kolekcja, liczba, klucze naturalne. */
-function printPlan(fixture) {
-  console.log('DRY-RUN: walidacja OK, brak zapisu (flaga --dry-run).')
-  const keyOf = {
-    pilgrimages: (e) => e.slug,
-    groups: (e) => `${e.pilgrimage} / ${e.name}`,
-    participants: (e) => `${e.pilgrimage} / ${e.email}`,
-    songs: (e) => `${e.pilgrimage} / ${e.slug}`,
-    prayers: (e) => `${e.pilgrimage} / ${e.slug}`,
-    plan_days: (e) => `${e.pilgrimage} / dzień ${e.day_number}`,
-    events: (e) => `${e.pilgrimage} / ${e.slug}`,
-    map_points: (e) => `${e.pilgrimage} / ${e.name}`,
-  }
-  for (const [collection, entries] of Object.entries(fixture)) {
-    const keys = entries.map(keyOf[collection]).join(', ')
-    console.log(` - ${collection}: ${entries.length} [${keys}]`)
-  }
+function parseDay(label, year) {
+  const m = /Dzień\s+(\d+)\s*:\s*(\d+)\s*([a-ząćęłńóśźż]+)/i.exec(label || '')
+  if (!m) return { day_number: 1, date: `${year}-08-15` }
+  const month = MONTHS[m[3].toLowerCase()] ?? 7
+  const dd = String(Number(m[2])).padStart(2, '0')
+  const mm = String(month + 1).padStart(2, '0')
+  return { day_number: Number(m[1]), date: `${year}-${mm}-${dd}` }
 }
 
-async function superToken() {
-  // B-02: serwer limituje auth per IP (`*:auth` 2/3 s) — przy 429 czekamy
-  // na koniec okna zamiast przerywać (np. serie wywołań w CI).
-  let auth
-  for (let i = 0; i < 8; i++) {
-    try {
-      auth = await api('/api/collections/_superusers/auth-with-password', 'POST', null, {
-        identity: ADMIN_EMAIL,
-        password: ADMIN_PASSWORD,
-      })
-      break
-    } catch (err) {
-      if (!String(err.message).includes('→ 429') || i === 7) throw err
-      await new Promise((res) => setTimeout(res, 600))
-    }
-  }
-  return auth.token
+// "06:00" czasu polskiego (CEST, UTC+2 w sierpniu) → znacznik UTC.
+function plTimeToISO(dateYmd, hm) {
+  return new Date(`${dateYmd}T${hm}:00+02:00`).toISOString()
 }
+
+function eventType(title) {
+  const t = (title || '').toLowerCase()
+  if (t.includes('msza')) return 'mass'
+  if (t.includes('modlitw') || t.includes('apel') || t.includes('pobudka')) return 'prayer'
+  if (t.includes('śniad') || t.includes('obiad') || t.includes('kolac') || t.includes('posił')) return 'meal'
+  if (t.includes('odpoczy')) return 'rest'
+  if (t.includes('wymarsz') || t.includes('autokar') || t.includes('przejazd')) return 'transport'
+  if (t.includes('wyjazd') || t.includes('powrót')) return 'departure'
+  return 'other'
+}
+
+const load = (name) => JSON.parse(readFileSync(join(DATA, name), 'utf8'))
 
 async function main() {
-  const fixture = loadFixture()
-  if (DRY_RUN) {
-    printPlan(fixture)
-    return
-  }
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
     console.error('BŁĄD: ustaw PB_ADMIN_EMAIL i PB_ADMIN_PASSWORD (bez sekretów w komunikacie).')
     process.exit(1)
   }
   let token
   try {
-    token = await superToken()
+    // B-02: serwer limituje auth per IP (`*:auth` 2/3 s) — przy 429 czekamy
+    // na koniec okna zamiast przerywać (np. serie wywołań w CI).
+    let a
+    for (let i = 0; i < 8; i++) {
+      try {
+        a = await api('/api/collections/_superusers/auth-with-password', 'POST', null, {
+          identity: ADMIN_EMAIL,
+          password: ADMIN_PASSWORD,
+        })
+        break
+      } catch (err) {
+        if (!String(err.message).includes('→ 429') || i === 7) throw err
+        await new Promise((res) => setTimeout(res, 600))
+      }
+    }
+    token = a.token
   } catch {
     console.error('BŁĄD: logowanie superusera nieudane (serwer działa? dane poprawne?).')
     process.exit(1)
   }
 
-  const omit = (obj, ...keys) =>
-    Object.fromEntries(Object.entries(obj).filter(([key]) => !keys.includes(key)))
-
-  const pgBySlug = {}
-  for (const p of fixture.pilgrimages) {
-    const { slug, ...rest } = p
-    await upsert('pilgrimages', `slug = '${esc(slug)}'`, { slug, ...rest }, token)
-    pgBySlug[slug] = (await findFirst('pilgrimages', `slug = '${esc(slug)}'`, token)).id
+  const pg = {
+    name: 'Pielgrzymka Demonstracyjna 2026',
+    slug: 'pielgrzymka-demo-2026',
+    edition: 2026,
+    start_date: '2026-08-15 06:00:00.000Z',
+    end_date: '2026-08-17 18:00:00.000Z',
+    status: 'published',
+    enrollment_open: true,
+    capacity: 100,
+    collect_pesel: false,
+    retention_months: 12,
+    contact_email: 'organizator@example.com',
+    contact_phone: '+48 000 000 000',
   }
+  await upsert('pilgrimages', "slug = 'pielgrzymka-demo-2026'", pg, token)
+  const pgRec = await findFirst('pilgrimages', "slug = 'pielgrzymka-demo-2026'", token)
 
-  const groupByKey = {}
-  for (const g of fixture.groups) {
-    const pgId = pgBySlug[g.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${g.pilgrimage}`)
-    const rest = omit(g, 'pilgrimage')
+  for (const [i, name] of ['Grupa św. Krzysztofa', 'Grupa Matki Bożej', 'Grupa organizacyjna'].entries()) {
     await upsert(
       'groups',
-      `pilgrimage = '${pgId}' && name = '${esc(g.name)}'`,
-      { pilgrimage: pgId, ...rest },
+      `pilgrimage = '${pgRec.id}' && name = '${name}'`,
+      { pilgrimage: pgRec.id, name, sort_order: i, capacity: 30 },
       token,
     )
-    groupByKey[`${pgId}|${g.name}`] = (
-      await findFirst('groups', `pilgrimage = '${pgId}' && name = '${esc(g.name)}'`, token)
-    ).id
   }
 
-  for (const entry of fixture.participants) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const rest = omit(entry, 'pilgrimage', 'group')
-    const payload = { pilgrimage: pgId, ...rest }
-    if (entry.group) {
-      const groupId = groupByKey[`${pgId}|${entry.group}`]
-      if (!groupId) throw new Error(`nieznana grupa w fiksturze: ${entry.group}`)
-      payload.group = groupId
+  // Treści pochodzą z rejestru proweniencji (ADR-0018). Rekordy bez
+  // potwierdzonej licencji i recenzji pozostają `is_published = false`.
+  const catalog = JSON.parse(readFileSync(CONTENT, 'utf8'))
+  for (const item of catalog.items) {
+    if (item.pilgrimage_slug !== pg.slug) continue
+    const collection = item.item_type === 'song' ? 'songs' : 'prayers'
+    const common = {
+      pilgrimage: pgRec.id,
+      slug: item.slug,
+      title: item.title,
+      category: item.category || '',
+      sort_order: item.sort_order ?? 0,
+      is_published: item.is_published === true,
+      author_text: item.author_text || '',
+      author_music: item.author_music || '',
+      translator: item.translator || '',
+      arrangement: item.arrangement || '',
+      death_dates: item.death_dates || '',
+      source_name: item.source_name || '',
+      source_url: item.source_url || '',
+      source_page: item.source_page || '',
+      source_accessed_at: item.source_accessed_at || '',
+      second_source_name: item.second_source_name || '',
+      second_source_url: item.second_source_url || '',
+      license_status: item.license_status || 'unknown',
+      license_code: item.license_code || '',
+      license_url: item.license_url || '',
+      attribution: item.attribution || '',
+      verified_at: item.verified_at || '',
+      verified_by: item.verified_by || '',
+      verification_note: item.verification_note || '',
     }
-    await upsert('participants', `pilgrimage = '${pgId}' && email = '${esc(entry.email)}'`, payload, token)
+    const payload =
+      item.item_type === 'song'
+        ? {
+            ...common,
+            author: (item.author_text || '').slice(0, 120),
+            tags: item.tags || [],
+            lines: item.lines || [],
+          }
+        : { ...common, subtitle: item.subtitle || '', body: item.body || '' }
+    await upsert(collection, `pilgrimage = '${pgRec.id}' && slug = '${item.slug}'`, payload, token)
   }
 
-  for (const entry of fixture.songs) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const rest = omit(entry, 'pilgrimage')
-    await upsert(
-      'songs',
-      `pilgrimage = '${pgId}' && slug = '${esc(entry.slug)}'`,
-      { pilgrimage: pgId, ...rest },
-      token,
-    )
-  }
-
-  for (const entry of fixture.prayers) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const rest = omit(entry, 'pilgrimage')
-    await upsert(
-      'prayers',
-      `pilgrimage = '${pgId}' && slug = '${esc(entry.slug)}'`,
-      { pilgrimage: pgId, ...rest },
-      token,
-    )
-  }
-
-  const dayByKey = {}
-  for (const entry of fixture.plan_days) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const rest = omit(entry, 'pilgrimage')
+  const plan = load('plan.json')
+  for (const day of plan) {
+    const { day_number, date } = parseDay(day.day, 2026)
     await upsert(
       'plan_days',
-      `pilgrimage = '${pgId}' && day_number = ${entry.day_number}`,
-      { pilgrimage: pgId, ...rest },
+      `pilgrimage = '${pgRec.id}' && day_number = ${day_number}`,
+      {
+        pilgrimage: pgRec.id,
+        day_number,
+        date: `${date} 00:00:00.000Z`,
+        title: day.day,
+        route: day.route || '',
+        is_published: true,
+      },
       token,
     )
-    dayByKey[`${pgId}|${entry.day_number}`] = (
-      await findFirst('plan_days', `pilgrimage = '${pgId}' && day_number = ${entry.day_number}`, token)
-    ).id
-  }
-
-  for (const entry of fixture.events) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const dayId = dayByKey[`${pgId}|${entry.day_number}`]
-    if (!dayId) throw new Error(`nieznany dzień w fiksturze: ${entry.day_number}`)
-    const rest = omit(entry, 'pilgrimage', 'day_number')
-    await upsert(
-      'events',
-      `pilgrimage = '${pgId}' && slug = '${esc(entry.slug)}'`,
-      { pilgrimage: pgId, day: dayId, ...rest },
+    const dayRec = await findFirst(
+      'plan_days',
+      `pilgrimage = '${pgRec.id}' && day_number = ${day_number}`,
       token,
     )
+    for (const [i, ev] of (day.events || []).entries()) {
+      const c = ev.contact || {}
+      await upsert(
+        'events',
+        `pilgrimage = '${pgRec.id}' && slug = '${ev.id}'`,
+        {
+          pilgrimage: pgRec.id,
+          day: dayRec.id,
+          slug: ev.id,
+          title: ev.title,
+          type: eventType(ev.title),
+          starts_at: plTimeToISO(date, ev.time),
+          ends_at: plTimeToISO(date, ev.end),
+          place_name: ev.place || '',
+          address: ev.address || '',
+          lat: typeof ev.lat === 'number' ? ev.lat : null,
+          lng: typeof ev.lng === 'number' ? ev.lng : null,
+          description: ev.desc || '',
+          contact_name: c.name || '',
+          contact_role: c.role || '',
+          contact_phone: c.phone || '',
+          sort_order: i,
+        },
+        token,
+      )
+    }
   }
 
-  for (const entry of fixture.map_points) {
-    const pgId = pgBySlug[entry.pilgrimage]
-    if (!pgId) throw new Error(`nieznana pielgrzymka w fiksturze: ${entry.pilgrimage}`)
-    const rest = omit(entry, 'pilgrimage')
+  const places = load('places.json')
+  for (const pl of places) {
+    const km = parseFloat(String(pl.dist || '').replace(',', '.'))
     await upsert(
       'map_points',
-      `pilgrimage = '${pgId}' && name = '${esc(entry.name)}'`,
-      { pilgrimage: pgId, ...rest },
+      `pilgrimage = '${pgRec.id}' && name = '${String(pl.title).replace(/'/g, "\\'")}'`,
+      {
+        pilgrimage: pgRec.id,
+        name: pl.title,
+        description: pl.desc || '',
+        lat: pl.lat,
+        lng: pl.lng,
+        distance_km: isNaN(km) ? null : km,
+        is_published: true,
+      },
       token,
     )
   }
 
-  const kinds = ['created', 'updated', 'skipped']
-  const labels = { created: 'utworzone', updated: 'zaktualizowane', skipped: 'pominięte' }
-  const names = [...new Set(kinds.flatMap((k) => Object.keys(stats[k])))].sort()
-  for (const n of names) {
-    console.log(`${n}: ${kinds.map((k) => `${labels[k]}=${stats[k][n] || 0}`).join(' ')}`)
-  }
+  const c = stats.created
+  const u = stats.updated
+  const names = [...new Set([...Object.keys(c), ...Object.keys(u)])].sort()
+  for (const n of names) console.log(`${n}: utworzone=${c[n] || 0} zaktualizowane=${u[n] || 0}`)
   console.log('OK: seed zakończony (idempotentny — ponowne uruchomienie nie duplikuje).')
 }
 
 main().catch((err) => {
   console.error(`BŁĄD seeda: ${err.message || err}`)
-  process.exitCode = 1
+  process.exit(1)
 })

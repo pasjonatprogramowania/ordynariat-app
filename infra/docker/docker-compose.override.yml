@@ -1,12 +1,52 @@
-# Wariant deweloperski — NIE UŻYWAJ NA PRODUKCJI.
+# Wariant deweloperski - NIE UŻYWAJ NA PRODUKCJI.
 # Nakładka na docker-compose.yml; Compose scala oba pliki.
 #
 # Uruchomienie:
-#   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d
+#   npm run docker:up
+# albo ręcznie:
+#   docker compose -f infra/docker/docker-compose.yml \
+#     -f infra/docker/docker-compose.override.yml up -d --build
 
 services:
   api:
-    # Publikacja portu 8090 na host — na produkcji port publikuje wyłącznie
+    build:
+      # Kontekst repozytorium: obraz zawiera też seed demonstracyjny.
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      args:
+        PB_VERSION: '${PB_VERSION:-0.40.5}'
+        # Suma SHA256 archiwum pobranego w trakcie builda. Bez niej build
+        # kończy się błędem - brak weryfikacji binarki = brak kontroli
+        # łańcucha dostaw (ADR-0011 § 2).
+        PB_SHA256: '${PB_SHA256:-}'
+    # Jawny tag obrazu - compose bez `image:` oznaczałby domyślne `latest`.
+    image: 'ordynariat-api:local'
+    # Publikacja portu 8090 na host - na produkcji port publikuje wyłącznie
     # Caddy, a panel /_/ jest tam niedostępny publicznie (ADR-0011 § 7).
     ports:
       - '8090:8090'
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_PB_URL: '${VITE_PB_URL:-http://localhost:8080}'
+    image: 'ordynariat-web:local'
+
+  admin:
+    build:
+      context: ../..
+      dockerfile: infra/docker/admin.Dockerfile
+      args:
+        VITE_BASE_PATH: /admin/
+        VITE_PB_URL: '${VITE_PB_URL:-http://localhost:8080}'
+    image: 'ordynariat-admin:local'
+
+  caddy:
+    # `!override` zastępuje listę portów z pliku podstawowego; bez tego
+    # Compose dopisałby 8080/8443 OBOK 80/443 i oba warianty działałyby
+    # równocześnie. Wymaga Compose >= 2.24.
+    ports: !override
+      - '8080:80'
+      - '8443:443'

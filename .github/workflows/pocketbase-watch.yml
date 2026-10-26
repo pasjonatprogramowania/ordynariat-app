@@ -1,0 +1,45 @@
+name: PocketBase Watch
+
+# D-18: cotygodniowe porównanie PB_VERSION z najnowszym wydaniem PocketBase.
+# Workflow NIGDY nie tworzy issue automatycznie (AGENTS.md §3 — wymagana
+# zgoda człowieka). Przygotowuje tylko treść w podsumowaniu kroku.
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Sprawdź nowe wydanie PocketBase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Porównaj PB_VERSION z latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pinned="$(grep -E '^PB_VERSION=' .env.example | cut -d= -f2 | tr -d '[:space:]')"
+          latest="$(curl -fsSL --max-time 30 https://api.github.com/repos/pocketbase/pocketbase/releases/latest | grep -E '"tag_name"' | head -1 | sed -E 's/.*"v?([^"]+)".*/\1/')"
+          {
+            echo "## PocketBase Watch"
+            echo ""
+            echo "- Przypięta wersja (PB_VERSION): \`$pinned\`"
+            echo "- Najnowsze wydanie: \`$latest\`"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$pinned" != "$latest" ]; then
+            echo "::warning::Dostępne nowsze wydanie PocketBase: $latest (przypięta: $pinned). Aktualizacja wymaga przeglądu: PB_VERSION + PB_SHA256 (D-02), testy integracyjne (T-06..T-09), staging (D-13)."
+            {
+              echo "### Treść do issue (utworzenie wymaga zgody człowieka)"
+              echo ""
+              echo "Nowe wydanie PocketBase \`$latest\` (obecnie \`$pinned\`)."
+              echo "Procedura: odczytaj informacje o wydaniu, zaktualizuj PB_VERSION i PB_SHA256,"
+              echo "uruchom testy integracyjne, wdróż na staging, potem na produkcję."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Wersja aktualna — brak działań." >> "$GITHUB_STEP_SUMMARY"
+          fi

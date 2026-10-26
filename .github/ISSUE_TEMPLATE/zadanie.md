@@ -1,9 +1,9 @@
 ---
-name: "Zadanie"
-abou: "Nowe zadanie z backlogu"
-title: "[ZADANIE] "
-labels: ["zadanie"]
-assignees: ""
+name: 'Zadanie'
+abou: 'Nowe zadanie z backlogu'
+title: '[ZADANIE] '
+labels: ['zadanie']
+assignees: ''
 ---
 
 ## Cel zadania

@@ -5,7 +5,7 @@
 # nadal blokują merge. Ten plik nie zastępuje scripts/check-seeds.mjs
 # (PESEL/e-mail/telefon w seedach).
 
-title = "Ordynariat App — gitleaks"
+title = "Ordynariat App"
 
 [extend]
 useDefault = true
@@ -17,7 +17,7 @@ regex = '''(?i)(otp|kod)[_-]?(code)?\s*[:=]\s*["']?\d{6}["']?'''
 tags = ["otp"]
 
 [allowlist]
-description = "Fikcyjne dane testowe, dokumentacja i przykłady curl (AGENTS.md §5, ADR-0010, N-05)"
+description = "Fikcyjne dane, dokumentacja, przykłady curl i atrapy haseł testowych"
 regexTarget = "match"
 paths = [
   '''tests/fixtures/.*''',
@@ -30,4 +30,7 @@ regexes = [
   '''[A-Za-z0-9._%+-]+@example\.(com|org|net)''',
   '''\+48[\s-]*0{3}[\s-]*0{3}[\s-]*0{3}''',
   '''Authorization:\s*"?\$TOKEN"?''',
+  '''Authorization:\s*"?nie-prawdziwy-token"?''',
+  '''Testowe-haslo-12345''',
+  '''sekret-tajny-123''',
 ]

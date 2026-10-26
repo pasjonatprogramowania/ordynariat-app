@@ -1,0 +1,103 @@
+# Wdrożenie przez SSH: backup -> pull -> up -d -> smoke, rollback przy błędzie.
+# Wyzwalacze: tag v* (produkcja) albo ręcznie z wyborem środowiska i akcji.
+# Sekrety ustawia człowiek (AGENTS.md §3): DEPLOY_* (produkcja), STAGING_DEPLOY_*.
+name: Deploy
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag obrazu do wdrożenia (np. v1.2.0 albo sha-abcdef1)'
+        required: true
+      environment:
+        description: 'Środowisko docelowe'
+        required: false
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      action:
+        description: 'Wdrożenie albo rollback'
+        required: false
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - rollback
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy / rollback przez SSH
+    runs-on: ubuntu-latest
+    # Tag z pusha leci na produkcję; ręczne wywołanie — na wybrane środowisko.
+    environment: ${{ inputs.environment || 'production' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ustal tag i środowisko
+        id: vars
+        run: |
+          # Komentarz po polsku: tag z inputu albo z nazwy tagu gita (refs/tags/vX.Y.Z).
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "env=${{ inputs.environment || 'production' }}" >> "$GITHUB_OUTPUT"
+
+      # Wdrożenie na produkcję — tylko gdy środowisko to production.
+      - name: Deploy na produkcję (SSH)
+        if: steps.vars.outputs.env == 'production' && (inputs.action == 'deploy' || inputs.action == '')
+        run: |
+          # Klucz SSH do pliku z prawami 600; sprzątanie zawsze (trap).
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "${{ secrets.DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          # Nie wypisuj sekretów: komenda nie zawiera klucza ani haseł.
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd /srv/ordynariat && DEPLOY_ENV=production BASE_URL='${{ secrets.DEPLOY_BASE_URL }}' ./infra/scripts/deploy.sh '${{ steps.vars.outputs.tag }}'"
+
+      # Wdrożenie na staging — osobny krok, osobne sekrety.
+      - name: Deploy na staging (SSH)
+        if: steps.vars.outputs.env == 'staging' && (inputs.action == 'deploy' || inputs.action == '')
+        run: |
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "${{ secrets.STAGING_DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "${{ secrets.STAGING_DEPLOY_USER }}@${{ secrets.STAGING_DEPLOY_HOST }}" \
+            "cd /srv/ordynariat && DEPLOY_ENV=staging BASE_URL='${{ secrets.STAGING_DEPLOY_BASE_URL }}' ./infra/scripts/deploy.sh '${{ steps.vars.outputs.tag }}'"
+
+      # Rollback na produkcję.
+      - name: Rollback na produkcji (SSH)
+        if: steps.vars.outputs.env == 'production' && inputs.action == 'rollback'
+        run: |
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "${{ secrets.DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            "cd /srv/ordynariat && DEPLOY_ENV=production BASE_URL='${{ secrets.DEPLOY_BASE_URL }}' ./infra/scripts/rollback.sh '${{ steps.vars.outputs.tag }}' --reason \"workflow_dispatch\""
+
+      # Rollback na stagingu.
+      - name: Rollback na stagingu (SSH)
+        if: steps.vars.outputs.env == 'staging' && inputs.action == 'rollback'
+        run: |
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "${{ secrets.STAGING_DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "${{ secrets.STAGING_DEPLOY_USER }}@${{ secrets.STAGING_DEPLOY_HOST }}" \
+            "cd /srv/ordynariat && DEPLOY_ENV=staging BASE_URL='${{ secrets.STAGING_DEPLOY_BASE_URL }}' ./infra/scripts/rollback.sh '${{ steps.vars.outputs.tag }}' --reason \"workflow_dispatch\""

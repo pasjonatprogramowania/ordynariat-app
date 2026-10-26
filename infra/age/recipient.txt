@@ -1,0 +1,4 @@
+# Klucz publiczny age do szyfrowania backupów (D-16).
+# Bezpieczny do wersjonowania. Klucz PRYWATNY nigdy nie trafia do repo ani na serwer.
+# Wklej tu klucz publiczny z `age-keygen` (linia "public key: age1..."), zastępując REPLACE_ME.
+REPLACE_ME

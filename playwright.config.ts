@@ -1,34 +1,27 @@
-/**
- * Konfiguracja Playwright E2E (T-10, T-11).
- *
- * Scenariusze krytyczne na prawdziwym stosie (web + admin + PocketBase).
- * Docker NIE jest wymagany do samego uruchomienia listy testów
- * (`npx playwright test --list`); pełny przebieg stawia compose (D-01).
- */
+// Konfiguracja Playwright dla testów E2E (D-07, T-10/T-11).
+// Bez webServer — stos stawia CI przez docker compose,
+// a wybór przeglądarek i retry zależy od środowiska.
 import { defineConfig, devices } from '@playwright/test'
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:8080'
+const wCi = !!process.env.CI
 
 export default defineConfig({
-  testDir: './tests/e2e',
+  testDir: 'tests/e2e',
+  timeout: 30_000,
+  expect: { timeout: 5_000 },
   fullyParallel: false,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  forbidOnly: wCi,
+  retries: wCi ? 0 : 1,
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report' }]],
   use: {
-    baseURL,
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      name: 'mobile-safari',
-      use: { ...devices['iPhone 13'] },
-    },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
     {
       // Offline (T-11): service workers muszą być dozwolone, inaczej
       // test cache'owania nie ma sensu.
@@ -36,13 +29,4 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], serviceWorkers: 'allow' },
     },
   ],
-  // Uwaga: repo nie ma jeszcze usługi Caddy na :8080 ani `/healthz`
-  // (infra/docker ma tylko `api` z healthcheckiem `/api/health` na :8090).
-  // Dopóki Caddy nie istnieje (D-01/D-14), webServer czeka na API.
-  webServer: {
-    command: 'docker compose -f infra/docker/docker-compose.yml up -d --build',
-    url: 'http://127.0.0.1:8090/api/health',
-    reuseExistingServer: !process.env.CI,
-    timeout: 300000,
-  },
 })

@@ -1,4 +1,4 @@
-# Caddy - wejście produkcyjne (R-05/R-06).
+# Caddy - wejście produkcyjne (R-05/R-06) i routing Z-16 (D-04).
 # Panel PocketBase /_/ jest niedostępny publicznie (respond 404 - nie 403,
 # żeby nie potwierdzać istnienia panelu).
 #
@@ -7,14 +7,14 @@
 #
 # Polityka CSP: script-src BEZ unsafe-inline i BEZ unsafe-eval.
 # Wyjątek style-src 'unsafe-inline' jest udokumentowany w
-# docs/architecture/bezpieczenstwo.md (Vuetify/Leaflet wstrzykują style w runtime).
-
+# docs/architecture/bezpieczenstwo.md (Quasar/Leaflet wstrzykują style w runtime).
 {
-	email {$CADDY_EMAIL}
+	email {$CADDY_EMAIL:admin@example.com}
+	admin off
 }
 
-{$APP_DOMAIN} {
-	encode gzip zstd
+{$APP_ADDRESS:http://localhost} {
+	encode zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
@@ -32,30 +32,51 @@
 			roll_size 10MiB
 			roll_keep 5
 		}
-		format json {
-			time_format iso8601
-			fields {
-				request>headers>Authorization delete
-				request>uri query delete
+		# Filtr + JSON (Caddy 2.8+): usuwa nagłówek Authorization i cały query
+		# string; format JSON czyta healthcheck.sh (D-18).
+		format filter {
+			request>headers>Authorization delete
+			request>uri regexp "[?].*" ""
+			wrap json {
+				time_format iso8601
 			}
 		}
 	}
 
-	# Panel diagnostyczny PocketBase - nigdy publicznie.
+	# Opcjonalne rozszerzenia (np. staging Basic Auth). Pusty katalog nie jest
+	# błędem - pusty glob w import nie failuje. Na stagingu D-13 montuje tutaj
+	# infra/caddy/staging.caddy.
+	import /etc/caddy/extra/*.caddy
+
+	# Ważne: `respond` jest w kolejności Caddy PO grupach `handle`, więc
+	# blokady MUSZĄ być w `handle` - inaczej /_/ trafia do fallbacku SPA
+	# i zwraca 200 (sprawdzone na żywym stosie).
+	# Smoke test i monitoring nie zależą od frontendu ani bazy (D-04/D-18).
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Panel diagnostyczny PocketBase nie jest panelem organizatora
+	# (ADR-0002 pkt 6). Blokada bez przekierowania i bez zdradzania,
+	# że panel istnieje (brak nagłówka Location).
 	handle /_/* {
 		respond 404
 	}
 
-	handle /admin/* {
-		header X-Robots-Tag "noindex"
-		reverse_proxy admin:80
-	}
-
+	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
+	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
 	handle /api/* {
 		reverse_proxy api:8090
 	}
 
+	handle /admin/* {
+		# Panel nie może być indeksowany; nginx w obrazie admin obsługuje
+		# prefiks /admin/ sam (bez stripowania).
+		header X-Robots-Tag "noindex"
+		reverse_proxy admin:8080
+	}
+
 	handle {
-		reverse_proxy web:80
+		reverse_proxy web:8080
 	}
 }

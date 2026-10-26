@@ -1,6 +1,8 @@
-# Bramka jakości (D-05/D-06, ADR-0009 pkt 1) + budżety wydajności (Z-14/P-08, P-10).
+# Bramka jakości (D-05..D-09, ADR-0009 pkt 1) + bramki repo z Z-15/Z-19.
 # Uruchamiana na każdym PR i na push do master. Wymagane checki ustawiane
 # w ochronie gałęzi (D-08); ten plik tylko definiuje przebieg.
+# Zmiana nazwy joba bez aktualizacji docs/architecture/operacje.md cicho
+# znosi bramkę - pilnuje tego tests/unit/ci/branch-protection.test.mjs.
 name: CI
 
 on:
@@ -12,23 +14,28 @@ on:
 
 permissions:
   contents: read
+  packages: read
+  # Komentarz z wynikiem Lighthouse w PR (job lighthouse).
   pull-requests: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  TZ: UTC
+  NODE_VERSION: 22
+
 jobs:
   docs:
     name: Dokumentacja (linki, komendy, diagramy, ERD)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+          node-version: ${{ env.NODE_VERSION }}
       - name: Kontrole dokumentacji
         run: npm run docs:check
       - name: Przykłady API aktualne
@@ -41,13 +48,12 @@ jobs:
   api-docs:
     name: Wykonywalne przykłady API
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+          node-version: ${{ env.NODE_VERSION }}
       - name: Pobierz PocketBase 0.40.5 (weryfikacja sumy)
         run: |
           curl -fsSL -o pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
@@ -59,81 +65,221 @@ jobs:
           PB_BIN: ${{ runner.temp }}/pb/pocketbase
         run: node --test tests/integration/docs/api-examples.test.mjs
 
-  quality:
-    name: Lint, typecheck, test, build i bramki repo
+  lint:
+    name: Lint i formatowanie
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Node 22 + cache npm
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: '22'
-          cache: npm
-
-      - name: Instalacja zależności
-        run: npm ci
-
-      - name: Lint
+          node-version: ${{ env.NODE_VERSION }}
+      - name: ESLint
         run: npm run lint
+      - name: Prettier --check
+        run: npm run format:check
 
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Testy jednostkowe
-        run: npm test
+  test:
+    name: Testy jednostkowe i komponentowe
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Testy
+        run: npm run test
+      - name: Rejestr treści i proweniencja (ADR-0018)
+        run: npm run content:validate
+      - name: Raport pokrycia
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
+          retention-days: 7
+          if-no-files-found: ignore
 
-      - name: Build
-        run: npm run build
-
+  quality:
+    name: Bramki repo (migracje, RODO, logi, reguły, sekrety)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: PocketBase 0.40.5 (bramka migracji)
         run: |
           curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
           unzip -q /tmp/pb.zip -d /tmp/pb
           chmod +x /tmp/pb/pocketbase
           echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
-
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
-
       - name: Rejestr RODO (R-01)
         run: node scripts/check-rodo.mjs
-
       - name: Logi bez danych osobowych i OTP (R-05)
         run: node scripts/check-logs.mjs
-
       - name: Reguły dostępu zgodne z migracjami (R-11)
         run: node scripts/dump-rules.mjs --check
-
       - name: Brak sekretów w repo (R-14)
         run: node scripts/check-secrets.mjs
-
       - name: Rejestr wyjątków podatności (R-12)
         run: node scripts/check-audit-exceptions.mjs
-
       - name: Rejestr incydentów (R-13)
         run: node scripts/check-incident-register.mjs
+      - name: Kompatybilność wstecz migracji (D-14)
+        run: node scripts/check-migration-compat.mjs
 
   build:
-    name: Build aplikacji pielgrzyma
+    name: Build aplikacji i budżet initial JS
+    needs: [lint, typecheck]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build -w @ordynariat/web
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build frontendów
+        run: npm run build
       - name: Budżet initial JS
         run: node scripts/check-bundle-size.mjs apps/web/dist
-      - uses: actions/upload-artifact@v4
+      - name: Artefakt web
+        uses: actions/upload-artifact@v4
         with:
-          name: web-dist
+          name: dist-web
           path: apps/web/dist
           retention-days: 7
+      - name: Artefakt admin
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-admin
+          path: apps/admin/dist
+          retention-days: 7
+
+  docker:
+    name: Build obrazów (bez pushu)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build obrazów
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml build
+        env:
+          PB_VERSION: 0.40.5
+          PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+          PB_ADMIN_EMAIL: ci@example.com
+          PB_ADMIN_PASSWORD: ci-not-a-secret
+          APP_ADDRESS: http://localhost
+          VITE_PB_URL: http://localhost:8080
+          IMAGE_TAG: ci
+
+  integration:
+    name: Testy integracyjne (PocketBase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Pobierz PocketBase 0.40.5 (linux amd64)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pb"
+          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip"
+          unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
+          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
+      - name: Narzędzia backupu (age)
+        run: sudo apt-get update && sudo apt-get install -y age
+
+      - name: Testy integracyjne
+        run: npm run test:integration
+        env:
+          PB_ADMIN_EMAIL: test@example.com
+          PB_ADMIN_PASSWORD: test-not-a-secret
+          SMTP_TLS: 'false'
+      - name: Logi integracyjne (przy niepowodzeniu)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-logs
+          path: integration-logs
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e:
+    name: E2E Playwright (docker compose)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Zmienne na poziomie joba - dotyczą też kroków logów i sprzątania,
+    # które inaczej nie interpolation compose (wymagane IMAGE_TAG itd.).
+    env:
+      PB_VERSION: 0.40.5
+      PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+      PB_ADMIN_EMAIL: ci@example.com
+      PB_ADMIN_PASSWORD: ci-not-a-secret
+      APP_ADDRESS: http://localhost
+      VITE_PB_URL: http://localhost:8080
+      IMAGE_TAG: ci
+      E2E_BASE_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Instaluj przeglądarki Playwright
+        run: npx playwright install --with-deps chromium webkit
+      - name: Podnieś stos (docker compose)
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+      - name: Czekaj na backend (maks. 120 s)
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS http://localhost:8080/healthz; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Backend nie odpowiada na http://localhost:8080/healthz"
+          exit 1
+      - name: Testy E2E (Playwright)
+        run: npx playwright test
+      - name: Zbierz logi compose (przy niepowodzeniu)
+        if: failure()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs --no-color > compose-logs.txt 2>&1
+      - name: Raport Playwright (przy niepowodzeniu)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+            compose-logs.txt
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Sprzątnij stos
+        if: always()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml down -v
 
   quality:
     name: Lint, typy, testy, pokrycie, PII
@@ -203,16 +349,16 @@ jobs:
     name: Lighthouse CI (mobile 4G)
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Pobierz zbudowany web
+        uses: actions/download-artifact@v4
         with:
-          name: web-dist
+          name: dist-web
           path: apps/web/dist
       - name: Lighthouse CI
         run: npx lhci autorun --config tests/lighthouse/lighthouserc.json
@@ -243,3 +389,19 @@ jobs:
               issue_number: context.issue.number,
               body: `### Lighthouse (mobile 4G)\n\n\`\`\`\n${summary}\n\`\`\``,
             })
+
+  commits:
+    name: Conventional Commits
+    # Tylko PR: na pushu na master nie ma zakresu base...head do sprawdzenia.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Sprawdź format komunikatów
+        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose

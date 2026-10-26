@@ -132,7 +132,10 @@ const statusLabel = computed(() => {
 
       <q-card v-if="mySignup" flat bordered class="q-pa-md q-mb-md">
         <p class="text-subtitle2 q-mb-sm">{{ t('account.editTitle') }}</p>
-        <p v-if="!mySignup.status || mySignup.status !== 'cancelled'" class="text-caption text-grey-8 q-mb-sm">
+        <p
+          v-if="!mySignup.status || mySignup.status !== 'cancelled'"
+          class="text-caption text-grey-8 q-mb-sm"
+        >
           {{ t('account.editHint') }}
         </p>
         <q-input v-model="edit.phone" :label="t('signup.phone')" type="tel" outlined dense class="q-mb-sm" />
