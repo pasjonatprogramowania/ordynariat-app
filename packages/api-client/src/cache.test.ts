@@ -7,7 +7,7 @@ describe('cache', () => {
   })
 
   it('buduje klucz z wersją schematu', () => {
-    expect(cacheKey('songs', 'p1')).toBe('ordynariat:cache:v1:songs:p1')
+    expect(cacheKey('songs', 'p1')).toBe('ordynariat:cache:v2:songs:p1')
   })
 
   it('zapisuje i odczytuje wpis', () => {

@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
+import { canPublishContent } from '@ordynariat/shared'
 import type { Song } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
@@ -58,16 +59,20 @@ const columns = computed(() => [
 
 const statusLabel = (row: Song): string => (row.isPublished ? t('songs.published') : t('songs.draft'))
 
+/** Czy proweniencja pozwala opublikować rekord (ADR-0018). */
+const canPublish = (row: Song): boolean => canPublishContent(row.provenance)
+
 const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.songs.list(pilgrimageId.value)
+    // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
+    const result = await session.repos.songs.listPage(pilgrimageId.value)
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
-    items.value = result.data
+    items.value = result.data.items
   } finally {
     loading.value = false
   }
@@ -188,6 +193,10 @@ onMounted(async () => {
           <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
             {{ statusLabel(props.row) }}
           </q-badge>
+          <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
+            {{ t('common.requiresReview') }}
+            <q-tooltip>{{ t('common.requiresReviewHint') }}</q-tooltip>
+          </q-badge>
         </q-td>
       </template>
       <template #body-cell-lines="props">
@@ -209,6 +218,7 @@ onMounted(async () => {
             round
             :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
             :aria-label="props.row.isPublished ? t('songs.unpublish') : t('songs.publish')"
+            :disable="!props.row.isPublished && !canPublish(props.row)"
             :loading="busyId === props.row.id"
             data-testid="admin-song-publish"
             @click="togglePublish(props.row)"

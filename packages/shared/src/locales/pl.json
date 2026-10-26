@@ -42,6 +42,19 @@
     "startDate": "Podaj datę rozpoczęcia",
     "subtitle": "Podaj podtytuł (maksymalnie 200 znaków)",
     "title": "Podaj tytuł (maksymalnie 200 znaków)",
-    "userAgent": "Podaj dane przeglądarki"
+    "userAgent": "Podaj dane przeglądarki",
+    "deathDates": "Podaj daty śmierci autora tekstu i melodii albo zapis „autor nieznany; wyd. <rok>”.",
+    "sourceName": "Podaj nazwę źródła (maksymalnie 300 znaków).",
+    "sourceUrl": "Podaj poprawny adres źródła (http lub https).",
+    "sourcePage": "Podaj stronę lub numer pieśni w źródle.",
+    "sourceAccessedAt": "Podaj datę dostępu do źródła (RRRR-MM-DD).",
+    "licenseStatus": "Wybierz status licencji.",
+    "licenseCode": "Podaj numer licencji lub dokumentu zgody.",
+    "licenseUrl": "Podaj adres licencji (http lub https).",
+    "attribution": "Podaj wymagane oznaczenie autorstwa.",
+    "verifiedAt": "Podaj datę weryfikacji (RRRR-MM-DD).",
+    "verifiedBy": "Podaj osobę weryfikującą.",
+    "verificationNote": "Dodaj notatkę z weryfikacji (maksymalnie 4000 znaków).",
+    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej."
   }
 }

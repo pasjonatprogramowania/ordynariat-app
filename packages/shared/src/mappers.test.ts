@@ -122,6 +122,47 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.isPublished).toBe(false)
   })
 
+  it('mapuje proweniencję pieśni i domyślnie ustawia unknown', () => {
+    const result = toSong({
+      id: 's1',
+      pilgrimage: 'p1',
+      slug: 'bog-sie-rodzi',
+      title: 'Bóg się rodzi',
+      lines: [{ text: 'Bóg się rodzi', chords: 'D' }],
+      author_text: 'Franciszek Karpiński',
+      death_dates: '1741–1825',
+      source_name: 'Śpiewnik kościelny 1838',
+      source_url: 'https://example.org/zrodlo',
+      source_accessed_at: '2026-10-25 00:00:00.000Z',
+      license_status: 'public_domain',
+      verified_at: '2026-10-26 00:00:00.000Z',
+      verified_by: 'recenzent',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.provenance?.authorText).toBe('Franciszek Karpiński')
+    expect(result.data.provenance?.licenseStatus).toBe('public_domain')
+    expect(result.data.provenance?.sourceUrl).toBe('https://example.org/zrodlo')
+    expect(result.data.provenance?.sourceAccessedAt).toBe('2026-10-25')
+    expect(result.data.provenance?.verifiedAt).toBe('2026-10-26')
+    expect(result.data.provenance?.verifiedBy).toBe('recenzent')
+  })
+
+  it('mapuje brak statusu licencji na unknown', () => {
+    const result = toSong({
+      id: 's1',
+      pilgrimage: 'p1',
+      slug: 'x',
+      title: 'X',
+      lines: [{ text: 'la', chords: '' }],
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.provenance?.licenseStatus).toBe('unknown')
+  })
+
   it('mapuje modlitwę, dzień planu i wydarzenie', () => {
     const prayer = toPrayer({
       id: 'pr1',
@@ -265,6 +306,34 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
       sort_order: 3,
       is_published: true,
     })
+  })
+
+  it('buduje pola proweniencji w snake_case', () => {
+    const raw = toRawSong({
+      pilgrimage: 'p1',
+      slug: 'x',
+      title: 'X',
+      provenance: {
+        authorText: 'Autor',
+        authorMusic: 'Melodia',
+        deathDates: '1900',
+        sourceName: 'Źródło',
+        sourceUrl: 'https://example.org',
+        sourceAccessedAt: '2026-10-25',
+        licenseStatus: 'public_domain',
+        verifiedAt: '2026-10-25',
+        verifiedBy: 'recenzent',
+        verificationNote: 'OK',
+      },
+    })
+
+    expect(raw.author_text).toBe('Autor')
+    expect(raw.author_music).toBe('Melodia')
+    expect(raw.death_dates).toBe('1900')
+    expect(raw.source_url).toBe('https://example.org')
+    expect(raw.source_accessed_at).toBe('2026-10-25')
+    expect(raw.license_status).toBe('public_domain')
+    expect(raw.verified_by).toBe('recenzent')
   })
 
   it('buduje rekord uczestnika w nazwy pól z bazy', () => {
