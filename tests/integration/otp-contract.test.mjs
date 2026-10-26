@@ -7,18 +7,19 @@ import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { superToken, uid } from './_auth.mjs'
 
+// Sink PRZED serwerem: pierwsza wysyłka nie może wyprzedzić nasłuchu SMTP.
+const sink = await startSink(1036)
 const { base, cleanup, restart } = await ensureTestServer({
-  port: 8103,
+  port: 8104,
   env: {
     SMTP_HOST: '127.0.0.1',
-    SMTP_PORT: '1035',
+    SMTP_PORT: '1036',
     SMTP_TLS: 'false',
     OTP_COOLDOWN_SECONDS: '0',
     PB_RATE_LIMITS_DISABLED: '1',
   },
 })
 after(() => cleanup())
-const sink = await startSink(1035)
 after(() => sink.stop())
 
 async function post(path, body) {

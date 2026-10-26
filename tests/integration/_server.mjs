@@ -58,6 +58,8 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
       PB_BIN,
       [
         'serve',
+        // Bez dev-logów PB: w trybie dev PocketBase drukuje treść maila z kodem OTP.
+        '--dev=false',
         `--http=127.0.0.1:${port}`,
         `--dir=${data}`,
         `--migrationsDir=${MIGRATIONS_DIR}`,
@@ -91,12 +93,10 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
     proc = serve()
     await waitHealthy(proc)
   }
-  const cleanup = () => {
-    try {
-      proc.kill()
-    } catch {
-      // proces już nie żyje — sprzątanie katalogu i tak się odbędzie
-    }
+  const cleanup = async () => {
+    // Czekamy na zwolnienie portu — kolejny plik testowy często używa tego
+    // samego numeru, a PB nie wstanie na porcie w stanie zamykania.
+    await stopProc()
     try {
       rmSync(data, { recursive: true, force: true })
     } catch {

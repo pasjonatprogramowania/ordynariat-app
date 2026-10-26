@@ -400,15 +400,10 @@ onMailerRecordOTPSend((e) => {
   let sendOk = false
   try {
     e.next()
-    // Po wysyłce: PB wpisuje adresata w _otps.sentTo tylko przy sukcesie.
-    try {
-      if (otpId) {
-        const otpRec = $app.findRecordById('_otps', otpId)
-        if (otpRec && otpRec.get('sentTo')) sendOk = true
-      }
-    } catch (checkErr) {
-      sendOk = false
-    }
+    // Sukces transportu = brak wyjątku. Odczyt _otps.sentTo zaraz po e.next()
+    // bywa pusty (PB zapisuje adresata w osobnym kroku), co fałszywie
+    // oznaczało udane wysyłki jako failed.
+    sendOk = true
   } catch (nextErr) {
     sendOk = false
   }

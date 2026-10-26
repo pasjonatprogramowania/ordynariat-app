@@ -17,8 +17,8 @@ export const expectNoSeriousViolations = (results: AxeResults): void => {
   const blocking = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
   const warnings = results.violations.filter((v) => v.impact !== 'serious' && v.impact !== 'critical')
   for (const warning of warnings) {
-    console.warn(
-      `[axe] ${warning.impact ?? 'minor'}: ${warning.id} — ${warning.nodes.length} węzłów (${warning.helpUrl})`,
+    process.stderr.write(
+      `[axe] ${warning.impact ?? 'minor'}: ${warning.id} - ${warning.nodes.length} węzłów (${warning.helpUrl})\n`,
     )
   }
   if (blocking.length > 0) {

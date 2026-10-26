@@ -31,5 +31,5 @@ try {
     process.exitCode = await run('npx', ['vitest', 'run', '--config', 'vitest.integration.config.ts'])
   }
 } finally {
-  server.cleanup()
+  await server.cleanup()
 }

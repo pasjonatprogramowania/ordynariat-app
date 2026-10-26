@@ -258,7 +258,8 @@ onRecordUpdateRequest((e) => {
         } else {
           let pg = ''
           try {
-            pg = cname === 'pilgrimages' ? String(e.record.id || '') : String(e.record.get('pilgrimage') || '')
+            pg =
+              cname === 'pilgrimages' ? String(e.record.id || '') : String(e.record.get('pilgrimage') || '')
           } catch (err) {}
           snapshot = { userId: id, pilgrimageId: pg, action: action, details: '' }
         }
@@ -330,4 +331,3 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   }
   return e.json(200, { logged: true })
 })
-

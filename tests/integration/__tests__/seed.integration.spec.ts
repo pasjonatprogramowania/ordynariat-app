@@ -35,7 +35,7 @@ async function probe(): Promise<{ ready: boolean; reason: string }> {
 
 const gate = await probe()
 if (!gate.ready) {
-  console.warn(`[seed] Testy seeda z bazą POMINIĘTE (${gate.reason}).`)
+  process.stderr.write(`[seed] Testy seeda z bazą POMINIĘTE (${gate.reason}).\n`)
 }
 
 const COUNTED = [

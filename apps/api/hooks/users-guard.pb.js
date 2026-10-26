@@ -53,7 +53,7 @@ onRecordCreateRequest((e) => {
     } catch (err) {}
   }
   e.next()
-})
+}, 'users')
 
 onRecordUpdateRequest((e) => {
   try {
@@ -119,4 +119,4 @@ onRecordUpdateRequest((e) => {
     }
   }
   e.next()
-})
+}, 'users')
