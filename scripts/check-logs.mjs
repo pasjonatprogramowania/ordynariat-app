@@ -26,6 +26,7 @@ const CONSOLE_ALLOWED = [
   /^tests\//,
   /^apps\/api\/hooks\//,
   /^apps\/api\/seed\//,
+  /^apps\/push-worker\//,
   /^apps\/web\/scripts\//,
   /^apps\/admin\/scripts\//,
   /^infra\/scripts\//,
