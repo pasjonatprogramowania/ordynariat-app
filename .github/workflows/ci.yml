@@ -201,6 +201,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Narzędzia backupu (age, sqlite3, rsync)
+        run: sudo apt-get update && sudo apt-get install -y age sqlite3 rsync
       - name: Pobierz PocketBase 0.40.5 (linux amd64)
         run: |
           mkdir -p "$RUNNER_TEMP/pb"
@@ -239,6 +241,7 @@ jobs:
       VITE_PB_URL: http://localhost:8080
       IMAGE_TAG: ci
       E2E_BASE_URL: http://localhost:8080
+      CADDY_EMAIL: admin@example.com
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
