@@ -6,30 +6,28 @@
  */
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
-import {
-  clearCache,
-  createPocketBaseClient,
-  createRepositories,
-  expiresAtFromToken,
-  SessionStore,
-} from '@ordynariat/api-client'
+import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordynariat/api-client'
 import type { AuthSession, Result, User } from '@ordynariat/shared'
-import {
-  API_TIMEOUT_MS,
-  fail,
-  ok,
-  OTP_RESEND_SECONDS,
-  otpCodeSchema,
-  otpRequestSchema,
-} from '@ordynariat/shared'
+import { API_TIMEOUT_MS } from '@ordynariat/shared'
+
+/** Repozytoria bez statycznego importu - typ znika w kompilacji (issue #168). */
+type Repositories = ReturnType<(typeof import('@ordynariat/api-client'))['createRepositories']>
 
 const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
 
 export const useSessionStore = defineStore('session', () => {
-  // Klient i repozytoria trzymamy poza stanem Pinia - instancje klas nie serializują się.
+  let reposPromise: Promise<Repositories> | null = null
+
+  // Klient i sesję trzymamy poza stanem Pinia - instancje klas nie serializują się.
   const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
   const session = markRaw(new SessionStore(client))
-  const repos = markRaw(createRepositories(client))
+
+  /**
+   * Repozytoria ładują się dynamicznie (osobny chunk), żeby nie wydłużać
+   * krytycznej ścieżki startu (issue #168). Obietnica jest współdzielona.
+   */
+  const loadRepos = (): Promise<Repositories> =>
+    (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(client)))
 
   const user = ref<User | null>(null)
   const expiresAt = ref<string | null>(null)
@@ -56,6 +54,10 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Żądanie kodu OTP - odpowiedź nigdy nie ujawnia, czy konto istnieje (ADR-0003). */
   const requestOtp = async (email: string): Promise<Result<{ otpId: string }>> => {
+    const [{ otpRequestSchema, fail, OTP_RESEND_SECONDS }, repos] = await Promise.all([
+      import('@ordynariat/shared'),
+      loadRepos(),
+    ])
     const parsed = otpRequestSchema.safeParse({ email })
     if (!parsed.success) {
       return fail({
@@ -76,6 +78,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Weryfikacja kodu - pole `code` to w API `password` (PocketBase). */
   const verifyOtp = async (code: string): Promise<Result<AuthSession>> => {
+    const [{ otpCodeSchema, fail }, repos] = await Promise.all([import('@ordynariat/shared'), loadRepos()])
     const parsed = otpCodeSchema.safeParse(code)
     if (!parsed.success) {
       return fail({
@@ -104,6 +107,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Odświeżenie tokenu sesji (30 dni, ADR-0003). */
   const refresh = async (): Promise<Result<AuthSession>> => {
+    const repos = await loadRepos()
     const result = await repos.auth.refresh()
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
@@ -127,7 +131,8 @@ export const useSessionStore = defineStore('session', () => {
     expiresAt.value = null
     pendingOtpId.value = ''
     pendingEmail.value = ''
-    clearCache()
+    // Czyszczenie cache poza krytyczną ścieżką startu (issue #168).
+    void import('@ordynariat/api-client').then((m) => m.clearCache()).catch(() => undefined)
   }
 
   // 401 z API kończy sesję (F-08).
@@ -135,7 +140,7 @@ export const useSessionStore = defineStore('session', () => {
 
   return {
     client,
-    repos,
+    loadRepos,
     user,
     expiresAt,
     pendingEmail,
@@ -155,4 +160,3 @@ export const useSessionStore = defineStore('session', () => {
 })
 
 export type { Result }
-export { ok }

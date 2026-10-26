@@ -49,7 +49,8 @@ const requestDeletion = async (): Promise<void> => {
   }
   busy.value = true
   try {
-    const result = await session.repos.gdpr.requestDeletion({
+    const repos = await session.loadRepos()
+    const result = await repos.gdpr.requestDeletion({
       email: confirmText.value.trim(),
       confirmText: confirmText.value.trim(),
     })
@@ -72,7 +73,8 @@ const confirmDeletion = async (): Promise<void> => {
   }
   busy.value = true
   try {
-    const result = await session.repos.gdpr.confirmDeletion({
+    const repos = await session.loadRepos()
+    const result = await repos.gdpr.confirmDeletion({
       token: token.value,
       otpCode: code.value.trim(),
     })

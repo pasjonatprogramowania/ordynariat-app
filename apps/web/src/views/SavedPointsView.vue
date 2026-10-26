@@ -3,7 +3,7 @@
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import { Notify } from 'quasar'
+import { notifyLater } from '@/app/notifyLater'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useUserPointsStore } from '@/stores/userPoints'
 
@@ -21,7 +21,7 @@ const navigationUrl = (lat: number, lng: number): string =>
 
 const remove = async (id: string): Promise<void> => {
   const removed = await userPoints.remove(id)
-  Notify.create({
+  notifyLater({
     type: removed ? 'positive' : 'negative',
     message: removed ? t('map.pointRemoved') : t('map.pointError'),
   })

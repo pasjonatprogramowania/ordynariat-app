@@ -39,7 +39,8 @@ onMounted(async () => {
     return
   }
   // Jawne sprawdzenie stanu - bez proszenia o zgodę systemową przy starcie.
-  const current = await session.repos.pushSubscriptions.listCurrentUser()
+  const repos = await session.loadRepos()
+  const current = await repos.pushSubscriptions.listCurrentUser()
   if (current.ok) {
     enabled.value = current.data.length > 0
   }

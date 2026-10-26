@@ -16,12 +16,14 @@ export const useUserPointsStore = defineStore('userPoints', () => {
 
   /** Własne punkty pielgrzyma w danej pielgrzymce. */
   const load = async (pilgrimageId: string): Promise<void> => {
-    const { repos, userId } = useSessionStore()
+    const session = useSessionStore()
+    const userId = session.userId
     if (!userId) {
       points.value = []
       return
     }
     loading.value = true
+    const repos = await session.loadRepos()
     const result = await repos.userPoints.list(pilgrimageId, {
       filter: `pilgrimage = "${pilgrimageId}" && user = "${userId}"`,
     })
@@ -42,9 +44,10 @@ export const useUserPointsStore = defineStore('userPoints', () => {
     lng: number,
     note?: string,
   ): Promise<boolean> => {
-    const { repos, userId } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     const result = await repos.userPoints.create({
-      user: userId ?? undefined,
+      user: session.userId ?? undefined,
       pilgrimage: pilgrimageId,
       name,
       lat,
@@ -61,7 +64,8 @@ export const useUserPointsStore = defineStore('userPoints', () => {
 
   /** Usunięcie punktu. */
   const remove = async (id: string): Promise<boolean> => {
-    const { repos } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     const result = await repos.userPoints.remove(id)
     if (!result.ok) {
       error.value = result.error.message

@@ -35,7 +35,8 @@ export const useLibraryStore = defineStore('library', () => {
   /** Wczytuje treści pielgrzymki - równolegle, bo każda kolekcja to osobne żądanie. */
   const load = async (pilgrimageId: string): Promise<void> => {
     if (!pilgrimageId) return
-    const { repos } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     loading.value = true
     const [days, evts, sngs, prys, points] = await Promise.all([
       repos.planDays.list(pilgrimageId),

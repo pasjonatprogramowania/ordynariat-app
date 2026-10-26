@@ -19,12 +19,14 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   /** Ulubione własne użytkownika w danej pielgrzymce. */
   const load = async (pilgrimageId: string): Promise<void> => {
-    const { repos, userId } = useSessionStore()
+    const session = useSessionStore()
+    const userId = session.userId
     if (!userId) {
       items.value = []
       return
     }
     loading.value = true
+    const repos = await session.loadRepos()
     const result = await repos.favorites.list(pilgrimageId, {
       filter: `pilgrimage = "${pilgrimageId}" && user = "${userId}"`,
     })
@@ -39,9 +41,10 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   /** Dodanie ulubionej pozycji (pieśń albo modlitwa). */
   const add = async (pilgrimageId: string, itemType: FavoriteItemType, itemId: string): Promise<boolean> => {
-    const { repos, userId } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     const result = await repos.favorites.add({
-      user: userId ?? undefined,
+      user: session.userId ?? undefined,
       pilgrimage: pilgrimageId,
       itemType,
       itemId,
@@ -56,7 +59,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   /** Usunięcie ulubionej pozycji. */
   const remove = async (id: string): Promise<boolean> => {
-    const { repos } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     const result = await repos.favorites.remove(id)
     if (!result.ok) {
       error.value = result.error.message

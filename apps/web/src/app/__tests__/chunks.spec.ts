@@ -57,4 +57,16 @@ describe('podział na chunki (P-09)', () => {
 
     expect(files.some((item) => item.file.includes('vendor-zod'))).toBe(false)
   })
+
+  it.skipIf(!hasDist)('start nie zawiera kodu repozytoriów (issue #168)', () => {
+    const files = computeStartJs(DIST).files.map((item) => item.file)
+
+    expect(files.some((file) => file.includes('bootstrap'))).toBe(true)
+    // Marker z `packages/api-client/src/repositories.ts` - repozytoria muszą
+    // być w leniwym chunku, nie w grafie startowym.
+    for (const file of files) {
+      const content = readFileSync(join(DIST, file), 'utf8')
+      expect(content).not.toContain('Rekord został zmieniony przez inną osobę')
+    }
+  })
 })

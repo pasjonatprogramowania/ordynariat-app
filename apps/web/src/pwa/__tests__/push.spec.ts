@@ -60,7 +60,7 @@ const installRepos = () => {
   const upsert = vi.fn(async () => ok({ id: 'sub-1' } as never))
   const removeByEndpoint = vi.fn(async () => ok(undefined))
   mockUseSessionStore.mockReturnValue({
-    repos: { pushSubscriptions: { upsert, removeByEndpoint } },
+    loadRepos: async () => ({ pushSubscriptions: { upsert, removeByEndpoint } }),
   } as unknown as ReturnType<typeof useSessionStore>)
   return { upsert, removeByEndpoint }
 }

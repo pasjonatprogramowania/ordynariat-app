@@ -7,7 +7,7 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { Notify } from 'quasar'
+import { notifyLater } from '@/app/notifyLater'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
@@ -58,7 +58,7 @@ onUnmounted(() => {
 // Jednorazowy komunikat "gotowe offline" - nie wraca po każdym starcie.
 watch(offlineReady, (ready) => {
   if (!ready) return
-  Notify.create({ message: t('pwa.offlineReady'), icon: 'mdi-cloud-check-outline', timeout: 4000 })
+  notifyLater({ message: t('pwa.offlineReady'), icon: 'mdi-cloud-check-outline', timeout: 4000 })
   dismissOfflineReady()
 })
 </script>

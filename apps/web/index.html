@@ -12,6 +12,9 @@
     <!-- Poppins jest lokalny - preload tylko dwóch plików używanych na starcie. -->
     <link rel="preload" href="/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/poppins-latin-ext-400.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Splash używa 500/600 - preload zapobiega późnemu swapowi i reflow. -->
+    <link rel="preload" href="/fonts/poppins-latin-500.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/poppins-latin-600.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Motyw przed pierwszym malowaniem; plik zewnętrzny, bo CSP nie pozwala
          na inline script (script-src 'self'). -->
     <script src="/early-theme.js" defer></script>

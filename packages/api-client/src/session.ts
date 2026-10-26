@@ -5,10 +5,8 @@
  * Klucz tokenu `ordynariat:token` jest zgodny z `apps/web/src/stores/session.ts`,
  * żeby istniejąca aplikacja nie straciła sesji.
  */
-import { toUser, userSchema } from '@ordynariat/shared'
 import type { Result, User } from '@ordynariat/shared'
 import type { PocketBaseClient } from './client.js'
-import { fail, ok, toAppError } from './result.js'
 
 export const TOKEN_STORAGE_KEY = 'ordynariat:token'
 export const USER_STORAGE_KEY = 'ordynariat:user'
@@ -23,6 +21,34 @@ const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isStoredRole = (value: unknown): value is User['role'] => value === 'user' || value === 'admin'
+
+const optionalString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+
+/**
+ * Lekka kontrola kształtu rekordu użytkownika z `localStorage` - bez zod,
+ * żeby ten moduł nie wciągał walidacji na krytyczną ścieżkę startu (issue #168).
+ * Pełną walidację rekordu z API robi `toUser` w `refreshUser`.
+ */
+const toStoredUser = (value: unknown): User | null => {
+  if (!isRecord(value)) return null
+  const id = value.id
+  const email = value.email
+  const role = value.role
+  if (typeof id !== 'string' || typeof email !== 'string' || !isStoredRole(role)) return null
+  return {
+    id,
+    email,
+    role,
+    name: optionalString(value.name),
+    phone: optionalString(value.phone),
+    activePilgrimage: optionalString(value.activePilgrimage),
+    consentMarketing: typeof value.consentMarketing === 'boolean' ? value.consentMarketing : false,
+    lastLoginAt: optionalString(value.lastLoginAt),
+    createdAt: optionalString(value.createdAt),
+  }
+}
 
 /** Dekoduje base64url do bajtów - bez `atob` i bez zależności. */
 const decodeBase64Url = (value: string): Uint8Array => {
@@ -101,8 +127,8 @@ export class SessionStore {
     const raw = this.tryGet(USER_STORAGE_KEY)
     if (!raw) return null
     try {
-      const parsed = userSchema.safeParse(JSON.parse(raw))
-      return parsed.success ? parsed.data : null
+      const parsed: unknown = JSON.parse(raw)
+      return toStoredUser(parsed)
     } catch {
       return null
     }
@@ -183,9 +209,17 @@ export class SessionStore {
     return { token, user }
   }
 
-  /** Odświeża rekord użytkownika z API (rola, aktywna pielgrzymka). */
+  /**
+   * Odświeża rekord użytkownika z API (rola, aktywna pielgrzymka).
+   * Walidacja (`toUser`, `Result`) ładuje się dynamicznie, żeby nie
+   * wciągać zod na krytyczną ścieżkę startu (issue #168).
+   */
   async refreshUser(): Promise<Result<User>> {
     const id = this.userId
+    const [{ fail, ok, toAppError }, { toUser }] = await Promise.all([
+      import('./result.js'),
+      import('@ordynariat/shared'),
+    ])
     if (!id) {
       return fail({ kind: 'unauthorized', message: 'Sesja wygasła. Zaloguj się ponownie.', retryable: false })
     }
