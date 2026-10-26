@@ -25,12 +25,14 @@ paths = [
   '''docs/.*\.md''',
   '''apps/api/seed/.*''',
   '''\.gitleaks\.toml$''',
+  # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
+  '''^tests/unit/ci/compose\.test\.mjs$''',
 ]
 regexes = [
   '''[A-Za-z0-9._%+-]+@example\.(com|org|net)''',
   '''\+48[\s-]*0{3}[\s-]*0{3}[\s-]*0{3}''',
   '''Authorization:\s*"?\$TOKEN"?''',
   '''Authorization:\s*"?nie-prawdziwy-token"?''',
-  '''Testowe-haslo-12345''',
+  '''(?i)testowe-haslo-12345''',
   '''sekret-tajny-123''',
 ]
