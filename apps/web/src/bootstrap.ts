@@ -20,7 +20,6 @@ import { mapPilgrimIcon, pilgrimIconSet } from './icon-set'
 import App from './App.vue'
 import { applyEarlyPrefs } from './app/plugins/earlyTheme'
 import { measureFirstRender } from './app/performance/firstRender'
-import { useSessionStore } from './stores/session'
 import { useUiStore } from './stores/ui'
 
 export const bootstrap = (): void => {
@@ -51,14 +50,21 @@ export const bootstrap = (): void => {
   Dark.set(ui.dark)
   ui.applyTextScale()
 
-  // Sesja odtwarza się z localStorage (token OTP), zanim widoki poproszą o dane.
-  useSessionStore().restore()
-
   app.mount('#app')
 
-  // Pierwszy render mierzymy lokalnie - żadnej telemetrii (P-10, AGENTS.md § 5).
-  measureFirstRender()
+  // Prace niekrytyczne po pierwszym renderze - nie wydłużają zadania startowego.
+  const idle = (fn: () => void): void => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(fn, { timeout: 2000 })
+    } else {
+      window.setTimeout(fn, 0)
+    }
+  }
 
-  // Aktualizacja czeka na zgodę użytkownika - `skipWaiting` gwałciłaby pracę w trakcie (ADR-0005 § 5).
-  void registerServiceWorker()
+  idle(() => {
+    // Pierwszy render mierzymy lokalnie - żadnej telemetrii (P-10, AGENTS.md § 5).
+    measureFirstRender()
+    // Aktualizacja czeka na zgodę użytkownika (ADR-0005 § 5).
+    void registerServiceWorker()
+  })
 }
