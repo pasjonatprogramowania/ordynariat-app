@@ -1,0 +1,52 @@
+# Ćwiczenie runtime wdrożenia i rollbacku (D-10/D-11) — bez sekretów.
+# Uruchamia infra/scripts/verify-deploy-runtime.sh na runnerze GitHub Actions:
+# lokalny rejestr, compose stagingowy, prawdziwe deploy.sh/rollback.sh/smoke.sh.
+# Nie zastępuje wdrożenia na serwer staging (wymaga SSH i sekretów STAGING_*);
+# daje jednak wykonywalny, powtarzalny przebieg procedury i link do runa.
+name: Deploy drill (runtime, bez sekretów)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: Runtime drill (deploy + rollback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zainstaluj age (szyfrowanie backupu)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+
+      - name: Uruchom ćwiczenie
+        env:
+          DRILL_LOG_DIR: ${{ github.workspace }}/.drill-logs
+        run: bash infra/scripts/verify-deploy-runtime.sh
+
+      - name: Podsumowanie w runie
+        if: always()
+        run: |
+          if [ -f .drill-logs/summary.txt ]; then
+            cat .drill-logs/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Brak summary.txt — ćwiczenie przerwane przed podsumowaniem." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Artefakt z logami
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-drill-logs
+          path: .drill-logs
+          retention-days: 7
+          if-no-files-found: warn

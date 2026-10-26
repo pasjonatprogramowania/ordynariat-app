@@ -8,15 +8,42 @@ set -euo pipefail
 
 # Katalog główny repo = dwa poziomy powyżej tego skryptu.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ENV_FILE="${ROOT}/.env"
 DEPLOY_ENV="${DEPLOY_ENV:-production}"
-BASE_URL="${BASE_URL:-http://localhost:8080}"
+# Staging ma własny plik zmiennych (D-13); produkcja korzysta z .env.
+# ENV_FILE można wskazać jawnie (ćwiczenie runtime, niestandardowy serwer).
+if [ -n "${ENV_FILE:-}" ]; then
+  case "$ENV_FILE" in
+    /*) ;;
+    *) ENV_FILE="${ROOT}/${ENV_FILE}" ;;
+  esac
+elif [ "$DEPLOY_ENV" = "staging" ]; then
+  ENV_FILE="${ROOT}/.env.staging"
+else
+  ENV_FILE="${ROOT}/.env"
+fi
+if [ "$DEPLOY_ENV" = "staging" ]; then
+  BASE_URL="${BASE_URL:-http://localhost:8081}"
+else
+  BASE_URL="${BASE_URL:-http://localhost:8080}"
+fi
+# Rejestr obrazów: ghcr.io na produkcji, localhost:5000 w ćwiczeniu runtime.
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}"
 
 # Plik compose zależny od środowiska (staging dokłada nadpisania).
+# Tablica zamiast łańcucha: ścieżki repo mogą zawierać spacje (Windows/WSL),
+# a niecytowane $COMPOSE_FILES rozjeżdżało się na nich.
+COMPOSE_FILES=(-f "${ROOT}/infra/docker/docker-compose.yml")
 if [ "$DEPLOY_ENV" = "staging" ]; then
-  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml -f ${ROOT}/infra/docker/docker-compose.staging.yml"
-else
-  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml"
+  COMPOSE_FILES+=(-f "${ROOT}/infra/docker/docker-compose.staging.yml")
+  # Staging ma osobny wolumen i port API (D-13); backup.sh musi czytać jego
+  # dane, a nie wolumenu produkcyjnego. Na serwerze Linux ścieżka nazwanego
+  # wolumenu jest dostępna bezpośrednio; ćwiczenie runtime podaje własną.
+  export PB_DATA_DIR="${PB_DATA_DIR:-/var/lib/docker/volumes/pb_data_staging/_data}"
+  export PB_URL="${PB_URL:-http://127.0.0.1:8091}"
+fi
+# Dodatkowa nakładka (ćwiczenie runtime); wyłącznie testowa.
+if [ -n "${COMPOSE_EXTRA_FILE:-}" ]; then
+  COMPOSE_FILES+=(-f "${COMPOSE_EXTRA_FILE}")
 fi
 
 # Log z czasem każdego kroku; drugi argument nie jest wypisywany wprost,
@@ -73,33 +100,45 @@ set_image_tag() {
 }
 
 # Release i deploy startują na tym samym tagu, więc obraz może jeszcze nie
-# istnieć w ghcr.io. Czekamy na wszystkie trzy obrazy (maks. 10 min), zamiast
-# wywalać wdrożenie wyścigiem workflowów. Wymaga `docker login ghcr.io`.
+# istnieć w rejestrze. Czekamy na wszystkie trzy obrazy (domyślnie 10 min),
+# zamiast wywalać wdrożenie wyścigiem workflowów. Wymaga `docker login ghcr.io`.
 wait_for_images() {
   local waited=0
-  local obraz
+  local obraz ref
+  local limit="${IMAGE_WAIT_SECONDS:-600}"
   for obraz in api web admin; do
-    until docker manifest inspect "ghcr.io/pasjonatprogramowania/ordynariat-${obraz}:${NEW_TAG}" >/dev/null 2>&1; do
+    ref="${IMAGE_REGISTRY}/ordynariat-${obraz}:${NEW_TAG}"
+    case "$IMAGE_REGISTRY" in
+      localhost:*|127.0.0.1:*|host.docker.internal:*)
+        # Ćwiczenie runtime: obrazy są zbudowane i oznaczone lokalnie,
+        # rejestr służy tylko jako transport. Nie czekamy na manifest HTTP.
+        if docker image inspect "$ref" >/dev/null 2>&1; then
+          continue
+        fi
+        ;;
+    esac
+    until docker manifest inspect "$ref" >/dev/null 2>&1 \
+      || docker pull "$ref" >/dev/null 2>&1; do
       waited=$((waited + 15))
-      if [ "$waited" -ge 600 ]; then
-        echo "BŁĄD: obraz ${obraz}:${NEW_TAG} nie pojawił się w ghcr.io w 600 s (brak logowania?)." >&2
+      if [ "$waited" -ge "$limit" ]; then
+        echo "BŁĄD: obraz ${obraz}:${NEW_TAG} nie pojawił się w ${IMAGE_REGISTRY} w ${limit} s." >&2
+        echo "Diagnostyka docker pull:" >&2
+        docker pull "$ref" 2>&1 | tail -n 5 >&2 || true
         return 1
       fi
       sleep 15
     done
   done
-  log_step "obrazy ${NEW_TAG} dostępne w ghcr.io"
+  log_step "obrazy ${NEW_TAG} dostępne w ${IMAGE_REGISTRY}"
 }
 
 # Wspólna procedura podnoszenia stacku + czekania na healthchecki (maks. 120 s).
 bring_up() {
   log_step "docker compose pull: start"
-  # shellcheck disable=SC2086
-  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES pull
+  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull
   log_step "docker compose pull: OK"
   log_step "docker compose up -d: start"
-  # shellcheck disable=SC2086
-  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES up -d
+  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
   log_step "docker compose up -d: OK"
   log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
   local waited=0

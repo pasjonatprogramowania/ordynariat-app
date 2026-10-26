@@ -66,6 +66,10 @@ desktop.ini
 tmp/
 .vite-tmp/
 *.local
+# Ćwiczenie runtime wdrożenia/rollbacku (infra/scripts/verify-deploy-runtime.sh)
+.drill-work/
+.drill-runtime/
+.drill-logs/
 
 # --- pliki robocze narzędzia issues ---
 # Skrypty .gh-tmp/ i logi przebiegu są efemeryczne; stan (mapowanie ID -> numer

@@ -11,6 +11,23 @@ BASE_URL="${BASE_URL%/}"
 
 PASS_COUNT=0
 
+# Staging jest chroniony Basic Auth (D-13). Smoke test musi przejść przez
+# logowanie, inaczej każdy krok poza /healthz dostaje 401. Wartość w formacie
+# "użytkownik:hasło"; ustawiana tylko na stagingu/ćwiczeniu, nigdy na produkcji.
+SMOKE_AUTH="${SMOKE_AUTH:-}"
+# Unikalny adres na każdy przebieg: limit OTP jest liczony per e-mail, więc
+# stały adres powodował 429 przy drugim smoke teście (np. po deployu) i fałszywy
+# rollback. Domena example.com jest zarezerwowana (ADR-0010).
+SMOKE_EMAIL="${SMOKE_EMAIL:-smoke-$(date -u +%Y%m%dT%H%M%S)-$$@example.com}"
+
+auth_curl() {
+  if [ -n "$SMOKE_AUTH" ]; then
+    curl -u "$SMOKE_AUTH" "$@"
+  else
+    curl "$@"
+  fi
+}
+
 # Jeden krok: nazwa, oczekiwany kod, rzeczywisty kod.
 # Przy pierwszym błędzie wypisuje FAIL i kończy kodem 1.
 report() {
@@ -29,7 +46,7 @@ report() {
 # Limity: max 10 s na krok (wymóg D-10).
 check() {
   local code
-  code=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null) || {
+  code=$(auth_curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null) || {
     echo "curl_error:$?"
     return 0
   }
@@ -43,7 +60,7 @@ CODE=$(check "${BASE_URL}/healthz")
 report "GET /healthz" "200" "$CODE"
 
 # 2. Strona główna aplikacji pielgrzyma + znacznik montowania SPA.
-BODY=$(curl -fsS --max-time 10 "${BASE_URL}/" 2>/dev/null) || {
+BODY=$(auth_curl -fsS --max-time 10 "${BASE_URL}/" 2>/dev/null) || {
   echo "FAIL: GET / — błąd połączenia lub timeout" >&2
   exit 1
 }
@@ -67,7 +84,7 @@ CODE=$(check "${BASE_URL}/spiewnik/barka")
 report "GET /spiewnik/barka (fallback SPA)" "200" "$CODE"
 
 # 5. Healthcheck API + nagłówek Content-Type JSON.
-API_HEADERS=$(curl -fsS --max-time 10 -D - -o /dev/null "${BASE_URL}/api/health" 2>/dev/null) || {
+API_HEADERS=$(auth_curl -fsS --max-time 10 -D - -o /dev/null "${BASE_URL}/api/health" 2>/dev/null) || {
   echo "FAIL: GET /api/health — błąd połączenia lub timeout" >&2
   exit 1
 }
@@ -85,17 +102,17 @@ case "$API_HEADERS" in
 esac
 
 # 6. Panel diagnostyczny PocketBase zablokowany publicznie (D-04).
-CODE=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "${BASE_URL}/_/") || CODE="curl_error:$?"
+CODE=$(auth_curl -s --max-time 10 -o /dev/null -w '%{http_code}' "${BASE_URL}/_/") || CODE="curl_error:$?"
 report "GET /_/ (blokada panelu)" "404" "$CODE"
 
 # 7. Żądanie kodu OTP. PocketBase 0.40.5 zwraca 200 { otpId } (potwierdzone
 # na żywym stosie; docs/architecture/auth-kontrakt.md § 3). 204 dopuszczamy
 # jako alternatywę. W obu przypadkach odpowiedź NIE może zawierać kodu OTP.
 # Nagłówek Content-Type jest wymagany, żeby PocketBase sparsował JSON.
-OTP_RESPONSE=$(curl -s --max-time 10 -w '\n%{http_code}' \
+OTP_RESPONSE=$(auth_curl -s --max-time 10 -w '\n%{http_code}' \
   -X POST "${BASE_URL}/api/collections/users/request-otp" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"smoke@example.com"}') || OTP_CODE="curl_error:$?"
+  -d "{\"email\":\"${SMOKE_EMAIL}\"}") || OTP_CODE="curl_error:$?"
 OTP_CODE=$(printf '%s' "$OTP_RESPONSE" | tail -n 1)
 OTP_BODY=$(printf '%s' "$OTP_RESPONSE" | sed '$d')
 if [ "$OTP_CODE" = "204" ]; then

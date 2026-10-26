@@ -25,7 +25,7 @@ x-logging: &default-logging
 
 services:
   api:
-    image: 'ghcr.io/pasjonatprogramowania/ordynariat-api:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
+    image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-api:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
     environment:
       TZ: UTC
@@ -57,7 +57,7 @@ services:
       - ordynariat
 
   web:
-    image: 'ghcr.io/pasjonatprogramowania/ordynariat-web:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
+    image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-web:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
     mem_limit: 64m
     healthcheck:
@@ -71,7 +71,7 @@ services:
       - ordynariat
 
   admin:
-    image: 'ghcr.io/pasjonatprogramowania/ordynariat-admin:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
+    image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-admin:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
     mem_limit: 64m
     healthcheck:
@@ -114,7 +114,13 @@ services:
         condition: service_healthy
     mem_limit: 128m
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1/healthz']
+      # Host musi pasować do adresu w Caddyfile (APP_ADDRESS); 127.0.0.1 nie
+      # pasuje do domeny produkcyjnej, więc nagłówek Host jest wyliczany.
+      test:
+        [
+          'CMD-SHELL',
+          'h="$${APP_ADDRESS#*://}"; h="$${h%%/*}"; wget -qO- --header="Host: $$h" http://127.0.0.1/healthz',
+        ]
       interval: 30s
       timeout: 3s
       retries: 5
