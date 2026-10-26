@@ -31,7 +31,7 @@ const installSession = (subscriptions: ReadonlyArray<{ id: string }>) => {
   const listCurrentUser = vi.fn(async () => ok([...subscriptions] as never))
   mockUseSessionStore.mockReturnValue({
     userId: 'uzytkownik-1',
-    repos: { pushSubscriptions: { listCurrentUser } },
+    loadRepos: async () => ({ pushSubscriptions: { listCurrentUser } }),
   } as unknown as ReturnType<typeof useSessionStore>)
   return { listCurrentUser }
 }

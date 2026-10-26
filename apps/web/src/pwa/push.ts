@@ -90,7 +90,7 @@ export const subscribeToPush = async (input: SubscribeToPushInput): Promise<Resu
         retryable: false,
       })
     }
-    const { repos } = useSessionStore()
+    const repos = await useSessionStore().loadRepos()
     return await repos.pushSubscriptions.upsert({
       user: input.userId,
       pilgrimage: input.pilgrimageId,
@@ -116,7 +116,7 @@ export const unsubscribeFromPush = async (): Promise<Result<void>> => {
     const registration = await navigator.serviceWorker.ready
     const subscription = await registration.pushManager.getSubscription()
     if (!subscription) return ok(undefined)
-    const { repos } = useSessionStore()
+    const repos = await useSessionStore().loadRepos()
     const removed = await repos.pushSubscriptions.removeByEndpoint(subscription.endpoint)
     if (!removed.ok) return removed
     await subscription.unsubscribe()

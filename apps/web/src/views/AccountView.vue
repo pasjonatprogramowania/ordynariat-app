@@ -2,7 +2,7 @@
 /** Moje konto - dane z API: użytkownik i jego zapis (status, grupa). Bez mocków. */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notify } from 'quasar'
+import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
@@ -29,7 +29,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']
 
 const exportData = async (): Promise<void> => {
   const result = await dataExport.download()
-  Notify.create({
+  notifyLater({
     type: result.ok ? 'positive' : 'negative',
     message: result.ok ? t('account.exportDone', { count: result.count }) : t('account.exportError'),
   })
@@ -38,10 +38,10 @@ const exportData = async (): Promise<void> => {
 const withdrawConsent = async (kind: 'processing' | 'health' | 'image' | 'marketing'): Promise<void> => {
   const result = await consent.withdraw(kind, mySignup.value?.id)
   if (!result.ok) {
-    Notify.create({ type: 'negative', message: result.error.message })
+    notifyLater({ type: 'negative', message: result.error.message })
     return
   }
-  Notify.create({
+  notifyLater({
     type: 'positive',
     message: result.data.suggestAccountDeletion
       ? t('account.withdrawSuggestDeletion')
@@ -53,18 +53,19 @@ const withdrawConsent = async (kind: 'processing' | 'health' | 'image' | 'market
 const onDeleted = (): void => {
   mySignup.value = null
   deleteOpen.value = false
-  Notify.create({ type: 'positive', message: t('account.delete.done') })
+  notifyLater({ type: 'positive', message: t('account.delete.done') })
 }
 
 /** Własny zapis pielgrzyma - jego status i grupa (F-11). */
 const loadMine = async (): Promise<void> => {
   if (!session.isAuthenticated || !session.userId) return
   await session.refreshUser()
-  const result = await session.repos.participants.getMine(session.userId)
+  const repos = await session.loadRepos()
+  const result = await repos.participants.getMine(session.userId)
   if (result.ok) {
     mySignup.value = result.data[0] ?? null
     if (mySignup.value?.group) {
-      const group = await session.repos.groups.getById(mySignup.value.group)
+      const group = await repos.groups.getById(mySignup.value.group)
       if (group.ok) groupName.value = group.data.name
     }
   }
@@ -74,13 +75,14 @@ const saveContact = async (): Promise<void> => {
   if (!mySignup.value) return
   savingContact.value = true
   try {
-    const result = await session.repos.participants.update(mySignup.value.id, {
+    const repos = await session.loadRepos()
+    const result = await repos.participants.update(mySignup.value.id, {
       phone: edit.phone,
       shirtSize: (edit.shirtSize || null) as Participant['shirtSize'],
       emergencyContactName: edit.emergencyContactName,
       emergencyContactPhone: edit.emergencyContactPhone,
     })
-    Notify.create({
+    notifyLater({
       type: result.ok ? 'positive' : 'negative',
       message: result.ok ? t('account.saved') : result.error.message,
     })

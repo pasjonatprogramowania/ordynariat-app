@@ -102,7 +102,8 @@ const submit = async (): Promise<void> => {
       return
     }
 
-    const result = await session.repos.participants.create(input, {
+    const repos = await session.loadRepos()
+    const result = await repos.participants.create(input, {
       headers: { 'X-Idempotency-Key': idempotencyKey },
     })
     if (result.ok) {

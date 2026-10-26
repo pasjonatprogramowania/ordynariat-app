@@ -11,7 +11,7 @@ import 'leaflet/dist/leaflet.css'
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-import { Notify } from 'quasar'
+import { notifyLater } from '@/app/notifyLater'
 import { escapeHtml } from '@ordynariat/ui'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -93,7 +93,7 @@ const locate = (): void => {
 /** Klik na mapę zapisuje własny punkt (tylko po zalogowaniu - punkt jest prywatny). */
 const onMapClick = (event: L.LeafletMouseEvent): void => {
   if (!session.isAuthenticated) {
-    Notify.create({ type: 'warning', message: t('map.loginToSave') })
+    notifyLater({ type: 'warning', message: t('map.loginToSave') })
     return
   }
   pendingLatLng.value = [event.latlng.lat, event.latlng.lng]
@@ -106,7 +106,7 @@ const savePoint = async (): Promise<void> => {
   const coords = pendingLatLng.value
   if (!id || !coords || !pointName.value.trim()) return
   const saved = await userPoints.add(id, pointName.value.trim(), coords[0], coords[1])
-  Notify.create({
+  notifyLater({
     type: saved ? 'positive' : 'negative',
     message: saved ? t('map.pointSaved') : t('map.pointError'),
   })

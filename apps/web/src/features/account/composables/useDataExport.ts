@@ -12,7 +12,8 @@ export function useDataExport() {
   const download = async (): Promise<{ ok: boolean; count: number }> => {
     busy.value = true
     try {
-      const result = await session.repos.gdpr.exportMyData()
+      const repos = await session.loadRepos()
+      const result = await repos.gdpr.exportMyData()
       if (!result.ok) return { ok: false, count: 0 }
       const url = URL.createObjectURL(result.data.blob)
       try {

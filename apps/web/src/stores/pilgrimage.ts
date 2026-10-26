@@ -6,7 +6,6 @@
  */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { clearCache } from '@ordynariat/api-client'
 import type { Pilgrimage } from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
@@ -45,12 +44,14 @@ export const usePilgrimageStore = defineStore('pilgrimage', () => {
     activeId.value = id
     writeStored(id)
     // Inna pielgrzymka = inne treści; stare wpisy cache muszą zniknąć (ADR-0014 § 6.4).
-    clearCache()
+    // Czyszczenie poza krytyczną ścieżką startu (issue #168).
+    void import('@ordynariat/api-client').then((m) => m.clearCache()).catch(() => undefined)
   }
 
   /** Lista opublikowanych pielgrzymek - treść publiczna, więc z cache. */
   const load = async (): Promise<void> => {
-    const { repos } = useSessionStore()
+    const session = useSessionStore()
+    const repos = await session.loadRepos()
     loading.value = true
     const result = await repos.pilgrimages.published()
     loading.value = false

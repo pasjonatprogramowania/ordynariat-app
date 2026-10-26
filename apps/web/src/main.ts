@@ -6,7 +6,13 @@
  * zaplanować start, żeby LCP nie czekało na wykonanie całego bundla.
  */
 const start = (): void => {
-  void import('./bootstrap').then(({ bootstrap }) => bootstrap())
+  void import('./bootstrap').then(({ bootstrap }) => {
+    // Osobny task: ewaluacja modułu i montowanie nie tworzą jednego długiego
+    // zadania blokującego główny wątek (issue #168).
+    setTimeout(() => {
+      void bootstrap()
+    }, 0)
+  })
 }
 
 // Dwie klatki: pierwsza maluje shell, druga startuje aplikację poza ścieżką renderu.

@@ -20,13 +20,13 @@ const clipboardWriteMock = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => ({
     isAuthenticated: true,
-    repos: {
+    loadRepos: async () => ({
       calendar: {
         feedUrl: feedUrlMock,
         eventIcsUrl: (feed: string, id: string): string =>
           `${feed.slice(0, -'/feed.ics'.length)}/event/${encodeURIComponent(id)}.ics`,
       },
-    },
+    }),
   }),
 }))
 

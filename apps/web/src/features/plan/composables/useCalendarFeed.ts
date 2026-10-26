@@ -7,12 +7,14 @@
 import { ref, type Ref } from 'vue'
 import { fail, ok } from '@ordynariat/shared'
 import type { AppError, Result } from '@ordynariat/shared'
+import type { Repositories } from '@ordynariat/api-client'
 import { useSessionStore } from '@/stores/session'
 
 const feedUrl: Ref<string | null> = ref(null)
 const activePilgrimageId: Ref<string | null> = ref(null)
 const loading: Ref<boolean> = ref(false)
 const error: Ref<AppError | null> = ref(null)
+let calendarRepo: Repositories['calendar'] | null = null
 
 export const useCalendarFeed = (): {
   feedUrl: Ref<string | null>
@@ -33,7 +35,9 @@ export const useCalendarFeed = (): {
     loading.value = true
     error.value = null
     try {
-      const result = await useSessionStore().repos.calendar.feedUrl(pilgrimageId)
+      const repos = await useSessionStore().loadRepos()
+      calendarRepo = repos.calendar
+      const result = await calendarRepo.feedUrl(pilgrimageId)
       if (result.ok) {
         feedUrl.value = result.data
       } else {
@@ -72,8 +76,8 @@ export const useCalendarFeed = (): {
 
   /** Adres pliku `.ics` wydarzenia; `null`, dopóki feed nie został pobrany. */
   const eventIcsUrl = (eventId: string): string | null => {
-    if (!feedUrl.value) return null
-    return useSessionStore().repos.calendar.eventIcsUrl(feedUrl.value, eventId)
+    if (!feedUrl.value || !calendarRepo) return null
+    return calendarRepo.eventIcsUrl(feedUrl.value, eventId)
   }
 
   return { feedUrl, loading, error, ensureFeedUrl, copyFeedUrl, eventIcsUrl }
@@ -85,4 +89,5 @@ export const resetCalendarFeedForTests = (): void => {
   activePilgrimageId.value = null
   loading.value = false
   error.value = null
+  calendarRepo = null
 }
