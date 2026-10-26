@@ -1,9 +1,9 @@
 ---
-name: "Błąd (bug)"
-abou: "Zgłoś błąd w działaniu aplikacji"
-title: "[BUG] "
-labels: ["bug"]
-assignees: ""
+name: 'Błąd (bug)'
+abou: 'Zgłoś błąd w działaniu aplikacji'
+title: '[BUG] '
+labels: ['bug']
+assignees: ''
 ---
 
 ## Opis problemu
@@ -22,12 +22,12 @@ assignees: ""
 
 ## Środowisko
 
-| | |
-| --- | --- |
-| Gdzie | `local` / `staging` / `production` |
-| Przeglądarka / urządzenie | |
-| Wersja aplikacji (commit) | |
-| Zalogowany jako | pielgrzym / organizator / niezalogowany |
+|                           |                                         |
+| ------------------------- | --------------------------------------- |
+| Gdzie                     | `local` / `staging` / `production`      |
+| Przeglądarka / urządzenie |                                         |
+| Wersja aplikacji (commit) |                                         |
+| Zalogowany jako           | pielgrzym / organizator / niezalogowany |
 
 ## Dowód
 

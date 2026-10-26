@@ -1,0 +1,12 @@
+# Snippet TYLKO na staging (D-13): Basic Auth + blokada indeksowania.
+# Na produkcji i lokalnie ten plik NIE jest montowany do /etc/caddy/extra/,
+# więc reguły nie obowiązują. Montowanie robi docker-compose.staging.yml (D-13).
+# Importowany przez `import /etc/caddy/extra/*.caddy` w Caddyfile.
+#
+# UWAGA: Caddy nie ma składni `:?` (twardy błąd przy braku zmiennej).
+# Pusty STAGING_BASIC_AUTH_HASH rozwali walidację Caddy - i dobrze: staging
+# bez hasła nie może wystartować. Hash generuje `caddy hash-password`.
+basic_auth {
+	{$STAGING_BASIC_AUTH_USER:staging} {$STAGING_BASIC_AUTH_HASH}
+}
+header X-Robots-Tag "noindex, nofollow"

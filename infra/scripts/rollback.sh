@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Rollback do wskazanego tagu obrazu: zmiana IMAGE_TAG + up -d + smoke.
+# Użycie: ./infra/scripts/rollback.sh <tag> [--reason "opis"]
+# Kody: 0 sukces, 1 niepowodzenie (przywrócono tag sprzed rollbacku), 2 brak obrazu.
+# Rejestru w docs/architecture/operacje.md NIE edytujemy automatycznie —
+# skrypt wypisuje linię ROLLBACK|... do wklejenia przez człowieka.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ENV_FILE="${ROOT}/.env"
+DEPLOY_ENV="${DEPLOY_ENV:-production}"
+BASE_URL="${BASE_URL:-http://localhost:8080}"
+REGISTRY_OWNER="pasjonatprogramowania"
+
+if [ "$DEPLOY_ENV" = "staging" ]; then
+  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml -f ${ROOT}/infra/docker/docker-compose.staging.yml"
+else
+  COMPOSE_FILES="-f ${ROOT}/infra/docker/docker-compose.yml"
+fi
+
+log_step() {
+  echo "[$(date -u +%FT%TZ)] $1"
+}
+
+if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then
+  echo "BŁĄD: użycie: $0 <tag> [--reason \"opis\"]" >&2
+  exit 1
+fi
+TARGET_TAG="$1"
+REASON=""
+if [ "${2:-}" = "--reason" ]; then
+  REASON="${3:-}"
+fi
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "BŁĄD: brak pliku .env w ${ROOT}." >&2
+  exit 1
+fi
+CURRENT_TAG="$(grep -E '^IMAGE_TAG=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- || true)"
+if [ -z "$CURRENT_TAG" ]; then
+  echo "BŁĄD: brak klucza IMAGE_TAG w .env." >&2
+  exit 1
+fi
+
+# (0) Sprawdzenie kompatybilności migracji — blokuje rollback przy zmianach
+# nieodwracalnych (D-11 krok 3). Brak skryptu = pomiń z ostrzeżeniem.
+COMPAT_SCRIPT="${ROOT}/scripts/check-migration-compat.mjs"
+if [ -f "$COMPAT_SCRIPT" ]; then
+  log_step "sprawdzam kompatybilność migracji ${CURRENT_TAG} -> ${TARGET_TAG}"
+  if ! node "$COMPAT_SCRIPT" --from "$CURRENT_TAG" --to "$TARGET_TAG"; then
+    echo "BŁĄD: rollback zablokowany — nowsza migracja usunęła pole używane przez starszą wersję." >&2
+    echo "Decyzja człowieka wymagana (AGENTS.md §13 pkt 2). Bezpieczna droga: odtworzenie backupu." >&2
+    exit 1
+  fi
+  log_step "kompatybilność migracji: OK"
+else
+  echo "OSTRZEŻENIE: brak scripts/check-migration-compat.mjs — pomijam sprawdzenie migracji." >&2
+fi
+
+# (a) Sprawdź, czy obraz z danym tagiem istnieje w rejestrze.
+# Bez tego nie zmieniamy wersji (exit 2).
+log_step "sprawdzam obraz ghcr.io/${REGISTRY_OWNER}/ordynariat-api:${TARGET_TAG}"
+if ! docker manifest inspect "ghcr.io/${REGISTRY_OWNER}/ordynariat-api:${TARGET_TAG}" >/dev/null 2>&1; then
+  echo "BŁĄD: obraz ${TARGET_TAG} nie istnieje w rejestrze — wersja niezmieniona." >&2
+  exit 2
+fi
+log_step "obraz ${TARGET_TAG} istnieje w rejestrze"
+
+# (b)-(c) Zapisz bieżący tag jako wycofany, ustaw docelowy (atomowo, 600).
+set_image_tag() {
+  local tag="$1"
+  local tmp
+  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
+  if grep -qE '^IMAGE_TAG=' "$ENV_FILE"; then
+    sed -E "s|^IMAGE_TAG=.*|IMAGE_TAG=${tag}|" "$ENV_FILE" > "$tmp"
+  else
+    cat "$ENV_FILE" > "$tmp"
+    printf 'IMAGE_TAG=%s\n' "$tag" >> "$tmp"
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+set_image_tag "$TARGET_TAG"
+log_step "IMAGE_TAG ustawiony na ${TARGET_TAG} (poprzedni: ${CURRENT_TAG})"
+
+bring_up() {
+  log_step "docker compose pull: start"
+  # shellcheck disable=SC2086
+  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES pull
+  log_step "docker compose pull: OK"
+  log_step "docker compose up -d: start"
+  # shellcheck disable=SC2086
+  timeout 120 docker compose --env-file "$ENV_FILE" $COMPOSE_FILES up -d
+  log_step "docker compose up -d: OK"
+  log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
+  local waited=0
+  until curl -fsS --max-time 10 -o /dev/null "${BASE_URL}/healthz" 2>/dev/null; do
+    waited=$((waited + 5))
+    if [ "$waited" -ge 120 ]; then
+      echo "BŁĄD: healthcheck nie przeszedł w 120 s." >&2
+      return 1
+    fi
+    sleep 5
+  done
+  log_step "healthcheck: OK po ~${waited} s"
+}
+
+SMOKE_RESULT="FAIL"
+if bring_up && bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"; then
+  SMOKE_RESULT="PASS"
+  log_step "smoke test: OK"
+else
+  # (g) Błąd — przywróć tag sprzed rollbacku.
+  echo "BŁĄD: rollback do ${TARGET_TAG} nie przeszedł — przywracam ${CURRENT_TAG}." >&2
+  set_image_tag "$CURRENT_TAG"
+  bring_up || echo "OSTRZEŻENIE: podniesienie poprzedniej wersji też wymaga sprawdzenia ręcznego." >&2
+  bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL" || true
+  ROLLBACK_LINE="ROLLBACK|$(date -u +%F)|${CURRENT_TAG}|${TARGET_TAG}|${REASON:-brak powodu}|FAIL (przywrócono ${CURRENT_TAG})"
+  echo "$ROLLBACK_LINE"
+  echo "$ROLLBACK_LINE" >> "${ROOT}/infra/scripts/rollback.log" || true
+  exit 1
+fi
+
+# Wpis do wklejenia do rejestru wdrożeń w docs/architecture/operacje.md.
+ROLLBACK_LINE="ROLLBACK|$(date -u +%F)|${CURRENT_TAG}|${TARGET_TAG}|${REASON:-brak powodu}|${SMOKE_RESULT}"
+echo "$ROLLBACK_LINE"
+echo "$ROLLBACK_LINE" >> "${ROOT}/infra/scripts/rollback.log" || true
+log_step "rollback finished: ${TARGET_TAG} działa"

@@ -1094,4 +1094,3 @@ export class LibraryRepository {
     return result.ok ? result.data : this.fallback.mapPoints
   }
 }
-

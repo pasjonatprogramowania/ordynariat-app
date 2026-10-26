@@ -1,0 +1,6 @@
+# Właściciele przeglądu (D-08). Jednoosobowy zespół: tylko wrażliwe
+# obszary wymagają przeglądu właściciela; reszta bez wpisu.
+apps/api/** @pasjonatprogramowania
+infra/** @pasjonatprogramowania
+.github/** @pasjonatprogramowania
+docs/adr/** @pasjonatprogramowania

@@ -1,0 +1,3 @@
+# Lokalne sprawdzenie formatu komunikatu przed commitem (D-09).
+# Commitlint i jego konfiguracja dochodzą z zależności w package.json.
+npx --no-install commitlint --edit "$1"

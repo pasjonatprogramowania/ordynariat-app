@@ -1,0 +1,134 @@
+// Testy konfiguracji CI (D-06, D-05, D-07, D-09): struktura .github/workflows/ci.yml.
+// Plik ci.yml tworzy inny agent równolegle — ten test go tylko sprawdza.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import YAML from 'yaml'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
+
+// Oczekiwane joby: D-06 (lint, typecheck, test, build, docker),
+// D-05 (lighthouse), D-07 (integration, e2e), D-09 (commits).
+const OCZEKIWANE_JABY = [
+  'docs',
+  'api-docs',
+  'lint',
+  'typecheck',
+  'test',
+  'quality',
+  'build',
+  'docker',
+  'integration',
+  'e2e',
+  'lighthouse',
+  'commits',
+]
+
+function wczytajCi() {
+  const tekst = readFileSync(CI_PATH, 'utf8')
+  return { tekst, ci: YAML.parse(tekst) }
+}
+
+function krokiJaba(job) {
+  return job?.steps ?? []
+}
+
+function tekstKrokow(job) {
+  return krokiJaba(job)
+    .map((s) => `${s.name ?? ''}\n${s.run ?? ''}`)
+    .join('\n')
+}
+
+test('ci.yml jest poprawnym YAML-em z sekcją jobs', () => {
+  const { ci } = wczytajCi()
+  assert.ok(ci && typeof ci === 'object', 'ci.yml ma być mapą YAML')
+  assert.ok(ci.jobs && typeof ci.jobs === 'object', 'ci.yml ma mieć sekcję jobs')
+})
+
+test('joby to dokładnie: lint, typecheck, test, build, docker, integration, e2e, lighthouse, commits', () => {
+  const { ci } = wczytajCi()
+  assert.deepEqual(Object.keys(ci.jobs).sort(), [...OCZEKIWANE_JABY].sort())
+})
+
+test('każdy job ma timeout-minutes (liczbę większą od 0)', () => {
+  const { ci } = wczytajCi()
+  for (const nazwa of OCZEKIWANE_JABY) {
+    const limit = ci.jobs[nazwa]?.['timeout-minutes']
+    assert.equal(typeof limit, 'number', `job ${nazwa} ma mieć timeout-minutes jako liczbę`)
+    assert.ok(limit > 0, `job ${nazwa} ma mieć timeout-minutes > 0`)
+  }
+})
+
+test('wyzwalacze on zawierają pull_request i push', () => {
+  const { ci } = wczytajCi()
+  const on = ci.true ?? ci.on
+  const klucze = Array.isArray(on) ? on : Object.keys(on ?? {})
+  assert.ok(klucze.includes('pull_request'), 'on ma zawierać pull_request')
+  assert.ok(klucze.includes('push'), 'on ma zawierać push')
+})
+
+test('concurrency anuluje poprzednie przebiegi (cancel-in-progress: true)', () => {
+  const { ci } = wczytajCi()
+  assert.equal(ci.concurrency?.['cancel-in-progress'], true)
+})
+
+test('job build zależy od lint i typecheck', () => {
+  const { ci } = wczytajCi()
+  const needs = [ci.jobs.build?.needs ?? []].flat()
+  assert.ok(needs.includes('lint'), 'build needs ma zawierać lint')
+  assert.ok(needs.includes('typecheck'), 'build needs ma zawierać typecheck')
+})
+
+test('job docker zależy od build', () => {
+  const { ci } = wczytajCi()
+  const needs = [ci.jobs.docker?.needs ?? []].flat()
+  assert.ok(needs.includes('build'), 'docker needs ma zawierać build')
+})
+
+test('job lighthouse zależy od build', () => {
+  const { ci } = wczytajCi()
+  const needs = [ci.jobs.lighthouse?.needs ?? []].flat()
+  assert.ok(needs.includes('build'), 'lighthouse needs ma zawierać build')
+})
+
+test('job e2e zależy od build', () => {
+  const { ci } = wczytajCi()
+  const needs = [ci.jobs.e2e?.needs ?? []].flat()
+  assert.ok(needs.includes('build'), 'e2e needs ma zawierać build')
+})
+
+test('job lint uruchamia npm run lint', () => {
+  const { ci } = wczytajCi()
+  assert.match(tekstKrokow(ci.jobs.lint), /npm run lint/)
+})
+
+test('job typecheck uruchamia npm run typecheck', () => {
+  const { ci } = wczytajCi()
+  assert.match(tekstKrokow(ci.jobs.typecheck), /npm run typecheck/)
+})
+
+test('job test uruchamia npm run test', () => {
+  const { ci } = wczytajCi()
+  assert.match(tekstKrokow(ci.jobs.test), /npm run test/)
+})
+
+test('job build uruchamia npm run build', () => {
+  const { ci } = wczytajCi()
+  assert.match(tekstKrokow(ci.jobs.build), /npm run build/)
+})
+
+test('publikowane są artefakty dist-web i dist-admin', () => {
+  const { tekst } = wczytajCi()
+  assert.match(tekst, /dist-web/, 'brak artefaktu dist-web')
+  assert.match(tekst, /dist-admin/, 'brak artefaktu dist-admin')
+})
+
+test('brak sekretów poza GITHUB_TOKEN (ten test dotyczy tylko ci.yml)', () => {
+  const { tekst } = wczytajCi()
+  const uzycia = [...tekst.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1])
+  const niedozwolone = [...new Set(uzycia)].filter((nazwa) => nazwa !== 'GITHUB_TOKEN')
+  assert.deepEqual(niedozwolone, [], `niedozwolone sekrety w ci.yml: ${niedozwolone.join(', ')}`)
+})

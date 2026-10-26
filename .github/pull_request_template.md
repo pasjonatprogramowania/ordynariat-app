@@ -3,9 +3,16 @@ Szablon Pull Requesta. Wypełnij WSZYSTKIE sekcje. Pusty szablon = PR wraca bez 
 Zasady: AGENTS.md (agenci) i CONTRIBUTING.md (ludzie).
 -->
 
-## Co ten PR robi
+## Co i dlaczego
 
 <!-- 1-3 zdania. Co się zmienia i po co. Bez "poprawiono różne rzeczy". -->
+
+## Zadanie z backlogu
+
+<!-- Identyfikator pakietu, np. Z-16, oraz zadania szczegółowego, np. D-06. -->
+
+- Pakiet:
+- Zadanie:
 
 ## Powiązane issue
 
@@ -32,7 +39,15 @@ $ npm run build
 ```
 
 <!-- Dla zmian UI: zrzuty ekranu 360 px (mobile) i 1280 px (desktop). Dla zmian PWA: wynik Lighthouse. -->
-<!-- Z-14: wpisz zmierzone wartości: LCP ___ ms, CLS ___, initial JS ___ kB gzip (budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 250 kB). -->
+
+## Wynik Lighthouse
+
+<!-- Z-14/D-05: wpisz zmierzone wartości. Budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 250 kB gzip. -->
+
+- LCP: ___ ms
+- CLS: ___
+- initial JS: ___ kB gzip
+- performance: ___
 
 ## Zakres zmian
 
@@ -52,6 +67,7 @@ $ npm run build
 - [ ] `npm run test` przechodzi (nowe testy dodane dla nowego zachowania)
 - [ ] `npm run build` przechodzi
 - [ ] Dowód wykonania wklejony powyżej (nie zapewnienie)
+- [ ] Nie wykonano żadnej operacji na GitHubie bez zgody (AGENTS.md § 3)
 
 ### Gdy dotyczy
 

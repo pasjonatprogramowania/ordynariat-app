@@ -1,63 +1,142 @@
-# Podstawowy compose — produkcja i CI (ADR-0009 § 6).
-# Uruchomienie (plik .env leży w katalogu głównym repo):
-#   docker compose --env-file ../../.env -f infra/docker/docker-compose.yml up -d
-# Wariant deweloperski (publikacja portu 8090) — infra/docker/docker-compose.override.yml
+# Podstawowy compose - produkcja (ADR-0009 § 6, ADR-0011 § 2).
 #
-# Port 8090 NIE jest publikowany w tym pliku: na produkcji API wystawia
-# wyłącznie Caddy (docs/architecture/operacje.md § 1).
+# Obrazy pochodzą z ghcr.io i są wybierane tagiem IMAGE_TAG (D-12, D-10).
+# Serwer produkcyjny nie buduje aplikacji - robi to release.yml i publikuje
+# obrazy z tagami latest / sha-* / v<semver>.
+#
+# Uruchomienie na serwerze (plik .env leży obok checkoutu):
+#   docker compose --env-file ../../.env -f infra/docker/docker-compose.yml pull
+#   docker compose --env-file ../../.env -f infra/docker/docker-compose.yml up -d
+#
+# Wariant lokalny (build + porty deweloperskie):
+#   npm run docker:up
+#   (skrypt dokłada infra/docker/docker-compose.override.yml)
+#
+# W produkcji TYLKO caddy publikuje porty (80/443). API, web i admin są
+# osiągalne wyłącznie w sieci wewnętrznej `ordynariat`.
 
 name: ordynariat
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
 services:
   api:
-    build:
-      context: ../../apps/api
-      args:
-        PB_VERSION: '${PB_VERSION:-0.40.5}'
-        # Suma SHA256 archiwum pobranego w trakcie builda. Bez niej build
-        # kończy się błędem — brak weryfikacji binarki = brak kontroli
-        # łańcucha dostaw (ADR-0011 § 2).
-        PB_SHA256: '${PB_SHA256:-}'
-    # Jawny tag obrazu — compose bez `image:` oznaczałby domyślne `latest`.
-    image: 'ordynariat-api:local'
+    image: 'ghcr.io/pasjonatprogramowania/ordynariat-api:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
     environment:
       TZ: UTC
-      APP_ENV: '${APP_ENV:-development}'
+      APP_ENV: '${APP_ENV:-production}'
       # GOMEMLIMIT to miękki limit pamięci procesu Go; mem_limit poniżej to
       # twardy limit kontenera. Zależność: GOMEMLIMIT ≈ 75% mem_limit
-      # (512m -> 384MiB). Zmiana jednej wartości bez drugiej jest błędem —
-      # przy zbyt niskim GOMEMLIMIT Go throttluje, przy zbyt wysokim kontener
-      # dostanie OOM kill. Szczegóły: infra/docker/README.md
+      # (512m -> 384MiB). Zmiana jednej wartości bez drugiej jest błędem.
       GOMEMLIMIT: '${GOMEMLIMIT:-384MiB}'
       PB_ENCRYPTION_KEY: '${PB_ENCRYPTION_KEY:-}'
-      # Wyłącznie do pierwszego uruchomienia — po utworzeniu konta usuń te
-      # zmienne ze środowiska.
-      PB_ADMIN_EMAIL: '${PB_ADMIN_EMAIL:-}'
-      PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:-}'
+      # Wymagane: brak zmiennej = czytelny błąd startu, nigdy konto z pustym
+      # hasłem (D-01 krok 8).
+      PB_ADMIN_EMAIL: '${PB_ADMIN_EMAIL:?PB_ADMIN_EMAIL jest wymagane}'
+      PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:?PB_ADMIN_PASSWORD jest wymagane}'
+      # Seed danych demonstracyjnych tylko poza produkcją (D-02, D-13).
+      SEED_ON_START: '${SEED_ON_START:-false}'
+      PB_URL: 'http://127.0.0.1:8090'
     volumes:
       - pb_data:/pb/pb_data
-      - ../../apps/api/migrations:/pb/pb_migrations:ro
-      - ../../apps/api/hooks:/pb/pb_hooks:ro
-    # Twardy limit pamięci kontenera — powiązany z GOMEMLIMIT powyżej.
+    # Twardy limit pamięci kontenera - powiązany z GOMEMLIMIT powyżej.
     mem_limit: '${PB_MEM_LIMIT:-512m}'
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8090/api/health']
-      interval: 10s
+      interval: 30s
       timeout: 3s
       retries: 5
       start_period: 20s
+    logging: *default-logging
+    networks:
+      - ordynariat
+
+  web:
+    image: 'ghcr.io/pasjonatprogramowania/ordynariat-web:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
+    restart: unless-stopped
+    mem_limit: 64m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - ordynariat
+
+  admin:
+    image: 'ghcr.io/pasjonatprogramowania/ordynariat-admin:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
+    restart: unless-stopped
+    mem_limit: 64m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - ordynariat
+
+  caddy:
+    image: 'caddy:2.8.4-alpine'
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      TZ: UTC
+      # Lokalnie: http://localhost. Produkcja: https://<domena> albo sama
+      # domena (Caddy wystawi certyfikat ACME). Wartość MUSI odpowiadać
+      # portowi wewnętrznemu 80 - host mapuje go na 8080 w override.
+      APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
+      CADDY_EMAIL: '${CADDY_EMAIL:-}'
+      STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'
+      STAGING_BASIC_AUTH_HASH: '${STAGING_BASIC_AUTH_HASH:-}'
+    volumes:
+      - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../infra/caddy/extra:/etc/caddy/extra:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
     networks:
       - ordynariat
 
 volumes:
   pb_data:
-    # Jawna nazwa — wolumen jest ten sam w dev i na produkcji, więc skrypt
+    # Jawna nazwa - wolumen jest ten sam w dev i na produkcji, więc skrypt
     # backupu ma stabilną ścieżkę. Nigdy `docker compose down -v`.
     name: pb_data
+  caddy_data:
+    name: caddy_data
+  caddy_config:
+    name: caddy_config
+  caddy_logs:
+    name: caddy_logs
 
 networks:
-  # Most domyślny (nie `internal: true`) — API musi mieć wyjście na zewnątrz
+  # Most domyślny (nie `internal: true`) - API musi mieć wyjście na zewnątrz
   # do wysyłki kodów OTP przez SMTP.
   ordynariat:
     driver: bridge

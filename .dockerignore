@@ -1,0 +1,38 @@
+# Kontekst budowania obrazow: nie kopiuj smieci ani sekretow.
+# Obrazy web/admin buduja sie przez `npm ci` w kontenerze, wiec node_modules
+# z hosta sa zbedne. Obraz API kopiuje legacy/pielgrzym-vue/src/data do seeda
+# (D-02) - NIE wykluczaj legacy/. package-lock.json jest wymagany do `npm ci`.
+
+.git
+**/.git
+
+node_modules
+**/node_modules
+
+**/dist
+**/coverage
+
+.env
+.env.*
+!.env.example
+
+apps/api/pb_data
+pb_data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+*.log
+logs
+
+# tests/lighthouse jest potrzebny do vue-tsc w obrazie web (P-08) - nie
+# wykluczamy całego katalogu tests.
+docs
+.serena
+.vscode
+.idea
+playwright-report
+test-results

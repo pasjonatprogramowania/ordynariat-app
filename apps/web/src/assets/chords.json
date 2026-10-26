@@ -1,12 +1,81 @@
 {
-  "D": {"fingers": [[2,3],[3,2],[1,2]], "barres": []},
-  "G": {"fingers": [[6,3],[1,3],[5,2]], "barres": []},
-  "A": {"fingers": [[4,2],[3,2],[2,2]], "barres": []},
-  "C": {"fingers": [[2,1],[4,2],[5,3]], "barres": []},
-  "e": {"fingers": [[5,2],[4,2]], "barres": []},
-  "E": {"fingers": [[4,2],[5,2],[3,1]], "barres": []},
-  "a": {"fingers": [[2,1],[4,2],[3,2]], "barres": []},
-  "d": {"fingers": [[3,2],[1,2],[2,3]], "barres": []},
-  "h": {"fingers": [[4,4],[3,4],[2,4]], "barres": [{"fromString":4,"toString":2,"fret":4}]},
-  "F": {"fingers": [[4,3],[3,2],[2,1]], "barres": [{"fromString":6,"toString":1,"fret":1}]}
+  "D": {
+    "fingers": [
+      [2, 3],
+      [3, 2],
+      [1, 2]
+    ],
+    "barres": []
+  },
+  "G": {
+    "fingers": [
+      [6, 3],
+      [1, 3],
+      [5, 2]
+    ],
+    "barres": []
+  },
+  "A": {
+    "fingers": [
+      [4, 2],
+      [3, 2],
+      [2, 2]
+    ],
+    "barres": []
+  },
+  "C": {
+    "fingers": [
+      [2, 1],
+      [4, 2],
+      [5, 3]
+    ],
+    "barres": []
+  },
+  "e": {
+    "fingers": [
+      [5, 2],
+      [4, 2]
+    ],
+    "barres": []
+  },
+  "E": {
+    "fingers": [
+      [4, 2],
+      [5, 2],
+      [3, 1]
+    ],
+    "barres": []
+  },
+  "a": {
+    "fingers": [
+      [2, 1],
+      [4, 2],
+      [3, 2]
+    ],
+    "barres": []
+  },
+  "d": {
+    "fingers": [
+      [3, 2],
+      [1, 2],
+      [2, 3]
+    ],
+    "barres": []
+  },
+  "h": {
+    "fingers": [
+      [4, 4],
+      [3, 4],
+      [2, 4]
+    ],
+    "barres": [{ "fromString": 4, "toString": 2, "fret": 4 }]
+  },
+  "F": {
+    "fingers": [
+      [4, 3],
+      [3, 2],
+      [2, 1]
+    ],
+    "barres": [{ "fromString": 6, "toString": 1, "fret": 1 }]
+  }
 }
