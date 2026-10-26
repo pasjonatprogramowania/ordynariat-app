@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "pocketbase": "0.26.2",
+    "web-push": "3.6.7"
+  },
+  "name": "@ordynariat/push-worker",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test tests/worker.test.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

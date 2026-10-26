@@ -70,6 +70,7 @@ function normalize(collections) {
     'security_events',
     'data_requests',
     'deletion_tokens',
+    'push_outbox',
   ]
   const out = {}
   for (const c of collections) {

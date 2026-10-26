@@ -72,6 +72,13 @@ export const CACHE_KEY_PREFIX = 'ordynariat:cache'
 export const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 /**
+ * Domyślny czas trwania wydarzenia w minutach, gdy brak `ends_at` (E5, C-01).
+ * Musi być równe `FALLBACK_DURATION_MINUTES` w `apps/api/hooks/lib/ical.js`
+ * (test spójności pilnuje).
+ */
+export const EVENT_FALLBACK_DURATION_MINUTES = 60
+
+/**
  * Domyślna liczba rekordów na stronę per kolekcja.
  * Paginacja jest ustawiana per kolekcja, nie globalnie.
  */

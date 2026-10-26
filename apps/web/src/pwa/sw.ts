@@ -1,0 +1,182 @@
+/**
+ * Źródło service workera dla trybu `injectManifest` (ADR-0012 § 8).
+ *
+ * Zawiera reguły runtime caching z `P-03` (bez zmian funkcjonalnych) oraz
+ * handlery `push` i `notificationclick` (E5, C-03).
+ *
+ * WAŻNE dla testów: import tego modułu w Vitest nie może mieć efektów
+ * ubocznych (brak `self.registration` i `__WB_MANIFEST`). Cała rejestracja
+ * Workboxa i listenerów dzieje się wyłącznie za gardem `isServiceWorkerScope`,
+ * a logika powiadomień to czyste funkcje `handlePush` / `handleNotificationClick`.
+ */
+/// <reference lib="webworker" />
+declare let self: ServiceWorkerGlobalScope & {
+  __WB_MANIFEST: Array<{ url: string; revision: string | null }>
+}
+
+import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { CacheFirst, NetworkFirst, NetworkOnly } from 'workbox-strategies'
+import { CacheableResponsePlugin } from 'workbox-cacheable-response'
+import { ExpirationPlugin } from 'workbox-expiration'
+import { runtimeCachingOptions } from './runtimeCaching'
+
+/** Ładunek powiadomienia o zmianie planu (ADR-0012 § 11) - bez danych osobowych. */
+export interface PushPayload {
+  title: string
+  body: string
+  url: string
+  tag: string
+}
+
+/** Powiadomienie zapasowe - uszkodzony ładunek nigdy nie rzuca wyjątku. */
+export const FALLBACK_PUSH_PAYLOAD: PushPayload = {
+  title: 'Zmiana planu',
+  body: 'Plan pielgrzymki uległ zmianie.',
+  url: '/plan',
+  tag: 'plan',
+}
+
+/** Minimalny kształt zdarzenia `push` - tyle wystarczy handlerowi i testom. */
+export interface PushEventLike {
+  data?: { text: () => string } | null
+  waitUntil: (promise: Promise<unknown>) => void
+}
+
+/** Minimalny kształt zdarzenia `notificationclick`. */
+export interface NotificationClickEventLike {
+  notification: {
+    close: () => void
+    data?: { url?: unknown } | null
+  }
+  waitUntil: (promise: Promise<unknown>) => void
+}
+
+/**
+ * Parsuje tekst ładunku push. Nie rzuca nigdy - przy braku danych albo
+ * uszkodzonym JSON zwraca powiadomienie zapasowe; brakujące pola też
+ * uzupełnia wartościami zapasowymi.
+ */
+export const parsePushPayload = (text: string | null | undefined): PushPayload => {
+  if (!text) return { ...FALLBACK_PUSH_PAYLOAD }
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null) return { ...FALLBACK_PUSH_PAYLOAD }
+    const record = parsed as Record<string, unknown>
+    const pick = (key: keyof PushPayload): string => {
+      const value = record[key]
+      return typeof value === 'string' && value.length > 0 ? value : FALLBACK_PUSH_PAYLOAD[key]
+    }
+    return { title: pick('title'), body: pick('body'), url: pick('url'), tag: pick('tag') }
+  } catch {
+    return { ...FALLBACK_PUSH_PAYLOAD }
+  }
+}
+
+const serviceWorkerScope = (): ServiceWorkerGlobalScope | null => {
+  if (typeof self === 'undefined') return null
+  if (!('registration' in self)) return null
+  return self
+}
+
+/**
+ * Handler zdarzenia `push` - pokazuje powiadomienie systemowe.
+ * Nigdy nie rzuca wyjątku (uszkodzony ładunek daje tekst zapasowy).
+ */
+export const handlePush = async (event: PushEventLike): Promise<void> => {
+  let payload: PushPayload
+  try {
+    payload = parsePushPayload(event.data?.text() ?? null)
+  } catch {
+    payload = { ...FALLBACK_PUSH_PAYLOAD }
+  }
+  const scope = serviceWorkerScope()
+  const shown = scope
+    ? scope.registration.showNotification(payload.title, {
+        body: payload.body,
+        tag: payload.tag,
+        data: { url: payload.url },
+      })
+    : Promise.resolve()
+  event.waitUntil(shown)
+}
+
+/** Handler kliknięcia w powiadomienie - otwiera ekran planu i zamyka notyfikację. */
+export const handleNotificationClick = async (event: NotificationClickEventLike): Promise<void> => {
+  event.notification.close()
+  const rawUrl = event.notification.data?.url
+  const url = typeof rawUrl === 'string' && rawUrl.length > 0 ? rawUrl : '/plan'
+  const scope = serviceWorkerScope()
+  const opened =
+    scope?.clients?.openWindow !== undefined ? scope.clients.openWindow(url) : Promise.resolve(null)
+  event.waitUntil(opened)
+}
+
+type RuntimeCachingRule = (typeof runtimeCachingOptions)[number]
+
+/** Buduje strategię Workboxa z reguły `runtimeCachingOptions` (ta sama semantyka co P-03). */
+const buildStrategy = (rule: RuntimeCachingRule): NetworkFirst | NetworkOnly | CacheFirst => {
+  const options = rule.options ?? {}
+  const plugins: Array<InstanceType<typeof ExpirationPlugin> | InstanceType<typeof CacheableResponsePlugin>> =
+    []
+  if (options.expiration) {
+    plugins.push(
+      new ExpirationPlugin({
+        ...(options.expiration.maxEntries !== undefined ? { maxEntries: options.expiration.maxEntries } : {}),
+        ...(options.expiration.maxAgeSeconds !== undefined
+          ? { maxAgeSeconds: options.expiration.maxAgeSeconds }
+          : {}),
+      }),
+    )
+  }
+  if (options.cacheableResponse) {
+    plugins.push(new CacheableResponsePlugin({ statuses: options.cacheableResponse.statuses }))
+  }
+  if (rule.handler === 'NetworkFirst') {
+    return new NetworkFirst({
+      ...(typeof options.networkTimeoutSeconds === 'number'
+        ? { networkTimeoutSeconds: options.networkTimeoutSeconds }
+        : {}),
+      ...(typeof options.cacheName === 'string' ? { cacheName: options.cacheName } : {}),
+      plugins,
+    })
+  }
+  if (rule.handler === 'CacheFirst') {
+    return new CacheFirst({
+      ...(typeof options.cacheName === 'string' ? { cacheName: options.cacheName } : {}),
+      plugins,
+    })
+  }
+  return new NetworkOnly()
+}
+
+/**
+ * Rejestracja Workboxa i listenerów - wyłącznie w prawdziwym service workerze.
+ * W Vitest (`self` bez `registration`/`__WB_MANIFEST`) ten blok się nie wykonuje,
+ * więc import modułu nie ma efektów ubocznych.
+ */
+if (typeof self !== 'undefined' && 'registration' in self && '__WB_MANIFEST' in self) {
+  precacheAndRoute(self.__WB_MANIFEST)
+  cleanupOutdatedCaches()
+  // SPA fallback offline (P-03/T-11): głęboki link bez sieci dostaje index.html,
+  // ale żądanie do API nigdy nie udaje strony aplikacji.
+  registerRoute(
+    new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+      denylist: [/^\/api\//],
+    }),
+  )
+  for (const rule of runtimeCachingOptions) {
+    const strategy = buildStrategy(rule)
+    if (rule.method) {
+      registerRoute(rule.urlPattern, strategy, rule.method)
+    } else {
+      registerRoute(rule.urlPattern, strategy)
+    }
+  }
+  self.addEventListener('push', (event) => {
+    void handlePush(event as unknown as PushEventLike)
+  })
+  self.addEventListener('notificationclick', (event) => {
+    void handleNotificationClick(event as unknown as NotificationClickEventLike)
+  })
+}

@@ -653,6 +653,8 @@ export const toPushSubscription = (record: unknown): Result<PushSubscription> =>
     p256dh: raw.p256dh,
     auth: raw.auth,
     userAgent: text(raw.user_agent),
+    consentVersion: text(raw.consent_version) ?? '',
+    consentAt: text(raw.consent_at) ?? '',
   })
 }
 
@@ -663,6 +665,8 @@ export const toRawPushSubscription = (subscription: {
   p256dh?: string
   auth?: string
   userAgent?: string
+  consentVersion?: string
+  consentAt?: string
 }): RawRecord =>
   compact({
     user: subscription.user,
@@ -671,6 +675,8 @@ export const toRawPushSubscription = (subscription: {
     p256dh: subscription.p256dh,
     auth: subscription.auth,
     user_agent: subscription.userAgent,
+    consent_version: subscription.consentVersion,
+    consent_at: subscription.consentAt,
   })
 
 /* ------------------------------------------------------------------ */

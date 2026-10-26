@@ -248,6 +248,10 @@ export interface PushSubscription {
   p256dh: string
   auth: string
   userAgent?: string
+  /** Wersja tekstu zgody na powiadomienia (E5, C-02). */
+  consentVersion: string
+  /** Data wyrażenia zgody, ISO (E5, C-02). */
+  consentAt: string
 }
 
 export interface AccessLog {

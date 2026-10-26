@@ -276,3 +276,72 @@ test('admin — widzi rekordy z obu pielgrzymek (B-06)', async () => {
   assert.equal(songs.status, 200)
   assert.ok(ids(songs.body).includes(songB.id), 'admin nie widzi treści z draftu')
 })
+
+const subPayload = (userId, extra = {}) => ({
+  user: userId,
+  endpoint: `https://push.example.com/sub/${uid()}`,
+  p256dh: 'p256dh-test-value',
+  auth: 'auth-test-value',
+  ...extra,
+})
+
+test('push_subscriptions — user tworzy, widzi i usuwa własną (C-03)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/push_subscriptions/records',
+    a1.token,
+    subPayload(a1.user.id),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/push_subscriptions/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.deepEqual(ids(list.body), [created.body.id])
+  const del = await api('DELETE', `/api/collections/push_subscriptions/records/${created.body.id}`, a1.token)
+  assert.equal(del.status, 204)
+})
+
+test('push_subscriptions — NEGATYWNY: A nie widzi subskrypcji B (C-03)', async () => {
+  await setup()
+  const bSub = await api('POST', '/api/collections/push_subscriptions/records', su, subPayload(b1.user.id))
+  assert.equal(bSub.status, 200)
+  const list = await api('GET', '/api/collections/push_subscriptions/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.ok(!ids(list.body).includes(bSub.body.id), 'subskrypcja B wyciekła na liście A')
+  const view = await api('GET', `/api/collections/push_subscriptions/records/${bSub.body.id}`, a1.token)
+  assert.ok([403, 404].includes(view.status), `oczekiwano 403/404, jest ${view.status}`)
+  assert.ok(!JSON.stringify(view.body || {}).includes('push.example.com'), 'wyciek treści cudzej subskrypcji')
+})
+
+test('push_subscriptions — NEGATYWNY: zapis z cudzym user odrzucony (C-03)', async () => {
+  await setup()
+  const r = await api('POST', '/api/collections/push_subscriptions/records', a1.token, subPayload(b1.user.id))
+  assert.ok([400, 403].includes(r.status), `oczekiwano 400/403, jest ${r.status}`)
+})
+
+test('push_outbox — NEGATYWNY: user nie czyta i nie zapisuje (C-03)', async () => {
+  await setup()
+  const list = await api('GET', '/api/collections/push_outbox/records?perPage=10', a1.token)
+  if (list.status === 200) assert.deepEqual(ids(list.body), [])
+  else assert.ok([403, 404].includes(list.status), `nieoczekiwany status listy: ${list.status}`)
+  const create = await api('POST', '/api/collections/push_outbox/records', a1.token, {
+    pilgrimage: pgA.id,
+    title: 'Zmiana planu',
+    body: 'test',
+    url: '/plan/x',
+  })
+  assert.ok([400, 403, 404].includes(create.status), `oczekiwano odrzucenia create, jest ${create.status}`)
+  const update = await api('PATCH', '/api/collections/push_outbox/records/abcdefghijklmno', a1.token, {
+    title: 'X',
+  })
+  assert.ok([400, 403, 404].includes(update.status), `oczekiwano odrzucenia update, jest ${update.status}`)
+  const del = await api('DELETE', '/api/collections/push_outbox/records/abcdefghijklmno', a1.token)
+  assert.ok([400, 403, 404].includes(del.status), `oczekiwano odrzucenia delete, jest ${del.status}`)
+})
+
+test('push_outbox — superuser widzi kolekcję (kontrola istnienia, C-03)', async () => {
+  await setup()
+  const r = await api('GET', '/api/collections/push_outbox/records?perPage=5', su)
+  assert.equal(r.status, 200)
+  assert.ok(Array.isArray(r.body?.items), 'superuser nie widzi push_outbox')
+})

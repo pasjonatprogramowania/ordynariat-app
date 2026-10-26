@@ -228,6 +228,8 @@ export const pushSubscriptionRecordSchema = z.object({
   p256dh: text(255),
   auth: text(255),
   user_agent: optionalText(300),
+  consent_version: optionalText(32),
+  consent_at: optionalText(64),
 })
 
 export const accessLogRecordSchema = z.object({

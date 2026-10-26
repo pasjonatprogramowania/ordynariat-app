@@ -123,6 +123,27 @@ services:
     networks:
       - ordynariat
 
+  # Wysyłka powiadomień push (ADR-0012 pkt 10). Bez portów - proces roboczy.
+  push-worker:
+    build:
+      context: ../../apps/push-worker
+    image: 'ordynariat-push-worker:local'
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PB_URL: http://api:8090
+      VAPID_PUBLIC_KEY: '${VAPID_PUBLIC_KEY:-}'
+      VAPID_PRIVATE_KEY: '${VAPID_PRIVATE_KEY:-}'
+      VAPID_SUBJECT: '${VAPID_SUBJECT:-}'
+      PB_WORKER_EMAIL: '${PB_WORKER_EMAIL:-}'
+      PB_WORKER_PASSWORD: '${PB_WORKER_PASSWORD:-}'
+    mem_limit: 256m
+    logging: *default-logging
+    networks:
+      - ordynariat
+
 volumes:
   pb_data:
     # Jawna nazwa - wolumen jest ten sam w dev i na produkcji, więc skrypt

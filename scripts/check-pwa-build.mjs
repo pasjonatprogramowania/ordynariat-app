@@ -24,7 +24,9 @@ if (!existsSync(swPath)) fail('brak dist/sw.js — service worker nie został wy
 if (!existsSync(manifestPath)) fail('brak dist/manifest.webmanifest — manifest nie został wygenerowany.')
 
 const sw = readFileSync(swPath, 'utf8')
-const urls = [...sw.matchAll(/url:\s*["']([^"']+)["']/g)].map((match) => match[1])
+// injectManifest minifikuje manifest precache do JSON (`"url":"..."`),
+// generateSW używał `url:"..."` - obsługujemy oba warianty.
+const urls = [...sw.matchAll(/["']?url["']?\s*:\s*["']([^"']+)["']/g)].map((match) => match[1])
 
 if (urls.length === 0) fail('precache w dist/sw.js jest pusty.')
 

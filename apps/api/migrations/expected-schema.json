@@ -323,10 +323,36 @@
       "updateRule": "@request.auth.role = \"admin\"",
       "deleteRule": "@request.auth.role = \"admin\""
     },
+    "push_outbox": {
+      "type": "base",
+      "fields": {
+        "attempts": "number",
+        "body": "text",
+        "created": "autodate",
+        "event": "relation",
+        "last_error": "text",
+        "pilgrimage": "relation",
+        "sent_at": "date",
+        "title": "text",
+        "updated": "autodate",
+        "url": "text"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_push_outbox_pending` ON `push_outbox` (`sent_at`, `created`)",
+        "CREATE INDEX `idx_push_outbox_pilgrimage` ON `push_outbox` (`pilgrimage`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "push_subscriptions": {
       "type": "base",
       "fields": {
         "auth": "text",
+        "consent_at": "date",
+        "consent_version": "text",
         "created": "autodate",
         "endpoint": "text",
         "p256dh": "text",

@@ -3,11 +3,14 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useUiStore } from '@/stores/ui'
 import { getPerformanceReport } from '@/app/performance/report'
+import PushToggle from '@/features/settings/components/PushToggle.vue'
 
 const { t } = useI18n()
 const ui = useUiStore()
+const pilgrimage = usePilgrimageStore()
 const { checkForUpdate } = useUpdatePrompt()
 const appVersion = import.meta.env.VITE_APP_VERSION ?? '0.1.0'
 const checking = ref(false)
@@ -84,6 +87,20 @@ const checkUpdates = async (): Promise<void> => {
           @click="checkUpdates"
         />
       </div>
+    </q-card>
+
+    <q-card flat bordered class="q-pa-md q-mt-md">
+      <div class="row items-center q-gutter-md">
+        <q-icon name="mdi-bullhorn" color="primary" size="28px" />
+        <div class="col">
+          <p class="text-body1 text-weight-bold">{{ t('calendar.pushTitle') }}</p>
+        </div>
+      </div>
+      <PushToggle
+        v-if="pilgrimage.active?.id"
+        :pilgrimage-id="pilgrimage.active.id"
+        :privacy-policy-url="pilgrimage.active.privacyPolicyUrl"
+      />
     </q-card>
 
     <q-card flat bordered class="q-pa-md q-mt-md" data-testid="app-status">

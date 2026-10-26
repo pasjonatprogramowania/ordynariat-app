@@ -316,11 +316,33 @@ agentem AI. Pełny rejestr redakcyjny (wraz z drugim źródłem i notatkami) ży
 | `p256dh` | text | tak | klucz publiczny klienta |
 | `auth` | text | tak | sekret uwierzytelniający |
 | `user_agent` | text | nie | do diagnostyki i czyszczenia martwych subskrypcji |
+| `consent_version` | text | nie | wersja treści zgody na powiadomienia, np. `2026-01` ([ADR-0012](../adr/0012-powiadomienia-push.md)) |
+| `consent_at` | date | nie | znacznik czasu wyrażenia zgody na powiadomienia |
 
 > Widoczne **wyłącznie** dla właściciela (`user = @request.auth.id`); organizator nie
-> potrzebuje dostępu do treści subskrypcji. Wysyłka powiadomień (zadanie `C-03`) wymaga
-> **nowego ADR-0012**, ponieważ dodaje nowy cel przetwarzania danych osobowych — patrz
-> [`rodo.md`](rodo.md) § 2 (rejestr czynności) i § 9 (transfer poza EOG).
+> potrzebuje dostępu do treści subskrypcji. Wysyłka powiadomień (zadanie `C-03`) realizuje
+> **[ADR-0012](../adr/0012-powiadomienia-push.md)**, który dodaje nowy cel przetwarzania
+> danych osobowych — patrz [`rodo.md`](rodo.md) § 2 (rejestr czynności) i § 9 (transfer poza EOG).
+
+### 3.11.2 `push_outbox` — kolejka powiadomień o zmianie planu
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | kontekst (cascadeDelete) |
+| `event` | relation → `events` | nie | wydarzenie, którego dotyczy zmiana |
+| `title` | text | tak | zawsze `Zmiana planu` |
+| `body` | text | tak | czytelny opis, np. `<data/godzina> — <tytuł>`; sanitowany z e-maili i telefonów |
+| `url` | text | tak | `/plan/<slug>` — router aplikacji używa sluga, nie id |
+| `attempts` | number | nie | liczba prób wysyłki (hook ustawia `0`; NumberField nie ma wartości domyślnej w schemacie) |
+| `last_error` | text | nie | treść ostatniego błędu wysyłki |
+| `sent_at` | date | nie | puste = do wysłania; worker ustawia przy wysyłce |
+
+> **Reguły: wszystkie `null`** — brak dostępu przez API dla roli `user`; zapis
+> wyłącznie przez hook (`pushNotifications.pb.js`), odczyt i aktualizacja przez
+> konto techniczne workera. **Kolejka nie zawiera danych osobowych** — to komunikaty
+> o wydarzeniach. **Retencja: 30 dni po `sent_at`**; wiersze niewysłane kasowane przy
+> archiwizacji pielgrzymki ([ADR-0012](../adr/0012-powiadomienia-push.md) § 4).
+> Indeksy: `idx_push_outbox_pending` (`sent_at`, `created`), `idx_push_outbox_pilgrimage` (`pilgrimage`).
 
 ### 3.12 `access_logs` — rejestr dostępu do danych osobowych
 
@@ -431,6 +453,8 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `push_outbox` | brak dostępu (`null`) | tylko backend (hook) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
 | `retention_reports` | admin | tylko backend | admin (bez usuwania) |
@@ -455,7 +479,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 61bf970 2026-10-25 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji d9daae1 2026-10-26 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -506,6 +530,32 @@ erDiagram
         autodate updated
     }
     events {
+        text address
+        text contact_name
+        text contact_phone
+        text contact_role
+        number count
+        autodate created
+        relation day "-> plan_days"
+        text description
+        text details
+        text email_masked
+        date ends_at
+        relation groups "-> groups"
+        text ip_hash
+        number lat
+        number lng
+        date occurred_at "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        text place_name
+        text slug "wymagane"
+        number sort_order
+        date starts_at "wymagane"
+        json tips
+        text title "wymagane"
+        select type "wymagane"
+        autodate updated
+        number window_seconds
     }
     favorites {
         autodate created
@@ -611,8 +661,22 @@ erDiagram
         text title "wymagane"
         autodate updated
     }
+    push_outbox {
+        number attempts
+        text body "wymagane"
+        autodate created
+        relation event "-> events"
+        text last_error
+        relation pilgrimage "-> pilgrimages"
+        date sent_at
+        text title "wymagane"
+        autodate updated
+        text url "wymagane"
+    }
     push_subscriptions {
         text auth "wymagane"
+        date consent_at
+        text consent_version
         autodate created
         text endpoint "wymagane"
         text p256dh "wymagane"
@@ -634,33 +698,7 @@ erDiagram
         autodate updated
     }
     security_events {
-        text address
-        text contact_name
-        text contact_phone
-        text contact_role
-        number count
-        autodate created
-        relation day "-> plan_days"
-        text description
-        text details
         text email_hash
-        text email_masked
-        date ends_at
-        relation groups "-> groups"
-        text ip_hash
-        number lat
-        number lng
-        date occurred_at "wymagane"
-        relation pilgrimage "-> pilgrimages"
-        text place_name
-        text slug "wymagane"
-        number sort_order
-        date starts_at "wymagane"
-        json tips
-        text title "wymagane"
-        select type "wymagane"
-        autodate updated
-        number window_seconds
     }
     songs {
         text author
@@ -692,22 +730,24 @@ erDiagram
         text phone
         select role "wymagane"
     }
+    events ||--o{ push_outbox : event
     groups ||--o{ participants : group
-    groups }o--o{ security_events : groups
+    groups }o--o{ events : groups
     pilgrimages ||--o{ access_logs : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
+    pilgrimages ||--o{ events : pilgrimage
     pilgrimages ||--o{ favorites : pilgrimage
     pilgrimages ||--o{ groups : pilgrimage
     pilgrimages ||--o{ map_points : pilgrimage
     pilgrimages ||--o{ participants : pilgrimage
     pilgrimages ||--o{ plan_days : pilgrimage
     pilgrimages ||--o{ prayers : pilgrimage
+    pilgrimages ||--o{ push_outbox : pilgrimage
     pilgrimages ||--o{ push_subscriptions : pilgrimage
-    pilgrimages ||--o{ security_events : pilgrimage
     pilgrimages ||--o{ songs : pilgrimage
     pilgrimages ||--o{ user_points : pilgrimage
     pilgrimages ||--o{ users : active_pilgrimage
-    plan_days ||--o{ security_events : day
+    plan_days ||--o{ events : day
     users ||--o{ access_logs : user
     users ||--o{ data_requests : user
     users ||--o{ deletion_tokens : user
@@ -755,6 +795,32 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | email_messages.template | text | nie | brak danych osobowych |
 | email_messages.to | email | tak | 90 dni |
 | email_messages.updated | autodate | nie | brak danych osobowych |
+| events.address | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| events.contact_role | text | nie | brak danych osobowych |
+| events.count | number | nie | brak danych osobowych |
+| events.created | autodate | nie | brak danych osobowych |
+| events.day | relation | nie | brak danych osobowych |
+| events.description | text | nie | brak danych osobowych |
+| events.details | text | nie | brak danych osobowych |
+| events.email_masked | text | nie | brak danych osobowych |
+| events.ends_at | date | nie | brak danych osobowych |
+| events.groups | relation | nie | brak danych osobowych |
+| events.ip_hash | text | nie | brak danych osobowych |
+| events.lat | number | nie | brak danych osobowych |
+| events.lng | number | nie | brak danych osobowych |
+| events.occurred_at | date | nie | brak danych osobowych |
+| events.pilgrimage | relation | nie | brak danych osobowych |
+| events.place_name | text | nie | brak danych osobowych |
+| events.slug | text | nie | brak danych osobowych |
+| events.sort_order | number | nie | brak danych osobowych |
+| events.starts_at | date | nie | brak danych osobowych |
+| events.tips | json | nie | brak danych osobowych |
+| events.title | text | nie | brak danych osobowych |
+| events.type | select | nie | brak danych osobowych |
+| events.updated | autodate | nie | brak danych osobowych |
+| events.window_seconds | number | nie | brak danych osobowych |
 | favorites.created | autodate | nie | brak danych osobowych |
 | favorites.item_id | text | nie | brak danych osobowych |
 | favorites.item_type | select | nie | brak danych osobowych |
@@ -845,7 +911,19 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | prayers.subtitle | text | nie | brak danych osobowych |
 | prayers.title | text | nie | brak danych osobowych |
 | prayers.updated | autodate | nie | brak danych osobowych |
+| push_outbox.attempts | number | nie | brak danych osobowych |
+| push_outbox.body | text | nie | brak danych osobowych |
+| push_outbox.created | autodate | nie | brak danych osobowych |
+| push_outbox.event | relation | nie | brak danych osobowych |
+| push_outbox.last_error | text | nie | brak danych osobowych |
+| push_outbox.pilgrimage | relation | nie | brak danych osobowych |
+| push_outbox.sent_at | date | nie | brak danych osobowych |
+| push_outbox.title | text | nie | brak danych osobowych |
+| push_outbox.updated | autodate | nie | brak danych osobowych |
+| push_outbox.url | text | nie | brak danych osobowych |
 | push_subscriptions.auth | text | tak | do wycofania subskrypcji |
+| push_subscriptions.consent_at | date | nie | brak danych osobowych |
+| push_subscriptions.consent_version | text | nie | brak danych osobowych |
 | push_subscriptions.created | autodate | nie | brak danych osobowych |
 | push_subscriptions.endpoint | text | tak | do wycofania subskrypcji |
 | push_subscriptions.p256dh | text | tak | do wycofania subskrypcji |
@@ -863,33 +941,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | retention_reports.scope_json | json | nie | brak danych osobowych |
 | retention_reports.status | select | nie | brak danych osobowych |
 | retention_reports.updated | autodate | nie | brak danych osobowych |
-| security_events.address | text | tak | okres pielgrzymki + 12 mies. |
-| security_events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
-| security_events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
-| security_events.contact_role | text | nie | brak danych osobowych |
-| security_events.count | number | nie | brak danych osobowych |
-| security_events.created | autodate | nie | brak danych osobowych |
-| security_events.day | relation | nie | brak danych osobowych |
-| security_events.description | text | nie | brak danych osobowych |
-| security_events.details | text | nie | brak danych osobowych |
 | security_events.email_hash | text | nie | brak danych osobowych |
-| security_events.email_masked | text | nie | brak danych osobowych |
-| security_events.ends_at | date | nie | brak danych osobowych |
-| security_events.groups | relation | nie | brak danych osobowych |
-| security_events.ip_hash | text | nie | brak danych osobowych |
-| security_events.lat | number | nie | brak danych osobowych |
-| security_events.lng | number | nie | brak danych osobowych |
-| security_events.occurred_at | date | nie | brak danych osobowych |
-| security_events.pilgrimage | relation | nie | brak danych osobowych |
-| security_events.place_name | text | nie | brak danych osobowych |
-| security_events.slug | text | nie | brak danych osobowych |
-| security_events.sort_order | number | nie | brak danych osobowych |
-| security_events.starts_at | date | nie | brak danych osobowych |
-| security_events.tips | json | nie | brak danych osobowych |
-| security_events.title | text | nie | brak danych osobowych |
-| security_events.type | select | nie | brak danych osobowych |
-| security_events.updated | autodate | nie | brak danych osobowych |
-| security_events.window_seconds | number | nie | brak danych osobowych |
 | songs.author | text | nie | brak danych osobowych |
 | songs.category | text | nie | brak danych osobowych |
 | songs.created | autodate | nie | brak danych osobowych |

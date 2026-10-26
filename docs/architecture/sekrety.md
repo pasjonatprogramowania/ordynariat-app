@@ -25,8 +25,10 @@
 | Token odczytu raportów DMARC (`DMARC_REPORT_TOKEN`) | menedżer haseł + konto dostawcy raportów | administrator systemu | 12 mies. | odczyt raportów agregowanych (adresy IP, wyniki uwierzytelnienia) | § 4.8 | § 4.8 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `GHCR_TOKEN` | GitHub Secrets + menedżer haseł | administrator systemu | 12 mies. | publikacja lub podmiana obrazów w rejestrze (łańcuch dostaw) | § 4.9 | § 4.9 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `RETENTION_REPORT_TO` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | raporty usunięcia danych trafiają do niewłaściwej osoby | § 4.10 | § 4.10 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `ICAL_TOKEN_SECRET` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenów feedu i unieważnienie wszystkich subskrypcji kalendarza | § 4.11 | § 4.11 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `VAPID_PRIVATE_KEY` `[PLANOWANE]` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przed włączeniem `C-03` |
+| Token feedu iCal (`pilgrimages.ical_token`) | baza PocketBase (pole rekordu pielgrzymki) | organizator pielgrzymki | 12 mies. lub po incydencie | dostęp do publicznego feedu planu; rotacja unieważnia subskrypcję | § 4.11 | § 4.11 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 
 **Uwaga o nazwach:** `CONSENT_IP_PEPPER` i `OTP_IP_SALT` oznaczają tę samą sól
 skrótu adresu IP. W `.env.example` występuje `OTP_IP_SALT`; w zadaniu `R-02`
@@ -67,8 +69,10 @@ blokować build, gdy data następnej rotacji minie.
 | Token DMARC | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `GHCR_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `RETENTION_REPORT_TO` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
-| `ICAL_TOKEN_SECRET` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
-| `VAPID_PRIVATE_KEY` | 12 mies. | brak wpisów | do ustalenia przed `C-03` | OCZEKUJE |
+| Token feedu iCal (`pilgrimages.ical_token`) | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `VAPID_PRIVATE_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `VAPID_PUBLIC_KEY` | razem z parą VAPID | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `PB_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 
 ## 4. Procedury wymiany
 
@@ -227,23 +231,23 @@ RETENTION_EXECUTE=false <komenda_crona_lub_skryptu>
 **Weryfikacja:** nowy odbiorca dostaje raport; stary nie dostaje; raport nie zawiera
 danych osobowych, tylko liczby i identyfikatory pielgrzymek.
 
-### 4.11 `ICAL_TOKEN_SECRET`
+### 4.11 Token feedu iCal (`pilgrimages.ical_token`)
+
+Token nie jest zmienną środowiskową — to pole rekordu pielgrzymki (min. 32 znaki,
+unikalne). Rotacja dotyczy jednej pielgrzymki i nie wymaga restartu API.
 
 ```bash
-# 1. Nowy sekret
-node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# 1. Nowa wartość tokenu (32 znaki [a-z0-9])
+node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 
-# 2. Wstaw do .env na serwerze i zrestartuj API
-docker compose up -d --force-recreate api
-
-# 3. Wygeneruj nowy link do feedu i sprawdź, że stary zwraca 404
+# 2. Zapisz nową wartość w rekordzie pielgrzymki (panel / API)
+# 3. Sprawdź, że stary adres feedu zwraca 404, a nowy link działa
 ```
 
 **Weryfikacja:** stary adres feedu zwraca `404`; nowy link działa; użytkownicy
-zostali poinformowani, że muszą dodać subskrypcję ponownie. Rotacja nie dotyczy
-danych osobowych, ale zrywa wszystkie subskrypcje kalendarza.
+zostali poinformowani, że muszą dodać subskrypcję ponownie.
 
-### 4.12 `VAPID_PRIVATE_KEY` `[PLANOWANE]`
+### 4.12 `VAPID_PRIVATE_KEY`
 
 ```bash
 # 1. Nowa para kluczy VAPID
@@ -256,7 +260,21 @@ docker compose up -d --force-recreate push-worker
 
 **Weryfikacja:** stary klucz powoduje błąd `401`/`403` u dostawcy push; nowy klucz
 wymaga ponownej subskrypcji użytkownika. Rotacja unieważnia wszystkie subskrypcje —
-poinformuj użytkowników. Funkcja pozostaje wyłączona do zatwierdzenia `C-03`.
+poinformuj użytkowników. Brak kluczy oznacza funkcję wyłączoną (worker pozostaje
+bezczynny), nie błąd startu aplikacji.
+
+### 4.13 `PB_WORKER_PASSWORD`
+
+```bash
+# 1. Zmień hasło konta technicznego workera w PocketBase (superuser)
+# 2. Wpisz nową wartość do .env na serwerze
+# 3. Zrestartuj wyłącznie worker
+docker compose up -d --force-recreate push-worker
+```
+
+**Weryfikacja:** w logach workera nie ma błędów `401`; nowe powiadomienia trafiają
+do `push_outbox` i są wysyłane; stare hasło nie pozwala się zalogować. Konto musi
+mieć uprawnienia superusera — reguły `push_outbox` są puste dla ról API.
 
 ## 5. Rejestr rotacji
 

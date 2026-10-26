@@ -571,6 +571,17 @@ curl -sS -X POST "$BASE/api/collections/push_subscriptions/records" \
   -d '{"user": "$USER_ID", "pilgrimage": "$PILGRIMAGE_ID", "endpoint": "https://push.example.com/subskrypcja-testowa", "p256dh": "testowy-klucz-p256dh", "auth": "testowy-sekret-auth"}'
 ```
 
+### push_outbox
+
+```bash
+# api-example: push-outbox-list
+# expected: 200
+# Kolejka powiadomień o zmianie planu — wyłącznie konto techniczne workera (superuser);
+# rola `user` nie ma dostępu (reguły `null`). Treść bez danych osobowych.
+curl -sS "$BASE/api/collections/push_outbox/records?sent_at=&sort=created&perPage=100" \
+  --oauth2-bearer "$TOKEN"
+```
+
 ### access_logs
 
 ```bash

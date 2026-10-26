@@ -417,6 +417,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "push-outbox-list",
+    "method": "GET",
+    "path": "/api/collections/push_outbox/records?sent_at=&sort=created&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "push-subscriptions-create",
     "method": "POST",
     "path": "/api/collections/push_subscriptions/records",

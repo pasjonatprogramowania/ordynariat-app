@@ -19,9 +19,10 @@ const baza = YAML.parse(surowaBaza)
 const nadpisanie = YAML.parse(readFileSync(OVERRIDE_SCIEZKA, 'utf8'))
 
 const USLUGI = ['api', 'web', 'admin', 'caddy']
+const USLUGI_BEZ_HEALTHCHECK = ['push-worker']
 
-test('są dokładnie usługi api, web, admin i caddy', () => {
-  assert.deepEqual(Object.keys(baza.services).sort(), [...USLUGI].sort())
+test('są dokładnie usługi api, web, admin, caddy i push-worker', () => {
+  assert.deepEqual(Object.keys(baza.services).sort(), [...USLUGI, ...USLUGI_BEZ_HEALTHCHECK].sort())
 })
 
 for (const nazwa of USLUGI) {
@@ -44,9 +45,20 @@ for (const nazwa of USLUGI) {
   })
 }
 
+for (const nazwa of USLUGI_BEZ_HEALTHCHECK) {
+  test(`usługa ${nazwa} ma limit pamięci, restart i logowanie`, () => {
+    const usluga = baza.services[nazwa]
+    assert.ok(usluga?.mem_limit, `brak mem_limit w usłudze ${nazwa}`)
+    assert.equal(usluga?.restart, 'unless-stopped')
+    assert.equal(usluga?.logging?.driver, 'json-file')
+    assert.equal(usluga?.logging?.options?.['max-size'], '10m')
+    assert.ok(!usluga?.ports, `usługa ${nazwa} nie może publikować portów`)
+  })
+}
+
 test('w bazie TYLKO caddy publikuje porty', () => {
   assert.ok((baza.services.caddy?.ports ?? []).length > 0, 'caddy ma publikować porty')
-  for (const nazwa of ['api', 'web', 'admin']) {
+  for (const nazwa of ['api', 'web', 'admin', ...USLUGI_BEZ_HEALTHCHECK]) {
     assert.ok(!baza.services[nazwa]?.ports, `usługa ${nazwa} nie może publikować portów w bazie`)
   }
 })
