@@ -3,8 +3,13 @@
  * i brak odwołań do `/assets/` bez prefiksu w zbudowanym index.html.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+
+const adminRoot = (): string => {
+  const candidate = join(process.cwd(), 'apps', 'admin')
+  return existsSync(join(candidate, 'vite.config.ts')) ? candidate : process.cwd()
+}
 import { routes } from '../routes'
 import pl from '@/locales/pl.json'
 
@@ -38,12 +43,12 @@ const titleOf = (key: string): unknown =>
 
 describe('base aplikacji', () => {
   it('base pochodzi z env, domyślnie /admin/ - nie jest wpisany na sztywno', () => {
-    const config = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf-8')
+    const config = readFileSync(resolve(adminRoot(), 'vite.config.ts'), 'utf-8')
     expect(config).toContain("base: process.env.VITE_BASE_PATH ?? '/admin/'")
   })
 
   it('zbudowany index.html odwołuje się wyłącznie do /admin/assets/', () => {
-    const file = resolve(process.cwd(), 'dist/index.html')
+    const file = resolve(adminRoot(), 'dist/index.html')
     if (!existsSync(file)) return
 
     const html = readFileSync(file, 'utf-8')

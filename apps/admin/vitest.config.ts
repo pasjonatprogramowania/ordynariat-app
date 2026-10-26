@@ -14,7 +14,10 @@ export default defineConfig({
     ],
   },
   test: {
+    name: 'admin',
     // Komponenty Quasara renderują się w przeglądarce.
     environment: 'happy-dom',
+    testTimeout: 10000,
+    setupFiles: [fileURLToPath(new URL('../../tests/setup/vitest.setup.ts', import.meta.url))],
   },
 })

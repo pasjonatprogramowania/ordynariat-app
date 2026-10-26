@@ -1,0 +1,30 @@
+# Skan sekretów (T-14, uzupełnienie D-17): reguły gitleaks dla Ordynariat App.
+# Uruchomienie: gitleaks detect --config .gitleaks.toml
+# Dane fikcyjne (example.com) i katalogi z fiksturami są na allowliście —
+# prawdziwe sekrety w kodzie nadal blokują merge. Ten plik nie zastępuje
+# scripts/check-seeds.mjs (PESEL/e-mail/telefon w seedach).
+
+title = "Ordynariat App — gitleaks"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ordynariat-otp-in-code"
+description = "Kod OTP wpisany na sztywno (6 cyfr przy słowach kod/otp)"
+regex = '''(?i)(otp|kod)[_-]?(code)?\s*[:=]\s*["']?\d{6}["']?'''
+tags = ["otp"]
+
+[allowlist]
+description = "Fikcyjne dane testowe i dokumentacja opisowa (AGENTS.md §5, ADR-0010)"
+paths = [
+  '''tests/fixtures/.*''',
+  '''tests/factories/.*''',
+  '''docs/.*\.md''',
+  '''apps/api/seed/.*''',
+  '''\.gitleaks\.toml''',
+]
+regexes = [
+  '''[A-Za-z0-9._%+-]+@example\.(com|org|net)''',
+  '''\+48[\s-]*0{3}[\s-]*0{3}[\s-]*0{3}''',
+]

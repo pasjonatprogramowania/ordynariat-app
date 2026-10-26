@@ -45,6 +45,7 @@ const submit = async (): Promise<void> => {
         inputmode="email"
         outlined
         class="q-mb-md"
+        data-testid="login-email-input"
         @keyup.enter="submit"
       />
 
@@ -55,6 +56,7 @@ const submit = async (): Promise<void> => {
         class="full-width"
         :loading="busy"
         :label="t('auth.sendCode')"
+        data-testid="login-submit"
         @click="submit"
       />
       <q-btn

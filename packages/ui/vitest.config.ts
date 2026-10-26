@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
@@ -11,5 +12,6 @@ export default defineConfig({
   test: {
     // Komponenty Quasara renderują się w przeglądarce.
     environment: 'happy-dom',
+    setupFiles: [fileURLToPath(new URL('../../tests/setup/vitest.setup.ts', import.meta.url))],
   },
 })

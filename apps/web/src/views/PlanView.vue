@@ -18,7 +18,7 @@ const printPlan = () => window.print()
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-sm">{{ t('plan.title') }}</h1>
+    <h1 class="text-h5 q-mb-sm" data-testid="plan-title">{{ t('plan.title') }}</h1>
     <p v-if="pilgrimage.active" class="text-body2 text-grey-7 q-mb-md">{{ pilgrimage.active.name }}</p>
 
     <q-banner v-if="!days.length" dense class="bg-info text-white q-mb-md">

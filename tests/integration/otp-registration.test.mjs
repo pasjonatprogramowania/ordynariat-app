@@ -6,7 +6,7 @@ import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 
 const { base, cleanup } = await ensureTestServer({
-  port: 8091,
+  port: 8102,
   env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025', SMTP_TLS: 'false' },
 })
 after(() => cleanup())

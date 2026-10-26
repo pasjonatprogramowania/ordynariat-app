@@ -48,7 +48,9 @@ describe('fonty i ikony self-host', () => {
   })
 
   it('plik z licencjami zawiera atrybucję Poppins i ikon', () => {
-    const license = readFileSync(join(process.cwd(), 'src', 'assets', 'fonts', 'LICENSE.txt'), 'utf8')
+    const fromPackage = join(process.cwd(), 'src', 'assets', 'fonts', 'LICENSE.txt')
+    const fromRoot = join(process.cwd(), 'apps', 'web', 'src', 'assets', 'fonts', 'LICENSE.txt')
+    const license = readFileSync(existsSync(fromPackage) ? fromPackage : fromRoot, 'utf8')
 
     expect(license).toContain('Poppins')
     expect(license).toContain('Pictogrammers')

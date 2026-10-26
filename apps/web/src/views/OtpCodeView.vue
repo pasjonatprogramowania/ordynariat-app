@@ -55,7 +55,13 @@ const resend = async (): Promise<void> => {
 
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
-      <OtpCodeInput v-model="code" :disabled="busy" class="q-mb-md" @submit="verify" />
+      <OtpCodeInput
+        v-model="code"
+        :disabled="busy"
+        class="q-mb-md"
+        data-testid="otp-code-input"
+        @submit="verify"
+      />
 
       <q-btn
         color="primary"
@@ -65,10 +71,16 @@ const resend = async (): Promise<void> => {
         :loading="busy"
         :disable="!valid"
         :label="t('auth.verify')"
+        data-testid="otp-verify"
         @click="verify"
       />
 
-      <ResendCooldown :resend-available-at="session.resendAvailableAt" :loading="busy" @resend="resend" />
+      <ResendCooldown
+        :resend-available-at="session.resendAvailableAt"
+        :loading="busy"
+        data-testid="otp-resend"
+        @resend="resend"
+      />
     </div>
   </q-page>
 </template>

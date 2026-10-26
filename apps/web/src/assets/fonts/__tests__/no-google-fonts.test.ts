@@ -3,10 +3,12 @@ import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const webRoot = (): string => {
-  let dir = process.cwd()
-  while (dir !== dirname(dir)) {
-    if (existsSync(join(dir, 'index.html')) && existsSync(join(dir, 'vite.config.ts'))) return dir
-    dir = dirname(dir)
+  for (const start of [process.cwd(), join(process.cwd(), 'apps', 'web')]) {
+    let dir = start
+    while (dir !== dirname(dir)) {
+      if (existsSync(join(dir, 'index.html')) && existsSync(join(dir, 'vite.config.ts'))) return dir
+      dir = dirname(dir)
+    }
   }
   return process.cwd()
 }
