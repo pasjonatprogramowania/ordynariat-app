@@ -14,12 +14,12 @@ wiele pielgrzymek równocześnie.
 
 Aplikacja wspiera organizację i przebieg pielgrzymek:
 
-| Obszar | Dla kogo | Opis |
-| --- | --- | --- |
-| Przewodnik pielgrzyma | pielgrzym | plan dnia, modlitwy, śpiewnik z diagramami chwytów, mapa punktów, kontakt |
-| Zapisy na pielgrzymkę | pielgrzym | wybór pielgrzymki, zapis, dane uczestnika, status zapisu |
-| Panel administracyjny | organizator | widok tabelaryczny, edycja danych, lista uczestników danej pielgrzymki |
-| Wiele pielgrzymek | oba | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu |
+| Obszar                | Dla kogo    | Opis                                                                      |
+| --------------------- | ----------- | ------------------------------------------------------------------------- |
+| Przewodnik pielgrzyma | pielgrzym   | plan dnia, modlitwy, śpiewnik z diagramami chwytów, mapa punktów, kontakt |
+| Zapisy na pielgrzymkę | pielgrzym   | wybór pielgrzymki, zapis, dane uczestnika, status zapisu                  |
+| Panel administracyjny | organizator | widok tabelaryczny, edycja danych, lista uczestników danej pielgrzymki    |
+| Wiele pielgrzymek     | oba         | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu       |
 
 Kluczowe wymagania niefunkcjonalne: **offline-first PWA**, **minimalne opóźnienie
 renderu UI** (dane z cache natychmiast, sieć tylko odświeża w tle), **logowanie
@@ -29,18 +29,18 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 
 ## 2. Stack
 
-| Warstwa | Technologia | Decyzja |
-| --- | --- | --- |
-| Backend | PocketBase (Go + SQLite) na Dockerze | [ADR-0002](docs/adr/0002-backend-pocketbase.md) |
-| Baza danych | SQLite w wolumenie PocketBase | [ADR-0002](docs/adr/0002-backend-pocketbase.md) |
-| Frontend | Vue 3 + Vite + TypeScript + Pinia | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
-| Biblioteka UI | Vuetify 4 | [ADR-0004](docs/adr/0004-ui-framework-vuetify.md) |
-| Routing | Vue Router 4 (history mode) | [ADR-0007](docs/adr/0007-routing-history-mode.md) |
-| Logowanie | OTP na e-mail (bez haseł, bez resetu hasła) | [ADR-0003](docs/adr/0003-auth-email-otp.md) |
-| PWA | vite-plugin-pwa + Workbox | [ADR-0005](docs/adr/0005-pwa-offline-first.md) |
-| Testy | Vitest (unit/component), Playwright (E2E), Playwright + compose (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md) |
-| CI/CD | GitHub Actions + Docker Compose | [ADR-0009](docs/adr/0009-cicd-github-actions.md) |
-| Reverse proxy | Caddy (automatyczny HTTPS) | [ADR-0009](docs/adr/0009-cicd-github-actions.md) |
+| Warstwa       | Technologia                                                           | Decyzja                                              |
+| ------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
+| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                           | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
+| Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
+| Frontend      | Vue 3 + Vite 7 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
+| Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
+| Routing       | Vue Router 4 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
+| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |
+| PWA           | vite-plugin-pwa + Workbox                                             | [ADR-0005](docs/adr/0005-pwa-offline-first.md)       |
+| Testy         | Vitest (unit), Playwright (E2E), PocketBase w kontenerze (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)        |
+| CI/CD         | GitHub Actions + Docker Compose                                       | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
+| Reverse proxy | Caddy (automatyczny HTTPS)                                            | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
 
 Wszystkie decyzje architektoniczne wraz z uzasadnieniem i odrzuconymi
 alternatywami: [`docs/adr/`](docs/adr/README.md).
@@ -53,8 +53,8 @@ alternatywami: [`docs/adr/`](docs/adr/README.md).
 ordynariat-app/
 ├── apps/
 │   ├── api/          # PocketBase: migracje kolekcji, hooki, seed, Dockerfile
-│   ├── web/          # SPA/PWA pielgrzyma (Vue 3 + Vuetify)
-│   └── admin/        # panel administracyjny (Vue 3 + Vuetify, data-grid)
+│   ├── web/          # SPA/PWA pielgrzyma (Vue 3 + Quasar)
+│   └── admin/        # panel administracyjny (Vue 3 + Quasar, data-grid)
 ├── packages/
 │   ├── shared/       # typy domenowe, walidacja (zod), stałe — wspólne dla appek
 │   ├── api-client/   # klient PocketBase + typowane repozytoria
@@ -80,59 +80,135 @@ ordynariat-app/
 
 ---
 
-## 4. Szybki start
+## 4. Szybki start (≈5 minut na typowym laptopie)
 
 ### 4.1 Wymagania
 
-- Node.js >= 22 (`nvm use`)
-- npm >= 10
-- Docker Desktop >= 4.30 (z `docker compose`)
-- Git
+- Node.js >= 22, npm >= 10, Docker Desktop >= 4.30 (z `docker compose`), Git.
 
-### 4.2 Pierwsze uruchomienie (docelowo — po zakończeniu etapu 1)
+Co robi: jedna komenda pokazuje wszystkie wersje naraz.
 
 ```bash
-cp .env.example .env          # uzupełnij SMTP i hasło admina
-npm install                   # instalacja workspace'ów
-npm run docker:up             # PocketBase + web + admin + Caddy
-npm run pb:migrate            # migracje kolekcji
-npm run pb:seed               # dane startowe (pielgrzymki, pieśni, modlitwy)
+node -v; npm -v; docker compose version
 ```
 
-Aplikacja: <http://localhost:8080> · API: <http://localhost:8090> ·
-panel PocketBase: <http://localhost:8090/_/>
+Oczekiwany wynik: `v22.x.x`, `10.x.x` (lub nowsze) oraz wiersz
+`Docker Compose version v2.x.x`. Jeśli któraś wersja jest za stara —
+zaktualizuj ją przed dalszymi krokami (Node przez `nvm`/instalator,
+Docker Desktop przez instalator).
 
-### 4.3 Praca nad pojedynczą aplikacją
+### 4.2 Krok 1 — klonowanie
+
+Co robi: pobiera repozytorium i wchodzi do jego katalogu.
+
+```bash
+git clone https://github.com/pasjonatprogramowania/ordynariat-app.git "ordynariat-app"
+cd "ordynariat-app"
+```
+
+Oczekiwany wynik: katalog `ordynariat-app` z plikami repo.
+Ścieżki zawsze bierz w cudzysłów — katalog może zawierać spacje.
+
+### 4.3 Krok 2 — instalacja zależności
+
+Co robi: instaluje workspace'y npm (`apps/*`, `packages/*`).
+
+```bash
+npm install
+```
+
+Oczekiwany wynik: na końcu podsumowanie `added N packages`
+bez błędów krytycznych.
+
+### 4.4 Krok 3 — plik `.env`
+
+Co robi: tworzy lokalną konfigurację z szablonu.
+
+```bash
+cp .env.example .env
+```
+
+Oczekiwany wynik: plik `.env` obok `.env.example`.
+Uzupełnij w nim:
+
+- `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` — konto superadministratora
+  do pierwszego uruchomienia (potem zmień hasło i usuń tę linię).
+- `SMTP_*` (albo `MAIL_API_KEY` + `MAIL_FROM`) — wysyłka kodów OTP.
+  **Bez skonfigurowanego SMTP nie da się zalogować** (kod nigdy nie dotrze);
+  z pustymi polami stack wstanie, ale logowanie nie zadziała.
+
+Plik `.env` jest ignorowany przez git — nigdy go nie commituj.
+
+### 4.5 Krok 4 — kontenery
+
+Co robi: buduje i startuje PocketBase + web + admin + Caddy.
+
+```bash
+npm run docker:up
+```
+
+Oczekiwany wynik: cztery kontenery w stanie `running (healthy)`.
+Sprawdź: `docker compose -f infra/docker/docker-compose.yml ps`.
+
+### 4.6 Krok 5 — migracje i seed
+
+Co robi: zakłada kolekcje w bazie, potem wstawia dane startowe.
+
+```bash
+npm run pb:migrate
+npm run pb:seed
+```
+
+Oczekiwany wynik: lista wykonanych migracji bez błędów,
+potem liczba utworzonych rekordów (pielgrzymki, pieśni, modlitwy).
+
+### 4.7 Krok 6 — otwarcie aplikacji
+
+- Pielgrzym (web): <http://localhost:8080> — strona startowa przewodnika.
+- Panel organizatora: <http://localhost:8080/admin/> — ekran logowania panelem.
+- API health: <http://localhost:8090/api/health> — odpowiedź 200
+  z JSON-em zawierającym pole `"code": 200`.
+
+### 4.8 Praca nad jedną aplikacją (bez Dockera)
+
+Co robią: startują pojedynczą aplikację albo bramkę jakości.
 
 ```bash
 npm run dev              # apps/web  -> http://localhost:5173
 npm run dev:admin        # apps/admin -> http://localhost:5174
 npm run test             # testy jednostkowe wszystkich workspace'ów
 npm run lint             # ESLint
-npm run typecheck        # vue-tsc
+npm run typecheck        # kontrola typów
 ```
 
-### 4.4 Uruchomienie prototypu (działa dziś)
+Oczekiwany wynik: dev serwuje stronę na podanym porcie,
+test/lint/typecheck kończą się bez błędów.
+Testy jednostkowe nie wymagają Dockera;
+testy integracyjne (`npm run test:integration`) wymagają.
 
-```bash
-cd legacy/pielgrzym-vue
-npm install
-npm run dev
-```
+### 4.9 Rozwiązywanie problemów
+
+Portów nie zmieniamy w konfiguracji (AGENTS.md § 11).
+
+| Objaw                                         | Przyczyna / co zrobić                                                                                                                                       |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Port zajęty (`5173`, `5174`, `8080`, `8090`)  | Sprawdź, kto słucha: `docker compose -f infra/docker/docker-compose.yml ps` oraz `netstat -ano \| findstr :5173`; zatrzymaj obcy proces albo stary kontener |
+| Biała strona po starcie                       | Brak `VITE_PB_URL` w zbudowanym obrazie (zmienne `VITE_*` są wstrzykiwane w czasie budowy) — przebuduj obraz                                                |
+| Kod OTP odrzucany mimo poprawnego przepisania | Brak `TZ=UTC` w kontenerach — sprawdź `.env` i zrestartuj stack                                                                                             |
+| Brak e-maila z kodem                          | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*`/`MAIL_API_KEY` i tabelę `email_messages` w panelu PocketBase                               |
+| 404 po odświeżeniu głębokiego adresu          | Brak fallbacku SPA w Caddy — sprawdź `infra/caddy/Caddyfile`                                                                                                |
+| Puste `/admin/`                               | Zły `base` w buildzie panelu — `VITE_BASE_PATH` musi kończyć się ukośnikiem (`/admin/`), potem przebudowa                                                   |
+| Wolumen `pb_data` pusty po restarcie          | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                      |
+| Stara wersja w przeglądarce                   | Zarejestrowany service worker serwuje cache: wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież         |
 
 ---
 
 ## 5. Stan projektu
 
-| Etap | Zakres | Status |
-| --- | --- | --- |
-| 0 | Analiza istniejącego kodu, designu i wybór stacku | ✅ zakończony |
-| 1 | Struktura monorepo, ADR-y, zasady repo, backlog (20 pakietów) | ✅ zakończony |
-| 2 | Backend: model danych, migracje, OTP, API | ⬜ do zrobienia |
-| 3 | Frontend: migracja na Vuetify, warstwa danych, logowanie | ⬜ do zrobienia |
-| 4 | Panel administratora | ⬜ do zrobienia |
-| 5 | PWA offline-first + wydajność | ⬜ do zrobienia |
-| 6 | DevOps: CI/CD, środowiska, backupy, monitoring | ⬜ do zrobienia |
+Epiki E1–E8 są zrealizowane (historia: `git log master`):
+backend z migracjami i OTP, frontend pielgrzyma, panel organizatora,
+PWA offline-first, testy, CI/CD i runbook operacyjny.
+W toku: E9 — dokumentacja i onboarding (ten pakiet).
 
 Pełny, wykonalny backlog: [`docs/backlog/`](docs/backlog/README.md).
 
@@ -140,16 +216,30 @@ Backlog ma **trzy warstwy**: 9 epików (fazy projektu) → **20 pakietów robocz
 GitHub Issues. Pakiet jest jednostką pracy i zamknięcia; epik to szczegółowa
 specyfikacja każdego zadania w środku pakietu.
 
+Co robią: walidacja struktury backlogu i podgląd synchronizacji issues.
+
 ```bash
 npm run backlog:validate    # sprawdza strukturę i pokrycie (blokuje przy błędzie)
 npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysyła
-ALLOW_GH_WRITE=1 npm run issues:sync    # tworzy issues (wymaga zgody człowieka — AGENTS.md § 3)
-ALLOW_GH_WRITE=1 npm run issues:relink  # wpina numery issues w zależności
 ```
+
+Oczekiwany wynik: `backlog:validate` kończy się bez błędów.
+Wysyłka (`npm run issues:sync`) wymaga zgody człowieka — AGENTS.md § 3.
 
 ---
 
-## 6. Zasady współpracy
+## 6. Co dalej
+
+- Nowy deweloper: [CONTRIBUTING.md](CONTRIBUTING.md) (pierwsze dwa tygodnie, procedury).
+- Agent AI: [AGENTS.md](AGENTS.md) i [przewodnik dla agentów](docs/agents-przewodnik.md).
+- Osoba utrzymująca: [runbook operacyjny](docs/architecture/operacje.md)
+  i [przegląd architektury](docs/architecture/README.md).
+- Organizator pielgrzymki: [przewodnik organizatora](docs/przewodnik-organizatora.md).
+- API: [dokumentacja API](docs/architecture/api.md) · wydania: [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## 7. Zasady współpracy
 
 - **Każdy agent AI musi przeczytać [AGENTS.md](AGENTS.md) przed pierwszą zmianą.**
 - Zmiana architektury wymaga nowego ADR-a ([szablon](docs/adr/0000-szablon.md)).
@@ -159,7 +249,7 @@ ALLOW_GH_WRITE=1 npm run issues:relink  # wpina numery issues w zależności
 
 ---
 
-## 7. Licencja
+## 8. Licencja
 
 Kod prywatny (repozytorium `private`). Treści religijne (pieśni, modlitwy) mogą być
 objęte odrębnymi prawami — patrz `docs/architecture/dane-i-prawa.md`.

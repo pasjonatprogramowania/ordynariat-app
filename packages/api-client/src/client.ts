@@ -127,14 +127,17 @@ export class PocketBaseClient {
     })
   }
 
-  /**
-   * Żądanie GET pod dowolną ścieżkę API (E5, C-03) - np. `/api/ordynariat/ical/link/...`.
-   * Ścieżka musi zaczynać się od `/api/...`.
-   */
+  /** Dowolne GET na ścieżkę API (np. endpointy RODO poza kolekcjami). */
   async get<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(path, { ...options, method: 'GET', token: options.token ?? this.token })
+  }
+
+  /** Dowolne POST na ścieżkę API (np. endpointy RODO poza kolekcjami). */
+  async post<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
     return this.send<T>(path, {
       ...options,
-      method: 'GET',
+      method: 'POST',
+      body,
       token: options.token ?? this.token,
     })
   }

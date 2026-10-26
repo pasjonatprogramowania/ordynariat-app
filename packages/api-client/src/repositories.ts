@@ -78,6 +78,7 @@ import type {
 import { cachedResult } from './cache.js'
 import type { PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
+import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -1123,6 +1124,7 @@ export interface Repositories {
   system: SystemRepository
   consents: ConsentsAdminRepository
   auth: AuthRepository
+  gdpr: GdprRepository
 }
 
 /** Jedno wywołanie daje aplikacji komplet repozytoriów. */
@@ -1145,6 +1147,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   system: new SystemRepository(client),
   consents: new ConsentsAdminRepository(client),
   auth: new AuthRepository(client),
+  gdpr: new GdprRepository(client),
 })
 
 /* ------------------------------------------------------------------ */

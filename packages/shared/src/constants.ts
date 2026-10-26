@@ -20,6 +20,10 @@ export const COLLECTIONS = {
   pushSubscriptions: 'push_subscriptions',
   accessLogs: 'access_logs',
   emailMessages: 'email_messages',
+  retentionReports: 'retention_reports',
+  securityEvents: 'security_events',
+  dataRequests: 'data_requests',
+  deletionTokens: 'deletion_tokens',
 } as const
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
@@ -93,4 +97,8 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
   push_subscriptions: 100,
   access_logs: 100,
   email_messages: 100,
+  retention_reports: 50,
+  security_events: 100,
+  data_requests: 100,
+  deletion_tokens: 20,
 }

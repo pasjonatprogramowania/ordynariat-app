@@ -11,6 +11,7 @@
     "./AppShell.vue": "./src/components/AppShell.vue",
     "./EmptyState.vue": "./src/components/EmptyState.vue",
     "./ChordDiagram.vue": "./src/components/ChordDiagram.vue",
+    "./RichText.vue": "./src/components/RichText.vue",
     "./OtpCodeInput.vue": "./src/components/OtpCodeInput.vue",
     "./ResendCooldown.vue": "./src/components/ResendCooldown.vue",
     "./PilgrimageSwitcher.vue": "./src/components/PilgrimageSwitcher.vue",
@@ -20,6 +21,9 @@
   "scripts": {
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "dompurify": "^3.2.0"
   },
   "peerDependencies": {
     "quasar": "^2.35.0",

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- JSVM PocketBase ładuje moduły wyłącznie przez require() */
 // C-01/C-02: publiczny feed iCal (RFC 5545) i plik .ics pojedynczego wydarzenia.
 // Uwierzytelnieniem jest przechowywane pole pilgrimages.ical_token (min 32 znaki,
 // unikalne, autogenerowane — migracja 1751000100_domain.js).
