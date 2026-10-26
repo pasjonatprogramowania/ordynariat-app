@@ -85,6 +85,9 @@ jobs:
       - name: Testy jednostkowe
         run: npm test
 
+      - name: Rejestr treści i proweniencja (ADR-0018)
+        run: npm run content:validate
+
       - name: Build
         run: npm run build
 

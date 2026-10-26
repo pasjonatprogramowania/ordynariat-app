@@ -6,6 +6,7 @@
  *
  * Wartości słownikowe w bazie są po angielsku, etykiety polskie żyją w locale.
  */
+import type { ContentProvenance } from './provenance.js'
 
 export type UserRole = 'user' | 'admin'
 export type PilgrimageStatus = 'draft' | 'published' | 'archived'
@@ -148,12 +149,14 @@ export interface Song {
   pilgrimage: string
   slug: string
   title: string
+  /** @deprecated Użyj `provenance.authorText`; pole zostaje dla zgodności UI. */
   author?: string
   category?: string
   tags?: string[]
   lines: SongLine[]
   sortOrder?: number
   isPublished: boolean
+  provenance?: ContentProvenance
 }
 
 export interface Prayer {
@@ -166,6 +169,7 @@ export interface Prayer {
   body: string
   sortOrder?: number
   isPublished: boolean
+  provenance?: ContentProvenance
 }
 
 export interface PlanDay {

@@ -13,6 +13,8 @@
 import { z } from 'zod'
 import { fail, ok } from '../result.js'
 import { maskEmail } from '../utils.js'
+import { LICENSE_STATUSES } from '../provenance.js'
+import type { ContentProvenance, LicenseStatus } from '../provenance.js'
 import type { AppError, Result } from '../types.js'
 import type {
   AccessLog,
@@ -70,6 +72,12 @@ const text = (value: string | null | undefined): string | undefined =>
 
 const number = (value: number | null | undefined): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
+
+/** Data z PocketBase (`YYYY-MM-DD HH:mm:ss.sssZ`) -> `YYYY-MM-DD` dla formularzy. */
+const date = (value: string | null | undefined): string | undefined => {
+  const raw = text(value)
+  return raw ? raw.slice(0, 10) : undefined
+}
 
 const bool = (value: boolean | null | undefined, fallback: boolean): boolean =>
   typeof value === 'boolean' ? value : fallback
@@ -318,6 +326,79 @@ export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecor
 }
 
 /* ------------------------------------------------------------------ */
+/* proweniencja treści (ADR-0018)                                      */
+/* ------------------------------------------------------------------ */
+
+interface RawProvenance {
+  author_text?: string | null
+  author_music?: string | null
+  translator?: string | null
+  arrangement?: string | null
+  death_dates?: string | null
+  source_name?: string | null
+  source_url?: string | null
+  source_page?: string | null
+  source_accessed_at?: string | null
+  second_source_name?: string | null
+  second_source_url?: string | null
+  license_status?: string | null
+  license_code?: string | null
+  license_url?: string | null
+  attribution?: string | null
+  verified_at?: string | null
+  verified_by?: string | null
+  verification_note?: string | null
+}
+
+const toLicenseStatus = (value: string | null | undefined): LicenseStatus =>
+  LICENSE_STATUSES.find((status) => status === value) ?? 'unknown'
+
+const toProvenance = (raw: RawProvenance): ContentProvenance => ({
+  authorText: text(raw.author_text),
+  authorMusic: text(raw.author_music),
+  translator: text(raw.translator),
+  arrangement: text(raw.arrangement),
+  deathDates: text(raw.death_dates),
+  sourceName: text(raw.source_name),
+  sourceUrl: text(raw.source_url),
+  sourcePage: text(raw.source_page),
+  sourceAccessedAt: date(raw.source_accessed_at),
+  secondSourceName: text(raw.second_source_name),
+  secondSourceUrl: text(raw.second_source_url),
+  licenseStatus: toLicenseStatus(raw.license_status),
+  licenseCode: text(raw.license_code),
+  licenseUrl: text(raw.license_url),
+  attribution: text(raw.attribution),
+  verifiedAt: date(raw.verified_at),
+  verifiedBy: text(raw.verified_by),
+  verificationNote: text(raw.verification_note),
+})
+
+const toRawProvenance = (provenance: ContentProvenance | undefined): RawRecord => {
+  if (!provenance) return {}
+  return compact({
+    author_text: provenance.authorText,
+    author_music: provenance.authorMusic,
+    translator: provenance.translator,
+    arrangement: provenance.arrangement,
+    death_dates: provenance.deathDates,
+    source_name: provenance.sourceName,
+    source_url: provenance.sourceUrl,
+    source_page: provenance.sourcePage,
+    source_accessed_at: provenance.sourceAccessedAt,
+    second_source_name: provenance.secondSourceName,
+    second_source_url: provenance.secondSourceUrl,
+    license_status: provenance.licenseStatus,
+    license_code: provenance.licenseCode,
+    license_url: provenance.licenseUrl,
+    attribution: provenance.attribution,
+    verified_at: provenance.verifiedAt,
+    verified_by: provenance.verifiedBy,
+    verification_note: provenance.verificationNote,
+  })
+}
+
+/* ------------------------------------------------------------------ */
 /* songs                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -337,6 +418,7 @@ export const toSong = (record: unknown): Result<Song> => {
     lines,
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, true),
+    provenance: toProvenance(raw),
   })
 }
 
@@ -351,6 +433,7 @@ export const toRawSong = (song: Partial<Song>): RawRecord =>
     lines: song.lines,
     sort_order: song.sortOrder,
     is_published: song.isPublished,
+    ...toRawProvenance(song.provenance),
   })
 
 /* ------------------------------------------------------------------ */
@@ -371,6 +454,7 @@ export const toPrayer = (record: unknown): Result<Prayer> => {
     body: raw.body,
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, true),
+    provenance: toProvenance(raw),
   })
 }
 
@@ -384,6 +468,7 @@ export const toRawPrayer = (prayer: Partial<Prayer>): RawRecord =>
     body: prayer.body,
     sort_order: prayer.sortOrder,
     is_published: prayer.isPublished,
+    ...toRawProvenance(prayer.provenance),
   })
 
 /* ------------------------------------------------------------------ */

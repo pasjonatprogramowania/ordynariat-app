@@ -36,6 +36,16 @@ test('check-secrets: wartość wyglądająca na sekret failuje', () => {
   assert.match(result.violations.join('\n'), /wygląda na sekret/)
 })
 
+test('check-secrets: ścieżki backupu nie są traktowane jak sekrety', () => {
+  const result = checkSecrets({
+    envText: 'BACKUP_DEST=/var/backups/ordynariat\nBACKUP_AGE_RECIPIENT=infra/age/recipient.txt\n',
+    secretsDoc: '',
+    hasEnvFile: false,
+    workflows: [],
+  })
+  assert.equal(result.ok, true, result.violations.join('\n'))
+})
+
 test('check-secrets: echo z sekretem w workflow failuje', () => {
   const result = checkSecrets({
     envText: '',

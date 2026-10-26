@@ -59,7 +59,7 @@ export const OTP_MAX_ATTEMPTS = 5
 export const API_TIMEOUT_MS = 3000
 
 /** Wersja schematu cache - podniesienie kasuje cache bez migracji (F-06). */
-export const CACHE_SCHEMA_VERSION = 1
+export const CACHE_SCHEMA_VERSION = 2
 
 /**
  * Prefiks kluczy cache w `localStorage`. Wersja schematu jest w kluczu,

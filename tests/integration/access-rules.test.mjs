@@ -52,12 +52,37 @@ const partPayload = (userId, pgId, extra = {}) => ({
   ...extra,
 })
 
+const provenance = {
+  author_text: 'Autor testowy',
+  author_music: 'melodia tradycyjna',
+  death_dates: 'tekst: Autor testowy (zm. 1900); melodia: tradycyjna (wyd. 1900)',
+  source_name: 'Testowe źródło',
+  source_url: 'https://example.org/zrodlo',
+  source_page: 's. 1',
+  source_accessed_at: '2026-10-25 00:00:00.000Z',
+  license_status: 'public_domain',
+  verified_at: '2026-10-25 00:00:00.000Z',
+  verified_by: 'recenzent-testowy',
+  verification_note: 'Test bramki publikacji.',
+}
+
 const songPayload = (pgId, extra = {}) => ({
   pilgrimage: pgId,
   slug: `s-${uid()}`,
   title: 'Pieśń testowa',
   lines: [{ text: 'la la', chords: 'D G' }],
   is_published: true,
+  ...provenance,
+  ...extra,
+})
+
+const prayerPayload = (pgId, extra = {}) => ({
+  pilgrimage: pgId,
+  slug: `p-${uid()}`,
+  title: 'Modlitwa testowa',
+  body: 'Panie, przyjmij tę modlitwę.',
+  is_published: true,
+  ...provenance,
   ...extra,
 })
 
@@ -148,6 +173,57 @@ test('songs — user widzi opublikowane ze swojej pielgrzymki (B-06)', async () 
   const r = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
   assert.equal(r.status, 200)
   assert.ok(ids(r.body).includes(songA.id), 'brak własnej pieśni na liście')
+})
+
+test('songs — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/songs/records',
+    su,
+    songPayload(pgA.id, { license_status: 'unknown' }),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.equal(ids(list.body).includes(created.body.id), false, 'pieśń unknown wyciekła')
+})
+
+test('songs — NEGATYWNY: public_domain bez dat śmierci nie przechodzi (ADR-0018)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/songs/records',
+    su,
+    songPayload(pgA.id, { death_dates: '' }),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.equal(ids(list.body).includes(created.body.id), false, 'pieśń PD bez dat wyciekła')
+})
+
+test('prayers — user widzi opublikowaną modlitwę z proweniencją (ADR-0018)', async () => {
+  await setup()
+  const created = await api('POST', '/api/collections/prayers/records', su, prayerPayload(pgA.id))
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/prayers/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.ok(ids(list.body).includes(created.body.id), 'brak modlitwy na liście')
+})
+
+test('prayers — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/prayers/records',
+    su,
+    prayerPayload(pgA.id, { license_status: 'unknown' }),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/prayers/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.equal(ids(list.body).includes(created.body.id), false, 'modlitwa unknown wyciekła')
 })
 
 test('songs — NEGATYWNY: treści draftu niewidoczne (B-06)', async () => {

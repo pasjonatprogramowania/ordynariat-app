@@ -8,7 +8,6 @@
 # Polityka CSP: script-src BEZ unsafe-inline i BEZ unsafe-eval.
 # Wyjątek style-src 'unsafe-inline' jest udokumentowany w
 # docs/architecture/bezpieczenstwo.md (Vuetify/Leaflet wstrzykują style w runtime).
-
 {
 	email {$CADDY_EMAIL}
 }
@@ -32,13 +31,20 @@
 			roll_size 10MiB
 			roll_keep 5
 		}
-		format json {
-			time_format iso8601
-			fields {
-				request>headers>Authorization delete
-				request>uri query delete
+		# Filtr + JSON: usuwa nagłówek Authorization i query string,
+		# zachowuje format JSON czytelny dla healthcheck.sh (D-18).
+		format filter {
+			request>headers>Authorization delete
+			request>uri query delete
+			wrap json {
+				time_format iso8601
 			}
 		}
+	}
+
+	# Smoke test i monitoring nie zależą od frontendu ani bazy (D-04/D-18).
+	handle /healthz {
+		respond "ok" 200
 	}
 
 	# Panel diagnostyczny PocketBase - nigdy publicznie.

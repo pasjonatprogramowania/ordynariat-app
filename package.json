@@ -41,6 +41,8 @@
     "erd": "node scripts/gen-erd.mjs",
     "erd:check": "node scripts/gen-erd.mjs --check",
     "changelog": "node scripts/changelog.mjs",
+    "content:validate": "node scripts/content-validate.mjs",
+    "content:import": "node scripts/content-import.mjs",
     "check:pwa": "node scripts/check-pwa-build.mjs",
     "issues:sync": "node scripts/sync-issues.mjs",
     "issues:plan": "node scripts/sync-issues.mjs --dry-run",
