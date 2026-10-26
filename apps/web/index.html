@@ -12,29 +12,9 @@
     <!-- Poppins jest lokalny - preload tylko dwóch plików używanych na starcie. -->
     <link rel="preload" href="/fonts/poppins-latin-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/poppins-latin-ext-400.woff2" as="font" type="font/woff2" crossorigin />
-    <script>
-      // Motyw przed pierwszym malowaniem - ten sam kontrakt co src/app/plugins/earlyTheme.ts.
-      ;(function () {
-        var dark = false
-        var big = false
-        try {
-          dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-          var raw = localStorage.getItem('ordynariat:prefs')
-          if (raw) {
-            var prefs = JSON.parse(raw)
-            if (typeof prefs.dark === 'boolean') dark = prefs.dark
-            big = prefs.bigText === true
-          }
-        } catch (e) {
-          /* tryb prywatny / uszkodzony wpis - zostają wartości systemowe */
-        }
-        var root = document.documentElement
-        root.dataset.theme = dark ? 'dark' : 'light'
-        root.dataset.fontScale = big ? 'big' : 'normal'
-        if (big) root.style.fontSize = '118%'
-        root.style.backgroundColor = dark ? '#121212' : '#E6E6E6'
-      })()
-    </script>
+    <!-- Motyw przed pierwszym malowaniem; plik zewnętrzny, bo CSP nie pozwala
+         na inline script (script-src 'self'). -->
+    <script src="/early-theme.js" defer></script>
     <style>
       /* App shell w HTML: pierwszy render nie czeka na JS (P-09). Vue go zastępuje. */
       html,
@@ -45,6 +25,15 @@
       html[data-theme='dark'],
       html[data-theme='dark'] body {
         background: #121212;
+      }
+      /* Przed wykonaniem defer scriptu (systemowy dark) - bez białego błysku. */
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme]),
+        html:not([data-theme]) body,
+        html:not([data-theme]) #app-splash {
+          background: #121212;
+          color: #fff;
+        }
       }
       #app-splash {
         box-sizing: border-box;
