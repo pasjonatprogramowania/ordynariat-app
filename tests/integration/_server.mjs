@@ -3,7 +3,7 @@
 // W przeciwnym razie stawia własny na czystym katalogu w temp OS:
 // migracje + superuser + serve z hookami z apps/api/hooks.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,6 +51,8 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
     ],
     env,
   )
+  const logFile = process.env.PB_TEST_LOG
+  const stdio = logFile ? ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] : 'ignore'
   const serve = () =>
     spawn(
       PB_BIN,
@@ -61,7 +63,7 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
         `--migrationsDir=${MIGRATIONS_DIR}`,
         `--hooksDir=${HOOKS_DIR}`,
       ],
-      { env: { ...process.env, ...env }, stdio: 'ignore' },
+      { env: { ...process.env, ...env }, stdio },
     )
   const waitHealthy = async (child) => {
     const deadline = Date.now() + 60000

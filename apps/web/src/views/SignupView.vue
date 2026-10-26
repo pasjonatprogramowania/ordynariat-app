@@ -6,24 +6,27 @@
  */
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { signupSchema, type SignupInput } from '@ordynariat/shared'
+import { CONSENT_TEXTS, CONSENT_VERSION, signupSchema, type SignupInput } from '@ordynariat/shared'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import ConsentCheckbox from '@/features/registration/components/ConsentCheckbox.vue'
 
 const { t } = useI18n()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const updatePrompt = useUpdatePrompt()
 
-const form = reactive<SignupInput>({
+type SignupForm = Omit<SignupInput, 'consentProcessing'> & { consentProcessing: boolean }
+
+const form = reactive<SignupForm>({
   pilgrimageId: pilgrimage.active?.id ?? '',
   firstName: '',
   lastName: '',
   email: '',
   phone: '',
-  consentProcessing: true,
+  consentProcessing: false,
   consentHealth: false,
   consentImage: false,
 })
@@ -86,7 +89,7 @@ const submit = async (): Promise<void> => {
   busy.value = true
   const input = {
     ...parsed.data,
-    consentVersion: '2026-01',
+    consentVersion: CONSENT_VERSION,
   }
   const idempotencyKey = newIdempotencyKey()
 
@@ -222,9 +225,32 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           class="q-mb-sm"
         />
 
-        <q-checkbox v-model="form.consentProcessing" :label="t('signup.consentProcessing')" />
-        <q-checkbox v-model="form.consentHealth" :label="t('signup.consentHealth')" />
-        <q-checkbox v-model="form.consentImage" :label="t('signup.consentImage')" />
+        <ConsentCheckbox
+          v-model="form.consentProcessing"
+          :label="t('signup.consentProcessing')"
+          :description="CONSENT_TEXTS.processing.body"
+          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :error="fieldError('consentProcessing')"
+          testid="consent-processing"
+          required
+        />
+        <ConsentCheckbox
+          v-if="form.healthNotes"
+          v-model="form.consentHealth"
+          :label="t('signup.consentHealth')"
+          :description="CONSENT_TEXTS.health.body"
+          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :error="fieldError('consentHealth')"
+          testid="consent-health"
+        />
+        <ConsentCheckbox
+          v-model="form.consentImage"
+          :label="t('signup.consentImage')"
+          :description="CONSENT_TEXTS.image.body"
+          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :error="fieldError('consentImage')"
+          testid="consent-image"
+        />
 
         <q-btn
           type="submit"

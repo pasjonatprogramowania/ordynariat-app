@@ -13,5 +13,13 @@ export default defineConfig({
     // Komponenty Quasara renderują się w przeglądarce.
     environment: 'happy-dom',
     setupFiles: [fileURLToPath(new URL('../../tests/setup/vitest.setup.ts', import.meta.url))],
+    environmentOptions: {
+      happyDOM: {
+        settings: {
+          // DOMPurify parsuje ładunki XSS w testach; nie ładujemy iframe'ów z sieci.
+          disableIframePageLoading: true,
+        },
+      },
+    },
   },
 })

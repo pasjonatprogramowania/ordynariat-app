@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640">
+  <rect x="0" y="0" width="360" height="640" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="360" height="56" fill="#35444C"/>
+  <text x="16" y="35" font-family="sans-serif" font-size="18" fill="#FFFFFF">Panel organizatora</text>
+  <text x="16" y="100" font-family="sans-serif" font-size="14" fill="#9A9AA6">Aktywna pielgrzymka</text>
+  <rect x="16" y="110" width="328" height="64" fill="#E6E6E6"/>
+  <text x="28" y="138" font-family="sans-serif" font-size="17" fill="#000000">Pielgrzymka Wojskowa 2026</text>
+  <text x="28" y="160" font-family="sans-serif" font-size="13" fill="#000000">12–15 sierpnia</text>
+  <rect x="16" y="190" width="328" height="52" fill="#FFFFFF" stroke="#35444C" stroke-width="2"/>
+  <text x="96" y="222" font-family="sans-serif" font-size="16" fill="#000000">Zmień pielgrzymkę</text>
+  <text x="16" y="290" font-family="sans-serif" font-size="14" fill="#000000">Wybierz z listy:</text>
+  <rect x="16" y="300" width="328" height="48" fill="#FFFFFF" stroke="#9A9AA6" stroke-width="1"/>
+  <text x="28" y="330" font-family="sans-serif" font-size="15" fill="#000000">Pielgrzymka Wojskowa 2026</text>
+  <rect x="16" y="356" width="328" height="48" fill="#FFFFFF" stroke="#9A9AA6" stroke-width="1"/>
+  <text x="28" y="386" font-family="sans-serif" font-size="15" fill="#000000">Pielgrzymka Jesienna 2026</text>
+  <text x="16" y="440" font-family="sans-serif" font-size="13" fill="#000000">Widzisz nie swoją pielgrzymkę?</text>
+  <text x="16" y="462" font-family="sans-serif" font-size="13" fill="#000000">Zatrzymaj się i nic nie zmieniaj.</text>
+</svg>

@@ -58,7 +58,7 @@ $ npm run build
 - [ ] Zmiana architektury → nowy ADR w `docs/adr/` (numer w tytule commita)
 - [ ] Zmiana modelu danych → aktualizacja `docs/architecture/model-danych.md`
 - [ ] Nowa kolekcja → test reguł dostępu, w tym **negatywny**
-- [ ] Zmiana zakresu danych osobowych → aktualizacja `docs/architecture/rodo.md`
+- [ ] Zmiana zakresu danych osobowych → aktualizacja `docs/architecture/rodo.md` i wskazanie wiersza rejestru (numer w § 2)
 - [ ] Nowa zależność → uzasadnienie w 3 pytaniach z `AGENTS.md` § 7
 - [ ] Zmiana UI → zrzuty ekranu przed/po
 - [ ] Zmiana niezmiennika designu (radius 0, paleta, Poppins) → **wymaga zgody właściciela**

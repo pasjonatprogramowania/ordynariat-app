@@ -1,8 +1,9 @@
 # Skan sekretów (T-14, uzupełnienie D-17): reguły gitleaks dla Ordynariat App.
 # Uruchomienie: gitleaks detect --config .gitleaks.toml
-# Dane fikcyjne (example.com) i katalogi z fiksturami są na allowliście —
-# prawdziwe sekrety w kodzie nadal blokują merge. Ten plik nie zastępuje
-# scripts/check-seeds.mjs (PESEL/e-mail/telefon w seedach).
+# Dane fikcyjne (example.com), katalogi z fiksturami i przykłady curl ze
+# zmiennymi ($TOKEN, $BASE) są na allowliście — prawdziwe sekrety w kodzie
+# nadal blokują merge. Ten plik nie zastępuje scripts/check-seeds.mjs
+# (PESEL/e-mail/telefon w seedach).
 
 title = "Ordynariat App — gitleaks"
 
@@ -16,15 +17,17 @@ regex = '''(?i)(otp|kod)[_-]?(code)?\s*[:=]\s*["']?\d{6}["']?'''
 tags = ["otp"]
 
 [allowlist]
-description = "Fikcyjne dane testowe i dokumentacja opisowa (AGENTS.md §5, ADR-0010)"
+description = "Fikcyjne dane testowe, dokumentacja i przykłady curl (AGENTS.md §5, ADR-0010, N-05)"
+regexTarget = "match"
 paths = [
   '''tests/fixtures/.*''',
   '''tests/factories/.*''',
   '''docs/.*\.md''',
   '''apps/api/seed/.*''',
-  '''\.gitleaks\.toml''',
+  '''\.gitleaks\.toml$''',
 ]
 regexes = [
   '''[A-Za-z0-9._%+-]+@example\.(com|org|net)''',
   '''\+48[\s-]*0{3}[\s-]*0{3}[\s-]*0{3}''',
+  '''Authorization:\s*"?\$TOKEN"?''',
 ]

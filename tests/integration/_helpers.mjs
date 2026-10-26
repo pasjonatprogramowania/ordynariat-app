@@ -13,10 +13,12 @@ export async function serverUp() {
   }
 }
 
+let cachedAdminToken = null
 export async function adminToken() {
+  if (cachedAdminToken) return cachedAdminToken
   // PocketBase limituje auth per IP (2/3 s). Testy w jednym pliku wołają ten
   // helper wielokrotnie, więc przy 429 czekamy na koniec okna zamiast padać.
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
     const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -31,11 +33,11 @@ export async function adminToken() {
     }
     if (!r.ok) throw new Error(`auth superusera: ${r.status}`)
     const body = await r.json()
+    cachedAdminToken = body.token
     return body.token
   }
-  throw new Error('auth superusera: 429 (limit IP nie ustąpił po 8 próbach)')
+  throw new Error('auth superusera: 429 (limit IP nie ustąpił po 10 próbach)')
 }
-
 export function authHeaders(token) {
   return { 'Content-Type': 'application/json', Authorization: token }
 }

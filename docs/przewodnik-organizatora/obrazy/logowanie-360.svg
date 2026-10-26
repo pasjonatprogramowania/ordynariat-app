@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640">
+  <rect x="0" y="0" width="360" height="640" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="360" height="56" fill="#35444C"/>
+  <text x="16" y="35" font-family="sans-serif" font-size="18" fill="#FFFFFF">Panel organizatora</text>
+  <text x="16" y="100" font-family="sans-serif" font-size="22" fill="#000000">Logowanie organizatora</text>
+  <text x="16" y="140" font-family="sans-serif" font-size="14" fill="#000000">Adres e-mail</text>
+  <rect x="16" y="150" width="328" height="48" fill="#FFFFFF" stroke="#35444C" stroke-width="2"/>
+  <text x="28" y="180" font-family="sans-serif" font-size="15" fill="#000000">jan@example.com</text>
+  <rect x="16" y="220" width="328" height="52" fill="#FFB86B"/>
+  <text x="130" y="252" font-family="sans-serif" font-size="17" fill="#000000">Wyślij kod</text>
+  <text x="16" y="320" font-family="sans-serif" font-size="14" fill="#000000">Kod z e-maila</text>
+  <rect x="16" y="330" width="328" height="48" fill="#FFFFFF" stroke="#35444C" stroke-width="2"/>
+  <text x="28" y="360" font-family="sans-serif" font-size="15" fill="#9A9AA6">6 cyfr z wiadomości</text>
+  <rect x="16" y="400" width="328" height="52" fill="#35444C"/>
+  <text x="148" y="432" font-family="sans-serif" font-size="17" fill="#FFFFFF">Zaloguj</text>
+  <text x="16" y="480" font-family="sans-serif" font-size="14" fill="#000000">Nie dostałeś kodu?</text>
+  <text x="16" y="504" font-family="sans-serif" font-size="14" fill="#000000">Wyślij kod ponownie</text>
+  <text x="16" y="560" font-family="sans-serif" font-size="12" fill="#9A9AA6">Pielgrzymka Wojskowa 2026</text>
+</svg>

@@ -125,13 +125,15 @@
     "emailLabel": "Adres e-mail",
     "emailHint": "Na ten adres wyślemy jednorazowy kod",
     "sendCode": "Wyślij kod",
-    "codeSent": "Wysłaliśmy kod na {email}",
+    "codeSent": "Jeśli ten adres jest w systemie, wysłaliśmy na niego kod",
     "codeLabel": "Kod z e-maila",
     "verify": "Zaloguj",
     "resend": "Wyślij kod ponownie",
     "resendHint": "Kolejny kod możesz wysłać po {seconds} s od poprzedniego",
     "cooldown": "Kolejny kod możesz poprosić za {seconds} s",
     "invalidCode": "Kod to 6 cyfr",
+    "attemptsLeft": "Pozostały próby: {count}. Po pięciu błędnych próbach wyślij nowy kod.",
+    "tooManyAttempts": "Zbyt wiele błędnych prób. Wyślij nowy kod.",
     "error": "Nie udało się zalogować. Spróbuj ponownie."
   },
   "signup": {
@@ -178,7 +180,30 @@
     "group": "Grupa",
     "identifier": "Identyfikator",
     "notLoggedIn": "Nie jesteś zalogowany",
-    "loginCta": "Zaloguj się kodem OTP"
+    "loginCta": "Zaloguj się kodem OTP",
+    "exportData": "Eksportuj moje dane (JSON)",
+    "exportDone": "Wyeksportowano {count} rekordów. Plik zapisano na Twoim urządzeniu.",
+    "exportError": "Nie udało się wyeksportować danych. Spróbuj ponownie.",
+    "consentsTitle": "Moje zgody",
+    "consentsHint": "Zgodę możesz wycofać w każdej chwili, bez kontaktu z organizatorem.",
+    "withdrawProcessing": "Wycofaj zgodę na przetwarzanie",
+    "withdrawMarketing": "Wycofaj zgodę na komunikację",
+    "withdrawDone": "Zgoda została wycofana.",
+    "withdrawSuggestDeletion": "Zgoda wycofana. Możesz teraz usunąć konto.",
+    "editTitle": "Moje dane kontaktowe",
+    "editHint": "Te dane możesz poprawić sam. PESEL i informacje o zdrowiu wymagają kontaktu z organizatorem.",
+    "saved": "Dane zapisane.",
+    "deleteAccount": "Usuń konto",
+    "delete": {
+      "title": "Usunięcie konta",
+      "warning": "Usunięcie jest nieodwracalne. Usuniemy Twoje konto, zapis na pielgrzymkę, ulubione, punkty i subskrypcje push. Statystyki pozostaną wyłącznie jako liczby.",
+      "typeEmail": "Przepisz swój adres e-mail ({email}), aby potwierdzić:",
+      "emailMismatch": "Adres nie jest zgodny z adresem konta.",
+      "enterCode": "Wysłaliśmy kod na Twój adres. Wpisz go, aby trwale usunąć konto:",
+      "continue": "Przejdź do potwierdzenia",
+      "final": "Usuń konto trwale",
+      "done": "Konto zostało usunięte."
+    }
   },
   "notFound": {
     "title": "Nie znaleziono strony",
