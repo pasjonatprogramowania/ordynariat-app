@@ -1,7 +1,7 @@
-# D-17: konfiguracja skanu sekretów (gitleaks).
-# useDefault = wbudowane reguły. Allowlist poniżej obejmuje wyłącznie
-# fałszywe trafienia: fikcyjne hasła użyte w testach integracyjnych jako
-# atrapy (nigdy nie trafiają na produkcję). Nie dodawaj tu prawdziwych
+# Gitleaks: skan sekretów (D-17/R-14).
+# useDefault = wbudowane reguły. Allowlista jest wąska: przykłady curl w
+# dokumentacji używają zmiennych ($TOKEN, $BASE), a fikcyjne hasła testowe
+# są atrapami (nigdy nie trafiają na produkcję). Nie dodawaj tu prawdziwych
 # sekretów — sekret w historii wymaga rotacji (AGENTS.md §3.5).
 title = "Ordynariat App"
 
@@ -9,8 +9,12 @@ title = "Ordynariat App"
 useDefault = true
 
 [allowlist]
-description = "fikcyjne hasła testowe (atrapy, nie sekrety)"
+description = 'Zmienne w przykładach curl i fikcyjne hasła testowe (nie sekrety)'
+regexTarget = 'match'
 regexes = [
+  '''Authorization:\s*"?\$TOKEN"?''',
+  '''Authorization:\s*"?nie-prawdziwy-token"?''',
   '''Testowe-haslo-12345''',
   '''sekret-tajny-123''',
 ]
+paths = ['''\.gitleaks\.toml$''']
