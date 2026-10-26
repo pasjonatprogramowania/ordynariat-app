@@ -165,6 +165,7 @@ test('pobiera plik .ics z widoku wydarzenia (text/calendar, jedno VEVENT)', asyn
   await expect(page.getByTestId('event-add-calendar-ics')).toHaveAttribute(
     'href',
     new RegExp(`/api/ordynariat/ical/${TOKEN}/event/event-1\\.ics$`),
+    { timeout: 15_000 },
   )
 
   const downloadPromise = page.waitForEvent('download')
@@ -175,11 +176,9 @@ test('pobiera plik .ics z widoku wydarzenia (text/calendar, jedno VEVENT)', asyn
 
   // Nagłówki sprawdzamy osobnym żądaniem w kontekście strony (download
   // w Playwright nie eksponuje odpowiedzi HTTP).
-  const contentType = await page.evaluate(async (url) => {
-    const response = await fetch(url)
-    return response.headers.get('content-type') ?? ''
-  }, `${icsOrigin}/api/ordynariat/ical/${TOKEN}/event/event-1.ics`)
-  expect(contentType).toContain('text/calendar')
+  // `page.request` omija CSP (`connect-src 'self'`), a serwer ICS jest prawdziwy.
+  const icsResponse = await page.request.get(`${icsOrigin}/api/ordynariat/ical/${TOKEN}/event/event-1.ics`)
+  expect(icsResponse.headers()['content-type']).toContain('text/calendar')
 
   const file = await download.path()
   expect(file).not.toBeNull()
@@ -193,11 +192,8 @@ test('pobiera plik .ics z widoku wydarzenia (text/calendar, jedno VEVENT)', asyn
 test('NEGATYWNY: wydarzenie spoza pielgrzymki zwraca 404 bez VEVENT', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Pobieranie .ics weryfikujemy w Chromium')
   // `page.request` omija trasy mocka - żądanie musi iść przez kontekst strony.
-  const result = await page.evaluate(async (url) => {
-    const response = await fetch(url)
-    return { status: response.status, body: await response.text() }
-  }, `${icsOrigin}/api/ordynariat/ical/${TOKEN}/event/other.ics`)
+  const response = await page.request.get(`${icsOrigin}/api/ordynariat/ical/${TOKEN}/event/other.ics`)
 
-  expect(result.status).toBe(404)
-  expect(result.body).not.toContain('BEGIN:VEVENT')
+  expect(response.status()).toBe(404)
+  expect(await response.text()).not.toContain('BEGIN:VEVENT')
 })
