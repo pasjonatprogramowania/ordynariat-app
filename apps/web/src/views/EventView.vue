@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Szczegóły wydarzenia z planu - dane z API, nawigacja przez OpenStreetMap. */
-import { computed, onMounted } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
@@ -32,7 +32,9 @@ const googleUrl = computed(() =>
 )
 const icsUrl = computed(() => (event.value ? calendar.eventIcsUrl(event.value.id) : null))
 
-onMounted(() => {
+// Dane pielgrzymki i wydarzeń ładują się asynchronicznie w App.vue - deep link
+// do wydarzenia montuje ten widok wcześniej, więc czekamy na oba źródła.
+watchEffect(() => {
   const pilgrimageId = pilgrimage.active?.id
   if (event.value && pilgrimageId && session.isAuthenticated) {
     void calendar.ensureFeedUrl(pilgrimageId)

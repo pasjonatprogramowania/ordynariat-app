@@ -25,7 +25,14 @@ const documents = [
         <q-item-section side>
           <div class="row items-center q-gutter-xs">
             <q-chip size="sm" outline>PDF</q-chip>
-            <q-btn flat dense round icon="mdi-printer-outline" :aria-label="t('common.save')" @click="printDocument" />
+            <q-btn
+              flat
+              dense
+              round
+              icon="mdi-printer-outline"
+              :aria-label="t('common.save')"
+              @click="printDocument"
+            />
           </div>
         </q-item-section>
       </q-item>

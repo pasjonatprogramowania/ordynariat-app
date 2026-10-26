@@ -1,0 +1,4 @@
+# Pusty fragment rozszerzeń Caddy (produkcja i lokalnie).
+# Katalog /etc/caddy/extra jest importowany globem `*.caddy`; ten plik
+# zapewnia, że glob ma dopasowanie i Caddy nie loguje ostrzeżenia.
+# Na stagingu zamiast tego katalogu montowany jest staging.caddy (D-13).

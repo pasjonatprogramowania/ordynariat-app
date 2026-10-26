@@ -135,4 +135,3 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'notFound.title' },
   },
 ]
-

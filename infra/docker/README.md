@@ -117,3 +117,122 @@ docker build --build-arg PB_SHA256=000000000000000000000000000000000000000000000
 # brak odwołań do tagu `latest` (zawsze przypięta wersja)
 grep -rnE ":[a-z]*latest" infra/docker apps/api/Dockerfile .env.example
 ```
+
+---
+
+## Compose (D-01): cztery uslugi
+
+Podstawowy `docker-compose.yml` to wariant **produkcyjny/CI** (obrazy z `ghcr.io`,
+tag `IMAGE_TAG`). `docker-compose.override.yml` to wariant **deweloperski**
+(build lokalny + porty na hoscie). Uruchomienie: `npm run docker:up`.
+
+| Usluga  | Obraz (prod)                     | Wewnetrznie                    | Porty na hoscie (prod / dev)       |
+| ------- | -------------------------------- | ------------------------------ | ---------------------------------- |
+| `api`   | `ordynariat-api:${IMAGE_TAG}`    | `8090`                         | brak / `8090:8090`                 |
+| `web`   | `ordynariat-web:${IMAGE_TAG}`    | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
+| `admin` | `ordynariat-admin:${IMAGE_TAG}`  | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
+| `caddy` | `caddy:2.8.4-alpine` (przypieta) | `80`/`443`                     | `80`/`443` / `8080:80`, `8443:443` |
+
+W produkcji **tylko `caddy` publikuje porty**. `web` i `admin` sa osiagalne
+wylacznie w sieci wewnetrznej `ordynariat`.
+
+## Architektura: reverse_proxy zamiast wspolnych wolumenow
+
+Caddy **nie serwuje plikow statycznych** — kazde zapytanie idzie przez
+`reverse_proxy` do nginx wbudowanego w obraz `web`/`admin`:
+
+- `/api/*` → `api:8090` (PocketBase, sciezki bez zmian),
+- `/admin/*` → `admin:8080` (**bez stripowania prefiksu** — nginx w obrazie
+  admin obsluguje `/admin/` sam, fallback do `/admin/index.html`),
+- reszta → `web:8080` (fallback SPA do `/index.html`).
+
+Dzieki temu nie ma wspoldzielonych wolumenow ze statykami ani ryzyka
+rozjazdu wersji miedzy Caddy a aplikacja — obraz zawiera dokladnie te pliki,
+ktore testowano. Szczegoly routingu: `infra/caddy/README.md`.
+
+## Wolumeny compose
+
+| Wolumen        | Zawartosc                                                       |
+| -------------- | --------------------------------------------------------------- |
+| `pb_data`      | baza PocketBase (`data.db*`), `storage/`, klucz podpisu tokenow |
+| `caddy_data`   | certyfikaty ACME i stan Caddy                                   |
+| `caddy_config` | konfiguracja wewnetrzna Caddy                                   |
+| `caddy_logs`   | `/var/log/caddy/access.log` (JSON, rotacja 10MiB × 5)           |
+
+Wszystkie wolumeny maja jawne `name`, wiec sa stabilne miedzy dev a produkcja.
+**Nigdy `docker compose down -v`** — to kasuje baze. Wolumeny testowe (T-02)
+maja odrebne nazwy.
+
+## Healthchecki
+
+| Usluga          | Test                                    | Start              |
+| --------------- | --------------------------------------- | ------------------ |
+| `api`           | `wget http://127.0.0.1:8090/api/health` | `start_period 20s` |
+| `web` / `admin` | `wget http://127.0.0.1:8080/healthz`    | `start_period 10s` |
+| `caddy`         | `wget http://127.0.0.1/healthz`         | `start_period 10s` |
+
+Interwal `30s`, timeout `3s`, `retries 5`. `caddy` ma `depends_on` z warunkiem
+`service_healthy` na `api`, `web` i `admin`. Polityka restartu: `unless-stopped`
+dla wszystkich uslug.
+
+## Limity pamieci
+
+| Usluga  | `mem_limit`             | Uwagi                                        |
+| ------- | ----------------------- | -------------------------------------------- |
+| `api`   | `${PB_MEM_LIMIT:-512m}` | powiazane z `GOMEMLIMIT` ≈ 75% (patrz wyzej) |
+| `web`   | `64m`                   | statyczny nginx                              |
+| `admin` | `64m`                   | statyczny nginx                              |
+| `caddy` | `128m`                  | reverse proxy                                |
+
+## Logowanie
+
+Wszystkie uslugi: `json-file` z `max-size: 10m`, `max-file: 3` — bez limitu
+logi zapelnia dysk (alert z D-16). Caddy dodatkowo pisze access log w JSON do
+`caddy_logs` z rotacja `roll_size 10MiB`, `roll_keep 5`. Bez cial zadan —
+nie logujemy kodow OTP (ADR-0010).
+
+## Wymagane zmienne
+
+| Zmienna                                | Znaczenie                                                                | Brak =                                  |
+| -------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------- |
+| `IMAGE_TAG`                            | tag obrazow w `ghcr.io` (na prod konkretna wersja, nie `latest`)         | czytelny blad compose                   |
+| `APP_ADDRESS`                          | adres serwisu (`http://localhost` lokalnie, `https://<domena>` na prod)  | czytelny blad compose                   |
+| `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD` | konto superadministratora przy pierwszym starcie                         | blad, nigdy konto z pustym haslem       |
+| `VITE_PB_URL`                          | publiczny adres API widziany przez przegladarke (ARG buildu, nie sekret) | domyslnie `http://localhost:8080` w dev |
+
+Sekrety wylacznie ze srodowiska (`.env` nie wchodzi do obrazu ani do repo).
+
+## Wariant lokalny (override)
+
+`docker-compose.override.yml` (tylko dev, **nie na produkcji**):
+
+- buduje obrazy lokalnie (`web.Dockerfile`, `admin.Dockerfile`, `apps/api/Dockerfile`),
+- publikuje `8090:8090` (API bezposrednio, do debugowania i testow E6),
+- podmienia porty Caddy na `8080:80`, `8443:443` (flaga `!override`, Compose ≥ 2.24),
+- `TZ=UTC` dla wszystkich kontenerow (nie zmieniac — wygasanie kodow OTP).
+
+Wejscie lokalnie: `http://localhost:8080`, panel `http://localhost:8080/admin/`.
+
+## Uprawnienia wolumenu `pb_data` (najczestszy blad)
+
+Kontener API dziala jako uzytkownik nieuprzywilejowany (`pocketbase`, UID 1000).
+Jesli wolumen `pb_data` powstal z uprawnieniami roota (np. po `sudo docker`),
+PocketBase dostaje `permission denied` przy starcie. Naprawa: usunac wolumen
+**tylko gdy nie ma w nim danych do zachowania** (`docker volume rm pb_data`)
+albo nadac wlasciciela: `docker run --rm -v pb_data:/pb/pb_data alpine
+chown -R 1000:1000 /pb/pb_data`. Na produkcji wolumen jest objety backupem
+przed kazdym wdrozeniem (D-10, D-15).
+
+## Rozmiary obrazow (lokalny build, 2026-10-25)
+
+| Obraz                  | Rozmiar | Uwaga                                         |
+| ---------------------- | ------- | --------------------------------------------- |
+| ordynariat-web:local   | 75.6 MB | nginx-unprivileged + dist; powyzej celu 60 MB |
+| ordynariat-admin:local | 77.4 MB | jw. + osobny katalog /admin                   |
+| ordynariat-api:local   | 204 MB  | PocketBase + nodejs (seed) + migracje/hooki   |
+
+Pomiar: docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}'.
+Frontendy przekraczaja orientacyjny cel 60 MB z D-03 (baza nginx ~50 MB),
+ale mieszcza sie w limicie pamieci 64 MB - rozmiar dyskowy nie jest bramka.
+Jesli rozmiar zacznie rosnac, pierwszy krok to sprawdzenie dist/ i fontow,
+dopiero potem zmiana obrazu bazowego (wymaga testu cache/healthcheck).

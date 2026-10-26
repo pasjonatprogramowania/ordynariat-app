@@ -1,0 +1,75 @@
+// Testy Caddyfile (D-04): routing, fallback SPA, blokada /_/ i higiena sekretów.
+// Caddyfile tworzy inny agent równolegle — ten test go tylko sprawdza.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const SCIEZKA = join(ROOT, 'infra', 'caddy', 'Caddyfile')
+
+const tresc = readFileSync(SCIEZKA, 'utf8')
+
+test('adres pochodzi ze zmiennej środowiskowej APP_ADDRESS', () => {
+  assert.match(tresc, /\{\$APP_ADDRESS/)
+})
+
+test('/healthz odpowiada 200 z treścią ok', () => {
+  assert.match(tresc, /handle \/healthz/)
+  assert.match(tresc, /respond "ok" 200/)
+})
+
+test('panel diagnostyczny /_/ jest zablokowany (respond 404)', () => {
+  // Blokada MUSI być w `handle` - `respond` jest w kolejności Caddy po
+  // grupach handle i przepuściłby /_/ do fallbacku SPA (błąd złapany na żywym stosie).
+  assert.match(tresc, /handle \/_\/\*/)
+  assert.match(tresc, /respond 404/)
+})
+
+test('/api/* trafia do api:8090', () => {
+  assert.match(tresc, /reverse_proxy api:8090/)
+})
+
+test('/admin/* trafia do admin:8080', () => {
+  assert.match(tresc, /reverse_proxy admin:8080/)
+})
+
+test('pozostałe ścieżki trafiają do web:8080', () => {
+  assert.match(tresc, /reverse_proxy web:8080/)
+})
+
+test('włączona jest kompresja zstd i gzip', () => {
+  assert.match(tresc, /encode zstd gzip/)
+})
+
+test('logi są w formacie json', () => {
+  // Filtr usuwa Authorization/query, a `wrap json` koduje wynik jako JSON.
+  assert.match(tresc, /wrap json|format json/)
+})
+
+test('kolejność bloków: /api, potem /admin, na końcu ogólny handle', () => {
+  const api = tresc.indexOf('handle /api/*')
+  const admin = tresc.indexOf('handle /admin/*')
+  // Ogólny blok to `handle {` bez selektora ścieżki.
+  const ogolny = tresc.indexOf('handle {')
+  assert.ok(api !== -1 && admin !== -1 && ogolny !== -1, 'brak któregoś z bloków handle')
+  assert.ok(api < admin, 'blok /api/* ma być przed /admin/*')
+  assert.ok(admin < ogolny, 'blok /admin/* ma być przed ogólnym handle')
+})
+
+test('brak przypięcia latest w obrazach i zależnościach', () => {
+  assert.ok(!tresc.includes('latest'), 'Caddyfile nie może odwoływać się do latest')
+})
+
+test('dołączane są dodatkowe fragmenty z /etc/caddy/extra/', () => {
+  assert.match(tresc, /import \/etc\/caddy\/extra\/\*\.caddy/)
+})
+
+test('brak oczywistych sekretów w treści', () => {
+  const male = tresc.toLowerCase()
+  assert.ok(!male.includes('password'), 'słowo password w Caddyfile')
+  assert.ok(!male.includes('passwd'), 'słowo passwd w Caddyfile')
+  assert.ok(!/token\s*[:=]/.test(male), 'przypisanie tokena w Caddyfile')
+  assert.ok(!/secret\s*[:=]/.test(male), 'przypisanie sekretu w Caddyfile')
+})
