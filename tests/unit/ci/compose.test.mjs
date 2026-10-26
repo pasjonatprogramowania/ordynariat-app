@@ -113,7 +113,7 @@ test('docker compose config przechodzi (opcjonalnie, gdy docker jest dostępny)'
       'IMAGE_TAG=test',
       'APP_ADDRESS=http://localhost:8080',
       'PB_ADMIN_EMAIL=test@example.com',
-      'PB_ADMIN_PASSWORD=testowe-haslo-12345',
+      'PB_ADMIN_PASSWORD=Testowe-haslo-12345',
       'VITE_PB_URL=http://localhost:8080',
       'PB_SHA256=' + '0'.repeat(64),
       '',

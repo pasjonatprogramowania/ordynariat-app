@@ -14,7 +14,11 @@ regexTarget = 'match'
 regexes = [
   '''Authorization:\s*"?\$TOKEN"?''',
   '''Authorization:\s*"?nie-prawdziwy-token"?''',
-  '''Testowe-haslo-12345''',
+  '''(?i)testowe-haslo-12345''',
   '''sekret-tajny-123''',
 ]
-paths = ['''\.gitleaks\.toml$''']
+paths = [
+  '''\.gitleaks\.toml$''',
+  # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
+  '''^tests/unit/ci/compose\.test\.mjs$''',
+]
