@@ -4,9 +4,10 @@
 z danymi z prototypu. Drugie uruchomienie nie duplikuje (klucze naturalne).
 
 Treści (pieśni i modlitwy) pochodzą z rejestru `apps/api/content/catalog.json`
-(ADR-0018). Seed **nie publikuje** rekordów bez proweniencji: 30 kandydatów
-z wydania Mioduszewskiego 1838 czeka na recenzję, a 5 pieśni i 5 modlitw
-z prototypu ma `license_status = unknown` i `is_published = false`.
+(ADR-0018). 30 pieśni z wydania Mioduszewskiego 1838 jest opublikowanych decyzją
+właściciela repo (2026-10-26); akordy i niezależne źródła są do uzupełnienia.
+5 pieśni i 5 modlitw z prototypu ma `license_status = unknown` i
+`is_published = false` — ich prawa są nieustalone.
 
 ## Mapowanie prototyp → kolekcja
 
@@ -14,7 +15,7 @@ z prototypu ma `license_status = unknown` i `is_published = false`.
 | -------------------------------------------------- | ------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | —                                                  | `pilgrimages` | `slug`                     | stałe z `seed.mjs` (`pielgrzymka-demo-2026`, 2026, 15–17.08.2026, published, limit 100)                                                                                                | `collect_pesel = false` (minimalizacja); kontakt fikcyjny `organizator@example.com`                |
 | —                                                  | `groups`      | `(pilgrimage, name)`       | 3 grupy na sztywno (prototyp nie ma grup)                                                                                                                                              | Grupy fikcyjne; wydarzenia prototypu nie mają przypisań do grup                                    |
-| `catalog.json` (30 pieśni PD + 5 demonstracyjnych) | `songs`       | `(pilgrimage, slug)`       | `slug`, `title`, `category`, `tags`, `lines`, `sort_order`, pełna proweniencja; `is_published` z rejestru                                                                              | 30 kandydatów `public_domain` oczekuje na recenzję; 5 demonstracyjnych ma `unknown` i `false`      |
+| `catalog.json` (30 pieśni PD + 5 demonstracyjnych) | `songs`       | `(pilgrimage, slug)`       | `slug`, `title`, `category`, `tags`, `lines`, `sort_order`, pełna proweniencja; `is_published` z rejestru                                                                              | 30 `public_domain` opublikowanych decyzją właściciela; 5 demonstracyjnych ma `unknown` i `false`   |
 | `catalog.json` (5 modlitw demonstracyjnych)        | `prayers`     | `(pilgrimage, slug)`       | `slug`, `title`, `category`, `subtitle`, `body`, pełna proweniencja; `is_published` z rejestru                                                                                         | wszystkie `unknown` i nieopublikowane                                                              |
 | `plan.json`                                        | `plan_days`   | `(pilgrimage, day_number)` | `"Dzień 1: 15 sierpnia"` → `day_number = 1`, `date = 2026-08-15`; `title` = oryginalny tekst, `route` bez zmian                                                                        | data = `start_date` + (numer − 1); miesiące polskie w `seed.mjs`                                   |
 | `plan.json` → `events[]`                           | `events`      | `(pilgrimage, slug)`       | `id` → `slug`, `time`/`end` → `starts_at`/`ends_at`, `place` → `place_name`, `desc` → `description`, `tips`, `contact.*` → `contact_name`/`contact_role`/`contact_phone`, `sort_order` | `type` po słowach kluczowych w tytule (msza→mass itd.), awaryjnie `other`; `day` = relacja do dnia |

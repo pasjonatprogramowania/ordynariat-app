@@ -130,13 +130,13 @@ test('content-validate: NEGATYWNY nieznany akord', () => {
   assert.match(result.errors.join('\n'), /C#m7/)
 })
 
-test('content-validate: NEGATYWNY publikacja bez akordów w wersie', () => {
+test('content-validate: OSTRZEŻENIE publikacja bez akordów w wersie', () => {
   const result = validateCatalog(
     catalog(song({ is_published: true, lines: [{ text: 'Linia', chords: '' }] })),
     { chordDictionary: chords },
   )
-  assert.equal(result.ok, false)
-  assert.match(result.errors.join('\n'), /wymaga akordów/)
+  assert.equal(result.ok, true, result.errors.join('\n'))
+  assert.match(result.warnings.join('\n'), /bez akordów/)
 })
 
 test('content-validate: prawdziwy katalog przechodzi', () => {
@@ -145,12 +145,16 @@ test('content-validate: prawdziwy katalog przechodzi', () => {
   assert.equal(result.ok, true, result.errors.join('\n'))
 })
 
-test('content-validate: katalog ma 30 kandydatów PD i zero publikacji', () => {
+test('content-validate: katalog ma 30 opublikowanych pieśni PD i zero unknown', () => {
   const real = JSON.parse(readFileSync('apps/api/content/catalog.json', 'utf8'))
   const pdSongs = real.items.filter(
     (item) => item.item_type === 'song' && item.license_status === 'public_domain',
   )
   const published = real.items.filter((item) => item.is_published === true)
+  const unknownPublished = real.items.filter(
+    (item) => item.is_published === true && item.license_status === 'unknown',
+  )
   assert.equal(pdSongs.length, 30)
-  assert.equal(published.length, 0)
+  assert.equal(published.length, 30)
+  assert.equal(unknownPublished.length, 0)
 })

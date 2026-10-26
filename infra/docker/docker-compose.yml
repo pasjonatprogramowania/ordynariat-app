@@ -96,7 +96,6 @@ services:
       # domena (Caddy wystawi certyfikat ACME). Wartość MUSI odpowiadać
       # portowi wewnętrznemu 80 - host mapuje go na 8080 w override.
       APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
-      # Caddy wymaga niepustego adresu w `email`; pusta zmienna wywala start.
       CADDY_EMAIL: '${CADDY_EMAIL:-admin@example.com}'
       STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'
       STAGING_BASIC_AUTH_HASH: '${STAGING_BASIC_AUTH_HASH:-}'
@@ -124,8 +123,7 @@ services:
     networks:
       - ordynariat
 
-  # Wysyłka powiadomień push (ADR-0012 pkt 10). Bez publikowanych portów —
-  # to proces roboczy, rozmawia tylko z API po sieci wewnętrznej.
+  # Wysyłka powiadomień push (ADR-0012 pkt 10). Bez portów - proces roboczy.
   push-worker:
     build:
       context: ../../apps/push-worker
@@ -142,10 +140,7 @@ services:
       PB_WORKER_EMAIL: '${PB_WORKER_EMAIL:-}'
       PB_WORKER_PASSWORD: '${PB_WORKER_PASSWORD:-}'
     mem_limit: 256m
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
+    logging: *default-logging
     networks:
       - ordynariat
 

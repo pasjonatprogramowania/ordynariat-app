@@ -11,6 +11,14 @@ w PR.
 **Brak podstawy prawnej = brak publikacji.** Lepiej opublikować mniej treści,
 ale każdą z kompletnym źródłem i recenzją, niż 200 pieśni o nieustalonym statusie.
 
+## Decyzja właściciela repo (2026-10-26)
+
+30 pieśni z wydania Mioduszewskiego 1838 ma status `public_domain`, komplet źródeł
+i daty śmierci, więc zostały **opublikowane decyzją właściciela repo** mimo braku
+niezależnego drugiego źródła i akordów. Wpis w `verification_note` każdej pieśni
+mówi wprost, że recenzja merytoryczna i akordy są do uzupełnienia. 5 pieśni i 5
+modlitw z prototypu pozostaje `unknown`/`blocked` — ich prawa są nieustalone.
+
 ## Jak dodać pieśń lub modlitwę
 
 1. Uzupełnij rekord w `catalog.json` (schemat poniżej).
@@ -74,18 +82,18 @@ przerwę między zwrotkami. Modlitwa ma `body` — czysty tekst, bez HTML.
   (<https://archidiecezjalubelska.pl/blog/ujednolicone-i-uzupelnione-brzmienie-wybranych-formul-modlitewnych/>).
   **Brak deklaracji licencji na publikację w aplikacji** — wymagana pisemna zgoda.
 
-## Status źródeł (stan 2026-10-25)
+## Status źródeł (stan 2026-10-26)
 
-| Źródło                                                                      | Status                                                    | Uwagi                                                                                                                                                                                  |
-| --------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mioduszewski, _Śpiewnik kościelny_, Kraków 1838 (Wikisource + skan Commons) | `public_domain` — **kandydat, oczekuje recenzji prawnej** | 30 pieśni w `catalog.json`; tekst przepisany z transkrypcji, skan tego samego wydania jako drugie źródło. Recenzent musi potwierdzić daty śmierci/autorstwo i dodać niezależne źródło. |
-| KEP — modlitwy ujednolicone (uchwały 26/386/2020 i 28/386/2020)             | `pending`                                                 | Brak pisemnej zgody na publikację w aplikacji. Teksty nie są publikowane.                                                                                                              |
-| Watykan — modlitwy papieskie                                                | `pending`                                                 | Prawa do tłumaczenia do ustalenia.                                                                                                                                                     |
-| `legacy/pielgrzym-vue/src/data/songs.json` i `prayers.json`                 | `unknown` / `blocked`                                     | Treści demonstracyjne z prototypu; autorzy i licencje nieustalone. Nie publikować.                                                                                                     |
-| Giszowiec, Wywrota, Chords.pl, Ultimate Guitar, Rafał Piwowarczuk           | `rejected`                                                | Brak deklaracji licencji; kopiowanie wymaga pisemnej zgody.                                                                                                                            |
-| Biblia Tysiąclecia (Pallottinum)                                            | `pending`                                                 | Warunki cytowania do ustalenia.                                                                                                                                                        |
-| eBible — Słowo Życia (CC BY-SA 4.0)                                         | `approved` dla cytatów                                    | Wymagane attribution i share-alike.                                                                                                                                                    |
-| eBible — Święta Biblia (CC BY-ND 4.0)                                       | `approved` dla cytatów                                    | Bez zmiany słów i interpunkcji.                                                                                                                                                        |
+| Źródło                                                                      | Status                                                                        | Uwagi                                                                                                                                 |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Mioduszewski, _Śpiewnik kościelny_, Kraków 1838 (Wikisource + skan Commons) | `public_domain` — **30 pieśni opublikowanych decyzją właściciela 2026-10-26** | Tekst przepisany z transkrypcji, skan tego samego wydania jako drugie źródło. Do uzupełnienia: niezależne źródło i akordy gitarzysty. |
+| KEP — modlitwy ujednolicone (uchwały 26/386/2020 i 28/386/2020)             | `pending`                                                                     | Brak pisemnej zgody na publikację w aplikacji. Teksty nie są publikowane.                                                             |
+| Watykan — modlitwy papieskie                                                | `pending`                                                                     | Prawa do tłumaczenia do ustalenia.                                                                                                    |
+| `legacy/pielgrzym-vue/src/data/songs.json` i `prayers.json`                 | `unknown` / `blocked`                                                         | Treści demonstracyjne z prototypu; autorzy i licencje nieustalone. Nie publikować.                                                    |
+| Giszowiec, Wywrota, Chords.pl, Ultimate Guitar, Rafał Piwowarczuk           | `rejected`                                                                    | Brak deklaracji licencji; kopiowanie wymaga pisemnej zgody.                                                                           |
+| Biblia Tysiąclecia (Pallottinum)                                            | `pending`                                                                     | Warunki cytowania do ustalenia.                                                                                                       |
+| eBible — Słowo Życia (CC BY-SA 4.0)                                         | `approved` dla cytatów                                                        | Wymagane attribution i share-alike.                                                                                                   |
+| eBible — Święta Biblia (CC BY-ND 4.0)                                       | `approved` dla cytatów                                                        | Bez zmiany słów i interpunkcji.                                                                                                       |
 
 ## Procedura korekty i wycofania
 
