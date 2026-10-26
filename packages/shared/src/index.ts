@@ -7,6 +7,7 @@
 export * from './types.js'
 export * from './provenance.js'
 export * from './constants.js'
+export * from './i18n.js'
 export * from './result.js'
 export * from './utils.js'
 export * from './chords.js'

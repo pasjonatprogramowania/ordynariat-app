@@ -11,11 +11,14 @@ const dir = mkdtempSync(join(tmpdir(), 'ordynariat-log-'))
 const logFile = join(dir, 'api.log')
 process.env.PB_TEST_LOG = logFile
 
+// Sink PRZED serwerem: PB loguje treść maila (z kodem), gdy wysyłka SMTP
+// nie powiedzie się, a test R-05 wymaga braku kodu w logu.
+const sink = await startSink(1038)
 const { base, cleanup } = await ensureTestServer({
-  port: 8101,
+  port: 8105,
   env: {
     SMTP_HOST: '127.0.0.1',
-    SMTP_PORT: '1035',
+    SMTP_PORT: '1038',
     SMTP_TLS: 'false',
     OTP_COOLDOWN_SECONDS: '0',
     OTP_MAX_PER_HOUR: '1000',
@@ -23,7 +26,6 @@ const { base, cleanup } = await ensureTestServer({
     PB_RATE_AUTH_OTP_PER_HOUR: '1000',
   },
 })
-const sink = await startSink(1035)
 after(() => {
   sink.stop()
   cleanup()

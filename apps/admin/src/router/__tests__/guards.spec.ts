@@ -2,12 +2,17 @@
  * Guard roli `admin` (E3-02): przekierowania, kompletność tabeli tras,
  * leniwe widoki i zakaz importów z `apps/web`.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decideGuard } from '../guards'
 import { routes } from '../routes'
 import pl from '@/locales/pl.json'
+
+const adminRoot = (): string => {
+  const candidate = join(process.cwd(), 'apps', 'admin')
+  return existsSync(join(candidate, 'src')) ? candidate : process.cwd()
+}
 
 describe('decideGuard - przekierowania', () => {
   it('brak sesji na trasie admina → /logowanie z redirect', () => {
@@ -151,7 +156,7 @@ describe('izolacja od apps/web', () => {
   }
 
   it('żaden plik nie importuje z apps/web', () => {
-    const dir = resolve(process.cwd(), 'src')
+    const dir = resolve(adminRoot(), 'src')
     const offenders = sources(dir).filter((file) =>
       /from\s+['"]@?apps\/web\//.test(readFileSync(file, 'utf-8')),
     )
@@ -159,7 +164,7 @@ describe('izolacja od apps/web', () => {
   })
 
   it('komponenty OTP istnieją wyłącznie w packages/ui', () => {
-    const directories = [resolve(process.cwd(), 'src'), resolve(process.cwd(), '../web/src')]
+    const directories = [resolve(adminRoot(), 'src'), resolve(adminRoot(), '..', 'web', 'src')]
     const offenders = directories
       .flatMap((dir) => sources(dir))
       .filter((file) => /[\\/](OtpCodeInput|ResendCooldown)\.vue$/.test(file))

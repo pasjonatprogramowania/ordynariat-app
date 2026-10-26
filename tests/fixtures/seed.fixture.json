@@ -1,0 +1,394 @@
+{
+  "pilgrimages": [
+    {
+      "slug": "pielgrzymka-demo-2026",
+      "name": "Pielgrzymka Demonstracyjna 2026",
+      "edition": 2026,
+      "start_date": "2026-08-15 06:00:00.000Z",
+      "end_date": "2026-08-17 18:00:00.000Z",
+      "description": "Demonstracyjne dane fikcyjne do rozwoju i testów.",
+      "status": "published",
+      "enrollment_open": true,
+      "capacity": 100,
+      "collect_pesel": false,
+      "retention_months": 12,
+      "contact_name": "Organizator Przykładowy",
+      "contact_phone": "+48 500 100 100",
+      "contact_email": "organizator@example.com"
+    },
+    {
+      "slug": "pielgrzymka-archiwalna-2025",
+      "name": "Pielgrzymka Archiwalna 2025",
+      "edition": 2025,
+      "start_date": "2025-08-15 06:00:00.000Z",
+      "end_date": "2025-08-17 18:00:00.000Z",
+      "description": "Zakończona pielgrzymka do testu retencji danych.",
+      "status": "archived",
+      "enrollment_open": false,
+      "capacity": 100,
+      "collect_pesel": false,
+      "retention_months": 12,
+      "contact_name": "Organizator Przykładowy",
+      "contact_phone": "+48 500 100 101",
+      "contact_email": "archiwum@example.com"
+    }
+  ],
+  "groups": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Grupa św. Krzysztofa",
+      "leader_name": "Lider Przykładowy",
+      "leader_phone": "+48 500 200 100",
+      "color": "#35444C",
+      "capacity": 30,
+      "sort_order": 0
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Grupa Matki Bożej",
+      "leader_name": "Liderka Przykładowa",
+      "leader_phone": "+48 500 200 101",
+      "color": "#1B5E20",
+      "capacity": 30,
+      "sort_order": 1
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Grupa organizacyjna",
+      "leader_name": "Organizator Przykładowy",
+      "leader_phone": "+48 500 200 102",
+      "color": "#0D47A1",
+      "capacity": 10,
+      "sort_order": 2
+    }
+  ],
+  "participants": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa św. Krzysztofa",
+      "first_name": "Jan",
+      "last_name": "Przykładowy",
+      "email": "jan.przykladowy1@example.com",
+      "phone": "+48 501 100 101",
+      "status": "confirmed",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": true,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa św. Krzysztofa",
+      "first_name": "Anna",
+      "last_name": "Przykładowa",
+      "email": "anna.przykladowa2@example.com",
+      "phone": "+48 501 100 102",
+      "status": "confirmed",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": false,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa Matki Bożej",
+      "first_name": "Piotr",
+      "last_name": "Przykładowy",
+      "email": "piotr.przykladowy3@example.com",
+      "phone": "+48 501 100 103",
+      "status": "pending",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": false,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa Matki Bożej",
+      "first_name": "Maria",
+      "last_name": "Przykładowa",
+      "email": "maria.przykladowa4@example.com",
+      "phone": "+48 501 100 104",
+      "status": "confirmed",
+      "health_notes": "Alergia na pyłki — leki w plecaku.",
+      "emergency_contact_name": "Jan Przykładowy",
+      "emergency_contact_phone": "+48 501 100 101",
+      "consent_processing": true,
+      "consent_health": true,
+      "consent_image": true,
+      "consent_version": "v1",
+      "consent_source": "paper"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa organizacyjna",
+      "first_name": "Krzysztof",
+      "last_name": "Przykładowy",
+      "email": "krzysztof.przykladowy5@example.com",
+      "phone": "+48 501 100 105",
+      "status": "confirmed",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": true,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa organizacyjna",
+      "first_name": "Ewa",
+      "last_name": "Przykładowa",
+      "email": "ewa.przykladowa6@example.com",
+      "phone": "+48 501 100 106",
+      "status": "waitlist",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": false,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "first_name": "Tomasz",
+      "last_name": "Przykładowy",
+      "email": "tomasz.przykladowy7@example.com",
+      "phone": "+48 501 100 107",
+      "status": "pending",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": false,
+      "consent_version": "v1",
+      "consent_source": "web"
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "group": "Grupa św. Krzysztofa",
+      "first_name": "Zofia",
+      "last_name": "Przykładowa",
+      "email": "zofia.przykladowa8@example.com",
+      "phone": "+48 501 100 108",
+      "status": "cancelled",
+      "consent_processing": true,
+      "consent_health": false,
+      "consent_image": false,
+      "consent_version": "v1",
+      "consent_source": "web"
+    }
+  ],
+  "songs": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "barka",
+      "title": "Barka",
+      "author": "Autor Przykładowy",
+      "category": "poranne",
+      "lines": [
+        { "text": "Pan kiedyś stanął nad brzegiem", "chords": "D G" },
+        { "text": "Szukając ludzi gotowych pójść za Nim", "chords": "A D" }
+      ],
+      "is_published": true,
+      "sort_order": 0
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "przybycie",
+      "title": "Przybycie Przykładowe",
+      "category": "wieczorne",
+      "lines": [
+        { "text": "Idziemy razem w drogę", "chords": "G C" },
+        { "text": "Z pieśnią na ustach", "chords": "D G" }
+      ],
+      "is_published": true,
+      "sort_order": 1
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "poranny-spiew",
+      "title": "Poranny Śpiew",
+      "lines": [
+        { "text": "Rano wstajemy z uśmiechem", "chords": "C F" },
+        { "text": "Dzień nowy wita nas", "chords": "G C" }
+      ],
+      "is_published": true,
+      "sort_order": 2
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "droga",
+      "title": "Droga",
+      "lines": [
+        { "text": "Długa droga przed nami", "chords": "e a" },
+        { "text": "Lecz razem damy radę", "chords": "d G" }
+      ],
+      "is_published": true,
+      "sort_order": 3
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "wieczorna-modlitwa-spiewana",
+      "title": "Wieczorna Modlitwa Śpiewana",
+      "lines": [
+        { "text": "Cisza zapada nad polem", "chords": "a E" },
+        { "text": "", "chords": "" }
+      ],
+      "is_published": true,
+      "sort_order": 4
+    }
+  ],
+  "prayers": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "modlitwa-poranna",
+      "title": "Modlitwa Poranna",
+      "subtitle": "Na rozpoczęcie dnia",
+      "body": "Boże, dziękujemy Ci za nowy dzień pielgrzymowania.",
+      "is_published": true,
+      "sort_order": 0
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "modlitwa-w-drodze",
+      "title": "Modlitwa w Drodze",
+      "body": "Panie, prowadź nasze kroki i strzeż nas na trasie.",
+      "is_published": true,
+      "sort_order": 1
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "rozaniec",
+      "title": "Różaniec",
+      "body": "Tajemnice radosne, bolesne i chwalebne.",
+      "is_published": true,
+      "sort_order": 2
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "apel-jasnogorski",
+      "title": "Apel Jasnogórski",
+      "body": "Maryjo, Królowo Polski, jesteśmy przy Tobie.",
+      "is_published": true,
+      "sort_order": 3
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "slug": "modlitwa-wieczorna",
+      "title": "Modlitwa Wieczorna",
+      "body": "Dziękujemy za przebyty dzień i prosimy o spokojną noc.",
+      "is_published": true,
+      "sort_order": 4
+    }
+  ],
+  "plan_days": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 1,
+      "date": "2026-08-15 00:00:00.000Z",
+      "title": "Dzień 1: 15 sierpnia",
+      "route": "Start — trasa przykładowa",
+      "is_published": true
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 2,
+      "date": "2026-08-16 00:00:00.000Z",
+      "title": "Dzień 2: 16 sierpnia",
+      "route": "Trasa przykładowa — meta",
+      "is_published": true
+    }
+  ],
+  "events": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 1,
+      "slug": "pobudka",
+      "title": "Pobudka",
+      "type": "prayer",
+      "starts_at": "2026-08-15T04:00:00.000Z",
+      "place_name": "Pole namiotowe",
+      "description": "Pobudka i modlitwa poranna.",
+      "sort_order": 0
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 1,
+      "slug": "msza-poranna",
+      "title": "Msza święta",
+      "type": "mass",
+      "starts_at": "2026-08-15T06:00:00.000Z",
+      "place_name": "Kościół Garnizonowy",
+      "description": "Msza na rozpoczęcie pielgrzymki.",
+      "sort_order": 1
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 1,
+      "slug": "sniadanie",
+      "title": "Śniadanie",
+      "type": "meal",
+      "starts_at": "2026-08-15T07:30:00.000Z",
+      "place_name": "Pole namiotowe",
+      "sort_order": 2
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 2,
+      "slug": "wymarsz-drugi-dzien",
+      "title": "Wymarsz",
+      "type": "transport",
+      "starts_at": "2026-08-16T05:00:00.000Z",
+      "place_name": "Pole namiotowe",
+      "sort_order": 0
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 2,
+      "slug": "obiad",
+      "title": "Obiad",
+      "type": "meal",
+      "starts_at": "2026-08-16T11:00:00.000Z",
+      "place_name": "Punkt postojowy",
+      "sort_order": 1
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "day_number": 2,
+      "slug": "apel-wieczorny",
+      "title": "Apel wieczorny",
+      "type": "prayer",
+      "starts_at": "2026-08-16T19:00:00.000Z",
+      "place_name": "Pole namiotowe",
+      "sort_order": 2
+    }
+  ],
+  "map_points": [
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Kościół Garnizonowy",
+      "description": "Punkt startowy pielgrzymki.",
+      "lat": 52.2297,
+      "lng": 21.0122,
+      "distance_km": 2.4,
+      "is_published": true
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Pole namiotowe",
+      "description": "Nocleg i posiłki.",
+      "lat": 52.23,
+      "lng": 21.02,
+      "distance_km": 5.1,
+      "is_published": true
+    },
+    {
+      "pilgrimage": "pielgrzymka-demo-2026",
+      "name": "Punkt postojowy",
+      "description": "Odpoczynek na trasie.",
+      "lat": 52.24,
+      "lng": 21.03,
+      "is_published": true
+    }
+  ]
+}

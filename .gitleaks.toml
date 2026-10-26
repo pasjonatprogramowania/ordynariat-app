@@ -1,24 +1,38 @@
-# Gitleaks: skan sekretów (D-17/R-14).
-# useDefault = wbudowane reguły. Allowlista jest wąska: przykłady curl w
-# dokumentacji używają zmiennych ($TOKEN, $BASE), a fikcyjne hasła testowe
-# są atrapami (nigdy nie trafiają na produkcję). Nie dodawaj tu prawdziwych
-# sekretów — sekret w historii wymaga rotacji (AGENTS.md §3.5).
+# Skan sekretów (T-14, uzupełnienie D-17): reguły gitleaks dla Ordynariat App.
+# Uruchomienie: gitleaks detect --config .gitleaks.toml
+# Dane fikcyjne (example.com), katalogi z fiksturami i przykłady curl ze
+# zmiennymi ($TOKEN, $BASE) są na allowliście — prawdziwe sekrety w kodzie
+# nadal blokują merge. Ten plik nie zastępuje scripts/check-seeds.mjs
+# (PESEL/e-mail/telefon w seedach).
+
 title = "Ordynariat App"
 
 [extend]
 useDefault = true
 
+[[rules]]
+id = "ordynariat-otp-in-code"
+description = "Kod OTP wpisany na sztywno (6 cyfr przy słowach kod/otp)"
+regex = '''(?i)(otp|kod)[_-]?(code)?\s*[:=]\s*["']?\d{6}["']?'''
+tags = ["otp"]
+
 [allowlist]
-description = 'Zmienne w przykładach curl i fikcyjne hasła testowe (nie sekrety)'
-regexTarget = 'match'
+description = "Fikcyjne dane, dokumentacja, przykłady curl i atrapy haseł testowych"
+regexTarget = "match"
+paths = [
+  '''tests/fixtures/.*''',
+  '''tests/factories/.*''',
+  '''docs/.*\.md''',
+  '''apps/api/seed/.*''',
+  '''\.gitleaks\.toml$''',
+  # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
+  '''^tests/unit/ci/compose\.test\.mjs$''',
+]
 regexes = [
+  '''[A-Za-z0-9._%+-]+@example\.(com|org|net)''',
+  '''\+48[\s-]*0{3}[\s-]*0{3}[\s-]*0{3}''',
   '''Authorization:\s*"?\$TOKEN"?''',
   '''Authorization:\s*"?nie-prawdziwy-token"?''',
   '''(?i)testowe-haslo-12345''',
   '''sekret-tajny-123''',
-]
-paths = [
-  '''\.gitleaks\.toml$''',
-  # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
-  '''^tests/unit/ci/compose\.test\.mjs$''',
 ]

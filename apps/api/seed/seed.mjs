@@ -94,6 +94,11 @@ function eventType(title) {
 const load = (name) => JSON.parse(readFileSync(join(DATA, name), 'utf8'))
 
 async function main() {
+  // T-04: --dry-run nie wymaga serwera i nie zapisuje niczego.
+  if (process.argv.includes('--dry-run')) {
+    console.log('DRY-RUN: seed pominięty — brak zapisu do bazy.')
+    return
+  }
   if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
     console.error('BŁĄD: ustaw PB_ADMIN_EMAIL i PB_ADMIN_PASSWORD (bez sekretów w komunikacie).')
     process.exit(1)

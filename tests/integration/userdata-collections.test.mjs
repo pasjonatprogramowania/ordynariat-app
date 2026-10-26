@@ -48,6 +48,7 @@ test('userdata — indeksy i wartości select (B-05)', { skip: !UP && 'brak serw
   const { body: ps } = await getCollection('push_subscriptions', token)
   assert.ok(ps.indexes.some((x) => x.includes('idx_push_subscriptions_endpoint')))
   const { body: al } = await getCollection('access_logs', token)
+  // Kolejne pakiety (E3/R-11) rozszerzyły listę akcji - wymagamy supersetu, nie równości.
   const actions = [...fieldByName(al, 'action').values]
   for (const expected of [
     'list_participants',

@@ -65,6 +65,7 @@
     "title": "Śpiewnik",
     "search": "Szukaj pieśni, kategorii...",
     "noResults": "Nie znaleziono pieśni",
+    "count": "1 pieśń | {count} pieśni | {count} pieśni | {count} pieśni",
     "author": "Autor sł.",
     "category": "Kategoria",
     "copy": "Kopiuj",

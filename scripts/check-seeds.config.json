@@ -1,0 +1,13 @@
+{
+  "$comment": "Wyjątki skanera T-14 (scripts/check-seeds.mjs). Zmiana dozwolonej domeny lub dopisanie literału jest widoczne w diffie i wymaga uzasadnienia w przeglądzie. Skan failuje zamknięcie (fail-closed): wszystko spoza tej listy, pasujące do wzorców, blokuje merge.",
+  "allowedDomains": ["example.com", "example.org", "example.net"],
+  "allowedLiterals": [
+    {
+      "value": "jan.kowalski@gmail.com",
+      "scope": "docs/",
+      "reason": "Fikcyjny przykład w opisie zadania T-14 (docs/backlog/epiki/E6-jakosc-testow.md), nie prawdziwy adres. Jan Kowalski to polski odpowiednik Johna Doe."
+    }
+  ],
+  "allowedPhonePatterns": ["^\\+?48[\\s-]*0{3}[\\s-]*0{3}[\\s-]*0{3}$"],
+  "allowedPhoneComment": "Numery z samymi zerami to placeholdery (seed, dokumentacja, prototyp) — nie istniejące numery. Prawdziwy zakres fikstur to 500-599."
+}

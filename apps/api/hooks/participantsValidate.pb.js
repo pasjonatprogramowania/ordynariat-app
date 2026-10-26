@@ -123,6 +123,13 @@ const participantRulesHandler = () => (e) => {
     if (healthNotes && get('consent_health') !== true) {
       fail('Zapisaliśmy informacje o zdrowiu, więc potrzebna jest osobna zgoda (art. 9 RODO).')
     }
+    // Wersja zgody musi być aktualna; dowody (data/IP) ustawiamy na końcu,
+    // po sprawdzeniu pól niezmiennych dla właściciela (reguła 10).
+    const currentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-10-11-v1'
+    const sentVersion = str(get('consent_version')).trim()
+    if (sentVersion && sentVersion !== currentVersion) {
+      fail('Wersja zgody jest nieaktualna. Odśwież stronę i spróbuj ponownie.')
+    }
     // Reguła 4: PESEL tylko gdy pielgrzymka go zbiera.
     let collectPesel = false
     try {
@@ -295,8 +302,34 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
+  // Dowody zgody ustawia serwer (data z przeglądarki jest niezaufana).
+  // Dopiero tutaj, po regule 10, żeby właściciel nie został odrzucony.
+  if (!isAdmin) {
+    const consentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-10-11-v1'
+    try {
+      rec.set('consent_at', new Date().toISOString())
+    } catch (err) {}
+    try {
+      rec.set('consent_version', consentVersion)
+    } catch (err) {}
+    const consentIp = (() => {
+      try {
+        return typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
+      } catch (err) {
+        return ''
+      }
+    })()
+    const consentPepper =
+      String($os.getenv('CONSENT_IP_PEPPER') || '').trim() ||
+      String($os.getenv('OTP_IP_SALT') || '').trim() ||
+      'ordynariat-dev-pepper'
+    try {
+      rec.set('consent_ip_hash', $security.sha256(consentIp + ':' + consentPepper))
+    } catch (err) {}
+  }
+
   e.next()
 }
 
-onRecordCreateRequest(participantRulesHandler())
-onRecordUpdateRequest(participantRulesHandler())
+onRecordCreateRequest(participantRulesHandler(), 'participants')
+onRecordUpdateRequest(participantRulesHandler(), 'participants')

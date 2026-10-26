@@ -134,7 +134,9 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
     <div class="q-mx-auto" style="max-width: 640px">
       <h1 class="text-h5 q-mb-md">{{ t('signup.title') }}</h1>
 
-      <q-banner v-if="done" dense class="bg-positive text-white q-mb-md">{{ t('signup.done') }}</q-banner>
+      <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">{{
+        t('signup.done')
+      }}</q-banner>
       <q-banner v-else-if="queued" dense class="bg-info text-white q-mb-md" data-testid="signup-queued">
         {{ t('signup.queued') }}
       </q-banner>
@@ -142,7 +144,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         {{ t('signup.closed') }}
       </q-banner>
 
-      <q-form v-else @submit.prevent="submit">
+      <q-form v-else data-testid="registration-form" @submit.prevent="submit">
         <q-banner v-if="errors['form']" dense class="bg-negative text-white q-mb-md">{{
           errors['form']
         }}</q-banner>
@@ -154,6 +156,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           :error="!!fieldError('firstName')"
           outlined
           class="q-mb-sm"
+          data-testid="signup-first-name"
         />
         <q-input
           v-model="form.lastName"
@@ -162,6 +165,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           :error="!!fieldError('lastName')"
           outlined
           class="q-mb-sm"
+          data-testid="signup-last-name"
         />
         <q-input
           v-model="form.email"
@@ -171,6 +175,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           :error="!!fieldError('email')"
           outlined
           class="q-mb-sm"
+          data-testid="signup-email"
         />
         <q-input
           v-model="form.phone"
@@ -204,6 +209,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           rows="2"
           outlined
           class="q-mb-sm"
+          data-testid="signup-health-notes"
         />
         <q-input
           v-model="form.emergencyContactName"
@@ -254,6 +260,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           class="full-width q-mt-md"
           :loading="busy"
           :label="t('signup.submit')"
+          data-testid="registration-submit"
         />
       </q-form>
     </div>

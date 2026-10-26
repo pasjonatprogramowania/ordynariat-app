@@ -16,6 +16,11 @@ test-results/
 blob-report/
 playwright/.cache/
 
+# --- binarka PocketBase do testów lokalnych (nie commitować) ---
+pocketbase
+pocketbase.exe
+.pb/
+
 # --- dane backendu (PocketBase) ---
 # Wolumen danych PocketBase nigdy nie trafia do repo: zawiera bazę SQLite,
 # wygenerowane klucze administracyjne i backupy.

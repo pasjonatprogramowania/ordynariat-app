@@ -102,6 +102,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Testy
         run: npm run test
+      - name: Pokrycie z progiem 70% (T-15)
+        run: npm run test:coverage
       - name: Rejestr treści i proweniencja (ADR-0018)
         run: npm run content:validate
       - name: Raport pokrycia
@@ -137,6 +139,8 @@ jobs:
         run: node scripts/dump-rules.mjs --check
       - name: Brak sekretów w repo (R-14)
         run: node scripts/check-secrets.mjs
+      - name: Brak PII i sekretów w seedach/testach (T-14)
+        run: node scripts/check-seeds.mjs
       - name: Rejestr wyjątków podatności (R-12)
         run: node scripts/check-audit-exceptions.mjs
       - name: Rejestr incydentów (R-13)
@@ -247,7 +251,8 @@ jobs:
     name: E2E Playwright (docker compose)
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Instalacja zależności Playwright (apt) bywa długa na współdzielonych runnerach.
+    timeout-minutes: 60
     # Zmienne na poziomie joba - dotyczą też kroków logów i sprzątania,
     # które inaczej nie interpolation compose (wymagane IMAGE_TAG itd.).
     env:

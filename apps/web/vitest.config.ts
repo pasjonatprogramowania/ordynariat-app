@@ -19,6 +19,8 @@ export default defineConfig({
     ],
   },
   test: {
+    name: 'web',
     environment: 'happy-dom',
+    setupFiles: [fromRoot('../../tests/setup/vitest.setup.ts')],
   },
 })
