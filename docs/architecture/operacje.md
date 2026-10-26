@@ -42,7 +42,7 @@ git push origin v0.2.0     # WYMAGA ZGODY CZŁOWIEKA
 Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 
 1. build obrazów i push do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
-2. **backup bazy** (`infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)),
+2. **backup bazy** (`infra/scripts/backup.sh`),
 3. SSH na serwer: `docker compose pull && docker compose up -d`,
 4. **smoke test** (`infra/scripts/smoke.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)),
 5. przy niepowodzeniu smoke testu — **automatyczny rollback** do poprzedniego tagu.
@@ -52,7 +52,7 @@ Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 ```bash
 ssh deploy@<serwer>
 cd /srv/ordynariat
-./infra/scripts/backup.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) — ZAWSZE przed zmianą
+./infra/scripts/backup.sh  # ZAWSZE przed zmianą
 sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=v0.2.0/' .env
 docker compose pull
 docker compose up -d
@@ -93,51 +93,93 @@ Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane.
 | Zawartość | Dlaczego krytyczne |
 | --- | --- |
 | `data.db` | cała baza: użytkownicy, pielgrzymki, uczestnicy, treści |
-| `data.db-wal`, `data.db-shm` | dziennik WAL — **bez nich backup może być niespójny** |
+| `data.db-wal`, `data.db-shm` | dziennik WAL — `sqlite3 .backup` obejmuje go spójnie |
 | `types.d.ts` | wygenerowane typy (odtwarzalne) |
-| `storage/` | przesłane pliki (zdjęcia, załączniki) |
-| klucz podpisu tokenów | **jego utrata wylogowuje wszystkich** |
+| `storage/` | przesłane pliki (zdjęcia, załączniki) — kopiowane osobno przez `rsync` |
+| klucz podpisu tokenów i ustawienia | **ich utrata wylogowuje wszystkich** — dlatego kopiujemy całe `pb_data` poza `data.db` |
 
 ### 3.2 Harmonogram
 
 | Typ | Częstotliwość | Retencja | Miejsce |
 | --- | --- | --- | --- |
-| Codzienny | 03:00 UTC | 7 dni | serwer (dysk) |
-| Tygodniowy | niedziela 03:30 | 4 tygodnie | serwer + magazyn zewnętrzny (UE) |
-| Miesięczny | 1. dzień miesiąca | 12 miesięcy | magazyn zewnętrzny (UE) |
+| Codzienny | 02:00 UTC | 7 kopii | serwer (dysk) |
+| Tygodniowy | poniedziałek 02:00 UTC | 4 kopie | serwer + magazyn zewnętrzny (UE) |
+| Miesięczny | 1. dzień miesiąca 02:00 UTC | 12 kopii | magazyn zewnętrzny (UE) |
 | Przed wdrożeniem | przy każdym deploy | 5 ostatnich | serwer |
 
-Wszystkie backupy wysyłane poza serwer są **szyfrowane** przed wysłaniem.
+Rodzaj kopii wynika z daty: 1. dzień miesiąca → `monthly`, poniedziałek → `weekly`,
+pozostałe dni → `daily`. Wszystkie kopie opuszczające serwer są **szyfrowane**
+kluczem publicznym `age` ([`infra/age/README.md`](../../infra/age/README.md)).
 
 > **Uwaga zweryfikowana na kodzie PocketBase 0.40.5: podkomenda `pocketbase backup`
 > NIE ISTNIEJE.** Dostępne komendy to tylko `serve` i `superuser`
-> (patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md)). Zatwierdzona metoda to
-> **dwa niezależne warianty jednocześnie**:
->
-> 1. **Backups API** — `POST /api/backups` z uwierzytelnieniem kontem superusera;
->    tworzy spójny ZIP katalogu danych.
-> 2. **Kopia wolumenu** — `sqlite3 data.db ".backup ..."` (spójny snapshot bazy
->    mimo działającego serwera) + `rsync` katalogu `storage/`.
->
-> Skrypt `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) wykonuje oba. Kopia z dnia jest uznana za udaną
-> tylko wtedy, gdy **oba** warianty się powiodły.
+> (patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md)). W trybie `auto`
+> `backup.sh` wykonuje **oba warianty**: snapshot `sqlite3 data.db ".backup ..."`
+> oraz **Backups API** (`POST /api/backups`, spójny ZIP). Gdy API nie odpowiada,
+> snapshot sqlite pozostaje ważną kopią, a ostrzeżenie trafia do logu.
+> Katalog `storage/` i reszta `pb_data` są kopiowane niezależnie od trybu.
 
-### 3.3 Backup ręczny przed ryzykowną operacją
+### 3.3 Backup ręczny
 
 ```bash
-./infra/scripts/backup.sh --label "przed-migracja-2026-11"  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
-ls -lh /var/backups/ordynariat/ | tail -5
+export PB_DATA_DIR=/var/lib/docker/volumes/pb_data/_data
+export BACKUP_DEST=/var/backups/ordynariat
+export PB_URL=http://127.0.0.1:8090
+# dane superusera tylko na czas przebiegu (nie zapisuj ich w repo/historii)
+export PB_ADMIN_EMAIL=...
+export PB_ADMIN_PASSWORD=...
+
+./infra/scripts/backup.sh --label "przed-migracja-2026-11"
+ls -lh "$BACKUP_DEST" | tail -5
 ```
 
 Sukces: na liście jest świeży plik `.tar.gz.age` z dzisiejszą datą i rozmiarem
 zbliżonym do poprzednich (nie zero, nie kilka KB). Niepowodzenie: brak pliku
-albo rozmiar o rząd wielkości mniejszy — patrz § 12(e).
+albo rozmiar o rząd wielkości mniejszy — patrz § 12.5.
 
-## 4. Odtworzenie z backupu
+Kody wyjścia: `0` sukces, `1` błąd kopiowania (w tym brak miejsca), `2` błąd
+weryfikacji (integralność/suma), `3` blokada zajęta (inny backup w toku —
+nie jest błędem krytycznym).
 
-> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+Bez poprawnego klucza `age1...` skrypt zostawia jawny katalog i loguje ostrzeżenie.
+Na produkcji ustaw `BACKUP_REQUIRE_ENCRYPTION=1` — wtedy brak klucza kończy backup
+kodem `1`, zamiast zostawiać nieszyfrowane dane.
 
-> **Ta procedura jest testowana na środowisku stagingowym raz na kwartał.**
+### 3.4 Zawartość jednej kopii
+
+```
+<BACKUP_DEST>/<RRRR-MM-DD_HHMM>/
+  data.db            # spójny snapshot SQLite
+  storage/           # pliki organizatora (rsync --delete w obrębie kopii)
+  pb_data-extra/     # klucz podpisu, ustawienia, logi — bez data.db
+  api-backup.zip     # tryb api/auto: oryginalny ZIP z Backups API
+  manifest.json      # tryb, rodzaj, wersja aplikacji i migracji, SHA256
+<BACKUP_DEST>/backup-<RRRR-MM-DD_HHMM>-<rodzaj>[-etykieta].tar.gz.age
+<BACKUP_DEST>/last-backup.json
+```
+
+Po zaszyfrowaniu jawny katalog jest usuwany (`shred`, jeśli dostępny).
+`last-backup.json` zawiera `finishedAt`, `sizeBytes`, `mode`, `integrityOk`,
+`kind` i `archive` — z niego korzysta monitoring (§ 5).
+
+### 3.5 Retencja
+
+```bash
+# Plan bez usuwania — uruchamiaj przed każdym przebiegiem produkcyjnym
+./infra/scripts/retention.sh --dry-run
+
+# Właściwa rotacja: 7 daily / 4 weekly / 12 monthly
+./infra/scripts/retention.sh
+```
+
+Pliki spoza wzorca `backup-*.tar.gz.age` nigdy nie są usuwane. `--dry-run`
+nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
+
+## 4. Odtworzenie z backupu (procedura ćwiczona kwartalnie)
+
+> Zweryfikowano: 2026-10-26 · d0df759 · utrzymujący system
+
+> **Ta procedura jest testowana raz na kwartał** (`restore-test.sh`, § 4.5).
 > Nietestowany backup nie jest backupem. Wynik testu zapisujemy w § 4.4.
 
 ### 4.1 Odtworzenie na staging
@@ -146,9 +188,10 @@ albo rozmiar o rząd wielkości mniejszy — patrz § 12(e).
 # 1. Zatrzymaj stack stagingowy
 docker compose -f docker-compose.staging.yml down
 
-# 2. Rozpakuj backup
-age -d -i ~/.age/key.txt /var/backups/ordynariat/ordynariat-2026-11-01.tar.gz.age \
-  | tar -xzf - -C /srv/ordynariat-staging/
+# 2. Odszyfruj i rozpakuj backup do katalogu danych
+AGE_IDENTITY_FILE=~/.age/ordynariat.txt \
+  ./infra/scripts/restore.sh /var/backups/ordynariat/backup-2026-11-01_0200-daily.tar.gz.age \
+  --dest /srv/ordynariat-staging/pb_data --force
 
 # 3. Podnieś stack
 docker compose -f docker-compose.staging.yml up -d
@@ -157,12 +200,16 @@ docker compose -f docker-compose.staging.yml up -d
 ./infra/scripts/smoke.sh --base-url https://staging.<domena>  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ```
 
+`restore.sh` odmawia użycia jako celu katalogu `/`, katalogu domowego i katalogu
+repozytorium — `--force` kasuje zawartość celu. Klucz prywatny podaj przez `--key`
+albo `AGE_IDENTITY_FILE`; nigdy nie umieszczaj go w repozytorium.
+
 ### 4.2 Weryfikacja po odtworzeniu (obowiązkowa)
 
 | # | Co sprawdzić | Jak |
 | --- | --- | --- |
 | 1 | Liczba użytkowników | `SELECT COUNT(*) FROM users` w stosunku do stanu sprzed |
-| 2 | Liczba pielgrzymek i uczestników | porównanie z rejestrem |
+| 2 | Liczba pielgrzymek i uczestników | porównanie z manifestem/rejestrem |
 | 3 | Logowanie OTP działa | wyślij kod na testowy adres |
 | 4 | Pliki z `storage/` są dostępne | otwórz losowe zdjęcie z galerii pielgrzymki |
 | 5 | Reguły dostępu działają | test: użytkownik A nie widzi uczestnika B |
@@ -172,7 +219,7 @@ docker compose -f docker-compose.staging.yml up -d
 ```bash
 docker compose down
 mv pb_data pb_data_broken_$(date +%F)
-# rozpakuj wybrany backup do pb_data
+./infra/scripts/restore.sh <plik.tar.gz.age> --dest ./pb_data
 docker compose up -d
 ./infra/scripts/smoke.sh  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
 ```
@@ -181,30 +228,122 @@ docker compose up -d
 
 ### 4.4 Rejestr testów odtworzenia
 
-| Data | Osoba | Backup | Wynik | Uwagi |
-| --- | --- | --- | --- | --- |
-| — | — | — | — | pierwszy wpis po wdrożeniu środowiska stagingowego |
+`restore-test.sh` dopisuje wiersz automatycznie (data, czas odtworzenia, liczby
+rekordów, wynik). Wiersz ręczny uzupełnij o osobę wykonującą.
+
+| Data | Wykonujący | Backup | Data backupu | Czas | Wynik |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | pierwszy wpis po wdrożeniu środowiska stagingowego |
+
+### 4.5 Kwartalny test odtworzenia
+
+```bash
+# Najnowszy backup z BACKUP_DEST, środowisko tymczasowe, sprzątanie po teście
+AGE_IDENTITY_FILE=~/.age/ordynariat.txt ./infra/scripts/restore-test.sh
+
+# Konkretny plik, bez wpisu do rejestru (np. w PR)
+./infra/scripts/restore-test.sh --backup <plik.tar.gz.age> --no-record
+```
+
+Kody: `0` sukces, `1` niepowodzenie odtworzenia lub smoke testu, `2` brak klucza
+prywatnego. Test nigdy nie dotyka produkcji — używa katalogu tymczasowego i
+opcjonalnego `SMOKE_URL` wskazującego staging.
 
 ## 5. Monitoring
 
-> Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
+> Zweryfikowano: 2026-10-26 · d0df759 · utrzymujący system
+
+### 5.1 Alerty, odbiorcy i progi
 
 **Alert bez odbiorcy jest bezużyteczny** — każdy wiersz poniżej ma przypisaną rolę,
 kanał i czas reakcji. Lista kontaktów (numery, adresy) jest poza repozytorium,
-w miejscu wskazanym w § 10.
+w miejscu wskazanym w § 12.
 
 | Alert | Próg | Narzędzie | Odbiorca (rola i kanał) | Czas reakcji | Procedura |
 | --- | --- | --- | --- | --- | --- |
-| Dostępność `/healthz` | 2 nieudane próby z rzędu | zewnętrzny monitor uptime | utrzymujący system, telefon i e-mail z listy kontaktów (§ 10) | 15 min w dzień, 1 h w nocy | § 11, potem § 12(a) |
-| Miejsce na dysku | poniżej 20% wolnego | cron i skrypt na serwerze | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 12(b) |
-| Wiek ostatniego backupu | powyżej 26 h | cron i skrypt na serwerze | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 3 i § 12(e) |
-| Błędy 5xx w API | powyżej 10 w 5 min | logi Caddy | utrzymujący system, telefon z listy kontaktów (§ 10) | 30 min | § 11 krok 4, potem § 12(a) |
-| Nieudane wysyłki e-mail | powyżej 5 w 15 min | tabela `email_messages` i cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz SMTP) i panel dostawcy poczty |
-| Liczba żądań OTP na IP | powyżej 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (wiersz 429) i ADR-0011 |
-| Nieudane weryfikacje OTP | powyżej 20/h | tabela `security_events` i logi | utrzymujący system, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 7 (OTP) i przegląd `security_events` |
-| Nowa podatność krytyczna | CVSS ≥ 9,0 lub `critical` | `security.yml` i Dependabot | administrator systemu, e-mail z listy kontaktów (§ 10) | 7 dni | rejestr wyjątków R-12 i `security.md` |
-| Zaległy raport retencyjny | raport `planned` po terminie powyżej 24 h | tabela `retention_reports` | administrator danych, e-mail z listy kontaktów (§ 10) | tego samego dnia | § 12(f) i procedura R-03 |
-| Rozmiar `data.db` | wzrost o ponad 50% w tydzień bez wyjaśnienia | cron | utrzymujący system, e-mail z listy kontaktów (§ 10) | w tym samym tygodniu | § 7 i uzgodnienie z organizatorem |
+| Dostępność `/healthz` | każdy nieudany przebieg (cron co 5 min) | `healthcheck.sh` | utrzymujący system, telefon i e-mail z listy kontaktów | 15 min w dzień, 1 h w nocy | § 5.2 A, potem § 12.1 |
+| Miejsce na dysku | < 15% ostrzeżenie, < 5% krytyczny | `healthcheck.sh` | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 5.2 B, potem § 12.2 |
+| Wiek ostatniego backupu | > 26 h albo brak `last-backup.json` | `healthcheck.sh` | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 5.2 C, potem § 12.5 |
+| Błędy 5xx w API | > 1% żądań w logu | `/var/log/caddy/access.log` (JSON) | utrzymujący system, telefon z listy kontaktów | 30 min | § 5.2 D, potem § 12.1 |
+| Nieudane wysyłki e-mail | > 5 w 15 min | tabela `email_messages` i cron | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 i panel dostawcy poczty |
+| Liczba żądań OTP na IP | > 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 (429) i ADR-0011 |
+| Nieudane weryfikacje OTP | > 20/h | tabela `security_events` i logi | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 (OTP) i przegląd `security_events` |
+| Nowa podatność krytyczna | CVSS ≥ 9,0 lub `critical` | `security.yml` i Dependabot | administrator systemu, e-mail z listy kontaktów | 7 dni | rejestr wyjątków R-12 i `security.md` |
+| Zaległy raport retencyjny | raport `planned` po terminie > 24 h | tabela `retention_reports` | administrator danych, e-mail z listy kontaktów | tego samego dnia | § 12.6 i procedura R-03 |
+| Rozmiar `data.db` | wzrost > 50% w tydzień bez wyjaśnienia | cron | utrzymujący system, e-mail z listy kontaktów | w tym samym tygodniu | § 7 i uzgodnienie z organizatorem |
+
+Progi techniczne `healthcheck.sh` są w jednym pliku:
+[`infra/monitoring/thresholds.json`](../../infra/monitoring/thresholds.json).
+Zmiana progu jest widoczna w diffie i nie wymaga zmiany skryptu.
+
+```bash
+# Cron co 5 minut; kod 0/1/2 = ok/ostrzeżenie/krytyczny
+BACKUP_DEST=/var/backups/ordynariat \
+ALERT_EMAIL=utrzymanie@example.org \
+  ./infra/scripts/healthcheck.sh
+```
+
+**Kanał techniczny:** `ALERT_EMAIL` na serwerze (poza repozytorium, AGENTS.md §5),
+opcjonalnie `ALERT_WEBHOOK`. Dostawca zewnętrznego monitoringu wymaga nowego ADR-a
+(zakres danych, lokalizacja, koszt); do tego czasu monitoring działa lokalnie.
+Alert nie zawiera danych osobowych ani kodów OTP (ADR-0010 pkt 9).
+
+### 5.2 Runbook: reakcja na alert
+
+#### A. `brak odpowiedzi /healthz` (krytyczny)
+
+1. Sprawdź kontenery: `docker compose ps` — czy `caddy` i `api` są `healthy`.
+2. Sprawdź wejście: `curl -i http://127.0.0.1:8080/healthz` oraz
+   `curl -i http://127.0.0.1:8090/api/health`.
+3. Logi: `docker compose logs --tail=200 caddy api`.
+4. Napraw: `docker compose up -d --force-recreate <usługa>`; jeśli API nie wstaje —
+   sprawdź migracje i miejsce na dysku (§ 5.2 B).
+5. Eskaluj: brak przywrócenia w 15 minut albo awaria w trakcie pielgrzymki →
+   utrzymujący + organizator natychmiast.
+
+#### B. `wolne miejsce` (ostrzeżenie < 15%, krytyczny < 5%)
+
+1. `df -h`, `docker system df`, `du -sh "$BACKUP_DEST"`.
+2. Plan retencji: `./infra/scripts/retention.sh --dry-run`, potem bez `--dry-run`.
+3. Wyczyść stare obrazy/logi: `docker image prune -f`, rotacja logów Dockera.
+4. **Nie usuwaj** najnowszej kopii ani `last-backup.json`.
+5. Eskaluj: poniżej 5% natychmiast; poniżej 2% — wstrzymaj wdrożenia.
+
+#### C. `brak backupu / backup starszy niż 26 h` (krytyczny)
+
+1. `cat "$BACKUP_DEST/last-backup.json"` i `tail -50 /var/log/ordynariat/backup.log`.
+2. Sprawdź blokadę: `fuser "$BACKUP_DEST/.backup.lock"` — jeśli trwa inny przebieg,
+   poczekaj; kod `3` nie jest błędem.
+3. Sprawdź miejsce (alert B) i dostęp do API: `curl -i http://127.0.0.1:8090/api/health`.
+4. Uruchom ręcznie: `./infra/scripts/backup.sh --mode auto`.
+   Gdy API nie odpowiada: `--mode sqlite` (albo kontener
+   `infra/docker/docker-compose.backup.yml`). Bez klucza `age` backup **nie może**
+   opuścić serwera — uzupełnij `infra/age/recipient.txt` i powtórz.
+5. Sprawdź wynik: `manifest.json`, `PRAGMA integrity_check`, `last-backup.json`.
+6. Eskaluj: brak jakiegokolwiek backupu > 48 h → utrzymujący; utrata klucza
+   prywatnego `age` → natychmiast, bo wszystkie kopie są nieczytelne.
+
+#### D. `błędy 5xx > 1%` (ostrzeżenie)
+
+1. `grep '"status":5' /var/log/caddy/access.log | tail -50`.
+2. `docker compose logs --tail=200 api` — błędy bazy, brak miejsca, limity.
+3. Sprawdź ostatnie wdrożenie: jeśli 5xx zaczęły się po deployu, wykonaj rollback
+   (§ 2.3).
+4. Eskaluj: > 5% albo błędy dotyczą zapisu uczestnika → natychmiast.
+
+### 5.3 Przegląd wydań PocketBase
+
+Workflow `.github/workflows/pocketbase-watch.yml` porównuje `PB_VERSION`
+z najnowszym wydaniem raz w tygodniu i publikuje różnicę w podsumowaniu.
+Aktualizacja to **zmiana backendu**, nie rutynowy bump:
+
+1. Przeczytaj informacje o wydaniu i zmiany łamiące.
+2. Zaktualizuj `PB_VERSION` i `PB_SHA256` (D-02).
+3. Uruchom testy integracyjne (T-06..T-09).
+4. Wdróż na staging, wykonaj smoke test, dopiero potem produkcja.
+5. Workflow nie tworzy issue automatycznie — treść przygotowaną w podsumowaniu
+   zgłasza człowiek (AGENTS.md §3).
+
 
 ## 6. Migracje bazy
 
@@ -245,7 +384,7 @@ docker compose exec api /pb/pocketbase migrate history
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2); szczegóły w § 12(b) |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużytych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
 | 429 przy wysyłce kodu dla całej grupy naraz | wbudowany limiter kluczuje po adresie IP, a pielgrzymi dzielą jedno WiFi | poluzuj próg IP w ustawieniach `RateLimits` (nie wyłączaj) i polegaj na limitach per e-mail z hooka |
-| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | skrypt `infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md) musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
+| Backup kończy się sukcesem, ale brakuje zdjęć | skopiowano tylko `data.db`, pominięto `storage/` | skrypt `infra/scripts/backup.sh` musi kopiować cały wolumen; zweryfikuj zawartość archiwum (zadanie `D-15`) |
 | Wszyscy użytkownicy wylogowani po wdrożeniu | zmieniono/utracono klucz podpisu tokenów w `pb_data` | odtwórz wolumen z backupu; klucz **musi** być w backupie |
 
 ### 7.1 Progi OTP
@@ -404,7 +543,7 @@ df -h /
 ```
 
 **Kryterium sukcesu:** ponad 20% wolnego miejsca i udany backup ręczny
-(`./infra/scripts/backup.sh` [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)) po sprzątaniu.
+(`./infra/scripts/backup.sh`) po sprzątaniu.
 
 **Czego nie robić:** NIE usuwaj wolumenu `pb_data`, NIE usuwaj ostatniego dobrego
 backupu, NIE używaj `docker compose down -v`, NIE kasuj logów bieżącej awarii
@@ -471,7 +610,7 @@ age -d -i ~/.age/key.txt /var/backups/ordynariat/<plik>.age | tar -tzf - | head
 mkdir -p /tmp/restore-check && tar -xzf <rozpakowany> -C /tmp/restore-check
 sqlite3 /tmp/restore-check/pb_data/data.db "PRAGMA integrity_check;"
 # wykonaj świeży backup ręczny:
-./infra/scripts/backup.sh --label "po-wykryciu-uszkodzenia"  # [PLANOWANE — Z-17](../backlog/zadania/Z-17.md)
+./infra/scripts/backup.sh --label "po-wykryciu-uszkodzenia"
 ```
 
 **Kryterium sukcesu:** `integrity_check` zwraca `ok`, archiwum zawiera `data.db`
