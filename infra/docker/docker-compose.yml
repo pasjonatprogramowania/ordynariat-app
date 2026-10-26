@@ -96,7 +96,8 @@ services:
       # domena (Caddy wystawi certyfikat ACME). Wartość MUSI odpowiadać
       # portowi wewnętrznemu 80 - host mapuje go na 8080 w override.
       APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
-      CADDY_EMAIL: '${CADDY_EMAIL:-}'
+      # Caddy wymaga niepustego adresu w `email`; pusta zmienna wywala start.
+      CADDY_EMAIL: '${CADDY_EMAIL:-admin@example.com}'
       STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'
       STAGING_BASIC_AUTH_HASH: '${STAGING_BASIC_AUTH_HASH:-}'
     volumes:

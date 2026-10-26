@@ -30,6 +30,8 @@ const whoFor = (collection) => {
     return 'uczestnik: własny rekord; anonim: create przy otwartych zapisach; admin: wszystko'
   if (collection === 'access_logs' || collection === 'email_messages')
     return 'admin (odczyt); zapis tylko hook backendowy'
+  if (collection === 'push_outbox')
+    return 'brak dostępu przez API; zapis tylko hook; odczyt przez konto techniczne workera'
   if (['songs', 'prayers', 'plan_days', 'events', 'map_points'].includes(collection)) {
     return 'publiczne: opublikowane treści; admin: wszystko'
   }

@@ -154,7 +154,10 @@ async function main() {
   const PB_URL = process.env.PB_URL ?? 'http://127.0.0.1:8090'
 
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
-    console.warn('push-worker: brak kluczy VAPID — funkcja wyłączona, kończę z kodem 0.')
+    console.warn('push-worker: brak kluczy VAPID — funkcja wyłączona (kontener pozostaje bezczynny).')
+    // Tryb usługi: nie kończ procesu, żeby Docker nie restartował go w pętli.
+    // `--once` kończy się od razu (kod 0) — używane w diagnostyce.
+    if (!once) setInterval(() => {}, 60 * 60 * 1000)
     return
   }
 
