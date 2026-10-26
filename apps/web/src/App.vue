@@ -1,22 +1,16 @@
 <script setup lang="ts">
 /**
  * Korzeń aplikacji pielgrzyma: szkielet, nawigacja, wybór pielgrzymki i stan sieci.
- * Treści ładują się tu centralnie (pielgrzymki → treści → dane prywatne),
- * żeby widoki tylko czytały ze store'ów (stale-while-revalidate, ADR-0005 § 3).
+ * Warstwa danych (Pinia, api-client, kolejka) ładuje się po pierwszym renderze,
+ * żeby bootstrap nie blokował głównego wątku (P-09).
  */
-import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
-import { writeQueue } from '@/app/queue'
-import { useFavoritesStore } from '@/stores/favorites'
-import { useLibraryStore } from '@/stores/library'
-import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
-import { useUserPointsStore } from '@/stores/userPoints'
 
 /** Nawigacja i wybór pielgrzymki poza krytyczną ścieżką startu (P-09). */
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
@@ -27,11 +21,8 @@ const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/O
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useSessionStore()
-const pilgrimage = usePilgrimageStore()
-const library = useLibraryStore()
-const favorites = useFavoritesStore()
-const userPoints = useUserPointsStore()
+const lastUpdatedAt = ref<string | null>(null)
+let disposeAppData: (() => void) | undefined
 
 const {
   visible: updateVisible,
@@ -51,69 +42,31 @@ const title = computed(() => {
   return t('common.appTitle')
 })
 
-/** Treści wybranej pielgrzymki + dane prywatne (tylko po zalogowaniu). */
-const loadAll = async (): Promise<void> => {
-  await pilgrimage.load()
-  const activeId = pilgrimage.active?.id
-  if (!activeId) return
-  await library.load(activeId)
-  if (session.isAuthenticated) {
-    await Promise.all([favorites.load(activeId), userPoints.load(activeId)])
-  }
-}
-
-const retryPendingWrites = () => {
-  if (navigator.onLine) void writeQueue.flush().catch(() => undefined)
-}
 const refreshApp = () => void applyUpdate()
-const onReconnect = () => {
-  retryPendingWrites()
-  void loadAll()
-}
 
 onMounted(() => {
-  window.addEventListener('online', onReconnect)
-  void loadAll()
-  retryPendingWrites()
+  void import('@/app/appData').then(({ initAppData }) => {
+    disposeAppData = initAppData((value) => {
+      lastUpdatedAt.value = value
+    })
+  })
 })
 onUnmounted(() => {
-  window.removeEventListener('online', onReconnect)
+  disposeAppData?.()
 })
 
-// Jednorazowy komunikat „gotowe offline" - nie wraca po każdym starcie.
+// Jednorazowy komunikat "gotowe offline" - nie wraca po każdym starcie.
 watch(offlineReady, (ready) => {
   if (!ready) return
   Notify.create({ message: t('pwa.offlineReady'), icon: 'mdi-cloud-check-outline', timeout: 4000 })
   dismissOfflineReady()
 })
-
-// Wylogowanie (także przez 401) nie zostawia danych osobowych w kolejce.
-watch(
-  () => session.isAuthenticated,
-  (authenticated) => {
-    if (authenticated) return
-    void writeQueue.clear().catch(() => undefined)
-    try {
-      sessionStorage.removeItem('ordynariat:signup:draft')
-    } catch {
-      /* ignore */
-    }
-  },
-)
-
-// Zmiana pielgrzymki przeładowuje treści (cache czyści store).
-watch(
-  () => pilgrimage.activeId,
-  (id) => {
-    if (id) void library.load(id)
-  },
-)
 </script>
 
 <template>
   <AppShell :title="title">
     <template #status>
-      <NetworkStatusBar :last-updated-at="library.lastUpdatedAt" />
+      <NetworkStatusBar :last-updated-at="lastUpdatedAt" />
     </template>
 
     <template #actions>

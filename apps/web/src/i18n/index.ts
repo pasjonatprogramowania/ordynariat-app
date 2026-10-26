@@ -2,7 +2,7 @@
 import { createI18n } from 'vue-i18n'
 import pl from '@/locales/pl.json'
 import sharedPl from '@ordynariat/shared/locales/pl.json'
-import { polishDateTimeFormats, polishNumberFormats, polishPluralRule } from '@ordynariat/shared'
+import { polishDateTimeFormats, polishNumberFormats, polishPluralRule } from '@ordynariat/shared/i18n'
 
 export const i18n = createI18n({
   legacy: false,

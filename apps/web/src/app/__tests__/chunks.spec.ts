@@ -51,4 +51,10 @@ describe('podział na chunki (P-09)', () => {
 
     expect(totalBytes).toBeLessThanOrEqual(INITIAL_JS_LIMIT_BYTES)
   })
+
+  it.skipIf(!hasDist)('start nie ładuje zod (walidacja poza krytyczną ścieżką)', () => {
+    const { files } = computeStartJs(DIST)
+
+    expect(files.some((item) => item.file.includes('vendor-zod'))).toBe(false)
+  })
 })
