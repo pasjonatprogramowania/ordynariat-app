@@ -32,12 +32,14 @@
 			roll_size 10MiB
 			roll_keep 5
 		}
-		# Filtry działają w module `filter`, nie w `json` (Caddy 2.8+).
-		# Usuwamy nagłówek Authorization i cały query string, potem kodujemy JSON.
+		# Filtr + JSON (Caddy 2.8+): usuwa nagłówek Authorization i cały query
+		# string; format JSON czyta healthcheck.sh (D-18).
 		format filter {
 			request>headers>Authorization delete
 			request>uri regexp "[?].*" ""
-			wrap json
+			wrap json {
+				time_format iso8601
+			}
 		}
 	}
 
@@ -49,6 +51,7 @@
 	# Ważne: `respond` jest w kolejności Caddy PO grupach `handle`, więc
 	# blokady MUSZĄ być w `handle` - inaczej /_/ trafia do fallbacku SPA
 	# i zwraca 200 (sprawdzone na żywym stosie).
+	# Smoke test i monitoring nie zależą od frontendu ani bazy (D-04/D-18).
 	handle /healthz {
 		respond "ok" 200
 	}

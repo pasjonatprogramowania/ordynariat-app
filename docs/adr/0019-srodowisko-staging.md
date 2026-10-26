@@ -1,4 +1,4 @@
-# ADR-0018: Środowisko staging na tym samym serwerze co produkcja
+# ADR-0019: Środowisko staging na tym samym serwerze co produkcja
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-10-25

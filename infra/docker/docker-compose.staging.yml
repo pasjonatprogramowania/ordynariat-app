@@ -1,4 +1,4 @@
-# Nadpisanie staging (D-13, ADR-0018) — nakładka na docker-compose.yml.
+# Nadpisanie staging (D-13, ADR-0019) — nakładka na docker-compose.yml.
 # Ten sam zestaw usług co produkcja, ale: osobny projekt compose
 # (`ordynariat-staging`), osobne wolumeny, inne porty hosta, seed startowy
 # i Basic Auth + noindex przez montowany snippet staging.caddy.

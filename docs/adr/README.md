@@ -61,7 +61,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0015](0015-quasar-zamiast-vuetify.md) | Quasar zamiast Vuetify jako warstwa UI | Zatwierdzony | 2026-10-22 |
 | [0016](0016-lokalne-fonty-i-ikony.md) | Lokalne hostowanie fontów i ikon (bez Google Fonts) | Zatwierdzony | 2026-10-25 |
 | [0017](0017-kolejka-offline-natywny-indexeddb.md) | Kolejka zapisów offline na natywnym IndexedDB | Zatwierdzony | 2026-10-25 |
-| [0018](0018-srodowisko-staging.md) | Środowisko staging na tym samym serwerze co produkcja | Zatwierdzony | 2026-10-25 |
+| [0018](0018-proweniencja-tresci-spiewnika-i-modlitw.md) | Proweniencja treści śpiewnika i modlitw | Zatwierdzony | 2026-10-25 |
+| [0019](0019-srodowisko-staging.md) | Środowisko staging na tym samym serwerze co produkcja | Zatwierdzony | 2026-10-25 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

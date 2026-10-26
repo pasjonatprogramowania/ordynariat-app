@@ -85,15 +85,22 @@ function parseUp(content) {
     }
   }
 
+  // Tylko wywołania na zmiennej, która jest znaną kolekcją. Wywołania
+  // w helperach (np. `collection.fields.removeByName` w funkcji używanej
+  // przez `down`) nie mają mapowania i nie dotyczą sekcji up - pomijamy je,
+  // żeby nie zgłaszać fałszywego „usunięcia pola”.
   const removeRe = /(\w+)\.fields\.removeByName\(\s*['"]([^'"]+)['"]\s*\)/g
   while ((m = removeRe.exec(up)) !== null) {
-    const collection = varToCollection.get(m[1]) || m[1]
+    const collection = varToCollection.get(m[1])
+    if (!collection) continue
     removedFields.push({ collection, field: m[2] })
   }
 
   const deleteRe = /app\.delete\(\s*(\w+)\s*\)/g
   while ((m = deleteRe.exec(up)) !== null) {
-    deletedCollections.push(varToCollection.get(m[1]) || m[1])
+    const collection = varToCollection.get(m[1])
+    if (!collection) continue
+    deletedCollections.push(collection)
   }
 
   return { created, added, removedFields, deletedCollections }

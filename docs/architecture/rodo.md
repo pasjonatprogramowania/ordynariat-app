@@ -82,7 +82,7 @@ dokumentach jest opisowa i nie zmienia tego ustalenia.
 | Logi uwierzytelniania | 12 mies. | zadanie cykliczne |
 | Kody OTP (`_otps`) | automatycznie po wygaśnięciu (15 min) | cron PocketBase |
 | Kolejka e-maili | 90 dni | zadanie cykliczne |
-| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `backup.sh` (`D-15`–`D-17`) |
+| Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` (`D-15`-`D-17`) |
 | Raporty retencyjne (`retention_reports`) | 24 mies. | raport jest nieodwracalnym dowodem procesu; usuwany zadaniem cyklicznym po 24 mies. |
 | Wnioski osób (rejestr) | 24 mies. | rejestr w panelu organizatora; wpis usuwany po 24 mies. od zamknięcia wniosku |
 | Subskrypcje push (`push_subscriptions`) `[PLANOWANE]` | do wycofania zgody; maks. 12 mies. od `pilgrimages.end_date` | kasowanie przy wyłączeniu powiadomień + zadanie cykliczne |
