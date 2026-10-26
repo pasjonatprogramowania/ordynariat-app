@@ -97,8 +97,8 @@ describe('repozytoria treści', () => {
     await new EventsRepository(api).list('p1')
     await new PilgrimagesRepository(api).published()
 
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v1:songs:p1')
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v1:events:p1')
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1')
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:events:p1')
   })
 
   it('nie cacheuje szkiców pielgrzymek (lista organizatora)', async () => {

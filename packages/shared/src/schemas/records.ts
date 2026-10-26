@@ -10,6 +10,7 @@
  * a maper zamienia puste wartości na `undefined`.
  */
 import { z } from 'zod'
+import { LICENSE_STATUSES } from '../provenance.js'
 
 const id = z.string().min(1)
 /** Wymagany tekst - pusty string nie jest dopuszczany. */
@@ -20,6 +21,29 @@ const optionalNumber = z.union([z.number(), z.null()]).optional()
 const optionalBool = z.union([z.boolean(), z.null()]).optional()
 const optionalRelation = z.union([z.string(), z.null()]).optional()
 const stringList = z.array(z.string())
+const licenseStatus = z.union([z.enum(LICENSE_STATUSES), z.literal('')]).optional()
+
+/** Pola proweniencji wspólne dla `songs` i `prayers` (ADR-0018). */
+const provenanceFields = {
+  author_text: optionalText(200),
+  author_music: optionalText(200),
+  translator: optionalText(200),
+  arrangement: optionalText(200),
+  death_dates: optionalText(300),
+  source_name: optionalText(300),
+  source_url: optionalText(512),
+  source_page: optionalText(120),
+  source_accessed_at: optionalText(64),
+  second_source_name: optionalText(300),
+  second_source_url: optionalText(512),
+  license_status: licenseStatus,
+  license_code: optionalText(120),
+  license_url: optionalText(512),
+  attribution: optionalText(1000),
+  verified_at: optionalText(64),
+  verified_by: optionalText(160),
+  verification_note: optionalText(4000),
+}
 
 export const shirtSizeSchema = z
   .union([z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']), z.literal('')])
@@ -117,6 +141,7 @@ export const songRecordSchema = z.object({
   lines: z.array(songLineRecordSchema),
   sort_order: optionalNumber,
   is_published: optionalBool,
+  ...provenanceFields,
 })
 
 export const prayerRecordSchema = z.object({
@@ -129,6 +154,7 @@ export const prayerRecordSchema = z.object({
   body: text(50000),
   sort_order: optionalNumber,
   is_published: optionalBool,
+  ...provenanceFields,
 })
 
 export const planDayRecordSchema = z.object({

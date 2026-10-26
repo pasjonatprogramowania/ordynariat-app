@@ -28,6 +28,24 @@ test('content — pięć kolekcji z kompletem pól (B-04)', { skip: !UP && 'brak
     'lines',
     'sort_order',
     'is_published',
+    'author_text',
+    'author_music',
+    'translator',
+    'arrangement',
+    'death_dates',
+    'source_name',
+    'source_url',
+    'source_page',
+    'source_accessed_at',
+    'second_source_name',
+    'second_source_url',
+    'license_status',
+    'license_code',
+    'license_url',
+    'attribution',
+    'verified_at',
+    'verified_by',
+    'verification_note',
   ]) {
     assert.ok(fieldNames(s).includes(f), `songs: brak pola ${f}`)
   }
@@ -41,6 +59,24 @@ test('content — pięć kolekcji z kompletem pól (B-04)', { skip: !UP && 'brak
     'body',
     'sort_order',
     'is_published',
+    'author_text',
+    'author_music',
+    'translator',
+    'arrangement',
+    'death_dates',
+    'source_name',
+    'source_url',
+    'source_page',
+    'source_accessed_at',
+    'second_source_name',
+    'second_source_url',
+    'license_status',
+    'license_code',
+    'license_url',
+    'attribution',
+    'verified_at',
+    'verified_by',
+    'verification_note',
   ]) {
     assert.ok(fieldNames(pr).includes(f), `prayers: brak pola ${f}`)
   }
@@ -99,6 +135,17 @@ test(
     assert.equal(fieldByName(m, 'distance_km').type, 'number')
     const { body: pr } = await getCollection('prayers', token)
     assert.equal(fieldByName(pr, 'body').type, 'editor')
+    const { body: s2 } = await getCollection('songs', token)
+    assert.deepEqual([...fieldByName(s2, 'license_status').values].sort(), [
+      'cc_by',
+      'cc_by_nd',
+      'cc_by_sa',
+      'forbidden',
+      'licensed',
+      'permission',
+      'public_domain',
+      'unknown',
+    ])
   },
 )
 

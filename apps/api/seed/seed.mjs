@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const DATA = join(ROOT, 'legacy', 'pielgrzym-vue', 'src', 'data')
+const CONTENT = join(ROOT, 'apps', 'api', 'content', 'catalog.json')
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
@@ -146,41 +147,48 @@ async function main() {
     )
   }
 
-  const songs = load('songs.json')
-  for (const [i, s] of songs.entries()) {
-    await upsert(
-      'songs',
-      `pilgrimage = '${pgRec.id}' && slug = '${s.id}'`,
-      {
-        pilgrimage: pgRec.id,
-        slug: s.id,
-        title: s.title,
-        category: s.category || '',
-        author: s.author || '',
-        lines: s.lines || [],
-        is_published: true,
-        sort_order: i,
-      },
-      token,
-    )
-  }
-
-  const prayers = load('prayers.json')
-  for (const [i, p] of prayers.entries()) {
-    await upsert(
-      'prayers',
-      `pilgrimage = '${pgRec.id}' && slug = '${p.id}'`,
-      {
-        pilgrimage: pgRec.id,
-        slug: p.id,
-        title: p.title,
-        subtitle: p.sub || '',
-        body: p.text || '',
-        is_published: true,
-        sort_order: i,
-      },
-      token,
-    )
+  // Treści pochodzą z rejestru proweniencji (ADR-0018). Rekordy bez
+  // potwierdzonej licencji i recenzji pozostają `is_published = false`.
+  const catalog = JSON.parse(readFileSync(CONTENT, 'utf8'))
+  for (const item of catalog.items) {
+    if (item.pilgrimage_slug !== pg.slug) continue
+    const collection = item.item_type === 'song' ? 'songs' : 'prayers'
+    const common = {
+      pilgrimage: pgRec.id,
+      slug: item.slug,
+      title: item.title,
+      category: item.category || '',
+      sort_order: item.sort_order ?? 0,
+      is_published: item.is_published === true,
+      author_text: item.author_text || '',
+      author_music: item.author_music || '',
+      translator: item.translator || '',
+      arrangement: item.arrangement || '',
+      death_dates: item.death_dates || '',
+      source_name: item.source_name || '',
+      source_url: item.source_url || '',
+      source_page: item.source_page || '',
+      source_accessed_at: item.source_accessed_at || '',
+      second_source_name: item.second_source_name || '',
+      second_source_url: item.second_source_url || '',
+      license_status: item.license_status || 'unknown',
+      license_code: item.license_code || '',
+      license_url: item.license_url || '',
+      attribution: item.attribution || '',
+      verified_at: item.verified_at || '',
+      verified_by: item.verified_by || '',
+      verification_note: item.verification_note || '',
+    }
+    const payload =
+      item.item_type === 'song'
+        ? {
+            ...common,
+            author: (item.author_text || '').slice(0, 120),
+            tags: item.tags || [],
+            lines: item.lines || [],
+          }
+        : { ...common, subtitle: item.subtitle || '', body: item.body || '' }
+    await upsert(collection, `pilgrimage = '${pgRec.id}' && slug = '${item.slug}'`, payload, token)
   }
 
   const plan = load('plan.json')
