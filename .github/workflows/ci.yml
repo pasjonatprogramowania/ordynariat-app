@@ -208,6 +208,9 @@ jobs:
           unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
           chmod +x "$RUNNER_TEMP/pb/pocketbase"
           echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
+      - name: Narzędzia backupu (age)
+        run: sudo apt-get update && sudo apt-get install -y age
+
       - name: Testy integracyjne
         run: npm run test:integration
         env:
