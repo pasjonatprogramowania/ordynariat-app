@@ -1,0 +1,221 @@
+{
+  "pilgrimages": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "p1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "pilgrimages",
+        "name": "Pielgrzymka Przykładowa",
+        "slug": "pielgrzymka-przykladowa-2027",
+        "edition": 34,
+        "start_date": "2027-08-15 06:00:00.000Z",
+        "end_date": "2027-08-20 18:00:00.000Z",
+        "description": "Przykładowa pielgrzymka do testów kontraktu.",
+        "status": "published",
+        "enrollment_open": true,
+        "enrollment_opens_at": "",
+        "enrollment_closes_at": "",
+        "capacity": 100,
+        "contact_name": "Osoba Kontaktowa",
+        "contact_phone": "+48500000002",
+        "contact_email": "kontakt@example.com",
+        "hero_image": "",
+        "privacy_policy_url": "",
+        "ical_token": "",
+        "collect_pesel": false,
+        "retention_months": 12,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "songs": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "s1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "songs",
+        "pilgrimage": "p1",
+        "slug": "piesn-przykladowa",
+        "title": "Pieśń Przykładowa",
+        "author": "Autor Przykładowy",
+        "category": "poranna",
+        "tags": ["poranna", "wspólna"],
+        "lines": [{ "text": "Przykładowy wers", "chords": "D G" }],
+        "sort_order": 1,
+        "is_published": true,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "prayers": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "mod1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "prayers",
+        "pilgrimage": "p1",
+        "slug": "modlitwa-przykladowa",
+        "title": "Modlitwa Przykładowa",
+        "category": "poranna",
+        "subtitle": "Na rozpoczęcie dnia",
+        "body": "Przykładowy tekst modlitwy.",
+        "sort_order": 1,
+        "is_published": true,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "plan_days": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "d1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "plan_days",
+        "pilgrimage": "p1",
+        "date": "2027-08-15 06:00:00.000Z",
+        "day_number": 1,
+        "title": "Dzień pierwszy",
+        "route": "Trasa przykładowa",
+        "is_published": true,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "events": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "e1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "events",
+        "pilgrimage": "p1",
+        "day": "d1",
+        "slug": "msza-otwarcia",
+        "title": "Msza otwarcia",
+        "type": "mass",
+        "starts_at": "2027-08-15 08:00:00.000Z",
+        "ends_at": "2027-08-15 09:00:00.000Z",
+        "place_name": "Miejsce przykładowe",
+        "address": "",
+        "lat": 52.2297,
+        "lng": 21.0122,
+        "description": "Przykładowe wydarzenie.",
+        "tips": ["Zabierz wodę"],
+        "groups": [],
+        "contact_name": "",
+        "contact_role": "",
+        "contact_phone": "",
+        "sort_order": 1,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "map_points": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "m1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "map_points",
+        "pilgrimage": "p1",
+        "name": "Punkt Przykładowy",
+        "description": "Przykładowy punkt na mapie.",
+        "lat": 52.2297,
+        "lng": 21.0122,
+        "category": "postój",
+        "distance_km": 1.5,
+        "is_published": true,
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "participants": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "pt1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "participants",
+        "pilgrimage": "p1",
+        "user": "",
+        "group": "",
+        "first_name": "Jan",
+        "last_name": "Przykładowy",
+        "email": "jan.przykladowy@example.com",
+        "phone": "+48500000001",
+        "birth_date": "",
+        "pesel": "",
+        "address": "",
+        "shirt_size": "",
+        "health_notes": "",
+        "emergency_contact_name": "",
+        "emergency_contact_phone": "",
+        "status": "confirmed",
+        "notes": "",
+        "consent_processing": true,
+        "consent_health": false,
+        "consent_image": false,
+        "consent_version": "2026-01",
+        "consent_at": "",
+        "consent_source": "web",
+        "consent_ip_hash": "",
+        "deletion_requested_at": "",
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  },
+  "users": {
+    "page": 1,
+    "perPage": 30,
+    "totalItems": 1,
+    "totalPages": 1,
+    "items": [
+      {
+        "id": "u1",
+        "collectionId": "<KOLEKCJA>",
+        "collectionName": "users",
+        "email": "jan.przykladowy@example.com",
+        "name": "Jan Przykładowy",
+        "phone": "",
+        "role": "user",
+        "active_pilgrimage": "",
+        "consent_marketing": false,
+        "last_login_at": "",
+        "created": "2027-01-01 10:00:00.000Z",
+        "updated": "2027-01-01 10:00:00.000Z"
+      }
+    ]
+  }
+}

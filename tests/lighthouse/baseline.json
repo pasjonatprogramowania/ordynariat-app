@@ -2,5 +2,7 @@
   "lcpMs": 2500,
   "cls": 0.1,
   "tbtMs": 300,
-  "initialJsKb": 250
+  "ttiMs": 3500,
+  "initialJsKb": 250,
+  "measuredAt": "2026-10-25T00:00:00.000Z"
 }

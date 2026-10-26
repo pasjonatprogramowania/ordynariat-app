@@ -1,5 +1,6 @@
-// Konfiguracja Playwright dla testów E2E (D-07, T-10).
-// Domyślnie bez webServer - stos stawia CI przez docker compose.
+// Konfiguracja Playwright dla testów E2E (D-07, T-10/T-11).
+// Bez webServer - stos stawia CI przez docker compose,
+// a wybór przeglądarek i retry zależy od środowiska.
 // `E2E_DEV_SERVER=1` uruchamia lokalny dev server Vite (szybka pętla developerska).
 import { defineConfig, devices } from '@playwright/test'
 
@@ -30,5 +31,12 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
+    {
+      // Offline (T-11): service workers muszą być dozwolone, inaczej
+      // test cache'owania nie ma sensu.
+      name: 'chromium-offline',
+      use: { ...devices['Desktop Chrome'], serviceWorkers: 'allow' },
+    },
   ],
 })

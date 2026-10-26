@@ -21,7 +21,7 @@ const ICS = [
   'VERSION:2.0',
   'PRODID:-//Ordynariat Polowy WP//Pielgrzym//PL',
   'BEGIN:VEVENT',
-  'UID:event-1@ordynariat.example.org',
+  'UID:event-1@example.org',
   'DTSTAMP:20270815T040000Z',
   'DTSTART:20270815T040000Z',
   'DTEND:20270815T050000Z',

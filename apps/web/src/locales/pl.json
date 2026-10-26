@@ -67,7 +67,6 @@
     "pushConsent": "Chcę otrzymywać powiadomienia, gdy plan pielgrzymki się zmieni. Zgodę mogę wycofać w każdej chwili, wyłączając ten przełącznik.",
     "pushIosInstall": "Dodaj aplikację do ekranu głównego, aby włączyć powiadomienia.",
     "pushDenied": "Powiadomienia są zablokowane w ustawieniach przeglądarki.",
-    "pushUnsupported": "Ta przeglądarka nie obsługuje powiadomień push.",
     "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie."
   },
   "prayer": {
@@ -85,6 +84,7 @@
     "title": "Śpiewnik",
     "search": "Szukaj pieśni, kategorii...",
     "noResults": "Nie znaleziono pieśni",
+    "count": "1 pieśń | {count} pieśni | {count} pieśni | {count} pieśni",
     "author": "Autor sł.",
     "category": "Kategoria",
     "copy": "Kopiuj",

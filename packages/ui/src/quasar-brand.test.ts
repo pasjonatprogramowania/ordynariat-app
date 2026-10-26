@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -40,7 +40,9 @@ describe('domyślne opcje wtyczek Quasara', () => {
 })
 
 describe('zmienne SASS Quasara', () => {
-  const sass = readFileSync(resolve(process.cwd(), 'src/quasar-variables.sass'), 'utf-8')
+  const fromPackage = resolve(process.cwd(), 'src/quasar-variables.sass')
+  const fromRoot = resolve(process.cwd(), 'packages/ui/src/quasar-variables.sass')
+  const sass = readFileSync(existsSync(fromPackage) ? fromPackage : fromRoot, 'utf-8')
 
   it('zeruje promień zaokrągleń', () => {
     expect(sass).toMatch(/\$button-border-radius:\s*0px/)

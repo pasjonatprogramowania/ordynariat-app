@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATIONS_DIR = join(ROOT, 'apps', 'api', 'migrations')
 const HOOKS_DIR = join(ROOT, 'apps', 'api', 'hooks')
-const PB_BIN = process.env.PB_BIN || 'C:/Users/pawel/AppData/Local/Temp/opencode/pb0405/bin/pocketbase.exe'
+const PB_BIN =
+  process.env.PB_BIN || join(ROOT, process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase')
 
 export async function serverUp(base) {
   try {
@@ -52,29 +53,50 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
   )
   const logFile = process.env.PB_TEST_LOG
   const stdio = logFile ? ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] : 'ignore'
-  const proc = spawn(
-    PB_BIN,
-    [
-      'serve',
-      `--http=127.0.0.1:${port}`,
-      `--dir=${data}`,
-      `--migrationsDir=${MIGRATIONS_DIR}`,
-      `--hooksDir=${HOOKS_DIR}`,
-    ],
-    { env: { ...process.env, ...env }, stdio },
-  )
-  const deadline = Date.now() + 60000
-  while (!(await serverUp(base))) {
-    if (proc.exitCode !== null) throw new Error('serwer PB zakończył się przedwcześnie')
-    if (Date.now() > deadline) throw new Error('timeout oczekiwania na serwer PB')
-    await new Promise((r) => setTimeout(r, 500))
-  }
-  const cleanup = () => {
-    try {
-      proc.kill()
-    } catch {
-      // proces już nie żyje — sprzątanie katalogu i tak się odbędzie
+  const serve = () =>
+    spawn(
+      PB_BIN,
+      [
+        'serve',
+        // Bez dev-logów PB: w trybie dev PocketBase drukuje treść maila z kodem OTP.
+        '--dev=false',
+        `--http=127.0.0.1:${port}`,
+        `--dir=${data}`,
+        `--migrationsDir=${MIGRATIONS_DIR}`,
+        `--hooksDir=${HOOKS_DIR}`,
+      ],
+      { env: { ...process.env, ...env }, stdio },
+    )
+  const waitHealthy = async (child) => {
+    const deadline = Date.now() + 60000
+    while (!(await serverUp(base))) {
+      if (child.exitCode !== null) throw new Error('serwer PB zakończył się przedwcześnie')
+      if (Date.now() > deadline) throw new Error('timeout oczekiwania na serwer PB')
+      await new Promise((r) => setTimeout(r, 500))
     }
+  }
+  let proc = serve()
+  await waitHealthy(proc)
+  const stopProc = () =>
+    new Promise((resolve) => {
+      if (proc.exitCode !== null) return resolve()
+      proc.once('exit', resolve)
+      try {
+        proc.kill()
+      } catch {
+        resolve()
+      }
+      setTimeout(resolve, 5000)
+    })
+  const restart = async () => {
+    await stopProc()
+    proc = serve()
+    await waitHealthy(proc)
+  }
+  const cleanup = async () => {
+    // Czekamy na zwolnienie portu — kolejny plik testowy często używa tego
+    // samego numeru, a PB nie wstanie na porcie w stanie zamykania.
+    await stopProc()
     try {
       rmSync(data, { recursive: true, force: true })
     } catch {
@@ -82,5 +104,5 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
     }
   }
   process.on('exit', cleanup)
-  return { base, dataDir: data, cleanup }
+  return { base, dataDir: data, cleanup, restart }
 }

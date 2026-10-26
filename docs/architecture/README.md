@@ -418,6 +418,7 @@ Porty lokalne: `5173` web · `5174` admin · `8090` API · `8080` Caddy.
 | [`przeglad-regul.md`](przeglad-regul.md) | checklista przeglądu reguł dostępu przed wydaniem (R-11) |
 | [`podatnosci.md`](podatnosci.md) | progi naprawy, rejestr wyjątków i proces skanowania podatności (R-12) |
 | [`wydajnosc.md`](wydajnosc.md) | budżety startu, chunki, cache Workboxa i pomiar pierwszego renderu |
+| [`testy.md`](testy.md) | piramida testów, dane testowe, komendy i ograniczenia |
 | [`api.md`](api.md) | endpointy, payloady, kody błędów, przykłady `curl` |
 | [`przewodnik-organizatora.md`](../przewodnik-organizatora.md) | przewodnik dla organizatora bez żargonu |
 | [`CHANGELOG.md`](../../CHANGELOG.md) | historia wydań i release notes |

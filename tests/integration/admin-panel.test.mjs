@@ -94,6 +94,7 @@ async function setup() {
       consent_processing: true,
     })
   ).body
+  assert.ok(group?.id && otherGroup?.id && participant?.id, 'setup: rekordy muszą powstać')
 }
 
 test('E3-11: admin widzi listę użytkowników, zwykły user nie', async () => {

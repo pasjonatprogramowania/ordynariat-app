@@ -81,6 +81,7 @@ const resend = async (): Promise<void> => {
         :loading="busy"
         :disable="!valid"
         :label="t('auth.verify')"
+        data-testid="admin-otp-verify"
         @click="verify"
       />
 
