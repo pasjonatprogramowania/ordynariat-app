@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import vueDevTools from 'vite-plugin-vue-devtools'
 import { manifestOptions } from './src/pwa/manifest'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
@@ -27,12 +28,16 @@ if (process.platform === 'win32') {
 
 export default defineConfig({
   base: '/',
+  devtools: { apply: 'serve' },
+  // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
+  optimizeDeps: { include: ['safe-stable-stringify'] },
   plugins: [
     vue({ template: { transformAssetUrls } }),
     // Jedno miejsce zmiany wyglądu: zmienne SASS Quasara (ADR-0015).
     // Ścieżka MUSI być absolutna - inaczej sass nie znajdzie pliku (import
     // jest dopisywany na górze quasar/src/css/index.sass).
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
+    vueDevTools(),
     VitePWA({
       // Nowy SW czeka na decyzję użytkownika - zakaz automatycznego skipWaiting
       // (ADR-0005 § 5). Rejestracją zajmuje się `src/pwa/registerServiceWorker.ts`.

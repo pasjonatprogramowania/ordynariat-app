@@ -311,7 +311,7 @@ tests/integration/  testy przeciwko PocketBase w kontenerze
 | Menedżer pakietów | `npm` z workspaces (nie pnpm, nie yarn)                                                                   | [0001](docs/adr/0001-monorepo-npm-workspaces.md) |
 | Vue               | 3.5+ (Composition API, `<script setup>`)                                                                  | —                                                |
 | Quasar            | **2.x** (przez `@quasar/vite-plugin`; styl wyłącznie z Quasara — zero własnego CSS)                       | [0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
-| Vite              | **8.3+** (vite@^8.3, @vitejs/devtools, vite-plugin-vue-devtools@9 w dev) - build i PWA bez zmian | [0016](docs/adr/0016-vite-8-vue-devtools-mcp.md) |
+| Vite              | **8.3+** (vite@^8.3, @vitejs/devtools, vite-plugin-vue-devtools@9 w dev) - build i PWA bez zmian | [0020](docs/adr/0020-vite-8-vue-devtools-mcp.md) |
 | TypeScript        | 5.6+, `strict: true`                                                                                      | —                                                |
 | Pinia             | 4.x (setup stores) — wersja zgodna z tym, co zweryfikowano w prototypie (`legacy/pielgrzym-vue` ma 4.0.3) | —                                                |
 | Vue Router        | 4.x, **history mode**                                                                                     | [0007](docs/adr/0007-routing-history-mode.md)    |
