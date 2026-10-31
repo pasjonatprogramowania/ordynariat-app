@@ -109,7 +109,19 @@
     "showPanel": "Pokaż listę",
     "categoriesLabel": "Filtry kategorii punktów",
     "showOnMap": "Pokaż na mapie",
-    "cluster": "{count} punktów w tym miejscu — przybliż"
+    "cluster": "{count} punktów w tym miejscu — przybliż",
+    "categories": {
+      "parking": "Parkingi",
+      "sklepy": "Sklepy",
+      "restauracja": "Restauracje",
+      "punkty": "Punkty",
+      "atrakcje": "Atrakcje",
+      "nocleg": "Noclegi",
+      "sanktuarium": "Sanktuaria",
+      "miasto": "Miasta",
+      "start": "Start",
+      "inne": "Inne"
+    }
   },
   "contact": {
     "title": "Kontakt i wsparcie",

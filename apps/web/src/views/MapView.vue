@@ -64,6 +64,7 @@ let map: L.Map | null = null
 let fitted = false
 const routeLayer = L.layerGroup()
 const savedLayer = L.layerGroup()
+const spiderLayer = L.layerGroup()
 
 /** Kategorie punktów z list organizatora (seed) - do filtrów na mapie. */
 const categories = computed(() => {
@@ -163,15 +164,40 @@ const addClusteredMarkers = (layer: L.LayerGroup, markers: MapMarker[]): void =>
       icon: clusterIcon(cell.length),
       title: t('map.cluster', { count: cell.length }),
     })
-    cluster.on('click', () => map?.setView([lat, lng], Math.min(zoom + 2, 18)))
+    cluster.on('click', () => spiderfy(cell, lat, lng))
     layer.addLayer(cluster)
   }
+}
+
+/** Rozłożenie skupiska wachlarzem, gdy kilka punktów leży w jednym miejscu. */
+const spiderfy = (cell: MapMarker[], lat: number, lng: number): void => {
+  if (!map) return
+  spiderLayer.clearLayers()
+  const zoom = map.getZoom()
+  const center = map.project([lat, lng], zoom)
+  const radius = 46
+  cell.forEach((marker, index) => {
+    const angle = (2 * Math.PI * index) / cell.length - Math.PI / 2
+    const position = L.point(center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle))
+    const latlng = map!.unproject(position, zoom)
+    spiderLayer.addLayer(L.marker([latlng.lat, latlng.lng], { icon: marker.icon }).bindPopup(marker.popup))
+    spiderLayer.addLayer(
+      L.polyline(
+        [
+          [lat, lng],
+          [latlng.lat, latlng.lng],
+        ],
+        { color: '#516169', weight: 1, opacity: 0.7 },
+      ),
+    )
+  })
 }
 
 const draw = (): void => {
   if (!map) return
   routeLayer.clearLayers()
   savedLayer.clearLayers()
+  spiderLayer.clearLayers()
 
   const events = library.events.filter((event) => event.lat != null && event.lng != null)
   // Jedno miejsce = jedna pinezka, nawet gdy odbywa się tam kilka wydarzeń.
@@ -262,7 +288,9 @@ onMounted(() => {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map)
+  spiderLayer.addTo(map)
   map.on('zoomend', draw)
+  map.on('click', () => spiderLayer.clearLayers())
   draw()
   if (visiblePoints.value.length) {
     fitted = true
