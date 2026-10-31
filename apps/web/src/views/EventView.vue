@@ -47,7 +47,7 @@ watchEffect(() => {
     <template v-if="event">
       <q-btn
         flat
-        color="primary"
+        color="accent"
         no-caps
         icon="mdi-arrow-left"
         :label="t('common.back')"
@@ -86,7 +86,7 @@ watchEffect(() => {
         </p>
         <a
           v-if="event.contactPhone"
-          class="text-body2 text-primary"
+          class="text-body2 text-accent"
           :href="`tel:${event.contactPhone.replace(/\s/g, '')}`"
         >
           {{ event.contactPhone }}

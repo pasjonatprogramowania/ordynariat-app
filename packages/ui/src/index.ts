@@ -6,6 +6,7 @@
  */
 export { default as AppShell } from './components/AppShell.vue'
 export { default as EmptyState } from './components/EmptyState.vue'
+export { default as ListSkeleton } from './components/ListSkeleton.vue'
 export { default as ChordDiagram } from './components/ChordDiagram.vue'
 export { default as RichText } from './components/RichText.vue'
 export { default as OtpCodeInput } from './components/OtpCodeInput.vue'

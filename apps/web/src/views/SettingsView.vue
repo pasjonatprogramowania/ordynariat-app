@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useUiStore } from '@/stores/ui'
+import { FONT_SCALES, useUiStore } from '@/stores/ui'
 import { getPerformanceReport } from '@/app/performance/report'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
 
@@ -14,6 +14,7 @@ const pilgrimage = usePilgrimageStore()
 const { checkForUpdate } = useUpdatePrompt()
 const appVersion = import.meta.env.VITE_APP_VERSION ?? '0.1.0'
 const checking = ref(false)
+const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
 
 /** Mediana z lokalnych pomiarów startu - tylko liczby, bez danych osobowych (P-10). */
 const performanceReport = getPerformanceReport()
@@ -47,15 +48,17 @@ const checkUpdates = async (): Promise<void> => {
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-format-size" color="primary" size="28px" />
         <div class="col">
-          <p class="text-body1 text-weight-bold">{{ t('settings.bigText') }}</p>
-          <p class="text-body2">{{ ui.bigText ? t('common.on') : t('common.off') }}</p>
+          <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
         </div>
-        <q-btn
-          outline
-          color="primary"
-          no-caps
-          :label="t('settings.toggleBigText')"
-          @click="ui.toggleBigText()"
+        <q-select
+          :model-value="ui.fontScale"
+          :options="fontOptions"
+          emit-value
+          map-options
+          outlined
+          class="settings-select"
+          :aria-label="t('settings.fontSize')"
+          @update:model-value="ui.setFontScale"
         />
       </div>
     </q-card>
@@ -119,3 +122,9 @@ const checkUpdates = async (): Promise<void> => {
     </q-card>
   </q-page>
 </template>
+
+<style scoped>
+.settings-select {
+  min-width: 110px;
+}
+</style>

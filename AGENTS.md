@@ -311,7 +311,7 @@ tests/integration/  testy przeciwko PocketBase w kontenerze
 | Menedżer pakietów | `npm` z workspaces (nie pnpm, nie yarn)                                                                   | [0001](docs/adr/0001-monorepo-npm-workspaces.md) |
 | Vue               | 3.5+ (Composition API, `<script setup>`)                                                                  | —                                                |
 | Quasar            | **2.x** (przez `@quasar/vite-plugin`; styl wyłącznie z Quasara — zero własnego CSS)                       | [0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
-| Vite              | **7.x** (wymóg `vite-plugin-pwa@2`: `^7                                                                   |                                                  | ^8`) — prototyp ma 5.x, to część migracji | [0005](docs/adr/0005-pwa-offline-first.md) |
+| Vite              | **8.3+** (vite@^8.3, @vitejs/devtools, vite-plugin-vue-devtools@9 w dev) - build i PWA bez zmian | [0016](docs/adr/0016-vite-8-vue-devtools-mcp.md) |
 | TypeScript        | 5.6+, `strict: true`                                                                                      | —                                                |
 | Pinia             | 4.x (setup stores) — wersja zgodna z tym, co zweryfikowano w prototypie (`legacy/pielgrzym-vue` ma 4.0.3) | —                                                |
 | Vue Router        | 4.x, **history mode**                                                                                     | [0007](docs/adr/0007-routing-history-mode.md)    |
@@ -365,10 +365,11 @@ pobierające kod z sieci w runtime, duplikujące funkcje już używane w repo.
 
 ### 8.3 Styl wizualny (niezmienniki designu)
 
-- Paleta: `primary #35444C`, `secondary #1A1A00`, `background #E6E6E6`,
-  `text #000000` — źródło: `docs/reference/design-ordynariat-portal.md`.
+- Paleta: `primary #35444C`, `secondary #1A1A00`, `background #E4E1DB`,
+  `surface #EFEDE8`, `text #000000` - źródło: `docs/reference/design-ordynariat-portal.md`.
 - Font: **Poppins**.
-- **`border-radius: 0`** — element tożsamości instytucjonalnej. Nie dodajesz zaokrągleń.
+- **`border-radius` 12–16 px** dla kart, pól, przycisków i list — miękka geometria na telefonie.
+- Akcje dodawania/ukrywania są na dole strony lub elementu (sticky), nigdy tylko w prawym górnym rogu.
 - Nazwy klas pomocniczych: prefiks `utd-` (Utilities of the Ordinariate).
 - Nie wpisujesz kolorów heksadecymalnych w komponentach — używaj tokenów motywu.
 
@@ -513,7 +514,47 @@ Zatrzymanie się z pytaniem jest **dobre**. Cicha improwizacja jest zła.
 
 ---
 
-## 14. Powiązane dokumenty
+## 14. Mobile-first i mapa (obowiązuje każdą zmianę UI)
+
+**Kontekst:** 99% ruchu to telefony. Aplikacja pielgrzyma jest używana w terenie,
+często bez zasięgu, przez osoby 30–70 lat.
+
+Zasady twarde:
+
+1. **Dotyk:** każdy klikalny element ma min. 44×44 px. Nie używasz `dense`/`size="sm"`
+   na kontrolkach dotykowych (chipy filtrów, przyciski akcji, taby).
+2. **Pola formularzy:** min. 16 px fontu (inaczej iOS auto-zoomuje stronę).
+   Telefon: `type="tel"` + `inputmode="tel"`, e-mail: `autocomplete="email"`.
+3. **Bezpieczny obszar:** stopka i dolna nawigacja uwzględniają
+   `env(safe-area-inset-bottom)`.
+4. **Jeden `QPage`:** widok nie zagnieżdża `q-page` w `QPage` z `AppShell`.
+   Nowy widok używa istniejącego kontenera; nie dokładasz drugiego.
+5. **Mapa:** panel pod mapą ma przycisk „Ukryj listę / Pokaż listę”; kategorie
+   punktów są filtrami (chipy) z przyciskiem „Dopasuj mapę”. Kafelki OSM nie są
+   cache'owane (licencja); offline pokazujesz komunikat, nie pustą mapę.
+6. **Kategorie punktów:** `parking`, `sklepy`, `restauracja`, `punkty`, `atrakcje`,
+   `nocleg`, `sanktuarium`, `miasto`, `start`, `inne`. Nowy punkt mapy ma zawsze
+   kategorię z tej listy.
+7. **Dane scrapowane:** źródło i data w `apps/api/seed/data/`; współrzędne tylko
+   z linku/API, nigdy „na oko”; kontakty i dane osobowe zastępujesz fikcyjnymi
+   (`example.com`, `+48 000 000 000`).
+8. **Skeleton zamiast pustki:** podczas ładowania listy/tabeli pokazujesz
+   `ListSkeleton` lub `QSkeleton` z `aria-hidden`; pusty stan dopiero po
+   zakończeniu ładowania.
+9. **Animacje:** Quasar ma domyślne przejścia dialogów i szuflady. `morph`
+   stosujesz tylko do zmiany kształtu/rozmiaru elementu (np. zoom diagramu,
+   zwijanie mapy), nigdy do dekoracji całych widoków.
+10. **Mobile audit przed „gotowe”:** sprawdź 360×640 i 390×844, tryb ciemny,
+    klawiaturę w formularzach i brak poziomego scrolla.
+
+Praca z agentami: dzielisz zadania na niezależne pliki, każdemu podajesz zakres
+plików i dowód weryfikacji. Nie dopisujesz abstrakcji „na przyszłość”; trzy
+podobne linijki są lepsze niż jedna warstwa pośrednia. Przed commitem uruchamiasz
+`lint`, `typecheck`, `test`, `build`.
+
+---
+
+## 15. Powiązane dokumenty
 
 | Dokument                                                                 | Czego dotyczy                         |
 | ------------------------------------------------------------------------ | ------------------------------------- |

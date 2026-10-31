@@ -12,6 +12,8 @@ export { maskEmail } from './logging/maskEmail.js'
 /** Zamienia tekst na bezpieczny slug (adresy, nazwy plików). */
 export const slugify = (value: string): string =>
   value
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()

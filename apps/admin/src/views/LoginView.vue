@@ -33,8 +33,6 @@ const submit = async (): Promise<void> => {
 <template>
   <q-page padding>
     <div class="q-mx-auto" style="max-width: 480px">
-      <h1 class="text-h5 q-mb-md">{{ t('auth.title') }}</h1>
-
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
       <q-banner v-if="route.query.redirect" dense class="bg-warning text-black q-mb-md">
         {{ t('auth.sessionExpired') }}

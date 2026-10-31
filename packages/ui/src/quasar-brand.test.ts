@@ -12,7 +12,8 @@ describe('paleta marki', () => {
   it('używa kolorów z niezmienników designu (AGENTS.md § 8.3)', () => {
     expect(ordinariatBrand?.primary).toBe('#35444C')
     expect(ordinariatBrand?.secondary).toBe('#1A1A00')
-    expect(ordinariatBrand?.background).toBe('#E6E6E6')
+    expect(ordinariatBrand?.background).toBe('#E4E1DB')
+    expect(ordinariatBrand?.surface).toBe('#EFEDE8')
     expect(ordinariatBrand?.positive).toBeTruthy()
     expect(ordinariatBrand?.negative).toBeTruthy()
     expect(ordinariatBrand?.info).toBeTruthy()
@@ -25,6 +26,22 @@ describe('paleta marki', () => {
     for (const key of keys) {
       expect(ordinariatDarkBrand?.[key]).not.toBe(ordinariatBrand?.[key])
     }
+  })
+
+  it('motyw ciemny ma ciemne tło i ciemne powierzchnie (q-dark)', () => {
+    // Karty i szuflada dostają klasę `q-dark` z tłem `--q-dark`; jasna wartość
+    // dawała jasne karty z białym tekstem (nieczytelne).
+    const luminance = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+
+    expect(luminance(ordinariatDarkBrand.background!)).toBeLessThan(0.05)
+    expect(luminance(ordinariatDarkBrand.dark!)).toBeLessThan(0.05)
+    expect(luminance(ordinariatDarkBrand.surface!)).toBeLessThan(0.05)
   })
 })
 

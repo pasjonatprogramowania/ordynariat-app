@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./AppShell.vue": "./src/components/AppShell.vue",
     "./EmptyState.vue": "./src/components/EmptyState.vue",
+    "./ListSkeleton.vue": "./src/components/ListSkeleton.vue",
     "./ChordDiagram.vue": "./src/components/ChordDiagram.vue",
     "./RichText.vue": "./src/components/RichText.vue",
     "./OtpCodeInput.vue": "./src/components/OtpCodeInput.vue",
