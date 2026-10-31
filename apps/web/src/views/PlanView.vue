@@ -29,7 +29,7 @@ const printPlan = () => window.print()
     <section v-for="day in days" :key="day.id" class="q-mb-lg">
       <h2 class="text-h6">{{ t('plan.day', { number: day.dayNumber }) }}</h2>
       <p v-if="day.route" class="text-body2 text-grey-7 q-mb-sm">{{ day.route }}</p>
-      <q-list bordered>
+      <q-list bordered separator>
         <q-item
           v-for="event in library.eventsByDay.get(day.id) ?? []"
           :key="event.id"
@@ -40,6 +40,9 @@ const printPlan = () => window.print()
           <q-item-section>
             <q-item-label>{{ timeOf(event.startsAt) }} - {{ event.title }}</q-item-label>
             <q-item-label caption>{{ event.placeName }}</q-item-label>
+          </q-item-section>
+          <q-item-section side>
+            <q-icon name="mdi-chevron-right" color="grey-6" aria-hidden="true" />
           </q-item-section>
         </q-item>
       </q-list>
