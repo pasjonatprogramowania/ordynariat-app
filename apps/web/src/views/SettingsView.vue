@@ -31,8 +31,6 @@ const checkUpdates = async (): Promise<void> => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('settings.title') }}</h1>
-
     <q-card flat bordered class="q-pa-md q-mb-md">
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
@@ -87,6 +85,7 @@ const checkUpdates = async (): Promise<void> => {
           :loading="checking"
           :label="t('settings.checkUpdates')"
           data-testid="check-updates"
+          class="full-width q-mt-sm q-btn--action"
           @click="checkUpdates"
         />
       </div>

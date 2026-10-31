@@ -41,7 +41,7 @@ export default defineConfig({
     VitePWA({
       // Nowy SW czeka na decyzję użytkownika - zakaz automatycznego skipWaiting
       // (ADR-0005 § 5). Rejestracją zajmuje się `src/pwa/registerServiceWorker.ts`.
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       // Własne źródło SW (ADR-0012 § 8): strategie cache i handlery push
       // są w `src/pwa/sw.ts`, Workbox nie generuje ich z konfiguracji.
       strategies: 'injectManifest',

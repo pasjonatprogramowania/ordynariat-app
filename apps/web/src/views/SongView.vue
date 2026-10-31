@@ -72,7 +72,7 @@ const toggleFavorite = async (): Promise<void> => {
         class="q-mb-sm"
       />
       <p class="text-body2 text-grey-7">{{ t('songbook.instrument') }}</p>
-      <h1 class="text-h5">{{ song.title }}</h1>
+      <h2 class="text-h5">{{ song.title }}</h2>
 
       <p class="text-body2 q-mt-sm">
         {{ t('songbook.author') }}: <strong>{{ song.author ?? '-' }}</strong>

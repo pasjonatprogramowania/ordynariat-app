@@ -155,7 +155,7 @@ describe('zapytanie serwerowe', () => {
       filter: { pilgrimageId: 'P1' },
     })
 
-    expect(query.sort).toBe('-lastName')
+    expect(query.sort).toBe('-last_name')
   })
 
   it('filtr statusu zawęża zapytanie i zostaje po stronie serwera', () => {
@@ -169,6 +169,6 @@ describe('zapytanie serwerowe', () => {
 
     expect(query.filter).toContain('pilgrimage = "P1"')
     expect(query.filter).toContain('status = "confirmed"')
-    expect(query.filter).toContain('lastName ~ "kowal"')
+    expect(query.filter).toContain('last_name ~ "kowal"')
   })
 })

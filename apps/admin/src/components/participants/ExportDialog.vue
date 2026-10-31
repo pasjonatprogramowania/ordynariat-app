@@ -154,7 +154,7 @@ const doExport = async (): Promise<void> => {
       const result = await session.repos.participants.listPage(props.pilgrimageId, {
         page,
         perPage: 500,
-        sort: 'lastName',
+        sort: 'last_name',
         filter: pageFilter,
       })
       if (!result.ok) {

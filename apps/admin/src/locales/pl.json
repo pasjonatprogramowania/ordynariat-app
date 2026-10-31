@@ -17,7 +17,6 @@
     "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe.",
     "add": "Dodaj",
     "refresh": "Odśwież",
-    "search": "Szukaj",
     "confirm": "Potwierdź",
     "actions": "Akcje",
     "yes": "Tak",
@@ -45,7 +44,7 @@
     "status": "Status systemu",
     "logout": "Wyloguj",
     "login": "Logowanie",
-    "dataRequests": "Wnioski o usunięcie"
+    "settings": "Ustawienia"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -359,8 +358,20 @@
       "stop": "Postój",
       "water": "Punkt wody",
       "attraction": "Atrakcja",
-      "other": "Inne"
-    }
+      "other": "Inne",
+      "parking": "Parkingi",
+      "sklepy": "Sklepy",
+      "restauracja": "Restauracje",
+      "punkty": "Punkty",
+      "atrakcje": "Atrakcje",
+      "nocleg": "Noclegi",
+      "sanktuarium": "Sanktuaria",
+      "miasto": "Miasta",
+      "start": "Start",
+      "inne": "Inne"
+    },
+    "icon": "Ikona",
+    "iconHint": "Nazwa ikony MDI (np. mdi-church) albo emoji"
   },
   "users": {
     "title": "Użytkownicy",
@@ -557,18 +568,10 @@
     "verifiedAt": "Podaj datę weryfikacji (RRRR-MM-DD).",
     "verifiedBy": "Podaj osobę weryfikującą.",
     "verificationNote": "Dodaj notatkę z weryfikacji (maksymalnie 4000 znaków).",
-    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej."
+    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej.",
+    "icon": "Nieprawidłowa ikona"
   },
   "dataRequests": {
-    "title": "Wnioski o usunięcie danych",
-    "participant": "Uczestnik",
-    "requestedAt": "Data wniosku",
-    "daysLeft": "Dni do terminu",
-    "overdue": "Po terminie",
-    "filterAll": "Wszystkie",
-    "filterActive": "Aktywne",
-    "filterOverdue": "Po terminie",
-    "empty": "Brak wniosków o usunięcie danych.",
     "delete": "Usuń dane",
     "deleteTitle": "Twarde usunięcie danych",
     "deleteWarning": "Operacja jest nieodwracalna. Usunięty zostanie rekord uczestnika, jego zgody i konto użytkownika.",
@@ -594,5 +597,13 @@
     "error": "Eksport przerwany - plik nie został pobrany.",
     "purposeRequired": "Podaj cel eksportu (min. 10 znaków).",
     "defaultColumns": "Domyślnie wszystkie kolumny poza notatkami organizatora."
+  },
+  "settings": {
+    "theme": "Motyw",
+    "themeLight": "jasny",
+    "themeDark": "ciemny",
+    "toggleTheme": "Przełącz motyw",
+    "fontSize": "Rozmiar tekstu",
+    "title": "Ustawienia"
   }
 }

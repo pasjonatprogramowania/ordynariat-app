@@ -144,7 +144,6 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs">{{ t('groups.title') }} — {{ activeName || pilgrimageId }}</h1>
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
@@ -154,11 +153,8 @@ onMounted(async () => {
       </template>
     </q-banner>
 
-    <div class="row justify-end q-mb-md">
-      <q-btn color="primary" no-caps icon="mdi-plus" :label="t('groups.create')" @click="openCreate" />
-    </div>
-
     <q-table
+      separator="horizontal"
       :rows="sortedGroups"
       :columns="columns"
       row-key="id"
@@ -206,6 +202,17 @@ onMounted(async () => {
       </template>
     </q-table>
 
+    <div class="admin-actions-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('groups.create')"
+        class="admin-actions-bar__button"
+        @click="openCreate"
+      />
+    </div>
+
     <GroupFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :group="formGroup" @saved="fetchAll" />
 
     <q-dialog v-model="deleteOpen" persistent>
@@ -248,3 +255,26 @@ onMounted(async () => {
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+.admin-actions-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--q-surface);
+  padding: 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-actions-bar__button {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .admin-actions-bar__button {
+    width: 100%;
+  }
+}
+</style>

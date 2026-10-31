@@ -8,6 +8,7 @@ import type { Pilgrimage, PilgrimageStatus } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { PILGRIMAGE_STATUSES } from '@/utils/pilgrimages'
+import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
 
 const { t } = useI18n()
@@ -29,6 +30,14 @@ const filtered = computed(() => {
   if (!statusFilter.value) return context.available
   return context.available.filter((p) => p.status === statusFilter.value)
 })
+
+/** Kolumny tabeli; akcje w jednej kolumnie po prawej. */
+const columns = computed(() => [
+  { name: 'name', label: t('pilgrimages.name'), field: 'name', align: 'left' as const },
+  { name: 'dates', label: t('pilgrimages.dates'), field: 'startDate', align: 'left' as const },
+  { name: 'status', label: t('pilgrimages.status'), field: 'status', align: 'left' as const },
+  { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
+])
 
 const takenSlugs = computed(() => context.available.map((p) => p.slug))
 
@@ -124,7 +133,6 @@ const confirmDelete = async (): Promise<void> => {
 <template>
   <q-page padding data-testid="admin-pilgrimages-list">
     <div class="row items-center q-mb-md q-gutter-sm">
-      <h1 class="text-h5 q-my-none col">{{ t('pilgrimages.title') }}</h1>
       <q-btn
         color="primary"
         no-caps
@@ -156,62 +164,85 @@ const confirmDelete = async (): Promise<void> => {
       </div>
     </div>
 
-    <q-list v-if="!context.loading" bordered separator>
-      <q-item v-for="p in filtered" :key="p.id" :data-testid="`admin-pilgrimage-row-${p.id}`">
-        <q-item-section>
-          <q-item-label>{{ p.name }}</q-item-label>
-          <q-item-label caption>{{ p.startDate }} – {{ p.endDate }}</q-item-label>
-        </q-item-section>
-        <q-item-section side>
-          <q-badge :color="p.id === context.activeId ? 'positive' : 'grey-6'">
-            {{
-              p.id === context.activeId ? t('pilgrimages.active') : t(`pilgrimages.statusLabel.${p.status}`)
-            }}
-          </q-badge>
-        </q-item-section>
-        <q-item-section side>
-          <div class="row q-gutter-xs">
-            <q-btn flat dense no-caps color="primary" :label="t('common.open')" @click="openDetail(p)" />
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="primary"
-              :label="t('pilgrimages.participants')"
-              @click="openParticipants(p)"
-            />
-            <q-btn flat dense round icon="mdi-pencil" :aria-label="t('common.edit')" @click="openEdit(p)" />
-            <q-btn
-              flat
-              dense
-              round
-              icon="mdi-archive"
-              :aria-label="t('pilgrimages.archive')"
-              :loading="busyId === p.id"
-              @click="askArchive(p)"
-            />
-            <q-btn
-              flat
-              dense
-              round
-              icon="mdi-delete"
-              color="negative"
-              :aria-label="t('pilgrimages.hardDelete')"
-              :loading="busyId === p.id"
-              @click="askDelete(p)"
-            />
-          </div>
-        </q-item-section>
-      </q-item>
-    </q-list>
-
-    <q-banner
-      v-if="!context.loading && filtered.length === 0 && !context.error"
-      dense
-      class="bg-info text-white q-mt-md"
+    <q-table
+      separator="horizontal"
+      :rows="filtered"
+      :columns="columns"
+      row-key="id"
+      :loading="context.loading"
+      hide-pagination
+      :rows-per-page-options="[0]"
+      :no-data-label="t('pilgrimages.empty')"
     >
-      {{ t('pilgrimages.empty') }}
-    </q-banner>
+      <template #body="props">
+        <q-tr :props="props" :data-testid="`admin-pilgrimage-row-${props.row.id}`">
+          <q-td key="name" :props="props">{{ props.row.name }}</q-td>
+          <q-td key="dates" :props="props">
+            {{ formatDate(props.row.startDate) }} – {{ formatDate(props.row.endDate) }}
+          </q-td>
+          <q-td key="status" :props="props">
+            <q-badge :color="props.row.id === context.activeId ? 'positive' : 'grey-6'">
+              {{
+                props.row.id === context.activeId
+                  ? t('pilgrimages.active')
+                  : t(`pilgrimages.statusLabel.${props.row.status}`)
+              }}
+            </q-badge>
+          </q-td>
+          <q-td key="actions" :props="props" class="text-right">
+            <div class="row q-gutter-xs justify-end">
+              <q-btn
+                flat
+                round
+                color="primary"
+                icon="mdi-open-in-new"
+                class="q-btn--action"
+                :aria-label="t('common.open')"
+                @click="openDetail(props.row)"
+              />
+              <q-btn
+                flat
+                round
+                color="primary"
+                icon="mdi-account-group"
+                class="q-btn--action"
+                :aria-label="t('pilgrimages.participants')"
+                @click="openParticipants(props.row)"
+              />
+              <q-btn
+                flat
+                round
+                color="primary"
+                icon="mdi-pencil"
+                class="q-btn--action"
+                :aria-label="t('common.edit')"
+                @click="openEdit(props.row)"
+              />
+              <q-btn
+                flat
+                round
+                color="primary"
+                icon="mdi-archive"
+                class="q-btn--action"
+                :aria-label="t('pilgrimages.archive')"
+                :loading="busyId === props.row.id"
+                @click="askArchive(props.row)"
+              />
+              <q-btn
+                flat
+                round
+                color="negative"
+                icon="mdi-delete"
+                class="q-btn--action"
+                :aria-label="t('pilgrimages.hardDelete')"
+                :loading="busyId === props.row.id"
+                @click="askDelete(props.row)"
+              />
+            </div>
+          </q-td>
+        </q-tr>
+      </template>
+    </q-table>
 
     <PilgrimageFormDialog
       v-model="formOpen"
@@ -273,3 +304,10 @@ const confirmDelete = async (): Promise<void> => {
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+.q-btn--action {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

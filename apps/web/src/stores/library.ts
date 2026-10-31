@@ -29,6 +29,10 @@ export const useLibraryStore = defineStore('library', () => {
       const bucket = map.get(event.day)
       if (bucket) bucket.push(event)
     }
+    // Kolejność w planie musi być chronologiczna, niezależnie od kolejności z API.
+    for (const bucket of map.values()) {
+      bucket.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    }
     return map
   })
 

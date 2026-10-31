@@ -16,6 +16,9 @@ const pilgrimage = usePilgrimageStore()
 <template>
   <div v-if="pilgrimage.pilgrimages.length" class="q-pa-md" data-testid="web-pilgrimage-context">
     <span class="text-caption text-grey-7">{{ t('pilgrimage.label') }}</span>
+    <p class="text-body2 text-weight-medium q-mt-xs q-mb-none" data-testid="pilgrimage-active-name">
+      {{ pilgrimage.active?.name }}
+    </p>
     <q-select
       :model-value="pilgrimage.activeId"
       :options="pilgrimage.pilgrimages.map((item) => ({ label: item.name, value: item.id }))"

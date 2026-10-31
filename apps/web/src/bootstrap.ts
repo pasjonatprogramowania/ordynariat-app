@@ -7,7 +7,7 @@
  */
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { Dark, Quasar } from 'quasar'
+import { AppNetwork, Dark, Quasar } from 'quasar'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
 
 import './quasar-styles.sass'
@@ -75,6 +75,7 @@ export const bootstrap = async (): Promise<void> => {
   app.use(Quasar, {
     iconSet: pilgrimIconSet,
     config: quasarConfig,
+    plugins: { AppNetwork },
   })
 
   // Motyw i rozmiar tekstu startują z preferencji użytkownika, nie z domyślnych.

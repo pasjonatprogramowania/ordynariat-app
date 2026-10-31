@@ -75,7 +75,7 @@ export const buildParticipantFilter = (input: ParticipantFilterInput): string =>
   const search = input.search?.trim()
   if (search) {
     const q = esc(search)
-    parts.push(`(firstName ~ "${q}" || lastName ~ "${q}" || email ~ "${q}")`)
+    parts.push(`(first_name ~ "${q}" || last_name ~ "${q}" || email ~ "${q}")`)
   }
   return parts.join(' && ')
 }
@@ -91,6 +91,14 @@ export interface ParticipantsTableQuery {
  * Mapowanie stanu QTable na zapytanie API.
  * Pusta kolumna sortowania = domyślnie po nazwisku; kierunek malejący = `-pole`.
  */
+/** Kolumny tabeli (camelCase) → pola API PocketBase (snake_case). */
+const SORT_FIELD: Readonly<Record<string, string>> = {
+  lastName: 'last_name',
+  firstName: 'first_name',
+  status: 'status',
+  created: 'created',
+}
+
 export const toTableQuery = (options: {
   page: number
   perPage: number
@@ -100,7 +108,9 @@ export const toTableQuery = (options: {
 }): ParticipantsTableQuery => ({
   page: options.page,
   perPage: options.perPage,
-  sort: options.sortBy ? `${options.descending ? '-' : ''}${options.sortBy}` : 'lastName',
+  sort: options.sortBy
+    ? `${options.descending ? '-' : ''}${SORT_FIELD[options.sortBy] ?? options.sortBy}`
+    : 'last_name',
   filter: buildParticipantFilter(options.filter),
 })
 

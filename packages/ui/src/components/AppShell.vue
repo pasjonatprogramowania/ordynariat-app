@@ -24,12 +24,14 @@ withDefaults(
   defineProps<{
     /** Tytuł ekranu. */
     title: string
+    /** Opcjonalny data-testid dla nagłówka (E2E). */
+    titleTestId?: string
     /** Brak połączenia z internetem - pokazujemy ostrzeżenie. */
     offline?: boolean
     /** Dostępna jest nowa wersja aplikacji - pokazujemy akcję odświeżenia. */
     updateAvailable?: boolean
   }>(),
-  { offline: false, updateAvailable: false },
+  { offline: false, updateAvailable: false, titleTestId: undefined },
 )
 
 /** Otwartość szuflady (v-model). */
@@ -46,7 +48,9 @@ const emit = defineEmits<{
     <QHeader bordered>
       <QToolbar>
         <QBtn flat dense icon="mdi-menu" class="lt-md" aria-label="Menu" @click="drawerOpen = !drawerOpen" />
-        <QToolbarTitle class="text-h6 ellipsis">{{ title }}</QToolbarTitle>
+        <QToolbarTitle class="text-h6 ellipsis"
+          ><h1 class="text-h6 q-ma-none ellipsis" :data-testid="titleTestId">{{ title }}</h1></QToolbarTitle
+        >
         <slot name="actions" />
       </QToolbar>
     </QHeader>

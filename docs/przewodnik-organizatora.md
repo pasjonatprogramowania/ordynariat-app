@@ -105,14 +105,7 @@ Bez tej zgody nie wpisuj informacji o zdrowiu.
 Otwórz zakładkę „Zgody RODO" (ekran: „Panel" → przycisk „Zgody RODO").
 Gdy uczestnik wycofa zgodę, odznacz ją w karcie.
 
-### Wniosek o usunięcie danych krok po kroku
-
-1. Otwórz „Wnioski o usunięcie danych" (ekran: „Panel" → przycisk „Wnioski o usunięcie danych").
-2. Znajdź wniosek i sprawdź dane.
-3. Usuń dane i zapisz datę.
-
-Całość zajmuje około 10 minut, a termin wynosi 30 dni.
-Po terminie zgłoś sprawę dalej.
+Wniosek o usunięcie danych obsługuje administrator systemu poza aplikacją.
 
 Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
 

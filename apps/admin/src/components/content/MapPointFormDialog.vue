@@ -25,6 +25,7 @@ const form = ref({
   name: '',
   description: '',
   category: 'other',
+  icon: '',
   lat: 52.23,
   lng: 21.01,
   distanceKm: undefined as number | undefined,
@@ -38,6 +39,7 @@ const resetFromPoint = (): void => {
     name: props.point?.name ?? '',
     description: props.point?.description ?? '',
     category: props.point?.category ?? 'other',
+    icon: props.point?.icon ?? '',
     lat: props.point?.lat ?? 52.23,
     lng: props.point?.lng ?? 21.01,
     distanceKm: props.point?.distanceKm,
@@ -73,6 +75,7 @@ const save = async (): Promise<void> => {
     lat: form.value.lat,
     lng: form.value.lng,
     category: form.value.category || undefined,
+    icon: form.value.icon.trim() || undefined,
     distanceKm: form.value.distanceKm,
     isPublished: form.value.isPublished,
   })
@@ -138,6 +141,13 @@ const save = async (): Promise<void> => {
             emit-value
             map-options
             :label="t('mapPoints.category')"
+            outlined
+            dense
+          />
+          <q-input
+            v-model="form.icon"
+            :label="t('mapPoints.icon')"
+            :hint="t('mapPoints.iconHint')"
             outlined
             dense
           />

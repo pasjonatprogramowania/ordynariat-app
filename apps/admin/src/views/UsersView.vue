@@ -9,6 +9,7 @@ import type { AdminUser } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserRoleDialog from '@/components/users/UserRoleDialog.vue'
+import { formatDateTime as formatDate } from '@/utils/dates'
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
@@ -17,6 +18,11 @@ const items = ref<AdminUser[]>([])
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
+
+const USER_SORT_FIELD: Readonly<Record<string, string>> = {
+  createdAt: 'created',
+  lastLoginAt: 'last_login_at',
+}
 
 const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'email', descending: false })
 const search = ref('')
@@ -43,13 +49,6 @@ const columns = computed(() => [
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
-/** Lokalny format daty - pusty, gdy brak danych. */
-const formatDate = (value: string | undefined): string => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
-}
-
 const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
@@ -58,7 +57,7 @@ const fetchPage = async (): Promise<void> => {
     const result = await session.repos.users.listPage({
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
-      sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'email'}`,
+      sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,
       ...(q ? { filter: `email ~ "${esc(q)}"` } : {}),
     })
     if (!result.ok) {
@@ -114,8 +113,6 @@ onMounted(() => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('users.title') }}</h1>
-
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-6">
         <q-input v-model="search" :label="t('users.search')" outlined dense clearable>
@@ -133,6 +130,7 @@ onMounted(() => {
 
     <q-table
       v-model:pagination="pagination"
+      separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"

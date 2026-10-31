@@ -48,8 +48,8 @@ describe('buildParticipantFilter', () => {
 
   it('wyszukiwanie obejmuje imię, nazwisko i e-mail', () => {
     const filter = buildParticipantFilter({ pilgrimageId: 'P1', search: 'kowal' })
-    expect(filter).toContain('firstName ~ "kowal"')
-    expect(filter).toContain('lastName ~ "kowal"')
+    expect(filter).toContain('first_name ~ "kowal"')
+    expect(filter).toContain('last_name ~ "kowal"')
     expect(filter).toContain('email ~ "kowal"')
   })
 
@@ -61,7 +61,7 @@ describe('buildParticipantFilter', () => {
 })
 
 describe('toTableQuery', () => {
-  it('sortowanie po nazwisku mapuje się na sort=-lastName', () => {
+  it('sortowanie po nazwisku mapuje się na sort=-last_name', () => {
     const query = toTableQuery({
       page: 2,
       perPage: 50,
@@ -69,7 +69,7 @@ describe('toTableQuery', () => {
       descending: true,
       filter: { pilgrimageId: 'P1' },
     })
-    expect(query).toMatchObject({ page: 2, perPage: 50, sort: '-lastName' })
+    expect(query).toMatchObject({ page: 2, perPage: 50, sort: '-last_name' })
   })
 
   it('brak sortowania to domyślnie nazwisko rosnąco', () => {
@@ -80,6 +80,6 @@ describe('toTableQuery', () => {
       descending: false,
       filter: { pilgrimageId: 'P1' },
     })
-    expect(query.sort).toBe('lastName')
+    expect(query.sort).toBe('last_name')
   })
 })

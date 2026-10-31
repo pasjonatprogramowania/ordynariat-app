@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** Punkty mapy (E3-10): tabela punktów + podgląd na mapie Leaflet, CRUD z potwierdzeniem. */
+/**
+ * Punkty mapy (E3-10): mapa Leaflet z ikonami kategorii i klastrowaniem,
+ * pod nią lista punktów z CRUD (nowy, edycja, usuwanie z potwierdzeniem).
+ */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -7,10 +10,12 @@ import { Notify } from 'quasar'
 import L from 'leaflet'
 import type { Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
+import { categoryIcon, clusterPoints } from '@/utils/mapPoints'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -35,21 +40,121 @@ const columns = computed(() => [
 const mapEl = ref<HTMLDivElement | null>(null)
 let map: LeafletMap | null = null
 let markersLayer: L.LayerGroup | null = null
+let spiderLayer: L.LayerGroup | null = null
+/** Dopasowanie do punktów tylko raz - potem decyduje użytkownik. */
+let fitted = false
+
+/** Od tego zoomu pokazujemy pojedyncze ikony zamiast numerów skupisk. */
+const CLUSTER_MAX_ZOOM = 15
+/** Siatka na ekranie: punkty bliżej niż tyle pikseli dostają wspólny numer. */
+const CLUSTER_GRID_PX = 44
+
+/**
+ * Ikona markera w divIcon: nazwa `mdi-*` to ikona fontu MDI (panel ładuje go
+ * globalnie w main.ts), każda inna wartość to emoji wpisane przez organizatora.
+ */
+const markIcon = (name: string): L.DivIcon =>
+  L.divIcon({
+    className: '',
+    html: name.startsWith('mdi-')
+      ? `<i class="mdi ${name}" style="font-size:28px;color:#35444C;filter:drop-shadow(0 1px 1px #fff)"></i>`
+      : `<span style="font-size:26px;line-height:1">${escapeHtml(name)}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 28],
+    popupAnchor: [0, -24],
+  })
+
+const clusterIcon = (count: number): L.DivIcon =>
+  L.divIcon({
+    className: '',
+    html: `<span style="display:flex;width:34px;height:34px;border-radius:50%;background:#516169;color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+  })
+
+const addMarker = (point: MapPoint): void => {
+  if (!markersLayer) return
+  const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
+  L.marker([point.lat, point.lng], {
+    icon: markIcon(point.icon || categoryIcon(point.category)),
+    title: point.name,
+  })
+    .bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
+    .addTo(markersLayer)
+}
+
+/** Rozłożenie skupiska wachlarzem, gdy kilka punktów leży w jednym miejscu. */
+const spiderfy = (currentMap: L.Map, clustered: MapPoint[], lat: number, lng: number): void => {
+  if (!spiderLayer) return
+  spiderLayer.clearLayers()
+  const zoom = currentMap.getZoom()
+  const center = currentMap.project([lat, lng], zoom)
+  const radius = 46
+  clustered.forEach((point, index) => {
+    const angle = (2 * Math.PI * index) / clustered.length - Math.PI / 2
+    const position = L.point(center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle))
+    const latlng = currentMap.unproject(position, zoom)
+    const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
+    const marker = L.marker(latlng, {
+      icon: markIcon(point.icon || categoryIcon(point.category)),
+      title: point.name,
+    }).bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
+    spiderLayer?.addLayer(marker)
+    spiderLayer?.addLayer(
+      L.polyline(
+        [
+          [lat, lng],
+          [latlng.lat, latlng.lng],
+        ],
+        { color: '#516169', weight: 1, opacity: 0.7 },
+      ),
+    )
+  })
+}
 
 /** Markery zawsze z bieżącej listy - jedno miejsce synchronizacji z tabelą. */
 const syncMarkers = (): void => {
-  if (!map) return
-  markersLayer?.clearLayers()
-  if (!markersLayer) {
-    markersLayer = L.layerGroup().addTo(map)
+  if (!map || !markersLayer) return
+  markersLayer.clearLayers()
+  const currentMap = map
+  const zoom = currentMap.getZoom()
+
+  if (zoom >= CLUSTER_MAX_ZOOM) {
+    for (const point of points.value) addMarker(point)
+  } else {
+    const clusters = clusterPoints(
+      points.value,
+      (lat, lng) => currentMap.project([lat, lng], zoom),
+      CLUSTER_GRID_PX,
+    )
+    for (const cluster of clusters) {
+      if (cluster.points.length === 1) {
+        const point = cluster.points[0]
+        if (point) addMarker(point)
+        continue
+      }
+      const marker = L.marker([cluster.lat, cluster.lng], { icon: clusterIcon(cluster.points.length) })
+      marker.on('click', () => spiderfy(currentMap, cluster.points, cluster.lat, cluster.lng))
+      markersLayer.addLayer(marker)
+    }
   }
-  for (const point of points.value) {
-    L.marker([point.lat, point.lng]).bindPopup(point.name).addTo(markersLayer)
+
+  if (!fitted && points.value.length > 0) {
+    fitted = true
+    currentMap.fitBounds(
+      L.latLngBounds(points.value.map((point) => [point.lat, point.lng] as [number, number])),
+      { padding: [24, 24], maxZoom: CLUSTER_MAX_ZOOM },
+    )
   }
-  if (points.value.length > 0) {
-    const bounds = L.latLngBounds(points.value.map((p) => [p.lat, p.lng] as [number, number]))
-    map.fitBounds(bounds, { padding: [24, 24] })
-  }
+}
+
+/** Klik w wiersz listy: wyśrodkuj punkt i pokaż pojedyncze ikony. */
+const focusPoint = (point: MapPoint): void => {
+  map?.setView([point.lat, point.lng], CLUSTER_MAX_ZOOM)
+}
+
+const onRowClick = (_event: Event, row: MapPoint): void => {
+  focusPoint(row)
 }
 
 const fetchAll = async (): Promise<void> => {
@@ -72,10 +177,19 @@ onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
   if (mapEl.value) {
-    map = L.map(mapEl.value).setView([52.23, 21.01], 10)
+    map = L.map(mapEl.value, { zoomControl: false }).setView([52.23, 21.01], 10)
+    L.control.zoom({ position: 'topright' }).addTo(map)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map)
+    markersLayer = L.layerGroup().addTo(map)
+    spiderLayer = L.layerGroup().addTo(map)
+    map.on('zoomend', () => {
+      spiderLayer?.clearLayers()
+      syncMarkers()
+    })
+    map.on('click', () => spiderLayer?.clearLayers())
   }
   await fetchAll()
 })
@@ -135,17 +249,10 @@ const confirmDelete = async (): Promise<void> => {
     busy.value = false
   }
 }
-
-const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
 </script>
 
 <template>
   <q-page padding>
-    <div class="row items-center q-gutter-sm q-mb-md">
-      <h1 class="text-h5 q-my-none col">{{ t('mapPoints.title') }} — {{ activeName || pilgrimageId }}</h1>
-      <q-btn color="primary" no-caps :label="t('mapPoints.create')" @click="openCreate" />
-    </div>
-
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
@@ -157,15 +264,19 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
       {{ t('context.missing') }}. {{ t('context.missingHint') }}
     </q-banner>
 
-    <div ref="mapEl" style="height: 320px" class="q-mb-md" />
+    <div class="map-sticky q-mb-md">
+      <div ref="mapEl" class="map-canvas" data-testid="admin-mappoints-map" />
+    </div>
 
     <q-table
+      separator="horizontal"
       :rows="points"
       :columns="columns"
       row-key="id"
       :loading="loading"
       data-testid="admin-mappoints-table"
       :no-data-label="t('mapPoints.empty')"
+      @row-click="onRowClick"
     >
       <template #body-cell-category="props">
         <q-td :props="props">{{ categoryLabel(props.row) }}</q-td>
@@ -181,24 +292,35 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            dense
             round
             icon="mdi-pencil"
+            class="utd-touch"
             :aria-label="t('common.edit')"
-            @click="openEdit(props.row)"
+            @click.stop="openEdit(props.row)"
           />
           <q-btn
             flat
-            dense
             round
             icon="mdi-delete"
             color="negative"
+            class="utd-touch"
             :aria-label="t('common.delete')"
-            @click="askDelete(props.row)"
+            @click.stop="askDelete(props.row)"
           />
         </q-td>
       </template>
     </q-table>
+
+    <div class="admin-actions-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('mapPoints.create')"
+        class="admin-actions-bar__button"
+        @click="openCreate"
+      />
+    </div>
 
     <MapPointFormDialog
       v-model="formOpen"
@@ -238,3 +360,56 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+/* Główna akcja przyklejona do dołu, na telefonie pełna szerokość. */
+.admin-actions-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--q-surface);
+  padding: 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-actions-bar__button {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .admin-actions-bar__button {
+    width: 100%;
+  }
+}
+
+/* Mapa zostaje na górze, gdy lista punktów się przewija. */
+.map-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--q-background);
+  padding-top: 4px;
+}
+
+.map-canvas {
+  height: 320px;
+  width: 100%;
+  border-radius: 12px;
+}
+
+/* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md § 14). */
+:deep(.leaflet-control-zoom a) {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 24px;
+}
+
+/* CRUD i „Nowy punkt” mają min. 44x44 px. */
+.utd-touch {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

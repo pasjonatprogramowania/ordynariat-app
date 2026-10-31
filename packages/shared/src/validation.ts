@@ -287,6 +287,7 @@ export const mapPointFormSchema = z.object({
   lat: z.number({ error: 'validation.lat' }),
   lng: z.number({ error: 'validation.lng' }),
   category: optionalText(80, 'validation.category'),
+  icon: optionalText(64, 'validation.icon'),
   distanceKm: z.number().optional(),
   isPublished: z.boolean().optional(),
 })

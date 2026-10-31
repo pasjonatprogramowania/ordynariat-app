@@ -71,6 +71,8 @@ export const useUiStore = defineStore('ui', {
     applyTheme() {
       Dark.set(this.dark)
       applyBrand(this.dark)
+      // Tło dokumentu: bez tego po powrocie z ciemnego motywu zostaje czarne.
+      document.documentElement.style.backgroundColor = this.dark ? '#121212' : '#DDD9D0'
     },
     toggleDark() {
       this.dark = !this.dark

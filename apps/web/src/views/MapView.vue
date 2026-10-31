@@ -15,15 +15,9 @@ import { notifyLater } from '@/app/notifyLater'
 import { mapPilgrimIcon } from '@/icon-set'
 import { escapeHtml } from '@ordynariat/ui'
 import { useLibraryStore } from '@/stores/library'
-import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
-import { useUserPointsStore } from '@/stores/userPoints'
 
 const { t, te } = useI18n()
 const library = useLibraryStore()
-const pilgrimage = usePilgrimageStore()
-const session = useSessionStore()
-const userPoints = useUserPointsStore()
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -46,25 +40,25 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
   const path = mapPilgrimIcon(name)?.icon ?? ''
+  const html = path
+    ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`
+    : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(name)}</span>`
   return L.divIcon({
     className: '',
-    html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`,
+    html,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
     popupAnchor: [0, -size + 4],
   })
 }
 
-const categoryIcon = (category?: string): L.DivIcon =>
-  divIcon(CATEGORY_ICONS[category ?? ''] ?? 'mdi-map-marker', '#35444C')
+const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
+  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', '#35444C')
 
 const eventIcon = (): L.DivIcon => divIcon('mdi-cross', '#516169')
 
 const mapElement = ref<HTMLElement | null>(null)
 const tab = ref<'route' | 'saved'>('route')
-const pointDialog = ref(false)
-const pointName = ref('')
-const pendingLatLng = ref<[number, number] | null>(null)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
 
@@ -73,6 +67,7 @@ let map: L.Map | null = null
 let fitted = false
 const routeLayer = L.layerGroup()
 const savedLayer = L.layerGroup()
+const spiderLayer = L.layerGroup()
 
 /** Kategorie punktów z list organizatora (seed) - do filtrów na mapie. */
 const categories = computed(() => {
@@ -116,7 +111,7 @@ const togglePanel = (): void => {
   window.setTimeout(() => map?.invalidateSize(), 320)
 }
 
-const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 190px)' : '320px'))
+const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
 
 const navigationUrl = (lat: number, lng: number): string =>
   `https://www.openstreetmap.org/directions?to=${lat},${lng}`
@@ -172,29 +167,69 @@ const addClusteredMarkers = (layer: L.LayerGroup, markers: MapMarker[]): void =>
       icon: clusterIcon(cell.length),
       title: t('map.cluster', { count: cell.length }),
     })
-    cluster.on('click', () => map?.setView([lat, lng], Math.min(zoom + 2, 18)))
+    cluster.on('click', () => spiderfy(cell, lat, lng))
     layer.addLayer(cluster)
   }
+}
+
+/** Rozłożenie skupiska wachlarzem, gdy kilka punktów leży w jednym miejscu. */
+const spiderfy = (cell: MapMarker[], lat: number, lng: number): void => {
+  if (!map) return
+  spiderLayer.clearLayers()
+  const zoom = map.getZoom()
+  const center = map.project([lat, lng], zoom)
+  const radius = 46
+  cell.forEach((marker, index) => {
+    const angle = (2 * Math.PI * index) / cell.length - Math.PI / 2
+    const position = L.point(center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle))
+    const latlng = map!.unproject(position, zoom)
+    spiderLayer.addLayer(L.marker([latlng.lat, latlng.lng], { icon: marker.icon }).bindPopup(marker.popup))
+    spiderLayer.addLayer(
+      L.polyline(
+        [
+          [lat, lng],
+          [latlng.lat, latlng.lng],
+        ],
+        { color: '#516169', weight: 1, opacity: 0.7 },
+      ),
+    )
+  })
 }
 
 const draw = (): void => {
   if (!map) return
   routeLayer.clearLayers()
   savedLayer.clearLayers()
+  spiderLayer.clearLayers()
 
   const events = library.events.filter((event) => event.lat != null && event.lng != null)
+  // Jedno miejsce = jedna pinezka, nawet gdy odbywa się tam kilka wydarzeń.
+  const eventsByPlace = new Map<string, typeof events>()
+  for (const event of events) {
+    const key = `${(event.lat as number).toFixed(4)},${(event.lng as number).toFixed(4)}`
+    const group = eventsByPlace.get(key)
+    if (group) group.push(event)
+    else eventsByPlace.set(key, [event])
+  }
   addClusteredMarkers(
     routeLayer,
-    events.map((event) => ({
-      lat: event.lat as number,
-      lng: event.lng as number,
-      icon: eventIcon(),
-      popup: `<strong>${escapeHtml(event.title)}</strong><br>${escapeHtml(event.placeName ?? '')}<br><a href="${navigationUrl(event.lat as number, event.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
-    })),
+    [...eventsByPlace.values()].map((group) => {
+      const first = group[0] as (typeof events)[number]
+      const titles = group.map((event) => escapeHtml(event.title)).join('<br>')
+      return {
+        lat: first.lat as number,
+        lng: first.lng as number,
+        icon: eventIcon(),
+        popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br><a href="${navigationUrl(first.lat as number, first.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
+      }
+    }),
   )
-  if (events.length > 1) {
+  if (eventsByPlace.size > 1) {
+    const routePoints = [...events]
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((e) => [e.lat as number, e.lng as number] as [number, number])
     routeLayer.addLayer(
-      L.polyline(events.map((e) => [e.lat as number, e.lng as number]) as [number, number][], {
+      L.polyline(routePoints, {
         color: '#35444C',
         weight: 3,
         opacity: 0.7,
@@ -207,7 +242,7 @@ const draw = (): void => {
     visiblePoints.value.map((point) => ({
       lat: point.lat,
       lng: point.lng,
-      icon: categoryIcon(point.category),
+      icon: categoryIcon(point.category, point.icon),
       popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br><a href="${navigationUrl(point.lat, point.lng)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
     })),
   )
@@ -242,29 +277,6 @@ const locate = (): void => {
   )
 }
 
-/** Klik na mapę zapisuje własny punkt (tylko po zalogowaniu - punkt jest prywatny). */
-const onMapClick = (event: L.LeafletMouseEvent): void => {
-  if (!session.isAuthenticated) {
-    notifyLater({ type: 'warning', message: t('map.loginToSave') })
-    return
-  }
-  pendingLatLng.value = [event.latlng.lat, event.latlng.lng]
-  pointName.value = ''
-  pointDialog.value = true
-}
-
-const savePoint = async (): Promise<void> => {
-  const id = pilgrimage.active?.id
-  const coords = pendingLatLng.value
-  if (!id || !coords || !pointName.value.trim()) return
-  const saved = await userPoints.add(id, pointName.value.trim(), coords[0], coords[1])
-  notifyLater({
-    type: saved ? 'positive' : 'negative',
-    message: saved ? t('map.pointSaved') : t('map.pointError'),
-  })
-  pointDialog.value = false
-}
-
 /** Klik na liście pod mapą: wyśrodkuj punkt na mapie. */
 const focusPoint = (point: { lat: number; lng: number }): void => {
   map?.setView([point.lat, point.lng], 15)
@@ -279,8 +291,9 @@ onMounted(() => {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map)
-  map.on('click', onMapClick)
+  spiderLayer.addTo(map)
   map.on('zoomend', draw)
+  map.on('click', () => spiderLayer.clearLayers())
   draw()
   if (visiblePoints.value.length) {
     fitted = true
@@ -303,50 +316,54 @@ onBeforeUnmount(() => map?.remove())
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('map.title') }}</h1>
+    <div class="map-sticky">
+      <div ref="mapElement" class="q-mb-sm" :style="{ height: mapHeight, transition: 'height 0.3s ease' }" />
 
-    <div ref="mapElement" class="q-mb-sm" :style="{ height: mapHeight, transition: 'height 0.3s ease' }" />
-
-    <div class="row items-center justify-between q-mb-sm">
-      <q-btn
-        flat
-        dense
-        no-caps
-        :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
-        :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
-        @click="togglePanel"
-      />
-      <q-btn
-        v-if="!panelHidden"
-        flat
-        dense
-        no-caps
-        icon="mdi-fit-to-page-outline"
-        :label="t('map.fit')"
-        :disable="!visiblePoints.length"
-        @click="fitAll"
-      />
+      <div class="row items-center justify-between q-mb-sm q-gutter-sm">
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          class="q-btn--action"
+          :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
+          :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
+          @click="togglePanel"
+        />
+        <q-btn
+          v-if="!panelHidden"
+          outline
+          color="primary"
+          no-caps
+          class="q-btn--action"
+          icon="mdi-fit-to-page-outline"
+          :label="t('map.fit')"
+          :disable="!visiblePoints.length"
+          @click="fitAll"
+        />
+      </div>
     </div>
 
     <template v-if="!panelHidden">
       <div class="row q-gutter-sm q-mb-sm">
         <q-chip
-          :color="tab === 'route' ? 'primary' : undefined"
-          text-color="white"
+          color="primary"
+          :outline="tab !== 'route'"
+          :text-color="tab === 'route' ? 'white' : undefined"
           clickable
           @click="tab = 'route'"
         >
           {{ t('map.route') }}
         </q-chip>
         <q-chip
-          :color="tab === 'saved' ? 'primary' : undefined"
-          text-color="white"
+          color="primary"
+          :outline="tab !== 'saved'"
+          :text-color="tab === 'saved' ? 'white' : undefined"
           clickable
           @click="tab = 'saved'"
         >
           {{ t('map.saved', { count: library.mapPoints.length }) }}
         </q-chip>
-        <q-chip outline clickable icon="mdi-crosshairs-gps" @click="locate">
+        <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
           {{ t('map.myLocation') }}
         </q-chip>
       </div>
@@ -367,8 +384,6 @@ onBeforeUnmount(() => map?.remove())
           </q-chip>
         </div>
       </q-scroll-area>
-
-      <p class="text-caption text-grey-7 q-mb-md">{{ t('map.tapToSave') }}</p>
 
       <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
       <q-list bordered separator class="q-mb-md">
@@ -415,30 +430,24 @@ onBeforeUnmount(() => map?.remove())
         :to="{ name: 'mapa-punkty' }"
       />
     </template>
-
-    <q-dialog v-model="pointDialog">
-      <q-card class="q-pa-md" style="min-width: 320px">
-        <q-card-section class="text-h6">{{ t('map.addPoint') }}</q-card-section>
-        <q-card-section>
-          <q-input
-            v-model="pointName"
-            :label="t('map.pointName')"
-            outlined
-            autofocus
-            @keyup.enter="savePoint"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="pointDialog = false" />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="t('common.save')"
-            :disable="!pointName.trim()"
-            @click="savePoint"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+/* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md). */
+:deep(.leaflet-control-zoom a) {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 24px;
+}
+/* Mapa nie ucieka przy skrolowaniu listy (sticky w kontenerze QPage). */
+.map-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--q-background);
+  padding-top: 4px;
+  margin-bottom: 8px;
+}
+</style>

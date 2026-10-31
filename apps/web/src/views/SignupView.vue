@@ -133,8 +133,6 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 <template>
   <q-page padding>
     <div class="q-mx-auto" style="max-width: 640px">
-      <h1 class="text-h5 q-mb-md">{{ t('signup.title') }}</h1>
-
       <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">{{
         t('signup.done')
       }}</q-banner>

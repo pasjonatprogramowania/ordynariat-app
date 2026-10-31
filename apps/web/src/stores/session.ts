@@ -30,13 +30,15 @@ export const useSessionStore = defineStore('session', () => {
     (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(client)))
 
   const user = ref<User | null>(null)
+  /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */
+  const token = ref<string | null>(null)
   const expiresAt = ref<string | null>(null)
   const pendingEmail = ref('')
   const pendingOtpId = ref('')
   /** Moment (ms), od którego można poprosić o kolejny kod (ADR-0011 § 4). */
   const resendAvailableAt = ref(0)
 
-  const isAuthenticated = computed(() => Boolean(session.token))
+  const isAuthenticated = computed(() => Boolean(token.value))
   const isAdmin = computed(() => user.value?.role === 'admin')
   const userId = computed(() => user.value?.id ?? null)
   /** Token wygasł - sesję trzeba odnowić albo wylogować (F-08). */
@@ -49,6 +51,7 @@ export const useSessionStore = defineStore('session', () => {
   const restore = (): void => {
     const state = session.restore()
     user.value = state.user
+    token.value = state.token ?? null
     expiresAt.value = state.token ? expiresAtFromToken(state.token) : null
   }
 
@@ -98,6 +101,7 @@ export const useSessionStore = defineStore('session', () => {
     const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
       pendingOtpId.value = ''
@@ -111,6 +115,7 @@ export const useSessionStore = defineStore('session', () => {
     const result = await repos.auth.refresh()
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
     }
@@ -124,9 +129,20 @@ export const useSessionStore = defineStore('session', () => {
     return result
   }
 
+  /** Zapis własnego profilu (imię, telefon) - whitelist pól po stronie API. */
+  const saveProfile = async (input: {
+    name?: string
+    phone?: string
+  }): Promise<Result<{ id: string; name: string; phone: string }>> => {
+    const repos = await loadRepos()
+    const result = await repos.auth.updateProfile(input)
+    if (result.ok) await refreshUser()
+    return result
+  }
   /** Wylogowanie - token zniknie, cache treści publicznych też (F-08). */
   const logout = (): void => {
     session.clear()
+    token.value = null
     user.value = null
     expiresAt.value = null
     pendingOtpId.value = ''
@@ -155,6 +171,7 @@ export const useSessionStore = defineStore('session', () => {
     verifyOtp,
     refresh,
     refreshUser,
+    saveProfile,
     logout,
   }
 })

@@ -1,8 +1,23 @@
 /*
+ * Tokeny powierzchni. Quasar `brand` emituje tylko standardowe kolory
+ * (--q-primary itd.), więc `surface`/`background` z palety marki trzeba
+ * zdefiniować jawnie - inaczej karty i szuflada są przezroczyste.
+ */
+:root {
+  --q-background: #ddd9d0;
+  --q-surface: #e6e2d9;
+}
+
+body.body--dark {
+  --q-background: #121212;
+  --q-surface: #1d2328;
+}
+
+/*
  * Powierzchnie Quasara wg tokenu marki.
  * QCard/QDrawer mają w CSS Quasara zaszyte `background: #fff` (bez zmiennej),
  * więc jasny motyw świecił czystą bielą. Tu podpinamy je pod `--q-surface`
- * (jasny: #F2F2F2, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
+ * (jasny: #E6E2D9, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
  * Quasarowi - one już biorą `--q-dark`.
  */
 .q-card:not(.q-dark),
@@ -10,12 +25,35 @@
   background: var(--q-surface);
 }
 
+/* Dotyk: przyciski w nagłówku i stopce mają min. 44x44 px (AGENTS.md § 14). */
+.q-header .q-btn,
+.q-footer .q-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Akcje w treści (Zadzwoń, Dołącz, Pobierz) - pełny obszar dotyku. */
+.q-btn--action {
+  min-height: 44px;
+}
+
+/*
+ * Ciemny motyw: `primary` jest tłem nagłówka, więc jako kolor tekstu/ikon
+ * daje kontrast poniżej 4,5:1. Tekst i ikony w primary przechodzą na accent
+ * (jaśniejszy odcień przeznaczony do treści na ciemnym tle).
+ */
+body.body--dark .text-primary {
+  color: var(--q-accent) !important;
+}
+
 /*
  * Ciemny motyw: Quasar trzyma `text-grey-7` (#616161) i aktywny link
  * szuflady w `--q-primary`, co na ciemnym tle daje kontrast poniżej 4,5:1.
  * Podnosimy je do wartości czytelnych w obu motywach.
  */
-body.body--dark .text-grey-7 {
+body.body--dark .text-grey-6,
+body.body--dark .text-grey-7,
+body.body--dark .text-grey-8 {
   color: #b0b0b0 !important;
 }
 

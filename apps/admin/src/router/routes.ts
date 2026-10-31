@@ -104,17 +104,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'users.title', requiresAdmin: true },
   },
   {
+    path: '/ustawienia',
+    name: 'admin-settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { titleKey: 'settings.title' },
+  },
+  {
     path: '/zgody',
     name: 'admin-consents',
     component: () => import('@/views/ConsentsView.vue'),
     meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
   },
-  {
-    path: '/wnioski',
-    name: 'admin-data-requests',
-    component: () => import('@/views/DataRequestsView.vue'),
-    meta: { titleKey: 'dataRequests.title', requiresAdmin: true, requiresAdminContext: true },
-  },
+
   {
     path: '/log-dostepu',
     name: 'admin-access-log',

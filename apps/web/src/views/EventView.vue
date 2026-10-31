@@ -55,7 +55,7 @@ watchEffect(() => {
         class="q-mb-sm"
       />
       <p class="text-body2 text-grey-7">{{ event.placeName }}</p>
-      <h1 class="text-h5 q-mb-md">{{ event.title }}</h1>
+      <h2 class="text-h5 q-mb-md">{{ event.title }}</h2>
 
       <q-card flat bordered class="q-pa-md q-mb-md">
         <p class="row items-center q-mb-sm">

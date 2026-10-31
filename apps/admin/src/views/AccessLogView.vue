@@ -156,7 +156,6 @@ onMounted(() => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs">{{ t('accessLog.title') }}</h1>
     <!-- Retencja logów: 12 miesięcy (ADR-0010). -->
     <p class="text-caption text-grey-7 q-mb-md">{{ t('accessLog.retention') }}</p>
 
@@ -194,6 +193,7 @@ onMounted(() => {
 
     <q-table
       v-model:pagination="pagination"
+      separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"

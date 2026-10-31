@@ -198,6 +198,7 @@ export const mapPointRecordSchema = z.object({
   lat: z.number(),
   lng: z.number(),
   category: optionalText(80),
+  icon: optionalText(64),
   distance_km: optionalNumber,
   is_published: optionalBool,
 })

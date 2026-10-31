@@ -37,5 +37,5 @@ export const applyEarlyPrefs = (): void => {
   root.dataset.theme = prefs.dark ? 'dark' : 'light'
   root.dataset.fontScale = prefs.bigText ? 'big' : 'normal'
   root.style.fontSize = prefs.bigText ? '118%' : ''
-  root.style.backgroundColor = prefs.dark ? '#121212' : '#E6E6E6'
+  root.style.backgroundColor = prefs.dark ? '#121212' : '#DDD9D0'
 }
