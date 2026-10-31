@@ -39,11 +39,11 @@ const remove = async (id: string): Promise<void> => {
       :to="{ name: 'mapa' }"
       class="q-mb-sm"
     />
-    <h1 class="text-h5 q-mb-md">{{ t('map.savedPoints') }}</h1>
+    <h2 class="text-h5 q-mb-md">{{ t('map.savedPoints') }}</h2>
 
     <EmptyState v-if="!userPoints.points.length" icon="mdi-map-marker-off-outline" :title="t('map.empty')" />
 
-    <q-list v-else bordered>
+    <q-list v-else bordered separator>
       <q-item v-for="point in userPoints.points" :key="point.id">
         <q-item-section>
           <q-item-label>{{ point.name }}</q-item-label>

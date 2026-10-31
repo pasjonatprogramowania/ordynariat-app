@@ -53,7 +53,7 @@ const toggleFavorite = async (): Promise<void> => {
         class="q-mb-sm"
       />
       <p class="text-body2 text-grey-7">{{ prayer.category }}</p>
-      <h1 class="text-h5 q-mb-md">{{ prayer.title }}</h1>
+      <h2 class="text-h5 q-mb-md">{{ prayer.title }}</h2>
 
       <q-card flat bordered class="q-pa-md">
         <p class="text-body2" style="white-space: pre-line">{{ prayer.body }}</p>

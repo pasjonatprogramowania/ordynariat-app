@@ -1085,6 +1085,17 @@ export class AuthRepository {
     return this.authWithOtp({ otpId: input.otpId, password: input.code })
   }
 
+  /** Zapis własnego profilu (name, phone) - tylko whitelist pól. */
+  async updateProfile(input: {
+    name?: string
+    phone?: string
+  }): Promise<Result<{ id: string; name: string; phone: string }>> {
+    try {
+      return ok(await this.client.updateProfile(input))
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
   async refresh(): Promise<Result<AuthSession>> {
     try {
       const response = await this.client.authRefresh()

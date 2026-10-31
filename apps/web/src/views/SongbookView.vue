@@ -42,7 +42,7 @@ const firstChords = (song: { lines: { chords: string }[] }): string =>
     <ListSkeleton v-if="library.loading && !songs.length" :rows="5" />
     <EmptyState v-else-if="!songs.length" icon="mdi-music-off" :title="t('songbook.noResults')" />
 
-    <q-list v-else bordered>
+    <q-list v-else bordered separator>
       <q-item
         v-for="song in songs"
         :key="song.id"
@@ -56,7 +56,9 @@ const firstChords = (song: { lines: { chords: string }[] }): string =>
         <q-item-section side>
           <div class="row q-gutter-xs">
             <q-chip size="sm" outline>{{ song.category }}</q-chip>
-            <q-chip size="sm" color="primary" text-color="white">{{ firstChords(song) }}</q-chip>
+            <q-chip v-if="firstChords(song)" size="sm" color="primary" text-color="white">{{
+              firstChords(song)
+            }}</q-chip>
           </div>
         </q-item-section>
       </q-item>

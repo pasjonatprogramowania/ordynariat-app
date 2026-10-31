@@ -15,7 +15,6 @@ const documents = [
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('documents.title') }}</h1>
     <q-list bordered class="q-mb-md">
       <q-item v-for="doc in documents" :key="doc.name">
         <q-item-section>

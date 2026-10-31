@@ -16,7 +16,6 @@ import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
 const NavDrawer = defineAsyncComponent(() => import('@/app/components/NavDrawer.vue'))
 const BottomNav = defineAsyncComponent(() => import('@/app/components/BottomNav.vue'))
-const UpdatePromptBar = defineAsyncComponent(() => import('@/app/components/UpdatePromptBar.vue'))
 const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/OfflineQueueBanner.vue'))
 
 const { t } = useI18n()
@@ -24,13 +23,7 @@ const route = useRoute()
 const lastUpdatedAt = ref<string | null>(null)
 let disposeAppData: (() => void) | undefined
 
-const {
-  visible: updateVisible,
-  offlineReady,
-  update: applyUpdate,
-  dismiss: dismissUpdate,
-  dismissOfflineReady,
-} = useUpdatePrompt()
+const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
 
 const title = computed(() => {
   const name = route.name as string | undefined
@@ -39,10 +32,15 @@ const title = computed(() => {
   if (name === 'spiewnik' || name === 'utwor') return t('songbook.title')
   if (name === 'mapa' || name === 'mapa-punkty') return t('map.title')
   if (name === 'kontakt') return t('contact.title')
+  if (name === 'aktualnosci') return t('news.title')
+  if (name === 'dokumenty') return t('documents.title')
+  if (name === 'ustawienia') return t('settings.title')
+  if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')
+  if (name === 'zapis') return t('signup.title')
+  if (name === 'moje-konto') return t('account.title')
+  if (name === 'nie-znaleziono') return t('notFound.title')
   return t('common.appTitle')
 })
-
-const refreshApp = () => void applyUpdate()
 
 onMounted(() => {
   void import('@/app/appData').then(({ initAppData }) => {
@@ -64,7 +62,7 @@ watch(offlineReady, (ready) => {
 </script>
 
 <template>
-  <AppShell :title="title">
+  <AppShell :title="title" :title-test-id="route.name === 'plan' ? 'plan-title' : undefined">
     <template #status>
       <NetworkStatusBar :last-updated-at="lastUpdatedAt" />
     </template>
@@ -83,7 +81,6 @@ watch(offlineReady, (ready) => {
       <BottomNav />
     </template>
 
-    <UpdatePromptBar :visible="updateVisible" @update="refreshApp" @later="dismissUpdate" />
     <OfflineQueueBanner />
     <router-view />
   </AppShell>

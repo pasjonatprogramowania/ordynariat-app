@@ -116,7 +116,7 @@ const togglePanel = (): void => {
   window.setTimeout(() => map?.invalidateSize(), 320)
 }
 
-const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 190px)' : '320px'))
+const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 300px)' : '320px'))
 
 const navigationUrl = (lat: number, lng: number): string =>
   `https://www.openstreetmap.org/directions?to=${lat},${lng}`
@@ -183,18 +183,33 @@ const draw = (): void => {
   savedLayer.clearLayers()
 
   const events = library.events.filter((event) => event.lat != null && event.lng != null)
+  // Jedno miejsce = jedna pinezka, nawet gdy odbywa się tam kilka wydarzeń.
+  const eventsByPlace = new Map<string, typeof events>()
+  for (const event of events) {
+    const key = `${(event.lat as number).toFixed(4)},${(event.lng as number).toFixed(4)}`
+    const group = eventsByPlace.get(key)
+    if (group) group.push(event)
+    else eventsByPlace.set(key, [event])
+  }
   addClusteredMarkers(
     routeLayer,
-    events.map((event) => ({
-      lat: event.lat as number,
-      lng: event.lng as number,
-      icon: eventIcon(),
-      popup: `<strong>${escapeHtml(event.title)}</strong><br>${escapeHtml(event.placeName ?? '')}<br><a href="${navigationUrl(event.lat as number, event.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
-    })),
+    [...eventsByPlace.values()].map((group) => {
+      const first = group[0] as (typeof events)[number]
+      const titles = group.map((event) => escapeHtml(event.title)).join('<br>')
+      return {
+        lat: first.lat as number,
+        lng: first.lng as number,
+        icon: eventIcon(),
+        popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br><a href="${navigationUrl(first.lat as number, first.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
+      }
+    }),
   )
-  if (events.length > 1) {
+  if (eventsByPlace.size > 1) {
+    const routePoints = [...events]
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((e) => [e.lat as number, e.lng as number] as [number, number])
     routeLayer.addLayer(
-      L.polyline(events.map((e) => [e.lat as number, e.lng as number]) as [number, number][], {
+      L.polyline(routePoints, {
         color: '#35444C',
         weight: 3,
         opacity: 0.7,
@@ -303,50 +318,54 @@ onBeforeUnmount(() => map?.remove())
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('map.title') }}</h1>
+    <div class="map-sticky">
+      <div ref="mapElement" class="q-mb-sm" :style="{ height: mapHeight, transition: 'height 0.3s ease' }" />
 
-    <div ref="mapElement" class="q-mb-sm" :style="{ height: mapHeight, transition: 'height 0.3s ease' }" />
-
-    <div class="row items-center justify-between q-mb-sm">
-      <q-btn
-        flat
-        dense
-        no-caps
-        :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
-        :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
-        @click="togglePanel"
-      />
-      <q-btn
-        v-if="!panelHidden"
-        flat
-        dense
-        no-caps
-        icon="mdi-fit-to-page-outline"
-        :label="t('map.fit')"
-        :disable="!visiblePoints.length"
-        @click="fitAll"
-      />
+      <div class="row items-center justify-between q-mb-sm q-gutter-sm">
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          class="q-btn--action"
+          :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
+          :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
+          @click="togglePanel"
+        />
+        <q-btn
+          v-if="!panelHidden"
+          outline
+          color="primary"
+          no-caps
+          class="q-btn--action"
+          icon="mdi-fit-to-page-outline"
+          :label="t('map.fit')"
+          :disable="!visiblePoints.length"
+          @click="fitAll"
+        />
+      </div>
     </div>
 
     <template v-if="!panelHidden">
       <div class="row q-gutter-sm q-mb-sm">
         <q-chip
-          :color="tab === 'route' ? 'primary' : undefined"
-          text-color="white"
+          color="primary"
+          :outline="tab !== 'route'"
+          :text-color="tab === 'route' ? 'white' : undefined"
           clickable
           @click="tab = 'route'"
         >
           {{ t('map.route') }}
         </q-chip>
         <q-chip
-          :color="tab === 'saved' ? 'primary' : undefined"
-          text-color="white"
+          color="primary"
+          :outline="tab !== 'saved'"
+          :text-color="tab === 'saved' ? 'white' : undefined"
           clickable
           @click="tab = 'saved'"
         >
           {{ t('map.saved', { count: library.mapPoints.length }) }}
         </q-chip>
-        <q-chip outline clickable icon="mdi-crosshairs-gps" @click="locate">
+        <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
           {{ t('map.myLocation') }}
         </q-chip>
       </div>
@@ -442,3 +461,22 @@ onBeforeUnmount(() => map?.remove())
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+/* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md). */
+:deep(.leaflet-control-zoom a) {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 24px;
+}
+/* Mapa nie ucieka przy skrolowaniu listy (sticky w kontenerze QPage). */
+.map-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--q-background);
+  padding-top: 4px;
+  margin-bottom: 8px;
+}
+</style>

@@ -1,23 +1,19 @@
 <script setup lang="ts">
 /** Moje konto - dane z API: użytkownik i jego zapis (status, grupa). Bez mocków. */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 import { useDataExport } from '@/features/account/composables/useDataExport'
-import { useConsentWithdrawal } from '@/features/account/composables/useConsentWithdrawal'
-import DeleteAccountDialog from '@/features/account/components/DeleteAccountDialog.vue'
 
 const { t } = useI18n()
 const session = useSessionStore()
 const dataExport = useDataExport()
-const consent = useConsentWithdrawal()
 
 const mySignup = ref<Participant | null>(null)
 const groupName = ref('')
-const deleteOpen = ref(false)
 const edit = reactive({
   phone: '',
   shirtSize: '' as string,
@@ -25,7 +21,31 @@ const edit = reactive({
   emergencyContactPhone: '',
 })
 const savingContact = ref(false)
+const savingProfile = ref(false)
+const profile = reactive({ name: session.user?.name ?? '', phone: session.user?.phone ?? '' })
 const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']
+
+const saveProfile = async (): Promise<void> => {
+  savingProfile.value = true
+  try {
+    const result = await session.saveProfile({ name: profile.name, phone: profile.phone })
+    notifyLater({
+      type: result.ok ? 'positive' : 'negative',
+      message: result.ok ? t('account.profileSaved') : result.error.message,
+    })
+  } finally {
+    savingProfile.value = false
+  }
+}
+
+watch(
+  () => session.user,
+  (user) => {
+    if (!user) return
+    profile.name = user.name ?? ''
+    profile.phone = user.phone ?? ''
+  },
+)
 
 const exportData = async (): Promise<void> => {
   const result = await dataExport.download()
@@ -33,27 +53,6 @@ const exportData = async (): Promise<void> => {
     type: result.ok ? 'positive' : 'negative',
     message: result.ok ? t('account.exportDone', { count: result.count }) : t('account.exportError'),
   })
-}
-
-const withdrawConsent = async (kind: 'processing' | 'health' | 'image' | 'marketing'): Promise<void> => {
-  const result = await consent.withdraw(kind, mySignup.value?.id)
-  if (!result.ok) {
-    notifyLater({ type: 'negative', message: result.error.message })
-    return
-  }
-  notifyLater({
-    type: 'positive',
-    message: result.data.suggestAccountDeletion
-      ? t('account.withdrawSuggestDeletion')
-      : t('account.withdrawDone'),
-  })
-  await loadMine()
-}
-
-const onDeleted = (): void => {
-  mySignup.value = null
-  deleteOpen.value = false
-  notifyLater({ type: 'positive', message: t('account.delete.done') })
 }
 
 /** Własny zapis pielgrzyma - jego status i grupa (F-11). */
@@ -102,8 +101,6 @@ const statusLabel = computed(() => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('account.title') }}</h1>
-
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -118,9 +115,30 @@ const statusLabel = computed(() => {
           <q-icon name="mdi-account-circle" color="primary" size="40px" />
           <div>
             <p class="text-body1 text-weight-bold">{{ session.user?.name ?? session.user?.email }}</p>
-            <p class="text-body2 text-grey-7">{{ session.user?.email }}</p>
+            <p v-if="session.user?.name" class="text-body2 text-grey-7">{{ session.user?.email }}</p>
           </div>
         </div>
+      </q-card>
+
+      <q-card
+        v-if="session.isAuthenticated"
+        flat
+        bordered
+        class="q-pa-md q-mb-md"
+        data-testid="account-profile-card"
+      >
+        <p class="text-subtitle2 q-mb-sm">{{ t('account.profileTitle') }}</p>
+        <q-input v-model="profile.name" :label="t('account.profileName')" outlined class="q-mb-sm" />
+        <q-input v-model="profile.phone" :label="t('signup.phone')" type="tel" outlined class="q-mb-sm" />
+        <q-btn
+          color="primary"
+          no-caps
+          icon="mdi-content-save"
+          class="q-btn--action"
+          :loading="savingProfile"
+          :label="t('common.save')"
+          @click="saveProfile"
+        />
       </q-card>
 
       <q-card v-if="mySignup" flat bordered class="q-pa-md q-mb-md">
@@ -184,45 +202,6 @@ const statusLabel = computed(() => {
         />
         <q-btn outline color="primary" no-caps :label="t('nav.signup')" :to="{ name: 'zapis' }" />
       </div>
-
-      <q-card flat bordered class="q-pa-md q-mb-md">
-        <p class="text-subtitle2 q-mb-sm">{{ t('account.consentsTitle') }}</p>
-        <p class="text-caption text-grey-8 q-mb-sm">{{ t('account.consentsHint') }}</p>
-        <div class="row q-gutter-sm">
-          <q-btn
-            flat
-            color="primary"
-            no-caps
-            size="sm"
-            data-testid="consent-withdraw"
-            :loading="consent.busy.value"
-            :label="t('account.withdrawProcessing')"
-            @click="withdrawConsent('processing')"
-          />
-          <q-btn
-            flat
-            color="primary"
-            no-caps
-            size="sm"
-            :label="t('account.withdrawMarketing')"
-            @click="withdrawConsent('marketing')"
-          />
-        </div>
-      </q-card>
-
-      <div class="row q-gutter-sm">
-        <q-btn flat color="negative" no-caps :label="t('nav.logout')" @click="session.logout()" />
-        <q-btn
-          outline
-          color="negative"
-          no-caps
-          data-testid="account-delete-button"
-          :label="t('account.deleteAccount')"
-          @click="deleteOpen = true"
-        />
-      </div>
-
-      <DeleteAccountDialog v-model="deleteOpen" :email="session.user?.email ?? ''" @deleted="onDeleted" />
     </template>
   </q-page>
 </template>

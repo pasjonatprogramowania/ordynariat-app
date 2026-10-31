@@ -41,8 +41,6 @@ const copy = async (name: string): Promise<void> => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('contact.title') }}</h1>
-
     <h2 class="text-subtitle1 q-mb-sm">{{ t('contact.caregivers') }}</h2>
     <q-card v-for="person in caregivers" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
       <div class="row items-start q-gutter-md">
@@ -50,9 +48,14 @@ const copy = async (name: string): Promise<void> => {
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ person.name }}</p>
           <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <a class="text-body2 text-primary" :href="`tel:${person.phone.replace(/\s/g, '')}`">{{
-            t('contact.call')
-          }}</a>
+          <q-btn
+            color="primary"
+            no-caps
+            icon="mdi-phone"
+            class="q-mt-sm q-btn--action"
+            :label="t('contact.call')"
+            :href="`tel:${person.phone.replace(/\s/g, '')}`"
+          />
         </div>
       </div>
     </q-card>
@@ -64,9 +67,14 @@ const copy = async (name: string): Promise<void> => {
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ person.name }}</p>
           <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <a class="text-body2 text-primary" :href="`tel:${person.phone.replace(/\s/g, '')}`">{{
-            t('contact.call')
-          }}</a>
+          <q-btn
+            color="primary"
+            no-caps
+            icon="mdi-phone"
+            class="q-mt-sm q-btn--action"
+            :label="t('contact.call')"
+            :href="`tel:${person.phone.replace(/\s/g, '')}`"
+          />
         </div>
       </div>
     </q-card>
@@ -79,11 +87,11 @@ const copy = async (name: string): Promise<void> => {
           <p class="text-body1 text-weight-bold">{{ group.name }}</p>
           <p class="text-body2">{{ group.desc }}</p>
           <q-btn
-            flat
+            outline
             color="primary"
             no-caps
-            size="sm"
             icon="mdi-content-copy"
+            class="q-btn--action q-mt-sm"
             :label="copied === group.name ? t('contact.copied') : t('contact.join')"
             @click="copy(group.name)"
           />

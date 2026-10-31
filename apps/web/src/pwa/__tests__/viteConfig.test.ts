@@ -18,11 +18,10 @@ const config = (): string => readFileSync(join(webRoot(), 'vite.config.ts'), 'ut
 const swSource = (): string => readFileSync(join(webRoot(), 'src', 'pwa', 'sw.ts'), 'utf8')
 
 describe('konfiguracja PWA', () => {
-  it('używa trybu prompt i nie przełącza się na autoUpdate', () => {
-    expect(config()).toContain("registerType: 'prompt'")
-    expect(config()).not.toMatch(/registerType\s*:\s*['"]autoUpdate['"]/)
-    expect(config()).not.toMatch(/skipWaiting\s*:\s*true/)
-    expect(config()).not.toMatch(/clientsClaim\s*:\s*true/)
+  it('aktualizuje PWA w tle bez pytania użytkownika (ADR-0021)', () => {
+    expect(config()).toContain("registerType: 'autoUpdate'")
+    expect(swSource()).toContain('skipWaiting')
+    expect(swSource()).toContain('clients.claim')
   })
 
   it('rejestrację zostawia własnemu modułowi, nie wstrzykuje skryptu', () => {

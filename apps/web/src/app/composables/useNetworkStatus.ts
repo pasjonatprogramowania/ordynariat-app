@@ -5,14 +5,16 @@
  * realnym wynikiem żądań (`reportNetworkFailure` / `reportNetworkSuccess`).
  * Brak sieci to informacja, nie błąd - kompozycja nie blokuje interfejsu.
  */
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { useQuasar } from 'quasar'
 
 export const useNetworkStatus = () => {
-  const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+  const network = useQuasar()?.network
+  const isOnline = ref(network ? network.online : typeof navigator === 'undefined' ? true : navigator.onLine)
   const lastCheckAt = ref(new Date().toISOString())
 
   const update = (): void => {
-    isOnline.value = navigator.onLine
+    isOnline.value = network?.online ?? navigator.onLine
     lastCheckAt.value = new Date().toISOString()
   }
 
@@ -25,6 +27,14 @@ export const useNetworkStatus = () => {
     isOnline.value = true
     lastCheckAt.value = new Date().toISOString()
   }
+
+  // App Network (Quasar) jest źródłem prawdy; sondy żądań korygują captive portal.
+  watch(
+    () => network?.online,
+    (value) => {
+      if (typeof value === 'boolean') isOnline.value = value
+    },
+  )
 
   onMounted(() => {
     window.addEventListener('online', update)

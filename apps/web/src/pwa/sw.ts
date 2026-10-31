@@ -156,6 +156,13 @@ const buildStrategy = (rule: RuntimeCachingRule): NetworkFirst | NetworkOnly | C
  * więc import modułu nie ma efektów ubocznych.
  */
 if (typeof self !== 'undefined' && 'registration' in self && '__WB_MANIFEST' in self) {
+  // Aktualizacja w tle: nowy SW przejmuje kontrolę bez pytania użytkownika.
+  self.addEventListener('install', () => {
+    void self.skipWaiting()
+  })
+  self.addEventListener('activate', (event) => {
+    event.waitUntil(self.clients.claim())
+  })
   precacheAndRoute(self.__WB_MANIFEST)
   cleanupOutdatedCaches()
   // SPA fallback offline (P-03/T-11): głęboki link bez sieci dostaje index.html,

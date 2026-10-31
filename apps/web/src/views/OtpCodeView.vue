@@ -64,7 +64,7 @@ const resend = async (): Promise<void> => {
 <template>
   <q-page padding>
     <div class="q-mx-auto" style="max-width: 480px">
-      <h1 class="text-h5 q-mb-sm">{{ t('auth.codeLabel') }}</h1>
+      <h2 class="text-h5 q-mb-sm">{{ t('auth.codeLabel') }}</h2>
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('auth.codeSent') }}</p>
 
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>

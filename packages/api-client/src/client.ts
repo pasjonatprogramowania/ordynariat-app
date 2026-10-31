@@ -207,6 +207,17 @@ export class PocketBaseClient {
   }
 
   /** Twarde usunięcie uczestnika wraz z kontem (E3-14) - tylko rola `admin`. */
+  /** Aktualizacja własnego profilu (name, phone) - whitelist po stronie API. */
+  async updateProfile(input: {
+    name?: string
+    phone?: string
+  }): Promise<{ id: string; name: string; phone: string }> {
+    return this.send<{ id: string; name: string; phone: string }>('/api/ordynariat/profile', {
+      method: 'POST',
+      body: input,
+      token: this.token,
+    })
+  }
   async deleteParticipantAccount(input: {
     participantId: string
     confirmationName: string
