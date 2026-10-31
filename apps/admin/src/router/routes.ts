@@ -109,12 +109,7 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/ConsentsView.vue'),
     meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
   },
-  {
-    path: '/wnioski',
-    name: 'admin-data-requests',
-    component: () => import('@/views/DataRequestsView.vue'),
-    meta: { titleKey: 'dataRequests.title', requiresAdmin: true, requiresAdminContext: true },
-  },
+
   {
     path: '/log-dostepu',
     name: 'admin-access-log',

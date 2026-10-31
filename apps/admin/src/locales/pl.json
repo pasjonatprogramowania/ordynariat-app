@@ -17,7 +17,6 @@
     "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe.",
     "add": "Dodaj",
     "refresh": "Odśwież",
-    "search": "Szukaj",
     "confirm": "Potwierdź",
     "actions": "Akcje",
     "yes": "Tak",
@@ -44,8 +43,7 @@
     "accessLog": "Log dostępu",
     "status": "Status systemu",
     "logout": "Wyloguj",
-    "login": "Logowanie",
-    "dataRequests": "Wnioski o usunięcie"
+    "login": "Logowanie"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -560,15 +558,6 @@
     "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej."
   },
   "dataRequests": {
-    "title": "Wnioski o usunięcie danych",
-    "participant": "Uczestnik",
-    "requestedAt": "Data wniosku",
-    "daysLeft": "Dni do terminu",
-    "overdue": "Po terminie",
-    "filterAll": "Wszystkie",
-    "filterActive": "Aktywne",
-    "filterOverdue": "Po terminie",
-    "empty": "Brak wniosków o usunięcie danych.",
     "delete": "Usuń dane",
     "deleteTitle": "Twarde usunięcie danych",
     "deleteWarning": "Operacja jest nieodwracalna. Usunięty zostanie rekord uczestnika, jego zgody i konto użytkownika.",
