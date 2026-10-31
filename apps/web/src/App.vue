@@ -70,11 +70,12 @@ watch(offlineReady, (ready) => {
     </template>
 
     <template #actions>
-      <PilgrimageSelect />
       <q-btn flat dense round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
     </template>
 
     <template #drawer>
+      <PilgrimageSelect />
+      <q-separator />
       <NavDrawer />
     </template>
 

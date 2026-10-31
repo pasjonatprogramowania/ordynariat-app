@@ -42,7 +42,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <QLayout view="hHh Lpr lFf">
+  <QLayout view="hHh Lpr lFf" style="height: 100dvh; overflow: hidden">
     <QHeader bordered>
       <QToolbar>
         <QBtn flat dense icon="mdi-menu" class="lt-md" aria-label="Menu" @click="drawerOpen = !drawerOpen" />
@@ -55,7 +55,7 @@ const emit = defineEmits<{
       <slot name="drawer" />
     </QDrawer>
 
-    <QPageContainer>
+    <QPageContainer style="height: 100dvh; overflow-y: auto">
       <slot name="status" />
 
       <QBanner v-if="offline" dense class="bg-warning text-black">

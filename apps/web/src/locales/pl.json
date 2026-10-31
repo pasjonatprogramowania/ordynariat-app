@@ -35,6 +35,7 @@
     "signup": "Zapis na pielgrzymkę"
   },
   "pilgrimage": {
+    "label": "Pielgrzymka",
     "choose": "Wybierz pielgrzymkę"
   },
   "plan": {
@@ -107,7 +108,15 @@
     "removePoint": "Usuń",
     "empty": "Brak zapisanych punktów. Dodaj je z mapy.",
     "tapToSave": "Dotknij mapy, żeby zapisać własny punkt (po zalogowaniu).",
-    "loginToSave": "Zaloguj się, żeby zapisywać własne punkty."
+    "loginToSave": "Zaloguj się, żeby zapisywać własne punkty.",
+    "locationError": "Nie udało się ustalić lokalizacji",
+    "locationDenied": "Dostęp do lokalizacji został zablokowany",
+    "fit": "Dopasuj mapę",
+    "hidePanel": "Ukryj listę",
+    "showPanel": "Pokaż listę",
+    "categoriesLabel": "Filtry kategorii punktów",
+    "showOnMap": "Pokaż na mapie",
+    "cluster": "{count} punktów w tym miejscu — przybliż"
   },
   "contact": {
     "title": "Kontakt i wsparcie",
