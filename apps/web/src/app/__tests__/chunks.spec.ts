@@ -31,7 +31,7 @@ describe('podział na chunki (P-09)', () => {
     expect(typeof manualChunks).toBe('function')
     const chunkFor = manualChunks as (id: string) => string | undefined
 
-    expect(chunkFor('/repo/node_modules/quasar/dist/quasar.js')).toBeUndefined()
+    expect(chunkFor('/repo/node_modules/quasar/dist/quasar.js')).toBe('vendor-vue')
     expect(chunkFor('/repo/node_modules/vue/dist/vue.js')).toBe('vendor-vue')
     expect(chunkFor('/repo/node_modules/leaflet/dist/leaflet.js')).toBe('vendor-leaflet')
     expect(chunkFor('/repo/node_modules/svguitar/dist/index.js')).toBe('vendor-svguitar')

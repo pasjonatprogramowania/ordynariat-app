@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
+import vueDevTools from 'vite-plugin-vue-devtools'
 import { defineConfig } from 'vite'
 
 // Windows: ten sam fix co w apps/web — esbuild nie może pisać tempów pod %TEMP %.
@@ -22,10 +23,12 @@ if (process.platform === 'win32') {
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/admin/',
+  devtools: { apply: 'serve' },
   plugins: [
     vue({ template: { transformAssetUrls } }),
     // Jedno miejsce zmiany wyglądu: zmienne SASS Quasara (ADR-0015).
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
+    vueDevTools(),
   ],
   resolve: {
     alias: {

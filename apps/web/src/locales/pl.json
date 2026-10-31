@@ -8,8 +8,6 @@
     "close": "Zamknij",
     "menu": "Menu",
     "search": "Szukaj",
-    "on": "Włączony",
-    "off": "Wyłączony",
     "offline": "Brak sieci - dane mogą być nieaktualne",
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia"
@@ -142,8 +140,7 @@
     "themeLight": "jasny",
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
-    "bigText": "Duży tekst",
-    "toggleBigText": "Przełącz rozmiar tekstu",
+    "fontSize": "Rozmiar tekstu",
     "language": "Język",
     "version": "Wersja aplikacji",
     "checkUpdates": "Sprawdź aktualizacje"

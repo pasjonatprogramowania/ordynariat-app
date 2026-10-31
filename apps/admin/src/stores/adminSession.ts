@@ -28,13 +28,16 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
   const pendingEmail = ref('')
   const pendingOtpId = ref('')
   const resendAvailableAt = ref(0)
+  // Token w ref — getter SessionStore czyta localStorage i nie jest reaktywny.
+  const token = ref(session.token)
 
-  const isAuthenticated = computed(() => Boolean(session.token))
+  const isAuthenticated = computed(() => Boolean(token.value))
   const isAdmin = computed(() => user.value?.role === 'admin')
   const userId = computed(() => user.value?.id ?? null)
 
   const restore = (): void => {
     const state = session.restore()
+    token.value = state.token
     user.value = state.user
     expiresAt.value = state.token ? expiresAtFromToken(state.token) : null
   }
@@ -80,6 +83,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
       pendingOtpId.value = ''
@@ -90,6 +94,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
   /** Wylogowanie - token znika, cache treści też. */
   const logout = (): void => {
     session.clear()
+    token.value = ''
     user.value = null
     expiresAt.value = null
     pendingOtpId.value = ''

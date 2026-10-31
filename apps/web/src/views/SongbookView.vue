@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { useLibraryStore } from '@/stores/library'
 
 const { t } = useI18n()
@@ -34,13 +35,12 @@ const firstChords = (song: { lines: { chords: string }[] }): string =>
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('songbook.title') }}</h1>
-
     <q-input v-model="query" :label="t('songbook.search')" outlined clearable class="q-mb-md">
       <template #prepend><q-icon name="mdi-magnify" /></template>
     </q-input>
 
-    <EmptyState v-if="!songs.length" icon="mdi-music-off" :title="t('songbook.noResults')" />
+    <ListSkeleton v-if="library.loading && !songs.length" :rows="5" />
+    <EmptyState v-else-if="!songs.length" icon="mdi-music-off" :title="t('songbook.noResults')" />
 
     <q-list v-else bordered>
       <q-item

@@ -9,9 +9,6 @@
     "node": ">=22.0.0",
     "npm": ">=10.0.0"
   },
-  "overrides": {
-    "vite": "7.3.7"
-  },
   "workspaces": [
     "apps/web",
     "apps/admin",
@@ -46,6 +43,7 @@
     "docker:logs": "docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs -f",
     "pb:migrate": "docker compose --env-file .env -f infra/docker/docker-compose.yml exec api /pb/pocketbase migrate up --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations",
     "pb:seed": "node apps/api/seed/seed.mjs",
+    "pb:seed:pilgrimages": "node apps/api/seed/seed-pilgrimages.mjs",
     "backlog:validate": "node scripts/validate-backlog.mjs",
     "docs:check": "node scripts/check-docs-links.mjs && node scripts/check-docs-commands.mjs && node scripts/check-diagrams.mjs && node scripts/check-contributing.mjs && node scripts/check-runbook.mjs && node scripts/check-plain-polish.mjs && node scripts/check-adr-index.mjs && node scripts/check-agents-docs.mjs && node scripts/check-changelog.mjs && node scripts/gen-erd.mjs --check",
     "erd": "node scripts/gen-erd.mjs",
