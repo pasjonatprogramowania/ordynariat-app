@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import vueDevTools from 'vite-plugin-vue-devtools'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
 // (polityka systemu, „Access is denied" przy transformacie quasar.client.js).
@@ -26,12 +27,17 @@ if (process.platform === 'win32') {
 
 export default defineConfig({
   base: '/',
+  devtools: { apply: 'serve' },
+  // CJS zależność Vue DevTools musi przejść przez pre-bundling, inaczej agent
+  // MCP nie rejestruje narzędzi ("does not provide an export named 'default'").
+  optimizeDeps: { include: ['safe-stable-stringify'] },
   plugins: [
     vue({ template: { transformAssetUrls } }),
     // Jedno miejsce zmiany wyglądu: zmienne SASS Quasara (ADR-0015).
     // Ścieżka MUSI być absolutna - inaczej sass nie znajdzie pliku (import
     // jest dopisywany na górze quasar/src/css/index.sass).
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
+    vueDevTools(),
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
@@ -87,8 +93,11 @@ export default defineConfig({
       output: {
         // Vue i Quasar w osobnym chunku: cache service workera nie traci ich
         // przy zmianie kodu aplikacji (budżet initial JS wg ADR-0005).
-        manualChunks: {
-          vendor: ['vue', 'vue-router', 'pinia', 'vue-i18n', 'quasar'],
+        manualChunks: (id) => {
+          if (/node_modules[\\/](vue|vue-router|pinia|vue-i18n|quasar)[\\/]/.test(id)) {
+            return 'vendor'
+          }
+          return undefined
         },
       },
     },

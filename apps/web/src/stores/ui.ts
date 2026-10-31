@@ -11,9 +11,11 @@ import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui/quasar-bran
 
 const KEY = 'ordynariat:prefs'
 
+export const FONT_SCALES = [100, 112, 125, 137] as const
+
 interface Prefs {
   dark: boolean
-  bigText: boolean
+  fontScale: number
   locale: string
 }
 
@@ -30,12 +32,14 @@ const read = (): Prefs => {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) {
-      return { dark: prefersDark(), bigText: false, locale: 'pl', ...(JSON.parse(raw) as Partial<Prefs>) }
+      const parsed = JSON.parse(raw) as Partial<Prefs> & { bigText?: boolean }
+      const fontScale = typeof parsed.fontScale === 'number' ? parsed.fontScale : parsed.bigText ? 118 : 100
+      return { dark: prefersDark(), fontScale, locale: 'pl', ...parsed }
     }
   } catch {
     /* tryb prywatny - ustawienia tylko w pamięci */
   }
-  return { dark: prefersDark(), bigText: false, locale: 'pl' }
+  return { dark: prefersDark(), fontScale: 100, locale: 'pl' }
 }
 
 /** Przenosi paletę marki na zmienne CSS Quasara. */
@@ -53,15 +57,15 @@ export const useUiStore = defineStore('ui', {
       try {
         localStorage.setItem(
           KEY,
-          JSON.stringify({ dark: this.dark, bigText: this.bigText, locale: this.locale }),
+          JSON.stringify({ dark: this.dark, fontScale: this.fontScale, locale: this.locale }),
         )
       } catch {
         /* ignore */
       }
     },
-    /** Rozmiar bazowy dokumentu - duży tekst dla wszystkich elementów (F-20). */
+    /** Rozmiar bazowy dokumentu - wybór z listy (F-20). */
     applyTextScale() {
-      document.documentElement.style.fontSize = this.bigText ? '118%' : ''
+      document.documentElement.style.fontSize = this.fontScale === 100 ? '' : `${this.fontScale}%`
     },
     /** Motyw + paleta marki - jedno wywołanie, żeby nic nie rozjechało się wizualnie. */
     applyTheme() {
@@ -73,8 +77,8 @@ export const useUiStore = defineStore('ui', {
       this.persist()
       this.applyTheme()
     },
-    toggleBigText() {
-      this.bigText = !this.bigText
+    setFontScale(value: number) {
+      this.fontScale = value
       this.persist()
       this.applyTextScale()
     },

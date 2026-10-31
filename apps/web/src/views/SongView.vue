@@ -58,7 +58,7 @@ const toggleFavorite = async (): Promise<void> => {
     <template v-if="song">
       <q-btn
         flat
-        color="primary"
+        color="accent"
         no-caps
         icon="mdi-arrow-left"
         :label="t('common.back')"
@@ -86,7 +86,8 @@ const toggleFavorite = async (): Promise<void> => {
             v-for="chord in uniqueChords"
             :key="chord"
             :chord="chord"
-            :shape="dictionary[chord]"
+            :fingers="dictionary[chord]?.fingers"
+            :barres="dictionary[chord]?.barres"
           />
         </div>
       </q-card>
@@ -99,7 +100,7 @@ const toggleFavorite = async (): Promise<void> => {
             }}</q-item-label>
           </q-item-section>
           <q-item-section side>
-            <q-item-label class="text-primary" :style="{ fontSize: `${fontSize}px` }">
+            <q-item-label class="text-accent" :style="{ fontSize: `${fontSize}px` }">
               <strong>{{ line.chords }}</strong>
             </q-item-label>
           </q-item-section>
@@ -109,7 +110,7 @@ const toggleFavorite = async (): Promise<void> => {
       <div class="row q-gutter-sm q-mt-md">
         <q-btn
           outline
-          color="primary"
+          color="accent"
           no-caps
           icon="mdi-content-copy"
           :label="copied ? t('prayer.copied') : t('songbook.copy')"
@@ -118,15 +119,15 @@ const toggleFavorite = async (): Promise<void> => {
         <q-btn
           v-if="session.isAuthenticated"
           outline
-          color="primary"
+          color="accent"
           no-caps
-          :icon="isFavorite ? 'favorite' : 'favorite_border'"
+          :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
           :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
           @click="toggleFavorite"
         />
         <q-btn
           outline
-          color="primary"
+          color="accent"
           no-caps
           icon="format_size"
           :label="`${t('songbook.fontSize')} ${fontSize}`"

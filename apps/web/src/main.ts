@@ -6,12 +6,14 @@
  */
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { Dark, Dialog, Loading, Notify, Quasar } from 'quasar'
+import { Dialog, Loading, Notify, Quasar } from 'quasar'
 import iconSet from 'quasar/icon-set/mdi-v7'
+import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui'
 import { registerSW } from 'virtual:pwa-register'
 
 import '@quasar/extras/mdi-v7/mdi-v7.css'
 import 'quasar/src/css/index.sass'
+import '@ordynariat/ui/styles/quasar-surfaces.css'
 import '@fontsource/poppins/400.css'
 import '@fontsource/poppins/500.css'
 import '@fontsource/poppins/600.css'
@@ -19,7 +21,6 @@ import '@fontsource/poppins/600.css'
 import App from './App.vue'
 import router from './router'
 import i18n from './i18n'
-import { ordinariatBrand, ordinariatNotify } from './quasar-brand'
 import { useSessionStore } from './stores/session'
 import { useUiStore } from './stores/ui'
 
@@ -33,13 +34,15 @@ app.use(Quasar, {
   iconSet,
   config: {
     brand: ordinariatBrand,
-    notify: ordinariatNotify,
+    notify: ordinariatNotifyOptions,
   },
 })
 
 // Motyw i rozmiar tekstu startują z preferencji użytkownika, nie z domyślnych.
+// applyTheme ustawia też paletę wariantu (jasna/ciemna) - samo Dark.set nie
+// przenosi kolorów marki na zmienne CSS.
 const ui = useUiStore()
-Dark.set(ui.dark)
+ui.applyTheme()
 ui.applyTextScale()
 
 // Sesja odtwarza się z localStorage (token OTP), zanim widoki poproszą o dane.

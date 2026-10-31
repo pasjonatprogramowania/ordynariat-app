@@ -1,0 +1,501 @@
+{
+  "source": "https://maps.app.goo.gl (listy udostępnione)",
+  "points": [
+    {
+      "name": "MOLÁM",
+      "category": "parking",
+      "lat": 50.0648731,
+      "lng": 19.9276611,
+      "description": "MOLÁM, Rajska 3/4, 31-124 Kraków, Polska",
+      "source": "Avinione - Parking"
+    },
+    {
+      "name": "Pont Saint-Bénézet",
+      "category": "parking",
+      "lat": 43.9524918,
+      "lng": 4.8039979,
+      "description": "Pont Saint-Bénézet, 84000 Avignon, Francja — Parking",
+      "source": "Avinione - Parking"
+    },
+    {
+      "name": "Asian Delices Food",
+      "category": "sklepy",
+      "lat": 43.0960108,
+      "lng": -0.0551979,
+      "description": "15 Rue Sainte-Marie, 65100 Lourdes, Francja — Tani chińczyk",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Piz'grill Livraison",
+      "category": "sklepy",
+      "lat": 43.1014288,
+      "lng": -0.0445839,
+      "description": "14 Av. Alexandre Marqui, 65100 Lourdes, Francja — Tania pizza",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Lidl Lourdes",
+      "category": "sklepy",
+      "lat": 43.10617,
+      "lng": -0.04053,
+      "description": "45A Av. Alexandre Marqui, 65100 Lourdes, Francja",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Carrefour City",
+      "category": "sklepy",
+      "lat": 43.0955304,
+      "lng": -0.0461243,
+      "description": "7 Pl. Marcadal, 65100 Lourdes, Francja",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "MONOPRIX",
+      "category": "sklepy",
+      "lat": 43.0939307,
+      "lng": -0.0460915,
+      "description": "9 Pl. du Champ Commun, 65100 Lourdes, Francja",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "SushiWokGrill",
+      "category": "sklepy",
+      "lat": 43.1071722,
+      "lng": -0.0390271,
+      "description": "2 Av. François Abadie, 65100 Lourdes, Francja — Tanie jedzenie",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "E.Leclerc LOURDES",
+      "category": "sklepy",
+      "lat": 43.110219,
+      "lng": -0.0392488,
+      "description": "5 Av. François Abadie, 65100 Lourdes, Francja — Tanie zakupy",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "CRPROJECT conciergerie",
+      "category": "sklepy",
+      "lat": 43.0972477,
+      "lng": -0.0467106,
+      "description": "8 Rue Basse, 65100 Lourdes, Francja — Pralnia",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Kis Wash",
+      "category": "sklepy",
+      "lat": 43.0932277,
+      "lng": -0.0479115,
+      "description": "Pralnia",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Carrefour Market Lourdes",
+      "category": "sklepy",
+      "lat": 43.08746,
+      "lng": -0.04556,
+      "description": "Zakupy",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "L'IMPERIAL (SERVICE GROUPES)",
+      "category": "sklepy",
+      "lat": 43.0948139,
+      "lng": -0.0522176,
+      "description": "Zakupy",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Les Halles",
+      "category": "sklepy",
+      "lat": 43.0937645,
+      "lng": -0.0466311,
+      "description": "Targ - dobry serek",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Distrbuteur Société Générale",
+      "category": "sklepy",
+      "lat": 43.1004197,
+      "lng": -0.041712,
+      "description": "Stacja kolejowa",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Molino de Boly",
+      "category": "sklepy",
+      "lat": 43.0982338,
+      "lng": -0.0488283,
+      "description": "",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Bike & Py",
+      "category": "sklepy",
+      "lat": 43.0913916,
+      "lng": -0.0544451,
+      "description": "",
+      "source": "Lourdes - Sklepy, Pralnie itp"
+    },
+    {
+      "name": "Tapas Gastrobar",
+      "category": "restauracja",
+      "lat": 52.2367028,
+      "lng": 21.0009233,
+      "description": "Grzybowska 5a, 00-132 Warszawa",
+      "source": "Restauracja"
+    },
+    {
+      "name": "Pogromcy Meatów",
+      "category": "restauracja",
+      "lat": 52.2202241,
+      "lng": 21.0236186,
+      "description": "Koszykowa 1, 00-564 Warszawa",
+      "source": "Restauracja"
+    },
+    {
+      "name": "Le Cedre 84",
+      "category": "restauracja",
+      "lat": 52.2413674,
+      "lng": 20.9909389,
+      "description": "Al. Solidarności 84, 01-003 Warszawa",
+      "source": "Restauracja"
+    },
+    {
+      "name": "Zielony Niedźwiedź",
+      "category": "restauracja",
+      "lat": 52.2340163,
+      "lng": 21.0273035,
+      "description": "Smolna 4 (wjazd od ul, Leona Kruczkowskiego, 00-375 Warszawa",
+      "source": "Restauracja"
+    },
+    {
+      "name": "DIFFERENT restauracja w ciemności",
+      "category": "restauracja",
+      "lat": 52.22493,
+      "lng": 20.991071,
+      "description": "Al. Jerozolimskie 123A/I piętro, 02-017 Warszawa",
+      "source": "Restauracja"
+    },
+    {
+      "name": "Monument aux Soldats Français victimes de l'attentat de Beyrouth (23/10/1983)",
+      "category": "punkty",
+      "lat": 43.3012408,
+      "lng": -0.2969515,
+      "description": "Monument aux Soldats Français victimes de l'attentat de Beyrouth (23/10/1983), 64320 Idron, Francja — Kapliczka MB Częstochowskiej",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "5 Av. Pierre de Belsunce",
+      "category": "punkty",
+      "lat": 43.292044,
+      "lng": -0.310589,
+      "description": "5 Av. Pierre de Belsunce, 64320 Idron, Francja — 5) miejsce poczęstunku i koncertu orkiestry: adres: Av. Pierre de Belsunce, 64320 Idron, Francja",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "École D'idron",
+      "category": "punkty",
+      "lat": 43.2901909,
+      "lng": -0.3102876,
+      "description": "4) szkoła adres: 1 Rue de l'Industrie, 64320 Idron, Francja",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "9 Av. de Beaumont",
+      "category": "punkty",
+      "lat": 43.2901255,
+      "lng": -0.313222,
+      "description": "9 Av. de Beaumont, 64320 Idron, Francja — 3) kościół adres: 9, Avenue de Beaumont, 64320 Idron, Francja",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "2) kapliczka obozowa Matki Bożej Częstochowskiej: adres: 2, rue du Chateau d'eau, 64320 Idron, Francja",
+      "category": "punkty",
+      "lat": 43.298591,
+      "lng": -0.384441,
+      "description": "2) kapliczka obozowa Matki Bożej Częstochowskiej: adres: 2, rue du Chateau d'eau, 64320 Idron, Francja",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "23 Av. du Camp 2",
+      "category": "punkty",
+      "lat": 43.3021306,
+      "lng": -0.300597,
+      "description": "23 Av. du Camp 2, 64320 Idron, Francja — 1) przyjazd - miejsce parkingu: adres: 23 Avenue du Camp, 64320 Idron, Francja",
+      "source": "IDRON - Punkty"
+    },
+    {
+      "name": "Łazienki Królewskie",
+      "category": "atrakcje",
+      "lat": 52.2146733,
+      "lng": 21.0328941,
+      "description": "Agrykola 1, 00-460 Warszawa",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Musée Calvet",
+      "category": "atrakcje",
+      "lat": 43.9469953,
+      "lng": 4.8034028,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Musée Angladon - Collection Jacques Doucet",
+      "category": "atrakcje",
+      "lat": 43.9460023,
+      "lng": 4.8069707,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Musée Lapidaire",
+      "category": "atrakcje",
+      "lat": 43.9458968,
+      "lng": 4.8057843,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Musée du Petit Palais",
+      "category": "atrakcje",
+      "lat": 43.9526764,
+      "lng": 4.8065144,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Katedra Notre-Dame des Doms w Awinionie",
+      "category": "atrakcje",
+      "lat": 43.9516103,
+      "lng": 4.8074811,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "Pałac papieski w Awinionie",
+      "category": "atrakcje",
+      "lat": 43.9508521,
+      "lng": 4.8076971,
+      "description": "",
+      "source": "Chcesz dołączyć, aby edytować tę listę?"
+    },
+    {
+      "name": "P2 - Parking Cité Porte d'Aude",
+      "category": "parking",
+      "lat": 43.2059407,
+      "lng": 2.3586655,
+      "description": "P2 - Parking Cité Porte d'Aude, Camin dels Orts, 11000 Carcassonne, Francja — Parking",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Quartier Lize",
+      "category": "atrakcje",
+      "lat": 48.5491261,
+      "lng": 7.7651007,
+      "description": "Quartier Lize, Rue de Clairvivre, 67100 Strasbourg, Francja",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Basilique Saint Nazaire",
+      "category": "atrakcje",
+      "lat": 43.2053044,
+      "lng": 2.3631676,
+      "description": "",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Château Comtal",
+      "category": "atrakcje",
+      "lat": 43.2070519,
+      "lng": 2.3631087,
+      "description": "",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Musée de l'Ecole",
+      "category": "atrakcje",
+      "lat": 43.2052587,
+      "lng": 2.3639466,
+      "description": "",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Musée des Beaux-Arts de Carcassonne",
+      "category": "atrakcje",
+      "lat": 43.2126038,
+      "lng": 2.3552651,
+      "description": "",
+      "source": "Carcassonne - Atrakcje turystyczne"
+    },
+    {
+      "name": "Obóz - wymagana opaska aby wejść",
+      "category": "nocleg",
+      "lat": 43.094611,
+      "lng": -0.060867,
+      "description": "Obóz - wymagana opaska aby wejść",
+      "source": "Lourdes - Nocleg"
+    },
+    {
+      "name": "Hôtel Atlantic Lourdes",
+      "category": "nocleg",
+      "lat": 43.0988103,
+      "lng": -0.046462,
+      "description": "Hôtel Atlantic Lourdes, 2 Bd de la Grotte, 65100 Lourdes, Francja",
+      "source": "Lourdes - Nocleg"
+    },
+    {
+      "name": "Hôtel Croix des Nordistes",
+      "category": "nocleg",
+      "lat": 43.0983279,
+      "lng": -0.0463276,
+      "description": "Hôtel Croix des Nordistes, 29 Bd de la Grotte, 65100 Lourdes, Francja",
+      "source": "Lourdes - Nocleg"
+    },
+    {
+      "name": "Parking Municipal Couvert",
+      "category": "parking",
+      "lat": 43.5326825,
+      "lng": 3.9272591,
+      "description": "",
+      "source": "Palavas - Parkingi"
+    },
+    {
+      "name": "2-4 Rue de Neuvic",
+      "category": "atrakcje",
+      "lat": 48.5516465,
+      "lng": 7.7638485,
+      "description": "2-4 Rue de Neuvic, 67100 Strasbourg, Francja — Baza - nocleg",
+      "source": "Strasburg - Atrakcje Turystyczne"
+    },
+    {
+      "name": "Collection Lambert Avignon",
+      "category": "atrakcje",
+      "lat": 43.9447177,
+      "lng": 4.8042725,
+      "description": "5 Rue Violette, 84000 Avignon, Francja",
+      "source": "Strasburg - Atrakcje Turystyczne"
+    },
+    {
+      "name": "GR 782 Chemin Henri IV",
+      "category": "atrakcje",
+      "lat": 43.1102749,
+      "lng": -0.0605329,
+      "description": "23 Chem. de Saint-Pauly, 65100 Lourdes, Francja",
+      "source": "Strasburg - Atrakcje Turystyczne"
+    },
+    {
+      "name": "Parlament Europejski",
+      "category": "atrakcje",
+      "lat": 48.5976823,
+      "lng": 7.7687288,
+      "description": "",
+      "source": "Strasburg - Atrakcje Turystyczne"
+    },
+    {
+      "name": "Pic du Jer",
+      "category": "atrakcje",
+      "lat": 43.0795288,
+      "lng": -0.0313235,
+      "description": "Pic du Jer, 65100 Lourdes, Francja",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Statue de la Vierge couronnée de Lourdes",
+      "category": "atrakcje",
+      "lat": 43.0976922,
+      "lng": -0.0554989,
+      "description": "Statue de la Vierge couronnée de Lourdes, Vierge Couronnée, 65100 Lourdes, Francja",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Accueil Notre Dame",
+      "category": "atrakcje",
+      "lat": 43.0994234,
+      "lng": -0.0554367,
+      "description": "Accueil Notre Dame, Hemicycle, 118 Rte de Pau, 65100 Lourdes, Francja",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Bazylika św. Piusa X w Lourdes",
+      "category": "atrakcje",
+      "lat": 43.0973661,
+      "lng": -0.054535,
+      "description": "Bazylika św. Piusa X w Lourdes, 97 Bd Rémi Sempé, 65100 Lourdes, Francja",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Lac de Lourdes",
+      "category": "atrakcje",
+      "lat": 43.1080423,
+      "lng": -0.0875264,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Maison Paternelle de Sainte Bernadette",
+      "category": "atrakcje",
+      "lat": 43.0980963,
+      "lng": -0.0482557,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Le Chemin de Croix sur la Prairie",
+      "category": "atrakcje",
+      "lat": 43.098607,
+      "lng": -0.0619798,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Château Fort Musée Pyrénéen",
+      "category": "atrakcje",
+      "lat": 43.0963592,
+      "lng": -0.0485329,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Bazylika Matki Bożej Różańcowej w Lourdes",
+      "category": "atrakcje",
+      "lat": 43.0975639,
+      "lng": -0.0574834,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Grota Massabielle",
+      "category": "atrakcje",
+      "lat": 43.097589,
+      "lng": -0.058707,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "Le Cachot",
+      "category": "atrakcje",
+      "lat": 43.0959424,
+      "lng": -0.0475121,
+      "description": "",
+      "source": "Lourdes - Atrakcje turystyczne"
+    },
+    {
+      "name": "2) sektor, w którym jesty grób Rosy Bailly: 43.298655783438385, -0.3843883558213567",
+      "category": "punkty",
+      "lat": 43.2984722,
+      "lng": -0.3844444,
+      "description": "2) sektor, w którym jesty grób Rosy Bailly: 43.298655783438385, -0.3843883558213567",
+      "source": "Pau - Punkty"
+    },
+    {
+      "name": "3 Av. du Chanoine Galharet",
+      "category": "punkty",
+      "lat": 43.299055,
+      "lng": -0.3821592,
+      "description": "3 Av. du Chanoine Galharet, 64000 Pau, Francja — 1) Cmentarz w Pau: adres: 3 Av. du Chanoine Galharet",
+      "source": "Pau - Punkty"
+    }
+  ]
+}

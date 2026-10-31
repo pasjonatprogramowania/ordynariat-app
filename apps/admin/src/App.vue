@@ -52,20 +52,17 @@ watch(
 
 <template>
   <AppShell :title="title" data-testid="admin-shell">
-    <template #actions>
-      <ContextBar v-if="session.isAuthenticated" />
-    </template>
-
     <template #drawer>
+      <ContextBar v-if="session.isAuthenticated" />
       <q-list>
-        <q-item clickable :to="{ name: 'admin-pilgrimages' }" data-testid="admin-nav-pielgrzymki">
+        <q-item clickable :disable="!session.isAuthenticated" :to="{ name: 'admin-pilgrimages' }" data-testid="admin-nav-pielgrzymki">
           <q-item-section avatar><q-icon name="mdi-flag-variant" /></q-item-section>
           <q-item-section>{{ t('nav.pilgrimages') }}</q-item-section>
         </q-item>
         <q-item
           clickable
           :to="participantsTarget"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-uczestnicy"
         >
           <q-item-section avatar><q-icon name="mdi-account-group" /></q-item-section>
@@ -75,7 +72,7 @@ watch(
         <q-item
           clickable
           :to="{ name: 'admin-groups' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-grupy"
         >
           <q-item-section avatar><q-icon name="mdi-account-multiple-outline" /></q-item-section>
@@ -89,7 +86,7 @@ watch(
         <q-item
           clickable
           :to="{ name: 'admin-songs' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-piesni"
         >
           <q-item-section avatar><q-icon name="mdi-music-note" /></q-item-section>
@@ -99,7 +96,7 @@ watch(
         <q-item
           clickable
           :to="{ name: 'admin-prayers' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-modlitwy"
         >
           <q-item-section avatar><q-icon name="mdi-book-open-variant" /></q-item-section>
@@ -109,7 +106,7 @@ watch(
         <q-item
           clickable
           :to="{ name: 'admin-plan' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-plan"
         >
           <q-item-section avatar><q-icon name="mdi-calendar-month" /></q-item-section>
@@ -119,7 +116,7 @@ watch(
         <q-item
           clickable
           :to="{ name: 'admin-map-points' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-punkty"
         >
           <q-item-section avatar><q-icon name="mdi-map-marker-outline" /></q-item-section>
@@ -129,27 +126,32 @@ watch(
 
         <q-separator class="q-my-sm" />
 
-        <q-item clickable :to="{ name: 'admin-users' }" data-testid="admin-nav-uzytkownicy">
+        <q-item clickable :disable="!session.isAuthenticated" :to="{ name: 'admin-users' }" data-testid="admin-nav-uzytkownicy">
           <q-item-section avatar><q-icon name="mdi-account-cog-outline" /></q-item-section>
           <q-item-section>{{ t('nav.users') }}</q-item-section>
         </q-item>
         <q-item
           clickable
           :to="{ name: 'admin-consents' }"
-          :disable="!context.hasContext"
+          :disable="!session.isAuthenticated || !context.hasContext"
           data-testid="admin-nav-zgody"
         >
           <q-item-section avatar><q-icon name="mdi-shield-check-outline" /></q-item-section>
           <q-item-section>{{ t('nav.consents') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
-        <q-item clickable :to="{ name: 'admin-access-log' }" data-testid="admin-nav-log-dostepu">
+        <q-item clickable :disable="!session.isAuthenticated" :to="{ name: 'admin-access-log' }" data-testid="admin-nav-log-dostepu">
           <q-item-section avatar><q-icon name="mdi-file-document-multiple-outline" /></q-item-section>
           <q-item-section>{{ t('nav.accessLog') }}</q-item-section>
         </q-item>
-        <q-item clickable :to="{ name: 'admin-statistics' }" data-testid="admin-nav-statystyki">
+        <q-item clickable :disable="!session.isAuthenticated" :to="{ name: 'admin-statistics' }" data-testid="admin-nav-statystyki">
           <q-item-section avatar><q-icon name="mdi-chart-box-outline" /></q-item-section>
           <q-item-section>{{ t('nav.status') }}</q-item-section>
+        </q-item>
+
+        <q-item clickable :disable="!session.isAuthenticated" :to="{ name: 'admin-settings' }" data-testid="admin-nav-ustawienia">
+          <q-item-section avatar><q-icon name="mdi-cog" /></q-item-section>
+          <q-item-section>{{ t('nav.settings') }}</q-item-section>
         </q-item>
 
         <q-separator class="q-my-sm" />

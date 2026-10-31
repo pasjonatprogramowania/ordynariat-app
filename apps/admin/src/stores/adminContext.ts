@@ -36,7 +36,7 @@ export const useAdminContextStore = defineStore('adminContext', () => {
       if (!session.isAuthenticated || !session.isAdmin) return
       const { repos } = session
       loading.value = true
-      const result = await repos.pilgrimages.list({ perPage: 100, sort: '-startDate' })
+      const result = await repos.pilgrimages.list({ perPage: 100, sort: '-start_date' })
       loading.value = false
       if (!result.ok) {
         error.value = result.error.message

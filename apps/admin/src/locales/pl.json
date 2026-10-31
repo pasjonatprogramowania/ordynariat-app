@@ -9,12 +9,16 @@
     "retry": "Spróbuj ponownie",
     "delete": "Usuń",
     "edit": "Edytuj",
+    "new": "Nowy",
     "open": "Otwórz",
     "export": "Eksportuj",
     "empty": "Brak danych do wyświetlenia",
     "all": "Wszystkie",
+    "slug": "Adres (slug)",
     "modulePending": "Moduł w przygotowaniu",
-    "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe."
+    "modulePendingHint": "Ta sekcja panelu powstanie w kolejnym pakiecie prac. Trasa i nawigacja są już gotowe.",
+    "on": "Włączony",
+    "off": "Wyłączony"
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",
@@ -30,7 +34,8 @@
     "accessLog": "Log dostępu",
     "status": "Status",
     "logout": "Wyloguj",
-    "login": "Logowanie"
+    "login": "Logowanie",
+    "settings": "Ustawienia"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -55,7 +60,7 @@
     "missing": "Nie wybrano pielgrzymki",
     "missingHint": "Wybierz pielgrzymkę, żeby zobaczyć jej dane. Bez kontekstu nie edytujemy żadnych danych.",
     "required": "Najpierw wybierz pielgrzymkę.",
-    "use": "Użyj jako aktywnej"
+    "use": "Aktywuj"
   },
   "pilgrimages": {
     "title": "Pielgrzymki",
@@ -65,6 +70,22 @@
     "status": "Status",
     "active": "Aktywna",
     "empty": "Brak pielgrzymek",
+    "new": "Nowa pielgrzymka",
+    "edit": "Edycja pielgrzymki",
+    "saved": "Zapisano pielgrzymkę.",
+    "deleted": "Usunięto pielgrzymkę.",
+    "deleteTitle": "Usunięcie pielgrzymki",
+    "deleteConfirm": "Usunąć pielgrzymkę {name}? Operacja jest nieodwracalna.",
+    "edition": "Edycja (rok)",
+    "startDate": "Data rozpoczęcia",
+    "endDate": "Data zakończenia",
+    "capacity": "Limit miejsc",
+    "retentionMonths": "Retencja danych (miesiące)",
+    "enrollmentOpen": "Zapisy otwarte",
+    "description": "Opis",
+    "contactName": "Osoba kontaktowa",
+    "contactPhone": "Telefon kontaktowy",
+    "contactEmail": "E-mail kontaktowy",
     "statusLabel": {
       "draft": "robocza",
       "published": "opublikowana",
@@ -114,10 +135,76 @@
     "title": "Modlitwy"
   },
   "plan": {
-    "title": "Plan pielgrzymki"
+    "title": "Plan pielgrzymki",
+    "day": "Dzień",
+    "dayNumber": "Numer dnia",
+    "date": "Data",
+    "dayTitle": "Tytuł dnia",
+    "route": "Trasa",
+    "published": "Opublikowane",
+    "unpublished": "Nieopublikowane",
+    "newDay": "Nowy dzień",
+    "editDay": "Edycja dnia",
+    "daySaved": "Zapisano dzień planu.",
+    "dayDeleted": "Usunięto dzień planu.",
+    "deleteDayTitle": "Usunięcie dnia",
+    "deleteDayConfirm": "Usunąć {name}? Najpierw usuń jego wydarzenia.",
+    "dayHasEvents": "Najpierw usuń wydarzenia tego dnia ({count}).",
+    "newEvent": "Nowe wydarzenie",
+    "editEvent": "Edycja wydarzenia",
+    "eventSaved": "Zapisano wydarzenie.",
+    "eventDeleted": "Usunięto wydarzenie.",
+    "deleteEventTitle": "Usunięcie wydarzenia",
+    "deleteEventConfirm": "Usunąć wydarzenie {name}?",
+    "eventTitle": "Tytuł wydarzenia",
+    "eventTypeLabel": "Typ wydarzenia",
+    "startsAt": "Początek",
+    "endsAt": "Koniec",
+    "placeName": "Miejsce",
+    "address": "Adres",
+    "description": "Opis",
+    "sortOrder": "Kolejność",
+    "noEvents": "Brak wydarzeń tego dnia.",
+    "empty": "Brak dni planu",
+    "eventType": {
+      "departure": "wymarsz",
+      "mass": "msza",
+      "meal": "posiłek",
+      "rest": "odpoczynek",
+      "prayer": "modlitwa",
+      "transport": "transport",
+      "other": "inne"
+    }
   },
   "mapPoints": {
-    "title": "Punkty mapy"
+    "title": "Punkty mapy",
+    "new": "Nowy punkt",
+    "edit": "Edycja punktu",
+    "name": "Nazwa",
+    "description": "Opis",
+    "category": "Kategoria",
+    "categoryFilter": "Filtr kategorii",
+    "search": "Szukaj po nazwie...",
+    "lat": "Szerokość (lat)",
+    "lng": "Długość (lng)",
+    "distanceKm": "Odległość (km)",
+    "saved": "Zapisano punkt mapy.",
+    "deleted": "Usunięto punkt mapy.",
+    "deleteTitle": "Usunięcie punktu",
+    "deleteConfirm": "Usunąć punkt {name}?",
+    "categories": {
+      "parking": "parking",
+      "sklepy": "sklepy",
+      "restauracja": "restauracja",
+      "punkty": "punkty",
+      "atrakcje": "atrakcje",
+      "nocleg": "nocleg",
+      "sanktuarium": "sanktuarium",
+      "miasto": "miasto",
+      "start": "start",
+      "inne": "inne"
+    },
+    "coordinates": "Współrzędne (wklej z Google Maps)"
   },
   "users": {
     "title": "Użytkownicy"
@@ -135,5 +222,16 @@
     "title": "Nie znaleziono strony",
     "description": "Adres może być nieaktualny. Wróć do listy pielgrzymek.",
     "cta": "Pielgrzymki"
+  },
+  "settings": {
+    "title": "Ustawienia",
+    "theme": "Motyw",
+    "themeLight": "jasny",
+    "themeDark": "ciemny",
+    "toggleTheme": "Przełącz motyw",
+    "bigText": "Duży tekst",
+    "toggleBigText": "Przełącz rozmiar tekstu",
+    "language": "Język",
+    "fontSize": "Rozmiar tekstu"
   }
 }

@@ -8,6 +8,7 @@ import iconSet from 'quasar/icon-set/mdi-v7'
 
 import '@quasar/extras/mdi-v7/mdi-v7.css'
 import 'quasar/src/css/index.sass'
+import '@ordynariat/ui/styles/quasar-surfaces.css'
 import '@fontsource/poppins/400.css'
 import '@fontsource/poppins/500.css'
 import '@fontsource/poppins/600.css'
@@ -18,6 +19,7 @@ import { createUnauthorizedHandler } from './router/unauthorized'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui'
 import { useAdminSessionStore } from './stores/adminSession'
+import { useAdminUiStore } from './stores/ui'
 
 const app = createApp(App)
 
@@ -36,6 +38,11 @@ app.use(Quasar, {
 // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
 const adminSession = useAdminSessionStore()
 adminSession.restore()
+
+// Motyw i rozmiar tekstu startują z preferencji organizatora.
+const ui = useAdminUiStore()
+ui.applyTheme()
+ui.applyTextScale()
 
 // Pierwsze 401 kończy sesję i wraca na logowanie raz, nawet przy kilku żądaniach.
 adminSession.client.onUnauthorized = createUnauthorizedHandler({

@@ -30,6 +30,7 @@
     "docker:logs": "docker compose -f infra/docker/docker-compose.yml logs -f",
     "pb:migrate": "docker compose -f infra/docker/docker-compose.yml exec api /pb/pocketbase migrate up",
     "pb:seed": "node apps/api/seed/seed.mjs",
+    "pb:seed:pilgrimages": "node apps/api/seed/seed-pilgrimages.mjs",
     "backlog:validate": "node scripts/validate-backlog.mjs",
     "issues:sync": "node scripts/sync-issues.mjs",
     "issues:plan": "node scripts/sync-issues.mjs --dry-run",

@@ -67,7 +67,7 @@ export const buildParticipantFilter = (input: ParticipantFilterInput): string =>
   const search = input.search?.trim()
   if (search) {
     const q = esc(search)
-    parts.push(`(firstName ~ "${q}" || lastName ~ "${q}" || email ~ "${q}")`)
+    parts.push(`(first_name ~ "${q}" || last_name ~ "${q}" || email ~ "${q}")`)
   }
   return parts.join(' && ')
 }
@@ -77,6 +77,14 @@ export interface ParticipantsTableQuery {
   perPage: number
   sort: string
   filter: string
+}
+
+const PARTICIPANT_SORT_FIELDS: Record<string, string> = {
+  lastName: 'last_name',
+  firstName: 'first_name',
+  status: 'status',
+  phone: 'phone',
+  email: 'email',
 }
 
 /**
@@ -92,6 +100,8 @@ export const toTableQuery = (options: {
 }): ParticipantsTableQuery => ({
   page: options.page,
   perPage: options.perPage,
-  sort: options.sortBy ? `${options.descending ? '-' : ''}${options.sortBy}` : 'lastName',
+  sort: options.sortBy
+    ? `${options.descending ? '-' : ''}${PARTICIPANT_SORT_FIELDS[options.sortBy] ?? options.sortBy}`
+    : 'last_name',
   filter: buildParticipantFilter(options.filter),
 })

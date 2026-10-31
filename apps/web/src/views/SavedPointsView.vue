@@ -3,6 +3,7 @@
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { Notify } from 'quasar'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useUserPointsStore } from '@/stores/userPoints'
@@ -32,16 +33,19 @@ const remove = async (id: string): Promise<void> => {
   <q-page padding>
     <q-btn
       flat
-      color="primary"
+      color="accent"
       no-caps
       icon="mdi-arrow-left"
       :label="t('common.back')"
       :to="{ name: 'mapa' }"
       class="q-mb-sm"
     />
-    <h1 class="text-h5 q-mb-md">{{ t('map.savedPoints') }}</h1>
-
-    <EmptyState v-if="!userPoints.points.length" icon="mdi-map-marker-off-outline" :title="t('map.empty')" />
+    <ListSkeleton v-if="userPoints.loading && !userPoints.points.length" :rows="3" />
+    <EmptyState
+      v-else-if="!userPoints.points.length"
+      icon="mdi-map-marker-off-outline"
+      :title="t('map.empty')"
+    />
 
     <q-list v-else bordered>
       <q-item v-for="point in userPoints.points" :key="point.id">

@@ -25,20 +25,69 @@ import {
 
 const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
 
+/**
+ * Stan logowania OTP przeżywa odświeżenie strony (F-07): bez tego po reloadzie
+ * znikał e-mail, cooldown i `otpId`, więc weryfikacja kodu zawsze zawodziła.
+ */
+const OTP_KEY = 'ordynariat:otp'
+
+interface PendingOtp {
+  email: string
+  otpId: string
+  resendAt: number
+}
+
+const readOtp = (): PendingOtp => {
+  try {
+    const raw = localStorage.getItem(OTP_KEY)
+    if (raw) {
+      const value = JSON.parse(raw) as Partial<PendingOtp>
+      return {
+        email: typeof value.email === 'string' ? value.email : '',
+        otpId: typeof value.otpId === 'string' ? value.otpId : '',
+        resendAt: Number(value.resendAt) || 0,
+      }
+    }
+  } catch {
+    /* tryb prywatny / uszkodzony wpis */
+  }
+  return { email: '', otpId: '', resendAt: 0 }
+}
+
+const writeOtp = (value: PendingOtp): void => {
+  try {
+    localStorage.setItem(OTP_KEY, JSON.stringify(value))
+  } catch {
+    /* tryb prywatny - stan tylko w pamięci */
+  }
+}
+
+const clearOtp = (): void => {
+  try {
+    localStorage.removeItem(OTP_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export const useSessionStore = defineStore('session', () => {
   // Klient i repozytoria trzymamy poza stanem Pinia - instancje klas nie serializują się.
   const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
   const session = markRaw(new SessionStore(client))
   const repos = markRaw(createRepositories(client))
 
+  const storedOtp = readOtp()
   const user = ref<User | null>(null)
   const expiresAt = ref<string | null>(null)
-  const pendingEmail = ref('')
-  const pendingOtpId = ref('')
+  const pendingEmail = ref(storedOtp.email)
+  const pendingOtpId = ref(storedOtp.otpId)
   /** Moment (ms), od którego można poprosić o kolejny kod (ADR-0011 § 4). */
-  const resendAvailableAt = ref(0)
+  const resendAvailableAt = ref(storedOtp.resendAt)
+  // Token w ref, bo getter SessionStore czyta localStorage i nie jest reaktywny —
+  // bez tego `isAuthenticated` zostawało false po zalogowaniu (cache computed).
+  const token = ref(session.token)
 
-  const isAuthenticated = computed(() => Boolean(session.token))
+  const isAuthenticated = computed(() => Boolean(token.value))
   const isAdmin = computed(() => user.value?.role === 'admin')
   const userId = computed(() => user.value?.id ?? null)
   /** Token wygasł - sesję trzeba odnowić albo wylogować (F-08). */
@@ -50,6 +99,7 @@ export const useSessionStore = defineStore('session', () => {
   /** Odtwarza sesję po odświeżeniu strony (token w localStorage). */
   const restore = (): void => {
     const state = session.restore()
+    token.value = state.token
     user.value = state.user
     expiresAt.value = state.token ? expiresAtFromToken(state.token) : null
   }
@@ -70,6 +120,11 @@ export const useSessionStore = defineStore('session', () => {
       pendingEmail.value = parsed.data.email
       pendingOtpId.value = result.data.otpId
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      writeOtp({
+        email: pendingEmail.value,
+        otpId: pendingOtpId.value,
+        resendAt: resendAvailableAt.value,
+      })
     }
     return result
   }
@@ -95,9 +150,11 @@ export const useSessionStore = defineStore('session', () => {
     const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
       pendingOtpId.value = ''
+      clearOtp()
     }
     return result
   }
@@ -107,6 +164,7 @@ export const useSessionStore = defineStore('session', () => {
     const result = await repos.auth.refresh()
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
     }
@@ -123,10 +181,12 @@ export const useSessionStore = defineStore('session', () => {
   /** Wylogowanie - token zniknie, cache treści publicznych też (F-08). */
   const logout = (): void => {
     session.clear()
+    token.value = ''
     user.value = null
     expiresAt.value = null
     pendingOtpId.value = ''
     pendingEmail.value = ''
+    clearOtp()
     clearCache()
   }
 

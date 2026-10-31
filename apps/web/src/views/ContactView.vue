@@ -41,18 +41,23 @@ const copy = async (name: string): Promise<void> => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('contact.title') }}</h1>
-
     <h2 class="text-subtitle1 q-mb-sm">{{ t('contact.caregivers') }}</h2>
     <q-card v-for="person in caregivers" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
       <div class="row items-start q-gutter-md">
-        <q-icon name="call" color="primary" size="28px" />
+        <q-icon name="mdi-phone" color="accent" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ person.name }}</p>
           <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <a class="text-body2 text-primary" :href="`tel:${person.phone.replace(/\s/g, '')}`">{{
-            t('contact.call')
-          }}</a>
+          <q-btn
+            outline
+            color="accent"
+            no-caps
+            icon="mdi-phone"
+            class="q-mt-sm"
+            :label="t('contact.call')"
+            :aria-label="`${t('contact.call')}: ${person.name}`"
+            :href="`tel:${person.phone.replace(/\s/g, '')}`"
+          />
         </div>
       </div>
     </q-card>
@@ -60,13 +65,20 @@ const copy = async (name: string): Promise<void> => {
     <h2 class="text-subtitle1 q-mt-md q-mb-sm">{{ t('contact.clergy') }}</h2>
     <q-card v-for="person in clergy" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
       <div class="row items-start q-gutter-md">
-        <q-icon name="mdi-church" color="primary" size="28px" />
+        <q-icon name="mdi-church" color="accent" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ person.name }}</p>
           <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <a class="text-body2 text-primary" :href="`tel:${person.phone.replace(/\s/g, '')}`">{{
-            t('contact.call')
-          }}</a>
+          <q-btn
+            outline
+            color="accent"
+            no-caps
+            icon="mdi-phone"
+            class="q-mt-sm"
+            :label="t('contact.call')"
+            :aria-label="`${t('contact.call')}: ${person.name}`"
+            :href="`tel:${person.phone.replace(/\s/g, '')}`"
+          />
         </div>
       </div>
     </q-card>
@@ -74,17 +86,18 @@ const copy = async (name: string): Promise<void> => {
     <h2 class="text-subtitle1 q-mt-md q-mb-sm">{{ t('contact.groups') }}</h2>
     <q-card v-for="group in groups" :key="group.name" flat bordered class="q-pa-md q-mb-sm">
       <div class="row items-start q-gutter-md">
-        <q-icon name="mdi-forum-outline" color="primary" size="28px" />
+        <q-icon name="mdi-forum-outline" color="accent" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ group.name }}</p>
           <p class="text-body2">{{ group.desc }}</p>
           <q-btn
-            flat
-            color="primary"
+            outline
+            color="accent"
             no-caps
-            size="sm"
             icon="mdi-content-copy"
+            class="q-mt-sm"
             :label="copied === group.name ? t('contact.copied') : t('contact.join')"
+            :aria-label="`${t('contact.join')}: ${group.name}`"
             @click="copy(group.name)"
           />
         </div>

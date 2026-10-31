@@ -15,7 +15,6 @@ const documents = [
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('documents.title') }}</h1>
     <q-list bordered class="q-mb-md">
       <q-item v-for="doc in documents" :key="doc.name">
         <q-item-section>
@@ -25,11 +24,21 @@ const documents = [
         <q-item-section side>
           <div class="row items-center q-gutter-xs">
             <q-chip size="sm" outline>PDF</q-chip>
-            <q-btn flat dense round icon="mdi-printer-outline" :aria-label="t('common.save')" @click="printDocument" />
+            <q-btn
+              flat
+              dense
+              round
+              icon="mdi-printer-outline"
+              :aria-label="t('common.save')"
+              @click="printDocument"
+            />
           </div>
         </q-item-section>
       </q-item>
     </q-list>
-    <q-banner dense class="bg-info text-white">{{ t('documents.pickup') }}</q-banner>
+    <div class="row items-start q-gutter-sm text-body2 text-grey-7 q-mt-md">
+      <q-icon name="mdi-information-outline" color="accent" size="20px" />
+      <span class="col">{{ t('documents.pickup') }}</span>
+    </div>
   </q-page>
 </template>

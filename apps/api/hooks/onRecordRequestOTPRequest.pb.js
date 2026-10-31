@@ -326,17 +326,24 @@ onMailerRecordOTPSend((e) => {
     } catch (textErr) {
       text = ''
     }
-    try {
-      if (e.record && e.record.id) otpId = e.record.id
-    } catch (idErr) {
-      otpId = null
-    }
+    // PB 0.40: id i kod OTP są w e.meta (e.record to rekord users, nie _otps).
+    // Z treści maila kod bierzemy tylko awaryjnie.
     let code = null
     try {
-      const m = text.match(/(\d{6})/)
-      if (m) code = m[1]
-    } catch (matchErr) {
-      code = null
+      if (e.meta) {
+        if (e.meta.otpId) otpId = '' + e.meta.otpId
+        if (e.meta.password) code = '' + e.meta.password
+      }
+    } catch (metaErr) {
+      otpId = null
+    }
+    if (!code) {
+      try {
+        const m = text.match(/(\d{6})/)
+        if (m) code = m[1]
+      } catch (matchErr) {
+        code = null
+      }
     }
     if (to && code && globalThis.__otpMailbox) globalThis.__otpMailbox.remember(to, code, otpId, text)
   } catch (err) {

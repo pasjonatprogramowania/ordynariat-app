@@ -59,6 +59,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0013](0013-dostawca-kafelkow-mapy.md) | Dostawca kafelków mapy i renderowanie mapy | Zatwierdzony | 2026-10-22 |
 | [0014](0014-kontrakt-warstwy-danych.md) | Kontrakt warstwy danych (`packages/shared` + `packages/api-client`) | Zatwierdzony | 2026-10-22 |
 | [0015](0015-quasar-zamiast-vuetify.md) | Quasar zamiast Vuetify jako warstwa UI | Zatwierdzony | 2026-10-22 |
+| [0016](0016-vite-8-vue-devtools-mcp.md) | Vite 8 i Vue DevTools MCP w środowisku developerskim | Zatwierdzony | 2026-10-31 |
 
 ## Jak dodać ADR
 

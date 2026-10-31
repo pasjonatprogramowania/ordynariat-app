@@ -32,8 +32,6 @@ const submit = async (): Promise<void> => {
 <template>
   <q-page padding>
     <div class="q-mx-auto" style="max-width: 480px">
-      <h1 class="text-h5 q-mb-md">{{ t('auth.title') }}</h1>
-
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
       <q-input
@@ -59,7 +57,7 @@ const submit = async (): Promise<void> => {
       />
       <q-btn
         flat
-        color="primary"
+        color="accent"
         no-caps
         class="full-width q-mt-sm"
         :label="t('common.cancel')"

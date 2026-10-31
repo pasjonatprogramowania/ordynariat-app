@@ -10,12 +10,14 @@
     ".": "./src/index.ts",
     "./AppShell.vue": "./src/components/AppShell.vue",
     "./EmptyState.vue": "./src/components/EmptyState.vue",
+    "./ListSkeleton.vue": "./src/components/ListSkeleton.vue",
     "./ChordDiagram.vue": "./src/components/ChordDiagram.vue",
     "./OtpCodeInput.vue": "./src/components/OtpCodeInput.vue",
     "./ResendCooldown.vue": "./src/components/ResendCooldown.vue",
     "./PilgrimageSwitcher.vue": "./src/components/PilgrimageSwitcher.vue",
     "./quasar-brand": "./src/quasar-brand.ts",
-    "./quasar-variables.sass": "./src/quasar-variables.sass"
+    "./quasar-variables.sass": "./src/quasar-variables.sass",
+    "./styles/quasar-surfaces.css": "./src/styles/quasar-surfaces.css"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",

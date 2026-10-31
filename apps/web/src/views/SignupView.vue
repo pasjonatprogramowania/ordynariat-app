@@ -6,11 +6,13 @@
  */
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { signupSchema, type SignupInput } from '@ordynariat/shared'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+const router = useRouter()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
@@ -20,6 +22,8 @@ const form = reactive<SignupInput>({
   lastName: '',
   email: '',
   phone: '',
+  address: '',
+  pesel: '',
   consentProcessing: true,
   consentHealth: false,
   consentImage: false,
@@ -78,8 +82,15 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 <template>
   <q-page padding>
     <div class="q-mx-auto" style="max-width: 640px">
-      <h1 class="text-h5 q-mb-md">{{ t('signup.title') }}</h1>
-
+      <q-btn
+        flat
+        color="accent"
+        no-caps
+        icon="mdi-arrow-left"
+        :label="t('common.back')"
+        class="q-mb-sm"
+        @click="router.back()"
+      />
       <q-banner v-if="done" dense class="bg-positive text-white q-mb-md">{{ t('signup.done') }}</q-banner>
       <q-banner v-else-if="!enrollmentOpen" dense class="bg-warning text-black q-mb-md">
         {{ t('signup.closed') }}
@@ -93,6 +104,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         <q-input
           v-model="form.firstName"
           :label="t('signup.firstName')"
+          autocomplete="given-name"
           :error-message="fieldError('firstName')"
           :error="!!fieldError('firstName')"
           outlined
@@ -101,6 +113,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         <q-input
           v-model="form.lastName"
           :label="t('signup.lastName')"
+          autocomplete="family-name"
           :error-message="fieldError('lastName')"
           :error="!!fieldError('lastName')"
           outlined
@@ -110,6 +123,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.email"
           :label="t('signup.email')"
           type="email"
+          inputmode="email"
+          autocomplete="email"
           :error-message="fieldError('email')"
           :error="!!fieldError('email')"
           outlined
@@ -119,6 +134,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.phone"
           :label="t('signup.phone')"
           type="tel"
+          inputmode="tel"
+          autocomplete="tel"
           :error-message="fieldError('phone')"
           :error="!!fieldError('phone')"
           outlined
@@ -128,6 +145,23 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.birthDate"
           :label="t('signup.birthDate')"
           type="date"
+          autocomplete="bday"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="form.address"
+          :label="t('signup.address')"
+          autocomplete="street-address"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-if="pilgrimage.active?.collectPesel"
+          v-model="form.pesel"
+          :label="t('signup.pesel')"
+          inputmode="numeric"
+          maxlength="11"
           outlined
           class="q-mb-sm"
         />
@@ -141,8 +175,6 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         <q-input
           v-model="form.healthNotes"
           :label="t('signup.healthNotes')"
-          :error-message="fieldError('consentHealth')"
-          :error="!!fieldError('consentHealth')"
           type="textarea"
           rows="2"
           outlined
@@ -163,7 +195,12 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
 
         <q-checkbox v-model="form.consentProcessing" :label="t('signup.consentProcessing')" />
-        <q-checkbox v-model="form.consentHealth" :label="t('signup.consentHealth')" />
+        <q-checkbox
+          v-model="form.consentHealth"
+          :label="t('signup.consentHealth')"
+          :error="!!fieldError('consentHealth')"
+          :error-message="fieldError('consentHealth')"
+        />
         <q-checkbox v-model="form.consentImage" :label="t('signup.consentImage')" />
 
         <q-btn

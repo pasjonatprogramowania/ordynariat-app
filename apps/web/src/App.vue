@@ -8,6 +8,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@ordynariat/ui/AppShell.vue'
+import { PilgrimageSwitcher } from '@ordynariat/ui'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -26,15 +27,33 @@ const userPoints = useUserPointsStore()
 const online = ref(navigator.onLine)
 const updateAvailable = ref(false)
 
+const TITLES: Record<string, string> = {
+  plan: 'plan.title',
+  'plan-event': 'plan.title',
+  modlitwy: 'prayer.title',
+  modlitwa: 'prayer.title',
+  spiewnik: 'songbook.title',
+  utwor: 'songbook.title',
+  mapa: 'map.title',
+  'mapa-punkty': 'map.savedPoints',
+  kontakt: 'contact.title',
+  aktualnosci: 'news.title',
+  dokumenty: 'documents.title',
+  ustawienia: 'settings.title',
+  logowanie: 'auth.title',
+  'logowanie-kod': 'auth.codeLabel',
+  zapis: 'signup.title',
+  'moje-konto': 'account.title',
+  'nie-znaleziono': 'notFound.title',
+}
+
 const title = computed(() => {
-  const name = route.name as string | undefined
-  if (name === 'plan' || name === 'plan-event') return t('plan.title')
-  if (name === 'modlitwy' || name === 'modlitwa') return t('prayer.title')
-  if (name === 'spiewnik' || name === 'utwor') return t('songbook.title')
-  if (name === 'mapa' || name === 'mapa-punkty') return t('map.title')
-  if (name === 'kontakt') return t('contact.title')
-  return t('common.appTitle')
+  const key = TITLES[String(route.name ?? '')]
+  return key ? t(key) : t('common.appTitle')
 })
+
+/** Opcje przełącznika pielgrzymki w szufladzie (jak w panelu organizatora). */
+const pilgrimageOptions = computed(() => pilgrimage.pilgrimages.map((p) => ({ label: p.name, value: p.id })))
 
 /** Treści wybranej pielgrzymki + dane prywatne (tylko po zalogowaniu). */
 const loadAll = async (): Promise<void> => {
@@ -67,11 +86,16 @@ onUnmounted(() => {
   window.removeEventListener('app:update-available', onUpdate)
 })
 
-// Zmiana pielgrzymki przeładowuje treści (cache czyści store).
+// Zmiana pielgrzymki przeładowuje treści (cache czyści store) oraz dane
+// prywatne - bez tego ulubione i punkty zostawały z poprzedniej pielgrzymki.
 watch(
   () => pilgrimage.activeId,
   (id) => {
-    if (id) void library.load(id)
+    if (!id) return
+    void library.load(id)
+    if (session.isAuthenticated) {
+      void Promise.all([favorites.load(id), userPoints.load(id)])
+    }
   },
 )
 </script>
@@ -79,21 +103,21 @@ watch(
 <template>
   <AppShell :title="title" :offline="!online" :update-available="updateAvailable" @refresh="refreshApp">
     <template #actions>
-      <q-select
-        :model-value="pilgrimage.activeId"
-        :options="pilgrimage.pilgrimages.map((p) => ({ label: p.name, value: p.id }))"
-        emit-value
-        map-options
-        dense
-        borderless
-        :aria-label="t('pilgrimage.choose')"
-        style="max-width: 180px"
-        @update:model-value="(id) => pilgrimage.select(String(id))"
-      />
       <q-btn flat dense round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
     </template>
 
     <template #drawer>
+      <div v-if="pilgrimage.pilgrimages.length" class="q-pa-md" data-testid="web-pilgrimage-context">
+        <span class="text-caption text-grey-7">{{ t('pilgrimage.label') }}</span>
+        <PilgrimageSwitcher
+          :model-value="pilgrimage.activeId"
+          :options="pilgrimageOptions"
+          :aria-label="t('pilgrimage.choose')"
+          class="q-mt-sm"
+          @update:model-value="pilgrimage.select"
+        />
+      </div>
+      <q-separator v-if="pilgrimage.pilgrimages.length" />
       <q-list>
         <q-item clickable :to="{ name: 'moje-konto' }">
           <q-item-section avatar><q-icon name="mdi-account-circle" /></q-item-section>
@@ -113,7 +137,7 @@ watch(
         </q-item>
         <q-separator class="q-my-sm" />
         <q-item clickable :to="{ name: 'ustawienia' }">
-          <q-item-section avatar><q-icon name="settings" /></q-item-section>
+          <q-item-section avatar><q-icon name="mdi-cog" /></q-item-section>
           <q-item-section>{{ t('nav.settings') }}</q-item-section>
         </q-item>
         <q-item v-if="session.isAuthenticated" clickable @click="logout">

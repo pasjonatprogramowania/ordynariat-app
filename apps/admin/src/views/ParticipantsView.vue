@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { Notify } from 'quasar'
+import { Notify, useQuasar } from 'quasar'
 import { COLLECTIONS, participantEditSchema } from '@ordynariat/shared'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -23,6 +23,7 @@ import {
 } from '@/utils/participants'
 
 const { t } = useI18n()
+const $q = useQuasar()
 const route = useRoute()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
@@ -30,7 +31,6 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const items = ref<Participant[]>([])
-const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 /** Poprzednie dane zostają na ekranie przy błędzie odświeżenia (brak pustej tabeli). */
@@ -38,7 +38,14 @@ const keptPrevious = ref(false)
 const groups = ref<Group[]>([])
 const selected = ref<Participant[]>([])
 
-const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'lastName', descending: false })
+/** `rowsNumber` przełącza QTable w tryb serwerowy i steruje numeracją stron. */
+const pagination = ref({
+  page: 1,
+  rowsPerPage: 25,
+  sortBy: 'lastName',
+  descending: false,
+  rowsNumber: 0,
+})
 const search = ref('')
 const statusFilter = ref<ParticipantStatus | null>(null)
 const groupFilter = ref<string | null>(null)
@@ -74,6 +81,12 @@ const columns = computed(() => [
   { name: 'actions', label: t('participants.actions'), field: 'id', align: 'right' as const },
 ])
 
+const visibleColumns = computed(() =>
+  $q.screen.lt.md
+    ? ['lastName', 'firstName', 'status', 'actions']
+    : columns.value.map((column) => column.name),
+)
+
 const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
@@ -103,15 +116,24 @@ const fetchPage = async (): Promise<void> => {
     }
     keptPrevious.value = false
     items.value = result.data.items
-    total.value = result.data.totalItems
-    pagination.value.page = result.data.page
+    pagination.value = {
+      ...pagination.value,
+      page: result.data.page,
+      rowsNumber: result.data.totalItems,
+    }
   } finally {
     loading.value = false
   }
 }
 
 const onRequest = (props: {
-  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+  pagination: {
+    page: number
+    rowsPerPage: number
+    sortBy: string
+    descending: boolean
+    rowsNumber?: number
+  }
 }): void => {
   pagination.value = { ...pagination.value, ...props.pagination }
   void fetchPage()
@@ -234,7 +256,7 @@ const confirmDelete = async (): Promise<void> => {
       return
     }
     items.value = items.value.filter((p) => p.id !== target.id)
-    total.value = Math.max(0, total.value - 1)
+    pagination.value.rowsNumber = Math.max(0, pagination.value.rowsNumber - 1)
     deleteOpen.value = false
     Notify.create({ type: 'positive', message: t('participants.deleted') })
   } finally {
@@ -255,11 +277,6 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs" data-testid="admin-participants-context">
-      {{ t('participants.title') }} — {{ activeName || pilgrimageId }}
-    </h1>
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
-
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-5">
         <q-input
@@ -340,16 +357,21 @@ onMounted(async () => {
       v-model:selected="selected"
       :rows="items"
       :columns="columns"
+      :visible-columns="visibleColumns"
       row-key="id"
       selection="multiple"
       :rows-per-page-options="[25, 50, 100]"
       :loading="loading"
-      :rows-number="total"
       binary-state-sort
       data-testid="admin-participants-table"
       :no-data-label="t('participants.title')"
       @request="onRequest"
     >
+      <template #loading>
+        <div class="q-pa-md" aria-hidden="true">
+          <q-skeleton v-for="n in 5" :key="n" type="text" class="q-mb-md" />
+        </div>
+      </template>
       <template #body-cell-group="props">
         <q-td :props="props">{{ groupName(props.row.group) }}</q-td>
       </template>

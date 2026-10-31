@@ -14,7 +14,6 @@ import {
   QHeader,
   QIcon,
   QLayout,
-  QPage,
   QPageContainer,
   QToolbar,
   QToolbarTitle,
@@ -42,7 +41,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <QLayout view="hHh Lpr lFf">
+  <QLayout view="hHh Lpr lFf" style="height: 100dvh; overflow: hidden; background: var(--q-background)">
     <QHeader bordered>
       <QToolbar>
         <QBtn flat dense icon="mdi-menu" class="lt-md" aria-label="Menu" @click="drawerOpen = !drawerOpen" />
@@ -55,7 +54,7 @@ const emit = defineEmits<{
       <slot name="drawer" />
     </QDrawer>
 
-    <QPageContainer>
+    <QPageContainer style="height: 100dvh; overflow-y: auto">
       <QBanner v-if="offline" dense class="bg-warning text-black">
         <template #avatar>
           <QIcon name="mdi-cloud-off-outline" />
@@ -73,9 +72,7 @@ const emit = defineEmits<{
         </template>
       </QBanner>
 
-      <QPage>
-        <slot />
-      </QPage>
+      <slot />
     </QPageContainer>
 
     <QFooter bordered>

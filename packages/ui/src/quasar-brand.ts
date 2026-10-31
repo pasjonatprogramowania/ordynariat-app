@@ -17,8 +17,9 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   info: '#516169',
   warning: '#8A6D1F',
   // Kolory własne (poza paletą Quasara) - dostępne jako `bg-*` / `text-*`.
-  background: '#E6E6E6',
-  surface: '#FFFFFF',
+  background: '#E4E1DB',
+  // Karty i szuflada: przygaszona biel zamiast #fff (czysta biel męczy oczy).
+  surface: '#EFEDE8',
 }
 
 /**
@@ -26,10 +27,14 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
  * Ten sam odcień `primary` na ciemnym tle byłby nieczytelny.
  */
 export const ordinariatDarkBrand: NonNullable<QuasarUIConfiguration['brand']> = {
-  primary: '#93A7B1',
+  // primary jest tłem nagłówka/stopki i przycisków (biały tekst) - musi być
+  // ciemniejszy niż wersja jasna, inaczej biały tekst znika (kontrast 5,5:1).
+  primary: '#516169',
   secondary: '#C9C08A',
+  // accent: linki i akcenty tekstowe na ciemnym tle (kontrast > 6:1).
   accent: '#93A7B1',
-  dark: '#E6E6E6',
+  // `dark` to powierzchnia komponentów z klasą q-dark (karty, szuflada).
+  dark: '#1D2328',
   positive: '#6FBF92',
   negative: '#E08585',
   info: '#9DB4BE',

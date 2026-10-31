@@ -13,18 +13,32 @@ export async function serverUp() {
   }
 }
 
+let cachedAdminToken = ''
+
 export async function adminToken() {
-  const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      identity: process.env.PB_ADMIN_EMAIL || 'admin@example.com',
-      password: process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
-    }),
-  })
-  if (!r.ok) throw new Error(`auth superusera: ${r.status}`)
-  const body = await r.json()
-  return body.token
+  if (cachedAdminToken) return cachedAdminToken
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const r = await fetch(`${BASE}/api/collections/_superusers/auth-with-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identity: process.env.PB_ADMIN_EMAIL || 'admin@example.com',
+        password: process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
+      }),
+    })
+    if (r.ok) {
+      const body = await r.json()
+      cachedAdminToken = body.token
+      return body.token
+    }
+    // PocketBase limituje auth per IP (2/3 s) - testy współdzielą serwer.
+    if (r.status === 429 && attempt < 7) {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      continue
+    }
+    throw new Error(`auth superusera: ${r.status}`)
+  }
+  throw new Error('auth superusera: limit prób')
 }
 
 export function authHeaders(token) {

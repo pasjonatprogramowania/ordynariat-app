@@ -39,7 +39,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/pielgrzymki/:id',
     name: 'admin-pilgrimage',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/PilgrimageFormView.vue'),
     meta: {
       titleKey: 'pilgrimages.detail',
       requiresAdmin: true,
@@ -88,13 +88,13 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/plan',
     name: 'admin-plan',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/PlanView.vue'),
     meta: { titleKey: 'plan.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
     path: '/punkty',
     name: 'admin-map-points',
-    component: ModulePlaceholderView,
+    component: () => import('@/views/MapPointsView.vue'),
     meta: { titleKey: 'mapPoints.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
@@ -114,6 +114,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'admin-access-log',
     component: ModulePlaceholderView,
     meta: { titleKey: 'accessLog.title', requiresAdmin: true },
+  },
+  {
+    path: '/ustawienia',
+    name: 'admin-settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { titleKey: 'settings.title', requiresAdmin: true },
   },
   {
     path: '/statystyki',

@@ -35,6 +35,20 @@ services:
       # zmienne ze środowiska.
       PB_ADMIN_EMAIL: '${PB_ADMIN_EMAIL:-}'
       PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:-}'
+      # SMTP — bez SMTP_HOST hook B-09 nie włączy wysyłki kodów OTP.
+      SMTP_HOST: '${SMTP_HOST:-}'
+      SMTP_PORT: '${SMTP_PORT:-587}'
+      SMTP_TLS: '${SMTP_TLS:-true}'
+      SMTP_USERNAME: '${SMTP_USERNAME:-}'
+      SMTP_PASSWORD: '${SMTP_PASSWORD:-}'
+      MAIL_FROM: '${MAIL_FROM:-noreply@example.com}'
+      MAIL_FROM_NAME: '${MAIL_FROM_NAME:-Przewodnik Pielgrzyma}'
+      # Limity OTP (B-08) i sól skrótu IP (RODO) — czytane przez hooki.
+      OTP_COOLDOWN_SECONDS: '${OTP_COOLDOWN_SECONDS:-60}'
+      OTP_MAX_PER_HOUR: '${OTP_MAX_PER_HOUR:-5}'
+      OTP_IP_SALT: '${OTP_IP_SALT:-}'
+      CONSENT_VERSION: '${CONSENT_VERSION:-2026-01}'
+      PB_RATE_OTP_PER_HOUR: '${PB_RATE_OTP_PER_HOUR:-40}'
     volumes:
       - pb_data:/pb/pb_data
       - ../../apps/api/migrations:/pb/pb_migrations:ro

@@ -31,6 +31,7 @@
     "signup": "Zapis na pielgrzymkę"
   },
   "pilgrimage": {
+    "label": "Pielgrzymka",
     "choose": "Wybierz pielgrzymkę"
   },
   "plan": {
@@ -73,6 +74,8 @@
     "route": "Trasa",
     "saved": "Zapisane ({count})",
     "attractions": "Atrakcje w okolicy",
+    "showOnMap": "Pokaż na mapie",
+    "cluster": "{count} punktów w tym miejscu — przybliż",
     "myLocation": "Moja lokalizacja",
     "savedPoints": "Lista dodanych punktów",
     "addPoint": "Zapisz punkt",
@@ -83,7 +86,25 @@
     "removePoint": "Usuń",
     "empty": "Brak zapisanych punktów. Dodaj je z mapy.",
     "tapToSave": "Dotknij mapy, żeby zapisać własny punkt (po zalogowaniu).",
-    "loginToSave": "Zaloguj się, żeby zapisywać własne punkty."
+    "loginToSave": "Zaloguj się, żeby zapisywać własne punkty.",
+    "fit": "Dopasuj mapę",
+    "hidePanel": "Ukryj listę",
+    "showPanel": "Pokaż listę",
+    "categoriesLabel": "Filtry kategorii punktów",
+    "locationDenied": "Włącz dostęp do lokalizacji w ustawieniach telefonu.",
+    "locationError": "Nie udało się ustalić lokalizacji. Spróbuj ponownie.",
+    "categories": {
+      "parking": "Parking",
+      "sklepy": "Sklepy i pralnie",
+      "restauracja": "Restauracja",
+      "punkty": "Punkty organizacyjne",
+      "atrakcje": "Atrakcje turystyczne",
+      "nocleg": "Nocleg",
+      "sanktuarium": "Sanktuaria",
+      "miasto": "Miasta",
+      "start": "Start",
+      "inne": "Inne"
+    }
   },
   "contact": {
     "title": "Kontakt i wsparcie",
@@ -109,7 +130,8 @@
     "toggleTheme": "Przełącz motyw",
     "bigText": "Duży tekst",
     "toggleBigText": "Przełącz rozmiar tekstu",
-    "language": "Język"
+    "language": "Język",
+    "fontSize": "Rozmiar tekstu"
   },
   "auth": {
     "title": "Logowanie kodem",
@@ -148,7 +170,9 @@
       "confirmed": "potwierdzony",
       "waitlist": "lista rezerwowa",
       "cancelled": "anulowany"
-    }
+    },
+    "address": "Adres zamieszkania",
+    "pesel": "PESEL (jeśli wymagany)"
   },
   "account": {
     "title": "Moje konto",
