@@ -22,13 +22,13 @@ if [ -z "${PB_ADMIN_EMAIL:-}" ] && [ -n "${PB_ADMIN_PASSWORD:-}" ]; then
 fi
 if [ -n "${PB_ADMIN_EMAIL:-}" ] && [ -n "${PB_ADMIN_PASSWORD:-}" ]; then
     echo "[entrypoint] zakładanie konta superadministratora..."
-    "$PB_BIN" superuser upsert "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD"
+    "$PB_BIN" superuser upsert --encryptionEnv=PB_ENCRYPTION_KEY "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD"
 fi
 
 # (b) Migracje przed serve. Liczba plików do porównania z logiem po wdrożeniu.
 COUNT=$(find "$MIGRATIONS_DIR" -name '*.js' | wc -l)
 echo "[entrypoint] migracje: plików w obrazie: $COUNT — stosowanie..."
-"$PB_BIN" migrate up --dir="$DATA_DIR" --migrationsDir="$MIGRATIONS_DIR"
+"$PB_BIN" migrate up --dir="$DATA_DIR" --migrationsDir="$MIGRATIONS_DIR" --encryptionEnv=PB_ENCRYPTION_KEY
 echo "[entrypoint] migracje zastosowane."
 
 SERVE_ARGS="serve --http=0.0.0.0:8090 --dir=$DATA_DIR --migrationsDir=$MIGRATIONS_DIR --hooksDir=$HOOKS_DIR --encryptionEnv=PB_ENCRYPTION_KEY"
