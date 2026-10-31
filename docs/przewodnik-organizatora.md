@@ -105,14 +105,82 @@ Bez tej zgody nie wpisuj informacji o zdrowiu.
 Otwórz zakładkę „Zgody RODO" (ekran: „Panel" → przycisk „Zgody RODO").
 Gdy uczestnik wycofa zgodę, odznacz ją w karcie.
 
-### Wniosek o usunięcie danych krok po kroku
+Wniosek o usunięcie danych obsługuje administrator systemu poza aplikacją.
 
-1. Otwórz „Wnioski o usunięcie danych" (ekran: „Panel" → przycisk „Wnioski o usunięcie danych").
-2. Znajdź wniosek i sprawdź dane.
-3. Usuń dane i zapisz datę.
+Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
 
-Całość zajmuje około 10 minut, a termin wynosi 30 dni.
-Po terminie zgłoś sprawę dalej.
+## 2. Którą pielgrzymkę widzę
+
+Na górze ekranu zawsze widzisz nazwę wybranej pielgrzymki.
+Napis „Aktywna pielgrzymka" mówi, czyje dane widzisz.
+Jedna zmiana dotyczy zawsze tylko tej pielgrzymki.
+Gdy widzisz nie swoją pielgrzymkę, zatrzymaj się.
+Niczego wtedy nie zmieniaj.
+Naciśnij „Zmień pielgrzymkę" (ekran: „Pielgrzymki" → przycisk „Zmień pielgrzymkę").
+Wybierz właściwą pielgrzymkę z listy.
+
+![Ekran wyboru pielgrzymki z nazwą i przyciskiem Zmień pielgrzymkę](przewodnik-organizatora/obrazy/kontekst-pielgrzymki-360.svg)
+
+Rysunek 2. Wybór pielgrzymki.
+
+Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
+
+## 3. Lista uczestników
+
+Otwórz zakładkę „Uczestnicy" (ekran: „Panel" → przycisk „Uczestnicy").
+W polu „Szukaj po nazwisku, imieniu, e-mailu..." wpisz nazwisko albo e-mail.
+Listę zawęzisz polem „Status zapisu".
+Pole „Grupa" pokazuje tylko jedną grupę.
+Naciśnij nazwisko, aby otworzyć „Kartę uczestnika" (ekran: „Uczestnicy" → przycisk „Karta uczestnika").
+Na liście adresy są skrócone.
+Pełny adres widać dopiero w karcie.
+
+![Lista uczestników z polem szukania i przyciskami Dodaj oraz Eksportuj](przewodnik-organizatora/obrazy/lista-uczestnikow-360.svg)
+
+Rysunek 3. Lista uczestników.
+
+Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
+
+## 4. Dodanie uczestnika bez konta
+
+Tak dodasz osobę zapisaną na papierze.
+Całość zajmuje około 2 minuty.
+
+- Otwórz zakładkę „Uczestnicy".
+- Naciśnij „Dodaj" (ekran: „Uczestnicy" → przycisk „Dodaj").
+- Wpisz imię, nazwisko i telefon.
+- Zaznacz zgody według podpisanej kartki.
+- Naciśnij „Zapisz" (ekran: „Karta uczestnika" → przycisk „Zapisz").
+
+Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
+
+## 5. Eksport listy
+
+Eksport daje plik do Excela.
+Całość zajmuje około 1 minutę.
+Naciśnij „Eksportuj" (ekran: „Uczestnicy" → przycisk „Eksportuj").
+W oknie „Eksport uczestników do CSV" wybierz zakres.
+Wpisz cel eksportu, co najmniej 10 znaków.
+Naciśnij „Pobierz CSV" (ekran: „Eksport uczestników do CSV" → przycisk „Pobierz CSV").
+Plik zapisuje się na Twoim telefonie.
+Trzymaj plik w bezpiecznym miejscu.
+Nie wysyłaj listy zwykłym mailem.
+Otwarta wiadomość może trafić do obcych rąk.
+
+![Okno eksportu z wyborem zakresu i przyciskiem Pobierz CSV](przewodnik-organizatora/obrazy/eksport-360.svg)
+
+Rysunek 4. Eksport listy.
+
+Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
+
+## 6. Zgody i dane osobowe
+
+Zgoda na dane o zdrowiu to osobne pole.
+Bez tej zgody nie wpisuj informacji o zdrowiu.
+Otwórz zakładkę „Zgody RODO" (ekran: „Panel" → przycisk „Zgody RODO").
+Gdy uczestnik wycofa zgodę, odznacz ją w karcie.
+
+Wniosek o usunięcie danych obsługuje administrator systemu poza aplikacją.
 
 Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napisz na adres podany w umowie.
 
