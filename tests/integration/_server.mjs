@@ -65,7 +65,7 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
         `--migrationsDir=${MIGRATIONS_DIR}`,
         `--hooksDir=${HOOKS_DIR}`,
       ],
-      { env: { ...process.env, ...env }, stdio },
+      { env: { ...process.env, APP_ENV: 'test', ...env }, stdio },
     )
   const waitHealthy = async (child) => {
     const deadline = Date.now() + 60000
