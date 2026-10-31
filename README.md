@@ -157,10 +157,13 @@ Co robi: zakłada kolekcje w bazie, potem wstawia dane startowe.
 ```bash
 npm run pb:migrate
 npm run pb:seed
+npm run pb:seed:pilgrimages
 ```
 
 Oczekiwany wynik: lista wykonanych migracji bez błędów,
 potem liczba utworzonych rekordów (pielgrzymki, pieśni, modlitwy).
+Drugi seed dodaje pielgrzymki Lourdes 2026, Rzym 2025 i Jasna Góra 2026
+(dni planu, wydarzenia, grupy, punkty mapy); oba są idempotentne.
 
 ### 4.7 Krok 6 — otwarcie aplikacji
 
