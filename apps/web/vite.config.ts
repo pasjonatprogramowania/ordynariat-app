@@ -81,7 +81,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (/[\\/]zod[\\/]/.test(id)) return 'vendor-zod'
-          if (/[\\/](vue|vue-router|pinia|vue-i18n|@intlify)[\\/]/.test(id)) return 'vendor-vue'
+          if (/[\\/](vue|vue-router|pinia|vue-i18n|@intlify|quasar)[\\/]/.test(id)) return 'vendor-vue'
           if (id.includes('leaflet')) return 'vendor-leaflet'
           if (id.includes('svguitar')) return 'vendor-svguitar'
         },
