@@ -201,6 +201,39 @@ Portów nie zmieniamy w konfiguracji (AGENTS.md § 11).
 | Wolumen `pb_data` pusty po restarcie          | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                      |
 | Stara wersja w przeglądarce                   | Zarejestrowany service worker serwuje cache: wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież         |
 
+### 4.10 Konta do logowania (tylko development)
+
+> Dane wyłącznie lokalne. Przed jakimkolwiek wdrożeniem zmień hasło
+> superadministratora i nie kopiuj tych wartości do środowiska produkcyjnego.
+
+**PocketBase (panel bazy):** <http://localhost:8090/_/>
+
+- e-mail: `admin@example.com`
+- hasło: `zmien-mnie-na-dlugie-haslo`
+
+Wartości pochodzą z lokalnego `.env` (`PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`).
+Panel `/_/` jest celowo zablokowany przez Caddy (404), dlatego otwieramy go
+bezpośrednio na porcie `8090`.
+
+**Panel organizatora:** <http://localhost:8080/admin/> (dev: <http://localhost:5174/admin/>)
+
+Logowanie odbywa się kodem OTP na e-mail — nie ma haseł. Konto z uprawnieniami
+organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
+(panel PocketBase → kolekcja `users` → wybrany rekord → `role`).
+
+**Konto pielgrzyma (demo):** dowolny fikcyjny adres, np. `pielgrzym@example.com`.
+
+1. Wpisz adres na ekranie logowania aplikacji pielgrzyma.
+2. Bez SMTP kod nie wychodzi e-mailem — w development odczytasz go z mailboxa
+   testowego:
+
+   ```bash
+   curl "http://localhost:8090/api/ordynariat/test/last-otp?email=pielgrzym@example.com"
+   ```
+
+   Odpowiedź: `{"code":"123456","otpId":"..."}`. Endpoint działa wyłącznie
+   poza produkcją. Konto tworzy się automatycznie przy pierwszym poprawnym kodzie.
+
 ---
 
 ## 5. Stan projektu
