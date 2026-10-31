@@ -1,0 +1,191 @@
+/*
+ * Powierzchnie Quasara wg tokenu marki.
+ * QCard/QDrawer mają w CSS Quasara zaszyte `background: #fff` (bez zmiennej),
+ * więc jasny motyw świecił czystą bielą. Tu podpinamy je pod `--q-surface`
+ * (jasny: #F2F2F2, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
+ * Quasarowi - one już biorą `--q-dark`.
+ */
+.q-card:not(.q-dark),
+.q-drawer:not(.q-dark) {
+  background: var(--q-surface);
+}
+
+/*
+ * Ciemny motyw: Quasar trzyma `text-grey-7` (#616161) i aktywny link
+ * szuflady w `--q-primary`, co na ciemnym tle daje kontrast poniżej 4,5:1.
+ * Podnosimy je do wartości czytelnych w obu motywach.
+ */
+body.body--dark .text-grey-7 {
+  color: #b0b0b0 !important;
+}
+
+body.body--dark .q-drawer .q-router-link--active {
+  color: var(--q-accent);
+}
+
+/* iOS: dolny pasek gestów nie może zasłaniać stopki z nawigacją. */
+.q-footer {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* iOS Safari robi auto-zoom, gdy pole ma mniej niż 16 px. */
+@media (max-width: 600px) {
+  .q-field__native,
+  .q-field__input {
+    font-size: max(16px, 0.875rem);
+  }
+}
+
+/* Filtry mapy i inne kontrolki dotykowe: minimum 44 px. */
+.q-chip--clickable {
+  min-height: 44px;
+}
+
+/* Miękka geometria: karty, pola i przyciski nie są już ostre jak papier. */
+.q-card,
+.q-dialog .q-card,
+.q-menu {
+  border-radius: 16px;
+}
+
+.q-btn {
+  border-radius: 12px;
+}
+
+.q-field--outlined .q-field__control,
+.q-field--filled .q-field__control {
+  border-radius: 12px;
+}
+
+.q-chip {
+  border-radius: 999px;
+}
+
+.q-dialog .q-card {
+  overflow: hidden;
+}
+
+/* Więcej światła na telefonie: większe pola i odstępy. */
+@media (max-width: 600px) {
+  .q-page {
+    padding: 16px;
+  }
+
+  .q-card__section {
+    padding: 18px;
+  }
+
+  .q-dialog .q-card {
+    width: 100%;
+    max-width: calc(100vw - 24px);
+    min-width: 0;
+  }
+}
+/* Listy i rozwijane dni: miękkie krawędzie także w panelu. */
+.q-list--bordered,
+.q-expansion-item {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.q-expansion-item + .q-expansion-item {
+  margin-top: 8px;
+}
+/* Akcje strony na dole - sticky, z odstępem od listy nad nimi. */
+.page-actions-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: 16px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--q-background);
+}
+/* Awatary i badge też nie mogą być ostre. */
+.q-avatar,
+.q-avatar__content {
+  border-radius: 50% !important;
+  overflow: hidden;
+}
+
+.q-badge {
+  border-radius: 8px;
+}
+/* Większe, wygodniejsze przyciski na telefonie. */
+@media (max-width: 600px) {
+  .q-page .q-btn:not(.q-btn--round) {
+    min-height: 44px;
+    padding: 8px 18px;
+  }
+
+  .q-page .q-btn--dense:not(.q-btn--round) {
+    padding: 6px 14px;
+  }
+
+  .q-table__container {
+    overflow-x: auto;
+  }
+}
+/* Menu i popupy w dark mode - Quasar domyślnie zostawia białe tło. */
+body.body--dark .q-menu {
+  background: var(--q-surface);
+  color: #f2f2f5;
+}
+
+body.body--dark .q-menu .q-item {
+  color: #f2f2f5;
+}
+
+body.body--dark .q-menu .q-item--active {
+  color: var(--q-accent);
+}
+
+/* Pola formularzy w dark mode: etykiety i tekst muszą być jasne. */
+body.body--dark .q-field__label {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body.body--dark .q-field__native,
+body.body--dark .q-field__input,
+body.body--dark .q-field__prefix,
+body.body--dark .q-field__suffix {
+  color: #f2f2f5;
+}
+
+body.body--dark .context-bar .q-field__native {
+  color: #f2f2f5;
+}
+
+body.body--dark .q-field--outlined .q-field__control:before {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+/* Spójny tekst w dark mode dla etykiet, podpowiedzi i kontrolek. */
+body.body--dark {
+  color: #f2f2f5;
+}
+
+body.body--dark .q-field__bottom,
+body.body--dark .q-field__messages,
+body.body--dark .q-field__hint {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body.body--dark .q-field__native::placeholder,
+body.body--dark .q-field__input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+body.body--dark .q-checkbox__label,
+body.body--dark .q-toggle__label,
+body.body--dark .q-radio__label,
+body.body--dark .q-item__label {
+  color: #f2f2f5;
+}
+/* Banery informacyjne też z miękkimi rogami. */
+.q-banner {
+  border-radius: 12px;
+}
+
+/* Powiadomienia (Notify) z zaokrąglonymi rogami. */
+.q-notification {
+  border-radius: 12px;
+}

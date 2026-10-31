@@ -10,6 +10,8 @@ defineProps<{
   options: Array<{ label: string; value: string }>
   ariaLabel?: string
   disabled?: boolean
+  /** Jasny tekst - gdy kontrolka stoi na ciemnym tle (nagłówek). */
+  dark?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -23,11 +25,10 @@ const emit = defineEmits<{
     :options="options"
     :aria-label="ariaLabel"
     :disable="disabled"
+    :dark="dark"
     emit-value
     map-options
-    dense
-    options-dense
-    borderless
+    outlined
     @update:model-value="(value) => emit('update:modelValue', String(value))"
   />
 </template>

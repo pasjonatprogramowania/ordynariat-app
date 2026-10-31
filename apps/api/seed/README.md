@@ -21,6 +21,24 @@ właściciela repo (2026-10-26); akordy i niezależne źródła są do uzupełni
 | `plan.json` → `events[]`                           | `events`      | `(pilgrimage, slug)`       | `id` → `slug`, `time`/`end` → `starts_at`/`ends_at`, `place` → `place_name`, `desc` → `description`, `tips`, `contact.*` → `contact_name`/`contact_role`/`contact_phone`, `sort_order` | `type` po słowach kluczowych w tytule (msza→mass itd.), awaryjnie `other`; `day` = relacja do dnia |
 | `places.json`                                      | `map_points`  | `(pilgrimage, name)`       | `title` → `name`, `desc` → `description`, `lat`/`lng`, `is_published = true`                                                                                                           | `dist` `"2,4 km"` → `distance_km = 2.4` (liczba; przecinek→kropka)                                 |
 
+## Seed pielgrzymek Lourdes / Rzym / Jasna Góra (2026-10)
+
+`npm run pb:seed:pilgrimages` - idempotentny seed z
+`apps/api/seed/data/pilgrimages.mjs`:
+
+| Pielgrzymka  | Slug              | Źródło                                                                                                                  |
+| ------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Lourdes 2026 | `lourdes-2026`    | [ordynariat.wp.mil.pl](https://ordynariat.wp.mil.pl/duszpasterstwo/pielgrzymka/lourdes-francja/2026/) (program)         |
+| Rzym 2025    | `rzym-2025`       | [ordynariat.wp.mil.pl](https://ordynariat.wp.mil.pl/duszpasterstwo/pielgrzymka/jubileuszowa-pielgrzymka-do-rzymu-2025/) |
+| Jasna Góra   | `jasna-gora-2026` | **dane syntetyczne** na wzór struktury Lourdes (brak publicznego programu)                                              |
+
+Klucze naturalne: pielgrzymka `slug`, dzień `(pilgrimage, day_number)`,
+wydarzenie `(pilgrimage, slug)`, punkt mapy `(pilgrimage, name)`.
+Programy są skrócone do kluczowych wydarzeń; pełne tabele pozostają na stronach
+źródłowych. **Kontakty są fikcyjne** (`example.com`, `+48 000 000 000`) - seed
+nie zawiera danych osobowych organizerów. Dla Rzymu offset czasu to `+01:00`
+(luty, CET), dla Lourdes i Jasnej Góry `+02:00` (CEST).
+
 ## Jawne pominięcia
 
 - **`chords.json` NIE jest migrowany** — to dane wejściowe biblioteki `svguitar`, zostają w bundlu klienta (E2 F-16).
