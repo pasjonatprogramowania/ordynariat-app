@@ -306,27 +306,34 @@ onRecordRequestOTPRequest((e) => {
   e.next()
 })
 
-// B-07 krok 5: endpoint testowy — TYLKO poza produkcją.
-routerAdd('GET', '/api/ordynariat/test/last-otp', (e) => {
-  const normEmail = (raw) => {
-    const s = raw === null || raw === undefined ? '' : String(raw)
-    return s.trim().toLowerCase()
-  }
-  if (($os.getenv('APP_ENV') || 'development') === 'production') {
-    return e.noContent(404)
-  }
-  let email = ''
-  try {
-    const ri = e.requestInfo()
-    email = normEmail(ri && ri.query ? ri.query.email : '')
-  } catch (err) {
-    return e.noContent(404)
-  }
-  const box = globalThis.__otpMailbox
-  const entry = box ? box.last(email) : null
-  if (!entry) return e.noContent(404)
-  return e.json(200, { code: entry.code, otpId: entry.otpId })
-})
+// B-07 krok 5: endpoint testowy — WYŁĄCZNIE allowlista środowisk
+// deweloperskich (development/local/test). Poza nią (w tym production i brak
+// APP_ENV) route nie jest rejestrowany, więc odpowiedź to 404 bez śladu istnienia.
+const otpTestEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
+if (otpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+  routerAdd('GET', '/api/ordynariat/test/last-otp', (e) => {
+    // Druga bramka w handlerze: nawet gdyby route powstał, poza allowlistą 404.
+    const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
+    if (!otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+      return e.noContent(404)
+    }
+    const normEmail = (raw) => {
+      const s = raw === null || raw === undefined ? '' : String(raw)
+      return s.trim().toLowerCase()
+    }
+    let email = ''
+    try {
+      const ri = e.requestInfo()
+      email = normEmail(ri && ri.query ? ri.query.email : '')
+    } catch (err) {
+      return e.noContent(404)
+    }
+    const box = globalThis.__otpMailbox
+    const entry = box ? box.last(email) : null
+    if (!entry) return e.noContent(404)
+    return e.json(200, { code: entry.code, otpId: entry.otpId })
+  })
+}
 
 // B-09 (część): zapamiętanie kodu z wysyłki + aktualizacja wiersza licznika.
 // Kolejność celowa: kod zapamiętujemy PRZED e.next() (z treści wiadomości),
@@ -399,7 +406,14 @@ onMailerRecordOTPSend((e) => {
         code = null
       }
     }
-    if (to && code && globalThis.__otpMailbox) globalThis.__otpMailbox.remember(to, code, otpId, text)
+    // Kod trzymamy w pamięci tylko tam, gdzie endpoint testowy istnieje;
+    // produkcja i brak APP_ENV nie zostawiają kodu w procesie.
+    if (to && code && globalThis.__otpMailbox) {
+      const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
+      if (otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+        globalThis.__otpMailbox.remember(to, code, otpId, text)
+      }
+    }
   } catch (err) {
     // Mailbox nigdy nie blokuje wysyłki.
     console.log('OTP mailbox zapamiętanie nieudane')

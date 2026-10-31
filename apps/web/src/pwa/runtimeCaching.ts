@@ -12,37 +12,50 @@ import type { RuntimeCaching } from 'workbox-build'
 
 /** Kolekcje treści publicznych - wolno pokazać je z cache bez sieci. */
 export const CACHEABLE_COLLECTIONS = [
-  'songs',
-  'prayers',
+  'pilgrimages',
   'plan_days',
   'events',
+  'songs',
+  'prayers',
   'map_points',
-  'news',
-  'documents',
-  'contact_persons',
-  'pilgrimages',
   'groups',
 ] as const
 
-/** Kolekcje z danymi osobowymi - NIGDY nie trafiają do Cache Storage. */
+/** Kolekcje wymagające logowania - NIGDY nie trafiają do Cache Storage (issue #186). */
 export const PERSONAL_COLLECTIONS = [
-  'participants',
   'users',
-  'consents',
-  'access_logs',
+  'participants',
   'favorites',
   'user_points',
   'push_subscriptions',
+  'consents',
   'email_messages',
+  'access_logs',
+  'data_requests',
 ] as const
 
+/** Prefiks cache API - wylogowanie usuwa wszystkie wersje, nie tylko bieżącą. */
+export const API_CACHE_PREFIX = 'ordynariat-api-'
+
 export const CACHE_NAMES = {
-  api: 'ordynariat-api-v1',
+  api: `${API_CACHE_PREFIX}v1`,
   fonts: 'ordynariat-fonts-v1',
 } as const
 
 /* Zmiana nazwy cache przy zmianie kontraktu API unieważnia stare odpowiedzi. */
 export const API_CACHE_NAME = CACHE_NAMES.api
+
+/**
+ * Usuwa z Cache Storage wyłącznie cache API (issue #186). Precache aplikacji
+ * i fonty zostają, więc offline-first działa dalej po wylogowaniu.
+ */
+export async function clearApiCaches(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  const names = await caches.keys()
+  await Promise.all(
+    names.filter((name) => name.startsWith(API_CACHE_PREFIX)).map((name) => caches.delete(name)),
+  )
+}
 
 const collectionPattern = (collections: readonly string[]): RegExp =>
   new RegExp(`/api/collections/(?:${collections.join('|')})(?:/|$)`)
@@ -50,9 +63,9 @@ const collectionPattern = (collections: readonly string[]): RegExp =>
 export const CACHEABLE_API_PATTERN = collectionPattern(CACHEABLE_COLLECTIONS)
 export const PERSONAL_API_PATTERN = collectionPattern(PERSONAL_COLLECTIONS)
 
-/** Ścieżki uwierzytelniania - kod OTP i tokeny nigdy nie idą do cache. */
+/** Ścieżki uwierzytelniania i endpointy /api/ordynariat - nigdy nie idą do cache. */
 export const AUTH_API_PATTERN =
-  /\/api\/collections\/users\/(?:auth-with-otp|request-otp|auth-refresh)(?:\/|$)/
+  /\/api\/(?:ordynariat(?:\/|$)|collections\/users\/(?:auth-with-otp|request-otp|auth-refresh)(?:\/|$))/
 
 const WRITE_METHODS = ['POST', 'PATCH', 'PUT', 'DELETE'] as const
 

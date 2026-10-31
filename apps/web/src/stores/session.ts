@@ -13,7 +13,13 @@ import { API_TIMEOUT_MS } from '@ordynariat/shared'
 /** Repozytoria bez statycznego importu - typ znika w kompilacji (issue #168). */
 type Repositories = ReturnType<(typeof import('@ordynariat/api-client'))['createRepositories']>
 
-const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
+const apiUrl = (): string => {
+  const configured = import.meta.env.VITE_PB_URL
+  if (configured) return configured
+  // Dev korzysta z lokalnego API; build produkcyjny bez VITE_PB_URL jest błędem.
+  if (import.meta.env.DEV) return 'http://localhost:8090'
+  throw new Error('Brak VITE_PB_URL w buildzie produkcyjnym')
+}
 
 export const useSessionStore = defineStore('session', () => {
   let reposPromise: Promise<Repositories> | null = null
@@ -147,8 +153,9 @@ export const useSessionStore = defineStore('session', () => {
     expiresAt.value = null
     pendingOtpId.value = ''
     pendingEmail.value = ''
-    // Czyszczenie cache poza krytyczną ścieżką startu (issue #168).
+    // Czyszczenie cache poza krytyczną ścieżką startu (issue #168, #186).
     void import('@ordynariat/api-client').then((m) => m.clearCache()).catch(() => undefined)
+    void import('../pwa/runtimeCaching').then((m) => m.clearApiCaches()).catch(() => undefined)
   }
 
   // 401 z API kończy sesję (F-08).

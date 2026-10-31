@@ -50,6 +50,7 @@ const checkUpdates = async (): Promise<void> => {
         </div>
         <q-select
           :model-value="ui.fontScale"
+          name="font-size"
           :options="fontOptions"
           emit-value
           map-options

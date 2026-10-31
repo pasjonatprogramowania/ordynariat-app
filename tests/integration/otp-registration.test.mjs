@@ -7,7 +7,7 @@ import { startSink } from './_smtp-sink.mjs'
 
 const { base, cleanup } = await ensureTestServer({
   port: 8102,
-  env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025', SMTP_TLS: 'false' },
+  env: { APP_ENV: 'test', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025', SMTP_TLS: 'false' },
 })
 after(() => cleanup())
 const sink = await startSink(1025)

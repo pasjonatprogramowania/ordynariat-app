@@ -24,7 +24,8 @@ COPY packages ./packages
 COPY apps/admin ./apps/admin
 
 ARG VITE_BASE_PATH=/admin/
-ARG VITE_PB_URL=http://localhost:8090
+ARG VITE_PB_URL
+RUN test -n "$VITE_PB_URL" || (echo 'BŁĄD: brak VITE_PB_URL (publiczny adres API)' >&2; exit 1)
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 ENV VITE_PB_URL=${VITE_PB_URL}
 

@@ -12,6 +12,7 @@ const sink = await startSink(1036)
 const { base, cleanup, restart } = await ensureTestServer({
   port: 8104,
   env: {
+    APP_ENV: 'test',
     SMTP_HOST: '127.0.0.1',
     SMTP_PORT: '1036',
     SMTP_TLS: 'false',
