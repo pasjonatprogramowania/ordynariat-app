@@ -365,8 +365,8 @@ pobierające kod z sieci w runtime, duplikujące funkcje już używane w repo.
 
 ### 8.3 Styl wizualny (niezmienniki designu)
 
-- Paleta: `primary #35444C`, `secondary #1A1A00`, `background #E4E1DB`,
-  `surface #EFEDE8`, `text #000000` - źródło: `docs/reference/design-ordynariat-portal.md`.
+- Paleta: `primary #35444C`, `secondary #1A1A00`, `background #DDD9D0`,
+  `surface #E6E2D9`, `text #000000` - źródło: `docs/reference/design-ordynariat-portal.md`.
 - Font: **Poppins**.
 - **`border-radius` 12–16 px** dla kart, pól, przycisków i list — miękka geometria na telefonie.
 - Akcje dodawania/ukrywania są na dole strony lub elementu (sticky), nigdy tylko w prawym górnym rogu.

@@ -17,9 +17,9 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   info: '#516169',
   warning: '#8A6D1F',
   // Kolory własne (poza paletą Quasara) - dostępne jako `bg-*` / `text-*`.
-  background: '#E4E1DB',
+  background: '#DDD9D0',
   // Karty i szuflada: przygaszona biel zamiast #fff (czysta biel męczy oczy).
-  surface: '#EFEDE8',
+  surface: '#E6E2D9',
 }
 
 /**
