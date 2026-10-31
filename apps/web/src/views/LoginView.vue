@@ -36,6 +36,7 @@ const submit = async (): Promise<void> => {
 
       <q-input
         v-model="email"
+        name="email"
         :label="t('auth.emailLabel')"
         :hint="t('auth.emailHint')"
         type="email"

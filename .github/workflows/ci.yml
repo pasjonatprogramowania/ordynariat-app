@@ -193,6 +193,7 @@ jobs:
           PB_ADMIN_EMAIL: ci@example.com
           PB_ADMIN_PASSWORD: ci-not-a-secret
           APP_ADDRESS: http://localhost
+          APP_ENV: test
           VITE_PB_URL: http://localhost:8080
           IMAGE_TAG: ci
 
@@ -261,6 +262,7 @@ jobs:
       PB_ADMIN_EMAIL: ci@example.com
       PB_ADMIN_PASSWORD: ci-not-a-secret
       APP_ADDRESS: http://localhost
+      APP_ENV: test
       VITE_PB_URL: http://localhost:8080
       IMAGE_TAG: ci
       E2E_BASE_URL: http://localhost:8080

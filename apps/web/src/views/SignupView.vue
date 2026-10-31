@@ -150,6 +150,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 
         <q-input
           v-model="form.firstName"
+          name="first-name"
+          autocomplete="given-name"
           :label="t('signup.firstName')"
           :error-message="fieldError('firstName')"
           :error="!!fieldError('firstName')"
@@ -159,6 +161,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.lastName"
+          name="last-name"
+          autocomplete="family-name"
           :label="t('signup.lastName')"
           :error-message="fieldError('lastName')"
           :error="!!fieldError('lastName')"
@@ -168,6 +172,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.email"
+          name="email"
+          autocomplete="email"
           :label="t('signup.email')"
           type="email"
           :error-message="fieldError('email')"
@@ -178,6 +184,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.phone"
+          name="phone"
+          autocomplete="tel"
           :label="t('signup.phone')"
           type="tel"
           :error-message="fieldError('phone')"
@@ -187,6 +195,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.birthDate"
+          name="birth-date"
+          autocomplete="bday"
           :label="t('signup.birthDate')"
           type="date"
           outlined
@@ -194,6 +204,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-select
           v-model="form.shirtSize"
+          name="shirt-size"
           :options="[...shirtSizes]"
           :label="t('signup.shirtSize')"
           outlined
@@ -201,6 +212,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.healthNotes"
+          name="health-notes"
           :label="t('signup.healthNotes')"
           :error-message="fieldError('consentHealth')"
           :error="!!fieldError('consentHealth')"
@@ -212,12 +224,14 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
         <q-input
           v-model="form.emergencyContactName"
+          name="emergency-contact-name"
           :label="t('signup.emergencyName')"
           outlined
           class="q-mb-sm"
         />
         <q-input
           v-model="form.emergencyContactPhone"
+          name="emergency-contact-phone"
           :label="t('signup.emergencyPhone')"
           type="tel"
           outlined

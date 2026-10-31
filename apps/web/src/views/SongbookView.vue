@@ -35,7 +35,14 @@ const firstChords = (song: { lines: { chords: string }[] }): string =>
 
 <template>
   <q-page padding>
-    <q-input v-model="query" :label="t('songbook.search')" outlined clearable class="q-mb-md">
+    <q-input
+      v-model="query"
+      name="songbook-search"
+      :label="t('songbook.search')"
+      outlined
+      clearable
+      class="q-mb-md"
+    >
       <template #prepend><q-icon name="mdi-magnify" /></template>
     </q-input>
 

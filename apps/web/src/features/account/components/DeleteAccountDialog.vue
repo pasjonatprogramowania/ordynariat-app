@@ -116,6 +116,7 @@ const confirmDeletion = async (): Promise<void> => {
           <p class="text-body2 q-mb-sm">{{ t('account.delete.typeEmail', { email }) }}</p>
           <q-input
             v-model="confirmText"
+            name="confirm-email"
             data-testid="delete-confirm-input"
             :label="email"
             outlined
@@ -128,6 +129,7 @@ const confirmDeletion = async (): Promise<void> => {
           <p class="text-body2 q-mb-sm">{{ t('account.delete.enterCode') }}</p>
           <q-input
             v-model="code"
+            name="otp-code"
             data-testid="delete-confirm-otp"
             :label="t('auth.codeLabel')"
             inputmode="numeric"

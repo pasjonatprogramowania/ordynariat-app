@@ -128,8 +128,23 @@ const statusLabel = computed(() => {
         data-testid="account-profile-card"
       >
         <p class="text-subtitle2 q-mb-sm">{{ t('account.profileTitle') }}</p>
-        <q-input v-model="profile.name" :label="t('account.profileName')" outlined class="q-mb-sm" />
-        <q-input v-model="profile.phone" :label="t('signup.phone')" type="tel" outlined class="q-mb-sm" />
+        <q-input
+          v-model="profile.name"
+          name="profile-name"
+          autocomplete="name"
+          :label="t('account.profileName')"
+          outlined
+          class="q-mb-sm"
+        />
+        <q-input
+          v-model="profile.phone"
+          name="phone"
+          autocomplete="tel"
+          :label="t('signup.phone')"
+          type="tel"
+          outlined
+          class="q-mb-sm"
+        />
         <q-btn
           color="primary"
           no-caps
@@ -158,9 +173,19 @@ const statusLabel = computed(() => {
         >
           {{ t('account.editHint') }}
         </p>
-        <q-input v-model="edit.phone" :label="t('signup.phone')" type="tel" outlined dense class="q-mb-sm" />
+        <q-input
+          v-model="edit.phone"
+          name="phone"
+          autocomplete="tel"
+          :label="t('signup.phone')"
+          type="tel"
+          outlined
+          dense
+          class="q-mb-sm"
+        />
         <q-select
           v-model="edit.shirtSize"
+          name="shirt-size"
           :options="shirtSizes"
           :label="t('signup.shirtSize')"
           outlined
@@ -169,6 +194,7 @@ const statusLabel = computed(() => {
         />
         <q-input
           v-model="edit.emergencyContactName"
+          name="emergency-contact-name"
           :label="t('signup.emergencyName')"
           outlined
           dense
@@ -176,6 +202,7 @@ const statusLabel = computed(() => {
         />
         <q-input
           v-model="edit.emergencyContactPhone"
+          name="emergency-contact-phone"
           :label="t('signup.emergencyPhone')"
           type="tel"
           outlined

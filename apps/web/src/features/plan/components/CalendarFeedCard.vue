@@ -38,6 +38,7 @@ const copy = async (): Promise<void> => {
     <template v-if="session.isAuthenticated">
       <q-input
         :model-value="feedUrl ?? ''"
+        name="calendar-feed-url"
         readonly
         outlined
         dense

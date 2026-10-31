@@ -29,7 +29,8 @@ COPY scripts/check-bundle-size.mjs scripts/check-bundle-size.mjs
 COPY tests/lighthouse tests/lighthouse
 
 # Adres API jest publiczny (nie sekret) i wstrzykiwany w czasie budowy.
-ARG VITE_PB_URL=http://localhost:8090
+ARG VITE_PB_URL
+RUN test -n "$VITE_PB_URL" || (echo 'BŁĄD: brak VITE_PB_URL (publiczny adres API)' >&2; exit 1)
 ENV VITE_PB_URL=${VITE_PB_URL}
 
 RUN npm run build -w @ordynariat/web

@@ -21,6 +21,7 @@ const pilgrimage = usePilgrimageStore()
     </p>
     <q-select
       :model-value="pilgrimage.activeId"
+      name="pilgrimage"
       :options="pilgrimage.pilgrimages.map((item) => ({ label: item.name, value: item.id }))"
       emit-value
       map-options

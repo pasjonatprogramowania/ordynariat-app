@@ -115,6 +115,41 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
+  // Issue #187: limit anonimowych zapisów (create bez auth): 5/h na IP i 3/h
+  // na e-mail. Zalogowany użytkownik (i admin) nie podlega temu limitowi.
+  // Licznik żyje w pamięci procesu — patrz lib/anonymousRegistrationLimit.js.
+  if (!isUpdate && !requesterId && !isAdmin) {
+    let allowed = true
+    try {
+      const limiter = require(__hooks + '/lib/anonymousRegistrationLimit.js')
+      const ip = (() => {
+        try {
+          return typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
+        } catch (err) {
+          return ''
+        }
+      })()
+      const pepper =
+        String($os.getenv('OTP_IP_SALT') || '').trim() ||
+        String($os.getenv('CONSENT_IP_PEPPER') || '').trim() ||
+        'ordynariat-dev-pepper'
+      const hash = (value) => $security.sha256(value + ':' + pepper)
+      const email = str(get('email')).trim().toLowerCase()
+      allowed = limiter.allowAnonymousRegistration(
+        hash(ip || 'unknown'),
+        email ? hash(email) : '',
+        Date.now(),
+      )
+    } catch (limitErr) {
+      // Awaria limitera nie może blokować zapisu (dostępność > ochrona).
+      console.log('anonymous registration limit unavailable')
+      allowed = true
+    }
+    if (!allowed) {
+      throw new ApiError(429, 'Zbyt wiele prób zapisu. Odczekaj godzinę i spróbuj ponownie.')
+    }
+  }
+
   if (!isAdmin) {
     // Reguła 2: zgoda na przetwarzanie.
     if (get('consent_processing') !== true) fail('Zgoda na przetwarzanie danych jest wymagana do zapisu.')
