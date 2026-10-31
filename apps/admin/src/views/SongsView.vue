@@ -142,7 +142,6 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs">{{ t('songs.title') }} — {{ activeName || pilgrimageId }}</h1>
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md items-center">
@@ -167,9 +166,6 @@ onMounted(async () => {
           dense
           clearable
         />
-      </div>
-      <div class="col-12 col-md-4 row justify-end">
-        <q-btn color="primary" no-caps icon="mdi-plus" :label="t('songs.create')" @click="openCreate" />
       </div>
     </div>
 
@@ -237,6 +233,17 @@ onMounted(async () => {
       </template>
     </q-table>
 
+    <div class="admin-actions-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('songs.create')"
+        class="admin-actions-bar__button"
+        @click="openCreate"
+      />
+    </div>
+
     <SongFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :song="editTarget" @saved="fetchList" />
 
     <q-dialog v-model="deleteOpen" persistent>
@@ -259,3 +266,26 @@ onMounted(async () => {
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+.admin-actions-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--q-surface);
+  padding: 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-actions-bar__button {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .admin-actions-bar__button {
+    width: 100%;
+  }
+}
+</style>

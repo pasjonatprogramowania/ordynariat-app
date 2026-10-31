@@ -10,6 +10,7 @@ import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { formatDateTime } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
 import EventFormDialog from '@/components/content/EventFormDialog.vue'
 
@@ -43,17 +44,21 @@ const eventsCount = computed(() => events.value.length)
 
 const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
 
+/** ISO -> DD.MM.YYYY HH:mm (formatDateTime zwraca YYYY-MM-DD HH:mm). */
+const formatEventDateTime = (value?: string): string =>
+  formatDateTime(value).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3.$2.$1')
+
 const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const daysResult = await session.repos.planDays.list(pilgrimageId.value, { sort: 'dayNumber' })
+    const daysResult = await session.repos.planDays.list(pilgrimageId.value, { sort: 'day_number' })
     if (!daysResult.ok) {
       error.value = daysResult.error.message
       return
     }
     days.value = daysResult.data
-    const eventsResult = await session.repos.events.list(pilgrimageId.value, { sort: 'startsAt' })
+    const eventsResult = await session.repos.events.list(pilgrimageId.value, { sort: 'starts_at' })
     if (!eventsResult.ok) {
       error.value = eventsResult.error.message
       return
@@ -200,8 +205,6 @@ const confirmDeleteEvent = async (event: PilgrimageEvent): Promise<void> => {
   }
 }
 
-const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
-
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -212,10 +215,6 @@ onMounted(async () => {
 <template>
   <q-page padding>
     <div class="row items-center q-gutter-sm q-mb-md">
-      <h1 class="text-h5 q-my-none col" data-testid="admin-plan-days">
-        {{ t('plan.title') }} — {{ activeName || pilgrimageId }}
-      </h1>
-      <q-btn color="primary" no-caps :label="t('plan.addDay')" @click="openCreateDay" />
       <q-btn
         v-if="allPublished"
         outline
@@ -266,41 +265,36 @@ onMounted(async () => {
         class="q-mb-md"
         :data-testid="`admin-plan-day-${day.dayNumber}`"
       >
-        <q-card-section class="row items-center q-gutter-sm">
-          <div class="col">
-            <div class="text-subtitle1">{{ day.date }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}</div>
-            <div v-if="day.title" class="text-body2">{{ day.title }}</div>
-            <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
+        <q-card-section>
+          <div class="row items-start no-wrap q-gutter-sm">
+            <div class="col">
+              <div class="text-subtitle1">{{ day.date }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}</div>
+              <div v-if="day.title" class="text-body2">{{ day.title }}</div>
+              <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
+            </div>
+            <q-badge :color="day.isPublished ? 'positive' : 'grey-6'">
+              {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
+            </q-badge>
           </div>
-          <q-badge :color="day.isPublished ? 'positive' : 'grey-6'">
-            {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
-          </q-badge>
-          <q-btn
-            flat
-            dense
-            round
-            icon="mdi-pencil"
-            :aria-label="t('common.edit')"
-            @click="openEditDay(day)"
-          />
-          <q-btn
-            flat
-            dense
-            round
-            icon="mdi-delete"
-            color="negative"
-            :aria-label="t('plan.remove')"
-            @click="askDeleteDay(day)"
-          />
-          <q-btn
-            outline
-            dense
-            no-caps
-            color="primary"
-            :label="t('plan.addEvent')"
-            data-testid="admin-plan-add-event"
-            @click="openCreateEvent(day)"
-          />
+          <div class="row justify-end q-gutter-xs q-mt-sm">
+            <q-btn
+              flat
+              round
+              icon="mdi-pencil"
+              style="min-width: 44px; min-height: 44px"
+              :aria-label="t('common.edit')"
+              @click="openEditDay(day)"
+            />
+            <q-btn
+              flat
+              round
+              icon="mdi-delete"
+              color="negative"
+              style="min-width: 44px; min-height: 44px"
+              :aria-label="t('plan.remove')"
+              @click="askDeleteDay(day)"
+            />
+          </div>
         </q-card-section>
         <q-list separator>
           <q-item
@@ -311,27 +305,25 @@ onMounted(async () => {
             <q-item-section>
               <q-item-label>{{ event.title }}</q-item-label>
               <q-item-label caption>
-                {{ t(`plan.eventTypes.${event.type}`) }} · {{ event.startsAt
-                }}<span v-if="event.endsAt"> – {{ event.endsAt }}</span>
-                <span v-if="event.placeName"> · {{ event.placeName }}</span>
+                {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatEventDateTime(event.startsAt)
+                }}<span v-if="event.endsAt"> – {{ formatEventDateTime(event.endsAt) }}</span>
               </q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <div class="row q-gutter-xs">
+              <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
+              <div class="row justify-end q-gutter-xs q-mt-sm">
                 <q-btn
                   flat
-                  dense
                   round
                   icon="mdi-pencil"
+                  style="min-width: 44px; min-height: 44px"
                   :aria-label="t('common.edit')"
                   @click="openEditEvent(day, event)"
                 />
                 <q-btn
                   flat
-                  dense
                   round
                   icon="mdi-delete"
                   color="negative"
+                  style="min-width: 44px; min-height: 44px"
                   :aria-label="t('plan.removeEvent')"
                   @click="confirmDeleteEvent(event)"
                 />
@@ -339,8 +331,42 @@ onMounted(async () => {
             </q-item-section>
           </q-item>
         </q-list>
+        <q-card-section class="q-pt-none">
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            icon="mdi-plus"
+            :label="t('plan.addEvent')"
+            class="full-width"
+            style="min-height: 44px"
+            data-testid="admin-plan-add-event"
+            @click="openCreateEvent(day)"
+          />
+        </q-card-section>
       </q-card>
     </template>
+
+    <div class="lt-md q-py-xl" aria-hidden="true" />
+
+    <div class="gt-sm row justify-end q-mt-md">
+      <q-btn color="primary" no-caps icon="mdi-plus" :label="t('plan.addDay')" @click="openCreateDay" />
+    </div>
+
+    <div
+      class="lt-md fixed-bottom bg-white q-pa-md shadow-up-3"
+      style="padding-bottom: calc(16px + env(safe-area-inset-bottom))"
+    >
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('plan.addDay')"
+        class="full-width"
+        style="min-height: 48px"
+        @click="openCreateDay"
+      />
+    </div>
 
     <DayFormDialog v-model="dayOpen" :pilgrimage-id="pilgrimageId" :day="dayTarget" @saved="onSaved" />
     <EventFormDialog

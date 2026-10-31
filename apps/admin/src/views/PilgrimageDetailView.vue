@@ -7,6 +7,7 @@ import { Notify } from 'quasar'
 import type { Pilgrimage } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
 
 const { t } = useI18n()
@@ -84,9 +85,9 @@ const confirmArchive = async (): Promise<void> => {
 <template>
   <q-page padding>
     <q-btn flat dense no-caps color="primary" :label="t('common.back')" @click="backToList" />
-    <h1 class="text-h5 q-mt-sm q-mb-xs">
+    <h2 class="text-h5 q-mt-sm q-mb-xs">
       {{ t('pilgrimages.detailTitle') }} — {{ item?.name ?? pilgrimageId }}
-    </h1>
+    </h2>
     <p class="text-caption q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
@@ -102,7 +103,7 @@ const confirmArchive = async (): Promise<void> => {
       <q-card-section>
         <div class="text-subtitle1">{{ item.name }}</div>
         <div class="text-caption">{{ item.slug }} · {{ t(`pilgrimages.statusLabel.${item.status}`) }}</div>
-        <p class="q-mt-sm">{{ item.startDate }} – {{ item.endDate }}</p>
+        <p class="q-mt-sm">{{ formatDate(item.startDate) }} – {{ formatDate(item.endDate) }}</p>
         <p v-if="item.description">{{ item.description }}</p>
       </q-card-section>
 
@@ -148,15 +149,33 @@ const confirmArchive = async (): Promise<void> => {
       </q-card-section>
 
       <q-card-actions>
-        <q-btn flat no-caps color="primary" :label="t('common.edit')" @click="formOpen = true" />
         <q-btn
-          flat
+          outline
           no-caps
           color="primary"
+          icon="mdi-pencil"
+          class="q-btn--action"
+          :label="t('common.edit')"
+          @click="formOpen = true"
+        />
+        <q-btn
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-account-group"
+          class="q-btn--action"
           :label="t('pilgrimages.participants')"
           @click="openParticipants"
         />
-        <q-btn flat no-caps color="primary" :label="t('pilgrimages.archive')" @click="archiveOpen = true" />
+        <q-btn
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-archive"
+          class="q-btn--action"
+          :label="t('pilgrimages.archive')"
+          @click="archiveOpen = true"
+        />
       </q-card-actions>
     </q-card>
 
@@ -189,3 +208,9 @@ const confirmArchive = async (): Promise<void> => {
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+.q-btn--action {
+  min-height: 44px;
+}
+</style>

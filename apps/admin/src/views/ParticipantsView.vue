@@ -283,9 +283,6 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-xs" data-testid="admin-participants-context">
-      {{ t('participants.title') }} — {{ activeName || pilgrimageId }}
-    </h1>
     <p class="text-caption text-grey-7 q-mb-md" data-testid="admin-context-name">
       {{ t('context.label') }}: {{ activeName }}
     </p>
@@ -347,16 +344,6 @@ onMounted(async () => {
           color="primary"
           :label="t('participants.clearFilters')"
           @click="clearFilters"
-        />
-        <q-btn
-          outline
-          dense
-          no-caps
-          color="primary"
-          icon="mdi-download"
-          :label="t('common.export')"
-          data-testid="admin-export-open"
-          @click="exportOpen = true"
         />
       </div>
     </div>
@@ -446,6 +433,18 @@ onMounted(async () => {
       </template>
     </q-table>
 
+    <div class="admin-actions-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="admin-actions-bar__button"
+        data-testid="admin-export-open"
+        @click="exportOpen = true"
+      />
+    </div>
+
     <ParticipantEditDialog
       v-if="editTarget"
       v-model="editOpen"
@@ -496,3 +495,26 @@ onMounted(async () => {
     </q-dialog>
   </q-page>
 </template>
+
+<style scoped>
+.admin-actions-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--q-surface);
+  padding: 8px 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-actions-bar__button {
+  min-height: 44px;
+}
+
+@media (max-width: 599px) {
+  .admin-actions-bar__button {
+    width: 100%;
+  }
+}
+</style>

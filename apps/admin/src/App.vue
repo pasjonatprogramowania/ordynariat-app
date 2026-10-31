@@ -52,11 +52,8 @@ watch(
 
 <template>
   <AppShell :title="title" data-testid="admin-shell">
-    <template #actions>
-      <ContextBar v-if="session.isAuthenticated" />
-    </template>
-
     <template #drawer>
+      <ContextBar v-if="session.isAuthenticated" />
       <q-list>
         <q-item
           disable
@@ -189,6 +186,10 @@ watch(
 
         <q-separator class="q-my-sm" />
 
+        <q-item clickable :to="{ name: 'admin-settings' }" data-testid="admin-nav-settings">
+          <q-item-section avatar><q-icon name="mdi-cog-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.settings') }}</q-item-section>
+        </q-item>
         <q-item v-if="session.isAuthenticated" clickable data-testid="admin-logout" @click="logout">
           <q-item-section avatar><q-icon name="mdi-logout" /></q-item-section>
           <q-item-section>{{ t('nav.logout') }}</q-item-section>

@@ -19,6 +19,11 @@ const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 
+const USER_SORT_FIELD: Readonly<Record<string, string>> = {
+  createdAt: 'created',
+  lastLoginAt: 'last_login_at',
+}
+
 const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'email', descending: false })
 const search = ref('')
 
@@ -52,7 +57,7 @@ const fetchPage = async (): Promise<void> => {
     const result = await session.repos.users.listPage({
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
-      sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'email'}`,
+      sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,
       ...(q ? { filter: `email ~ "${esc(q)}"` } : {}),
     })
     if (!result.ok) {
@@ -108,8 +113,6 @@ onMounted(() => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('users.title') }}</h1>
-
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-6">
         <q-input v-model="search" :label="t('users.search')" outlined dense clearable>

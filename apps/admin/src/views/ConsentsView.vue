@@ -140,7 +140,6 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <h1 class="text-h5 q-mb-md">{{ t('consents.title') }}</h1>
     <p class="text-caption text-grey-7 q-mb-md">
       {{ t('context.label') }}: {{ context.active?.name ?? pilgrimageId }}
     </p>

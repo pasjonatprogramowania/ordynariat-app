@@ -151,7 +151,7 @@ onMounted(() => {
 
     <template v-if="participant">
       <div class="row items-center q-gutter-sm q-mb-md">
-        <h1 class="text-h5 q-ma-none">{{ participant.firstName }} {{ participant.lastName }}</h1>
+        <h2 class="text-h5 q-ma-none">{{ participant.firstName }} {{ participant.lastName }}</h2>
         <q-badge :color="participantStatusColor(participant.status)" data-testid="admin-participant-status">
           {{ t(participantStatusKey(participant.status)) }}
         </q-badge>

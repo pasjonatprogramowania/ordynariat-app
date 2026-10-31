@@ -43,7 +43,8 @@
     "accessLog": "Log dostępu",
     "status": "Status systemu",
     "logout": "Wyloguj",
-    "login": "Logowanie"
+    "login": "Logowanie",
+    "settings": "Ustawienia"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -357,7 +358,17 @@
       "stop": "Postój",
       "water": "Punkt wody",
       "attraction": "Atrakcja",
-      "other": "Inne"
+      "other": "Inne",
+      "parking": "Parkingi",
+      "sklepy": "Sklepy",
+      "restauracja": "Restauracje",
+      "punkty": "Punkty",
+      "atrakcje": "Atrakcje",
+      "nocleg": "Noclegi",
+      "sanktuarium": "Sanktuaria",
+      "miasto": "Miasta",
+      "start": "Start",
+      "inne": "Inne"
     }
   },
   "users": {
@@ -583,5 +594,13 @@
     "error": "Eksport przerwany - plik nie został pobrany.",
     "purposeRequired": "Podaj cel eksportu (min. 10 znaków).",
     "defaultColumns": "Domyślnie wszystkie kolumny poza notatkami organizatora."
+  },
+  "settings": {
+    "theme": "Motyw",
+    "themeLight": "jasny",
+    "themeDark": "ciemny",
+    "toggleTheme": "Przełącz motyw",
+    "fontSize": "Rozmiar tekstu",
+    "title": "Ustawienia"
   }
 }

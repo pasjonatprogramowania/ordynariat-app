@@ -135,7 +135,8 @@ const decodeList = <T>(decode: Decoder<T>, items: readonly unknown[]): Result<T[
       details.push({ path: recordId(item), messageKey: 'validation.record' })
     }
   }
-  if (details.length > 0) {
+  // Pojedynczy uszkodzony rekord nie może blokować całej listy w panelu.
+  if (details.length > 0 && decoded.length === 0) {
     return fail({
       kind: 'validation',
       message: 'Dane z serwera są niepoprawne. Spróbuj ponownie.',
@@ -934,7 +935,7 @@ export class ConsentsAdminRepository extends BaseRepository {
     const result = await this.listPageRecords(COLLECTIONS.participants, toParticipant, {
       page: query.page,
       perPage: query.perPage,
-      sort: 'lastName',
+      sort: 'last_name',
       filter: filter.join(' && '),
     })
     if (!result.ok) return result
@@ -1000,7 +1001,7 @@ export class ConsentsAdminRepository extends BaseRepository {
     const result = await this.listRecords(COLLECTIONS.participants, toParticipant, {
       page: 1,
       perPage: 500,
-      sort: 'deletionRequestedAt',
+      sort: 'deletion_requested_at',
       filter: `${pilgrimageFilter(pilgrimageId)} && deletion_requested_at != ""`,
     })
     if (!result.ok) return result

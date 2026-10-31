@@ -63,7 +63,7 @@ const loadParticipants = async (): Promise<void> => {
       const result = await session.repos.participants.listPage(props.pilgrimageId, {
         page,
         perPage: 500,
-        sort: 'lastName',
+        sort: 'last_name',
       })
       if (!result.ok) {
         error.value = result.error.message
