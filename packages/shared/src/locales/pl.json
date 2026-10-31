@@ -55,6 +55,7 @@
     "verifiedAt": "Podaj datę weryfikacji (RRRR-MM-DD).",
     "verifiedBy": "Podaj osobę weryfikującą.",
     "verificationNote": "Dodaj notatkę z weryfikacji (maksymalnie 4000 znaków).",
-    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej."
+    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej.",
+    "icon": "Nieprawidłowa ikona"
   }
 }

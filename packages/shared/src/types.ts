@@ -218,6 +218,7 @@ export interface MapPoint {
   lat: number
   lng: number
   category?: string
+  icon?: string
   distanceKm?: number
   isPublished: boolean
 }

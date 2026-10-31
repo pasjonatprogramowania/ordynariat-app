@@ -40,17 +40,20 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
   const path = mapPilgrimIcon(name)?.icon ?? ''
+  const html = path
+    ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`
+    : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(name)}</span>`
   return L.divIcon({
     className: '',
-    html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`,
+    html,
     iconSize: [size, size],
     iconAnchor: [size / 2, size],
     popupAnchor: [0, -size + 4],
   })
 }
 
-const categoryIcon = (category?: string): L.DivIcon =>
-  divIcon(CATEGORY_ICONS[category ?? ''] ?? 'mdi-map-marker', '#35444C')
+const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
+  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', '#35444C')
 
 const eventIcon = (): L.DivIcon => divIcon('mdi-cross', '#516169')
 
@@ -239,7 +242,7 @@ const draw = (): void => {
     visiblePoints.value.map((point) => ({
       lat: point.lat,
       lng: point.lng,
-      icon: categoryIcon(point.category),
+      icon: categoryIcon(point.category, point.icon),
       popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br><a href="${navigationUrl(point.lat, point.lng)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
     })),
   )

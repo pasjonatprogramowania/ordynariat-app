@@ -569,6 +569,7 @@ export const toMapPoint = (record: unknown): Result<MapPoint> => {
     lat: raw.lat,
     lng: raw.lng,
     category: text(raw.category),
+    icon: text(raw.icon),
     distanceKm: number(raw.distance_km),
     isPublished: bool(raw.is_published, true),
   })
@@ -582,6 +583,7 @@ export const toRawMapPoint = (point: Partial<MapPoint>): RawRecord =>
     lat: point.lat,
     lng: point.lng,
     category: point.category,
+    icon: point.icon,
     distance_km: point.distanceKm,
     is_published: point.isPublished,
   })

@@ -369,7 +369,9 @@
       "miasto": "Miasta",
       "start": "Start",
       "inne": "Inne"
-    }
+    },
+    "icon": "Ikona",
+    "iconHint": "Nazwa ikony MDI (np. mdi-church) albo emoji"
   },
   "users": {
     "title": "Użytkownicy",
@@ -566,7 +568,8 @@
     "verifiedAt": "Podaj datę weryfikacji (RRRR-MM-DD).",
     "verifiedBy": "Podaj osobę weryfikującą.",
     "verificationNote": "Dodaj notatkę z weryfikacji (maksymalnie 4000 znaków).",
-    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej."
+    "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej.",
+    "icon": "Nieprawidłowa ikona"
   },
   "dataRequests": {
     "delete": "Usuń dane",

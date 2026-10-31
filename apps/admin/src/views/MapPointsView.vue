@@ -49,11 +49,16 @@ const CLUSTER_MAX_ZOOM = 15
 /** Siatka na ekranie: punkty bliżej niż tyle pikseli dostają wspólny numer. */
 const CLUSTER_GRID_PX = 44
 
-/** Ikona MDI w divIcon - panel ładuje font MDI globalnie (main.ts). */
+/**
+ * Ikona markera w divIcon: nazwa `mdi-*` to ikona fontu MDI (panel ładuje go
+ * globalnie w main.ts), każda inna wartość to emoji wpisane przez organizatora.
+ */
 const markIcon = (name: string): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<i class="mdi ${name}" style="font-size:28px;color:#35444C;filter:drop-shadow(0 1px 1px #fff)"></i>`,
+    html: name.startsWith('mdi-')
+      ? `<i class="mdi ${name}" style="font-size:28px;color:#35444C;filter:drop-shadow(0 1px 1px #fff)"></i>`
+      : `<span style="font-size:26px;line-height:1">${escapeHtml(name)}</span>`,
     iconSize: [28, 28],
     iconAnchor: [14, 28],
     popupAnchor: [0, -24],
@@ -70,7 +75,10 @@ const clusterIcon = (count: number): L.DivIcon =>
 const addMarker = (point: MapPoint): void => {
   if (!markersLayer) return
   const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
-  L.marker([point.lat, point.lng], { icon: markIcon(categoryIcon(point.category)), title: point.name })
+  L.marker([point.lat, point.lng], {
+    icon: markIcon(point.icon || categoryIcon(point.category)),
+    title: point.name,
+  })
     .bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
     .addTo(markersLayer)
 }
@@ -88,7 +96,7 @@ const spiderfy = (currentMap: L.Map, clustered: MapPoint[], lat: number, lng: nu
     const latlng = currentMap.unproject(position, zoom)
     const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
     const marker = L.marker(latlng, {
-      icon: markIcon(categoryIcon(point.category)),
+      icon: markIcon(point.icon || categoryIcon(point.category)),
       title: point.name,
     }).bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
     spiderLayer?.addLayer(marker)

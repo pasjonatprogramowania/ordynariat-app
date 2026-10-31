@@ -142,7 +142,7 @@ onMounted(async () => {
 
 <template>
   <q-page padding>
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+    <p class="text-caption text-grey-9 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md items-center">
       <div class="col-6 col-md-4">

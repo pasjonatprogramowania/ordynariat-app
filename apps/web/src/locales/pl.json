@@ -236,5 +236,8 @@
     "title": "Nie znaleziono strony",
     "description": "Adres może być nieaktualny. Wróć do planu pielgrzymki.",
     "cta": "Plan pielgrzymki"
+  },
+  "validation": {
+    "icon": "Nieprawidłowa ikona"
   }
 }

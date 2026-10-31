@@ -175,7 +175,8 @@
         "lng": "number",
         "name": "text",
         "pilgrimage": "relation",
-        "updated": "autodate"
+        "updated": "autodate",
+        "icon": "text"
       },
       "indexes": ["CREATE INDEX `idx_map_points_pilgrimage` ON `map_points` (`pilgrimage`)"],
       "listRule": "(pilgrimage.status = \"published\" && is_published = true) || @request.auth.role = \"admin\"",

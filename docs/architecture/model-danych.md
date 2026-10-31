@@ -479,7 +479,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji d9daae1 2026-10-26 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 932efb3 2026-10-31 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -581,6 +581,7 @@ erDiagram
         autodate created
         text description
         number distance_km
+        text icon
         bool is_published
         number lat "wymagane"
         number lng "wymagane"
@@ -840,6 +841,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | map_points.created | autodate | nie | brak danych osobowych |
 | map_points.description | text | nie | brak danych osobowych |
 | map_points.distance_km | number | nie | brak danych osobowych |
+| map_points.icon | text | nie | brak danych osobowych |
 | map_points.is_published | bool | nie | brak danych osobowych |
 | map_points.lat | number | nie | brak danych osobowych |
 | map_points.lng | number | nie | brak danych osobowych |
