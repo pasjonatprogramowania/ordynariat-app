@@ -78,7 +78,7 @@ jobs:
           npx --yes license-checker@25.0.1
           --production
           --excludePrivatePackages
-          --excludePackages "lightningcss@1.33.0;lightningcss-win32-x64-msvc@1.33.0;lightningcss-linux-x64-gnu@1.33.0"
+          --excludePackages "lightningcss@1.33.0;lightningcss-win32-x64-msvc@1.33.0;lightningcss-linux-x64-gnu@1.33.0;lightningcss-linux-x64-musl@1.33.0"
           --onlyAllow "MIT;Apache-2.0;BSD;BSD-2-Clause;BSD-3-Clause;ISC;OFL;OFL-1.1"
 
   images:
