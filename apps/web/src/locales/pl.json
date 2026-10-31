@@ -98,15 +98,10 @@
     "attractions": "Atrakcje w okolicy",
     "myLocation": "Moja lokalizacja",
     "savedPoints": "Lista dodanych punktów",
-    "addPoint": "Zapisz punkt",
-    "pointName": "Nazwa punktu",
-    "pointSaved": "Punkt zapisany",
     "pointRemoved": "Punkt usunięty",
     "pointError": "Nie udało się zapisać punktu",
     "removePoint": "Usuń",
     "empty": "Brak zapisanych punktów. Dodaj je z mapy.",
-    "tapToSave": "Dotknij mapy, żeby zapisać własny punkt (po zalogowaniu).",
-    "loginToSave": "Zaloguj się, żeby zapisywać własne punkty.",
     "locationError": "Nie udało się ustalić lokalizacji",
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "fit": "Dopasuj mapę",
@@ -130,7 +125,9 @@
   },
   "documents": {
     "title": "Dokumenty",
-    "pickup": "Wydruk do odbioru u koordynatora grupy przed wymarszem."
+    "pickup": "Wydruk do odbioru u koordynatora grupy przed wymarszem.",
+    "print": "Drukuj",
+    "download": "Pobierz dokument"
   },
   "settings": {
     "title": "Ustawienia",

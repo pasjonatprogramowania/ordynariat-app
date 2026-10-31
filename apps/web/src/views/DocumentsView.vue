@@ -15,7 +15,7 @@ const documents = [
 
 <template>
   <q-page padding>
-    <q-list bordered class="q-mb-md">
+    <q-list bordered separator class="q-mb-md">
       <q-item v-for="doc in documents" :key="doc.name">
         <q-item-section>
           <q-item-label>{{ doc.name }}</q-item-label>
@@ -23,13 +23,22 @@ const documents = [
         </q-item-section>
         <q-item-section side>
           <div class="row items-center q-gutter-xs">
-            <q-chip size="sm" outline>PDF</q-chip>
             <q-btn
-              flat
-              dense
-              round
+              outline
+              color="primary"
+              no-caps
+              icon="mdi-file-pdf-box"
+              label="PDF"
+              class="q-btn--action"
+              :aria-label="t('documents.download')"
+            />
+            <q-btn
+              outline
+              color="primary"
+              no-caps
               icon="mdi-printer-outline"
-              :aria-label="t('common.save')"
+              :label="t('documents.print')"
+              class="q-btn--action"
               @click="printDocument"
             />
           </div>

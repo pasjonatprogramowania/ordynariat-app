@@ -15,15 +15,9 @@ import { notifyLater } from '@/app/notifyLater'
 import { mapPilgrimIcon } from '@/icon-set'
 import { escapeHtml } from '@ordynariat/ui'
 import { useLibraryStore } from '@/stores/library'
-import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
-import { useUserPointsStore } from '@/stores/userPoints'
 
 const { t, te } = useI18n()
 const library = useLibraryStore()
-const pilgrimage = usePilgrimageStore()
-const session = useSessionStore()
-const userPoints = useUserPointsStore()
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -62,9 +56,6 @@ const eventIcon = (): L.DivIcon => divIcon('mdi-cross', '#516169')
 
 const mapElement = ref<HTMLElement | null>(null)
 const tab = ref<'route' | 'saved'>('route')
-const pointDialog = ref(false)
-const pointName = ref('')
-const pendingLatLng = ref<[number, number] | null>(null)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
 
@@ -116,7 +107,7 @@ const togglePanel = (): void => {
   window.setTimeout(() => map?.invalidateSize(), 320)
 }
 
-const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 300px)' : '320px'))
+const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
 
 const navigationUrl = (lat: number, lng: number): string =>
   `https://www.openstreetmap.org/directions?to=${lat},${lng}`
@@ -257,29 +248,6 @@ const locate = (): void => {
   )
 }
 
-/** Klik na mapę zapisuje własny punkt (tylko po zalogowaniu - punkt jest prywatny). */
-const onMapClick = (event: L.LeafletMouseEvent): void => {
-  if (!session.isAuthenticated) {
-    notifyLater({ type: 'warning', message: t('map.loginToSave') })
-    return
-  }
-  pendingLatLng.value = [event.latlng.lat, event.latlng.lng]
-  pointName.value = ''
-  pointDialog.value = true
-}
-
-const savePoint = async (): Promise<void> => {
-  const id = pilgrimage.active?.id
-  const coords = pendingLatLng.value
-  if (!id || !coords || !pointName.value.trim()) return
-  const saved = await userPoints.add(id, pointName.value.trim(), coords[0], coords[1])
-  notifyLater({
-    type: saved ? 'positive' : 'negative',
-    message: saved ? t('map.pointSaved') : t('map.pointError'),
-  })
-  pointDialog.value = false
-}
-
 /** Klik na liście pod mapą: wyśrodkuj punkt na mapie. */
 const focusPoint = (point: { lat: number; lng: number }): void => {
   map?.setView([point.lat, point.lng], 15)
@@ -294,7 +262,6 @@ onMounted(() => {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map)
-  map.on('click', onMapClick)
   map.on('zoomend', draw)
   draw()
   if (visiblePoints.value.length) {
@@ -387,8 +354,6 @@ onBeforeUnmount(() => map?.remove())
         </div>
       </q-scroll-area>
 
-      <p class="text-caption text-grey-7 q-mb-md">{{ t('map.tapToSave') }}</p>
-
       <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
       <q-list bordered separator class="q-mb-md">
         <q-item v-for="point in visiblePoints" :key="point.id" clickable @click="focusPoint(point)">
@@ -434,31 +399,6 @@ onBeforeUnmount(() => map?.remove())
         :to="{ name: 'mapa-punkty' }"
       />
     </template>
-
-    <q-dialog v-model="pointDialog">
-      <q-card class="q-pa-md" style="min-width: 320px">
-        <q-card-section class="text-h6">{{ t('map.addPoint') }}</q-card-section>
-        <q-card-section>
-          <q-input
-            v-model="pointName"
-            :label="t('map.pointName')"
-            outlined
-            autofocus
-            @keyup.enter="savePoint"
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="pointDialog = false" />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="t('common.save')"
-            :disable="!pointName.trim()"
-            @click="savePoint"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
   </q-page>
 </template>
 
