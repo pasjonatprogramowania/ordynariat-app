@@ -11,6 +11,7 @@ import { Dark, Quasar } from 'quasar'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
 
 import './quasar-styles.sass'
+import '@ordynariat/ui/styles/quasar-surfaces.css'
 import './assets/fonts/fonts.css'
 
 import router from './router'
