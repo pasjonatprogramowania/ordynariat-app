@@ -194,6 +194,7 @@ onMounted(() => {
 
     <q-table
       v-model:pagination="pagination"
+      separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"

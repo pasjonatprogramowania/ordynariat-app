@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PilgrimageSwitcher } from '@ordynariat/ui'
 import { useAdminContextStore } from '@/stores/adminContext'
+import { formatDayMonthYear as formatDate } from '@/utils/dates'
 
 const { t } = useI18n()
 const context = useAdminContextStore()
@@ -16,11 +17,6 @@ const dates = computed(() => {
   const active = context.active
   return active ? `${formatDate(active.startDate)} - ${formatDate(active.endDate)}` : ''
 })
-
-const formatDate = (value: string): string => {
-  const [year, month, day] = value.split('-')
-  return year && month && day ? `${day}.${month}.${year}` : value
-}
 </script>
 
 <template>

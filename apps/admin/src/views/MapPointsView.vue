@@ -160,6 +160,7 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
     <div ref="mapEl" style="height: 320px" class="q-mb-md" />
 
     <q-table
+      separator="horizontal"
       :rows="points"
       :columns="columns"
       row-key="id"

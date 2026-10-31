@@ -108,6 +108,7 @@ onMounted(async () => {
     </q-banner>
 
     <q-table
+      separator="horizontal"
       :rows="visible"
       :columns="columns"
       row-key="participantId"

@@ -14,6 +14,7 @@ import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
@@ -73,8 +74,6 @@ const syncUrl = (): void => {
     }),
   })
 }
-
-const formatDate = (value?: string): string => (value ? value.slice(0, 10) : '')
 
 const groupName = (id: string | undefined): string =>
   groups.value.find((g) => g.id === id)?.name ?? t('participants.noGroup')
@@ -381,6 +380,7 @@ onMounted(async () => {
     <q-table
       v-model:pagination="pagination"
       v-model:selected="selected"
+      separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"

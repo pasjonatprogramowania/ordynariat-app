@@ -177,6 +177,7 @@ onMounted(async () => {
     </q-banner>
 
     <q-table
+      separator="horizontal"
       :rows="filtered"
       :columns="columns"
       row-key="id"

@@ -9,6 +9,7 @@ import type { AdminUser } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserRoleDialog from '@/components/users/UserRoleDialog.vue'
+import { formatDateTime as formatDate } from '@/utils/dates'
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
@@ -42,13 +43,6 @@ const columns = computed(() => [
   { name: 'lastLoginAt', label: t('users.lastLoginAt'), field: 'lastLoginAt', align: 'left' as const },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
-
-/** Lokalny format daty - pusty, gdy brak danych. */
-const formatDate = (value: string | undefined): string => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
-}
 
 const fetchPage = async (): Promise<void> => {
   error.value = ''
@@ -133,6 +127,7 @@ onMounted(() => {
 
     <q-table
       v-model:pagination="pagination"
+      separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"

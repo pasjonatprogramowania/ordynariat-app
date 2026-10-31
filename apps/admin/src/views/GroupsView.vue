@@ -159,6 +159,7 @@ onMounted(async () => {
     </div>
 
     <q-table
+      separator="horizontal"
       :rows="sortedGroups"
       :columns="columns"
       row-key="id"
