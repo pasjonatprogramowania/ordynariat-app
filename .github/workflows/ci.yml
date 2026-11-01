@@ -263,6 +263,9 @@ jobs:
       PB_ADMIN_PASSWORD: ci-not-a-secret
       APP_ADDRESS: http://localhost
       APP_ENV: test
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1025
+      SMTP_TLS: 'false'
       VITE_PB_URL: http://localhost:8080
       IMAGE_TAG: ci
       E2E_BASE_URL: http://localhost:8080
