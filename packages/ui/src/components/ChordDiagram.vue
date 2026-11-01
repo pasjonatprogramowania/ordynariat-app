@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { QChip, morph } from 'quasar'
 import { SVGuitarChord } from 'svguitar'
+import { describeChord } from '../chords.js'
 import type { Barre, Finger } from 'svguitar'
 
 const props = defineProps<{
@@ -23,6 +24,8 @@ const props = defineProps<{
 const el = ref<HTMLElement | null>(null)
 const failed = ref(false)
 const zoomed = ref(false)
+
+const description = computed(() => describeChord(props.chord))
 
 const zoomStyle = computed(() =>
   zoomed.value ? 'transform: scale(1.6); transform-origin: center; position: relative; z-index: 2000' : '',
@@ -87,6 +90,9 @@ onBeforeUnmount(() => {
       @keydown.enter.prevent="toggleZoom"
       @keydown.space.prevent="toggleZoom"
     />
-    <QChip v-else square color="primary" :label="chord" />
+    <QChip v-else square color="primary" :label="description?.name ?? chord" />
+    <div v-if="description?.notes.length" class="text-caption text-grey-7 q-mt-xs">
+      {{ description.notes.join(' · ') }}
+    </div>
   </div>
 </template>
