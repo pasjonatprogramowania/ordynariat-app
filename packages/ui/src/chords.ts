@@ -46,8 +46,8 @@ export const normalizePolishChord = (input: string): string | null => {
   if (!rawRoot) return null
   const root = ROOTS[rawRoot.toLowerCase()]
   if (!root) return null
-  const isMinor =
-    rawRoot === rawRoot.toLowerCase() && /^[a-h]/i.test(rawRoot) && rawRoot === rawRoot.toLowerCase()
+  // Mała litera oznacza akord molowy (`e` = Em, `h` = Bm, `a` = Am).
+  const isMinor = rawRoot === rawRoot.toLowerCase()
   const suffix = rest.trim()
   if (isMinor && !/^m(?!aj)/i.test(suffix.replace(/^\s+/, ''))) return `${root}m${suffix}`
   return `${root}${suffix}`

@@ -153,6 +153,8 @@ export interface Song {
   author?: string
   category?: string
   tags?: string[]
+  /** Link do zweryfikowanego wykonania na YouTube; brak = UI pokazuje wyszukiwanie. */
+  youtubeUrl?: string
   lines: SongLine[]
   sortOrder?: number
   isPublished: boolean

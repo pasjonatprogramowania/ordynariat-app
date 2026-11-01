@@ -53,7 +53,7 @@ function draw() {
     instance.chord({
       fingers: props.fingers ?? [],
       barres: props.barres ?? [],
-      title: props.chord,
+      title: description.value?.name ?? props.chord,
     })
     instance.configure({
       strings: 6,
@@ -85,7 +85,7 @@ onBeforeUnmount(() => {
       tabindex="0"
       class="cursor-pointer"
       :style="zoomStyle"
-      :aria-label="`Chwyt ${chord}`"
+      :aria-label="`Chwyt ${description?.name ?? chord}`"
       @click="toggleZoom"
       @keydown.enter.prevent="toggleZoom"
       @keydown.space.prevent="toggleZoom"

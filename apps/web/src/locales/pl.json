@@ -10,7 +10,9 @@
     "search": "Szukaj",
     "offline": "Brak sieci - dane mogą być nieaktualne",
     "updatedAt": "Dane z: {time}",
-    "empty": "Brak danych do wyświetlenia"
+    "empty": "Brak danych do wyświetlenia",
+    "error": "Nie udało się wczytać danych. Spróbuj ponownie.",
+    "retry": "Spróbuj ponownie"
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
@@ -70,12 +72,10 @@
   },
   "prayer": {
     "title": "Strefa Ducha",
-    "categories": "Kategorie modlitw",
     "inspiration": "Inspiracja na dziś",
     "inspirationText": "Niech twoje życie mówi głośniej o Bogu niż twoje usta.",
     "empty": "Nie znaleziono modlitwy",
     "search": "Szukaj modlitw, treści...",
-    "filterCategories": "Filtry kategorii modlitw",
     "favorite": "Dodaj do ulubionych",
     "unfavorite": "W ulubionych",
     "share": "Udostępnij",
@@ -84,7 +84,6 @@
   "songbook": {
     "title": "Śpiewnik",
     "search": "Szukaj pieśni, tekstu, tagów...",
-    "filterTags": "Filtry tagów pieśni",
     "noResults": "Nie znaleziono pieśni",
     "count": "1 pieśń | {count} pieśni | {count} pieśni | {count} pieśni",
     "author": "Autor sł.",
@@ -92,7 +91,9 @@
     "copy": "Kopiuj",
     "contents": "Spis treści",
     "fontSize": "Rozmiar czcionki",
-    "instrument": "Gitara"
+    "instrument": "Gitara",
+    "watch": "Obejrzyj na YouTube",
+    "searchYoutube": "Szukaj na YouTube"
   },
   "map": {
     "title": "Mapa pielgrzymki",

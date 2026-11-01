@@ -11,6 +11,7 @@ describe('normalizePolishChord', () => {
 
   it('obsługuje niemieckie H/B i durowe akordy', () => {
     expect(normalizePolishChord('H7')).toBe('B7')
+    expect(normalizePolishChord('h')).toBe('Bm')
     expect(normalizePolishChord('C')).toBe('C')
     expect(normalizePolishChord('Gis')).toBe('G#')
   })

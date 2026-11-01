@@ -4,10 +4,13 @@
  * Repozytoria zwracają dane z cache natychmiast i odświeżają je w tle
  * (stale-while-revalidate, ADR-0005 § 3), więc UI nigdy nie czeka na sieć.
  * Dane osobowe (ulubione, własne punkty) NIE przechodzą przez tę ścieżkę.
+ *
+ * Pieśni i modlitwy są wczytywane porcjami (paginacja + wyszukiwanie serwerowe),
+ * bo śpiewnik ma tysiące pozycji — start aplikacji nie pobiera ich w całości.
  */
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import type { MapPoint, PilgrimageEvent, PlanDay, Prayer, Song } from '@ordynariat/shared'
+import { computed, ref, shallowRef } from 'vue'
+import type { MapPoint, Paginated, PilgrimageEvent, PlanDay, Prayer, Result, Song } from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
 /** Normalizuje tekst do wyszukiwania: wielkość liter i polskie znaki nie mają znaczenia. */
@@ -70,16 +73,93 @@ export const prayerCategoryList = (prayers: Prayer[]): string[] =>
     ...new Set(prayers.map((prayer) => prayer.category).filter((value): value is string => Boolean(value))),
   ].sort((a, b) => a.localeCompare(b, 'pl'))
 
+/** Rozmiar strony treści - 30 pozycji to kilka ekranów listy na telefonie. */
+const CONTENT_PAGE_SIZE = 30
+
+interface PageOptions {
+  page: number
+  perPage: number
+  search?: string
+}
+
+type PageLoader<T> = (pilgrimageId: string, options: PageOptions) => Promise<Result<Paginated<T>>>
+
+/**
+ * Wspólny stan listy treści: wczytywanie kolejnych stron, wyszukiwanie serwerowe
+ * i błąd ostatniego żądania. Błąd nie czyści już wczytanych pozycji — użytkownik
+ * w terenie nie może stracić tego, co ma na ekranie.
+ */
+const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
+  /** `shallowRef`: lista jest podmieniana w całości, bez głębokiej reaktywności rekordów. */
+  const items = shallowRef<T[]>([])
+  const page = ref(0)
+  const totalPages = ref(0)
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+  const query = ref('')
+  let pilgrimageId = ''
+  let requestId = 0
+
+  const hasMore = computed(() => page.value < totalPages.value)
+
+  /**
+   * Wczytuje następną stronę albo stronę pierwszą (`reset`). Wywołanie `reset`
+   * trwa nawet w trakcie innego żądania — wynik starszego jest odrzucany.
+   */
+  const load = async (id: string, options: { reset?: boolean } = {}): Promise<void> => {
+    if (!id) return
+    pilgrimageId = id
+    if (!options.reset && loading.value) return
+    if (!options.reset && page.value > 0 && !hasMore.value) return
+    const nextPage = options.reset ? 1 : page.value + 1
+    const current = ++requestId
+    loading.value = true
+    error.value = null
+    const search = query.value.trim()
+    const result = await fetchPage(id, {
+      page: nextPage,
+      perPage: CONTENT_PAGE_SIZE,
+      ...(search ? { search } : {}),
+    })
+    if (current !== requestId) return
+    loading.value = false
+    if (!result.ok) {
+      error.value = result.error.message
+      return
+    }
+    items.value = options.reset ? result.data.items : [...items.value, ...result.data.items]
+    page.value = result.data.page
+    totalPages.value = result.data.totalPages
+  }
+
+  /** Nowa fraza = od nowa od strony pierwszej. */
+  const search = async (value: string): Promise<void> => {
+    query.value = value
+    if (!pilgrimageId) return
+    await load(pilgrimageId, { reset: true })
+  }
+
+  return { items, page, totalPages, loading, error, query, hasMore, load, search }
+}
+
 export const useLibraryStore = defineStore('library', () => {
   const planDays = ref<PlanDay[]>([])
   const events = ref<PilgrimageEvent[]>([])
-  const songs = ref<Song[]>([])
-  const prayers = ref<Prayer[]>([])
   const mapPoints = ref<MapPoint[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   /** Znacznik ostatniej udanej synchronizacji treści (UTC, P-07). */
   const lastUpdatedAt = ref<string | null>(null)
+
+  const songs = createPagedContent<Song>(async (pilgrimageId, options) => {
+    const repos = await useSessionStore().loadRepos()
+    return repos.songs.page(pilgrimageId, options)
+  })
+
+  const prayers = createPagedContent<Prayer>(async (pilgrimageId, options) => {
+    const repos = await useSessionStore().loadRepos()
+    return repos.prayers.page(pilgrimageId, options)
+  })
 
   /** Wydarzenia pogrupowane po dniu planu (klucz: id dnia). */
   const eventsByDay = computed(() => {
@@ -96,36 +176,31 @@ export const useLibraryStore = defineStore('library', () => {
     return map
   })
 
-  /** Wczytuje treści pielgrzymki - równolegle, bo każda kolekcja to osobne żądanie. */
+  /**
+   * Wczytuje treści pielgrzymki poza śpiewnikiem i modlitwami - równolegle,
+   * bo każda kolekcja to osobne żądanie. Pieśni i modlitwy mają własne,
+   * stronicowane `songs.load()` / `prayers.load()`, więc start ich nie pobiera.
+   */
   const load = async (pilgrimageId: string): Promise<void> => {
     if (!pilgrimageId) return
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
-    const [days, evts, sngs, prys, points] = await Promise.all([
+    const [days, evts, points] = await Promise.all([
       repos.planDays.list(pilgrimageId),
       repos.events.list(pilgrimageId),
-      repos.songs.list(pilgrimageId),
-      repos.prayers.list(pilgrimageId),
       repos.mapPoints.list(pilgrimageId),
     ])
     loading.value = false
 
-    const failed = [days, evts, sngs, prys, points].find((result) => !result.ok)
+    const failed = [days, evts, points].find((result) => !result.ok)
     error.value = failed && !failed.ok ? failed.error.message : null
 
     if (days.ok) planDays.value = days.data
     if (evts.ok) events.value = evts.data
-    if (sngs.ok) songs.value = sngs.data
-    if (prys.ok) prayers.value = prys.data
     if (points.ok) mapPoints.value = points.data
     if (!failed) lastUpdatedAt.value = new Date().toISOString()
   }
-
-  const songBySlug = (slug: string): Song | null => songs.value.find((song) => song.slug === slug) ?? null
-
-  const prayerBySlug = (slug: string): Prayer | null =>
-    prayers.value.find((prayer) => prayer.slug === slug) ?? null
 
   const eventBySlug = (slug: string): PilgrimageEvent | null =>
     events.value.find((event) => event.slug === slug) ?? null
@@ -141,8 +216,6 @@ export const useLibraryStore = defineStore('library', () => {
     lastUpdatedAt,
     eventsByDay,
     load,
-    songBySlug,
-    prayerBySlug,
     eventBySlug,
   }
 })

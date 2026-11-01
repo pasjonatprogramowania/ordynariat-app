@@ -1,16 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
 import ChordDiagram from '@ordynariat/ui/ChordDiagram.vue'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { QBtn, QCard, QChip, QItem, QItemLabel, QItemSection, QList, Quasar } from 'quasar'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import SongView from '../SongView.vue'
 
-/** QPage renderuje się tylko wewnątrz QLayout, którego widok nie ma - atrapa z slotem. */
-const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
-
-const { song } = vi.hoisted(() => ({
+const { song, repos } = vi.hoisted(() => ({
   song: {
     id: 'song-1',
     pilgrimage: 'pil-1',
@@ -23,12 +21,10 @@ const { song } = vi.hoisted(() => ({
     ],
     isPublished: true,
   },
-}))
-
-vi.mock('@/stores/library', () => ({
-  useLibraryStore: () => ({
-    songBySlug: (slug: string) => (slug === song.slug ? song : null),
-  }),
+  repos: {
+    songs: { bySlug: vi.fn() },
+    prayers: { bySlug: vi.fn() },
+  },
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
@@ -36,14 +32,16 @@ vi.mock('@/stores/pilgrimage', () => ({
 }))
 
 vi.mock('@/stores/session', () => ({
-  useSessionStore: () => ({ isAuthenticated: false }),
+  useSessionStore: () => ({ isAuthenticated: false, loadRepos: async () => repos }),
 }))
 
 vi.mock('@/stores/favorites', () => ({
   useFavoritesStore: () => ({ isFavorite: () => false, toggle: vi.fn() }),
 }))
 
-async function mountSongView() {
+const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+async function mountSongView(slug = song.slug) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -51,10 +49,10 @@ async function mountSongView() {
       { path: '/spiewnik/:slug', name: 'utwor', component: SongView },
     ],
   })
-  await router.push(`/spiewnik/${song.slug}`)
+  await router.push(`/spiewnik/${slug}`)
   await router.isReady()
 
-  return mount(SongView, {
+  const wrapper = mount(SongView, {
     global: {
       plugins: [Quasar, i18n, router],
       components: {
@@ -69,24 +67,38 @@ async function mountSongView() {
       },
     },
   })
+  await flushPromises()
+  return { wrapper, router }
 }
 
 describe('SongView', () => {
+  beforeEach(() => {
+    repos.songs.bySlug.mockReset()
+    repos.songs.bySlug.mockResolvedValue({ ok: true, data: song })
+  })
+
+  it('wczytuje pieśń po slug z repozytorium', async () => {
+    const { wrapper } = await mountSongView()
+
+    expect(repos.songs.bySlug).toHaveBeenCalledWith('pil-1', song.slug)
+    expect(wrapper.text()).toContain('Testowa pieśń')
+  })
+
   it('renderuje diagram SVG dla znanego chwytu', async () => {
-    const wrapper = await mountSongView()
+    const { wrapper } = await mountSongView()
 
     expect(wrapper.find('svg').exists()).toBe(true)
   })
 
   it('renderuje chip jako fallback dla nieznanego chwytu', async () => {
-    const wrapper = await mountSongView()
+    const { wrapper } = await mountSongView()
 
     const fallback = wrapper.findAll('.q-chip').find((chip) => chip.text() === 'F#')
     expect(fallback).toBeDefined()
   })
 
   it('przekazuje fingers i barres do diagramu, bez propa shape', async () => {
-    const wrapper = await mountSongView()
+    const { wrapper } = await mountSongView()
 
     const diagram = wrapper.findAllComponents(ChordDiagram).find((c) => c.props('chord') === 'D')
 
@@ -94,5 +106,58 @@ describe('SongView', () => {
     expect(diagram?.props('fingers')).toEqual(CHORD_DICTIONARY.D?.fingers)
     expect(diagram?.props('barres')).toEqual(CHORD_DICTIONARY.D?.barres)
     expect(diagram?.attributes('shape')).toBeUndefined()
+  })
+
+  it('bez zapisanego nagrania prowadzi do wyszukiwania YouTube', async () => {
+    const { wrapper } = await mountSongView()
+
+    const expected = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+      `${song.title} pieśń`,
+    )}`
+    const link = wrapper.get(`a[href="${expected}"]`)
+
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(link.text()).toContain('Szukaj na YouTube')
+  })
+
+  it('ze zapisanym nagraniem prowadzi wprost do niego', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: true,
+      data: { ...song, youtubeUrl: 'https://www.youtube.com/watch?v=abc123' },
+    })
+
+    const { wrapper } = await mountSongView()
+    const link = wrapper.get('a[href="https://www.youtube.com/watch?v=abc123"]')
+
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(link.text()).toContain('Obejrzyj na YouTube')
+  })
+
+  it('pokazuje pusty stan, gdy API nie zna slugu', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'server', message: 'Nie znaleziono pieśni.', status: 404, retryable: false },
+    })
+
+    const { wrapper } = await mountSongView('nie-ma-takiej')
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Nie znaleziono pieśni')
+  })
+
+  it('po zmianie slugu w trasie pobiera nowy utwór', async () => {
+    const { wrapper, router } = await mountSongView()
+    repos.songs.bySlug.mockResolvedValue({
+      ok: true,
+      data: { ...song, id: 'song-2', slug: 'inna-piesn', title: 'Inna pieśń' },
+    })
+
+    await router.push('/spiewnik/inna-piesn')
+    await flushPromises()
+
+    expect(repos.songs.bySlug).toHaveBeenLastCalledWith('pil-1', 'inna-piesn')
+    expect(wrapper.text()).toContain('Inna pieśń')
   })
 })

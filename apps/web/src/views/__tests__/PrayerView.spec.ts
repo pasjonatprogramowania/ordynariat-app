@@ -1,0 +1,99 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import { QBtn, QCard, Quasar } from 'quasar'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import PrayerView from '../PrayerView.vue'
+
+const { prayer, repos } = vi.hoisted(() => ({
+  prayer: {
+    id: 'prayer-1',
+    pilgrimage: 'pil-1',
+    slug: 'ojcze-nasz',
+    title: 'Ojcze nasz',
+    category: 'Podstawowe',
+    body: 'Ojcze nasz, któryś jest w niebie',
+    isPublished: true,
+  },
+  repos: {
+    songs: { bySlug: vi.fn() },
+    prayers: { bySlug: vi.fn() },
+  },
+}))
+
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: { id: 'pil-1' } }),
+}))
+
+vi.mock('@/stores/session', () => ({
+  useSessionStore: () => ({ isAuthenticated: false, loadRepos: async () => repos }),
+}))
+
+vi.mock('@/stores/favorites', () => ({
+  useFavoritesStore: () => ({ isFavorite: () => false, toggle: vi.fn() }),
+}))
+
+const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+async function mountPrayerView(slug = prayer.slug) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/modlitwy', name: 'modlitwy', component: { template: '<div />' } },
+      { path: '/modlitwy/:slug', name: 'modlitwa', component: PrayerView },
+    ],
+  })
+  await router.push(`/modlitwy/${slug}`)
+  await router.isReady()
+
+  const wrapper = mount(PrayerView, {
+    global: {
+      plugins: [Quasar, i18n, router],
+      components: { QBtn, QCard, QPage: QPageStub },
+    },
+  })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+describe('PrayerView', () => {
+  beforeEach(() => {
+    repos.prayers.bySlug.mockReset()
+    repos.prayers.bySlug.mockResolvedValue({ ok: true, data: prayer })
+  })
+
+  it('wczytuje modlitwę po slug z repozytorium', async () => {
+    const { wrapper } = await mountPrayerView()
+
+    expect(repos.prayers.bySlug).toHaveBeenCalledWith('pil-1', prayer.slug)
+    expect(wrapper.text()).toContain('Ojcze nasz')
+    expect(wrapper.text()).toContain('Ojcze nasz, któryś jest w niebie')
+  })
+
+  it('pokazuje pusty stan, gdy API nie zna slugu', async () => {
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'server', message: 'Nie znaleziono modlitwy.', status: 404, retryable: false },
+    })
+
+    const { wrapper } = await mountPrayerView('nie-ma-takiej')
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Nie znaleziono modlitwy')
+  })
+
+  it('po zmianie slugu w trasie pobiera nową modlitwę', async () => {
+    const { wrapper, router } = await mountPrayerView()
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: true,
+      data: { ...prayer, id: 'prayer-2', slug: 'aniol-panski', title: 'Anioł Pański' },
+    })
+
+    await router.push('/modlitwy/aniol-panski')
+    await flushPromises()
+
+    expect(repos.prayers.bySlug).toHaveBeenLastCalledWith('pil-1', 'aniol-panski')
+    expect(wrapper.text()).toContain('Anioł Pański')
+  })
+})
