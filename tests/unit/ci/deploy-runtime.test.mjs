@@ -20,6 +20,24 @@ const rollback = read('infra', 'scripts', 'rollback.sh')
 const smoke = read('infra', 'scripts', 'smoke.sh')
 const drill = read('infra', 'scripts', 'verify-deploy-runtime.sh')
 const workflow = read('.github', 'workflows', 'deploy-drill.yml')
+const apiEntrypoint = read('apps', 'api', 'docker-entrypoint.sh')
+const apiDockerfile = read('apps', 'api', 'Dockerfile')
+const rootPackage = JSON.parse(read('package.json'))
+
+/** Zakres bloku `if ... SEED_ON_START ... fi`, liczony po zagnieżdżonych `if`. */
+function seedOnStartBlock(lines) {
+  const start = lines.findIndex((line) => /^\s*if\b/.test(line) && line.includes('SEED_ON_START'))
+  assert.notEqual(start, -1, 'brak bloku SEED_ON_START w entrypoincie')
+  let depth = 0
+  for (let index = start; index < lines.length; index += 1) {
+    if (/^\s*if\b/.test(lines[index])) depth += 1
+    if (/^\s*fi\b/.test(lines[index])) {
+      depth -= 1
+      if (depth === 0) return { start, end: index }
+    }
+  }
+  assert.fail('blok SEED_ON_START nie został zamknięty')
+}
 
 test('compose pozwala wskazać rejestr obrazów (IMAGE_REGISTRY)', () => {
   for (const nazwa of ['api', 'web', 'admin']) {
@@ -110,4 +128,42 @@ test('skrypty drill są w repo i mają shebang bash', () => {
   assert.ok(existsSync(join(ROOT, 'infra', 'scripts', 'verify-deploy-runtime.sh')))
   assert.ok(existsSync(join(ROOT, 'infra', 'docker', 'docker-compose.drill.yml')))
   assert.match(drill, /^#!\/usr\/bin\/env bash/m)
+})
+
+test('entrypoint importuje treści przed docelowym exec serve', () => {
+  const lines = apiEntrypoint.split('\n')
+  const importLine = lines.findIndex((line) => line.includes('content/import.mjs'))
+  const execLine = lines.findIndex((line) => /^exec\s+\$PB_BIN/.test(line))
+  assert.notEqual(importLine, -1, 'entrypoint nie uruchamia content/import.mjs')
+  assert.notEqual(execLine, -1, 'brak docelowego exec serve')
+  assert.ok(importLine < execLine, 'import treści musi poprzedzać docelowy serve')
+  assert.match(apiEntrypoint, /node \/app\/apps\/api\/content\/import\.mjs/)
+})
+
+test('import treści działa także bez SEED_ON_START', () => {
+  const lines = apiEntrypoint.split('\n')
+  const block = seedOnStartBlock(lines)
+  const importLines = lines.flatMap((line, index) => (line.includes('content/import.mjs') ? [index] : []))
+  assert.ok(importLines.length > 0, 'brak importu treści w entrypoincie')
+  for (const index of importLines) {
+    assert.ok(
+      index < block.start || index > block.end,
+      'import treści nie może być wewnątrz bloku SEED_ON_START',
+    )
+  }
+})
+
+test('obraz API zawiera importer i wygenerowany katalog, bez źródłowych .md', () => {
+  assert.match(apiDockerfile, /apps\/api\/content\/import\.mjs/)
+  assert.match(apiDockerfile, /apps\/api\/content\/catalog\.json/)
+  assert.match(apiDockerfile, /apps\/api\/content\/catalog\.generated\.json/)
+  assert.match(apiDockerfile, /apps\/api\/content\/validate\.mjs/)
+  assert.match(apiDockerfile, /\/app\/apps\/api\/content\//)
+  assert.doesNotMatch(apiDockerfile, /apps\/api\/content\/source/)
+  assert.doesNotMatch(apiDockerfile, /content\/[^\s]*\.md/)
+  assert.doesNotMatch(apiDockerfile, /COPY\s+apps\/api\/content\s+\/app/)
+})
+
+test('package.json udostępnia content:build', () => {
+  assert.equal(rootPackage.scripts['content:build'], 'node scripts/content-build.mjs')
 })

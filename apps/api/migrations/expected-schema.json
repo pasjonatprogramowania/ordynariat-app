@@ -22,6 +22,25 @@
       "updateRule": null,
       "deleteRule": null
     },
+    "content_imports": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "imported_at": "date",
+        "items": "number",
+        "pilgrimage": "relation",
+        "updated": "autodate",
+        "version": "text"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_content_imports_pilgrimage_version` ON `content_imports` (`pilgrimage`, `version`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "data_requests": {
       "type": "base",
       "fields": {
@@ -318,8 +337,8 @@
         "verified_by": "text"
       },
       "indexes": ["CREATE UNIQUE INDEX `idx_prayers_pilgrimage_slug` ON `prayers` (`pilgrimage`, `slug`)"],
-      "listRule": "(pilgrimage.status = \"published\" && is_published = true && (license_status = \"public_domain\" || license_status = \"cc_by\" || license_status = \"cc_by_sa\" || license_status = \"cc_by_nd\" || license_status = \"permission\" || license_status = \"licensed\") && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\" && (license_status != \"public_domain\" || death_dates != \"\") && (license_status != \"cc_by\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_sa\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_nd\" || (attribution != \"\" && license_url != \"\"))) || @request.auth.role = \"admin\"",
-      "viewRule": "(pilgrimage.status = \"published\" && is_published = true && (license_status = \"public_domain\" || license_status = \"cc_by\" || license_status = \"cc_by_sa\" || license_status = \"cc_by_nd\" || license_status = \"permission\" || license_status = \"licensed\") && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\" && (license_status != \"public_domain\" || death_dates != \"\") && (license_status != \"cc_by\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_sa\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_nd\" || (attribution != \"\" && license_url != \"\"))) || @request.auth.role = \"admin\"",
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\") || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\") || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",
       "updateRule": "@request.auth.role = \"admin\"",
       "deleteRule": "@request.auth.role = \"admin\""
@@ -438,6 +457,7 @@
         "license_url": "url",
         "lines": "json",
         "pilgrimage": "relation",
+        "search_text": "text",
         "second_source_name": "text",
         "second_source_url": "url",
         "slug": "text",
@@ -452,11 +472,12 @@
         "updated": "autodate",
         "verification_note": "text",
         "verified_at": "date",
-        "verified_by": "text"
+        "verified_by": "text",
+        "youtube_url": "url"
       },
       "indexes": ["CREATE UNIQUE INDEX `idx_songs_pilgrimage_slug` ON `songs` (`pilgrimage`, `slug`)"],
-      "listRule": "(pilgrimage.status = \"published\" && is_published = true && (license_status = \"public_domain\" || license_status = \"cc_by\" || license_status = \"cc_by_sa\" || license_status = \"cc_by_nd\" || license_status = \"permission\" || license_status = \"licensed\") && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\" && (license_status != \"public_domain\" || death_dates != \"\") && (license_status != \"cc_by\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_sa\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_nd\" || (attribution != \"\" && license_url != \"\"))) || @request.auth.role = \"admin\"",
-      "viewRule": "(pilgrimage.status = \"published\" && is_published = true && (license_status = \"public_domain\" || license_status = \"cc_by\" || license_status = \"cc_by_sa\" || license_status = \"cc_by_nd\" || license_status = \"permission\" || license_status = \"licensed\") && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\" && (license_status != \"public_domain\" || death_dates != \"\") && (license_status != \"cc_by\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_sa\" || (attribution != \"\" && license_url != \"\")) && (license_status != \"cc_by_nd\" || (attribution != \"\" && license_url != \"\"))) || @request.auth.role = \"admin\"",
+      "listRule": "(pilgrimage.status = \"published\" && is_published = true && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\") || @request.auth.role = \"admin\"",
+      "viewRule": "(pilgrimage.status = \"published\" && is_published = true && source_name != \"\" && source_url != \"\" && source_accessed_at != \"\" && verified_at != \"\" && verified_by != \"\") || @request.auth.role = \"admin\"",
       "createRule": "@request.auth.role = \"admin\"",
       "updateRule": "@request.auth.role = \"admin\"",
       "deleteRule": "@request.auth.role = \"admin\""
