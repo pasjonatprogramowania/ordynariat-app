@@ -44,7 +44,9 @@ export const normalizePolishChord = (input: string): string | null => {
   if (!match) return null
   const [, rawRoot, rest = ''] = match
   if (!rawRoot) return null
-  const root = ROOTS[rawRoot.toLowerCase()]
+  // Wielkie `B` w źródłach śpiewnika oznacza B-dur (notacja angielska),
+  // a nie B-bemol z klasycznej notacji polskiej. `H`/`h` zostają germańskie.
+  const root = rawRoot === 'B' ? 'B' : ROOTS[rawRoot.toLowerCase()]
   if (!root) return null
   // Mała litera oznacza akord molowy (`e` = Em, `h` = Bm, `a` = Am).
   const isMinor = rawRoot === rawRoot.toLowerCase()
