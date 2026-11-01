@@ -41,6 +41,12 @@ services:
       PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:?PB_ADMIN_PASSWORD jest wymagane}'
       # Seed danych demonstracyjnych tylko poza produkcją (D-02, D-13).
       SEED_ON_START: '${SEED_ON_START:-false}'
+      # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
+      SMTP_HOST: '${SMTP_HOST:-}'
+      SMTP_PORT: '${SMTP_PORT:-}'
+      SMTP_TLS: '${SMTP_TLS:-}'
+      SMTP_USERNAME: '${SMTP_USERNAME:-}'
+      SMTP_PASSWORD: '${SMTP_PASSWORD:-}'
       PB_URL: 'http://127.0.0.1:8090'
     volumes:
       - pb_data:/pb/pb_data

@@ -21,6 +21,43 @@ const apiUrl = (): string => {
   throw new Error('Brak VITE_PB_URL w buildzie produkcyjnym')
 }
 
+/** Stan oczekującego kodu OTP - przeżywa odświeżenie strony (sessionStorage). */
+interface PendingOtp {
+  email: string
+  otpId: string
+  /** Moment (ms), od którego można poprosić o kolejny kod. */
+  resendAvailableAt: number
+}
+
+const PENDING_OTP_KEY = 'ordynariat:otp-pending'
+
+/** Odczyt zapisanego stanu; uszkodzony albo obcy kształt ignorujemy. Kod OTP nigdy tu nie trafia. */
+const readPendingOtp = (): PendingOtp | null => {
+  try {
+    const raw = sessionStorage.getItem(PENDING_OTP_KEY)
+    if (!raw) return null
+    const value: unknown = JSON.parse(raw)
+    if (typeof value !== 'object' || value === null) return null
+    if (!('email' in value) || !('otpId' in value) || !('resendAvailableAt' in value)) return null
+    const { email, otpId, resendAvailableAt } = value
+    if (typeof email !== 'string' || typeof otpId !== 'string' || typeof resendAvailableAt !== 'number') {
+      return null
+    }
+    return { email, otpId, resendAvailableAt }
+  } catch {
+    return null
+  }
+}
+
+const writePendingOtp = (pending: PendingOtp | null): void => {
+  try {
+    if (pending === null) sessionStorage.removeItem(PENDING_OTP_KEY)
+    else sessionStorage.setItem(PENDING_OTP_KEY, JSON.stringify(pending))
+  } catch {
+    /* tryb prywatny - stan zostaje tylko w pamięci */
+  }
+}
+
 export const useSessionStore = defineStore('session', () => {
   let reposPromise: Promise<Repositories> | null = null
 
@@ -39,10 +76,29 @@ export const useSessionStore = defineStore('session', () => {
   /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */
   const token = ref<string | null>(null)
   const expiresAt = ref<string | null>(null)
-  const pendingEmail = ref('')
-  const pendingOtpId = ref('')
+  const restoredPending = readPendingOtp()
+  const pendingEmail = ref(restoredPending?.email ?? '')
+  const pendingOtpId = ref(restoredPending?.otpId ?? '')
   /** Moment (ms), od którego można poprosić o kolejny kod (ADR-0011 § 4). */
-  const resendAvailableAt = ref(0)
+  const resendAvailableAt = ref(restoredPending?.resendAvailableAt ?? 0)
+
+  const persistPendingOtp = (): void =>
+    writePendingOtp(
+      pendingOtpId.value
+        ? {
+            email: pendingEmail.value,
+            otpId: pendingOtpId.value,
+            resendAvailableAt: resendAvailableAt.value,
+          }
+        : null,
+    )
+
+  const clearPendingOtp = (): void => {
+    pendingEmail.value = ''
+    pendingOtpId.value = ''
+    resendAvailableAt.value = 0
+    writePendingOtp(null)
+  }
 
   const isAuthenticated = computed(() => Boolean(token.value))
   const isAdmin = computed(() => user.value?.role === 'admin')
@@ -81,6 +137,7 @@ export const useSessionStore = defineStore('session', () => {
       pendingEmail.value = parsed.data.email
       pendingOtpId.value = result.data.otpId
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      persistPendingOtp()
     }
     return result
   }
@@ -110,7 +167,7 @@ export const useSessionStore = defineStore('session', () => {
       token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
-      pendingOtpId.value = ''
+      clearPendingOtp()
     }
     return result
   }
@@ -151,8 +208,7 @@ export const useSessionStore = defineStore('session', () => {
     token.value = null
     user.value = null
     expiresAt.value = null
-    pendingOtpId.value = ''
-    pendingEmail.value = ''
+    clearPendingOtp()
     // Czyszczenie cache poza krytyczną ścieżką startu (issue #168, #186).
     void import('@ordynariat/api-client').then((m) => m.clearCache()).catch(() => undefined)
     void import('../pwa/runtimeCaching').then((m) => m.clearApiCaches()).catch(() => undefined)

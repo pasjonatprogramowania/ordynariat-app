@@ -7,9 +7,22 @@
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
-/** Czeka, aż service worker przejmie kontrolę (bez `sleep`). */
+/**
+ * Czeka, aż service worker przejmie kontrolę i zapisze precache (bez `sleep`).
+ *
+ * `ready` rozwiązuje się po aktywacji, ale instalacja precache i `clients.claim`
+ * są asynchroniczne - dlatego dodatkowo czekamy na `controllerchange`
+ * i na pojawienie się pierwszej nazwy w Cache Storage.
+ */
 export const waitForServiceWorker = async (page: Page): Promise<void> => {
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    if (navigator.serviceWorker.controller) return
+    await new Promise<void>((resolve) => {
+      navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true })
+    })
+  })
+  await page.waitForFunction(async () => (await caches.keys()).length > 0, null, {
     timeout: 30000,
   })
   await expect(page.getByTestId('network-status-bar'))

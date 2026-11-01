@@ -43,7 +43,6 @@ test.describe('panel: uczestnicy', () => {
   })
 
   test('wyszukiwanie filtruje wiersze', async ({ page }) => {
-    test.skip(true, 'seed nie zawiera uczestników — brak danych do sprawdzenia filtra')
     await page.goto(participantsPath)
     const table = page.getByTestId('admin-participants-table')
     await expect(table).toBeVisible()

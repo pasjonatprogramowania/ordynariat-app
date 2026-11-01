@@ -5,12 +5,7 @@
  * NIGDY nie trafiają do Cache Storage (NetworkOnly, P-03/ADR-0010).
  */
 import { expect, test } from '@playwright/test'
-
-// Weryfikacja 2026-11-01 na stosie docker: service worker rejestruje się i
-// aktywuje (`/sw.js`), ale Cache Storage zostaje pusty — precache nie zapisuje
-// powłoki, więc `page.reload()` offline kończy się `ERR_INTERNET_DISCONNECTED`.
-// Aktywacja wymaga naprawy precache w buildzie PWA (poza zakresem testów).
-test.skip(true, 'brak wpisów w Cache Storage po aktywacji SW — offline nie ma czego serwować')
+import { findPilgrimageId, uniqueEmail } from './helpers/auth'
 import { goOffline, goOnline, waitForServiceWorker } from './helpers/offline'
 
 // WebKit ma ograniczone wsparcie `setOffline` (T-11 § 8) — scenariusze
@@ -30,30 +25,52 @@ test.describe('offline', () => {
     await goOnline(page)
   })
 
-  test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page }) => {
+  test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page, request }) => {
+    // Formularz renderuje się tylko dla otwartej pielgrzymki (jak w registration.spec.ts).
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await page.addInitScript((id) => {
+      localStorage.setItem('ordynariat:pilgrimage', id)
+    }, pilgrimageId)
+
     await page.goto('/zapis')
-    await expect(page.getByTestId('registration-form')).toBeVisible()
+    // Konwencja z registration.spec.ts: start aplikacji bywa dłuższy niż 5 s.
+    await page.getByTestId('registration-form').waitFor({ state: 'visible' })
     await waitForServiceWorker(page)
 
     await goOffline(page)
     await page.getByTestId('signup-first-name').fill('Jan')
     await page.getByTestId('signup-last-name').fill('Przykładowy')
-    await page.getByTestId('signup-email').fill('jan.przykladowy@example.com')
+    await page.getByTestId('signup-email').fill(uniqueEmail('e2e-offline-signup'))
+    await page.locator('input[name="phone"]').fill('600100200')
+    await page.getByTestId('consent-processing').locator('.q-checkbox').click()
     await page.getByTestId('registration-submit').click()
     await expect(page.getByTestId('signup-queued')).toBeVisible()
 
+    // Dowód wysyłki: po powrocie sieci kolejka robi POST, a banner znika.
+    const flushed = page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/collections/participants') && response.request().method() === 'POST',
+    )
     await goOnline(page)
-    await expect(page.getByTestId('offline-queue-banner')).toBeVisible({ timeout: 30000 })
+    expect((await flushed).ok()).toBe(true)
+    await expect(page.getByTestId('offline-queue-banner')).toBeHidden({ timeout: 30000 })
   })
 
-  test('świeży kontekst offline pokazuje czytelny komunikat, nie biały ekran', async ({ page }) => {
-    const errors: string[] = []
-    page.on('pageerror', (error) => errors.push(String(error)))
-    await page.context().setOffline(true)
+  test('świeża karta offline pokazuje czytelny komunikat, nie biały ekran', async ({ page, context }) => {
+    // Najpierw instalacja SW i precache (online), potem nowa karta bez stanu
+    // aplikacji — dokładnie scenariusz „otwieram link w terenie bez zasięgu".
     await page.goto('/plan')
-    await expect(page.getByTestId('network-offline-text')).toBeVisible()
+    await waitForServiceWorker(page)
+
+    const fresh = await context.newPage()
+    const errors: string[] = []
+    fresh.on('pageerror', (error) => errors.push(String(error)))
+
+    await context.setOffline(true)
+    await fresh.goto('/plan')
+    await expect(fresh.getByTestId('network-offline-text')).toBeVisible()
     expect(errors.filter((message) => message.includes('Response.error'))).toEqual([])
-    await page.context().setOffline(false)
+    await context.setOffline(false)
   })
 
   test('dane osobowe nie są obecne w Cache Storage', async ({ page }) => {

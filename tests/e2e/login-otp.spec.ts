@@ -15,10 +15,6 @@ test.describe('logowanie OTP', () => {
   })
 
   test('odświeżenie na ekranie kodu nie gubi odliczania', async ({ page }) => {
-    test.skip(
-      true,
-      'UI nie utrwala terminu ponownej wysyłki (resendAvailableAt to zwykły ref) — po reloadzie licznik startuje od zera',
-    )
     const email = uniqueEmail('e2e-reload')
     await page.goto('/logowanie')
     await page.getByTestId('login-email-input').fill(email)
