@@ -10,6 +10,66 @@ import { computed, ref } from 'vue'
 import type { MapPoint, PilgrimageEvent, PlanDay, Prayer, Song } from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
+/** Normalizuje tekst do wyszukiwania: wielkość liter i polskie znaki nie mają znaczenia. */
+export const normalizeSearch = (value: string): string =>
+  value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+
+/** Sprawdza, czy fraza występuje w którymkolwiek z podanych fragmentów tekstu. */
+const matchesQuery = (parts: (string | undefined)[], query: string): boolean => {
+  const needle = normalizeSearch(query.trim())
+  if (!needle) return true
+  return parts.some((part) => part !== undefined && normalizeSearch(part).includes(needle))
+}
+
+/** Pieśni pasujące do frazy (tytuł, kategoria, tekst, tagi) i wszystkich wybranych tagów. */
+export const filterSongs = (songs: Song[], query = '', tags: string[] = []): Song[] => {
+  const selected = tags.map(normalizeSearch)
+  return songs.filter(
+    (song) =>
+      matchesQuery(
+        [song.title, song.category, ...(song.tags ?? []), ...song.lines.map((line) => line.text)],
+        query,
+      ) && selected.every((tag) => (song.tags ?? []).some((value) => normalizeSearch(value) === tag)),
+  )
+}
+
+/** Najczęstsze tagi pieśni (domyślnie 12) - etykiety w oryginalnej pisowni. */
+export const topSongTags = (songs: Song[], limit = 12): string[] => {
+  const counts = new Map<string, { label: string; count: number }>()
+  for (const song of songs) {
+    for (const raw of song.tags ?? []) {
+      const label = raw.trim()
+      const key = normalizeSearch(label)
+      if (!key) continue
+      const entry = counts.get(key)
+      if (entry) entry.count += 1
+      else counts.set(key, { label, count: 1 })
+    }
+  }
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pl'))
+    .slice(0, limit)
+    .map((entry) => entry.label)
+}
+
+/** Modlitwy pasujące do frazy (tytuł, podtytuł, treść, kategoria) i wybranych kategorii. */
+export const filterPrayers = (prayers: Prayer[], query = '', categories: string[] = []): Prayer[] =>
+  prayers.filter(
+    (prayer) =>
+      matchesQuery([prayer.title, prayer.subtitle, prayer.body, prayer.category], query) &&
+      (!categories.length || categories.includes(prayer.category ?? '')),
+  )
+
+/** Kategorie modlitw w kolejności alfabetycznej, bez duplikatów. */
+export const prayerCategoryList = (prayers: Prayer[]): string[] =>
+  [
+    ...new Set(prayers.map((prayer) => prayer.category).filter((value): value is string => Boolean(value))),
+  ].sort((a, b) => a.localeCompare(b, 'pl'))
+
 export const useLibraryStore = defineStore('library', () => {
   const planDays = ref<PlanDay[]>([])
   const events = ref<PilgrimageEvent[]>([])
