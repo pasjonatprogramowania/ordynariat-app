@@ -277,7 +277,7 @@ jobs:
       - name: Instaluj przeglądarki Playwright
         run: npx playwright install --with-deps chromium
       - name: Podnieś stos (docker compose)
-        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+        run: APP_ENV=test docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do
