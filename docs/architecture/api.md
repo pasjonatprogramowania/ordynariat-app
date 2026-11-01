@@ -116,6 +116,7 @@ Konwencja ścieżek (wbudowane API PocketBase, żadnych własnych CRUD):
 | `deletion_tokens` | tylko superuser | tylko backend (hook) | tylko superuser | jednorazowe tokeny potwierdzające usunięcie; wyłącznie hashe |
 | `retention_reports` | admin | tylko backend (cron) | admin | raport retencji; `scope_json` bez danych osobowych |
 | `security_events` | admin | tylko backend (hook) | zakaz edycji i usuwania | zdarzenia bezpieczeństwa; e-mail maskowany i hash |
+| `content_imports` | tylko superuser | tylko backend (importer) | tylko superuser | znacznik wersji importu treści per pielgrzymka |
 
 ## 3. Endpointy specjalne
 
@@ -450,6 +451,16 @@ curl -sS -X PATCH "$BASE/api/collections/songs/records/$SONG_ID" \
 # expected: 204
 # Usunięcie pieśni (tylko admin). Sukces to pusta odpowiedź 204.
 curl -sS -X DELETE "$BASE/api/collections/songs/records/$SONG_DELETE_ID" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### content_imports
+
+```bash
+# api-example: content-imports-list
+# expected: 200
+# Znaczniki wersji importu treści (kolekcja wewnętrzna, tylko superuser).
+curl -sS "$BASE/api/collections/content_imports/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
 ```
 

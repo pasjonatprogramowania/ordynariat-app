@@ -65,6 +65,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0019](0019-srodowisko-staging.md) | Środowisko staging na tym samym serwerze co produkcja | Zatwierdzony | 2026-10-25 |
 | [0020](0020-vite-8-vue-devtools-mcp.md) | Vite 8 i Vue DevTools MCP w środowisku developerskim | Zatwierdzony | 2026-10-31 |
 | [0021](0021-pwa-auto-update.md) | Automatyczna aktualizacja PWA w tle | Zatwierdzony | 2026-10-31 |
+| [0022](0022-zbiorczy-import-tresci-paginacja-youtube.md) | Zbiorczy import treści, paginacja i link do YouTube | Zatwierdzony | 2026-11-01 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -172,11 +172,14 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `lines` | json | tak | `[{ "text": string, "chords": string }]` — `chords` to symbole rozdzielone spacją |
 | `sort_order` | number | nie | kolejność w śpiewniku |
 | `is_published` | bool | tak (domyślnie `false`) | publikacja wymaga pól proweniencji (3.6a) |
+| `search_text` | text(50000) | nie | zdenormalizowany tytuł i teksty wersów do wyszukiwania serwerowego; wypełnia importer (3.6c) |
+| `youtube_url` | url(512) | nie | link do zweryfikowanego wykonania; brak = UI pokazuje wyszukiwanie YouTube (ADR-0022) |
 
 **Uwaga:** `lines` zostaje JSON-em (struktura wewnętrzna pieśni nie jest filtrowana
 ani relacyjna). **Słownik chwytów `chords` NIE trafia do bazy** — to dane wejściowe
 biblioteki `svguitar` i pozostaje w bundlu klienta
 (`apps/web/src/features/songbook/data/chords.json`). Uzasadnienie: patrz audyt, poz. 6.
+`search_text` nie jest źródłem prawdy — źródłem pozostają `title` i `lines`.
 
 ### 3.6 `prayers` — modlitwy (per pielgrzymka)
 
@@ -191,11 +194,14 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `sort_order` | number | nie | |
 | `is_published` | bool | tak | publikacja wymaga pól proweniencji (3.6a) |
 
+Wyszukiwanie modlitw korzysta z pól `title` i `body`; osobna kolumna `search_text`
+istnieje tylko w `songs` (ADR-0022).
+
 ### 3.6a Proweniencja treści (ADR-0018)
 
-Pola wspólne dla `songs` i `prayers`. Bez nich nie da się odtworzyć źródła ani
-podstawy prawnej publikacji, dlatego bramka publikacji jest w regule dostępu
-PocketBase, a nie tylko w aplikacji.
+Pola wspólne dla `songs` i `prayers`. Bez nich nie da się odtworzyć źródła
+publikacji, dlatego bramka publikacji jest w regule dostępu PocketBase, a nie
+tylko w aplikacji.
 
 | Pole | Typ | Opis |
 | --- | --- | --- |
@@ -210,24 +216,69 @@ PocketBase, a nie tylko w aplikacji.
 | `source_accessed_at` | date | data dostępu |
 | `second_source_name` | text(300) | niezależne źródło tekstu (wymagane przez procedurę recenzji) |
 | `second_source_url` | url(512) | adres drugiego źródła |
-| `license_status` | select | `public_domain`, `cc_by`, `cc_by_sa`, `cc_by_nd`, `permission`, `licensed`, `unknown`, `forbidden` |
-| `license_code` | text(120) | numer licencji lub dokumentu zgody |
-| `license_url` | url(512) | adres licencji (wymagany dla CC) |
-| `attribution` | text(1000) | wymagane oznaczenie autorstwa (wymagane dla CC) |
+| `license_status` | select | `public_domain`, `cc_by`, `cc_by_sa`, `cc_by_nd`, `permission`, `licensed`, `unknown`, `forbidden`; **nie jest wymagany do publikacji** (pozostałość schematu, ADR-0022) |
+| `license_code` | text(120) | numer licencji lub dokumentu zgody; nie jest wymagany do publikacji |
+| `license_url` | url(512) | adres licencji; nie jest wymagany do publikacji |
+| `attribution` | text(1000) | oznaczenie autorstwa; nie jest wymagane do publikacji |
 | `verified_at` | date | data recenzji przez drugą osobę |
 | `verified_by` | text(160) | identyfikator recenzenta (nie e-mail w plaintext) |
 | `verification_note` | text(4000) | drugie źródło, różnice między wydaniami, uwagi |
 
 **Bramka publikacji:** rekord jest publicznie czytelny tylko wtedy, gdy
-`is_published = true`, `license_status` jest jedną z wartości
-`public_domain`/`cc_*`/`permission`/`licensed`, a `source_name`, `source_url`,
-`source_accessed_at`, `verified_at` i `verified_by` są niepuste. Dla
-`public_domain` wymagane jest `death_dates`; dla `cc_*` — `attribution` i
-`license_url`. `unknown` i `forbidden` nie przechodzą bramki nigdy.
+pielgrzymka ma `status = "published"`, `is_published = true`, a `source_name`,
+`source_url`, `source_accessed_at`, `verified_at` i `verified_by` są niepuste.
+Pola licencji (`license_status`, `license_code`, `license_url`, `attribution`)
+nie są częścią bramki — zmiana ADR-0018 z 2026-11-01 usuwa wymóg licencji,
+a ADR-0022 rozstrzyga, że `license_status = "unknown"` nie blokuje publikacji.
 
 `verified_by` jest **człowiekiem** — recenzentem, nie autorem wpisu i nie
-agentem AI. Pełny rejestr redakcyjny (wraz z drugim źródłem i notatkami) żyje w
+agentem AI. Import zbiorczy (3.6c) wypełnia `verified_by =
+"pasjonatprogramowania"` jako decyzję właściciela, a nie recenzję drugiej osoby;
+to świadome odstępstwo od procedury z ADR-0018 pkt 3, zapisane w ADR-0022.
+Pełny rejestr redakcyjny (wraz z drugim źródłem i notatkami) żyje w
 `apps/api/content/catalog.json`; baza dostaje tylko pola z tabeli powyżej.
+
+### 3.6b `content_imports` — znacznik importu treści (ADR-0022)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | kontekst; kasowanie kaskadowe razem z pielgrzymką |
+| `version` | text(32) | tak | pierwsze 16 znaków SHA-256 z `catalog.json` i `catalog.generated.json` |
+| `imported_at` | date | nie | znacznik czasu udanego importu |
+| `items` | number | nie | liczba rekordów objętych importem |
+| `created`, `updated` | autodate | — | prowadzone przez PocketBase |
+
+> Unikalny indeks `idx_content_imports_pilgrimage_version` na `(pilgrimage, version)`
+> pilnuje idempotencji. Wszystkie reguły API są `null` — rekordy widzi tylko
+> backend i konto superusera. Jeden wiersz oznacza jedną wersję treści
+> zaimportowaną do jednej pielgrzymki; wiersze nie są czyszczone automatycznie.
+
+### 3.6c Import treści przy starcie API (ADR-0022)
+
+1. `apps/api/docker-entrypoint.sh` stosuje migracje i uruchamia tymczasowe API;
+   start czeka na `/api/health`.
+2. `apps/api/content/import.mjs` czyta `catalog.json` (rejestr redakcyjny)
+   i `catalog.generated.json` (882 pieśni i 2589 modlitw), waliduje oba pliki
+   przez `validate.mjs` i liczy wspólną wersję (SHA-256, 16 znaków).
+3. Dla każdej pielgrzymki `status = "published"` — albo jednej wskazanej przez
+   `CONTENT_PILGRIMAGE_SLUG` — sprawdza znacznik w `content_imports`.
+4. Brak znacznika: dopasowuje rekordy po `slug` (PATCH istniejącego, POST nowego),
+   osobno `songs` i `prayers`, a na końcu zapisuje znacznik. Istniejący znacznik
+   pomija pielgrzymkę bez zapisu.
+5. Błąd walidacji kończy import przed pierwszym zapisem. Błąd jednej pielgrzymki
+   nie zatrzymuje pozostałych, ale cały import kończy się kodem 1, a entrypoint
+   przerywa start kontenera.
+6. Brak `PB_ADMIN_EMAIL`/`PB_ADMIN_PASSWORD` kończy import ostrzeżeniem i kodem 0.
+
+Import nie usuwa rekordów usuniętych ze źródła. Ręczna edycja rekordu o tym samym
+`slug` zostanie nadpisana przy następnej wersji treści. Wersja jest wspólna dla
+obu katalogów, więc każda zmiana powoduje ponowny import na wszystkich
+opublikowanych pielgrzymkach.
+
+**Odczyt w kliencie:** listy pieśni i modlitw są stronicowane po 30 rekordów
+i filtrowane po stronie API (`search_text` dla pieśni, `title`/`body` dla
+modlitw); szczegół jest pobierany po `slug`. Cache w `localStorage` służy tylko
+do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 
 ### 3.7 `plan_days` — dni pielgrzymki
 
@@ -449,12 +500,13 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `pilgrimages` | `status = "published"` (publicznie) | admin: wszystko | admin | admin |
 | `groups` | pielgrzymka publiczna | admin | admin | admin |
 | `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
-| `songs`, `prayers` | `pilgrimage.status = "published"`, `is_published = true` **i** kompletna proweniencja (3.6a) | admin | admin | admin |
+| `songs`, `prayers` | `pilgrimage.status = "published"`, `is_published = true` **i** niepuste `source_name`, `source_url`, `source_accessed_at`, `verified_at`, `verified_by` (3.6a) | admin | admin | admin |
 | `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `push_outbox` | brak dostępu (`null`) | tylko backend (hook) | brak dostępu (`null`) |
+| `content_imports` | brak dostępu (`null`) | tylko backend (import) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
 | `retention_reports` | admin | tylko backend | admin (bez usuwania) |
@@ -479,7 +531,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 932efb3 2026-10-31 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 0e6cfef 2026-11-01 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -497,6 +549,14 @@ erDiagram
         number record_count
         autodate updated
         relation user "-> users"
+    }
+    content_imports {
+        autodate created
+        date imported_at
+        number items
+        relation pilgrimage "-> pilgrimages"
+        autodate updated
+        text version "wymagane"
     }
     data_requests {
         autodate created
@@ -708,11 +768,13 @@ erDiagram
         bool is_published
         json lines "wymagane"
         relation pilgrimage "-> pilgrimages"
+        text search_text
         text slug "wymagane"
         number sort_order
         json tags
         text title "wymagane"
         autodate updated
+        url youtube_url
     }
     user_points {
         autodate created
@@ -735,6 +797,7 @@ erDiagram
     groups ||--o{ participants : group
     groups }o--o{ events : groups
     pilgrimages ||--o{ access_logs : pilgrimage
+    pilgrimages ||--o{ content_imports : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
     pilgrimages ||--o{ events : pilgrimage
     pilgrimages ||--o{ favorites : pilgrimage
@@ -771,6 +834,12 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| content_imports.created | autodate | nie | brak danych osobowych |
+| content_imports.imported_at | date | nie | brak danych osobowych |
+| content_imports.items | number | nie | brak danych osobowych |
+| content_imports.pilgrimage | relation | nie | brak danych osobowych |
+| content_imports.updated | autodate | nie | brak danych osobowych |
+| content_imports.version | text | nie | brak danych osobowych |
 | data_requests.created | autodate | nie | brak danych osobowych |
 | data_requests.due_at | date | nie | brak danych osobowych |
 | data_requests.evidence_url | url | nie | brak danych osobowych |
@@ -950,11 +1019,13 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | songs.is_published | bool | nie | brak danych osobowych |
 | songs.lines | json | nie | brak danych osobowych |
 | songs.pilgrimage | relation | nie | brak danych osobowych |
+| songs.search_text | text | nie | brak danych osobowych |
 | songs.slug | text | nie | brak danych osobowych |
 | songs.sort_order | number | nie | brak danych osobowych |
 | songs.tags | json | nie | brak danych osobowych |
 | songs.title | text | nie | brak danych osobowych |
 | songs.updated | autodate | nie | brak danych osobowych |
+| songs.youtube_url | url | nie | brak danych osobowych |
 | user_points.created | autodate | nie | brak danych osobowych |
 | user_points.lat | number | nie | brak danych osobowych |
 | user_points.lng | number | nie | brak danych osobowych |
