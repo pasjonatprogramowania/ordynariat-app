@@ -5,9 +5,13 @@
  * handlery `push` i `notificationclick` (E5, C-03).
  *
  * WAŻNE dla testów: import tego modułu w Vitest nie może mieć efektów
- * ubocznych (brak `self.registration` i `__WB_MANIFEST`). Cała rejestracja
- * Workboxa i listenerów dzieje się wyłącznie za gardem `isServiceWorkerScope`,
- * a logika powiadomień to czyste funkcje `handlePush` / `handleNotificationClick`.
+ * ubocznych (brak `self.registration`). Cała rejestracja Workboxa i listenerów
+ * dzieje się wyłącznie za gardem `isServiceWorkerScope`, a logika powiadomień
+ * to czyste funkcje `handlePush` / `handleNotificationClick`.
+ *
+ * `self.__WB_MANIFEST` jest podmieniany przez `injectManifest` na literał tablicy
+ * w czasie builda - w działającym SW nie istnieje jako właściwość `self`, więc
+ * nie wolno na nim opierać warunku uruchomienia precache.
  */
 /// <reference lib="webworker" />
 declare let self: ServiceWorkerGlobalScope & {
@@ -152,10 +156,10 @@ const buildStrategy = (rule: RuntimeCachingRule): NetworkFirst | NetworkOnly | C
 
 /**
  * Rejestracja Workboxa i listenerów - wyłącznie w prawdziwym service workerze.
- * W Vitest (`self` bez `registration`/`__WB_MANIFEST`) ten blok się nie wykonuje,
- * więc import modułu nie ma efektów ubocznych.
+ * W Vitest (`self` bez `registration`) ten blok się nie wykonuje, więc import
+ * modułu nie ma efektów ubocznych.
  */
-if (typeof self !== 'undefined' && 'registration' in self && '__WB_MANIFEST' in self) {
+if (typeof self !== 'undefined' && 'registration' in self) {
   // Aktualizacja w tle: nowy SW przejmuje kontrolę bez pytania użytkownika.
   self.addEventListener('install', () => {
     void self.skipWaiting()
