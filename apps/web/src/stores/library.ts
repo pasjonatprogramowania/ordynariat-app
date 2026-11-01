@@ -9,17 +9,12 @@
  * bo śpiewnik ma tysiące pozycji — start aplikacji nie pobiera ich w całości.
  */
 import { defineStore } from 'pinia'
+import { normalizeSearchText } from '@ordynariat/shared'
 import { computed, ref, shallowRef } from 'vue'
 import type { MapPoint, Paginated, PilgrimageEvent, PlanDay, Prayer, Result, Song } from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
-/** Normalizuje tekst do wyszukiwania: wielkość liter i polskie znaki nie mają znaczenia. */
-export const normalizeSearch = (value: string): string =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ł/g, 'l')
+export const normalizeSearch = normalizeSearchText
 
 /** Sprawdza, czy fraza występuje w którymkolwiek z podanych fragmentów tekstu. */
 const matchesQuery = (parts: (string | undefined)[], query: string): boolean => {
@@ -80,6 +75,8 @@ interface PageOptions {
   page: number
   perPage: number
   search?: string
+  sort?: string
+  category?: string
 }
 
 type PageLoader<T> = (pilgrimageId: string, options: PageOptions) => Promise<Result<Paginated<T>>>
@@ -97,6 +94,8 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const query = ref('')
+  const sort = ref('')
+  const category = ref('')
   let pilgrimageId = ''
   let requestId = 0
 
@@ -116,10 +115,14 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
     loading.value = true
     error.value = null
     const search = query.value.trim()
+    const order = sort.value.trim()
+    const selectedCategory = category.value.trim()
     const result = await fetchPage(id, {
       page: nextPage,
       perPage: CONTENT_PAGE_SIZE,
       ...(search ? { search } : {}),
+      ...(order ? { sort: order } : {}),
+      ...(selectedCategory ? { category: selectedCategory } : {}),
     })
     if (current !== requestId) return
     loading.value = false
@@ -139,7 +142,43 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
     await load(pilgrimageId, { reset: true })
   }
 
-  return { items, page, totalPages, loading, error, query, hasMore, load, search }
+  /** Zmiana porządku unieważnia wczytane strony — lista rusza od nowa. */
+  const setSort = async (value: string): Promise<void> => {
+    if (value === sort.value) return
+    sort.value = value
+    if (!pilgrimageId) return
+    items.value = []
+    page.value = 0
+    totalPages.value = 0
+    await load(pilgrimageId, { reset: true })
+  }
+
+  /** Zmiana kategorii unieważnia wczytane strony - lista rusza od nowa. */
+  const setCategory = async (value: string): Promise<void> => {
+    if (value === category.value) return
+    category.value = value
+    if (!pilgrimageId) return
+    items.value = []
+    page.value = 0
+    totalPages.value = 0
+    await load(pilgrimageId, { reset: true })
+  }
+
+  return {
+    items,
+    page,
+    totalPages,
+    loading,
+    error,
+    query,
+    sort,
+    category,
+    hasMore,
+    load,
+    search,
+    setSort,
+    setCategory,
+  }
 }
 
 export const useLibraryStore = defineStore('library', () => {
@@ -160,6 +199,21 @@ export const useLibraryStore = defineStore('library', () => {
     const repos = await useSessionStore().loadRepos()
     return repos.prayers.page(pilgrimageId, options)
   })
+
+  const songCategories = ref<string[]>([])
+  const prayerCategories = ref<string[]>([])
+
+  const loadSongCategories = async (pilgrimageId: string): Promise<void> => {
+    const repos = await useSessionStore().loadRepos()
+    const result = await repos.songs.categories(pilgrimageId)
+    if (result.ok) songCategories.value = result.data
+  }
+
+  const loadPrayerCategories = async (pilgrimageId: string): Promise<void> => {
+    const repos = await useSessionStore().loadRepos()
+    const result = await repos.prayers.categories(pilgrimageId)
+    if (result.ok) prayerCategories.value = result.data
+  }
 
   /** Wydarzenia pogrupowane po dniu planu (klucz: id dnia). */
   const eventsByDay = computed(() => {
@@ -210,6 +264,10 @@ export const useLibraryStore = defineStore('library', () => {
     events,
     songs,
     prayers,
+    songCategories,
+    prayerCategories,
+    loadSongCategories,
+    loadPrayerCategories,
     mapPoints,
     loading,
     error,

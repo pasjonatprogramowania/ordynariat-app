@@ -12,7 +12,14 @@
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia",
     "error": "Nie udało się wczytać danych. Spróbuj ponownie.",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "sort": "Sortuj",
+    "sortDefault": "Domyślnie",
+    "sortLongest": "Najdłuższe",
+    "sortShortest": "Najkrótsze",
+    "sortNewest": "Najnowsze",
+    "category": "Kategoria",
+    "allCategories": "Wszystkie kategorie"
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
@@ -71,9 +78,7 @@
     "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie."
   },
   "prayer": {
-    "title": "Strefa Ducha",
-    "inspiration": "Inspiracja na dziś",
-    "inspirationText": "Niech twoje życie mówi głośniej o Bogu niż twoje usta.",
+    "title": "Modlitwa",
     "empty": "Nie znaleziono modlitwy",
     "search": "Szukaj modlitw, treści...",
     "favorite": "Dodaj do ulubionych",
@@ -86,12 +91,16 @@
     "search": "Szukaj pieśni, tekstu, tagów...",
     "noResults": "Nie znaleziono pieśni",
     "count": "1 pieśń | {count} pieśni | {count} pieśni | {count} pieśni",
-    "author": "Autor sł.",
     "category": "Kategoria",
     "copy": "Kopiuj",
     "contents": "Spis treści",
     "fontSize": "Rozmiar czcionki",
     "instrument": "Gitara",
+    "transpose": "Tonacja",
+    "original": "Oryginał",
+    "transposeUp": "+2",
+    "transposeDown": "−2",
+    "chordHint": "Kliknij akord, aby zmienić tonację",
     "watch": "Obejrzyj na YouTube",
     "searchYoutube": "Szukaj na YouTube"
   },
@@ -243,5 +252,12 @@
   },
   "validation": {
     "icon": "Nieprawidłowa ikona"
+  },
+  "share": {
+    "title": "Udostępnij",
+    "link": "Link do utworu",
+    "copy": "Kopiuj link",
+    "copied": "Skopiowano link",
+    "native": "Udostępnij..."
   }
 }

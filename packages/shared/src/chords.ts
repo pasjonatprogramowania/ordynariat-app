@@ -98,4 +98,60 @@ export const CHORD_DICTIONARY: ChordDictionary = {
     ],
     barres: [{ fromString: 6, toString: 1, fret: 1 }],
   },
+  B: {
+    fingers: [
+      [4, 4],
+      [3, 4],
+      [2, 4],
+    ],
+    barres: [{ fromString: 5, toString: 1, fret: 2 }],
+  },
+  'F#': {
+    fingers: [
+      [5, 4],
+      [4, 4],
+      [3, 3],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 2 }],
+  },
+  Gb: {
+    fingers: [
+      [5, 4],
+      [4, 4],
+      [3, 3],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 2 }],
+  },
+  'C#': {
+    fingers: [
+      [4, 6],
+      [3, 6],
+      [2, 6],
+    ],
+    barres: [{ fromString: 5, toString: 1, fret: 4 }],
+  },
+  'G#': {
+    fingers: [
+      [5, 6],
+      [4, 6],
+      [3, 5],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 4 }],
+  },
+  'A#': {
+    fingers: [
+      [4, 3],
+      [3, 3],
+      [2, 3],
+    ],
+    barres: [{ fromString: 5, toString: 1, fret: 1 }],
+  },
+  'D#': {
+    fingers: [
+      [4, 8],
+      [3, 8],
+      [2, 8],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 6 }],
+  },
 }

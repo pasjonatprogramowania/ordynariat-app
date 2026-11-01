@@ -7,6 +7,7 @@
  * i notacji niemieckiej/angielskiej, więc normalizujemy wejście.
  */
 import { chordParserFactory, chordRendererFactory } from 'chord-symbol'
+import type { Barre, Finger } from 'svguitar'
 
 const ROOTS: Readonly<Record<string, string>> = {
   c: 'C',
@@ -71,4 +72,71 @@ export const describeChord = (input: string): ChordDescription | null => {
   const rendered = renderChord(chord)
   if (!rendered) return null
   return { name: rendered, notes: chord.normalized?.notes ?? [] }
+}
+
+/** Renderery per półton - `chord-symbol` tworzy je raz na transpozycję. */
+const renderers = new Map<number, ReturnType<typeof chordRendererFactory>>()
+
+const rendererFor = (semitones: number): ReturnType<typeof chordRendererFactory> => {
+  let renderer = renderers.get(semitones)
+  if (!renderer) {
+    renderer = chordRendererFactory({
+      useShortNamings: true,
+      transposeValue: semitones,
+      accidental: 'sharp',
+    })
+    renderers.set(semitones, renderer)
+  }
+  return renderer
+}
+
+/** Transponuje akord o podaną liczbę półtonów; `null` dla nieparsowalnego wejścia. */
+export const transposeChord = (input: string, semitones: number): string | null => {
+  const normalized = normalizePolishChord(input)
+  if (!normalized) return null
+  const chord = parseChord(normalized)
+  if ('error' in chord) return null
+  return rendererFor(semitones)(chord) || null
+}
+
+export interface UkuleleShape {
+  /** Palce w formacie `svguitar`: [struna 1-4, próg]. */
+  fingers: Finger[]
+  barres: Barre[]
+}
+
+/** Chwyty ukulele GCEA zapisane od struny 4 (G) do 1 (A); `0` to struna otwarta. */
+const ukulele = (shape: string): UkuleleShape => ({
+  fingers: shape
+    .split('')
+    .map((fret, index): Finger | null => (Number(fret) > 0 ? [4 - index, Number(fret)] : null))
+    .filter((finger): finger is Finger => finger !== null),
+  barres: [],
+})
+
+const UKULELE_SHAPES: Readonly<Record<string, UkuleleShape>> = {
+  D: ukulele('2220'),
+  G: ukulele('0232'),
+  A: ukulele('2100'),
+  C: ukulele('0003'),
+  Em: ukulele('0432'),
+  E: ukulele('4442'),
+  Am: ukulele('2000'),
+  Dm: ukulele('2210'),
+  Bm: ukulele('4222'),
+  F: ukulele('2010'),
+  B: ukulele('4322'),
+  'F#': ukulele('3121'),
+  Gb: ukulele('3121'),
+  'C#': ukulele('1114'),
+  'G#': ukulele('1343'),
+  'A#': ukulele('3211'),
+  'D#': ukulele('3331'),
+}
+
+/** Chwyt ukulele dla akordu; `null`, gdy nie ma go w słowniku. */
+export const ukuleleShape = (input: string): UkuleleShape | null => {
+  const normalized = normalizePolishChord(input)
+  if (!normalized) return null
+  return UKULELE_SHAPES[normalized] ?? null
 }

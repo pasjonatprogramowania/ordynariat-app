@@ -84,6 +84,44 @@ describe('SongView', () => {
     expect(wrapper.text()).toContain('Testowa pieśń')
   })
 
+  it('dzieli tekst na zwrotki i renderuje akordy nad wersem', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: true,
+      data: {
+        ...song,
+        lines: [
+          { text: 'Pierwsza linia', chords: 'h' },
+          { text: 'Druga linia', chords: '' },
+          { text: '', chords: '' },
+          { text: 'Trzecia linia', chords: 'e' },
+        ],
+      },
+    })
+
+    const { wrapper } = await mountSongView()
+
+    expect(wrapper.findAll('.utd-stanza')).toHaveLength(2)
+    expect(wrapper.findAll('.utd-line')).toHaveLength(3)
+    expect(wrapper.get('.utd-chords').text()).toBe('Bm')
+    expect(wrapper.text()).toContain('Trzecia linia')
+  })
+
+  it('po kliknięciu akordu zmienia tonację D -> E -> C -> D', async () => {
+    const { wrapper } = await mountSongView()
+
+    const firstChordCell = () => wrapper.findAll('.utd-chords')[0]
+    expect(firstChordCell()?.text()).toBe('D')
+
+    await firstChordCell()?.get('button').trigger('click')
+    expect(firstChordCell()?.text()).toBe('E')
+
+    await firstChordCell()?.get('button').trigger('click')
+    expect(firstChordCell()?.text()).toBe('C')
+
+    await firstChordCell()?.get('button').trigger('click')
+    expect(firstChordCell()?.text()).toBe('D')
+  })
+
   it('renderuje diagram SVG dla znanego chwytu', async () => {
     const { wrapper } = await mountSongView()
 
@@ -91,9 +129,14 @@ describe('SongView', () => {
   })
 
   it('renderuje chip jako fallback dla nieznanego chwytu', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: true,
+      data: { ...song, lines: [{ text: 'Linia', chords: 'Hm7' }] },
+    })
+
     const { wrapper } = await mountSongView()
 
-    const fallback = wrapper.findAll('.q-chip').find((chip) => chip.text() === 'F#')
+    const fallback = wrapper.findAll('.q-chip').find((chip) => chip.text() === 'Bm7')
     expect(fallback).toBeDefined()
   })
 

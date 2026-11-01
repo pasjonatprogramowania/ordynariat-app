@@ -3,7 +3,7 @@
  * Strefa Ducha - lista modlitw wczytywana porcjami z serwera (infinite scroll).
  * Wyszukiwanie idzie do API (300 ms debounce); lista nie pobiera wszystkich modlitw.
  */
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
@@ -17,10 +17,35 @@ const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
 
+const sortOptions = computed(() => [
+  { label: t('common.sortDefault'), value: '' },
+  { label: 'A–Z', value: 'title' },
+  { label: 'Z–A', value: '-title' },
+  { label: t('common.sortLongest'), value: '-content_length' },
+  { label: t('common.sortShortest'), value: 'content_length' },
+  { label: t('common.sortNewest'), value: '-created' },
+])
+
+/** Zmiana porządku: serwer dostaje nowy `sort`, lista rusza od pierwszej strony. */
+const onSort = async (value: string): Promise<void> => {
+  await library.prayers.setSort(value)
+  scroller.value?.reset()
+}
+
+const categoryOptions = computed(() => [
+  { label: t('common.allCategories'), value: '' },
+  ...library.prayerCategories.map((category) => ({ label: category, value: category })),
+])
+
+const onCategory = async (value: string): Promise<void> => {
+  await library.prayers.setCategory(value)
+  scroller.value?.reset()
+}
+
 /** Pierwsza strona przy wejściu i przy zmianie pielgrzymki. */
 const start = async (id?: string): Promise<void> => {
   if (!id) return
-  await library.prayers.load(id, { reset: true })
+  await Promise.all([library.prayers.load(id, { reset: true }), library.loadPrayerCategories(id)])
   scroller.value?.reset()
 }
 watch(() => pilgrimage.active?.id, start, { immediate: true })
@@ -66,10 +91,32 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       <template #prepend><q-icon name="mdi-magnify" /></template>
     </q-input>
 
-    <q-card flat bordered class="q-pa-md q-mb-md">
-      <h2 class="text-subtitle1">{{ t('prayer.inspiration') }}</h2>
-      <p class="text-body2 text-grey-7 q-mt-xs">{{ t('prayer.inspirationText') }}</p>
-    </q-card>
+    <div class="row q-col-gutter-sm q-mb-md">
+      <div class="col-12 col-sm-6">
+        <q-select
+          :model-value="library.prayers.sort"
+          name="prayers-sort"
+          :options="sortOptions"
+          :label="t('common.sort')"
+          emit-value
+          map-options
+          outlined
+          @update:model-value="onSort"
+        />
+      </div>
+      <div class="col-12 col-sm-6">
+        <q-select
+          :model-value="library.prayers.category"
+          name="prayers-category"
+          :options="categoryOptions"
+          :label="t('common.category')"
+          emit-value
+          map-options
+          outlined
+          @update:model-value="onCategory"
+        />
+      </div>
+    </div>
 
     <q-banner v-if="library.prayers.error" class="bg-warning text-white q-mb-md" role="alert">
       {{ t('common.error') }}

@@ -75,6 +75,47 @@ describe('useLibraryStore - stronicowane pieśni', () => {
     expect(store.songs.hasMore).toBe(false)
   })
 
+  it('setSort ustawia porządek i wczytuje stronę pierwszą z sortem', async () => {
+    repos.songs.page
+      .mockResolvedValueOnce(page([song('a')], 1, 2))
+      .mockResolvedValueOnce(page([song('b')], 1, 1))
+
+    const store = useLibraryStore()
+
+    await store.songs.load('pil-1')
+    expect(store.songs.sort).toBe('')
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', { page: 1, perPage: 30 })
+
+    await store.songs.setSort('title')
+
+    expect(store.songs.sort).toBe('title')
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', {
+      page: 1,
+      perPage: 30,
+      sort: 'title',
+    })
+    expect(store.songs.items.map((item) => item.id)).toEqual(['b'])
+  })
+
+  it('setCategory filtruje po kategorii i wczytuje stronę pierwszą', async () => {
+    repos.songs.page
+      .mockResolvedValueOnce(page([song('a')], 1, 2))
+      .mockResolvedValueOnce(page([song('b')], 1, 1))
+
+    const store = useLibraryStore()
+
+    await store.songs.load('pil-1')
+    await store.songs.setCategory('Maryjne')
+
+    expect(store.songs.category).toBe('Maryjne')
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', {
+      page: 1,
+      perPage: 30,
+      category: 'Maryjne',
+    })
+    expect(store.songs.items.map((item) => item.id)).toEqual(['b'])
+  })
+
   it('błąd ustawia komunikat i nie gubi wczytanych pozycji', async () => {
     repos.songs.page.mockResolvedValueOnce(page([song('a')], 1, 2)).mockResolvedValueOnce({
       ok: false,

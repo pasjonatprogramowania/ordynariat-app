@@ -83,6 +83,23 @@ describe('PrayerView', () => {
     expect(wrapper.text()).toContain('Nie znaleziono modlitwy')
   })
 
+  it('renderuje treść w czytelnych sekcjach po trzy zdania', async () => {
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: true,
+      data: {
+        ...prayer,
+        body: 'Pierwsze zdanie. Drugie zdanie. Trzecie zdanie. Czwarte zdanie. Piąte zdanie.',
+      },
+    })
+
+    const { wrapper } = await mountPrayerView()
+    const sections = wrapper.findAll('.prayer-section')
+
+    expect(sections).toHaveLength(2)
+    expect(sections[0]?.text()).toBe('Pierwsze zdanie. Drugie zdanie. Trzecie zdanie.')
+    expect(sections[1]?.text()).toBe('Czwarte zdanie. Piąte zdanie.')
+  })
+
   it('po zmianie slugu w trasie pobiera nową modlitwę', async () => {
     const { wrapper, router } = await mountPrayerView()
     repos.prayers.bySlug.mockResolvedValue({

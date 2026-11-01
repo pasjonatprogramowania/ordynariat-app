@@ -35,4 +35,31 @@ test.describe('Śpiewnik', () => {
     await expect(youtube).toBeVisible()
     await expect(youtube).toHaveAttribute('href', /youtube\.com\/results\?search_query=Nie/)
   })
+
+  test('akordy są po lewej, kliknięcie zmienia tonację', async ({ page }) => {
+    await page.goto('/spiewnik/nie-ma-problemu')
+    const first = page.locator('.utd-chords button').first()
+    await expect(first).toBeVisible()
+    const before = ((await first.textContent()) ?? '').trim()
+
+    await first.click()
+
+    await expect(first).not.toHaveText(before)
+    await expect(page.getByRole('img', { name: 'Chwyt A' })).toBeVisible()
+  })
+
+  test('kliknięcie diagramu pokazuje chwyt na ukulele', async ({ page }) => {
+    await page.goto('/spiewnik/nie-ma-problemu')
+    await page.locator('[title*="ukulele"]').first().click()
+    await expect(page.getByText('Ukulele').first()).toBeVisible()
+  })
+
+  test('udostępnianie pokazuje link do konkretnego utworu', async ({ page }) => {
+    await page.goto('/spiewnik/nie-ma-problemu')
+    await page.getByRole('button', { name: 'Udostępnij' }).click()
+    await expect(page.getByText('Link do utworu')).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Link do utworu' })).toHaveValue(
+      /\/spiewnik\/nie-ma-problemu/,
+    )
+  })
 })

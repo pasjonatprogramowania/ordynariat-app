@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeChord, normalizePolishChord } from './chords.js'
+import { describeChord, normalizePolishChord, transposeChord, ukuleleShape } from './chords.js'
 
 describe('normalizePolishChord', () => {
   it('zamienia polskie molowe oznaczenia na symbole chord-symbol', () => {
@@ -44,5 +44,37 @@ describe('describeChord', () => {
 
   it('zwraca null dla nieparsowalnego symbolu', () => {
     expect(describeChord('G4-3')).toBeNull()
+  })
+})
+
+describe('transposeChord', () => {
+  it('transponuje akord o podaną liczbę półtonów', () => {
+    expect(transposeChord('D', 2)).toBe('E')
+    expect(transposeChord('h', 2)).toBe('C#m')
+  })
+
+  it('zwraca null dla nieparsowalnego symbolu', () => {
+    expect(transposeChord('G4-3', 2)).toBeNull()
+  })
+})
+
+describe('ukuleleShape', () => {
+  it('zwraca chwyty dla akordów ze słownika', () => {
+    expect(ukuleleShape('C')).not.toBeNull()
+    expect(ukuleleShape('h')).not.toBeNull()
+    expect(ukuleleShape('B')).not.toBeNull()
+  })
+
+  it('używa wyłącznie strun 1-4 dla każdego akordu ze słownika', () => {
+    const chords = ['D', 'G', 'A', 'C', 'e', 'E', 'a', 'd', 'h', 'F', 'B', 'F#', 'Gb', 'C#', 'G#', 'A#', 'D#']
+
+    for (const chord of chords) {
+      const shape = ukuleleShape(chord)
+      expect(shape, chord).not.toBeNull()
+      for (const [string] of shape?.fingers ?? []) {
+        expect(string).toBeGreaterThanOrEqual(1)
+        expect(string).toBeLessThanOrEqual(4)
+      }
+    }
   })
 })

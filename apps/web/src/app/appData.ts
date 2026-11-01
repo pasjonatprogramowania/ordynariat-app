@@ -22,13 +22,17 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
 
+  const loadPersonalData = async (id: string): Promise<void> => {
+    await Promise.all([favorites.load(id), userPoints.load(id)])
+  }
+
   const loadAll = async (): Promise<void> => {
     await pilgrimage.load()
     const activeId = pilgrimage.active?.id
     if (!activeId) return
     await library.load(activeId)
     if (session.isAuthenticated) {
-      await Promise.all([favorites.load(activeId), userPoints.load(activeId)])
+      await loadPersonalData(activeId)
     }
   }
 
@@ -45,8 +49,13 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const stopAuth = watch(
     () => session.isAuthenticated,
     (authenticated) => {
-      if (authenticated) return
+      if (authenticated) {
+        const id = pilgrimage.active?.id
+        if (id) void loadPersonalData(id)
+        return
+      }
       void writeQueue.clear().catch(() => undefined)
+      favorites.clear()
       try {
         sessionStorage.removeItem('ordynariat:signup:draft')
       } catch {
@@ -57,7 +66,9 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const stopPilgrimage = watch(
     () => pilgrimage.activeId,
     (id) => {
-      if (id) void library.load(id)
+      if (!id) return
+      void library.load(id)
+      if (session.isAuthenticated) void favorites.load(id)
     },
   )
 

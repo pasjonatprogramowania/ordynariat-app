@@ -23,8 +23,8 @@ import SongbookView from '../SongbookView.vue'
 
 const { repos } = vi.hoisted(() => ({
   repos: {
-    songs: { page: vi.fn() },
-    prayers: { page: vi.fn() },
+    songs: { page: vi.fn(), categories: vi.fn() },
+    prayers: { page: vi.fn(), categories: vi.fn() },
   },
 }))
 
@@ -113,6 +113,8 @@ describe('SongbookView', () => {
     resetSpy.mockClear()
     repos.songs.page.mockReset()
     repos.songs.page.mockResolvedValue(page(songs, 1, 1))
+    repos.songs.categories.mockReset()
+    repos.songs.categories.mockResolvedValue({ ok: true, data: ['Inne', 'Maryjne'] })
   })
 
   it('wczytuje pierwszą stronę przez paged store, a nie cały śpiewnik', async () => {
