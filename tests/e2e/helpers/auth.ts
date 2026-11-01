@@ -4,9 +4,23 @@
  * Kod pochodzi z endpointu testowego, który istnieje WYŁĄCZNIE poza
  * produkcją (`VITE_APP_ENV !== 'production'` + `E2E_TEST_HOOKS=1`).
  * Test negatywny (login-otp.spec.ts) dowodzi, że na produkcji zwraca 404.
+ *
+ * OTP ma limit jednego kodu na 60 s dla adresu (`OTP_COOLDOWN_SECONDS`),
+ * dlatego scenariusze używają unikalnych adresów (`uniqueEmail`), a panel
+ * organizatora loguje się raz przez API (`apiLogin`) zamiast w każdym teście.
  */
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
+
+/** Unikalny adres testowy — omija limit wysyłki kodu na adres. */
+export const uniqueEmail = (prefix = 'e2e'): string =>
+  `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e5)}@example.com`
+
+/** Sesja wystawiona przez `auth-with-otp` (do wstrzyknięcia w localStorage). */
+export interface TestSession {
+  token: string
+  user: { id: string; email: string; role: string }
+}
 
 /** Pełny przepływ: e-mail → kod → widok po zalogowaniu. */
 export const loginAs = async (page: Page, email: string): Promise<void> => {
@@ -25,10 +39,84 @@ export const loginAs = async (page: Page, email: string): Promise<void> => {
 }
 
 /** Kod z ostatniej wiadomości atrapy mailera (tylko środowiska testowe). */
-export const readLastOtp = async (page: Page, email: string): Promise<string> => {
-  const response = await page.request.get(`/api/ordynariat/test/last-otp?email=${encodeURIComponent(email)}`)
-  expect(response.ok()).toBe(true)
-  const body = (await response.json()) as { code?: unknown }
-  expect(typeof body.code).toBe('string')
+export const readLastOtp = async (page: Page, email: string): Promise<string> =>
+  fetchLastOtp(page.request, email)
+
+/** Wariant dla testów logujących się przez API (bez UI). */
+const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<string> => {
+  // Wysyłka OTP jest asynchroniczna: kod w skrzynce atrapy pojawia się chwilę
+  // po odpowiedzi `request-otp`.
+  let body: { code?: unknown } = {}
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get('/api/ordynariat/test/last-otp', { params: { email } })
+        if (!response.ok()) return response.status()
+        body = (await response.json()) as { code?: unknown }
+        return typeof body.code === 'string' ? 'ok' : 'brak kodu'
+      },
+      { timeout: 10_000 },
+    )
+    .toBe('ok')
   return body.code as string
+}
+
+/**
+ * Logowanie przez API: `request-otp` → `last-otp` → `auth-with-otp`.
+ *
+ * Scenariusze panelu potrzebują konta z rolą `admin`; logowanie przez UI
+ * w każdym teście blokowałoby limit 60 s na adres.
+ */
+export const apiLogin = async (request: APIRequestContext, email: string): Promise<TestSession> => {
+  const otpResponse = await requestOtp(request, email)
+  const { otpId } = (await otpResponse.json()) as { otpId: string }
+  const code = await fetchLastOtp(request, email)
+
+  const authResponse = await request.post('/api/collections/users/auth-with-otp', {
+    data: { otpId, password: code },
+  })
+  expect(authResponse.ok(), 'auth-with-otp').toBe(true)
+  const { token, record } = (await authResponse.json()) as {
+    token: string
+    record: { id: string; email: string; role: string }
+  }
+  return { token, user: { id: record.id, email: record.email, role: record.role } }
+}
+
+/**
+ * `request-otp` z tolerancją limitów PocketBase: `*:requestOTP` (20 / h na IP)
+ * i cooldown `OTP_COOLDOWN_SECONDS` (60 s na adres). Ponawiamy do minuty.
+ */
+const requestOtp = async (request: APIRequestContext, email: string) => {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const response = await request.post('/api/collections/users/request-otp', { data: { email } })
+    if (response.ok()) return response
+    if (response.status() !== 429) break
+    const retryAfter = Number(response.headers()['retry-after'] ?? 0)
+    await new Promise((resolve) => setTimeout(resolve, Math.max(retryAfter * 1000, 5000)))
+  }
+  throw new Error(`request-otp: limit żądań OTP nie pozwolił wysłać kodu na ${email}`)
+}
+
+/** Odtwarza sesję w przeglądarce (klucze `SessionStore`, bez ponownego OTP). */
+export const restoreSession = async (page: Page, session: TestSession): Promise<void> => {
+  await page.addInitScript(
+    ([token, user]) => {
+      localStorage.setItem('ordynariat:token', token)
+      localStorage.setItem('ordynariat:user', user)
+    },
+    [session.token, JSON.stringify(session.user)] as const,
+  )
+}
+
+/** Identyfikator pielgrzymki po slugu (trasa panelu wymaga `:id`, nie slugu). */
+export const findPilgrimageId = async (request: APIRequestContext, slug: string): Promise<string> => {
+  const response = await request.get('/api/collections/pilgrimages/records', {
+    params: { perPage: 1, fields: 'id,slug', filter: `slug="${slug}"` },
+  })
+  expect(response.ok(), 'pilgrimages').toBe(true)
+  const body = (await response.json()) as { items?: Array<{ id?: unknown }> }
+  const id = body.items?.[0]?.id
+  expect(typeof id, `pielgrzymka o slugu ${slug}`).toBe('string')
+  return id as string
 }

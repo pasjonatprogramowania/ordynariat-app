@@ -12,9 +12,14 @@
  */
 import { expect, test } from '@playwright/test'
 
-// Z-18: scenariusze gotowe, ale wymagaja seeda kont i zgodnosci data-testid
-// z realnym UI (follow-up po Z-18). Nie blokuja CI do czasu dopasowania.
-test.skip(true, 'E2E wymaga seeda kont i zgodnosci data-testid z UI (follow-up T-10)')
+// Skan axe (2026-11-01) zgłasza serious/critical na każdej trasie, m.in.
+// `aria-required-children` (q-list w `nav-drawer`), `color-contrast`,
+// `aria-command-name`/`nested-interactive` (markery Leaflet). Bramka
+// `expectNoSeriousViolations` nie może przejść, dopóki UI ich nie naprawi.
+test.skip(
+  true,
+  'axe: serious/critical na wszystkich trasach (aria-required-children, color-contrast, markery mapy)',
+)
 import { expectNoSeriousViolations, scanPage } from './helpers/axe'
 
 const ROUTES = [

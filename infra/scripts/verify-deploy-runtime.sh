@@ -116,16 +116,20 @@ current_tag() {
 }
 
 assert_tag() {
-  local expected="$1" got image cid
+  local expected="$1" got svc image cid
   got="$(current_tag)"
   [ "$got" = "$expected" ] || fail "IMAGE_TAG=${got}, oczekiwano ${expected}"
-  cid="$(compose ps -q api)"
-  [ -n "$cid" ] || fail "brak uruchomionego kontenera api"
-  image="$(docker inspect "$cid" --format '{{.Config.Image}}')"
-  case "$image" in
-    *":${expected}") ;;
-    *) fail "kontener api używa ${image}, oczekiwano tagu ${expected}" ;;
-  esac
+  # Deploy przełącza wszystkie trzy obrazy — sprawdzamy każdy kontener,
+  # nie tylko API, żeby nie przeoczyć starej wersji web/admin.
+  for svc in api web admin; do
+    cid="$(compose ps -q "$svc")"
+    [ -n "$cid" ] || fail "brak uruchomionego kontenera ${svc}"
+    image="$(docker inspect "$cid" --format '{{.Config.Image}}')"
+    case "$image" in
+      *":${expected}") ;;
+      *) fail "kontener ${svc} używa ${image}, oczekiwano tagu ${expected}" ;;
+    esac
+  done
 }
 
 run_smoke() {
@@ -264,7 +268,9 @@ assert_tag "$NEW_TAG"
 grep -q 'backup: OK' "$LOG_DIR/deploy.log" || fail "deploy nie potwierdził backupu"
 grep -q 'smoke test: OK' "$LOG_DIR/deploy.log" || fail "deploy nie potwierdził smoke testu"
 if [ "$ENCRYPTED_BACKUP" = "1" ]; then
-  find "$BACKUP_DEST" -maxdepth 1 -name '*.tar.gz.age' | grep -q . \
+  # -print -quit zamiast | grep -q: grep kończy potok wcześnie, a przy
+  # pipefail find dostawał SIGPIPE i test fałszywie padał przy wielu plikach.
+  [ -n "$(find "$BACKUP_DEST" -maxdepth 1 -name '*.tar.gz.age' -print -quit)" ] \
     || fail "brak zaszyfrowanego archiwum backupu"
 fi
 compose logs --no-color api >"$LOG_DIR/api-after-deploy.log" 2>&1

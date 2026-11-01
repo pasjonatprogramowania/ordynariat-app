@@ -74,6 +74,8 @@
     "inspiration": "Inspiracja na dziś",
     "inspirationText": "Niech twoje życie mówi głośniej o Bogu niż twoje usta.",
     "empty": "Nie znaleziono modlitwy",
+    "search": "Szukaj modlitw, treści...",
+    "filterCategories": "Filtry kategorii modlitw",
     "favorite": "Dodaj do ulubionych",
     "unfavorite": "W ulubionych",
     "share": "Udostępnij",
@@ -81,7 +83,8 @@
   },
   "songbook": {
     "title": "Śpiewnik",
-    "search": "Szukaj pieśni, kategorii...",
+    "search": "Szukaj pieśni, tekstu, tagów...",
+    "filterTags": "Filtry tagów pieśni",
     "noResults": "Nie znaleziono pieśni",
     "count": "1 pieśń | {count} pieśni | {count} pieśni | {count} pieśni",
     "author": "Autor sł.",

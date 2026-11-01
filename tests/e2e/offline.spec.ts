@@ -6,9 +6,11 @@
  */
 import { expect, test } from '@playwright/test'
 
-// Z-18: scenariusze gotowe, ale wymagaja seeda kont i zgodnosci data-testid
-// z realnym UI (follow-up po Z-18). Nie blokuja CI do czasu dopasowania.
-test.skip(true, 'E2E wymaga seeda kont i zgodnosci data-testid z UI (follow-up T-10)')
+// Weryfikacja 2026-11-01 na stosie docker: service worker rejestruje się i
+// aktywuje (`/sw.js`), ale Cache Storage zostaje pusty — precache nie zapisuje
+// powłoki, więc `page.reload()` offline kończy się `ERR_INTERNET_DISCONNECTED`.
+// Aktywacja wymaga naprawy precache w buildzie PWA (poza zakresem testów).
+test.skip(true, 'brak wpisów w Cache Storage po aktywacji SW — offline nie ma czego serwować')
 import { goOffline, goOnline, waitForServiceWorker } from './helpers/offline'
 
 // WebKit ma ograniczone wsparcie `setOffline` (T-11 § 8) — scenariusze
