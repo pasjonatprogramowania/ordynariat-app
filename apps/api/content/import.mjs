@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { validateGeneratedCatalog } from './validate.mjs'
 
 const CONTENT_DIR = dirname(fileURLToPath(import.meta.url))
+// Zmiana logiki importu wymaga ponownego zapisu rekordów na istniejących bazach.
+const IMPORTER_VERSION = '2'
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
@@ -89,7 +91,13 @@ export function itemsForPilgrimage(generated, editorial, pilgrimageSlug) {
   for (const item of generated) merged.set(itemKey(item), item)
   for (const item of editorial) {
     if (item.pilgrimage_slug && item.pilgrimage_slug !== pilgrimageSlug) continue
-    merged.set(itemKey(item), item)
+    const key = itemKey(item)
+    const existing = merged.get(key)
+    // Nieopublikowany szkic redakcyjny nie może przesłonić publicznej treści
+    // wygenerowanej. Opublikowany rekord redakcyjny nadal ma pierwszeństwo.
+    if (!existing || item.is_published === true || existing.is_published !== true) {
+      merged.set(key, item)
+    }
   }
   return [...merged.values()]
 }
@@ -225,7 +233,7 @@ async function main() {
     process.exit(1)
   }
 
-  const version = contentVersion([editorialRaw, generatedRaw])
+  const version = contentVersion([IMPORTER_VERSION, editorialRaw, generatedRaw])
   const token = await login()
   let pilgrimages = await listAll('pilgrimages', token, 'status = "published"', 'id,slug')
   if (SINGLE_PILGRIMAGE) {

@@ -5,6 +5,7 @@ import {
   api,
   contentVersion,
   escapeFilterValue,
+  itemsForPilgrimage,
   searchText,
   toPayload,
 } from '../../../apps/api/content/import.mjs'
@@ -72,6 +73,27 @@ test('searchText normalizuje białe znaki i łączy tytuł z treścią', () => {
 
 test('escapeFilterValue neutralizuje cudzysłowy i ukośniki', () => {
   assert.equal(escapeFilterValue('Barka "D" \\ G'), 'Barka \\"D\\" \\\\ G')
+})
+
+test('itemsForPilgrimage: opublikowana treść wygrywa z nieopublikowanym szkicem', () => {
+  const draft = { ...song, title: 'Szkic', is_published: false, pilgrimage_slug: 'demo' }
+  const items = itemsForPilgrimage([song], [draft], 'demo')
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'Barka')
+})
+
+test('itemsForPilgrimage: opublikowany rekord redakcyjny ma pierwszeństwo', () => {
+  const verified = { ...song, title: 'Redakcyjna', is_published: true, pilgrimage_slug: 'demo' }
+  const items = itemsForPilgrimage([song], [verified], 'demo')
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'Redakcyjna')
+})
+
+test('itemsForPilgrimage: rekord redakcyjny innej pielgrzymki jest pomijany', () => {
+  const other = { ...song, title: 'Inna', pilgrimage_slug: 'other' }
+  const items = itemsForPilgrimage([song], [other], 'demo')
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'Barka')
 })
 
 test('api ponawia żądanie po 429 i respektuje Retry-After', async () => {
