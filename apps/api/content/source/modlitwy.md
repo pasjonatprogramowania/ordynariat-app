@@ -381,41 +381,6 @@ Amen."
 
 Agnieszka B. (Benaga)
 
-## "Ojcze Nasz" w wielu językach
-
-Abbun Dbashmayo
-
-(język aremejski)
-
-Abbun dbashmayo, netquadash shmokh, titeh malkutock; nehweh sebyonokh, aykano dbasmayo of baro hab lan lahmc dsunquonan yawmono washbuq lan hawbayn wahtohayn aykano dofhan shbaqn lhayobayn. wlo telan lnesyuno, elo fason men bisho; metul dilokhi malkuto whaylo wteshbuhto lolan olmin. Amen.
-
-Our Father in Aramaic transliteriation: read as english
-
-Ateunyanpi mahpiya
-
-(język Indian Dokota)
-
-Ateunyanpi mahpiya ekta nanke kin; Nicaze kin wakandapi kte; Nitokiconze kin u kte. Mahpiya ekta token nitawacin econpi kin, maka akan hecen econpi nunwe. Anpetu kin de taku-yutapi unku-po: ka waunhtanpi kin unkicicazuzu-po, unkis iyecen tona ecinsniyan unkokicihanyanpi hena iyecen wicunkicicazuzupi kin. Wowawiyuta-nye kin he en iyaye un
-Wokiconze kin, wowasake kin, wowitan kin, henakiya owihanke wanin nitawa nunwe. Amen.
-
-Wamama höiwa
-
-(język Szawante)
-
-Wamama höiwa u te're ahöimana Mo. Danho'uma a ama 're dawata dza'ra mono bö, Anhitsi we na. We wama 're anhamra mono bö WanhimThö'a da. Ama we na're höimana dza'ra mono bö Höiwa u ha ti'ab dema. Bötö nhidöpötsi watsa, ate wama're anhomri mono. Wawatsede iböre , a te wawi 're anhamra mono. Ane watsire ha wa' ama 'rewatsete dza'ra monomhma Wawatsete da, a te wawi tsawi na. Mri iwe'o ha, te wawi 're anhitsitsi mono. Ane!
-
-ks. Tadeusz Szmidt SDB "Krew nad Rio das Mortes"
-wyd. Poligrafia Salezjańska Kraków 2000
-
-Pao, rakojere
-
-(język Borowo)
-
-Pao, rakojere aru tadawu, Boe eiamedu ataidudo akieji; Mato ćedae apemegatabo; Boeewo nono keje, boe magai Baru tadu du reore. Mari jamedu jiwu ćege maku ćenai awuji; Awudugugo ćeei ćebga boeji,nono ćewudugugodu magai ro pegare ćewududo boe perareuto, mare ćeginorudo oe pegareu boe piji. Oino godu.
-
-ks. Tadeusz Szmidt SDB "Krew nad Rio das Mortes"
-wyd. Poligrafia Salezjańska Kraków 2000
-
 ## Aby ludzie byli dobrzy dla zwierząt
 
 Boże, Ty stworzyłeś tak bogaty świat, a nam pozwoliłeś panować nad wszelkim stworzeniem. Mówiłeś przez proroka, że gdy przyjdziesz na ziemię, lew będzie leżał z jagnięciem, dziecko będzie się bawić w norze żmii. Przyjmowałeś krew zwierząt jako przebłaganie za grzechy ludzi. Panie Jezu, Ty zechciałeś narodzić się wśród zwierząt, a nauczając przykazałeś nam głosić Ewangelię wszelkiemu stworzeniu. Wiem, że one też czują głód, zimno, ból, smutek. Potrafią być wierne człowiekowi i oskarżać nas o drapieżność. Niech nikt z ludzi nie czyni im krzywdy. Kazałeś nam, Panie, patrzeć na ptaki niebieskie i od nich uczyć się zaufania do Ojca. Godłem naszym jest orzeł biały, abyśmy od niego uczyli się wzbijać ku niebu. Daj nam przekonanie, że Ojciec niebieski pamięta o nas bardziej niż o stadzie wróbli.
@@ -702,7 +667,7 @@ W obecności Maryi, naszej Matki, Aniołów i Świętych zbliżam się z wiarą,
 
 Ufając w Twoją Miłość do nas, słabych ludzi, zagrożonych napaściami duchów ciemności, z pomocą Aniołów i Świętych obmywam w Twej życiodajnej, oczyszczającej Wodzie siebie i moich braci.
 
-(Można wymienić konkretne osoby i grupy ludzi -	żyjących i zmarłych).
+(Można wymienić konkretne osoby i grupy ludzi - żyjących i zmarłych).
 
 Z Aniołami i Świętymi oddaję hołd, cześć i uwielbienie Twojej Boskiej Krwi... (zatrzymać się na moment adoracji) i z ich pomocą zanurzam w niej siebie i moich braci.
 
@@ -1007,24 +972,6 @@ Niech będzie pochwalony św. Józef, Jej przeczysty Oblubieniec!
 
 Niech będzie uwielbiony Bóg w swoich Aniołach i w swoich świętych!
 
-## Alergia na modlitwę?
-
-Dwukrotnie już jako ksiądz zostałem zawstydzony przez świeckich ich podejściem do modlitwy. Pierwszy raz, gdy mocno zmęczony tempem życia poszedłem do znajomej lekarki. Ta, bez cienia złośliwości zaordynowała mi: geriavit i różaniec. Różaniec miałem odmawiać zwłaszcza w samochodzie, gdy stoję w warszawskich korkach, spóźniając się na kolejne "bardzo ważne" spotkania. Przyznaję, że pomogło. Tym bardziej, że to ktoś świecki zaczął "księdza uczyć pacierza". Odtąd najwięcej różańców odmawiam właśnie za kółkiem. I nic nie wskazuje, aby przy obecnym tempie budowy dróg, autostrad i mostów, cokolwiek miało się w tej sprawie zmienić.
-
-Drugi raz podejściem do modlitwy zawstydziła mnie pewna rodzina. Jedna z tych, które lubię czasem odwiedzać. Panuje w niej bowiem taki zwyczaj, że punktualnie o 20.00, niezależnie od wszystkiego, dzieci kładzie się tam do snu. Przedtem jednak tato, mama i cała czeredka zbierają się w sypialni, by na kolanach dziękować Bogu za przeżyty dzień i prosić Go w rozmaitych, nie tylko własnych, intencjach. A skoro trafiłem na ten właśnie moment, zostałem zaproszony do rodzinnej modlitwy. I chociaż zajmuję się tym niejako zawodowo, to tym razem, zaskoczony spontanicznością i naturalnością rozmowy z Bogiem, cicho klęczałem z boku, z obawą, aby nie spłoszyć wyjątkowej atmosfery.
-
-Poniedziałkowa "Rzeczpospolita" opisała szokującą historię pewnej brytyjskiej pielęgniarki, Caroline Petrie, która została ukarana za "naruszenie równości i różnorodności" pacjentów. A chodziło zwyczajnie o to, że pani Petrie, odchodząc od łóżka starego i ciężko chorego pacjenta, obiecała, że się w jego intencji pomodli. Postępowanie dyscyplinarne przeciwko pobożnej pielęgniarce wszczęto, choć pacjent nie złożył na nią skargi. Grozi jej nawet wydalenie z pracy i zakaz wykonywania zawodu, bo już sama obietnica modlitwy może ponoć komuś sprawić przykrość. Można się tylko pocieszać, że nam to jeszcze nie grozi. Jeszcze...
-
-Skąd bierze się tak schizofreniczne podejście do chrześcijańskiej modlitwy? Bo nie wyobrażam sobie, aby zaczęto ścigać muzułmanina, który by pięć razy dziennie rozkładał na ulicach Londynu swój dywanik i modlił się choćby i za samą brytyjską królową. Ani żyda, który by w jej intencji recytował psalmy. Czy modlący się chrześcijanie są bardziej niebezpieczni dla europejskiego porządku? A może mniej stanowczy w swoich praktykach?
-
-Problem z obecnością modlitwy w przestrzeni publicznej zaczyna się chyba wtedy, gdy traci ona swoją naturalność. Gdy gubi się między fałszywą dewocją i przesadną intymnością. Stosunek do modlitwy wypracowuje się w domu, skąd człowiek wynosi wzorce, które podświadomie traktuje jako punkt odniesienia na całe życie. I nie ma znaczenia, że w pierwszych latach ze słów rodzinnego pacierza dziecko niewiele rozumie, a kilkanaście lat później już w nim nie uczestniczy. Punkt odniesienia zostaje. Dlatego ważne jest, aby rodzice potrafili codziennie razem ze swymi dziećmi stawać na modlitwie przed Bogiem. Aby modlitwa od dzieciństwa kojarzyła się człowiekowi z atmosferą bezpieczeństwa i szczerości, której doświadcza, mając obok siebie tatę i mamę. Aby była czymś tak naturalnym, jak wspólny posiłek. Uzdrowienie modlitwy rodzinnej jest chyba najlepszą drogą do odważnego apostolstwa modlitwy i wyleczenia świata z pojawiającej się na nią alergii.
-
-Ks. Henryk Zieliński
-
-Tekst pochodzi z Tygodnika
-
-Idziemy, 8 lutego 2009
-
 ## Aniele Boży
 
 Aniele Boży,
@@ -1241,8 +1188,6 @@ oczy dzieciom niech obmyje,
 bo gdy twarz tę ujrzą czystą,
 wstyd na wieki ich zabije.
 
-X
-
 Krzyż, z ogrodu wyciosany, już podpiera
 swego Pana, bez korzenia rośnie w skale,
 wieczna zieleń jemu dana.
@@ -1426,7 +1371,7 @@ Na stole krzyż, płonącą świeca (od chrztu św.), woda święcona i kropidł
 BŁOGOSŁAWIEŃSTWO SYNA
 
 Ojciec:
- Ukochany Synu. Od dziś Ty będziesz Mężem, Ojcem twej przyszłej rodziny. Buduj swe życie małżeńskie, rodzinne na mocnym fundamencie - na wspólnej, wzajemnej miłości i wierności Bogu i Jego przykazaniom. Niech błogosławi Cię Wszechmogący Bóg, który jest Miłością - Ojciec i Syn i Duch święty.
+Ukochany Synu. Od dziś Ty będziesz Mężem, Ojcem twej przyszłej rodziny. Buduj swe życie małżeńskie, rodzinne na mocnym fundamencie - na wspólnej, wzajemnej miłości i wierności Bogu i Jego przykazaniom. Niech błogosławi Cię Wszechmogący Bóg, który jest Miłością - Ojciec i Syn i Duch święty.
 
 Syn: Amen
 
@@ -1564,246 +1509,13 @@ R. Niech zwróci ku Tobie Swą twarz i niech spłynie na ciebie Jego łaska.
 
 D. Amen.
 
-R. Niech zwróci ku tobie swój wzrok i obdaruje cię Swym	pokojem.
+R. Niech zwróci ku tobie swój wzrok i obdaruje cię Swym pokojem.
 
 D. Amen.
 
 Wszyscy czynią znak krzyża mówiąc:
 
 W imię Ojca i Syna, i Ducha Świętego. Amen.
-
-## Chwila modlitwy
-
-Różnie można nazwać tę formę modlitwy. Taką modlitwę praktykował Jezus, kiedy od czasu do czasu kierował wezwania do Ojca, na przykład: "Wysławiam Cię Ojcze, Panie nieba i ziemi, bo zakryłeś te sprawy przed mądrymi i roztropnymi, a objawiłeś je prostaczkom". Tę formę modlitwy można teoretycznie nazywać aktami strzelistymi, nawiedzeniem, itp.
-
-Chciałbym zwrócić uwagę na chwilowe nawiedzanie kościoła, wejście do kościoła "na chwilę".
-
-"Chwila modlitwy" jest bardzo ważna. Po pierwsze - ma charakter niezwykle osobisty. Przychodzimy, żeby zupełnie sam na sam stanąć przed Panem i tylko przed Nim. Nie ma prawie w ogóle śladu kogoś innego, innej osoby - tyko ja i Pan. Chodzi wyłącznie o spotkanie z Tajemnicą. To poważna lekcja w szkole modlitwy! Można powiedzieć, że żadna inna forma modlitwy nie jest tak intensywnie naznaczona spotkaniem z Tajemnicą i owym "sam z sam" z Umiłowanym.
-
-Po drugie "chwila modlitwy" związana jest (najczęściej) z konkretną sytuacją życiową i to w wielorakim sensie. Wpadamy do kościoła na "chwilę modlitwy" w bardzo konkretnych okolicznościach, między czymś, a czymś (przed szkołą albo po szkole, w czasie zakupów, w drodze na urodziny). Wpadamy do kościoła na "chwilę modlitwy", bo tego właśnie "teraz" potrzebujemy. To teraz może być duże, ale może być też małe, może być bolesne, a może być szczęśliwe, może być głośne albo ciche. Wpadamy, bo "teraz" odczuwały taką potrzebę.
-
-"Chwila modlitwy" jest najbardziej praktycznym i dosłownym przeniesieniem codzienności przed Pana. Wchodzimy na nią wraz z całą codziennością. Co ciekawe, codzienność wtedy nie przeszkadza, a wręcz wspiera skupienie na Tajemnicy Boga. To także poważna lekcja na drodze modlitwy!
-
-"Chwili modlitwy" nie da się zaplanować. Nie przewidzisz, kiedy wejdziesz do kościoła ani tego czy wejdziesz, czy będzie czas. Ta nieuchwytność "chwili modlitwy" w twardych ramach codziennych planów jest piękna. Ona ma szansę pokazać, dać "odczuć", na czym polega spontaniczność w modlitwie, co znaczy wolność na modlitwie. "Chwila modlitwy" jest swoistym dopełnieniem naszego radykalizmu dynamicznego. Radykalizm dynamiczny, któremu nie towarzyszy "chwila modlitwy", jest trochę zimny, suchy i schematyczny. Modlitwa chwilowa ożywia radykalizm, radykalizm wspiera modlitwę chwilą.
-
-"Chwila modlitwy" trwa chwilę - i koniec, i dalsze życie, zmaganie, niepokoje.
-
-Zapraszam Cię na (częstą) "chwilę modlitwy". Nie zastąpi ona innych form modlitwy i nie takie jest jej zadanie. Niech ona stanie się jedną ze ścieżek, po których idziesz (biegniesz) na spotkanie z Bogiem. Praktykuj ją tylko wtedy, kiedy masz na to ochotę. Nie musisz wchodzić do każdego napotkanego kościoła czy kaplicy - nie o to chodzi. Kiedy masz na to ochotę - wejdź do kościoła "na chwilę", minutę, dwie. Stań wobec obecnej w świątyni Tajemnicy. Posłuchaj, jak bije twoje serce, jak brzmi twój oddech. Może masz coś szczególnego albo zupełnie nieistotnego do powiedzenia Panu? Powiedz! A potem idź dalej.
-
-"Chwila modlitwy" jest swoistym termometrem całej modlitwy. Dochodzi w niej do głosu pragnienie zjednoczenia z Bogiem, pragnienie poszukiwania i kochania Boga. Jest przypomnieniem także o Bożej miłości. Jest oddechem, uwolnieniem od schematów, "nieoficjalnym" spotkaniem z Ukochanym i Kochającym Bogiem.
-
-Ojciec Piotr z Tyńca
-
-## Co jest ważniejsze: modlitwa czy pomoc bliźniemu?
-
-Jedno i drugie jest bardzo ważne, nie można niczego zaniedbać. Jeżeli podczas modlitwy ktoś potrzebuje pomocy (np. przyszedł w odwiedziny, chce porozmawiać), to trzeba przerwać modlitwę i spotkać się z Panem Jezusem, który przyszedł w tym człowieku. Pomoc bliźniemu nie może jednak odbywać się kosztem modlitwy, tzn. nie można stale działać dla bliźnich zaniedbując modlitwę, bo wówczas człowiek stanie się pusty i nie będzie mógł innym przekazywać Bożej miłości. Ważna jest systematyczność w modlitwie i nie zmniejszanie jej pod względem czasowym. Ograniczenie modlitwy co do czasu może być tylko na pewien krótki okres, kiedy rzeczywiście zewnętrzne warunki wymagają wyjątkowego zajęcia się bliźnimi. Na dłuższą metę jest to niedopuszczalne, gdyż ze spotkań z Bogiem na modlitwie czerpie się siłę i motywację do prawdziwej miłości bliźniego.
-
-ks. Jacek Hadryś
-
-## Co należy czynić, aby codzienniy pacierz był prawdziwą modlitwą?
-
-To wynika z samej definicji modlitwy. Aby modlić się prawdziwie (a zatem i dobrze odmawiać codzienny pacierz) potrzeba przede wszystkim na samym początku uświadomić sobie obecność Boga (czyli to, iż do Niego się zwracam). Ta świadomość spotkania z Nim, połączona z wewnętrznym rozbudzeniem pragnienia spotkania, jest bardzo ważna. Gdy do tego mam w sercu miłość ku Niemu (tzn. oddaję się Jemu, chcę Mu się we wszystkim podobać), to wówczas zaczyna się prawdziwa modlitwa. Rzecz jasna, jeśli ktoś Boga nie kocha, ale się Go boi, to będzie mu bardzo trudno prawdziwie modlić się.
-
-ks. Jacek Hadryś
-
-## Co należy czynić, aby modlitwa myślna była jak najlepsza?
-
-Oprócz stosowania rad dotyczących warunków dobrej modlitwy (omówionych powyżej), warto często korzystać z Pisma Świętego oraz "dokarmiać", pobudzać modlitwę myślną przez lekturę duchową.
-
-ks. Jacek Hadryś
-
-## Co należy czynić, aby się dobrze modlić?
-
-Na naszą modlitwę wpływa wiele czynników. Aby ona była dobra ważne jest nie tylko bezpośrednie do niej przygotowanie, ale również ogólne życiowe nastawienie. Należy pamiętać, że na modlitwę wpływają nie tylko czynniki wewnętrzne, lecz także czynniki czysto zewnętrzne, takie jak np. zmęczenie, niewyspanie, miejsce modlitwy, pora dnia itp. Ogólnie mówi się o tzw. dalszym i bliższym przygotowaniu do modlitwy.
-
-ks. Jacek Hadryś
-
-## Co należy uczynić, aby móc rozwijać swoje życie modlitewne?
-
-Przede wszystkim należy wywalczyć sobie czas na modlitwę. To jest wstępny warunek bycia człowiekiem modlitwy. Nie tyle chodzi o znalezienie czasu na spotykanie się z Bogiem, co o wywalczenie go (czyli znalezienie za wszelką cenę, nawet kosztem rezygnacji z czegoś, np. ze snu czy z innych zajęć) i to w odpowiedniej ilości. Bez tego nie ma co w ogóle mówić o modlitwie. Pan Jezus, kiedy nie miał czasu na modlitwę z powodu wielkiego naporu ludzi, okradał się ze snu (np. wstawał przed świtem, gdy jeszcze było ciemno).
-
-ks. Jacek Hadryś
-
-## Co należy zrobić, jeśli modlitwą jest źle z powodu zaniedbań w życiu religijnym?
-
-Przede wszystkim należy wrócić do wierności Panu Bogu, zerwać z grzechem, pojednać się z Bogiem w sakramencie pokuty, zacząć prowadzić systematyczne życie modlitwy i spokojnie czekać zdając się na Boże prowadzenie. Trzeba także pamiętać, że wierność w modlitwie jest co najmniej tysiąc razy ważniejsza od tego jak się ją uczuciowo przeżywa.
-
-ks. Jacek Hadryś
-
-## Co pomaga w skupieniu podczas modlitwy?
-
-Pomaga ogólna życiowa postawa oraz zwykła umiejętność koncentracji (tak jak np. przy odrabia niu lekcji). Bezpośrednio w skupieniu może pomóc odpowiedni wybór miejsca i czasu (np. trudno skupić się, gdy z sąsiedniego pokoju dochodzą odgłosy filmu oglądanego przez kogoś z domowników; trudno skupić się także wtedy, kiedy chce się modlić bezpośrednio po wykonaniu jakiejś absorbującej czynności, np. po obejrzeniu meczu). Ważne jest poświęcenie czasu na świadome wyciszenie, stanięcie w obecności Bożej, zatęsknienie za Bogiem. Warto skorzystać z zewnętrznych znaków (np. z krzyżyka czy obrazka).
-
-ks. Jacek Hadryś
-
-## Co robić, jeżeli nic "nie wychodzi" z modlitwą, jeżeli ciągle nie udaje się wyciszyć i skupić?
-
-Trzeba wtedy szukać innych sposobów trwania modlitewnego przy Jezusie Przyjacielu. Warto wówczas spokojnie czytać E wangelię (czytać, a nie silić się na rozważanie, jeśli i tak nic nie wychodzi) czy odmawiać znaną modlitwę (np. różaniec). Można spróbować jeszcze inaczej: pisać list do Pana Jezusa (nie będzie to forma zabawy, ale pisemne zwrócenie się do Boga, zatem modlitwa; pisanie samo w sobie pomoże się skupić, zmobilizować).
-
-ks. Jacek Hadryś
-
-## Co robić? modlić się
-
-W czasach, gdy ukazywały się moje artykuły w "Rycerzu Niepokalanej" pod ogólnym tytułem Zagrożenia duchowe, a szczególnie teraz, gdy zbiorek tych artykułów znalazł się na rynku w postaci książeczki (Wyd. Michałineum 1993), trafiam na zarzut, że wszędzie widzę tylko negatywy. Dopatrywanie się zagrożeń dookoła to ponoć szukanie dziury w całym, to brak zrozumienia dla dobrych intencji itd. Jest w tych zarzutach ziarenko prawdy. Nie można stale patrzeć tylko na ciemną stronę każdej sprawy. Choć zagrożeń ignorować nie wolno i do tego tematu będę wracał, teraz postanowiłem zacząć pisać o tym, co można i trzeba robić pozytywnego.
-
-Św. Benedykt, twórca Europy chrześcijańskiej, rzucił hasło połączenia modlitwy i pracy. Ora et labora. W tej kolejności. Pierwszym więc zadaniem każdego człowieka wychowanego w kręgu cywilizacji łacińskiej jest modlitwa. To może robić każdy i w każdej sytuacji.
-
-Św. Ignacy Loyola to samo hasło sprecyzował jeszcze dobitniej. Modlić się musimy tak, jakby wszystko zależało od Pana Boga, a działać tak, jakby wszystko zależało od nas. To samo mówił św. Maksymilian Kolbe.
-
-Modlitwa to potężny oręż
-
-Każda sprawa, którą podejmujemy, gdy wsparta jest modlitwą, będzie wartościowsza, skuteczniejsza, wyda lepsze owoce. Nieraz wydaje nam się, że modlitwa nie jest wysłuchana. Ale to nieprawda. Modlitwa zawsze jest wysłuchana. Bywa ednak, że odpowiedź na nasze prośby jest rdmowna. To wcale nie jest tak, że to, o co prosimy, musi być zaraz najlepszym rozwiązaniem. Pan Bóg wie lepiej i na swój sposób pisze po naszych krzywych ścieżkach. Ale mimo tych negatywnych czasem odpowiedzi na nasze prośby, modlitwa nigdy nie jest zmarnowanym wysiłkiem. Owoce mogą się pojawić po wielu latach, jakoś zupełnie inaczej lub dopiero w przyszłym życiu.
-
-Wiedzieli to nasi przodkowie śpiewając Bogurodzicą przed bitwą. Wiedzieli to twórcy Konstytucji 3 Maja. Jej oficjalna nazwa to "Ustawa rządowa w imię Boga w Trójcy Świętej Jedynego". Podobnie Konstytucja Marcowa z 1921 r. zaczyna się od słów: "W imię Boga Wszechmogącego!" Był zwyczaj wśród Polaków, że listy rodzinne zaczynano od słów: "Niech będzie pochwalony Jezus Chrystus!" Do dzisiaj w wielu domach tak się witamy wchodząc. Modlimy się lub żegnamy przed posiłkiem, przed rozpoczęciem podróży. Znaczymy znakiem krzyża świętego chleb przed krojeniem. Coraz częściej ludzie wstydzą się tych publicznych znaków pobożności. W kościele, owszem, modlą się, indywidualnie i zbiorowo, ale w życiu codziennym unikają manifestowania modlitwy. Brak jej w ustawach państwowych, w sądzie, w interesach. Są pretensje o przywrócenie jej do szkół. Nowa literatura stroni od pobożności. Tymczasem nasza literatura piękna, ta naprawdę piękna, tchnie modlitwą.
-
-Cyprian Kamil Norwid modlił się,
-
-Do kraju tego, gdzie pierwsze ukłony,
-
-Są jak odwieczne Chrystusa wyznanie,
-
-"Bądź pochwalony!"
-
-Tęskno mi, Panie...
-
-Adam Mickiewicz modlił się,
-
-Panno święta, co Jasnej bronisz
-
-Częstochowy
-
-I w Ostrej świecisz Bramie!...
-
-Tak nas powrócisz cudem na ojczyzny
-
-łono.
-
-Juliusz Słowacki ubolewał:
-
-Kazano w kraju niewinnej dziecinie.
-
-Modlić się za mnie co dzień... a ja
-
-przecie
-
-Wiem, że mój okręt nie do kraju płynie,
-
-Płynąc po świecie... Więc, że modlitwa
-
-dziecka nic nie może,
-
-Smutno mi, Boże!
-
-Żaden z nich za życia do Polski nie wrócił. Ale wrócili swoją poezją nieśmiertelną i nią żyją wśród nas. Zostali wysłuchani stokrotnie skuteczniej niż im się mogło marzyć, gdy w rymy układali swe tęskne modlitwy.
-
-Swego czasu słynny dziennikarz angielski, Malcom Muggeridge, zrobił reportaż z klasztoru trapistów. Dostał pozwolenie, by spędzić z zakonnikami dwa tygodnie, żyjąc tak jak oni. Miał prawo zadawać im pytania tylko godzinę dziennie w czasie tzw. rekreacji. Normalnie w czasie tej godziny zakonnicy czytali prasę. Ku zdziwieniu redaktora stale milczący zakonnicy byli świetnie zorientowani w sprawach bieżących świata. Czytali prasę szukając tematów do modlitwy. Szukali gdzie i za kogo winni się modlić, bo świat potrzebuje ich milczącej modlitwy. Muggeridge stwierdził, że tam w klasztorze spotkał zupełnie normalnych ludzi, gdy tymczasem szpitale umysłowo chorych pełne są dzieci dobrobytu. Muggeridge przeszedł potem na katolicyzm.
-
-Bywa, że ktoś nas prosi o modlitwę w jakiejś sprawie, a my zapominamy o tym. Gdy dowiadujemy się, że dana sprawa została już załatwiona, pozytywnie czy negatywnie, to nam wstyd, że nie przyczyniliśmy się swoją modlitwą. Nawet wtedy warto w tej intencji się pomodlić. Bo Pan Bóg żyje ponad czasem i zna nasze słabości, nasze roztrzepanie, zapomnienia. I tę spóźnioną modlitwę dołączy do sprawy.
-
-Gdy wydaje się, że już nic nie jesteśmy w stanie zrobić, gdy czujemy zupełną bezsilność - zawsze pozostaje nam modlitwa.
-
-Dobrze wie o tym Ojciec Święty Jan Paweł II. Od pierwszej chwili swego pontyfikatu zwraca się do chorych, do niedołężnych i cierpiących, by ofiarowali swoje modlitwy i swoją niemoc w jego intencji, w intencji Kościoła. Ludzie ci nic nie mogą, są od innych zależni, słabi, cierpiący. Ojciec Święty stale ich odwiedza na wszystkich swoich szlakach pielgrzymkowych. Prosi ich o modlitwę, za nią dziękuje, czuje się nią wsparty, i działa. Tak jest! Modlitwą można wspomagać tych, którzy dźwigają brzemię odpowiedzialności. Można w ten sposób współuczestniczyć w ich dziele.
-
-A ile ludzi modli się w Polsce za nasz rząd? Czy nasi przywódcy mają wsparcie modlitewne? Może gdyby je w większym stopniu mieli, skuteczniej by dbali o sprawy naszego państwa.
-
-Maciej Giertych
-
-## Co tak naprawdę jest najważniejsze w modlitwie?
-
-Bardzo ważna jest wierność, systematyczność, a także wewnętrzna dyspozycyjność względem Boga. Najważniejsza jednak w modlitwie jest zawsze miłość.
-
-ks. Jacek Hadryś
-
-## Co to jest medytacja?
-
-Jest to forma modlitwy, która polega na dłuższym zastanawianiu się w atmosferze miłości nad Bożymi sprawami (wydarzeniami z historii zbawienia lub prawdami wiary), aby nauczyć się lepiej żyć.
-
-ks. Jacek Hadryś
-
-## Co to jest modlitwa
-
-Youcat to katechizm dla młodych przygotowany na Światowe Dni Młodzieży w Madrycie. Oparty jest na "dużym" Katechizmie Kościoła Katolickiego, wstęp do niego napisał papież Benedykt XVI. Youcat stał się prawdziwym wydarzeniem zwracając uwagę nie tylko nowoczesną i atrakcyjną formą, ale przede wszystkim swą znakomicie przygotowaną treścią, bowiem w sposób przystępny a zarazem bardzo ciekawy i głęboki przedstawia naszą wiarę.
-
-Katechizmowy wykład o modlitwie już sam w sobie jest prawdziwą szkołą modlitwy, fascynującym przewodnikiem po modlitwie chrześcijańskiej. Chcemy przybliżyć ten wspaniały tekst czytelnikom "Wieczernika". W kolejnych numerach będziemy przytaczać i omawiać poszczególne punkty części IV Youcat. Zapraszamy (red).
-
-Modlitwa to zwrócenie się sercem ku Bogu. Kiedy człowiek się modli, wchodzi w żywą relację z Bogiem.
-
-Modlitwa to wielka brama do wiary. Kto się modli, nie żyje już więcej dzięki sobie, dla siebie i swoją własną siłą. Wie, ze istnieje Bóg, do którego należy się zwracać. Człowiek modlący się coraz bardziej zawierza się Bogu. Już teraz szuka więzi z Tym, z którym pewnego dnia spotka się twarzą w Twarz. Dlatego do życia chrześcijańskiego przynależy wysiłek codziennej modlitwy. Jednak nie można nauczyć się modlić, tak jak uczy się techniki. Choć dziwnie to zabrzmi: modlenie się jest darem, który otrzymujemy przez modlenie się.
-
-Brama do wiary? Czy do wiary trzeba wchodzić? Przecież - żeby wejść, żeby zacząć się modlić - trzeba już wierzyć! A jednak: wiedzieć, że jest Bóg, nawet wiedzieć, że można się z Nim spotkać w modlitwie - to jeszcze nie znaczy: wierzyć. Wiara to "żywa relacja", to więź i zaufanie. Relacja niezwykła, bo z samym Bogiem - ale rozwijająca się podobnie jak nasze międzyludzkie kontakty. Więź, która rośnie w miarę ilości spotkań, rozmów, wspólnie przeżytych wydarzeń, wspólnie rozwiązanych spraw, wspólnie pokonanych trudności...
-
-"Nie możemy wierzyć w Boga, którego nie znamy. A poznać Go tak naprawdę możemy przez modlitwę - najlepszy sposób BYCIA :)" (Iwona)
-
-Żadnej osoby nie poznam tylko z opowieści, bez BYCIA razem. Tym bardziej, jeśli ta relacja dotyczy Boga: mieć o Nim pewne informacje, nawet sprawdzone i z pewnych źródeł - to dopiero wstęp do decyzji, żeby się z Nim... spotkać! Czyli - pokonać bariery, zaryzykować osobistą rozmowę, odkryć w Nim Osobę i... zwrócić się do Niego sercem. Zaangażować uczucia!
-
-Poznawanie Boga sprawia, że przychodzimy do Niego coraz ufniej, uwalniani stopniowo od lęku, obaw przed przyszłością, dręczącego zatroskania o bieg spraw. Skąd ta wolność? Z pewności, że Jego dłoniom można powierzyć wszystko, bo On jest dobry, miłosierny i łaskawy, nieskory do gniewu i bardzo cierpliwy [Ps 103, 8]. Taki właśnie daje się poznać w modlitwie.
-
-Poznawanie Osoby Boga fascynuje i budzi tęsknotę. "Sama myśl spotkania z Ojcem twarzą w Twarz i rozmowy, łask i możliwości podziękowania za radość i cierpienie, które też wiele mnie uczy, daje tak wiele radości i jest tak niewyobrażalna, że nie sposób nie zatrzymać się czytając to..." (Dorota)
-
-Pragnienie spotkania i tęsknota za Bogiem, który odsłania w modlitwie swoją Twarz i tętniące miłością Serce, motywuje do wysiłku. Znalezienie czasu, miejsca, warunków na takie wyjątkowe Spotkanie wymaga często rezygnacji, mobilizacji, poświęcenia. Ale w modlitwie rodzi się żywa relacja - miłość! Ile jest w stanie poświęcić ten, kto kocha i tęskni?...
-
-Uczyć się modlitwy, to uczyć się Boga. Jego reakcji na wydarzenia, Jego uczuć, Jego pragnień. Uczyć się modlitwy, to uczyć się siebie przed Nim... swoich reakcji na wydarzenia, swoich uczuć, swoich pragnień. Nie da się opanować modlitwy jak zestawu zasad i praw ani jak obsługi urządzenia! To nie jest przyswajanie metod medytacji, technik relaksacyjnych, sztuki oddychania...
-
-Jeśli osoby "uczę się" przez spotkania, bycie razem i działanie razem - to Boga "uczę się" przez modlitwę...
-
-s. Rita od Chrystusa Sługi
-
-Tekst pochodzi z pisma
-Ruchu Światło-Życie "Wieczernik" nr 181
-
-## Co to jest modlitwa indywidualna?
-
-Jest to jedna z form modlitwy ustnej oraz modlitwa myślna (ta zawsze jest indywidualna). Polega przede wszystkim na tym, że temat oraz sposób modlitwy są wybierane i realizowane dowolnie, prywatnie. Modlić się indywidualnie, to modlić się samemu, według własnego uznania.
-
-ks. Jacek Hadryś
-
-## Co to jest modlitwa liturgiczna?
-
-Jest to oficjalna modlitwa Kościoła: Msza święta, udzielanie sakramentów, oraz tzw. liturgia godzin.
-
-ks. Jacek Hadryś
-
-## Co to jest modlitwa myślna?
-
-Jest to taka modlitwa, która pozostaje w głębi duszy jako działanie czysto wewnętrzne, głownie umysłu i woli. Każda modlitwa ustna jest zarazem modlitwą myślną, ale oczywiście nie każda myślna jest ustną.
-
-ks. Jacek Hadryś
-
-## Co to jest oschłość podczas modlitwy?
-
-Oschłość podczas modlitwy to brak jakichkolwiek przyjemności, pocieszenia czy uczuć, często towarzyszy jej zniechęcenie do Bożych spraw. Jest to taki stan duszy, który można przyrównać do pustyni, na której wszystko jest suche, bez wody i zagrożone nieurodzajem.
-
-ks. Jacek Hadryś
-
-## Co to są tzw. akty strzeliste?
-
-Są to krótki, konkretne modlitwy, których łatwo się nauczyć na pamięć i warto je często odmawiać w ciągu dnia (np. "Jezu ufam Tobie"; "Jezu kocham Ciebie"; "Boże, choć Cię nie pojmuję, nad wszystko miłuję, nad wszystko co jest stworzone, boś Ty dobro nieskończone"). Są to krótkie wezwania, ale i wewnętrzne akty miłości czy same myśli skierowane ku Bogu.
-
-ks. Jacek Hadryś
-
-## Co to znaczy modlić się spontanicznie?
-
-To znaczy rozmawiać z Bogiem swoimi słowami, a nie z góry ustalonymi, czytanymi z książki bądź wyuczonymi na pamięć. To rozmawiać o wszystkim ze swoim Boskim Przyjacielem. Przecież do koleżanki czy przyjaciela nie mówi się wyuczonymi formułkami, ale rozmawia się bardziej naturalnie. Modlitwa spontaniczna często lepiej wyraża wewnętrzne usposobienie i potrzebę chwili niż modlitwa wcześniej przygotowana.
-
-ks. Jacek Hadryś
-
-## Co to znaczy modlić się?
-
-To znaczy myśleć o Bogu kochając Go, to stawać do Jego dyspozycji, to rozmawiać z Nim, spotykać się, a przede wszystkim wsłuchiwać się w Niego. To również wykraczać poza życie doczesne, "zaglądać" do nieba, w wieczność.
-
-ks. Jacek Hadryś
-
-## Co warto uczynić bezpośrednio przed modlitwą?
-
-Najlepiej przed każdą modlitwą znaleźć trochę czasu (np. jedną minutę), aby się wyciszyć, skupić, pomyśleć, iż zaczyna się czas mojego spotkania z Bogiem, który mnie kocha i cieszy się, że znajduję czas dla Niego. On za mną tęskni, ja też chcę się z Nim spotkać, gdyż Go kocham... Ten czas wyciszenia, skupienia, rozbudzenia w sobie pragnienia spotkania można przedłużyć, ponieważ on sam w sobie jest już modlitwą. Nic się nie stanie, jeśli czasem cała nasza modlitwa będzie polegała na takim nastawieniu serca. Przecież podczas modlitwy nie mamy być gadatliwymi, ale mamy z miłością być z Tym, którego kochamy, mamy wewnętrznie stawać do Jego dyspozycji.
-
-ks. Jacek Hadryś
-
-## Co zrobić, aby mieć chęć do modlitwy?
-
-Tęsknić za Panem Jezusem, za przyjaźnią z Nim. Przypominać sobie Jego miłość: to, że dla mnie dał się ukrzyżować oraz pozostał w Tabernakulum, a także osobiste doświadczenia Jego miłości. Pamiętać, że On kocha, czeka na spotkanie ze mną, cieszy się, kiedy znajduję czas dla Niego.
-
-ks. Jacek Hadryś
 
 ## Codzienna modlitwa o ochronę Polski
 
@@ -1940,435 +1652,6 @@ Wielowarstwowa jest także Twoja modlitwa. Może być tak, że z modlitwą trudn
 
 Ojciec Piotr z Tyńca
 
-## Czy brak modlitwy przed posiłkami jest grzechem?
-
-A w którym przykazaniu jest napisane, że trzeba się modlić przed jedzeniem? Owszem, warto pomodlić się przed posiłkiem, podziękować Panu Bogu za Jego dary, ale nie jest to zobowiązanie "obwarowane" grzechem. Czasami zaniechanie modlitwy przed czy po jedzeniu może być niemiłe Panu Bogu, np. jeśli ktoś zaniedbuje je ze wstydu (np. wstydzi się przeżegnać, bo inni patrzą). Wtedy jednak problemem nie jest brak modlitwy przed posiłkiem, ale brak odwagi w publicznym przyznawaniu się do swojej wiary.
-
-ks. Jacek Hadryś
-
-## Czy chrześcijanin może modlić się jak poganin?
-
-Niestety nie tylko może, ale jak pokazuje życie, często tak się modli. Dzieje się tak wtedy, kiedy próbuje sobie Boga podporządkować, tzn. jak gdyby wymóc na Nim, aby On spełniał jego wolę. Bóg jest wtedy traktowany jak dobry "wujek", który ma spełnić zachcianki osoby modlącej się. Tymczasem to nie Bóg ma stanąć do dyspozycji człowieka, ale człowiek do Bożej dyspozycji. To nie Bóg ma "podpisywać" ludzkie plany, ale człowiek ma szukać woli Bożej i ją realizować.
-
-ks. Jacek Hadryś
-
-## Czy częste przypominanie sobie o Panu Bogu pomaga w modlitwie?
-
-Bardzo pomaga i samo w sobie już jest formą modlitwy. Warto przypomnieć sobie o Panu Bogu przez praktykę krótkich chwil wewnętrznego skupienia w ciągu dnia, a także posługując się różnymi zewnętrznymi znakami, takimi jak obrazki, krzyżyki, różańce.
-
-ks. Jacek Hadryś
-
-## Czy człowiek zwracający się do Boga z jakąś prośbą modli się nie po chrześcijańsku?
-
-Ależ skąd! Przecież sam Pan Jezus wielokrotnie modlił się modlitwą prośby (np. za swoich uczniów) i takową zalecał. Prosić Boga po chrześcijańsku oznacza prosić konkretnie i wierzyć Mu, ufać, że On nas kocha i chce naszego dobra. W tej modlitwie ważne jest zdanie się na Jego wolę, gotowość przyjęcia jej takiej, jaka będzie. Nie może być w niej nic z szantażu, wymuszania, ale zaufanie do Boga Przyjaciela, który kocha i wszystko może uczynić. Konkretnie: proszę o zdrowie dla kolegi, ale w sercu zdaję się na wolę Jezusa, gdyż wiem, że On kocha mojego kolegę i chce dla niego tego, co najlepsze. Ja Jemu ufam i stąd, chociaż modlę się intensywnie i chciałbym, aby On mnie wysłuchał, dając potrzebne zdrowie koledze, to jednak mam pokój w sercu i takie zaufanie w Jego miłość, że jestem gotowy przyjąć Jego wolę taką, jaka ona będzie. Modlitwa chrześcijańska to miłość, zaufanie, pewność wysłuchania, szukanie tego, czego chce Bóg. Modlitwa pogańska to traktowanie Boga jako narzędzia dla zrealizowania swoich planów, tego, co ja, człowiek, uważam za słuszne.
-
-ks. Jacek Hadryś
-
-## Czy grzechy uniemożliwiają modlitwę?
-
-Człowiek, który świadomie trwa w grzechu śmiertelnym i nie ma zamiaru (nawet nie próbuje) tej sytuacji zmienić, jest duchowo zablokowany. Jeśli modli się, to jest tak, jakby rozmawiał z kimś, będąc do niego odwróconym plecami. Pierwsza rzecz w takiej sytuacji, to stanięcie w prawdzie, okazanie chociaż minimum skruchy, naprawienie swojego upadku, powstanie z niego, aby móc spotkać się z Bogiem (Pan Jezus zwrócił uwagę na taką sytuację na przykładzie braku przebaczenia - por. Mt 5, 23-24). Potrzebna do dobrej modlitwy czystość sumienia nie oznacza wolności od jakiegokolwiek grzechu (któż nie popełnia drobnych, powszednich grzechów), ale brak akceptacji czegokolwiek sprzecznego z wolą Bożą. Chodzi o wewnętrzne nastawienie, brak zgody na jakąkolwiek formę grzechu, o wielkie pragnienie unikania grzechu za wszelką cenę. Stała zgoda na grzechy lekkie bardzo przeszkadza w modlitwie i jest prostą drogą do oziębłości duchowej. Oczywiście przy takim wewnętrznym nastawieniu, kiedy przytrafi się z ludzkiej słabości jakiś upadek, to wówczas ma miejsce natychmiastowy powrót do Boga (przy grzechu ciężkim poprzez żal doskonały i spowiedź). Im większa jest tak rozumiana czystość sumienia, tym lepsza może być modlitwa.
-
-ks. Jacek Hadryś
-
-## Czy istnieją jeszcze inne podziały modlitwy?
-
-Tak. Najogólniej dzieli się modlitwę na myślną i ustną. Mówi się też o modlitwie indywidualnej i wspólnotowej, porannej i wieczornej, spontanicznej i liturgicznej. Nie sposób wymienić tutaj wszystkich możliwych podziałów i rozróżnień modlitwy.
-
-ks. Jacek Hadryś
-
-## Czy jest obowiązek modlenia się pacierzem rano?
-
-Czy jest obowiązek modlenia się pacierzem rano? Bardzo ciężko jest mi pamiętać rano o modlitwie i często dopiero w drodze do pracy przypominam sobie o niej.
-
-Nie ma w Piśmie Świętym obowiązku pacierza rano i wieczorem. Jest tylko wezwanie "nieustannie się módlcie". Nie ma też w dogmatach Kościoła obowiązku pacierza. To Duch Święty pobudza nas do modlitwy. Każdy z nas jest zaproszony do odpowiedzi w sumieniu na to zaproszenie. Chrześcijaństwo jest przede wszystkim religią Ducha. To każdy z nas w sumieniu - w oparciu o Pismo Święte, rozum, kierownictwo duchowe, doświadczenie innych członków Kościoła - decyduje, jak często powinien przychodzić do sakramentu pojednania, jak często i jak długo się modlić.
-
-Fundamentalistyczne, precyzyjne przepisy mają w sobie zawsze coś z uzależnienia, nadmiernego wiązania wolnej woli. Jest to inaczej niż w religii prawa, jak np. islam, gdzie pomodlisz się pięć razy dziennie i masz spokój. W chrześcijaństwie istnieją elementy prawa, ale mają one charakter zewnętrznych granic broniących przed samozakłamaniem i samowolą.
-
-Tak więc "do wolności wyswobodził nas Chrystus" (Gal 5, 1). Przyjmujemy więc, że każdy chrześcijanin chce dążyć do nieustannej, wewnętrznej rozmowy z Bogiem. Logika wskazuje, że taka nieformalna modlitwa powinna być podtrzymywana przez elementy modlitwy formalnej. Inaczej grozi nam złudzenie, że rozmawiamy z Bogiem, podczas gdy w rzeczywistości dawno z nim nie dialogowaliśmy. Pacierz rano i wieczorem jest więc pewną propozycją. Nie jest to propozycja głupia. Testowały ją pokolenia. Nie jest to propozycja łatwa.
-
-Tak jak Pan wspomniał, ciężko jest zachować systematyczność w swoim życiu. Osoby, które próbowały się odchudzać, wiedzą, jak ciężko walczyć z lenistwem i zachciankami. Podobnie jest z modlitwą. Wymaga ona mocnej determinacji. Można zastosować tu klucz: "Chcę, pragnę, proszę, wykonuję". Chcę się modlić, wzmacniam pragnienie modlitwy, proszę o laskę modlitwy i staram się to robić.
-
-ks. Marek Kruszewski
-
-Tekst pochodzi z Tygodnika
-
-Idziemy, 2 sierpnia 2015
-
-## Czy jest w Biblii przykład wysłuchanej modlitwy, ale inaczej niż oczekiwała tego modląca się osoba?
-
-Tak. Typowym przykładem jest jedna z modlitw świętego Pawła Apostoła. Opisuje on tę sytuację w Drugim Liście do Koryntian (2 Kor 12, 7-10). Prosił trzy razy Pana, aby go uwolnił od tzw. ościenia dla ciała (nie wiemy dokładnie, co miał przez to św. Paweł na myśli, ale przypuszcza się, iż mogła to być choroba, albo wyrzuty sumienia z powodu dawnego, grzesznego życia, bądź też nachodzące Apostoła pokusy), lecz Pan nie uczynił tego. Dał mu jednak w zamian łaskę potrzebną do jego apostolskiej działalności. Nie otrzymał więc tego, o co tak bardzo prosił, ale otrzymał coś, co było mu bardzo potrzebne (o czym akurat nie myślał). A możemy być pewni, że św. Paweł Apostoł będący w bardzo wielkiej przyjaźni z Panem Jezusem modlił się prawdziwie po chrześcijańsku.
-
-ks. Jacek Hadryś
-
-## Czy jeżeli komuś nie chce się modlić to znaczy, że nie kocha Boga i grzeszy?
-
-Nie, gdyż na taki brak chęci do modlitwy może wpływać np. przemęczenie, złe samopoczucie, itp. Wina moralna pojawia się wówczas, kiedy człowiek nie tylko nie chce się modlić, ale rzeczywiście zwalnia się z modlitwy, zaniedbuje ją, opuszcza, bądź skraca. Jednak przy braku chęci do modlitwy warto pomyśleć, czy czasem nasza miłość do Pana Jezusa nie jest zbyt mała.
-
-ks. Jacek Hadryś
-
-## Czy każda nasza modlitwa jest wysłuchana?
-
-Tak, każda nasza modlitwa jest wysłuchana, jeżeli jest prawdziwą, tzn. chrześcijańską modlitwą. Jest tak dlatego, iż sam Pan Jezus to obiecał ("Proście, a będzie wam dane (...). Każdy, kto prosi, otrzymuje" - Mt 6,7-8).
-
-ks. Jacek Hadryś
-
-## Czy każdy może otrzymać dar kontemplacji własnej?
-
-Kontemplacja własne jest darem. Pan bóg daje go temu, komu zechce. Nawet nie każdy święty "musi" go otrzymać. Można być wielkim świętym bez tej łaski. Należy zdać się na wolę Pana Boga, który najlepiej wie, co jest dobre dla danego człowieka. Zwykle kontemplację wlaną poprzedzają różne trudne doświadczenia, które oczyszczają człowieka z egoizmu i przygotowują do bezpośredniego doświadczalnego przeżywania Boga.
-
-ks. Jacek Hadryś
-
-## Czy każdy pacierz jest modlitwą?
-
-Niekoniecznie. Pacierz jest prawdziwą modlitwą tylko wtedy, kiedy osoba, która go odmawia, wie (ma świadomość), że spotyka się z Bogiem, którego kocha i poszukuje. Jeśli ktoś tylko bezmyślnie odmawia modlitwy, to trudno nazwać taki pacierz spotkaniem z Bogiem.
-
-ks. Jacek Hadryś
-
-## Czy kiedy ktoś świadomie, z lenistwa opuści pacierz, to popełnia grzech ciężki?
-
-Opuszczając pacierz, opuszcza się Pana Jezusa, swojego Boskiego Przyjaciela, zostawia się Go samego, co z pewnością osłabia przyjaźń z Nim. Jeśli ktoś świadomie i dobrowolnie przez dłuższy czas zaniedbuje Jezusa, kontakt z Nim (nie modli się), to zrywa swoją przyjaźń z Jezusem całkowicie, czyli grzeszy ciężko. Warto popatrzeć na tę sytuację od strony Pana Jezusa: On tak bardzo mnie kocha, a ja Jego samego oraz przyjaźń z Nim lekceważę. To po prostu nie jest w porządku, dlatego jest uważane za grzech.
-
-ks. Jacek Hadryś
-
-## Czy koniecznie trzeba modlić się rano?
-
-Warto nowy dzień rozpoczynać od spotkania się w swoim sercu z Jezusem Przyjacielem, od zaproszenia Go w te sprawy, które czekają na nas w ciągu dnia, od powiedzenia Mu o nich. Nieraz rano brakuje czasu na modlitwę, dlatego też jest wskazane, aby zawsze, chociaż pierwszą minutę (a nie drugą!) po obudzeniu się (nawet jeszcze leżąc), poświęcić Jezusowi. Wówczas na inne poranne czynności czas się znajdzie, a modlitwa nie zostanie zaniedbana. Zostawienie modlitwy jako ostatniej "czynności" do wykonania przed wyjściem z domu sprawia, iż często na nią nie starcza czasu.
-
-ks. Jacek Hadryś
-
-## Czy kontemplacja jest zastrzeżona tylko dla wielkich świętych?
-
-Nic podobnego! Kontemplacja zwyczajna jest osiągalna dla wielu chrześcijan. Z reguły prowadzi do niej regularne praktykowanie modlitwy medytacyjnej, ale też mogą być pod tym względem wyjątki (tzn. nie zawsze dojście do tej modlitwy musi być poprzedzone systematyczną medytacją).
-
-ks. Jacek Hadryś
-
-## Czy ksiądz może uczyć medytacji?
-
-Do naszej parafii przyszedł niedawno młody ksiądz. Jest bardzo sympatyczny, głosi dobre kazania (krótkie) i w ogóle jest w porządku. Odprawia też świetne nabożeństwa. Naprawdę można się poczuć bliżej Boga. Ostatnio zaproponował; że będzie nas uczył modlitwy medytacyjnej. Młodzież wpadła w zachwyt. Czytam różne religijne książki, w których często przestrzega się przed rozmaitymi medytacjami. Podobno można przez to zostać opętanym itp. Proszę odpowiedzieć, czy ksiądz może uczyć medytacji? Krzysztof
-
-Medytacja jest chrześcijańską modlitwą
-
-Mój Drogi!
-
-Dzięki za list. Patrząc na Twój adres widzę, że mieszkasz w drugim końcu Polski. Nie znam księdza, o którym piszesz. Ale kiepsko trafiłeś, jeśli myślałeś, że go skrytykuję. Księża miewają rozmaite pomysły. Nie zawsze najlepsze. Jeśli jednak ksiądz stara się uczyć ludzi modlitwy, można to uważać za doskonały wręcz pomysł. Nauka modlitwy jest przecież - przynajmniej moim zdaniem - jednym z najważniejszych zadań księdza.
-
-Każdy kapłan przed święceniami studiuje przez kilka lat, zdaje egzaminy, przechodzi formację. Uczy się wielu rzeczy. Zwykle ma tytuł magistra, a to znaczy, że ma prawo uczyć. Powinien więc wiedzieć, co robi. Twój ksiądz też. Jeżeli jednak masz wątpliwości, spróbuj porozmawiać z proboszczem Twojej parafii. To on decyduje, jakie grupy mogą powstać i działać na terenie parafii. Młody ksiądz powinien więc uzyskać - i zapewne uzyskał - jego zgodę na swoją działalność.
-
-Myślę też, że wspomniany ksiądz jest człowiekiem odpowiedzialnym i wie, co robi. Modlitwa medytacyjna jest w gruncie rzeczy niezwykle prosta. Wymaga jednak wielkiego wysiłku, cierpliwości i stałości w praktykowaniu. Człowiek, który się nią zajmuje, zwykle jest bardzo zrównoważony i pełen wewnętrznego pokoju. Jeśli oczywiście jest to autentyczna modlitwa, a nie jakieś szarlataństwo.
-
-Namnożyło się ostatnio wielu fałszywych nauczycieli, którzy przyciągają ludzi obietnicą nauki medytacji rozumianej jako swoisty "odlot". Trudno dokładnie omówić wszystkie zagrożenia związane z tym zjawiskiem. Wydaje mi się, że można tu wyodrębnić jedną zasadniczą cechę odróżniającą dobrą medytację od fałszywej. Otóż prawdziwie chrześcijańska medytacja jest wyrazem miłości człowieka wobec Pana Boga. Jest próbą otwarcia serca na działanie Jego łaski, na słuchanie Jego słów. Natomiast w innych formach medytacji człowiek koncentruje się tylko wyłącznie na sobie, na swej samodoskonałości. A to już jest grzech pychy i ślepa uliczka.
-
-Pragnę bardzo mocno podkreślić, że medytacja zajmuje niezwykle ważną pozycję w duchowości chrześcijańskiej. Była podstawową praktyką pobożną mnichów w starożytności. Później została nieco zapomniana. Obecnie, częściowo pod wpływem zetknięcia chrześcijaństwa z religiami Wschodu, wraca na należne sobie miejsce. Modlitwa medytacyjna jest podstawą dialogu i duchowej wymiany między mnichami buddyjskimi i chrześcijańskimi.
-
-Na koniec pozwól, że powołam się na Tę, która była prekursorką chrześcijańskiej medytacji. Mówi nam Ewangelia: "Maryja zachowywała wszystkie te sprawy i rozważała je w swoim sercu". Dlatego jest Ona Patronką wszystkich modlących się, medytujących, rozważających w sercach wielkie dzieła Boże. Jeśli w prowadzonych przez księdza w Twojej parafii medytacjach obecna jest osoba Matki Bożej, naprawdę nie ma się czego obawiać. Maryjność modlitwy medytacyjnej jest znakiem jej autentyczności.
-
-Zachęcam Cię do doświadczenia takiej formy modlitwy. Jest ona niezwykła. Z pozoru zwykła, nieciekawa, wielokrotnie powtarzana, rzeczywiście pozwala nam słyszeć cichy głos Boga obecny w naszych sercach. "Chcę siedzieć, chcę milczeć i słuchać tego, co Bóg we mnie mówi" (Mistrz Eckhart). Mam nadzieję, że stanie się to też Twoim udziałem.
-
-Ks. JAN
-
-## Czy modlitwa do świętych nie jest bałwochwalstwem?
-
-Jeżeli potrzebuję modlitwy, to mogę poprosić kogoś bliskiego, by za mnie (lub w jakiejś intencji) się pomodlił. Z prawdy wiary o świętych obcowaniu wiemy, że istnieje duchowa łączność między zbawionymi w niebie, oczyszczającymi się w czyśćcu oraz Kościołem pielgrzymującym, czyli ludźmi żyjącymi na ziemi. Mogę zatem poprosić o modlitwę osoby, o których Kościół orzekł, że na pewno są w niebie (błogosławionych bądź świętych). Jest to tym bardziej uzasadnione, iż święci w pełni mają udział w życiu Bożym, a nawet tu na ziemi, kiedy prosimy o modlitwę kogoś z żyjących, to raczej prosimy kogoś, kto "wygląda" na bardziej religijnego, niż osobę, której miłość do Boga jest bardzo powierzchowna. Warto zauważyć, iż np. w Litanii do Imienia Jezus mówimy "zmiłuj się nad nami", a w Litanii do Wszystkich Świętych "módl się za nami". Nie ma to więc nic wspólnego z jakimkolwiek bałwochwalstwem!
-
-ks. Jacek Hadryś
-
-## Czy modlitwa przeproszenia nie jest pewnym rodzajem modlitwy prośby?
-
-Tak, jest to modlitwa prośby. To proszenie dotyczy w tym przypadku Bożego przebaczenia, miłosierdzia. W tej modlitwie chodzić może także o łaskę uchronienia od poniesienia konsekwencji, spowodowanych popełnionym złem (np. ktoś skłamał i błaga o przebaczenie grzechu, ale i o to, aby nie stracił zaufania u tych, których okłamał.
-
-ks. Jacek Hadryś
-
-## Czy modlitwa sucha, bez uczuć, ma w ogóle jakiś sens?
-
-Oczywiście, że tak. Wartość modlitwy nie mierzy się skalą uczuć, tak jak miłości nie mierzy się uczuciowym zaangażowaniem, ale nastawieniem woli i konkretnymi faktami: wiernością i dyspozycyjnością. Często modlitwa bez uczuć, w zupełnej wewnętrznej pustce, jest w oczach Pana Boga wartościowsza od tej, podczas której człowiek "unosi się" dwa metry nad ziemią.
-
-ks. Jacek Hadryś
-
-## Czy można Bogu dziękować dosłownie za wszystko, także za swój grzech?
-
-Tak, można, ale nie dlatego, że się ten grzech popełniło (za to trzeba żałować i przepraszać!), ale jako wyraz wiary, że On nas nie opuścił, że przebaczy (przebaczył) i może nawet z naszego upadku wyprowadzić dla nas dobro (np. nauczyć nas pokory, czyli stawania w prawdzie przed Nim i sobą samym oraz większego polegania na Nim, a nie na sobie).
-
-ks. Jacek Hadryś
-
-## Czy można Bogu dziękować za to, co jest dla nas trudne?
-
-Tak. Można i warto dziękować nawet wtedy, kiedy serce nie czuje wdzięczności (np. za nie zdany egzamin czy jedynkę na półrocze). Nie będzie to wtedy obłudą, ale wyrazem zaufania, iż mimo trudnej dla nas, a może i bardzo niezrozumiałej sytuacji, Bóg jest, kocha nas, może i chce z tego, co trudne wyprowadzić dla nas dobro. Dziękowanie Bogu za krzyże i wszelkie trudne sytuacje jest nie tylko znakiem zawierzenia, ale otwiera nas także na Bożą miłość i pomaga łagodniej przeżyć to, co jest dla nas ciężarem.
-
-ks. Jacek Hadryś
-
-## Czy można modlić się leżąc w łóżku?
-
-Oczywiście, że tak. Jeśli komuś modlitwa w takiej pozycji nie sprawia kłopotu (np. nie zasypia przy niej, nie ma dodatkowych trudności w skupieniu), to można (nie jest to grzechem!), ale lepiej jest wówczas, kiedy także pozycja ciała wyraża wewnętrzny szacunek względem Boga, który jest Święty (np. przy modlitwie na klęczkach).
-
-ks. Jacek Hadryś
-
-## Czy można modlić się tylko w głębi duszy?
-
-Oczywiście, że tak. Przecież modlić się, to myśleć o Bogu kochając Go. W modlitwie myślnej przeważa działanie umysłu, wyobraźni, uczucia i woli. Jest w niej także miejsce dla wiary i miłości.
-
-ks. Jacek Hadryś
-
-## Czy można nieustannie się modlić?
-
-Skąd takie pytanie? Odpowiedź znajdujemy w Piśmie Świętym - Nieustannie się módlcie (1 Tes 5,17). Tak zalecał św. Paweł. Czy w takim razie każdy ma się do tego zastosować? Czy chodzi o to, aby cały czas się modlić i nic nie robić? Nie pracować, nie spać, nie jeść..?
-
-Przy czytaniu Pisma Świętego trzeba mieć na uwadze, że są to słowa natchnione przez Ducha Świętego. Zatem z jednej strony to, co Bóg nam zaleca w Piśmie Świętym nie jest niemożliwe do zrealizowania. Z drugiej strony potrzebne jest dobre zrozumienie Objawienia Bożego. Nie każda interpretacja będzie właściwa. Byli tacy, którzy próbowali rozumieć powyższe słowa św. Pawła bardzo dosłownie, np. mnisi syryjscy i mezopotamscy, których nazywano akomeitami (tzn. "ci, którzy nie śpią"). Zwiększali oni częstotliwość modlitwy. Nakaz ciągłej modlitwy pojmowali w sposób bardziej dosłowny. Sprawowali nieustanne oficjum liturgiczne, czyniąc to na kilka zmian. Modlitwa zatem trwała całą dobę. Mnisi zmieniali się kolejno w ten sposób, aby we wspólnocie modlitwa trwała nieustannie. Jeżeli chcielibyśmy szukać jakiś analogii w Kościele Zachodnim, to odpowiednikiem byłaby nieustanna adoracja Najświętszego Sakramentu. To rozwiązanie było jednak wspólnotowe, a nie osobiste.
-
-Bardzo skrajną realizacją polecania św. Pawła był pomysł wędrownych ascetów z Syrii i Azji Mniejszej z drugiej połowy IV wieku. Odrzucali oni pracę i wszelką inną aktywność w świecie. Dotyczyło to również życia społecznego i rodzinnego. Nazywano ich "mesalianami". W języku syryjskim słowo to znaczy "ci, którzy się modlą". I rzeczywiście byli to ludzie modlitwy, ale w skrajnym wydaniu. Głosili oni wyłączność modlitwy. Całe życie poświęcali tylko temu celowi. Negowali dobre uczynki, działalność charytatywną, a nawet pomniejszali rolę sakramentów w życiu chrześcijanina. Ich postawa zatem doprowadziła do poważnego zachwiania równowagi pomiędzy modlitwą a życiem czynnym. Dlatego Kościół syryjski odciął się od ich działalności. W ich postawie dostrzegano niebezpieczeństwo sentymentalizmu. Oznacza to przypisywanie zbyt dużej roli wewnętrznym doznaniom na modlitwie.
-
-Przeciwko mesalianom występował m.in. św. Bazyli Wielki, biskup Cezarei Kapadockiej i doktor Kościoła z IV wieku. Jego zdaniem nakazu o nieustanności modlitwy nie należało rozumieć jako liczby odmawianych wezwań czy długości poświęconego czasu. To stanowiło raczej zachętę do osiągnięcia pewnego "stanu modlitwy", rozumianego jako stała postawa duchowa. Ta postawa miała cechować się takim sposobem przeżywania obecności Boga, który pozwalał kierować ku Niemu wszystkie myśli, słowa i czyny. Dotyczyło to także modlitwy oraz pracy. Te dwie aktywności nie stanowiły zarazem dwóch różnych czynności. Praca mogła stać się modlitwą, jeśli była wykonywana sumiennie z należytą uwagą, ale i otwartością na Boga. Nie może być więc ona powodem, że człowiek przestaje myśleć o Bogu, ale jest to okazja do wzniesienia myśli ku Niemu. W tej koncepcji praca jest podniesiona do dużej wartości. Nie stanowi jakiegoś zła koniecznego, ale jest wpisana w życie człowieka i zajmuje w nim odpowiednie miejsce.
-
-Jednocześnie Bazyli zachęcał do regularnej i częstej modlitwy w ciągu dnia. Bez niej nasza myśl nie mogłaby pozostawać przy Bogu przez cały czas. Dlatego zalecał, aby modlić się w określonych godzinach w ciągu dnia, jak również starać się zachowywać nieustanną pamięć o Nim. Pisał o tym w taki sposób: "Będziesz zatem modlił się nieustannie, jeśli nie ograniczysz modlitwy jedynie do słów, ale całym swoim postępowaniem i sposobem myślenia, przylgniesz do Boga, wtedy twoje życie stanie się ciągłą i nieustanną modlitwą".
-Bazyli udzielał ponadto prostych rad, które dotyczyły czynności dnia codziennego: "Gdy więc zasiadasz do stołu, pomódl się. Gdy bierzesz do ręki chleb, złóż Dawcy dziękczynienie. Kiedy swe słabe siły fizyczne wzmacniasz winem, wspomnij na Tego, który dał ci dar przynoszący rozweselenia serca i ulgę w dolegliwościach. Minęła już pora posiłku? Niech jednak nie minie pamięć o hojnym Dawcy. Dziękuj Mu, gdy się ubierasz. Gdy wdziewasz płaszcz, okaż większą miłość Bogu: On bowiem użyczył nam stosownego odzienia na zimę i na lato, dzięki czemu chronimy swoje zdrowie i okrywamy ciało. Okaż wdzięczność Temu, który dał nam słońce, by pomagało nam przy dziennych zajęciach. Bądź wdzięczny Bogu, który darował ogień, by rozjaśniał mrok i służył w innych życiowych potrzebach".
-
-To mogą być dla nas banalne wskazania, ale jakże często umykają pośród codziennych obowiązków. Do pewnych rzeczy przyzwyczailiśmy się na tyle, że nie dostrzegamy ich znaczenia. Stąd wiele okoliczności życia codziennego jest dla nas naturalne i nie podejmujemy nad nimi głębszej refleksji. To może prowadzić do postawy roszczeniowej, że nam coś się należy. Z jakiego powodu ktoś przestaje nieustannie pamiętać o Bogu? Bazyli odpowiada, że dzieje się to wtedy, gdy zapomina o dobrodziejstwach Stwórcy i staje się niewdzięczny wobec Dobroczyńcy.
-
-Pośród codziennych zajęć i aktywności łatwo zapomnieć o Bogu. Jesteśmy pochłonięci pracą, obowiązkami, załatwianiem spraw. To przeszkadza w stałej pamięci o Bogu. Nieustanna modlitwa ma sprawiać, że nie tracimy kontaktu z Bogiem. Ma ona uwrażliwiać na relację do Boga, naszego Stwórcy. Możemy to odnieść do naszych ludzkich relacji. Kim są osoby, o których najczęściej myślimy? Z kim najwięcej rozmawiamy, spędzamy czas? Jak ważne są dla nas te osoby? Jakie miejsce pośród nich zajmuje Jezus? Rozmyślanie o modlitwie nieustannej to okazja do refleksji nad stosunkiem do osób nam najbliższych. Jak często o nich myślę? Ile poświęcam im czasu? Jak wygląda moja modlitwa za nich? W czyim towarzystwie najchętniej przebywam? Są to ważne pytania o znaczenie relacji z osobami bliskimi w naszym życiu.
-
-Jakie natomiast ma znaczenie relacja z Bogiem w naszym życiu? Czy jest ona najważniejsza? Nieustanna modlitwa ma ukazać najwyższą wartość relacji z Bogiem w życiu człowieka. Jeżeli ta relacja jest najważniejszą z relacji, to zarazem w innym wymiarze postrzega się modlitwę - jaką stałą więź z Bogiem. Ta więź będzie się wyrażać w stałej pamięci o Bogu, przylgnięciem do Niego całym postępowaniem i sposobem myślenia. W taki sposób, zdaniem św. Bazylego, można będzie dojść do modlitwy nieustannej.
-
-Wyjaśnił to również Niketas Stetatos, mnich bizantyjski z Konstantynopola, żyjący w XI w. Uważał, że "nieprzerwana modlitwa to ta, która nigdy nie ustaje w duszy, przez cały dzień i noc. Nie musi wyrażać się na zewnątrz wzniesieniem rąk, nieruchomością ciała czy też dźwiękiem głosu. Ci, którzy potrafią to pojąć, wiedzą, że polega ona na duchowym działaniu: na czynności umysłu i pamięci o Bogu, połączonych z wytrwałą skruchą". Potwierdza on, że modlitwa nieustanna nie polega na zewnętrznych gestach, ale na postawie wewnętrznej, na duchowym działaniu. To stała pamięć o Bogu sprawi, że kontakt z Nim nie zostanie utracony przerwany przez człowieka. Niketas wskazuje, że modlitwa ta nie jest jakimś czuciem Boga, doświadczeniem emocjonalnym, ale przede wszystkim duchowym. Mówi on o czynności umysłu. Zatem nie chodzi w tym wypadku o to, czy ja czuję Boga na modlitwie, ale czy zachowuję pamięć o Nim, czy trwam w Nim.
-
-Niketas wyjaśnia także, że "tajemnica modlitwy nie dopełnia się w określonym czasie i miejscu. Jeśli ustalasz dla niej godziny, chwile lub miejsca, wówczas próżny staje się pozostały czas, poświęcony innym zajęciom. Modlitwę określa się jako nieustanny ruch umysłu ku Bogu. Jej dziełem jest skierowanie duszy ku sprawom Bożym. Cel zaś - to przylgnięcie myśli do Boga, by stać się z Nim jednym duchem, jak określa to i mówi Apostoł" (por. 1 Kor 6,17: Ten zaś, kto się łączy z Panem, jest z Nim jednym duchem). Powyższe słowa korespondują z wcześniejszą wypowiedzią św. Bazylego. Modlitwy nie można zamknąć w ścisłych ramach. Relacji też nie można zamknąć w ścisłych schematach. Nikt tak nie funkcjonuje. Modlitwa jest budowaniem relacji z Bogiem. To właśnie ruch ku Bogu, to ruch umysłu, duszy, całego człowieka ku Bogu. Celem, jak wskazuje Niketas, jest przylgnięcie do Boga, czyli zjednoczenie z Nim.
-
-Wypowiedzi Ojców wskazują, że modlitwa nieustanna jest możliwa. Zatem polecenie z Nowego Testamentu jest realnie do zrealizowania. Czy warto więc podejmować staranie o nieustanną modlitwę?
-
-Pewien starzec powiedział: "Ciągła modlitwa szybko leczy duszę". W tym apoftegmacie z Ojców Pustyni ukazany jest owoc modlitwy nieustannej. Prowadzi ona do uzdrowienia w sferze duchowej człowieka. Jednak nie powinno to być motywem podjęcia tej modlitwy ani jakiejkolwiek innej. Ojcowie Pustyni chcą pokazać, że wysiłek człowieka zostaje nagrodzony. Nie dzieje się to dzięki jego staraniom, ale dzięki łasce Bożej. Autentyczna modlitwa nie może nie dokonać zmiany w człowieku, w przeciwnym wypadku jest ona czymś mechanicznym, formalnym. Dużo większą korzyścią jest stała pamięć o Bogu, nieustanne trwanie w Nim. To ono sprawia, że człowiek się zmienia, że doznaje uzdrowienia, ponieważ nie traci kontaktu z Bogiem. Modlitwa nieustanna ma nas doprowadzić do zjednoczenia z Bogiem.
-
-Treść konferencji, która miała być wygłoszona w ramach Warszawskich Spotkań Benedyktyńskich (ale ze względu na kwarantannę benedyktynów w Tyńcu została odwołana) organizowanych przez Instytut Monastyczny we współpracy z Siostrami Benedyktynkami Sakramentkami w Warszawie.
-
-Brunon Koniecko OSB - urodził się w 1983 r. w Białymstoku. Jest absolwentem administracji Uniwersytetu Warmińsko-Mazurskiego w Olsztynie. Od 2012 profes opactwa tynieckiego. W latach 2011-2016 pracował w Wydawnictwie Benedyktynów Tyniec. Od 2015 r. jest sekretarzem kapituły klasztoru tynieckiego. Prowadzi rekolekcje "Oddychać Imieniem. Modlitwa Jezusowa" w Tyńcu. Autor książek: "Medytować to...", "Nie żartujcie sobie z Bóstwa!", "Modlitwa Jezusowa. Przewodnik po rekolekcjach Oddychać Imieniem"
-
-## Czy można odmawiać różaniec w autobusie?
-
-Można. I to nie tylko w autobusie, ale i w pociągu, w samochodzie itp. Warto go odmawiać, mimo że w związku z zewnętrznymi warunkami będzie on wtedy przede wszystkim modlitwą ustną, mniej związaną z rozważaniem. Matka Boża na pewno się nie obrazi, a czas będzie bardzo dobrze spożytkowany.
-
-ks. Jacek Hadryś
-
-## Czy można powiedzieć, że modlić się to stawać do Bożej dyspozycji?
-
-Tak, takie jest jedno z określeń modlitwy. Podczas prawdziwej modlitwy człowiek ma pozwolić Panu Bogu, aby On go nawracał, ma rozpoznawać Bożą wolę względem siebie i rozpoznaną przyjąć, chociażby była bardzo trudna i wymagająca. Ma wreszcie czerpać siłę i chęć do jej wypełnienia. Jeśli tak się dzieje, to mamy do czynienia z prawdziwą modlitwą.
-
-ks. Jacek Hadryś
-
-## Czy można zostać świętym bez modlitwy?
-
-Skądże! Można być w miarę dobrym (nawet bardzo dobrym) człowiekiem, ale nie chrześcijaninem. A święty to nie tylko dobry człowiek, który na co dzień czyni wiele dobrego, ale tak potrafi postępować dlatego, gdyż jest w wielkiej przyjaźni z Panem Jezusem. Z tej przyjaźni czerpie siłę do życia zgodnego z wolą Bożą. A tę przyjaźń buduje się na modlitwie. Historia pokazuje, że święci byli ludźmi głębokiej modlitwy.
-
-ks. Jacek Hadryś
-
-## Czy na modlitwie trzeba koniecznie mówić do Pana Boga?
-
-Modlitwa jest spotkaniem z Bogiem, którego się kocha. Modlitwa jest przede wszystkim słuchaniem tego, co mówi Bóg. A Bóg mówi w ciszy. Milczące i świadome trwanie przed Nim w atmosferze miłości jest wspaniałą modlitwą. Należy zawsze pamiętać, że na modlitwie nie chodzi o wiele słów, ale o miłość, o wzrastanie w miłości. To jest tak, jak w relacjach między zakochanymi: wystarczy być ze sobą w atmosferze wzajemnej bliskości.
-
-ks. Jacek Hadryś
-
-## Czy należy się modlić zaraz po wstaniu?
-
-Słyszałam taką tezę, że rano należy się modlić zaraz po wstaniu. Ja zaś rano nie modlę się, bo jestem jak nieprzytomna. Raczej wpierw robię ćwiczenia poranne i wypijam kawę, a wtedy mogę się modlić.
-
-Kto rano wstaje
-
-Skupienie modlitewne nie polega na żywym myśleniu o Bogu. Wielu z nas już od obudzenia się gorączkowo myśli, ale ma mocne roztargnienia. Kierownicy duchowi dają penitentom takie ćwiczenie, aby odmówili jedno "Ojcze nasz" w całkowitym skupieniu. Dla wielu ludzi jest to morderczo trudne. Uświadamiają sobie, jak cała ich istota jest roztargniona. Oczywiście, człowiek rozproszony ponosi za to częściową winę. Przeszkadzają też inni. Szatan, niestety, kusi czasem od rana pewne osoby, aby nas wyprowadziły ze skupienia. Niejeden telefon czy SMS bywa owocem kuszenia do niepokoju.
-
-Skupienie zakłada pokorę, a więc poczucie zależności od Boga. Kiedy człowiek czuje się zależny od Boga, poddaje mu w posłuszeństwie swoją wolę i swoje myśli. I odwrotnie - brak skupienia oznacza w istocie bunt woli. Człowiek wybiera swoją wolę, a w rezultacie rozproszenie się na wielość lęków, obowiązków i potrzeb. Skupienie można wyćwiczyć. Polega to na ciepłym myśleniu o obecności Bożej w ciągu całego dnia. Niektórym przypominają o Bogu dzwony kościelne bijące na Mszę czy Anioł Pański. Godzina 15 na zegarze przyciąga ich do godziny świętej. W życiu osób konsekrowanych owo zadanie trwania w zależności od Boga umacnia brewiarz. Zaczyna się on często słowami: "Boże, wejrzyj ku wspomożeniu memu". Rzeczą podstawową dla uzyskania wewnętrznego skupienia jest milczenie przez część dnia. W zakonach, w seminariach od wieczora do rana nie wolno się odzywać, włączać telewizora, komputerów, uczyć się i czytać rozpraszających lektur. Nazywa się to sacrum silentium, czyli święte milczenie. Im prostszy i bardziej modlitewny jest sposób spędzanie wieczoru, tym lepiej. Im ktoś więcej spraw chce załatwić wieczorem, tym gorzej.
-
-Podczas rozproszeń trzeba wracać do Boga spokojnie. Nie należy się szarpać. Można powtarzać akt ufności, zawierzenia albo wyrzeczenia się przywiązania do rozpraszających myśli. Trzeba też uważać, aby nie wtrącać roztargnień do modlitwy. Bywają osoby, które klęcząc na modlitwie myślą o problemach, o osobie ukochanej czy o swojej pasji, o swoich planach. Od strony formalnej modlą się przez godzinę, a więc sporo. Lecz w praktyce modlitwy jest tam może kilka minut. Zgadzając się na roztargnienia, ryzykujemy wejście w uzależnienie od niewierności wewnętrznej. Lepiej jest przerzucać wszystkie troski na Pana (Por. 1P 5,7).
-
-ks. Marek Kruszewski
-Autor jest proboszczem parafii Św. Patryka w Warszawie
-
-Tekst pochodzi z Tygodnika
-
-Idziemy, nr 720
-
-## Czy nie jest przesadą częstsza modlitwa do Matki Bożej niż do Pana Jezusa?
-
-Tak jak modlimy się do świętych, tak samo modlimy się do Matki Bożej, która przecież jest arcydziełem Bożego stworzenia. Ona ze wszystkich ludzi ma największy udział w dziele zbawienia, gdyż dała ciało Synowi Bożemu. To Ją ustanowił Chrystus duchową Matką dla swoich wyznawców. Możemy spokojnie modlić się do Niej tyle, ile chcemy, bo i tak nie dorównamy Panu Bogu w jego miłości ku Niej (to Bóg obdarował Ją m.in. łaską Niepokalanego Poczęcia czy Wniebowzięcia). Zresztą nasza modlitwa do Niej zawsze jest kierowana do Jej Syna. Jeśli ktoś chce się modlić wprost do Jezusa, to bardzo dobrze. Jeśli zaś chce się modlić do Jezusa przez wstawiennictwo Jego Matki, to też bardzo dobrze. Pod tym względem nie ma "konkurencji" i można się modlić tak, jak serce dyktuje, jak w danym dniu jest mi lepiej. Maryja jest nam dana przez Boga jako Dar, możemy zatem śmiało razem z Nią przedstawiać Synowi Bożemu różne potrzeby.
-
-ks. Jacek Hadryś
-
-## Czy obok kontemplacji zwyczajnej istnieje jeszcze inny jej rodzaj?
-
-Tak. Jest nią kontemplacja wlana, która stanowi szczególną Bożą łaskę. Jest ona Bożym darem darmo danym i towarzyszy jej bezpośrednie poczucie Bożej obecności, brak jakiegokolwiek roztargnienia oraz pewność spotkania z Bogiem. Jest ona bezpośrednim, nadprzyrodzonym i doświadczalnym przeżywaniem Boga i dzieli się na różne stopnie. Niejednokrotnie towarzyszą jej różnorakie zjawiska nadzwyczajne, np. ekstaza.
-
-ks. Jacek Hadryś
-
-## Czy odmawianie aktów strzelistych jest prawdziwą modlitwą?
-
-Są to krótki, konkretne modlitwy, których łatwo się nauczyć na pamięć i warto je często odmawiać w ciągu dnia (np. "Jezu ufam Tobie"; "Jezu kocham Ciebie"; "Boże, choć Cię nie pojmuję, nad wszystko miłuję, nad wszystko co jest stworzone, boś Ty dobro nieskończone"). Są to krótkie wezwania, ale i wewnętrzne akty miłości czy same myśli skierowane ku Bogu.
-
-ks. Jacek Hadryś
-
-## Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Podczas tegorocznych wakacji uczestniczyłem w dwutygodniowych rekolekcjach. Bardzo dużo mnie nauczyły. Między innymi codziennie rano odprawialiśmy nabożeństwo Jutrzni. O ile się nie mylę to część brewiarza. Proszę o dokładniejsze informacje na temat brewiarza, czy jako osoba świecka mogę się nim modlić, jak go odmawiać, może coś o historii tej modlitwy. Sebastian
-
-Mój Drogi!
-
-Modlitwa brewiarzowa to przecież obok Eucharystii najważniejsza modlitwa Kościoła, niewyczerpane źródło wiary i pobożności. Ośmielam się twierdzić, że właśnie modlitwa psalmami, brewiarzem najlepiej rozwija naszą wiarę i więź ze wspólnotą Kościoła.
-
-Tradycja modlitwy fragmentami Pisma Świętego, zwłaszcza psalmami, sięga jeszcze czasów apostolskich. Apostołowie przychodzili o określonych godzinach do świątyni, aby wspólnie się modlić. Następnie modlitwa psalmami i wersetami Biblii została rozwinięta i rozpowszechniona przez Ojców pustyni, a więc pustelników i mnichów. Układ modlitw bywał wtedy najróżniejszy. Na przykład: św. Benedykt w swej Regule poleca mnichom odmawiać psalmy w układzie tygodniowym.
-
-Brewiarz przechodził wiele reform. Stał się oficjalną modlitwą księży i zakonników. Był też jednak stosowany przez świeckich, na przykład w formie popularnych w średniowieczu psałterzy. Najpoważniejsze reformy brewiarza to ujednolicenie go po Soborze Trydenckim w 1568, a następnie reforma dokonana przez Sobór Watykański II.
-Zreformowany brewiarz zaczęto nazywać Liturgią Godzin, bo też o to w tej modlitwie chodzi - by pomagała uświęcać cały czas naszego życia. Psalmy zostały podzielone na cztery tygodnie, a cały brewiarz na cztery tomy. Pierwszy z nich zawiera modlitwy na czas Adwentu i Bożego Narodzenia, drugi na okres Wielkiego Postu i Wielkanocy, trzeci i czwarty to modlitwy okresu zwykłego. Ujednolicono wspomnienia świętych, skrócono nieco poszczególne modlitwy. W efekcie powstał modlitewnik praktycznie dla każdego.
-
-Liturgia Godzin przewiduje pięć modlitw w ciągu dnia. Jutrznię, którą należy odprawiać jako modlitwę poranną, Nieszpory - modlitwę wieczorną, Godzinę Czytań (kiedyś odprawiano ją, zwłaszcza w klasztorach, w nocy, obecnie można ją odmawiać w dowolnej porze dnia), Modlitwę w ciągu dnia (w zależności od pory: przedpołudniowa, południowa lub popołudniowa) oraz Kompletę - modlitwę przed snem.
-
-Do odmawiania wszystkich tych modlitw zobowiązani są kapłani i zakonnicy. Niektórzy z nich - mnisi - mają brewiarz jeszcze bardziej rozbudowany. Lecz modlić się Liturgią Godzin może i w zasadzie powinien każdy katolik, każdy chrześcijanin.
-
-Wcześniej napisałem parę słów o historii brewiarza oraz przedstawiłem obecny układ Liturgii Godzin. Używam tych dwóch określeń zamiennie. Liturgia Godzin to nazwa oficjalna, a brewiarz potoczna.
-
-Wspomniałem, że brewiarzem mogą i powinni modlić się wszyscy katolicy. W każdym razie zauważam wzrastające zainteresowanie brewiarzem. Coraz więcej osób zapytuje o brewiarz i chce się nim modlić. Podczas wakacji, które spędzałem z młodzieżą też modliliśmy się brewiarzem i bardzo się to im podobało.
-
-Liturgia Godzin pozornie może się wydawać modlitwą nudną. Ma ciągle taki sam układ, prawie nic się nie zmienia. Jednak bogactwo tekstów biblijnych ma niesamowitą moc. Przede wszystkim działają psalmy, które są świadectwem wiary swoich twórców i potrafią odpowiedzieć na każdą naszą sytuację życiową. One wprost tchną wiarą - taką głęboką, niezwykłą świadomością wszechogarniającej obecności Boga. Sprawiają, że i w nas taka wiara się budzi.
-
-Modlitwa brewiarzowa sprawowana w grupie ludzi potrafi urzec aspektem wspólnego stawania przed Bogiem.
-
-Wreszcie brewiarz jest doskonałą pomocą we wszelkich kryzysach modlitewnych. Kiedy człowiekowi brakuje słów, kiedy trudno się skupić i zmobilizować do modlitwy spontanicznej, albo kiedy pacierz staje się tylko powtarzaną formułką, brewiarz potrafi być dla nas ostatnią deską ratunku. Jest jak skała, jak fundament, na którym zawsze można na nowo budować przyjaźń z Bogiem. Nic dziwnego że wzrasta zaintąresowanie nim.
-
-W związku z tym zostały opracowane rozmaite wydania Liturgii Godzin, by mogła być dostępna dla wszystkich. Można zakupić pełne wydanie Liturgii Godzin składające się z czterech tomów. Można też nabyć wydanie skrócone do jednego tomu. Dostępne są też modlitewniki z tekstami Jutrzni, Nieszporów oraz Komplety. I te właśnie najbardziej polecam.
-Życzę rozmiłowania w tej modlitwie. Jest ona skuteczną i doskonałą drogą ku prawdziwej i głębokiej przyjaźni z Bogiem.
-
-Ks. JAN
-
-## Czy Pana Boga można prosić o wszystko?
-
-Prawie o wszystko. Nie wolno jedynie modlić się o zło, o Bożą pomoc do grzechu. Np. modlitwa o to, aby udało mi się ukraść rower, czy prośba o to, aby kolega złamał sobie nogę, są niedopuszczalne. Gdyby ktoś tak się modlił, to jego modlitwa będzie bluźniercza i grzeszna sama w sobie. Możemy się modlić o wszystko, co jest dobre.
-
-ks. Jacek Hadryś
-
-## Czy po uczuciach podczas modlitwy można poznać, że spotkało się Pana Boga?
-
-Na szczęście nie! Uczuciowe przeżywanie spotkań z Bogiem na modlitwie zależy od wielu czynników i nie wolno _ go mylić z doświadczeniem Pana Boga, które dokonuje się głęboko w sercu i jest czymś bardzo osobistym. Jeśli modlę się po chrześcijańsku, to na pewno spotykam się z Bogiem. Zupełnie nieważne jest to, czy cokolwiek odczuwam. Owszem, miło jest uczuciowo przeżywać modlitwę. Jest wtedy łatwiej się modlić. Jeśli są miłe uczucia, to dobrze za nie podziękować Panu Bogu, a jeśli ich nie ma, to też warto podziękować. Pan Bóg przecież najlepiej wie co robi i co służy tak naprawdę naszemu dobru.
-
-ks. Jacek Hadryś
-
-## Czy poranną modlitwę można odmówić w drodze do szkoły (pracy)?
-
-Pewnie, że tak. Modlić się można zawsze i wszędzie. Warto wykorzystać np. jazdę autobusem na kontakt z Bogiem, nawet za cenę "spłycenia" modlitwy ze względu na brak warunków do większego zewnętrznego wyciszenia. Natomiast najlepiej jest wtedy, kiedy modlitwa w drodze do szkoły czy pracy jest uzupełnieniem wcześniejszej, chociażby bardzo krótkiej rozmowy z Panem Jezusem.
-
-ks. Jacek Hadryś
-
-## Czy powinnyśmy dziękować Bogu tylko ze względu na fakt, że taka modlitwa nam pomaga?
-
-Ależ nie! Owszem, modlitwa dziękczynna pomaga człowiekowi. Pan Bóg, można powiedzieć, nic z niej nie ma. Nie wolno nam jednak zapomnieć, iż wszystko co dobre, zawdzięczamy Bogu. Zatem prosta wdzięczność podpowiada, aby nie zapominać o dziękowaniu. Zresztą Pismo Święte mówi, iż zawsze i za wszystko powinniśmy Bogu dziękować (por. 1 Tes 5, 18).
-
-ks. Jacek Hadryś
-
-## Czy praca może być modlitwą?
-
-Modlitwa to spotkanie z Bogiem, którego się kocha i poszukuje. Praca sama w sobie nie jest modlitwą, ale podczas pracy nieraz można myśleć o Bogu kochając Go, a więc modlić się. Zresztą tak jak można modlitwę ofiarować w konkretnej intencji, tak również i swoją pracę oraz trud z nią związany.
-
-ks. Jacek Hadryś
-
-## Czy rozmyślanie jest tym samym co medytacja?
-
-Zasadniczo tak, można używać tych nazw zamiennie. Słowo "rozmyślanie" bardziej akcentuje myślenie, pracę rozumu, a słowo "medytacja" wskazuje na przeżywanie, serce (podobnie jak patrząc na monetę można widzieć orła lub reszkę). W sumie chodzi o jedną i tę samą rzeczywistość.
-
-ks. Jacek Hadryś
-
-## Czy roztargnienia podczas modlitwy są grzechem?
-
-Roztargnienia podczas modlitwy same w sobie nie są grzechem, ale utrapieniem. Niewiernością Panu Bogu stają się wówczas, kiedy człowiek je sobie uświadamia i nic nie robi, aby je przezwyciężyć, po prostu wewnętrznie się na nie zgadza. Jeżeli jednak próbuje je przezwyciężyć, to choćby czynił to bezskutecznie, nie ponosi jakiejkolwiek winy moralnej.
-
-ks. Jacek Hadryś
-
-## Czy różaniec nie jest modlitwą nudną i tylko dla prostych ludzi, którzy nie potrafią "głębiej" się modlić?
-
-Oczywiście, że nie! Różaniec jest przepiękną modlitwą słowno-myślną. Ustnie wymawiamy słowa, które w ogromnej większości pochodzą z Pisma Świętego (całe "Ojcze nasz" i 2/3 "Zdrowaś Maryjo"), ale sercem rozważamy tajemnice zbawienia związane z życiem Jezusa i Maryi. Można więc powiedzieć, iż właściwie rozumiany różaniec jest przede wszystkim modlitwą wewnętrzną, głęboką i bardzo biblijną.
-
-ks. Jacek Hadryś
-
-## Czy to prawda, że kto śpiewa, ten się dwa razy modli?
-
-Nie można tych słów rozumieć dosłownie. Owszem, śpiew jest piękną formą modlitwy, ale musi być modlitwą prawdziwą, tzn. taką, w której jest świadomość spotkania się z Bogiem, miłość ku Niemu, tęsknota za Nim. Bardzo dobrze jest śpiewać Panu Bogu z miłością.
-
-ks. Jacek Hadryś
-
-## Czy tradycyjne modlitwy można zupełnie odrzucić?
-
-Ależ skąd! Nic podobnego! Tradycyjne modlitwy są wielką pomocą do rozmowy z Bogiem. Są różnorodne, można je sobie dobrać w zależności od aktualnego usposobienia. Ich teksty są bardzo głębokie i uczą odpowiedniego zwracania się do Boga w różnych sytuacjach, pokazują, jak należy się modlić. Tradycyjne teksty są wynikiem wielowiekowej mądrości Kościoła, nieraz osobistej świętości ich autora, a modlitwy "Ojcze nasz" nauczył nas przecież sam Pan Jezus.
-
-ks. Jacek Hadryś
-
-## Czy twoje modlitwy zostały wysłuchane?
-
-Jezus wyraźnie nas zapewnia, że jeśli będziemy szukać, to znajdziemy (nie: być może znajdziemy), jeśli będziemy prosić, to będzie nam dane, a jeśli będziemy pukać, otworzą nam (Mt 7:7-8). Jednakże, być może zastanawiasz się, co myśleć o błaganiach, które wydają się niewysłuchane?
-
-Przyda się tutaj kilka uwag. Po pierwsze, Pan zakłada, że normalną sytuacją jest to, że się modlimy, gdyż powinniśmy się modlić. Pewne warunki do spełnienia są rzeczą naturalną również w innych, ludzkich relacjach. Pierwszy z nich jest taki, że poszukujemy przede wszystkim jak największego pożytku dla siebie i autentycznego dobra dla innych. Jeśli tego brakuje, to cóż innego ma znaczenie? Pismo uczy nas jasno i wyraźnie, że jeśli będziemy dążyć do Pana z całego swojego serca i z całej duszy, odnajdziemy Go (Pwt 4:29). Święci zawsze odnajdują Pana, a w odnalezieniu Go zyskują wszystko, czego potrzebują. Psalmista zapewnia nas, że Pan okazuje cudownie swą łaskę, ilekroć Go wzywamy (Ps 4:4). Powinniśmy więc zadać sobie pytanie: czyja Go wzywam? Nowy Testament obstaje przy tym, że o	cokolwiek poprosimy, otrzymamy, ponieważ zachowujemy Jego przykazania i czynimy to, co się Bogu podoba (1J 3:22). Czy ty i ja tak czynimy?
-
-Drugi i trzeci warunek do wysłuchania naszych modlitw zawierają się w tym pierwszym. Mianowicie, mamy prosić z całkowitą ufnością w Pana (Jk 1:5-8) i mamy poszukiwać właściwych rzeczy, tego, co jest najlepsze dla nas i dla innych (Jk 4:2-3). Mamy na pierwszym miejscu postawić rzeczy najważniejsze i prosić o autentyczne dobro.
-
-Jeszcze jedno pytanie. Przypuśćmy, że prosimy o nawrócenie się grzesznika. Z pewnością jest to dobre i zbożne błaganie, a jednak nie przestaje on czynić źle czy też nie powraca do Kościoła. Co się stało? Czy Bóg wysłuchał tej modlitwy? Tak, w istocie. Udzielił grzesznikowi wszelkich łask potrzebnych do całkowitego nawrócenia; Pan odpowiedział na naszą modlitwę.
-
-Jednak pozostawia On grzesznikowi wolny wybór co do wykorzystania otrzymanych łask. Bóg nikogo nie przymusza do Siebie. Święta Monika, matka cudownego Augustyna, modliła się przez dwadzieścia lat o nawrócenie syna. Duch Święty działał w jego umyśle i sercu przez dwie dekady (w odpowiedzi na łzy i błagania matki), a kiedy jej syn w końcu odpowiedział: Tak, został potężnie nawrócony, nie tylko do stanu łaski, ale aż po same wyżyny heroicznej świętości i przemieniającego zjednoczenia. Wartościowe modlitwy zostają z pewnością wysłuchane.
-
-O. Tomasz Dubay
-ABC Modlitwy
-Wzniecanie Ognia Wewnętrznego
-Wydawnictwo Mateusza
-
-## Czy uczucia na modlitwie są czymś złym?
-
-Ależ skąd! Same w sobie są dobre i bardzo mogą pomóc w byciu wiernym modlitwie i w wewnętrznym oddaniu się do Bożej dyspozycji (tak jak komuś uczuciowo zakochanemu może być łatwiej poświęcić się dla dobra osoby, którą kocha). Jednak nie są one celem samym w sobie. Liczy się Pan Bóg. Nie wolno "przywiązywać się" do uczuć i od nich uzależniać swoją modlitwę (np. czas jej trwania). Tak jak w życiu: załóżmy, że wnuczek jedzie do swojej babci i dostaje na pożegnanie czekoladkę. Nie będzie dobrze, jeśli zacznie jeździć nie dla babci, ale tylko dlatego, że będzie liczyć na otrzymanie czekoladki. Wówczas to już nie będzie miłość. Z modlitwą jest podobnie: nieraz Pan Bóg daje podczas niej taką czekoladkę (uczuciowe przeżywanie), ale nie będzie dobrze, gdy ktoś się będzie modlił nie z miłości ku Panu Bogu, ale dlatego, że jest mu na modlitwie tak dobrze.
-
-ks. Jacek Hadryś
-
-## Czy wystarczy się modlić wtedy, kiedy ma się na to ochotę?
-
-Modlitwa jest dla duszy tak ważna, jak jedzenie dla ciała. Czy można jeść tylko wtedy, kiedy ma się apetyt? Nieraz trzeba jeść z tzw. rozsądku. Podobnie jest z modlitwą. Może człowiek na nią nie mieć ochoty, ale pamiętając, jak jest ważna dla jego życia duchowego i moralnego, powinien być jej wiernym. Więcej, wierność modlitwie jest znakiem miłości ku Jezusowi Przyjacielowi. Nawet jak się nie ma ochoty do modlitwy, należy się zmobilizować na tyle, by nie zostawić Boskiego Przyjaciela samego. Warto być wiernym nie tylko ze względu na siebie, ale przede wszystkim ze względu na Niego.
-
-ks. Jacek Hadryś
-
-## Czy zewnętrzne gesty można nazwać modlitwą?
-
-Zewnętrzne gesty, takie jak np. bicie się w piersi, podnoszenie rąk, pokłon same w sobie nie są modlitwą, ale mogą towarzyszyć zarówno modlitwie ustnej, jak i myślnej. Czasami są duża pomocą w osiągnięciu skupienia i wyrażaniu własnych emocji.
-
-ks. Jacek Hadryś
-
-## Czym jest liturgia godzin?
-
-Jest ona oficjalną modlitwą Kościoła. Odmawiana jest obowiązkowo przez biskupów, kapłanów, diakonów oraz siostry zakonne, zakonników i członków instytutów, ale także dodatkowo przez wielu świeckich katolików. Ogarnia różne intencje i potrzeby Kościoła, oparta jest przede wszystkim na Piśmie Świętym (zwłaszcza na psalmach) i podzielona na kilka części odmawianych o różnych porach dnia. Praktykuje się wspólne lub indywidualne jej odmawianie (najczęściej wspólnie odmawia się ją w zakonach).
-
-ks. Jacek Hadryś
-
-## Czym jest modlitwa?
-
-To znaczy myśleć o Bogu kochając Go, to stawać do Jego dyspozycji, to rozmawiać z Nim, spotykać się, a przede wszystkim wsłuchiwać się w Niego. To również wykraczać poza życie doczesne, "zaglądać" do nieba, w wieczność.
-
-ks. Jacek Hadryś
-
-## Czym różni się modlitwa uwielbienia od modlitwy dziękczynienia?
-
-Dziękuje się Panu Bogu za Jego konkretne dary, działanie, a uwielbi się Go w nim samym: w Jego przymiotach, wspaniałości, mądrości Jego działania, czyli w tym, jaki jest.
-
-ks. Jacek Hadryś
-
-## Czym różni się modlitwa wstawiennicza od modlitwy prośby?
-
-Modlitwa wstawiennicza to "wstawianie się" za "kimś" lub o "coś", dla "kogoś", czyli prośba skierowana do Pana Boga w jakiejś konkretnej intencji nie dotycząca nas samych. Często modlitwa wstawiennicza kojarzy się z modlitwą prośby, zanoszoną do Boga nie indywidualnie, ale przez większą liczbę osób. Należy jednak pamiętać, że indywidualna modlitwa prośby jest także rodzajem modlitwy wstawienniczej, kiedy modlimy się nie tylko za siebie, ale za innych.
-
-ks. Jacek Hadryś
-
-## Czym są wypominki?
-
-Wypominki - to starodawna forma modlitw za zmarłych w Dzień Zaduszny i nawet w kolejnych dniach po 2 listopada. Polega ona na odczytywaniu z kartek imion zmarłych, które przeplata się modlitwami, najczęściej dziesiątkami różańca lub "Ojcze nasz" i "Zdrowaś Maryjo" (stąd też wypominki w niektórych regionach nazywa się - zdrowaśkami).
-
-Wypominki to przejaw wiary w świętych obcowanie, wiary w nieśmiertelność - jak śpiewa kapłan w mszalnej i prefacji za zmarłych: "Życie Twoich wiernych, o Panie, zmienia się, ale się nie kończy i gdy rozpadnie się dom doczesnej pielgrzymki znajdą przygotowane w niebie wieczne mieszkanie". Wypominki to szczególny list z ziemi do tych, którzy już oglądają Boga "takim jakim jest" (1J 3,2), to świąteczny upominek miłości i przyjaźni sięgającej aż za grób.
-
-Wypominki do Soboru Watykańskiego II odczytywano w Dzień Zaduszny w scenerii katafalku z symoboliczną czarną trumną. Dzisiaj zapala się paschał symbolizujący Chrystusa, Tego, który umarł i zmartwychwstał, umarł i nadal żyje.
-
-Literacki zapis wypominków znajdziemy w "Chłopach" noblisty Władysława Reymonta w części pt. "Jesień".
-
-Zauważa się obecnie przesadne czasami dekoracje grobu z wieloma kwiatami, zniczami z okazji Wszystkich Świętych, z całkowitym pominięciem modlitwy. Brakuje modlitwy przy grobie, brakuje modlitwy w codziennym pacierzu.
-
-Zanim zatem pochłonie nas bez reszty gorączka cmentarnych zakupów, dobrze byłoby zasiąść przy stole, wziąć do ręki długopis i oddać się wspomnieniom. Wydobywać z zakamarków pamięci twarze dziadków, przyjaciół, krewnych, sąsiadów, kolegów i koleżanek ze szkolnej ławy, przywołać księdza, który przed laty przygotowywał mnie do pierwszej spowiedzi i Komunii Św., przywołać duszpasterzy z rodzinnych stron, katechetów, nauczycieli... i zapisać ich imiona na białym papierze, polecając ich modlitwom Kościoła. Bo jest "to myśl święta i pobożna" (2 Mach 12,45) modlić się za zmarłych.
-
-ks. Zenon Górecki
-Pismo Katolickie Pielgrzym
-nr 22/99
-
 ## Daj nam odwagę...
 
 Daj nam, o Panie, odwagę, odwagę działania, pozbawioną zuchwałości.
@@ -2385,73 +1668,6 @@ Daj nam, o Panie, odwagę, by nie gniewać się, również w opuszczeniu, odwag�
 Daj nam, o Panie, odwagę znajdowania zawsze choć chwili czasu na to, by móc rozważać i modlić się.
 
 L. F. Lebet
-
-## Dlaczego Abraham jest wzorem modlącego się?
-
-Abraham był posłuszny Bogu. Był gotowy wyruszyć tam, dokąd chciał Bóg, i czynić to, czego chciał Bóg. Przez posłuszeństwo i gotowość do wyruszenia w drogę staje się wzorem dla naszej modlitwy.
-
-Nie zachowało się w przekazach wiele modlitw przypisywanych Abrahamowi. Ale tam, gdzie przybył, wznosił swemu Bogu ołtarze, miejsca modlitwy. Na swojej drodze przeżył wielorakie doświadczenia z Bogiem, także takie, które wystawiały go na próbę i rodziły niepewność.
-
-Gdy Abraham widział, że Bóg chciał zniszczyć grzeszne miasto Sodomę, wstawił się za jego mieszkańcami. Walczył z Bogiem, i to bardzo zaciekle. Jego orędownictwo za Sodomą jest pierwszą wielką modlitwą prośby w historii ludu Bożego.
-
-W czynach Abrama widać jednocześnie rzeczowe i konkretne podejście do życia, zdecydowanie, męstwo i wolę walki, gdy jest ona potrzebna (Rdz 14,13-16), poczucie realizmu (Rdz 15,1-6), podejmowanie odpowiedzialności. Te cechy ludzkie też się u Abrama rozwijają - w modlitwie i przez modlitwę. Właśnie spotkania z Bogiem sprawiają, że los innych nie jest mu obojętny. A ta wrażliwość doprowadziła Abrahama do być może najdłuższego dialogu w życiu - i to dialogu z Bogiem! (Rdz 18,1.22-33) W poruszającej scenie "targowania się" o los mieszkańców Sodomy widać, że ten człowiek, tak oszczędny w słowach, nagle używa całej wymowności, argumentacji, chwilami wręcz przebiegłości. Po co? Żeby odwrócić klęskę grożącą obcym ludziom, którzy na nią zasłużyli. Pierwsza w Biblii zapisana modlitwa bezinteresownej prośby za innych, modlitwa pełna wysiłku ze strony człowieka, a jednocześnie chętnie słuchana przez Boga, który z upragnieniem czeka na kolejne słowa swojego sługi. Kiedy chodzi o innych, modlitwa Abrahama już nie jest milczącym, aktywnym posłuszeństwem - ale staje się zmaganiem, nadstawieniem siebie i walką. Kiedy chodzi o innych...
-
-deszcze jedno: Abraham "kojarzy mi się z założycielem, tym, kto rozpoczął ten okres podążania za Bogiem i szukania Go" [Bartek, lat 15]. To nie jest pomyłka: "ten okres" to czas, w którym również my żyjemy. "Nasz" czas należy do epoki szukania Boga i podążania za Nim, ponieważ Abraham tę epokę niejako swoją wiarą zapoczątkował. Aż tak? Tak! Bóg czekał na "tak" człowieka, ponieważ razem z darem wolnej woli dał nam zaproszenie do świadomego współ-stwarzania z Nim nas samych i współ-tworzenia dziejów świata!
-
-Dużo, dużo później Bóg będzie czekał na "fiat" Dziewczyny należącej do potomstwa Abrahama, i od Jej decyzji uzależni realizację Wcielenia... Maryja już wzrastała w narodzie, który istniał dzięki pierwszemu "tak" ojca wiary, mogła czerpać z tego dziedzictwa.
-
-Swoją drogą, ciekawe jest w jak różny sposób Maryja i Abraham wyrazili odpowiedź na propozycję Boga. Maryja - słowem, w które włożyła całe serce. Po kobiecemu. Abraham - czynem, za którym poszło całe życie. Po męsku.
-
-Modlitwa jest relacją osobową (!), która pozwala nam wyrażać się w sposób dla nas właściwy, zgodnie z naturą jaką Bóg nam dał, a także zgodnie z osobistym charakterem i własną płcią. Abraham w modlitwie był małomówny ale aktywny. Stopniowo rosła jego odpowiedzialność za innych, wola, pragnienie obrony kogoś, gotowość poświęcenia...
-
-Przykład Abrahama mówi nam: Posłuszeństwo Bogu i gotowość wyruszenia w drogę ze względu na Niego jest wzorem modlitwy, która człowieka podejmującego takie wyzwania - rozwija. Ucz się od Abrahama czym jest prawdziwa modlitwa!
-
-s. Rita od Chrystusa Sługi WNO
-
-Tekst pochodzi z pisma
-Ruchu Światło-Życie "Wieczernik" nr 184
-
-## Dlaczego Bóg nie wysłuchuje nas tak, jak Go prosimy?
-
-Owszem, niejednokrotnie jest tak, iż nam się wydaje, że modliliśmy się prawdziwie, a Pan Bóg nas nie wysłuchał (np. prosiliśmy o zdanie egzaminu, a nie zdaliśmy go). Jeżeli rzeczywiście modliliśmy się po chrześcijańsku, to przez wiarę, na mocy słów Pana Jezusa wiemy, iż na 100% zostaliśmy wysłuchani. Pan Bóg, który nas kocha, ma prawo słuchać nas inaczej, niż oczekujemy, gdyż On wie lepiej od nas, co jest dla nas najlepsze. On zna nasze życie i naszą przyszłość. Jeżeli nas wysłuchuje inaczej, to dlatego, że daje nam w zamian coś znacznie lepszego. Często jesteśmy przekonani, że modlimy się o to, co rzeczywiście jest dobre i potrzebne, a Pan Bóg wie, iż tak nie jest. Jesteśmy nieraz podobni do paroletniego chłopczyka, który idzie ze swoim tatusiem przez las i co chwilę znajduje jakiegoś grzybka. W końcu trafia na najpiękniejszego ze wszystkich, czerwonego w białe kropki. Chce go zerwać, a tatuś nie pozwala mu nawet go dotknąć. Synek złości się, bije tatę po nodze, krzyczy, że "tata jest be". Chłopczyk jest za mały, aby zrozumieć, że jego tata kocha go tak bardzo, że nie może mu pozwolić na dotknięcie trującego muchomora. Zrozumie to dopiero wtedy, gdy podrośnie. Teraz złości się i posądza ojca, że go nie kocha, że nie jest dla niego ważny itd. Nie bądźmy takimi dziećmi wobec naszego Ojca, który jest w niebie. Miejmy do Niego odrobinę zaufania.
-
-ks. Jacek Hadryś
-
-## Dlaczego modlitwa "się opłaca"?
-
-Z bardzo prostej przyczyny: sami, bez mocy z góry, nie damy rady, aby się w życiu nie pogubić, aby potrafić rozróżniać zło od dobra, aby zachować przykazania, aby być wewnętrznie wolnymi, aby wytrzymać w dzisiejszym świecie i nie dać się ogłupić, aby dojść do szczęścia wiecznego. A moc z góry otrzymuje się przede wszystkim podczas stawania do Bożej dyspozycji na modlitwie. Warto pamiętać, że to nie Bóg, ale człowiek potrzebuje modlitwy, a Bogu na niej zależy jedynie ze względu na dobro człowieka.
-
-ks. Jacek Hadryś
-
-## Dlaczego panowanie nad myślami i wyobraźnią oraz dobra intencja są tak ważne w życiu modlitwy?
-
-Podczas modlitwy człowiek staje do dyspozycji Boga. Aby jednak mógł siebie Jemu ofiarować, musi wpierw być panem siebie samego, a to rozpoczyna się od czystości ducha, czyli panowania nad myślami i wyobraźnią. Ta czystość pomaga głównie w trudnościach związanych z brakiem skupienia, z roztargnieniami. Z kolei czystość działania oznacza prawą intencję, a więc wewnętrzne nastawienie czynienia wszystkiego z miłości ku Bogu. Wszelki, choćby częściowy brak czystości ducha czy działania przeszkadza w dochodzeniu ku pełni modlitwy (oczywiście nie może być on powodem do zupełnej rezygnacji z modlitwy). Dochodzenie do omawianych czystości jest stopniowe i warto się o nie starać nawet wtedy, kiedy nie widać natychmiastowych pozytywnych rezultatów.
-
-ks. Jacek Hadryś
-
-## Dlaczego przywiązanie do rzeczy stworzonych przeszkadza w modlitwie?
-
-Przywiązanie do rzeczy stworzonych samo w sobie nie przeszkadza w modlitwie (przecież są one darem Bożym). Przeszkadzają tylko te przywiązania, które są nieuporządkowane. Mogą one być przeróżne - np. przywiązanie do drugiej osoby, do telewizora, komputera, samochodu, pracy, kibicowania ulubionej drużynie. Nieuporządkowanie polega na tym, że człowiek nie potrafi wobec nich w pełni kierować się rozumem i wolą (np. ktoś postanowił o 18.00 wyłączyć telewizor, ale gdy przyszła ta godzina, nie potrafił tego uczynić, gdyż "musiał" jeszcze przez pół minuty popatrzeć na dokończenie ciekawej sceny. Jeśli "musiał", jeśli to było silniejsze od niego, to jest już znakiem nieuporządkowanego przywiązania do rzeczy samej w sobie dobrej, jaką jest telewizor). Wszystko jedno, czy ptak będzie przywiązany do gałęzi grubym sznurem czy złotą nitką - póki jej nie zerwie, póty nie będzie mógł swobodnie pofrunąć. Jeśli serce osoby modlącej jest przywiązane w sposób nieuporządkowany do czegokolwiek poza Bogiem, to będzie ta sytuacja zdecydowanie przeszkadzała w modlitewnym spotykaniu się z Bogiem.
-
-ks. Jacek Hadryś
-
-## Dlaczego w ogóle trzeba się modlić?
-
-Człowiek jest wolny, nic nie musi, jedynie może, bądź powinien. A tak na poważnie: warto modlić się, bo to się po prostu opłaca. Warto pamiętać, że modlitwa jest czasem spotykania się i budowania przyjaźni z Jezusem Chrystusem (tak, jak w relacjach międzyludzkich: bez spotykania się ze sobą, z nikim nie zbuduje się prawdziwej przyjaźni). Warto chcieć się modlić. Nie mówiąc już o tym, iż wszelkie dobro (od daru życia rozpoczynając) zawdzięczamy Bogu, a nasz los jest w Jego ręku (we wszystkim zależymy od Niego, także w dążeniu do osiągnięcia szczęśliwej wieczności). Zwykła wdzięczność podpowiada, aby z takim Dobroczyńcą być w kontakcie i potrafić Jemu mówić dzień po dniu chociażby zwykłe "dziękuję".
-
-ks. Jacek Hadryś
-
-## Do czego potrzebne jest Panu Bogu nasze dziękczynienie?
-
-Do niczego nie jest potrzebne, ale On chce, aby Mu dziękować, gdyż taka modlitwa pomaga osobie modlącej się bardziej otworzyć na Jego działanie. Człowiek, który dziękuje, więcej myśli o Bogu, niż o sobie, staje się "mniejszym" egoistą. Podczas modlitwy dziękczynnej jest bardziej dla Pana, niż dla siebie. A Bóg kocha człowieka, więc chce tego dobra, które zostaje mu udzielone na dziękczynnej modlitwie.
-
-ks. Jacek Hadryś
-
-## Do czego potrzebne jest Panu Bogu nasze uwielbienie?
-
-Panu Bogu nie jest ono potrzebne, ale nam samym. Kiedy człowiek zachwyca się Bogiem (np. Jego miłością, wszechmocą), albo Bożym działaniem, to wtedy jest bezinteresownie cały dla niego, zapominając o sobie (tak, jak przy modlitwie dziękczynienia, ale w jeszcze większym stopniu). Otwiera się przez to pełniej na Bożą łaskę. A tak w ogóle, to kto jak kto, ale Pan Bóg w pierwszym rzędzie jest godzien uwielbienia.
-
-ks. Jacek Hadryś
 
 ## Droga Krzyżowa
 
@@ -2553,7 +1769,7 @@ W swej wierności
 W swym słowie
 W wierze we mnie
 
- Stacje Drogi Krzyżowej:
+Stacje Drogi Krzyżowej:
 
 [Wstęp],
 [I],
@@ -2579,7 +1795,7 @@ Wstęp
 
 "Ojciec mój przez to dozna chwały, że owoc obfity przyniesiecie i staniecie się moimi uczniami. Jak Mnie umiłował Ojciec, tak i Ja was umiłowałem. Wytrwajcie w miłości mojej! Jeśli będziecie zachowywać moje przykazania, będziecie trwać w miłości mojej, tak jak Ja zachowałem przykazania Ojca mego i trwam w Jego miłości. To wam powiedziałem, aby radość moja w was była i aby radość wasza była pełna." (Ewangelia Jana 15,7-11)
 
- Stacje Drogi Krzyżowej:
+Stacje Drogi Krzyżowej:
 
 [Wstęp],
 [I],
@@ -2605,7 +1821,7 @@ Wstęp
 
 "Ciągle zaczynam od nowa, choć czasem w drodze upadam, wciąż jednak słyszę te słowa: kochać to znaczy powstawać."
 
- Stacje Drogi Krzyżowej:
+Stacje Drogi Krzyżowej:
 
 [Wstęp],
 [I],
@@ -2650,7 +1866,7 @@ pszenicznym.
 
 Któryś za nas cierpiał rany...
 
- Stacje Drogi Krzyżowej:
+Stacje Drogi Krzyżowej:
 
 [I],
 [II],
@@ -3033,7 +2249,7 @@ Ulica może dużo nauczyć. Ja doświadczyłem ósmej stacji Jezusa. Kiedy prowa
 
 Ludzie są często odważni wtedy, gdy mówią. Potem jakby im ktoś odwagę odbiera. Krzyczeli na nas. Grozili nam, a nawet nikt nie powiadomił policji, by nie narazić się złu.
 
- Wolałem być tym kim byłem teraz, chociaż to też było tchórzostwo przed samym sobą - niż tchórzem z chodnika.
+Wolałem być tym kim byłem teraz, chociaż to też było tchórzostwo przed samym sobą - niż tchórzem z chodnika.
 
 STACJA IX
 PAN JEZUS UPADA POD KRZYŻEM PO RAZ TRZECI
@@ -3506,7 +2722,7 @@ Przywróć nas do życia w wierze i miłości, życia pełnego nadziei i radośc
 
 oprac SS. Eucharystki, Warszawa
 
-Teksty rozważań i modlitw Drogi Krzyżowej z IV Ogólnopolskiego Nocnego Czuwania modlitewnego (09/10.06.2007) w intencji powołań w Kalwarii Zebrzydowskiej, www.powolanie.bernardyni.pl
+Teksty rozważań i modlitw Drogi Krzyżowej z IV Ogólnopolskiego Nocnego Czuwania modlitewnego (09/10.06.2007) w intencji powołań w Kalwarii Zebrzydowskiej,
 
 ## Droga Krzyżowa z bł. Janem Pawłem II o wierze, nadziei i miłości
 
@@ -4118,36 +3334,6 @@ Apostoł Miłosierdzie Bożego
 Lipiec-Sierpień-Wrzesień
 nr 3 2018
 
-## Duchowa Adopcja
-
-Czym jest?
-
-Historia
-
-Zasady
-
-Formuła przyrzeczenia
-
-Modlitwa codzienna
-
-Fragment Ślubów
-
-Pytania i odpowiedzi
-
-Świadectwo
-
-Duchowa adopcja - nasze Jerycho
-
-Najstarsze mają 25 lat
-
-Dzielić się dobrem płynącym z Duchowej Adopcji Dziecka Poczętego
-
-Pomocne adresy
-
-W każdej godzinie i minucie, gdzieś na świecie, umierają najmniejsi i najbardziej bezbronni - nie narodzone dzieci.
-
-One wołają o pomoc również do Ciebie. Nie zwlekaj. Możesz się przyczynić do ich ocalenia,podejmując Duchową Adopcję
-
 ## Duszo Chrystusowa...
 
 Duszo Chrystusowa,
@@ -4188,24 +3374,6 @@ Na wieki wieków.
 Amen.
 
 Modlitwa św. Ignacego z Loyoli
-
-## Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Modlę się już od bardzo wielu lat. Moja modlitwa choć szczera, bywa niesystematyczna. Dużo jest też w niej chaosu. Ciągle szukam swojej modlitewnej metody. Przez kilka miesięcy posługuję się jakimś nowym sposobem modlitwy, ale po pewnym czasie znowu go zmieniam. Jestem już trochę zmęczony moimi poszukiwaniami duchowymi. Jak uspokoić i usystematyzować moją modlitwę?
-
-Na tę sytuację życia duchowego należałoby spojrzeć najpierw od strony pozytywnej: trzeba dostrzec i docenić sam wysiłek podejmowania modlitwy. Niesystematyczność czy nawet chaos naszych modlitw nie odbiera im wartości w oczach Pana Boga. On z miłosierdziem, zrozumieniem i radością patrzy na każdy nasz trud i wysiłek szukania Go. O naszej modlitwie i my możemy powiedzieć: Myśmy wołali do Pana, Boga ojców naszych. Usłyszał Pan nasze wołanie, wejrzał na naszą nędzę, nasz trud i nasze uciemiężenie (Pwt 26, 7). W tym modlitewnym zagubieniu i biedzie możemy też posłużyć się słowami Psalmu: A Ty widzisz trud i boleść, patrzysz, by je wziąć w swoje ręce. Tobie się biedny poleca, Tyś opiekunem sieroty (Ps 10,14). Skoro Pan widzi trud i boleść naszego życia i naszej modlitwy, możemy ze spokojem rozeznawać nasz dialog z Bogiem, by móc przekroczyć ową zmienność i chaos, które rzeczywiście moga, blokować pełniejszy rozwój naszego spotkania z Bogiem.
-
-Aby dogłębnie rozeznać problem należałoby dokonać pełniejszej analizy rzeczywistych przyczyn tej sytuacji. Zmienność i chaotyczność modlitwy może oddawać w pewnym stopniu zmienność i nieporządek samego życia. Jakie bowiem bywa nasze życie, taka często bywa i nasza modlitwa. Przyczyny tej zmienności na modlitwie mogą być bardzo różne: jakiś niepokój wewnętrzny, niestałość emocjonalna, ciągłe szukanie nowych wrażeń, potrzeba potwierdzania się w nowych sytuacjach. Powodem mogą być także jakieś grzeszne przywiązania i brak wolności wewnętrznej. Wżyciu powierzchownym, nastawionym na konsumpcję, nie zrodzi się głęboka modlitwa. Modlitwa potrzebuje "środowiska", użyźnionej gleby serca. Wyciszenie, pewien porządek życia, wstrzemięźliwość, asceza, skoncentrowanie się na najważniejszym - to konieczne warunki głębszej modlitwy.
-
-Nie należałoby jednak spieszyć się z reformowaniem swojej modlitwy, które byłoby inspirowane przede wszystkim niezadowoleniem z siebie i własnymi postanowieniami. Mogłaby to być bowiem kolejna zmiana, która niewiele, albo i nic nie wniesie w życie duchowe. Trzeba by najpierw podjąć głębsze, całościowe rozeznanie własnej sytuacji życiowej. Rozeznanie to można uczynić szczególną okazją do modlitwy i prośby kierowanej do Boga. Psalm 139 podpowiada nam w tej sytuacji piękną prośbę: Zbadaj mnie, Boże, i poznaj me serce; doświadcz i poznaj moje troski, i zobacz, czy jestem na drodze nieprawej, a skieruj mnie na drogę odwieczną (Ps 139, 23-24).
-
-Ważna, pomocą, może okazać się związanie modlitwy z codziennym rozważaniem Słowa Bożego. Winno ono wpłynąć uspokajająco nie tylko na samą modlitwę, ale także na całe życie. Słowo Boże daje nam światło, dzięki któremu możemy zrozumieć naszą sytuację. Sam Pan swoim Słowem kieruje nas na drogę odwieczną. Ono jest źródłem ładu wewnętrznego, harmonii i pokoju. Tak więc obok modlitwy okazjonalnej, dorywczej, należałoby dążyć do systematycznej modlitwy opartej na Słowie Bożym. Sami z siebie nie wiemy, jak należy się modlić. Odwoływanie się w naszej modlitwie jedynie do naszych potrzeb, odczuć i pragnień ludzkich, nie wystarcza. Duch Boży wie, co jest nam potrzebne i jak winniśmy się modlić. Słuchając go będziemy szli drogą prawą.
-
-Poza tym ciągłe próby modlitwy zrodziły pewne doświadczenie wewnętrzne, do którego można się będzie odwołać. Można zatem zadać sobie pytania: która z praktykowanych dotąd metod najbardziej mi odpowiadała? Jaki czas w ciągu dnia był najlepszy dla modlitwy? W jakim miejscu mogłem się skupić najłatwiej? Jakie treści najbardziej inspirowały mnie do modlitwy? Co było w mojej modlitwie największą pomocą, a co mi najbardziej przeszkadzało? To tylko niektóre pytania, pomocne w szukaniu rozwiązania problemu.
-
-Przedłużanie się tej sytuacji niepewności i chaosu modlitwy może mieć swoje źródło także w braku systematycznego kierownictwa duchowego. Podstawowym tematem spotkań penitenta z kierownikiem duchowym jest właśnie modlitwa: jej treść, metoda, dynamika, miejsce, czas. Stąd też byłoby rzeczą wskazana, poszukać osoby kompetentnej, z którą w szczerym dialogu można będzie podjąć problem własnej modlitwy.
-
-o. Józef Augustyn SJ
 
 ## Dzieje Modlitwy Pańskiej w Polsce
 
@@ -4933,389 +4101,6 @@ I Temu, co pociesza nas,
 Niech hołd wieczystych płynie chwał.
 Amen.
 
-## Ile czasu powinno się poświęcać na modlitwę?
-
-Tym, czym jedzenie jest dla ciała, tym modlitwa dla duszy. Modlitwa jest budowaniem przyjaźni z Jezusem, jest spotkaniem z Nim. Nie można z góry ustalić, ile czasu na modlitwę potrzebuje dany człowiek; jest to sprawa indywidualna (także ilość pożywienia dla ciała nie jest identyczna dla każdego człowieka). Z pewnością jednak warto nałożyć sobie pewne minimalne granice czasowe modlitwy (np. 10-20 min.), gdyż wówczas zmniejsza się niebezpieczeństwo jej skracania np. z powodu zmęczenia czy późnej pory dnia. Ilość czasu na modlitwę będzie się zmieniała w zależności od stopnia zażyłości w przyjaźni z Jezusem.
-
-ks. Jacek Hadryś
-
-## Jak Jezus się modlił?
-
-Jezus nauczył się modlić w swojej Rodzinie i w synagodze: Jednak przekroczył granice tradycyjnej modlitwy. Jego modlitwa wskazuje na taki rodzaj związku z Ojcem w niebie, Jaki może mieć tylko Ten, kto jest Synem Bożym.
-
-Jezus, jednocześnie Bóg i człowiek, podobnie jak inne Jemu współczesne żydowskie dzieci, wzrastał w świecie określonych obrzędów i form modlitwy praktykowanych przez Jego lud. Jednak (...) było w Nim coś, czego nie mógł się nauczyć: pierwotna, głęboka i wyjątkowa relacja z Bogiem, Jego Ojcem w niebie. (...)
-
-Samo życie Jezusa było jedyną w swoim rodzaju modlitwą. W decydujących momentach (kuszenie na pustyni, wybór uczniów, śmierć na krzyżu) Jego modlitwa była szczególnie Intensywna. Często, aby się modlić, udawał się na miejsce osobne, zwłaszcza w nocy. Nicią przewodnią Jego ziemskiego życia było zjednoczenie z Ojcem w Duchu Świętym.
-
-Pamiętasz swoje pierwsze modlitwy? Powtarzane za bliskimi formuły czy ufnie bezpośrednie prośby dziecka? Pamiętasz kogoś, kto wprowadzał cię w modlitwę, uczył pierwszych jej słów?...
-
-Modlitwy uczymy się jak części życia, jak nawiązywania relacji z ludźmi i tworzenia głębokich więzi. Modlitwa sama w sobie jest poznawaniem się nawzajem, relacją i więzią - z Najwyższym!
-
-Jezus uczył się modlitwy... Czy to możliwe? A jednak. Syn Boży, który narodził się w ludzkiej rodzinie, patrzył jak ojciec i Matka modlą się w domu i w synagodze. Przyjmował słowa modlitw Starego Przymierza przekazywane przez Jego naród.
-
-Osądź mnie Panie, Boże mój, w swej sprawiedliwości (Ps 35,24).
-
-Będę baczył na Ciebie, Mocy moja, bo Ty jesteś moją warownią (Ps 59, 10).
-
-Słuchaj, Izraelu, Jam jest Pan, Bóg twój, który cię wywiódł z ziemi egipskiej, z domu niewoli. Nie będziesz miał innych bogów obok Mnie (Pwt 5, 1.6).
-
-Skąd więc z modlitwie Jezusa taka serdeczność i czułość?
-
-Ojcze (...) wszystko bowiem Moje jest Twoje, a Twoje jest Moje (J 17, 10).
-
-Ojcze, dziękuję Ci, że Mnie wysłuchałeś. Ja wiedziałem, że Mnie zawsze wysłuchujesz... (J 11, 41-42).
-
-Syn Boży jako człowiek przyjął także ten element ludzkiego życia, jakim jest wzrastanie, dotyczące zarówno rozwoju osobistego, jak i rozwoju relacji. Widać to m.in. w relacji Jezusa z Rodzicami, z uczniami...
-
-Relacja Jezusa z Ojcem, pełna bliskości i oddania - pociąga i napełnia tęsknotą. To właśnie modlitwa Jezusa, która zaczyna się od prostego chłopięcego przekonania powinienem być w tym, co należy do mojego Ojca (Lk 2, 49), rozwija się poprzez dziękczynienie, które ujawnia jednomyślność Ojca i Syna: Wysławiam Cię, Ojcze, Panie nieba i ziemi... (Mt 11, 25), przez powierzanie Ojcu najbliższych osób: Ja za nimi proszę (...), za tymi, których Mi dałeś, ponieważ sq Twoimi (J 17, 9), aż do całkowitego oddania i współdziałania z wolą Ojca kosztem siebie: Ojcze, jeśli możliwe (...). Wszakże nie jak Ja chcę, ale jak Ty (Mt 26, 39).
-
-Jeśli relacja rozwija się, musi mieć na to czas i warunki. Ewangelie w dyskretny sposób pokazują nam niezliczone godziny nocy, które Jezus spędzał na rozmowie z Ojcem, Jego "wykradanie się" wczesnym rankiem na modlitwę, Jego pragnienie modlitwy w każdym znaczącym momencie życia, w chwilach radości i próby... Jezus jako człowiek wyraźnie stawia Ojca ponad swoimi potrzebami (odpoczynku, snu...) i jest z Nim tak głęboko zjednoczony podczas kontaktów z ludźmi, że nigdy nie wychodzi do nich sam, ale zawsze z Ojcem w Duchu Świętym. Modlitwa przedłuża się w nieustanne przeżywanie Obecności.
-
-Jeśli sam Syn Boży uczył się modlitwy - nie denerwuj się, że nie umiesz się modlić, albo masz trudności. Ale jeśli sam Syn Boży szukał osobnego czasu i miejsca na modlitwę - daj też swojej modlitwie czas na wzrastanie. Ojciec jest zawsze - i czeka.
-
-s. Rita od Chrystusa Sługi WNO
-
-Tekst pochodzi z pisma
-Ruchu Światło-Życie "Wieczernik" nr 187
-
-## Jak lepiej modlić się: na klęczkach, czy stojąc?
-
-Zależy. Generalnie warto stosować zasadę: ciało na modlitwie jest monstrancją duszy, tzn. nie tylko pomaga w modlitwie, ale i wyraża wewnętrzne nastawienie osoby modlącej się. Postawa klęcząca może oznaczać pokorę, adorację, uwielbienie, uznanie swojej zależności od Boga (np. klękamy na Przeistoczenie podczas Mszy Św.). Postawa stojąca to postawa szacunku (np. wstajemy na odczytanie Ewangelii podczas Mszy św.) oraz gotowości wypełnienia woli Bożej, dyspozycyjności (sługa stoi w pobliżu pana gotowy na każde jego skinienie). Postawa siedząca to postawa zasłuchania, medytacji (np. siedzimy podczas kazania). Dla jednych osób niewygodna pozycja ciała jest okazją do umartwienia i wewnętrznej mobilizacji, a dla innych przeszkodą w modlitwie (zamiast myśleć o Bogu, to myślą np. o bolących kolanach). Trzeba samemu wypraktykować tak, aby ciało nie tylko nie przeszkadzało w kontakcie z Bogiem, ale w nim pomagało.
-
-ks. Jacek Hadryś
-
-## Jak lepiej się modlić: indywidualnie czy we wspólnocie?
-
-Dla życia duchowego najlepiej jest wówczas, kiedy ktoś modli się zarówno we wspólnocie, jak i indywidualnie. Proporcje mogą być różne, ale brak jednej z tych form modlitwy nie byłby rzeczą dobrą. Nie jest np. wskazane, by modlitwa małżonków ograniczała się jedynie do wspólnej modlitwy z dziećmi i odwrotnie, aby każdy modlił się jedynie w samotności.
-
-ks. Jacek Hadryś
-
-## Jak modlić się ustnie, aby modlić się owocnie?
-
-Należy świadomie i wyraźnie wymawiać słowa modlitwy. Ponadto trzeba uwzględniać wszystkie warunki dobrej modlitwy. Dobrze jest z jednej strony modlić się tradycyjnymi modlitwami, modlitwami z drugiej spontanicznie.
-
-ks. Jacek Hadryś
-
-## Jak można "zmierzyć" wartość swojej modlitwy?
-
-O wartości modlitwy nie decydują nasze, ludzkie odczucia (one mogą być błędne, gdyż składa się na nie wiele czynników, np. nasze samopoczucie), ani długość modlitwy, skupienie podczas niej, czy wreszcie jej efekt (namacalna skuteczność). Tak naprawdę o wartości modlitwy stanowi fakt bycia jej wiernym oraz wewnętrzna dyspozycyjność względem Pana Boga ze strony osoby modlącej się. Jeżeli człowiek jest wierny modlitwie, systematyczny, nie zwalnia się z niej i jej nie skraca, a do tego podczas modlitwy poddaje coraz bardziej swoją wolę woli Bożej, to z jego modlitwą jest bardzo dobrze. Na pewno jego modlitewne stawanie przed Bogiem jest bardzo owocne, bo te cechy modlitwy wskazują na miłość. A miłość decyduje o wartości modlitwy.
-
-ks. Jacek Hadryś
-
-## Jak można medytować?
-
-Istnieje wiele różnych metod medytacji chrześcijańskiej, np. ignacjańska, karmelitańska, salezjańska. Najogólniej można je sprowadzić do następującego schematu: wstęp (nawiązanie modlitewnego kontaktu z Bogiem, czyli stanięcie w Bożej obecności, prośba o światło Ducha Świętego, zapoznanie się z wybranym tekstem, np. z Pisma Świętego czy lektury duchowej), rozwinięcie (rozumowe zgłębianie tematu oraz pod wpływem treści, które szczególnie nas poruszają, okazanie Bogu uczuć miłości) i zakończenie (podziękowanie za otrzymane łaski, przeproszenie za uchybienia, uczynienie konkretnego postanowienia i prośba o siłę do jego zrealizowania).
-
-ks. Jacek Hadryś
-
-## Jak nauczyć się nieustannej modlitwy?
-
-Bardzo słusznie porównaliście postęp w sprawach duchowych z nauką dzieci, które tak długo nie będą umiały rozpoznawać poszczególnych liter ani swobodnie ich pisać, dopóki nie otrzymają dokładnego wzoru, wyrytego w wosku, aby przez ciągłe ćwiczenie i codzienne naśladowanie przyzwyczajać do nich wzrok i rękę. Podobnie jest w życiu duchowym - dlatego i dla was trzeba znaleźć taki wzór, taką formę modlitwy, abyście mając ją przed oczyma i stale powtarzając w pamięci, mogli przejść na wyższy poziom kontemplacji.
-
-Chciałbym ją teraz podać. Pamiętajcie tylko, że każdy mnich, który pragnie trwać w Bogu, powinien nieustannie rozważać ją w swoim sercu, odrzucając wszelkie inne myśli dotyczące codziennych trosk. Jeśli nie będzie od nich wolny, to nawet na tej jednej, którą podam, nie uda mu się skupić. Ja sam nauczyłem się jej od najstarszych Ojców, którzy dożyli jeszcze do moich czasów; dzisiaj wyjawiam ją tylko nielicznym, szczerze pragnącym doskonałości.
-
-A zatem, jeśli chcecie zawsze pamiętać o Bogu, powtarzajcie nieustannie następujące wezwanie: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu! (Ps 70,2)
-
-Nie bez znaczenia z całego skarbca Pisma Świętego wybrano właśnie to jedno, albowiem mieszczą się w nim wszystkie uczucia jakie rodzą się w człowieku i bardzo dobrze można je zastosować w każdym stanie duszy i w każdej pokusie.
-
-Jest w nim zawarte wołanie do Boga w niebezpieczeństwie, akt pokory w pobożnym wyznaniu niemocy, czujność duszy pełna troski i lęku, świadomość własnej ułomności, nadzieja wysłuchania i ufność w bliską pomoc, każdy bowiem, kto ustawicznie wzywa swego Obrońcę, musi być przekonany o jego stałej obecności.
-
-Jest w nim miłość i płomienne przywiązanie oraz świadomość niebezpieczeństw i lęk przed nieprzyjaciółmi - widząc wszak jak w dzień i w nocy jesteśmy przez nich oblegani, jedyny ratunek upatrujemy w Panu.
-
-Jest ono murem niezdobytym, twardym pancerzem i mocną tarczą dla wszystkich, którzy bronią się przed atakami szatana.
-
-Kiedy przyjdzie opieszałość i trwoga ducha, chroni nas od rozpaczy a kiedy gnębi smutek lub [grzeszne] myśli, przypomina, że Ten, do kogo się zwracamy, widzi nasze zmagania i blisko jest wszystkich, którzy Go wzywają.
-
-W czasie zwycięstw, powodzenia i płynącej stąd radości serca, przestrzega najpierw przed pychą i dumą, a ponieważ bez opieki Boga nawet chwilę nie moglibyśmy cieszyć się pomyślnością, modlimy się, by i wtedy śpieszył nam na ratunek.
-
-Jak więc widzicie, wezwanie to jest niezbędne i pożyteczne w każdym położeniu, a ten, kto we wszystkim oczekuje pomocy, okazuje, że nie tylko w chwilach ciężkich i smutnych, ale także pomyślnych i radosnych, nie może się obejść bez Bożej opieki. Z tych pierwszych, wszak, tylko Bóg może wyzwolić, tym drugim, tylko On zapewnić trwałość, albowiem ludzka ułomność, tak w szczęściu jak nieszczęściu, potrzebuje Jego wsparcia.
-
-Podam kilka przykładów. Uderza we mnie pokusa obżarstwa i jest tak silna, że każe mi szukać potraw na pustyni nieznanych lub w tym surowym odosobnieniu przypomina mi zapachy królewskich przysmaków... Kiedy spostrzegam, że zaczynam ich pragnąć, mówię: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Innym razem korci mnie, by przyśpieszyć godzinę posiłku lub z wielkim trudem zmagam się z pokusą przekroczenia miary słusznego, codziennego umartwienia w jedzeniu... Z jękiem wołam więc: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Wiem, że z powodu cielesnych pokus powinienem surowiej pościć, nie pozwala mi jednak na to stan zdrowia i kłopoty z żołądkiem... Aby płomienie cielesnych żądz wygasły we mnie bez surowego postu, modlę się więc: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Zdarza się, że o wyznaczonej godzinie mam przystąpić do posiłku, a tu chleb wywołuje we mnie mdłości i w ogóle straciłem ochotę na jakikolwiek pokarm potrzebny ciału... Wołam więc: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Dla większego skupienia chciałbym poświęcić się czytaniu, przeszkadza mi jednak nagły ból głowy; o godzinie trzeciej, zmorzony snem, zasypiam nad świętą Księgą, przekraczając lub uprzedzając czas przeznaczony na spoczynek; z powodu senności, nie mogę śpiewać psalmów w czasie wspólnych nabożeństw... We wszystkich tych przypadkach błagam więc: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Innym razem, przeciwnie, sen uleciał sprzed moich oczu i przez wiele nocy szatan męczy mnie bezsennością, pozbawiając pokrzepienia jakie daje nocny spoczynek... Wzdycham więc i modlę się: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Bywa też, że walczę jeszcze z wadami, a tu w czasie snu odzywają się ukryte żądze i kuszą do cielesnej rozkoszy... Aby nie wybuchnął szkodliwy ogień i nie spalił miło pachnących kwiatów czystości, wołam więc: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Czuję, że osłabły już we mnie cielesne pragnienia i wystygł ich żar... Aby ta zdobyta cnota, a raczej łaska Boża, trwała we mnie jak najdłużej (najlepiej zawsze), powtarzam więc gorliwie: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Niepokoją mnie wybuchy gniewu, chciwości lub smutku, pozbawiając tym samym upragnionej i umiłowanej łagodności... Aby te uczucia nie napełniły mnie gorzką żółcią, wołam więc z głośnym jękiem: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Jestem opieszały, nadymam się próżną chwałą i pychą, schlebiam sobie skrycie w myślach, obserwując lenistwo i oziębłość innych... Aby nie zwyciężyły we mnie te zgubne podszepty wroga, modlę się więc szczerze ze skruszonym sercem: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Udało mi się opanować pychę i dzięki stałej skrusze uzyskać łaskę pokory i prostoty... Aby nie dosięgła mnie stopa pyszałka i ręka grzesznika mnie nie wygnała (Ps 35,12 Wlg), i aby chełpiąc się zwycięstwem, nie spotkało mnie coś gorszego, wołam więc z całej siły: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Moją duszą zawładnęły liczne i groźne rozproszenia, moje serce jest niestałe, nie potrafię opanować rozbieganych myśli, nawet w czasie modlitwy ulegam zwodniczej wyobraźni, przypominając sobie dawne rozmowy i zdarzenia... Kiedy obezwładniony tą oschłością i niepłodnością ducha, nie jestem w stanie wzbudzić nawet jednej pobożnej myśli, wołam więc pośród westchnień i jęków: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!, aby raczył mnie wybawić od tych ciemności.
-
-Po nawiedzeniu Ducha Świętego, moja dusza odnalazła właściwą drogę, myśli nabrały stałości, a do serca wypełnionego zachwytem i radością powróciła gorliwość. Opływam wtedy w bogactwo pobożnych myśli a dzięki światłu Pana, odsłaniają się przede mną najgłębsze i nigdy nie zauważone tajemnice Pisma Świętego... Abym jak dłużej mógł wytrwać w tym stanie, wołam więc często z wielką gorliwością: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Trwożę się osaczony w nocy przez ataki szatana, niepokoją mnie zjawy duchów nieczystych, potworny strach pozbawił mnie nadziei życia i zbawienia... Uciekam więc do zbawiennej przystani mojej modlitwy i z całych sił krzyczę: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Innym razem tak mnie pokrzepiła pociecha od Pana i takiej odwagi dodało mi Jego nawiedzenie, że wydaje mi się jakby niezliczone rzesze Aniołów otaczały mnie murem. Zaczynam wtedy szukać spotkania i wszczynam walkę z tymi, których dotąd bałem się bardziej niż śmierci, a których dotknięcie czy nawet sama bliskość napełniała trwogą moją duszę i ciało... Aby łaska Boża jak najdłużej zachowała we mnie to stateczne męstwo, wołam więc ze wszystkich sił: Boże, wejrzyj ku wspomożeniu memu; Panie, pośpiesz ku ratunkowi memu!
-
-Tak oto nieustannie powtarzajmy tę modlitwę: w nieszczęściu, abyśmy zostali wybawieni, w szczęściu, abyśmy je mogli zachować, nie unosząc się pychą.
-
-Rozważajmy ją nieprzerwanie w naszym sercu, nie przestawajmy śpiewać w pracy, w podróży czy przy jakimkolwiek innym zajęciu. Rozmyślajmy o niej we śnie, przy jedzeniu i w każdej potrzebie. Niech to rozmyślanie stanie się dla nas zbawienną metodą, która nie tylko zachowa nas bezpiecznie od napaści szatana, ale i oczyści od skażenia jakąkolwiek ziemską wadą, doprowadzając do kontemplacji rzeczy niewidzialnych i niebieskich, i wznosząc do owej niewysłowionej, żarliwej modlitwy, znanej tylko niewielu.
-
-Rozmyślajmy więc o niej gdy sen klei nam oczy, aby przez ciągłe ćwiczenie nauczyć się ją śpiewać nawet we śnie. Niech jej słowa jako pierwsze przypomną nam się rano, a w ciągu dnia niech wyprzedzają wszystkie nasze myśli. Niech zginają nam kolana do modlitwy, a gdy powstajemy, niech nas prowadzą do zajęć i obowiązków, i nigdy nie opuszczają. Rozmyślajmy o nich według przykazania Prawa przebywając w domu, w czasie podróży, kładąc się spać i wstając ze snu (Pwt 6,7). Niech będą na naszych ustach i na ścianach domu, a przede wszystkim w naszym sercu, aby jak pokorny refren pochylały się z nami, gdy padamy przed Bogiem, i jak nieustanna modlitwa wraz z nami powstawały, gdy przystępujemy do codziennych zajęć.
-
-Jan Kasjan,
-Rozmowy o modlitwie. Rozmowy IX i X z Abba Izaakiem, Wydawnictwo Benedyktynów TYNIEC
-
-## Jak odmawiać Koronkę do Miłosierdzia Bożego?
-
-Koronkę do Miłosierdzia Bożego odmawia się na zwykłym różańcu.
-
-Najpierw mówi się jedno "Ojcze nasz", jedno "Zdrowaś Maryjo" i jedno "Wierzę w Boga" (tzw. Skład Apostolski). Następnie na paciorkach zarezerwowanych w różańcu dla "Ojcze nasz" mówi się następujące słowa:
-
-"Ojcze Przedwieczny, ofiaruję Ci ciało i krew, duszę i Bóstwo najmilszego Syna Twojego, a Pana naszego Jezusa Chrystusa na przebłaganie za grzechy nasze i świata całego".
-
-Na paciorkach zarezerwowanych dla "Zdrowaś Maryjo" powtarza się następujące zdanie:
-
-"Dla Jego bolesnej męki miej miłosierdzie dla nas i świata całego".
-
-Na zakończenie trzykrotnie recytuje się słowa:
-
-"Święty Boże, Święty Mocny, Święty Nieśmiertelny, zmiłuj się nad nami i nad całym światem".
-
-Podczas objawień błogosławiona siostra Faustyna otrzymała obietnicę, że każdy, kto będzie odmawiał Koronkę do Miłosierdzia Bożego, "dostąpi wielkiego miłosierdzia w godzinę śmierci... chociażby był grzesznik najzatwardzialszy, jeżeli raz tylko zmówi tę Koronkę, dostąpi łaski z nieskończonego miłosierdzia" Jezusa Chrystusa.
-
-na podstawie "Dzienniczka siostry Marii Fa ustyny Kowalskiej"
-
-## Jak pozbyć się oschłości wynikającej ze zmęczenia?
-
-Bardziej zadbać o siebie, wyspać się, odpocząć, ale pamiętać jednocześnie, żeby nie zaniedbywać modlitwy. W praktyce często jest tak, że ktoś będący notorycznie zmęczony, staje do milczącej modlitwy, tzn. trwa wiernie (pod względem czasowym) na modlitwie nic nie czując, gdyż przez swój stan nie może inaczej się modlić. Trzeba czynić wszystko, aby pokonać stan złego samopoczucia, przemęczenia, ale póki co nie wolno "odpuszczać" sobie modlitwy, rezygnować z niej, bądź ją skracać.
-
-ks. Jacek Hadryś
-
-## Jak praktykować modlitwę Jezusową?
-
-Gdy o zachodzie słońca wzywasz na pomoc Pana Jezusa Chrystusa, nieskończenie dobrego i potężnego, usiądź na swym łóżku, w cichej celi i bez światła, skup swój umysł, odwiedź go od naturalnego mu rozproszenia i błąkania się. Kieruj go powoli do wnętrza serca wraz z oddechem i ściśle trzymaj się wezwania: "Jezu Chryste, Synu Boga, zmiłuj się nade mną!" Równocześnie z oddechem wprowadzaj słowa modlitwy, jak powiedział Hezychiusz: "Z oddechem swym złącz czujność oraz Imię Jezusa, a także szczere rozważanie o śmierci i pokorę: jedno i drugie, jak wiadomo, jest bardzo pożyteczne".
-
-Wraz z modlitwą i innymi rzeczami, o których mówiliśmy, zachowaj także pamięć o Sądzie i zapłacie za dobre i złe czyny. Z całej duszy uważaj, że jesteś bardziej grzeszny, niż wszyscy ludzie... Niech taka myśl przyniesie ci skruchę, żal i łzy. Pozostań przy niej, aż skrucha przyjdzie sama. Jeśli nie otrzymałeś jeszcze daru łez, walcz i proś pokornym sercem, aby je uzyskać. Przez nie bowiem zostajemy oczyszczeni z namiętności i skalania, i naszym udziałem stają się rzeczy dobre i zbawienne, zgodnie ze słowami Klimaka: "Jak ogień unicestwia trzcinę, tak czyste łzy - brud duszy i ciała". Inny ojciec mówi: "Kto chce okupić swe grzechy, łzami je okupuje, a kto chce nabyć cnoty, za łzy je nabywa".
-
-Jeśli nie masz w sobie skruchy, to znak, że jesteś próżny. Próżność bowiem przeszkadza duszy wzbudzać żal. Jeśli łzy nie nadejdą, siedź przez godzinę, skupiony zarówno na tych myślach jak i na modlitwie. Następnie wstań, uważnie zaśpiewaj "małą kompletę", później usiądź ponownie, skup wszystkie swoje siły na modlitwie w sposób czysty i bez rozproszenia. Stań się więc wolny od wszelkich trosk, myśli czy też jakichkolwiek wyobrażeń, pozostając w całkowitej czujności przez pół godziny, zgodnie z poleceniem: "Jeśli chcesz pozostać jedynie ze swym umysłem podczas modlitwy, pozbądź się wszystkiego innego, poza oddychaniem i pożywieniem". Uczyń na sobie znak chwalebnego i życiodajnego krzyża, podobnie przeżegnaj swoje łoże i usiądź na nim. Myśl o przyszłej szczęśliwości i karach, o zmienności i złudzeniu rzeczy doczesnych, oczywiście o nagłej i powszechnej konieczności, jaką jest śmierć, o strasznym Sądzie po końcu i przed końcem. Przypomnij krótko całość twoich win i proś gorąco o ich wybaczenie. Zrób dokładny rachunek sumienia, jak spędziłeś miniony dzień, następnie połóż się, nie odrywając się od modlitwy, zgodnie ze słowami: "Pamięć o Jezusie niech zasypia z tobą". Śpij pięć albo sześć godzin, a raczej, stosownie do długości nocy (tj. do różnej długości nocy letnich i zimowych), niech odpowiednio długi będzie twój sen.
-
-Kiedy obudzisz się, oddaj chwałę Bogu, wezwij Go na pomoc i od razu zacznij pierwszą czynność: modlitwę serca, praktykując ją w sposób czysty i nierozproszony, przez godzinę. W tym czasie umysł jest zazwyczaj bardziej spokojny i niezmącony. Nakazano nam bowiem składać Bogu w ofierze rzeczy pierwsze i najlepsze, a więc, o ile to możliwe, niewzruszenie wznieść naszą pierwszą myśl ku Jezusowi Chrystusowi przez czystą modlitwę serca... Następnie jak najbardziej starannie i z największą uwagą odmówisz jutrznię. Później ponownie usiądziesz i będziesz modlił się w swoim sercu w sposób czysty i bez zamętu, czyniąc to, jak radziłem, przez godzinę albo dłużej, jeśli Dawca wszelkich dóbr da ci tę łaskę. Mówi bowiem Klimak: "Nocą oddawaj się głównie modlitwie (serca), mniej zaś psalmodii, w dzień natomiast czyń tak, jak siły ci na to pozwalają".
-
-Kalikst i Ignacy Ksantopuloi,
-Filokalia - teksty o modlitwie serca, Wydawnictwo Benedyktynów TYNIEC
-
-## Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Wierzę też, że słowa modlitwy świętych są pełne mocy, zwłaszcza gdy się modlą duchem i umysłem. Modlitwa jak promień tryska z duszy i warg modlącego się, rozprasza mocą Bożą intelektualną truciznę wlaną przez wrogie siły do duszy tych, którzy lekceważą modlitwę i nie idą za zgodnymi z zachętą Jezusa słowami Pawła: Nieustannie się módlcie. Z duszy modlącego się z poznaniem, rozumieniem i wiarą wychodzi jakby pocisk, który rani aż do zniszczenia i rozbicia wrogie Bogu duchy, które nas chcą omotać więzami grzechu.
-
-Nieustannie się modli, kto z konieczną pracą łączy modlitwę, a z modlitwą pracę; bo i praktyka cnoty, i wierność przykazaniom liczą się za modlitwę. Tylko tak możemy uważać za możliwy do spełnienia nakaz: Nieustannie się módlcie, gdy całe życie chrześcijanina nazwiemy nieustanną wielką modlitwą. Częścią tej modlitwy jest także to, co zwyczajnie nazywa się modlitwą, a której należy codziennie przynajmniej trzy razy się oddawać. Widać to z opowiadania o Danielu, który trzykroć dziennie się modlił, gdy mu groziło wielkie niebezpieczeństwo. Również Piotr, który wyszedł o szóstej godzinie na dach, aby się modlić, gdy zobaczył spuszczające się z nieba czterema końcami opadające płótno, odmawiał jedną z trzech modlitw, którą niegdyś wypowiedział Dawid: O świcie głos mój słyszysz, o świcie zwracam się do Ciebie i czekam, podczas gdy ostatnia zawarta jest w słowach: Wzniesienie rąk moich, jak ofiara wieczorna. Również nocy nie przepędzimy bez takiej modlitwy, bo mówi Dawid: Wstaję o północy, aby Ci dziękować za słuszne Twe wyroki. A Paweł z Sylwanem, jak mówią Dzieje Apostolskie, we Filipach modlił się o północy i chwalił Boga, tak że go słyszeli uwięzieni.
-
-Gdy przeczytałem kiedyś u Apostoła zdanie: Módlcie się nieustannie, zastanawiałem się, czy polecenie to jest możliwe do spełnienia. Któż bowiem może na moment nie zaprzestać modlitwy, tak iżby nie miał czasu na przyjęcie pokarmu i napoju? A przecież, aby można było tego dokonać, trzeba przerwać modlitwy. Zgodnie z tym nakazem modlitwa pojmowana w sensie potocznym nie pozwala nawet na sen ani na spełnienie jakiejś innej ludzkiej potrzeby.
-
-Zastanówmy się zatem, czy może wszelkie działanie tego, kto pełni służbę Bogu, oraz wszystkie jego uczynki i słowa wypełniane i wygłaszane zgodnie z Bożą wolą, nie należą do modlitwy. Bo jeśli za modlitwę uznamy tylko to, co w potocznym sensie rozumiemy jako modlitwę, to wydawać się będzie, że ani Anna wypowiadając przytoczone słowa nie modliła się, ani żaden sprawiedliwy nie otrzyma pouczenia, żeby zgodnie z nakazem Apostoła "modlił się nieustannie".
-
-Jeśli jednak za modlitwy uznamy wszelkie działanie sprawiedliwego, które wypełnia on zgodnie z wolą Bożą i zgodnie z Bożym nakazem, bo przecież sprawiedliwy nieustannie wykonuje to, co jest sprawiedliwe, to tym sposobem sprawiedliwy będzie się modlił nieustannie i nigdy nie przerwie modlitwy, chyba że przestanie być sprawiedliwym. Bo jeśli czynimy coś niesprawiedliwego albo popełniamy uchybienie, to jasne, że w tej samej chwili przestajemy się również modlić.
-
-Filokalia - teksty o modlitwie serca,
-Wydawnictwo Benedyktynów TYNIEC
-
-## Jak rozważać tajemnice różańca kiedy jest się bardzo zmęczonym?
-
-Najlepiej wcale nie rozważać, skoro zmęczenie to uniemożliwia, a dochować wierności modlitwie przez odmawianie różańca koncentrując się na wymawianych słowach. Są osoby, którym w takim wypadku pomaga głośne odmawianie różańca połączone ze spacerowaniem, bądź też na klęczkach, wpatrując się w obrazek z Matką Bożą.
-
-ks. Jacek Hadryś
-
-## Jak się modlić?
-
-Wśród trzech najważniejszych dobrych uczynków chyba najwięcej kłopotów jest z modlitwą. Wielu pyta: Jak się modlić? Od kogo warto uczyć się modlitwy? Katechizm podpowiada, żeby starać się przede wszystkim zrozumieć przykład Jezusa. Z obrazu modlącego się Nauczyciela rodzi się w uczniu nie tylko pragnienie modlitwy, ale i jej umiejętność (KKK 2598-2616).
-
-Najpierw trzeba rozważać samą osobę Jezusa na modlitwie. Modlący się Jezus już uczy modlitwy. Zaczyna ujawniać się "modlitwa synowska". Ona stanowi wzór. "Modlitwa Jezusa jest Jego pokornym i ufnym powierzaniem się woli Ojca." Ofiarując siebie samego, Chrystus ofiaruje Ojcu także ludzi. Jego modlitwa "niesie wszystkich". Drogą naszej modlitwy jest więc Jego modlitwa do Ojca. I tak naśladując Syna, dzieci uczą się zwracać do Ojca.
-
-Przyglądając się osobistemu przykładowi Jezusa i Jego Ewangelii, można poznać charakterystykę chrześcijańskiej, indywidualnej modlitwy. Zaczyna się ona dziękczynieniem (J 11, 41). Jest miłującym przylgnięciem do woli Ojca. "Modlitwa i oddanie się stanowią integralną całość."
-
-Stąd modlitwa chrześcijanina jest "komunią miłości" (Mt 11,25-30).
-
-Dobra modlitwa podejmowana jest z ufnością. Wypływa z wiary, która jest dziecięcym przybiegnięciem do Boga ponad tym, co czujemy i rozumiemy. Jest świadoma, uważna, bez pośpiechu; pokorna, cierpliwa i wytrwała. Towarzyszy jej szlachetna intencja, tzn. troska o współdziałanie z wolą Bożą. Potrzebna jest cisza, spokojne miejsce, przestrzeń samotności. Powinna być także wypowiadana własnymi słowami. Ale unikająca gadatliwości. Związana jest z godną postawą ciała. Ale przede wszystkim z czystym sercem. Chrześcijanin powinien być wolny od grzechu ciężkiego. Choć prośby nie są najważniejsze, Jezus zachęca jednak do "synowskiej śmiałości". I uczy, w jaki sposób należy prosić: "przed otrzymaniem daru Jezus przylgnął do Tego, który daje. Bo Dawca jest cenniejszy niż dar, który jest udzielany jako dodatek" (Mt 6, 21. 33). Ewangelia podkreśla też warunek przebaczenia i pojednania ze wszystkimi bliźnimi (Mt5, 23-24).
-
-Czasem modlitwa towarzyszy podróży lub wykonywanym pracom. To dobra praktyka. Jednak nie może zastąpić sytuacji, w których modlitwa stanowi pierwszoplanowe i jedyne zajęcie. Wtedy dopiero Bóg jest zasadniczym przedmiotem naszego zainteresowania. To zła praktyka, gdy transmisja Mszy Świętej staje się tłem np. dla domowej krzątaniny w kuchni: słyszę słowa konsekracji i... smażę sobie placki. Jeżeli nie uczestniczysz w tej liturgii, wyłącz radio lub telewizor.
-
-ks. Jan Sawicki
-
-Tekst pochodzi z Tygodnika
-
-Idziemy, 3 kwietnia 2011
-
-## Jak się modlić? 50 pytań o modlitwie
-
-ABC modlitwy
-
-O co szczególnie powinnyśmy się modlić?
-
-Czy modlitwa przeproszenia nie jest pewnym rodzajem modlitwy prośby?
-
-Czym różni się modlitwa wstawiennicza od modlitwy prośby?
-
-Jakie są rodzaje modlitwy?
-
-Czy istnieją jeszcze inne podziały modlitwy?
-
-Do czego potrzebne jest Panu Bogu nasze dziękczynienie?
-
-Czy powinnyśmy dziękować Bogu tylko ze względu na fakt, że taka modlitwa nam pomaga?
-
-Czy można Bogu dziękować za to, co jest dla nas trudne?
-
-Czy można Bogu dziękować dosłownie za wszystko, także za swój grzech?
-
-Do czego potrzebne jest Panu Bogu nasze uwielbienie?
-
-Czym różni się modlitwa uwielbienia od modlitwy dziękczynienia?
-
-Na czym polega modlitwa ustna?
-
-Co to są tzw. akty strzeliste?
-
-Czy odmawianie aktów strzelistych jest prawdziwą modlitwą?
-
-Czy zewnętrzne gesty można nazwać modlitwą?
-
-Co to jest modlitwa myślna?
-
-Czy można modlić się tylko w głębi duszy?
-
-Co należy czynić, aby modlitwa myślna była jak najlepsza?
-
-Jak modlić się ustnie, aby modlić się owocnie?
-
-Co to znaczy modlić się spontanicznie?
-
-Czy tradycyjne modlitwy można zupełnie odrzucić?
-
-Która modlitwa jest lepsza: tradycyjna czy spontaniczna?
-
-Która modlitwa jest bardziej wartościowa: ustna czy myślna?
-
-Jakie są rodzaje modlitwy ustnej?
-
-Co to jest modlitwa indywidualna?
-
-Na czym polega modlitwa wspólnotowa?
-
-Co to jest modlitwa liturgiczna?
-
-Czym jest liturgia godzin?
-
-Jak lepiej się modlić: indywidualnie czy we wspólnocie?
-
-Jakie są rodzaje modlitwy myślnej?
-
-Co to jest medytacja?
-
-Czy rozmyślanie jest tym samym co medytacja?
-
-Co to jest medytacja?
-
-Na czym polega kontemplacja?
-
-Czy obok kontemplacji zwyczajnej istnieje jeszcze inny jej rodzaj?
-
-Czy każdy może otrzymać dar kontemplacji własnej?
-
-Czy kontemplacja jest zastrzeżona tylko dla wielkich świętych?
-
-Co jest ważniejsze: modlitwa czy pomoc bliźniemu?
-
-Czy brak modlitwy przed posiłkami jest grzechem?
-
-Czy modlitwa do świętych nie jest bałwochwalstwem?
-
-Czy nie jest przesadą częstsza modlitwa do Matki Bożej niż do Pana Jezusa?
-
-Czy różaniec nie jest modlitwą nudną i tylko dla prostych ludzi, którzy nie potrafią "głębiej" się modlić?
-
-Czy można odmawiać różaniec w autobusie?
-
-Jak rozważać tajemnice różańca kiedy jest się bardzo zmęczonym?
-
-Czy to prawda, że kto śpiewa, ten się dwa razy modli?
-
-Czy częste przypominanie sobie o Panu Bogu pomaga w modlitwie?
-
-Jak zacząć się modlić, kiedy tego nigdy się nie robiło?
-
-Czy na modlitwie trzeba koniecznie mówić do Pana Boga?
-
-Czy praca może być modlitwą?
-
-Co tak naprawdę jest najważniejsze w modlitwie?
-
-ks. Jacek Hadryś
-
-## Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Modlitwa Jezusowa jest modlitwą, a zatem wymaga prowadzenia życia sakramentalnego (spowiedź, Msza Święta). Nie można przyzywać Imienia Jezus, nie troszcząc się też o życie moralne. Im gorliwiej przyzywamy Zbawiciela, tym bardziej rośnie w nas pragnienie, aby Go w niczym nie obrażać i by nie wyrządzać krzywdy bliźnim.
-
-Tym niemniej w kilku słowach warto spróbować odpowiedzieć na pytanie: jak to się robi? Chcę modlić się modlitwą Jezusową, więc co mam robić?
-
-Aby móc owocnie się modlić, trzeba na samą modlitwę przeznaczać codziennie określoną ilość czasu. Tej praktyce trzeba być bezwzględnie wiernym.
-
-Znacznym ułatwieniem jest wyznaczenie sobie pory dnia, w której będziemy oddawać się modlitwie (określając ten czas, trzeba wziąć pod uwagę rozkład naszych obowiązków, możliwości czasowe itd.) oraz miejsca modlitwy.
-
-Oczywiście nie są to warunki konieczne, ale ich spełnienie znacznie ułatwi samą modlitwę. Ten mały rytuał uprości wiele spraw - nie będziemy chociażby codziennie zastanawiać się, kiedy i gdzie mamy się modlić, bo ta sprawa będzie z góry określona przez codzienny zwyczaj, a w nadzwyczajnych wypadkach łatwiej też będzie znaleźć jakieś sensowne rozwiązanie. Podejmując się wejścia na drogę tej modlitwy, trzeba wyznaczyć sobie codziennie krótki czas na nią (20 minut wydaje się być tutaj optymalne) i być mu wiernym.
-
-Zasiadamy do naszej codziennej "porcji" modlitwy i... co dalej?
-
-Uprzytomnijmy sobie Bożą Obecność i fakt, że nie można nie być w Jego Obecności. Czy zatem jesteśmy skupieni, czy nie, czy pamiętamy o tym, czy zapominamy, to Bóg i tak jest przy nas stale obecny, bo w Nim żyjemy, poruszamy się i jesteśmy (Dz 17,28).
-
-Kolejnym elementem wejścia na drogę modlitwy jest bezruch. Chodzi o to, aby człowiek na modlitwie wytrwał bez przerywania jej. Dla wielu ludzi właśnie to spokojne siedzenie czy klęczenie przed Bogiem jest najtrudniejszym wyzwaniem. Gdy bowiem usiądziemy i spróbujemy uciszyć swój umysł, natychmiast dojdą do głosu tysiące myśli, które do tej pory były zagłuszone przez codzienną krzątaninę. Będziemy przekonani, że trzeba natychmiast posprzątać mieszkanie, umyć okna, usmażyć kotlety, zadzwonić do teściowej... Cokolwiek by nam jednak przyszło na myśl - może poczekać. Choćby 20 minut. Robimy przecież coś istotniejszego niż kotlety - i przez najbliższy czas nic nie będzie dla nas ważniejsze. Bezruch to uspokojenie swojego ciała, próba prostego trwania przed Bogiem w rytm powtarzanego wezwania modlitewnego.
-
-O ile bezruch w jakimś stopniu przynależy do ciała, naszej sfery fizycznej, o tyle trzeci element, milczenie, dotyka już naszego serca; możemy powiedzieć, że to bezruch uwewnętrzniony. W milczeniu chodzi nie tylko o brak głośno wypowiadanych słów, ale także ukojenie w sobie gniewu, żalu, frustracji, chęci zemsty, uciszenie swego wnętrza wobec Boga, który jest obecny. Jak zatem widzimy, milczenie może mieć różne poziomy, podobnie jak różne poziomy może mieć bezruch. Na obydwu płaszczyznach dochodzi do tego, co potocznie określamy jako rozproszenia, kiedy to nasza uwaga nie skupia się na Bogu, ale na jakimś elemencie rzeczywistości albo na nas samych, albo dryfuje sobie spokojnie i bez jakiegoś głębszego celu. W przypadku rozproszeń nie warto jednak się denerwować ani stosować rozwiązań "siłowych" (Teraz już więcej nie będę miał rozproszeń! Natychmiast muszę się skupić! Nie mogę o tym myśleć!), gdyż przynoszą one skutek odwrotny do zamierzonego; należy spokojnie zignorować dokuczliwe myśli, znowu postawić się w obecności Boga żywego i na nowo podjąć przerwaną modlitwę. Tak opisane milczenie nie jest kwestią woli - to raczej stan do którego powolutku prowadzi nas modlitwa.
-
-Ostatnim elementem jest prostota. Tradycja monastyczna zaleca powolne powtarzanie jednej formuły modlitewnej: Panie Jezu Chryste, Synu Boga Żywego, zmiłuj się nade mną, grzesznikiem! Słowa te, wypowiadane codziennie z wiarą i pobożnością, budują naszą relację z Jezusem, naszym Zbawicielem. Początkowo to wezwanie będzie jedynie modlitwą ustną. Jednak Duch Święty, który modli się w nas (bo nie umiemy się modlić jak potrzeba) powoli przeprowadzi nas do modlitwy bardziej zakotwiczonej w Bogu.
-
-Hezychiusz z Synaju, autor piszący na przełomie VIII i IX w., powiada: "Jak deszcz, im częściej pada, tym bardziej zwilża ziemię, tak również święte imię Jezusa, jeśli się je często wymawia i wzywa, napełnia ziemię naszego serca radością i weselem". Pomyślnym znakiem jest zatem stopniowe przyzywanie Jezusa w ciągu dnia, kiedy mamy akurat wolną chwilę w kolejce, tramwaju bądź podczas zabiegu na fotelu dentystycznym. Dobrze, kiedy pamięć o Bożej obecności "wylewa" się poza czas przeznaczony ściśle na modlitwę.
-
-Niektórzy próbują łączyć modlitwę Jezusową z oddechem. Można to robić na dwa sposoby: powtarzać na wydechu po jednym słowie formuły modlitewnej albo na wdechu mówić jej część adoracyjną, a na wydechu część dotyczącą prośby o miłosierdzie. Dla wielu wiązanie modlitwy z oddechem jest kluczowe, ale warto pamiętać, że to tylko kwestia techniczna, która u niektórych się sprawdzi, inni zaś nie znajdą w niej oparcia. Należy samemu poszukiwać odpowiednich rozwiązań, skupiając się przede wszystkim na Bożej Obecności podczas modlitwy i na samym wezwaniu.
-
-Jakie są przeszkody w modlitwie Jezusowej? Nie należy do nich rozproszenie. O wiele poważniejszym zagrożeniem jest gniew ("Modlitwa wyrasta z łagodności i wolności od gniewu" - pisze Ewagriusz z Pontu) czy chowanie urazy ("Cokolwiek uczyniłeś, aby wziąć odwet na bracie, stanie ci się przeszkodą podczas modlitwy" zauważa ten sam autor). Dlatego nie warto trwać w grzechu, ale odcinając się od tego, co prowadzi nas do zła, wejść na ścieżki modlitwy Jezusowej. Pokusa oceny naszej modlitwy również nie prowadzi do niczego dobrego. Tylko Bóg jest w stanie dobrze to uczynić. Nam nie pozostaje nic innego niż żałować za grzechy i wciąż się modlić, jak umiemy najlepiej. Ostatecznie to łagodny Duch Święty, nasz Obrońca i Pocieszyciel, nauczy nas, co mamy robić.
-
-Szymon Hiżycki OSB,
-Modlitwa Jezusowa. Bardzo krótkie wprowadzenie, Wydawnictwo Benedyktynów TYNIEC
-
-## Jak walczyć z roztargnieniami podczas modlitwy?
-
-Słowo "walczyć" nie jest w tym przypadku najlepsze. Jeżeli ktoś "na siłę" próbuje odrzucać od siebie te myśli, które powodują roztargnienia, to często skutek bywa odwrotny od zamierzonego; tzn. wracają z jeszcze większą natarczywością (tak jak osa, gdy ją próbuje się odpędzić, jeszcze więcej atakuje). Są dwa sposoby przezwyciężania roztargnień. Pierwszy, tradycyjny, polega na tym, by po uświadomieniu sobie bycia myślami "gdzieś indziej", spokojnie, bez lęku, starać się zwrócić swoją uwagę ku Panu Bogu (nieraz być może będzie trzeba tak czynić wiele razy w ciągu danej modlitwy). Drugi sposób warto stosować wtedy, kiedy pierwszy nie przynosi pożądanych efektów. Polega on na tym, że człowiek stara się niejako "wprowadzić" Pana Jezusa w roztargnienie, na którym się przyłapał. Konkretnie: ktoś zauważył, że nie może sobie poradzić na modlitwie z myśleniem o jutrzejszym sprawdzianie, a zatem nie ucieka od tych myśli (bo i tak zaraz powracają), ale zaczyna o tym sprawdzianie (o swoich nadziejach czy obawach, o nauczycielu itp.) rozmawiać z Jezusem Przyjacielem. W ten sposób pokonuje roztargnienie od wewnątrz, tzn. traktuje je jako zaproszenie do takiej właśnie modlitwy.
-
-ks. Jacek Hadryś
-
-## Jak zachować się wobec oschłości pojawiającej się mimo naszej wierności?
-
-Jeżeli nie ma zaniedbań w moim życiu religijnym i duchowym oraz nie jestem przemęczony i dobrze się czuję, to wówczas mam do czynienia z prawdziwą oschłością, która jest oznaką duchowego postępu. Powinienem wtedy zdać się całkowicie na Boga, zaufać Mu, walczyć ze zniechęceniem i pojawiającymi się niepokojami oraz zachować niewzruszoną wierność Bogu. Najlepiej jeżeli wówczas czas mojej modlitwy nie tylko nie zostanie skrócony, ale będzie nawet nieco dłuższy niż wtedy, kiedy modlitwa przynosiła mi zadowolenie.
-
-ks. Jacek Hadryś
-
-## Jak zacząć się modlić, kiedy tego nigdy się nie robiło?
-
-Przede wszystkim należy ustalić sobie pewne minimum czasowe modlitwy i być temu wiernym. Starać się osobiście rozmawiać z Panem Bogiem jak z Przyjacielem, pamiętać o Jego miłości. Warto pamiętać, iż modlitwy trzeba się uczyć, a to zawsze wymaga czasu.
-
-ks. Jacek Hadryś
-
-## Jak znaleźć czas na modlitwę?
-
-Modlitwa to nie tyle problem czasu, co kochającego serca. Dla przyjaciela, dla osoby bliskiej, na której komuś zależy, czas się zawsze znajdzie (np. narzeczeni, mimo zapracowania, potrafią znaleźć czas dla siebie). Jeśli ktoś twierdzi, że nie ma czasu na modlitwę, to powstaje pytanie o jego wiarę, o to, kim naprawdę dla niego jest Jezus Chrystus. Owszem, trudności dotyczące czasu na modlitwę mogą także wynikać z braku ogólnej jego organizacji, z tzw. bałagani ars twa. Jednakże dla kogoś naprawdę chcącego, nie ma rzeczy niemożliwych. Warto z góry zaplanować swoje minimum czasowe na modlitwę w danym dniu (np. 10-20 min.) i za wszelką cenę być temu wiernym. Jeśli nawet to minimum się zaniedba, to dobrą rzeczą jest nałożenie sobie pokuty (np. dzień następny bez telewizji czy ulubionej muzyki). Takie dodatkowe obwarowanie może być bardzo mobilizujące. W ogóle to jest straszne, jeśli ktoś mówi Jezusowi, że Go kocha, a później nie ma czasu dla Niego.
-
-ks. Jacek Hadryś
-
-## Jakie są podstawowe wymagania dotyczące modlitwy?
-
-Te podstawowe wymagania są cztery. Otóż chodzi o wyzbywanie się grzechów, wolność od nieuporządkowanych przywiązań, panowanie nad myślami i wyobraźnią oraz dobrą intencję. Warto im się bliżej przyjrzeć, aby później nie dziwić się różnym kłopotom, pojawiającym się podczas modlitewnych spotkań z Bogiem.
-
-ks. Jacek Hadryś
-
 ## Jakie są przepisy i normy przy odprawianiu nabożeństwa Drogi Krzyżowej
 
 Ostatnimi czasy pojawiają się różne formy odprawiania nabożeństwa Drogi krzyżowej. Czy to nabożeństwo ma jakieś określone przepisy i normy, które należy zachować przy jej odprawianiu. Jan
@@ -5343,24 +4128,6 @@ Wymienione tu normy posoborowego prawodawstwa, odnoszące się do Drogi krzyżow
 Nie ma przeszkód, by nabożeństwo to zostało poszerzone także o stację Wieczernika i Zmartwychwstania. Wydarzenia te wraz z męką Pana Jezusa stanowią integralną całość i wskazują na centralną tajemnicę chrześcijaństwa, jaką jest uczestnictwo w śmierci i zmartwychwstaniu Chrystusa.
 
 ks. Janusz Sądel
-
-## Jakie są rodzaje modlitwy myślnej?
-
-Dla życia duchowego najlepiej jest wówczas, kiedy ktoś modli się zarówno we wspólnocie, jak i indywidualnie. Proporcje mogą być różne, ale brak jednej z tych form modlitwy nie byłby rzeczą dobrą. Nie jest np. wskazane, by modlitwa małżonków ograniczała się jedynie do wspólnej modlitwy z dziećmi i odwrotnie, aby każdy modlił się jedynie w samotności.
-
-ks. Jacek Hadryś
-
-## Jakie są rodzaje modlitwy ustnej?
-
-Modlitwę ustną dzieli się na indywidualna i wspólnotową.
-
-ks. Jacek Hadryś
-
-## Jakie są rodzaje modlitwy?
-
-Najbardziej znany podział, ze względu na treść modlitwy, wyróżnia modlitwę prośby, przeproszenia, dziękczynienia i uwielbienia. Łatwo go zrozumieć, bo modlitwa jest rozmową z Bogiem. Tak jak drugiego człowieka można o coś prosić, za coś przepraszać, za coś mu dziękować i wreszcie zachwycać się (podziwiać) nim samym lub jego zaletami, np. mądrością, tak samo można zwracać się do Boga.
-
-ks. Jacek Hadryś
 
 ## Jezu, daj mi chleba pokory
 
@@ -5510,7 +4277,7 @@ Jak wiele dobrego może zrobić ludzkie słowo. Jak wiele dobrego może zrobić 
 
 Nawet jak się nic nie da zmienić, bo tak bywa, to naucz go przebywania z Chrystusem, a jak tylko możesz, sam go wspieraj swoją obecnością.
 
-X.	Nie zawstydzaj
+X. Nie zawstydzaj
 
 (Pan Jezus odarły z szat)
 
@@ -5637,116 +4404,6 @@ ramionach.
 Amen.
 
 Tomek
-
-## Kiedy mamy się modlić
-
-Tłumaczenie, że modlę się całym swoim życiem, pracą i wszystkim, co robię, może łatwo doprowadzić do oszukiwania samego siebie i do faktycznego zaniku modlitwy.
-
-Pytanie o to, kiedy mamy się modlić, może dotyczyć trudności wygospodarowania stosownego czasu w sytuacji przeciążenia obowiązkami. Odnosi się ono także do wyboru pory dnia, która najbardziej odpowiada naszym indywidualnym predyspozycjom. Pytanie to odnosi się również do ilości czasu przeznaczanego na modlitwę. Chodzi także o określone sytuacje, okoliczności, kiedy modlitwa wydaje się mniej lub bardziej potrzebna.
-
-Wdrożenie w pewien podstawowy rytm modlitwy jest zasadniczym elementem formacji chrześcijańskiej. Od dziecka rodzice i inne osoby odpowiedzialne za przekaz wiary uczą słów najważniejszych modlitw, wskazując równocześnie, że modlitwa powinna wyznaczać początek i koniec każdego dnia. Praktyka modlitwy przed i po posiłku uczy zwracania się do Boga, którego uznajemy za Dawcę wszelkiego dobra, Dawcę życia i tego, co do życia potrzebne, za Dawcę sił do pracy. Dzięki tej prostej modlitwie zapraszamy Boga do naszych ludzkich spotkań, których stół jest symbolem.
-
-Przykazania Boże, ani kościelne nie regulują częstotliwości, ilości i długości modlitw, ale zdrowy zmysł wiary podpowiada nam, że chodzi o rzecz bardzo ważną dla naszego życia chrześcijańskiego.
-
-Czas na modlitwe
-
-Jeśli pytanie o czas na modlitwę postawimy Jezusowi to możemy usłyszeć bardzo radykalną odpowiedź. Za pomocą przypowieści Jezus mówi uczniom, że zawsze powinni modlić się i nie ustawać (Łk 18, 1).
-
-Taka odpowiedź wydaje się nie tylko szokująca, ale także nierealistyczna. Wszak nawet członkowie zakonów klauzurowych, którzy poświęcają modlitwie bardzo dużo czasu, nie modlą się bez przerwy. Muszą przecież spać, jeść, pracować.
-
-Z pewnością jednak Jezusowi nie chodzi o nieustanne odmawianie modlitw. Modlitwa to nie tylko określona czynność religijna, wypowiadane słowa, medytacja, adoracja, ale przede wszystkim duchowa łączność z Bogiem, żywa więź stale z Nim utrzymywana. Tradycja wschodnich chrześcijaństwa zwraca uwagę na tak zwaną "modlitwę Jezusową", w której proste wezwanie "Panie Jezu Chryste, Synu Boży, zmiłuj się nade mną grzesznikiem" powtarzane wielokrotnie, staje się jakby duchowym, modlitewnym oddechem wierzącego. Postawa życia w Bożej obecności i odnoszenia wszystkiego co czynię do Boga, znajduje wyraz w zachęcie św. Pawła Apostoła: Przeto czy jecie, czy pijecie, czy cokolwiek innego czynicie, wszystko na chwałę Bożą czyńcie (1 Kor 10, 31). Cokolwiek czynicie, z serca wykonujcie jak dla Pana (Koi 3, 23). Zanikający niestety zwyczaj śpiewania Godzinek podczas porannego obrządku w gospodarstwie, Koronka do Bożego Miłosierdzia czy modlitwa różańcowa w drodze do pracy, pomagają nam przeżywać Bożą obecność w naszej zagonionej codzienności.
-
-Modlitwa powinna wyznaczać nie tylko rytm życia codziennego. Także nasze świętowanie i przeżywanie odpoczynku naznaczone jest modlitwą. Dla wierzących najważniejszą forma modlitwy powinna być niedzielna Msza św. przeżywana we wspólnocie. W ten sposób odpoczynek staje się powrotem do więzi z Bogiem i jej pogłębieniem. Przez zwrócenie się ku Bogu mogą odnawiać się także nasze międzyludzkie relacje, przez ćo, jak nauczał Jana Paweł II w liście o świętowaniu niedzieli, "dzień Pański" staje się także "dniem człowieka".
-
-Również najważniejsze momenty życia, od narodzin do śmierci powinny być naznaczone modlitwą nie tylko osobistą, ale i wspólnotową. Rytm tej modlitwy wyznaczają sakramenty święte, ale nie tylko. Świętowanie imienin, urodzin, rocznic, szczególnych osiągnięć czy innych jeszcze okoliczności może i powinno skłaniać nas do szczególnej modlitwy.
-
-Wyłącznie dla Boga
-
-Jednak ogólna intencja przeżywania swego życia w ukierunkowaniu na Boga oraz tłumaczenie, że modlę się całym swoim życiem, pracą i wszystkim, co robię, może łatwo doprowadzić do oszukiwania samego siebie i do faktycznego zaniku modlitwy. Modlitwa poprzez pracę i wszystkie czynności jest możliwa, ale zależy od stopnia naszego zjednoczenia z Bogiem. To nie Bóg, lecz człowiek potrzebuje oddania Bogu pewnych przestrzeni czasu; potrzebuje oderwania się od pochłaniających go spraw, aby być ze swoim Stwórcą.
-
-Przykład takiej postawy znajdujemy u Jezusa. Jako jednorodzony Syn Boży pozostawał On najdoskonalej zjednoczony z Ojcem w Duchu Świętym i żadne czynności nie mogły tego zjednoczenia zakłócać. A jednak, jak zaświadcza św. Łukasz, Jezus usuwał się na miejsca pustynne i modlił się (Lk 5, 16). W swojej ludzkiej naturze potrzebował momentów bycia sam na sam z Ojcem. Z pewnością to nie przypadek, że wszystkie najważniejsze momenty ziemskiego życia Jezusa związane są z chwilami Jego osobistej, intensywnej modlitwy. Napełnienie Duchem Świętym po chrzcie w Jordanie, przemiennie na górze Tabor, wejście w misterium Męki i wiele innych. W ten sposób Jezus uczy i nas zdrowego dystansu do pokusy aktywizmu. Przypomina nam, że nasze liczne i wielorakie zaangażowania muszą mieć swoje źródło w stale podtrzymywanej więzi z Ojcem, aby nie stały się przysłowiową "pogonią za wiatrem". To właśnie momenty intensywnej modlitwy, podejmowanej w rożnych momentach dnia, porządkują naszą aktywność i nadają jej wartość. Dają nam możliwość zweryfikowania naszej duchowej pozycji, jak spojrzenie na GPS, aby się nie zagubić w podejmowanych decyzjach.
-
-Problemy z czasem na modlitwę ściśle wiążą się z oceną jej znaczenia w naszym życiu. Z pewnością bowiem znajdujemy czas na to, co uznajemy za naprawdę istotne. Jeśli więc trudno nam wygospodarować czas na modlitwę, to znaczy, że Bóg i nasza z Nim relacja schodzą na margines i faktyczne przestają się dla nas liczyć. Możemy nawet teoretyczne twierdzić, że Bóg jest dla nas bardzo ważny, czy nawet najważniejszy, ale praktyczne zbywanie Go bliżej nieokreślonym westchnieniem, niedbałym znakiem krzyża przed snem, lub "odklepanym" dla spełnienia religijnego obowiązku pacierzem, będzie pokazywało coś przeciwnego.
-
-Aby tego uniknąć trzeba przeznaczyć na modlitwę "najlepszy czas". Chodzi przy tym o czas najbardziej wartościowy i odpowiedni dla każdego indywidualnie. Musi on uwzględniać osobiste predyspozycje, uwarunkowania życia rodzinnego i zawodowego. Jednemu bowiem odpowiada głęboka cisza nocy, a inny może łatwiej się skupić na modlitwie wczesnym rankiem, przed rozpoczęciem innych obowiązków. Czas najlepszy to z pewnością nie jakieś resztki, "ochłapy" dnia, pozostające ewentualnie po wszystkich innych zajęciach. Pomimo presji obowiązków czy "ciekawych" programów telewizyjnych, konieczne jest przeciwstawienie się pokusie odkładania modlitwy na koniec dnia na zasadzie: "jak jeszcze mi zostanie parę chwil i będę miał siłę, to się pomodlę". Określenie takiego "najlepszego", możliwie stałego czasu na modlitwę jest bardzo pomocne w życiu duchowym.
-
-Na życiowych "zakrętach"
-
-Znane przysłowie mówi: "Jak trwoga, to do Boga". Wyraża ono bardzo rozpowszechnioną postawę zwracania się do Boga w sytuacjach zagrożenia, trudności, przeciwności. Często negatywnie oceniamy taką postawę, ponieważ może ona wyrażać traktowanie Boga jako: "pogotowia ratunkowego", o którym przypominamy sobie tylko w sytuacjach kryzysowych. Może się ona wiązać z magicznym traktowaniem samej modlitwy, gdy osiągnięcie pewnego skutku przypisujemy podejmowanym czynnościom. Na przykład: "odmówię różaniec i przestanie mnie boleć głowa", lub "zamówię Mszę św., żeby udała się operacja". W zamian za wykonanie określonych praktyk modlitewnych oczekuję, że Bóg będzie dla mnie przychylny, a podejmowane decyzje przyniosą dobre skutki. Takie podejście do modlitwy zdradzałoby mentalność pogańską i świadczyłoby o zafałszowanym obrazie Boga w sercu i umyśle człowieka.
-
-Jednak czas ważnych życiowych decyzji, ważnych wydarzeń jest z pewnością właściwym czasem na modlitwę. Jezus daje nam przykład modlitwy w kluczowych momentach swego ziemskiego życia, ucząc nas zawierzenia Bogu i wypełniania Jego woli. Ewangelia ukazuje Jezusa modlącego się u progu swojej publicznej działalności, po chrzcie w Jordanie: Kiedy; cały lud przystępował do chrztu, Jezus także przyjął chrzest. A gdy się modlił, otworzyło się niebo i Duch Święty zstąpił na Niego (Lk 3, 21-22). Następnie Jezus spędza całą noc na modlitwie do Boga przed
-ustanowieniem dwunastu apostołów (Lk 6, 12). W Ogrójcu modli się o ostateczne wypełnienie woli Ojca ogarnięty trwogą bliskiej męki i śmierci: / odszedłszy nieco dalej, upadł na twarz i modlił się tymi słowami: Ojcze mój, jeśli to możliwe, niech Mnie ominie ten kielich! Wszakże nie jak Ja chcę, ale jak Ty (Mt 26, 39). Autentyczne doświadczenie naszej słabości i zależności od Boga powinno sprzyjać autentycznej modlitwie. Wyraża ona wiarę w Boga, do którego zwracamy się z ufnością, jako do Tego, który troszczy się o nas i na którego zawsze możemy liczyć. Oczekujemy od Niego pomocy, nie dyktując mu gotowych rozwiązań według naszych pomysłów, lecz ufając Jego mądrości. Jezus zachęca nas byśmy ufnie prosili: Chleba naszego powszedniego daj nam dzisiaj (Mt 6,11), lecz na pierwszym miejscu stawiali Jego Królestwo (Mt 6,10; 6,33: Starajcie się naprzód
-0 królestwo Boga i o Jego Sprawiedliwość, a to wszystko będzie wam dodane).
-
-Szczególną okolicznością mobilizującą nas do modlitwy jest doświadczenie zła i działania Złego. Jezus doskonale zna przebiegłość złego ducha i złośliwość, z jaką usiłuje on szkodzić ludziom. Po chrzcie w Jordanie Jezus, pełen Ducha Świętego, zmagał się z Szatanem na pustyni i zwyciężył go, także w naszym imieniu. Wiedząc, że o własnych siłach nie potrafimy przeciwstawić się skutecznie złemu, poucza nas, abyśmy przez modlitwę przyjmowali moc Bożą do walki ze złym duchem. Wy zatem tak się módlcie: Ojcze nasz... nie dopuść, abyśmy ulegli pokusie, ale nas zachowaj od złego! (Mt 6, 8.13). Apostołów, powołanych i wyposażonych do walki ze złym duchem poucza o konieczności modlitwy w obliczu walki duchowej: Ten zaś rodzaj złych duchów wyrzuca się tylko modlitwą i postem (Mt 17, 21). Dla nas jest to bardzo ważna wskazówka. Żarliwa modlitwa staje się bezwzględną koniecznością w sytuacji zmagania się z pokusą czy też z innymi formami działania złego ducha. Sami sobie nie poradzimy! Natomiast dzięki modlitwie nasza słabość stanie się przestrzenią ukazywania się mocy Boga (por. 2 Kor 12, 9).
-
-Nastrój czy miłość
-
-Pytanie o to, kiedy mamy się modlić, możemy odnieść do naszego emocjonalnego i duchowego samopoczucia. Niektórym osobom wydaje się, że modlitwa wymaga odpowiedniego nastroju oraz że jej wartość zależy od tego, co się odczuwa. To dobre samopoczucie, chęć modlitwy, odczuwalna tęsknota za Bogiem, miałyby przesądzać o tym czy ktoś będzie się modlił, czy nie. Rozdrażnienie, zdenerwowanie, wewnętrzna pustka, prowadziłaby do przekonania, że nie ma sensu się modlić, ponieważ wówczas byłaby to modlitwa wymuszona, "na siłę", a przez to nie byłaby autentyczna. Modlitwa pozbawiona odpowiedniej "temperatury" emocjonalnej wydaje się małowartościowa i może się kojarzyć z przysłowiowym "odklepywaniem pacierzy".
-
-Takie podejście do modlitwy związane jest ze specyficznym, szeroko rozpowszechnionym ograniczaniem rozumienia miłości wyłącznie do sfery uczuciowej. Jednak miłość to nie same uczucia. Benedykt XVI w encyklice Deus caritas est, przypomniał, że właściwą miarą każdej autentycznej miłości jest bezinteresowność daru z samego siebie - agapel Naprawdę kocha nie ten kto przeżywa pięme uczucia, lecz ten kto bezinteresownie poświęca się dla drugiego. Prawdziwa miłość prowadzi do zapomnienia o sobie ze względu na dobro kochanej osoby. Uczucia są wprawdzie piękne i wartościowe, zwłaszcza na początku relacji. Powinny jednak pogłębiać się przez zaangażowanie woli i umysłu, dopiero miłość obejmująca całą osobą jest prawdziwa. Podobnie jest w modlitwie.
-
-Dzięki wierze odkrywamy Bożą miłość, która jest całkowicie bezinteresowna, uprzedzająca każdy nasz wysiłek i działanie. Św. Jan apostoł mówi: My miłujemy Boga, ponieważ Bóg sam pierwszy nas umiłował (1 J 4, 19). Bóg zwrócił się do nas ze swoją miłością wówczas, gdy z powodu naszych grzechów powinien się nami brzydzić: Bóg okazuje nam swoją miłość właśnie przez to, że Chrystus umarł za nas, gdyśmy byli jeszcze grzesznikami (Rz 5, 8). Jego miłość wyraziła się w tym, że Chrystus nie szukał tego, co dla niego miłe i przyjemne (por. Rz 15, 3), lecz przyjął krzyż i oddał za nas swoje życie, że umiłował nas do końca (por. J 13, 1).
-
-Przykład takiej miłości przekonuje, że nie potrzebujemy czekać na dobry nastrój czy na emocjonalne wzruszenia, aby się modlić. W każdej chwili mogę odpowiadać na bezgraniczną miłość Boga Ojca, okazywaną przez Chrystusa i udzielaną nam w Duchu Świętym. Nawet wówczas, gdy modlitwa, z ludzkiego punktu widzenia, wydaje się niezbyt piękna i wzniosła, może być wyrazem miłości poprzez wytrwałość i wierność. Podejmując modlitwę w sytuacji, gdy nie mam na nią ochoty, gdy jestem zmęczony, rozdrażniony, mówię Bogu "jestem!"; jestem właśnie taki. Wówczas stawiam Boga ponad moje własne nastroje i chęci dając wyraz mojej wierności i ufności. Jestem tu i teraz przed Tobą Boże! Ty jesteś dla mnie najważniejszy! W modlitwie nie nastrój i samopoczucie są najważniejsze, lecz nasz autentyzm i wierność. Wytrwałe podejmowanie trudu modlitwy lepiej wyraża naszą miłość do Boga niż uczuciowe i duchowe uniesienia i dobre nastroje.
-
-Zarówno ilość poświęconego na modlitwę czasu jak i ilość wypowiadanych słów nie przesądzają o jej wartości. Jezus, zachęcając do nieustannej modlitwy, piętnował równocześnie tych, którzy długie modlitwy odprawiali dla pozoru (por. Mk 12, 40), aby się ludziom pokazać (por. Mt 6, 5). Nie pochwala także gadatliwości na modlitwie (por. Mt 6, 7), określając uzależnianie wysłuchania modlitwy od ilości wypowiedzianych słów postawą pogańską.
-
-Jakby na przekór dewizie: "łatwo, szybko i przyjemnie" modlitwa czasem nabiera wartości dzięki wysiłkowi pokonywania samego siebie, własnej ociężałości i zniechęcenia. Wierność w regularnym poświęcaniu określonego czasu na modlitwę może porządkować naszą relację z Bogiem i nie dopuszczać do spychania Go na margines życia. Taka determinacja w trosce o czas na modlitwę pomaga przezwyciężać kryzysy i pogłębiać modlitewną więź z Bogiem.
-
-ks. Wojciech Nowacki
-
-Tekst pochodzi z pisma
-Ruchu Światło-Życie "Wieczernik" nr 184
-
-## Kiedy najlepiej modlić się?
-
-Tak jak przy wyborze miejsca modlitwy, tak i przy wyborze czasu nie ma sztywnych reguł. Warto, aby modlitwa rozpoczynała i kończyła dzień, jednak główna modlitwa nie musi być koniecznie wieczorem. Jeśli ktoś wie, iż wieczorem w domu nie potrafi się dobrze modlić np. z powodu zmęczenia, to lepiej, żeby swoje spotkanie z Bogiem przeniósł na inną porę dnia (np. na popołudnie, wstępując do kościoła, mijanego podczas powrotu ze szkoły). Jeśli więcej czasu poświęcił ktoś na modlitwę w ciągu dnia, wówczas (tylko wówczas!), wieczorem wystarczy chwila rozmowy z Bogiem na zakończenie przed pójściem spać. Zasada ogólna: być pod względem czasowym wiernym modlitwie (stały czas modlitwy), a jednocześnie dawać Bogu swój najlepszy czas, tzn. ten, w którym najlepiej potrafię oddać się do Jego dyspozycji.
-
-ks. Jacek Hadryś
-
-## Kiedy powinniśmy się modlić?
-
-Być może zadziwi cię tytuł tego rozdziału, nie z powodu samego pytania (które jest sensowne dla każdego poważnego teisty), ale dlatego, że cały rozdział jest odpowiedzią na nie. Większość ludzi zakłada, że wystarczy pomodlić się rano, po wstaniu z łóżka, jakieś dwie lub trzy minuty (zwykle jeszcze krócej), wieczorem i przy posiłkach.
-
-W poprzednim rozdziale rozważaliśmy perspektywy i reguły, które mogą nam służyć jako solidne przewodniki we włączeniu ustalonych pór na modlitwę do zwariowanego planu dnia, jaki większość z nas prowadzi. Teraz chcielibyśmy rozwinąć tę ideę w kontekście naszego niewysłowionego Trójjedynego Boga i wzniosłego biblijnego ideału tej komunii, godnego jej splendoru. Chcielibyśmy przyjrzeć się dokładniej biblijnemu motywowi modlitwy nieustającej. Całe biblioteki zostały zapełnione książkami o Jezusie - Jego osobie i przesłaniu, a nie przestają się mnożyć nowe. Nie widać końca. Nie jest też zaskoczeniem, że ukochany uczeń, który leżał na piersi Jezusa w czasie Ostatniej Wieczerzy, zamyka swoją Ewangelię stwierdzeniem, że jeśli zostałoby spisane wszystko, czego Jezus dokonał, to świat nie pomieściłby ksiąg, które trzeba by było napisać (J 21:25). Kiedy więc, zapytamy, powinniśmy rozmawiać z Trójjedynym Pięknem: Ojcem, Synem i Duchem Świętym oraz zanurzać się w Nim? Przygotuj się na niespodzianki; wszechświat jest ich pełen.
-
-Preferowane pory na modlitwę
-
-Natchnione słowo Pisma udziela dwóch odpowiedzi na pytanie zadane w tym rozdziale. Istnieją konkretne przyczyny do jednoczenia się z zamieszkałą w nas Trójcą. Jest też modlitwa nieustająca (Ef 5:19-20). Na obie te formy kładzie się nacisk i nie ma między nimi żadnego konfliktu ani niezgodności. Każdy, kto był kiedyś autentycznie zakochany, ma jakiekolwiek pojęcie o tym, jak ta druga forma może wyglądać: rozmawiać z Bogiem zawsze i wszędzie.
-
-Rozważmy jednak najpierw preferowane pory modlitwy, oddając tu prymat oficjalnej modlitwie Kościoła - Liturgii Godzin (zakładamy, że Msza jest ukoronowaniem każdego dnia). Siedem razy każdego dnia Kościół zwraca się do swojego Pana:
-
-O świcie, o poranku, w południe, wczesnym popołudniem, wieczorem, przed pójściem spać i jest jeszcze "godzina czytań", która może być odprawiana w przerwach między powyższymi, tak jak najlepiej odpowiada to danej sytuacji czy preferencji danej osoby lub społeczności. Nie jest to faktyczna sześćdziesięciominutowa godzina; czytania zajmują jakieś dwadzieścia minut - recytowane, trochę dłużej śpiewane. Zajrzyj do rozdziału 11, aby sprawdzić szczegóły.
-
-Dodatkowo do Liturgii Godzin, specjalne pory obejmują tu czas zwyczajnych modlitw ustnych po wstaniu i kładzeniu się do łóżka, dziękczynienie przed i po posiłkach, różaniec, drogę krzyżową. Ponadto szczególnie preferowane są chwile, które rezerwujemy na medytację lub kontemplację. Jak już wskazywaliśmy, kontemplacja jest tak szczególna, że Pismo Święte nazywa ją tym "jednym", najważniejszym obowiązkiem, jaki mamy do spełnienia.
-
-Jak juz wspomnieliśmy w rozdziale 9, kontemplacja występuje w dwóch formach: przyjemna i jałowa. Obie przynoszą korzyści - pierwsza nas zachęca i pociąga do wierności, druga oczyszcza i umacnia. Może niektórym trudno zrozumieć, że jałowe czekanie modlitewne może być "preferowane", ale tak jest. Kochankowie czekają. Są do tego przyzwyczajeni. Jakub, aby zdobyć Rachelę, czekał na nią, służąc u jej ojca przez siedem lat i "wydały mu się one jak dni kilka, bo bardzo miłował Rachelę" (Rdz 29:20). Słowo biblijne wielokrotnie wspomina o tym "cierpliwym czekaniu na Pana" (Ps 37:7; 40:1; 105:4; 119:81-82, 123; zobacz też SSD, str. 160, 185, 200-201).
-
-Podczas gdy pory naszej modlitwy myśli mogą być dowolnie rozmieszczone w ciągu dnia czy nocy, zależnie od warunków, nie ulega wątpliwości, że Jezus i Jego Święci mieli szczególne upodobanie do modlitewnego czuwania podczas nocy oraz modlitwy o świcie, nawet "gdy było jeszcze ciemno" (Mk 1:35; Łk 6:12; 5:16). To zamiłowanie trwa do dnia dzisiejszego. Pobożni mężowie i niewiasty powtarzają, że wolą rozmawiać z Panem wczesnym rankiem i w ciągu nocy. Nietrudno jest zrozumieć, dlaczego: są to chwile ciszy dla większości z nas, o świcie jesteśmy też odprężeni, dużo mniej rozproszeni.
-
-Nieustanna modlitwa
-
-Rozważymy teraz to, co niektórym ludziom może wydawać się fantastyką, czymś nierealnym. Jeśli jesteś pod presją czasu, być może zakładasz z góry, że to niemożliwe. Może więc powinniśmy zacząć od kilku refleksji na temat idei i rzeczywistości rzeczy fascynujących. Nasz wszechświat jest ich pełen. Są nie do uwierzenia, a obejmują cały wachlarz - od świata złożonego z atomów po miliardy galaktyk, kwazarów i supernowych (zobacz: EPB, rozdziały 7, 8, 9). Ty sam jesteś zadziwiający. Twój system enzymatyczny jest prawie niewiarygodny. W czasie, gdy czytasz ten akapit, umiera około trzech milionów komórek w twoim ciele, a trzy kolejne powstają.
-
-Dobrze robimy, przyzwyczajając się do niezwykłych rzeczywistości - a nieustanna modlitwa jest jedną z nich. W miarę, jak zbliżamy się coraz bardziej do nieskończonej Cudowności, coraz lepiej rozumiemy, co te wszystkie cuda nam dają do zrozumienia. W końcu doskonały Artysta jest najczystszym, nieskończonym, niezgłębionym zdumieniem.
-
-"Oczy me [czyli uwaga mojego umysłu] zawsze zwrócone na Pana" (Ps 25:15). W istocie, idea jest fantastyczna, ciężko wziąć ją zarówno dosłownie, jak i na poważnie. Ale jest coś więcej niż to, więcej, niż możemy omówić w tym podręczniku. Musi nam wystarczyć sam posmak. Wyjaśnimy na paru przykładach, do czego odnosi się ten posmak.
-
-Już w Starym Testamencie świątobliwi mężowie i niewiasty modlili się i chwalili Boga nieustannie (Ps 145:1-2, 21), rozmyślali nad słowem Pana dniem i nocą (Ps 1:1-2; Joz 1:8), poszukiwali niestrudzenie Jego obecności (1 Km 16:11). Tak, jak lubią to czynić ludzie prawdziwie zakochani, trwają oni w Bożej obecności, zapamiętując Ukochanego i koncentrując na Nim całą swoją uwagę pośród nocy (Ps 16:8; 63:7). Nawet wtedy, gdy Bóg wydaje się daleko, a ich modlitwy jałowe, zadowalają się cierpliwym czekaniem na Niego; trwają w oczekiwaniu na Jego pocieszenie i zbawienną pomoc (Ps 119:123; 40:2; 37:7).
-
-Podążając za przykładem Jezusa, autorzy Nowego Testamentu są tego samego zdania. Angażują się oni w bezustanną modlitwę, śpiewając Panu w sercu zawsze i wszędzie, nie tracąc ducha, pozostając w ciągłej radości i nieopisanym spokoju (Łk 5:16; Ef 5:19-20; Kol 3:16-17; Łk 18:1; 1 Tes 5:17; Flp 4:4, 6:7, zobacz też KKK 2697-2699; 2742-2743).
-
-Interpretacja i zastosowanie
-
-Jak my rozumiemy ten nadzwyczajny romans z najczystszym Pięknem, którym jest Bóg? Nie powinno zabraknąć z naszej strony podkreślenia rzeczy oczywistej: On sam jest w końcu Nieskończonym Wdziękiem. Wielkie rzeczy wydarzą się ludziom, którzy traktują Go poważnie. Kiedy to dotrze do naszej świadomości wystarczająco mocno, przypomnimy sobie, że każda osoba ludzka jest, jako istota duchowo-cielesna, spragniona niewyczerpal- nej dobroci, prawdy i piękna. Rzeczy stworzone w swojej ograniczoności nie mogą nas nasycić. Zawsze chcemy więcej. Również grzech nigdy nas nie zaspokaja. Nie potrafi. Jak wyraził się psalmista: "Dusza moja spoczywa tylko w Bogu", pokrzepiające ukojenie od Tego, który jako jedyny jest całkowicie wypełniony. Dlatego też pogłębiające się i nieustające zanurzenie się w Nim ma całkowity sens. To właśnie jest i musi być tym "jednym". - Idąc dalej - nie jesteśmy w stanie osiągnąć stanu ciągłej modlitwy sami z siebie, nieważne, jak bardzo nie staralibyśmy się uwolnić od wszelkich rozproszeń. W stopniowym procesie wzrastania, zarówno w głębi naszej modlitwy, jak i w ofiarnym życiu Ewangelią, sam Bóg dokonuje przemiany. Jedną z cech szczytu przemieniającej jedności, jest tak silne zjednoczenie duszy z zamieszkałą w niej Trójcą, że nieustannie dostrzega ona w głębi serca przyjemną obecność Ojca, Syna i ich Świętego Ducha. To doświadczenie nie koliduje z czyjąś uwagą dla innych czy troską za nich.
-
-Na końcu - w drodze do szczytu, są chwile modlitwy, trwania. Tak jak ludzie, którzy bardzo kochają, przyzwyczajeni są do czekania, tak samo cieszą się oni trwaniem przy kimś ukochanym: będąc tylko obecnym dla siebie ze słowami, lub bez nich, w różnych stopniach intensywności. "Stawiam sobie zawsze Pana przed oczy... podczas moich czuwań... abyśmy byli święci i nieskalani przed Jego obliczem" (Ps 16:8; 63:7; Ef 1:4). Tak właśnie żyją Święci, a oni są naszym wzorcem. Osoba pobożna nigdy nie jest nudna i ponura. Znużenie zostało przegnane.
-
-O. Tomasz Dubay
-ABC Modlitwy
-Wzniecanie Ognia Wewnętrznego
-Wydawnictwo MateuszaC
 
 ## Kochaj Mnie teraz...
 
@@ -6175,7 +4832,7 @@ Można po każdym dziesiątku:
 
 Chwała Ojcu...
 
-O	Maryjo bez grzechu Poczęta, módl się za nami, którzy się do Ciebie uciekamy
+O Maryjo bez grzechu Poczęta, módl się za nami, którzy się do Ciebie uciekamy
 i za wszystkimi, którzy się do Ciebie nie uciekają, a zwłaszcza za nieprzyjaciółmi Kościoła świętego i poleconymi Tobie.
 
 Na zakończenie:
@@ -6581,7 +5238,7 @@ Córko Moja, zachęcaj dusze do odmawiania tej koronki, którą ci podałem. Prz
 
 Modlitwa koronką w potrzebach codziennych
 
-"Dziś jest tak wielki upał, że trudno do wytrzymania, pragniemy deszczu, a jednak nie pada. Od kilku dni niebo się pochmurna, a deszcz nie może padać. Kiedy spojrzałam na te rośliny spragnione deszczu, litość mnie ogarnęła i postanowiłam sobie odmawiać tę koroneczkę tak długo, aż Bóg spuści deszcz. Po podwieczorku niebo się okryło chmurami i spadł rzęsisty deszcz na ziemię: modlitwę tę odmawiałam bez przerwy trzy godziny. I dał mi Pan poznać, że przez tę modlitwę wszystko uprosić można."  [Dz., 1128]
+"Dziś jest tak wielki upał, że trudno do wytrzymania, pragniemy deszczu, a jednak nie pada. Od kilku dni niebo się pochmurna, a deszcz nie może padać. Kiedy spojrzałam na te rośliny spragnione deszczu, litość mnie ogarnęła i postanowiłam sobie odmawiać tę koroneczkę tak długo, aż Bóg spuści deszcz. Po podwieczorku niebo się okryło chmurami i spadł rzęsisty deszcz na ziemię: modlitwę tę odmawiałam bez przerwy trzy godziny. I dał mi Pan poznać, że przez tę modlitwę wszystko uprosić można." [Dz., 1128]
 
 "Dziś zbudziła mnie wielka burza, wicher szalał i deszcz, jakoby chmura była oberwana, co chwila uderzały pioruny. Zaczęłam się modlić, aby burza nie wyrządziła żadnej szkody; wtem usłyszałam te słowa: - Odmów tę koronkę, której cię nauczyłem, a burza ustanie. Zaraz zaczęłam odmawiać tę koroneczkę i nawet jej nie skończyłam, a burza nagle ustała i usłyszałam słowa: - przez nią uprosisz wszystko, jeżeli to, o co prosisz, będzie zgodne z wolą Moją." [Dz., 1731]
 
@@ -6928,7 +5585,7 @@ Wywyższam Cię, o Najświętsze Imię Boga Żywego, przez Serce Jezusa w Sakram
 
 Kocham Cię, o Najświętsze Imię Boga Żywego, przez Serce Jezusa w Sakramencie utajone.
 
-Błogosławię	Cię, o Najświętsze Imię Boga Żywego, przez Serce Jezusa w Sakramencie utajone.
+Błogosławię Cię, o Najświętsze Imię Boga Żywego, przez Serce Jezusa w Sakramencie utajone.
 
 Na zakończenie - westchnienia:
 
@@ -7313,7 +5970,7 @@ W. Amen.
 
 I Koronka do Trójcy Świętej
 
-W Imię Ojca.. Wierzę w Boga...  Ojcze nasz... Zdrowaś Mario...
+W Imię Ojca.. Wierzę w Boga... Ojcze nasz... Zdrowaś Mario...
 
 Chwała Ojcu i Synowi i Duchowi Świętemu...
 
@@ -7547,7 +6204,7 @@ Zdrowaś Mario..
 
 Chwała Ojcu...
 
-13. CESSANT ET NECESSITAS ETC. -	W POTRZEBACH STARANIE ITD.
+13. CESSANT ET NECESSITAS ETC. - W POTRZEBACH STARANIE ITD.
 
 O najchwalebniejszy Cudotwórco, św. Antoni, od siedmiu już przeszło wieków; nie tylko Padwa, ale każdy zakątek ziemi błogosławi i czci Twoje imię. Bo nie ma nędzy z której byś nie wybawił, nie ma utrapienia, nad którym byś się nie ulitował. Dlatego proszę Cię pokornie bądź moim protektorem i obrońcą. Pozwól, bym Cię czcił i błogosławił przez całe życie, o łaskawy mój Opiekunie, Cudotwórco i Święty.
 
@@ -7581,7 +6238,7 @@ Na trzech białych paciorkach:
 
 2. Ojcze nasz... na cześć Syna Bożego.
 
-3.	0jcze nasz... ku czci Ducha Świętego.
+3. 0jcze nasz... ku czci Ducha Świętego.
 
 Na 13 czerwonych paciorkach:
 
@@ -7791,13 +6448,13 @@ VII czerwony paciorek
 
 Modlitwa fatimska: O mój Jezu, przebacz nam nasze grzechy, zachowaj nas od ognia piekielnego, zaprowadź wszystkie dusze do nieba i dopomóż szczególnie tym, którzy najbardziej potrzebują Twojego miłosierdzia.
 
-VIII	czerwony paciorek
+VIII czerwony paciorek
 
 Święta Mario Magdaleno. Gdy wróciłaś po szabacie do pustego grobu, aby namościć Jezusa, pomyślałaś, że ktoś zabrał Jego Ciało. Spraw, aby także o nasze dusze ktoś zatroszczył się po śmierci. Błagam Cię - pomagaj mi poznać moje sumienie.
 
 Modlitwa fatimska: O mój Jezu, przebacz nam nasze grzechy, zachowaj nas od ognia piekielnego, zaprowadź wszystkie dusze do nieba i dopomóż szczególnie tym, którzy najbardziej potrzebują Twojego miłosierdzia.
 
-IX	czerwony paciorek
+IX czerwony paciorek
 
 Święta Mario Magdaleno. Ty potrafiłaś szczerze opłakiwać Jezusa po krzyżowej śmierci. Módl się w intencji naszych rodzin, krewnych, aby zostali pocieszeni po naszej śmierci. Błagam Cię - pomagaj mi poznać moje sumienie.
 
@@ -8480,7 +7137,7 @@ Na Cudownym Medaliku odmawia się modlitwę naszej Świętej Matki:
 
 Nie bądź porywczy w swoim Sądzie nad tymi, którzy należą do Mnie, a którzy są i Twoją własnością. Pozwól każdej duszy przyjść do Mnie, by Cię mogła kochać, adorować i uznawać za swojego Boga przez Moje Niepokalane Serce. Pozwól jej przyjąć łaskę pokory, by stała się niewolnicą Twojej Miłości. Ofiaruję Ci Moje Niepokalane Serce ze wszystkimi Twoimi dziećmi, które są w Nim, i błagam Cię, byś przyjął je, oczyścił każde z nich i prowadził drogą uświęcenia. Błagam Cię także, byś pozwolił im przyjść do Stóp Twojego Krzyża, gdzie i Ja jestem. Niech bojaźń przed obrażaniem Ciebie przeniknie ich dusze i serca. Ofiaruję Ci każde z nich a tym dniu, w którym Ty, w Twej Chwale, pełnej Majestatu, uczciłeś Twoją uniżoną Służebnicę. Moja dusza uwielbia Twoją Chwałę. Niechaj te róże, które Moje dzieci przynoszą Mi w tym dniu, także uwielbiają Ciebie. Niech piękność każdej z nich będzie opiewała w Niebie. O Panie, usłysz Moją modlitwę. Proszę Cię przez Moje Niepokalane Serce, racz pobłogosławić Moje dzieci na całym świecie. Niech one będą jedno we Mnie, jak Ty jesteś jedno w Twej pokornej i uniżonej Służebnicy, którą nazwałeś "Przybytkiem Twojej Obecności". Niechaj wiara, która mieszka na ziemi, zostanie wywyższona i oceniona. O Mój Boże i Mój Zbawicielu, ofiaruję Ci wszystkich, których umieściłeś we Mnie.
 
-Również na "Cudownym Medaliku  Pieśń Maryi "Magnificat" (Łk 1, 46-55)
+Również na "Cudownym Medaliku Pieśń Maryi "Magnificat" (Łk 1, 46-55)
 
 Wielbi dusza moja Pana
 
@@ -8602,7 +7259,7 @@ Na zakończenie trzy razy:
 
 Chwała Ojcu i Synowi, i Duchowi Świętemu...
 
-Źródło: www.karmelicibosipowolania.pl
+Źródło:
 
 ## Koronka wyzwolenia
 
@@ -8704,133 +7361,6 @@ Po każdym dziesiątku: Wieczny odpoczynek racz im dać, Panie, a światłość 
 Modłitwa na zakończenie: O najbardziej delikatne Serce Jezusa, zawsze obecny w Najświętszym Sakramencie, zawsze spożywane z żarliwej miłości do biednych dusz w czyśćcu niewoli, zmiłuj się nad duszami naszych zmarłych przyjaciół i krewnych, zwłaszcza tych, którzy byli w pobliżu i drogie dla nas w życiu. Przynieś je z dala od cienia wygnania do jasnego nieba, gdzie dom. Mamy nadzieję, że Ty Jezu i Twoja Matka dacie im wieczną błogość. Amen.
 Jezu w Najświętszym Sakramencie, zmiłuj się nad duszami wiernych zmarłych. Amen.
 
-## Koronki - zbiór koronek
-
-Spis koronek
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka za dusze w czyśćcu cierpiące
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego z Padwy
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Krótka koronka za dusze zmarłych
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Koronka za chorych
-
-Koronka do św. Franciszka
-
-Koronka do św. Judy Tadeusza
-
-Koronka Niewolnictwa Maryjnego "MAGNIFICAT"
-
-Koronka do św. Michała Archanioła i 9 chórów anielskich
-
-Koronka do św. Michała Archanioła - Koronka Anielska
-
-Koronka chorych na raka do św. Peregryna
-
-Koronka pokoju - Medjugorska
-
-Koronka do św. Rity
-
-Koronka za dusze zmarłych w czyśćcu cierpiące
-
-Koronka do Krwawych Łez Matki Bożej
-
-Koronka do Ducha Świętego
-
-Koronka do św. Filomeny
-
-Koronka do św. Marii Magdaleny
-
-Koronka do św. o. Pio
-
-Koronka do św. Teresy od Dzieciątka Jezus
-
-Koronka Droga Krzyżowa
-
-Koronka do Najświętszego Oblicza Pana Jezusa
-
-Koronka ku czci Matki Bożej Fatimskiej
-
-Koronka do Płomienia Miłości Niepokalanego Serca Maryi
-
-Koronka do Najświętszych Ran Pana Jezusa
-
-Koronka do Najświętszego Imienia Bożego
-
-Koronka do św. Rodziny
-
-Koronka do Komunii Świętej
-
-Koronka do Najświętszej Maryi Panny Szkaplerznej
-
-Koronka do Koronka do Matki Bożej Częstochowskiej
-
-Koronka do Matki Bożej Jasnogórskiej
-
-Koronka do Serca Maryi
-
-Koronka do Matki Bożej Nieustającej Pomocy
-
-Koronka do Królowej Apostołów
-
-Koronka do Matki Bożej z Guadalupe
-
-Koronka ku czci Matki Bożej Fatimskiej złożona z siedmiu modlitw Fatimskich
-
-Koronka 100 wieczny odpoczynek za dusze w czyśćcu cierpiące
-
-Koronka do Chrystusa Króla
-
-Koronka do Trójcy Przenajświętszej
-
-Koronka do św. Łucji
-
-Koronka do św. Peregryna
-
-Koronka do Trójcy Świętej
-
-Koronka do bł. Marii Karłowskiej
-
-## Krótka historia Drogi Krzyżowej
-
-Pierwsi chrześcijanie nie zwracali zbytnio uwagi na miejsca męki i śmierci Chrystusa. Zbyt bliskie wydawało im się przyjście Zbawiciela na ziemię. Dopiero w IV wieku Euzebiusz i św. Hieronim wspominają o pątnikach, którzy z całego świata przychodzili, by pokłonić się Jezusowi w miejscach, gdzie cierpiał.
-
-Wyraźne ślady czczenia Drogi Krzyżowej znajdujemy w XII wieku. Nie znano jednak autentycznej Drogi; trudność tkwiła w ustaleniu, gdzie leżało pretorium Piłata (czy w zamku Antonia, czy w pałacu Heroda, na górze Synaj czy w dolinie Tyropeonu koło Wieczernika?).
-
-Kult Drogi Krzyżowej został rozpropagowany przez franciszkanów, którzy w okresie Wielkiego Tygodnia upamiętniali epizody z ostatnich dni Pana Jezusa. Jako strażnicy miejsc świętych ułatwiali przeżywanie Via Dolorosa pielgrzymom, a następnie wpadli na pomysł, by Drogę Krzyżową za pomocą obrazów czy rzeźb odprawiać w miejscu zamieszkania: w kościele lub na otwartej przestrzeni.
-
-Dzisiejsza forma nabożeństwa Drogi Krzyżowej pochodzi z XVIII wieku. Do jej urzeczywistnienia przyczynili się święci: Franciszek, Bernard z Clairvaux, Anzelm, Brygida Szwedzka.
-
-Historycznie i topograficznie uzasadnienie mają następujące stacje: 1. skazanie na śmierć, 2. wzięcie krzyża, 5. pomoc Cyrenajczyka, 8. spotkanie niewiast, 10. obnażenie z szat, 11. przybicie do krzyża, 12. śmierć na krzyżu, 13. zdjęcie z krzyża, 14. złożenie do grobu. O pozostałych stacjach mówi tradycja, uwydatniając najgłębsze przekonanie chrześcijan o istocie, sensie i konieczności cierpienia wraz z męką Chrystusa.
-
-Ks. Józef Andruszewski SAC
-Miejsca Święte, nr 77
-
 ## Krótka litania do św. Józefa
 
 Kyrie elejson, Chryste elejson, Kyrie elejson.
@@ -8917,18 +7447,6 @@ Zgromadzenie Sióstr Augustianek
 
 ul. Skałeczna 12, 31-065 Kraków
 
-## Która modlitwa jest bardziej wartościowa: ustna czy myślna?
-
-Nie można tak postawić pytania, gdyż obydwie te modlitwy są ważne i wartościowe, należy z nich korzystać według własnego uznania. Zwykle przy zmęczeniu lub senności łatwiej jest modlić się wymawiając słowa (czy nawet je pisząc w formie listu), niż tylko modląc się w swoim wnętrzu. Jest to w sumie sprawa bardzo indywidualna
-
-ks. Jacek Hadryś
-
-## Która modlitwa jest lepsza: tradycyjna czy spontaniczna?
-
-Obydwie są ważne dla dobrego kontaktu z Bogiem. Najlepiej korzystać z każdej z nich, a w jakiej proporcji, to jest już sprawa czysto osobista. Modlitwa spontaniczna pomaga obronić się przed rutyną i bezmyślnością, natomiast modlitwa według z góry ustalonych tekstów jest łatwiejsza, gdy jest się zmęczonym i często bardzo pouczająca. Źle byłoby, gdyby ktoś zupełnie zrezygnował z jednego z tych dwóch sposobów modlitwy.
-
-ks. Jacek Hadryś
-
 ## Kwadrans przed Przenajświętszym
 
 Musisz Mnie o coś prosić dla kogoś?
@@ -8977,53 +7495,6 @@ Kochaj Matkę Moją, która i twoją jest
 I przyjdź znowu z sercem przepełnionym jeszcze większą miłością i jeszcze bardziej oddanym Mojemu Duchowi. Wtedy znajdziesz w Moim Sercu codziennie nową miłość, nowe dobrodziejstwa i nowe pocieszenia.
 
 myśli podane przez św. Antoniego Marię Claret
-
-## Lectio divina
-
-Nie wszyscy znają określenie lectio divina, tym bardziej trzeba wyjaśnić tę zagadkę. Łaciński przymiotnik divinus można rozumieć jako 'boski, święty, pobożny'. Biblista bp Kazimierz Romaniuk tłumaczy cały termin jako "ascetyczną lekturę" Pisma Świętego i wyjaśnia teorię tej praktyki. Samą nazwę wiąże się z Orygenesem (185-253), pisarzem i teologiem.
-
-Nie chodzi o zwykłe czytanie ani filologiczne analizy czy teologiczne interpretacje. Lectio divina to umiejętność takiej lektury, w której słowo Boże jest czytane, rozważane i przyswajane. Ma trzy etapy: lectio (czyli przeczytanie tekstu), medytacja (dotarcie do przesłania tekstu) i kontemplacja (odpowiedź człowieka na to, co usłyszał od Boga). Pewne podobieństwa w odczytywaniu słowa Bożego można znaleźć u Maryi (Łk 2,19.51).
-
-Lectio oznacza najpierw zapamiętanie treści, usytuowanie jej w kontekście historyczno-geograficznym, aby poznać, co, komu i kiedy powiedział Bóg. Trzeba tu zwrócić uwagę na niezrozumiałe pojęcia, symbole, metafory, formę literacką. Bp Romaniuk zaleca pytania: Kto jest główną postacią? Co i dlaczego czyni? Gdzie to się dzieje? Jaki jest rezultat?
-
-Jakie znaczenie to wydarzenie lub słowa miały wówczas?
-
-Medytacja polega na teraźniejszym odczytaniu Bożego przesłania. Większość bowiem tekstów zawiera ponadczasowe pouczenia (1 Kor 10, 11). Chodzi o aktualizację natchnionego przekazu i znalezienie "wartości trwałych zawartych w tekście" (Łk 24, 27), a także podobieństw obecnych w Biblii lub historii Kościoła. Etap ten prowokuje też do rachunku sumienia. Towarzyszą mu pytania: Co dla Ciebie wynika z tego tekstu? Jakie wnioski moralne? Co postanawiasz? (Dz 2, 37). Ich realizacja jest ważnym owocem lectio divina. Należy "prawdy odkryte w tekście streścić w jednym, krótkim haśle. Wziąć je za punkt wyjścia do trzeciego etapu".
-
-Kontemplacja oznacza reakcję duszy na to, co właśnie powiedział Bóg. Teraz trzeba zapatrzeć się w treść. Jeżeli medytacja jest "czasem zasiewu", to kontemplacja jest "czasem zbiorów i duchowego żniwa". Bo słowo już dotarło do świadomości, a teraz trzeba je wchłonąć, aby nim żyć.
-
-W praktyce lectio divina powinna trwać przynajmniej 45 minut. Należy ją zawsze rozpocząć modlitwą o dary Ducha Świętego. Na początku wziąć do lektury fragmenty Ewangelii bogatsze w treści, mające fabułę. Koniecznym warunkiem jest wielokrotna lektura tekstu i zachowanie ciszy. Milczenie ułatwia pracę umysłu, pamięci i wyobraźni. Taka lektura musi odbywać się bez pośpiechu, w klimacie powagi i skupienia.
-
-Znajomość Biblii przyswojonej przez lectio divina stanowi m.in. skuteczną przeszkodę w rozprzestrzenianiu się sekt.
-
-ks. Jan Sawicki
-
-Tekst pochodzi z Tygodnika
-
-Idziemy, 19 czerwca 2011
-
-## Lectio divina - świadomość jedności z Bogiem
-
-W lectio divina staramy się dotrzeć do Boga przy pomocy naszych zdolności rozumowych, poprzez wyobraźnię i uczucia, by wzbudzić w sobie wiarę i miłość. Cztery stopnie lectio: czytanie (łac. lectio), rozmyślanie (łac. meditatio), modlitwa (łac. oratio), kontemplacja (łac. contemplatio) mogą następować po sobie w podanej kolejności lub można skupić się na jednym z nich.
-
-Pierwsze trzy są czynne, rozumowe, wypływają z własnej inicjatywy, czwarty stopień jest bierny - to receptywna praca intellectus człowieka, jego zdolności pojmowania. W pierwszych trzech krokach zwracamy się do "Chrystusa-dla-nas" - naszego Odkupiciela i Zbawiciela przywołującego nas ku sobie. Czwarty etap przestawia tryby i odnosi modlących się do "Chrystusa-w-nas". Chrystus uobecnia się nas poprzez przemianę naszego istnienia w Nim. Tak więc w trzech pierwszych aktach bierzemy jakby Chrystusa w posiadanie, po to, aby coraz bardziej się do Niego dostosować. Ta przemiana rozpoczyna się w chrzcie i jest kontynuowana dzięki praktykowaniu chrześcijańskiego życia, szczególnie modlitewnego. Kiedy ta transformacja się zakończy i staniemy się Jego obrazem, doświadczamy jedności z Chrystusem i uczestnictwa z Ojcem i Duchem Świętym w życiu Trójcy Świętej. W tym samym momencie jesteśmy w kontakcie z samymi sobą i z Chrystusem, ponieważ Chrystus i nasze prawdziwe "ja" wzajemnie się przenikają w mistycznej unii.
-
-Lectio divina winno zakończyć się świadomością jedności z Bogiem. Cały ten proces odsłania i objawia Boga - kończymy go, milcząc jak Maria z Betanii siedząca u stóp Jezusa. Niestety w praktyce wielokrotnie ten etap jest skracany do minimum i cały czas zostaje poświęcony na modlitwę czynną. Część kontemplacyjna traktowana jest po macoszemu. Dynamiczna modlitwa jest godna polecenia, ale nie należy jej przedłużać kosztem najlepszej cząstki (por. Łk 10,42). Chwile cichego odpocznienia w Bogu są zapowiedzią jeszcze większych rzeczy, które mają nadejść. Pragnienie zabezpieczenia tych chwil było powodem poszukiwań bardziej bezpośrednich form modlitwy kontemplacyjnej. Te poszukiwania rozpoczęte przez trapistów w Spencer w Massachusets w 1970 roku doprowadziły do odkrycia modlitwy prowadzącej do środka, wkrótce potem John Main rozwinął pokrewną jej Medytację Chrześcijańską.
-
-Lectio divina było bazą dla powstania modlitwy prowadzącej do środka, podobnie dla Medytacji Chrześcijańskiej. To punkt harmonizujący te dwie formy kontemplatywnej modlitwy. Obie wzajemnie się dopełniają i oświecają, pozostając oddzielnymi sposobami praktykowania. Lectio miało swój okres świetności w średniowieczu i dobrze służyło mnichom i mniszkom, zapełniając czas między poszczególnymi modlitwami oficjum i innymi zajęciami. Zadaniem lectio było karmienie rozumu i wyobraźni świętymi myślami i pragnieniami. W XVI i XVII wieku zmiany, jakie zaszły w kulturze, sprawiły, że nastąpił zwrot ku nowym metodom modlitwy myślnej, by przeciwdziałać powolnemu zalewowi rozproszeń, jakich źródłem były środowiska rozwijających się coraz dynamiczniej w Europie miast. Nowe metody medytacji miały bardziej wyraźną strukturę, bardziej szczegółowo opisaną i w o wiele większym stopniu angażowały wyobraźnię niż lekka i elastyczna lectio divina. Metody te stanowiły standard zarówno w zgromadzeniach zakonnych, jak dla tych, którzy z zaangażowaniem poszukiwali Boga od epoki nowożytnej do dziś.
-
-Lectio divina uległo rozbiciu i jego cztery, powiązane ze sobą stopnie zostały rozdzielone i stały się fazami życia modlitewy. Czytanie stało się lekturą duchową, już niekoniecznie formą modlitwy, której praktykowanie generalnie uważane jest za mniej zbawienne niż modlitwa myślna, której pierwszym stopniem była medytacja dyskursywna. Stała się ona warunkiem sine qua non poważnego życia religijnego. Potem następował etap modlitwy afektywnej (oratio w lectio divina), aż wreszcie dochodziło się do postawy kontemplacyjnej takiej jak modlitwa prostoty, która była jednym długim aktem Bożej miłości, czy też modlitwa zawierzenia, która była cichą uważnością poza słowami, czy też nawet kontemplacji czynnej, w której poczucie obecności Boga było widziane jako owoc uprzednich wysiłków modlitewnych. Kontemplacja wlana pozostawała darem nadzwyczajnym i nie była czymś, co by wyznaczało drogę każdego, kto się modli.
-
-Zalecano, aby praktukujący modlitwę pozostawali przy formie modlitwy odpowiadającej ich etapowi rozwoju duchowego, i mieli nie aspirować wyżej. Medytacja dyskursywna stanowiła bazę. Modlitwa afektywna była zaawansowaną formą medytacji, polegającą na podążaniu za uczuciami a nie dyskursie intelektualnym. Trzecim stopniem była zwykła, czy też czynna kontemplacja. W atmosferze odwrotu od mistycyzmu, która charakteryzowała ostatnie czasy, włączając w to pierwszą połowę XX w., kontemplację wlaną uznawano za zjawisko niezmiernie rzadkie, specjalny dar, którego nie należało się spodziewać. Jezuita Louis Hertling, profesor teologii ascetycznej w Uniwersytecie Gregoriańskim w Rzymie, wyraził opinię, że nawet w wielkiej wspólnocie może tylko jedna osoba zdolna byłaby do dostąpienia takiej łaski. Teologowie spierali się o jej istotę i związek ze świętością. Dla jednych był to naturalny owoc zwykłego życia modlitewnego przenikniętego miłującą wiarą i uwieńczenie rozwoju duchowego. Dla innych kontemplacja wlana była nadzwyczajnym doświadczeniem Bożej obecności, nadzwyczajnym darem, ale niekoniecznym do osiągnięcia świętości. Zagadnienie to było przedmiotem gorących debat przez całe stulecia.
-
-Powszechna jest jednak zgoda co do tego, że każda forma kontemplacji zawiera odczucie głębokiej miłości Boga. Jest to zupełnie inne przeżycie od paramistycznych zjawisk jak stygmaty, wizje, bilokacje i tym podobne. Dzisiaj autorzy mniej zajmują się różnicami między rodzajami modlitwy myślnej i ich klasyfikacją. W przeszłości bardzo kładziono nacisk na kontynuację praktyki modlitwy myślnej tak długo, aż modlitwa ta staje się niemożliwa do kontynuowania. Podkreślał to zdecydowanie św. Jan od Krzyża. Nie należało arbitralnie dokonywać wyboru modlitwy kontemplacyjnej, nawet tej tzw. wypracowanej, zanim słynne trzy znaki nie uprawomocniły takiej zmiany. Są to: niemożność skupienia się na medytacji dyskursywnej, niechęć do wszystkich szczegółowych i przynoszących odczucia form modlitwy a ponadto palące pożądanie Boga.
-
-Dzisiaj takie podejście do modlitwy jest mniej popularne. W każdym razie Medytacja Chrześcijańska nie stoi w sprzeczności to tej tradycyjnej nauki, gdyż zaleca aktywność polegającą na powtarzaniu mantry. Otwarcie na wlaną kontemplację, bierność wobec Bożej łaski wymaga codziennego zaangażowania się w praktykę. Medytacja Chrześcijańska przekazuje to samo nauczanie, co św. Jan od Krzyża: nie należy oczekiwać ciszy a jedynie ograniczyć się do powtarzania formuły modlitewnej tak długo, "aż powtarzanie stanie się niemożliwe". Pierwsze trzy stopnie lectio divina są skumulowane w powtarzaniu mantry, które, jako najprostsza forma kontemplacji czynnej, uzdalnia modlącego do otrzymania łaski wlanej. Pustka pojedynczego słowa prowadzi do pełni Boskiej obecności, gdyż Królestwo Boże należy do ubogich w duchu (por. Mt 5,3).
-
-W ostatnich czasach lectio divina przeżywa swoisty renesans jako zalecana metoda medytacji dyskursywnej. Powraca powszechnie, nie tylko w kręgach benedyktyńskich, gdzie prawdopodobnie zawsze kwitła. Częściowo jest to rezultat powrotu katolików do Pisma św. jako podstawowego tekstu w praktykach religijnych i teologii, co zgodne jest z zaleceniami II Soboru Watykańskiego, a częściowo fakt, że metoda ta obiecuje i przynosi doświadczenie kontemplacji. Biblia odzyskała swe pierwsze miejsce wśród książek służących modlitwie i katolicy na nowo szukają w niej dróg doświadczenia Boga.
-
-Ernest E. Larkin,
-Medytacja Chrześcijańska. Kontemplatywna modlitwa na dziś, Wydawnictwo Benedyktynów TYNIEC
 
 ## Litania
 
@@ -9774,7 +8245,7 @@ K: Módl się za nami, błogosławiona Bolesławo Lament.
 
 W: Abyśmy się stali godni obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty powołałeś błogosławioną Bolesławę do szukania na tym świecie Twojego Królestwa przez dążenie do doskonałej miłości, spraw, abyśmy wsparci Jej modlitwami, w radości ducha coraz więcej Ciebie miłowali. Który żyjesz i królujesz na wieki wieków. Amen.
+Módlmy się: Boże, Ty powołałeś błogosławioną Bolesławę do szukania na tym świecie Twojego Królestwa przez dążenie do doskonałej miłości, spraw, abyśmy wsparci Jej modlitwami, w radości ducha coraz więcej Ciebie miłowali. Który żyjesz i królujesz na wieki wieków. Amen.
 
 ## Litania do bł. Bronisława Markiewicza
 
@@ -9956,7 +8427,7 @@ K: Módl się za nami bł. Bronisławo.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Panie Jezu Chryste który powiedziałeś: Jeśli kto chce iść za Mną niech się zaprze samego siebie, niech weźmie krzyż swój na każdy dzień i niech Mnie naśladuje, udziel nam łaski, abyśmy za przykładem bł. Bronisławy dźwigali krzyże naszego życia z pełnym poddaniem się Twojej świętej woli, która nas wiedzie do wiecznych radości, gdzie Ty żyjesz i królujesz, Bóg na wieki wieków. Amen.
+Módlmy się: Panie Jezu Chryste który powiedziałeś: Jeśli kto chce iść za Mną niech się zaprze samego siebie, niech weźmie krzyż swój na każdy dzień i niech Mnie naśladuje, udziel nam łaski, abyśmy za przykładem bł. Bronisławy dźwigali krzyże naszego życia z pełnym poddaniem się Twojej świętej woli, która nas wiedzie do wiecznych radości, gdzie Ty żyjesz i królujesz, Bóg na wieki wieków. Amen.
 
 ## Litania do bł. Celestyny Faron
 
@@ -10214,7 +8685,7 @@ K: Módl się za nami, Błogosławiony Czesławie
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Boże, którego wolą jest nasze uświęcenie, za przyczyną Błogosławionego Czesława wspieraj nas swoją łaską, abyśmy we wszystkich okolicznościach życia umieli poznać Twoją wolę i wytrwale Ci służyć. Przez Chrystusa  Pana naszego. Amen.
+Módlmy się: Boże, którego wolą jest nasze uświęcenie, za przyczyną Błogosławionego Czesława wspieraj nas swoją łaską, abyśmy we wszystkich okolicznościach życia umieli poznać Twoją wolę i wytrwale Ci służyć. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do bł. Doroty z Mątów
 
@@ -10269,7 +8740,7 @@ Aby nasze dzieci i wnuki dokonywały dobrych wyborów,
 
 Aby dzieci nie musiały rozwiązywać problemów rodziców,
 
-Aby kariery zawodowe  nie niszczyły  naszych rodzin,
+Aby kariery zawodowe nie niszczyły naszych rodzin,
 
 Aby dobra materialne nie zdominowały naszego życia,
 
@@ -10295,7 +8766,7 @@ Módlmy się: Boże, który wysłuchujesz wszystkich wzywających Ciebie, za wst
 
 Do prywatnego odmawiania za zgodą biskupa elbląskiego
 
-Elbląg, 5 grudnia 2017,  L.dz. 802/2017
+Elbląg, 5 grudnia 2017, L.dz. 802/2017
 
 ## Litania do bł. Edmunda Bojanowskiego
 
@@ -10730,7 +9201,7 @@ K: Módl się za nami błogosławiony Ojcze Honoracie.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Wszechmogący Boże, który przez błogosławionego Honorata wzywasz nas do świętego życia, wysłuchaj nas przez jego wstawiennictwo i uczyń nas narzędziami pokoju płynącego ze sprawiedliwości i przebaczenia. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Wszechmogący Boże, który przez błogosławionego Honorata wzywasz nas do świętego życia, wysłuchaj nas przez jego wstawiennictwo i uczyń nas narzędziami pokoju płynącego ze sprawiedliwości i przebaczenia. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do bł. Ignacego Kłopotowskiego
 
@@ -10908,7 +9379,7 @@ K: Módl się za nami błogosławiony Jakubie Strzemię.
 
 W: Abyśmy się stali godni obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty obdarzyłeś błogosławionego Jakuba Strzemię, biskupa, apostolską gorliwością w głoszeniu Ewangelii, spraw, abyśmy za jego wstawiennictwem zawsze składali Tobie świadectwo przez naszą wiarę i czyny. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, Ty obdarzyłeś błogosławionego Jakuba Strzemię, biskupa, apostolską gorliwością w głoszeniu Ewangelii, spraw, abyśmy za jego wstawiennictwem zawsze składali Tobie świadectwo przez naszą wiarę i czyny. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do bł. Jana Balickiego
 
@@ -10996,7 +9467,7 @@ K: Módl się za nami błogosławiony Janie Wojciechu.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, tylko Ty jesteś święty i bez Ciebie nikt nie jest dobry, spraw za wstawiennictwem błogosławionego Jana Wojciecha, abyśmy prowadzili życie prawdziwie chrześcijańskie i mogli oglądać Twoją chwałę w niebie. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, tylko Ty jesteś święty i bez Ciebie nikt nie jest dobry, spraw za wstawiennictwem błogosławionego Jana Wojciecha, abyśmy prowadzili życie prawdziwie chrześcijańskie i mogli oglądać Twoją chwałę w niebie. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do bł. Jana Beyzyma
 
@@ -11737,7 +10208,7 @@ K: Módl się za nami Błogosławiona Mario Franciszko Siedliska ,
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Boże, Ty obdarzyłeś błogosławioną Marię od Pana Jezusa Dobrego Pasterza szczególnym charyzmatem życia według wzoru Najświętszej Rodziny z Nazaretu, udziel nam tej łaski, abyśmy za Jej przykładem umieli budzić w rodzinach chrześcijańskich  pragnienie życia godnego ich powołania, dla większej chwały Twojej i dla rozszerzania Twego Królestwa na ziemi. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, Ty obdarzyłeś błogosławioną Marię od Pana Jezusa Dobrego Pasterza szczególnym charyzmatem życia według wzoru Najświętszej Rodziny z Nazaretu, udziel nam tej łaski, abyśmy za Jej przykładem umieli budzić w rodzinach chrześcijańskich pragnienie życia godnego ich powołania, dla większej chwały Twojej i dla rozszerzania Twego Królestwa na ziemi. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do bł. Marii Karłowskiej
 
@@ -11983,7 +10454,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święta Maryjo, Matko Dobrej Rady, Patronko nasza,  módl  się za nami.
+Święta Maryjo, Matko Dobrej Rady, Patronko nasza, módl się za nami.
 
 Błogosławiona Mario Tereso Ledóchowska, dziewico,
 
@@ -12470,7 +10941,7 @@ K: Módl się za nami, Błogosławiony Michale.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Miłosierny Boże, Ty pozwoliłeś bł. Michałowi, Twemu pokornemu słudze, całym swoim życiem żarliwie świadczyć o Chrystusie, spraw za jego wstawiennictwem, abyś wprowadzając w nasze życie ducha pokory, modlitwy i pokuty coraz wierniej naśladowali Twego miłosiernego Syna. Przez zasługi  błogosławionego Michała gorąco Cię błagamy o uzyskanie upragnionych łask (podać intencję), dla większej Twojej chwały i naszego uświęcenia. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Miłosierny Boże, Ty pozwoliłeś bł. Michałowi, Twemu pokornemu słudze, całym swoim życiem żarliwie świadczyć o Chrystusie, spraw za jego wstawiennictwem, abyś wprowadzając w nasze życie ducha pokory, modlitwy i pokuty coraz wierniej naśladowali Twego miłosiernego Syna. Przez zasługi błogosławionego Michała gorąco Cię błagamy o uzyskanie upragnionych łask (podać intencję), dla większej Twojej chwały i naszego uświęcenia. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do bł. Michała Kozala
 
@@ -12832,7 +11303,7 @@ W: Abyśmy się stali godnymi obietnic Chrystusowych.
 Módlmy się: Boże, nasz Ojcze, Ty obdarzyłeś młodego Piotra Jerzego Frassatiego radością spotkania z Chrystusem i życiem zgodnym z wyznawaną przez niego wiarą w służbie ubogim i chorym; przez jego wstawiennictwo udziel także nam łaski wspinania się jak on szlakiem ewangelicznych błogosławieństw i naśladowania go w zapale szerzenia w społeczeństwie ducha Ewangelii. Przez Chrystusa, Pana naszego. Amen.
 
 Do prywatnego odmawiania za zgodą biskupa elbląskiego
-Elbląg, 5 grudnia 2017,  L.dz. 802/2017
+Elbląg, 5 grudnia 2017, L.dz. 802/2017
 
 ## Litania do bł. Rafała Chylińskiego
 
@@ -13298,7 +11769,7 @@ K: Panie, wysłuchaj modlitwę moją.
 
 W: A wołanie moje niech do Ciebie przyjdzie.
 
-Módlmy się:  Boże, który błogosławionego Wincentego, biskupa, unikającego zaszczytów świata, okryłeś chwałą pokory, prosimy Cię, abyśmy korzystając z przykładu tak wielkiej cnoty
+Módlmy się: Boże, który błogosławionego Wincentego, biskupa, unikającego zaszczytów świata, okryłeś chwałą pokory, prosimy Cię, abyśmy korzystając z przykładu tak wielkiej cnoty
 zasłużyli na udział w chwale niebieskiej. Amen.
 
 ## Litania do bł. Władysława Bukowińskiego
@@ -15065,7 +13536,7 @@ K: Módl się za nami, Święta Boża Rodzicielko,
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ojcze pociechy i pokoju, Ty w Pełnej łaski dałeś nam Matkę miłosierdzia, Pocieszycielkę strapionych i Wspomożycielkę ubogich; udziel nam, uciekającym się do Ciebie i umocnionym Jej macierzyńskim wstawiennictwem, radości płynącej z wysłuchania naszej modlitwy, abyśmy uwolnieni od wszelkich naszych niepokojów, zawsze byli gotowi służyć każdemu człowiekowi. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Ojcze pociechy i pokoju, Ty w Pełnej łaski dałeś nam Matkę miłosierdzia, Pocieszycielkę strapionych i Wspomożycielkę ubogich; udziel nam, uciekającym się do Ciebie i umocnionym Jej macierzyńskim wstawiennictwem, radości płynącej z wysłuchania naszej modlitwy, abyśmy uwolnieni od wszelkich naszych niepokojów, zawsze byli gotowi służyć każdemu człowiekowi. Przez Chrystusa, Pana naszego. Amen.
 
 Albo: Boże, Twoje miłosierdzie jest bez miary, spraw za wstawiennictwem Najświętszej Maryi Dziewicy, Matki miłosierdzia, abyśmy doznając Twojej łaskawości na ziemi, mogli osiągnąć wieczną chwałę w niebie. Przez Chrystusa, Pana naszego. Amen.
 
@@ -15773,7 +14244,7 @@ Baranku Boży, który gładzisz grzechy świata, wysłuchaj nas, Panie.
 
 Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
-Módlmy się:  Pod Twoją obronę uciekamy się, Święta Boża Rodzicielko, naszymi prośbami racz nie gardzić w potrzebach naszych, ale od wszelakich złych przygód racz nas zawsze wybawiać, Panno chwalebna i błogosławiona. O Pani nasza, Orędowniczko nasza, Pośredniczko nasza, Pocieszycielko nasza. Z Synem swoim nas pojednaj, Synowi swojemu nas polecaj, swojemu Synowi nas oddawaj.
+Módlmy się: Pod Twoją obronę uciekamy się, Święta Boża Rodzicielko, naszymi prośbami racz nie gardzić w potrzebach naszych, ale od wszelakich złych przygód racz nas zawsze wybawiać, Panno chwalebna i błogosławiona. O Pani nasza, Orędowniczko nasza, Pośredniczko nasza, Pocieszycielko nasza. Z Synem swoim nas pojednaj, Synowi swojemu nas polecaj, swojemu Synowi nas oddawaj.
 
 ## Litania do Matki Bożej Miłosierdzia
 
@@ -16193,7 +14664,7 @@ K: Módl się za nami Święta Boża Rodzicielko.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Matko Najświętsza - Pani Pokorna. Jesteś czczona od wieków w Tajemnicy Nawiedzenia. Tak jak nawiedziłaś św. Elżbietę, przynosząc w jej dom błogosławieństwo swego - jeszcze nienarodzonego - Syna Bożego, tak przynosisz w nasze pokolenia błogosławieństwo Jezusa Chrystusa, naszego Odkupiciela. Prosimy Cię, pomóż nam pokonać pychę i zapatrzenie w siebie. Pozwól widzieć sprawy w świetle prawdy Ewangelii, iść drogą Jezusa i żyć dla Niego, a przez Niego dla dobra bliźnich. Prowadź nas do Jezusa Chrystusa - Sługi pokornego, który żyje i króluje w jedności Ducha Świętego, Bóg po wszystkie wieki wieków. Amen.
+Módlmy się: Matko Najświętsza - Pani Pokorna. Jesteś czczona od wieków w Tajemnicy Nawiedzenia. Tak jak nawiedziłaś św. Elżbietę, przynosząc w jej dom błogosławieństwo swego - jeszcze nienarodzonego - Syna Bożego, tak przynosisz w nasze pokolenia błogosławieństwo Jezusa Chrystusa, naszego Odkupiciela. Prosimy Cię, pomóż nam pokonać pychę i zapatrzenie w siebie. Pozwól widzieć sprawy w świetle prawdy Ewangelii, iść drogą Jezusa i żyć dla Niego, a przez Niego dla dobra bliźnich. Prowadź nas do Jezusa Chrystusa - Sługi pokornego, który żyje i króluje w jedności Ducha Świętego, Bóg po wszystkie wieki wieków. Amen.
 
 Bp Gerard Kusz. Kornelia Czogalik
 
@@ -16556,7 +15027,7 @@ K: Módl się za nami, święta Boża Rodzicielko
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty okazujesz nam nieskończone miłosierdzie swoje poprzez znaki i cuda, dokonane przez wstawiennictwo naszej Matki Niebieskiej Lekarki. Pokornie Cię prosimy, abyśmy za Jej przyczyną cieszyli się łaską zdrowia duszy i ciała oraz osiągnęli chwalę przygotowaną dla Twoich dzieci w Królestwie niebieskim. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, Ty okazujesz nam nieskończone miłosierdzie swoje poprzez znaki i cuda, dokonane przez wstawiennictwo naszej Matki Niebieskiej Lekarki. Pokornie Cię prosimy, abyśmy za Jej przyczyną cieszyli się łaską zdrowia duszy i ciała oraz osiągnęli chwalę przygotowaną dla Twoich dzieci w Królestwie niebieskim. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do Matki Bożej z Guadalupe
 
@@ -16780,7 +15251,7 @@ K: Módl się za nami Najświętsza Maryjo, Panno Łaskawa.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, któryś przez macierzyństwo Niepokalanej Dziewicy raczył rodzajowi ludzkiemu udzielić łaski odkupienia, spraw, abyśmy błogosławionym widokiem Tej, którą Matką łaski Bożej nazywamy na ziemi, cieszyli się w niebie na wieki. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, któryś przez macierzyństwo Niepokalanej Dziewicy raczył rodzajowi ludzkiemu udzielić łaski odkupienia, spraw, abyśmy błogosławionym widokiem Tej, którą Matką łaski Bożej nazywamy na ziemi, cieszyli się w niebie na wieki. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do Matki Bożej Śnieżnej
 
@@ -17327,7 +15798,7 @@ Baranku Boży, który gładzisz grzechy świata, wysłuchaj nas, Panie.
 
 Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
-Módlmy się:  Módlmy się. Niech nam pokaże Ciebie, Panie Jezu Chryste, po tym wygnaniu łaskawa i litościwa Panna Maryja, Matka Twoja, którą błogosławiony Sadok z Towarzyszami wśród nieprzyjacielskich pocisków nieustannie pozdrawiali i pożądaną koronę męczeństwa odebrać zasłużyli. Amen.
+Módlmy się: Módlmy się. Niech nam pokaże Ciebie, Panie Jezu Chryste, po tym wygnaniu łaskawa i litościwa Panna Maryja, Matka Twoja, którą błogosławiony Sadok z Towarzyszami wśród nieprzyjacielskich pocisków nieustannie pozdrawiali i pożądaną koronę męczeństwa odebrać zasłużyli. Amen.
 
 ## Litania do Najdroższej Krwi Chrystusa Pana
 
@@ -19664,7 +18135,7 @@ Duchu Święty, Boże
 
 Święty Adrianie, utwierdzeniu wiary w Anglii całkowicie oddany,
 
-Święty Adrianie, oddany pracy  misyjnej wśród pogan,
+Święty Adrianie, oddany pracy misyjnej wśród pogan,
 
 Święty Adrianie troszczący się i kształcenie młodzieży,
 
@@ -20753,9 +19224,9 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święta Maryjo Niepokalana, módl  się za nami.
+Święta Maryjo Niepokalana, módl się za nami.
 
-Święta Maryjo, módl  się za nami.
+Święta Maryjo, módl się za nami.
 
 Święci Anno i Joachimie, módlcie się za nami.
 
@@ -20967,7 +19438,7 @@ Gorliwy robotniku wycieńczony trudem,
 
 Dzielny wojowniku poległy na polu walki,
 
-... na bożej drodze, naśladujący wielkich Świętych  ...
+... na bożej drodze, naśladujący wielkich Świętych ...
 
 Prawdziwy przyjacielu Boga,
 
@@ -21335,7 +19806,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święty Barnabo w Dziejach Apostolskich Apostołem nazwany, módl  się za nami.
+Święty Barnabo w Dziejach Apostolskich Apostołem nazwany, módl się za nami.
 
 Święty Barnabo, towarzyszu św. Pawła w jego trudach,
 
@@ -21731,7 +20202,7 @@ K: Módlcie się za nami święta Beato.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Boże, Ty ukazujesz Swoją moc w ludzkiej słabości, od Ciebie Święta Beata otrzymała siłę do zniesienia męczeństwa, niech wszystkim, którzy radują się jej chwałą, zawsze wyprasza łaskę do przezwyciężania pokus. Przez Chrystusa, Pana naszego.  Amen.
+Módlmy się: Boże, Ty ukazujesz Swoją moc w ludzkiej słabości, od Ciebie Święta Beata otrzymała siłę do zniesienia męczeństwa, niech wszystkim, którzy radują się jej chwałą, zawsze wyprasza łaskę do przezwyciężania pokus. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Benedykta
 
@@ -21914,7 +20385,7 @@ P: Módl się za nami święty Bernardzie.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ojcze nasz najlepszy, który dozwalasz nam czcić i wychwalać zasługi św. Bernarda, daj nam naśladować jego cnoty i dostąpić obfitości Twoich łask, przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, Ojcze nasz najlepszy, który dozwalasz nam czcić i wychwalać zasługi św. Bernarda, daj nam naśladować jego cnoty i dostąpić obfitości Twoich łask, przez Chrystusa Pana naszego. Amen.
 
 ## Litania do św. Bernardyna ze Sieny
 
@@ -22006,7 +20477,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święta Maryjo Niepokalana, módl  się za nami.
+Święta Maryjo Niepokalana, módl się za nami.
 
 Św. Franciszku Seraficki,
 
@@ -23515,7 +21986,7 @@ K: Módl się za nami Święty Ojcze Filipie.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, któryś św. Filipa, wyznawcę Swego obdarzył chwała swoich wybranych, spraw łaskawie, abyśmy, którego opieka się cieszyli, w ślady Jego cnót wstępowali. Niech Duch Święty owym nas rozpali ogniem, jakim cudownie przeniknął serce św. Filipa. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, któryś św. Filipa, wyznawcę Swego obdarzył chwała swoich wybranych, spraw łaskawie, abyśmy, którego opieka się cieszyli, w ślady Jego cnót wstępowali. Niech Duch Święty owym nas rozpali ogniem, jakim cudownie przeniknął serce św. Filipa. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do św. Filomeny
 
@@ -23671,7 +22142,7 @@ K: Módl się za nami, święty Florianie.
 
 W: Abyśmy się stali godni obietnic Chrystusowych.
 
-Módlmy się:  Boże, który obdarzyłeś wiecznym szczęściem świętego Floriana za odważne wyznawanie wiary aż do męczeńskiej śmierci, spraw prosimy, abyśmy zachęceni jego przykładem zawsze i wszędzie mężnie wyznawali wiarę katolicką, postępowali według jej zasad oraz rozpalali w sobie ogień Bożej miłości. Udzielaj nam swojej łaski, abyśmy każdy dzień przeżywali na Twoją chwałę i ludziom na pożytek. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, który obdarzyłeś wiecznym szczęściem świętego Floriana za odważne wyznawanie wiary aż do męczeńskiej śmierci, spraw prosimy, abyśmy zachęceni jego przykładem zawsze i wszędzie mężnie wyznawali wiarę katolicką, postępowali według jej zasad oraz rozpalali w sobie ogień Bożej miłości. Udzielaj nam swojej łaski, abyśmy każdy dzień przeżywali na Twoją chwałę i ludziom na pożytek. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do św. Franciszka
 
@@ -24412,7 +22883,7 @@ Baranku Boży, który gładzisz grzechy świata, wysłuchaj nas, Panie.
 
 Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
-Módlmy się:  Boże, który od młodości rozpaliłeś świętego Gerarda niezwykłą miłością do Swego ukrzyżowanego Syna, spraw łaskawie, abyśmy za jego przykładem stawali się żywym obrazem naszego Odkupiciela. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, który od młodości rozpaliłeś świętego Gerarda niezwykłą miłością do Swego ukrzyżowanego Syna, spraw łaskawie, abyśmy za jego przykładem stawali się żywym obrazem naszego Odkupiciela. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Gertrudy
 
@@ -24668,7 +23139,7 @@ K: Módl się za nami święty Grzegorzu.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty opiekujesz się swoim ludem i z miłością nim kierujesz, za wstawiennictwem świętego Grzegorza, papieża, udziel ducha mądrości powołanym do rządzenia Kościołem, niech postępy wiernych w świętości przyczyniają się do wiecznego szczęścia ich pasterzy. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Ty opiekujesz się swoim ludem i z miłością nim kierujesz, za wstawiennictwem świętego Grzegorza, papieża, udziel ducha mądrości powołanym do rządzenia Kościołem, niech postępy wiernych w świętości przyczyniają się do wiecznego szczęścia ich pasterzy. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Heleny
 
@@ -25156,7 +23627,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święta Maryjo, módl  się za nami.
+Święta Maryjo, módl się za nami.
 
 Święty Ireneuszu, pilny uczniu Świętego Polikarpa,
 
@@ -25409,7 +23880,7 @@ K: Ja jestem winnym krzewem,
 
 W: Ja jestem winnym krzewem,
 
-Módlmy się:  O przezacny mieszkańcu niebieski, Święty Izydorze, proszę cię pokornie, abyś o mnie, grzeszniku, nędzami i pokusami różnymi doświadczanym, pamiętać raczył przed majestatem Pana, Boga naszego, aby On przez zasługi i przyczynę twoją raczył mnie zachować od wszelkiego zła na duszy i na ciele. A wyproś mi łaskę do wypełniania świętych Jego przykazań i do coraz pobożniejszego życia. Przez Świętego Izydora, któregoś Boże, przy ciężkich pracach dziwną świątobliwością życia obdarował, daj nam, prosimy Cię pokornie, abyśmy za jego przyczyną zachowani od wszelkiego zła, pracując około rzeczy doczesnych, zapracowali sobie na wieczną szczęśliwość. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: O przezacny mieszkańcu niebieski, Święty Izydorze, proszę cię pokornie, abyś o mnie, grzeszniku, nędzami i pokusami różnymi doświadczanym, pamiętać raczył przed majestatem Pana, Boga naszego, aby On przez zasługi i przyczynę twoją raczył mnie zachować od wszelkiego zła na duszy i na ciele. A wyproś mi łaskę do wypełniania świętych Jego przykazań i do coraz pobożniejszego życia. Przez Świętego Izydora, któregoś Boże, przy ciężkich pracach dziwną świątobliwością życia obdarował, daj nam, prosimy Cię pokornie, abyśmy za jego przyczyną zachowani od wszelkiego zła, pracując około rzeczy doczesnych, zapracowali sobie na wieczną szczęśliwość. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Jacka
 
@@ -25801,7 +24272,7 @@ K: Módl się za nami święty Jakubie.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Boże, Ty swoją chwałę ukazujesz w dziełach Twoich świętych, przez wstawiennictwo świętego Jakuba z Marchii, który szczerym sercem służył Tobie i miłował Ciebie w  ubogich, obdarz swój Kościół łaską i pokojem, a nam pozwól wieść życie ciche i spokojne na Twoją chwałę. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Ty swoją chwałę ukazujesz w dziełach Twoich świętych, przez wstawiennictwo świętego Jakuba z Marchii, który szczerym sercem służył Tobie i miłował Ciebie w ubogich, obdarz swój Kościół łaską i pokojem, a nam pozwól wieść życie ciche i spokojne na Twoją chwałę. Przez Chrystusa, Pana naszego. Amen.
 
 Opracowanie: Bogdan Bednarz MIC
 
@@ -25883,7 +24354,7 @@ K: Módl się za nami, święty Janie Apostole.
 
 W: Abyśmy się stali godni obietnic Chrystusowych.
 
-Módlmy się:  Boże, nasz Ojcze, który dałeś ludziom Swego Jedynego Syna, w Jego Imię i za wstawiennictwem Świętego Jana Apostoła, prosimy pokornie, abyś raczył wysłuchać modlitwy Kościoła Chrystusowego, naszej parafii i każdego, kto się Twej woli poddaje. Amen..
+Módlmy się: Boże, nasz Ojcze, który dałeś ludziom Swego Jedynego Syna, w Jego Imię i za wstawiennictwem Świętego Jana Apostoła, prosimy pokornie, abyś raczył wysłuchać modlitwy Kościoła Chrystusowego, naszej parafii i każdego, kto się Twej woli poddaje. Amen..
 
 ## Litania do św. Jana Berchmansa
 
@@ -27227,7 +25698,7 @@ K: Módl się za nami święty Sarkandrze,
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Boże, któryś świętego  Jana, męczennika w wyznawaniu prawdziwej wiary umocnić raczył, prosimy Cię, udziel nam łaski odważnego trwania w świętej wierze i spraw, abyśmy dzięki Jego wstawiennictwu szerzyli jedność myśli i serc wśród wszystkich wyznawców Ewangelii. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, któryś świętego Jana, męczennika w wyznawaniu prawdziwej wiary umocnić raczył, prosimy Cię, udziel nam łaski odważnego trwania w świętej wierze i spraw, abyśmy dzięki Jego wstawiennictwu szerzyli jedność myśli i serc wśród wszystkich wyznawców Ewangelii. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Jerzego
 
@@ -28130,7 +26601,7 @@ W. Módl się za nami święty Ojcze Józefie!
 
 O. Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty przedziwnym wyrokiem Twojej mądrości postanowiłeś wszystkich przyciągnąć do Twojego Syna podwyższonego na Krzyżu; spraw łaskawie, abyśmy przez zasługi Świętego Józefa zasłużyli na przyjęcie do grona błogosławionych w Twoim królestwie. Przez Chrystusa Pana naszego. Amen.
+Módlmy się: Boże, Ty przedziwnym wyrokiem Twojej mądrości postanowiłeś wszystkich przyciągnąć do Twojego Syna podwyższonego na Krzyżu; spraw łaskawie, abyśmy przez zasługi Świętego Józefa zasłużyli na przyjęcie do grona błogosławionych w Twoim królestwie. Przez Chrystusa Pana naszego. Amen.
 
 ## Litania do św. Kajetana
 
@@ -28406,7 +26877,7 @@ K: Módl się za nami święty Karolu Boromeuszu..
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych..
 
-Módlmy się:  Prosimy Cię, Panie Boże, racz otaczać Twój Kościół nieustanną opieką, a za przyczyną św. Karola Boromeusza, wyznawcy Twego i biskupa, który pasterską gorliwością chwały dostąpił, spraw żebyśmy za jego przykładem w Twej gorliwości nigdy nie ustawali.
+Módlmy się: Prosimy Cię, Panie Boże, racz otaczać Twój Kościół nieustanną opieką, a za przyczyną św. Karola Boromeusza, wyznawcy Twego i biskupa, który pasterską gorliwością chwały dostąpił, spraw żebyśmy za jego przykładem w Twej gorliwości nigdy nie ustawali.
 
 Wszechmogący i miłosierny Boże, któryś błogosławionego Karola cudami wsławić raczył; daj abyśmy przez Jego zasługi dostąpili odpuszczenia wszystkich grzechów naszych w potrzebach skutecznej pomocy doznawali, od prześladowań nieprzyjaciół oswobodzeni zostali, a potem w chwale niebieskiej Ciebie, Boże, wspólnie z nim uwielbiać mogli. Przez Chrystusa, Pana naszego. Amen.
 
@@ -29365,7 +27836,7 @@ K: Módl się za nami Święta Lidio,
 
 L: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Panie, ześlij na nas Ducha tej wiedzy i miłości do Ciebie, którym napełniłeś Twoją służebnicę Świętą Lidię, wspomagaj nas, abyśmy za jej przykładem służyli Tobie szczerze całym sercem i czystą duszą, a pomnażając naszą wiarę i miłość, podobali się Tobie.  Który żyjesz i królujesz na wieki wieków.  Amen.
+Módlmy się: Panie, ześlij na nas Ducha tej wiedzy i miłości do Ciebie, którym napełniłeś Twoją służebnicę Świętą Lidię, wspomagaj nas, abyśmy za jej przykładem służyli Tobie szczerze całym sercem i czystą duszą, a pomnażając naszą wiarę i miłość, podobali się Tobie. Który żyjesz i królujesz na wieki wieków. Amen.
 
 ## Litania do św. Ludwika Marii Grignion de Montforta
 
@@ -29562,7 +28033,7 @@ K: Módl się za nami św. Macieju Apostole.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  błagamy Cię, Panie, przez wstawiennictwo św. Macieja Apostoła, przebacz nam grzechy nasze i udziel nam łask potrzebnych (nazwij łaskę, której specjalnie potrzebujesz). Amen.
+Módlmy się: błagamy Cię, Panie, przez wstawiennictwo św. Macieja Apostoła, przebacz nam grzechy nasze i udziel nam łask potrzebnych (nazwij łaskę, której specjalnie potrzebujesz). Amen.
 
 ## Litania do św. Maksymiliana
 
@@ -30114,7 +28585,7 @@ K: Módl się za nami św. Marto, któraś w swym domu gościła Chrystusa
 
 L: Abyśmy z Nim razem zasiedli do uczty w Niebie
 
-Módlmy się:  Boże, Twój Syn umiłowany obdarzył przyjażnią Łazarza, Martę i Marię i korzystał z ich gościnności, spraw, abyśmy naśladując św. Martę troszczyli się o godne przyjęcie gości i podróżnych i przez dobre czyny zasługiwali na Twoje błogosławieństwo. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Twój Syn umiłowany obdarzył przyjażnią Łazarza, Martę i Marię i korzystał z ich gościnności, spraw, abyśmy naśladując św. Martę troszczyli się o godne przyjęcie gości i podróżnych i przez dobre czyny zasługiwali na Twoje błogosławieństwo. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Mateusza Apostoła
 
@@ -31364,7 +29835,7 @@ K: Módl się za nami święty Norbercie,
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Boże, Ty sprawiłeś, że święty Norbert, biskup, odznaczał się w służbie Kościoła duchem modlitwy i pasterską gorliwoscią, daj, aby lud Twój, za jego wstawiennictwem cieszył się pasterzami według Serca Twojego Syna, a naszego Pana Jezusa Chrystusa. Amen.
+Módlmy się: Boże, Ty sprawiłeś, że święty Norbert, biskup, odznaczał się w służbie Kościoła duchem modlitwy i pasterską gorliwoscią, daj, aby lud Twój, za jego wstawiennictwem cieszył się pasterzami według Serca Twojego Syna, a naszego Pana Jezusa Chrystusa. Amen.
 
 ## Litania do św. Ojca Dominika
 
@@ -31644,7 +30115,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święty Onufry przezacny patronie nasz, módl  się za nami.
+Święty Onufry przezacny patronie nasz, módl się za nami.
 
 Święty Onufry bogactwami świata tego gardzący,
 
@@ -31706,7 +30177,7 @@ K: Módl się za nami św. Ofufry.
 
 W. Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  Panie nasz, Boże wysłuchaj błagania oddanego Ci całym sercem ludu, przez modlitwy św. Onufrego zachowaj go w zdrowiu duszy i ciała i spełniaj wszystkie jego prośby. Który żyjesz i królujesz na wieki wieków. Amen.
+Módlmy się: Panie nasz, Boże wysłuchaj błagania oddanego Ci całym sercem ludu, przez modlitwy św. Onufrego zachowaj go w zdrowiu duszy i ciała i spełniaj wszystkie jego prośby. Który żyjesz i królujesz na wieki wieków. Amen.
 
 ## Litania do św. Pachomiusza
 
@@ -31780,7 +30251,7 @@ K: Módl się za nami, Święty Pachomiuszu,.
 
 W: Abyśmy mogli lepiej poznać Jezusa.
 
-Módlmy się: Boże, Ty w Starym Testamencie wyprowadziłeś swój lud na pustynię, by mówić do jego serca, a w Nowym Przymierzu wzbudziłeś w wierzących pragnienie opuszczenia świata, by z dala od jego zgiełku i pokus kontemplować Twoją miłość, przez zasługi i zwycięskie duchowe walki Świętego Pachomiusza, pustelnika i przewodnia mnichów, pokornie prosimy o łaskę umiłowania  modlitwy i szczerej tęsknoty za niebem. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Ty w Starym Testamencie wyprowadziłeś swój lud na pustynię, by mówić do jego serca, a w Nowym Przymierzu wzbudziłeś w wierzących pragnienie opuszczenia świata, by z dala od jego zgiełku i pokus kontemplować Twoją miłość, przez zasługi i zwycięskie duchowe walki Świętego Pachomiusza, pustelnika i przewodnia mnichów, pokornie prosimy o łaskę umiłowania modlitwy i szczerej tęsknoty za niebem. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. papieża Jana XXIII
 
@@ -31800,7 +30271,7 @@ Duchu Święty, Boże
 
 Boże Proroków, Boże Apostołów, Święta Maryjo, módl się za nami.
 
-Święty papieżu Janie XXIII, zrodzony ze skromnych korzeni,  niech Bóg będzie w Tobie błogosławiony.
+Święty papieżu Janie XXIII, zrodzony ze skromnych korzeni, niech Bóg będzie w Tobie błogosławiony.
 
 Obierający imię poprzednika Chrystusa,
 
@@ -33410,7 +31881,7 @@ K: Módl się za nami, Święta Różo.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się: Wszechmogący Boże, Dawco wszelkich łask, Tyś sprawił, że Święta Róża obdarzona pełnia łask niebieskich, zajaśniała wśród narodów Południowej Ameryki świętością życia, daj nam swoim sługom, abyśmy naśladując ją w miłości Boga i bliźniego mogli osiągnąć szczęście wieczne. Przez Chrystusa, Pana naszego.  Amen.
+Módlmy się: Wszechmogący Boże, Dawco wszelkich łask, Tyś sprawił, że Święta Róża obdarzona pełnia łask niebieskich, zajaśniała wśród narodów Południowej Ameryki świętością życia, daj nam swoim sługom, abyśmy naśladując ją w miłości Boga i bliźniego mogli osiągnąć szczęście wieczne. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Sabiny
 
@@ -33795,7 +32266,7 @@ Modlitwa do św. Stanisława: Święty Stanisławie, nieustraszony Pasterzu dusz
 
 ## Litania do św. Stanisława Kazimierczyka
 
-Litania do  św. Stanisława Kazimierczyka
+Litania do św. Stanisława Kazimierczyka
 
 Kyrie elejson, Chryste elejson, Kyrie elejson.
 
@@ -34051,7 +32522,7 @@ K: Oto sługa wierny i roztropny,
 
 W: Którego Pan obdarzył chwałą.
 
-Módlmy się:  Boże, Ty powołałeś Twego sługę świętego Stanisława od Jezusa i Maryi do szerzenia czci Niepokalanej Matki Twojego Syna oraz niesienia pomocy zmarłym poddanym oczyszczeniu, spraw prosimy, abyśmy za jego przykładem i wstawiennictwem dążyli do świętości, pełniąc uczynki miłosierdzia, i tak oddawali Tobie chwałę. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, Ty powołałeś Twego sługę świętego Stanisława od Jezusa i Maryi do szerzenia czci Niepokalanej Matki Twojego Syna oraz niesienia pomocy zmarłym poddanym oczyszczeniu, spraw prosimy, abyśmy za jego przykładem i wstawiennictwem dążyli do świętości, pełniąc uczynki miłosierdzia, i tak oddawali Tobie chwałę. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania do św. Stefana
 
@@ -34346,7 +32817,7 @@ Królowo Apostołów, módl się za nami.
 
 Święty Szymonie Apostole, świadku Chrystusa Zmartwychwstałego,
 
-Święty Szymonie Apostole, orędowniku Chrystusowych  wyznawców,
+Święty Szymonie Apostole, orędowniku Chrystusowych wyznawców,
 Święty Szymonie Apostole, męczenniku niezłomny,
 
 Święty Szymonie Apostole, ogniem palony i piłą przecięty,
@@ -35511,7 +33982,7 @@ Duchu Święty, Boże
 
 Święta Trójco, jedyny Boże
 
-Święta Maryjo, Dziewico i Matko módl  się za nami.
+Święta Maryjo, Dziewico i Matko módl się za nami.
 
 Święty Józefie, Oblubieńcze Bogarodzicy,
 
@@ -37520,7 +35991,7 @@ Duchu Święty Boże - zmiłuj się nad nami.
 
 Święty Rafale, opiekunie chorych i podróżujących,
 
-Święci Aniołowie, którzy otaczacie w niebie tron Boski,	módlcie się za nami,
+Święci Aniołowie, którzy otaczacie w niebie tron Boski, módlcie się za nami,
 
 Święci Aniołowie, którzy śpiewacie nieustannie Bogu: Święty, Święty, Święty,
 
@@ -37982,7 +36453,7 @@ Duchu Święty Boże - zmiłuj się nad nami.
 Święci Ludwiku i Zelio, czuli małżonkowie,
 
 Święci Ludwiku i Zelio, dla których miłość małżeńska była siłą napędową wspólnych działań i życiowych wyborów,
- Święci Ludwiku i Zelio, tęskniący za sobą w chwilach rozłąki,
+Święci Ludwiku i Zelio, tęskniący za sobą w chwilach rozłąki,
 
 Święci Ludwiku i Zelio, wzorze małżeństwa i rodziny,
 
@@ -38571,7 +37042,7 @@ Przez świętą tajemnicę Wcielenia Twego,
 
 W dzień sądu,
 
-My grzeszni, prosimy Cię,  wysłuchaj nas Jezu.
+My grzeszni, prosimy Cię, wysłuchaj nas Jezu.
 
 Abyś nas zechciał uwolnić od naszych grzechów,
 
@@ -39080,7 +37551,7 @@ Duchu Święty Boże - zmiłuj się nad nami.
 
 Święta Trójco, Jedyny Boże - zmiłuj się nad nami.
 
-O Maryjo, Boski Darze upragniony przez Joachima i Annę,	módl się za nami.
+O Maryjo, Boski Darze upragniony przez Joachima i Annę, módl się za nami.
 
 O Maryjo, najposłuszniejsze w Kościele ofiarowane Dziecię,
 
@@ -40131,7 +38602,7 @@ Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
 Módlmy się: Boże Wszechmogący, Panie Zastępów, padamy do stóp Twoich w dziękczynieniu, że przez wieki otaczałeś nas Swą przemożną opieką. Dziękujemy Ci, że Ojców naszych wyprowadziłeś z rąk ciemięzców, najeźdźców i nieprzyjaciół. Błogosławimy Cię za to, że po latach niewoli obdarzyłeś nas na nowo wolnomyślnością i pokojem. Amen.
 
-Antyfona:  W tej chwili, kiedy tyle sił potrzeba naszemu Narodowi, aby zachować uzyskana wolność, prosimy Cię, o Boże, napełnij nas mocą Ducha Twojego. Uspokój serca, dodaj ufności w Twoją miłość. Oświeć zaćmione umysły naszych braci. Wzbudź w Narodzie chęć do cierpliwej walki o zachowanie pokoju i wolności. Spraw, byśmy stali się zdolni własnymi rękami i wzajemną solidarnością w służbie Twojego krzyża zachować Twoje królestwo w nas, w naszych rodzinach, w naszym Narodzie jak za czasów naszych praojców. Wybaw nas od głodu, nędzy i wojny. Obdarz nas chlebem. Błogosław naszej pracy, Panie miłosierny, Panie sprawiedliwy, Panie wszechmocny.
+Antyfona: W tej chwili, kiedy tyle sił potrzeba naszemu Narodowi, aby zachować uzyskana wolność, prosimy Cię, o Boże, napełnij nas mocą Ducha Twojego. Uspokój serca, dodaj ufności w Twoją miłość. Oświeć zaćmione umysły naszych braci. Wzbudź w Narodzie chęć do cierpliwej walki o zachowanie pokoju i wolności. Spraw, byśmy stali się zdolni własnymi rękami i wzajemną solidarnością w służbie Twojego krzyża zachować Twoje królestwo w nas, w naszych rodzinach, w naszym Narodzie jak za czasów naszych praojców. Wybaw nas od głodu, nędzy i wojny. Obdarz nas chlebem. Błogosław naszej pracy, Panie miłosierny, Panie sprawiedliwy, Panie wszechmocny.
 
 Boże, niech Duch Święty zmienia oblicze naszej ziemi i umacnia twój lud. Daj nam, o Panie, abyśmy po przyjęciu w pokorze "Bierzmowania Dziejów" - udzielonego przez Ojca Świętego Jana Pawła II - Twego Ducha nigdy nie zasmucali, a przez zawierzenie Maryi, Matce Kościoła i Królowej Polski pozostali zawsze wierni Chrystusowi i Ojczyźnie. Amen.
 
@@ -40649,7 +39120,7 @@ Który mi każesz się miłować,
 
 Który ze względu na miłość do nas Jednorodzonego Syna Twojego wydałeśm,
 
-Z całego serca,	miłuję Cię, o Boże.
+Z całego serca, miłuję Cię, o Boże.
 
 Z całej duszy,
 
@@ -40707,7 +39178,7 @@ Baranku Boży, który gładzisz grzechy świata, wysłuchaj nas, Panie.
 
 Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
-Módlmy się: Boże, który niepojętym sposobem posiadasz to wszystko, cokolwiek doskonałego i miłości godnego być może, zgaś we mnie wszelką niedobrą miłość, a zapal najczystszy ogień Twojej prawdziwej, mocnej i	stałej miłości, abym niczego innego nie kochał, tylko Ciebie samego albo dla Ciebie samego, oraz wszystkie stworzenia w Tobie; abym na koniec przejęty Twoją najświętszą miłością, tam Cię umiłował, gdzie Cię z Twoimi Świętymi pragnę najdoskonalej posiadać i kochać bez końca. Amen.
+Módlmy się: Boże, który niepojętym sposobem posiadasz to wszystko, cokolwiek doskonałego i miłości godnego być może, zgaś we mnie wszelką niedobrą miłość, a zapal najczystszy ogień Twojej prawdziwej, mocnej i stałej miłości, abym niczego innego nie kochał, tylko Ciebie samego albo dla Ciebie samego, oraz wszystkie stworzenia w Tobie; abym na koniec przejęty Twoją najświętszą miłością, tam Cię umiłował, gdzie Cię z Twoimi Świętymi pragnę najdoskonalej posiadać i kochać bez końca. Amen.
 
 ## Litania o męce Pańskiej
 
@@ -41127,7 +39598,7 @@ Baranku Boży, który gładzisz grzechy świata, wysłuchaj nas, Panie.
 
 Baranku Boży, który gładzisz grzechy świata, zmiłuj się nad nami.
 
-Módlmy się: Boże, któryś mnie powołał z nieskończonej Twojej dobroci do prawdziwego Kościoła katolickiego, użycz mi łaski, abym w nim wytrwał aż do końca życia. Wejrzyj także z litością na niewierzących, za których Twój Boski Syn przelał swoją najdroższą Krew. Oświeć ich, aby poznali Twój prawdziwy i jedynie zbawiający Kościół; dodaj im męstwa Twoją nadprzyrodzoną łaską, aby się z nim odważnie złączyli, odrzuciwszy ludzkie względy, doczesne zyski i	uporczywe zarzuty, i tak, przez szczere i czynne wyznanie wiary, osiągnęli wieczne zbawienie. Przez Chrystusa, Pana naszego. Amen.
+Módlmy się: Boże, któryś mnie powołał z nieskończonej Twojej dobroci do prawdziwego Kościoła katolickiego, użycz mi łaski, abym w nim wytrwał aż do końca życia. Wejrzyj także z litością na niewierzących, za których Twój Boski Syn przelał swoją najdroższą Krew. Oświeć ich, aby poznali Twój prawdziwy i jedynie zbawiający Kościół; dodaj im męstwa Twoją nadprzyrodzoną łaską, aby się z nim odważnie złączyli, odrzuciwszy ludzkie względy, doczesne zyski i uporczywe zarzuty, i tak, przez szczere i czynne wyznanie wiary, osiągnęli wieczne zbawienie. Przez Chrystusa, Pana naszego. Amen.
 
 ## Litania o zgadzaniu się z wolą Bożą
 
@@ -42169,7 +40640,7 @@ K: Módl się za nami, święty Albercie.
 
 W: Abyśmy się stali godnymi obietnic Chrystusowych.
 
-Módlmy się:  O Boże, Który ubogaciłeś świętego Alberta Twoimi darami niebieskimi i ozdobiłeś go wszelkimi cnotami, daj nam, sługom twoim, abyśmy podążając jego śladami, trwali w służbie Twej aż do śmierci i mogli bezpiecznie uzyskać wieczną nagrodę. Przez Jezusa Chrystusa, Syna Twego, a Pana naszego. Amen.
+Módlmy się: O Boże, Który ubogaciłeś świętego Alberta Twoimi darami niebieskimi i ozdobiłeś go wszelkimi cnotami, daj nam, sługom twoim, abyśmy podążając jego śladami, trwali w służbie Twej aż do śmierci i mogli bezpiecznie uzyskać wieczną nagrodę. Przez Jezusa Chrystusa, Syna Twego, a Pana naszego. Amen.
 
 ## Litania św. Małgorzaty Antiocheńskiej
 
@@ -42294,716 +40765,6 @@ Chryste, przez tajemnice Odkupienia ludzkiego oraz przez zasługi i przyczynę M
 Módlmy się: Boże, któryś zjednoczył przeróżne narody w wyznawaniu Twego Imienia, daj nam, abyśmy chcieli i mogli wykonać to, co nakazujesz, tak iżby lud, wezwany do wieczności, kierował się jedną wiarą w umysłach i jedną miłością w uczynkach.
 
 Boże, Rządco i Pasterzu wiernych, racz łaskawie wejrzeć na Sługę Twego N. (imię papieża), którego ustanowiłeś Pasterzem Twojego Kościoła. Daj mu, prosimy, tak przewodzić Kościołowi słowem i przykładem, aby z powierzonym sobie ludem doszedł do życia wiecznego. Przez Chrystusa, Pana naszego. Amen.
-
-## Litanie - zbiór litanii
-
-Litania - jest modlitwą. Modlitwą prostą, ale to nie znaczy, że płytką. Łatwą do recytacji, śpiewu. Dzięki niej modlą się oczy i usta, kolana i ręce, rozum i wola. Modlą się również człowiecze uczucia. Modlitwa litanijna obejmuje całego człowieka! Wprowadza go w medytację, czyli niezwykle trudną, lecz nieodzowną w rozwoju wewnętrznym formę rozmowy z Jezusem. To modlitwa dla orłów!
-
-Litania - jest modlitwą, w której Bóg mówi nam "wszystko" o sobie, przypomniał Jan Paweł II. Mówi o Jezusie, o odwiecznym planie ratowania ludzkości i każdego człowieka, o swojej miłości, o swej "współczującej dobroci dla każdego, o potrzebie i pięknie świętości, o hojności Boga w jej rozdawaniu. Litania to modlitewne portrety bohaterów Ewangelii, takich jak Jezus, Maryja z Nazaretu, św. Józef...
-
-Litania jest rozmową intymną. Bóg odsłania przed człowiekiem swe serce. Okazuje mu zobowiązujące zaufanie. Człowiek odwzajemnia mu zaufaniem ze swej strony. W tej rozmowie rodzi się więź przyjaźni pomiędzy ziemianami a mieszkańcami nieba.
-
-Litania to boska instrukcja, jak na drodze posłuszeństwa przykazaniom i Ewangelii z nędzarza wyróść na człowieka nieprzeciętnie zamożnego. Majętnego w tym i w przyszłym świecie. Obfitującego w bogactwo niezniszczalne i nieutracalne - bogactwo miłości!
-
-Litania to boska rada, jak znaleźć drogę, sposób i środki konieczne do osobistego rozwoju. Rozwinąć się, zmężnieć, okrzepnąć. Z pokrzywy przemienić się w kwiat. Ze słabeusza wyróść na mocarza ducha. Stać się sławnym i nigdy nie pójść w zapomnienie. Osiągnąć autentyczną wielkość dzięki przyjaźni i łaskawości Boga.
-
-ks. Rafał Buchinger
-
-Litanie do Matki Bożej
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Maryi, Matki Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Matki Bożej Szkaplerznej z Góry Karmel
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Matki Bożej Śnieżnej
-
-Litania do Królowej Apostołów
-
-Litania do Matki Bożej Pokornej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania do Imienia Maryi
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Bożej Bolesnej
-
-Litania na Narodzenie Najświętszej Maryi Panny
-
-Litania na Nawiedzenie Najświętszej Maryi Panny
-
-Litania na uroczystość Niepokalanego Poczęcia Najświętszej Maryi Panny
-
-Litania na Wniebowzięcie Najświętszej Maryi Panny
-
-Litania na oczekiwanie Najświętszej Panny Maryi
-
-Litania na ofiarowanie Najświętszej Maryi Panny
-
-Litania na siedem radości Najświętszej Maryi Panny
-
-Litania do Serca Maryi
-
-Litania do Matki Bożej z Lourdes
-
-Litania do Matki Bożej Różańcowej
-
-Litania do Matki Bożej Gietrzwałdzkiej
-
-Litania Ostrobramska
-
-Litania do Matki Bożej Dobrej Rady
-
-Litania do Matki Bożej Królowej Polski
-
-Litania do Matki Bożej Łaskawej
-
-Litania do Matki Bożej Uzdrowienia Chorych
-
-Litania do Matki Bożej z Guadalupe
-
-Litania do Matki Bożej Anielskiej
-
-Litania do Matki Boskiej Leśniańskiej
-
-Litanie do Pana Jezusa
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Przenajświętszego Oblicza Pana Jezus
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania o męce Pańskiej
-
-Litania do Dzieciątka Jezus
-
-Litania o Krzyżu Świętym
-
-Litania do Krzyża Świętego
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do pięciu ran Pana Jezusa
-
-Litania kochających Jezusa
-
-Litania dla otrzymania miłości Jezusa
-
-Litania do Najświętszego Sakramentu
-
-Litania na Narodzenie Pańskie
-
-Litania na Objawienie Pańskie
-
-Litania na Ofiarowanie Pańskie
-
-Litania na Przemienienie Pańskie
-
-Litania do Chrystusa Zmartwychwstałego
-
-Litania na Wniebowstąpienie Pańskie
-
-Litania do Chrystusa Króla
-
-Litania Zmartwychwstania
-
-Litania do Jezusa Chrystusa, Najwyższego i Wiecznego Kapłana
-
-Litanie do świętych i błogosławionych
-
-Litania do wszystkich świętych
-
-Litania do bł. Korola Acutisa
-
-Litania do św. Adriana
-
-Litania do św. Agaty
-
-Litania do św. Agnieszki
-
-Litania do św. Anieli Merici
-
-Litania do św. Anieli z Foligno
-
-Litania do św. Małgorzaty Marii Alacoque
-
-Litania św. Alberta Wielkiego
-
-Litania do św. Apolonii
-
-Litania do św. Brata Alberta
-
-Litania do św. Alfonsa Marii Liguoriego
-
-Litania do św. Alojzego
-
-Litania do św. Augustyna
-
-Litania do św. Andrzeja Apostoła
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Anny i Joachima
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Bartłomieja Apostoła
-
-Litania do św. Barbary
-
-Litania do św. Bazylego Wielkiego
-
-Litania do św. Beaty
-
-Litania do św. Roberta Bellarmina
-
-Litania do św. Bernarda
-
-Litania do św. Bernardyna ze Sieny
-
-Litania do św. Benedykta
-
-Litania do św. abp. Józefa Bilczewskiego
-
-Litania do św. Błażeja
-
-Litania do bł. Bronisławy
-
-Litania do bł. Celiny Borzęckiej
-
-Litania do św. Jana Bożego
-
-Litania do bł. Edmunda Bojanowskiego
-
-Litania do św. Jana Apostoła
-
-Litania do św. Brygidy
-
-Litania do św. Brygidy z Kildare
-
-Litania do bł. Władysława Bukowińskiego
-
-Litania do św. Cecylii
-
-Litania do bł. Hanny Chrzanowskiej
-
-Litania do bł. Rafała Chylińskiego
-
-Litania do św. Cyryla i Metodego
-
-Litania do bł. Michała Czartoryskiego
-
-Litania do bł. Czesława
-
-Litania do św. Joanny d'Arc
-
-Litania do św. Darii
-
-Litania do św. Dominika
-
-Litania do św. Dominika Savio
-
-Litania do bł. Marceliny Darowskiej
-
-Litania do św. Darii
-
-Litania do św. Dobrego Łotra
-
-Litania do św. Doroty
-
-Litania do bł. Doroty z Mątów
-
-Litania do św. Proroka Eliasza
-
-Litania do św. Elżbiety
-
-Litania do bł. Celestyny Faron
-
-Litania do św. Zygmunta Szczęsnego Felińskiego
-
-Litania do św. Faustyny Kowalskiej
-
-Litania do św. Feliksa z Noli
-
-Litania do św. Filipa Neri
-
-Litania do bł. Władysława Findysza
-
-Litania do św. Filomeny
-
-Litania do św. Floriana
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Franciszka z Asyżu
-
-Litania do św. Franciszka i Hiacynty - Dzieci Fatimskich
-
-Litania do św. Franciszka Ksawerego
-
-Litania do św. Franciszka Salezego
-
-Litania do bł. Pier Giorgio Frassatiego
-
-Litania do bł. Stefana Wincentego Frelichowskiego
-
-Litania do św Gabriela Possenti od Matki Bożej Bolesnej
-
-Litania do św. Gemmy Galgani
-
-Litania do św. Genowefy
-
-Litania do św. Gertrudy
-
-Litania do św. Gertrudy z Nijvel
-
-Litania do bł. Michała Giedroycia
-
-Litania do św. Marii Goretti
-
-Litania do św. Melchiora Grodzieckiego
-
-Litania do św. Weroniki Giuliani
-
-Litania do św. Jana Gwalberta
-
-Litania do bł. Gwidona z Montpellier
-
-Litania do św. Heleny
-
-Litania do św. Hilarego z Poitiers
-
-Litania do św. Hildegardy z Bingen
-
-Litania do św. Iwo Helory
-
-Litania do św. Rafała Kalinowskiego
-
-Litania do bł. Marii Karłowskiej
-
-Litania do bł. Ignacego Kłopotowskiego
-
-Litania do bł. Honorata Koźmińskiego
-
-Litania do św. Jozefata Kuncewicza
-
-Litania do św. Idziego
-
-Litania do bł. Bernardyny Jabłońskiej
-
-Litania do św. Jadwigi Śląskiej
-
-Litania do św. Jakuba Apostoła
-
-Litania do św. Jana od Krzyża
-
-Litania do św. Jana Kapistrana
-
-Litania do św. Joanny de Valois
-
-Litania do bł. Jolanty
-
-Litania do św. papieża Jana XXIII
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Bosko
-
-Litania do bł. Bolesławy Lament
-
-Litania do św. Urszuli Ledóchowskiej
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Leonard z Limoges
-
-Litania do św. Lidii
-
-Litania do św. Ludwika
-
-Litania do św. Łucji
-
-Litania do św. Łukasza Ewangelisty
-
-Litania do św. Macieja Apostoła
-
-Litania do św. Małgorzaty Węgierskiej
-
-Litania św. Małgorzaty Antiocheńskiej
-
-Litania do św. Mateusza Apostoła
-
-Litania do św. Maksymiliana
-
-Litania do bł. Marii Angeli Truszkowskiej
-
-Litania do św. Marii Magdaleny
-
-Litania do bł. Marii Merkert
-
-Litania do św. Marty
-
-Litania do bł. Jerzego Matulewicza
-
-Litania do świętych małżonków Ludwika i Zelii Martin
-
-Litania do bł. Bronisława Markiewicza
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Joanny Beretty Molli
-
-Litania do św. Medarda z Nayon
-
-Litania do św. Rajmunda Nonnata
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Karola de Foucauld
-
-Litania do św. Kamila
-
-Litania do św. Brunona Kartuza
-
-Litania do bł. Stanisława Kazimierczyka
-
-Litania do św. Kingi
-
-Litania do św. Klary
-
-Litania do św. Klemensa Hofbauera
-
-Litania do św. Kosmy i Damiana
-
-Litania do św. Stanisława Kostki
-
-Litania do bł. Michała Kozala
-
-Litania do św. Tarsycjusza
-
-Litania do św. Tomasza Apostoła
-
-Litania do św. Tomasza z Akwinu
-
-Litania do św. Rity
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Moniki
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Jacka
-
-Litania do św. Jadwigi Królowej
-
-Litania do św. Jakuba z Marchii
-
-Litania do bł. Jakuba Strzemię
-
-Litania do bł. Jana Balickiego
-
-Litania do św. Jana Berchmansa
-
-Litania do bł. Jana Beyzyma
-
-Litania do św. Jana Chrzciciela
-
-Litania do św. Jana Klimaka
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Jana Pawła II
-
-Litania do św. Jerzego
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Joachima
-
-Litania do św. Joanny Franciszki de Chantal
-
-Litania do św. Kajetana
-
-Litania do św. Karola Boromeusza
-
-Litania do bł. Karoliny
-
-Litania do św. Katarzyny Aleksandryjskiej
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Katarzyny ze Sieny
-
-Litania do św. Kazimierza
-
-Litania do św. Klemensa I
-
-Litania do św. Krystyny
-
-Litania do św. Krzysztofa
-
-Litania do św. Mariusza
-
-Litania do św. Mikołaja
-
-Litania do św. Alojzego Orionie
-
-Litania do bł. Fryderyka Ozanama
-
-Litania do św. Ryszarda Pampuriego
-
-Litania do św. Patryka
-
-Litania do św. Pawła
-
-Litania do św. Pawła VI
-
-Litania do św. Stanisława Papczyńskiego
-
-Litania do św. Pauli Montal
-
-Litania do bł. Pauliny Jaricot
-
-Litania do św. Józefa Sebastiana Pelczara
-
-Litania do św. Ojca Pio
-
-Litania do św. Oliwii z Brescii
-
-Litania do św. Piotra Apostoła
-
-Litania do św. Piotra i Pawła
-
-Litania do św. Piotra z Alkantary
-
-Litania do św. Peregryna
-
-Litania do św. Rajmunda z Penyafort
-
-Litania do św. Rocha
-
-Litania do św. Rozalii
-
-Litania do św. Róży z Limy
-
-Modlitwa do św. Sabiny
-
-Litania do bł. Anieli Salawy
-
-Litania do bł. Salomei
-
-Litania do św. Jana Sarkandra
-
-Litania do św. Scholastyki
-
-Litania do św. Sebastiana
-
-Litania do św. Seweryna
-
-Litania do bł. Marii Franciszki Siedliskiej
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Stefana
-
-Litania do bł. Michała Sopoćki
-
-Litania do św. Szarbela
-
-Litania do św. Szczepana
-
-Litania do bł. Klary Ludwiki Szczęsnej
-
-Litania do bł. Małgorzaty Szewczyk
-
-Litania do św. Szymona Apostoła
-
-Litania do św. Szymona z Lipnicy
-
-Litania do bł. Sancji Szymkowiak
-
-Litania do św. Teresy od Dzieciątka Jezus
-
-Litania do św. Teresy od Jezusa
-
-Litania do św. Matki Teresy z Kalkuty
-
-Litania do św. Wacława
-
-Litania do św. Walentego
-
-Litania do św. Wawrzyńca
-
-Litania do bł. Wincentego Kadłubka
-
-Litania do św. Wincentego a Paulo
-
-Litania do św. Wincentego Ferreriusza
-
-Litania do św. Wincentego Pallottiego
-
-Litania do św. Władysława
-
-Litania do bł. Władysława z Gielniowa
-
-Litania do św. Piusa X
-
-Litania do św. Jana Marii Vianneya
-
-Litania do bł. Marty Wieckiej
-
-Litania do św. Wiktorii
-
-Litania do św. Wita
-
-Litania do św. Wojciecha
-
-Litania do św. Antoniego Marii Zaccarii
-
-Litania do św. Zdzisławy z Moraw
-
-Litania do bł. Zofii Czeskiej
-
-Litania do czternastu świętych wspomożycieli
-
-Litania do świętych i męczenników Anglii
-
-Litania do męczenników sandomierskich
-
-Litania do Pięciu Pierwszych Męczenników Polski - Braci Międzyrzeckich
-
-Litania do św. Trzech Króli
-
-Pozostałe litanie
-
-Litania do Anioła Stróża
-
-Litania do świętych Aniołów
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania za zmarłych
-
-Litania do Świętej Rodziny
-
-Litania do Trójcy Przenajświętszej
-
-Litania Narodu Polskiego
-
-Litania do patronów narodu polskiego
-
-Litania na Adwent
-
-Litania nawróconego
-
-Litania w czasie utrapienia
-
-Litania na ostatni dzień roku
-
-Litania na Wielki Post
-
-Litania na Kwartalne Dni Modlitw
-
-Litania o żalu pochodzącym z miłości
-
-Litania o dziękczynieniu
-
-Litania o dobrą intencję
-
-Litania o pokorę
-
-Litania za chorych
-
-Litania przy konających
-
-Litania przy umierających
-
-Litania o pragnienie nieba
-
-Litania o wierze
-
-Litania o nadziei
-
-Litania o miłości Boskiej
-
-Litania do świętych Młodzianków Męczenników
-
-Litania do Przenajświętszej Trójcy
-
-Litania do Opatrzności Boskiej
-
-Litania o zgadzaniu się z wolą Bożą
-
-Litania do Boga Ojca
-
-Litania, aby stała się jedna owczarnia i jeden Pasterz
-
-Litania na Zwiastowanie Pańskie
-
-Litania podczas burzy i grzmotów
-
-Litania na Kwartalne Dni Modlitw
-
-Litania matki chrześcijańskiej
-
-Litania biblijna z księgi Daniela
-
-Litania do misjonarzy
-
-Litania na Święto Świętych Trzech Króli
-
-Litania nauczycieli i pracowników oświaty
 
 ## Litanie do Matki Bożej
 
@@ -44102,91 +41863,6 @@ ANTYFONA (Można ją odmówić w każdym okresie roku kościelnego).
 
 Pod Twoją obronę...
 
-## Medytacja - jedność z Bogiem, tu i teraz
-
-Medytacja jest krokiem w przebóstwienie przez Jezusa Chystusa. Przez Niego stajemy się jedno z Ojcem. Z Nim całkowicie przekraczamy samych siebie, pozostawiając wszystko i stając się nowym stworzeniem w Nim.
-
-W Chrystusie medytacja jest procesem samo-transcendencji. W stopniu, w jakim przekraczamy siebie, stajemy się współuczestnikami boskiej natury, bo uczymy się stawać się jedno z potęgą miłości. Naszego wzrostu w medytacji nie widzimy jako akumulacji doznań, ale raczej jako przekraczanie ich wszystkich. Doznania to tylko ślady w pamięci. Jednak w odwiecznym akcie stwarzania, którym jest życie Boga Trójjedynego, obecne jest wszystko. Każdy z nas, nawet dzięki swej małej samo-transcendencji otrzymuje prawo, aby stać się jedno z Bogiem. O tym nigdy nie wolno zapomnieć.
-
-Za każdym razem, kiedy siadamy do medytacji, wchodzimy w tę jedność Boga, który Jest teraz, jedność Boga, który jest Miłością. Nie możemy tego pojąć i wyrazić. To jest zbyt proste dla naszego umysłu. Ale możemy usiąść i pokornie powtarzać mantrę z wiarą i absolutnym zaufaniem Bogu, który powołuje nas ponad naszymi wszystkimi ograniczeniami. On nas powołuje - to jest najwspanialsza część chrześcijańskiego objawienia - aby wraz z Nim rozszerzać nasze serca w nieskończoność. Im intensywniej przeżywamy cud naszego powołania tym pokorniejsi i ubożsi w duchu się stajemy. Dzieje się tak dzięki naszej wierności mantrze. Im dalej jesteśmy na jej drodze, tym bardziej wzrasta nasza wiara.
-
-John Main OSB,
-Cisza i trwanie, Wydawnictwo Benedyktynów TYNIEC
-
-## Medytacja - proces wyzwalania
-
-p;Bóg jest naszym Stworzycielem i Ojcem, Jezus Odkupicielem i Bratem. Duch Święty mieszka w każdym z nas tak, że jesteśmy wszyscy dosłownie "przybytkiem świętości". Medytacja jest procesem, dzięki któremu przyjmujemy te prawdy: prawdę o Bogu, prawdę o nas samych, a także prawdę o naszych bliźnich. Albowiem w naszej codziennej medytacji odcinamy się od wszystkiego, co moglibyśmy uznać za "ulotną chwilę", a w pełni otwieramy się na wielkość i cud Boga - na wieczną teraźniejszość. W tym procesie odkrywamy zarówno naszą własną wspaniałość jak i wyzwalamy naszą zdolność do zachwytu. Moglibyśmy powiedzieć, że odkrywając swoją wartość odkrywamy Boga, Stwórcę wszystkiego, co cenne. Odkrywamy, jak Gerard Manley Hopkins, że "świat nasz nasycony jest świetnym blaskiem Boga".
-
-Kluczowym słowem w tym, co powiedziałem powyżej, jest "wyzwalamy". Medytacja jest procesem wyzwalania: musimy do tych prawd dojrzeć, wyzwolić je w nas. Wydaje mi się jednak, że jako chrześcijanie często prowadzimy nasze życie zaledwie na poziomie planów i "pobożnych życzeń". Ramy naszej odpowiedzi Bogu są w efekcie niepełne, ograniczone do racjonalności; to zwykły zestaw wyznań wiary i oklepanych formułek. W modlitwie medytacyjnej przygotowujemy się na pełne doświadczenie osobowej obecności Jezusa w nas; ta pełnia - pleroma - jest osobową obecnością Ojca, Syna i Ducha Świętego - pełnia życia Trójcy Przenajświętszej w nas samych.
-
-Jest to prawda, którą musimy wyzwolić w naszych sercach: uwolnić ją od jedynie teologicznego i retorycznego sformułowania tak, aby ożyła, wzbogaciła i przemieniła nasze życie, posługując się słowami św. Piotra we wnętrzu serca człowieka. Tak więc medytacja jest procesem uczenia się. Jest uczeniem się uważności i koncentracji. Słowo attend, po angielsku oznacza być uważnym, a po francusku oczekiwać. Musimy się nauczyć tych podstaw modlitwy, o ile mamy zamiar kiedykolwiek odkryć całe bogactwo wiary chrześcijańskiej, bogactwo naszej bliskości z Jezusem i zaangażowania w Nim.
-
-Podczas medytacji uczymy się zatem zwracać uwagę na obecność Jezusa w nas samych. Zaczynamy tę naukę od opanowywania rozproszeń, pozostawania w pokoju i odczuwania pełnej radości z cudowności naszego stworzenia. Uczymy się więc śpiewać z głębi serca wraz z psalmistą: Dziękuję Ci, że mnie stworzyłeś tak cudownie.
-
-John Main OSB,
-Chrześcijańska medytacja, Wydawnictwo Benedyktynów TYNIEC
-
-## Medytacja Chrześcijańska i duchowość pustyni
-
-Pustynia jako metafora służy zobrazowaniu wielu tematów z zakresu duchowości odnoszących się do Medytacji Chrześcijańskiej i dających jej praktykowaniu silne wsparcie. Pustynia opisana jest w Biblii przede wszystkim jako miejsce nieurodzajne, tak jak wielkie obszary Egiptu i Środkowego Wschodu, ale też wraca do życia i zieleni się soczyście na stokach wzgórz i w ogrodach Ziemi Obiecanej. Dlatego prorok Izajasz pisze: Niech się rozweselą pustynia i spieczona ziemia. Chwałą Libanu ją obdarzono, ozdobą Karmelu i Saronu (Iz 35,1-2). Widać więc, że pustynia może mieć wymowę negatywną i pozytywną.
-
-Jest ona, przede wszystkim, miejscem zmagań, gdzie dokonuje się nawrócenie i oczyszczenie, gdzie walka z nieprzyjaznym środowiskiem staje się symbolem osobistej walki o opanowanie nad sobą i zwycięstwo nad demonami. Jest ona również miejscem, gdzie doświadcza się bogatych i pozytywnych przeżyć, jak spotkanie Mojżesza z Bogiem w gorejącym krzewie na górze Synaj (por. Wj 3,2) czy Eliasza, który dostrzegł Stwórcę w "dźwięku łagodnej ciszy", czasem określanym też jako łagodny powiew, przed jaskinią na górze Horeb (1 Krl 19,12).
-
-Pustynia jest miejscem osobistej odnowy i odświeżenia, nie tylko w sferze duchowej, ale także fizycznej i emocjonalnej. Dzień spędzony na pustyni jest dobroczynny dla całego człowieka. Jednocześnie pustynia stawia przed człowiekiem ogromne ekologiczne wyzwanie i woła do niego o rozwagę i ludzką pomoc. Jej czyste i delikatne piękno wymaga opieki i współpracy ze strony ludzi, jeżeli ma przetrwać. Pustynia to zagrożone środowisko i dlatego powinna zajmować najwyższe miejsce na liście trosk ludu Bożego.
-
-Głównym punktem zainteresowania duchowości pustyni jest poznanie samego siebie i spotkanie z Bogiem. Tak przedstawiona pustynia ma charakter symboliczny i nie musi być miejscem geograficznym o takiej nazwie. Jest to jakiekolwiek miejsce odosobnienia i ciszy, jak pokój na poddaszu lub otwarta przestrzeń, gdzie można stanąć twarzą w twarz z głębokimi pytaniami dotyczącymi życia. To jest pustynia duchowa. Jednak pozostaje prawdą fakt, że pustyni duchowej najintensywniej można doświadczyć na pustyni geograficznej. Wszystkie wspomniane aspekty są częścią "duchowości pustyni" i omówimy je w tym rozdziale.
-
-Najpierw przyjrzymy się duchowemu znaczeniu pustyni jako metafory oczyszczenia i spotkania z Bogiem. Następnie zobaczymy jak pustynia zaprasza nas do zaznania prawdziwego odpoczynku i rekreacji. Na zakończenie przebadamy kwestię właściwej troski człowieka o pustynię jako konkretne środowisko.
-
-Ernest E. Larkin,
-Medytacja Chrześcijańska. Kontemplatywna modlitwa na dziś, Wydawnictwo Benedyktynów TYNIEC
-
-## Medytacja to po prostu świadome bycie tu i teraz
-
-Słowo "medytacja" pochodzi od łac. meditatio (rozwaga, namysł); meditari (myśleć, roztrząsać, uczyć się). Najprościej można powiedzieć, że medytacja to świadome, uważne myślenie, roztrząsanie, rozważanie, powtarzanie. Jest jeszcze inny jej aspekt - to także przyglądanie się, obserwowanie. Obydwa elementy, czyli rozważanie i obserwowanie przeplatają się w niej.
-
-Fenomen medytacji znany jest od wieków na całym świecie, podobnie jak radość, miłość, przyjaźń czy milczenie. Medytacja w życiu codziennym najwyraźniej jest widoczna u dzieci. Pochłonięte oglądaniem zabawki, próbują ją "zobaczyć od środka"; w muzeach zaglądają tam, gdzie nie wolno - z wrodzonej im ciekawości, dążenia do poznawania. Cokolwiek obserwują, ich obserwacja przyjmuje postać medytacji dokonywanej w głębokim milczeniu. Jako dorośli nie tracimy tej tendencji. Gospodyni przed świętami Bożego Narodzenia siada z ołówkiem w ręku i kartką, by "rozważyć, pomyśleć, obejrzeć" to, co ją czeka: komu wysłać życzenia, kogo zaprosić, co komu ofiarować pod choinkę, jakie potrawy podać w Wigilię, w pierwszy dzień świąt, drugi dzień, czy zmienić firanki i tak dalej. Kiedy "rozważy, przemyśli, obejrzy" w ten sposób cały ten okres i wszystko, co się jej z nimi kojarzy, zaczyna organizować sobie czas i ze spokojem wchodzi w świętą przestrzeń uroczystości.
-
-Kiedy spotykamy kogoś po raz pierwszy, uważnie go obserwujemy, chcemy dobrze poznać, kim jest, jakie ma zamiary, osobowość, czego od nas oczekuje. Jeśli wyobrażaliśmy sobie kogoś według własnego mniemania, to podczas spotkania z tą osobą musi dojść do konfrontacji naszych wyobrażeń z rzeczywistością. Inaczej trwalibyśmy w swoim wyimaginowanym świecie. Medytacja jest próbą akceptacji tej rzeczywistości, z jaką konfrontuje nas życie.
-
-Słowa "medytacja" i "medycyna" posiadają ten sam rdzeń. Obie prowadzą do uzdrowienia. Medycyna uzdrawia ciało, medytacja - duszę. Ta druga leczy, prowadząc do harmonii człowieka ze sobą samym, tj. ze swoim prawdziwym "ja" i ze Stwórcą, z którym człowiek jest nieustannie zjednoczony. Daje poczuć, że jesteś zjednoczony nie tylko ze sobą, ale i z całym Boskim stworzeniem, w którym jesteś zanurzony. Jeżeli pozostajesz w zgodzie ze samym sobą, czyli stajesz w prawdzie przed sobą i akceptujesz ją, to osiągasz stan wewnętrznego zjednoczenia.
-
-Medytacja to po prostu świadome bycie tu i teraz. By wejść w chwilę obecną, nie potrzebujemy koncentracji. Koncentrując się na czymś, zawężasz świadomość. Wszystko, na czym się w danej chwili nie skupiasz, staje się przeszkodą. Usiłujesz to zwalczyć, by nie stracić kontaktu z tym, co jest przedmiotem twojej uwagi. Izolujesz się w ten sposób od czegoś, co się pojawia podczas medytacji. Zamiast medytować, walczysz i odcinasz się. Denerwujesz się, że medytacja ci nie wychodzi. Owszem, izolacja, odosobnienie jest nam w życiu bardzo potrzebne, nawet konieczne. Ale w życiu nie chodzi o izolację. W odosobnieniu osiągasz wyciszenie, uspokojenie, które trwają tylko chwilę. Wracając ze stanu odosobnienia, tęsknisz za spokojem, a kiedy zabraknie sprzyjających warunków, trudno będzie ci odnaleźć w sobie ciszę.
-
-Praktyka, która wymaga spełnienia jakichś specjalnych warunków, przygotowań, ma służyć osiągnięciu czegoś, nie jest medytacją. Spodziewając się w niej czegokolwiek, zatracasz poczucie spokoju. Medytacja jest możliwa w miejscach ruchliwych, pełnych ludzi. Nie musisz podczas niej kontrolować sytuacji, bo kontrola to czynność umysłu. Medytacja nigdy nie podda się twojej kontroli, gdyż to nie leży w jej naturze.
-
-Umysł nie potrafi medytować. Jest to praktyka wykraczająca ponad niego. Jeżeli pozostajesz w stanie kontroli i obserwacji, nie jest to medytacja, tylko koncentracja - napięcie umysłu. Można wykorzystać najlepsze cechy umysłu do pracy, bo w niej wskazana jest przede wszystkim taka aktywność. Koncentrują się matematycy, naukowcy, wynalazcy, myśliwi, sportowcy, żołnierze itp. Kiedy przestajesz kontrolować, obserwować, rozmyślać, koncentrować się na czymś, pojawia się spokój świadomego istnienia tu i teraz, bycia całym sobą w chwili obecnej. Nie jest to ani obserwowanie, ani rozważanie, ani koncentracja na czymś. To świadome trwanie w chwili obecnej, tu i teraz.
-
-Nie jesteśmy w stanie medytować całą dobę. Nawet w czasie przeznaczonym na medytację uciekamy z chwili obecnej. Powracamy do niej, gdy sobie uświadomimy "ucieczki" naszego umysłu. Zauważenie, że odchodzę od tu i teraz, nadal jest medytacją, bo nadal jestem świadomy, co w danej chwili się dzieje. I o tę świadomość tu chodzi. Jeśli zauważam moje rozproszenia, to nadal medytuję, tj. świadomie trwam w chwili. Niektórzy uważają, że wystarczy "filiżanka medytacji", nie trzeba wypić całej rzeki. Praktyka ma być prosta, lekka. Prosta, aby mogła stać się jak najbardziej naturalną. Nie zmuszaj się do medytacji i nie planuj, co masz w niej osiągnąć. Medytuj, kiedy masz wolną chwilę. Nie rób z tego nowego obowiązku. Każda czynność, która zostaje wpisana w schemat, jest formą aktywności umysłu.
-
-Prawdziwym wyzwaniem jest sięgnięcie do najgłębszego rdzenia własnego istnienia, aby odnaleźć siebie. Medytacja to sposób, który pomoże ci odnaleźć twoje prawdziwe "ja". Odpowiedź nosisz w sobie. Trzeba ci udać się w głąb, żeby ją odnaleźć. Jest bardzo blisko. I to jest trzeci aspekt medytacji: jest ona sposobem na to, by odnaleźć najgłębszy rdzeń swojego jestestwa, najprawdziwsze "ja". Zobaczysz, że nie jesteś oddzielony od świata, w którym zanurzył cię Stwórca. Zobaczysz, że bierzesz udział w czymś nieskończenie wielkim. Jesteś częścią wszystkiego, co istnieje, jego piękna, majestatu, błogości. Poznawanie samego siebie oznacza osiąganie pełni świadomości. To poszukiwanie prawdziwego "ja" zjednoczonego ze Stwórcą.
-
-Fragment książki "Pustynne szlaki. Wyjście w nieznane"
-
-Jan Paweł Konobrodzki OSB (1960 - 2016) - pochodził z Wołomina. Święcenia kapłańskie przyjął z rąk Ojca Św. Jana Pawła II w Lublinie w roku 1987. Pracował w parafii tynieckiej jako wikary, następnie w wydawnictwie Tyniec. Przez wiele lat opiekował się starszymi i chorymi współbraćmi w klasztorze. Ukończył Podyplomowe Studium Retoryki na UJ/PAT.
-
-## Medytacja według św. Alfonsa
-
-Św. Alfons nazywany Doktorem modlitwy przywiązywał dużą wagę do medytacji. W medytacji św. Alfonsa trzeba wyróżnić:
-
-Wstęp
-
-Rozważanie
-
-Modlitwa serca
-
-Postanowienia i prośby
-
-Ad 1. Uświadamiamy sobie prawdę o wszechobecności Boga. Prosimy Ducha Świętego o pomoc w medytacji. Powierzamy się Matce Bożej.
-
-Ad 2. Wybieramy fragment Pisma Świętego (czy książki ascetycznej), rozmyślamy, aktualizujemy prawdy objawione.
-
-Ad 3. Nie poprzestajemy na rozważaniu. Pragniemy odpowiedzieć całym sobą na rozważaną prawdę, także w wymiarze naszych uczuć. Staramy się Boga wielbić, dziękować, przepraszać, prosić...
-
-Ad 4. Nie możemy poprzestać na rozważaniu i modlitwie serca. Medytacja ma nas zmieniać, kształtować nasze życie.
-
-Stąd w każdej medytacji powinny być uczynione konkretne postanowienia. Nie mogą one być tylko ogólne. Mają także dotyczyć codzienności. Z tych postanowień należy się rozliczyć przy wieczornym rachunku sumienia. Medytację kończymy modlitwą prośby i polecenia się Matce Bożej.
-
 ## Metoda modlitwy i zachowania czujności
 
 Rankiem siej swoje ziarno, powiada Salomon mając na myśli modlitwę. I do wieczora nie pozwól spocząć swej ręce, aby nie przerwać jej ciągłości i nie pominąć chwili, gdy modlitwa będzie wysłuchana. Nie wiesz bowiem, powiedziano, które ziarno wzejdzie, jedno czy drugie (Koh 11,6).
@@ -44261,7 +41937,7 @@ Następnie usiądź spokojnie w celi, w odosobnionym miejscu i staraj się uczyn
 Skoro twój umysł znajdzie miejsce serca, natychmiast dojrzy to, czego nie znał nigdy dotąd. Dojrzy obszary istniejące w sercu, a także siebie samego jaśniejącym i napełnionym darem rozeznawania. Myśl, która się odtąd pojawi, zanim się spełni i nabierze kształtu, zostanie usunięta przez umysł i zniweczona wzywaniem Imienia Jezus. Odtąd też umysł, żywiąc odrazę do demonów, będzie pobudzał naturalny gniew przeciw duchowym nieprzyjaciołom, ścigał ich i wyganiał. Reszty nauczysz się z Bożą pomocą, uprawiając straż umysłu i zachowując w sercu Jezusa. Powiedziano bowiem: "Usiądź w celi a ona nauczy cię wszystkiego".
 
 Filokalia.
- Teksty o modlitwie serca, Wydawnictwo Benedyktynów TYNIEC
+Teksty o modlitwie serca, Wydawnictwo Benedyktynów TYNIEC
 
 ## Misjonarskie "Ojcze nasz..."
 
@@ -44401,31 +42077,6 @@ Czas świąteczny jest dobrym momentem, żeby przyjrzeć się swojej miłości, 
 Ojciec Piotr z Tyńca
 Dwutygodnik Młodzieży Katolickiej
 Nasza Droga, nr 233/2000
-
-## Modlitwa - ale jaka?
-
-(Artykuł dyskusyjny)
-
-Będzie tu więcej pytań, niż twierdzeń. Nawet twierdzenia, w moich zamiarach, mają tu być pytaniami. A chodzi tu o zagadnienie modlitwy, o której wiem na pewno, że także dzisiaj trzeba się modlić i nie ustawać. Wiem również, że trzeba się modlić prawdziwie. To także problem.
-
-Osobiście odczuwam bardzo silną potrzebę modlitwy z bardzo wielu powodów. Między innymi dlatego, że zawodowo param się filozofią i pracą wychowawczo-dydaktyczną wśród młodzieży. Szczerze mówiąc, nie tyle święty Tomasz i jego "drogi" budzą tu we mnie tęsknotę za Bogiem. To raczej właśnie ów "jarmark filozoficzny", pełen ludzkiego, intelektualnego jazgotu. Każdego dnia lawina informacji naukowej. Mrowie problemów i pytań. Kolosalny wysiłek w celu otrzymania optymalnej syntezy, I właśnie wtedy, świadomość ogromu tajemnicy wszechbytu ugina kolana do piłatowej modlitwy: "Panie! Co to jest prawda?" Słyszałem podczas kazań pasyjnych, że to nie jest dobra modlitwa. Ale w tym odezwania się sceptyka był on sobą! To była jego, Piłata, rozmowa z Tajemniczym Człowiekiem. Nie silił się na rzekomo "pobożne" frazesy, jak to mieli w zwyczaju faryzeusze. Więc czasem odczuwam nieodpartą potrzebę, prosić Boga o prawdę. Ale nie taką teoretyczną, odzianą we wzory, aksjomaty i prawa, lecz taką, bez której życie na co dzień staje się błądzeniem bezsensu. Nauka robi wciąż kolosalne postępy. Czy tym samym czyni łudzi szczęśliwszych? Z każdym dniem, w ludzkim odczuciu moralnym, ostrzej rysują się znaki pytania.
-
-A więc np.: gdzie leży granica między słabością a grzechem? Między naturalną skłonnością a cnotą? Między pospolitym konformizmem a dobrocią? Między zaborczym i władczym instynktem a miłością ? I takich pytań jest wiele. Pytań z pozoru łatwych. Kryją one w sobie głód prawdy, bez której nie można stać się prawdziwym i pełnym człowiekiem.
-Rzecz jasna, nie chodzi tu, broń Boże, o zastępowanie wysiłku nad przezwyciężeniem ludzkiej nieudolności modlitwą. Dotykamy tu raczej zagadnienia specyficznej sytuacji człowieka, która wyraża się w odczuciu osamotnienia, w jakiej musi się znaleźć człowiek, który decyduje się na walkę ze swoim losem, bez Boga. Ten właśnie człowieczy los, ukształtowany nieskończonym pasmem procesów dokonujących się w nieprzeniknionej złożoności zjawisk wielkiego wszechświata, godzi w najgłębsze i tajemnicze pokłady ludzkiej psyche, przerasta ją swoim ogromem i silą, i w ten sposób budzi w niej zrozumiały niepokój. Temu metafizycznemu niepokojowi przed absolutną samotnością poświęciła filozofia współczesna, podobnie jak literatura i dramat, wystarczająco wiele uwagi. W tej sytuacji jakże wielką pomoc przynosi wiara. Człowiek przestaje czuć się samotny w obecności Tego, który przerasta potęgę losu i przenika labirynt ludzkiej duszy.
-
-Z tych to powodów wydaje mi się, że modlić się - to znaczy, uczyć się siebie i uczyć się drogi życia przed Bogiem. A więc nie klepane pacierze i nie reporterskie składanie "wniosków" do Boga. Kontemplacja mieści w sobie nie tylko coś więcej, coś zupełnie innego niż trwanie bezmyślne, leniwe, statyczne. Sądzę, że kontemplacja każe ująć życie jako proces, który się wciąż dokonuje. W ten sposób stawia człowieka przed Bogiem, który wciąż stwarza. Człowiek włącza się w tę działalność tworzenia pragnieniem spełnienia swojego życia, poszukiwaniem rozwiązań, decyzjami, pracą, ale i niepokojem, który ma swoje źródło w poczuciu swego ograniczenia, i który skłania, aby z tym wszystkim stanąć przed Bogiem. Z nim razem to ma się dokonać.
-
-Taka postawa przed Bogiem, moim zdaniem, stanowi fundament, na którym człowiek w osobowym odniesieniu do Niego uwielbia Go, formułuje swoje prośby, przeprasza, uczy się siebie i swoich zadań, podejmuje zobowiązania. Modlitwa więc nie jest dokładką do życia. Jest punktem startu! Inaczej wszelkie praktyki stają się tym, przed czym ostrzegają słowa Proroka: Ten lud czci Mnie wargami, lecz sercem swym daleko jest ode Mnie.
-
-Co Panu Bogu, który wciąż stwarza, przyjdzie z taniej dewocji? Co przyjdzie z pustosłowych uwielbień, które niczego w życiu nie zmienią? Bóg jest szczęśliwy i bez nas. Inaczej nie byłby Bogiem. W chrześcijaństwie sprawa idzie o naszą skórę. Chrystus do nas i dla nas przyszedł. Nie my Bogu, ale Bóg nam jest bezwzględnie potrzebny.
-Dlatego w liturgii mszalnej tyle uwagi poświęca się Słowu Bożemu. Ono każe życie przemyśleć, zobowiązuje i uczy. Eucharystia - jednoczy z Bogiem. Uwalnia od niepokoju absolutnej samotności.
-
-Ale czy wszystkie formy modlitwy prywatnej trzeba za wszelką cenę, nie bacząc na aktualne potrzeby religijne człowieka, wprowadzać w życie? Nie wymagam od Czytelników, aby podzielali mój punkt widzenia. Proszę jednak, aby dostrzegli sam problem. Polega on na tym, że modlitwa jako proces kontaktowania się człowieka z Panem Bogiem, powinna rozwijać osobowość człowieka. Dlaczego więc tak bardzo często dzieje się inaczej? Dlaczego człowiek modlący kojarzy się z nudziarzem? Brak świadomości? - zgoda. Czy jednak w kościele naprawdę musi być nudno, naiwnie i bez inicjatywy? Siedemnastowieczny zestaw praktyk nie musi przecież zainteresować współczesnego, młodego człowieka.
-Tych pytań, wydaje mi się, nie wolno pomijać tylko dlatego, że mogą "gorszyć". Bierzemy odpowiedzialność za przyszłość. Ale łatwo, przyznać to trzeba, jest burzyć i krytykować. Dlatego proponuję konstruktywną dyskusję na ten temat między czytelnikami. Praktyk jest dużo. Są godzinki, nieszpory, litanie, różaniec, gorzkie żale, droga krzyżowa, Anioł Pański, modlitwy przed i po posiłku, zaduszki i wiele, wiele innych. Co z tego zaproponować młodym i w jakiej formie? Co zmienić? Co nowego wprowadzić - stosownie do wieku, środowiska. Jedno jest pewne: modlitwa musi rozwijać człowieka.
-
-Na zakończenie przypomniał mi się Marshall. Świetnie ujął problem, który tu chciałem przedstawić. Pisze on w "Czerwonym kapeluszu": "Chrześcijanin musi myśleć i musi się modlić. Tragedią chrześcijaństwa jest to, że ci, którzy myślą, nie modlą się; ci zaś, którzy się modlą, nie myślą" (Cytowane z pamięci). W jakim więc stopniu praktyki pomagają myśleć lub wytracają myślenie? Co Wy o tym sądzicie?
-
-PAWEŁ ZBYCH
 
 ## Modlitwa abym o Bogu pamiętał, kochał Go i poznawał
 
@@ -44650,7 +42301,7 @@ Wniebowzięcie oznacza ostateczne zjednoczenie z Bogiem, Ojcem-Synem-Duchem Świ
 
 Urzeczywistnia je definitywnie - w niebie. Niebo jest stanem ostatecznego i nieodwracalnego Zjednoczenia z Bogiem w tajemnicy Trójcy Przenajświętszej. Do tego stanu przygotowuje człowieka Łaska Boża: łaska uświęcająca i wszystkie łaski wspomagające (uczynkowe) wszystkie dary Ducha Świętego. Kiedy w dniu Wniebowzięcia mówimy "łaski pełna" - myślimy o pełni tych darów nadprzyrodzonych, które przysposobiły Bogarodzicę do uwielbienia w łonie Trójcy Przenajświętszej.
 
-I zarazem też myślimy o łasce Bożej, która działa w każdym z nas. Nosimy w sobie taki dar, który przekracza granice doczesności, przewyższa siły grzechu i śmierci -	i przygotowuje każdego z nas do zjednoczenia z Bogiem w wieczności.
+I zarazem też myślimy o łasce Bożej, która działa w każdym z nas. Nosimy w sobie taki dar, który przekracza granice doczesności, przewyższa siły grzechu i śmierci - i przygotowuje każdego z nas do zjednoczenia z Bogiem w wieczności.
 
 A Słowo stało się Ciałem...
 
@@ -45463,7 +43114,7 @@ Błogosławiona Alicjo, męczennico wiary i wolności, która w ciszy lasów Pia
 
 Modlitwa za wstawiennictwem bł. s. Alicji Kotowskiej
 
-Chryste Zmartwychwstały, który powołałeś błogosławioną Alicję na drogę życia zakonnego i obdarzyłeś wiernością w pełnieniu przykazania miłości Boga i bliźniego spraw, aby jej  męczeńska śmierć wyjednała nam męstwo w znoszeniu wszelkich cierpień. Udziel nam za jej przyczyną łaski, o ktorą Cię błagamy (wymienić ją).
+Chryste Zmartwychwstały, który powołałeś błogosławioną Alicję na drogę życia zakonnego i obdarzyłeś wiernością w pełnieniu przykazania miłości Boga i bliźniego spraw, aby jej męczeńska śmierć wyjednała nam męstwo w znoszeniu wszelkich cierpień. Udziel nam za jej przyczyną łaski, o ktorą Cię błagamy (wymienić ją).
 
 Niech przez wysłuchanie naszej prośby wzrasta chwała Twoja na ziemi. Amen.
 
@@ -47085,7 +44736,7 @@ Amen.
 
 Modlitwa o łaski za wstawiennictwem bł. Elżbiety Sanny
 
-Boże, nasz najlepszy Ojcze, Ty obdarzyłeś bł. Elżbietę Sannę łaską uczestnictwa w krzyżu Twojego Syna, z własnej niepełnosprawności i cierpienia uczyniła ona ofiarę w intencji Kościoła, proszę Cię, Boże, przez jej zasługi i orędownictwo, abyś wysłuchał mojej modlitwy ( w intencji...), a bł. Elżbietę raczył zaliczyć  do grona Twoich Świętych. Przez Chrystusa, Pana naszego. Amen.
+Boże, nasz najlepszy Ojcze, Ty obdarzyłeś bł. Elżbietę Sannę łaską uczestnictwa w krzyżu Twojego Syna, z własnej niepełnosprawności i cierpienia uczyniła ona ofiarę w intencji Kościoła, proszę Cię, Boże, przez jej zasługi i orędownictwo, abyś wysłuchał mojej modlitwy ( w intencji...), a bł. Elżbietę raczył zaliczyć do grona Twoich Świętych. Przez Chrystusa, Pana naszego. Amen.
 
 Ojcze nasz...
 
@@ -47252,7 +44903,7 @@ Bł. Eurozja (Eurosia) Fabris Barban (1866-1932) była włoską tercjarką franc
 
 Krótka modlitwa do błogosławionej Eurozji Barban
 
-Panie Boże, wylej na nas ducha mądrości i miłości którym napełniłeś błogosławioną Eurozję Barban. Prosimy abyśmy przez jeje wstawiennicywo mogli dzielić się naszą wiarą i  słuzyć bliżnim. Spraw to przez Pana naszego Jezusa Chrystusa, Syna Twojego, który żyje i króluje z Tobą i Duchem Świętym, jeden Bóg na wieki wieków. Amen.
+Panie Boże, wylej na nas ducha mądrości i miłości którym napełniłeś błogosławioną Eurozję Barban. Prosimy abyśmy przez jeje wstawiennicywo mogli dzielić się naszą wiarą i słuzyć bliżnim. Spraw to przez Pana naszego Jezusa Chrystusa, Syna Twojego, który żyje i króluje z Tobą i Duchem Świętym, jeden Bóg na wieki wieków. Amen.
 
 Modlitwa do błogosławionej Eurozji Barban
 
@@ -47511,7 +45162,7 @@ Błogosławiony Franciszku Janie Bonifacio, gorliwy kapłanie i wierny świadku 
 
 Modlitwa bł. Franciszka Jana Bonifacio
 
-Bł. Franciszku Janie Bonifacio, którzy oddałeś życie za Chrystusa i nie wyrzekłeś się Go nawet podczas okrutnych męczarni, wyproś nam  - ludziom słabego charakteru - wierność Bogu w małych sprawach. Niech nie zaniedbujemy codziennej modlitwy i nie opuszczamy niedzielnej Eucharystii. Niech przestrzegamy Przykazań, trwamy dzielnie w powołaniu i zawsze zachowujemy czystość serca bez względu na to kim jesteśmy - celibatariuszami, osobami samotnymi, małżonkami... Amen.
+Bł. Franciszku Janie Bonifacio, którzy oddałeś życie za Chrystusa i nie wyrzekłeś się Go nawet podczas okrutnych męczarni, wyproś nam - ludziom słabego charakteru - wierność Bogu w małych sprawach. Niech nie zaniedbujemy codziennej modlitwy i nie opuszczamy niedzielnej Eucharystii. Niech przestrzegamy Przykazań, trwamy dzielnie w powołaniu i zawsze zachowujemy czystość serca bez względu na to kim jesteśmy - celibatariuszami, osobami samotnymi, małżonkami... Amen.
 
 ## Modlitwa do bł. Franciszka Marii Greco
 
@@ -48131,7 +45782,7 @@ Błogosławiona Ireno Stefani, módl się za nami.
 
 Wspomnienie liturgiczne 10 maja
 
-Błogosławiony Iwan Merz (1896-1928) był chorwackim świeckim intelektualistą, który całe życie poświęcił odnowie liturgicznej i formacji młodzieży katolickiej.  Zmarł w wieku 31 lat w opinii świętości i został beatyfikowany w 2003 roku przez Jana Pawła II..
+Błogosławiony Iwan Merz (1896-1928) był chorwackim świeckim intelektualistą, który całe życie poświęcił odnowie liturgicznej i formacji młodzieży katolickiej. Zmarł w wieku 31 lat w opinii świętości i został beatyfikowany w 2003 roku przez Jana Pawła II..
 
 Krótka modlitwa do bł. Iwana Merza
 
@@ -48845,7 +46496,7 @@ Błogosławiona Joanna Maria de Maille była francuską tercjarką franciszkańs
 
 Krótka modlitwa bł. Joanny Mariii de Maille
 
-Ześlij nam, o Panie Boże, ducha mądrości i miłości, którym napełniłeś swoją służebnicę, błosławioną wdowę Joannę Marię de Maille, która wiernie Ci służąc wiodła życie pełne umartwienia, modlitwy i poświęcenia.  Amen
+Ześlij nam, o Panie Boże, ducha mądrości i miłości, którym napełniłeś swoją służebnicę, błosławioną wdowę Joannę Marię de Maille, która wiernie Ci służąc wiodła życie pełne umartwienia, modlitwy i poświęcenia. Amen
 
 Modlitwa bł. Joanny Mariii de Maille
 
@@ -49307,7 +46958,7 @@ Bł. Józef (Giuseppe) Tovini (1841-1897) był włoskim prawnikiem, ojcem dziesi
 
 Krótka modlitwa do bł. Józefa Toviniego
 
-Błogosławiony Józefie, wstawiaj się za nami u Pana; uproś nam łaskę odwagi i mądrości dla owocnego podejmowania tych zadań, które Pan przed nami stawia  - w rozlicznych środowiskach pracy, nauki, działalności publicznej i gospodarczej oraz w naszych rodzinach - abyśmy mogli do Niego przyprowadzać tych, którzy poginęli oraz ofiarnie działać w świecie na rzecz obrony i krzewienia prawdy oraz wymogów Ewangelii. Amen.
+Błogosławiony Józefie, wstawiaj się za nami u Pana; uproś nam łaskę odwagi i mądrości dla owocnego podejmowania tych zadań, które Pan przed nami stawia - w rozlicznych środowiskach pracy, nauki, działalności publicznej i gospodarczej oraz w naszych rodzinach - abyśmy mogli do Niego przyprowadzać tych, którzy poginęli oraz ofiarnie działać w świecie na rzecz obrony i krzewienia prawdy oraz wymogów Ewangelii. Amen.
 
 Modlitwa do bł. Józefa Toviniego
 
@@ -50184,7 +47835,7 @@ Panie Boże, Ty zachowałeś błogosławioną Marię Adeodata w wierności Chrys
 
 Modlitwa o łaskę przez wstawiennictwo bł. Marii Adeodaty Pisani
 
- Błogosławiona Mario, wiele osób domagało się cudownych uzdrowień i innych łask od Boga za Twoim pośrednictwem. Modlę się, aby za Twoim wstawiennictwem o łaskę zdrowie dla [wymienić...]. Amen.
+Błogosławiona Mario, wiele osób domagało się cudownych uzdrowień i innych łask od Boga za Twoim pośrednictwem. Modlę się, aby za Twoim wstawiennictwem o łaskę zdrowie dla [wymienić...]. Amen.
 
 Modlitwa do bł. Marii Adeodaty Pisani" style="margin-left: 5px; margin-right: 5px; padding: 2px; background: none repeat scroll 0% white; border: 1px solid black;">
 
@@ -51244,7 +48895,7 @@ Błogosławiona Małgorzato Szewczyk, pokorna służebnico Boga, która w ubogic
 
 Modlitwa o uproszenie łask za przyczyną bł. Małgorzaty Szewczyk
 
-Ojcze nieskończenie dobry, Ty powołałeś Błogosławioną Małgorzatę Łucję do troszczenia się o ubogich, opuszczonych i chorych, spraw, przez Jej wstawiennictwo, abyśmy wiernie  wypełniali nasze powołanie i cieszyli się otrzymaniem łaski [wymienić ją...], o którą pokornie prosimy. Przez Chrystusa Pana naszego. Amen
+Ojcze nieskończenie dobry, Ty powołałeś Błogosławioną Małgorzatę Łucję do troszczenia się o ubogich, opuszczonych i chorych, spraw, przez Jej wstawiennictwo, abyśmy wiernie wypełniali nasze powołanie i cieszyli się otrzymaniem łaski [wymienić ją...], o którą pokornie prosimy. Przez Chrystusa Pana naszego. Amen
 
 Modlitwa w cierpieniu do bł. Małgorzaty Szewczyk
 
@@ -51459,7 +49110,7 @@ Modlitwa o uproszenie łask za wstawiennictwem bł. Michała i bł. Zbigniewa, M
 
 Boże, który powołałeś błogosławionych Michała i Zbigniewa, kapłanów, do naśladowania Chrystusa za wzorem św. Franciszka z Asyżu, i dla dobra ludu im powierzonego umocniłeś ich Twoim Duchem aż do męczeństwa, spraw, abyśmy za ich stawiennictwem wzrastali w miłości do Ciebie i w łaskawej służbie wobec najmniejszych.
 
- Udziel nam również łaski [wymienić ją], o którą prosimy za wstawiennictwem błogosławionych Męczenników z Pariacoto i ucz nas zawsze wypełniać Twoją Świętą Wolę. Przez naszego Pana, Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg przez wszystkie wieki wieków. Amen.
+Udziel nam również łaski [wymienić ją], o którą prosimy za wstawiennictwem błogosławionych Męczenników z Pariacoto i ucz nas zawsze wypełniać Twoją Świętą Wolę. Przez naszego Pana, Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg przez wszystkie wieki wieków. Amen.
 
 ## Modlitwa do bł. Miguela Pro
 
@@ -51729,7 +49380,7 @@ Modlitwa za wstawiennictwem błogosławionego ks. Narcyza Putza
 
 Wszechmogący i miłosierny Boże, Ty rozbudziłeś w bł. Księdzu Narcyzie żar miłości Boga i bliźniego, aż do upodobnienia się w śmierci do Bożego Mistrza.
 
-Spraw za jego wstawiennictwem, abyśmy z  miłości ku Tobie cierpliwie znosili wszelkie przeciwności ze wszystkich sił dążyli do Ciebie, bo Ty jesteś prawdziwym życiem. Amen.
+Spraw za jego wstawiennictwem, abyśmy z miłości ku Tobie cierpliwie znosili wszelkie przeciwności ze wszystkich sił dążyli do Ciebie, bo Ty jesteś prawdziwym życiem. Amen.
 
 ## Modlitwa do bł. Nemezji Valle
 
@@ -51933,7 +49584,7 @@ Przez wstawiennictwo Piotra Jerzego obdarz nas łaską podążania z ufnością 
 
 Modlitwa przed pracą do bł. Pier Giorgio Frassatiego
 
-Ojcze najlepszy, przez wstawiennictwo Błogosławionego Piotra Jerzego Frassati proszę Cię gorąco, naucz mnie sumiennie wypełniać obowiązki, choć często są one szare i monotonne. Nie pozwól mi uciekać od nich w pogoni za kuszącymi i łatwymi atrakcjami. Boże, daj mi Twoje światło, abym wiedział, co w danej chwili jest najważniejsze, i obdarz siłą, abym zawsze szedł za tym.  Panie, otwórz mnie całkowicie na Twoje działanie i uczyń ze mnie człowieka odpowiedzialnego, aby losy Królestwa Bożego na ziemi  w każdej chwili mojego życia były dla mnie najważniejsze. Amen.
+Ojcze najlepszy, przez wstawiennictwo Błogosławionego Piotra Jerzego Frassati proszę Cię gorąco, naucz mnie sumiennie wypełniać obowiązki, choć często są one szare i monotonne. Nie pozwól mi uciekać od nich w pogoni za kuszącymi i łatwymi atrakcjami. Boże, daj mi Twoje światło, abym wiedział, co w danej chwili jest najważniejsze, i obdarz siłą, abym zawsze szedł za tym. Panie, otwórz mnie całkowicie na Twoje działanie i uczyń ze mnie człowieka odpowiedzialnego, aby losy Królestwa Bożego na ziemi w każdej chwili mojego życia były dla mnie najważniejsze. Amen.
 
 ## Modlitwa do bł. Piotra Bonhomme
 
@@ -52557,7 +50208,7 @@ Boże, który obdarzyłeś błogosławionego Stanisława Streicha odwagą i wier
 Modlitwa o łaskę do bł. ks. Stanisława Streicha
 
 Panie Jezu Chryste, Najwyższy Arcykapłanie Nowego Przymierza, Ty przelałeś Swoją Najświętszą Krew na odpuszczenie grzechów i poleciłeś, aby Kościół składał ją Ojcu w ofierze, aż do skończenia świata Dziękujemy Ci za świadectwo kapłańskiego życia błogosławionego ks. Stanisława Streicha, któremu dałeś mu palmę męczeństwa, aby jego krew, przelana w Twojej świątyni, umacniała ludzi w wierze i orędowała za nami, Jeśli jest to zgodne z Twoją wolą,
- Udziel mi łaski...[ wymienić ją...], o którą Cię proszę przez Jego wstawiennictwo.
+Udziel mi łaski...[ wymienić ją...], o którą Cię proszę przez Jego wstawiennictwo.
 
 Który żyjesz i królujesz, Bóg przez wszystkie wieki wieków. Amen.
 
@@ -52616,7 +50267,7 @@ Błogosławiony Stefanie Sándorze, wierny wychowawco młodzieży i męczenniku 
 
 Wspomnienie liturgiczne 23 lutego
 
- Wincenty Frelichowski urodził się 22 stycznia 1913 roku w Chełmży. 14 marca 1937 roku przyjął święcenia kapłańskie. Po wybuchu wojny był przebywał w kolejnych niemieckich obozach koncentracyjnych: Stutthof, Grenzdorf, Sachsenhausen i Dachau. Organizował wspólne modlitwy, wyszukiwał najbardziej umęczonych i załamanych współwięźniów. Ksiądz Wincenty zmarł w opinii świętości w dniu 23 lutego 1945 roku. Święty Jan Paweł II ogłosił ks. Frelichowskiego błogosławionym 7 czerwca 1999 roku w Toruniu podczas pielgrzymki do Ojczyzny. 22 lutego 2003 roku bł. Stefan Wincenty został ogłoszony patronem harcerstwa polskiego.
+Wincenty Frelichowski urodził się 22 stycznia 1913 roku w Chełmży. 14 marca 1937 roku przyjął święcenia kapłańskie. Po wybuchu wojny był przebywał w kolejnych niemieckich obozach koncentracyjnych: Stutthof, Grenzdorf, Sachsenhausen i Dachau. Organizował wspólne modlitwy, wyszukiwał najbardziej umęczonych i załamanych współwięźniów. Ksiądz Wincenty zmarł w opinii świętości w dniu 23 lutego 1945 roku. Święty Jan Paweł II ogłosił ks. Frelichowskiego błogosławionym 7 czerwca 1999 roku w Toruniu podczas pielgrzymki do Ojczyzny. 22 lutego 2003 roku bł. Stefan Wincenty został ogłoszony patronem harcerstwa polskiego.
 
 Krótka modlitwa do bł. Stefana Wincentego Frelichowskiego
 
@@ -53131,8 +50782,6 @@ ul. Zamkowa 4 PL-35-032 Rzeszów
 
 e-mail: kontakt@example.com
 
-http://www.findysz.org
-
 ## Modlitwa do bł. Władysława Mączkowskiego
 
 Wspomnienie liturgiczne 20 sierpnia
@@ -53489,7 +51138,7 @@ Dziękujemy Ci za liczne charyzmaty Kościoła i za dary otrzymane na drodze Oaz
 
 Jesteśmy przekonani, że kapłan ten uczestniczy już w Twojej chwale niebieskiej. Jeżeli jednak Ty, Ojcze, wybrałeś go, by teraz w szczególny sposób kapłan ten stał się dla nas wzorem i przykładem, i by nadal przyczyniał się do wzrostu Twego Królestwa na ziemi, to naszym zadaniem będzie przyczyniać się do tego, by ta wola stała się powszechną nie tylko w niebie, ale i na ziemi. Prosimy Cię o to z całą pokorą, a czynimy to przez naszego Pana za wstawiennictwem Niepokalanej, Matki Kościoła. Amen.
 
-Źródło: http://blachnicki.oaza.pl/modlitwa/
+Źródło:
 
 ## Modlitwa do Marii Magdaleny de Pazzi
 
@@ -54796,11 +52445,11 @@ Modlitwa do św. Alojzego Orione
 
 Modlitwa za wstawiennictem św. Alojzego Orione
 
-Przenajświętsza Trójco, Ojcze, Synu i Duchu Święty, uwielbiam Cię i dzięki Ci składam za bezgraniczną miłość, jaką wlałeś w serce świętego Alojzego Orione, dając nam w nim apostoła miłosierdzia, ojca ubogich, dobroczyńcę cierpiących i opuszczonych. Udziel nam łaski, abyśmy mogły naśladować miłość gorącą i ofiarną, jaką on żywił ku Tobie i Najświętszej Dziewicy, ku Kościołowi, Ojcu świętemu i ku wszystkim stroskanym.Za jego zasługami i wstawiennictwem udziel nam tego,  o co prosimy, abyśmy mogli doświadczać Twojej Boskiej Opatrzności. Amen.
+Przenajświętsza Trójco, Ojcze, Synu i Duchu Święty, uwielbiam Cię i dzięki Ci składam za bezgraniczną miłość, jaką wlałeś w serce świętego Alojzego Orione, dając nam w nim apostoła miłosierdzia, ojca ubogich, dobroczyńcę cierpiących i opuszczonych. Udziel nam łaski, abyśmy mogły naśladować miłość gorącą i ofiarną, jaką on żywił ku Tobie i Najświętszej Dziewicy, ku Kościołowi, Ojcu świętemu i ku wszystkim stroskanym.Za jego zasługami i wstawiennictwem udziel nam tego, o co prosimy, abyśmy mogli doświadczać Twojej Boskiej Opatrzności. Amen.
 
 Modlitwa do św. Alojzego Orione w potrzebie
 
-Święty Alojzy Orione, rozmiłowany od najmłodszych lat w Bogu, ożywiony dziecięcym nabożeństwem do Bożej Rodzicielki złożyłeś całe swoje życie w ofierze dla Chrystusa, Papieża i Kościoła. Dokonałeś tego na drodze miłości, ofiarnej służby będącym w potrzebie duchowej, szczególnie zaś  nieszczęśliwym i ubogim, których całym sercem miłowałeś. Wyjednaj nam łaskę gorliwego naśladowania ciebie w służbie Bogu, Kościołowi, braciom potrzebującym oraz łaskę głoszenia wszystkim ludziom orędzia miłości i miłosierdzia, którego apostołem ustalił Cię sam Bóg. Amen.
+Święty Alojzy Orione, rozmiłowany od najmłodszych lat w Bogu, ożywiony dziecięcym nabożeństwem do Bożej Rodzicielki złożyłeś całe swoje życie w ofierze dla Chrystusa, Papieża i Kościoła. Dokonałeś tego na drodze miłości, ofiarnej służby będącym w potrzebie duchowej, szczególnie zaś nieszczęśliwym i ubogim, których całym sercem miłowałeś. Wyjednaj nam łaskę gorliwego naśladowania ciebie w służbie Bogu, Kościołowi, braciom potrzebującym oraz łaskę głoszenia wszystkim ludziom orędzia miłości i miłosierdzia, którego apostołem ustalił Cię sam Bóg. Amen.
 
 Modlitwa do św. Alojzego Orione o potrzebną łaskę
 
@@ -57174,7 +54823,7 @@ Wspomnienie liturgiczne 8 marca
 
 Krótka modlitwa do św. Beaty
 
-Boże, Ty wskazujesz swoją moc w ludzkiej słabości. Od Ciebie święta Beata otrzymała siłę zniesienia męczeństwa. Niech wszystkim, którzy  się radują jej chwałą, zawsze wyprasza  łaskę do przezwyciężania pokus. Przez Chrystusa Pana naszego. Amen.
+Boże, Ty wskazujesz swoją moc w ludzkiej słabości. Od Ciebie święta Beata otrzymała siłę zniesienia męczeństwa. Niech wszystkim, którzy się radują jej chwałą, zawsze wyprasza łaskę do przezwyciężania pokus. Przez Chrystusa Pana naszego. Amen.
 
 Modlitwa do św. Beaty
 
@@ -57271,7 +54920,7 @@ Boże, Ty przez nauczanie Świętego Benedykta zgromadziłeś w swoim Kościele 
 
 Modlitwa o wstawiennictwo św. Benedykta
 
-O najchwalebniejszy patriarcho mnichów zachodu, Święty Benedykcie, umiłowany szczególnie przez Pana, ojcze wspomagający łaskawie wszystkich grzeszników, którzy pod  twoją opiekę pokornie się uciekają. Oto ja, biedny grzesznik, przychodzę do ciebie, ponieważ wiem, iż każdy, kto cię z pokorą wzywa, bywa przez ciebie wysłuchany i pocieszony.
+O najchwalebniejszy patriarcho mnichów zachodu, Święty Benedykcie, umiłowany szczególnie przez Pana, ojcze wspomagający łaskawie wszystkich grzeszników, którzy pod twoją opiekę pokornie się uciekają. Oto ja, biedny grzesznik, przychodzę do ciebie, ponieważ wiem, iż każdy, kto cię z pokorą wzywa, bywa przez ciebie wysłuchany i pocieszony.
 
 Wiem, że twoje modlitwy wskrzeszały umarłych, że uzdrawiałeś chromych, przywracałeś wzrok ociemniałym i słuch głuchym; że kruszyłeś kajdany niesłusznie więzionych i niosłeś cudowną pomoc biednym i potrzebującym. Wiem również, że nawet święte szczątki twoje spowodowały wiele cudów.
 
@@ -57346,8 +54995,8 @@ wszystko przedkładali Twoją miłość i zawsze szli drogą Twoich przykazań. 
 
 Modlitwa do św. Benedyka
 
-Boże, Ty przez nauczanie świętego Benedykta zgromadziłeś w swoim Kościele  wiele narodów, spraw przez jego zasługi,
-abyśmy z radosnym sercem biegnąc drogą Twoich przykazań, trwali w prawdziwej  wierze i głębokim pokoju. Przez Chrystusa, Pana naszego. Amen.
+Boże, Ty przez nauczanie świętego Benedykta zgromadziłeś w swoim Kościele wiele narodów, spraw przez jego zasługi,
+abyśmy z radosnym sercem biegnąc drogą Twoich przykazań, trwali w prawdziwej wierze i głębokim pokoju. Przez Chrystusa, Pana naszego. Amen.
 
 Hymn
 
@@ -57604,7 +55253,7 @@ Stróżu i ojcze dziewic, święty Józefie, którego wiernej straży sama niewi
 
 * * *
 
-O Józefie, dziewiczy ojcze Jezusa, zawsze czysty mężu Dziewicy  Maryi,  módl  się  za  nami  każdego  dnia  do tegoż Jezusa, Syna Bożego, abyśmy, uzbrojeni w Jego łaskę, mogli walczyć w dobrych zawodach na tym świecie i zostali przez Niego ukoronowani przy śmierci. Amen.
+O Józefie, dziewiczy ojcze Jezusa, zawsze czysty mężu Dziewicy Maryi, módl się za nami każdego dnia do tegoż Jezusa, Syna Bożego, abyśmy, uzbrojeni w Jego łaskę, mogli walczyć w dobrych zawodach na tym świecie i zostali przez Niego ukoronowani przy śmierci. Amen.
 
 ## Modlitwa do św. Bernwarda
 
@@ -57973,7 +55622,7 @@ Panie, wysłuchaj swój lud za wstawiennictwem św. Błażeja. Pomóż nam ciesz
 
 Modlitwa za wstawiennictwem św. Błażeja
 
-Wszechmogący, Wieczny Boże! Z żywą wiarą i czcią uwielbiamy Twój Boski Majestat i kłaniamy się Tobie oraz prosimy z dziecięcą ufnością o łaski i Twoje miłosierdzie.  Rozjaśnij ciemności umysłu mojego promieniem Twego światła i rozpal moje serce ogniem Twojej Bożej Miłości, abym mógł kontemplować wielkie cnoty i zasługi św. Błażeja, i tak jak on, naśladować życie Twgo Boskiego Syna. Ponadto, proszę Cię pokornie o łaskę..., przez zasługi i wstawiennictwo tego potężnego pomocnika duchowego świętego Błażeja. " Bądź wola Twoja jako w niebie, tak i na ziemi". Racz łaskawie to usłyszeć, jeśli jest to na większą chwałę Twoją i na zbawienie duszy. Amen.
+Wszechmogący, Wieczny Boże! Z żywą wiarą i czcią uwielbiamy Twój Boski Majestat i kłaniamy się Tobie oraz prosimy z dziecięcą ufnością o łaski i Twoje miłosierdzie. Rozjaśnij ciemności umysłu mojego promieniem Twego światła i rozpal moje serce ogniem Twojej Bożej Miłości, abym mógł kontemplować wielkie cnoty i zasługi św. Błażeja, i tak jak on, naśladować życie Twgo Boskiego Syna. Ponadto, proszę Cię pokornie o łaskę..., przez zasługi i wstawiennictwo tego potężnego pomocnika duchowego świętego Błażeja. " Bądź wola Twoja jako w niebie, tak i na ziemi". Racz łaskawie to usłyszeć, jeśli jest to na większą chwałę Twoją i na zbawienie duszy. Amen.
 
 modlitwa do św. Błażeja w chorobach gardła
 
@@ -58346,7 +55995,7 @@ Panie, spraw, abyśmy podobnie jak św. Damazy zawsze czcili zasługi Twoich mę
 
 Modlitwa o wstawiennictwo do św. Damazego I
 
-Wszechmogący Boże, święty papież Damazy czcił i miłował Twoich męczenników, spraw, Abyśmy za jego przykładem zawsze  sławili zasługi świadków wiary. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
+Wszechmogący Boże, święty papież Damazy czcił i miłował Twoich męczenników, spraw, Abyśmy za jego przykładem zawsze sławili zasługi świadków wiary. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
 
 ## Modlitwa do św. Damiana
 
@@ -59841,7 +57490,7 @@ Modlitwa do św. Faustyny
 
 Modlitwa o wstawiennictwo św. Faustyny
 
-O Jezu, któryś św. Faustynę uczynił wielką czcicielką nieograniczonego miłosierdzia Twego, racz za jej wstawiennictwem, jeśli to jest zgodne z najświętszą wolą Twoją, udzielić mi  łaski... [wymienić ją], o którą Cię proszę. Ja grzeszny nie jestem godzien Twego miłosierdzia, ale wejrzyj na ducha ofiary i poświęcenia Siostry Faustyny i nagródź jej cnotę, wysłuchując próśb, które za jej przyczyną z ufnością do Ciebie zanoszę.
+O Jezu, któryś św. Faustynę uczynił wielką czcicielką nieograniczonego miłosierdzia Twego, racz za jej wstawiennictwem, jeśli to jest zgodne z najświętszą wolą Twoją, udzielić mi łaski... [wymienić ją], o którą Cię proszę. Ja grzeszny nie jestem godzien Twego miłosierdzia, ale wejrzyj na ducha ofiary i poświęcenia Siostry Faustyny i nagródź jej cnotę, wysłuchując próśb, które za jej przyczyną z ufnością do Ciebie zanoszę.
 
 Ojcze nasz..., Zdrowaś Maryjo..., Chwała Ojcu...
 
@@ -59968,7 +57617,7 @@ Modlitwa do św. Feliksa z Nikozji
 
 Wspomnienie liturgiczne 14 stycznia
 
-Feliks z Noli znany również jako Feliks Męczennik był legionistą rzymskim pochodzącym z Syrii. Po śmierci ojca Feliks sprzedał większość majątku, a pieniądze rozdał ubogim, sam postanowił poświęcić się służbie Panu Bogu. Został wyświęcony przez św. Maksyma z Noli, z którym przez wiele lat współpracował. Wkrótce po jego święceniach wybuchły prześladowania Kościoła za cesarza Decjusza. Biskup Maksym opuścił diecezję i schronił się w górach, oddając ciężar jej prowadzenia w ręce Feliksa, którego wkrótce uwięziono  poddając go wielu torturom, aby go odwieść od wiary. Udało mu się zbiec z więzienia. Zmarł 14 stycznia 260 r. Pochowano go w Cimitile pod Nolą, a jego grób stał się miejscem licznych pielgrzymek. Święty papież Damazy został uzdrowiony nad jego grobem, o czym zaświadczył w poemacie napisanym na cześć świętego.
+Feliks z Noli znany również jako Feliks Męczennik był legionistą rzymskim pochodzącym z Syrii. Po śmierci ojca Feliks sprzedał większość majątku, a pieniądze rozdał ubogim, sam postanowił poświęcić się służbie Panu Bogu. Został wyświęcony przez św. Maksyma z Noli, z którym przez wiele lat współpracował. Wkrótce po jego święceniach wybuchły prześladowania Kościoła za cesarza Decjusza. Biskup Maksym opuścił diecezję i schronił się w górach, oddając ciężar jej prowadzenia w ręce Feliksa, którego wkrótce uwięziono poddając go wielu torturom, aby go odwieść od wiary. Udało mu się zbiec z więzienia. Zmarł 14 stycznia 260 r. Pochowano go w Cimitile pod Nolą, a jego grób stał się miejscem licznych pielgrzymek. Święty papież Damazy został uzdrowiony nad jego grobem, o czym zaświadczył w poemacie napisanym na cześć świętego.
 
 Krótka modlitwa do św. Feliksa z Noli
 
@@ -61190,7 +58839,7 @@ Wspomnienie liturgiczne 8 listopada
 
 Modlitwa do św. Godfryda
 
-Boże, który uczyniłeś św. Godfryda przykładem miłości i wiary, która podbija świat i dołączyłeś go do grona Świętych Pasterzy, spraw abyśmy dzięki niemu trwali w wierze i miłości i  wzięli udział w jego chwale. Amen.
+Boże, który uczyniłeś św. Godfryda przykładem miłości i wiary, która podbija świat i dołączyłeś go do grona Świętych Pasterzy, spraw abyśmy dzięki niemu trwali w wierze i miłości i wzięli udział w jego chwale. Amen.
 
 ## Modlitwa do św. Godolewy
 
@@ -61980,7 +59629,7 @@ Krótka modlitwa do św. Hugona z Lincoln
 
 Modlitwa do św. Hugona z Lincoln
 
-Święty Hugonie z Lincoln,  wierny pasterzu Kościoła i obrońco sprawiedliwości, który odważnie stawałeś wobec możnych tego świata, a sercem byłeś blisko ubogich i potrzebujących, uproś nam łaskę pokoju i odwagi w wierze. Niech Twoje wstawiennictwo pomaga nam zachować jedność, miłość i nadzieję w codziennym życiu i w naszej wspólnocie.
+Święty Hugonie z Lincoln, wierny pasterzu Kościoła i obrońco sprawiedliwości, który odważnie stawałeś wobec możnych tego świata, a sercem byłeś blisko ubogich i potrzebujących, uproś nam łaskę pokoju i odwagi w wierze. Niech Twoje wstawiennictwo pomaga nam zachować jedność, miłość i nadzieję w codziennym życiu i w naszej wspólnocie.
 Przez Chrystusa, Pana naszego. Amen.
 
 ## Modlitwa do św. Hugona z Rouen
@@ -62323,7 +59972,7 @@ O Panie, który zesłałeś na św. Itę dziewicę niebiańskie dary, pomóż na
 
 Modlitwa do św. Ity Irlandzkiej
 
-Święta Ito, matko duchowej mądrości, prowadź mnie drogą czystego serca i ufności w Boga. Ucz mnie dobroci, odwagi i troski o innych,  aby moje życie stawało się światłem dla tych, których spotykam. Amen.
+Święta Ito, matko duchowej mądrości, prowadź mnie drogą czystego serca i ufności w Boga. Ucz mnie dobroci, odwagi i troski o innych, aby moje życie stawało się światłem dla tych, których spotykam. Amen.
 
 ## Modlitwa do św. Iwo Helory
 
@@ -62360,7 +60009,7 @@ Boże, który krwią św. Izaaka Joguesa i jego towarzyszy uświęciłeś krzewi
 
 Modlitwa do św. Izaaka Joguesa i Towarzyszy męczenników
 
-Boże, Ty uświęciłeś początki Kościoła w krajach Ameryki Północnej przez nauczanie i męczeństwo Świętych Izaaka  i Jana oraz ich Towarzyszy, spraw za ich wstawiennictwem, aby w całym świecie rozkwitało życie chrześcijańskie. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
+Boże, Ty uświęciłeś początki Kościoła w krajach Ameryki Północnej przez nauczanie i męczeństwo Świętych Izaaka i Jana oraz ich Towarzyszy, spraw za ich wstawiennictwem, aby w całym świecie rozkwitało życie chrześcijańskie. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
 
 ## Modlitwa do św. Izydora Oracza
 
@@ -62581,7 +60230,7 @@ Modlitwa do św. Jana Antoniego Fariny
 
 Modlitwa o łaskę za wstawiennictwem św. Jana Antoniego Fariny
 
-Panie Jezu, racz wysławić dla Twojego Kościoła tego sługę ubogich, świętego  Jana Antoniego Farinę, ponieważ dobrzy są dla wszystkich przykładem heroicznego śpiewu, głębokiej pokory i posłuszeństwa oświeconego wiarą. Udziel nam Panie, za jego wstawiennictwem, potrzebnych nam łask [wymienić ją...]
+Panie Jezu, racz wysławić dla Twojego Kościoła tego sługę ubogich, świętego Jana Antoniego Farinę, ponieważ dobrzy są dla wszystkich przykładem heroicznego śpiewu, głębokiej pokory i posłuszeństwa oświeconego wiarą. Udziel nam Panie, za jego wstawiennictwem, potrzebnych nam łask [wymienić ją...]
 
 ## Modlitwa do św. Jana Apostoła
 
@@ -62692,7 +60341,7 @@ Boże, który jesteś siłą tych, którzy mają nadzieję w Tobie, dałeś Twem
 
 Modlitwa za wstawiennictwem św. Jana Chryzostoma
 
-Boże, mocy ufających Tobie, Ty sprawiłeś, że święty Jan Chryzostom wsławił się wymową i męstwem w znoszeniu prześladowań, oświeć nas jego nauką  i umocnij przykładem nieugiętej cierpliwości. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
+Boże, mocy ufających Tobie, Ty sprawiłeś, że święty Jan Chryzostom wsławił się wymową i męstwem w znoszeniu prześladowań, oświeć nas jego nauką i umocnij przykładem nieugiętej cierpliwości. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
 
 ## Modlitwa do św. Jana Chrzciciela
 
@@ -62938,7 +60587,7 @@ Pomagaj mi zawsze szukać prawdy, czynić dobro i wiernie podążać drogą Chry
 
 Modlitwa do św. Jana Kantego
 
-Święty Janie Kanty, Mistrzu Krakowskiej Akademii i rodaku miasta Kęt, jakoś za życia miał osobliwą cześć i nabożeństwo do Najświętszej Bogurodzicy, Królowej Polski, tak dziś przez Jej wstawiennictwo uproś u Boga  zmiłowanie dla Ojczyzny naszej, aby otoczona blaskiem potęgi i chwały była zawsze przedmurzem wiary i Kościoła świętego katolickiego!
+Święty Janie Kanty, Mistrzu Krakowskiej Akademii i rodaku miasta Kęt, jakoś za życia miał osobliwą cześć i nabożeństwo do Najświętszej Bogurodzicy, Królowej Polski, tak dziś przez Jej wstawiennictwo uproś u Boga zmiłowanie dla Ojczyzny naszej, aby otoczona blaskiem potęgi i chwały była zawsze przedmurzem wiary i Kościoła świętego katolickiego!
 
 Święty Patronie nasz, dobry nauczycielu strzeż nauki polskiej przed ciemnotą błędu, aby ci, którzy światło wiedzy niosą przed Narodem, mieli tę mądrość, która Tobie ukazała Królestwo Boże!
 
@@ -63098,7 +60747,7 @@ Krótka modlitwa do św. Jana Nepomucena
 
 Modlitwa do św. Jana Nepomucena
 
-Boże! Któremu obrzydliwi są obmówcy i któryś napominał, żeby się nie łączyć z nimi, proszę Cię przez zasługi świętego Jana Nepomucena, który wolał ponieść tortury i śmierć męczeńską niż wyjawić sekret, strzeż mnie od jadu obmowy i wielomówstwa, od złego i przewrotnego towarzystwa, wszelkiego kłamstwa i zdrady, od świętokradzkiej spowiedzi, wszelkiej niezgody i kłótni, spraw, żeby mowa moja zawsze była skierowana do zbudowania bliźnich. Daj za Jego wstawiennictwem zważać na wypowiadane słowa i raczej wszelkie ponieść w tym życiu  przykrości, aniżeli duszy przez niewstrzemięźliwość w mowie przynieść szkodę. Przez Pana naszego, Jezusa Chrystusa, który żyje i króluje na wieki wieków. Amen.
+Boże! Któremu obrzydliwi są obmówcy i któryś napominał, żeby się nie łączyć z nimi, proszę Cię przez zasługi świętego Jana Nepomucena, który wolał ponieść tortury i śmierć męczeńską niż wyjawić sekret, strzeż mnie od jadu obmowy i wielomówstwa, od złego i przewrotnego towarzystwa, wszelkiego kłamstwa i zdrady, od świętokradzkiej spowiedzi, wszelkiej niezgody i kłótni, spraw, żeby mowa moja zawsze była skierowana do zbudowania bliźnich. Daj za Jego wstawiennictwem zważać na wypowiadane słowa i raczej wszelkie ponieść w tym życiu przykrości, aniżeli duszy przez niewstrzemięźliwość w mowie przynieść szkodę. Przez Pana naszego, Jezusa Chrystusa, który żyje i króluje na wieki wieków. Amen.
 
 Święty Janie Nepomucenie, módl się za nami!
 
@@ -63114,7 +60763,7 @@ Boże, Światłości i Pasterzu dusz, który ustanowiłeś św. Jana biskupem w 
 
 Modlitwa o łaskę do św. Jana Neumanna
 
-Święty Janie Neumannie, wyjednaj mi u Ojca przez zasługi Jezusa Chrystusa, wstawiennictwo Maryi Dziewicy, przebaczenie moich grzechów, ostateczne wytrwanie w wierze i dar raju.  Wyjednaj i dla mnie szczególną łaskę [wymienic ją...], o którą teraz proszę za Twoim wstawiennictwem u Boga.
+Święty Janie Neumannie, wyjednaj mi u Ojca przez zasługi Jezusa Chrystusa, wstawiennictwo Maryi Dziewicy, przebaczenie moich grzechów, ostateczne wytrwanie w wierze i dar raju. Wyjednaj i dla mnie szczególną łaskę [wymienic ją...], o którą teraz proszę za Twoim wstawiennictwem u Boga.
 
 Modlitwa do św. Jana Neumanna, patrona osób cierpiących na choroby nowotworowe
 
@@ -63885,7 +61534,7 @@ Boże, Ty co roku dajesz nam radość ze wspomnienia świętej Juliany, która z
 
 Wspomnienie liturgiczne 19 czerwca
 
-Św. Juliana Falconieri (ok. 1270-1341) była włoską tercjarką serwitką i założycielką klasztoru sióstr trzeciego zakonu serwitów, znaną z życia pełnego pokory oraz posługi chorym.  Z pochodziła ze szlacheckiej rodziny we Florencji, a po śmierci ojca przyjęła habit i stworzyła wspólnotę "mantelatek".
+Św. Juliana Falconieri (ok. 1270-1341) była włoską tercjarką serwitką i założycielką klasztoru sióstr trzeciego zakonu serwitów, znaną z życia pełnego pokory oraz posługi chorym. Z pochodziła ze szlacheckiej rodziny we Florencji, a po śmierci ojca przyjęła habit i stworzyła wspólnotę "mantelatek".
 
 Krótka modlitwa do św. Juliany Falconieri
 
@@ -64181,7 +61830,7 @@ Modlitwa wstawiennicza do św. Józefa Bilczewskiego
 
 - Orędowniku dla swoich rodaków.
 
-Boże, Ty przez posługę świętego abp. Józefa Bilczewskiego łączyłeś w jeden apostolski Kościół wiernych różnych narodów, spraw, by i dzisiaj Kościół nadal łączył i obejmował swoją troską wszystkie narody.  Przez wstawiennictwo świętego Józefa Bilczewskiego prosimy Cię, Boże, spraw, aby nasze rodziny żyły w prawdziwej zgodzie i miłości. Niech wszyscy, którzy podejmują trud wychowania młodego pokolenia, dzięki Twojej Łasce mogli tu na ziemi cieszyć się owocami swojej pracy. Przez wstawiennictwo świętego Józefa biskupa prosimy o zdrowie ciała i duszy dla wszystkich chorych, cierpiących, zagubionych duchowo i wątpiących.  Boże, Ty sprawiłeś, że przez przykład życia świętego arcybiskupa Józefa Bilczewskiego, jego modlitwę i pracę, wielu młodych poświęciło się służbie kapłańskiej i zakonnej. Spraw, by i dziś nie zabrakło tych, którzy pójdą za głosem Twojego Syna Jezusa Chrystusa. Który żyje i króluje na wieki wieków. Amen.
+Boże, Ty przez posługę świętego abp. Józefa Bilczewskiego łączyłeś w jeden apostolski Kościół wiernych różnych narodów, spraw, by i dzisiaj Kościół nadal łączył i obejmował swoją troską wszystkie narody. Przez wstawiennictwo świętego Józefa Bilczewskiego prosimy Cię, Boże, spraw, aby nasze rodziny żyły w prawdziwej zgodzie i miłości. Niech wszyscy, którzy podejmują trud wychowania młodego pokolenia, dzięki Twojej Łasce mogli tu na ziemi cieszyć się owocami swojej pracy. Przez wstawiennictwo świętego Józefa biskupa prosimy o zdrowie ciała i duszy dla wszystkich chorych, cierpiących, zagubionych duchowo i wątpiących. Boże, Ty sprawiłeś, że przez przykład życia świętego arcybiskupa Józefa Bilczewskiego, jego modlitwę i pracę, wielu młodych poświęciło się służbie kapłańskiej i zakonnej. Spraw, by i dziś nie zabrakło tych, którzy pójdą za głosem Twojego Syna Jezusa Chrystusa. Który żyje i króluje na wieki wieków. Amen.
 
 Modlitwa za wstawiennictwem św. abp. Józefa Bilczewskiego
 
@@ -64516,11 +62165,11 @@ Boże, nasz Ojcze, wolności uciśnionych i Pocieszycielu ubogich, który powoł
 
 Modlitwa za wstawiennictwem św. Józefiny Bakhity ogłoszonej przez papieża Franciszka patronką współczesnych niewolników
 
-Św. Bakhito, Ty jako dziecko byłaś porwana i sprzedana. Ze strachu i traumatycznych przeżyć zapomniałaś nawet  własne  imię.Oddajemy  Ci  wszystkie  dziecizabrane  od  swoich  rodzin i brutalnie wykorzystywane. Niech skończy się ich niewolniczy los, niechprzywrócone zostanie im dzieciństwoi radość. MÓDL SIĘ ZA NIMI...
+Św. Bakhito, Ty jako dziecko byłaś porwana i sprzedana. Ze strachu i traumatycznych przeżyć zapomniałaś nawet własne imię.Oddajemy Ci wszystkie dziecizabrane od swoich rodzin i brutalnie wykorzystywane. Niech skończy się ich niewolniczy los, niechprzywrócone zostanie im dzieciństwoi radość. MÓDL SIĘ ZA NIMI...
 
 Św. Bakhito, Ty wiesz, co znaczy być niewolnikiem - nie mieć praw, być bitym, upokarzanym, traktowanym gorzej niż rzecz. Oddajemy Ci wszystkie ofiary handlu - ludzi oszukiwanych, wyzyskiwanych, używanych, dręczonych, doznających przemocy. Niech odzyskają wolność, niech będzie przywrócona im godność. MÓDL SIĘ ZA NIMI...
 
-Św. Bakhito, Ty nawet pomimo okrucieństw, które Ci wyrządzili handlarze umiałaś przebaczyć i modlić się za swoich oprawców.Oddajemy Ci wszystkich sprawców cierpienia;tych, którzy ogarnięci żądzą pieniądzai nieuporządkowanych zachcianek nie wahają się żerować na ludzkiej biedzie i słabości. Niech zaprzestaną krzywdzić, niech otworzą się na  łaskę nawrócenia i zadośćuczyniąofiarom. MÓDL SIĘ ZA NIMI...
+Św. Bakhito, Ty nawet pomimo okrucieństw, które Ci wyrządzili handlarze umiałaś przebaczyć i modlić się za swoich oprawców.Oddajemy Ci wszystkich sprawców cierpienia;tych, którzy ogarnięci żądzą pieniądzai nieuporządkowanych zachcianek nie wahają się żerować na ludzkiej biedzie i słabości. Niech zaprzestaną krzywdzić, niech otworzą się na łaskę nawrócenia i zadośćuczyniąofiarom. MÓDL SIĘ ZA NIMI...
 
 Św. Bakhito, kiedy dane Ci było poznać Boga żywego,byłaś bardzo wdzięczna za ten dar. Zapragnęłaś oddać się cała Bogui nigdy nie przestałaś ufać Jego dobroci. Oddajemy Ci wszystkich, którzy poprzez zadane im krzywdy zwątpili w obecność i troskę Boga. Niech Jego czuła miłość opatrzy ich rany i uzdrowi połamane życie. MÓDL SIĘ ZA NIMI...
 
@@ -64605,7 +62254,7 @@ Przez Chrystusa, Pana naszego. Amen.
 
 Modlitwa do św. Kajetana Kosmy Damiana Errico o wstawiennictwo
 
-Święty Kajetanie Errico, gorliwy sługo Boży, który z miłości do Jezusa i Maryi oddałeś całe swoje życie, uproś mi łaskę głębokiej wiary i ufności w Bożą Opatrzność. Ty, który w konfesjonale i na ulicach Neapolu głosiłeś miłosierdzie Ojca, pomóż mi odnaleźć drogę pokoju i pojednania. Wstawiaj się za mną w moich codziennych trudnościach, aby moje serce było  otwarte na Bożą miłość i gotowe do służby bliźnim. Przez Twoje wstawiennictwo proszę o łaskę, którą szczególnie noszę w sercu... [wymienić prośbę]. Amen.
+Święty Kajetanie Errico, gorliwy sługo Boży, który z miłości do Jezusa i Maryi oddałeś całe swoje życie, uproś mi łaskę głębokiej wiary i ufności w Bożą Opatrzność. Ty, który w konfesjonale i na ulicach Neapolu głosiłeś miłosierdzie Ojca, pomóż mi odnaleźć drogę pokoju i pojednania. Wstawiaj się za mną w moich codziennych trudnościach, aby moje serce było otwarte na Bożą miłość i gotowe do służby bliźnim. Przez Twoje wstawiennictwo proszę o łaskę, którą szczególnie noszę w sercu... [wymienić prośbę]. Amen.
 
 ## Modlitwa do św. Kajusa
 
@@ -64797,7 +62446,7 @@ Był autorem pobożnościowych stron internetowych o cudach eucharystycznych i o
 
 Jego życiowym mottem były słowa: "Wszyscy rodzą się jako oryginały, ale wielu umiera jako fotokopie".
 
-Dwa miesiące przed swoją śmiercią dowiedział się, że choruje na białaczkę. Choroba rozwinęła się bardzo szybko. 12 października 2006 zmarł, ofiarowując swoje życie za papieża i Kościół. Został pochowany w Asyżu. Jest patronem internautów. (www.kemsc.pl)
+Dwa miesiące przed swoją śmiercią dowiedział się, że choruje na białaczkę. Choroba rozwinęła się bardzo szybko. 12 października 2006 zmarł, ofiarowując swoje życie za papieża i Kościół. Został pochowany w Asyżu. Jest patronem internautów. (
 
 Krótka modlitwa do św. Karola Acutisa
 
@@ -64855,7 +62504,7 @@ Jak za dni Twej ziemskiej posługi, tak i dziś dla nas bądź ochroną, pomocą
 Osłaniaj Kościół nasz święty katolicki, kapłanów, a szczególnie maluczkich i chorych.
 
 Niech za Twoim wstawiennictwem wszechmogący i miłosierny Bóg, który cudami ciebie wsławić raczył,
- udzieli nam łaski [ wymienić ją... ] o jaką z ufnością się ku Niemu zwracamy.
+udzieli nam łaski [ wymienić ją... ] o jaką z ufnością się ku Niemu zwracamy.
 
 ## Modlitwa do św. Karola de Foucauld
 
@@ -65413,7 +63062,7 @@ Wspomnienie liturgiczne 15 marca
 
 Krótka modlitwa do św. Klemensa Hofbauera
 
-Najłaskawszy Boże, Ty obdarzyłeś świętego  Klemensa  niezwykłą  gorliwością  apostolską, spraw, abyśmy za jego wstawiennictwem byli zwiastunami królestwa Twojej łaski przez żywą wiarę i postępowali drogą Twoich przykazań.  Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobążyje i króluje w jedności Ducha Świętego, Bóg,    przez wszystkie wieki wieków. Amen.
+Najłaskawszy Boże, Ty obdarzyłeś świętego Klemensa niezwykłą gorliwością apostolską, spraw, abyśmy za jego wstawiennictwem byli zwiastunami królestwa Twojej łaski przez żywą wiarę i postępowali drogą Twoich przykazań. Przez naszego Pana Jezusa Chrystusa, Twojego Syna, który z Tobążyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
 
 Krótka modlitwa do św. Klemensa Hofbauera
 
@@ -65580,7 +63229,7 @@ Amen.
 
 Wspomnienie liturgiczne 18 lutego
 
-Konstancja urodziła się w około roku 325, jako Konstantyna, córka cesarza Konstantyna Wielkiego. Po zachorowaniu  na trąd dowiedziała się, że ratunkiem będzie udanie się do grobu św. Agnieszki, przy którym działy się liczne uzdrowienia. Konstancję postanowiła zostać chrześcijanką. Po przybyciu do grobu świętej męczennicy, Konstancja zakryła twarz i pograżyła się w modlitwiea. Kiedy wstała trąd zniknął z jej twarzy i została całkowiecie uzdrowiona. Resztę życia spędziła pomagając innym, czyli w ten sam sposób w jaki Bóg uczynił to dla niej. Pomagała chorym i niosła im nadzieję. Zmarła w około 354 roku, w pobliżu Bazyliki Św. Agnieszki, która była ufundowana przez Konstancję.
+Konstancja urodziła się w około roku 325, jako Konstantyna, córka cesarza Konstantyna Wielkiego. Po zachorowaniu na trąd dowiedziała się, że ratunkiem będzie udanie się do grobu św. Agnieszki, przy którym działy się liczne uzdrowienia. Konstancję postanowiła zostać chrześcijanką. Po przybyciu do grobu świętej męczennicy, Konstancja zakryła twarz i pograżyła się w modlitwiea. Kiedy wstała trąd zniknął z jej twarzy i została całkowiecie uzdrowiona. Resztę życia spędziła pomagając innym, czyli w ten sam sposób w jaki Bóg uczynił to dla niej. Pomagała chorym i niosła im nadzieję. Zmarła w około 354 roku, w pobliżu Bazyliki Św. Agnieszki, która była ufundowana przez Konstancję.
 
 Krótka modlitwa do św. Konstancji
 
@@ -66693,7 +64342,7 @@ Boże, który dałeś św. Marcelowi odwagę wyznawania wiary aż do męczeński
 
 Wspomnienie liturgiczne 16 stycznia
 
-Święty Marceli I był papieżem w latach 308-309, który po prześladowaniach Dioklecjana odnowił życie Kościoła i  wprowadził porządek wśród wspólnot rzymskich. Zmarł w nędzy na wygnaniu jako wyznawca, pozostając symbolem odwagi i wierności w trudnych czasach.
+Święty Marceli I był papieżem w latach 308-309, który po prześladowaniach Dioklecjana odnowił życie Kościoła i wprowadził porządek wśród wspólnot rzymskich. Zmarł w nędzy na wygnaniu jako wyznawca, pozostając symbolem odwagi i wierności w trudnych czasach.
 
 Krótka modlitwa do św. Marcelego I
 
@@ -67551,7 +65200,7 @@ Krótka modlitwa do św. Marka
 
 Modlitwa do św. Marka
 
-Boże, Ty powierzyłeś świętemu Markowi Ewangeliście misję głoszenia Dobrej Nowiny,  spraw, abyśmy dobrze korzystali z jego nauki i wiernie naśladowali Chrystusa. Który z Tobą żyje i króluje w jedności Ducha Świętego,  Bóg, przez wszystkie wieki wieków. Amen.
+Boże, Ty powierzyłeś świętemu Markowi Ewangeliście misję głoszenia Dobrej Nowiny, spraw, abyśmy dobrze korzystali z jego nauki i wiernie naśladowali Chrystusa. Który z Tobą żyje i króluje w jedności Ducha Świętego, Bóg, przez wszystkie wieki wieków. Amen.
 
 Modlitwa za wstawiennictwem św. Marka
 
@@ -67597,7 +65246,7 @@ Staniesz przy Sędziego tronie,
 
 Z naszych długów nas uwolnij
 
-I wyjednaj  łaskę Jego.
+I wyjednaj łaskę Jego.
 
 Bogu w Trójcy cześć na zawsze;
 
@@ -67635,7 +65284,7 @@ Wszechmocny, wieczny Boże, Twój Syn byt częstym gościem w domu św. Marty. S
 
 Modlitwa w trudnej sprawie do św. Marty
 
-O cudowna św. Marto uciekam się pod Twoją opiekę, powierzając się Tobie całkowicie o pomoc w moich potrzebach  i wsparciu w moich doświadczeniach. Zobowiązuję się tę modlitwę rozpowszechniać. Pocieszaj mnie w smutkach i potrzebach, o co usilnie proszę przez Twoją wielką radość, która napełnia, kiedy w domu Twoim w Betanii gościłaś Zbawiciela świata Jezusa.
+O cudowna św. Marto uciekam się pod Twoją opiekę, powierzając się Tobie całkowicie o pomoc w moich potrzebach i wsparciu w moich doświadczeniach. Zobowiązuję się tę modlitwę rozpowszechniać. Pocieszaj mnie w smutkach i potrzebach, o co usilnie proszę przez Twoją wielką radość, która napełnia, kiedy w domu Twoim w Betanii gościłaś Zbawiciela świata Jezusa.
 Proszę Cię, uproś dla mnie i dla mojej rodziny, abyśmy w sercach Boga zachowali, a przez to na lekarstwo w naszych troskach zasłużyli, a szczególnie w aktualnej potrzebie [wymienić ją...].
 
 Ja Ciebie proszę Wspomożycielko we wszystkich potrzebach, pokonaj wszystkie trudności tak jak zwyciężyłaś smoka kładąc go u swoich stóp. Amen.
@@ -67913,7 +65562,7 @@ Daj im dzisiaj, posługując
 się naszymi rękoma,
 ich chleb powszedni.
 Daj im za pośrednictwem naszej
- wyrozumiałej miłości
+wyrozumiałej miłości
 pokój i radość.
 
 ## Modlitwa do św. Matyldy
@@ -68191,11 +65840,11 @@ Wspomnienie liturgiczne 7 września
 
 Święty Melchior Grodziecki (ok. 1582-1619) był polskim jezuitą i kapłanem pochodzącym z Cieszyna, który gorliwie głosił Ewangelię i posługiwał wiernym w Czechach oraz na Węgrzech. Poniósł śmierć męczeńską w Koszycach, ponieważ odmówił wyrzeczenia się wiary katolickiej, a w 1995 roku został kanonizowany przez św. Jana Pawła II.
 
-Krótka modlitwa do św.  Melchiora Grodzieckiego
+Krótka modlitwa do św. Melchiora Grodzieckiego
 
 Święty Melchiorze Grodziecki, wierny kapłanie i męczenniku Chrystusa, wyproś mi łaskę mocnej wiary, odwagi w czynieniu dobra i wytrwałości w przeciwnościach. Pomagaj mi zawsze ufać Bogu i pozostać wiernym Ewangelii. Amen.
 
-Modlitwa do św.  Melchiora Grodzieckiego
+Modlitwa do św. Melchiora Grodzieckiego
 
 Prosimy Cię, Panie, nich nas wspierają modlitwy błogosławionego Melchiora, Męczennika, abyśmy ciesząc się jego zwycięstwem, naśladowali stałość w wierze. Przez Chrystusa, Pana naszego. Amen.
 
@@ -68310,7 +65959,7 @@ który nie chce poddać się
 Bogu i Jego świętej woli.
 
 Wstawiaj się za mną do Pana,
- abym zachwycony Bogiem
+abym zachwycony Bogiem
 wołał do Niego w każdej
 chwili mego życia:
 Któż jak Bóg! Amen.
@@ -68331,7 +65980,7 @@ Błagaj Boga Pokoju, aby zniweczył władzę szatana, siewcy zamętu i nie dozwo
 
 Niech przez Ciebie Królowa Aniołów, Niewiasta obleczona w słońce, zetrze głowę szatana i osłania swoje ziemskie dzieci przed jego złowrogim wpływem.
 
-Obrońco chwały Najwyższego, zanieś nasze prośby do Boga  i wyjednaj nam Jego miłosierdzie. Amen.
+Obrońco chwały Najwyższego, zanieś nasze prośby do Boga i wyjednaj nam Jego miłosierdzie. Amen.
 
 Na zakończenie powtarzamy trzykrotnie:
 
@@ -68459,7 +66108,7 @@ Modlitwa o uproszenie łask przez wstawiennictwo św. Mikołaja.
 
 Święty Mikołaju, Ciebie Bóg obdarzył wielkim przywilejem wspomagania ludzi. Wielu zwracającym się do Ciebie z różnymi kłopotami udzielałeś pomocy. Uciekamy się do Ciebie i błagamy o pomoc w tych sprawach, które pragniemy Ci przedstawić...
 
-Sławny w chrześcijańskim gronie,  Mikołaju, nasz Patronie! Za Twój przykład miłosierdzia, przyjmij od nas dziękczynienia. Mikołaju, nasz Patronie, zawsze stawaj nam w obronie, a swoimi modlitwami, Boga prosić racz za nami!
+Sławny w chrześcijańskim gronie, Mikołaju, nasz Patronie! Za Twój przykład miłosierdzia, przyjmij od nas dziękczynienia. Mikołaju, nasz Patronie, zawsze stawaj nam w obronie, a swoimi modlitwami, Boga prosić racz za nami!
 
 Uproś i Bogarodzicę, Maryję, czystą Dziewicę, by za nami się wstawiała, Syna swego ubłagała.
 
@@ -68855,7 +66504,7 @@ Modlitwa do św. Ojca Pio
 
 Modlitwa do św. Ojca Pio o wstawiennictwo
 
-Modlitwa  św. Ojca w sytuacjach trudnych i beznadziejnych
+Modlitwa św. Ojca w sytuacjach trudnych i beznadziejnych
 
 Modlitwa św. Jana Pawła II do św. Ojca Pio
 
@@ -68873,7 +66522,7 @@ Modlitwa do św. Ojca Pio o wstawiennictwo
 
 Święty Ojcze Pio, naznaczony świętymi znakami męki naszego Zbawiciela, Ciebie wybrał Bóg, abyś w naszych czasach na nowo ukazał potęgę i cuda Bożej miłości. Bądź w niebie naszym patronem, a gdy wzywamy Twojego potężnego wstawiennictwa u tronu Bożego Miłosierdzia, uproś nam przebaczenie grzechów, łaskę zjednoczenia z Jezusem Chrystusem w Eucharystii i radość trwania w Kościele świętym. Broń nas przed złym duchem, kieruj nasze kroki na drogę pokoju i naucz nas żyć w prawdzie i wolności dzieci Bożych. Amen.
 
-Modlitwa  św. Ojca w sytuacjach trudnych i beznadziejnych
+Modlitwa św. Ojca w sytuacjach trudnych i beznadziejnych
 
 O mój Jezu, Ty powiedziałeś: "Zaprawdę powiadam wam: proście, a otrzymacie, szukajcie, a znajdziecie, pukajcie, a będzie wam otworzone", wysłuchaj mnie, gdyż pukam, szukam i proszę o łaskę...
 
@@ -69097,7 +66746,7 @@ Modlitwa do św. Onufrego
 
 Święty Onufry, który obcowałeś z Bogiem na pustkowiu i ofiarowałeś swoje samotne życie za grzeszników, pokazałeś nam własnym przykładem, jak należy dochować wierności Bogu.
 
-Od Ciebie uczymy się pokory i miłości, abyśmy mogli oglądać Stwórcę w niebie. Jesteś naszym patronem, opiekunem i ojcem naszego kościoła. Tobie święty Onufry składamy podziękowanie za dotychczasową opiekę  nad naszą świątynią. Błagamy Cię z głębi serca, abyś nasz Kościół strzegł od wszelkich niebezpieczeństw, aby lud wierny mógł Panu Najwyższemu przed tym ołtarzem po wszystkie czasy składać cześć. Z ufnością i wiarą zawierzamy Twojej opiece: domy, pola, rodziny i samych siebie Amen
+Od Ciebie uczymy się pokory i miłości, abyśmy mogli oglądać Stwórcę w niebie. Jesteś naszym patronem, opiekunem i ojcem naszego kościoła. Tobie święty Onufry składamy podziękowanie za dotychczasową opiekę nad naszą świątynią. Błagamy Cię z głębi serca, abyś nasz Kościół strzegł od wszelkich niebezpieczeństw, aby lud wierny mógł Panu Najwyższemu przed tym ołtarzem po wszystkie czasy składać cześć. Z ufnością i wiarą zawierzamy Twojej opiece: domy, pola, rodziny i samych siebie Amen
 
 ## Modlitwa do św. Oskara
 
@@ -69141,7 +66790,7 @@ Wspomnienie liturgiczne 5 sierpnia
 
 Modlitwa do św. Oswalda z Nortumbrii
 
-Wszechmogący Boże, gdy przyszłość wydaje się niepewna, pomóż nam być wiernymi w modlitwie i zaufać temu, co już nam objawiłeś. Kiedy mamy możliwość posuwania naprzód Twojego dzieła,  daj nam odwagę i wytrwałość, abyśmy dobrze odgrywali swoją rolę jak przed wiekami czynił to św. Oswald. Przez Chrystusa, Pana naszego. Amen.
+Wszechmogący Boże, gdy przyszłość wydaje się niepewna, pomóż nam być wiernymi w modlitwie i zaufać temu, co już nam objawiłeś. Kiedy mamy możliwość posuwania naprzód Twojego dzieła, daj nam odwagę i wytrwałość, abyśmy dobrze odgrywali swoją rolę jak przed wiekami czynił to św. Oswald. Przez Chrystusa, Pana naszego. Amen.
 
 ## Modlitwa do św. Ottona z Bambergi
 
@@ -69201,7 +66850,7 @@ Boże, dawco wszystkich darów, ozdobiłeś św. Pacyfika cnotą niezwykłej cie
 
 Modlitwa do św. Pacyfika z San Severino
 
-O święty Pacyfiku z San Severino, wierny  sługo Boga, który z cierpliwością znosiłeś cierpienie oraz chorobę, wypraszaj nam łaskę ufności i wytrwałości w przeciwnościach.
+O święty Pacyfiku z San Severino, wierny sługo Boga, który z cierpliwością znosiłeś cierpienie oraz chorobę, wypraszaj nam łaskę ufności i wytrwałości w przeciwnościach.
 
 Pomóż nam przyjmować wolę Bożą z pokorą, zachować pokój serca w trudnościach i wzrastać w miłości do Chrystusa. Niech przez twoje wstawiennictwo otrzymamy potrzebne łaski i nigdy nie utracimy nadziei. Amen.
 
@@ -69985,7 +67634,7 @@ Wspomnienie liturgiczne 9 grudnia
 
 Krótka modlitwa do św. Piotra Fouriera
 
-Święty Piotrze Fourierze,  uczycielu ubogich i opiekunie dzieci, uproś nam serce otwarte na potrzebujących, mądrość w nauce i pokój w codzienności. Prowadź nas ku Chrystusowi. Amen.
+Święty Piotrze Fourierze, uczycielu ubogich i opiekunie dzieci, uproś nam serce otwarte na potrzebujących, mądrość w nauce i pokój w codzienności. Prowadź nas ku Chrystusowi. Amen.
 
 Modlitwa do św. Piotra Fouriera
 
@@ -70489,7 +68138,7 @@ Wspomnienie liturgiczne 23 marca
 
 Modlitwa do św. Rafki
 
-Panie Jezu, Ty powiedziałeś: "Szukajcie najpierw królestwa Bożego, a wszystko inne będzie wam dodane", proszę Cię za wstawiennictwem św. Rafki, która zjednoczyła swoje cierpienia z Twoimi ranami, oczyść moje serce ze wszystkiego, co się Tobie nie podoba. Ześlij na mnie i moich najbliższych obfitość Twojego błogosławieństwa duchowego i materialnego. Szczególnie  za jej wstawiennictwem proszę o łaskę [wymienić ją] na Twoją chwałę, Panie.
+Panie Jezu, Ty powiedziałeś: "Szukajcie najpierw królestwa Bożego, a wszystko inne będzie wam dodane", proszę Cię za wstawiennictwem św. Rafki, która zjednoczyła swoje cierpienia z Twoimi ranami, oczyść moje serce ze wszystkiego, co się Tobie nie podoba. Ześlij na mnie i moich najbliższych obfitość Twojego błogosławieństwa duchowego i materialnego. Szczególnie za jej wstawiennictwem proszę o łaskę [wymienić ją] na Twoją chwałę, Panie.
 
 Ojcze nasz, Zdrowaś Maryjo, Chwała Ojcu.
 
@@ -70831,7 +68480,7 @@ Modlitwa do św. Romana za ogarniętych rozpaczą
 
 Święty Romanie, orędowniku nasz przed Bogiem, miej w swej opiece wszystkich zrozpaczonych, przeżywających trudności, załamanych pod wpływem przykrości i życiowych ciosów. Módl się za tych, którzy są pogrążeni w depresji i nie widzą sensu swego życia.
 
-Pomóż im o św. Romanie, odnaleźć motywy życia i nadziei w krzyżu Chrystusa. Niech on stanie się dla nich jasnym źródłem światła w ich ciemnej nocy bezsiły i beznadziei. Niech przykład Chrystusa cierpiącego umocni ich. Niech stanie się zachętą i umocnieniem do dźwigania  własnego krzyża.
+Pomóż im o św. Romanie, odnaleźć motywy życia i nadziei w krzyżu Chrystusa. Niech on stanie się dla nich jasnym źródłem światła w ich ciemnej nocy bezsiły i beznadziei. Niech przykład Chrystusa cierpiącego umocni ich. Niech stanie się zachętą i umocnieniem do dźwigania własnego krzyża.
 
 Ty, który we wszystkim dostrzegałeś wolę Bożą i przyjmowałeś ją odważnie i z radością, uproś wszystkim cierpiącym duchowo, by doświadczyli miłującej bliskości Jezusa i Jego Bolesnej Matki i by w wierze szukali pocieszenia i siły.
 
@@ -71402,7 +69051,7 @@ Całe życie Mu oddając.
 
 Tą miłością rozpalona,
 
-Jej  potęgą zajaśniałaś,
+Jej potęgą zajaśniałaś,
 
 Bo umiłowałaś bardziej
 
@@ -71753,7 +69402,7 @@ Ucz nas pokonywać trudności i ufać Bogu w każdej sytuacji.
 
 Wypraszaj nam zdrowie ducha i ciała.
 
-Prowadź nas pewną drogą do nieba.  Amen.
+Prowadź nas pewną drogą do nieba. Amen.
 
 Modlitwa o łaskę do św. o. Stanisława Papczyńskiego
 
@@ -72036,7 +69685,7 @@ Modlitwa do św. Szymona Apostoła
 
 Panie Jezu Chryste Nauczycielu prawdy, naucz nas dróg prawa Twego i naśladowania Ciebie przez zasługi Świętego Szymona, który wraz ze św. Judą Tadeuszem poprzez działalność misyjną pozyskał dla Twojego Serca wielu wiernych, a na końcu swego życia oddanie i wierność prawdom Ewangelii przypieczętował śmiercią męczeńską.
 
-Św. Szymonie Apostole, nasz Patronie, pełny żarliwej miłości do Pana naszego, Jezusa Chrystusa - pozyskaj Bogu na wieczną wyłączność duszę moją przez Krew Jego Świętą na Krzyżu odkupioną - nawracaj ze złej drogi, wskazuj tę dobrą, abym nią zaszedł (zaszła) do Niebieskiej Ojczyzny, a tam mógł (mogła) radować się wiecznie oglądaniem Boga, który jest Drogą,  Prawdą i Życiem, Amen.
+Św. Szymonie Apostole, nasz Patronie, pełny żarliwej miłości do Pana naszego, Jezusa Chrystusa - pozyskaj Bogu na wieczną wyłączność duszę moją przez Krew Jego Świętą na Krzyżu odkupioną - nawracaj ze złej drogi, wskazuj tę dobrą, abym nią zaszedł (zaszła) do Niebieskiej Ojczyzny, a tam mógł (mogła) radować się wiecznie oglądaniem Boga, który jest Drogą, Prawdą i Życiem, Amen.
 
 Modlitwa o łaski do św. Szymona Apostoła
 
@@ -72667,7 +70316,7 @@ gdy dokończę
 - dopełnij łaską zrozumienia.
 
 Ty, który jesteś prawdziwym
- Bogiem i człowiekiem,
+Bogiem i człowiekiem,
 dawaj mi smak Bóstwa
 i dobrego człowieczeństwa.
 Amen.
@@ -73678,7 +71327,7 @@ Boże, uchroń nas, za wstawiennictwem świętego Wita, od pychy i wyniosłości
 
 Modlitwa do św. Wita o umocnienie w trudnościach
 
-Boże wszechmocny! Jeśli nas nawiedzasz nieszczęściami, to wzmacniaj nas łaską swoją, abyśmy je cierpliwie znosili, a utrwalali się w dobrym i zdołali najcięższe ofiary ponieść, jak  święty Wit dla Twojej czci, a naszego zbawienia. Przez Pana naszego, Jezusa Chrystusa, który króluje w Niebie i na ziemi. Amen.
+Boże wszechmocny! Jeśli nas nawiedzasz nieszczęściami, to wzmacniaj nas łaską swoją, abyśmy je cierpliwie znosili, a utrwalali się w dobrym i zdołali najcięższe ofiary ponieść, jak święty Wit dla Twojej czci, a naszego zbawienia. Przez Pana naszego, Jezusa Chrystusa, który króluje w Niebie i na ziemi. Amen.
 
 ## Modlitwa do św. Wojciecha
 
@@ -73848,7 +71497,7 @@ Wspomnienie liturgiczne 5 listopada
 
 Krótka modlitwa do św. Zachariasza
 
-Drogi Święty Zachariaszu, prosimy Cię o wstawiennictwo za nami. Obyśmy stali się podobni do Ciebie, łagodną i mądrą duszą. Proszę, módl się za nami, Święty Zachariaszu, aby Pan nas chronił i abyśmy mieli długie i zdrowe życie.  Przez Chrystusa Pana Naszego. Amen.
+Drogi Święty Zachariaszu, prosimy Cię o wstawiennictwo za nami. Obyśmy stali się podobni do Ciebie, łagodną i mądrą duszą. Proszę, módl się za nami, Święty Zachariaszu, aby Pan nas chronił i abyśmy mieli długie i zdrowe życie. Przez Chrystusa Pana Naszego. Amen.
 
 Modlitwa do św. Zachariasza
 
@@ -73990,7 +71639,7 @@ Niech Twoja modlitwa prowadzi mnie ku światłu Ewangelii. Amen.
 
 Wspomnienie liturgiczne 15 lutego
 
-Zygfryd był biskupem, misjonarzem Szwecji. Według podania najpierw apostołował w Danii, a następnie w  Norwegii, gdzie miał ochrzcić tamtejszego króla, Olafa III (Olofa) Skötkonunga (zm. 1030), który odtąd żarliwie szerzył wiarę w swojej ojczyźnie. Kult św. Zygfryda był w Skandynawii bardzo rozpowszechniony. Święty miał tam wiele kościołów wystawionych ku swojej czci. Na prośbę króla polskiego Zygmunta III Stolica Apostolska włączyła świętych szwedzkich do liturgii polskiej.
+Zygfryd był biskupem, misjonarzem Szwecji. Według podania najpierw apostołował w Danii, a następnie w Norwegii, gdzie miał ochrzcić tamtejszego króla, Olafa III (Olofa) Skötkonunga (zm. 1030), który odtąd żarliwie szerzył wiarę w swojej ojczyźnie. Kult św. Zygfryda był w Skandynawii bardzo rozpowszechniony. Święty miał tam wiele kościołów wystawionych ku swojej czci. Na prośbę króla polskiego Zygmunta III Stolica Apostolska włączyła świętych szwedzkich do liturgii polskiej.
 
 Krótka modlitwa do św. Zygfryda
 
@@ -74052,7 +71701,6 @@ Zgromadzenie Sióstr Świętego Józefa
 ul. Moniuszki 8, 31-518 Kraków
 ul. Mościckiego 34, 33-100 Tarnów
 ul. B. Prusa 28/IIb, 50-319 Wrocław
-www.jozefitki.pl
 
 ## Modlitwa do św. Zygmunta Szczęsnego Felińskiego
 
@@ -74237,11 +71885,11 @@ Przeczyste Serce Świętego Józefa, Lilio pokory i sprawiedliwości, wraz z Nie
 
 Modlitwa do Świętej Rodziny
 
-Boże, Ty z miłości do nas posłałeś Jednorodzonego Syna,  by każdy, kto w Niego wierzy nie zginął, lecz mógł mieć życie wieczne i w Świętej Rodzinie dałeś nam wzór życia. Spraw, abyśmy złączeni wzajemną miłością naśladowali w naszych rodzinach Jej cnoty.
+Boże, Ty z miłości do nas posłałeś Jednorodzonego Syna, by każdy, kto w Niego wierzy nie zginął, lecz mógł mieć życie wieczne i w Świętej Rodzinie dałeś nam wzór życia. Spraw, abyśmy złączeni wzajemną miłością naśladowali w naszych rodzinach Jej cnoty.
 
 Najświętsza Rodzino, obrazie Trójcy Przenajświętszej na ziemi, wspomagaj nas w naszych potrzebach. Wierzymy, że ze szczególną miłością spojrzysz na każdą rodzinę. Niech każda rodzina stanie się świątynią Bożą, w której panuje wzajemna miłość i pokój.
 
-Najświętsza Rodzino, której Opiekun - św. Józef jest wzorem miłości ojcowskiej, Matka Najświętsza - miłości macierzyńskiej, a Dziecię Jezus - posłuszeństwa i miłości synowskiej, oddajemy się pod Twoją opiekę prosząc, by rodzice i  dzieci, starzy i młodzi byli złączeni Twoją miłością.
+Najświętsza Rodzino, której Opiekun - św. Józef jest wzorem miłości ojcowskiej, Matka Najświętsza - miłości macierzyńskiej, a Dziecię Jezus - posłuszeństwa i miłości synowskiej, oddajemy się pod Twoją opiekę prosząc, by rodzice i dzieci, starzy i młodzi byli złączeni Twoją miłością.
 
 Z wiarą i ufnością przedstawiamy Tobie pragnienia i potrzeby wszystkich rodzin.
 
@@ -75325,7 +72973,7 @@ Matko Jezusa i nasza Matko. Matko Pomocy Nieustającej, wstaw się za nami u Syn
 
 Modlitwa do Matki Bożej w czasie rekolekcji
 
-O, Matko Nieustającej Pomocy, która z taką zadumą spoglądasz na dzieci Twoje. A w tym spojrzeniu jest wielka troskliwość zwłaszcza o	zbawienie i życie w łasce uświęcającej. Z dziecięcą ufnością przychodzimy dziś do Ciebie i błagamy o Twoje macierzyńskie wsparcie.
+O, Matko Nieustającej Pomocy, która z taką zadumą spoglądasz na dzieci Twoje. A w tym spojrzeniu jest wielka troskliwość zwłaszcza o zbawienie i życie w łasce uświęcającej. Z dziecięcą ufnością przychodzimy dziś do Ciebie i błagamy o Twoje macierzyńskie wsparcie.
 
 W naszej parafii odbywają się rekolekcje, wielki czas pokuty i nawrócenia. Wielu ludzi żyje w grzechach i oziębłości. Wielu gardzi słowem Bożym i nie korzysta z sakramentów św. Wielu postępuje drogami zła, które wiodą na zatracenie.
 
@@ -75430,7 +73078,7 @@ Wspomnienie liturgiczne 6 stycznia
 
 Święto Trzech Króli, obchodzone 6 stycznia, należy do najstarszych w Kościele i największych w roku kościelnym. Słowo epiphanos jest pochodzenia greckiego, oznacza zaś objawienie lub zjawienie się. Przez pierwsze trzy stulecia objawienie się Chrystusa narodowi wybranemu oraz Jego objawienie się jako Zbawcy wszystkich ludów ziemi były obchodzone tego samego dnia. Od czwartego wieku dzień 25 grudnia stał się Świętem Narodzin lub Bożym Narodzeniem, a dzień 6 stycznia Świętem Objawienia Pańskiego lub Trzech Króli. Nazwano je tak, gdyż Ewangelia mówi nam, że owego dnia mędrcy (dziś uważani za astrologów) przybyli ze Wschodu do Jeruzalem mówiąc: "Gdzie jest nowo narodzony król Żydowski? Ujrzeliśmy bowiem jego gwiazdę na Wschodzie i przybyliśmy oddać mu pokłon" (Mt 2,2).
 
-Mędrcy przybyli prawdopodobnie z Arabii, Chaldei lub Persji. Tradycja mówi, że było ich trzech: Kacper, Melchior i Baltazar. Proroctwo, że "gwiazda wzejdzie z Jakuba" i nauki proroka Daniela w Babilonii rozpowszechniły się na całym Wschodzie. Kiedy ukazała się tajemnicza gwiazda, mędrcy poznali, że  przyjście Mesjasza jest bliskie. Narodzić się miał w Judei. Idąc za gwiazdą dotarli do Betlejem. Wchodząc do ubogiej chaty znaleźli Dzieciątko z Maryją, Jego Matką. Upadli na twarz i oddali Mu pokłon. Następnie otworzyli szkatułki i ofiarowali Dzieciątku złoto, kadzidło i mirrę.
+Mędrcy przybyli prawdopodobnie z Arabii, Chaldei lub Persji. Tradycja mówi, że było ich trzech: Kacper, Melchior i Baltazar. Proroctwo, że "gwiazda wzejdzie z Jakuba" i nauki proroka Daniela w Babilonii rozpowszechniły się na całym Wschodzie. Kiedy ukazała się tajemnicza gwiazda, mędrcy poznali, że przyjście Mesjasza jest bliskie. Narodzić się miał w Judei. Idąc za gwiazdą dotarli do Betlejem. Wchodząc do ubogiej chaty znaleźli Dzieciątko z Maryją, Jego Matką. Upadli na twarz i oddali Mu pokłon. Następnie otworzyli szkatułki i ofiarowali Dzieciątku złoto, kadzidło i mirrę.
 
 Modlitwa na Uroczystość Objawienia Pańskiego (Trzech Króli)
 
@@ -75811,7 +73459,7 @@ Niech moc Twojego błogosławieństwa spocznie na nas i pozostanie na zawsze.
 
 Uświęć nas w prawdzie
 
-Panie Jezu,	który wziąłeś na siebie każdy rodzaj naszej słabości i cierpienia, każdy rodzaj ludzkiej nadziei, dziękujemy Ci i błogosławimy Ciebie.
+Panie Jezu, który wziąłeś na siebie każdy rodzaj naszej słabości i cierpienia, każdy rodzaj ludzkiej nadziei, dziękujemy Ci i błogosławimy Ciebie.
 
 Pragniemy odpowiedzieć miłością na Twoją miłość.
 
@@ -76076,7 +73724,7 @@ W imię Ojca i Syna i Ducha Świętego. Amen.
 
 Bądź pozdrowiona Niepokalana Dziewico, która od pierwszej chwili swego Niepokalanego Poczęcia, zwyciężyłaś pychę szatana. Bóg Ojciec tak Cię umiłował, o Maryjo, że wybrał Ciebie na Matkę swego Jednorodzonego Syna i tak umiłował świat, że wysłał Jezusa, "aby każdy, kto w Niego wierzy nie zginął, ale miał życie wieczne" (J 3,16). Twój Boski Syn, umierając na krzyżu za nasze grzechy, uczynił Cię naszą duchową Matką, Szafarką łask, abyś wspomagała nas, przybrane dzieci Ojca niebieskiego, w dochowaniu wierności przymierzu chrzcielnemu. Uproś nam wiarę żywą, która działa przez miłość, byśmy wypełniając przykazania Boga, we wszystkim wykonywali Jego świętą wolę. Tak bardzo tego pragnęłaś, zwracając się do sług w Kanie ze słowami: Czyńcie, cokolwiek Jezus wam powie! A ty. Panie, nasz Zbawicielu, mówisz nam, abyśmy miłowali Boga z całego naszego serca, z całej naszej duszy i z całej naszej mocy, i miłowali ludzi tak jak Ty ich umiłowałeś. Matko nasza i Królowo! Kiedy atakuje nas nasza własna słabość, szatan i świat, wstawiaj się za nami do Jezusa, aby nam okazał swoją łaskę i zmiłowanie.
 
- Posyłaj nam na pomoc twojego Hetmana niebieskiego, Michała Archanioła, wodza Zastępów Pańskich i Twoich Aniołów, których również jesteś Panią i Królową.
+Posyłaj nam na pomoc twojego Hetmana niebieskiego, Michała Archanioła, wodza Zastępów Pańskich i Twoich Aniołów, których również jesteś Panią i Królową.
 
 Święty Michale Archaniele, Patronie Kościoła Świętego, przyzywamy Twego wsparcia w walce z podstępnymi zasadzkami szatana. Na początku świata, przewodząc swoim Aniołom, strąciłeś z nieba szatana i zbuntowane anioły, więc i teraz wspieraj nas, gdy te przewrotne duchy ciemności chcą nas oderwać od Chrystusa i Kościoła, Jego Mistycznego Ciała. Jak wyprowadziłeś naród izraelski z niewoli faraona, tak i nas prowadź bezpiecznie do ziemi obiecanej Królestwa niebieskiego. Posyłaj swoich Aniołów, by nas wspierali w osiągnięciu zbawienia. Wodzu Mistycznego Ciała Chrystusa, prowadź nas do zwycięskiego boju z nieprzyjaciółmi naszego zbawienia.
 
@@ -76590,7 +74238,7 @@ Modlitwa odmawiana codziennie na Jasnej Górze podczas Mszy świętych.
 
 ## Modlitwa o pokój na świecie i w sercu
 
-O Panie Jezu, przy Twoim narodzeniu aniołowie zwiastowali ziemi pokój. W naszej modlitwie o	pokój dla świata i w naszym sercu przywołujemy Ciebie - Księcia pokoju.
+O Panie Jezu, przy Twoim narodzeniu aniołowie zwiastowali ziemi pokój. W naszej modlitwie o pokój dla świata i w naszym sercu przywołujemy Ciebie - Księcia pokoju.
 
 Prosimy, aby ludzie nie musieli doświadczać okrucieństwa wojen. Niech nigdy nie będzie płaczu dzieci, spalonych domów, uciekających rodzin z walizkami, do których niewiele można zabrać. Niech nie będzie rozwianych dziecięcych marzeń, bo dorośli rozpętali wojny w swoich sercach i w narodach. Proszę, Boże, niech żołnierze maszerują w kolorowych pokojowych defiladach, a nie giną na wojnach. Niech wszyscy ludzie żyją w pokoju i zawsze modlą się o niego.
 
@@ -76701,13 +74349,13 @@ Boże, który chcesz być Radością naszych młodzieńczych dni, nie bacz na ni
 
 ## Modlitwa o radość
 
-Boże, dawco Radości, spraw, abyśmy dostrzegali jak wiele jest powodów do wdzięczności Tobie. Niech nasze serca zostaną uzdrowione z wszelkiej obojętności i ślepoty wobec Twoich darów, których tak hojnie nam udzielasz. Daj nam dostrzec Twoją miłość, którą nam ukazujesz poprzez  codzienność. Spraw, abyśmy coraz częściej Tobie z serca dziękowali za wszystko, co nas spotyka.
+Boże, dawco Radości, spraw, abyśmy dostrzegali jak wiele jest powodów do wdzięczności Tobie. Niech nasze serca zostaną uzdrowione z wszelkiej obojętności i ślepoty wobec Twoich darów, których tak hojnie nam udzielasz. Daj nam dostrzec Twoją miłość, którą nam ukazujesz poprzez codzienność. Spraw, abyśmy coraz częściej Tobie z serca dziękowali za wszystko, co nas spotyka.
 
 Twórco Radośći! Daj nam radość serca, aby więcej było w nas uśmiechu niż smutku, więcej optymizmu, niż pesymizmu w naszym życiu. Niech radość z samego faktu bycia Twoim dzieckiem, przepełnia nasze serca i promieniuje w otoczeniu! Niech nasze serca śpiewają Tobie hymn uwielbienia za godne podziwu dzieło Odkupienia! Niech ten drogocenny dar Twojego Ducha obfituje w naszym życiu i otwiera nasze serca na miłość i pokój.
 
 Maryjo, Oblubienico Ducha świętego ucz nas otwierać się na Ducha Świetego i Jego dary, a następnie jak dzielić się nimi ze wszystkimi, których spotykamy. Amen.
 
-Radujcie się zawsze w Panu; jeszcze raz powtarzam: radujcie się! Niech będzie znana wszystkim ludziom wasza wyrozumiała łagodność: Pan jest blisko! O nic się już zbytnio nie troskajcie, ale w każdej sprawie wasze prośby przedstawiajcie Bogu w modlitwie i błaganiu z dziękczynieniem!  A pokój Boży, który przewyższa wszelki umysł, będzie strzegł waszych serc i myśli w Chrystusie Jezusie. Flp 4,4-9
+Radujcie się zawsze w Panu; jeszcze raz powtarzam: radujcie się! Niech będzie znana wszystkim ludziom wasza wyrozumiała łagodność: Pan jest blisko! O nic się już zbytnio nie troskajcie, ale w każdej sprawie wasze prośby przedstawiajcie Bogu w modlitwie i błaganiu z dziękczynieniem! A pokój Boży, który przewyższa wszelki umysł, będzie strzegł waszych serc i myśli w Chrystusie Jezusie. Flp 4,4-9
 
 ## Modlitwa o radość w służbie Bożej
 
@@ -77898,7 +75546,7 @@ I z Duchem Świętym społecznie,
 Teraz i bez końca wiecznie.
 
 św. Ambroży z Mediolanu (339-397),
- przekł. ks. St. Grochowski (XVII w.)
+przekł. ks. St. Grochowski (XVII w.)
 
 Modlitwa o wschodzie słońca
 
@@ -79003,7 +76651,7 @@ do duszy tak, iż niemal zapominam
 o Boskiej Opatrzności.
 
 O święty mój Orędowniku,
- ty mnie nie możesz
+ty mnie nie możesz
 opuścić w tym moim
 smutnym położeniu.
 Nie odejdę od stóp Twoich,
@@ -79528,7 +77176,7 @@ Zdrowaś Maryjo... Wierzę w Boga...
 
 Modlitwa wieczorna
 
-Oto jestem Panie. Dzień mój ma się ku końcowi. Jeżeli zrobiłem dziś coś dobrego, dziękuję Ci za to, Panie. Jeżeli zgrzeszyłem, Twoja miłość niech przebaczy mi moją ciągle powtarzającą się słabość. W tej ciszy nocnej, w której wyczuwam Ciebie - myślę o innej nocy, o tej, która nadejdzie, gdy oczy moje po raz ostatni ujrzą światło ziemi. Śmierć nadejdzie tak samo, jak nadchodzi noc, równie nieunikniona i	tak jak ona głęboka. Spraw, aby była najpiękniejszą z mych nocy.
+Oto jestem Panie. Dzień mój ma się ku końcowi. Jeżeli zrobiłem dziś coś dobrego, dziękuję Ci za to, Panie. Jeżeli zgrzeszyłem, Twoja miłość niech przebaczy mi moją ciągle powtarzającą się słabość. W tej ciszy nocnej, w której wyczuwam Ciebie - myślę o innej nocy, o tej, która nadejdzie, gdy oczy moje po raz ostatni ujrzą światło ziemi. Śmierć nadejdzie tak samo, jak nadchodzi noc, równie nieunikniona i tak jak ona głęboka. Spraw, aby była najpiękniejszą z mych nocy.
 
 Zasypiając dzisiejszego wieczora, ofiaruję Ci duszę moją tak, jakby to była godzina mej śmierci. Ojcze, przyjmij mnie. Spraw, bym zasypiając spokojnie, nauczył się umierać.
 
@@ -79697,7 +77345,7 @@ Modlitwa za kapłanów
 
 Boże, Stwórco rodzaju ludzkiego, który wybrałeś sobie spośród ludzi kapłanów, naczynia Twojego nieprzebranego miłosierdzia i pośredników Twojej zbawczej łaski, prosimy Cię dzisiaj dla nich, w imieniu całego Ludu Bożego, o świętość i wytrwałość w powołaniu.
 
-Przez Ofiarę Twojego Jednorodzonego Syna, która spełnia się na każdym ołtarzu, pomnażaj w nich apostolską wiarę, wzbudzaj niezachwianą ufność i	zapalaj ich zwycięską miłością, aby Ciebie nade wszystko i ponad wszystkich kochali i spalali się ofiarnie w służbie dusz.
+Przez Ofiarę Twojego Jednorodzonego Syna, która spełnia się na każdym ołtarzu, pomnażaj w nich apostolską wiarę, wzbudzaj niezachwianą ufność i zapalaj ich zwycięską miłością, aby Ciebie nade wszystko i ponad wszystkich kochali i spalali się ofiarnie w służbie dusz.
 
 Chroń ich przed pokusami ciała i świata, strzeż ich przed pokusami wroga dusz, podtrzymaj ich w chwilach przepracowania, walk, pocieszaj w smutkach i krzyżach, nieodłącznych od misji zbawiania dusz.
 Przyjmij nasze modlitwy i ofiary w intencji kapłanów i złącz je z Ofiarą Twego umiłowanego Syna, a naszego Pana Jezusa Chrystusa. Amen.
@@ -79940,7 +77588,6 @@ Przez Chrystusa Pana naszego.
 Amen.
 
 Pomoc Kościołowi w Potrzebie
-www.pkwp.org
 
 ## Modlitwa za misjonarzy
 
@@ -80257,7 +77904,7 @@ z przyczyn trudnej sytuacji, którą dziś przeżywamy.
 
 Zwierciadło sprawiedliwości! Daj nam łaskę zrozumienia, że odnowę narodu trzeba zacząć od własnego serca. Spraw, abyśmy nie poprzestali na oskarżaniu innych i wyliczaniu ich przewinień.
 
-Ucieczko grzesznych, ulecz nasze sumienia, daj nam poznać wszystkie nasze winy, wielkie  i małe. Pomóż zerwać z grzechem i obojętnością. Uchroń nas od niewiary, która jest źródłem wszelkiego zła. Tym, którzy swe siły i zdolności poświęcają walce z Bogiem, udziel łaski nawrócenia. Daj opamiętanie nietrzeźwym, którzy tak poniżają w sobie godność człowieka i marnują wspólne dobro narodu. Matkom i ojcom przypomnij odpowiedzialność za dar rodzicielstwa, aby nikt w naszej Ojczyźnie nie podnosił ręki na bezbronne życie, bo krew niewinnych woła z ziemi do Boga. Uratuj nas przed zepsuciem moralnym, które odbiera narodowi siłę ducha i prowadzi do ruiny. Naucz nas poszanowania mienia społecznego, abyśmy nigdy nie przywłaszczali sobie i nie marnowali tego, co jest wspólnym dobrem wszystkich dzieci Ojczyzny. Obroń nas przed rozbiciem i niezgodą społeczną, aby żadne podziały nie osłabiały naszej wewnętrznej spoistości.
+Ucieczko grzesznych, ulecz nasze sumienia, daj nam poznać wszystkie nasze winy, wielkie i małe. Pomóż zerwać z grzechem i obojętnością. Uchroń nas od niewiary, która jest źródłem wszelkiego zła. Tym, którzy swe siły i zdolności poświęcają walce z Bogiem, udziel łaski nawrócenia. Daj opamiętanie nietrzeźwym, którzy tak poniżają w sobie godność człowieka i marnują wspólne dobro narodu. Matkom i ojcom przypomnij odpowiedzialność za dar rodzicielstwa, aby nikt w naszej Ojczyźnie nie podnosił ręki na bezbronne życie, bo krew niewinnych woła z ziemi do Boga. Uratuj nas przed zepsuciem moralnym, które odbiera narodowi siłę ducha i prowadzi do ruiny. Naucz nas poszanowania mienia społecznego, abyśmy nigdy nie przywłaszczali sobie i nie marnowali tego, co jest wspólnym dobrem wszystkich dzieci Ojczyzny. Obroń nas przed rozbiciem i niezgodą społeczną, aby żadne podziały nie osłabiały naszej wewnętrznej spoistości.
 
 Matko Miłosierdzia, pomóż szczególnie tym, którzy daleko odeszli od Boga, którzy przez grzech odwrócili się od Niego. Spraw, aby przez szczerą skruchę i spowiedź powrócili do Twojego Syna. Pomóż tym, którzy nie mają odwagi przystąpić do konfesjonału. Doprowadź do pojednania z Bogiem naszych braci z najdalszych dróg, z najbardziej powikłanych sytuacji życiowych. Ratuj tych, którzy utracili nadzieję i nie mają siły dźwignąć się z grzechu.
 
@@ -80720,7 +78367,7 @@ Modlitwa za chorych na ciele i duszy
 
 Jezu, Boski Zbawicielu, przyjmij mnie do Twego sanatorium modlitwy, do tej Boskiej Lecznicy dusz ludzkich. Wołam do Ciebie, jak wołali Apostołowie: "Panie, naucz mnie modlić się..." Spraw, abym nie lękał się modlitwy, nie unikał okazji do spojrzenia Ci w oczy, choćby Twe oczy były pełne bólu i wyrzutu z powodu moich ciągłych niewierności.
 
- Spraw, Panie, abym się nie lękał spojrzeć w swoje wnętrze pełne egoizmu, pychy, szukania siebie. Niech trąd moich grzechów napełni Cię litością dla Tego stworzenia, które tak często zapominało o Tobie, jedynym Zbawicielu. Przeniknij me serce żalem Piotra, skruchą Magdaleny, miłością Jana, abym nigdy nie uciekał spod Twojego krzyża, z którego płynie krew zbawienia dla wszystkich.
+Spraw, Panie, abym się nie lękał spojrzeć w swoje wnętrze pełne egoizmu, pychy, szukania siebie. Niech trąd moich grzechów napełni Cię litością dla Tego stworzenia, które tak często zapominało o Tobie, jedynym Zbawicielu. Przeniknij me serce żalem Piotra, skruchą Magdaleny, miłością Jana, abym nigdy nie uciekał spod Twojego krzyża, z którego płynie krew zbawienia dla wszystkich.
 
 Jezu, drogi Zbawicielu, rozwiąż mój język, stop lody mego serca, napełnij mnie Twoim Duchem Pocieszycielem, którego zesłałeś na Apostołów, abym nieprzerwanie sławił Twoje miłosierdzie i Twoją nieskończoną miłość. Niech ta modlitwa natchniona przez Ducha Świętego obejmie wszystkich moich cierpiących braci, wszystkie moje cierpiące siostry, wszystkich ludzi Twojego Kościoła, abyśmy wszyscy wielbiąc Ciebie na ziemi, mogli kochać Cię wiecznie w niebie w wielkiej Wspólnocie Miłości. Amen.
 
@@ -80740,7 +78387,7 @@ Chwała Ojcu....
 
 Ojcze nasz...,
 
- Zdrowaś Maryjo...,
+Zdrowaś Maryjo...,
 
 Chwała Ojcu....
 
@@ -80948,7 +78595,7 @@ Boże Miłosierny,
 
 Ty znasz serca wszystkich ludzi i widzisz ich potrzeby. Prosimy Cię za ubogich, opuszczonych i zapomnianych, abyś dał im siłę, nadzieję i ludzi gotowych nieść pomoc.
 
-Niech Twoja miłość rozświetla ich codzienność, a nasze serca otworzą się na gesty solidarności. Uczyń nas narzędziami pokoju i dobra,  aby nikt nie czuł się samotny ani odrzucony.
+Niech Twoja miłość rozświetla ich codzienność, a nasze serca otworzą się na gesty solidarności. Uczyń nas narzędziami pokoju i dobra, aby nikt nie czuł się samotny ani odrzucony.
 
 Przez Chrystusa, Pana naszego. Amen.
 
@@ -81230,5491 +78877,6 @@ który mówi do mnie.
 
 Jezu, bądź w nas.
 
-## Modlitwy
-
-Nie trzeba wielu słów aby Mi się przypodobać - wystarczy, że Mnie bardzo kochasz.
-Mów do Mnie, jak gdybyś rozmawiał ze swoim przyjacielem...
-
-Modlitwy codzienne
-
-Ojcze nasz
-
-Zdrowaś Mario
-
-Wyznanie wiary - Credo
-
-Wyznanie wiary - Skład Apostolski
-
-Pacierz poranny i wieczorny
-
-Anioł Pański
-
-Modlitwa do św. Michała Archanioła
-
-Modlitwa poranna
-
-Liturgiczna modlitwa poranna
-
-Modlitwa wieczorna
-
-Modlitwy przy posiłkach
-
-Podczas nauki
-
-Nabożeństwo "Trzech Zdrowaś Mario"
-
-Regina caeli
-
-Antyfona dnia
-
-Antyfona nocy
-
-Modlitwy w ciągu dnia
-
-Pacierz wieczorny
-
-Propozycja układu modlitwy porannej
-
-Propozycja układu modlitwy wieczornej
-
-Wieczorny rachunek sumienia
-
-Codzienna modlitwa za Ojczyznę - Apel Jasnogórski
-
-Często odmawiane modlitwy i akty
-
-Wiara, nadzieja i miłość
-
-Uwielbienie Trójcy Świętej
-
-Duszo Chrystusowa...
-
-Modlitwa św. Bernarda
-
-Modlitwa do Chrystusa Ukrzyżowanego z odpustem
-
-Akty uwielbienia
-
-Akt uwielbienia Miłości Miłosiernej
-
-Modlitwa do Pana Jezusa w Najświętszym Sakramencie
-
-Akt zawierzenie się Bogu
-
-Akt doskonałego zawierzenia
-
-Modlitwy do Pana Jezusa
-
-Kwadrans przed Przenajświętszym
-
-Kochaj Mnie teraz...
-
-Zostań ze mną, Panie
-
-Akt poświęcenia się Najświętszemu Sercu Pana Jezusa
-
-Osobiste Poświęcenie się Najświętszej Krwi Pana Jezusa
-
-Wyznanie panowania Jezusa
-
-Nowenna zawierzenia NSJ
-
-Modlitwa Jezusowa
-
-Codzienne ofiarowanie
-
-Modlitwa do Serca Jezusowego
-
-Modlitwa Rafała Kalinowskiego do Najświętszego Serca Pana Jezusa
-
-Modlitwa do Krzyża Świętego
-
-Modlitwa do Najświętszego Oblicza Pana Jezusa
-
-Modlitwy do Ducha Świętego
-
-Hymny do Ducha Świętego
-
-Akt poświęcenia się Duchowi Świętemu
-
-Wezwania do Ducha Świętego
-
-Prośby o łaski Ducha Świętego
-
-Modlitwa o Ducha Świętego
-
-Modlitwa o siedem darów Ducha Świętego
-
-Modlitwa codzienna do Ducha Świętego
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity (II)
-
-Koronka do św. Rity
-
-Krótka nowenna do św. Rity
-
-Trzydniowe nabożeństwo za chorych
-
-Modlitwa na różne okoliczności
-
-Modlitwa Kościoła
-
-Modlitwy do św. Józefa
-
-Modlitwy do świętego Józefa
-
-Wezwania do świętego Józefa
-
-Oddanie się w opiekę świętemu Józefowi
-
-Różaniec św. Józefa
-
-Trzydniowe nabożeństwo do świętego Józefa w nagłej potrzebie
-
-Szukanie pomocy za wstawiennictwem świętego Józefa
-
-Modlitwa do Opiekuna samotnych
-
-Modlitwa do świętego Józefa podyktowana przez Maryję
-
-Telegram do św. Józefa
-
-Litania do św. Józefa
-
-Krótka litania do św. Józefa
-
-Nowenna do św. Józefa
-
-Różaniec ku czci Świętego Józefa
-
-Modlitwa męża i ojca do św. Józefa
-
-Modlitwy do św. Andrzeja Boboli
-
-Modlitwy o wstawiennictwo i pomoc Andrzeja Boboli
-
-Modlitwy do św. Andrzeja Boboli
-
-Akt zawierzenia rodziny św. Andrzejowi Boboli
-
-Nowenna do św. Andrzeja Boboli
-
-Modlitwy św. Benedykta
-
-Modlitwa do św. Benedykta
-
-Modlitwa do św. Benedykta z Nursji, Patrona Europy
-
-Litania do św. Benedykta
-
-Polecenie się opiece św. Benedykta
-
-Modlitwy do Aniołów
-
-Aniele Boży
-
-Modlitwa do mojego Anioła Stróża
-
-Akty strzeliste
-
-Modlitwy różne
-
-Poświęcenie się św. Michałowi Archaniołowi
-
-Modlitwa o opiekę Anioła Stróża
-
-Prośby do Anioła Stróża
-
-Modlitwa do św. Gabriela Archanioła
-
-Modlitwa do św. Rafała Archanioła
-
-Modlitwa do Archaniołów: Michała, Gabriela i Rafała
-
-Koronka do św. Michała Archanioła
-
-Różaniec do św. Michała Archanioła
-
-Modlitwy do Maryi
-
-Pod Twoją obronę
-
-Zdrowaś Maryjo - św. Cyryl
-
-Wstawiaj się za mną
-
-Przez Ciebie Bóg do nas mówi
-
-Modlitwa dziękczynna Akatystu
-
-Przynieś każdemu to, czego mu potrzeba
-
-Podziękowanie Maryi
-
-Witaj Królowo
-
-Akt Osobistego Oddania się Matce Bożej
-
-Akt oddania się Niepokalanemu Poczęciu
-
-Modlitwa do Maryi o wytrwanie
-
-Modlitwa do Matki kapłanów
-
-Modlitwa w smutku i niepokoju serca
-
-Modlitwa do Najświętszej Maryi Panny Królowej Polski
-
-Modlitwa do Matki Bożej z Guadalupe
-
-Modlitwa do Matki Boskiej Bolesnej
-
-Modlitwa do Niepokalanej Cudownego Medalika
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do Dziewicy Maryi
-
-Modlitwa do Najświętszej Maryi Panny z Lourdes
-
-Koronki
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Nowenny
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do Dzieciątka Jezus (II)
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Charbela
-
-Nowenna za wstawiennictwem św. Maksymiliana Marii Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Modlitwy w innych językach
-
-Modlitwy po łacinie
-
-"Ojcze Nasz" w wielu językach
-
-Wasze modlitwy
-
-Modlitwa o poranku
-
-"Modlitwa I"
-
-"Boże mój Drogi..."
-
-"Napełnij mnie swoją mocą..."
-
-"Modlitwa o siły"
-
-"Modlitwy I-VIII"
-
-"Modlitwa za ofiary Chorzowa"
-
-"Moja modlitwa w depresji..."
-
-Każdego dnia jestem Twój!
-
-Modlitwa dziewczyny zakochanej w księdzu
-
-Modlitwa osoby która jest świadkiem kłótni w rodzinie
-
-Koronka do Miłości Chrystusowej
-
-Modlitwa Matki zaginionego dziecka
-
-Modlitwa kapłana
-
-Modlitwa za kapłanów z mojej parafii
-
-Modlitwa o wstawiennictwo Kardynała Stefana Wyszyńskiego
-
-Modlitwa księcia Filipa
-
-Modlitwy do Boga Ojca
-
-Modlitwa o pozytywny wynik egzaminu na prawo jazdy
-
-Litanie
-
-Litania do Anioła Stróża
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania do Dzieciątka Jezus
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do wszystkich świętych
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania o męce Pańskiej
-
-Litania za zmarłych
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania do Imienia Maryi
-
-Litania o Krzyżu Świętym
-
-Litanie do świętych i błogosławionych
-
-Litania do św. Alojzego
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Barbary
-
-Litania do św. Dominika
-
-Litania do św. Elżbiety
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Ludwika
-
-Litania do św. Maksymiliana
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Kamila
-
-Litania do św. Klary
-
-Litania do św. Stanisława Kostki
-
-Litania do św. Tarsycjusza
-
-Litania do św. Rity
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Jana Pawła II
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Brata Alberta
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Ojca Pio
-
-Litania do św. Peregryna
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Szarbela
-
-Litania do Świętej Teresy od Dzieciątka Jezus
-
-Modlitwa przebaczenia
-
-Modlitwa przebaczenia
-
-Modlitwa o dar przebaczenia
-
-Modlitwa o pokój serca
-
-Spontaniczne
-
-O dobre przyjęcie
-
-Modlitwa poranna
-
-Modlitwa poranna II
-
-Dzięki Ci Panie Jezu
-
-Błogosławieństwo...
-
-Modlitwy o uzdrowienie
-
-Modlitwa o pokorę
-
-Modlitwa o oddanie się
-
-Modlitwa o uzdrowienie
-
-W ciężkim strapieniu
-
-Modlitwa o uwolnienie
-
-Modlitwa o miłość bez lęku
-
-Modlitwa uwolnienia od złego
-
-Modlitwa o uzdrowienie duszy i ciała
-
-Modlitwa o zdrowie
-
-Modlitwy mężczyzny
-
-Codzienna modlitwa o wolność
-
-Niezwykłe
-
-Jezu, Ty się tym zajmij - Akt oddania się Jezusowi
-
-Modlitwy "oddania"
-
-Oddanie się Opatrzności Bożej
-
-Modlitwy zawierzenia
-
-Modlitwa o wykonanie upodobania Bożego
-
-Modlitwa o miłość Bożą
-
-Modlitwa grzesznika
-
-Modlitwa o mądrość
-
-Moja ostatnia modlitwa
-
-Modlitwa św. Tomasza z Akwinu
-
-Pozostań ze mną, Panie
-
-Prowadź mnie Panie
-
-Modlitwa uwielbienia
-
-Najpiękniejsze modlitwy
-
-Bóg z Tobą
-
-Mój Boże...
-
-Modlitwa o Cud
-
-Modlitwa do najboleśniejszej Rany Pana Jezusa
-
-Modlitwa do św. Matki Teresy z Kalkuty
-
-Modlitwa Ignacego Loyoli
-
-Modlitwa do św. Franciszka z Asyżu
-
-Modlitwy bł. Honorata Koźmińskiego
-
-Modlitwa św. Patryka
-
-Modlitwa św. Bernadetty Soubirous
-
-Panie udziel mi Twego przebaczenia
-
-Modlitwy przygodne
-
-Modlitwa do św. Jana od Krzyża
-
-Modlitwa do Najświętszych serc Jezusa i Maryi
-
-Modlitwa św. Franciszka przed krucyfiksem w kościele św. Damiana
-
-Modlitwy w różnych potrzebach
-
-Modlitwa o znalezienie pracy
-
-W niesłusznym oskarżeniu
-
-W poniżeniu
-
-W załamaniu
-
-W zwątpieniu
-
-Modlitwa we wszelkim utrapieniu
-
-Modlitwa przed egzaminem
-
-Daj nam odwagę...
-
-Modlitwa przed operacją
-
-Modlitwa za Ukrainę i o pokój na świecie
-
-Modlitwa za osobę chorą
-
-Modlitwa za umierającychą
-
-Ofiarowanie Mszy Świętych za umierających grzeszników
-
-Modlitwa odpustowa do Pana Jezusa
-
-Ofiarowanie dnia Boskiemu Sercu Jezusowemu
-
-Modlitwa o umiejętność słuchania
-
-Przy różnych czynnościach
-
-Modlitwa Internauty
-
-Modlitwa przed czytaniem Pisma Świętego
-
-Błogosławieństwo domu
-
-Boże Narodzenia
-
-Modlitwa przed łamaniem się opłatkiem
-
-Modlitwa przed wieczerzą wigilijną
-
-Modlitwa po wieczerzy wigilijnej
-
-Przez wstawiennictwo świętych i błogosławionych
-
-Modlitwa dziecka do ulubionego świętego
-
-Modlitwa o beatyfikację polskich sług bożych
-
-Modlitwa do św. Jana Pawła II
-
-Modlitwy do Gerarda Majelli
-
-Modlitwy do św. Stanisława Kostki
-
-Modlitwa do św. Szarbela
-
-Modlitwy do św. Dominika
-
-Modlitwa do Świętego Ojca Pio
-
-Modlitwy do bł. Karoliny Kózkówny
-
-Modlitwy do św. Peregryna
-
-Modlitwy do św. Dominika Savio
-
-Modlitwa do bł. Chiary Luce Badano
-
-Modlitwa do św. Siostry Faustyny
-
-Modlitwa do św. Antoniego
-
-Modlitwa do św. Stanisława biskupa i męczennika
-
-Modlitwy do św. Antoniego z Padwy
-
-Modlitwa o łaski przez wstawiennictwo bł. Marii Celeste Crostarosy
-
-Modlitwa do św. Piotra Apostoła
-
-Modlitwa do św. Joanny d'Arc
-
-Modlitwa do św. Alojzego Gonzagi
-
-Modlitwa do św. José Sancheza del Rio
-
-Modlitwa do bł. Ojca Jana Beyzyma
-
-Modlitwy do św. Franciszka
-
-Modlitwa do św. Judy Tadeusza
-
-Modlitwa do bł. Fryderyka Janssoone
-
-Modlitwa do bł. Jolanty
-
-Modlitwa do św. Kazimierza
-
-Modlitwa do św. Barbary
-
-Modlitwa do św. Teresy
-
-Modlitwa do św. Kingi
-
-Modlitwa do św. Maksymiliana Marii Kolbe
-
-Modlitwa do bł. Marii Teresy Ledóchowskiej
-
-Modlitwa do bł. Melchiora Grodzieckiego
-
-Modlitwa do bł. Salomei
-
-Modlitwa do bł. Szymona z Lipnicy
-
-Modlitwa do bł. Wincentego Kadłubka
-
-Modlitwa do bł. Władysława z Gielniowa
-
-Modlitwa do św. Jadwigi królowej
-
-Modlitwa do św. Tomasza Becketa
-
-Rozważania o modlitwie
-
-Elementarz modlitwy w pytaniach i odpowiedziach
-
-Jak się modlić? 50 pytań o modlitwie
-
-Po co się modlić?
-
-Proście, a będzie wam dane
-
-Natrętne myśli na modlitwie
-
-Cztery etapy modlitwy
-
-Modlitwa milczenia
-
-Ojcze Nasz...
-
-Modlitwa uwielbienia
-
-Modlitwa nie wysłuchana
-
-O modlitwie
-
-O wartości modlitwy
-
-Modlitwa równoczesna
-
-Rozproszenia na modlitwie
-
-Moja codzienna modlitwa
-
-Zagrożenia na modlitwie
-
-Zwyczajna to rzecz - modlitwa
-
-Żaden rys go nie zmyli
-
-Litania
-
-Chwila modlitwy
-
-Modlitwa regularna i wytrwała
-
-Znaczenie modlitwy w życiu chrześcijanina
-
-Alergia na modlitwę?
-
-Niebezpieczna modlitwa
-
-Jak się modlić?
-
-Trzymać formę
-
-Sztuka modlitwy
-
-Godzinki o Niepokalanym Poczęciu NMP
-
-Lectio divina
-
-W szkole modlitwy Jana Pawła II
-
-Znaczenie Modlitwy Pańskiej "Ojcze Nasz"
-
-Kiedy mamy się modlić
-
-Formy modlitwy
-
-Uzdrowienie międzypokoleniowe
-
-Antyfona
-
-Modlitwa oddania
-
-Podstawy czystej i szczerej modlitwy
-
-Oschłość w czasie modlitwy
-
-Gdy chcesz się modlić, wejdź do swej izdebki (Mt 6,6)
-
-Traktat o modlitwie
-
-Dzieje Modlitwy Pańskiej w Polsce
-
-Medytacja - jedność z Bogiem, tu i teraz
-
-Metoda świętej modlitwy i uwagi
-
-Medytacja Chrześcijańska i duchowość pustyni
-
-Lectio divina - świadomość jedności z Bogiemi
-
-Myśli, myśli i jeszcze raz myśli
-
-Medytacja - proces wyzwalania
-
-Jak nauczyć się nieustannej modlitwy?
-
-Modlitwa prowadząca do Boga
-
-Metoda modlitwy i zachowania czujności
-
-Przygotowanie do modlitwy
-
-Jeśli ulegasz wzburzeniu, módl się
-
-Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Ojcowie Pustyni o modlitwie nieustannej
-
-O uwadze podczas medytacji
-
-Psychofizjologiczna metoda modlitwy
-
-Pierwsze kroki w praktyce modlitwy Jezusowej
-
-Praktyka modlitwy Jezusowej
-
-Modlitwa nieustanna
-
-Jak praktykować modlitwę Jezusową?
-
-Modlić się bez przerwy
-
-Modlitwa słowem Jahwe. Oddychaj imieniem...
-
-Modlitwa i działanie
-
-Modlitwa Jezusowa - modlitwa dla każdego. 3 stopnie do doskonałości...
-
-Czy jest obowiązek modlenia się pacierzem rano?
-
-Naucz mnie, Panie, żarliwej modlitwy
-
-O co chodzi w modlitwie Jezusowej?
-
-Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Słowo Boga a modlitwa
-
-Zjednoczenie z Bogiem
-
-Modlitwa początkujących
-
-Modlitwa wstawiennicza. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa dziękczynienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa uwielbienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa prośby. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Wewnętrzna wolność
-
-Głębia wewnętrznego milczenia
-
-Ojcze nasz - skrót Ewangelii
-
-Ojcze nasz - droga poznania Boga
-
-Ojcze nasz - modlitwa kontemplacyjna
-
-Zagrożenia dla modlitwy
-
-Kiedy powinniśmy się modlić?
-
-Czy twoje modlitwy zostały wysłuchane?
-
-Modlitwa ustna
-
-Modlitwa za samego siebie
-
-Czym są wypominki?
-
-Panie, naucz nas modlić sie!
-
-Modlitwa "świąteczna"
-
-Czy należy się modlić zaraz po wstaniu?
-
-Modlitwa jako spotkanie
-
-Modlitwa Jezusowa nie jest skomplikowana...
-
-Modlitwa Jezusowa ma nas uwrażliwiać na relację do naszego Stwórcy
-
-Modlitwa oczyszczająca i modlitwa wstawiennicza
-
-Modlitwa osobista - rozmowa z Bogiem
-
-Liturgia domowa
-
-Co robić? modlić się
-
-Czy można nieustannie się modlić?
-
-Praktyka medytacji chrześcijańskiej
-
-Medytacja to po prostu świadome bycie tu i teraz
-
-Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Historia i tradycja modlitwy "Pod Twoją obronę"
-
-Notatki modlitewne: Panie, przenikasz i znasz mnie
-
-Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Komentarz do Litanii do Najświętszego Serca Jezusa
-
-Modlitwa - ale jaka?
-
-Taka powinna być nasza modlitwa!
-
-Kontemplacji mistyczna
-
-Szkoła modlitwy
-
-Jak Jezus się modlił?
-
-Co to jest modlitwa
-
-Dlaczego Abraham jest wzorem modlącego się?
-
-Modlitwa Jezusa w obliczu śmierci
-
-Obecność Pana na modlitwie
-
-Modlitwy eucharystyczne
-
-Modlitwy przed Komunią świętą
-
-Modlitwy po Komunii świętej
-
-Modlitwa podyktowana przez anioła dzieciom w Fatimie
-
-Inne
-
-Egzorcyzmy
-
-Misjonarskie "Ojcze nasz..."
-
-Modlitwa o wypełnienie woli Bożej
-
-Modlitwy do Trójcy Świętej
-
-Modlitwa na zakończenie starego roku
-
-Modlitwa na Nowy Rok
-
-Modlitwa o zbawienie
-
-Modlitwa Krucjaty Wyzwolenia Człowieka
-
-Papież Franciszek - Modlitwa pięciu palców
-
-Różaniec Stacji Męki Pańskiej
-
-Modlitwa o odrzucenie złych duchów
-
-Modlitwa przeciw przekleństwom
-
-Modlitwy ze starego modlitewnika
-
-Modlitwa bł. Elżbiety od Trójcy Świętej
-
-Modlitwy w różnych intencjach
-
-Modlitwa przed snem
-
-Modlitwa za kapłanów
-
-Modlitwa dziękczynna za Eucharystię i Kapłanów
-
-Modlitwa za babcię i dziadka
-
-Modlitwa za kapłanów w parafii
-
-Modlitwy o pokój
-
-Modlitwa w każdej potrzebie
-
-Modlitwa o dobrą pogodę
-
-Modlitwa za grzeszników
-
-Modlitwa za podróżujących
-
-Modlitwa za nieprzyjaciół
-
-Modlitwa za Ojca Świętego
-
-Modlitwa w intencji Benedykta XVI
-
-Modlitwa o wstawiennictwo świętego patrona
-
-Modlitwa o długie życie
-
-Modlitwa o powiększenie wiary
-
-Modlitwa za wolontariuszy
-
-Modlitwa za sąsiadów
-
-Modlitwa na dzień imienin i urodzin
-
-Modlitwa o świętość życia
-
-Modlitwy w różnych okolicznościach
-
-Modlitwa za duchowieństwo i wiernych
-
-Modlitwa za przygotowujących się do chrztu świętego
-
-Modlitwa o światło prawdy
-
-Modlitwa w bezsennej nocy
-
-Modlitwy w ciągu roku
-
-Modlitwa w święto pracy
-
-Modlitwa przed nabożeństwem majowym
-
-Modlitwy w różnych sytuacjach rodzinnych
-
-Modlitwa udręczonych życiem
-
-Modlitwy tematyczne
-
-Miłosierdzie
-
-Rozpoznanie powołania
-
-O miłość
-
-O czystość
-
-Rodzinne
-
-Małżeńskie
-
-Za zmarłych
-
-Modlitwy które odmienią Twoje życie...
-
-Tajemnica
-Szczęścia
-
-Koronka
-
-Różaniec
-
-Duchowa
-Adopcja
-
-Pięć
-sobót
-
-Nowenna
-Pompejańska
-
-Adoracja
-
-Droga
-Krzyżowa
-
-Pierwsze
-piątki
-
-## Modlitwy
-
-Nie trzeba wielu słów aby Mi się przypodobać - wystarczy, że Mnie bardzo kochasz.
-Mów do Mnie, jak gdybyś rozmawiał ze swoim przyjacielem...
-
-Modlitwy codzienne
-
-Ojcze nasz
-
-Zdrowaś Mario
-
-Wyznanie wiary - Credo
-
-Wyznanie wiary - Skład Apostolski
-
-Pacierz poranny i wieczorny
-
-Anioł Pański
-
-Modlitwa do św. Michała Archanioła
-
-Modlitwa poranna
-
-Liturgiczna modlitwa poranna
-
-Modlitwa wieczorna
-
-Modlitwy przy posiłkach
-
-Podczas nauki
-
-Nabożeństwo "Trzech Zdrowaś Mario"
-
-Regina caeli
-
-Antyfona dnia
-
-Antyfona nocy
-
-Modlitwy w ciągu dnia
-
-Pacierz wieczorny
-
-Propozycja układu modlitwy porannej
-
-Propozycja układu modlitwy wieczornej
-
-Wieczorny rachunek sumienia
-
-Codzienna modlitwa za Ojczyznę - Apel Jasnogórski
-
-Często odmawiane modlitwy i akty
-
-Wiara, nadzieja i miłość
-
-Uwielbienie Trójcy Świętej
-
-Duszo Chrystusowa...
-
-Modlitwa św. Bernarda
-
-Modlitwa do Chrystusa Ukrzyżowanego z odpustem
-
-Akty uwielbienia
-
-Akt uwielbienia Miłości Miłosiernej
-
-Modlitwa do Pana Jezusa w Najświętszym Sakramencie
-
-Akt zawierzenie się Bogu
-
-Akt doskonałego zawierzenia
-
-Modlitwy do Pana Jezusa
-
-Kwadrans przed Przenajświętszym
-
-Kochaj Mnie teraz...
-
-Zostań ze mną, Panie
-
-Akt poświęcenia się Najświętszemu Sercu Pana Jezusa
-
-Osobiste Poświęcenie się Najświętszej Krwi Pana Jezusa
-
-Wyznanie panowania Jezusa
-
-Nowenna zawierzenia NSJ
-
-Modlitwa Jezusowa
-
-Codzienne ofiarowanie
-
-Modlitwa do Serca Jezusowego
-
-Modlitwa Rafała Kalinowskiego do Najświętszego Serca Pana Jezusa
-
-Modlitwa do Krzyża Świętego
-
-Modlitwa do Najświętszego Oblicza Pana Jezusa
-
-Modlitwy do Ducha Świętego
-
-Hymny do Ducha Świętego
-
-Akt poświęcenia się Duchowi Świętemu
-
-Wezwania do Ducha Świętego
-
-Prośby o łaski Ducha Świętego
-
-Modlitwa o Ducha Świętego
-
-Modlitwa o siedem darów Ducha Świętego
-
-Modlitwa codzienna do Ducha Świętego
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity (II)
-
-Koronka do św. Rity
-
-Krótka nowenna do św. Rity
-
-Trzydniowe nabożeństwo za chorych
-
-Modlitwa na różne okoliczności
-
-Modlitwa Kościoła
-
-Modlitwy do św. Józefa
-
-Modlitwy do świętego Józefa
-
-Wezwania do świętego Józefa
-
-Oddanie się w opiekę świętemu Józefowi
-
-Różaniec św. Józefa
-
-Trzydniowe nabożeństwo do świętego Józefa w nagłej potrzebie
-
-Szukanie pomocy za wstawiennictwem świętego Józefa
-
-Modlitwa do Opiekuna samotnych
-
-Modlitwa do świętego Józefa podyktowana przez Maryję
-
-Telegram do św. Józefa
-
-Litania do św. Józefa
-
-Krótka litania do św. Józefa
-
-Nowenna do św. Józefa
-
-Różaniec ku czci Świętego Józefa
-
-Modlitwa męża i ojca do św. Józefa
-
-Modlitwy do św. Andrzeja Boboli
-
-Modlitwy o wstawiennictwo i pomoc Andrzeja Boboli
-
-Modlitwy do św. Andrzeja Boboli
-
-Akt zawierzenia rodziny św. Andrzejowi Boboli
-
-Nowenna do św. Andrzeja Boboli
-
-Modlitwy św. Benedykta
-
-Modlitwa do św. Benedykta
-
-Modlitwa do św. Benedykta z Nursji, Patrona Europy
-
-Litania do św. Benedykta
-
-Polecenie się opiece św. Benedykta
-
-Modlitwy do Aniołów
-
-Aniele Boży
-
-Modlitwa do mojego Anioła Stróża
-
-Akty strzeliste
-
-Modlitwy różne
-
-Poświęcenie się św. Michałowi Archaniołowi
-
-Modlitwa o opiekę Anioła Stróża
-
-Prośby do Anioła Stróża
-
-Modlitwa do św. Gabriela Archanioła
-
-Modlitwa do św. Rafała Archanioła
-
-Modlitwa do Archaniołów: Michała, Gabriela i Rafała
-
-Koronka do św. Michała Archanioła
-
-Różaniec do św. Michała Archanioła
-
-Modlitwy do Maryi
-
-Pod Twoją obronę
-
-Zdrowaś Maryjo - św. Cyryl
-
-Wstawiaj się za mną
-
-Przez Ciebie Bóg do nas mówi
-
-Modlitwa dziękczynna Akatystu
-
-Przynieś każdemu to, czego mu potrzeba
-
-Podziękowanie Maryi
-
-Witaj Królowo
-
-Akt Osobistego Oddania się Matce Bożej
-
-Akt oddania się Niepokalanemu Poczęciu
-
-Modlitwa do Maryi o wytrwanie
-
-Modlitwa do Matki kapłanów
-
-Modlitwa w smutku i niepokoju serca
-
-Modlitwa do Najświętszej Maryi Panny Królowej Polski
-
-Modlitwa do Matki Bożej z Guadalupe
-
-Modlitwa do Matki Boskiej Bolesnej
-
-Modlitwa do Niepokalanej Cudownego Medalika
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do Dziewicy Maryi
-
-Modlitwa do Najświętszej Maryi Panny z Lourdes
-
-Koronki
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Nowenny
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do Dzieciątka Jezus (II)
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Charbela
-
-Nowenna za wstawiennictwem św. Maksymiliana Marii Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Modlitwy w innych językach
-
-Modlitwy po łacinie
-
-"Ojcze Nasz" w wielu językach
-
-Wasze modlitwy
-
-Modlitwa o poranku
-
-"Modlitwa I"
-
-"Boże mój Drogi..."
-
-"Napełnij mnie swoją mocą..."
-
-"Modlitwa o siły"
-
-"Modlitwy I-VIII"
-
-"Modlitwa za ofiary Chorzowa"
-
-"Moja modlitwa w depresji..."
-
-Każdego dnia jestem Twój!
-
-Modlitwa dziewczyny zakochanej w księdzu
-
-Modlitwa osoby która jest świadkiem kłótni w rodzinie
-
-Koronka do Miłości Chrystusowej
-
-Modlitwa Matki zaginionego dziecka
-
-Modlitwa kapłana
-
-Modlitwa za kapłanów z mojej parafii
-
-Modlitwa o wstawiennictwo Kardynała Stefana Wyszyńskiego
-
-Modlitwa księcia Filipa
-
-Modlitwy do Boga Ojca
-
-Modlitwa o pozytywny wynik egzaminu na prawo jazdy
-
-Litanie
-
-Litania do Anioła Stróża
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania do Dzieciątka Jezus
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do wszystkich świętych
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania o męce Pańskiej
-
-Litania za zmarłych
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania do Imienia Maryi
-
-Litania o Krzyżu Świętym
-
-Litanie do świętych i błogosławionych
-
-Litania do św. Alojzego
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Barbary
-
-Litania do św. Dominika
-
-Litania do św. Elżbiety
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Ludwika
-
-Litania do św. Maksymiliana
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Kamila
-
-Litania do św. Klary
-
-Litania do św. Stanisława Kostki
-
-Litania do św. Tarsycjusza
-
-Litania do św. Rity
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Jana Pawła II
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Brata Alberta
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Ojca Pio
-
-Litania do św. Peregryna
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Szarbela
-
-Litania do Świętej Teresy od Dzieciątka Jezus
-
-Modlitwa przebaczenia
-
-Modlitwa przebaczenia
-
-Modlitwa o dar przebaczenia
-
-Modlitwa o pokój serca
-
-Spontaniczne
-
-O dobre przyjęcie
-
-Modlitwa poranna
-
-Modlitwa poranna II
-
-Dzięki Ci Panie Jezu
-
-Błogosławieństwo...
-
-Modlitwy o uzdrowienie
-
-Modlitwa o pokorę
-
-Modlitwa o oddanie się
-
-Modlitwa o uzdrowienie
-
-W ciężkim strapieniu
-
-Modlitwa o uwolnienie
-
-Modlitwa o miłość bez lęku
-
-Modlitwa uwolnienia od złego
-
-Modlitwa o uzdrowienie duszy i ciała
-
-Modlitwa o zdrowie
-
-Modlitwy mężczyzny
-
-Codzienna modlitwa o wolność
-
-Niezwykłe
-
-Jezu, Ty się tym zajmij - Akt oddania się Jezusowi
-
-Modlitwy "oddania"
-
-Oddanie się Opatrzności Bożej
-
-Modlitwy zawierzenia
-
-Modlitwa o wykonanie upodobania Bożego
-
-Modlitwa o miłość Bożą
-
-Modlitwa grzesznika
-
-Modlitwa o mądrość
-
-Moja ostatnia modlitwa
-
-Modlitwa św. Tomasza z Akwinu
-
-Pozostań ze mną, Panie
-
-Prowadź mnie Panie
-
-Modlitwa uwielbienia
-
-Najpiękniejsze modlitwy
-
-Bóg z Tobą
-
-Mój Boże...
-
-Modlitwa o Cud
-
-Modlitwa do najboleśniejszej Rany Pana Jezusa
-
-Modlitwa do św. Matki Teresy z Kalkuty
-
-Modlitwa Ignacego Loyoli
-
-Modlitwa do św. Franciszka z Asyżu
-
-Modlitwy bł. Honorata Koźmińskiego
-
-Modlitwa św. Patryka
-
-Modlitwa św. Bernadetty Soubirous
-
-Panie udziel mi Twego przebaczenia
-
-Modlitwy przygodne
-
-Modlitwa do św. Jana od Krzyża
-
-Modlitwa do Najświętszych serc Jezusa i Maryi
-
-Modlitwa św. Franciszka przed krucyfiksem w kościele św. Damiana
-
-Modlitwy w różnych potrzebach
-
-Modlitwa o znalezienie pracy
-
-W niesłusznym oskarżeniu
-
-W poniżeniu
-
-W załamaniu
-
-W zwątpieniu
-
-Modlitwa we wszelkim utrapieniu
-
-Modlitwa przed egzaminem
-
-Daj nam odwagę...
-
-Modlitwa przed operacją
-
-Modlitwa za Ukrainę i o pokój na świecie
-
-Modlitwa za osobę chorą
-
-Modlitwa za umierającychą
-
-Ofiarowanie Mszy Świętych za umierających grzeszników
-
-Modlitwa odpustowa do Pana Jezusa
-
-Ofiarowanie dnia Boskiemu Sercu Jezusowemu
-
-Modlitwa o umiejętność słuchania
-
-Przy różnych czynnościach
-
-Modlitwa Internauty
-
-Modlitwa przed czytaniem Pisma Świętego
-
-Błogosławieństwo domu
-
-Boże Narodzenia
-
-Modlitwa przed łamaniem się opłatkiem
-
-Modlitwa przed wieczerzą wigilijną
-
-Modlitwa po wieczerzy wigilijnej
-
-Przez wstawiennictwo świętych i błogosławionych
-
-Modlitwa dziecka do ulubionego świętego
-
-Modlitwa o beatyfikację polskich sług bożych
-
-Modlitwa do św. Jana Pawła II
-
-Modlitwy do Gerarda Majelli
-
-Modlitwy do św. Stanisława Kostki
-
-Modlitwa do św. Szarbela
-
-Modlitwy do św. Dominika
-
-Modlitwa do Świętego Ojca Pio
-
-Modlitwy do bł. Karoliny Kózkówny
-
-Modlitwy do św. Peregryna
-
-Modlitwy do św. Dominika Savio
-
-Modlitwa do bł. Chiary Luce Badano
-
-Modlitwa do św. Siostry Faustyny
-
-Modlitwa do św. Antoniego
-
-Modlitwa do św. Stanisława biskupa i męczennika
-
-Modlitwy do św. Antoniego z Padwy
-
-Modlitwa o łaski przez wstawiennictwo bł. Marii Celeste Crostarosy
-
-Modlitwa do św. Piotra Apostoła
-
-Modlitwa do św. Joanny d'Arc
-
-Modlitwa do św. Alojzego Gonzagi
-
-Modlitwa do św. José Sancheza del Rio
-
-Modlitwa do bł. Ojca Jana Beyzyma
-
-Modlitwy do św. Franciszka
-
-Modlitwa do św. Judy Tadeusza
-
-Modlitwa do bł. Fryderyka Janssoone
-
-Modlitwa do bł. Jolanty
-
-Modlitwa do św. Kazimierza
-
-Modlitwa do św. Barbary
-
-Modlitwa do św. Teresy
-
-Modlitwa do św. Kingi
-
-Modlitwa do św. Maksymiliana Marii Kolbe
-
-Modlitwa do bł. Marii Teresy Ledóchowskiej
-
-Modlitwa do bł. Melchiora Grodzieckiego
-
-Modlitwa do bł. Salomei
-
-Modlitwa do bł. Szymona z Lipnicy
-
-Modlitwa do bł. Wincentego Kadłubka
-
-Modlitwa do bł. Władysława z Gielniowa
-
-Modlitwa do św. Jadwigi królowej
-
-Modlitwa do św. Tomasza Becketa
-
-Rozważania o modlitwie
-
-Elementarz modlitwy w pytaniach i odpowiedziach
-
-Jak się modlić? 50 pytań o modlitwie
-
-Po co się modlić?
-
-Proście, a będzie wam dane
-
-Natrętne myśli na modlitwie
-
-Cztery etapy modlitwy
-
-Modlitwa milczenia
-
-Ojcze Nasz...
-
-Modlitwa uwielbienia
-
-Modlitwa nie wysłuchana
-
-O modlitwie
-
-O wartości modlitwy
-
-Modlitwa równoczesna
-
-Rozproszenia na modlitwie
-
-Moja codzienna modlitwa
-
-Zagrożenia na modlitwie
-
-Zwyczajna to rzecz - modlitwa
-
-Żaden rys go nie zmyli
-
-Litania
-
-Chwila modlitwy
-
-Modlitwa regularna i wytrwała
-
-Znaczenie modlitwy w życiu chrześcijanina
-
-Alergia na modlitwę?
-
-Niebezpieczna modlitwa
-
-Jak się modlić?
-
-Trzymać formę
-
-Sztuka modlitwy
-
-Godzinki o Niepokalanym Poczęciu NMP
-
-Lectio divina
-
-W szkole modlitwy Jana Pawła II
-
-Znaczenie Modlitwy Pańskiej "Ojcze Nasz"
-
-Kiedy mamy się modlić
-
-Formy modlitwy
-
-Uzdrowienie międzypokoleniowe
-
-Antyfona
-
-Modlitwa oddania
-
-Podstawy czystej i szczerej modlitwy
-
-Oschłość w czasie modlitwy
-
-Gdy chcesz się modlić, wejdź do swej izdebki (Mt 6,6)
-
-Traktat o modlitwie
-
-Dzieje Modlitwy Pańskiej w Polsce
-
-Medytacja - jedność z Bogiem, tu i teraz
-
-Metoda świętej modlitwy i uwagi
-
-Medytacja Chrześcijańska i duchowość pustyni
-
-Lectio divina - świadomość jedności z Bogiemi
-
-Myśli, myśli i jeszcze raz myśli
-
-Medytacja - proces wyzwalania
-
-Jak nauczyć się nieustannej modlitwy?
-
-Modlitwa prowadząca do Boga
-
-Metoda modlitwy i zachowania czujności
-
-Przygotowanie do modlitwy
-
-Jeśli ulegasz wzburzeniu, módl się
-
-Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Ojcowie Pustyni o modlitwie nieustannej
-
-O uwadze podczas medytacji
-
-Psychofizjologiczna metoda modlitwy
-
-Pierwsze kroki w praktyce modlitwy Jezusowej
-
-Praktyka modlitwy Jezusowej
-
-Modlitwa nieustanna
-
-Jak praktykować modlitwę Jezusową?
-
-Modlić się bez przerwy
-
-Modlitwa słowem Jahwe. Oddychaj imieniem...
-
-Modlitwa i działanie
-
-Modlitwa Jezusowa - modlitwa dla każdego. 3 stopnie do doskonałości...
-
-Czy jest obowiązek modlenia się pacierzem rano?
-
-Naucz mnie, Panie, żarliwej modlitwy
-
-O co chodzi w modlitwie Jezusowej?
-
-Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Słowo Boga a modlitwa
-
-Zjednoczenie z Bogiem
-
-Modlitwa początkujących
-
-Modlitwa wstawiennicza. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa dziękczynienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa uwielbienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa prośby. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Wewnętrzna wolność
-
-Głębia wewnętrznego milczenia
-
-Ojcze nasz - skrót Ewangelii
-
-Ojcze nasz - droga poznania Boga
-
-Ojcze nasz - modlitwa kontemplacyjna
-
-Zagrożenia dla modlitwy
-
-Kiedy powinniśmy się modlić?
-
-Czy twoje modlitwy zostały wysłuchane?
-
-Modlitwa ustna
-
-Modlitwa za samego siebie
-
-Czym są wypominki?
-
-Panie, naucz nas modlić sie!
-
-Modlitwa "świąteczna"
-
-Czy należy się modlić zaraz po wstaniu?
-
-Modlitwa jako spotkanie
-
-Modlitwa Jezusowa nie jest skomplikowana...
-
-Modlitwa Jezusowa ma nas uwrażliwiać na relację do naszego Stwórcy
-
-Modlitwa oczyszczająca i modlitwa wstawiennicza
-
-Modlitwa osobista - rozmowa z Bogiem
-
-Liturgia domowa
-
-Co robić? modlić się
-
-Czy można nieustannie się modlić?
-
-Praktyka medytacji chrześcijańskiej
-
-Medytacja to po prostu świadome bycie tu i teraz
-
-Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Historia i tradycja modlitwy "Pod Twoją obronę"
-
-Notatki modlitewne: Panie, przenikasz i znasz mnie
-
-Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Komentarz do Litanii do Najświętszego Serca Jezusa
-
-Modlitwa - ale jaka?
-
-Taka powinna być nasza modlitwa!
-
-Kontemplacji mistyczna
-
-Szkoła modlitwy
-
-Jak Jezus się modlił?
-
-Co to jest modlitwa
-
-Dlaczego Abraham jest wzorem modlącego się?
-
-Modlitwa Jezusa w obliczu śmierci
-
-Obecność Pana na modlitwie
-
-Modlitwy eucharystyczne
-
-Modlitwy przed Komunią świętą
-
-Modlitwy po Komunii świętej
-
-Modlitwa podyktowana przez anioła dzieciom w Fatimie
-
-Inne
-
-Egzorcyzmy
-
-Misjonarskie "Ojcze nasz..."
-
-Modlitwa o wypełnienie woli Bożej
-
-Modlitwy do Trójcy Świętej
-
-Modlitwa na zakończenie starego roku
-
-Modlitwa na Nowy Rok
-
-Modlitwa o zbawienie
-
-Modlitwa Krucjaty Wyzwolenia Człowieka
-
-Papież Franciszek - Modlitwa pięciu palców
-
-Różaniec Stacji Męki Pańskiej
-
-Modlitwa o odrzucenie złych duchów
-
-Modlitwa przeciw przekleństwom
-
-Modlitwy ze starego modlitewnika
-
-Modlitwa bł. Elżbiety od Trójcy Świętej
-
-Modlitwy w różnych intencjach
-
-Modlitwa przed snem
-
-Modlitwa za kapłanów
-
-Modlitwa dziękczynna za Eucharystię i Kapłanów
-
-Modlitwa za babcię i dziadka
-
-Modlitwa za kapłanów w parafii
-
-Modlitwy o pokój
-
-Modlitwa w każdej potrzebie
-
-Modlitwa o dobrą pogodę
-
-Modlitwa za grzeszników
-
-Modlitwa za podróżujących
-
-Modlitwa za nieprzyjaciół
-
-Modlitwa za Ojca Świętego
-
-Modlitwa w intencji Benedykta XVI
-
-Modlitwa o wstawiennictwo świętego patrona
-
-Modlitwa o długie życie
-
-Modlitwa o powiększenie wiary
-
-Modlitwa za wolontariuszy
-
-Modlitwa za sąsiadów
-
-Modlitwa na dzień imienin i urodzin
-
-Modlitwa o świętość życia
-
-Modlitwy w różnych okolicznościach
-
-Modlitwa za duchowieństwo i wiernych
-
-Modlitwa za przygotowujących się do chrztu świętego
-
-Modlitwa o światło prawdy
-
-Modlitwa w bezsennej nocy
-
-Modlitwy w ciągu roku
-
-Modlitwa w święto pracy
-
-Modlitwa przed nabożeństwem majowym
-
-Modlitwy w różnych sytuacjach rodzinnych
-
-Modlitwa udręczonych życiem
-
-Modlitwy tematyczne
-
-Miłosierdzie
-
-Rozpoznanie powołania
-
-O miłość
-
-O czystość
-
-Rodzinne
-
-Małżeńskie
-
-Za zmarłych
-
-Modlitwy które odmienią Twoje życie...
-
-Tajemnica
-Szczęścia
-
-Koronka
-
-Różaniec
-
-Duchowa
-Adopcja
-
-Pięć
-sobót
-
-Nowenna
-Pompejańska
-
-Adoracja
-
-Droga
-Krzyżowa
-
-Pierwsze
-piątki
-
-## Modlitwy
-
-Nie trzeba wielu słów aby Mi się przypodobać - wystarczy, że Mnie bardzo kochasz.
-Mów do Mnie, jak gdybyś rozmawiał ze swoim przyjacielem...
-
-Modlitwy codzienne
-
-Ojcze nasz
-
-Zdrowaś Mario
-
-Wyznanie wiary - Credo
-
-Wyznanie wiary - Skład Apostolski
-
-Pacierz poranny i wieczorny
-
-Anioł Pański
-
-Modlitwa do św. Michała Archanioła
-
-Modlitwa poranna
-
-Liturgiczna modlitwa poranna
-
-Modlitwa wieczorna
-
-Modlitwy przy posiłkach
-
-Podczas nauki
-
-Nabożeństwo "Trzech Zdrowaś Mario"
-
-Regina caeli
-
-Antyfona dnia
-
-Antyfona nocy
-
-Modlitwy w ciągu dnia
-
-Pacierz wieczorny
-
-Propozycja układu modlitwy porannej
-
-Propozycja układu modlitwy wieczornej
-
-Wieczorny rachunek sumienia
-
-Codzienna modlitwa za Ojczyznę - Apel Jasnogórski
-
-Często odmawiane modlitwy i akty
-
-Wiara, nadzieja i miłość
-
-Uwielbienie Trójcy Świętej
-
-Duszo Chrystusowa...
-
-Modlitwa św. Bernarda
-
-Modlitwa do Chrystusa Ukrzyżowanego z odpustem
-
-Akty uwielbienia
-
-Akt uwielbienia Miłości Miłosiernej
-
-Modlitwa do Pana Jezusa w Najświętszym Sakramencie
-
-Akt zawierzenie się Bogu
-
-Akt doskonałego zawierzenia
-
-Modlitwy do Pana Jezusa
-
-Kwadrans przed Przenajświętszym
-
-Kochaj Mnie teraz...
-
-Zostań ze mną, Panie
-
-Akt poświęcenia się Najświętszemu Sercu Pana Jezusa
-
-Osobiste Poświęcenie się Najświętszej Krwi Pana Jezusa
-
-Wyznanie panowania Jezusa
-
-Nowenna zawierzenia NSJ
-
-Modlitwa Jezusowa
-
-Codzienne ofiarowanie
-
-Modlitwa do Serca Jezusowego
-
-Modlitwa Rafała Kalinowskiego do Najświętszego Serca Pana Jezusa
-
-Modlitwa do Krzyża Świętego
-
-Modlitwa do Najświętszego Oblicza Pana Jezusa
-
-Modlitwy do Ducha Świętego
-
-Hymny do Ducha Świętego
-
-Akt poświęcenia się Duchowi Świętemu
-
-Wezwania do Ducha Świętego
-
-Prośby o łaski Ducha Świętego
-
-Modlitwa o Ducha Świętego
-
-Modlitwa o siedem darów Ducha Świętego
-
-Modlitwa codzienna do Ducha Świętego
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity (II)
-
-Koronka do św. Rity
-
-Krótka nowenna do św. Rity
-
-Trzydniowe nabożeństwo za chorych
-
-Modlitwa na różne okoliczności
-
-Modlitwa Kościoła
-
-Modlitwy do św. Józefa
-
-Modlitwy do świętego Józefa
-
-Wezwania do świętego Józefa
-
-Oddanie się w opiekę świętemu Józefowi
-
-Różaniec św. Józefa
-
-Trzydniowe nabożeństwo do świętego Józefa w nagłej potrzebie
-
-Szukanie pomocy za wstawiennictwem świętego Józefa
-
-Modlitwa do Opiekuna samotnych
-
-Modlitwa do świętego Józefa podyktowana przez Maryję
-
-Telegram do św. Józefa
-
-Litania do św. Józefa
-
-Krótka litania do św. Józefa
-
-Nowenna do św. Józefa
-
-Różaniec ku czci Świętego Józefa
-
-Modlitwa męża i ojca do św. Józefa
-
-Modlitwy do św. Andrzeja Boboli
-
-Modlitwy o wstawiennictwo i pomoc Andrzeja Boboli
-
-Modlitwy do św. Andrzeja Boboli
-
-Akt zawierzenia rodziny św. Andrzejowi Boboli
-
-Nowenna do św. Andrzeja Boboli
-
-Modlitwy św. Benedykta
-
-Modlitwa do św. Benedykta
-
-Modlitwa do św. Benedykta z Nursji, Patrona Europy
-
-Litania do św. Benedykta
-
-Polecenie się opiece św. Benedykta
-
-Modlitwy do Aniołów
-
-Aniele Boży
-
-Modlitwa do mojego Anioła Stróża
-
-Akty strzeliste
-
-Modlitwy różne
-
-Poświęcenie się św. Michałowi Archaniołowi
-
-Modlitwa o opiekę Anioła Stróża
-
-Prośby do Anioła Stróża
-
-Modlitwa do św. Gabriela Archanioła
-
-Modlitwa do św. Rafała Archanioła
-
-Modlitwa do Archaniołów: Michała, Gabriela i Rafała
-
-Koronka do św. Michała Archanioła
-
-Różaniec do św. Michała Archanioła
-
-Modlitwy do Maryi
-
-Pod Twoją obronę
-
-Zdrowaś Maryjo - św. Cyryl
-
-Wstawiaj się za mną
-
-Przez Ciebie Bóg do nas mówi
-
-Modlitwa dziękczynna Akatystu
-
-Przynieś każdemu to, czego mu potrzeba
-
-Podziękowanie Maryi
-
-Witaj Królowo
-
-Akt Osobistego Oddania się Matce Bożej
-
-Akt oddania się Niepokalanemu Poczęciu
-
-Modlitwa do Maryi o wytrwanie
-
-Modlitwa do Matki kapłanów
-
-Modlitwa w smutku i niepokoju serca
-
-Modlitwa do Najświętszej Maryi Panny Królowej Polski
-
-Modlitwa do Matki Bożej z Guadalupe
-
-Modlitwa do Matki Boskiej Bolesnej
-
-Modlitwa do Niepokalanej Cudownego Medalika
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do Dziewicy Maryi
-
-Modlitwa do Najświętszej Maryi Panny z Lourdes
-
-Koronki
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Nowenny
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do Dzieciątka Jezus (II)
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Charbela
-
-Nowenna za wstawiennictwem św. Maksymiliana Marii Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Modlitwy w innych językach
-
-Modlitwy po łacinie
-
-"Ojcze Nasz" w wielu językach
-
-Wasze modlitwy
-
-Modlitwa o poranku
-
-"Modlitwa I"
-
-"Boże mój Drogi..."
-
-"Napełnij mnie swoją mocą..."
-
-"Modlitwa o siły"
-
-"Modlitwy I-VIII"
-
-"Modlitwa za ofiary Chorzowa"
-
-"Moja modlitwa w depresji..."
-
-Każdego dnia jestem Twój!
-
-Modlitwa dziewczyny zakochanej w księdzu
-
-Modlitwa osoby która jest świadkiem kłótni w rodzinie
-
-Koronka do Miłości Chrystusowej
-
-Modlitwa Matki zaginionego dziecka
-
-Modlitwa kapłana
-
-Modlitwa za kapłanów z mojej parafii
-
-Modlitwa o wstawiennictwo Kardynała Stefana Wyszyńskiego
-
-Modlitwa księcia Filipa
-
-Modlitwy do Boga Ojca
-
-Modlitwa o pozytywny wynik egzaminu na prawo jazdy
-
-Litanie
-
-Litania do Anioła Stróża
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania do Dzieciątka Jezus
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do wszystkich świętych
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania o męce Pańskiej
-
-Litania za zmarłych
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania do Imienia Maryi
-
-Litania o Krzyżu Świętym
-
-Litanie do świętych i błogosławionych
-
-Litania do św. Alojzego
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Barbary
-
-Litania do św. Dominika
-
-Litania do św. Elżbiety
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Ludwika
-
-Litania do św. Maksymiliana
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Kamila
-
-Litania do św. Klary
-
-Litania do św. Stanisława Kostki
-
-Litania do św. Tarsycjusza
-
-Litania do św. Rity
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Jana Pawła II
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Brata Alberta
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Ojca Pio
-
-Litania do św. Peregryna
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Szarbela
-
-Litania do Świętej Teresy od Dzieciątka Jezus
-
-Modlitwa przebaczenia
-
-Modlitwa przebaczenia
-
-Modlitwa o dar przebaczenia
-
-Modlitwa o pokój serca
-
-Spontaniczne
-
-O dobre przyjęcie
-
-Modlitwa poranna
-
-Modlitwa poranna II
-
-Dzięki Ci Panie Jezu
-
-Błogosławieństwo...
-
-Modlitwy o uzdrowienie
-
-Modlitwa o pokorę
-
-Modlitwa o oddanie się
-
-Modlitwa o uzdrowienie
-
-W ciężkim strapieniu
-
-Modlitwa o uwolnienie
-
-Modlitwa o miłość bez lęku
-
-Modlitwa uwolnienia od złego
-
-Modlitwa o uzdrowienie duszy i ciała
-
-Modlitwa o zdrowie
-
-Modlitwy mężczyzny
-
-Codzienna modlitwa o wolność
-
-Niezwykłe
-
-Jezu, Ty się tym zajmij - Akt oddania się Jezusowi
-
-Modlitwy "oddania"
-
-Oddanie się Opatrzności Bożej
-
-Modlitwy zawierzenia
-
-Modlitwa o wykonanie upodobania Bożego
-
-Modlitwa o miłość Bożą
-
-Modlitwa grzesznika
-
-Modlitwa o mądrość
-
-Moja ostatnia modlitwa
-
-Modlitwa św. Tomasza z Akwinu
-
-Pozostań ze mną, Panie
-
-Prowadź mnie Panie
-
-Modlitwa uwielbienia
-
-Najpiękniejsze modlitwy
-
-Bóg z Tobą
-
-Mój Boże...
-
-Modlitwa o Cud
-
-Modlitwa do najboleśniejszej Rany Pana Jezusa
-
-Modlitwa do św. Matki Teresy z Kalkuty
-
-Modlitwa Ignacego Loyoli
-
-Modlitwa do św. Franciszka z Asyżu
-
-Modlitwy bł. Honorata Koźmińskiego
-
-Modlitwa św. Patryka
-
-Modlitwa św. Bernadetty Soubirous
-
-Panie udziel mi Twego przebaczenia
-
-Modlitwy przygodne
-
-Modlitwa do św. Jana od Krzyża
-
-Modlitwa do Najświętszych serc Jezusa i Maryi
-
-Modlitwa św. Franciszka przed krucyfiksem w kościele św. Damiana
-
-Modlitwy w różnych potrzebach
-
-Modlitwa o znalezienie pracy
-
-W niesłusznym oskarżeniu
-
-W poniżeniu
-
-W załamaniu
-
-W zwątpieniu
-
-Modlitwa we wszelkim utrapieniu
-
-Modlitwa przed egzaminem
-
-Daj nam odwagę...
-
-Modlitwa przed operacją
-
-Modlitwa za Ukrainę i o pokój na świecie
-
-Modlitwa za osobę chorą
-
-Modlitwa za umierającychą
-
-Ofiarowanie Mszy Świętych za umierających grzeszników
-
-Modlitwa odpustowa do Pana Jezusa
-
-Ofiarowanie dnia Boskiemu Sercu Jezusowemu
-
-Modlitwa o umiejętność słuchania
-
-Przy różnych czynnościach
-
-Modlitwa Internauty
-
-Modlitwa przed czytaniem Pisma Świętego
-
-Błogosławieństwo domu
-
-Boże Narodzenia
-
-Modlitwa przed łamaniem się opłatkiem
-
-Modlitwa przed wieczerzą wigilijną
-
-Modlitwa po wieczerzy wigilijnej
-
-Przez wstawiennictwo świętych i błogosławionych
-
-Modlitwa dziecka do ulubionego świętego
-
-Modlitwa o beatyfikację polskich sług bożych
-
-Modlitwa do św. Jana Pawła II
-
-Modlitwy do Gerarda Majelli
-
-Modlitwy do św. Stanisława Kostki
-
-Modlitwa do św. Szarbela
-
-Modlitwy do św. Dominika
-
-Modlitwa do Świętego Ojca Pio
-
-Modlitwy do bł. Karoliny Kózkówny
-
-Modlitwy do św. Peregryna
-
-Modlitwy do św. Dominika Savio
-
-Modlitwa do bł. Chiary Luce Badano
-
-Modlitwa do św. Siostry Faustyny
-
-Modlitwa do św. Antoniego
-
-Modlitwa do św. Stanisława biskupa i męczennika
-
-Modlitwy do św. Antoniego z Padwy
-
-Modlitwa o łaski przez wstawiennictwo bł. Marii Celeste Crostarosy
-
-Modlitwa do św. Piotra Apostoła
-
-Modlitwa do św. Joanny d'Arc
-
-Modlitwa do św. Alojzego Gonzagi
-
-Modlitwa do św. José Sancheza del Rio
-
-Modlitwa do bł. Ojca Jana Beyzyma
-
-Modlitwy do św. Franciszka
-
-Modlitwa do św. Judy Tadeusza
-
-Modlitwa do bł. Fryderyka Janssoone
-
-Modlitwa do bł. Jolanty
-
-Modlitwa do św. Kazimierza
-
-Modlitwa do św. Barbary
-
-Modlitwa do św. Teresy
-
-Modlitwa do św. Kingi
-
-Modlitwa do św. Maksymiliana Marii Kolbe
-
-Modlitwa do bł. Marii Teresy Ledóchowskiej
-
-Modlitwa do bł. Melchiora Grodzieckiego
-
-Modlitwa do bł. Salomei
-
-Modlitwa do bł. Szymona z Lipnicy
-
-Modlitwa do bł. Wincentego Kadłubka
-
-Modlitwa do bł. Władysława z Gielniowa
-
-Modlitwa do św. Jadwigi królowej
-
-Modlitwa do św. Tomasza Becketa
-
-Rozważania o modlitwie
-
-Elementarz modlitwy w pytaniach i odpowiedziach
-
-Jak się modlić? 50 pytań o modlitwie
-
-Po co się modlić?
-
-Proście, a będzie wam dane
-
-Natrętne myśli na modlitwie
-
-Cztery etapy modlitwy
-
-Modlitwa milczenia
-
-Ojcze Nasz...
-
-Modlitwa uwielbienia
-
-Modlitwa nie wysłuchana
-
-O modlitwie
-
-O wartości modlitwy
-
-Modlitwa równoczesna
-
-Rozproszenia na modlitwie
-
-Moja codzienna modlitwa
-
-Zagrożenia na modlitwie
-
-Zwyczajna to rzecz - modlitwa
-
-Żaden rys go nie zmyli
-
-Litania
-
-Chwila modlitwy
-
-Modlitwa regularna i wytrwała
-
-Znaczenie modlitwy w życiu chrześcijanina
-
-Alergia na modlitwę?
-
-Niebezpieczna modlitwa
-
-Jak się modlić?
-
-Trzymać formę
-
-Sztuka modlitwy
-
-Godzinki o Niepokalanym Poczęciu NMP
-
-Lectio divina
-
-W szkole modlitwy Jana Pawła II
-
-Znaczenie Modlitwy Pańskiej "Ojcze Nasz"
-
-Kiedy mamy się modlić
-
-Formy modlitwy
-
-Uzdrowienie międzypokoleniowe
-
-Antyfona
-
-Modlitwa oddania
-
-Podstawy czystej i szczerej modlitwy
-
-Oschłość w czasie modlitwy
-
-Gdy chcesz się modlić, wejdź do swej izdebki (Mt 6,6)
-
-Traktat o modlitwie
-
-Dzieje Modlitwy Pańskiej w Polsce
-
-Medytacja - jedność z Bogiem, tu i teraz
-
-Metoda świętej modlitwy i uwagi
-
-Medytacja Chrześcijańska i duchowość pustyni
-
-Lectio divina - świadomość jedności z Bogiemi
-
-Myśli, myśli i jeszcze raz myśli
-
-Medytacja - proces wyzwalania
-
-Jak nauczyć się nieustannej modlitwy?
-
-Modlitwa prowadząca do Boga
-
-Metoda modlitwy i zachowania czujności
-
-Przygotowanie do modlitwy
-
-Jeśli ulegasz wzburzeniu, módl się
-
-Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Ojcowie Pustyni o modlitwie nieustannej
-
-O uwadze podczas medytacji
-
-Psychofizjologiczna metoda modlitwy
-
-Pierwsze kroki w praktyce modlitwy Jezusowej
-
-Praktyka modlitwy Jezusowej
-
-Modlitwa nieustanna
-
-Jak praktykować modlitwę Jezusową?
-
-Modlić się bez przerwy
-
-Modlitwa słowem Jahwe. Oddychaj imieniem...
-
-Modlitwa i działanie
-
-Modlitwa Jezusowa - modlitwa dla każdego. 3 stopnie do doskonałości...
-
-Czy jest obowiązek modlenia się pacierzem rano?
-
-Naucz mnie, Panie, żarliwej modlitwy
-
-O co chodzi w modlitwie Jezusowej?
-
-Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Słowo Boga a modlitwa
-
-Zjednoczenie z Bogiem
-
-Modlitwa początkujących
-
-Modlitwa wstawiennicza. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa dziękczynienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa uwielbienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa prośby. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Wewnętrzna wolność
-
-Głębia wewnętrznego milczenia
-
-Ojcze nasz - skrót Ewangelii
-
-Ojcze nasz - droga poznania Boga
-
-Ojcze nasz - modlitwa kontemplacyjna
-
-Zagrożenia dla modlitwy
-
-Kiedy powinniśmy się modlić?
-
-Czy twoje modlitwy zostały wysłuchane?
-
-Modlitwa ustna
-
-Modlitwa za samego siebie
-
-Czym są wypominki?
-
-Panie, naucz nas modlić sie!
-
-Modlitwa "świąteczna"
-
-Czy należy się modlić zaraz po wstaniu?
-
-Modlitwa jako spotkanie
-
-Modlitwa Jezusowa nie jest skomplikowana...
-
-Modlitwa Jezusowa ma nas uwrażliwiać na relację do naszego Stwórcy
-
-Modlitwa oczyszczająca i modlitwa wstawiennicza
-
-Modlitwa osobista - rozmowa z Bogiem
-
-Liturgia domowa
-
-Co robić? modlić się
-
-Czy można nieustannie się modlić?
-
-Praktyka medytacji chrześcijańskiej
-
-Medytacja to po prostu świadome bycie tu i teraz
-
-Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Historia i tradycja modlitwy "Pod Twoją obronę"
-
-Notatki modlitewne: Panie, przenikasz i znasz mnie
-
-Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Komentarz do Litanii do Najświętszego Serca Jezusa
-
-Modlitwa - ale jaka?
-
-Taka powinna być nasza modlitwa!
-
-Kontemplacji mistyczna
-
-Szkoła modlitwy
-
-Jak Jezus się modlił?
-
-Co to jest modlitwa
-
-Dlaczego Abraham jest wzorem modlącego się?
-
-Modlitwa Jezusa w obliczu śmierci
-
-Obecność Pana na modlitwie
-
-Modlitwy eucharystyczne
-
-Modlitwy przed Komunią świętą
-
-Modlitwy po Komunii świętej
-
-Modlitwa podyktowana przez anioła dzieciom w Fatimie
-
-Inne
-
-Egzorcyzmy
-
-Misjonarskie "Ojcze nasz..."
-
-Modlitwa o wypełnienie woli Bożej
-
-Modlitwy do Trójcy Świętej
-
-Modlitwa na zakończenie starego roku
-
-Modlitwa na Nowy Rok
-
-Modlitwa o zbawienie
-
-Modlitwa Krucjaty Wyzwolenia Człowieka
-
-Papież Franciszek - Modlitwa pięciu palców
-
-Różaniec Stacji Męki Pańskiej
-
-Modlitwa o odrzucenie złych duchów
-
-Modlitwa przeciw przekleństwom
-
-Modlitwy ze starego modlitewnika
-
-Modlitwa bł. Elżbiety od Trójcy Świętej
-
-Modlitwy w różnych intencjach
-
-Modlitwa przed snem
-
-Modlitwa za kapłanów
-
-Modlitwa dziękczynna za Eucharystię i Kapłanów
-
-Modlitwa za babcię i dziadka
-
-Modlitwa za kapłanów w parafii
-
-Modlitwy o pokój
-
-Modlitwa w każdej potrzebie
-
-Modlitwa o dobrą pogodę
-
-Modlitwa za grzeszników
-
-Modlitwa za podróżujących
-
-Modlitwa za nieprzyjaciół
-
-Modlitwa za Ojca Świętego
-
-Modlitwa w intencji Benedykta XVI
-
-Modlitwa o wstawiennictwo świętego patrona
-
-Modlitwa o długie życie
-
-Modlitwa o powiększenie wiary
-
-Modlitwa za wolontariuszy
-
-Modlitwa za sąsiadów
-
-Modlitwa na dzień imienin i urodzin
-
-Modlitwa o świętość życia
-
-Modlitwy w różnych okolicznościach
-
-Modlitwa za duchowieństwo i wiernych
-
-Modlitwa za przygotowujących się do chrztu świętego
-
-Modlitwa o światło prawdy
-
-Modlitwa w bezsennej nocy
-
-Modlitwy w ciągu roku
-
-Modlitwa w święto pracy
-
-Modlitwa przed nabożeństwem majowym
-
-Modlitwy w różnych sytuacjach rodzinnych
-
-Modlitwa udręczonych życiem
-
-Modlitwy tematyczne
-
-Miłosierdzie
-
-Rozpoznanie powołania
-
-O miłość
-
-O czystość
-
-Rodzinne
-
-Małżeńskie
-
-Za zmarłych
-
-Modlitwy które odmienią Twoje życie...
-
-Tajemnica
-Szczęścia
-
-Koronka
-
-Różaniec
-
-Duchowa
-Adopcja
-
-Pięć
-sobót
-
-Nowenna
-Pompejańska
-
-Adoracja
-
-Droga
-Krzyżowa
-
-Pierwsze
-piątki
-
-## Modlitwy
-
-Nie trzeba wielu słów aby Mi się przypodobać - wystarczy, że Mnie bardzo kochasz.
-Mów do Mnie, jak gdybyś rozmawiał ze swoim przyjacielem...
-
-Modlitwy codzienne
-
-Ojcze nasz
-
-Zdrowaś Mario
-
-Wyznanie wiary - Credo
-
-Wyznanie wiary - Skład Apostolski
-
-Pacierz poranny i wieczorny
-
-Anioł Pański
-
-Modlitwa do św. Michała Archanioła
-
-Modlitwa poranna
-
-Liturgiczna modlitwa poranna
-
-Modlitwa wieczorna
-
-Modlitwy przy posiłkach
-
-Podczas nauki
-
-Nabożeństwo "Trzech Zdrowaś Mario"
-
-Regina caeli
-
-Antyfona dnia
-
-Antyfona nocy
-
-Modlitwy w ciągu dnia
-
-Pacierz wieczorny
-
-Propozycja układu modlitwy porannej
-
-Propozycja układu modlitwy wieczornej
-
-Wieczorny rachunek sumienia
-
-Codzienna modlitwa za Ojczyznę - Apel Jasnogórski
-
-Często odmawiane modlitwy i akty
-
-Wiara, nadzieja i miłość
-
-Uwielbienie Trójcy Świętej
-
-Duszo Chrystusowa...
-
-Modlitwa św. Bernarda
-
-Modlitwa do Chrystusa Ukrzyżowanego z odpustem
-
-Akty uwielbienia
-
-Akt uwielbienia Miłości Miłosiernej
-
-Modlitwa do Pana Jezusa w Najświętszym Sakramencie
-
-Akt zawierzenie się Bogu
-
-Akt doskonałego zawierzenia
-
-Modlitwy do Pana Jezusa
-
-Kwadrans przed Przenajświętszym
-
-Kochaj Mnie teraz...
-
-Zostań ze mną, Panie
-
-Akt poświęcenia się Najświętszemu Sercu Pana Jezusa
-
-Osobiste Poświęcenie się Najświętszej Krwi Pana Jezusa
-
-Wyznanie panowania Jezusa
-
-Nowenna zawierzenia NSJ
-
-Modlitwa Jezusowa
-
-Codzienne ofiarowanie
-
-Modlitwa do Serca Jezusowego
-
-Modlitwa Rafała Kalinowskiego do Najświętszego Serca Pana Jezusa
-
-Modlitwa do Krzyża Świętego
-
-Modlitwa do Najświętszego Oblicza Pana Jezusa
-
-Modlitwy do Ducha Świętego
-
-Hymny do Ducha Świętego
-
-Akt poświęcenia się Duchowi Świętemu
-
-Wezwania do Ducha Świętego
-
-Prośby o łaski Ducha Świętego
-
-Modlitwa o Ducha Świętego
-
-Modlitwa o siedem darów Ducha Świętego
-
-Modlitwa codzienna do Ducha Świętego
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity (II)
-
-Koronka do św. Rity
-
-Krótka nowenna do św. Rity
-
-Trzydniowe nabożeństwo za chorych
-
-Modlitwa na różne okoliczności
-
-Modlitwa Kościoła
-
-Modlitwy do św. Józefa
-
-Modlitwy do świętego Józefa
-
-Wezwania do świętego Józefa
-
-Oddanie się w opiekę świętemu Józefowi
-
-Różaniec św. Józefa
-
-Trzydniowe nabożeństwo do świętego Józefa w nagłej potrzebie
-
-Szukanie pomocy za wstawiennictwem świętego Józefa
-
-Modlitwa do Opiekuna samotnych
-
-Modlitwa do świętego Józefa podyktowana przez Maryję
-
-Telegram do św. Józefa
-
-Litania do św. Józefa
-
-Krótka litania do św. Józefa
-
-Nowenna do św. Józefa
-
-Różaniec ku czci Świętego Józefa
-
-Modlitwa męża i ojca do św. Józefa
-
-Modlitwy do św. Andrzeja Boboli
-
-Modlitwy o wstawiennictwo i pomoc Andrzeja Boboli
-
-Modlitwy do św. Andrzeja Boboli
-
-Akt zawierzenia rodziny św. Andrzejowi Boboli
-
-Nowenna do św. Andrzeja Boboli
-
-Modlitwy św. Benedykta
-
-Modlitwa do św. Benedykta
-
-Modlitwa do św. Benedykta z Nursji, Patrona Europy
-
-Litania do św. Benedykta
-
-Polecenie się opiece św. Benedykta
-
-Modlitwy do Aniołów
-
-Aniele Boży
-
-Modlitwa do mojego Anioła Stróża
-
-Akty strzeliste
-
-Modlitwy różne
-
-Poświęcenie się św. Michałowi Archaniołowi
-
-Modlitwa o opiekę Anioła Stróża
-
-Prośby do Anioła Stróża
-
-Modlitwa do św. Gabriela Archanioła
-
-Modlitwa do św. Rafała Archanioła
-
-Modlitwa do Archaniołów: Michała, Gabriela i Rafała
-
-Koronka do św. Michała Archanioła
-
-Różaniec do św. Michała Archanioła
-
-Modlitwy do Maryi
-
-Pod Twoją obronę
-
-Zdrowaś Maryjo - św. Cyryl
-
-Wstawiaj się za mną
-
-Przez Ciebie Bóg do nas mówi
-
-Modlitwa dziękczynna Akatystu
-
-Przynieś każdemu to, czego mu potrzeba
-
-Podziękowanie Maryi
-
-Witaj Królowo
-
-Akt Osobistego Oddania się Matce Bożej
-
-Akt oddania się Niepokalanemu Poczęciu
-
-Modlitwa do Maryi o wytrwanie
-
-Modlitwa do Matki kapłanów
-
-Modlitwa w smutku i niepokoju serca
-
-Modlitwa do Najświętszej Maryi Panny Królowej Polski
-
-Modlitwa do Matki Bożej z Guadalupe
-
-Modlitwa do Matki Boskiej Bolesnej
-
-Modlitwa do Niepokalanej Cudownego Medalika
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do Dziewicy Maryi
-
-Modlitwa do Najświętszej Maryi Panny z Lourdes
-
-Koronki
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Nowenny
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do Dzieciątka Jezus (II)
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Charbela
-
-Nowenna za wstawiennictwem św. Maksymiliana Marii Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Modlitwy w innych językach
-
-Modlitwy po łacinie
-
-"Ojcze Nasz" w wielu językach
-
-Wasze modlitwy
-
-Modlitwa o poranku
-
-"Modlitwa I"
-
-"Boże mój Drogi..."
-
-"Napełnij mnie swoją mocą..."
-
-"Modlitwa o siły"
-
-"Modlitwy I-VIII"
-
-"Modlitwa za ofiary Chorzowa"
-
-"Moja modlitwa w depresji..."
-
-Każdego dnia jestem Twój!
-
-Modlitwa dziewczyny zakochanej w księdzu
-
-Modlitwa osoby która jest świadkiem kłótni w rodzinie
-
-Koronka do Miłości Chrystusowej
-
-Modlitwa Matki zaginionego dziecka
-
-Modlitwa kapłana
-
-Modlitwa za kapłanów z mojej parafii
-
-Modlitwa o wstawiennictwo Kardynała Stefana Wyszyńskiego
-
-Modlitwa księcia Filipa
-
-Modlitwy do Boga Ojca
-
-Modlitwa o pozytywny wynik egzaminu na prawo jazdy
-
-Litanie
-
-Litania do Anioła Stróża
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania do Dzieciątka Jezus
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do wszystkich świętych
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania o męce Pańskiej
-
-Litania za zmarłych
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania do Imienia Maryi
-
-Litania o Krzyżu Świętym
-
-Litanie do świętych i błogosławionych
-
-Litania do św. Alojzego
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Barbary
-
-Litania do św. Dominika
-
-Litania do św. Elżbiety
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Ludwika
-
-Litania do św. Maksymiliana
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Kamila
-
-Litania do św. Klary
-
-Litania do św. Stanisława Kostki
-
-Litania do św. Tarsycjusza
-
-Litania do św. Rity
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Jana Pawła II
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Brata Alberta
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Ojca Pio
-
-Litania do św. Peregryna
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Szarbela
-
-Litania do Świętej Teresy od Dzieciątka Jezus
-
-Modlitwa przebaczenia
-
-Modlitwa przebaczenia
-
-Modlitwa o dar przebaczenia
-
-Modlitwa o pokój serca
-
-Spontaniczne
-
-O dobre przyjęcie
-
-Modlitwa poranna
-
-Modlitwa poranna II
-
-Dzięki Ci Panie Jezu
-
-Błogosławieństwo...
-
-Modlitwy o uzdrowienie
-
-Modlitwa o pokorę
-
-Modlitwa o oddanie się
-
-Modlitwa o uzdrowienie
-
-W ciężkim strapieniu
-
-Modlitwa o uwolnienie
-
-Modlitwa o miłość bez lęku
-
-Modlitwa uwolnienia od złego
-
-Modlitwa o uzdrowienie duszy i ciała
-
-Modlitwa o zdrowie
-
-Modlitwy mężczyzny
-
-Codzienna modlitwa o wolność
-
-Niezwykłe
-
-Jezu, Ty się tym zajmij - Akt oddania się Jezusowi
-
-Modlitwy "oddania"
-
-Oddanie się Opatrzności Bożej
-
-Modlitwy zawierzenia
-
-Modlitwa o wykonanie upodobania Bożego
-
-Modlitwa o miłość Bożą
-
-Modlitwa grzesznika
-
-Modlitwa o mądrość
-
-Moja ostatnia modlitwa
-
-Modlitwa św. Tomasza z Akwinu
-
-Pozostań ze mną, Panie
-
-Prowadź mnie Panie
-
-Modlitwa uwielbienia
-
-Najpiękniejsze modlitwy
-
-Bóg z Tobą
-
-Mój Boże...
-
-Modlitwa o Cud
-
-Modlitwa do najboleśniejszej Rany Pana Jezusa
-
-Modlitwa do św. Matki Teresy z Kalkuty
-
-Modlitwa Ignacego Loyoli
-
-Modlitwa do św. Franciszka z Asyżu
-
-Modlitwy bł. Honorata Koźmińskiego
-
-Modlitwa św. Patryka
-
-Modlitwa św. Bernadetty Soubirous
-
-Panie udziel mi Twego przebaczenia
-
-Modlitwy przygodne
-
-Modlitwa do św. Jana od Krzyża
-
-Modlitwa do Najświętszych serc Jezusa i Maryi
-
-Modlitwa św. Franciszka przed krucyfiksem w kościele św. Damiana
-
-Modlitwy w różnych potrzebach
-
-Modlitwa o znalezienie pracy
-
-W niesłusznym oskarżeniu
-
-W poniżeniu
-
-W załamaniu
-
-W zwątpieniu
-
-Modlitwa we wszelkim utrapieniu
-
-Modlitwa przed egzaminem
-
-Daj nam odwagę...
-
-Modlitwa przed operacją
-
-Modlitwa za Ukrainę i o pokój na świecie
-
-Modlitwa za osobę chorą
-
-Modlitwa za umierającychą
-
-Ofiarowanie Mszy Świętych za umierających grzeszników
-
-Modlitwa odpustowa do Pana Jezusa
-
-Ofiarowanie dnia Boskiemu Sercu Jezusowemu
-
-Modlitwa o umiejętność słuchania
-
-Przy różnych czynnościach
-
-Modlitwa Internauty
-
-Modlitwa przed czytaniem Pisma Świętego
-
-Błogosławieństwo domu
-
-Boże Narodzenia
-
-Modlitwa przed łamaniem się opłatkiem
-
-Modlitwa przed wieczerzą wigilijną
-
-Modlitwa po wieczerzy wigilijnej
-
-Przez wstawiennictwo świętych i błogosławionych
-
-Modlitwa dziecka do ulubionego świętego
-
-Modlitwa o beatyfikację polskich sług bożych
-
-Modlitwa do św. Jana Pawła II
-
-Modlitwy do Gerarda Majelli
-
-Modlitwy do św. Stanisława Kostki
-
-Modlitwa do św. Szarbela
-
-Modlitwy do św. Dominika
-
-Modlitwa do Świętego Ojca Pio
-
-Modlitwy do bł. Karoliny Kózkówny
-
-Modlitwy do św. Peregryna
-
-Modlitwy do św. Dominika Savio
-
-Modlitwa do bł. Chiary Luce Badano
-
-Modlitwa do św. Siostry Faustyny
-
-Modlitwa do św. Antoniego
-
-Modlitwa do św. Stanisława biskupa i męczennika
-
-Modlitwy do św. Antoniego z Padwy
-
-Modlitwa o łaski przez wstawiennictwo bł. Marii Celeste Crostarosy
-
-Modlitwa do św. Piotra Apostoła
-
-Modlitwa do św. Joanny d'Arc
-
-Modlitwa do św. Alojzego Gonzagi
-
-Modlitwa do św. José Sancheza del Rio
-
-Modlitwa do bł. Ojca Jana Beyzyma
-
-Modlitwy do św. Franciszka
-
-Modlitwa do św. Judy Tadeusza
-
-Modlitwa do bł. Fryderyka Janssoone
-
-Modlitwa do bł. Jolanty
-
-Modlitwa do św. Kazimierza
-
-Modlitwa do św. Barbary
-
-Modlitwa do św. Teresy
-
-Modlitwa do św. Kingi
-
-Modlitwa do św. Maksymiliana Marii Kolbe
-
-Modlitwa do bł. Marii Teresy Ledóchowskiej
-
-Modlitwa do bł. Melchiora Grodzieckiego
-
-Modlitwa do bł. Salomei
-
-Modlitwa do bł. Szymona z Lipnicy
-
-Modlitwa do bł. Wincentego Kadłubka
-
-Modlitwa do bł. Władysława z Gielniowa
-
-Modlitwa do św. Jadwigi królowej
-
-Modlitwa do św. Tomasza Becketa
-
-Rozważania o modlitwie
-
-Elementarz modlitwy w pytaniach i odpowiedziach
-
-Jak się modlić? 50 pytań o modlitwie
-
-Po co się modlić?
-
-Proście, a będzie wam dane
-
-Natrętne myśli na modlitwie
-
-Cztery etapy modlitwy
-
-Modlitwa milczenia
-
-Ojcze Nasz...
-
-Modlitwa uwielbienia
-
-Modlitwa nie wysłuchana
-
-O modlitwie
-
-O wartości modlitwy
-
-Modlitwa równoczesna
-
-Rozproszenia na modlitwie
-
-Moja codzienna modlitwa
-
-Zagrożenia na modlitwie
-
-Zwyczajna to rzecz - modlitwa
-
-Żaden rys go nie zmyli
-
-Litania
-
-Chwila modlitwy
-
-Modlitwa regularna i wytrwała
-
-Znaczenie modlitwy w życiu chrześcijanina
-
-Alergia na modlitwę?
-
-Niebezpieczna modlitwa
-
-Jak się modlić?
-
-Trzymać formę
-
-Sztuka modlitwy
-
-Godzinki o Niepokalanym Poczęciu NMP
-
-Lectio divina
-
-W szkole modlitwy Jana Pawła II
-
-Znaczenie Modlitwy Pańskiej "Ojcze Nasz"
-
-Kiedy mamy się modlić
-
-Formy modlitwy
-
-Uzdrowienie międzypokoleniowe
-
-Antyfona
-
-Modlitwa oddania
-
-Podstawy czystej i szczerej modlitwy
-
-Oschłość w czasie modlitwy
-
-Gdy chcesz się modlić, wejdź do swej izdebki (Mt 6,6)
-
-Traktat o modlitwie
-
-Dzieje Modlitwy Pańskiej w Polsce
-
-Medytacja - jedność z Bogiem, tu i teraz
-
-Metoda świętej modlitwy i uwagi
-
-Medytacja Chrześcijańska i duchowość pustyni
-
-Lectio divina - świadomość jedności z Bogiemi
-
-Myśli, myśli i jeszcze raz myśli
-
-Medytacja - proces wyzwalania
-
-Jak nauczyć się nieustannej modlitwy?
-
-Modlitwa prowadząca do Boga
-
-Metoda modlitwy i zachowania czujności
-
-Przygotowanie do modlitwy
-
-Jeśli ulegasz wzburzeniu, módl się
-
-Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Ojcowie Pustyni o modlitwie nieustannej
-
-O uwadze podczas medytacji
-
-Psychofizjologiczna metoda modlitwy
-
-Pierwsze kroki w praktyce modlitwy Jezusowej
-
-Praktyka modlitwy Jezusowej
-
-Modlitwa nieustanna
-
-Jak praktykować modlitwę Jezusową?
-
-Modlić się bez przerwy
-
-Modlitwa słowem Jahwe. Oddychaj imieniem...
-
-Modlitwa i działanie
-
-Modlitwa Jezusowa - modlitwa dla każdego. 3 stopnie do doskonałości...
-
-Czy jest obowiązek modlenia się pacierzem rano?
-
-Naucz mnie, Panie, żarliwej modlitwy
-
-O co chodzi w modlitwie Jezusowej?
-
-Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Słowo Boga a modlitwa
-
-Zjednoczenie z Bogiem
-
-Modlitwa początkujących
-
-Modlitwa wstawiennicza. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa dziękczynienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa uwielbienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa prośby. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Wewnętrzna wolność
-
-Głębia wewnętrznego milczenia
-
-Ojcze nasz - skrót Ewangelii
-
-Ojcze nasz - droga poznania Boga
-
-Ojcze nasz - modlitwa kontemplacyjna
-
-Zagrożenia dla modlitwy
-
-Kiedy powinniśmy się modlić?
-
-Czy twoje modlitwy zostały wysłuchane?
-
-Modlitwa ustna
-
-Modlitwa za samego siebie
-
-Czym są wypominki?
-
-Panie, naucz nas modlić sie!
-
-Modlitwa "świąteczna"
-
-Czy należy się modlić zaraz po wstaniu?
-
-Modlitwa jako spotkanie
-
-Modlitwa Jezusowa nie jest skomplikowana...
-
-Modlitwa Jezusowa ma nas uwrażliwiać na relację do naszego Stwórcy
-
-Modlitwa oczyszczająca i modlitwa wstawiennicza
-
-Modlitwa osobista - rozmowa z Bogiem
-
-Liturgia domowa
-
-Co robić? modlić się
-
-Czy można nieustannie się modlić?
-
-Praktyka medytacji chrześcijańskiej
-
-Medytacja to po prostu świadome bycie tu i teraz
-
-Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Historia i tradycja modlitwy "Pod Twoją obronę"
-
-Notatki modlitewne: Panie, przenikasz i znasz mnie
-
-Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Komentarz do Litanii do Najświętszego Serca Jezusa
-
-Modlitwa - ale jaka?
-
-Taka powinna być nasza modlitwa!
-
-Kontemplacji mistyczna
-
-Szkoła modlitwy
-
-Jak Jezus się modlił?
-
-Co to jest modlitwa
-
-Dlaczego Abraham jest wzorem modlącego się?
-
-Modlitwa Jezusa w obliczu śmierci
-
-Obecność Pana na modlitwie
-
-Modlitwy eucharystyczne
-
-Modlitwy przed Komunią świętą
-
-Modlitwy po Komunii świętej
-
-Modlitwa podyktowana przez anioła dzieciom w Fatimie
-
-Inne
-
-Egzorcyzmy
-
-Misjonarskie "Ojcze nasz..."
-
-Modlitwa o wypełnienie woli Bożej
-
-Modlitwy do Trójcy Świętej
-
-Modlitwa na zakończenie starego roku
-
-Modlitwa na Nowy Rok
-
-Modlitwa o zbawienie
-
-Modlitwa Krucjaty Wyzwolenia Człowieka
-
-Papież Franciszek - Modlitwa pięciu palców
-
-Różaniec Stacji Męki Pańskiej
-
-Modlitwa o odrzucenie złych duchów
-
-Modlitwa przeciw przekleństwom
-
-Modlitwy ze starego modlitewnika
-
-Modlitwa bł. Elżbiety od Trójcy Świętej
-
-Modlitwy w różnych intencjach
-
-Modlitwa przed snem
-
-Modlitwa za kapłanów
-
-Modlitwa dziękczynna za Eucharystię i Kapłanów
-
-Modlitwa za babcię i dziadka
-
-Modlitwa za kapłanów w parafii
-
-Modlitwy o pokój
-
-Modlitwa w każdej potrzebie
-
-Modlitwa o dobrą pogodę
-
-Modlitwa za grzeszników
-
-Modlitwa za podróżujących
-
-Modlitwa za nieprzyjaciół
-
-Modlitwa za Ojca Świętego
-
-Modlitwa w intencji Benedykta XVI
-
-Modlitwa o wstawiennictwo świętego patrona
-
-Modlitwa o długie życie
-
-Modlitwa o powiększenie wiary
-
-Modlitwa za wolontariuszy
-
-Modlitwa za sąsiadów
-
-Modlitwa na dzień imienin i urodzin
-
-Modlitwa o świętość życia
-
-Modlitwy w różnych okolicznościach
-
-Modlitwa za duchowieństwo i wiernych
-
-Modlitwa za przygotowujących się do chrztu świętego
-
-Modlitwa o światło prawdy
-
-Modlitwa w bezsennej nocy
-
-Modlitwy w ciągu roku
-
-Modlitwa w święto pracy
-
-Modlitwa przed nabożeństwem majowym
-
-Modlitwy w różnych sytuacjach rodzinnych
-
-Modlitwa udręczonych życiem
-
-Modlitwy tematyczne
-
-Miłosierdzie
-
-Rozpoznanie powołania
-
-O miłość
-
-O czystość
-
-Rodzinne
-
-Małżeńskie
-
-Za zmarłych
-
-Modlitwy które odmienią Twoje życie...
-
-Tajemnica
-Szczęścia
-
-Koronka
-
-Różaniec
-
-Duchowa
-Adopcja
-
-Pięć
-sobót
-
-Nowenna
-Pompejańska
-
-Adoracja
-
-Droga
-Krzyżowa
-
-Pierwsze
-piątki
-
-## Modlitwy
-
-Nie trzeba wielu słów aby Mi się przypodobać - wystarczy, że Mnie bardzo kochasz.
-Mów do Mnie, jak gdybyś rozmawiał ze swoim przyjacielem...
-
-Modlitwy codzienne
-
-Ojcze nasz
-
-Zdrowaś Mario
-
-Wyznanie wiary - Credo
-
-Wyznanie wiary - Skład Apostolski
-
-Pacierz poranny i wieczorny
-
-Anioł Pański
-
-Modlitwa do św. Michała Archanioła
-
-Modlitwa poranna
-
-Liturgiczna modlitwa poranna
-
-Modlitwa wieczorna
-
-Modlitwy przy posiłkach
-
-Podczas nauki
-
-Nabożeństwo "Trzech Zdrowaś Mario"
-
-Regina caeli
-
-Antyfona dnia
-
-Antyfona nocy
-
-Modlitwy w ciągu dnia
-
-Pacierz wieczorny
-
-Propozycja układu modlitwy porannej
-
-Propozycja układu modlitwy wieczornej
-
-Wieczorny rachunek sumienia
-
-Codzienna modlitwa za Ojczyznę - Apel Jasnogórski
-
-Często odmawiane modlitwy i akty
-
-Wiara, nadzieja i miłość
-
-Uwielbienie Trójcy Świętej
-
-Duszo Chrystusowa...
-
-Modlitwa św. Bernarda
-
-Modlitwa do Chrystusa Ukrzyżowanego z odpustem
-
-Akty uwielbienia
-
-Akt uwielbienia Miłości Miłosiernej
-
-Modlitwa do Pana Jezusa w Najświętszym Sakramencie
-
-Akt zawierzenie się Bogu
-
-Akt doskonałego zawierzenia
-
-Modlitwy do Pana Jezusa
-
-Kwadrans przed Przenajświętszym
-
-Kochaj Mnie teraz...
-
-Zostań ze mną, Panie
-
-Akt poświęcenia się Najświętszemu Sercu Pana Jezusa
-
-Osobiste Poświęcenie się Najświętszej Krwi Pana Jezusa
-
-Wyznanie panowania Jezusa
-
-Nowenna zawierzenia NSJ
-
-Modlitwa Jezusowa
-
-Codzienne ofiarowanie
-
-Modlitwa do Serca Jezusowego
-
-Modlitwa Rafała Kalinowskiego do Najświętszego Serca Pana Jezusa
-
-Modlitwa do Krzyża Świętego
-
-Modlitwa do Najświętszego Oblicza Pana Jezusa
-
-Modlitwy do Ducha Świętego
-
-Hymny do Ducha Świętego
-
-Akt poświęcenia się Duchowi Świętemu
-
-Wezwania do Ducha Świętego
-
-Prośby o łaski Ducha Świętego
-
-Modlitwa o Ducha Świętego
-
-Modlitwa o siedem darów Ducha Świętego
-
-Modlitwa codzienna do Ducha Świętego
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity
-
-Modlitwy do św. Rity (II)
-
-Koronka do św. Rity
-
-Krótka nowenna do św. Rity
-
-Trzydniowe nabożeństwo za chorych
-
-Modlitwa na różne okoliczności
-
-Modlitwa Kościoła
-
-Modlitwy do św. Józefa
-
-Modlitwy do świętego Józefa
-
-Wezwania do świętego Józefa
-
-Oddanie się w opiekę świętemu Józefowi
-
-Różaniec św. Józefa
-
-Trzydniowe nabożeństwo do świętego Józefa w nagłej potrzebie
-
-Szukanie pomocy za wstawiennictwem świętego Józefa
-
-Modlitwa do Opiekuna samotnych
-
-Modlitwa do świętego Józefa podyktowana przez Maryję
-
-Telegram do św. Józefa
-
-Litania do św. Józefa
-
-Krótka litania do św. Józefa
-
-Nowenna do św. Józefa
-
-Różaniec ku czci Świętego Józefa
-
-Modlitwa męża i ojca do św. Józefa
-
-Modlitwy do św. Andrzeja Boboli
-
-Modlitwy o wstawiennictwo i pomoc Andrzeja Boboli
-
-Modlitwy do św. Andrzeja Boboli
-
-Akt zawierzenia rodziny św. Andrzejowi Boboli
-
-Nowenna do św. Andrzeja Boboli
-
-Modlitwy św. Benedykta
-
-Modlitwa do św. Benedykta
-
-Modlitwa do św. Benedykta z Nursji, Patrona Europy
-
-Litania do św. Benedykta
-
-Polecenie się opiece św. Benedykta
-
-Modlitwy do Aniołów
-
-Aniele Boży
-
-Modlitwa do mojego Anioła Stróża
-
-Akty strzeliste
-
-Modlitwy różne
-
-Poświęcenie się św. Michałowi Archaniołowi
-
-Modlitwa o opiekę Anioła Stróża
-
-Prośby do Anioła Stróża
-
-Modlitwa do św. Gabriela Archanioła
-
-Modlitwa do św. Rafała Archanioła
-
-Modlitwa do Archaniołów: Michała, Gabriela i Rafała
-
-Koronka do św. Michała Archanioła
-
-Różaniec do św. Michała Archanioła
-
-Modlitwy do Maryi
-
-Pod Twoją obronę
-
-Zdrowaś Maryjo - św. Cyryl
-
-Wstawiaj się za mną
-
-Przez Ciebie Bóg do nas mówi
-
-Modlitwa dziękczynna Akatystu
-
-Przynieś każdemu to, czego mu potrzeba
-
-Podziękowanie Maryi
-
-Witaj Królowo
-
-Akt Osobistego Oddania się Matce Bożej
-
-Akt oddania się Niepokalanemu Poczęciu
-
-Modlitwa do Maryi o wytrwanie
-
-Modlitwa do Matki kapłanów
-
-Modlitwa w smutku i niepokoju serca
-
-Modlitwa do Najświętszej Maryi Panny Królowej Polski
-
-Modlitwa do Matki Bożej z Guadalupe
-
-Modlitwa do Matki Boskiej Bolesnej
-
-Modlitwa do Niepokalanej Cudownego Medalika
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do Dziewicy Maryi
-
-Modlitwa do Najświętszej Maryi Panny z Lourdes
-
-Koronki
-
-Koronka do Miłosierdzia Bożego
-
-Koronka do Najświętszego Serca Pana Jezusa
-
-Koronka na cześć św. Józefa
-
-Koronka wyzwolenia
-
-Koronka 10 cnót ewangelicznych Najświętszej Maryi Panny
-
-Koronka do św. Antoniego
-
-Koronka o zwycięstwo nad szatanem
-
-Koronka do Przemienienia Pańskiego
-
-Koronka wyrzeczenia się zła i napełnienia Duchem Świętym
-
-Koronka do Dzieciątka Jezus
-
-Koronka do bł. Marii Stelli i 10 Towarzyszek - Męczenniczek z Nowogródka
-
-Koronka do św. Klary
-
-Koronka do Św. Józefa z Arymatei
-
-Nowenny
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do Dzieciątka Jezus (II)
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Charbela
-
-Nowenna za wstawiennictwem św. Maksymiliana Marii Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Modlitwy w innych językach
-
-Modlitwy po łacinie
-
-"Ojcze Nasz" w wielu językach
-
-Wasze modlitwy
-
-Modlitwa o poranku
-
-"Modlitwa I"
-
-"Boże mój Drogi..."
-
-"Napełnij mnie swoją mocą..."
-
-"Modlitwa o siły"
-
-"Modlitwy I-VIII"
-
-"Modlitwa za ofiary Chorzowa"
-
-"Moja modlitwa w depresji..."
-
-Każdego dnia jestem Twój!
-
-Modlitwa dziewczyny zakochanej w księdzu
-
-Modlitwa osoby która jest świadkiem kłótni w rodzinie
-
-Koronka do Miłości Chrystusowej
-
-Modlitwa Matki zaginionego dziecka
-
-Modlitwa kapłana
-
-Modlitwa za kapłanów z mojej parafii
-
-Modlitwa o wstawiennictwo Kardynała Stefana Wyszyńskiego
-
-Modlitwa księcia Filipa
-
-Modlitwy do Boga Ojca
-
-Modlitwa o pozytywny wynik egzaminu na prawo jazdy
-
-Litanie
-
-Litania do Anioła Stróża
-
-Litania do św. Michała Archanioła
-
-Litania do Ducha Świętego
-
-Litania do Dzieciątka Jezus
-
-Litania do Imienia Maryi
-
-Litania do Matki Boskiej Piekarskiej
-
-Litania do Matki Bożej Miłosierdzia
-
-Litania do Matki Bożej Pocieszenia
-
-Litania do Matki Bożej Szkaplerznej
-
-Litania do Siedmiu Boleści Najświętszej Maryi Panny
-
-Litania do Matki Bożej Saletyńskiej
-
-Litania do Najdroższej Krwi Chrystusa Pana
-
-Litania do Oblicza Jezusa
-
-Litania do Miłosierdzia Bożego
-
-Litania do Najświętszego Imienia Jezus
-
-Litania do Najświętszego Serca Pana Jezusa
-
-Litania do Krwi i Wody jako dary przebitego Serca Pana Jezusa
-
-Litania do Najświętszej Maryi Panny (Dominikańska)
-
-Litania do Najświętszej Maryi Panny (Loretańska)
-
-Litania do Niepokalanego Serca Maryi
-
-Litania do Przenajświętszego Sakramentu
-
-Litania do wszystkich świętych
-
-Litania dziękczynna do Matki Boskiej Częstochowskiej
-
-Litania o męce Pańskiej
-
-Litania za zmarłych
-
-Litania zawierzenia Matce Bożej Fatimskiej
-
-Litania do Matki Boskiej Nieustającej Pomocy
-
-Litania do Matki Bożej Nieustającego Ratunku
-
-Litania do Imienia Maryi
-
-Litania o Krzyżu Świętym
-
-Litanie do świętych i błogosławionych
-
-Litania do św. Alojzego
-
-Litania do św. Andrzeja Boboli
-
-Litania do św. Anny
-
-Litania do św. Antoniego
-
-Litania do św. Antoniego z Padwy
-
-Litania do św. Barbary
-
-Litania do św. Dominika
-
-Litania do św. Elżbiety
-
-Litania do św. Franciszka
-
-Litania do św. Franciszka (wersja II)
-
-Litania do św. Jana z Dukli
-
-Litania do św. Józefa
-
-Litania do św. Jana Nepomucena
-
-Litania do św. Ludwika
-
-Litania do św. Maksymiliana
-
-Litania do świątobliwej Wandy Malczewskiej
-
-Litania do św. Judy Tadeusza
-
-Litania do św. Kamila
-
-Litania do św. Klary
-
-Litania do św. Stanisława Kostki
-
-Litania do św. Tarsycjusza
-
-Litania do św. Rity
-
-Litania do bł. Jerzego Popiełuszki
-
-Litania do św. Jana Pawła II
-
-Litania do o. Matteo
-
-Litania do św. Medarda z Noyon
-
-Litania do św. Brata Alberta
-
-Litania do św. Ekspedyta
-
-Litania do św. Gerarda Majelli
-
-Litania do św. Ignacego z Loyoli
-
-Litania do św. Katarzyny Laboure
-
-Litania do św. Ojca Pio
-
-Litania do św. Peregryna
-
-Litania do św. Stanisława biskupa i męczennika
-
-Litania do św. Szarbela
-
-Litania do Świętej Teresy od Dzieciątka Jezus
-
-Modlitwa przebaczenia
-
-Modlitwa przebaczenia
-
-Modlitwa o dar przebaczenia
-
-Modlitwa o pokój serca
-
-Spontaniczne
-
-O dobre przyjęcie
-
-Modlitwa poranna
-
-Modlitwa poranna II
-
-Dzięki Ci Panie Jezu
-
-Błogosławieństwo...
-
-Modlitwy o uzdrowienie
-
-Modlitwa o pokorę
-
-Modlitwa o oddanie się
-
-Modlitwa o uzdrowienie
-
-W ciężkim strapieniu
-
-Modlitwa o uwolnienie
-
-Modlitwa o miłość bez lęku
-
-Modlitwa uwolnienia od złego
-
-Modlitwa o uzdrowienie duszy i ciała
-
-Modlitwa o zdrowie
-
-Modlitwy mężczyzny
-
-Codzienna modlitwa o wolność
-
-Niezwykłe
-
-Jezu, Ty się tym zajmij - Akt oddania się Jezusowi
-
-Modlitwy "oddania"
-
-Oddanie się Opatrzności Bożej
-
-Modlitwy zawierzenia
-
-Modlitwa o wykonanie upodobania Bożego
-
-Modlitwa o miłość Bożą
-
-Modlitwa grzesznika
-
-Modlitwa o mądrość
-
-Moja ostatnia modlitwa
-
-Modlitwa św. Tomasza z Akwinu
-
-Pozostań ze mną, Panie
-
-Prowadź mnie Panie
-
-Modlitwa uwielbienia
-
-Najpiękniejsze modlitwy
-
-Bóg z Tobą
-
-Mój Boże...
-
-Modlitwa o Cud
-
-Modlitwa do najboleśniejszej Rany Pana Jezusa
-
-Modlitwa do św. Matki Teresy z Kalkuty
-
-Modlitwa Ignacego Loyoli
-
-Modlitwa do św. Franciszka z Asyżu
-
-Modlitwy bł. Honorata Koźmińskiego
-
-Modlitwa św. Patryka
-
-Modlitwa św. Bernadetty Soubirous
-
-Panie udziel mi Twego przebaczenia
-
-Modlitwy przygodne
-
-Modlitwa do św. Jana od Krzyża
-
-Modlitwa do Najświętszych serc Jezusa i Maryi
-
-Modlitwa św. Franciszka przed krucyfiksem w kościele św. Damiana
-
-Modlitwy w różnych potrzebach
-
-Modlitwa o znalezienie pracy
-
-W niesłusznym oskarżeniu
-
-W poniżeniu
-
-W załamaniu
-
-W zwątpieniu
-
-Modlitwa we wszelkim utrapieniu
-
-Modlitwa przed egzaminem
-
-Daj nam odwagę...
-
-Modlitwa przed operacją
-
-Modlitwa za Ukrainę i o pokój na świecie
-
-Modlitwa za osobę chorą
-
-Modlitwa za umierającychą
-
-Ofiarowanie Mszy Świętych za umierających grzeszników
-
-Modlitwa odpustowa do Pana Jezusa
-
-Ofiarowanie dnia Boskiemu Sercu Jezusowemu
-
-Modlitwa o umiejętność słuchania
-
-Przy różnych czynnościach
-
-Modlitwa Internauty
-
-Modlitwa przed czytaniem Pisma Świętego
-
-Błogosławieństwo domu
-
-Boże Narodzenia
-
-Modlitwa przed łamaniem się opłatkiem
-
-Modlitwa przed wieczerzą wigilijną
-
-Modlitwa po wieczerzy wigilijnej
-
-Przez wstawiennictwo świętych i błogosławionych
-
-Modlitwa dziecka do ulubionego świętego
-
-Modlitwa o beatyfikację polskich sług bożych
-
-Modlitwa do św. Jana Pawła II
-
-Modlitwy do Gerarda Majelli
-
-Modlitwy do św. Stanisława Kostki
-
-Modlitwa do św. Szarbela
-
-Modlitwy do św. Dominika
-
-Modlitwa do Świętego Ojca Pio
-
-Modlitwy do bł. Karoliny Kózkówny
-
-Modlitwy do św. Peregryna
-
-Modlitwy do św. Dominika Savio
-
-Modlitwa do bł. Chiary Luce Badano
-
-Modlitwa do św. Siostry Faustyny
-
-Modlitwa do św. Antoniego
-
-Modlitwa do św. Stanisława biskupa i męczennika
-
-Modlitwy do św. Antoniego z Padwy
-
-Modlitwa o łaski przez wstawiennictwo bł. Marii Celeste Crostarosy
-
-Modlitwa do św. Piotra Apostoła
-
-Modlitwa do św. Joanny d'Arc
-
-Modlitwa do św. Alojzego Gonzagi
-
-Modlitwa do św. José Sancheza del Rio
-
-Modlitwa do bł. Ojca Jana Beyzyma
-
-Modlitwy do św. Franciszka
-
-Modlitwa do św. Judy Tadeusza
-
-Modlitwa do bł. Fryderyka Janssoone
-
-Modlitwa do bł. Jolanty
-
-Modlitwa do św. Kazimierza
-
-Modlitwa do św. Barbary
-
-Modlitwa do św. Teresy
-
-Modlitwa do św. Kingi
-
-Modlitwa do św. Maksymiliana Marii Kolbe
-
-Modlitwa do bł. Marii Teresy Ledóchowskiej
-
-Modlitwa do bł. Melchiora Grodzieckiego
-
-Modlitwa do bł. Salomei
-
-Modlitwa do bł. Szymona z Lipnicy
-
-Modlitwa do bł. Wincentego Kadłubka
-
-Modlitwa do bł. Władysława z Gielniowa
-
-Modlitwa do św. Jadwigi królowej
-
-Modlitwa do św. Tomasza Becketa
-
-Rozważania o modlitwie
-
-Elementarz modlitwy w pytaniach i odpowiedziach
-
-Jak się modlić? 50 pytań o modlitwie
-
-Po co się modlić?
-
-Proście, a będzie wam dane
-
-Natrętne myśli na modlitwie
-
-Cztery etapy modlitwy
-
-Modlitwa milczenia
-
-Ojcze Nasz...
-
-Modlitwa uwielbienia
-
-Modlitwa nie wysłuchana
-
-O modlitwie
-
-O wartości modlitwy
-
-Modlitwa równoczesna
-
-Rozproszenia na modlitwie
-
-Moja codzienna modlitwa
-
-Zagrożenia na modlitwie
-
-Zwyczajna to rzecz - modlitwa
-
-Żaden rys go nie zmyli
-
-Litania
-
-Chwila modlitwy
-
-Modlitwa regularna i wytrwała
-
-Znaczenie modlitwy w życiu chrześcijanina
-
-Alergia na modlitwę?
-
-Niebezpieczna modlitwa
-
-Jak się modlić?
-
-Trzymać formę
-
-Sztuka modlitwy
-
-Godzinki o Niepokalanym Poczęciu NMP
-
-Lectio divina
-
-W szkole modlitwy Jana Pawła II
-
-Znaczenie Modlitwy Pańskiej "Ojcze Nasz"
-
-Kiedy mamy się modlić
-
-Formy modlitwy
-
-Uzdrowienie międzypokoleniowe
-
-Antyfona
-
-Modlitwa oddania
-
-Podstawy czystej i szczerej modlitwy
-
-Oschłość w czasie modlitwy
-
-Gdy chcesz się modlić, wejdź do swej izdebki (Mt 6,6)
-
-Traktat o modlitwie
-
-Dzieje Modlitwy Pańskiej w Polsce
-
-Medytacja - jedność z Bogiem, tu i teraz
-
-Metoda świętej modlitwy i uwagi
-
-Medytacja Chrześcijańska i duchowość pustyni
-
-Lectio divina - świadomość jedności z Bogiemi
-
-Myśli, myśli i jeszcze raz myśli
-
-Medytacja - proces wyzwalania
-
-Jak nauczyć się nieustannej modlitwy?
-
-Modlitwa prowadząca do Boga
-
-Metoda modlitwy i zachowania czujności
-
-Przygotowanie do modlitwy
-
-Jeśli ulegasz wzburzeniu, módl się
-
-Jak rozumieć wezwanie: Nieustannie się módlcie (1 Tes 5, 17)
-
-Ojcowie Pustyni o modlitwie nieustannej
-
-O uwadze podczas medytacji
-
-Psychofizjologiczna metoda modlitwy
-
-Pierwsze kroki w praktyce modlitwy Jezusowej
-
-Praktyka modlitwy Jezusowej
-
-Modlitwa nieustanna
-
-Jak praktykować modlitwę Jezusową?
-
-Modlić się bez przerwy
-
-Modlitwa słowem Jahwe. Oddychaj imieniem...
-
-Modlitwa i działanie
-
-Modlitwa Jezusowa - modlitwa dla każdego. 3 stopnie do doskonałości...
-
-Czy jest obowiązek modlenia się pacierzem rano?
-
-Naucz mnie, Panie, żarliwej modlitwy
-
-O co chodzi w modlitwie Jezusowej?
-
-Jak się modlić? Kilka uwag praktycznych na temat praktyki modlitwy Jezusowej
-
-Słowo Boga a modlitwa
-
-Zjednoczenie z Bogiem
-
-Modlitwa początkujących
-
-Modlitwa wstawiennicza. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa dziękczynienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa uwielbienia. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Modlitwa prośby. Refleksje nad IV częścią Katechizmu Kościoła Katolickiego
-
-Wewnętrzna wolność
-
-Głębia wewnętrznego milczenia
-
-Ojcze nasz - skrót Ewangelii
-
-Ojcze nasz - droga poznania Boga
-
-Ojcze nasz - modlitwa kontemplacyjna
-
-Zagrożenia dla modlitwy
-
-Kiedy powinniśmy się modlić?
-
-Czy twoje modlitwy zostały wysłuchane?
-
-Modlitwa ustna
-
-Modlitwa za samego siebie
-
-Czym są wypominki?
-
-Panie, naucz nas modlić sie!
-
-Modlitwa "świąteczna"
-
-Czy należy się modlić zaraz po wstaniu?
-
-Modlitwa jako spotkanie
-
-Modlitwa Jezusowa nie jest skomplikowana...
-
-Modlitwa Jezusowa ma nas uwrażliwiać na relację do naszego Stwórcy
-
-Modlitwa oczyszczająca i modlitwa wstawiennicza
-
-Modlitwa osobista - rozmowa z Bogiem
-
-Liturgia domowa
-
-Co robić? modlić się
-
-Czy można nieustannie się modlić?
-
-Praktyka medytacji chrześcijańskiej
-
-Medytacja to po prostu świadome bycie tu i teraz
-
-Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Historia i tradycja modlitwy "Pod Twoją obronę"
-
-Notatki modlitewne: Panie, przenikasz i znasz mnie
-
-Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-Czy osoba świecka może modlić się brewiarzem? Jak go odmawiać?
-
-Dużo chaosu. Jak uspokoić i usystematyzować moją modlitwę?
-
-Komentarz do Litanii do Najświętszego Serca Jezusa
-
-Modlitwa - ale jaka?
-
-Taka powinna być nasza modlitwa!
-
-Kontemplacji mistyczna
-
-Szkoła modlitwy
-
-Jak Jezus się modlił?
-
-Co to jest modlitwa
-
-Dlaczego Abraham jest wzorem modlącego się?
-
-Modlitwa Jezusa w obliczu śmierci
-
-Obecność Pana na modlitwie
-
-Modlitwy eucharystyczne
-
-Modlitwy przed Komunią świętą
-
-Modlitwy po Komunii świętej
-
-Modlitwa podyktowana przez anioła dzieciom w Fatimie
-
-Inne
-
-Egzorcyzmy
-
-Misjonarskie "Ojcze nasz..."
-
-Modlitwa o wypełnienie woli Bożej
-
-Modlitwy do Trójcy Świętej
-
-Modlitwa na zakończenie starego roku
-
-Modlitwa na Nowy Rok
-
-Modlitwa o zbawienie
-
-Modlitwa Krucjaty Wyzwolenia Człowieka
-
-Papież Franciszek - Modlitwa pięciu palców
-
-Różaniec Stacji Męki Pańskiej
-
-Modlitwa o odrzucenie złych duchów
-
-Modlitwa przeciw przekleństwom
-
-Modlitwy ze starego modlitewnika
-
-Modlitwa bł. Elżbiety od Trójcy Świętej
-
-Modlitwy w różnych intencjach
-
-Modlitwa przed snem
-
-Modlitwa za kapłanów
-
-Modlitwa dziękczynna za Eucharystię i Kapłanów
-
-Modlitwa za babcię i dziadka
-
-Modlitwa za kapłanów w parafii
-
-Modlitwy o pokój
-
-Modlitwa w każdej potrzebie
-
-Modlitwa o dobrą pogodę
-
-Modlitwa za grzeszników
-
-Modlitwa za podróżujących
-
-Modlitwa za nieprzyjaciół
-
-Modlitwa za Ojca Świętego
-
-Modlitwa w intencji Benedykta XVI
-
-Modlitwa o wstawiennictwo świętego patrona
-
-Modlitwa o długie życie
-
-Modlitwa o powiększenie wiary
-
-Modlitwa za wolontariuszy
-
-Modlitwa za sąsiadów
-
-Modlitwa na dzień imienin i urodzin
-
-Modlitwa o świętość życia
-
-Modlitwy w różnych okolicznościach
-
-Modlitwa za duchowieństwo i wiernych
-
-Modlitwa za przygotowujących się do chrztu świętego
-
-Modlitwa o światło prawdy
-
-Modlitwa w bezsennej nocy
-
-Modlitwy w ciągu roku
-
-Modlitwa w święto pracy
-
-Modlitwa przed nabożeństwem majowym
-
-Modlitwy w różnych sytuacjach rodzinnych
-
-Modlitwa udręczonych życiem
-
-Modlitwy tematyczne
-
-Miłosierdzie
-
-Rozpoznanie powołania
-
-O miłość
-
-O czystość
-
-Rodzinne
-
-Małżeńskie
-
-Za zmarłych
-
-Modlitwy które odmienią Twoje życie...
-
-Tajemnica
-Szczęścia
-
-Koronka
-
-Różaniec
-
-Duchowa
-Adopcja
-
-Pięć
-sobót
-
-Nowenna
-Pompejańska
-
-Adoracja
-
-Droga
-Krzyżowa
-
-Pierwsze
-piątki
-
 ## Modlitwy "oddania"
 
 Drogi Ojce, Potrzebuję Cię. Przyznaje, że sam kierowałem moim życiem i w wyniku togo zgrzeszyłem przeciw Tobie.
@@ -86979,7 +79141,7 @@ Maryjo, upraszaj dary Ducha Świętego dla wychowawców i nauczycieli, odpowiedz
 Wejrzyj, Matko, na Ojczyznę naszą. Na wszystkich rodaków rozsianych po całej ziemi. Wejrzyj na wszystkich, którzy w Tobie pokładają nadzieję i kierują ku Tobie wzrok. Zaprowadź ich do stóp Twojego Syna. Upraszaj każdemu radość
 w Duchu Świętym i pokój serca, którego świat dać nie może, dar miłości wzajemnej, przebaczenia i przyjęcia nowego życia w Duchu Świętym.
 
-Wejrzyj, Matko, na nasze rodziny. Upraszaj dar Ducha Świętego do rozumienia siebie nawzajem i słuchania Słowa Pana. Upraszaj Dar Ducha Świętego dla przyjęcia swojego codziennego krzyża. Duchu Święty, który ożywiasz każdą wspólnotę, ożywiaj tę podstawową  wspólnotę Kościoła - Rodzinę. Maryjo, posyłaj nas z Wieczernika Kościoła, a jednocześnie pozwól nam zawsze w nim trwać. Abyśmy wyposażeni w moc z wysoka mogli dawać świadectwo prawdzie, wyznać wobec drugiego człowieka, i świata, do którego jesteśmy posłani, że Jezus Chrystus jest Panem i nie ma innego. Abyśmy mogli dać świadectwo prawdzie, Jezusowi jako umęczonemu, ukrzyżowanemu i zmartwychwstałemu. Aby rozradowało się serce, które oczekuje zbawienia. Aby człowiek na nowo narodził się do życia.
+Wejrzyj, Matko, na nasze rodziny. Upraszaj dar Ducha Świętego do rozumienia siebie nawzajem i słuchania Słowa Pana. Upraszaj Dar Ducha Świętego dla przyjęcia swojego codziennego krzyża. Duchu Święty, który ożywiasz każdą wspólnotę, ożywiaj tę podstawową wspólnotę Kościoła - Rodzinę. Maryjo, posyłaj nas z Wieczernika Kościoła, a jednocześnie pozwól nam zawsze w nim trwać. Abyśmy wyposażeni w moc z wysoka mogli dawać świadectwo prawdzie, wyznać wobec drugiego człowieka, i świata, do którego jesteśmy posłani, że Jezus Chrystus jest Panem i nie ma innego. Abyśmy mogli dać świadectwo prawdzie, Jezusowi jako umęczonemu, ukrzyżowanemu i zmartwychwstałemu. Aby rozradowało się serce, które oczekuje zbawienia. Aby człowiek na nowo narodził się do życia.
 
 Maryjo, dzięki Twojej obecności w naszym życiu pragniemy lepiej pognać Chrystusa. Razem z Tobą wzywamy Ducha Świętego, aby zstąpił do naszych serc i dał nam głębsze poznanie Pana.
 
@@ -87104,7 +79266,7 @@ o Trójco błogosławiona.
 ## Modlitwy do św. Antoniego z Padwy
 
 Wszechmogący i wieczny Boże, Ty dałeś swojemu ludowi świętego Antoniego z Padwy znakomitego głosiciela Ewangelii i orędownika ubogich i cierpiących, spraw za jego wstawiennictwem, abyśmy idąc za jego wskazaniami prowadzili prawdziwie chrześcijańskie życie i w trudnościach doznawali Twego miłosierdzia.
- Przez Chrystusa Pana naszego. Amen.
+Przez Chrystusa Pana naszego. Amen.
 
 * * *
 
@@ -87747,7 +79909,7 @@ Papież Jan XXIII
 
 Modlitwa błagalna
 
-Święty Andrzeju Bobolo, któryś tak ukochał Pana naszego, Jezusa Chrystusa, że od młodości poświęciłeś się na Jego służbę i całkowicie oddałeś się zjednywaniu dlań dusz przykładem życia i słowem, nie szczędząc żadnych trudów, aż wreszcie śmiercią męczeńską uwieńczyłeś swoje apostolskie życie: błagam Cię przez Twe zasługi u Boga i miłość, jaką  ku Niemu żywiłeś, wyjednaj mi łaskę, której tak bardzo pragnę, mianowicie [wymienić ją]. Wspieraj mnie także w ciągu całego życia mojego, abym za Twoim przykładem zawsze pozostawał w zjednoczeniu z Sercem Jezusa i pod opieką Jego Matki Niepokalanej. Amen.
+Święty Andrzeju Bobolo, któryś tak ukochał Pana naszego, Jezusa Chrystusa, że od młodości poświęciłeś się na Jego służbę i całkowicie oddałeś się zjednywaniu dlań dusz przykładem życia i słowem, nie szczędząc żadnych trudów, aż wreszcie śmiercią męczeńską uwieńczyłeś swoje apostolskie życie: błagam Cię przez Twe zasługi u Boga i miłość, jaką ku Niemu żywiłeś, wyjednaj mi łaskę, której tak bardzo pragnę, mianowicie [wymienić ją]. Wspieraj mnie także w ciągu całego życia mojego, abym za Twoim przykładem zawsze pozostawał w zjednoczeniu z Sercem Jezusa i pod opieką Jego Matki Niepokalanej. Amen.
 
 Modlitwa o pomoc w określonej trudności
 
@@ -87873,32 +80035,6 @@ Aby dostąpić odpustu zupełnego, trzeba następującą modlitwę odmówić:
 Modlitwa z odpustem zupełnym
 
 Oto ja, o dobry i najsłodszy Jezu, upadam na kolana przed obliczem Twoim i z największą gorącością ducha proszę Cię i błagam, abyś w me serce wpoić raczył żywe uczucia wiary, nadziei i miłości, wraz z prawdziwą za1* grzechy moje skruchą i mocną woląV poprawy; podczas gdy z wielkim wzruszeniem i głęboką boleścią duszy Twoje pięć ran rozpamiętywam i myślą w nich się zatapiam, mając to przed oczyma, co już mówił o Tobie, o dobry Jezu, prorok Dawid: "Przebodli ręce Moje i nogi Moje, policzyli wszystkie kości Moje". Amen.
-
-## Modlitwy po łacinie
-
-Znak Krzyża
-
-In nomine Patris, et Filii, et Spiritus Sancti. Amen.
-
-Ojcze Nasz - Pater Noster
-
-Pater noster, qui es in caelis, sanctificetur nomen tuum. Adveniat regnum tuum. Fiat voluntas tua, sicut in caelo et in terra. Panem nostrum quotidianum da nobis hodie. Et dimitte nobis debita nostra, sicut et nos dimittimus debitoribus nostris. Et ne nos inducas in tentationem, sed libera nos a malo. Amen.
-
-Zdrowaś Maryjo - Ave Maria
-
-Ave Maria, gratia plena, Dominus Tecum, benedicta Tu in mulieribus et benedictus fructus ventris Tui, Jesus. Sancta Maria, Mater Dei ora pro nobis peccatoribus, nunc et in hora mortis nostrae. Amen.
-
-Chwała Ojcu - Gloria Patri
-
-Gloria Patri, et Filio, et Spiritui Sancto. Sicut erat in principio, et nunc, et semper, et in saecula saeculorum. Amen.
-
-Witaj Królowo - Salve Regina
-
-Salve, Regina, mater misericordiae: vita, dulcedo, et spes nostra, salve. Ad te clamamus exsules filii Hevae. Ad te suspiramus, gementes et flentes in hac lacrimarum valle. Eia, ergo, advocata nostra, illos tuos misericordes oculos ad nos converte. Et Iesum, benedictum fructum ventris tui, nobis post hoc exsilium ostende. O clemens, o pia, o dulcis Virgo Maria. Amen.
-
-Sub Tuum Praesidium - Pod Twoją obronę
-
-Sub Tuum praesidium configimus sancta Dei Genitrix, nostras deprecationes ne despicias in necessitatibus nostris, sed a periculis cunctis libera nos semper, Virgo gloriosa et benedicta. Domina nostra, Mediatrix nostra, Advocata nostra, Consolatrix nostra. Tuo Filio nos reconcilia, tuo Filio nos commenda, tuo Filio nos repraesenta.
 
 ## Modlitwy przed Komunią świętą
 
@@ -92433,42 +84569,6 @@ Mój ból, nic tylko mój ból.
 To wszystko.
 I jeszcze moją nadzieję...
 
-## Na co warto zwrócić uwagę przy wyborze miejsca na modlitwę?
-
-Miejsce powinno pomagać w spotkaniu z Bogiem, zapewniać zewnętrzny spokój, a w miarę możliwości i ciszę. Warto, by samo w sobie sprzyjało wyciszeniu, zwróceniu myśli ku Bogu. Wielu osobom pomaga w tym względzie jakiś znak: krzyżyk, obrazek, figura, zapalona świeca, czy też podkład muzyczny. Nie trzeba uciekać przed tego rodzaju "pomocami", gdyż człowiek to nie tylko dusza, ale i ciało, a zatem i zmysły, wzrok, słuch czy wyobraźnia. Są specjalne miejsca pomagające w modlitwie: sanktuaria, kościoły, kaplice. Można modlić się w domu, w pokoju, w lesie, w górach, nad morzem czy jeziorem. Warto znaleźć sobie swoje miejsce, najlepsze dla siebie. Każdy człowiek jest przecież inny. Nie ma pod tym względem sztywnych reguł (tak jak w spotkaniach z drugim człowiekiem: jedni wolą się spotykać w domu, inni na spacerze, jeszcze inni w kawiarni). Bywa, iż takim miejscem jest to, w którym kiedyś już otrzymało się łaskę szczególniejszego doświadczenia Bożego działania. Są i tacy, którzy modlą się głośno w plenerze, gdyż w domu nie mają do tego warunków.
-
-ks. Jacek Hadryś
-
-## Na czym polega bliższe przygotowanie się do modlitwy?
-
-Podczas modlitwy człowiek staje do dyspozycji Boga. Aby jednak mógł siebie Jemu ofiarować, musi wpierw być panem siebie samego, a to rozpoczyna się od czystości ducha, czyli panowania nad myślami i wyobraźnią. Ta czystość pomaga głównie w trudnościach związanych z brakiem skupienia, z roztargnieniami. Z kolei czystość działania oznacza prawą intencję, a więc wewnętrzne nastawienie czynienia wszystkiego z miłości ku Bogu. Wszelki, choćby częściowy brak czystości ducha czy działania przeszkadza w dochodzeniu ku pełni modlitwy (oczywiście nie może być on powodem do zupełnej rezygnacji z modlitwy). Dochodzenie do omawianych czystości jest stopniowe i warto się o nie starać nawet wtedy, kiedy nie widać natychmiastowych pozytywnych rezultatów.
-
-ks. Jacek Hadryś
-
-## Na czym polega dalsze przygotowanie do modlitwy?
-
-Dalsze przygotowanie do modlitwy jest związane z całym życiem osoby modlącej się. Im bardziej ktoś kieruje się na co dzień wiarą, nadzieją i miłością, tym lepiej będzie przygotowany do modlitwy, będzie ją rozpoczynał jak gdyby z wyższego pułapu. Im bardziej ktoś w życiu potrafi się wyciszyć, skupić, tym łatwiej będzie mu się modliło. Im więcej ma kontaktu z Pismem świętym, tym lepiej dla jego modlitwy. Rzecz jasna to nie jest wszystko, gdyż do dobrej, prawdziwej modlitwy należy spełnić pewne wymogi, bez których w ogóle trudno owocnie modlić się.
-
-ks. Jacek Hadryś
-
-## Na czym polega kontemplacja?
-
-Przez długotrwałą praktykę medytacji, dzięki Bożej łasce, lektura Biblii bądź rozmyślanie nad Bożymi sprawami coraz bardziej zamienia się w doświadczenie, podziw. Jest w niej mniej rozumu, a więcej serca, intuicji, miłości. Modlitwa coraz bardziej staje się miłosnym i prostym poznawaniem Boga. Taka modlitwa (mówiąc najogólniej, bez wnikania w szczegóły i dokładne podziały) jest tzw. kontemplacją zwyczajną, określaną też mianem nabytej (w odróżnieniu od kontemplacji wlanej).
-
-ks. Jacek Hadryś
-
-## Na czym polega modlitwa ustna?
-
-Modlitwa zawsze musi wypływać z wnętrza człowieka. Kiedy objawia się ona na zewnątrz w słowie, wówczas mówimy o modlitwie ustnej. Należy jednak pamiętać, iż prawdziwa modlitwa ustna jest mocno zakorzeniona w głębi duszy, tzn. jest wyrazem miłości.
-
-ks. Jacek Hadryś
-
-## Na czym polega modlitwa wspólnotowa?
-
-Jest to modlitwa według wcześniej ustalonych, zaplanowanych reguł, tematów czy form. Szczególną formą modlitwy wspólnotowej jest modlitwa liturgiczna, czyli modlitwa Kościoła.
-
-ks. Jacek Hadryś
-
 ## Nabożeństwo "Trzech Zdrowaś Mario"
 
 Początki jego sięgają pierwszych wieków Kościoła. Matka Boża obiecała Św. Gertrudzie i Św. Mechtyldzie, że ustrzeże od grzechu śmiertelnego w danym dniu każdego,
@@ -92740,30 +84840,6 @@ Wiara i modlitwa jest centralnym problemem nie tylko w życiu zakonnym, ale w ż
 
 Piotr Rostworowski OSB,
 Wytrwale kochaj Boga, Wydawnictwo Benedyktynów TYNIEC
-
-## Nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić. Co mam robić?
-
-(...) Niedawno, jakiś rok temu, przeżyłam nawrócenie. Dzięki rekolekcjom, w których uczestniczyłam, postawie księdza i wspólnoty, przyjęłam Jezusa jako swojego Pana i Zbawiciela. To było cudowne! Mogłam spędzać długie godziny na modlitwie, uwielbiałam czytać Pismo Święte, prawie codziennie byłam na Mszy. Śmiali się ze mnie w szkole, a rodzice myśleli, że mi odbiło. Modlitwa dawała mi ogromną radość!
-
-(...) Stało się coś złego. Od pewnego czasu nie potrafię się modlić, myśli mi uciekają, nie mogę się skupić, wszystko mnie denerwuje. Czasami mam dosyć Pana Boga, Kościoła, Biblii i tego wszystkiego. Co się ze mną dzieje? Jestem tym przerażona. Co mam robić? Marta
-
-"Chociażbym chodził ciemną doliną"
-
-Moja Droga!
-
-Co robić? Upaść na kolana i serdecznie, gorąco i długo dziękować Bogu! Nie, nie żartuję, na głowę też nie upadłem. To nie szyderstwo z Twojego stanu, w którym wyczuwam desperację i zagubienie. Rozumiem to, czuję, że cały dotychczasowy świat wali Ci się na głowę. Ale uwierz mi, że jest to błogosławiona przemiana. Konieczna wręcz, byś naprawdę przeżyła nawrócenie, by Twoja przyjaźń z Jezusem stała się pełniejsza, trwalsza, prawdziwsza.
-
-Zwykle tak bywa, iż doświadczenie nawrócenia, pierwsze, takie mocne zetknięcie z miłością Jezusa, wprowadza człowieka w niesamowitą euforię. To stan bardzo podobny do zakochania się. Jest cudownie! Świat jest kolorowy, nawet najdłuższa modlitwa nie nudzi, chciałoby się krzyczeć z radości. Świetnie! Doskonale! Ale jak długo? Jak długo człowiek jest w stanie wytrzymać stan takiego emocjonalnego pobudzenia? A wreszcie - czy na tym właśnie ma polegać wiara?
-
-Otóż na pewno, zdecydowanie nie! Pomyśl, czy dotychczas nie myliłaś radości z przyjemnością. Są one może podobne, ale to nie to samo. Pan Bóg na początku drogi ku Niemu zwykle daje człowiekowi dużo takich duchowych cukierków, atrakcji. A potem powoli, a nieustępliwie je odbiera. Okrutne, prawda? Nie - niezwykle mądre! Spróbuj przenieść to na relacje międzyludzkie. Czy będziesz z kimś tylko dlatego, że sprawiać Ci to będzie przyjemność? Czy o to chodzi w prawdziwej miłości? Wszak jest ona ofiarą, darem, w którym trzeba o sobie zapomnieć. Jeśli modlę się, bo jest mi wtedy przyjemnie, to nie kocham Boga, nie szukam Jego samego, lecz przyjemnych doznań i wrażeń. Szukam siebie, jestem skoncentrowanym na sobie egoistą.
-
-Sięgnijmy zresztą po niewątpliwy autorytet w dziedzinie modlitwy - św. Jana od Krzyża. "Mucha, która dotyka miodu, nie może użyć swoich skrzydeł, tak też dusza lgnąca do duchowej słodyczy rujnuje własną wolność i utrudnia kontemplację".
-
-Wierzę, że Twój obecny stan jest dla Ciebie niezwykle trudny do zniesienia. Obrazowo mówiąc - idziesz ciemną doliną. "Chociażbym chodził ciemną doliną, zła się nie ulęknę, bo Ty jesteś ze mną" (Ps 23). I to jest właśnie najważniejsza pociecha i najlepsze słowa otuchy. Subiektywnie masz wrażenie, że Pan Bóg Cię opuścił. A On tymczasem ciągle jest z Tobą - bliżej nawet, niż się tego spodziewasz. Sprowadził na Ciebie noc ciemną, byś nauczyła się odróżniać prawdziwe bogactwo od tanich błyskotek. Jeśli więc Twoja wiara i nawrócenie są autentyczne, pomogą Ci przetrwać trudne chwile i cieszyć się w przyszłości słońcem prawdziwej przyjaźni z Jezusem.
-
-Bo przecież żadne próby i doświadczenia nie trwają wiecznie! Izraelici spędzili na pustyni 40 lat, lecz potem weszli do Ziemi Obiecanej! Cierpienie Hioba też miało swój kres! Oczywiście człowiek doświadczany przejawia naturalną skłonność, by o tym zapominać. "Pan Bóg stworzył pustynię, by hartować wiernych". W takich chwilach trzeba być wiernym i iść naprzód. Pomimo wszystko! Bądź wierna! Idź!
-
-Ks. JAN
 
 ## Niebezpieczna modlitwa
 
@@ -93659,13 +85735,13 @@ Za to, że postępowanie nasze nie zawsze było zgodne z wiarą świętą i godn
 
 Za to, że tak często, zamknięci w kręgu własnych spraw, nie widzieliśmy potrzeb braci naszych - głodnych, bezdomnych, chorych i samotnych - przepraszamy Cię Matko nasza Jasnogórska!
 
-Matko z Dzieciątkiem na ręku, która poprzez swój święty Obraz obecna jesteś w każdej chwili naszego życia, niosąc nam otuchę i moc w doświadczeniach, kłopotach i trudach codziennych - wysławiamy Cię i miłujemy Ciebie Królowo nasza o Twarzy pociętej bliznami, która jesteś dla nas znakiem nadziei, jedności i zwycięstwa -	wysławiamy Cię i miłujemy Ciebie.
+Matko z Dzieciątkiem na ręku, która poprzez swój święty Obraz obecna jesteś w każdej chwili naszego życia, niosąc nam otuchę i moc w doświadczeniach, kłopotach i trudach codziennych - wysławiamy Cię i miłujemy Ciebie Królowo nasza o Twarzy pociętej bliznami, która jesteś dla nas znakiem nadziei, jedności i zwycięstwa - wysławiamy Cię i miłujemy Ciebie.
 
 Dziewico Wspomożycielko, która pomagasz nam przezwyciężyć zło i wszelką słabość - wysławiamy Cię i miłujemy Ciebie.
 
 Kiedy ogarnia nas zwątpienie i pokusa niewiary - bądź naszą pomocą i naszym ratunkiem.
 
-Kiedy czujemy się samotni, opuszczeni i zagrożeni -	bądź naszą pomocą i naszym ratunkiem.
+Kiedy czujemy się samotni, opuszczeni i zagrożeni - bądź naszą pomocą i naszym ratunkiem.
 
 W niebezpieczeństwie ulegania grzechom - bądź naszą pomocą i naszym ratunkiem.
 
@@ -93673,7 +85749,7 @@ Abyś umacniała nas w wierze, dawała nam moc odnowy życia w duchu Bożych prz
 
 Abyś nadal królowała w naszym życiu osobistym, rodzinnym, społecznym i narodowym - prosimy Cię Matko nasza Jasnogórska.
 
-Abyś wyjednała nam u Syna Twojego łaskę, o którą Cię w tej nowennie szczególnie błagamy o -	prosimy Cię Matko nasza Jasnogórska.
+Abyś wyjednała nam u Syna Twojego łaskę, o którą Cię w tej nowennie szczególnie błagamy o - prosimy Cię Matko nasza Jasnogórska.
 
 Akt osobistego oddania się Matce Bożej
 
@@ -94537,7 +86613,7 @@ Kto mnie wyzna przed ludźmi  tego Ja wyznam przed Ojcem Moim.
 
 Św. Expedyt, jako naczelny wódz legii rzymskiej, odznaczał się niewzruszoną wiarą. Umocniony tym darem od Boga, świadczył się publicznie wyznawcą Chrystusowym, za co poniósł śmierć męczeńską.
 
-O, nieustraszony Męczenniku Boży! Wyproś mi żywą i silną wiarę, aby ona kierowała wszystkimi myślami, słowami i czynami moimi. Wstaw się za mną do Boga, aby łaskawie raczył udzielić  mi tę łaskę [wymienić ją...], na której mi tak bardzo zależy.
+O, nieustraszony Męczenniku Boży! Wyproś mi żywą i silną wiarę, aby ona kierowała wszystkimi myślami, słowami i czynami moimi. Wstaw się za mną do Boga, aby łaskawie raczył udzielić mi tę łaskę [wymienić ją...], na której mi tak bardzo zależy.
 
 Postanowienie:
 
@@ -94859,7 +86935,7 @@ Kontemplacja Miłosierdzia w codzienności
 
 Słowa Pana Jezusa: Kiedy rozważasz to, co ci powiem w głębi serca twego, większą odnosisz korzyść, niżbyś przeczytała wiele ksiąg. O, gdyby dusze chciały słuchać głosu mego, kiedy przemawiam w głębi ich serca, w krótkim czasie doszłyby do szczytu świętości. (Dz. 584).
 
-Siostra Faustyna: Boże, nie szukam szczęścia poza wnętrzem swojej duszy, w której przebywasz. Cieszę się Tobą we własnym wnętrzu, tu z Tobą ustawicznie przebywam, tu jest największa moja z Tobą zażyłość, tu z Tobą przebywam bezpiecznie, tu nie dosięga wzrok ludzki. Najświętsza Panna zachęca mnie do takiego przestawania z Tobą.  (por. Dz. 454).
+Siostra Faustyna: Boże, nie szukam szczęścia poza wnętrzem swojej duszy, w której przebywasz. Cieszę się Tobą we własnym wnętrzu, tu z Tobą ustawicznie przebywam, tu jest największa moja z Tobą zażyłość, tu z Tobą przebywam bezpiecznie, tu nie dosięga wzrok ludzki. Najświętsza Panna zachęca mnie do takiego przestawania z Tobą. (por. Dz. 454).
 
 Święta Faustyno, naucz mnie przebywania z Panem we własnej duszy, słuchania Jego głosu i przeżywania z Nim wszystkich chwil życia. Uproś mi łaskę kontemplacji Miłosierdzia Bożego w codzienności.
 
@@ -97266,7 +89342,7 @@ Modlitwa Jana Pawła II w intencji obrony życia (do odmawiania każdego dnia no
 
 Rozważanie:
 
-Panie, Dawco życia! Dałeś nam wolność. Wolność czynu i słowa, wolność sumienia. W tej wolności możemy czynić to, co podpowiada nam nasze serce. Tak wiele zostawiłeś nam "do wyboru". Dziś na świecie jest tak wiele systemów politycznych, światopoglądów, religii. W każdej z nich człowiek podlega pewnemu systemowi praw i obowiązków, które powinien  zachować. Ale dałeś też Panie, w tej wolności, pewne niezmienne prawa, których nikt i nic nie zmieni i nie zniesie. To prawo dotyczy każdego człowieka w historii. Tych, którzy żyli przed nami, będą żyć po nas i nas samych. To prawo do życia.  Ma je każdy z nas. Ma - po to, aby żyć; ale ma również szanować życie drugiego człowieka. To jest Twoje Boże prawo. Tylko Stwórca mógł je ustanowić, dlatego nikomu z nas nie wolno go naruszać. Dawaj nam Panie siłę do tego, byśmy zawsze pamiętali, że Ty jesteś Dawcą Życia i Dawcą Prawa. I Byśmy go strzegli zawsze i wszędzie.
+Panie, Dawco życia! Dałeś nam wolność. Wolność czynu i słowa, wolność sumienia. W tej wolności możemy czynić to, co podpowiada nam nasze serce. Tak wiele zostawiłeś nam "do wyboru". Dziś na świecie jest tak wiele systemów politycznych, światopoglądów, religii. W każdej z nich człowiek podlega pewnemu systemowi praw i obowiązków, które powinien zachować. Ale dałeś też Panie, w tej wolności, pewne niezmienne prawa, których nikt i nic nie zmieni i nie zniesie. To prawo dotyczy każdego człowieka w historii. Tych, którzy żyli przed nami, będą żyć po nas i nas samych. To prawo do życia. Ma je każdy z nas. Ma - po to, aby żyć; ale ma również szanować życie drugiego człowieka. To jest Twoje Boże prawo. Tylko Stwórca mógł je ustanowić, dlatego nikomu z nas nie wolno go naruszać. Dawaj nam Panie siłę do tego, byśmy zawsze pamiętali, że Ty jesteś Dawcą Życia i Dawcą Prawa. I Byśmy go strzegli zawsze i wszędzie.
 
 Odmawiamy jedną dowolną dziesiątkę różańca świętego.
 
@@ -97351,7 +89427,7 @@ Modlitwa Jana Pawła II w intencji obrony życia (do odmawiania każdego dnia no
 
 Rozważanie:
 
-Panie, Dawco Dobra. W obliczu tej śmiertelnej nowoczesności chcemy być tymi, którzy bronią życia. Chcemy być wyrzutem sumienia dla tych, którzy zarabiają na aborcji, dla których kultura śmierci opłaca się... Chcemy zło zwyciężać miłością. Nie miłością tkliwą, przereklamowaną. Ale tą, która broni podstawowego prawa człowieka. Dziękujemy Ci za to, że Ty sam powołujesz nas do obrony tych najmniejszych.  Dodawaj nam, proszę, odwagi w zwykłych codziennych rozmowach, do dawania świadectwa o tym, że to od Ciebie każdy z nas ma życie i nikt inny nie może o nim decydować. Broń nas od ducha złej, agresywnej walki nawet w imię dobrego celu. Obyśmy byli świadkami miłości wszędzie tam, gdzie tego potrzeba. Prosimy, powołuj coraz więcej ludzi, którzy będą mężnymi wojownikami życia.
+Panie, Dawco Dobra. W obliczu tej śmiertelnej nowoczesności chcemy być tymi, którzy bronią życia. Chcemy być wyrzutem sumienia dla tych, którzy zarabiają na aborcji, dla których kultura śmierci opłaca się... Chcemy zło zwyciężać miłością. Nie miłością tkliwą, przereklamowaną. Ale tą, która broni podstawowego prawa człowieka. Dziękujemy Ci za to, że Ty sam powołujesz nas do obrony tych najmniejszych. Dodawaj nam, proszę, odwagi w zwykłych codziennych rozmowach, do dawania świadectwa o tym, że to od Ciebie każdy z nas ma życie i nikt inny nie może o nim decydować. Broń nas od ducha złej, agresywnej walki nawet w imię dobrego celu. Obyśmy byli świadkami miłości wszędzie tam, gdzie tego potrzeba. Prosimy, powołuj coraz więcej ludzi, którzy będą mężnymi wojownikami życia.
 
 Odmawiamy jedną dowolną dziesiątkę różańca świętego.
 
@@ -97579,7 +89655,7 @@ Gorąco błagam za nas wszystkich, oświecaj nasze umysły i wspieraj naszą wol
 
 2 - 10 lutego
 
-W 1891 roku papież Leon XII ustanowił święto Objawienia się Matki Bożej z Lourdes, które św. papież Pius X w 1907 roku rozciągnął na cały Kościół. Nowennę przed Świętem Matki Bożej z Lourdes i ustanowiony w 1992 roku przez  św. papieża Jana Pawła II Światowy Dzień Chorego odmawia się od 2 do 10 lutego.
+W 1891 roku papież Leon XII ustanowił święto Objawienia się Matki Bożej z Lourdes, które św. papież Pius X w 1907 roku rozciągnął na cały Kościół. Nowennę przed Świętem Matki Bożej z Lourdes i ustanowiony w 1992 roku przez św. papieża Jana Pawła II Światowy Dzień Chorego odmawia się od 2 do 10 lutego.
 
 Modlitwy na kolejne dni nowenny do Matki Bożej z Lourdes
 
@@ -97609,7 +89685,7 @@ O Pani nasza z Lourdes, która wzywana jesteś z wielką ufnością jako pośred
 
 Każdego dnia nowenny:Miłosierny Boże, przyjdź z pomocą naszej słabości i spraw, abyśmy za wstawiennictwem Niepokalanej Rodzicielki Twojego Syna, której pamiątkę obchodzimy, dźwignęli się z naszych grzechów do nowego życia. Przez Chrystusa Pana naszego. Amen.
 
-Boże, otacza mnie świat pełen egoizmu, pychy, indywidualizmu, obojętności. Trudno odnaleźć miłość, tę prawdziwą - Twoją. Ważniejsze staje się  "mieć" niż "być". Pragnę dziś wołać, bym potrafił zmieniać ten świat swoim świadectwem życia, bym niósł swoją postawą orędzie ratunku, uzdrowienia dla świata, bym był znakiem Twojej miłości..
+Boże, otacza mnie świat pełen egoizmu, pychy, indywidualizmu, obojętności. Trudno odnaleźć miłość, tę prawdziwą - Twoją. Ważniejsze staje się "mieć" niż "być". Pragnę dziś wołać, bym potrafił zmieniać ten świat swoim świadectwem życia, bym niósł swoją postawą orędzie ratunku, uzdrowienia dla świata, bym był znakiem Twojej miłości..
 
 Maryjo, matko Boga i ludzi, módl się za nami.
 
@@ -98189,123 +90265,6 @@ O, Najświętsze Serce Jezusa, proszę o wiele łask, lecz najbardziej żarliwie
 
 O, Najświętsze Serce Jezusa, pokładam ufność w Tobie. Niech nigdy nie doznam zawodu. Amen.
 
-## Nowenny - zbiór nowenn
-
-Nazwa "nowenna" pochodzi od łacińskiego słowa novem - dziewięć. Oznacza ona więc dziewięć dni modlitwy. Przyjęło się, iż określenie "nowenna" dotyczy modlitwy przed świętem, w przeciwieństwie do "oktawy", która oznacza przedłużenie uroczystości na osiem dni (w liturgii mamy oktawę Wielkanocy oraz oktawę Bożego Narodzenia).
-
-Nowenny
-
-Nowenna Pompejańska
-
-Nowenna zawierzenia NSJ
-
-Nowenna do św. Anny (17 - 25 lipca)
-
-Krótka nowenna do św. Rity
-
-Nowenna do św. Józefa
-
-Nowenna do Matki Pięknej Miłości
-
-Nowenna do św. Judy Tadeusza
-
-Nowenna do św. o. Pio
-
-Nowenna do św. Jana Pawła II
-
-Nowenna za wstawiennictwem św. Teresy od Dzieciątka Jezus i Najświętszego Oblicza
-
-Nowenna przed Bożym Narodzeniem 16 - 24 grudnia
-
-Nowenna do Dzieciątka Jezus
-
-Nowenna do św. Rity
-
-Nowenna do Świętego Szarbela
-
-Nowenna do św. Maksymiliana Kolbego
-
-Nowenna do Matki Bożej rozwiązującej węzły
-
-Nowenna do Matki Bożej z Guadalupe
-
-Nowenna do św. Jadwigi Królowej
-
-Nowenna do bł. Ignacego Kłopotowskiego
-
-Nowenna do Miłosierdzia Bożego
-
-Nowenna do Dziewicy Maryi
-
-Nowenna do św. Moniki (18 - 26 sierpnia)
-
-Nowenna do Matki Bożej Częstochowskiej (17 - 25 sierpnia)
-
-Nowenna do Ducha Świętego
-
-Nowenna do św. Stanisława Biskupa i Męczennika
-
-Nowenna do św. Antoniego z Padwy
-
-Nowenna do św. Agnieszki
-
-Nowenna przed uroczystością Świętych Apostołów Piotra i Pawła (20 - 28 czerwca)
-
-Nowenna przed Uroczystością Wniebowzięcia Najświętszej Maryi Panny (6 - 14 sierpnia)
-
-Nowenna przed Świętem Podwyższenia Krzyża Świętego (5 - 13 września)
-
-Nowenna do św. Michała Archanioła (20 - 28 września)
-
-Nowenna przed uroczystością Niepokalanego Poczęcia Najświętszej Marii Panny (29 listopada - 7 grudnia)
-
-Nowenna do bł. Jerzego Matulewicza (18 - 26 stycznia)
-
-Nowenna przed świętem Matki Bożej z Lourdes (2 - 10 lutego)
-
-Nowenna do św. Walentego
-
-Nowenna chorych do Najświętszej Maryi Panny z Lourdes (2 - 10 lutego)
-
-Nowenna do bł. ks. Jerzego Popiełuszki
-
-Nowenna do Niepokalanie Poczętej Najświętszej Maryi Panny
-
-Nowenna do Trójcy Świętej
-
-Nowenna do Przenajświętszego Oblicza Pana Jezusa
-
-Nowenna przed Uroczystością Zwiastowania Pańskiego
-
-Nowenna do św. Ekspedyta
-
-Nowenna do Matki Bożej Królowej Polski (24 kwietnia - 2 maja)
-
-Nowenna do św. Faustyny (26 września - 4 października)
-
-Nowenna do św. Teresy od Jezusa (6 - 14 października)
-
-Nowenna do Matki Bożej Miłosierdzia  (7 - 15 listopada)
-
-## O co chodzi w modlitwie Jezusowej?
-
-Jeden ze współczesnych psychiatrów we wstępie do swojej książki o śmierci ojcostwa, pyta: "Czy można uczyć dzieci modlić się, skoro Bóg jest martwy?". I zaraz dodaje: "Ale jeśli nie będziemy uczyć ich modlitwy, przekażemy im świat z pustym niebem. Czy w takim świecie jeszcze można żyć?". Intuicja, które przenika te słowa, pokazuje jak na dłoni ważność i powagę modlitwy, nawet jeśli ów psychiatra podchodzi do problemu w sposób nie do końca właściwy: kwestia istnienia bądź nieistnienia Boga staje się sprawą czysto praktyczną, nie obiektywną prawdą. Modlitwa, by posłużyć się określeniem Ewagriusza z Pontu (zm. 399 r.), to "obcowanie umysłu z Bogiem" (przez umysł należy rozumieć całą ludzką istotę). To, co polski tłumacz oddał jako "obcowanie", należałoby przełożyć bardziej opisowo: pełne ufności przebywanie z kimś, wynikające z ufności otwarcie się przed kimś. Jak zatem widzimy, chodzi o głęboką więź z Nim i wprowadzenie Go w najbardziej tajne dzieje naszej duszy. W jaki sposób osiągnąć taką zażyłość z Bogiem. Pytanie staje się tym ważniejsze, im bardziej nasze codzienne modlitwy przypominają "klepanie" martwych formułek. W jaki sposób sprawić, aby stare drzewo na nowo zakwitło?
-
-Starożytni mnisi widzieli drogę do takiej modlitwy w praktyce przyzywania Imienia Jezus - modlitwie Jezusowej. Polega ona na regularnym powtarzaniu modlitewnej formuły (np. "Panie Jezu Chryste, Synu Boga żywego, zmiłuj się nade mną, grzesznikiem"). Oprócz wierności tej praktyce konieczne jest unikanie grzechu (przede wszystkim gniewu i nienawiści) oraz uczestnictwo w sakramentach. Ostatecznie ma to doprowadzić do połączenia poszczególnych części dnia w jeden hołd składany Bogu - starożytni autorzy powiedzieliby o ciągłym chodzeniu w Bożej obecności. Nicią łączącą te wszystkie elementy jest wzywanie Imienia Jezus za pomocą wspomnianego modlitewnego aktu.
-
-Wierne praktykowanie modlitwy Jezusowej ma doprowadzić do modlitwy serca. Co to znaczy? Serce oznacza totalność człowieka i to, co decyduje o tym, kim on jest. We współczesnej polszczyźnie trudno znaleźć synonim: może byłoby nim "istnienie" bądź "człowieczeństwo"? Jeden z autorów pisze: serce jest ośrodkiem nie tylko świadomości, ale i tego, co nieświadome, nie tylko duszy, ale i umysłu, nie tylko umysłu, ale i ciała, nie tylko tego, co zrozumiałe, ale i tego, co niepojęte; słowem: serce jest centrum absolutnym.
-
-Modlitwa serca oznaczałby zatem całościowe poświęcenie się modlitwie; całościowe - czyli zmierzające do tego, aby nie było takiej sfery w życiu, która w modlitwę nie byłaby zaangażowana. Dotyczy to również naszych słabości i mrocznych stron życia: one też muszą wejść w kontakt z Bogiem. Cenimy ludzi, którzy całkowicie poświęcają się wykonywanym zadaniom. Ile czasu i łaski potrzeba, aby cały człowiek poświęcił się modlitwie? To trudne pytanie i odpowiedź zawsze będzie inna, bo każdy człowiek jest inny. Prawdziwa modlitwa serca dzieje się nieustannie: modlitwa Jezusowa, powtarzana wiele razy w ciągu dnia, praktykowana spontanicznie w wolnych chwilach, wprowadza Boga w serce naszego życia, do samego centrum naszego człowieczeństwa. Wcześniej czy później, pośród modlitwy Jezusowej, zrodzi się w nas pragnienie modlitwy nieustannej, a dla Boga największą radością będzie spełnienie tego pragnienia.
-
-Szymon Hiżycki OSB,
-Modlitwa Jezusowa. Bardzo krótkie wprowadzenie, Wydawnictwo Benedyktynów TYNIEC
-
-## O co szczególnie powinnyśmy się modlić?
-
-Podpowiada nam to Pan Jezus ucząc modlitwy "Ojcze nasz". Powinnyśmy zachować pewną hierarchię próśb: wpierw te dotyczące Królestwa Bożego, zbawienia, a później spraw ważnych, ale nie jedynie doczesnych. Wśród tych ostatnich mogą być nawet małe, śmieszne, zgodne z naszymi upodobaniami (np. aby spadł śnieg, bo chcę jeździć na nartach). Zawsze jednak należy pamiętać o hierarchii ważności. Dziwną rzeczą jest, kiedy ktoś usilnie modli się, aby jego przyjaciela, który żyje daleko od Boga, w grzechach ciężkich, przestał boleć ząb, a prawie wcale nie pamięta w modlitwie, by prosić o jego nawrócenie i powrót do Pana Boga.
-
-ks. Jacek Hadryś
-
 ## O modlitwie
 
 Przedstawiamy kolejny fragment zapisków Cataliny Rivas, współcześnie żyjącej mistyczki z Boliwii. Tym razem są to słowa Pana Jezusa, zachęcające nas do wytrwałej, ufnej modlitwy zanoszonej z pokorą. Pragniemy przypomnieć, że władze kościelne w Cochabamba, z arcybiskupem Renę Fernandezem Apaza, uznały doświadczenia mistyczne Cataliny oraz jej pisma za prawdziwe znaki Boże, dlatego zezwoliły na ich publikację.
@@ -98356,7 +90315,7 @@ Owo lenistwo umysłu jest zagrożeniem dla każdego. Ono może w sposób bardzo 
 
 Warto jeszcze raz wrócić do Ewagriusza i posłuchać jego nauki. Pisze on tak: "Czy modlisz się sam, czy też z braćmi, usiłuj modlić się nie z przyzwyczajenia, ale z uwagą". Z tych słów można dostrzec pewną troskę i przejęcie o modlitwę. Ewagriusz jakby chciał nam powiedzieć, że rozmowa z Bogiem jest czymś wyjątkowym i wartym naszego zaangażowania. Nie jest to czynność rutynowa, powtarzalna, która wiadomo z góry jak się potoczy. To spotkanie osoby z Osobą. Jest one przesiąknięte jakąś tajemnicą, czymś, co nie do końca możemy przewidzieć. Do modlitwy nie należy podchodzić jak do kolejnego spotkania, które wiemy jak będzie przebiegać. Ewagriusz mówi nam co innego. Bez względu więc na to, czy medytujesz sam czy z kimś drugim, to nigdy nie będzie tak samo, ponieważ jest to spotkanie z Tajemnicą.
 
-Brunon Koniecko OSB // http://www.ps-po.pl
+Brunon Koniecko OSB //
 
 ## O wartości modlitwy
 
@@ -99571,46 +91530,6 @@ Autor: Arley Tuberquia
 
 Taka wielka rzecz się stała. Gdy kapłan polewał głowę mego braciszka i mówił jego imię, Ty, Panie, z Ojcem i Duchem Świętym zstąpiłeś, aby u niego w duszy mieć mieszkanie. On teraz będzie świątynią Boga, będzie Kościołem. To o nim powiedziałeś, Panie : Synem moim jesteś, ja cię dziś zrodziłem. Kapłan dał mu białą szatę i tatusiowi zapaloną świecę. Wiem, że mój braciszek jest święty i nie ma żadnego grzechu. Będę go bronił przed złem. Pomogę mu przygotować się do pierwszej Komunii świętej. Będę dla niego przykładem wiary. Nauczę go modlić się i Ciebie kochać. Uciesz się, Panie, razem z nami. Większy będzie Twój Kościół, bo przybył mój braciszek.
 
-## Po co się modlić?
-
-Gdyby jakiś wędrowny reporter miał zrobić sondę wśród stu przypadkowych naszych współobywateli uczęszczających na niedzielne nabożeństwa i postawił im pytanie: - "Po co się modlić?", można śmiało przypuszczać, że większość z nich, może nawet znaczna, określiłaby modlitwę w kategoriach wzywania boskiej pomocy do rozwiązywania wszelkiego rodzaju problemów: choroby, bezrobocia, strachu, poczucia winy, konfliktów międzyludzkich. Jak mówi powiedzenie: jak trwoga, to do Boga. Taki powód jest też ważny, ale jako jeden z wielu, a nie jedyny.
-
-Pięcioro różnych ludzi, którzy sięgną do tej książki lub padną na kolana na koniec długiego, męczącego dnia, może być kierowanych pięcioma zupełnie odmiennymi motywami. Jeden z nich może odczuwać cierpienie i w modlitwie szukać sposobu, aby sobie z nim poradzić. Drugi mógł posprzeczać się z mężem czy żoną i jest wewnętrznie zraniony. Trzeci być może próbuje zapełnić wewnętrzną pustkę. Czwarty po prostu postępuje tak, jak został nauczony w dzieciństwie. Ten piąty jest głęboko rozkochany w Bogu i nie wyobraża sobie rozpoczęcia czy zakończenia dnia bez uwielbiania i wychwalania Go - kochając Go w ten sposób coraz bardziej. Rozpatrując tę ostatnią motywację we współczesnych kategoriach, taki człowiek jest jak świeżo zakochany i stąd uświadamia sobie, że modlitwa jest relacją międzyosobową, zjednoczeniem, zażyłością. Nasz obraz motywacji staje się teraz pełniejszy.
-
-Widzenie całości obrazu
-
-Jednak jest jeszcze coś, co musi być omówione, a mianowicie: postrzeganie modlitwy pod właściwym kątem. Jednym spośród zdumiewających zjawisk w tym ogromnym wszechświecie, w którym my, istoty ludzkie, przygotowujemy się do naszego ostatecznego przeznaczenia, a nie tylko zapewniamy sobie byt na kilka kolejnych dziesięcioleci, jest fakt, że widzialne aspekty naszej rzeczywistości są w łączności z tymi niewidzialnymi. Ty i ja jako wcielone istoty duchowe (zarówno materialni, jak i duchowi w naszej strukturze) jesteśmy osamotnieni w takim współuczestnictwie. Doświadczamy zarówno materii, jak i ducha.
-
-Albert Einstein zdumiewał się, że atomy, molekuły, komórki, galaktyki są zrozumiałe, to znaczy, że możemy je pojąć naszym ograniczonym ludzkim umysłem. Zadziwiające jest to, jak bardzo szczegółowo nasze matematyczne wzory, równania i prawa potrafią wyjaśnić istnienie czy działanie widzialnych zjawisk. Ale jeszcze bardziej zaskakujący jest romans, który chce nawiązać Pan wszechświata z mężczyznami i kobietami zamieszkującymi akurat tę szczególną planetę krążącą wokół zwyczajnej (a jednak oszałamiającej) gwiazdy, którą zwiemy Słońcem. Ta jedna gwiazda ma średnicę ponad miliona kilometrów, sięgając w głąb jej ognistego jądra, a jest ona tylko jedną spośród miliardów innych gwiazd w naszej galaktyce Mlecznej Drogi. A nasza galaktyka jest tylko jedną z około setki miliardów porównywalnych galaktyk. Na malutkiej planecie, którą ty i ja zamieszkujemy, miłosny dialog, do jakiego zaprasza nas boski Artysta, umniejsza wszystko, cokolwiek nauka i technologia może sobie wyobrazić czy przewidzieć. W tym porównaniu Internet i cyberprzestrzeń wypadają marnie. Imiona tego niewyrażalnego romansu to objawienie i modlitwa, dwa darmowe prezenty, których nie mamy żadnego prawa się domagać.
-
-Po co więc się modlimy?
-
-Większość ludzi uznałaby pięciominutową pogawędkę ze słynną osobą, albo choć krótki od niej liścik, za niezasłużoną łaskę. Nie mogliby oni zapomnieć tej rozmowy, a liścik prawdopodobnie zachowaliby na pamiątkę. Na pewno nie zareagowaliby pustym milczeniem. Modlitwa - mówiąc delikatnie - jest drogocennym przywilejem. To, że sam Pan Chwały, Nieskończone Szczęście, Piękno i Dobro, zaprasza nas do rozmowy z samym sobą, a następnie rozpoczyna dialog pełen natchnionych słów, które wyczekują naszej odpowiedzi, jest niewyobrażalnym błogosławieństwem. Nie powinno nas zatem dziwić, że serce i ciało psalmisty wołają radośnie do Boga żywego. Skosztował on i zobaczył, jak dobry jest Pan (Ps 84:3; 34:9).
-
-Kolejny powód do modlitwy możemy określić jako potrzebę wynikającą z naszej szlachetności. Skoro ludzie szlachetni odczuwają wewnętrzną konieczność podziękowania nieznajomemu za przytrzymanie drzwi, oczywiste jest, że powinniśmy odczuwać potrzebę szczodrze dziękować Temu, który jest naszym Początkiem i Końcem, "zawsze za wszystko" (Ef 5:20), nie tylko za samo nasze istnienie, ale za każdy oddech, nie wspominając innych nieskończonych łask. Z tego samego powodu potrzebujemy też więc wyrazić nasz żal za grzechy i prosić o łaskę przezwyciężenia ich, wykrzyczeć chwałę na cześć Pana w Jego fascynującej ekonomii odkupienia, wyśpiewać piękno stworzenia i Stworzyciela. Kiedy indziej potrzebujemy wołać do niego w bólu i cierpieniu albo pragnąć, aby wypełnił naszą wewnętrzną pustkę, lub chłonąć bez słów Jego boskie piękno.
-
-Trzecie możliwe wyjaśnienie - po co się modlimy, jest takie, że człowiek nie może się spełnić bez obcowania z Bogiem - a im głębsza nasza modlitwa, tym głębsze spełnienie. Jak to ujmuje Pismo Święte, stajemy się "z dnia na dzień piękniejsi" dzięki wspaniałości Bożej, która jest nam dana poprzez głęboką jedność z Panem (Ez 16:13-14). Na samych wyżynach modlitwy kontemplacyjnej otrzymujemy cnotę heroiczną. Stajemy się (jak zauważa Święty Jan od Krzyża) zdumiewająco silni. Z tego właśnie powodu święci mają w sobie tę cudowną dobroć, pełnię życia, którego ani ty, ani ja nie osiągniemy sami z siebie.
-
-Nie dziwi nas więc, że prowadzi nas to do kolejnego motywu, do modlitwy: tym łatwiej jest nam związać się z innymi i okazywać im dobroć, im bardziej jesteśmy zanurzeni w Bogu, który jest miłością. Mężowie i żony mają dobroczynny wpływ na siebie nawzajem i na swoje dzieci do takiego stopnia, do jakiego sami wzrastają we wszystkich cnotach. Inaczej mówiąc - im głębsza jest ich modlitwa, tym głębszy i trwalszy jest ich wzajemny wpływ na siebie. To samo można powiedzieć o księdzu przy łóżku chorego czy w konfesjonale bądź na ambonie.
-Oto dlaczego święci w każdym położeniu swojego życia robią bezgranicznie więcej, aby nieść dobro innym niż przeciętni ludzie. Modlitwa wywołuje efekt rezonansu w dobru, które czynimy innym. Stąd też mąż, który prawdziwie kocha swoją żonę i dzieci, dołoży wszelkich starań, aby stać się człowiekiem głębokiej modlitwy. Tak samo żona i matka - oraz nauczyciel, lekarz, ksiądz, osoba zakonna, każdy. Łatwo jest powiedzieć: "kocham cię", ale niełatwo to udowodnić. Święci kochają swoich małżonków i dzieci, swoich uczniów i pacjentów dużo, dużo bardziej niż osoby przeciętne. Autentyczność działa.
-
-Przeróżne wzorce zaopatrują nas w mnóstwo powodów do wzrastania w poważnym życiu modlitewnym. Najważniejszym z nich jest oczywiście sam Jezus. Ewangelie podają nam niezliczoną ilość razy, jak to wstawał "nad ranem, gdy jeszcze było ciemno" i wychodził na miejsce pustynne, gdzie mógł pobyć sam na sam w modlitewnym skupieniu z Ojcem (Mk 1:35). Przed wybraniem dwunastu apostołów spędził nawet całą noc na modlitwie (Łk 6:12). Biblia mówi, że te okresy długiego, modlitewnego odosobnienia były jego zwyczajem (Łk 5:16; zob. też Mk 6:46; Łk 9:18, 28; 21:37). Musiał pouczyć nader zapracowaną Martę, żejej siostra Maria wswoje kontemplacyjnej decyzji, aby wszystko odłożyć na bok i skierować całą swoją uwagę na osobę Jezusa i jego słowa, "obrała najlepszą cząstkę, której nie będzie pozbawiona" (Łk 10:38-42). Innymi słowy, Maria w swojej bezgranicznej wierze rozpoczęła wieczne kontemplacyjne oczarowanie zanurzeniem w trynitarnym pięknie, widzianym twarzą w twarz.
-
-Święci zazwyczaj naśladują swego Mistrza w nieustannym łączeniu się z Ojcem, aby "być jedno", jest to najwyższy w ich życiu priorytet. Wiedzą oni, że Jezus w sprawie Marty i Marii odwoływał się do Psalmu 27:4, który głosi, że "radowanie się świątynią Pana" jest jedynym, czego poszukują i o co proszą, najważniejszą rzeczą w ich hierarchii wartości.
-
-Jeśli ktokolwiek na naszej planecie mógłby mieć powód, żeby odsunąć modlitwę na dalszy plan w rutynie swoich codziennych zajęć, można byłoby pomyśleć, że jest to człowiek, który ma na głowie sześć miliardów ludzi, o których się niepokoi. Ciężko jest pojąć, jak jedna osoba mogła pomieścić w pojedynczym życiu prawie niewiarygodną listę osiągnięć, o których czytamy w biografii papieża Jana Pawła II. Jednakże zaznaczył on pewnego razu, że "najważniejszym obowiązkiem papieża jest modlitwa". Pouczająca lekcja dla nas - tych trochę mniejszych
-
-O. Tomasz Dubay
-ABC Modlitwy
-Wzniecanie Ognia Wewnętrznego
-Wydawnictwo Mateusza
-
-## Po co w ogóle prosić Boga, skoro On wszystko o nas wie i nas kocha?
-
-Mamy zwracać się do Boga z prośbami, gdyż On wiele spraw uzależnia od naszej modlitwy. Owszem, Bóg sam wie, czego nam potrzeba, ale daje nam możliwość wpływania na bieg zdarzeń, szanuje naszą wolną wolę; jest to wyraz Jego miłości ku nam. Bóg nie chce nam różnych rozwiązań narzucać, niejako dzieli się z nami swoją wszechmocą. Ufa nam, bo nas kocha. Można też powiedzieć, że przez modlitwę prośby pozwala nam wybierać spośród różnych możliwości, które dla nas przygotował (tak jak ktoś, kto nie chce nam dać w prezencie urodzinowym upominku według swojego pomysłu, ale prosi nas, abyśmy sami sobie wybrali spośród tych rzeczy, które dla nas przygotował). Tak więc prosząc Boga "nie zmuszamy" Go do zmiany Jego planów (Bóg jest niezmienny), tylko korzystamy z tego wielkiego daru, jakim jest możliwość uczestnictwa w Bożej wszechmocy. Poza tym podczas modlitwy sami lepiej poznajemy wolę Bożą i otwieramy się na Jego miłość. W Biblii jest wiele przykładów działania Bożego uwarunkowanego ludzką modlitwą (np. u Mojżesza, Eliasza, Apostołów).
-
-ks. Jacek Hadryś
-
 ## Pod Twoją obronę
 
 uciekamy się,
@@ -100420,7 +92339,7 @@ nie jest sądem
 
 Boskim -
 
-II.	Jezus obarczony krzyżem
+II. Jezus obarczony krzyżem
 
 Nie bójcie się
 
@@ -100443,7 +92362,7 @@ twardy Tylko serc
 
 nie zatwardzajcie -
 
-IV.	Jezus spotyka swoją Matkę
+IV. Jezus spotyka swoją Matkę
 
 Mamo
 
@@ -100469,7 +92388,7 @@ Boga
 
 Człowieku -
 
-VI.	Weronika ociera twarz Jezusowi
+VI. Weronika ociera twarz Jezusowi
 
 Przyznaj się
 
@@ -100511,7 +92430,7 @@ Zwłaszcza nad tym
 
 który nie płacze -
 
-IX.	Jezus po raz trzeci upada
+IX. Jezus po raz trzeci upada
 
 Zdarza się
 
@@ -100538,7 +92457,7 @@ krępujących tęsknot
 
 Uwolnij się -
 
-XI.	Jezus przybity do krzyża
+XI. Jezus przybity do krzyża
 
 Wybaczyłem ci
 
@@ -100600,7 +92519,7 @@ do symbolu
 
 w nieśmiertelnych -
 
-XV.	Zmartwychwstanie
+XV. Zmartwychwstanie
 
 Czy wierzysz
 
@@ -100672,27 +92591,27 @@ Mówią ludzie: To jest sytuacja bez wyjścia. To jest ponad ludzkie siły. Już
 
 Chrześcijanin nie może być człowiekiem, który rezygnuje i podpisuje kapitulację. Chrześcijanin jest człowiekiem ciągle nowej szansy, ciągłego rozpoczynania na nowo.
 
-10.	Jezus z szat obnażony
+10. Jezus z szat obnażony
 
 Tam na Golgocie oprawcy chcieli poznać Jezusa do końca. Wcześniej próbowali badać Jego bóstwo. Teraz i Jego człowieczeństwo zostało obnażone.
 
 Obnażanie człowieka jest zawsze obnażaniem Boga.
 
-11.	Jezus przybity do krzyża
+11. Jezus przybity do krzyża
 
 W życiu każdego człowieka przychodzi chwila ostatecznej decyzji. Czy już postanowiłeś? O co walczysz w swoim życiu? Czy w ogóle o coś walczysz?
 
-12.	Jezus umiera na krzyżu
+12. Jezus umiera na krzyżu
 
 Każdy ma swoją własną śmierć i chociaż może się zdarzyć, że będzie to śmierć na oczach tłumu, tak jak na Golgocie, to jednak będzie to tylko twoja śmierć.
 
 Czy jesteś na nią przygotowany już dzisiaj?
 
-13.	Ciało Jezusa zdjęte z krzyża
+13. Ciało Jezusa zdjęte z krzyża
 
 Każda droga, każdy krzyż, każde cierpienie - mają swój kres. Przyjęte z wiarą dają początek innej drodze, drodze chwalebnego triumfu z Bogiem.
 
-14.	Ciało Jezusa złożone w grobie
+14. Ciało Jezusa złożone w grobie
 
 Ten kamień, który położono na grobie, to była Boża pieczęć. Sam Bóg potwierdził autentyczność Tego, którego ciało złożono w grobie.
 
@@ -101221,7 +93140,7 @@ Pan Jezus do Weroniki z Bianasco: "Drogimi są dla Mnie łzy wylane w rozmyślan
 
 Sw. Jan Ewangelista po Wniebowzięciu Maryi pragnął jeszcze Ją ujrzeć, łaskę tę otrzymał. Maryja prosiła Syna o specjalną łaskę dla tych, którzy będą współczuć Jej cierpieniom. Wówczas Pan Jezus przyrzekł następujące Łaski:
 
-Kto	będzie wzywał Matkę Bożą przez Jej cierpienia, ten przed śmiercią zasłuży na to, że odprawi prawdziwą pokutę za wszystkie swoje grzechy.
+Kto będzie wzywał Matkę Bożą przez Jej cierpienia, ten przed śmiercią zasłuży na to, że odprawi prawdziwą pokutę za wszystkie swoje grzechy.
 
 Będę strzegł tych czcicieli w utrapieniach, które ich nawiedzać będą, a zwłaszcza w chwili ich śmierci.
 
@@ -101352,7 +93271,7 @@ Ojcze nasz..., Zdrowaś Maryjo..., Wierzę w Boga...
 
 Na medaliku środkowym z Matką Bożą:
 
-Potężna Niebios Królowo i Pani Aniołów,  Ty, która otrzymałaś od Boga posłannictwo i władzę, by zetrzeć głowę szatana, prosimy Cię pokornie, rozkaż hufcom anielskim, aby ścigały szatanów, stłumiły ich zuchwałość, a zwalczając ich wszędzie, strąciły do piekła. Święci Aniołowie i Archaniołowie, brońcie nas i strzeżcie nas. Amen.
+Potężna Niebios Królowo i Pani Aniołów, Ty, która otrzymałaś od Boga posłannictwo i władzę, by zetrzeć głowę szatana, prosimy Cię pokornie, rozkaż hufcom anielskim, aby ścigały szatanów, stłumiły ich zuchwałość, a zwalczając ich wszędzie, strąciły do piekła. Święci Aniołowie i Archaniołowie, brońcie nas i strzeżcie nas. Amen.
 
 Tajemnica I
 
@@ -101370,7 +93289,7 @@ Chwała Ojcu...
 
 Tajemnica II
 
- - W owych czasach wystąpi Michał, wielki książę, który jest opiekunem dzieci twojego narodu. (Dn 12, 1)
+- W owych czasach wystąpi Michał, wielki książę, który jest opiekunem dzieci twojego narodu. (Dn 12, 1)
 
 Bądź pozdrowiony, święty Michale Archaniele, najchwalebniejszy Książę wojska niebieskiego. Pan z Tobą. Błogosławiony jesteś między wszystkimi Chórami anielskimi i niech będzie zawsze błogosławiona Przenajświętsza Trójca, która zechciała Cię ubogacić tylu darami, łaskami i przywilejami. Święty Michale Archaniele, Opiekunie Kościoła powszechnego, módl się za nami i przybywaj z pomocą w naszych potrzebach. Uwolnij nas od smoka piekielnego oraz od wszystkich nieprzyjaciół widzialnych i niewidzialnych, teraz i w godzinę naszej śmierci, po której oczekujemy za cenę Twej potężnej opieki uwolnienia od mąk czyśćca i wprowadzenia przez Ciebie samego do szczęśliwej obecności z Bogiem w niebie. Ufamy, że tak się stanie. Amen.
 
@@ -101382,7 +93301,7 @@ Chwała Ojcu...
 
 Tajemnica III
 
- - Sam bowiem Pan zstąpi z nieba na hasło i na głos archanioła, i na dźwięk trąby Bożej, a zmarli w Chrystusie powstaną pierwsi. (1 Tes 4, 16)
+- Sam bowiem Pan zstąpi z nieba na hasło i na głos archanioła, i na dźwięk trąby Bożej, a zmarli w Chrystusie powstaną pierwsi. (1 Tes 4, 16)
 
 Bądź pozdrowiony, święty Michale Archaniele, najchwalebniejszy Książę wojska niebieskiego. Pan z Tobą. Błogosławiony jesteś między wszystkimi Chórami anielskimi i niech będzie zawsze błogosławiona Przenajświętsza Trójca, która zechciała Cię ubogacić tylu darami, łaskami i przywilejami. Święty Michale Archaniele, Opiekunie Kościoła powszechnego, módl się za nami i przybywaj z pomocą w naszych potrzebach. Uwolnij nas od smoka piekielnego oraz od wszystkich nieprzyjaciół widzialnych i niewidzialnych, teraz i w godzinę naszej śmierci, po której oczekujemy za cenę Twej potężnej opieki uwolnienia od mąk czyśćca i wprowadzenia przez Ciebie samego do szczęśliwej obecności z Bogiem w niebie. Ufamy, że tak się stanie. Amen.
 
@@ -101400,13 +93319,13 @@ Bądź pozdrowiony, święty Michale Archaniele, najchwalebniejszy Książę woj
 
 (10 razy)
 
- Święty Michale Archaniele, wspomagaj nas w walce, a przeciw niegodziwości i zasadzkom złego ducha bądź naszą obroną. Niech go Bóg pogromić raczy, pokornie o to prosimy, a Ty Wodzu zastępów anielskich, szatana i inne złe duchy, które na zgubę dusz ludzkich po tym świecie krążą, mocą Bożą strąć do piekła. Amen.
+Święty Michale Archaniele, wspomagaj nas w walce, a przeciw niegodziwości i zasadzkom złego ducha bądź naszą obroną. Niech go Bóg pogromić raczy, pokornie o to prosimy, a Ty Wodzu zastępów anielskich, szatana i inne złe duchy, które na zgubę dusz ludzkich po tym świecie krążą, mocą Bożą strąć do piekła. Amen.
 
 Chwała Ojcu...
 
 Tajemnica V
 
- - I nastąpiła walka na niebie: Michał i jego aniołowie mieli walczyć ze Smokiem. I wystąpił do walki Smok i jego aniołowie, ale nie przemógł, i już się miejsce dla nich w niebie nie znalazło. I został strącony wielki Smok, Wąż starodawny, który się zwie diabeł i szatan, zwodzący całą zamieszkałą ziemię, został strącony na ziemię, a z nim strąceni zostali jego aniołowie. (Ap 12, 7-9)
+- I nastąpiła walka na niebie: Michał i jego aniołowie mieli walczyć ze Smokiem. I wystąpił do walki Smok i jego aniołowie, ale nie przemógł, i już się miejsce dla nich w niebie nie znalazło. I został strącony wielki Smok, Wąż starodawny, który się zwie diabeł i szatan, zwodzący całą zamieszkałą ziemię, został strącony na ziemię, a z nim strąceni zostali jego aniołowie. (Ap 12, 7-9)
 
 Bądź pozdrowiony, święty Michale Archaniele, najchwalebniejszy Książę wojska niebieskiego. Pan z Tobą. Błogosławiony jesteś między wszystkimi Chórami anielskimi i niech będzie zawsze błogosławiona Przenajświętsza Trójca, która zechciała Cię ubogacić tylu darami, łaskami i przywilejami. Święty Michale Archaniele, Opiekunie Kościoła powszechnego, módl się za nami i przybywaj z pomocą w naszych potrzebach. Uwolnij nas od smoka piekielnego oraz od wszystkich nieprzyjaciół widzialnych i niewidzialnych, teraz i w godzinę naszej śmierci, po której oczekujemy za cenę Twej potężnej opieki uwolnienia od mąk czyśćca i wprowadzenia przez Ciebie samego do szczęśliwej obecności z Bogiem w niebie. Ufamy, że tak się stanie. Amen.
 
@@ -101908,7 +93827,7 @@ Błogosławione niech będą Rany Jezusa Chrystusa, bo One wyzwoliły nas od kar
 
 II STACJA - PAN JEZUS BIERZE KRZYŻ NA SWE RAMIONA
 
-III	- PAN JEZUS UPADA POD KRZYŻEM PO RAZ PIERWSZY
+III - PAN JEZUS UPADA POD KRZYŻEM PO RAZ PIERWSZY
 
 IV - PAN JEZUS SPOTYKA MATKĘ BOLESNĄ
 
@@ -101926,7 +93845,7 @@ X - PAN JEZUS Z SZAT OBNAŻONY
 
 XI- PAN JEZUS DO KRZYŻA PRZYBITY
 
-XII	- PAN JEZUS UMIERA NA KRZYŻU
+XII - PAN JEZUS UMIERA NA KRZYŻU
 
 XIII - PAN JEZUS Z KRZYŻA ZDJĘTY
 
@@ -102002,9 +93921,9 @@ Jego Najdroższa Krew, która zmywa nasze nieprawości.
 
 II stacja - Pan Jezus bierze krzyż na Swoje ramiona
 
-III	stacja - Pan Jezus upada po raz pierwszy
+III stacja - Pan Jezus upada po raz pierwszy
 
-IV	stacja - Pan Jezus spotyka Swoją Matkę
+IV stacja - Pan Jezus spotyka Swoją Matkę
 
 V stacja - Szymon z Cyreny pomaga Panu Jezusowi dżwł gać krzyż
 
@@ -102024,7 +93943,7 @@ XII stacja - Pan Jezus umiera na krzyżu
 
 XIII stacja - Pan Jezus zdjęty z krzyża
 
-XIV	stacja - Pan Jezus złożony do grobu.
+XIV stacja - Pan Jezus złożony do grobu.
 
 Po każdej dziesiątce odmawia się te same modlitwy.
 
@@ -102083,38 +94002,6 @@ W. Módl się za nami, święty Józefie.
 O. Abyśmy się stali godnymi obietnic Chrystusowych.
 
 Módlmy się: Boże, Ty od wieków obrałeś świętego Józefa do usług Twego Syna Jednorodzonego i Jego Najukochańszej Matki i uradowałeś Go zaszczytnym mianem Męża Niepokalanej Panny i Ojcem Twego Najdroższego Syna, prosimy Cię pokornie, abyś przez wszystkie usługi, które On wyświadczył Jezusowi i Maryi na ziemi, uczynił nas godnymi Jego wstawiennictwa na ziemi, a w niebie raczył nam pozwolić na Jego pożądane towarzystwo. Przez Chrystusa, Pana naszego. Amen.
-
-## Skąd pochodzi modlitwa Pod Twoją obronę?
-
-Kiedy trzy lata temu przyjechałem po raz pierwszy do Polski, bytem zdziwiony, widząc ludzi modlących się do Matki Bożej słowami: Pod Twoją obronę. Nie można było nie zauważyć, że pochodząca z serca wiara Polaków wypływa na ich usta i zwraca się do Maryi.
-
-Pod Twoją obronę, Panno chwalebna
-
-Skąd pochodzi modlitwa Pod Twoją obronę? Czy to modlitwa polska? Czy inne narody tez modlą się tymi słowami? To ciekawe, ale i prawosławni, i katolicy, i kopci z Etiopii, i wierni starych Kościołów Wschodu - wszyscy ją odmawiają. Powstała prawdopodobnie dopiero po czasach apostolskich, bo w Piśmie Świętym jej nie znajdujemy. Ale kiedy? Gdzie?
-
-Zagadka zaczęła się rozwiązywać dopiero w naszym wieku, gdy pewien angielski naukowiec znalazł w bibliotece Manchesteru bardzo stary papirus egipski z HI wieku po Chrystusie. Papirus ten był trochę zniszczony, ale można było przeczytać na nim tę napisaną po grecku najstarszą modlitwę świata skierowaną do Maryi. Stwierdzono więc, że kult maryjny rozpoczął się prawdopodobnie w Egipcie. Tamtejsi chrześcijanie byli zatem pobożnymi przewodnikami w tym kulcie. Dali nam przykład, za który powinniśmy być im wdzięczni.
-
-Pod Twoją obronę to modlitwa, którą do Bogurodzicy kieruje wspólnota. Mówimy bowiem zawsze w liczbie mnogiej; nie: ja uciekam się, ale: my uciekamy się, nie: moje prośby, ale: nasze prośby, nie: Pani, Orędowniczko moją ale: nasza itd. Taka modlitwa płynąca z wielu serc tworzy wspólnotę i umacnia wiarę. Nie jest to prywatna modlitwa jednostki, lecz prośba całego Kościoła. Kościół święty zwraca się do Bożej Rodzicielki, uznając w niej własną Matkę.
-Modlitwa ta jest pierwszą skierowaną do Maryi prośbą Wierni byli zatem przekonani, że Maryja jest w niebie obok Chrystusą że słyszy nasze błaganią że nie gardzi naszymi prośbami i za nami się wstawia. Kościół więc w tym prostym akcie zawierzenia zwraca się do swojej Matki z całą ufnością.
-
-Kierując taką modlitwę do Maryi, wyznajemy, że odgrywa Ona szczególną i tylko Jej wyznaczoną rolę w Bożym planie zbawienia Rzeczywiście Maryja wstawia się za nami i współpracuje ze Zbawicielem. W modlitwie tej zwracamy się do Matki Bożej słowami: "Od wszelakich złych przygód racz nas zawsze wybawiać". Podobną prośbę wypowiadamy w Modlitwie Pańskiej: "Ojcze nasz... zbaw nas ode złego". Prośby kierowane do Bożej Rodzicielki w niczym nie pomniejszają próśb przedkładanych Bogu Ojcu, podkreślają natomiast, że każda modlitwa do Matki Bożej bierze swój początek z Modlitwy Pańskiej. Maryja jest przecież całkowicie skierowana ku Bogu i do Niego nas prowadzi.
-
-Chrześcijanie egipscy nadali Maryi dwa tytuły świadczące o wielkim dla Niej szacunku. Po pierwsze, nazwali Maryję Bożą Rodzicielką - Theotokos. Ona jest Matką nie tylko Jezusa - Człowieką ale Matką która zrodziła samego Boga. Bo Bóg chciał mieć ludzką matkę, aby być człowiekiem między nami i nas zbawić. Maryja z Nazaretu urodziła Osobę, która jest Bogiem. Ta wielka tajemnica jest zawarta w tytule Bożej Rodzicielki. Po drogie, w tej cudownej modlitwie Egipcjanie nazwali Matkę Boga Dziewicą. Maryja jest tym wielkim znakiem, który Pan Bóg zapowiedział przez proroka Izajasza. Dziewictwo Maryi jest więc znakiem cudownej obecności Boga między nami i jednocześnie Jej darem ofiarowanym Bogą znakiem całkowitego zawierzenia. Wyznając, że Ona jest Dziewicą lub zawsze Dziewicą (aeiparthenos), jak mówili greccy Ojcowie, uwielbiamy Bogą który wielkie rzeczy uczynił, i błogosławimy przez samego Boga błogosławioną Maryję: "Panno chwalebna i błogosławiona".
-
-Łacińska wersja modlitwy Pod Twoją obronę kończy się tym właśnie wezwaniem. Ale Polacy entuzjastycznie dodają kolejne zawołania: "O Pani nasza, Orędowniczko nasza, Pośredniczko nasza"... Całe zdanie jest pełne mocnych teologicznych słów.
-
-A co na przykład oznacza Orędowniczka? Oznacza adwokatkę. Bo Maryja dzięki swemu posłuszeństwu jest adwo- katką Ewy, jak powiedział Ojciec Kościoła - św. Ireneusz. Maryja kocha Ewę, która bardzo cierpiała z powodu grzechu pierworodnego. Jej dzieci, Kain i Abel, zadali jej dużo bólu. Można więc teraz powiedzieć: "Nie martw się, biedna, smutna Ewo! Maryja jest twoją Adwokatką twoją Orędowniczką, twoją Obroną". Pod obronę Maryi ucieka się Ewą a wraz z nią uciekamy się także my, jej dzieci. Maryja jest naszą Pocieszycielką naszą Pośredniczką. Ona pragnie zjednoczyć nas z Chrystusem, z Nim nas pojednać, gdyż uznaje nas za swoje własne dzieci.
-
-Pod Twoją obronę jest bardzo ważną modlitwą którą Polacy powinni się chlubić. "Po wojnie nowa świecka władza dużo nam wzięli - powiedział mi pewien profesor sztuki z Warszawy - ale nie potrafili zabrać nam naszej maryjności". I tak długo, jak długo Polacy będą maryjni, nie utracą nadziei, gdyż widzieć ją będą w Maryi.
-
-KS. EMILIO CARDENAS SM
-Różaniec nr 553/554
-
-## Skąd się bierze oschłość podczas modlitwy?
-
-Oschłość podczas modlitwy może pochodzić z trzech źródeł. Po pierwsze, może ona być wynikiem zaniedbań w życiu duchowym czy religijnym bądź też złego, grzesznego życia (jest to wówczas nie tyle oschłość, ile efekt grzeszności czy tzw. oziębłości duchowej). Po drugie może być skutkiem złego samopoczucia, przemęczenia bądź niewyspania. Wreszcie po trzecie, może być ona pewnym Bożym oczyszczeniem służącym dobru osoby modlącej się.
-
-ks. Jacek Hadryś
 
 ## Stacja VII - Drugi Upadek Jezusa. Urazy chętnie darować
 
@@ -102874,7 +94761,7 @@ własne modlitwy dostosowane do chwili, naszego nastroju i sytuacji życiowej.
 
 Dopiero tak ubogacona rozmowa z Bogiem staje się ciekawa i nie ma powodu, by się podczas niej nudzić.
 
-Oprócz powyższych wskazówek powinniśmy również pamiętać o trzech sprawach, które składają się na modlitwę prawdziwego chrześcijanina. Człowiek należący do Chrystusa w swoich konwersacjach ze Zbawicielem nie koncentruje się tylko na prośbach i błaganiach. Gdy zostaną one wysłuchane, należy również za to podziękować i to niejednym słowem "dzięki!". Prawdziwy wyznawca umie wyrazić swoją wdzięczność na wiele sposobów i nie żałuje sił, aby ją okazać. A gdy źle wykorzystamy dane nam przez Boga możliwości i talenty, trzeba pamiętać także o przeprosinach, bo to kolejny warunek, bez którego trudno mówić o chrześcijańskiej miłości. Potrzebuję pomocy - proszę o nią. Otrzymałem to, o co prosiłem -	umiem za to podziękować. Zmarnowałem coś, lub zawiniłem wobec Boga - staję przed Nim w pokorze serca i błagam o wybaczenie.
+Oprócz powyższych wskazówek powinniśmy również pamiętać o trzech sprawach, które składają się na modlitwę prawdziwego chrześcijanina. Człowiek należący do Chrystusa w swoich konwersacjach ze Zbawicielem nie koncentruje się tylko na prośbach i błaganiach. Gdy zostaną one wysłuchane, należy również za to podziękować i to niejednym słowem "dzięki!". Prawdziwy wyznawca umie wyrazić swoją wdzięczność na wiele sposobów i nie żałuje sił, aby ją okazać. A gdy źle wykorzystamy dane nam przez Boga możliwości i talenty, trzeba pamiętać także o przeprosinach, bo to kolejny warunek, bez którego trudno mówić o chrześcijańskiej miłości. Potrzebuję pomocy - proszę o nią. Otrzymałem to, o co prosiłem - umiem za to podziękować. Zmarnowałem coś, lub zawiniłem wobec Boga - staję przed Nim w pokorze serca i błagam o wybaczenie.
 
 Taka powinna być nasza modlitwa!
 
@@ -103319,12 +95206,6 @@ Panie Jezu, modlę się w intencji mojej siostry katechetki. Jest taka dla nas d
 ## W intencji sportowców
 
 Uczyłeś nas, Panie, przez apostoła, że mamy biegnąć tak, abyśmy otrzymali nagrodę. Wiem, ile wysiłku, czasu, treningu, postu i zaparcia się siebie wymaga każdy sukces sportowca. Ty, Panie, tak pięknie ukształtowałeś ciało człowieka i tchnąłeś w nie swoje życie. Ty dałeś ludziom możliwość tak wielkiej sprawności. Gdy patrzę na naszych sportowców i podziwiam ich, łatwiej jest mi dążyć do doskonałości i Ciebie chwalić, od którego pochodzi wszelka doskonałość.
-
-## W jaki sposób oschłość podczas modlitwy może być oznaką duchowego postępu?
-
-Oschłość niezawiniona (czyli pojawiająca się mimo naszej wierności Panu Bogu) jest zawsze oznaką duchowego postępu, gdyż oznacza weryfikację, oczyszczenie naszej modlitwy i przygotowywanie nas przez Pana Boga do nowego sposobu modlenia się, jakim jest kontemplacja. Pan Bóg dopuszcza taką oschłość i jest ona dla człowieka sprawdzianem, czy podejmuje modlitwę ze względu na Boga, dla Niego samego, czy też dlatego, iż czerpie z niej samozadowolenie (czyli ze względu na siebie, z egoistycznych pobudek). Oschłość pomaga przejść w modlitwie ze stanu bycia dla siebie na bycie dla Pana Boga. Taka oschłość jest Bożym darem i znakiem Bożej miłości względem danej osoby. Nie zmienia to oczywiście faktu, że dla konkretnego człowieka, który jej doświadcza, stanowi ciężkie i w danej chwili niemiłe doświadczenie.
-
-ks. Jacek Hadryś
 
 ## W niesłusznym oskarżeniu
 
@@ -104073,7 +95954,7 @@ i nic wolno mu brata swego zasmucać,
 
 opowiadając, że Boga nie ma".
 
- I wreszcie ojciec Andrew Crecley SI, socjolog z University of Chicago, tak powiada: Katolicy żyją w cudownym świecie, świecie posągów, witraży oraz wotywnych świec, świętych i medalików, różańców i świętych obrazów. Ale te katolickie akcesoria to zaledwie namiastka głębszej i bardziej wszechobecnej wrażliwości religijnej, która skłania katolików do dostrzegania świętości kryjącej się w stworzeniu". A więc i religii nie trzeba szukać gdzieś daleko, bo jesteśmy religijni z natury. Wystarczy pamiętać, że jesteśmy stworzeni na obraz i podobieństwo Boga, co znaczy, że wszyscy ku Bogu ciałem i duszą się wyrywamy. To o tym dążeniu człowieka do Boga i Boga do człowieka mówi Biblia i liturgia, zwłaszcza Eucharystia.
+I wreszcie ojciec Andrew Crecley SI, socjolog z University of Chicago, tak powiada: Katolicy żyją w cudownym świecie, świecie posągów, witraży oraz wotywnych świec, świętych i medalików, różańców i świętych obrazów. Ale te katolickie akcesoria to zaledwie namiastka głębszej i bardziej wszechobecnej wrażliwości religijnej, która skłania katolików do dostrzegania świętości kryjącej się w stworzeniu". A więc i religii nie trzeba szukać gdzieś daleko, bo jesteśmy religijni z natury. Wystarczy pamiętać, że jesteśmy stworzeni na obraz i podobieństwo Boga, co znaczy, że wszyscy ku Bogu ciałem i duszą się wyrywamy. To o tym dążeniu człowieka do Boga i Boga do człowieka mówi Biblia i liturgia, zwłaszcza Eucharystia.
 
 Wacław Oszajca SJ
 

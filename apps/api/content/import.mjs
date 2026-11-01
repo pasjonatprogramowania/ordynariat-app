@@ -18,7 +18,7 @@ import { validateGeneratedCatalog } from './validate.mjs'
 
 const CONTENT_DIR = dirname(fileURLToPath(import.meta.url))
 // Zmiana logiki importu wymaga ponownego zapisu rekordów na istniejących bazach.
-const IMPORTER_VERSION = '2'
+const IMPORTER_VERSION = '4'
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
@@ -30,18 +30,34 @@ export const contentVersion = (parts) =>
 /** Escape wartości do filtra PocketBase (ciąg w cudzysłowach). */
 export const escapeFilterValue = (value) => String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
-/** Tekst do wyszukiwania serwerowego dla pieśni (tytuł + wersy). */
+/** Normalizuje tekst do wyszukiwania: bez wielkości liter i polskich znaków. */
+export const normalizeSearchText = (value) =>
+  String(value)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+
+/** Tekst do wyszukiwania serwerowego: tytuł, kategoria, tagi i treść, bez diakrytyków. */
 export function searchText(item) {
   const parts =
     item.item_type === 'song'
-      ? [item.title, ...(item.lines ?? []).map((line) => line.text)]
-      : [item.title, item.body]
-  return parts
-    .filter((part) => typeof part === 'string' && part.trim())
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+      ? [item.title, item.category, ...(item.tags ?? []), ...(item.lines ?? []).map((line) => line.text)]
+      : [item.title, item.category, item.body]
+  return normalizeSearchText(
+    parts
+      .filter((part) => typeof part === 'string' && part.trim())
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  )
 }
+
+/** Łączna długość treści: tekst wersów pieśni albo treść modlitwy. */
+const contentLength = (item) =>
+  item.item_type === 'song'
+    ? (item.lines ?? []).reduce((sum, line) => sum + (line.text ?? '').length, 0)
+    : (item.body ?? '').length
 
 /** Rekord API z katalogu - tylko pola istniejące w kolekcji. */
 export function toPayload(item, pilgrimageId) {
@@ -49,6 +65,7 @@ export function toPayload(item, pilgrimageId) {
     pilgrimage: pilgrimageId,
     slug: item.slug,
     title: item.title,
+    content_length: contentLength(item),
     category: item.category || '',
     sort_order: item.sort_order ?? 0,
     is_published: item.is_published === true,
@@ -80,10 +97,32 @@ export function toPayload(item, pilgrimageId) {
       search_text: searchText(item),
     }
   }
-  return { ...common, subtitle: item.subtitle || '', body: item.body || '' }
+  return {
+    ...common,
+    subtitle: item.subtitle || '',
+    body: item.body || '',
+    search_text: searchText(item),
+  }
 }
 
 const itemKey = (item) => `${item.item_type}:${item.slug}`
+
+/** Prefiks noty nadawanej wyłącznie rekordom wygenerowanym przez importer. */
+const IMPORTED_NOTE_PREFIX = 'Import zbiorczy'
+
+/**
+ * Rekordy wygenerowane przez importer, których nie ma już w katalogu.
+ * Rekordy redakcyjne (inna nota weryfikacji) nigdy nie są zwracane.
+ * @param {Array<{slug: string, verification_note?: string}>} records
+ * @param {string[]} desiredSlugs
+ */
+export function recordsToPrune(records, desiredSlugs) {
+  const desired = new Set(desiredSlugs)
+  return records.filter(
+    (record) =>
+      String(record.verification_note ?? '').startsWith(IMPORTED_NOTE_PREFIX) && !desired.has(record.slug),
+  )
+}
 
 /** Rekordy dla jednej pielgrzymki: generowane dla wszystkich, redakcyjne tylko dla swojej. */
 export function itemsForPilgrimage(generated, editorial, pilgrimageSlug) {
@@ -120,11 +159,11 @@ export async function api(path, method, token, body, attempt = 0) {
     await sleep((Number.isFinite(retryAfter) ? retryAfter : 1) * 1000)
     return api(path, method, token, body, attempt + 1)
   }
-  if (response.status !== 200) {
+  if (response.status !== 200 && response.status !== 204) {
     const text = (await response.text()).slice(0, 300)
     throw new Error(`${method} ${path} -> ${response.status}: ${text}`)
   }
-  return response.json()
+  return response.status === 204 ? null : response.json()
 }
 
 async function login() {
@@ -169,7 +208,8 @@ async function hasMarker(token, pilgrimageId, version) {
   return (result.items ?? []).length > 0
 }
 
-async function upsertCollection(collection, token, pilgrimageId, items) {
+async function upsertCollection(collection, token, pilgrimage, items) {
+  const pilgrimageId = pilgrimage.id
   const existing = await listAll(
     collection,
     token,
@@ -190,7 +230,23 @@ async function upsertCollection(collection, token, pilgrimageId, items) {
       created += 1
     }
   }
-  return { created, updated }
+  const records = await listAll(
+    collection,
+    token,
+    `pilgrimage = "${escapeFilterValue(pilgrimageId)}"`,
+    'id,slug,verification_note',
+  )
+  const stale = recordsToPrune(
+    records,
+    items.map((item) => item.slug),
+  )
+  for (const record of stale) {
+    await api(`/api/collections/${collection}/records/${record.id}`, 'DELETE', token)
+  }
+  if (stale.length > 0) {
+    console.log(`[content] ${pilgrimage.slug}: usunięto ${stale.length} nieaktualnych rekordów`)
+  }
+  return { created, updated, pruned: stale.length }
 }
 
 async function importPilgrimage(token, pilgrimage, items, version) {
@@ -200,8 +256,8 @@ async function importPilgrimage(token, pilgrimage, items, version) {
   }
   const songs = items.filter((item) => item.item_type === 'song')
   const prayers = items.filter((item) => item.item_type === 'prayer')
-  const songStats = await upsertCollection('songs', token, pilgrimage.id, songs)
-  const prayerStats = await upsertCollection('prayers', token, pilgrimage.id, prayers)
+  const songStats = await upsertCollection('songs', token, pilgrimage, songs)
+  const prayerStats = await upsertCollection('prayers', token, pilgrimage, prayers)
   await api('/api/collections/content_imports/records', 'POST', token, {
     pilgrimage: pilgrimage.id,
     version,

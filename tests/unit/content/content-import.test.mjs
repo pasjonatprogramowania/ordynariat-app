@@ -6,6 +6,7 @@ import {
   contentVersion,
   escapeFilterValue,
   itemsForPilgrimage,
+  recordsToPrune,
   searchText,
   toPayload,
 } from '../../../apps/api/content/import.mjs'
@@ -61,14 +62,37 @@ test('validateGeneratedCatalog odrzuca publikację bez proweniencji i HTML w mod
 test('toPayload dodaje search_text pieśni i nie wysyła pól redakcyjnych', () => {
   const payload = toPayload(song, 'pil-1')
   assert.equal(payload.pilgrimage, 'pil-1')
-  assert.equal(payload.search_text, 'Barka Pan kiedyś stanął nad brzegiem')
+  assert.equal(payload.search_text, 'barka pan kiedys stanal nad brzegiem')
   assert.equal(payload.lines[0].chords, 'G D')
   assert.equal('review_status' in payload, false)
 })
 
+test('toPayload dodaje content_length pieśni i modlitwy', () => {
+  assert.equal(toPayload(song, 'pil-1').content_length, 30)
+  assert.equal(toPayload(prayer, 'pil-1').content_length, 33)
+})
+
+test('recordsToPrune usuwa tylko nieaktualne rekordy wygenerowane przez importer', () => {
+  const records = [
+    { id: '1', slug: 'barka', verification_note: 'Import zbiorczy z https://example.org/spiewnik' },
+    {
+      id: '2',
+      slug: 'stara-piesn',
+      verification_note: 'Import zbiorczy z https://example.org/spiewnik',
+    },
+    { id: '3', slug: 'reczna-piesn', verification_note: 'Weryfikacja redakcyjna 2026-11-01' },
+    { id: '4', slug: 'bez-noty' },
+  ]
+  const stale = recordsToPrune(records, ['barka'])
+  assert.deepEqual(
+    stale.map((record) => record.slug),
+    ['stara-piesn'],
+  )
+})
+
 test('searchText normalizuje białe znaki i łączy tytuł z treścią', () => {
-  assert.equal(searchText(song), 'Barka Pan kiedyś stanął nad brzegiem')
-  assert.equal(searchText(prayer), 'Ojcze Nasz Ojcze nasz, któryś jest w niebie.')
+  assert.equal(searchText(song), 'barka pan kiedys stanal nad brzegiem')
+  assert.equal(searchText(prayer), 'ojcze nasz ojcze nasz, ktorys jest w niebie.')
 })
 
 test('escapeFilterValue neutralizuje cudzysłowy i ukośniki', () => {
@@ -112,6 +136,16 @@ test('api ponawia żądanie po 429 i respektuje Retry-After', async () => {
   try {
     assert.deepEqual(await api('/test', 'GET', 'token'), { ok: true })
     assert.equal(calls, 2)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('api obsługuje odpowiedź 204 bez treści', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => new Response(null, { status: 204 })
+  try {
+    assert.equal(await api('/test', 'DELETE', 'token'), null)
   } finally {
     globalThis.fetch = original
   }
