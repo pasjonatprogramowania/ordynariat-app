@@ -531,7 +531,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 0e6cfef 2026-11-01 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 90790ec 2026-11-01 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -716,6 +716,7 @@ erDiagram
         autodate created
         bool is_published
         relation pilgrimage "-> pilgrimages"
+        text search_text
         text slug "wymagane"
         number sort_order
         text subtitle
@@ -759,6 +760,7 @@ erDiagram
         autodate updated
     }
     security_events {
+        number content_length
         text email_hash
     }
     songs {
@@ -977,6 +979,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | prayers.created | autodate | nie | brak danych osobowych |
 | prayers.is_published | bool | nie | brak danych osobowych |
 | prayers.pilgrimage | relation | nie | brak danych osobowych |
+| prayers.search_text | text | nie | brak danych osobowych |
 | prayers.slug | text | nie | brak danych osobowych |
 | prayers.sort_order | number | nie | brak danych osobowych |
 | prayers.subtitle | text | nie | brak danych osobowych |
@@ -1012,6 +1015,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | retention_reports.scope_json | json | nie | brak danych osobowych |
 | retention_reports.status | select | nie | brak danych osobowych |
 | retention_reports.updated | autodate | nie | brak danych osobowych |
+| security_events.content_length | number | nie | brak danych osobowych |
 | security_events.email_hash | text | nie | brak danych osobowych |
 | songs.author | text | nie | brak danych osobowych |
 | songs.category | text | nie | brak danych osobowych |
