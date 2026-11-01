@@ -75,7 +75,7 @@ import type {
   User,
   UserPoint,
 } from '@ordynariat/shared'
-import { cachedResult } from './cache.js'
+import { cachedResult, cachedResultOnce } from './cache.js'
 import type { PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
@@ -105,6 +105,13 @@ const queryFrom = (
 })
 
 const pilgrimageFilter = (pilgrimageId: string): string => `pilgrimage = "${pilgrimageId}"`
+
+/** Escapuje wartość do filtra PocketBase - najpierw backslash, potem cudzysłów. */
+const escapeFilterValue = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+/** Filtr pielgrzymki z escapowaną wartością (kontrakt stron treści, F-04). */
+const escapedPilgrimageFilter = (pilgrimageId: string): string =>
+  `pilgrimage = "${escapeFilterValue(pilgrimageId)}"`
 
 const toAdminUser = (record: unknown): Result<AdminUser> => {
   const base = toUser(record)
@@ -381,6 +388,51 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     })
   }
 
+  /**
+   * Strona treści z filtrem pielgrzymki i opcjonalnym wyszukiwaniem serwerowym
+   * (`title ~ q || <pole> ~ q`). Wynik wyszukiwania nie jest cache'owany - cache
+   * obejmuje wyłącznie pełne strony treści (F-04).
+   */
+  protected async searchPage(
+    pilgrimageId: string,
+    options: ListOptions,
+    searchFields: readonly string[],
+  ): Promise<Result<Paginated<T>>> {
+    const page = options.page ?? 1
+    const perPage = options.perPage ?? 30
+    const search = (options.search ?? '').trim()
+    const filter = search
+      ? `${escapedPilgrimageFilter(pilgrimageId)} && (${searchFields
+          .map((field) => `${field} ~ "${escapeFilterValue(search)}"`)
+          .join(' || ')})`
+      : escapedPilgrimageFilter(pilgrimageId)
+    const query = { page, perPage, filter, ...(options.sort ? { sort: options.sort } : {}) }
+    if (search) return this.listPageRecords(this.collection, this.decoder, query)
+    return cachedResultOnce(this.collection, `${pilgrimageId}:p${page}:n${perPage}`, () =>
+      this.listPageRecords(this.collection, this.decoder, query),
+    )
+  }
+
+  /** Pojedynczy rekord po slugu - filtr serwerowy, nigdy skan całej listy (F-04). */
+  protected async findBySlug(
+    pilgrimageId: string,
+    slug: string,
+    notFoundMessage: string,
+  ): Promise<Result<T>> {
+    return cachedResultOnce(this.collection, `${pilgrimageId}:item:${slug}`, async () => {
+      const result = await this.listPageRecords(this.collection, this.decoder, {
+        page: 1,
+        perPage: 1,
+        filter: `${escapedPilgrimageFilter(pilgrimageId)} && slug = "${escapeFilterValue(slug)}"`,
+      })
+      if (!result.ok) return result
+      const found = result.data.items[0]
+      return found
+        ? ok(found)
+        : fail({ kind: 'server', message: notFoundMessage, status: 404, retryable: false })
+    })
+  }
+
   async getById(id: string): Promise<Result<T>> {
     return this.viewRecord(this.collection, id, this.decoder)
   }
@@ -405,12 +457,13 @@ export class SongsRepository extends PilgrimageContentRepository<Song, SongFormI
     return toRawSong(input)
   }
 
+  /** Strona pieśni z wyszukiwaniem po tytule i tekście (F-04). */
+  async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Song>>> {
+    return this.searchPage(pilgrimageId, options, ['title', 'search_text'])
+  }
+
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Song>> {
-    const result = await this.list(pilgrimageId)
-    const found = result.ok ? result.data.find((song) => song.slug === slug) : undefined
-    return found
-      ? ok(found)
-      : fail({ kind: 'server', message: 'Nie znaleziono pieśni.', status: 404, retryable: false })
+    return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono pieśni.')
   }
 }
 
@@ -421,12 +474,13 @@ export class PrayersRepository extends PilgrimageContentRepository<Prayer, Praye
     return toRawPrayer(input)
   }
 
+  /** Strona modlitw z wyszukiwaniem po tytule i treści (F-04). */
+  async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Prayer>>> {
+    return this.searchPage(pilgrimageId, options, ['title', 'body'])
+  }
+
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Prayer>> {
-    const result = await this.list(pilgrimageId)
-    const found = result.ok ? result.data.find((prayer) => prayer.slug === slug) : undefined
-    return found
-      ? ok(found)
-      : fail({ kind: 'server', message: 'Nie znaleziono modlitwy.', status: 404, retryable: false })
+    return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono modlitwy.')
   }
 }
 

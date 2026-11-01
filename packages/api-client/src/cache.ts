@@ -106,10 +106,29 @@ export async function staleWhileRevalidate<T>(
 }
 
 /**
+ * Wariant bez odświeżania w tle: w okresie TTL zwraca zapisane dane i NIE
+ * wykonuje żądania sieciowego. Dla stron treści i pojedynczych pieśni,
+ * żeby przeglądanie nie pobierało w kółko tych samych rekordów.
+ */
+export async function cachedResultOnce<T>(
+  collection: string,
+  scope: string,
+  fetcher: () => Promise<Result<T>>,
+): Promise<Result<T>> {
+  const key = cacheKey(collection, scope)
+  const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
+  const cached = readCache<T>(key, ttl)
+  if (cached) return ok(cached.data)
+  const result = await fetcher()
+  if (result.ok) writeCache(key, result.data)
+  return result
+}
+
+/**
  * Wariant dla repozytoriów zwracających `Result<T>`.
  * Błąd z API przy obecnym cache NIE kasuje danych - UI pokazuje dane i stan świeżości.
  *
- * UWAGA: wolają TYLKO dla treści publicznych. Dane osobowe nie mają tu drogi.
+ * UWAGA: wołają TYLKO dla treści publicznych. Dane osobowe nie mają tu drogi.
  */
 export async function cachedResult<T>(
   collection: string,
