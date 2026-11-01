@@ -152,6 +152,28 @@ async function main() {
     )
   }
 
+  // Fikcyjni uczestnicy do testu wyszukiwania w panelu (dane demo, RODO:
+  // example.com, telefon zastępczy, bez PESEL). Klucz naturalny: pielgrzymka + e-mail.
+  const demoParticipants = [
+    { first_name: 'Jan', last_name: 'Przykładowy', email: 'jan.przykladowy@example.com' },
+    { first_name: 'Anna', last_name: 'Testowa', email: 'anna.testowa@example.com' },
+    { first_name: 'Piotr', last_name: 'Demonstracyjny', email: 'piotr.demonstracyjny@example.com' },
+  ]
+  for (const person of demoParticipants) {
+    await upsert(
+      'participants',
+      `pilgrimage = '${pgRec.id}' && email = '${person.email}'`,
+      {
+        pilgrimage: pgRec.id,
+        ...person,
+        phone: '+48 000 000 000',
+        status: 'confirmed',
+        consent_processing: true,
+      },
+      token,
+    )
+  }
+
   // Treści pochodzą z rejestru proweniencji (ADR-0018). Rekordy bez
   // potwierdzonej licencji i recenzji pozostają `is_published = false`.
   const catalog = JSON.parse(readFileSync(CONTENT, 'utf8'))
