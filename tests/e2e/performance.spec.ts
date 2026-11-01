@@ -9,9 +9,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from '@playwright/test'
 
-// Z-18: scenariusze gotowe, ale wymagaja seeda kont i zgodnosci data-testid
-// z realnym UI (follow-up po Z-18). Nie blokuja CI do czasu dopasowania.
-test.skip(true, 'E2E wymaga seeda kont i zgodnosci data-testid z UI (follow-up T-10)')
+// Pomiar budżetów (LCP/JS) jest osobnym zadaniem T-16: wymaga stabilnego
+// środowiska i baseline'u, a wynik zależy od obciążenia maszyny — poza
+// zakresem aktywacji scenariuszy funkcjonalnych (issue #170).
+test.skip(true, 'pomiary wydajności (T-16) — osobny przebieg z baseline, nie bramka funkcjonalna')
 import { assertBudgets, collectMetrics, type PerfMetrics } from './helpers/performance'
 
 // Pomiar z throttlingiem CDP działa stabilnie na Chromium (T-16 § 6).

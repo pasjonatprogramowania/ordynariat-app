@@ -162,6 +162,13 @@ Po scaleniu mastera (`31a4bad`, 11 plików migracji) ćwiczenie powtórzono:
 `DRILL RESULT: PASS`, deploy i rollback po smoke 9/9, backup age OK, testy
 negatywne z kodami 2 i bez zmiany wersji.
 
+Weryfikacja z 2026-11-01 (commit `3905722`, 12 plików migracji, WSL + Docker
+Desktop) potwierdziła procedurę na aktualnym drzewie: `DRILL RESULT: PASS`,
+kod wyjścia 0, deploy `v0.1.0-drill → v0.2.0-drill` i rollback po smoke 9/9,
+wpis `ROLLBACK|2026-11-01|v0.2.0-drill|v0.1.0-drill|drill runtime|PASS`.
+Przy okazji `verify-deploy-runtime.sh` sprawdza teraz tag obrazu we wszystkich
+trzech kontenerach (`api`, `web`, `admin`), a nie tylko w API.
+
 To samo ćwiczenie uruchamia workflow `.github/workflows/deploy-drill.yml`
 (`workflow_dispatch`, runner Ubuntu, bez sekretów). Po wypchnięciu gałęzi link
 do przebiegu znajdziesz w Actions → „Deploy drill (runtime, bez sekretów)”.
