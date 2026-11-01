@@ -288,6 +288,12 @@ jobs:
           done
           echo "Backend nie odpowiada na http://localhost:8080/healthz"
           exit 1
+      - name: Seed danych demonstracyjnych
+        run: node apps/api/seed/seed.mjs
+        env:
+          PB_URL: http://localhost:8090
+          PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
       - name: Testy E2E (Playwright, Chromium)
         run: npx playwright test --project=chromium
       - name: Zbierz logi compose (przy niepowodzeniu)
