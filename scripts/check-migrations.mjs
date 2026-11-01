@@ -61,6 +61,7 @@ function normalize(collections) {
     'plan_days',
     'events',
     'map_points',
+    'content_imports',
     'user_points',
     'favorites',
     'push_subscriptions',
