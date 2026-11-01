@@ -270,7 +270,7 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     await new SongsRepository(client()).page('p1', { search: 'Barka "Morska"' })
 
     expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
-      'pilgrimage = "p1" && (title ~ "Barka \\"Morska\\"" || search_text ~ "Barka \\"Morska\\"")',
+      'pilgrimage = "p1" && (title ~ "Barka \\"Morska\\"" || search_text ~ "barka \\"morska\\"")',
     )
   })
 
@@ -291,10 +291,18 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     const result = await new PrayersRepository(client()).page('p1', { search: 'Ojcze' })
 
     expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
-      'pilgrimage = "p1" && (title ~ "Ojcze" || body ~ "Ojcze")',
+      'pilgrimage = "p1" && (title ~ "Ojcze" || search_text ~ "ojcze")',
     )
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.data.items[0]?.body).toBe('Ojcze nasz, któryś jest w niebie')
+  })
+
+  it('page() przekazuje sort do zapytania', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+
+    await new SongsRepository(client()).page('p1', { sort: '-content_length' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('sort')).toBe('-content_length')
   })
 
   it('page() nie wysyła filtra wyszukiwania dla samej spacji', async () => {
@@ -345,7 +353,48 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     if (first.ok) expect(first.data.items[0]?.title).toBe('Barka')
     if (second.ok) expect(second.data.items[0]?.title).toBe('Barka')
     expect(calls).toHaveLength(1)
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30')
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
+  })
+
+  it('różne sortowania mają osobne wpisy cache', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+    const repo = new SongsRepository(client())
+
+    await repo.page('p1')
+    await repo.page('p1', { sort: 'title' })
+    const cached = await repo.page('p1', { sort: 'title' })
+
+    expect(calls).toHaveLength(2)
+    expect(cached.ok).toBe(true)
+    const keys = Object.keys(localStorage)
+    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
+    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:stitle:call')
+  })
+
+  it("page() filtruje po kategorii i cache'uje osobno", async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+    const repo = new SongsRepository(client())
+
+    await repo.page('p1', { category: 'Maryjne' })
+    await repo.page('p1', { category: 'Maryjne' })
+
+    expect(calls).toHaveLength(1)
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && category = "Maryjne"',
+    )
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:cMaryjne')
+  })
+
+  it('categories() zwraca unikalne kategorie', async () => {
+    const { calls } = installFetch(() =>
+      pageBody([{ category: 'B' }, { category: 'A' }, { category: 'B' }], 1, 500, 3),
+    )
+
+    const result = await new SongsRepository(client()).categories('p1')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data).toEqual(['A', 'B'])
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('fields')).toBe('category')
   })
 
   it('wynik wyszukiwania nie trafia do cache - drugie szukanie idzie do sieci', async () => {

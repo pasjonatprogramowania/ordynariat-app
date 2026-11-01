@@ -10,7 +10,7 @@
  * - paginacja jest ustawiana per kolekcja (`DEFAULT_PER_PAGE`),
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
-import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail } from '@ordynariat/shared'
+import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail, normalizeSearchText } from '@ordynariat/shared'
 import {
   toAccessLog,
   toEmailMessage,
@@ -88,6 +88,7 @@ export interface ListOptions {
   sort?: string
   filter?: string
   search?: string
+  category?: string
 }
 
 /** Dekoder rekordu: surowy rekord -> model domenowy (albo błąd walidacji). */
@@ -393,24 +394,65 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
    * (`title ~ q || <pole> ~ q`). Wynik wyszukiwania nie jest cache'owany - cache
    * obejmuje wyłącznie pełne strony treści (F-04).
    */
-  protected async searchPage(
-    pilgrimageId: string,
-    options: ListOptions,
-    searchFields: readonly string[],
-  ): Promise<Result<Paginated<T>>> {
+  protected async searchPage(pilgrimageId: string, options: ListOptions): Promise<Result<Paginated<T>>> {
     const page = options.page ?? 1
     const perPage = options.perPage ?? 30
     const search = (options.search ?? '').trim()
-    const filter = search
-      ? `${escapedPilgrimageFilter(pilgrimageId)} && (${searchFields
-          .map((field) => `${field} ~ "${escapeFilterValue(search)}"`)
-          .join(' || ')})`
-      : escapedPilgrimageFilter(pilgrimageId)
-    const query = { page, perPage, filter, ...(options.sort ? { sort: options.sort } : {}) }
+    const category = (options.category ?? '').trim()
+    const sort = options.sort ?? ''
+    const conditions = [escapedPilgrimageFilter(pilgrimageId)]
+    if (search) {
+      const normalized = normalizeSearchText(search)
+      conditions.push(
+        `(title ~ "${escapeFilterValue(search)}" || search_text ~ "${escapeFilterValue(normalized)}")`,
+      )
+    }
+    if (category) conditions.push(`category = "${escapeFilterValue(category)}"`)
+    const filter = conditions.join(' && ')
+    const query = { page, perPage, filter, ...(sort ? { sort } : {}) }
+    // Wynik wyszukiwania nie jest cache'owany; strony z kategorią i sortowaniem tak.
     if (search) return this.listPageRecords(this.collection, this.decoder, query)
-    return cachedResultOnce(this.collection, `${pilgrimageId}:p${page}:n${perPage}`, () =>
-      this.listPageRecords(this.collection, this.decoder, query),
+    return cachedResultOnce(
+      this.collection,
+      `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}`,
+      () => this.listPageRecords(this.collection, this.decoder, query),
     )
+  }
+
+  /** Kategorie treści pielgrzymki (bez duplikatów, alfabetycznie) - do filtra UI. */
+  protected async listCategories(pilgrimageId: string): Promise<Result<string[]>> {
+    return cachedResultOnce(this.collection, `${pilgrimageId}:categories`, async () => {
+      try {
+        const values = new Set<string>()
+        let page = 1
+        let totalPages = 1
+        do {
+          const response = await this.client.list<{ category?: string }>(this.collection, {
+            query: {
+              page,
+              perPage: 500,
+              fields: 'category',
+              filter: escapedPilgrimageFilter(pilgrimageId),
+            },
+          })
+          for (const item of response.items) {
+            if (typeof item.category === 'string' && item.category.trim()) {
+              values.add(item.category.trim())
+            }
+          }
+          totalPages = response.totalPages
+          page += 1
+        } while (page <= totalPages)
+        return ok([...values].sort((a, b) => a.localeCompare(b, 'pl')))
+      } catch (error) {
+        return fail(toAppError(error))
+      }
+    })
+  }
+
+  /** Kategorie dostępne w kolekcji dla danej pielgrzymki. */
+  async categories(pilgrimageId: string): Promise<Result<string[]>> {
+    return this.listCategories(pilgrimageId)
   }
 
   /** Pojedynczy rekord po slugu - filtr serwerowy, nigdy skan całej listy (F-04). */
@@ -459,7 +501,7 @@ export class SongsRepository extends PilgrimageContentRepository<Song, SongFormI
 
   /** Strona pieśni z wyszukiwaniem po tytule i tekście (F-04). */
   async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Song>>> {
-    return this.searchPage(pilgrimageId, options, ['title', 'search_text'])
+    return this.searchPage(pilgrimageId, options)
   }
 
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Song>> {
@@ -476,7 +518,7 @@ export class PrayersRepository extends PilgrimageContentRepository<Prayer, Praye
 
   /** Strona modlitw z wyszukiwaniem po tytule i treści (F-04). */
   async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Prayer>>> {
-    return this.searchPage(pilgrimageId, options, ['title', 'body'])
+    return this.searchPage(pilgrimageId, options)
   }
 
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Prayer>> {
