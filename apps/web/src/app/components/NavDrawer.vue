@@ -5,11 +5,13 @@
  */
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useFeedbackStore } from '@/stores/feedback'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
+const feedback = useFeedbackStore()
 
 const logout = (): void => {
   session.logout()
@@ -30,6 +32,10 @@ const logout = (): void => {
     <q-item clickable :to="{ name: 'dokumenty' }">
       <q-item-section avatar><q-icon name="mdi-file-document-outline" /></q-item-section>
       <q-item-section>{{ t('nav.documents') }}</q-item-section>
+    </q-item>
+    <q-item v-if="feedback.anonymousEnabled" clickable :to="{ name: 'opinia-anonimowa' }">
+      <q-item-section avatar><q-icon name="mdi-forum-outline" /></q-item-section>
+      <q-item-section>{{ t('nav.feedback') }}</q-item-section>
     </q-item>
     <q-item clickable :to="{ name: 'kontakt' }">
       <q-item-section avatar><q-icon name="mdi-lifebuoy" /></q-item-section>

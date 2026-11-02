@@ -13,6 +13,7 @@ import ChordDiagram from '@ordynariat/ui/ChordDiagram.vue'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
+import { notifyLater } from '@/app/notifyLater'
 import { useFavoritesStore } from '@/stores/favorites'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -88,6 +89,13 @@ const stanzas = computed<SongLine[][]>(() => {
 const TRANSPOSE_STEPS = [0, 2, -2]
 const transpose = ref(0)
 
+/** Wspólny instrument dla wszystkich diagramów - klik w dowolny przełącza całość. */
+const instrument = ref<'guitar' | 'ukulele'>('guitar')
+
+const toggleInstrument = (): void => {
+  instrument.value = instrument.value === 'guitar' ? 'ukulele' : 'guitar'
+}
+
 const cycleChords = (): void => {
   const next = (TRANSPOSE_STEPS.indexOf(transpose.value) + 1) % TRANSPOSE_STEPS.length
   transpose.value = TRANSPOSE_STEPS[next] ?? 0
@@ -158,6 +166,38 @@ const toggleFavorite = async (): Promise<void> => {
   if (!song.value || !id) return
   await favorites.toggle(id, 'song', song.value.id)
 }
+
+const reportOpen = ref(false)
+const reportMessage = ref('')
+const reportBusy = ref(false)
+
+const openReport = (): void => {
+  reportMessage.value = ''
+  reportOpen.value = true
+}
+
+const submitReport = async (): Promise<void> => {
+  const message = reportMessage.value.trim()
+  if (!song.value || !message) return
+  reportBusy.value = true
+  try {
+    const repos = await session.loadRepos()
+    await repos.feedback.create({
+      source: 'song_report',
+      category: 'song_report',
+      message,
+      songSlug: song.value.slug,
+      songTitle: song.value.title,
+    })
+    reportOpen.value = false
+    reportMessage.value = ''
+    notifyLater({ type: 'positive', message: t('songbook.reportSent') })
+  } catch {
+    notifyLater({ type: 'negative', message: t('common.error') })
+  } finally {
+    reportBusy.value = false
+  }
+}
 </script>
 
 <template>
@@ -175,7 +215,6 @@ const toggleFavorite = async (): Promise<void> => {
     <ListSkeleton v-if="loading" :rows="5" />
 
     <template v-else-if="song">
-      <p class="text-body2 text-grey-7">{{ t('songbook.instrument') }}</p>
       <h2 class="text-h5">{{ song.title }}</h2>
 
       <p class="text-body2">
@@ -200,6 +239,8 @@ const toggleFavorite = async (): Promise<void> => {
             :chord="chord"
             :fingers="dictionary[chord]?.fingers"
             :barres="dictionary[chord]?.barres"
+            :instrument="instrument"
+            @toggle="toggleInstrument"
           />
         </div>
       </q-card>
@@ -209,22 +250,24 @@ const toggleFavorite = async (): Promise<void> => {
           <q-separator v-if="stanzaIndex > 0" class="q-my-lg" />
           <section class="utd-stanza">
             <div v-for="(line, lineIndex) in stanza" :key="lineIndex" class="utd-line">
-              <div class="utd-chords" :style="{ fontSize: `${Math.max(fontSize - 2, 12)}px` }">
-                <template v-if="chordsFor(line).length">
-                  <button
-                    v-for="(chord, chordIndex) in chordsFor(line)"
-                    :key="`${chord.raw}-${chordIndex}`"
-                    type="button"
-                    class="utd-chord text-accent"
-                    :aria-label="`${chord.name} — ${t('songbook.chordHint')}`"
-                    @click="cycleChords"
-                  >
-                    {{ chord.name }}
-                  </button>
-                </template>
-                <span v-else />
-              </div>
               <p class="utd-lyrics" :style="{ fontSize: `${fontSize}px` }">{{ line.text }}</p>
+              <button
+                v-if="chordsFor(line).length"
+                type="button"
+                class="utd-chords utd-chord text-accent"
+                :style="{ fontSize: `${Math.max(fontSize - 2, 12)}px` }"
+                :aria-label="`${chordsFor(line)
+                  .map((chord) => chord.name)
+                  .join(' ')} — ${t('songbook.chordHint')}`"
+                @click="cycleChords"
+              >
+                {{
+                  chordsFor(line)
+                    .map((chord) => chord.name)
+                    .join(' ')
+                }}
+              </button>
+              <span v-else class="utd-chords" :style="{ fontSize: `${Math.max(fontSize - 2, 12)}px` }" />
             </div>
           </section>
         </template>
@@ -275,10 +318,50 @@ const toggleFavorite = async (): Promise<void> => {
           :label="`${t('songbook.fontSize')} ${fontSize}`"
           @click="fontSize = fontSize >= 20 ? 14 : fontSize + 2"
         />
+        <q-btn
+          outline
+          color="warning"
+          no-caps
+          icon="mdi-flag-outline"
+          data-testid="song-report-open"
+          :label="t('songbook.report')"
+          @click="openReport"
+        />
       </div>
     </template>
 
     <EmptyState v-else icon="mdi-music-off" :title="t('songbook.noResults')" />
+    <q-dialog v-model="reportOpen" position="bottom" transition-show="slide-up" transition-hide="slide-down">
+      <q-card class="utd-report-sheet q-pa-md">
+        <div class="row items-center justify-between q-mb-sm">
+          <div class="text-subtitle1">{{ t('songbook.report') }}</div>
+          <q-btn flat round icon="mdi-close" :aria-label="t('common.close')" @click="reportOpen = false" />
+        </div>
+        <p class="text-body2 text-grey-7">{{ t('songbook.reportHint') }}</p>
+        <q-input
+          v-model="reportMessage"
+          data-testid="song-report-message"
+          type="textarea"
+          outlined
+          autogrow
+          :maxlength="10000"
+          counter
+          :label="t('songbook.report')"
+        />
+        <div class="row justify-end q-gutter-sm q-mt-md">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="reportOpen = false" />
+          <q-btn
+            color="warning"
+            no-caps
+            data-testid="song-report-submit"
+            :disable="!reportMessage.trim()"
+            :loading="reportBusy"
+            :label="t('songbook.report')"
+            @click="submitReport"
+          />
+        </div>
+      </q-card>
+    </q-dialog>
     <ShareSheet v-model="shareOpen" :title="song?.title ?? ''" :url="shareUrl" />
   </q-page>
 </template>
@@ -289,7 +372,7 @@ const toggleFavorite = async (): Promise<void> => {
 }
 .utd-line {
   display: grid;
-  grid-template-columns: minmax(56px, 72px) 1fr;
+  grid-template-columns: 1fr minmax(64px, auto);
   gap: 12px;
   align-items: baseline;
 }
@@ -297,21 +380,24 @@ const toggleFavorite = async (): Promise<void> => {
   margin-top: 10px;
 }
 .utd-chords {
-  margin-bottom: 2px;
+  justify-self: end;
+  text-align: right;
   line-height: 1.2;
+  white-space: nowrap;
 }
 .utd-chord {
   appearance: none;
   background: none;
   border: 0;
   padding: 0;
-  margin: 0 6px 0 0;
+  margin: 0;
   font: inherit;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.2;
   cursor: pointer;
-  min-height: 32px;
+  min-height: 44px;
+  min-width: 44px;
 }
 .utd-chord:focus-visible {
   outline: 2px solid currentColor;
@@ -321,5 +407,10 @@ const toggleFavorite = async (): Promise<void> => {
   margin: 0;
   line-height: 1.7;
   white-space: pre-wrap;
+}
+.utd-report-sheet {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 16px 16px 0 0;
 }
 </style>

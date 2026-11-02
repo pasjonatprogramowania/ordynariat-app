@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
- * Diagram chwytu - domyślnie gitarowy (6 strun), po kliknięciu ukulele (4 struny).
+ * Diagram chwytu - domyślnie gitarowy (6 strun); instrument steruje rodzic,
+ * więc wszystkie diagramy na ekranie przełączają się razem.
  * Renderowany biblioteką `svguitar`; własny renderer jest wykluczony (ADR-0015).
  * Nieznany chwyt dostaje etykietę tekstową zamiast pustego miejsca.
- *
- * Styl wyłącznie z Quasara - zero własnych reguł CSS.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { QChip, useQuasar } from 'quasar'
@@ -12,21 +11,28 @@ import { SVGuitarChord } from 'svguitar'
 import { describeChord, ukuleleShape } from '../chords.js'
 import type { Barre, Finger } from 'svguitar'
 
-const props = defineProps<{
-  /** Nazwa chwytu, np. `D` - trafia w podpis diagramu. */
-  chord: string
-  /** Palce w formacie `chords.json`: [struna, próg], gdzie `'x'` to struna martwa. */
-  fingers?: Finger[]
-  /** Podpórki (barrés) w formacie `chords.json`. */
-  barres?: Barre[]
-}>()
-
 type Instrument = 'guitar' | 'ukulele'
+
+const props = withDefaults(
+  defineProps<{
+    /** Nazwa chwytu, np. `D` - trafia w podpis diagramu. */
+    chord: string
+    /** Palce w formacie `chords.json`: [struna, próg], gdzie `'x'` to struna martwa. */
+    fingers?: Finger[]
+    /** Podpórki (barrés) w formacie `chords.json`. */
+    barres?: Barre[]
+    /** Instrument rysowany na diagramie; stan trzyma rodzic. */
+    instrument?: Instrument
+  }>(),
+  { instrument: 'guitar', fingers: undefined, barres: undefined },
+)
+
+const emit = defineEmits<{ toggle: [] }>()
 
 const $q = useQuasar()
 const el = ref<HTMLElement | null>(null)
 const failed = ref(false)
-const instrument = ref<Instrument>('guitar')
+const instrument = computed(() => props.instrument)
 
 const description = computed(() => describeChord(props.chord))
 const title = computed(() => description.value?.name ?? props.chord)
@@ -50,11 +56,6 @@ const hint = computed(() =>
 )
 
 let instance: SVGuitarChord | null = null
-
-/** Przełączenie instrumentu - bez animacji, sam nowy diagram. */
-function toggleInstrument(): void {
-  instrument.value = instrument.value === 'guitar' ? 'ukulele' : 'guitar'
-}
 
 function draw() {
   if (!el.value) return
@@ -108,29 +109,39 @@ onBeforeUnmount(() => {
     <div
       role="button"
       tabindex="0"
-      class="cursor-pointer"
-      style="min-height: 44px"
+      class="cursor-pointer utd-chord-diagram-hit"
       :title="hint"
       :aria-label="`${title}. ${hint}`"
-      @click="toggleInstrument"
-      @keydown.enter.prevent="toggleInstrument"
-      @keydown.space.prevent="toggleInstrument"
+      @click="emit('toggle')"
+      @keydown.enter.prevent="emit('toggle')"
+      @keydown.space.prevent="emit('toggle')"
     >
       <div
         v-if="hasShape && !failed"
         ref="el"
         role="img"
-        style="min-height: 44px"
+        class="utd-chord-diagram"
+        :class="`utd-chord-diagram--${instrument}`"
         :aria-label="`Chwyt ${title}`"
       />
       <QChip v-else square color="primary" :label="title" />
     </div>
-    <div
-      v-if="instrument === 'ukulele'"
-      class="text-caption q-mt-xs"
-      :class="$q.dark.isActive ? 'text-white' : 'text-grey-7'"
-    >
-      Ukulele
-    </div>
   </div>
 </template>
+
+<style scoped>
+.utd-chord-diagram-hit {
+  min-height: 44px;
+}
+.utd-chord-diagram :deep(svg) {
+  display: block;
+  margin: 0 auto;
+  height: auto;
+}
+.utd-chord-diagram--guitar :deep(svg) {
+  width: 96px;
+}
+.utd-chord-diagram--ukulele :deep(svg) {
+  width: 72px;
+}
+</style>

@@ -6,6 +6,7 @@
  */
 import { watch } from 'vue'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useFeedbackStore } from '@/stores/feedback'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -18,9 +19,13 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const library = useLibraryStore()
   const favorites = useFavoritesStore()
   const userPoints = useUserPointsStore()
+  const feedback = useFeedbackStore()
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
+
+  // Przełącznik opinii jest publiczny - nie czeka na sesję ani pielgrzymkę.
+  void feedback.loadSettings()
 
   const loadPersonalData = async (id: string): Promise<void> => {
     await Promise.all([favorites.load(id), userPoints.load(id)])

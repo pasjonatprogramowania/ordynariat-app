@@ -2,9 +2,21 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
 import ChordDiagram from '@ordynariat/ui/ChordDiagram.vue'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import { QBtn, QCard, QChip, QItem, QItemLabel, QItemSection, QList, Quasar } from 'quasar'
+import {
+  QBtn,
+  QCard,
+  QChip,
+  QDialog,
+  QIcon,
+  QInput,
+  QItem,
+  QItemLabel,
+  QItemSection,
+  QList,
+  Quasar,
+} from 'quasar'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import SongView from '../SongView.vue'
 
@@ -24,6 +36,7 @@ const { song, repos } = vi.hoisted(() => ({
   repos: {
     songs: { bySlug: vi.fn() },
     prayers: { bySlug: vi.fn() },
+    feedback: { create: vi.fn() },
   },
 }))
 
@@ -59,6 +72,9 @@ async function mountSongView(slug = song.slug) {
         QBtn,
         QCard,
         QChip,
+        QDialog,
+        QIcon,
+        QInput,
         QItem,
         QItemLabel,
         QItemSection,
@@ -71,10 +87,18 @@ async function mountSongView(slug = song.slug) {
   return { wrapper, router }
 }
 
+const byTestId = (id: string): HTMLElement | null => document.body.querySelector(`[data-testid="${id}"]`)
+
 describe('SongView', () => {
   beforeEach(() => {
     repos.songs.bySlug.mockReset()
     repos.songs.bySlug.mockResolvedValue({ ok: true, data: song })
+    repos.feedback.create.mockReset()
+    repos.feedback.create.mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
   })
 
   it('wczytuje pieśń po slug z repozytorium', async () => {
@@ -84,7 +108,7 @@ describe('SongView', () => {
     expect(wrapper.text()).toContain('Testowa pieśń')
   })
 
-  it('dzieli tekst na zwrotki i renderuje akordy nad wersem', async () => {
+  it('dzieli tekst na zwrotki i renderuje akordy po prawej stronie wersu', async () => {
     repos.songs.bySlug.mockResolvedValue({
       ok: true,
       data: {
@@ -104,6 +128,12 @@ describe('SongView', () => {
     expect(wrapper.findAll('.utd-line')).toHaveLength(3)
     expect(wrapper.get('.utd-chords').text()).toBe('Bm')
     expect(wrapper.text()).toContain('Trzecia linia')
+
+    const cells = wrapper.get('.utd-line').element.children
+    expect(cells).toHaveLength(2)
+    expect(cells[0]?.classList.contains('utd-lyrics')).toBe(true)
+    expect(cells[1]?.classList.contains('utd-chords')).toBe(true)
+    expect(cells[1]?.tagName).toBe('BUTTON')
   })
 
   it('po kliknięciu akordu zmienia tonację D -> E -> C -> D', async () => {
@@ -112,13 +142,13 @@ describe('SongView', () => {
     const firstChordCell = () => wrapper.findAll('.utd-chords')[0]
     expect(firstChordCell()?.text()).toBe('D')
 
-    await firstChordCell()?.get('button').trigger('click')
+    await firstChordCell()?.trigger('click')
     expect(firstChordCell()?.text()).toBe('E')
 
-    await firstChordCell()?.get('button').trigger('click')
+    await firstChordCell()?.trigger('click')
     expect(firstChordCell()?.text()).toBe('C')
 
-    await firstChordCell()?.get('button').trigger('click')
+    await firstChordCell()?.trigger('click')
     expect(firstChordCell()?.text()).toBe('D')
   })
 
@@ -126,6 +156,62 @@ describe('SongView', () => {
     const { wrapper } = await mountSongView()
 
     expect(wrapper.find('svg').exists()).toBe(true)
+  })
+
+  it('przełącza instrument wszystkich diagramów jednym kliknięciem', async () => {
+    const { wrapper } = await mountSongView()
+
+    const instruments = () =>
+      wrapper.findAllComponents(ChordDiagram).map((diagram) => diagram.props('instrument'))
+
+    expect(instruments()).toEqual(['guitar', 'guitar'])
+
+    const diagrams = wrapper.findAllComponents(ChordDiagram)
+    await diagrams[0]?.get('[role="button"]').trigger('click')
+    await flushPromises()
+
+    expect(instruments()).toEqual(['ukulele', 'ukulele'])
+
+    await wrapper.findAllComponents(ChordDiagram)[1]?.get('[role="button"]').trigger('click')
+    await flushPromises()
+
+    expect(instruments()).toEqual(['guitar', 'guitar'])
+  })
+
+  it('wymaga treści raportu i wysyła ją do repozytorium feedback', async () => {
+    const { wrapper } = await mountSongView()
+
+    await wrapper.get('[data-testid="song-report-open"]').trigger('click')
+    await flushPromises()
+
+    const textarea = byTestId('song-report-message') as HTMLTextAreaElement | null
+    expect(textarea).toBeDefined()
+
+    const submit = byTestId('song-report-submit')
+    expect(submit?.hasAttribute('disabled')).toBe(true)
+
+    if (textarea) {
+      textarea.value = 'W drugiej zwrotce brakuje akordu.'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await flushPromises()
+
+    expect(submit?.hasAttribute('disabled')).toBe(false)
+
+    submit?.click()
+    await flushPromises()
+
+    expect(repos.feedback.create).toHaveBeenCalledWith({
+      source: 'song_report',
+      category: 'song_report',
+      message: 'W drugiej zwrotce brakuje akordu.',
+      songSlug: song.slug,
+      songTitle: song.title,
+    })
+
+    await wrapper.get('[data-testid="song-report-open"]').trigger('click')
+    await flushPromises()
+    expect((byTestId('song-report-message') as HTMLTextAreaElement | null)?.value).toBe('')
   })
 
   it('renderuje chip jako fallback dla nieznanego chwytu', async () => {
