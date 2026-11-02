@@ -16,6 +16,8 @@ import {
   toEmailMessage,
   toEvent,
   toFavorite,
+  toFeedback,
+  toFeedbackSettings,
   toGroup,
   toMapPoint,
   toParticipant,
@@ -28,6 +30,7 @@ import {
   toUserPoint,
   toRawEvent,
   toRawFavorite,
+  toRawFeedback,
   toRawGroup,
   toRawMapPoint,
   toRawParticipant,
@@ -53,6 +56,9 @@ import type {
   EventFormInput,
   Favorite,
   FavoriteItemType,
+  Feedback,
+  FeedbackInput,
+  FeedbackSettings,
   Group,
   MapPoint,
   MapPointFormInput,
@@ -941,6 +947,30 @@ export class EmailMessagesRepository extends BaseRepository {
 }
 
 /* ------------------------------------------------------------------ */
+/* Anonimowe opinie - BEZ RELACJI DO UŻYTKOWNIKA, BEZ CACHE            */
+/* ------------------------------------------------------------------ */
+
+export class FeedbackRepository extends BaseRepository {
+  /** Zapis opinii - kolekcja publiczna, bez tokenu i bez danych osobowych. */
+  async create(input: FeedbackInput): Promise<Result<Feedback>> {
+    return this.createRecord('feedback', toRawFeedback(input), toFeedback)
+  }
+
+  /** Stan przełącznika anonimowych opinii; brak rekordu = wyłączone. */
+  async settings(): Promise<Result<FeedbackSettings>> {
+    try {
+      const response = await this.client.list<unknown>('feedback_settings', {
+        query: { page: 1, perPage: 1, fields: 'id,anonymous_enabled' },
+      })
+      const first = response.items[0]
+      return first === undefined ? ok({ anonymousEnabled: false }) : toFeedbackSettings(first)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Użytkownicy i logowanie OTP                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1228,6 +1258,7 @@ export interface Repositories {
   calendar: CalendarRepository
   accessLogs: AccessLogsRepository
   emailMessages: EmailMessagesRepository
+  feedback: FeedbackRepository
   users: UsersRepository
   system: SystemRepository
   consents: ConsentsAdminRepository
@@ -1251,6 +1282,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   calendar: new CalendarRepository(client),
   accessLogs: new AccessLogsRepository(client),
   emailMessages: new EmailMessagesRepository(client),
+  feedback: new FeedbackRepository(client),
   users: new UsersRepository(client),
   system: new SystemRepository(client),
   consents: new ConsentsAdminRepository(client),

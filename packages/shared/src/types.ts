@@ -56,6 +56,23 @@ export type AccessLogAction =
 export type ShirtSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL'
 export type EmailTemplate = 'otp' | 'enrollment_confirmation' | 'reminder'
 export type EmailStatus = 'queued' | 'sent' | 'failed'
+export type FeedbackSource = 'song_report' | 'anonymous_survey'
+export type FeedbackCategory =
+  | 'pilgrimage_opinion'
+  | 'app_bug'
+  | 'content_error'
+  | 'map_issue'
+  | 'schedule_issue'
+  | 'login_issue'
+  | 'accessibility'
+  | 'suggestion'
+  | 'complaint'
+  | 'song_report'
+  | 'other'
+export type University = 'wat' | 'law' | 'awl' | 'amw' | 'umed' | 'other' | 'not_specified'
+export type Gender = 'female' | 'male' | 'other' | 'not_specified'
+export type AgeRange =
+  'under_18' | '18_24' | '25_34' | '35_44' | '45_54' | '55_64' | '65_plus' | 'not_specified'
 
 export interface User {
   id: string
@@ -324,6 +341,45 @@ export interface EmailMessage {
   attempts: number
   pilgrimage?: string
   created?: string
+}
+
+/**
+ * Anonimowa opinia lub zgłoszenie błędu w pieśni (feedback).
+ *
+ * KONTRAKT: brak relacji do użytkownika i pielgrzymki - kolekcja nie przechowuje
+ * danych pozwalających powiązać opinię z osobą (RODO, ADR-0010).
+ */
+export interface Feedback {
+  id: string
+  source: FeedbackSource
+  category: FeedbackCategory
+  message: string
+  songSlug?: string
+  songTitle?: string
+  university?: University
+  universityOther?: string
+  gender?: Gender
+  age?: AgeRange
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** Dane wysyłane przy tworzeniu opinii (camelCase, mapowanie w maperze). */
+export interface FeedbackInput {
+  source: FeedbackSource
+  category: FeedbackCategory
+  message: string
+  songSlug?: string
+  songTitle?: string
+  university?: University
+  universityOther?: string
+  gender?: Gender
+  age?: AgeRange
+}
+
+/** Przełącznik anonimowych opinii ustawiany przez administratora w panelu. */
+export interface FeedbackSettings {
+  anonymousEnabled: boolean
 }
 
 /** Dane zmieniane przez uczestnika w "Moje konto" (F-11) - pola wg modelu danych. */

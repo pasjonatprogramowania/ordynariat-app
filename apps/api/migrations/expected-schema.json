@@ -162,6 +162,45 @@
       "updateRule": "user = @request.auth.id",
       "deleteRule": "user = @request.auth.id"
     },
+    "feedback": {
+      "type": "base",
+      "fields": {
+        "age": "select",
+        "category": "select",
+        "created": "autodate",
+        "gender": "select",
+        "message": "text",
+        "song_slug": "text",
+        "song_title": "text",
+        "source": "select",
+        "university": "select",
+        "university_other": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_feedback_category` ON `feedback` (`category`)",
+        "CREATE INDEX `idx_feedback_source_created` ON `feedback` (`source`, `created`)"
+      ],
+      "listRule": "@request.auth.role = \"admin\"",
+      "viewRule": "@request.auth.role = \"admin\"",
+      "createRule": "",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
+    "feedback_settings": {
+      "type": "base",
+      "fields": {
+        "anonymous_enabled": "bool",
+        "created": "autodate",
+        "updated": "autodate"
+      },
+      "indexes": [],
+      "listRule": "",
+      "viewRule": "",
+      "createRule": "@request.auth.role = \"admin\"",
+      "updateRule": "@request.auth.role = \"admin\"",
+      "deleteRule": "@request.auth.role = \"admin\""
+    },
     "groups": {
       "type": "base",
       "fields": {

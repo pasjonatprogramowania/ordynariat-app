@@ -4,6 +4,7 @@ import {
   AccessLogsRepository,
   EventsRepository,
   FavoritesRepository,
+  FeedbackRepository,
   ParticipantsRepository,
   PilgrimagesRepository,
   PlanDaysRepository,
@@ -513,5 +514,109 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
     if (result.ok) return
     expect(result.error.kind).toBe('validation')
     expect(result.error.details?.[0]?.path).toBe('phone')
+  })
+})
+
+describe('anonimowe opinie (feedback)', () => {
+  const feedbackRecord = (overrides: Record<string, unknown> = {}) => ({
+    id: 'fb1',
+    source: 'anonymous_survey',
+    category: 'suggestion',
+    message: 'Więcej wody na postojach',
+    song_slug: '',
+    song_title: '',
+    university: '',
+    university_other: '',
+    gender: '',
+    age: '',
+    created: '2026-01-01 10:00:00.000Z',
+    updated: '2026-01-01 10:00:00.000Z',
+    ...overrides,
+  })
+
+  it('wysyła opinie bez relacji do użytkownika i mapuje odpowiedź', async () => {
+    const { calls } = installFetch(() => jsonResponse(feedbackRecord()))
+
+    const result = await new FeedbackRepository(client()).create({
+      source: 'anonymous_survey',
+      category: 'suggestion',
+      message: 'Więcej wody na postojach',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.category).toBe('suggestion')
+    expect(calls[0]?.method).toBe('POST')
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/feedback/records')
+    const body = calls[0]?.body as Record<string, unknown>
+    expect(body).toEqual({
+      source: 'anonymous_survey',
+      category: 'suggestion',
+      message: 'Więcej wody na postojach',
+    })
+    expect(body.user).toBeUndefined()
+    expect(body.pilgrimage).toBeUndefined()
+    expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+
+  it('mapuje pola snake_case i zamienia pusty select na brak wartości', async () => {
+    installFetch(() =>
+      jsonResponse(
+        feedbackRecord({
+          source: 'song_report',
+          category: 'song_report',
+          song_slug: 'barka',
+          song_title: 'Barka',
+          university: 'wat',
+          university_other: '',
+          gender: 'not_specified',
+          age: '25_34',
+        }),
+      ),
+    )
+
+    const result = await new FeedbackRepository(client()).create({
+      source: 'song_report',
+      category: 'song_report',
+      message: 'Błędny akord',
+      songSlug: 'barka',
+      songTitle: 'Barka',
+      university: 'wat',
+      gender: 'not_specified',
+      age: '25_34',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.songSlug).toBe('barka')
+      expect(result.data.songTitle).toBe('Barka')
+      expect(result.data.university).toBe('wat')
+      expect(result.data.universityOther).toBeUndefined()
+      expect(result.data.gender).toBe('not_specified')
+      expect(result.data.age).toBe('25_34')
+    }
+  })
+
+  it('settings: brak rekordu oznacza opinie wyłączone', async () => {
+    const { calls } = installFetch(() => listBody([]))
+
+    const result = await new FeedbackRepository(client()).settings()
+
+    expect(result).toEqual({ ok: true, data: { anonymousEnabled: false } })
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.pathname).toBe('/api/collections/feedback_settings/records')
+    expect(url.searchParams.get('perPage')).toBe('1')
+    expect(url.searchParams.get('fields')).toBe('id,anonymous_enabled')
+  })
+
+  it('settings: rekord z flagą true włącza formularz', async () => {
+    installFetch(() => listBody([{ id: 'fs1', anonymous_enabled: true }]))
+
+    const result = await new FeedbackRepository(client()).settings()
+
+    expect(result).toEqual({ ok: true, data: { anonymousEnabled: true } })
+  })
+
+  it('jest częścią kompletu repozytoriów', () => {
+    expect(createRepositories(client()).feedback).toBeInstanceOf(FeedbackRepository)
   })
 })

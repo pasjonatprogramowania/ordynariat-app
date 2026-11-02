@@ -67,6 +67,8 @@ function normalize(collections) {
     'push_subscriptions',
     'access_logs',
     'email_messages',
+    'feedback',
+    'feedback_settings',
     'retention_reports',
     'security_events',
     'data_requests',
