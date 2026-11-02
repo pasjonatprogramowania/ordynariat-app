@@ -37,6 +37,8 @@
 
 | 10 | Anonimowa opinia o pielgrzymce i aplikacji oraz zgłoszenia błędów treści ([ADR-0024](../adr/0024-anonimowy-feedback-i-zgloszenia.md)) | osoby wysyłające opinię (bez konta) | `feedback`: `message`, opcjonalne `song_slug`, `song_title`, `university`, `university_other`, `gender`, `age`; **bez** `user`, `pilgrimage`, IP i tokenu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) - poprawa jakości i bezpieczeństwo treści | administrator danych; dostawca hostingu (UE) | 12 mies. |
 
+| 11 | Konfiguracja anonimowej opinii | — | `feedback_settings`: `anonymous_enabled` (flaga techniczna; brak danych osobowych) | nie dotyczy — brak danych osobowych | administrator systemu | do usunięcia konfiguracji |
+
 ## 3. Minimalizacja — czego NIE zbieramy
 
 | Nie zbieramy | Dlaczego |

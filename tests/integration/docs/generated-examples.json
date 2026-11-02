@@ -66,6 +66,16 @@
     "expectedStatus": 401
   },
   {
+    "name": "content-imports-list",
+    "method": "GET",
+    "path": "/api/collections/content_imports/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "data-requests-list",
     "method": "GET",
     "path": "/api/collections/data_requests/records?sort=-received_at&perPage=100",
@@ -140,6 +150,32 @@
     },
     "body": null,
     "expectedStatus": 204
+  },
+  {
+    "name": "feedback-create",
+    "method": "POST",
+    "path": "/api/collections/feedback/records",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "source": "song_report",
+      "category": "content_error",
+      "message": "Przykładowe zgłoszenie błędu w pieśni.",
+      "song_slug": "barka",
+      "song_title": "Barka"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "feedback-settings-list",
+    "method": "GET",
+    "path": "/api/collections/feedback_settings/records?perPage=1",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
   },
   {
     "name": "files-missing",
