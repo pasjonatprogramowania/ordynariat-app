@@ -18,6 +18,11 @@ const routes = [
   { path: '/aktualnosci', name: 'aktualnosci', component: () => import('@/views/NewsView.vue') },
   { path: '/dokumenty', name: 'dokumenty', component: () => import('@/views/DocumentsView.vue') },
   {
+    path: '/dokumenty/druk/:id',
+    name: 'dokument-druk',
+    component: () => import('@/views/DocumentPrintView.vue'),
+  },
+  {
     path: '/opinia-anonimowa',
     name: 'opinia-anonimowa',
     component: () => import('@/views/AnonymousFeedbackView.vue'),

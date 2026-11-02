@@ -15,13 +15,15 @@ Wartości poniżej są **odwzorowaniem** stałej `EXPECTED_HEADERS` z `[PLANOWAN
 | --- | --- | --- | --- | --- |
 | `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'` | `/`, `/admin/*` (odpowiedzi HTML) | XSS, wstrzyknięcie skryptu z zewnątrz, exfiltracja danych przez `connect-src`/`form-action`, clickjacking, przejęcie `<base>` | Token sesji leży w `localStorage` (`ADR-0003` pkt 10), więc każde wykonanie obcego skryptu oznacza przejęcie konta. CSP jest mitygacją niezależną od poprawności kodu. |
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains; preload` | wszystkie trasy HTTPS | SSL stripping, pierwsze żądanie po HTTP, atak na subdomeny | Roczny okres wymusza HTTPS w przeglądarce; `preload` dopiero po potwierdzeniu, że **wszystkie** subdomeny działają po HTTPS (decyzja człowieka przy zgłoszeniu do listy preload). |
-| `X-Frame-Options` | `DENY` | wszystkie trasy | clickjacking w starszych przeglądarkach | Nagłówek historyczny; nowoczesne przeglądarki używają `frame-ancestors 'none'`, ale `DENY` zamyka lukę w starszych. Nie osłabiać do `SAMEORIGIN`. |
+| `X-Frame-Options` | `DENY` (poza `/documents/*`: `SAMEORIGIN`) | wszystkie trasy; `/documents/*` to wyjątek | clickjacking w starszych przeglądarkach | Nagłówek historyczny; nowoczesne przeglądarki używają `frame-ancestors 'none'`, ale `DENY` zamyka lukę w starszych. Nie osłabiać do `SAMEORIGIN` poza publicznymi PDF-ami osadzanymi w oknie podglądu aplikacji. |
 | `X-Content-Type-Options` | `nosniff` | wszystkie trasy | MIME sniffing (wykonanie pliku jako skryptu wbrew typowi) | Przeglądarka nie zgaduje typu; JSON nie może zostać zinterpretowany jako HTML/JS. |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | wszystkie trasy | wyciek pełnego URL-a (z parametrami, tokenami) do podmiotów trzecich | W obrębie origin pełna ścieżka, na zewnątrz tylko origin i tylko po HTTPS. Uzupełnia zakaz linków z danymi w treści e-maila (`ADR-0003` pkt 8). |
 | `Permissions-Policy` | `geolocation=(self), camera=(), microphone=(), payment=()` | wszystkie trasy | niezamierzony dostęp do urządzeń i API przeglądarki | Geolokalizacja jest funkcją mapy (`ADR-0013` § 5) i działa wyłącznie w naszym origin; kamera, mikrofon i płatności nie są używane. |
 | `X-Robots-Tag` | `noindex` | `/admin/*` | indeksowanie panelu organizatora przez wyszukiwarki | Panel nie ma prawa trafić do wyników wyszukiwania. Nagłówek **nie zastępuje** uwierzytelniania — usuwa tylko przypadkowe indeksowanie. |
 
 Nagłówki `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` i `Permissions-Policy` dotyczą **wszystkich** tras (HTML i API). CSP dotyczy odpowiedzi HTML; dla JSON jest nieszkodliwa, ale nie jest mechanizmem ochrony API.
+
+**Wyjątek `/documents/*`:** publiczne PDF-y są osadzane w iframe okna podglądu aplikacji, dlatego ta jedna ścieżka dostaje `X-Frame-Options: SAMEORIGIN` i `frame-ancestors 'self'`. Nie dotyczy to HTML aplikacji, panelu ani API - tam pozostaje `DENY` / `'none'`.
 
 ### 1.1 Dyrektywy CSP po kolei
 
@@ -33,7 +35,7 @@ Nagłówki `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Optio
 | `img-src` | `'self' data: blob:` + kafelki OSM | Ikony/obrazy z bundla, ikony Leaflet (`data:`), obrazy z pamięci (`blob:`) i kafelki mapy. |
 | `font-src` | `'self'` | Poppins jest hostowany w bundlu (`@fontsource/poppins`), nie pobierany z Google Fonts. |
 | `connect-src` | `'self'` | API PocketBase i realtime (SSE) idą przez ten sam origin (Caddy). Zero zewnętrznych XHR/WebSocket. |
-| `frame-ancestors` | `'none'` | Nie wolno osadzać aplikacji w iframe na żadnym originie. |
+| `frame-ancestors` | `'none'` (poza `/documents/*`: `'self'`) | Nie wolno osadzać aplikacji w iframe na żadnym originie. Publiczne PDF-y mogą być osadzone tylko przez ten sam origin. |
 | `base-uri` | `'self'` | Wstrzyknięty `<base>` nie może zmienić podstawy adresów. |
 | `form-action` | `'self'` | Formularz nie może wysłać danych na obcy origin. |
 | `object-src` | `'none'` | Brak wtyczek (Flash, PDF viewer) — wektor historyczny, dziś martwy, ale darmowy. |

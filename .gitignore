@@ -83,3 +83,5 @@ tests/lighthouse/reports/
 
 # --- Serena (dane narzędzia, nie część repo) ---
 .serena/
+# --- Dokumenty kopiowane ze źródeł docs/to_display (generowane) ---
+apps/web/public/documents/
