@@ -951,9 +951,9 @@ export class EmailMessagesRepository extends BaseRepository {
 /* ------------------------------------------------------------------ */
 
 export class FeedbackRepository extends BaseRepository {
-  /** Zapis opinii - kolekcja publiczna, bez tokenu i bez danych osobowych. */
+  /** Zapis opinii - kolekcja publiczna, celowo bez tokenu (nawet wygasłego). */
   async create(input: FeedbackInput): Promise<Result<Feedback>> {
-    return this.createRecord('feedback', toRawFeedback(input), toFeedback)
+    return this.createRecord('feedback', toRawFeedback(input), toFeedback, { token: '' })
   }
 
   /** Stan przełącznika anonimowych opinii; brak rekordu = wyłączone. */
@@ -961,6 +961,7 @@ export class FeedbackRepository extends BaseRepository {
     try {
       const response = await this.client.list<unknown>('feedback_settings', {
         query: { page: 1, perPage: 1, fields: 'id,anonymous_enabled' },
+        token: '',
       })
       const first = response.items[0]
       return first === undefined ? ok({ anonymousEnabled: false }) : toFeedbackSettings(first)

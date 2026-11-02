@@ -36,9 +36,9 @@ test.describe('Śpiewnik', () => {
     await expect(youtube).toHaveAttribute('href', /youtube\.com\/results\?search_query=Nie/)
   })
 
-  test('akordy są po lewej, kliknięcie zmienia tonację', async ({ page }) => {
+  test('akordy są przy wersie, kliknięcie zmienia tonację', async ({ page }) => {
     await page.goto('/spiewnik/nie-ma-problemu')
-    const first = page.locator('.utd-chords button').first()
+    const first = page.locator('button.utd-chord').first()
     await expect(first).toBeVisible()
     const before = ((await first.textContent()) ?? '').trim()
 
@@ -48,10 +48,10 @@ test.describe('Śpiewnik', () => {
     await expect(page.getByRole('img', { name: 'Chwyt A' })).toBeVisible()
   })
 
-  test('kliknięcie diagramu pokazuje chwyt na ukulele', async ({ page }) => {
+  test('kliknięcie diagramu przełącza instrument', async ({ page }) => {
     await page.goto('/spiewnik/nie-ma-problemu')
     await page.locator('[title*="ukulele"]').first().click()
-    await expect(page.getByText('Ukulele').first()).toBeVisible()
+    await expect(page.locator('[title*="wrócić"]').first()).toBeVisible()
   })
 
   test('udostępnianie pokazuje link do konkretnego utworu', async ({ page }) => {

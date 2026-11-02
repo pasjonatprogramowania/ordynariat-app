@@ -254,7 +254,7 @@ const submitReport = async (): Promise<void> => {
               <button
                 v-if="chordsFor(line).length"
                 type="button"
-                class="utd-chords utd-chord text-accent"
+                :class="['utd-chords', 'utd-chord', $q.dark.isActive ? 'text-white' : 'text-accent']"
                 :style="{ fontSize: `${Math.max(fontSize - 2, 12)}px` }"
                 :aria-label="`${chordsFor(line)
                   .map((chord) => chord.name)

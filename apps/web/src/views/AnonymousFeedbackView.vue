@@ -95,9 +95,11 @@ const submit = async (): Promise<void> => {
         <p class="text-body1 q-mb-md">{{ t('feedback.intro') }}</p>
 
         <q-card flat bordered class="q-pa-md q-mb-md">
-          <div class="row items-start q-gutter-md">
-            <q-icon name="mdi-information-outline" color="primary" size="28px" />
-            <p class="col text-body2 q-ma-none">{{ t('feedback.anonymousInfo') }}</p>
+          <div class="row items-start no-wrap">
+            <q-icon name="mdi-information-outline" color="primary" size="28px" class="q-mt-xs q-mr-sm" />
+            <p class="col text-body2 q-ma-none" style="line-height: 1.6">
+              {{ t('feedback.anonymousInfo') }}
+            </p>
           </div>
         </q-card>
 
