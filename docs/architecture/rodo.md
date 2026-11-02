@@ -35,7 +35,7 @@
 | 8 | Eksport iCal | pielgrzymi zapisani na pielgrzymkę; osoby posiadające token feedu | `pilgrimages.ical_token`; treść publiczna `plan_days` i `events`; skrót IP w logach dostępu do feedu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | dostawca hostingu (UE); aplikacje kalendarza użytkownika | 12 mies. od `pilgrimages.end_date`; token unieważniany przy archiwizacji |
 | 9 | Powiadomienia push o zmianie planu ([ADR-0012](../adr/0012-powiadomienia-push.md)) | pielgrzymi, którzy wyrazili zgodę | `push_subscriptions`: `user`, `pilgrimage`, `endpoint`, `p256dh`, `auth`, `user_agent`, `consent_version`, `consent_at`; `push_outbox` (bez danych osobowych) | zgoda (art. 6 ust. 1 lit. a) | usługi powiadomień dostawców przeglądarek (metadane: adres IP, endpoint, czas) | do wycofania zgody; maks. 12 mies. od `pilgrimages.end_date`; `push_outbox` 30 dni po wysyłce |
 
-| 10 | Anonimowa opinia o pielgrzymce i aplikacji oraz zgłoszenia błędów treści ([ADR-0024](../adr/0024-anonimowy-feedback-i-zgloszenia.md)) | osoby wysyłające opinię (bez konta) | `feedback`: `message`, opcjonalne `song_slug`, `song_title`, `university`, `university_other`, `gender`, `age`; **bez** `user`, `pilgrimage`, IP i tokenu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) - poprawa jakości i bezpieczeństwo treści | administrator danych; dostawca hostingu (UE) | 12 mies. |
+| 10 | Anonimowa opinia o pielgrzymce i aplikacji oraz zgłoszenia błędów treści ([ADR-0024](../adr/0024-anonimowy-feedback-i-zgloszenia.md), [ADR-0025](../adr/0025-feedback-wymaga-logowania.md)) | osoby wysyłające opinię (po zalogowaniu; rekord bez powiązania z kontem) | `feedback`: `message`, opcjonalne `song_slug`, `song_title`, `university`, `university_other`, `gender`, `age`; **bez** `user`, `pilgrimage`, IP i tokenu | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) - poprawa jakości i bezpieczeństwo treści | administrator danych; dostawca hostingu (UE) | 12 mies. |
 
 | 11 | Konfiguracja anonimowej opinii | — | `feedback_settings`: `anonymous_enabled` (flaga techniczna; brak danych osobowych) | nie dotyczy — brak danych osobowych | administrator systemu | do usunięcia konfiguracji |
 
@@ -223,6 +223,7 @@ nie duplikuje tabeli incydentów; rejestr prowadzimy wyłącznie w
 | 1.0 | 2026-10-11 | zespół techniczny | Utworzenie rejestru czynności przetwarzania i analizy ryzyka (ADR-0010 pkt 11) | do zatwierdzenia przez administratora danych |
 | 1.1 | 2026-10-25 | zespół techniczny | Z-15: domknięcie rejestru, R-01..R-14 — cele 8–9 `[PLANOWANE]`, pełne kategorie pól, korekta odwołań do zadań, blokada dostawcy poczty, odesłanie do procedury incydentów | do zatwierdzenia przez administratora danych |
 | 1.2 | 2026-11-02 | zespół techniczny | ADR-0024: anonimowy feedback i zgłoszenia treści; nowa kategoria danych, retencja 12 mies., brak powiązania z kontem | do zatwierdzenia przez administratora danych |
+| 1.3 | 2026-11-02 | zespół techniczny | ADR-0025: ankieta opinii wymaga logowania przy zapisie, rekord nadal bez powiązania z kontem; zgłoszenia pieśni bez zmian | do zatwierdzenia przez administratora danych |
 
 **Zasada:** każda zmiana zakresu danych osobowych albo modelu danych wymaga
 aktualizacji tego rejestru w tym samym Pull Requeście (ADR-0010 pkt 11). Wersję

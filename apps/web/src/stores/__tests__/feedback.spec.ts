@@ -1,6 +1,7 @@
 /**
- * Anonimowe opinie: publiczny przełącznik i wysyłka bez danych osobowych.
- * Store nie może cache'ować treści opinii ani wymagać zalogowania.
+ * Opinie: publiczny przełącznik, wysyłka bez danych osobowych i bramka logowania.
+ * Store nie może cache'ować treści opinii; ankieta wymaga sesji (ADR-0025),
+ * a zgłoszenie błędu w pieśni pozostaje publiczne.
  */
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,10 +10,14 @@ import { useFeedbackStore } from '../feedback'
 
 const harness = vi.hoisted(() => ({
   feedback: { create: vi.fn(), settings: vi.fn() },
+  session: { isAuthenticated: false },
 }))
 
 vi.mock('@/stores/session', () => ({
-  useSessionStore: () => ({ loadRepos: async () => ({ feedback: harness.feedback }) }),
+  useSessionStore: () => ({
+    isAuthenticated: harness.session.isAuthenticated,
+    loadRepos: async () => ({ feedback: harness.feedback }),
+  }),
 }))
 
 const feedbackRecord = (overrides: Partial<Feedback> = {}): Feedback => ({
@@ -26,12 +31,13 @@ const feedbackRecord = (overrides: Partial<Feedback> = {}): Feedback => ({
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
+  harness.session.isAuthenticated = false
   harness.feedback.settings.mockResolvedValue({ ok: true, data: { anonymousEnabled: true } })
   harness.feedback.create.mockResolvedValue({ ok: true, data: feedbackRecord() })
   setActivePinia(createPinia())
 })
 
-describe('feedback: przełącznik anonimowych opinii', () => {
+describe('feedback: przełącznik opinii', () => {
   it('wczytuje publiczną flagę bez logowania', async () => {
     const feedback = useFeedbackStore()
 
@@ -58,7 +64,18 @@ describe('feedback: przełącznik anonimowych opinii', () => {
 })
 
 describe('feedback: wysyłka', () => {
-  it('submitAnonymous ustawia source i przekazuje pełny formularz', async () => {
+  it('bez logowania submitAnonymous nie woła repozytorium i ustawia błąd', async () => {
+    const feedback = useFeedbackStore()
+
+    const sent = await feedback.submitAnonymous({ category: 'other', message: 'Test' })
+
+    expect(sent).toBe(false)
+    expect(harness.feedback.create).not.toHaveBeenCalled()
+    expect(feedback.error).toBe('Zaloguj się, aby dodać opinię.')
+  })
+
+  it('po zalogowaniu submitAnonymous ustawia source i przekazuje pełny formularz', async () => {
+    harness.session.isAuthenticated = true
     const feedback = useFeedbackStore()
 
     const sent = await feedback.submitAnonymous({
@@ -84,7 +101,7 @@ describe('feedback: wysyłka', () => {
     expect(feedback.error).toBeNull()
   })
 
-  it('submitSongReport używa stałego źródła i kategorii', async () => {
+  it('submitSongReport pozostaje publiczny i używa stałego źródła i kategorii', async () => {
     harness.feedback.create.mockResolvedValue({
       ok: true,
       data: feedbackRecord({ source: 'song_report', category: 'song_report' }),
@@ -108,9 +125,10 @@ describe('feedback: wysyłka', () => {
   })
 
   it('błąd zapisu zwraca false, zdejmuje loading i zachowuje komunikat', async () => {
+    harness.session.isAuthenticated = true
     harness.feedback.create.mockResolvedValue({
       ok: false,
-      error: { kind: 'forbidden', message: 'Anonimowa opinia jest wyłączona.', retryable: false },
+      error: { kind: 'forbidden', message: 'Opinia jest wyłączona.', retryable: false },
     })
     const feedback = useFeedbackStore()
 
@@ -118,6 +136,6 @@ describe('feedback: wysyłka', () => {
 
     expect(sent).toBe(false)
     expect(feedback.loading).toBe(false)
-    expect(feedback.error).toBe('Anonimowa opinia jest wyłączona.')
+    expect(feedback.error).toBe('Opinia jest wyłączona.')
   })
 })

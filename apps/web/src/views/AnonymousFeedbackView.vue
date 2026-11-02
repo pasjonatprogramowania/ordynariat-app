@@ -1,19 +1,22 @@
 <script setup lang="ts">
 /**
- * Anonimowa opinia o pielgrzymce lub aplikacji.
+ * Opinia o pielgrzymce lub aplikacji (ADR-0025).
  *
- * Formularz nie wymaga logowania i nie zapisuje żadnego identyfikatora osoby.
- * Widok jest dostępny tylko wtedy, gdy administrator włączy go w
- * `feedback_settings`; bramkę powtarza hook `feedback.pb.js`.
+ * Wysyłka wymaga zalogowania, ale rekord nie zapisuje żadnego identyfikatora
+ * osoby ani adresu IP - nie da się go powiązać z kontem. Widok jest dostępny
+ * tylko wtedy, gdy administrator włączy go w `feedback_settings`; obie bramki
+ * (login i przełącznik) powtarza hook `feedback.pb.js`.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AgeRange, FeedbackCategory, Gender, University } from '@ordynariat/shared'
 import { notifyLater } from '@/app/notifyLater'
 import { useFeedbackStore } from '@/stores/feedback'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const feedback = useFeedbackStore()
+const session = useSessionStore()
 
 /** Kategorie ankiety - bez `song_report`, które ma osobny formularz w śpiewniku. */
 const CATEGORIES: FeedbackCategory[] = [
@@ -94,107 +97,133 @@ const submit = async (): Promise<void> => {
       <template v-else>
         <p class="text-body1 q-mb-md">{{ t('feedback.intro') }}</p>
 
-        <q-card flat bordered class="q-pa-md q-mb-md">
-          <div class="row items-start no-wrap">
-            <q-icon name="mdi-information-outline" color="primary" size="28px" class="q-mt-xs q-mr-sm" />
-            <p class="col text-body2 q-ma-none" style="line-height: 1.6">
-              {{ t('feedback.anonymousInfo') }}
-            </p>
+        <q-card
+          v-if="!session.isAuthenticated"
+          flat
+          bordered
+          class="q-pa-md q-mb-md"
+          data-testid="feedback-login-required"
+        >
+          <div class="row items-start no-wrap q-gutter-sm">
+            <q-icon name="mdi-account-lock-outline" color="primary" size="28px" />
+            <div class="col">
+              <p class="text-subtitle1 q-mb-sm">{{ t('feedback.loginRequired') }}</p>
+              <q-btn
+                color="primary"
+                no-caps
+                :label="t('feedback.login')"
+                :to="{ name: 'logowanie' }"
+                data-testid="feedback-login"
+              />
+            </div>
           </div>
         </q-card>
 
-        <p class="text-body2 text-grey-8 q-mb-md">{{ t('feedback.multiple') }}</p>
+        <template v-else>
+          <q-card flat bordered class="q-mb-md">
+            <q-card-section>
+              <div class="row items-start no-wrap q-gutter-sm">
+                <q-icon name="mdi-information-outline" color="primary" size="28px" />
+                <p class="col text-body2 q-ma-none">
+                  {{ t('feedback.anonymousInfo') }}
+                </p>
+              </div>
+            </q-card-section>
+          </q-card>
 
-        <q-banner v-if="feedback.error" dense class="bg-negative text-white q-mb-md">
-          {{ feedback.error }}
-        </q-banner>
+          <p class="text-body2 text-grey-8 q-mb-md">{{ t('feedback.multiple') }}</p>
 
-        <q-select
-          v-model="category"
-          name="feedback-category"
-          :options="categoryOptions"
-          emit-value
-          map-options
-          outlined
-          :label="t('feedback.category')"
-          class="q-mb-sm"
-          data-testid="feedback-category"
-        />
+          <q-banner v-if="feedback.error" dense class="bg-negative text-white q-mb-md">
+            {{ feedback.error }}
+          </q-banner>
 
-        <q-input
-          v-model="message"
-          name="feedback-message"
-          type="textarea"
-          :rows="6"
-          :maxlength="10000"
-          counter
-          outlined
-          :label="t('feedback.message')"
-          :hint="t('feedback.messageHint')"
-          class="q-mb-sm"
-          data-testid="feedback-message"
-        />
+          <q-select
+            v-model="category"
+            name="feedback-category"
+            :options="categoryOptions"
+            emit-value
+            map-options
+            outlined
+            :label="t('feedback.category')"
+            class="q-mb-sm"
+            data-testid="feedback-category"
+          />
 
-        <q-select
-          v-model="university"
-          name="feedback-university"
-          :options="universityOptions"
-          emit-value
-          map-options
-          outlined
-          :label="t('feedback.university')"
-          class="q-mb-sm"
-          data-testid="feedback-university"
-        />
+          <q-input
+            v-model="message"
+            name="feedback-message"
+            type="textarea"
+            :rows="6"
+            :maxlength="10000"
+            counter
+            outlined
+            :label="t('feedback.message')"
+            :hint="t('feedback.messageHint')"
+            class="q-mb-sm"
+            data-testid="feedback-message"
+          />
 
-        <q-input
-          v-if="university === 'other'"
-          v-model="universityOther"
-          name="feedback-university-other"
-          outlined
-          :maxlength="200"
-          :label="t('feedback.universityOther')"
-          class="q-mb-sm"
-          data-testid="feedback-university-other"
-        />
+          <q-select
+            v-model="university"
+            name="feedback-university"
+            :options="universityOptions"
+            emit-value
+            map-options
+            outlined
+            :label="t('feedback.university')"
+            class="q-mb-sm"
+            data-testid="feedback-university"
+          />
 
-        <q-select
-          v-model="gender"
-          name="feedback-gender"
-          :options="genderOptions"
-          emit-value
-          map-options
-          outlined
-          :label="t('feedback.gender')"
-          class="q-mb-sm"
-          data-testid="feedback-gender"
-        />
+          <q-input
+            v-if="university === 'other'"
+            v-model="universityOther"
+            name="feedback-university-other"
+            outlined
+            :maxlength="200"
+            :label="t('feedback.universityOther')"
+            class="q-mb-sm"
+            data-testid="feedback-university-other"
+          />
 
-        <q-select
-          v-model="age"
-          name="feedback-age"
-          :options="ageOptions"
-          emit-value
-          map-options
-          outlined
-          :label="t('feedback.age')"
-          class="q-mb-md"
-          data-testid="feedback-age"
-        />
+          <q-select
+            v-model="gender"
+            name="feedback-gender"
+            :options="genderOptions"
+            emit-value
+            map-options
+            outlined
+            :label="t('feedback.gender')"
+            class="q-mb-sm"
+            data-testid="feedback-gender"
+          />
 
-        <q-btn
-          color="primary"
-          no-caps
-          class="q-btn--action full-width"
-          :label="t('feedback.send')"
-          :disable="!canSubmit"
-          :loading="feedback.loading"
-          data-testid="feedback-send"
-          @click="submit"
-        />
-        <p v-if="!canSubmit && !feedback.loading" class="text-caption text-grey-8 q-mt-sm q-mb-none">
-          {{ t('feedback.required') }}
-        </p>
+          <q-select
+            v-model="age"
+            name="feedback-age"
+            :options="ageOptions"
+            emit-value
+            map-options
+            outlined
+            :label="t('feedback.age')"
+            class="q-mb-md"
+            data-testid="feedback-age"
+          />
+
+          <q-btn
+            color="primary"
+            no-caps
+            class="q-btn--action full-width"
+            :label="t('feedback.send')"
+            :disable="!canSubmit"
+            :loading="feedback.loading"
+            data-testid="feedback-send"
+            @click="submit"
+          />
+          <p v-if="!canSubmit && !feedback.loading" class="text-caption text-grey-8 q-mt-sm q-mb-none">
+            {{ t('feedback.required') }}
+          </p>
+        </template>
       </template>
     </div>
   </div>

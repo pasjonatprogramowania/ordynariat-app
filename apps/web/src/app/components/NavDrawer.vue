@@ -33,7 +33,11 @@ const logout = (): void => {
       <q-item-section avatar><q-icon name="mdi-file-document-outline" /></q-item-section>
       <q-item-section>{{ t('nav.documents') }}</q-item-section>
     </q-item>
-    <q-item v-if="feedback.anonymousEnabled" clickable :to="{ name: 'opinia-anonimowa' }">
+    <q-item
+      v-if="feedback.anonymousEnabled && session.isAuthenticated"
+      clickable
+      :to="{ name: 'opinia-anonimowa' }"
+    >
       <q-item-section avatar><q-icon name="mdi-forum-outline" /></q-item-section>
       <q-item-section>{{ t('nav.feedback') }}</q-item-section>
     </q-item>

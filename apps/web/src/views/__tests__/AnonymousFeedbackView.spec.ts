@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QIcon, QInput, QSelect, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardSection, QIcon, QInput, QSelect, Quasar } from 'quasar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import AnonymousFeedbackView from '../AnonymousFeedbackView.vue'
@@ -11,7 +11,14 @@ interface FeedbackState {
   submitAnonymous: ReturnType<typeof vi.fn>
 }
 
-const harness = vi.hoisted(() => ({ state: null as unknown as FeedbackState }))
+interface SessionState {
+  isAuthenticated: boolean
+}
+
+const harness = vi.hoisted(() => ({
+  feedback: null as unknown as FeedbackState,
+  session: null as unknown as SessionState,
+}))
 
 vi.mock('@/stores/feedback', async () => {
   const { reactive } = await import('vue')
@@ -21,8 +28,15 @@ vi.mock('@/stores/feedback', async () => {
     error: null as string | null,
     submitAnonymous: vi.fn(async () => true),
   })
-  harness.state = state
+  harness.feedback = state
   return { useFeedbackStore: () => state }
+})
+
+vi.mock('@/stores/session', async () => {
+  const { reactive } = await import('vue')
+  const state = reactive({ isAuthenticated: false })
+  harness.session = state
+  return { useSessionStore: () => state }
 })
 
 vi.mock('@/app/notifyLater', () => ({ notifyLater: vi.fn() }))
@@ -31,15 +45,16 @@ const mountView = () =>
   mount(AnonymousFeedbackView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBanner, QBtn, QCard, QIcon, QInput, QSelect },
+      components: { QBanner, QBtn, QCard, QCardSection, QIcon, QInput, QSelect },
     },
   })
 
 beforeEach(() => {
-  harness.state.anonymousEnabled = false
-  harness.state.loading = false
-  harness.state.error = null
-  harness.state.submitAnonymous.mockClear()
+  harness.feedback.anonymousEnabled = false
+  harness.feedback.loading = false
+  harness.feedback.error = null
+  harness.feedback.submitAnonymous.mockClear()
+  harness.session.isAuthenticated = false
 })
 
 describe('AnonymousFeedbackView', () => {
@@ -51,18 +66,44 @@ describe('AnonymousFeedbackView', () => {
     expect(wrapper.find('[data-testid="feedback-message"]').exists()).toBe(false)
   })
 
+  it('bez logowania pokazuje bramkę logowania i nie renderuje formularza', () => {
+    harness.feedback.anonymousEnabled = true
+    const wrapper = mountView()
+
+    expect(wrapper.find('[data-testid="feedback-login-required"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="feedback-login"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="feedback-send"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="feedback-message"]').exists()).toBe(false)
+  })
+
+  it('po zalogowaniu renderuje informację o anonimowości w wyrównanym wierszu', () => {
+    harness.feedback.anonymousEnabled = true
+    harness.session.isAuthenticated = true
+    const wrapper = mountView()
+
+    const card = wrapper.findComponent(QCard)
+    expect(card.exists()).toBe(true)
+    const row = card.find('.row')
+    expect(row.classes()).toContain('items-start')
+    expect(row.classes()).toContain('no-wrap')
+    expect(row.classes()).toContain('q-gutter-sm')
+    expect(row.find('.q-mt-xs').exists()).toBe(false)
+  })
+
   it('nie wysyła opinii bez kategorii i treści', async () => {
-    harness.state.anonymousEnabled = true
+    harness.feedback.anonymousEnabled = true
+    harness.session.isAuthenticated = true
     const wrapper = mountView()
 
     await wrapper.find('[data-testid="feedback-send"]').trigger('click')
     await flushPromises()
 
-    expect(harness.state.submitAnonymous).not.toHaveBeenCalled()
+    expect(harness.feedback.submitAnonymous).not.toHaveBeenCalled()
   })
 
-  it('wysyła opinię anonimową z wybranymi polami i czyści formularz', async () => {
-    harness.state.anonymousEnabled = true
+  it('wysyła opinię z wybranymi polami i czyści formularz', async () => {
+    harness.feedback.anonymousEnabled = true
+    harness.session.isAuthenticated = true
     const wrapper = mountView()
 
     await wrapper.findAllComponents(QSelect)[0]!.vm.$emit('update:modelValue', 'suggestion')
@@ -76,7 +117,7 @@ describe('AnonymousFeedbackView', () => {
     await wrapper.find('[data-testid="feedback-send"]').trigger('click')
     await flushPromises()
 
-    expect(harness.state.submitAnonymous).toHaveBeenCalledWith({
+    expect(harness.feedback.submitAnonymous).toHaveBeenCalledWith({
       category: 'suggestion',
       message: 'Więcej wody na postojach',
       university: 'other',

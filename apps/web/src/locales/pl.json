@@ -150,8 +150,10 @@
   },
   "feedback": {
     "title": "Anonimowa opinia",
-    "intro": "Podziel się opinią o pielgrzymce lub aplikacji. Nie musisz się logować.",
-    "anonymousInfo": "Opinia jest anonimowa. Nie zapisujemy identyfikatora użytkownika, konta ani adresu IP, a odpowiedzi nie da się powiązać z Twoją jednostką ani kontem. Uczelnię podajesz dobrowolnie.",
+    "intro": "Podziel się opinią o pielgrzymce lub aplikacji. Aby ją wysłać, zaloguj się.",
+    "anonymousInfo": "Opinia jest anonimowa: rekord nie zawiera identyfikatora konta ani adresu IP i nie da się go powiązać z Twoim kontem. Uczelnię podajesz dobrowolnie.",
+    "loginRequired": "Aby dodać opinię, zaloguj się.",
+    "login": "Zaloguj się",
     "multiple": "Możesz wysłać kilka opinii - każda zapisuje się osobno.",
     "category": "Czego dotyczy opinia",
     "message": "Twoja opinia",
@@ -210,7 +212,11 @@
     "title": "Dokumenty",
     "pickup": "Wydruk do odbioru u koordynatora grupy przed wymarszem.",
     "print": "Drukuj",
-    "download": "Pobierz dokument"
+    "download": "Pobierz dokument",
+    "preview": "Podgląd",
+    "preparing": "Dokument w przygotowaniu",
+    "printTitle": "Drukuj dokument",
+    "printHint": "Jeśli okno drukowania się nie otworzy, kliknij Drukuj."
   },
   "settings": {
     "title": "Ustawienia",

@@ -558,6 +558,32 @@ describe('anonimowe opinie (feedback)', () => {
     expect(Object.keys(localStorage)).toHaveLength(0)
   })
 
+  it('ankieta wysyła token sesji, zgłoszenie pieśni pozostaje bez tokenu', async () => {
+    const survey = installFetch(() => jsonResponse(feedbackRecord()))
+    const pb = client()
+    pb.setToken('token-123')
+
+    await new FeedbackRepository(pb).create({
+      source: 'anonymous_survey',
+      category: 'suggestion',
+      message: 'Więcej wody na postojach',
+    })
+
+    expect(survey.calls[0]?.headers.Authorization).toBe('token-123')
+
+    const report = installFetch(() =>
+      jsonResponse(feedbackRecord({ source: 'song_report', category: 'song_report' })),
+    )
+
+    await new FeedbackRepository(pb).create({
+      source: 'song_report',
+      category: 'song_report',
+      message: 'Błędny akord',
+    })
+
+    expect(report.calls[0]?.headers.Authorization).toBeUndefined()
+  })
+
   it('mapuje pola snake_case i zamienia pusty select na brak wartości', async () => {
     installFetch(() =>
       jsonResponse(

@@ -951,9 +951,13 @@ export class EmailMessagesRepository extends BaseRepository {
 /* ------------------------------------------------------------------ */
 
 export class FeedbackRepository extends BaseRepository {
-  /** Zapis opinii - kolekcja publiczna, celowo bez tokenu (nawet wygasłego). */
+  /**
+   * Zapis opinii - ankieta wymaga zalogowania, więc wysyła token sesji.
+   * Zgłoszenie błędu w pieśni pozostaje publiczne (pusty token).
+   */
   async create(input: FeedbackInput): Promise<Result<Feedback>> {
-    return this.createRecord('feedback', toRawFeedback(input), toFeedback, { token: '' })
+    const token = input.source === 'anonymous_survey' ? this.client.authToken : ''
+    return this.createRecord('feedback', toRawFeedback(input), toFeedback, { token })
   }
 
   /** Stan przełącznika anonimowych opinii; brak rekordu = wyłączone. */

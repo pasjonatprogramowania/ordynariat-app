@@ -1,10 +1,12 @@
-// Anonimowa opinia (source = anonymous_survey) jest przyjmowana tylko wtedy,
-// gdy administrator włączył ją w rekordzie `feedback_settings`.
+// Opinia z ankiety (source = anonymous_survey) jest przyjmowana tylko od
+// zalogowanego użytkownika i tylko wtedy, gdy administrator włączył ją
+// w rekordzie `feedback_settings` (ADR-0025).
 //
-// UI sprawdza flagę przed pokazaniem formularza, ale publiczny createRule
-// kolekcji `feedback` pozwala wysłać żądanie z pominięciem UI - dlatego
-// bramka musi być także po stronie serwera. Zgłoszenia błędów w pieśniach
-// (source = song_report) nie są objęte przełącznikiem.
+// UI sprawdza login i flagę przed pokazaniem formularza, ale publiczny
+// createRule kolekcji `feedback` pozwala wysłać żądanie z pominięciem UI -
+// dlatego obie bramki muszą być także po stronie serwera. Zgłoszenia błędów
+// w pieśniach (source = song_report) pozostają publiczne i nie są objęte
+// przełącznikiem.
 //
 // JSVM: wszystko wewnątrz callbacka; brak rekordu albo błąd odczytu traktujemy
 // jak wyłączone (fail-closed). `ForbiddenError` rzuca w JSVM TypeError,
@@ -17,6 +19,19 @@ onRecordCreateRequest((e) => {
   if (source !== 'anonymous_survey') {
     e.next()
     return
+  }
+
+  let auth = e.auth || null
+  if (!auth) {
+    try {
+      const info = e.requestInfo()
+      auth = (info && info.auth) || null
+    } catch (err) {
+      auth = null
+    }
+  }
+  if (!auth) {
+    throw new ApiError(401, 'Zaloguj się, aby dodać opinię.')
   }
 
   let enabled = false

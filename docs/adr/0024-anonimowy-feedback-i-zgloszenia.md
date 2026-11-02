@@ -1,6 +1,6 @@
 # ADR-0024: Anonimowy feedback i zgłoszenia treści
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0025
 - **Data:** 2026-11-02
 - **Decydenci:** właściciel produktu (decyzja w rozmowie 2026-11-02), agent implementujący
 - **Dotyczy:** `apps/api/migrations/1751001500_feedback.js`, `apps/api/hooks/feedback.pb.js`, `apps/web/src/views/AnonymousFeedbackView.vue`, `docs/architecture/rodo.md`

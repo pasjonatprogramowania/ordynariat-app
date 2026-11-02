@@ -63,8 +63,14 @@ export const useFeedbackStore = defineStore('feedback', () => {
     }
   }
 
-  const submitAnonymous = (input: AnonymousFeedbackInput): Promise<boolean> =>
-    submit({ ...input, source: 'anonymous_survey' })
+  /** Ankieta wymaga zalogowania; rekord nadal nie zawiera identyfikatora konta. */
+  const submitAnonymous = async (input: AnonymousFeedbackInput): Promise<boolean> => {
+    if (!useSessionStore().isAuthenticated) {
+      error.value = 'Zaloguj się, aby dodać opinię.'
+      return false
+    }
+    return submit({ ...input, source: 'anonymous_survey' })
+  }
 
   const submitSongReport = (input: SongReportInput): Promise<boolean> =>
     submit({ source: 'song_report', category: 'song_report', ...input })
