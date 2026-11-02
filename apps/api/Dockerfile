@@ -10,7 +10,7 @@
 # Zła suma SHA256 MUSI przerywać build kodem różnym od 0.
 
 # --- etap pobierania -------------------------------------------------------
-FROM alpine:3.22 AS download
+FROM alpine:3.24 AS download
 
 ARG PB_VERSION=0.40.5
 # Bez wartości domyślnej — build bez PB_SHA256 ma się nie powieść.
@@ -30,7 +30,7 @@ RUN set -eux; \
     chmod +x /tmp/pb/pocketbase
 
 # --- etap docelowy ---------------------------------------------------------
-FROM alpine:3.22
+FROM alpine:3.24
 
 # wget — healthcheck kontenera i oczekiwanie entrypointu na /api/health;
 # tzdata — strefa czasowa UTC; ca-certificates — SMTP/TLS; nodejs — seed startowy.
