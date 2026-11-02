@@ -39,10 +39,42 @@ async function findFirst(collection, filter, token) {
 }
 
 // Idempotentny upsert po kluczu naturalnym (filtr PB). Zwraca 'created' | 'updated'.
+const PROVENANCE_FIELDS = [
+  'license_status',
+  'license_code',
+  'license_url',
+  'source_name',
+  'source_url',
+  'source_page',
+  'source_accessed_at',
+  'verified_at',
+  'verified_by',
+  'verification_note',
+  'attribution',
+  'death_dates',
+  'author_text',
+  'author_music',
+  'translator',
+  'second_source_name',
+  'second_source_url',
+]
+
 async function upsert(collection, filter, data, token) {
   const existing = await findFirst(collection, filter, token)
   if (existing) {
-    await api(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, data)
+    // Nie nadpisuj zweryfikowanej proweniencji treści przez domyślne 'unknown'
+    // z seeda — inaczej ponowny seed cofa publikację.
+    const payload = { ...data }
+    // Stan publikacji jest decyzją redakcyjną, nie danymi seeda.
+    delete payload.is_published
+    if (
+      existing.license_status &&
+      existing.license_status !== 'unknown' &&
+      payload.license_status === 'unknown'
+    ) {
+      for (const field of PROVENANCE_FIELDS) delete payload[field]
+    }
+    await api(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, payload)
     tally('updated', collection)
     return 'updated'
   }

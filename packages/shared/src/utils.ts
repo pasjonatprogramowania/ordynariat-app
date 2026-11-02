@@ -9,6 +9,14 @@
  */
 export { maskEmail } from './logging/maskEmail.js'
 
+/** Normalizuje tekst do wyszukiwania: bez wielkości liter i polskich znaków. */
+export const normalizeSearchText = (value: string): string =>
+  value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+
 /** Zamienia tekst na bezpieczny slug (adresy, nazwy plików). */
 export const slugify = (value: string): string =>
   value

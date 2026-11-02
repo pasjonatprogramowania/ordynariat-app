@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cacheKey, clearCache, readCache, staleWhileRevalidate, writeCache } from './cache.js'
+import {
+  cacheKey,
+  cachedResultOnce,
+  clearCache,
+  readCache,
+  staleWhileRevalidate,
+  writeCache,
+} from './cache.js'
+import { ok } from './result.js'
 
 describe('cache', () => {
   beforeEach(() => {
@@ -44,6 +52,16 @@ describe('cache', () => {
     )
 
     expect(readCache(key)).toBeNull()
+  })
+
+  it('cachedResultOnce nie odświeża w tle - druga strona bez sieci', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ok([1, 2]))
+    const first = await cachedResultOnce('songs', 'p1:p1:n30', fetcher)
+    const second = await cachedResultOnce('songs', 'p1:p1:n30', fetcher)
+
+    expect(first).toEqual(ok([1, 2]))
+    expect(second).toEqual(ok([1, 2]))
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('czyszczenie kasuje wpisy cache', () => {

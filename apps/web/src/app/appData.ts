@@ -6,6 +6,7 @@
  */
 import { watch } from 'vue'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useFeedbackStore } from '@/stores/feedback'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -18,9 +19,17 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const library = useLibraryStore()
   const favorites = useFavoritesStore()
   const userPoints = useUserPointsStore()
+  const feedback = useFeedbackStore()
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
+
+  // Przełącznik opinii jest publiczny - nie czeka na sesję ani pielgrzymkę.
+  void feedback.loadSettings()
+
+  const loadPersonalData = async (id: string): Promise<void> => {
+    await Promise.all([favorites.load(id), userPoints.load(id)])
+  }
 
   const loadAll = async (): Promise<void> => {
     await pilgrimage.load()
@@ -28,7 +37,7 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     if (!activeId) return
     await library.load(activeId)
     if (session.isAuthenticated) {
-      await Promise.all([favorites.load(activeId), userPoints.load(activeId)])
+      await loadPersonalData(activeId)
     }
   }
 
@@ -45,8 +54,13 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const stopAuth = watch(
     () => session.isAuthenticated,
     (authenticated) => {
-      if (authenticated) return
+      if (authenticated) {
+        const id = pilgrimage.active?.id
+        if (id) void loadPersonalData(id)
+        return
+      }
       void writeQueue.clear().catch(() => undefined)
+      favorites.clear()
       try {
         sessionStorage.removeItem('ordynariat:signup:draft')
       } catch {
@@ -57,7 +71,9 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const stopPilgrimage = watch(
     () => pilgrimage.activeId,
     (id) => {
-      if (id) void library.load(id)
+      if (!id) return
+      void library.load(id)
+      if (session.isAuthenticated) void favorites.load(id)
     },
   )
 

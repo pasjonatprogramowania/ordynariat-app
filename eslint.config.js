@@ -72,6 +72,7 @@ export default tseslint.config(
       'scripts/**/*.mjs',
       'apps/web/scripts/**/*.mjs',
       'apps/api/seed/**/*.mjs',
+      'apps/api/content/**/*.mjs',
       'apps/push-worker/**/*.mjs',
       'infra/scripts/**/*.mjs',
       'tests/**/*.mjs',

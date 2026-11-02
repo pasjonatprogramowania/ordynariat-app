@@ -49,6 +49,13 @@ COPY apps/api/hooks /pb/pb_hooks
 # Seed idempotentny i dane prototypu, z których czyta (ROOT = ../../..).
 COPY apps/api/seed /app/apps/api/seed
 COPY legacy/pielgrzym-vue/src/data /app/legacy/pielgrzym-vue/src/data
+# Import treści przy starcie (ADR-0022) — tylko pliki potrzebne w runtime.
+# Katalog source/*.md (14 MB) zostaje w repozytorium; obraz go nie potrzebuje.
+COPY apps/api/content/catalog.json \
+     apps/api/content/catalog.generated.json \
+     apps/api/content/import.mjs \
+     apps/api/content/validate.mjs \
+     /app/apps/api/content/
 
 # Katalogi robocze PocketBase muszą istnieć także bez montowania wolumenu.
 RUN chmod +x /pb/docker-entrypoint.sh /pb/pocketbase \

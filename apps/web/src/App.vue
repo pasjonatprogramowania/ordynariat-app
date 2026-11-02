@@ -21,6 +21,7 @@ const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/O
 const { t } = useI18n()
 const route = useRoute()
 const lastUpdatedAt = ref<string | null>(null)
+const drawerOpen = ref(false)
 let disposeAppData: (() => void) | undefined
 
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
@@ -34,6 +35,7 @@ const title = computed(() => {
   if (name === 'kontakt') return t('contact.title')
   if (name === 'aktualnosci') return t('news.title')
   if (name === 'dokumenty') return t('documents.title')
+  if (name === 'opinia-anonimowa') return t('feedback.title')
   if (name === 'ustawienia') return t('settings.title')
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')
   if (name === 'zapis') return t('signup.title')
@@ -62,7 +64,11 @@ watch(offlineReady, (ready) => {
 </script>
 
 <template>
-  <AppShell :title="title" :title-test-id="route.name === 'plan' ? 'plan-title' : undefined">
+  <AppShell
+    v-model:drawer-open="drawerOpen"
+    :title="title"
+    :title-test-id="route.name === 'plan' ? 'plan-title' : undefined"
+  >
     <template #status>
       <NetworkStatusBar :last-updated-at="lastUpdatedAt" />
     </template>

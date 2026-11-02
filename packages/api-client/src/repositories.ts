@@ -10,12 +10,14 @@
  * - paginacja jest ustawiana per kolekcja (`DEFAULT_PER_PAGE`),
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
-import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail } from '@ordynariat/shared'
+import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail, normalizeSearchText } from '@ordynariat/shared'
 import {
   toAccessLog,
   toEmailMessage,
   toEvent,
   toFavorite,
+  toFeedback,
+  toFeedbackSettings,
   toGroup,
   toMapPoint,
   toParticipant,
@@ -28,6 +30,7 @@ import {
   toUserPoint,
   toRawEvent,
   toRawFavorite,
+  toRawFeedback,
   toRawGroup,
   toRawMapPoint,
   toRawParticipant,
@@ -53,6 +56,9 @@ import type {
   EventFormInput,
   Favorite,
   FavoriteItemType,
+  Feedback,
+  FeedbackInput,
+  FeedbackSettings,
   Group,
   MapPoint,
   MapPointFormInput,
@@ -75,7 +81,7 @@ import type {
   User,
   UserPoint,
 } from '@ordynariat/shared'
-import { cachedResult } from './cache.js'
+import { cachedResult, cachedResultOnce } from './cache.js'
 import type { PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
@@ -88,6 +94,7 @@ export interface ListOptions {
   sort?: string
   filter?: string
   search?: string
+  category?: string
 }
 
 /** Dekoder rekordu: surowy rekord -> model domenowy (albo błąd walidacji). */
@@ -105,6 +112,13 @@ const queryFrom = (
 })
 
 const pilgrimageFilter = (pilgrimageId: string): string => `pilgrimage = "${pilgrimageId}"`
+
+/** Escapuje wartość do filtra PocketBase - najpierw backslash, potem cudzysłów. */
+const escapeFilterValue = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+/** Filtr pielgrzymki z escapowaną wartością (kontrakt stron treści, F-04). */
+const escapedPilgrimageFilter = (pilgrimageId: string): string =>
+  `pilgrimage = "${escapeFilterValue(pilgrimageId)}"`
 
 const toAdminUser = (record: unknown): Result<AdminUser> => {
   const base = toUser(record)
@@ -381,6 +395,92 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     })
   }
 
+  /**
+   * Strona treści z filtrem pielgrzymki i opcjonalnym wyszukiwaniem serwerowym
+   * (`title ~ q || <pole> ~ q`). Wynik wyszukiwania nie jest cache'owany - cache
+   * obejmuje wyłącznie pełne strony treści (F-04).
+   */
+  protected async searchPage(pilgrimageId: string, options: ListOptions): Promise<Result<Paginated<T>>> {
+    const page = options.page ?? 1
+    const perPage = options.perPage ?? 30
+    const search = (options.search ?? '').trim()
+    const category = (options.category ?? '').trim()
+    const sort = options.sort ?? ''
+    const conditions = [escapedPilgrimageFilter(pilgrimageId)]
+    if (search) {
+      const normalized = normalizeSearchText(search)
+      conditions.push(
+        `(title ~ "${escapeFilterValue(search)}" || search_text ~ "${escapeFilterValue(normalized)}")`,
+      )
+    }
+    if (category) conditions.push(`category = "${escapeFilterValue(category)}"`)
+    const filter = conditions.join(' && ')
+    const query = { page, perPage, filter, ...(sort ? { sort } : {}) }
+    // Wynik wyszukiwania nie jest cache'owany; strony z kategorią i sortowaniem tak.
+    if (search) return this.listPageRecords(this.collection, this.decoder, query)
+    return cachedResultOnce(
+      this.collection,
+      `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}`,
+      () => this.listPageRecords(this.collection, this.decoder, query),
+    )
+  }
+
+  /** Kategorie treści pielgrzymki (bez duplikatów, alfabetycznie) - do filtra UI. */
+  protected async listCategories(pilgrimageId: string): Promise<Result<string[]>> {
+    return cachedResultOnce(this.collection, `${pilgrimageId}:categories`, async () => {
+      try {
+        const values = new Set<string>()
+        let page = 1
+        let totalPages = 1
+        do {
+          const response = await this.client.list<{ category?: string }>(this.collection, {
+            query: {
+              page,
+              perPage: 500,
+              fields: 'category',
+              filter: escapedPilgrimageFilter(pilgrimageId),
+            },
+          })
+          for (const item of response.items) {
+            if (typeof item.category === 'string' && item.category.trim()) {
+              values.add(item.category.trim())
+            }
+          }
+          totalPages = response.totalPages
+          page += 1
+        } while (page <= totalPages)
+        return ok([...values].sort((a, b) => a.localeCompare(b, 'pl')))
+      } catch (error) {
+        return fail(toAppError(error))
+      }
+    })
+  }
+
+  /** Kategorie dostępne w kolekcji dla danej pielgrzymki. */
+  async categories(pilgrimageId: string): Promise<Result<string[]>> {
+    return this.listCategories(pilgrimageId)
+  }
+
+  /** Pojedynczy rekord po slugu - filtr serwerowy, nigdy skan całej listy (F-04). */
+  protected async findBySlug(
+    pilgrimageId: string,
+    slug: string,
+    notFoundMessage: string,
+  ): Promise<Result<T>> {
+    return cachedResultOnce(this.collection, `${pilgrimageId}:item:${slug}`, async () => {
+      const result = await this.listPageRecords(this.collection, this.decoder, {
+        page: 1,
+        perPage: 1,
+        filter: `${escapedPilgrimageFilter(pilgrimageId)} && slug = "${escapeFilterValue(slug)}"`,
+      })
+      if (!result.ok) return result
+      const found = result.data.items[0]
+      return found
+        ? ok(found)
+        : fail({ kind: 'server', message: notFoundMessage, status: 404, retryable: false })
+    })
+  }
+
   async getById(id: string): Promise<Result<T>> {
     return this.viewRecord(this.collection, id, this.decoder)
   }
@@ -405,12 +505,13 @@ export class SongsRepository extends PilgrimageContentRepository<Song, SongFormI
     return toRawSong(input)
   }
 
+  /** Strona pieśni z wyszukiwaniem po tytule i tekście (F-04). */
+  async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Song>>> {
+    return this.searchPage(pilgrimageId, options)
+  }
+
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Song>> {
-    const result = await this.list(pilgrimageId)
-    const found = result.ok ? result.data.find((song) => song.slug === slug) : undefined
-    return found
-      ? ok(found)
-      : fail({ kind: 'server', message: 'Nie znaleziono pieśni.', status: 404, retryable: false })
+    return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono pieśni.')
   }
 }
 
@@ -421,12 +522,13 @@ export class PrayersRepository extends PilgrimageContentRepository<Prayer, Praye
     return toRawPrayer(input)
   }
 
+  /** Strona modlitw z wyszukiwaniem po tytule i treści (F-04). */
+  async page(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Prayer>>> {
+    return this.searchPage(pilgrimageId, options)
+  }
+
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Prayer>> {
-    const result = await this.list(pilgrimageId)
-    const found = result.ok ? result.data.find((prayer) => prayer.slug === slug) : undefined
-    return found
-      ? ok(found)
-      : fail({ kind: 'server', message: 'Nie znaleziono modlitwy.', status: 404, retryable: false })
+    return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono modlitwy.')
   }
 }
 
@@ -845,6 +947,31 @@ export class EmailMessagesRepository extends BaseRepository {
 }
 
 /* ------------------------------------------------------------------ */
+/* Anonimowe opinie - BEZ RELACJI DO UŻYTKOWNIKA, BEZ CACHE            */
+/* ------------------------------------------------------------------ */
+
+export class FeedbackRepository extends BaseRepository {
+  /** Zapis opinii - kolekcja publiczna, celowo bez tokenu (nawet wygasłego). */
+  async create(input: FeedbackInput): Promise<Result<Feedback>> {
+    return this.createRecord('feedback', toRawFeedback(input), toFeedback, { token: '' })
+  }
+
+  /** Stan przełącznika anonimowych opinii; brak rekordu = wyłączone. */
+  async settings(): Promise<Result<FeedbackSettings>> {
+    try {
+      const response = await this.client.list<unknown>('feedback_settings', {
+        query: { page: 1, perPage: 1, fields: 'id,anonymous_enabled' },
+        token: '',
+      })
+      const first = response.items[0]
+      return first === undefined ? ok({ anonymousEnabled: false }) : toFeedbackSettings(first)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Użytkownicy i logowanie OTP                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1132,6 +1259,7 @@ export interface Repositories {
   calendar: CalendarRepository
   accessLogs: AccessLogsRepository
   emailMessages: EmailMessagesRepository
+  feedback: FeedbackRepository
   users: UsersRepository
   system: SystemRepository
   consents: ConsentsAdminRepository
@@ -1155,6 +1283,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   calendar: new CalendarRepository(client),
   accessLogs: new AccessLogsRepository(client),
   emailMessages: new EmailMessagesRepository(client),
+  feedback: new FeedbackRepository(client),
   users: new UsersRepository(client),
   system: new SystemRepository(client),
   consents: new ConsentsAdminRepository(client),

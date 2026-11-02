@@ -20,6 +20,9 @@ import type {
   AccessLog,
   EmailMessage,
   Favorite,
+  Feedback,
+  FeedbackInput,
+  FeedbackSettings,
   Group,
   MapPoint,
   Participant,
@@ -40,6 +43,8 @@ import {
   emailMessageRecordSchema,
   eventRecordSchema,
   favoriteRecordSchema,
+  feedbackRecordSchema,
+  feedbackSettingsRecordSchema,
   groupRecordSchema,
   mapPointRecordSchema,
   participantRecordSchema,
@@ -415,6 +420,7 @@ export const toSong = (record: unknown): Result<Song> => {
     author: text(raw.author),
     category: text(raw.category),
     tags: raw.tags,
+    youtubeUrl: text(raw.youtube_url),
     lines,
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, true),
@@ -430,6 +436,7 @@ export const toRawSong = (song: Partial<Song>): RawRecord =>
     author: song.author,
     category: song.category,
     tags: song.tags,
+    youtube_url: song.youtubeUrl,
     lines: song.lines,
     sort_order: song.sortOrder,
     is_published: song.isPublished,
@@ -717,4 +724,51 @@ export const toEmailMessage = (record: unknown): Result<EmailMessage> => {
     pilgrimage: text(raw.pilgrimage),
     created: text(raw.created),
   })
+}
+
+/* ------------------------------------------------------------------ */
+/* feedback - ANONIMOWE, BEZ RELACJI DO UŻYTKOWNIKA                    */
+/* ------------------------------------------------------------------ */
+
+/** Pusty string w polu select oznacza brak wyboru (tak zwraca PocketBase). */
+const selectValue = <T extends string>(value: T | '' | null | undefined): T | undefined =>
+  value === '' || value === null || value === undefined ? undefined : value
+
+export const toFeedback = (record: unknown): Result<Feedback> => {
+  const parsed = feedbackRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    source: raw.source,
+    category: raw.category,
+    message: raw.message,
+    songSlug: text(raw.song_slug),
+    songTitle: text(raw.song_title),
+    university: selectValue(raw.university),
+    universityOther: text(raw.university_other),
+    gender: selectValue(raw.gender),
+    age: selectValue(raw.age),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawFeedback = (feedback: Partial<FeedbackInput>): RawRecord =>
+  compact({
+    source: feedback.source,
+    category: feedback.category,
+    message: feedback.message,
+    song_slug: feedback.songSlug,
+    song_title: feedback.songTitle,
+    university: feedback.university,
+    university_other: feedback.universityOther,
+    gender: feedback.gender,
+    age: feedback.age,
+  })
+
+export const toFeedbackSettings = (record: unknown): Result<FeedbackSettings> => {
+  const parsed = feedbackSettingsRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  return ok({ anonymousEnabled: bool(parsed.data.anonymous_enabled, false) })
 }

@@ -138,6 +138,7 @@ export const songRecordSchema = z.object({
   author: optionalText(120),
   category: optionalText(80),
   tags: stringList.optional(),
+  youtube_url: optionalText(512),
   lines: z.array(songLineRecordSchema),
   sort_order: optionalNumber,
   is_published: optionalBool,
@@ -297,6 +298,59 @@ export const emailMessageRecordSchema = z.object({
   created: optionalText(64),
 })
 
+/** Pola słownikowe opinii: w bazie pusty string oznacza brak wyboru. */
+const feedbackSource = z.enum(['song_report', 'anonymous_survey'])
+const feedbackCategory = z.enum([
+  'pilgrimage_opinion',
+  'app_bug',
+  'content_error',
+  'map_issue',
+  'schedule_issue',
+  'login_issue',
+  'accessibility',
+  'suggestion',
+  'complaint',
+  'song_report',
+  'other',
+])
+const university = z
+  .union([z.enum(['wat', 'law', 'awl', 'amw', 'umed', 'other', 'not_specified']), z.literal(''), z.null()])
+  .optional()
+const gender = z
+  .union([z.enum(['female', 'male', 'other', 'not_specified']), z.literal(''), z.null()])
+  .optional()
+const ageRange = z
+  .union([
+    z.enum(['under_18', '18_24', '25_34', '35_44', '45_54', '55_64', '65_plus', 'not_specified']),
+    z.literal(''),
+    z.null(),
+  ])
+  .optional()
+
+/** Kolekcja `feedback` - bez relacji do użytkownika (anonimowość). */
+export const feedbackRecordSchema = z.object({
+  id,
+  source: feedbackSource,
+  category: feedbackCategory,
+  message: text(10000),
+  song_slug: optionalText(160),
+  song_title: optionalText(200),
+  university,
+  university_other: optionalText(200),
+  gender,
+  age: ageRange,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+/** Kolekcja `feedback_settings` - jeden rekord tworzy administrator. */
+export const feedbackSettingsRecordSchema = z.object({
+  id,
+  anonymous_enabled: optionalBool,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
 export type UserRecord = z.infer<typeof userRecordSchema>
 export type PilgrimageRecord = z.infer<typeof pilgrimageRecordSchema>
 export type GroupRecord = z.infer<typeof groupRecordSchema>
@@ -311,3 +365,5 @@ export type FavoriteRecord = z.infer<typeof favoriteRecordSchema>
 export type PushSubscriptionRecord = z.infer<typeof pushSubscriptionRecordSchema>
 export type AccessLogRecord = z.infer<typeof accessLogRecordSchema>
 export type EmailMessageRecord = z.infer<typeof emailMessageRecordSchema>
+export type FeedbackRecord = z.infer<typeof feedbackRecordSchema>
+export type FeedbackSettingsRecord = z.infer<typeof feedbackSettingsRecordSchema>

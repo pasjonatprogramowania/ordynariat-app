@@ -1,36 +1,66 @@
 <script setup lang="ts">
-/** Treść modlitwy - tekst bez renderowania HTML (zakaz v-html, AGENTS.md § 5). */
-import { computed } from 'vue'
+/**
+ * Treść modlitwy - tekst bez renderowania HTML (zakaz v-html, AGENTS.md § 5).
+ * Modlitwa jest pobierana z serwera po `slug`; widok nie zależy od listy.
+ */
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
+import ShareSheet from '@/components/ShareSheet.vue'
 import { useFavoritesStore } from '@/stores/favorites'
-import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { splitPrayerSections } from '@/utils/prayerSections'
+import type { Prayer } from '@ordynariat/shared'
 
 const { t } = useI18n()
 const route = useRoute()
-const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const favorites = useFavoritesStore()
+const $q = useQuasar()
 
-const prayer = computed(() => library.prayerBySlug(String(route.params.slug)))
+const prayer = ref<Prayer | null>(null)
+const loading = ref(false)
+let requestId = 0
+
+const slug = computed(() => String(route.params.slug ?? ''))
+
+const loadPrayer = async (): Promise<void> => {
+  const pilgrimageId = pilgrimage.active?.id
+  if (!pilgrimageId || !slug.value) {
+    prayer.value = null
+    loading.value = false
+    return
+  }
+  const current = ++requestId
+  loading.value = true
+  const repos = await session.loadRepos()
+  const result = await repos.prayers.bySlug(pilgrimageId, slug.value)
+  if (current !== requestId) return
+  prayer.value = result.ok ? result.data : null
+  loading.value = false
+}
+
+watch([slug, () => pilgrimage.active?.id], loadPrayer, { immediate: true })
+
 const isFavorite = computed(() => (prayer.value ? favorites.isFavorite('prayer', prayer.value.id) : false))
 
-const share = async (): Promise<void> => {
-  if (!prayer.value) return
-  const text = `${prayer.value.title}\n\n${prayer.value.body}`
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: prayer.value.title, text })
-      return
-    }
-    await navigator.clipboard.writeText(text)
-  } catch {
-    /* użytkownik anulował albo brak schowka */
-  }
+/** Czytelne sekcje po kilka zdań zamiast jednego bloku tekstu. */
+const sections = computed(() => splitPrayerSections(prayer.value?.body ?? ''))
+
+/** W trybie ciemnym akcje muszą być jasne. */
+const actionColor = computed(() => ($q.dark.isActive ? 'white' : 'accent'))
+
+const shareOpen = ref(false)
+const shareUrl = ref('')
+
+const openShare = (): void => {
+  shareUrl.value = window.location.href
+  shareOpen.value = true
 }
 
 const toggleFavorite = async (): Promise<void> => {
@@ -42,36 +72,43 @@ const toggleFavorite = async (): Promise<void> => {
 
 <template>
   <q-page padding>
-    <template v-if="prayer">
-      <q-btn
-        flat
-        color="primary"
-        no-caps
-        icon="mdi-arrow-left"
-        :label="t('common.back')"
-        :to="{ name: 'modlitwy' }"
-        class="q-mb-sm"
-      />
+    <q-btn
+      flat
+      :color="actionColor"
+      no-caps
+      icon="mdi-arrow-left"
+      :label="t('common.back')"
+      :to="{ name: 'modlitwy' }"
+      class="q-mb-sm"
+    />
+
+    <ListSkeleton v-if="loading" :rows="4" />
+
+    <template v-else-if="prayer">
       <p class="text-body2 text-grey-7">{{ prayer.category }}</p>
       <h2 class="text-h5 q-mb-md">{{ prayer.title }}</h2>
 
       <q-card flat bordered class="q-pa-md">
-        <p class="text-body2" style="white-space: pre-line">{{ prayer.body }}</p>
+        <div class="text-body2">
+          <p v-for="(section, index) in sections" :key="`${index}-${section}`" class="q-mb-lg prayer-section">
+            {{ section }}
+          </p>
+        </div>
       </q-card>
 
       <div class="row q-gutter-sm q-mt-md">
         <q-btn
           outline
-          color="primary"
+          :color="actionColor"
           no-caps
           icon="mdi-share-variant"
           :label="t('prayer.share')"
-          @click="share"
+          @click="openShare"
         />
         <q-btn
           v-if="session.isAuthenticated"
           outline
-          color="primary"
+          :color="actionColor"
           no-caps
           :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
           :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
@@ -81,5 +118,12 @@ const toggleFavorite = async (): Promise<void> => {
     </template>
 
     <EmptyState v-else icon="mdi-book-off-outline" :title="t('prayer.empty')" />
+    <ShareSheet v-model="shareOpen" :title="prayer?.title ?? ''" :url="shareUrl" />
   </q-page>
 </template>
+
+<style scoped>
+.prayer-section {
+  line-height: 1.9;
+}
+</style>

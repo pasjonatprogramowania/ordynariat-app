@@ -39,6 +39,12 @@ export const useFavoritesStore = defineStore('favorites', () => {
     items.value = result.data
   }
 
+  /** Czyści listę bez odpytywania API - wylogowanie zmienia kontekst użytkownika. */
+  const clear = (): void => {
+    items.value = []
+    error.value = null
+  }
+
   /** Dodanie ulubionej pozycji (pieśń albo modlitwa). */
   const add = async (pilgrimageId: string, itemType: FavoriteItemType, itemId: string): Promise<boolean> => {
     const session = useSessionStore()
@@ -50,10 +56,15 @@ export const useFavoritesStore = defineStore('favorites', () => {
       itemId,
     })
     if (!result.ok) {
-      error.value = result.error.message
+      // Konflikt unikalności albo inny błąd: stan konta jest prawdą, nie lokalna lista.
+      const message = result.error.message
+      await load(pilgrimageId)
+      error.value = message
       return false
     }
-    items.value = [...items.value, result.data]
+    if (!isFavorite(itemType, itemId)) {
+      items.value = [...items.value, result.data]
+    }
     return true
   }
 
@@ -83,5 +94,5 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   const count = computed(() => items.value.length)
 
-  return { items, loading, error, count, isFavorite, load, add, remove, toggle }
+  return { items, loading, error, count, isFavorite, load, clear, add, remove, toggle }
 })

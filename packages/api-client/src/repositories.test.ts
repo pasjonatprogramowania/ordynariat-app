@@ -4,6 +4,7 @@ import {
   AccessLogsRepository,
   EventsRepository,
   FavoritesRepository,
+  FeedbackRepository,
   ParticipantsRepository,
   PilgrimagesRepository,
   PlanDaysRepository,
@@ -208,6 +209,207 @@ describe('paginacja serwerowa (panel organizatora)', () => {
   })
 })
 
+const songRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 's1',
+  pilgrimage: 'p1',
+  slug: 'barka',
+  title: 'Barka',
+  lines: [{ text: 'Witaj', chords: 'C' }],
+  is_published: true,
+  ...overrides,
+})
+
+const prayerRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'm1',
+  pilgrimage: 'p1',
+  slug: 'ojcze-nasz',
+  title: 'Ojcze nasz',
+  body: 'Ojcze nasz, któryś jest w niebie',
+  ...overrides,
+})
+
+const pageBody = (items: unknown[], page = 1, perPage = 30, totalItems = items.length) =>
+  jsonResponse({
+    page,
+    perPage,
+    totalItems,
+    totalPages: Math.max(1, Math.ceil(totalItems / perPage)),
+    items,
+  })
+
+describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
+  it('page() wysyła paginację i filtr pielgrzymki oraz zwraca metadane strony', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()], 2, 10, 25))
+
+    const result = await new SongsRepository(client()).page('p1', { page: 2, perPage: 10 })
+
+    const params = new URL(calls[0]?.url ?? '').searchParams
+    expect(params.get('page')).toBe('2')
+    expect(params.get('perPage')).toBe('10')
+    expect(params.get('filter')).toBe('pilgrimage = "p1"')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.page).toBe(2)
+      expect(result.data.perPage).toBe(10)
+      expect(result.data.totalItems).toBe(25)
+      expect(result.data.totalPages).toBe(3)
+      expect(result.data.items[0]?.title).toBe('Barka')
+    }
+  })
+
+  it('page() domyślnie bierze 30 pozycji', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new PrayersRepository(client()).page('p1')
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('perPage')).toBe('30')
+  })
+
+  it('wyszukiwanie pieśni używa title i search_text, a cudzysłowy escapuje', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new SongsRepository(client()).page('p1', { search: 'Barka "Morska"' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && (title ~ "Barka \\"Morska\\"" || search_text ~ "barka \\"morska\\"")',
+    )
+  })
+
+  it('escapuje najpierw backslash, potem cudzysłów', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new SongsRepository(client()).page('p1', { search: 'a\\"' })
+
+    const escaped = 'a\\\\\\"'
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      `pilgrimage = "p1" && (title ~ "${escaped}" || search_text ~ "${escaped}")`,
+    )
+  })
+
+  it('wyszukiwanie modlitw używa title i body', async () => {
+    const { calls } = installFetch(() => pageBody([prayerRecord()]))
+
+    const result = await new PrayersRepository(client()).page('p1', { search: 'Ojcze' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && (title ~ "Ojcze" || search_text ~ "ojcze")',
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.items[0]?.body).toBe('Ojcze nasz, któryś jest w niebie')
+  })
+
+  it('page() przekazuje sort do zapytania', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+
+    await new SongsRepository(client()).page('p1', { sort: '-content_length' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('sort')).toBe('-content_length')
+  })
+
+  it('page() nie wysyła filtra wyszukiwania dla samej spacji', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new SongsRepository(client()).page('p1', { search: '   ' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe('pilgrimage = "p1"')
+  })
+
+  it('bySlug pobiera rekord filtrem serwerowym, bez skanowania listy', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()], 1, 1, 1))
+
+    const result = await new SongsRepository(client()).bySlug('p1', 'barka')
+
+    expect(calls).toHaveLength(1)
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.pathname).toBe('/api/collections/songs/records')
+    expect(url.searchParams.get('filter')).toBe('pilgrimage = "p1" && slug = "barka"')
+    expect(url.searchParams.get('perPage')).toBe('1')
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.slug).toBe('barka')
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:item:barka')
+  })
+
+  it('bySlug zwraca 404, gdy rekord nie istnieje', async () => {
+    installFetch(() => pageBody([]))
+
+    const result = await new PrayersRepository(client()).bySlug('p1', 'brak')
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.kind).toBe('server')
+    expect(result.error.status).toBe(404)
+    expect(result.error.retryable).toBe(false)
+    expect(result.error.message).toBe('Nie znaleziono modlitwy.')
+  })
+
+  it('druga strona o tym samym zakresie jest obsłużona z cache bez sieci', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord({ title: 'Barka' })]))
+    const repo = new SongsRepository(client())
+
+    const first = await repo.page('p1')
+    const second = await repo.page('p1')
+
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    if (first.ok) expect(first.data.items[0]?.title).toBe('Barka')
+    if (second.ok) expect(second.data.items[0]?.title).toBe('Barka')
+    expect(calls).toHaveLength(1)
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
+  })
+
+  it('różne sortowania mają osobne wpisy cache', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+    const repo = new SongsRepository(client())
+
+    await repo.page('p1')
+    await repo.page('p1', { sort: 'title' })
+    const cached = await repo.page('p1', { sort: 'title' })
+
+    expect(calls).toHaveLength(2)
+    expect(cached.ok).toBe(true)
+    const keys = Object.keys(localStorage)
+    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
+    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:stitle:call')
+  })
+
+  it("page() filtruje po kategorii i cache'uje osobno", async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+    const repo = new SongsRepository(client())
+
+    await repo.page('p1', { category: 'Maryjne' })
+    await repo.page('p1', { category: 'Maryjne' })
+
+    expect(calls).toHaveLength(1)
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && category = "Maryjne"',
+    )
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:cMaryjne')
+  })
+
+  it('categories() zwraca unikalne kategorie', async () => {
+    const { calls } = installFetch(() =>
+      pageBody([{ category: 'B' }, { category: 'A' }, { category: 'B' }], 1, 500, 3),
+    )
+
+    const result = await new SongsRepository(client()).categories('p1')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data).toEqual(['A', 'B'])
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('fields')).toBe('category')
+  })
+
+  it('wynik wyszukiwania nie trafia do cache - drugie szukanie idzie do sieci', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+    const repo = new PrayersRepository(client())
+
+    await repo.page('p1', { search: 'ojcze' })
+    await repo.page('p1', { search: 'ojcze' })
+
+    expect(calls).toHaveLength(2)
+    expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+})
+
 describe('obsługa błędów', () => {
   it('zwraca Result zamiast wyjątku', async () => {
     installFetch(() => pbError(403))
@@ -312,5 +514,109 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
     if (result.ok) return
     expect(result.error.kind).toBe('validation')
     expect(result.error.details?.[0]?.path).toBe('phone')
+  })
+})
+
+describe('anonimowe opinie (feedback)', () => {
+  const feedbackRecord = (overrides: Record<string, unknown> = {}) => ({
+    id: 'fb1',
+    source: 'anonymous_survey',
+    category: 'suggestion',
+    message: 'Więcej wody na postojach',
+    song_slug: '',
+    song_title: '',
+    university: '',
+    university_other: '',
+    gender: '',
+    age: '',
+    created: '2026-01-01 10:00:00.000Z',
+    updated: '2026-01-01 10:00:00.000Z',
+    ...overrides,
+  })
+
+  it('wysyła opinie bez relacji do użytkownika i mapuje odpowiedź', async () => {
+    const { calls } = installFetch(() => jsonResponse(feedbackRecord()))
+
+    const result = await new FeedbackRepository(client()).create({
+      source: 'anonymous_survey',
+      category: 'suggestion',
+      message: 'Więcej wody na postojach',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.category).toBe('suggestion')
+    expect(calls[0]?.method).toBe('POST')
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/feedback/records')
+    const body = calls[0]?.body as Record<string, unknown>
+    expect(body).toEqual({
+      source: 'anonymous_survey',
+      category: 'suggestion',
+      message: 'Więcej wody na postojach',
+    })
+    expect(body.user).toBeUndefined()
+    expect(body.pilgrimage).toBeUndefined()
+    expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+
+  it('mapuje pola snake_case i zamienia pusty select na brak wartości', async () => {
+    installFetch(() =>
+      jsonResponse(
+        feedbackRecord({
+          source: 'song_report',
+          category: 'song_report',
+          song_slug: 'barka',
+          song_title: 'Barka',
+          university: 'wat',
+          university_other: '',
+          gender: 'not_specified',
+          age: '25_34',
+        }),
+      ),
+    )
+
+    const result = await new FeedbackRepository(client()).create({
+      source: 'song_report',
+      category: 'song_report',
+      message: 'Błędny akord',
+      songSlug: 'barka',
+      songTitle: 'Barka',
+      university: 'wat',
+      gender: 'not_specified',
+      age: '25_34',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.songSlug).toBe('barka')
+      expect(result.data.songTitle).toBe('Barka')
+      expect(result.data.university).toBe('wat')
+      expect(result.data.universityOther).toBeUndefined()
+      expect(result.data.gender).toBe('not_specified')
+      expect(result.data.age).toBe('25_34')
+    }
+  })
+
+  it('settings: brak rekordu oznacza opinie wyłączone', async () => {
+    const { calls } = installFetch(() => listBody([]))
+
+    const result = await new FeedbackRepository(client()).settings()
+
+    expect(result).toEqual({ ok: true, data: { anonymousEnabled: false } })
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.pathname).toBe('/api/collections/feedback_settings/records')
+    expect(url.searchParams.get('perPage')).toBe('1')
+    expect(url.searchParams.get('fields')).toBe('id,anonymous_enabled')
+  })
+
+  it('settings: rekord z flagą true włącza formularz', async () => {
+    installFetch(() => listBody([{ id: 'fs1', anonymous_enabled: true }]))
+
+    const result = await new FeedbackRepository(client()).settings()
+
+    expect(result).toEqual({ ok: true, data: { anonymousEnabled: true } })
+  })
+
+  it('jest częścią kompletu repozytoriów', () => {
+    expect(createRepositories(client()).feedback).toBeInstanceOf(FeedbackRepository)
   })
 })

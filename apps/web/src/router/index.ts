@@ -17,6 +17,11 @@ const routes = [
   { path: '/kontakt', name: 'kontakt', component: () => import('@/views/ContactView.vue') },
   { path: '/aktualnosci', name: 'aktualnosci', component: () => import('@/views/NewsView.vue') },
   { path: '/dokumenty', name: 'dokumenty', component: () => import('@/views/DocumentsView.vue') },
+  {
+    path: '/opinia-anonimowa',
+    name: 'opinia-anonimowa',
+    component: () => import('@/views/AnonymousFeedbackView.vue'),
+  },
   { path: '/ustawienia', name: 'ustawienia', component: () => import('@/views/SettingsView.vue') },
   { path: '/logowanie', name: 'logowanie', component: () => import('@/views/LoginView.vue') },
   { path: '/logowanie/kod', name: 'logowanie-kod', component: () => import('@/views/OtpCodeView.vue') },

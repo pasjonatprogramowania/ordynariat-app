@@ -1,40 +1,81 @@
-import { mount } from '@vue/test-utils'
-import type { VueWrapper } from '@vue/test-utils'
-import { QChip, QIcon, QInput, QItem, QItemLabel, QItemSection, QList, Quasar } from 'quasar'
+import { flushPromises, mount } from '@vue/test-utils'
+import {
+  QBanner,
+  QBtn,
+  QChip,
+  QIcon,
+  QInput,
+  QItem,
+  QItemLabel,
+  QItemSection,
+  QList,
+  QSpinnerDots,
+  Quasar,
+} from 'quasar'
+import { createPinia } from 'pinia'
+import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Paginated, Result, Song } from '@ordynariat/shared'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import i18n from '@/i18n'
 import SongbookView from '../SongbookView.vue'
 
-const { songs } = vi.hoisted(() => ({
-  songs: [
-    {
-      id: 'song-1',
-      pilgrimage: 'pil-1',
-      slug: 'rozaniec',
-      title: 'Różaniec',
-      category: 'Maryjne',
-      tags: ['Tradycyjne'],
-      lines: [{ text: 'Zdrowaś Maryjo, łaski pełna', chords: '' }],
-      isPublished: true,
-    },
-    {
-      id: 'song-2',
-      pilgrimage: 'pil-1',
-      slug: 'barka',
-      title: 'Barka',
-      category: 'Maryjne',
-      tags: ['Eucharystyczne'],
-      lines: [{ text: 'Pan kiedyś stanął nad brzegiem', chords: 'G' }],
-      isPublished: true,
-    },
-  ],
+const { repos } = vi.hoisted(() => ({
+  repos: {
+    songs: { page: vi.fn(), categories: vi.fn() },
+    prayers: { page: vi.fn(), categories: vi.fn() },
+  },
 }))
 
-vi.mock('@/stores/library', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/stores/library')>()
-  return { ...actual, useLibraryStore: () => ({ songs, loading: false }) }
+vi.mock('@/stores/session', () => ({
+  useSessionStore: () => ({ loadRepos: async () => repos }),
+}))
+
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: { id: 'pil-1' } }),
+}))
+
+const songs: Song[] = [
+  {
+    id: 'song-1',
+    pilgrimage: 'pil-1',
+    slug: 'rozaniec',
+    title: 'Różaniec',
+    category: 'Maryjne',
+    tags: ['Tradycyjne'],
+    lines: [{ text: 'Zdrowaś Maryjo, łaski pełna', chords: '' }],
+    isPublished: true,
+  },
+  {
+    id: 'song-2',
+    pilgrimage: 'pil-1',
+    slug: 'barka',
+    title: 'Barka',
+    category: 'Maryjne',
+    tags: ['Eucharystyczne'],
+    lines: [{ text: 'Pan kiedyś stanął nad brzegiem', chords: 'G' }],
+    isPublished: true,
+  },
+]
+
+const page = (items: Song[], pageNumber: number, totalPages: number): Result<Paginated<Song>> => ({
+  ok: true,
+  data: { items, page: pageNumber, perPage: 30, totalItems: totalPages * 50, totalPages },
 })
+
+const resetSpy = vi.fn()
+const InfiniteScrollStub = defineComponent({
+  name: 'QInfiniteScroll',
+  props: { disable: { type: Boolean, default: false } },
+  emits: ['load'],
+  setup(_props, { slots, expose }) {
+    expose({ reset: resetSpy })
+    return () => h('div', { 'data-testid': 'infinite-scroll' }, [slots.default?.()])
+  },
+})
+
+const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 async function mountSongbook() {
   const router = createRouter({
@@ -49,41 +90,109 @@ async function mountSongbook() {
 
   return mount(SongbookView, {
     global: {
-      plugins: [Quasar, i18n, router],
-      components: { QChip, QIcon, QInput, QItem, QItemLabel, QItemSection, QList },
-      stubs: { QPage: { template: '<main class="q-page"><slot /></main>' } },
+      plugins: [Quasar, i18n, router, createPinia()],
+      components: {
+        QBanner,
+        QBtn,
+        QChip,
+        QIcon,
+        QInput,
+        QItem,
+        QItemLabel,
+        QItemSection,
+        QList,
+        QSpinnerDots,
+      },
+      stubs: { QPage: QPageStub, QInfiniteScroll: InfiniteScrollStub },
     },
   })
 }
 
 describe('SongbookView', () => {
-  it('renderuje chipsy tagów i przełącza filtr wielokrotnego wyboru', async () => {
-    const wrapper = await mountSongbook()
-    const chips = wrapper.get('[data-testid="songbook-tags"]').findAllComponents(QChip)
-
-    expect(chips.map((chip: VueWrapper) => chip.text())).toEqual(['#Eucharystyczne', '#Tradycyjne'])
-    expect(chips[1]?.classes()).toContain('q-chip--outline')
-
-    await chips[1]?.trigger('click')
-
-    const selected = wrapper
-      .get('[data-testid="songbook-tags"]')
-      .findAllComponents(QChip)
-      .find((chip: VueWrapper) => chip.text() === '#Tradycyjne')
-    expect(selected?.classes()).not.toContain('q-chip--outline')
-    expect(wrapper.findAllComponents(QItem)).toHaveLength(1)
-    expect(wrapper.text()).toContain('Różaniec')
+  beforeEach(() => {
+    resetSpy.mockClear()
+    repos.songs.page.mockReset()
+    repos.songs.page.mockResolvedValue(page(songs, 1, 1))
+    repos.songs.categories.mockReset()
+    repos.songs.categories.mockResolvedValue({ ok: true, data: ['Inne', 'Maryjne'] })
   })
 
-  it('filtruje po tekście pieśni i tagach', async () => {
+  it('wczytuje pierwszą stronę przez paged store, a nie cały śpiewnik', async () => {
     const wrapper = await mountSongbook()
+    await flushPromises()
 
-    await wrapper.get('input').setValue('zdrowas')
-    expect(wrapper.findAllComponents(QItem)).toHaveLength(1)
-    expect(wrapper.text()).toContain('Różaniec')
+    expect(repos.songs.page).toHaveBeenCalledWith('pil-1', { page: 1, perPage: 30 })
+    expect(wrapper.findAllComponents(QItem)).toHaveLength(2)
+  })
 
-    await wrapper.get('input').setValue('eucharystyczne')
+  it('po 300 ms wysyła frazę do serwera i resetuje listę', async () => {
+    const wrapper = await mountSongbook()
+    await flushPromises()
+    resetSpy.mockClear()
+
+    repos.songs.page.mockResolvedValueOnce(page([songs[1]!], 1, 1))
+
+    await wrapper.get('input').setValue('barka')
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', {
+      page: 1,
+      perPage: 30,
+      search: 'barka',
+    })
+    expect(resetSpy).toHaveBeenCalled()
     expect(wrapper.findAllComponents(QItem)).toHaveLength(1)
     expect(wrapper.text()).toContain('Barka')
+  })
+
+  it('doładowanie dopisuje kolejną stronę i zatrzymuje się na końcu', async () => {
+    repos.songs.page.mockReset()
+    repos.songs.page
+      .mockResolvedValueOnce(page([songs[0]!], 1, 2))
+      .mockResolvedValueOnce(page([songs[1]!], 2, 2))
+
+    const wrapper = await mountSongbook()
+    await flushPromises()
+
+    expect(wrapper.findAllComponents(QItem)).toHaveLength(1)
+
+    const done = vi.fn()
+    wrapper.findComponent(InfiniteScrollStub).vm.$emit('load', 1, done)
+    await flushPromises()
+
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', { page: 2, perPage: 30 })
+    expect(wrapper.findAllComponents(QItem)).toHaveLength(2)
+    expect(wrapper.text()).toContain('Barka')
+    expect(done).toHaveBeenCalledWith(true)
+  })
+
+  it('pokazuje pusty stan dopiero po zakończeniu wczytywania', async () => {
+    repos.songs.page.mockReset()
+    repos.songs.page.mockResolvedValue(page([], 1, 0))
+
+    const wrapper = await mountSongbook()
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
+
+    await flushPromises()
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Nie znaleziono pieśni')
+  })
+
+  it('pokazuje pierwsze akordy w notacji znormalizowanej, pomijając nieparsowalne', async () => {
+    const withChords: Song = {
+      ...songs[0]!,
+      lines: [{ text: 'Linia', chords: 'h e G4-3' }],
+    }
+    repos.songs.page.mockReset()
+    repos.songs.page.mockResolvedValue(page([withChords], 1, 1))
+
+    const wrapper = await mountSongbook()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Bm Em')
+    expect(wrapper.text()).not.toContain('G4-3')
   })
 })

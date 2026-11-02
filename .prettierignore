@@ -5,3 +5,8 @@ legacy
 docs
 *.log
 pb_data
+
+# Zrodla i artefakt importu tresci (ADR-0022) - nie formatujemy
+apps/api/content/catalog.generated.json
+apps/api/content/source/
+

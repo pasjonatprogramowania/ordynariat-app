@@ -175,7 +175,7 @@ test('songs — user widzi opublikowane ze swojej pielgrzymki (B-06)', async () 
   assert.ok(ids(r.body).includes(songA.id), 'brak własnej pieśni na liście')
 })
 
-test('songs — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)', async () => {
+test('songs — unknown z kompletnym źródłem przechodzi bramkę (ADR-0022)', async () => {
   await setup()
   const created = await api(
     'POST',
@@ -186,10 +186,10 @@ test('songs — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)',
   assert.equal(created.status, 200)
   const list = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
   assert.equal(list.status, 200)
-  assert.equal(ids(list.body).includes(created.body.id), false, 'pieśń unknown wyciekła')
+  assert.ok(ids(list.body).includes(created.body.id), 'pieśń unknown nie przeszła bramki')
 })
 
-test('songs — NEGATYWNY: public_domain bez dat śmierci nie przechodzi (ADR-0018)', async () => {
+test('songs — brak death_dates nie blokuje publikacji (ADR-0022)', async () => {
   await setup()
   const created = await api(
     'POST',
@@ -200,7 +200,7 @@ test('songs — NEGATYWNY: public_domain bez dat śmierci nie przechodzi (ADR-00
   assert.equal(created.status, 200)
   const list = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
   assert.equal(list.status, 200)
-  assert.equal(ids(list.body).includes(created.body.id), false, 'pieśń PD bez dat wyciekła')
+  assert.ok(ids(list.body).includes(created.body.id), 'pieśń bez death_dates nie przeszła bramki')
 })
 
 test('prayers — user widzi opublikowaną modlitwę z proweniencją (ADR-0018)', async () => {
@@ -212,7 +212,7 @@ test('prayers — user widzi opublikowaną modlitwę z proweniencją (ADR-0018)'
   assert.ok(ids(list.body).includes(created.body.id), 'brak modlitwy na liście')
 })
 
-test('prayers — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)', async () => {
+test('prayers — unknown z kompletnym źródłem przechodzi bramkę (ADR-0022)', async () => {
   await setup()
   const created = await api(
     'POST',
@@ -223,7 +223,35 @@ test('prayers — NEGATYWNY: unknown nie przechodzi bramki publikacji (ADR-0018)
   assert.equal(created.status, 200)
   const list = await api('GET', '/api/collections/prayers/records?perPage=100', a1.token)
   assert.equal(list.status, 200)
-  assert.equal(ids(list.body).includes(created.body.id), false, 'modlitwa unknown wyciekła')
+  assert.ok(ids(list.body).includes(created.body.id), 'modlitwa unknown nie przeszła bramki')
+})
+
+test('songs — NEGATYWNY: brak verified_by blokuje publikację (ADR-0022)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/songs/records',
+    su,
+    songPayload(pgA.id, { verified_by: '' }),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/songs/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.equal(ids(list.body).includes(created.body.id), false, 'pieśń bez verified_by wyciekła')
+})
+
+test('prayers — NEGATYWNY: brak source_name blokuje publikację (ADR-0022)', async () => {
+  await setup()
+  const created = await api(
+    'POST',
+    '/api/collections/prayers/records',
+    su,
+    prayerPayload(pgA.id, { source_name: '' }),
+  )
+  assert.equal(created.status, 200)
+  const list = await api('GET', '/api/collections/prayers/records?perPage=100', a1.token)
+  assert.equal(list.status, 200)
+  assert.equal(ids(list.body).includes(created.body.id), false, 'modlitwa bez źródła wyciekła')
 })
 
 test('songs — NEGATYWNY: treści draftu niewidoczne (B-06)', async () => {

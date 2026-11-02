@@ -116,6 +116,9 @@ Konwencja ścieżek (wbudowane API PocketBase, żadnych własnych CRUD):
 | `deletion_tokens` | tylko superuser | tylko backend (hook) | tylko superuser | jednorazowe tokeny potwierdzające usunięcie; wyłącznie hashe |
 | `retention_reports` | admin | tylko backend (cron) | admin | raport retencji; `scope_json` bez danych osobowych |
 | `security_events` | admin | tylko backend (hook) | zakaz edycji i usuwania | zdarzenia bezpieczeństwa; e-mail maskowany i hash |
+| `content_imports` | tylko superuser | tylko backend (importer) | tylko superuser | znacznik wersji importu treści per pielgrzymka |
+| `feedback` | admin | publiczne (anonimowe) | admin | źródło, kategoria, treść i opcjonalne dane; **bez** `user` i `pilgrimage` |
+| `feedback_settings` | publiczne | admin | admin | pojedynczy rekord `anonymous_enabled`; brak rekordu = opinia wyłączona |
 
 ## 3. Endpointy specjalne
 
@@ -450,6 +453,37 @@ curl -sS -X PATCH "$BASE/api/collections/songs/records/$SONG_ID" \
 # expected: 204
 # Usunięcie pieśni (tylko admin). Sukces to pusta odpowiedź 204.
 curl -sS -X DELETE "$BASE/api/collections/songs/records/$SONG_DELETE_ID" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### content_imports
+
+```bash
+# api-example: content-imports-list
+# expected: 200
+# Znaczniki wersji importu treści (kolekcja wewnętrzna, tylko superuser).
+curl -sS "$BASE/api/collections/content_imports/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### feedback
+
+```bash
+# api-example: feedback-create
+# expected: 200
+# Zgłoszenie treści jest publiczne i anonimowe - bez tokenu i bez danych konta.
+curl -sS -X POST "$BASE/api/collections/feedback/records" \
+  -H "Content-Type: application/json" \
+  -d '{"source": "song_report", "category": "content_error", "message": "Przykładowe zgłoszenie błędu w pieśni.", "song_slug": "barka", "song_title": "Barka"}'
+```
+
+### feedback_settings
+
+```bash
+# api-example: feedback-settings-list
+# expected: 200
+# Odczyt publiczny; brak rekordu oznacza anonimową opinię wyłączoną.
+curl -sS "$BASE/api/collections/feedback_settings/records?perPage=1" \
   --oauth2-bearer "$TOKEN"
 ```
 
