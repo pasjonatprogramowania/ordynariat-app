@@ -39,7 +39,7 @@ jobs:
     # Tag z pusha leci na produkcję; ręczne wywołanie — na wybrane środowisko.
     environment: ${{ inputs.environment || 'production' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Ustal tag i środowisko
         id: vars

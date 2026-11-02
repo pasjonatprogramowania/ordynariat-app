@@ -16,7 +16,7 @@ jobs:
     name: Sprawdź nowe wydanie PocketBase
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Porównaj PB_VERSION z latest release
         env:
           GH_TOKEN: ${{ github.token }}
