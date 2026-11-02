@@ -116,6 +116,13 @@ export const handleNotificationClick = async (event: NotificationClickEventLike)
   event.waitUntil(opened)
 }
 
+/**
+ * Ścieżki wyłączone z SPA fallbacku: API, osobny panel `/admin/` i publiczne
+ * PDF-y. Bez tego service worker aplikacji pielgrzyma przechwytywałby panel
+ * organizatora i podgląd dokumentów, podstawiając własny index.html.
+ */
+export const NAVIGATION_DENYLIST: RegExp[] = [/^\/api\//, /^\/admin\//, /^\/documents\//]
+
 type RuntimeCachingRule = (typeof runtimeCachingOptions)[number]
 
 /** Buduje strategię Workboxa z reguły `runtimeCachingOptions` (ta sama semantyka co P-03). */
@@ -169,11 +176,12 @@ if (typeof self !== 'undefined' && 'registration' in self) {
   })
   precacheAndRoute(self.__WB_MANIFEST)
   cleanupOutdatedCaches()
-  // SPA fallback offline (P-03/T-11): głęboki link bez sieci dostaje index.html,
-  // ale żądanie do API nigdy nie udaje strony aplikacji.
+  // SPA fallback offline (P-03/T-11): głęboki link bez sieci dostaje index.html.
+  // API, panel organizatora i publiczne PDF-y mają własne odpowiedzi - SW nie
+  // może podstawić im index.html aplikacji pielgrzyma.
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-      denylist: [/^\/api\//],
+      denylist: NAVIGATION_DENYLIST,
     }),
   )
   for (const rule of runtimeCachingOptions) {

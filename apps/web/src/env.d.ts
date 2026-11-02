@@ -4,6 +4,8 @@
 /** Klucz publiczny VAPID (E5, C-03) - brak klucza wyłącza push, nie wysypuje buildu. */
 interface ImportMetaEnv {
   readonly VITE_VAPID_PUBLIC_KEY?: string
+  /** Konta demo (demo@user.pl / demo@admin.pl, kod 12345) - tylko development. */
+  readonly VITE_DEMO_ACCOUNTS?: string
 }
 
 declare module '*.vue' {

@@ -32,6 +32,7 @@ services:
       dockerfile: infra/docker/web.Dockerfile
       args:
         VITE_PB_URL: '${VITE_PB_URL:-http://localhost:8080}'
+        VITE_DEMO_ACCOUNTS: '${VITE_DEMO_ACCOUNTS:-}'
     image: 'ordynariat-web:local'
 
   admin:
@@ -41,6 +42,7 @@ services:
       args:
         VITE_BASE_PATH: /admin/
         VITE_PB_URL: '${VITE_PB_URL:-http://localhost:8080}'
+        VITE_DEMO_ACCOUNTS: '${VITE_DEMO_ACCOUNTS:-}'
     image: 'ordynariat-admin:local'
 
   caddy:

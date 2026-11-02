@@ -29,6 +29,10 @@ RUN test -n "$VITE_PB_URL" || (echo 'BŁĄD: brak VITE_PB_URL (publiczny adres A
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 ENV VITE_PB_URL=${VITE_PB_URL}
 
+# Konta demo włączamy wyłącznie przez jawny build arg (development).
+ARG VITE_DEMO_ACCOUNTS=
+ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
+
 RUN npm run build -w @ordynariat/admin
 
 # --- etap serwowania ------------------------------------------------------

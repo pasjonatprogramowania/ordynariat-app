@@ -19,7 +19,9 @@ const code = ref('')
 const error = ref('')
 const busy = ref(false)
 
-const valid = computed(() => otpCodeSchema.safeParse(code.value).success)
+const valid = computed(() =>
+  session.isDemoPending ? code.value === '12345' : otpCodeSchema.safeParse(code.value).success,
+)
 const email = computed(() => session.pendingEmail)
 
 const afterLogin = async (): Promise<void> => {
@@ -62,10 +64,19 @@ const resend = async (): Promise<void> => {
     <div class="q-mx-auto" style="max-width: 480px">
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('auth.codeSent', { email }) }}</p>
 
+      <q-banner
+        v-if="session.isDemoPending"
+        dense
+        class="bg-info text-white q-mb-md"
+        data-testid="admin-otp-demo-hint"
+      >
+        Konto demo: wpisz kod 12345.
+      </q-banner>
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
       <OtpCodeInput
         v-model="code"
+        :length="session.isDemoPending ? 5 : 6"
         :disabled="busy"
         class="q-mb-md"
         data-testid="admin-otp-code"

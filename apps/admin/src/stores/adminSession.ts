@@ -12,11 +12,29 @@ import {
   createRepositories,
   expiresAtFromToken,
   SessionStore,
+  toAppError,
 } from '@ordynariat/api-client'
 import type { AuthSession, Result, User } from '@ordynariat/shared'
-import { API_TIMEOUT_MS, fail, OTP_RESEND_SECONDS, otpCodeSchema, otpRequestSchema } from '@ordynariat/shared'
+import {
+  API_TIMEOUT_MS,
+  fail,
+  ok,
+  OTP_RESEND_SECONDS,
+  otpCodeSchema,
+  otpRequestSchema,
+  toUser,
+} from '@ordynariat/shared'
 
 const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
+
+/** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
+const DEMO_OTP_ID = 'demo'
+const DEMO_CODE = '12345'
+const DEMO_EMAILS = ['demo@user.pl', 'demo@admin.pl'] as const
+
+const isDemoAccountEmail = (email: string): boolean =>
+  import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&
+  (DEMO_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
 
 export const useAdminSessionStore = defineStore('adminSession', () => {
   const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
@@ -32,6 +50,10 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
   const token = ref(session.token)
 
   const isAuthenticated = computed(() => Boolean(token.value))
+  /** Oczekujący kod pochodzi z konta demo - wtedy obowiązuje kod `12345`. */
+  const isDemoPending = computed(
+    () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
+  )
   const isAdmin = computed(() => user.value?.role === 'admin')
   const userId = computed(() => user.value?.id ?? null)
 
@@ -53,6 +75,13 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
         details: [{ path: 'email', messageKey: 'validation.email' }],
       })
     }
+    // Konta demo: żadnego żądania do API i żadnej wysyłki e-maila.
+    if (isDemoAccountEmail(parsed.data.email)) {
+      pendingEmail.value = parsed.data.email.trim().toLowerCase()
+      pendingOtpId.value = DEMO_OTP_ID
+      resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      return ok({ otpId: DEMO_OTP_ID })
+    }
     const result = await repos.auth.requestOtp({ email: parsed.data.email })
     if (result.ok) {
       pendingEmail.value = parsed.data.email
@@ -64,6 +93,37 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
 
   /** Weryfikacja kodu - w API pole `code` nazywa się `password` (PocketBase). */
   const verifyOtp = async (code: string): Promise<Result<AuthSession>> => {
+    // Konta demo: kod 12345 poza schematem 6 cyfr, token z endpointu demo.
+    if (isDemoPending.value) {
+      if (code.trim() !== DEMO_CODE) {
+        return fail({ kind: 'validation', message: 'Kod demo to 12345.', retryable: false })
+      }
+      try {
+        const response = await client.post<{ token: string; record: unknown }>('/api/ordynariat/demo-login', {
+          email: pendingEmail.value,
+          code: DEMO_CODE,
+        })
+        const parsedUser = toUser(response.record)
+        if (!parsedUser.ok) {
+          return fail({
+            kind: 'validation',
+            message: 'Rekord konta demo jest niepoprawny.',
+            retryable: false,
+          })
+        }
+        const nextExpiresAt = expiresAtFromToken(response.token)
+        session.setSession(response.token, parsedUser.data)
+        token.value = response.token
+        user.value = parsedUser.data
+        expiresAt.value = nextExpiresAt
+        pendingOtpId.value = ''
+        pendingEmail.value = ''
+        return { ok: true, data: { token: response.token, user: parsedUser.data, expiresAt: nextExpiresAt } }
+      } catch (error) {
+        return fail(toAppError(error))
+      }
+    }
+
     const parsed = otpCodeSchema.safeParse(code)
     if (!parsed.success) {
       return fail({
@@ -117,6 +177,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     pendingOtpId,
     resendAvailableAt,
     isAuthenticated,
+    isDemoPending,
     isAdmin,
     userId,
     restore,

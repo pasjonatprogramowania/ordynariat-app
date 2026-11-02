@@ -6,7 +6,7 @@
  */
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
-import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordynariat/api-client'
+import { createPocketBaseClient, expiresAtFromToken, SessionStore, toAppError } from '@ordynariat/api-client'
 import type { AuthSession, Result, User } from '@ordynariat/shared'
 import { API_TIMEOUT_MS } from '@ordynariat/shared'
 
@@ -30,6 +30,15 @@ interface PendingOtp {
 }
 
 const PENDING_OTP_KEY = 'ordynariat:otp-pending'
+
+/** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
+const DEMO_OTP_ID = 'demo'
+const DEMO_CODE = '12345'
+const DEMO_EMAILS = ['demo@user.pl', 'demo@admin.pl'] as const
+
+const isDemoAccountEmail = (email: string): boolean =>
+  import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&
+  (DEMO_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
 
 /** Odczyt zapisanego stanu; uszkodzony albo obcy kształt ignorujemy. Kod OTP nigdy tu nie trafia. */
 const readPendingOtp = (): PendingOtp | null => {
@@ -101,6 +110,10 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   const isAuthenticated = computed(() => Boolean(token.value))
+  /** Oczekujący kod pochodzi z konta demo - wtedy obowiązuje kod `12345`. */
+  const isDemoPending = computed(
+    () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
+  )
   const isAdmin = computed(() => user.value?.role === 'admin')
   const userId = computed(() => user.value?.id ?? null)
   /** Token wygasł - sesję trzeba odnowić albo wylogować (F-08). */
@@ -119,7 +132,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Żądanie kodu OTP - odpowiedź nigdy nie ujawnia, czy konto istnieje (ADR-0003). */
   const requestOtp = async (email: string): Promise<Result<{ otpId: string }>> => {
-    const [{ otpRequestSchema, fail, OTP_RESEND_SECONDS }, repos] = await Promise.all([
+    const [{ otpRequestSchema, fail, ok, OTP_RESEND_SECONDS }, repos] = await Promise.all([
       import('@ordynariat/shared'),
       loadRepos(),
     ])
@@ -131,6 +144,14 @@ export const useSessionStore = defineStore('session', () => {
         retryable: false,
         details: [{ path: 'email', messageKey: 'validation.email' }],
       })
+    }
+    // Konta demo: żadnego żądania do API i żadnej wysyłki e-maila.
+    if (isDemoAccountEmail(parsed.data.email)) {
+      pendingEmail.value = parsed.data.email.trim().toLowerCase()
+      pendingOtpId.value = DEMO_OTP_ID
+      resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      persistPendingOtp()
+      return ok({ otpId: DEMO_OTP_ID })
     }
     const result = await repos.auth.requestOtp({ email: parsed.data.email })
     if (result.ok) {
@@ -144,7 +165,38 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Weryfikacja kodu - pole `code` to w API `password` (PocketBase). */
   const verifyOtp = async (code: string): Promise<Result<AuthSession>> => {
-    const [{ otpCodeSchema, fail }, repos] = await Promise.all([import('@ordynariat/shared'), loadRepos()])
+    const { otpCodeSchema, fail, toUser } = await import('@ordynariat/shared')
+
+    // Konta demo: kod 12345 poza schematem 6 cyfr, token z endpointu demo.
+    if (isDemoPending.value) {
+      if (code.trim() !== DEMO_CODE) {
+        return fail({ kind: 'validation', message: 'Kod demo to 12345.', retryable: false })
+      }
+      try {
+        const response = await client.post<{ token: string; record: unknown }>('/api/ordynariat/demo-login', {
+          email: pendingEmail.value,
+          code: DEMO_CODE,
+        })
+        const parsedUser = toUser(response.record)
+        if (!parsedUser.ok) {
+          return fail({
+            kind: 'validation',
+            message: 'Rekord konta demo jest niepoprawny.',
+            retryable: false,
+          })
+        }
+        const nextExpiresAt = expiresAtFromToken(response.token)
+        session.setSession(response.token, parsedUser.data)
+        token.value = response.token
+        user.value = parsedUser.data
+        expiresAt.value = nextExpiresAt
+        clearPendingOtp()
+        return { ok: true, data: { token: response.token, user: parsedUser.data, expiresAt: nextExpiresAt } }
+      } catch (error) {
+        return fail(toAppError(error))
+      }
+    }
+
     const parsed = otpCodeSchema.safeParse(code)
     if (!parsed.success) {
       return fail({
@@ -161,6 +213,7 @@ export const useSessionStore = defineStore('session', () => {
         retryable: false,
       })
     }
+    const repos = await loadRepos()
     const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
@@ -226,6 +279,7 @@ export const useSessionStore = defineStore('session', () => {
     pendingOtpId,
     resendAvailableAt,
     isAuthenticated,
+    isDemoPending,
     isAdmin,
     isExpired,
     userId,

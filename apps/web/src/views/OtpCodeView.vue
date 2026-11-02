@@ -10,6 +10,7 @@ import { useRouter } from 'vue-router'
 import { OtpCodeInput, ResendCooldown } from '@ordynariat/ui'
 import { OTP_MAX_ATTEMPTS, otpCodeSchema } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
+import { postLoginRedirect } from '@/utils/postLoginRedirect'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -20,7 +21,9 @@ const error = ref('')
 const busy = ref(false)
 const attempts = ref(0)
 
-const valid = computed(() => otpCodeSchema.safeParse(code.value).success)
+const valid = computed(() =>
+  session.isDemoPending ? code.value === '12345' : otpCodeSchema.safeParse(code.value).success,
+)
 const blocked = computed(() => attempts.value >= OTP_MAX_ATTEMPTS)
 
 const verify = async (): Promise<void> => {
@@ -42,6 +45,12 @@ const verify = async (): Promise<void> => {
         attempts.value >= OTP_MAX_ATTEMPTS
           ? t('auth.tooManyAttempts')
           : t('auth.attemptsLeft', { count: OTP_MAX_ATTEMPTS - attempts.value })
+      return
+    }
+    const target = postLoginRedirect(session.user?.role)
+    if (target.kind === 'admin') {
+      // Panel organizatora to osobna aplikacja - pełne przejście, nie router.
+      window.location.assign(target.href)
       return
     }
     await router.push({ name: 'moje-konto' })
@@ -67,10 +76,20 @@ const resend = async (): Promise<void> => {
       <h2 class="text-h5 q-mb-sm">{{ t('auth.codeLabel') }}</h2>
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('auth.codeSent') }}</p>
 
+      <q-banner
+        v-if="session.isDemoPending"
+        dense
+        class="bg-info text-white q-mb-md"
+        data-testid="otp-demo-hint"
+      >
+        Konto demo: wpisz kod 12345.
+      </q-banner>
+
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
       <OtpCodeInput
         v-model="code"
+        :length="session.isDemoPending ? 5 : 6"
         :disabled="busy || blocked"
         class="q-mb-md"
         data-testid="otp-code-input"

@@ -13,6 +13,8 @@ const session = useAdminSessionStore()
 const email = ref('')
 const error = ref('')
 const busy = ref(false)
+/** Podpowiedź z kontami demo tylko przy włączonym VITE_DEMO_ACCOUNTS. */
+const demoEnabled = import.meta.env.VITE_DEMO_ACCOUNTS === 'true'
 
 const submit = async (): Promise<void> => {
   error.value = ''
@@ -61,6 +63,10 @@ const submit = async (): Promise<void> => {
         data-testid="admin-login-submit"
         @click="submit"
       />
+
+      <p v-if="demoEnabled" class="text-caption text-grey-7 q-mt-md" data-testid="admin-login-demo-hint">
+        Konto demo: demo@admin.pl (organizator). Kod: 12345.
+      </p>
     </div>
   </q-page>
 </template>

@@ -26,12 +26,19 @@ COPY apps/web ./apps/web
 # Testy w apps/web importują budżety i skrypt budżetu (P-08) - vue-tsc
 # sprawdza także pliki __tests__, więc te ścieżki muszą istnieć w obrazie.
 COPY scripts/check-bundle-size.mjs scripts/check-bundle-size.mjs
+COPY scripts/sync-documents.mjs scripts/sync-documents.mjs
+COPY docs/to_display docs/to_display
 COPY tests/lighthouse tests/lighthouse
 
 # Adres API jest publiczny (nie sekret) i wstrzykiwany w czasie budowy.
 ARG VITE_PB_URL
 RUN test -n "$VITE_PB_URL" || (echo 'BŁĄD: brak VITE_PB_URL (publiczny adres API)' >&2; exit 1)
 ENV VITE_PB_URL=${VITE_PB_URL}
+
+# Konta demo włączamy wyłącznie przez jawny build arg (development).
+# Produkcyjny obraz nie dostaje tej zmiennej.
+ARG VITE_DEMO_ACCOUNTS=
+ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 
 RUN npm run build -w @ordynariat/web
 

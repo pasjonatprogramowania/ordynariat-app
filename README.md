@@ -237,6 +237,32 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
    Odpowiedź: `{"code":"123456","otpId":"..."}`. Endpoint działa wyłącznie
    poza produkcją. Konto tworzy się automatycznie przy pierwszym poprawnym kodzie.
 
+**Konta demo (development):** szybkie logowanie bez wysyłki e-maila.
+
+1. Dla `npm run dev` ustaw w `apps/web/.env.development.local` (plik ignorowany
+   przez git), a dla `npm run docker:up` w głównym `.env`:
+
+   ```bash
+   VITE_DEMO_ACCOUNTS=true
+   ```
+
+2. API musi działać z `APP_ENV=development` (endpoint demo rejestruje się
+   wyłącznie poza produkcją). W Dockerze wartość jest przekazywana jako build
+   arg `VITE_DEMO_ACCOUNTS`.
+3. Na ekranie logowania wpisz jeden z adresów:
+
+   - `demo@user.pl` — zwykły użytkownik (aplikacja pielgrzyma),
+   - `demo@admin.pl` — organizator (rola `admin`); po zalogowaniu w aplikacji pielgrzyma następuje automatyczne przejście do panelu `/admin/`.
+
+4. Kod dla obu kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
+   Żądanie kodu nie wysyła wiadomości.
+
+> **UWAGA:** to mechanizm wyłącznie deweloperski. **Przed buildem produkcyjnym
+> usuń `VITE_DEMO_ACCOUNTS` (m.in. z `apps/web/.env.development.local`) oraz plik
+> `apps/api/hooks/demoLogin.pb.js`.** Build wypisze w konsoli głośne
+> ostrzeżenie, a endpoint `/api/ordynariat/demo-login` jest niedostępny poza
+> `APP_ENV=development/local/test`.
+
 ---
 
 ## 5. Stan projektu

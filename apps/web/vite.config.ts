@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { manifestOptions } from './src/pwa/manifest'
@@ -26,12 +26,41 @@ if (process.platform === 'win32') {
   }
 }
 
+/**
+ * Ostrzeżenie build-time: konta demo nie mogą trafić na produkcję.
+ * `VITE_DEMO_ACCOUNTS=true` w buildzie produkcyjnym wypisuje głośny alert.
+ */
+const demoAccountsGuard = (): Plugin => ({
+  name: 'ordynariat-demo-accounts-guard',
+  apply: 'build',
+  configResolved(config) {
+    const env = loadEnv(config.mode, config.envDir, '')
+    const demoEnabled = (env.VITE_DEMO_ACCOUNTS ?? '').trim().toLowerCase() === 'true'
+    const production =
+      config.mode === 'production' || (env.VITE_APP_ENV ?? '').trim().toLowerCase() === 'production'
+    if (!demoEnabled || !production) return
+    config.logger.warn(
+      [
+        '',
+        '==============================================================',
+        '!!! KONTA DEMO SĄ WŁĄCZONE W BUILDZIE PRODUKCYJNYM',
+        '!!! (VITE_DEMO_ACCOUNTS=true).',
+        '!!! Usuń konta demo przed wdrożeniem: VITE_DEMO_ACCOUNTS,',
+        '!!! apps/web/.env.development.local oraz apps/api/hooks/demoLogin.pb.js.',
+        '==============================================================',
+        '',
+      ].join('\n'),
+    )
+  },
+})
+
 export default defineConfig({
   base: '/',
   devtools: { apply: 'serve' },
   // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
   optimizeDeps: { include: ['safe-stable-stringify'] },
   plugins: [
+    demoAccountsGuard(),
     vue({ template: { transformAssetUrls } }),
     // Jedno miejsce zmiany wyglądu: zmienne SASS Quasara (ADR-0015).
     // Ścieżka MUSI być absolutna - inaczej sass nie znajdzie pliku (import

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   handleNotificationClick,
   handlePush,
+  NAVIGATION_DENYLIST,
   type NotificationClickEventLike,
   type PushEventLike,
 } from '../sw'
@@ -30,10 +31,20 @@ const pushEvent = (text: () => string): PushEventLike => {
   }
 }
 
+const denied = (path: string): boolean => NAVIGATION_DENYLIST.some((pattern) => pattern.test(path))
+
 describe('sw', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     installScope()
+  })
+
+  it('SPA fallback nie przejmuje API, panelu admina ani PDF-ów', () => {
+    expect(denied('/api/collections/songs/records')).toBe(true)
+    expect(denied('/admin/')).toBe(true)
+    expect(denied('/admin/pielgrzymki')).toBe(true)
+    expect(denied('/documents/NASZA_SLUZBA_12_2025.pdf')).toBe(true)
+    expect(denied('/spiewnik/barka')).toBe(false)
   })
 
   it('poprawny JSON pokazuje powiadomienie z tytułem, treścią i adresem', async () => {
