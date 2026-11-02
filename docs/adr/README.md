@@ -67,6 +67,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0021](0021-pwa-auto-update.md) | Automatyczna aktualizacja PWA w tle | Zatwierdzony | 2026-10-31 |
 | [0022](0022-zbiorczy-import-tresci-paginacja-youtube.md) | Zbiorczy import treści, paginacja i link do YouTube | Zatwierdzony | 2026-11-01 |
 | [0023](0023-jakosc-tresci-kategorie-wyszukiwanie.md) | Jakość treści, kategorie i wyszukiwanie bez diakrytyków | Zatwierdzony | 2026-11-01 |
+| [0024](0024-anonimowy-feedback-i-zgloszenia.md) | Anonimowy feedback i zgłoszenia treści | Zatwierdzony | 2026-11-02 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

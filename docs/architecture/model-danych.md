@@ -489,6 +489,22 @@ Ustalenia zweryfikowane na kodzie PocketBase 0.40.5 ([ADR-0011](../adr/0011-pock
 | Limiter żądań domyślnie **wyłączony** i kluczowany po **IP** | Limity „per e-mail" wymagają własnego hooka z licznikiem w kolekcji |
 | Po udanym logowaniu kod jest kasowany, a e-mail oznaczany jako zweryfikowany | Brak dodatkowej weryfikacji e-maila w modelu |
 
+### 3.18 `feedback` — anonimowe opinie i zgłoszenia (ADR-0024)
+
+Kolekcja celowo **nie ma** relacji `user` ani `pilgrimage` i nie przechowuje
+adresu IP ani tokenu sesji. Pola: `source` (`song_report` albo
+`anonymous_survey`), `category`, `message` (do 10 000 znaków), opcjonalne
+`song_slug`/`song_title` oraz samoopisowe `university`, `university_other`,
+`gender`, `age`. `createRule` jest publiczna; hook `feedback.pb.js` odrzuca
+`anonymous_survey` (403), gdy `feedback_settings.anonymous_enabled` nie jest
+`true`. Odczyt, edycja i usuwanie tylko admin.
+
+### 3.19 `feedback_settings` — przełącznik anonimowej opinii (ADR-0024)
+
+Jeden rekord `{ anonymous_enabled: bool }`; odczyt publiczny, zapis admin.
+Brak rekordu oznacza `false` (opinia domyślnie wyłączona). Administrator
+włącza ją, tworząc lub edytując rekord w panelu PocketBase.
+
 ## 4. Reguły dostępu (API rules)
 
 Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-05`).
@@ -531,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 90790ec 2026-11-01 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 5f223f8 2026-11-02 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -624,6 +640,24 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         autodate updated
         relation user "-> users"
+    }
+    feedback {
+        select age
+        select category "wymagane"
+        autodate created
+        select gender
+        text message "wymagane"
+        text song_slug
+        text song_title
+        select source "wymagane"
+        select university
+        text university_other
+        autodate updated
+    }
+    feedback_settings {
+        bool anonymous_enabled
+        autodate created
+        autodate updated
     }
     groups {
         number capacity
@@ -899,6 +933,20 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | favorites.pilgrimage | relation | nie | brak danych osobowych |
 | favorites.updated | autodate | nie | brak danych osobowych |
 | favorites.user | relation | tak | okres pielgrzymki + 12 mies. |
+| feedback.age | select | nie | brak danych osobowych |
+| feedback.category | select | nie | brak danych osobowych |
+| feedback.created | autodate | nie | brak danych osobowych |
+| feedback.gender | select | nie | brak danych osobowych |
+| feedback.message | text | nie | brak danych osobowych |
+| feedback.song_slug | text | nie | brak danych osobowych |
+| feedback.song_title | text | nie | brak danych osobowych |
+| feedback.source | select | nie | brak danych osobowych |
+| feedback.university | select | nie | brak danych osobowych |
+| feedback.university_other | text | nie | brak danych osobowych |
+| feedback.updated | autodate | nie | brak danych osobowych |
+| feedback_settings.anonymous_enabled | bool | nie | brak danych osobowych |
+| feedback_settings.created | autodate | nie | brak danych osobowych |
+| feedback_settings.updated | autodate | nie | brak danych osobowych |
 | groups.capacity | number | nie | brak danych osobowych |
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
