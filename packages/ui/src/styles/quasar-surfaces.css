@@ -227,3 +227,27 @@ body.body--dark .q-item__label {
 .q-notification {
   border-radius: 12px;
 }
+
+/* Ciemny motyw: etykiety i ikony wszystkich przycisków są jasne. */
+body.body--dark .q-btn,
+body.body--dark .q-btn .q-btn__content,
+body.body--dark .q-btn .q-icon {
+  color: #f2f2f5 !important;
+}
+/* Obrys Quasar rysuje na `:before` z `currentColor` - wymuszamy kolor wprost. */
+body.body--dark .q-btn--outline:before {
+  border-color: #f2f2f5 !important;
+}
+
+@media print {
+  .q-header,
+  .q-drawer,
+  .q-footer,
+  .q-banner {
+    display: none !important;
+  }
+  .q-page-container {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

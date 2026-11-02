@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
 import ChordDiagram from '@ordynariat/ui/ChordDiagram.vue'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import {
+  Dark,
   QBtn,
   QCard,
   QChip,
@@ -15,10 +18,17 @@ import {
   QList,
   Quasar,
 } from 'quasar'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import SongView from '../SongView.vue'
+
+/** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
+const surfacesCssPath = [
+  resolve(process.cwd(), 'packages/ui/src/styles/quasar-surfaces.css'),
+  resolve(process.cwd(), '../../packages/ui/src/styles/quasar-surfaces.css'),
+].find((path) => existsSync(path))
 
 const { song, repos } = vi.hoisted(() => ({
   song: {
@@ -98,6 +108,7 @@ describe('SongView', () => {
   })
 
   afterEach(() => {
+    Dark.set(false)
     document.body.innerHTML = ''
   })
 
@@ -134,6 +145,23 @@ describe('SongView', () => {
     expect(cells[0]?.classList.contains('utd-lyrics')).toBe(true)
     expect(cells[1]?.classList.contains('utd-chords')).toBe(true)
     expect(cells[1]?.tagName).toBe('BUTTON')
+  })
+
+  it('w trybie ciemnym etykiety akordów są białe', async () => {
+    const { wrapper } = await mountSongView()
+
+    Dark.set(true)
+    await nextTick()
+
+    expect(wrapper.get('.utd-chord').classes()).toContain('text-white')
+  })
+
+  it('globalne style ciemnego motywu wymuszają jasne przyciski', () => {
+    expect(surfacesCssPath).toBeDefined()
+    const css = readFileSync(surfacesCssPath ?? '', 'utf8')
+
+    expect(css).toMatch(/body\.body--dark\s+\.q-btn[^{}]*\{[^}]*color:\s*#f2f2f5/i)
+    expect(css).toMatch(/body\.body--dark\s+\.q-btn--outline:before[^{}]*\{[^}]*border-color:\s*#f2f2f5/i)
   })
 
   it('po kliknięciu akordu zmienia tonację D -> E -> C -> D', async () => {
