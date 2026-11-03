@@ -75,6 +75,11 @@ const isFavorite = computed(() => (song.value ? favorites.isFavorite('song', son
 const offline = getActivePinia() ? useOfflineStore() : null
 const offlinePinned = computed(() => (song.value && offline ? offline.isSongPinned(song.value.slug) : false))
 
+/** Otwarcie pieśni zapisuje ją offline; przycisk pozostaje do odpięcia. */
+watch(song, (value) => {
+  if (value && offline && !offline.isSongPinned(value.slug)) offline.pinSong(value)
+})
+
 const toggleOffline = (): void => {
   if (!song.value || !offline) return
   if (offline.isSongPinned(song.value.slug)) {

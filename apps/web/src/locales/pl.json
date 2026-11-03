@@ -53,13 +53,6 @@
     "logout": "Wyloguj",
     "login": "Logowanie",
     "account": "Moje konto",
-    "copyLinks": "Kopiuj linki",
-    "copyPlan": "Kopiuj link do planu",
-    "copySongbook": "Kopiuj link do śpiewnika",
-    "copyPrayers": "Kopiuj link do modlitw",
-    "copyMap": "Kopiuj link do mapy",
-    "linkCopied": "Skopiowano link.",
-    "linkCopyFailed": "Nie udało się skopiować linku.",
     "logoutConfirmTitle": "Wylogować się?",
     "logoutConfirm": "Czy na pewno chcesz się wylogować?"
   },

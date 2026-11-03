@@ -42,6 +42,7 @@ vi.mock('@/stores/session', async () => {
       return this.user?.id ?? null
     },
     restore: () => undefined,
+    refreshUser: async () => ({ ok: true }),
     loadRepos: async () => ({ favorites: harness.favoritesRepo }),
   })
   harness.session = session

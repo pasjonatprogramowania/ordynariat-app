@@ -19,9 +19,11 @@ import {
   Quasar,
 } from 'quasar'
 import { nextTick } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useOfflineStore } from '@/stores/offline'
 import SongView from '../SongView.vue'
 
 /** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
@@ -65,6 +67,8 @@ vi.mock('@/stores/favorites', () => ({
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 async function mountSongView(slug = song.slug) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -77,7 +81,7 @@ async function mountSongView(slug = song.slug) {
 
   const wrapper = mount(SongView, {
     global: {
-      plugins: [Quasar, i18n, router],
+      plugins: [Quasar, i18n, router, pinia],
       components: {
         QBtn,
         QCard,
@@ -101,6 +105,7 @@ const byTestId = (id: string): HTMLElement | null => document.body.querySelector
 
 describe('SongView', () => {
   beforeEach(() => {
+    localStorage.clear()
     repos.songs.bySlug.mockReset()
     repos.songs.bySlug.mockResolvedValue({ ok: true, data: song })
     repos.feedback.create.mockReset()
@@ -117,6 +122,12 @@ describe('SongView', () => {
 
     expect(repos.songs.bySlug).toHaveBeenCalledWith('pil-1', song.slug)
     expect(wrapper.text()).toContain('Testowa pieśń')
+  })
+
+  it('zapisuje pieśń offline automatycznie po otwarciu', async () => {
+    await mountSongView()
+
+    expect(useOfflineStore().isSongPinned(song.slug)).toBe(true)
   })
 
   it('dzieli tekst na zwrotki i renderuje akordy po prawej stronie wersu', async () => {

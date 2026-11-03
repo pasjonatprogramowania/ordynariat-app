@@ -65,8 +65,9 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     () => session.isAuthenticated,
     (authenticated) => {
       if (authenticated) {
-        const id = pilgrimage.active?.id
-        if (id) void loadPersonalData(id)
+        // Po OTP lista pielgrzymek jest jeszcze pusta - ładujemy ją teraz,
+        // żeby pojawiła się przypisana pielgrzymka i wybór w szufladzie.
+        void loadAll()
         return
       }
       void writeQueue.clear().catch(() => undefined)

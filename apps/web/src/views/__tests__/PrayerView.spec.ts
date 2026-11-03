@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { QBtn, QCard, Quasar } from 'quasar'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useOfflineStore } from '@/stores/offline'
 import PrayerView from '../PrayerView.vue'
 
 const { prayer, repos } = vi.hoisted(() => ({
@@ -37,6 +39,8 @@ vi.mock('@/stores/favorites', () => ({
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 async function mountPrayerView(slug = prayer.slug) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -49,7 +53,7 @@ async function mountPrayerView(slug = prayer.slug) {
 
   const wrapper = mount(PrayerView, {
     global: {
-      plugins: [Quasar, i18n, router],
+      plugins: [Quasar, i18n, router, pinia],
       components: { QBtn, QCard, QPage: QPageStub },
     },
   })
@@ -59,6 +63,7 @@ async function mountPrayerView(slug = prayer.slug) {
 
 describe('PrayerView', () => {
   beforeEach(() => {
+    localStorage.clear()
     repos.prayers.bySlug.mockReset()
     repos.prayers.bySlug.mockResolvedValue({ ok: true, data: prayer })
   })
@@ -69,6 +74,12 @@ describe('PrayerView', () => {
     expect(repos.prayers.bySlug).toHaveBeenCalledWith('pil-1', prayer.slug)
     expect(wrapper.text()).toContain('Ojcze nasz')
     expect(wrapper.text()).toContain('Ojcze nasz, któryś jest w niebie')
+  })
+
+  it('zapisuje modlitwę offline automatycznie po otwarciu', async () => {
+    await mountPrayerView()
+
+    expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(true)
   })
 
   it('pokazuje pusty stan, gdy API nie zna slugu', async () => {

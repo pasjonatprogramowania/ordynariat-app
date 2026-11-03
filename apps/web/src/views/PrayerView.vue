@@ -60,6 +60,11 @@ const offlinePinned = computed(() =>
   prayer.value && offline ? offline.isPrayerPinned(prayer.value.slug) : false,
 )
 
+/** Otwarcie modlitwy zapisuje ją offline; przycisk pozostaje do odpięcia. */
+watch(prayer, (value) => {
+  if (value && offline && !offline.isPrayerPinned(value.slug)) offline.pinPrayer(value)
+})
+
 const toggleOffline = (): void => {
   if (!prayer.value || !offline) return
   if (offline.isPrayerPinned(prayer.value.slug)) {
