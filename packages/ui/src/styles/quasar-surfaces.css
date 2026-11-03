@@ -207,6 +207,15 @@ body.body--dark .admin-dialog-actions {
   overflow: hidden;
 }
 
+/*
+ * Separator listy jest górną krawędzią kolejnego wiersza. Zaokrąglony wiersz
+ * zakrzywia tę linię, więc wewnątrz listy z separatorami wiersze są proste;
+ * zaokrąglenie zostaje tylko na zewnętrznym obrysie listy.
+ */
+.q-list--separator > .q-item {
+  border-radius: 0;
+}
+
 .q-expansion-item + .q-expansion-item {
   margin-top: 8px;
 }

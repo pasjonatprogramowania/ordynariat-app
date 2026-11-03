@@ -6,7 +6,7 @@
  * działa auto-import z `@quasar/vite-plugin`). `Notify.create` jest atrapą.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { QBtn, QCard, QInput, QItem, QItemSection, QList, QMenu, Quasar } from 'quasar'
+import { QBtn, QCard, QInput, QItem, QItemLabel, QItemSection, QList, QMenu, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ok } from '@ordynariat/shared'
@@ -65,7 +65,7 @@ const mountCard = (): VueWrapper =>
     props: { pilgrimageId: 'p1' },
     global: {
       plugins: [Quasar, i18n],
-      components: { QCard, QInput, QBtn, QMenu, QList, QItem, QItemSection },
+      components: { QCard, QInput, QBtn, QMenu, QList, QItem, QItemSection, QItemLabel },
     },
   })
 
@@ -95,7 +95,7 @@ describe('CalendarFeedCard', () => {
     wrapper.unmount()
   })
 
-  it('kopiowanie woła schowek i pokazuje potwierdzenie', async () => {
+  it('kopiowanie pokazuje powiadomienie, że adres kalendarza został skopiowany', async () => {
     const wrapper = mountCard()
     await flushPromises()
 
@@ -103,9 +103,11 @@ describe('CalendarFeedCard', () => {
     await flushPromises()
 
     expect(clipboardWriteMock).toHaveBeenCalledWith(FEED_URL)
-    expect(notifyCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'positive', message: 'Skopiowano adres kalendarza' }),
-    )
+    expect(notifyCreateMock).toHaveBeenCalledTimes(1)
+    expect(notifyCreateMock).toHaveBeenCalledWith({
+      type: 'positive',
+      message: 'Skopiowano adres kalendarza',
+    })
     wrapper.unmount()
   })
 

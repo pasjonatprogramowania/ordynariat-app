@@ -63,40 +63,44 @@ const copy = async (): Promise<void> => {
         >
           <q-menu>
             <q-list style="min-width: 280px">
-              <q-item :disable="!webcalHref" :clickable="Boolean(webcalHref)">
+              <q-item
+                tag="a"
+                class="calendar-link"
+                data-testid="calendar-feed-webcal"
+                :href="webcalHref ?? undefined"
+                :disable="!webcalHref"
+                :clickable="Boolean(webcalHref)"
+              >
                 <q-item-section>
-                  <a
-                    data-testid="calendar-feed-webcal"
-                    :href="webcalHref ?? undefined"
-                    :aria-disabled="!webcalHref"
-                  >
-                    {{ t('calendar.subscribe') }}
-                  </a>
-                  <span class="text-caption text-grey-7">{{ t('calendar.subscribeHint') }}</span>
+                  <q-item-label>{{ t('calendar.subscribe') }}</q-item-label>
+                  <q-item-label caption>{{ t('calendar.subscribeHint') }}</q-item-label>
                 </q-item-section>
               </q-item>
-              <q-item :disable="!googleHref" :clickable="Boolean(googleHref)">
+              <q-item
+                tag="a"
+                class="calendar-link"
+                data-testid="calendar-feed-google"
+                :href="googleHref ?? undefined"
+                target="_blank"
+                rel="noopener noreferrer"
+                :disable="!googleHref"
+                :clickable="Boolean(googleHref)"
+              >
                 <q-item-section>
-                  <a
-                    data-testid="calendar-feed-google"
-                    :href="googleHref ?? undefined"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {{ t('calendar.google') }}
-                  </a>
+                  <q-item-label>{{ t('calendar.google') }}</q-item-label>
                 </q-item-section>
               </q-item>
-              <q-item :disable="!feedUrl" :clickable="Boolean(feedUrl)">
+              <q-item
+                tag="a"
+                class="calendar-link"
+                data-testid="calendar-feed-download"
+                :href="feedUrl ?? undefined"
+                :download="PLAN_ICS_FILENAME"
+                :disable="!feedUrl"
+                :clickable="Boolean(feedUrl)"
+              >
                 <q-item-section>
-                  <a
-                    data-testid="calendar-feed-download"
-                    :href="feedUrl ?? undefined"
-                    :download="PLAN_ICS_FILENAME"
-                    :aria-disabled="!feedUrl"
-                  >
-                    {{ t('calendar.downloadPlan') }}
-                  </a>
+                  <q-item-label>{{ t('calendar.downloadPlan') }}</q-item-label>
                 </q-item-section>
               </q-item>
             </q-list>
@@ -128,3 +132,26 @@ const copy = async (): Promise<void> => {
     </p>
   </q-card>
 </template>
+
+<style scoped>
+/*
+ * Pozycje menu są linkami (`q-item tag="a"`), ale mają wyglądać jak zwykłe
+ * wiersze listy: kolor tekstu z motywu, bez podkreślenia i bez niebieskiego
+ * koloru przeglądarki. Cały wiersz jest obszarem dotyku (min. 44 px).
+ */
+.calendar-link {
+  color: inherit;
+  text-decoration: none;
+  min-height: 44px;
+}
+
+.calendar-link:hover .q-item__label,
+.calendar-link:focus-visible .q-item__label {
+  text-decoration: underline;
+}
+
+.calendar-link:focus-visible {
+  outline: 2px solid var(--q-primary);
+  outline-offset: -2px;
+}
+</style>
