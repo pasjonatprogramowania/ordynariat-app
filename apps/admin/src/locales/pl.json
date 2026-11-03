@@ -663,6 +663,7 @@
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
+    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
     "title": "Ustawienia"
   },
   "documents": {

@@ -19,6 +19,10 @@ import { createUnauthorizedHandler } from './router/unauthorized'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui'
 import { useAdminSessionStore } from './stores/adminSession'
+import { applyAdminTextScale, applyAdminTheme, readAdminPrefs } from './utils/uiPrefs'
+
+const prefs = readAdminPrefs()
+if (prefs) applyAdminTextScale(prefs.fontScale)
 
 const app = createApp(App)
 
@@ -33,6 +37,8 @@ app.use(Quasar, {
     notify: ordinariatNotifyOptions,
   },
 })
+
+if (prefs) applyAdminTheme(prefs.dark)
 
 // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
 const adminSession = useAdminSessionStore()

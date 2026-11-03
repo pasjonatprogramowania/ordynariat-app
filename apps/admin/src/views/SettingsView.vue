@@ -2,56 +2,27 @@
 /** Ustawienia panelu: motyw jasny/ciemny i rozmiar tekstu (spójne z aplikacją pielgrzyma). */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Dark, setCssVar } from 'quasar'
-import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui'
+import { Dark } from 'quasar'
+import {
+  FONT_SCALES,
+  applyAdminTextScale,
+  applyAdminTheme,
+  persistAdminPrefs,
+  readAdminPrefs,
+} from '@/utils/uiPrefs'
 
 const { t } = useI18n()
 
-const KEY = 'ordynariat-admin:prefs'
-const FONT_SCALES = [100, 112, 125, 137] as const
-
-const read = (): { dark: boolean; fontScale: number } | null => {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { dark?: unknown; fontScale?: unknown }
-    return {
-      dark: parsed.dark === true,
-      fontScale: typeof parsed.fontScale === 'number' ? parsed.fontScale : 100,
-    }
-  } catch {
-    return null
-  }
-}
-
-const stored = read()
+const stored = readAdminPrefs()
 // Bez zapisanych preferencji zachowujemy aktualny motyw (nie wymuszamy jasnego).
 const dark = ref(stored?.dark ?? Dark.isActive)
 const fontScale = ref(stored?.fontScale ?? 100)
 
-const applyBrand = (dark: boolean): void => {
-  const brand = dark ? ordinariatDarkBrand : ordinariatBrand
-  for (const [name, value] of Object.entries(brand)) {
-    if (typeof value === 'string') setCssVar(name, value)
-  }
-}
-
-const applyTheme = (): void => {
-  Dark.set(dark.value)
-  applyBrand(dark.value)
-  document.documentElement.style.backgroundColor = dark.value ? '#121212' : '#D2D1CB'
-}
-
-const applyTextScale = (): void => {
-  document.documentElement.style.fontSize = fontScale.value === 100 ? '' : `${fontScale.value}%`
-}
+const applyTheme = (): void => applyAdminTheme(dark.value)
+const applyTextScale = (): void => applyAdminTextScale(fontScale.value)
 
 const persist = (): void => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ dark: dark.value, fontScale: fontScale.value }))
-  } catch {
-    /* ignore */
-  }
+  persistAdminPrefs({ dark: dark.value, fontScale: fontScale.value })
 }
 
 const toggleDark = (): void => {
@@ -98,6 +69,7 @@ applyTextScale()
         <q-icon name="mdi-format-size" color="primary" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
+          <p class="text-caption text-grey-7">{{ t('settings.fontSizeHint') }}</p>
         </div>
         <q-select
           :model-value="fontScale"
