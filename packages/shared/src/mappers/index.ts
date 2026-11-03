@@ -31,6 +31,7 @@ import type {
   ParticipantAdminEdit,
   ParticipantEdit,
   Pilgrimage,
+  PilgrimageDocument,
   PilgrimageEvent,
   PlanDay,
   Prayer,
@@ -52,6 +53,7 @@ import {
   newsRecordSchema,
   participantRecordSchema,
   personRecordSchema,
+  pilgrimageDocumentRecordSchema,
   pilgrimageRecordSchema,
   planDayRecordSchema,
   prayerRecordSchema,
@@ -681,6 +683,37 @@ export const toRawPerson = (person: Partial<Person>): RawRecord =>
     email: person.email,
     notes: person.notes,
     sort_order: person.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
+/* pilgrimage_documents - dokumenty pielgrzymki                         */
+/* ------------------------------------------------------------------ */
+
+export const toPilgrimageDocument = (record: unknown): Result<PilgrimageDocument> => {
+  const parsed = pilgrimageDocumentRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    description: text(raw.description),
+    fileUrl: text(raw.file_url),
+    sortOrder: number(raw.sort_order),
+    isPublished: bool(raw.is_published, false),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawPilgrimageDocument = (document: Partial<PilgrimageDocument>): RawRecord =>
+  compact({
+    pilgrimage: document.pilgrimage,
+    name: document.name,
+    description: document.description,
+    file_url: document.fileUrl,
+    sort_order: document.sortOrder,
+    is_published: document.isPublished,
   })
 
 /* ------------------------------------------------------------------ */

@@ -44,21 +44,21 @@ const onCategory = async (value: string): Promise<void> => {
 
 /** Pierwsza strona przy wejściu i przy zmianie pielgrzymki. */
 const start = async (id?: string): Promise<void> => {
-  if (!id) return
-  await Promise.all([library.prayers.load(id, { reset: true }), library.loadPrayerCategories(id)])
+  const source = id ?? pilgrimage.active?.id ?? ''
+  await Promise.all([library.prayers.load(source, { reset: true }), library.loadPrayerCategories(source)])
   scroller.value?.reset()
 }
 watch(() => pilgrimage.active?.id, start, { immediate: true })
 
 const onLoad = async (_index: number, done?: (stop?: boolean) => void): Promise<void> => {
-  const id = pilgrimage.active?.id
-  if (id) await library.prayers.load(id)
+  const source = pilgrimage.active?.id ?? ''
+  await library.prayers.load(source)
   done?.(!library.prayers.hasMore)
 }
 
 const retry = (): void => {
-  const id = pilgrimage.active?.id
-  if (id) void library.prayers.load(id)
+  const source = pilgrimage.active?.id ?? ''
+  void library.prayers.load(source)
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined

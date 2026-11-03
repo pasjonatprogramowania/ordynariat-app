@@ -48,16 +48,18 @@ let requestId = 0
 const slug = computed(() => String(route.params.slug ?? ''))
 
 const loadSong = async (): Promise<void> => {
-  const pilgrimageId = pilgrimage.active?.id
-  if (!pilgrimageId || !slug.value) {
+  if (!slug.value) {
     song.value = null
     loading.value = false
     return
   }
+  const pilgrimageId = pilgrimage.active?.id
   const current = ++requestId
   loading.value = true
   const repos = await session.loadRepos()
-  const result = await repos.songs.bySlug(pilgrimageId, slug.value)
+  const result = pilgrimageId
+    ? await repos.songs.bySlug(pilgrimageId, slug.value)
+    : await repos.songs.bySlugPublic(slug.value)
   if (current !== requestId) return
   song.value = result.ok ? result.data : null
   loading.value = false

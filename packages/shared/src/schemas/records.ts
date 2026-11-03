@@ -404,5 +404,19 @@ export type AccessLogRecord = z.infer<typeof accessLogRecordSchema>
 export type EmailMessageRecord = z.infer<typeof emailMessageRecordSchema>
 export type FeedbackRecord = z.infer<typeof feedbackRecordSchema>
 export type FeedbackSettingsRecord = z.infer<typeof feedbackSettingsRecordSchema>
+/** Kolekcja `pilgrimage_documents` - dokumenty widoczne dla przypisanego konta. */
+export const pilgrimageDocumentRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  name: text(200),
+  description: optionalText(1000),
+  file_url: optionalText(1000),
+  sort_order: optionalNumber,
+  is_published: optionalBool,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
 export type PersonRecord = z.infer<typeof personRecordSchema>
 export type NewsRecord = z.infer<typeof newsRecordSchema>
+export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSchema>

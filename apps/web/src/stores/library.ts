@@ -70,6 +70,8 @@ export const prayerCategoryList = (prayers: Prayer[]): string[] =>
 
 /** Rozmiar strony treści - 30 pozycji to kilka ekranów listy na telefonie. */
 const CONTENT_PAGE_SIZE = 30
+/** Publiczny śpiewnik/modlitwy: większa strona, bo rekordy powtarzają się między pielgrzymkami. */
+const PUBLIC_PAGE_SIZE = 200
 
 interface PageOptions {
   page: number
@@ -86,7 +88,7 @@ type PageLoader<T> = (pilgrimageId: string, options: PageOptions) => Promise<Res
  * i błąd ostatniego żądania. Błąd nie czyści już wczytanych pozycji — użytkownik
  * w terenie nie może stracić tego, co ma na ekranie.
  */
-const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
+const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => {
   /** `shallowRef`: lista jest podmieniana w całości, bez głębokiej reaktywności rekordów. */
   const items = shallowRef<T[]>([])
   const page = ref(0)
@@ -98,6 +100,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
   const category = ref('')
   let pilgrimageId = ''
   let requestId = 0
+  let started = false
 
   const hasMore = computed(() => page.value < totalPages.value)
 
@@ -106,8 +109,8 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
    * trwa nawet w trakcie innego żądania — wynik starszego jest odrzucany.
    */
   const load = async (id: string, options: { reset?: boolean } = {}): Promise<void> => {
-    if (!id) return
     pilgrimageId = id
+    started = true
     if (!options.reset && loading.value) return
     if (!options.reset && page.value > 0 && !hasMore.value) return
     const nextPage = options.reset ? 1 : page.value + 1
@@ -119,7 +122,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
     const selectedCategory = category.value.trim()
     const result = await fetchPage(id, {
       page: nextPage,
-      perPage: CONTENT_PAGE_SIZE,
+      perPage: id === '' ? PUBLIC_PAGE_SIZE : CONTENT_PAGE_SIZE,
       ...(search ? { search } : {}),
       ...(order ? { sort: order } : {}),
       ...(selectedCategory ? { category: selectedCategory } : {}),
@@ -130,7 +133,18 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
       error.value = result.error.message
       return
     }
-    items.value = options.reset ? result.data.items : [...items.value, ...result.data.items]
+    const merge = (existing: T[], incoming: T[]): T[] => {
+      if (!dedupeKey) return [...existing, ...incoming]
+      const seen = new Set(existing.map((item) => String((item as Record<string, unknown>)[dedupeKey])))
+      const unique = incoming.filter((item) => {
+        const key = String((item as Record<string, unknown>)[dedupeKey])
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      return [...existing, ...unique]
+    }
+    items.value = options.reset ? merge([], result.data.items) : merge(items.value, result.data.items)
     page.value = result.data.page
     totalPages.value = result.data.totalPages
   }
@@ -138,7 +152,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
   /** Nowa fraza = od nowa od strony pierwszej. */
   const search = async (value: string): Promise<void> => {
     query.value = value
-    if (!pilgrimageId) return
+    if (!started) return
     await load(pilgrimageId, { reset: true })
   }
 
@@ -146,7 +160,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
   const setSort = async (value: string): Promise<void> => {
     if (value === sort.value) return
     sort.value = value
-    if (!pilgrimageId) return
+    if (!started) return
     items.value = []
     page.value = 0
     totalPages.value = 0
@@ -157,7 +171,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>) => {
   const setCategory = async (value: string): Promise<void> => {
     if (value === category.value) return
     category.value = value
-    if (!pilgrimageId) return
+    if (!started) return
     items.value = []
     page.value = 0
     totalPages.value = 0
@@ -192,26 +206,30 @@ export const useLibraryStore = defineStore('library', () => {
 
   const songs = createPagedContent<Song>(async (pilgrimageId, options) => {
     const repos = await useSessionStore().loadRepos()
-    return repos.songs.page(pilgrimageId, options)
-  })
+    return pilgrimageId ? repos.songs.page(pilgrimageId, options) : repos.songs.pagePublic(options)
+  }, 'slug')
 
   const prayers = createPagedContent<Prayer>(async (pilgrimageId, options) => {
     const repos = await useSessionStore().loadRepos()
-    return repos.prayers.page(pilgrimageId, options)
-  })
+    return pilgrimageId ? repos.prayers.page(pilgrimageId, options) : repos.prayers.pagePublic(options)
+  }, 'slug')
 
   const songCategories = ref<string[]>([])
   const prayerCategories = ref<string[]>([])
 
   const loadSongCategories = async (pilgrimageId: string): Promise<void> => {
     const repos = await useSessionStore().loadRepos()
-    const result = await repos.songs.categories(pilgrimageId)
+    const result = pilgrimageId
+      ? await repos.songs.categories(pilgrimageId)
+      : await repos.songs.categoriesPublic()
     if (result.ok) songCategories.value = result.data
   }
 
   const loadPrayerCategories = async (pilgrimageId: string): Promise<void> => {
     const repos = await useSessionStore().loadRepos()
-    const result = await repos.prayers.categories(pilgrimageId)
+    const result = pilgrimageId
+      ? await repos.prayers.categories(pilgrimageId)
+      : await repos.prayers.categoriesPublic()
     if (result.ok) prayerCategories.value = result.data
   }
 

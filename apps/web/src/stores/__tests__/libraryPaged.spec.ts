@@ -4,8 +4,8 @@ import type { Paginated, Result, Song } from '@ordynariat/shared'
 
 const { repos } = vi.hoisted(() => ({
   repos: {
-    songs: { page: vi.fn() },
-    prayers: { page: vi.fn() },
+    songs: { page: vi.fn(), pagePublic: vi.fn() },
+    prayers: { page: vi.fn(), pagePublic: vi.fn() },
   },
 }))
 
@@ -33,6 +33,7 @@ describe('useLibraryStore - stronicowane pieśni', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     repos.songs.page.mockReset()
+    repos.songs.pagePublic.mockReset()
   })
 
   it('dopisuje kolejne strony i kończy, gdy nie ma więcej', async () => {
@@ -114,6 +115,38 @@ describe('useLibraryStore - stronicowane pieśni', () => {
       category: 'Maryjne',
     })
     expect(store.songs.items.map((item) => item.id)).toEqual(['b'])
+  })
+
+  it('tryb publiczny laduje przez pagePublic i wyszukuje ponownie przez pagePublic', async () => {
+    repos.songs.pagePublic
+      .mockResolvedValueOnce(page([song('a'), song('b')], 1, 1))
+      .mockResolvedValueOnce(page([song('b')], 1, 1))
+
+    const store = useLibraryStore()
+
+    await store.songs.load('')
+
+    expect(repos.songs.pagePublic).toHaveBeenLastCalledWith({ page: 1, perPage: 200 })
+    expect(store.songs.items.map((item) => item.id)).toEqual(['a', 'b'])
+
+    await store.songs.search('x')
+
+    expect(repos.songs.pagePublic).toHaveBeenLastCalledWith({ page: 1, perPage: 200, search: 'x' })
+    expect(store.songs.items.map((item) => item.id)).toEqual(['b'])
+  })
+
+  it('tryb publiczny usuwa duplikaty tego samego slugu między stronami', async () => {
+    repos.songs.pagePublic
+      .mockResolvedValueOnce(page([song('a'), song('b')], 1, 2))
+      .mockResolvedValueOnce(page([song('b'), song('c')], 2, 2))
+
+    const store = useLibraryStore()
+
+    await store.songs.load('')
+    await store.songs.load('')
+
+    expect(store.songs.items.map((item) => item.id)).toEqual(['a', 'b', 'c'])
+    expect(store.songs.hasMore).toBe(false)
   })
 
   it('błąd ustawia komunikat i nie gubi wczytanych pozycji', async () => {

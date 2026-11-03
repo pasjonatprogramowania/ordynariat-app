@@ -142,16 +142,14 @@
       "miasto": "Miasta",
       "start": "Start",
       "inne": "Inne"
-    }
+    },
+    "loginRequired": "Zaloguj się, aby zobaczyć mapę pielgrzymki."
   },
   "contact": {
     "title": "Kontakt i wsparcie",
-    "caregivers": "Opiekunowie",
-    "clergy": "Duchowni",
-    "groups": "Grupy komunikacyjne",
     "call": "Zadzwoń",
-    "join": "Dołącz",
-    "copied": "Skopiowano nazwę grupy"
+    "loginRequired": "Zaloguj się, aby zobaczyć kontakty pielgrzymki.",
+    "empty": "Brak kontaktów dla tej pielgrzymki."
   },
   "feedback": {
     "title": "Anonimowa opinia",
@@ -226,7 +224,9 @@
     "preview": "Podgląd",
     "preparing": "Dokument w przygotowaniu",
     "printTitle": "Drukuj dokument",
-    "printHint": "Jeśli okno drukowania się nie otworzy, kliknij Drukuj."
+    "printHint": "Jeśli okno drukowania się nie otworzy, kliknij Drukuj.",
+    "loginRequired": "Zaloguj się, aby zobaczyć dokumenty pielgrzymki.",
+    "empty": "Brak dokumentów dla tej pielgrzymki."
   },
   "settings": {
     "title": "Ustawienia",
@@ -239,7 +239,8 @@
     "fontSize": "Rozmiar tekstu",
     "language": "Język",
     "version": "Wersja aplikacji",
-    "checkUpdates": "Sprawdź aktualizacje"
+    "checkUpdates": "Sprawdź aktualizacje",
+    "fontSizeHint": "Możesz zmniejszyć tekst poniżej 100%, np. 80% lub 90%."
   },
   "auth": {
     "title": "Logowanie kodem",

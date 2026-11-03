@@ -329,3 +329,25 @@ export const newsFormSchema = z.object({
   sortOrder: z.number().optional(),
 })
 export type NewsFormInput = z.infer<typeof newsFormSchema>
+
+/** Adres dokumentu: pełny http(s) albo ścieżka publiczna w aplikacji (`/documents/...`). */
+const documentUrl = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (value) => value === '' || /^https?:\/\//.test(value) || value.startsWith('/'),
+    'validation.sourceUrl',
+  )
+  .optional()
+
+/** Dokument pielgrzymki - nazwa wymagana, plik opcjonalny (może być link). */
+export const pilgrimageDocumentFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  name: z.string().trim().min(1, 'validation.name').max(200, 'validation.name'),
+  description: optionalText(1000, 'validation.description'),
+  fileUrl: documentUrl,
+  sortOrder: z.number().optional(),
+  isPublished: z.boolean().optional(),
+})
+export type PilgrimageDocumentFormInput = z.infer<typeof pilgrimageDocumentFormSchema>

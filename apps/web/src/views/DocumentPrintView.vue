@@ -1,15 +1,43 @@
 <script setup lang="ts">
-/** Strona wydruku dokumentu - osadza PDF i otwiera okno drukowania. */
-import { computed, onMounted, onUnmounted } from 'vue'
+/** Strona wydruku dokumentu - dokument z API, osadza PDF i otwiera okno drukowania. */
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import { documents } from '@/data/documents'
+import type { PilgrimageDocument } from '@ordynariat/shared'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const route = useRoute()
+const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
 
-const doc = computed(() => documents.find((entry) => entry.id === route.params.id) ?? null)
+const doc = ref<PilgrimageDocument | null>(null)
+
+const docId = computed(() => String(route.params.id ?? ''))
+
+const fetchDoc = async (): Promise<void> => {
+  doc.value = null
+  const pilgrimageId = pilgrimage.active?.id ?? ''
+  if (!pilgrimageId || !docId.value) return
+  const repos = await session.loadRepos()
+  const result = await repos.documents.list(pilgrimageId)
+  if (!result.ok) return
+  doc.value = result.data.find((entry) => entry.id === docId.value) ?? null
+  // Druk po załadowaniu dokumentu - iframe może jeszcze nie być gotowy,
+  // więc awaryjnie drukujemy też po jego `load` (printOnce).
+  if (doc.value?.fileUrl && fallback === undefined) {
+    fallback = window.setTimeout(printOnce, 1500)
+  }
+}
+
+watch(
+  () => pilgrimage.active?.id,
+  () => void fetchDoc(),
+  { immediate: true },
+)
+
 let printed = false
 let fallback: number | undefined
 
@@ -19,13 +47,9 @@ const print = (): void => {
 }
 
 const printOnce = (): void => {
-  if (printed || !doc.value?.file) return
+  if (printed || !doc.value?.fileUrl) return
   print()
 }
-
-onMounted(() => {
-  if (doc.value?.file) fallback = window.setTimeout(printOnce, 1500)
-})
 
 onUnmounted(() => {
   if (fallback !== undefined) window.clearTimeout(fallback)
@@ -46,7 +70,13 @@ onUnmounted(() => {
       <span class="text-caption text-grey-7">{{ t('documents.printHint') }}</span>
     </div>
 
-    <iframe v-if="doc?.file" :src="doc.file" :title="doc.name" class="utd-print-frame" @load="printOnce" />
+    <iframe
+      v-if="doc?.fileUrl"
+      :src="doc.fileUrl"
+      :title="doc.name"
+      class="utd-print-frame"
+      @load="printOnce"
+    />
     <EmptyState v-else :title="t('documents.preparing')" />
   </q-page>
 </template>

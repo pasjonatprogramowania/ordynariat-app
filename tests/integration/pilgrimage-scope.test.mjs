@@ -92,7 +92,11 @@ async function setup() {
   if (pgA) return
   su = await superToken(base)
   pgA = await makePilgrimageApi(base, su, { name: 'Pielgrzymka A' })
-  pgB = await makePilgrimageApi(base, su, { name: 'Pielgrzymka B' })
+  pgB = await makePilgrimageApi(base, su, {
+    name: 'Pielgrzymka B',
+    status: 'draft',
+    enrollment_open: false,
+  })
   adminA = await createUser(su, { role: 'admin', assigned_pilgrimage: pgA.id })
   userA = await createUser(su, { assigned_pilgrimage: pgA.id })
   unassigned = await createUser(su)
@@ -123,7 +127,7 @@ test('konto bez przypisania czeka na przydział (zero pielgrzymek)', async () =>
   assert.deepEqual(ids(list.body), [])
 })
 
-test('admin pielgrzymki A nie widzi treści pielgrzymki B', async () => {
+test('admin pielgrzymki A nie widzi ani nie edytuje treści szkicu B', async () => {
   await setup()
   const songA = await api('POST', '/api/collections/songs/records', su, songPayload(pgA.id))
   const songB = await api('POST', '/api/collections/songs/records', su, songPayload(pgB.id))
@@ -134,6 +138,10 @@ test('admin pielgrzymki A nie widzi treści pielgrzymki B', async () => {
   assert.deepEqual(ids(list.body), [songA.body.id])
   const view = await api('GET', `/api/collections/songs/records/${songB.body.id}`, adminA.token)
   assert.ok([403, 404].includes(view.status), `oczekiwano 403/404, jest ${view.status}`)
+  const update = await api('PATCH', `/api/collections/songs/records/${songB.body.id}`, adminA.token, {
+    title: 'Niedozwolona zmiana',
+  })
+  assert.ok([403, 404].includes(update.status), `oczekiwano 403/404, jest ${update.status}`)
 })
 
 test('admin przypisuje konto tylko do swojej pielgrzymki', async () => {

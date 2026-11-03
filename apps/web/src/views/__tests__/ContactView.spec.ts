@@ -1,0 +1,102 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import { QBanner, QBtn, QCard, QIcon, Quasar } from 'quasar'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import ContactView from '../ContactView.vue'
+
+const sessionState = { isAuthenticated: false }
+
+const { repos } = vi.hoisted(() => ({
+  repos: { people: { list: vi.fn() } },
+}))
+
+vi.mock('@/stores/session', () => ({
+  useSessionStore: () => ({
+    get isAuthenticated() {
+      return sessionState.isAuthenticated
+    },
+    loadRepos: async () => repos,
+  }),
+}))
+
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: { id: 'p1' } }),
+}))
+
+const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+async function mountContactView() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/kontakt', name: 'kontakt', component: ContactView },
+      { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
+    ],
+  })
+  await router.push('/kontakt')
+  await router.isReady()
+
+  const wrapper = mount(ContactView, {
+    global: {
+      plugins: [Quasar, i18n, router],
+      components: { QBanner, QBtn, QCard, QIcon, QPage: QPageStub },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('ContactView', () => {
+  beforeEach(() => {
+    sessionState.isAuthenticated = false
+    repos.people.list.mockReset()
+  })
+
+  it('gość widzi komunikat o logowaniu i nie ma żądań do API', async () => {
+    const wrapper = await mountContactView()
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Zaloguj się, aby zobaczyć kontakty pielgrzymki.')
+    expect(repos.people.list).not.toHaveBeenCalled()
+  })
+
+  it('zalogowany widzi osoby z API i link tel:', async () => {
+    sessionState.isAuthenticated = true
+    repos.people.list.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'c1',
+          pilgrimage: 'p1',
+          name: 'Jan Przykładowy',
+          role: 'Koordynator trasy',
+          phone: '+48 000 000 001',
+          email: 'jan@example.com',
+          notes: 'Dostępny 8:00-20:00',
+        },
+      ],
+    })
+
+    const wrapper = await mountContactView()
+
+    expect(repos.people.list).toHaveBeenCalledWith('p1')
+    expect(wrapper.text()).toContain('Jan Przykładowy')
+    expect(wrapper.text()).toContain('Koordynator trasy')
+    expect(wrapper.text()).toContain('Dostępny 8:00-20:00')
+    expect(wrapper.find('a[href="tel:+48000000001"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="mailto:jan@example.com"]').exists()).toBe(true)
+  })
+
+  it('pusta lista pokazuje pusty stan', async () => {
+    sessionState.isAuthenticated = true
+    repos.people.list.mockResolvedValue({ ok: true, data: [] })
+
+    const wrapper = await mountContactView()
+
+    expect(repos.people.list).toHaveBeenCalledWith('p1')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Brak kontaktów dla tej pielgrzymki.')
+  })
+})

@@ -270,6 +270,19 @@ export interface Person {
   updatedAt?: string
 }
 
+/** Dokument pielgrzymki (PDF lub link) - widoczny dla przypisanego pielgrzyma. */
+export interface PilgrimageDocument {
+  id: string
+  pilgrimage: string
+  name: string
+  description?: string
+  fileUrl?: string
+  sortOrder?: number
+  isPublished: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
 /** Ogłoszenie pielgrzymki - treść publiczna po publikacji. */
 export interface NewsItem {
   id: string

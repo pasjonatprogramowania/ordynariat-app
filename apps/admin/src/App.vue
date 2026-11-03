@@ -151,6 +151,16 @@ watch(
         </q-item>
         <q-item
           clickable
+          :to="{ name: 'admin-documents' }"
+          :disable="!context.hasContext"
+          data-testid="admin-documents"
+        >
+          <q-item-section avatar><q-icon name="mdi-file-document-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.documents') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
           :to="{ name: 'admin-people' }"
           :disable="!context.hasContext"
           data-testid="admin-nav-osoby"

@@ -26,7 +26,9 @@
     "deleted": "Usunięto.",
     "records": "rekordów",
     "requiresReview": "Wymaga recenzji",
-    "requiresReviewHint": "Nie można opublikować treści bez kompletnej proweniencji: źródła, daty weryfikacji i statusu licencji. Uzupełnij dane w formularzu i zapisz rekord."
+    "requiresReviewHint": "Nie można opublikować treści bez kompletnej proweniencji: źródła, daty weryfikacji i statusu licencji. Uzupełnij dane w formularzu i zapisz rekord.",
+    "targets": "Dodaj do pielgrzymek",
+    "targetsHint": "Wybierz jedną lub więcej pielgrzymek."
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",
@@ -46,7 +48,8 @@
     "status": "Status systemu",
     "logout": "Wyloguj",
     "login": "Logowanie",
-    "settings": "Ustawienia"
+    "settings": "Ustawienia",
+    "documents": "Dokumenty"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -661,5 +664,19 @@
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
     "title": "Ustawienia"
+  },
+  "documents": {
+    "title": "Dokumenty",
+    "create": "Dodaj dokument",
+    "edit": "Edytuj dokument",
+    "name": "Nazwa",
+    "description": "Opis",
+    "fileUrl": "Adres pliku (PDF lub link)",
+    "published": "Widoczny dla pielgrzymów",
+    "empty": "Brak dokumentów",
+    "saved": "Dokument zapisany.",
+    "removed": "Dokument usunięty.",
+    "deleteTitle": "Usunąć dokument?",
+    "deleteConfirm": "Dokument zniknie z aplikacji pielgrzyma."
   }
 }

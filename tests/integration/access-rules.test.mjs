@@ -319,6 +319,25 @@ test('admin — widzi rekordy tylko własnej pielgrzymki (ADR-0026)', async () =
   assert.equal(ids(songs.body).includes(songB.id), false, 'admin widzi treść obcej pielgrzymki')
 })
 
+test('songs i prayers — anonim widzi opublikowane treści (ADR-0027)', async () => {
+  await setup()
+  const songList = await api('GET', '/api/collections/songs/records?perPage=100', null)
+  assert.equal(songList.status, 200)
+  assert.ok(ids(songList.body).includes(songA.id), 'brak publicznej pieśni')
+  assert.equal(ids(songList.body).includes(songB.id), false, 'pieśń szkicu wyciekła')
+
+  const prayer = await api('POST', '/api/collections/prayers/records', su, prayerPayload(pgA.id))
+  assert.equal(prayer.status, 200)
+  const publicPrayers = await api('GET', '/api/collections/prayers/records?perPage=100', null)
+  assert.equal(publicPrayers.status, 200)
+  assert.ok(ids(publicPrayers.body).includes(prayer.body.id), 'brak publicznej modlitwy')
+
+  const draftPrayer = await api('POST', '/api/collections/prayers/records', su, prayerPayload(pgB.id))
+  assert.equal(draftPrayer.status, 200)
+  const afterDraft = await api('GET', '/api/collections/prayers/records?perPage=100', null)
+  assert.equal(ids(afterDraft.body).includes(draftPrayer.body.id), false, 'modlitwa szkicu wyciekła')
+})
+
 const subPayload = (userId, extra = {}) => ({
   user: userId,
   endpoint: `https://push.example.com/sub/${uid()}`,

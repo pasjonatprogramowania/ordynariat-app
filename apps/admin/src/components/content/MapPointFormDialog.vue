@@ -5,14 +5,21 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { mapPointFormSchema } from '@ordynariat/shared'
 import type { MapPoint } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { coordinatesError } from '@/utils/plan'
+import { resolveTargets } from '@/utils/targets'
 import CoordinatePicker from './CoordinatePicker.vue'
 
 const CATEGORIES = ['stop', 'water', 'attraction', 'other']
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
+const context = useAdminContextStore()
+
+const isEdit = computed(() => Boolean(props.point))
+const targetOptions = computed(() => context.available.map((p) => ({ label: p.name, value: p.id })))
+const targets = ref<string[]>([])
 
 const props = defineProps<{ modelValue: boolean; pilgrimageId: string; point?: MapPoint | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -52,7 +59,10 @@ const resetFromPoint = (): void => {
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) resetFromPoint()
+    if (open) {
+      resetFromPoint()
+      targets.value = [props.pilgrimageId]
+    }
   },
 )
 
@@ -68,8 +78,9 @@ const close = (): void => emit('update:modelValue', false)
 
 const save = async (): Promise<void> => {
   const coordKey = coordinatesError(form.value.lat, form.value.lng)
+  const resolved = resolveTargets(targets.value, props.pilgrimageId)
   const parsed = mapPointFormSchema.safeParse({
-    pilgrimage: props.pilgrimageId,
+    pilgrimage: resolved[0] ?? props.pilgrimageId,
     name: form.value.name.trim(),
     description: form.value.description.trim() || undefined,
     lat: form.value.lat,
@@ -95,12 +106,27 @@ const save = async (): Promise<void> => {
   if (!parsed.success || coordKey) return
   busy.value = true
   try {
-    const result = props.point
-      ? await session.repos.mapPoints.update(props.point.id, parsed.data)
-      : await session.repos.mapPoints.create(parsed.data)
-    if (!result.ok) {
-      errors.value = { form: result.error.message || t('common.error') }
-      return
+    if (props.point) {
+      const result = await session.repos.mapPoints.update(props.point.id, parsed.data)
+      if (!result.ok) {
+        errors.value = { form: result.error.message || t('common.error') }
+        return
+      }
+    } else {
+      let saved = 0
+      let lastError = ''
+      for (const target of resolved) {
+        const result = await session.repos.mapPoints.create({ ...parsed.data, pilgrimage: target })
+        if (result.ok) saved += 1
+        else lastError = result.error.message || t('common.error')
+      }
+      if (saved === 0) {
+        errors.value = { form: lastError || t('common.error') }
+        return
+      }
+      if (saved < resolved.length) {
+        errors.value = { form: lastError || t('common.error') }
+      }
     }
     Notify.create({ type: 'positive', message: t('mapPoints.saved') })
     emit('saved')
@@ -122,6 +148,20 @@ const save = async (): Promise<void> => {
         <q-form data-testid="admin-mappoint-form" class="admin-form" @submit.prevent="save">
           <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
 
+          <q-select
+            v-if="!isEdit"
+            v-model="targets"
+            :options="targetOptions"
+            emit-value
+            map-options
+            multiple
+            use-chips
+            :label="t('common.targets')"
+            :hint="t('common.targetsHint')"
+            outlined
+            stack-label
+            data-testid="admin-mappoint-targets"
+          />
           <q-input
             v-model="form.name"
             :label="t('mapPoints.name')"

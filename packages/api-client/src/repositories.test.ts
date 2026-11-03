@@ -400,6 +400,28 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(new URL(calls[0]?.url ?? '').searchParams.get('fields')).toBe('category')
   })
 
+  it('pagePublic nie wysyla filtra pielgrzymki', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()]))
+
+    const result = await new SongsRepository(client()).pagePublic()
+
+    const params = new URL(calls[0]?.url ?? '').searchParams
+    const filter = params.get('filter') ?? ''
+    expect(filter).not.toContain('pilgrimage')
+    expect(result.ok).toBe(true)
+  })
+
+  it('bySlugPublic filtruje wylacznie po slugu i cacheuje pod kluczem public', async () => {
+    const { calls } = installFetch(() => pageBody([songRecord()], 1, 1, 1))
+
+    const result = await new SongsRepository(client()).bySlugPublic('barka')
+
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.searchParams.get('filter')).toBe('slug = "barka"')
+    expect(result.ok).toBe(true)
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:public:item:barka')
+  })
+
   it('wynik wyszukiwania nie trafia do cache - drugie szukanie idzie do sieci', async () => {
     const { calls } = installFetch(() => pageBody([]))
     const repo = new PrayersRepository(client())

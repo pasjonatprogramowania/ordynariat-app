@@ -8,10 +8,13 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { personFormSchema } from '@ordynariat/shared'
 import type { Person } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { resolveTargets } from '@/utils/targets'
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
+const context = useAdminContextStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -31,6 +34,9 @@ const open = computed({
 
 const isEdit = computed(() => Boolean(props.person))
 
+const targetOptions = computed(() => context.available.map((p) => ({ label: p.name, value: p.id })))
+const targets = ref<string[]>([])
+
 const name = ref('')
 const role = ref('')
 const phone = ref('')
@@ -49,6 +55,8 @@ watch(
     phone.value = person?.phone ?? ''
     email.value = person?.email ?? ''
     notes.value = person?.notes ?? ''
+    if (!person) targets.value = [props.pilgrimageId]
+    else targets.value = []
     errors.value = {}
   },
   { immediate: true },
@@ -57,8 +65,9 @@ watch(
 const messageOf = (key: string): string => (key.startsWith('validation.') ? t(key) : key)
 
 const save = async (): Promise<void> => {
+  const resolved = resolveTargets(targets.value, props.pilgrimageId)
   const parsed = personFormSchema.safeParse({
-    pilgrimage: props.pilgrimageId,
+    pilgrimage: resolved[0] ?? props.pilgrimageId,
     name: name.value,
     role: role.value.trim() || undefined,
     phone: phone.value.trim() || undefined,
@@ -76,13 +85,27 @@ const save = async (): Promise<void> => {
   }
   busy.value = true
   try {
-    const result =
-      isEdit.value && props.person
-        ? await session.repos.people.update(props.person.id, parsed.data)
-        : await session.repos.people.create(parsed.data)
-    if (!result.ok) {
-      errors.value = { form: result.error.message || t('common.error') }
-      return
+    if (isEdit.value && props.person) {
+      const result = await session.repos.people.update(props.person.id, parsed.data)
+      if (!result.ok) {
+        errors.value = { form: result.error.message || t('common.error') }
+        return
+      }
+    } else {
+      let saved = 0
+      let lastError = ''
+      for (const target of resolved) {
+        const result = await session.repos.people.create({ ...parsed.data, pilgrimage: target })
+        if (result.ok) saved += 1
+        else lastError = result.error.message || t('common.error')
+      }
+      if (saved === 0) {
+        errors.value = { form: lastError || t('common.error') }
+        return
+      }
+      if (saved < resolved.length) {
+        errors.value = { form: lastError || t('common.error') }
+      }
     }
     Notify.create({ type: 'positive', message: t('people.saved') })
     emit('saved')
@@ -103,6 +126,20 @@ const save = async (): Promise<void> => {
       <q-card-section class="admin-dialog-body admin-form">
         <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
 
+        <q-select
+          v-if="!isEdit"
+          v-model="targets"
+          :options="targetOptions"
+          emit-value
+          map-options
+          multiple
+          use-chips
+          :label="t('common.targets')"
+          :hint="t('common.targetsHint')"
+          outlined
+          stack-label
+          data-testid="admin-person-targets"
+        />
         <q-input
           v-model="name"
           :label="t('people.name')"

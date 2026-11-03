@@ -24,6 +24,7 @@ import {
   toParticipant,
   toPerson,
   toPilgrimage,
+  toPilgrimageDocument,
   toPlanDay,
   toPrayer,
   toPushSubscription,
@@ -41,6 +42,7 @@ import {
   toRawParticipantEdit,
   toRawPerson,
   toRawPilgrimage,
+  toRawPilgrimageDocument,
   toRawPlanDay,
   toRawPrayer,
   toRawPushSubscription,
@@ -76,6 +78,8 @@ import type {
   Person,
   PersonFormInput,
   Pilgrimage,
+  PilgrimageDocument,
+  PilgrimageDocumentFormInput,
   PilgrimageEvent,
   PlanDay,
   PlanDayFormInput,
@@ -414,7 +418,9 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     const search = (options.search ?? '').trim()
     const category = (options.category ?? '').trim()
     const sort = options.sort ?? ''
-    const conditions = [escapedPilgrimageFilter(pilgrimageId)]
+    // Pusty identyfikator = tryb publiczny (śpiewnik i modlitwy, ADR-0027):
+    // reguła API ogranicza wynik do opublikowanych treści.
+    const conditions = pilgrimageId ? [escapedPilgrimageFilter(pilgrimageId)] : []
     if (search) {
       const normalized = normalizeSearchText(search)
       conditions.push(
@@ -435,7 +441,7 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
 
   /** Kategorie treści pielgrzymki (bez duplikatów, alfabetycznie) - do filtra UI. */
   protected async listCategories(pilgrimageId: string): Promise<Result<string[]>> {
-    return cachedResultOnce(this.collection, `${pilgrimageId}:categories`, async () => {
+    return cachedResultOnce(this.collection, `${pilgrimageId || 'public'}:categories`, async () => {
       try {
         const values = new Set<string>()
         let page = 1
@@ -446,7 +452,7 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
               page,
               perPage: 500,
               fields: 'category',
-              filter: escapedPilgrimageFilter(pilgrimageId),
+              ...(pilgrimageId ? { filter: escapedPilgrimageFilter(pilgrimageId) } : {}),
             },
           })
           for (const item of response.items) {
@@ -475,11 +481,11 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     slug: string,
     notFoundMessage: string,
   ): Promise<Result<T>> {
-    return cachedResultOnce(this.collection, `${pilgrimageId}:item:${slug}`, async () => {
+    return cachedResultOnce(this.collection, `${pilgrimageId || 'public'}:item:${slug}`, async () => {
       const result = await this.listPageRecords(this.collection, this.decoder, {
         page: 1,
         perPage: 1,
-        filter: `${escapedPilgrimageFilter(pilgrimageId)} && slug = "${escapeFilterValue(slug)}"`,
+        filter: `${pilgrimageId ? escapedPilgrimageFilter(pilgrimageId) + ' && ' : ''}slug = "${escapeFilterValue(slug)}"`,
       })
       if (!result.ok) return result
       const found = result.data.items[0]
@@ -521,6 +527,18 @@ export class SongsRepository extends PilgrimageContentRepository<Song, SongFormI
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Song>> {
     return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono pieśni.')
   }
+
+  async pagePublic(options: ListOptions = {}): Promise<Result<Paginated<Song>>> {
+    return this.searchPage('', options)
+  }
+
+  async bySlugPublic(slug: string): Promise<Result<Song>> {
+    return this.findBySlug('', slug, 'Nie znaleziono pieśni.')
+  }
+
+  async categoriesPublic(): Promise<Result<string[]>> {
+    return this.listCategories('')
+  }
 }
 
 export class PrayersRepository extends PilgrimageContentRepository<Prayer, PrayerFormInput> {
@@ -537,6 +555,18 @@ export class PrayersRepository extends PilgrimageContentRepository<Prayer, Praye
 
   async bySlug(pilgrimageId: string, slug: string): Promise<Result<Prayer>> {
     return this.findBySlug(pilgrimageId, slug, 'Nie znaleziono modlitwy.')
+  }
+
+  async pagePublic(options: ListOptions = {}): Promise<Result<Paginated<Prayer>>> {
+    return this.searchPage('', options)
+  }
+
+  async bySlugPublic(slug: string): Promise<Result<Prayer>> {
+    return this.findBySlug('', slug, 'Nie znaleziono modlitwy.')
+  }
+
+  async categoriesPublic(): Promise<Result<string[]>> {
+    return this.listCategories('')
   }
 }
 
@@ -589,6 +619,36 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* ------------------------------------------------------------------ */
 /* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
 /* ------------------------------------------------------------------ */
+
+export class PilgrimageDocumentsRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<PilgrimageDocument[]>> {
+    return this.listRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async create(input: PilgrimageDocumentFormInput): Promise<Result<PilgrimageDocument>> {
+    return this.createRecord(
+      COLLECTIONS.pilgrimageDocuments,
+      toRawPilgrimageDocument(input),
+      toPilgrimageDocument,
+    )
+  }
+
+  async update(id: string, patch: Partial<PilgrimageDocumentFormInput>): Promise<Result<PilgrimageDocument>> {
+    return this.updateRecord(
+      COLLECTIONS.pilgrimageDocuments,
+      id,
+      toRawPilgrimageDocument(patch),
+      toPilgrimageDocument,
+    )
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.pilgrimageDocuments, id)
+  }
+}
 
 export class PeopleRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Person[]>> {
@@ -1305,6 +1365,7 @@ export interface Repositories {
   mapPoints: MapPointsRepository
   news: NewsRepository
   people: PeopleRepository
+  documents: PilgrimageDocumentsRepository
   participants: ParticipantsRepository
   favorites: FavoritesRepository
   userPoints: UserPointsRepository
@@ -1331,6 +1392,7 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   mapPoints: new MapPointsRepository(client),
   news: new NewsRepository(client),
   people: new PeopleRepository(client),
+  documents: new PilgrimageDocumentsRepository(client),
   participants: new ParticipantsRepository(client),
   favorites: new FavoritesRepository(client),
   userPoints: new UserPointsRepository(client),

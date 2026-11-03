@@ -1,102 +1,118 @@
 <script setup lang="ts">
-/** Kontakt i wsparcie - opiekunowie, duchowni, grupy komunikacyjne. */
-import { ref } from 'vue'
+/** Kontakt i wsparcie - osoby z API dla aktywnej pielgrzymki. */
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
+import type { Person } from '@ordynariat/shared'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+const router = useRouter()
+const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
 
-const caregivers = [
-  { name: 'Jan Kowalski', role: 'Koordynator trasy', note: 'Dostępny 8:00-20:00', phone: '+48 000 000 000' },
-  {
-    name: 'Anna Nowak',
-    role: 'Opieka medyczna',
-    note: 'Kontakt tylko w nagłych wypadkach',
-    phone: '+48 000 000 000',
-  },
-]
-const clergy = [
-  {
-    name: 'Ks. Tomasz Wiśniewski',
-    role: 'Kapelan',
-    note: 'Spowiedź na postojach i w marszu',
-    phone: '+48 000 000 000',
-  },
-]
-const groups = [
-  { name: 'Grupa Główna', desc: 'Najważniejsze ogłoszenia i komunikaty organizatorów.' },
-  { name: 'Grupa Muzyczna', desc: 'Informacje dla śpiewających i grających.' },
-]
+const people = ref<Person[]>([])
+const loading = ref(false)
+const error = ref('')
 
-const copied = ref('')
-const copy = async (name: string): Promise<void> => {
+/** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
+let requestId = 0
+
+const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
+
+const telHref = (phone: string): string => `tel:${phone.replace(/\s/g, '')}`
+
+const fetchPeople = async (): Promise<void> => {
+  // Gość widzi bramkę logowania - żadnych żądań do API.
+  if (!session.isAuthenticated) return
+  const id = pilgrimageId.value
+  if (!id) return
+  const current = ++requestId
+  loading.value = true
+  error.value = ''
+  people.value = []
   try {
-    await navigator.clipboard.writeText(name)
-    copied.value = name
-    window.setTimeout(() => (copied.value = ''), 2000)
-  } catch {
-    /* brak schowka */
+    const repos = await session.loadRepos()
+    const result = await repos.people.list(id)
+    if (current !== requestId) return
+    if (!result.ok) {
+      error.value = result.error.message || t('common.error')
+      return
+    }
+    people.value = result.data
+  } finally {
+    if (current === requestId) loading.value = false
   }
 }
+
+watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), { immediate: true })
 </script>
 
 <template>
   <q-page padding>
-    <h2 class="text-subtitle1 q-mb-sm">{{ t('contact.caregivers') }}</h2>
-    <q-card v-for="person in caregivers" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
-      <div class="row items-start q-gutter-md">
-        <q-icon name="mdi-phone" color="primary" size="28px" />
-        <div class="col">
-          <p class="text-body1 text-weight-bold">{{ person.name }}</p>
-          <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <q-btn
-            color="primary"
-            no-caps
-            icon="mdi-phone"
-            class="q-mt-sm q-btn--action"
-            :label="t('contact.call')"
-            :href="`tel:${person.phone.replace(/\s/g, '')}`"
-          />
-        </div>
-      </div>
-    </q-card>
+    <EmptyState
+      v-if="!session.isAuthenticated"
+      icon="mdi-account-lock-outline"
+      :title="t('contact.loginRequired')"
+      :action-label="t('account.loginCta')"
+      @action="router.push({ name: 'logowanie' })"
+    />
 
-    <h2 class="text-subtitle1 q-mt-md q-mb-sm">{{ t('contact.clergy') }}</h2>
-    <q-card v-for="person in clergy" :key="person.name" flat bordered class="q-pa-md q-mb-sm">
-      <div class="row items-start q-gutter-md">
-        <q-icon name="mdi-church" color="primary" size="28px" />
-        <div class="col">
-          <p class="text-body1 text-weight-bold">{{ person.name }}</p>
-          <p class="text-body2">{{ person.role }} - {{ person.note }}</p>
-          <q-btn
-            color="primary"
-            no-caps
-            icon="mdi-phone"
-            class="q-mt-sm q-btn--action"
-            :label="t('contact.call')"
-            :href="`tel:${person.phone.replace(/\s/g, '')}`"
-          />
-        </div>
-      </div>
-    </q-card>
+    <template v-else>
+      <q-banner v-if="error" class="bg-warning text-white q-mb-md" role="alert">
+        {{ error }}
+        <template #action>
+          <q-btn flat no-caps :label="t('common.retry')" @click="fetchPeople" />
+        </template>
+      </q-banner>
 
-    <h2 class="text-subtitle1 q-mt-md q-mb-sm">{{ t('contact.groups') }}</h2>
-    <q-card v-for="group in groups" :key="group.name" flat bordered class="q-pa-md q-mb-sm">
-      <div class="row items-start q-gutter-md">
-        <q-icon name="mdi-forum-outline" color="primary" size="28px" />
-        <div class="col">
-          <p class="text-body1 text-weight-bold">{{ group.name }}</p>
-          <p class="text-body2">{{ group.desc }}</p>
-          <q-btn
-            outline
-            color="primary"
-            no-caps
-            icon="mdi-content-copy"
-            class="q-btn--action q-mt-sm"
-            :label="copied === group.name ? t('contact.copied') : t('contact.join')"
-            @click="copy(group.name)"
-          />
-        </div>
+      <ListSkeleton v-if="loading && !people.length" :rows="3" />
+
+      <EmptyState
+        v-else-if="!loading && !people.length && !error"
+        icon="mdi-account-outline"
+        :title="t('contact.empty')"
+      />
+
+      <div v-else>
+        <q-card v-for="person in people" :key="person.id" flat bordered class="q-pa-md q-mb-sm">
+          <div class="row items-start q-gutter-md">
+            <q-icon name="mdi-account-outline" color="primary" size="28px" />
+            <div class="col">
+              <p class="text-body1 text-weight-bold">{{ person.name }}</p>
+              <p v-if="person.role" class="text-body2">{{ person.role }}</p>
+              <p v-if="person.notes" class="text-body2">{{ person.notes }}</p>
+              <div class="row q-gutter-sm q-mt-sm">
+                <q-btn
+                  v-if="person.phone"
+                  color="primary"
+                  no-caps
+                  icon="mdi-phone"
+                  class="q-btn--action"
+                  :label="t('contact.call')"
+                  :aria-label="`${t('contact.call')}: ${person.name}`"
+                  :href="telHref(person.phone)"
+                />
+                <a v-if="person.email" class="utd-contact-mail" :href="`mailto:${person.email}`">
+                  {{ person.email }}
+                </a>
+              </div>
+            </div>
+          </div>
+        </q-card>
       </div>
-    </q-card>
+    </template>
   </q-page>
 </template>
+
+<style scoped>
+.utd-contact-mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+</style>

@@ -14,10 +14,13 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { notifyLater } from '@/app/notifyLater'
 import { mapPilgrimIcon } from '@/icon-set'
 import { escapeHtml } from '@ordynariat/ui'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
+import { useSessionStore } from '@/stores/session'
 
 const { t, te } = useI18n()
 const library = useLibraryStore()
+const session = useSessionStore()
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -284,6 +287,7 @@ const focusPoint = (point: { lat: number; lng: number }): void => {
 }
 
 onMounted(() => {
+  if (!session.isAuthenticated) return
   if (!mapElement.value) return
   map = L.map(mapElement.value, { zoomControl: false }).setView([52.2, 21.1], 10)
   L.control.zoom({ position: 'topright' }).addTo(map)
@@ -316,119 +320,133 @@ onBeforeUnmount(() => map?.remove())
 
 <template>
   <q-page padding>
-    <div class="map-sticky">
-      <div ref="mapElement" class="q-mb-sm" :style="{ height: mapHeight, transition: 'height 0.3s ease' }" />
+    <EmptyState
+      v-if="!session.isAuthenticated"
+      icon="mdi-account-lock-outline"
+      :title="t('map.loginRequired')"
+      :action-label="t('account.loginCta')"
+      @action="$router.push({ name: 'logowanie' })"
+    />
 
-      <div class="row items-center justify-between q-mb-sm q-gutter-sm">
-        <q-btn
-          outline
-          color="primary"
-          no-caps
-          class="q-btn--action"
-          :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
-          :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
-          @click="togglePanel"
+    <template v-else>
+      <div class="map-sticky">
+        <div
+          ref="mapElement"
+          class="q-mb-sm"
+          :style="{ height: mapHeight, transition: 'height 0.3s ease' }"
         />
-        <q-btn
-          v-if="!panelHidden"
-          outline
-          color="primary"
-          no-caps
-          class="q-btn--action"
-          icon="mdi-fit-to-page-outline"
-          :label="t('map.fit')"
-          :disable="!visiblePoints.length"
-          @click="fitAll"
-        />
-      </div>
-    </div>
 
-    <template v-if="!panelHidden">
-      <div class="row q-gutter-sm q-mb-sm">
-        <q-chip
-          color="primary"
-          :outline="tab !== 'route'"
-          :text-color="tab === 'route' ? 'white' : undefined"
-          clickable
-          @click="tab = 'route'"
-        >
-          {{ t('map.route') }}
-        </q-chip>
-        <q-chip
-          color="primary"
-          :outline="tab !== 'saved'"
-          :text-color="tab === 'saved' ? 'white' : undefined"
-          clickable
-          @click="tab = 'saved'"
-        >
-          {{ t('map.saved', { count: library.mapPoints.length }) }}
-        </q-chip>
-        <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
-          {{ t('map.myLocation') }}
-        </q-chip>
+        <div class="row items-center justify-between q-mb-sm q-gutter-sm">
+          <q-btn
+            outline
+            color="primary"
+            no-caps
+            class="q-btn--action"
+            :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
+            :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
+            @click="togglePanel"
+          />
+          <q-btn
+            v-if="!panelHidden"
+            outline
+            color="primary"
+            no-caps
+            class="q-btn--action"
+            icon="mdi-fit-to-page-outline"
+            :label="t('map.fit')"
+            :disable="!visiblePoints.length"
+            @click="fitAll"
+          />
+        </div>
       </div>
 
-      <q-scroll-area class="q-mb-sm" style="height: 56px" :aria-label="t('map.categoriesLabel')">
-        <div class="row no-wrap items-center q-gutter-xs q-px-md">
+      <template v-if="!panelHidden">
+        <div class="row q-gutter-sm q-mb-sm">
           <q-chip
-            v-for="category in categories"
-            :key="category.key"
+            color="primary"
+            :outline="tab !== 'route'"
+            :text-color="tab === 'route' ? 'white' : undefined"
             clickable
-            :outline="hiddenCategories.includes(category.key)"
-            :color="hiddenCategories.includes(category.key) ? undefined : 'primary'"
-            :text-color="hiddenCategories.includes(category.key) ? undefined : 'white'"
-            :aria-pressed="!hiddenCategories.includes(category.key)"
-            @click="toggleCategory(category.key)"
+            @click="tab = 'route'"
           >
-            {{ category.label }} {{ category.count }}
+            {{ t('map.route') }}
+          </q-chip>
+          <q-chip
+            color="primary"
+            :outline="tab !== 'saved'"
+            :text-color="tab === 'saved' ? 'white' : undefined"
+            clickable
+            @click="tab = 'saved'"
+          >
+            {{ t('map.saved', { count: library.mapPoints.length }) }}
+          </q-chip>
+          <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
+            {{ t('map.myLocation') }}
           </q-chip>
         </div>
-      </q-scroll-area>
 
-      <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
-      <q-list bordered separator class="q-mb-md">
-        <q-item v-for="point in visiblePoints" :key="point.id" clickable @click="focusPoint(point)">
-          <q-item-section>
-            <q-item-label>{{ point.name }}</q-item-label>
-            <q-item-label caption>{{ point.description }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <div class="row items-center q-gutter-xs">
-              <q-chip v-if="point.distanceKm != null" size="sm" outline>
-                {{ point.distanceKm.toLocaleString('pl-PL') }} km
-              </q-chip>
-              <q-btn
-                flat
-                dense
-                round
-                icon="mdi-navigation"
-                :href="navigationUrl(point.lat, point.lng)"
-                target="_blank"
-                rel="noopener"
-                :aria-label="t('plan.navigate')"
-                @click.stop
-              />
-              <q-btn
-                flat
-                dense
-                round
-                icon="mdi-chevron-right"
-                :aria-label="t('map.showOnMap')"
-                @click.stop="focusPoint(point)"
-              />
-            </div>
-          </q-item-section>
-        </q-item>
-      </q-list>
+        <q-scroll-area class="q-mb-sm" style="height: 56px" :aria-label="t('map.categoriesLabel')">
+          <div class="row no-wrap items-center q-gutter-xs q-px-md">
+            <q-chip
+              v-for="category in categories"
+              :key="category.key"
+              clickable
+              :outline="hiddenCategories.includes(category.key)"
+              :color="hiddenCategories.includes(category.key) ? undefined : 'primary'"
+              :text-color="hiddenCategories.includes(category.key) ? undefined : 'white'"
+              :aria-pressed="!hiddenCategories.includes(category.key)"
+              @click="toggleCategory(category.key)"
+            >
+              {{ category.label }} {{ category.count }}
+            </q-chip>
+          </div>
+        </q-scroll-area>
 
-      <q-btn
-        flat
-        color="primary"
-        no-caps
-        icon-right="mdi-arrow-right"
-        :label="t('map.savedPoints')"
-        :to="{ name: 'mapa-punkty' }"
-      />
+        <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
+        <q-list bordered separator class="q-mb-md">
+          <q-item v-for="point in visiblePoints" :key="point.id" clickable @click="focusPoint(point)">
+            <q-item-section>
+              <q-item-label>{{ point.name }}</q-item-label>
+              <q-item-label caption>{{ point.description }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <div class="row items-center q-gutter-xs">
+                <q-chip v-if="point.distanceKm != null" size="sm" outline>
+                  {{ point.distanceKm.toLocaleString('pl-PL') }} km
+                </q-chip>
+                <q-btn
+                  flat
+                  dense
+                  round
+                  icon="mdi-navigation"
+                  :href="navigationUrl(point.lat, point.lng)"
+                  target="_blank"
+                  rel="noopener"
+                  :aria-label="t('plan.navigate')"
+                  @click.stop
+                />
+                <q-btn
+                  flat
+                  dense
+                  round
+                  icon="mdi-chevron-right"
+                  :aria-label="t('map.showOnMap')"
+                  @click.stop="focusPoint(point)"
+                />
+              </div>
+            </q-item-section>
+          </q-item>
+        </q-list>
+
+        <q-btn
+          flat
+          color="primary"
+          no-caps
+          icon-right="mdi-arrow-right"
+          :label="t('map.savedPoints')"
+          :to="{ name: 'mapa-punkty' }"
+        />
+      </template>
     </template>
   </q-page>
 </template>

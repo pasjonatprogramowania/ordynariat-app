@@ -70,6 +70,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0024](0024-anonimowy-feedback-i-zgloszenia.md) | Anonimowy feedback i zgłoszenia treści | Zastąpiony przez ADR-0025 | 2026-11-02 |
 | [0025](0025-feedback-wymaga-logowania.md) | Ankieta opinii wymaga logowania, rekord pozostaje anonimowy | Zatwierdzony | 2026-11-02 |
 | [0026](0026-przydzial-kont-do-pielgrzymki.md) | Przypisanie konta do jednej pielgrzymki i superadministrator | Zatwierdzony | 2026-11-03 |
+| [0027](0027-publiczny-spiewnik-i-modlitwy.md) | Publiczny dostęp do śpiewnika i modlitw | Zatwierdzony | 2026-11-03 |
+| [0028](0028-kontakty-i-dokumenty-pielgrzymki.md) | Kontakty i dokumenty per pielgrzymka, tworzenie dla wielu pielgrzymek | Zatwierdzony | 2026-11-03 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
