@@ -19,6 +19,8 @@ export default tseslint.config(
       'blob-report/**',
       '.husky/**',
       '**/.vite-tmp/**',
+      // Lokalny stan testów integracyjnych (dane PocketBase, logi) - ignorowany w gicie.
+      '.tmp-tests/**',
     ],
   },
   js.configs.recommended,

@@ -547,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 407d680 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji dd4fae2 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -740,6 +740,16 @@ erDiagram
         number sort_order
         autodate updated
     }
+    pilgrimage_documents {
+        autodate created
+        text description
+        text file_url
+        bool is_published
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        number sort_order
+        autodate updated
+    }
     pilgrimages {
         number capacity
         bool collect_pesel
@@ -873,6 +883,7 @@ erDiagram
     pilgrimages ||--o{ news : pilgrimage
     pilgrimages ||--o{ participants : pilgrimage
     pilgrimages ||--o{ people : pilgrimage
+    pilgrimages ||--o{ pilgrimage_documents : pilgrimage
     pilgrimages ||--o{ plan_days : pilgrimage
     pilgrimages ||--o{ prayers : pilgrimage
     pilgrimages ||--o{ push_outbox : pilgrimage
@@ -1052,6 +1063,14 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | people.role | text | nie | brak danych osobowych |
 | people.sort_order | number | nie | brak danych osobowych |
 | people.updated | autodate | nie | brak danych osobowych |
+| pilgrimage_documents.created | autodate | nie | brak danych osobowych |
+| pilgrimage_documents.description | text | nie | brak danych osobowych |
+| pilgrimage_documents.file_url | text | nie | brak danych osobowych |
+| pilgrimage_documents.is_published | bool | nie | brak danych osobowych |
+| pilgrimage_documents.name | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimage_documents.pilgrimage | relation | nie | brak danych osobowych |
+| pilgrimage_documents.sort_order | number | nie | brak danych osobowych |
+| pilgrimage_documents.updated | autodate | nie | brak danych osobowych |
 | pilgrimages.capacity | number | nie | brak danych osobowych |
 | pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
 | pilgrimages.contact_email | email | tak | okres pielgrzymki + 12 mies. |

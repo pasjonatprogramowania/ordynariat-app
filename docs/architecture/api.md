@@ -557,6 +557,36 @@ curl -sS -X POST "$BASE/api/collections/map_points/records" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Kaplica polowa", "lat": 52.2297, "lng": 21.0122, "category": "kaplica", "distance_km": 2.4, "is_published": true}'
 ```
 
+### news
+
+```bash
+# api-example: news-list
+# expected: 200
+# Ogłoszenia pielgrzymki (szkice widzi administracja).
+curl -sS "$BASE/api/collections/news/records?perPage=1" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### people
+
+```bash
+# api-example: people-list
+# expected: 200
+# Książka kontaktów pielgrzymki; odczyt dla przypisanego pielgrzyma i administracji.
+curl -sS "$BASE/api/collections/people/records?perPage=1" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### pilgrimage_documents
+
+```bash
+# api-example: pilgrimage-documents-list
+# expected: 200
+# Dokumenty pielgrzymki (PDF-y i linki) - widoczne po zalogowaniu.
+curl -sS "$BASE/api/collections/pilgrimage_documents/records?perPage=1" \
+  --oauth2-bearer "$TOKEN"
+```
+
 ### user_points
 
 ```bash
