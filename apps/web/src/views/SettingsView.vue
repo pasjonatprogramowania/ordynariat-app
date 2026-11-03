@@ -47,6 +47,7 @@ const checkUpdates = async (): Promise<void> => {
         <q-icon name="mdi-format-size" color="primary" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
+          <p class="text-caption text-grey-7">{{ t('settings.fontSizeHint') }}</p>
         </div>
         <q-select
           :model-value="ui.fontScale"

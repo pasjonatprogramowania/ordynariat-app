@@ -11,7 +11,7 @@ import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui/quasar-bran
 
 const KEY = 'ordynariat:prefs'
 
-export const FONT_SCALES = [100, 112, 125, 137] as const
+export const FONT_SCALES = [80, 90, 100, 112, 125, 137] as const
 
 interface Prefs {
   dark: boolean
