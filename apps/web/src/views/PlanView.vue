@@ -7,6 +7,7 @@ import CalendarFeedCard from '@/features/plan/components/CalendarFeedCard.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { formatPlanDayDate } from '@/utils/dates'
 
 const { t } = useI18n()
 const library = useLibraryStore()
@@ -44,7 +45,12 @@ const timeOf = (value: string): string =>
       </q-banner>
 
       <section v-for="day in days" :key="day.id" class="q-mb-lg">
-        <h2 class="text-h6">{{ t('plan.day', { number: day.dayNumber }) }}</h2>
+        <h2 class="text-h6">
+          {{ t('plan.day', { number: day.dayNumber }) }}
+          <span v-if="formatPlanDayDate(day.date)" class="text-body2 text-grey-7">
+            · {{ formatPlanDayDate(day.date) }}
+          </span>
+        </h2>
         <p v-if="day.route" class="text-body2 text-grey-7 q-mb-sm">{{ day.route }}</p>
         <q-list bordered separator>
           <q-item
