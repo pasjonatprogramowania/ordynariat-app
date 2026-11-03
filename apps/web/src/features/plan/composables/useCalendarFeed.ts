@@ -8,6 +8,7 @@ import { ref, type Ref } from 'vue'
 import { fail, ok } from '@ordynariat/shared'
 import type { AppError, Result } from '@ordynariat/shared'
 import type { Repositories } from '@ordynariat/api-client'
+import { resolveFeedOrigin } from '@/features/plan/utils/calendarSubscription'
 import { useSessionStore } from '@/stores/session'
 
 const feedUrl: Ref<string | null> = ref(null)
@@ -39,7 +40,16 @@ export const useCalendarFeed = (): {
       calendarRepo = repos.calendar
       const result = await calendarRepo.feedUrl(pilgrimageId)
       if (result.ok) {
-        feedUrl.value = result.data
+        // Publiczne API w tej aplikacji jest tym samym originem co strona;
+        // adres z serwera bywa wewnętrzny, więc bierzemy domenę z przeglądarki.
+        const pageOrigin = globalThis.location?.origin ?? ''
+        let apiOrigin = pageOrigin
+        try {
+          apiOrigin = new URL(import.meta.env.VITE_PB_URL ?? pageOrigin, pageOrigin).origin
+        } catch {
+          apiOrigin = pageOrigin
+        }
+        feedUrl.value = resolveFeedOrigin(result.data, pageOrigin, apiOrigin)
       } else {
         error.value = result.error
       }

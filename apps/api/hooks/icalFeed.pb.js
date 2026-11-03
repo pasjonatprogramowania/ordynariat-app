@@ -123,21 +123,23 @@ routerAdd('GET', '/api/ordynariat/ical/{a}/{b}', (e) => {
       if (getS(rec, 'status') !== 'published' || getS(rec, 'ical_token') === '') {
         return e.json(404, { error: 'ical.notPublished' })
       }
+      // Adres budujemy z URL-a, pod którym przyszło żądanie (domena strony),
+      // a nie z zapisanego `appURL` - inaczej link pokazywałby localhost.
       var base = ''
       try {
-        var st = $app.settings()
-        base = String((st && st.meta && st.meta.appURL) || '')
-      } catch (err) {
-        base = ''
-      }
-      base = base.replace(/\/+$/, '')
+        var maybeOrigin = e.request.origin
+        if (typeof maybeOrigin === 'string' && /^https?:\/\//.test(maybeOrigin)) {
+          base = maybeOrigin.replace(/\/+$/, '')
+        }
+      } catch (err) {}
       if (!base) {
         try {
-          var maybeOrigin = e.request.origin
-          if (typeof maybeOrigin === 'string' && /^https?:\/\//.test(maybeOrigin)) {
-            base = maybeOrigin.replace(/\/+$/, '')
-          }
-        } catch (err) {}
+          var st = $app.settings()
+          base = String((st && st.meta && st.meta.appURL) || '')
+        } catch (err) {
+          base = ''
+        }
+        base = base.replace(/\/+$/, '')
       }
       if (!base) {
         try {

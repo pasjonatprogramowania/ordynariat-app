@@ -258,6 +258,10 @@ function buildCalendar(input) {
   out.push(foldLine('CALSCALE:GREGORIAN'))
   out.push(foldLine('METHOD:PUBLISH'))
   out.push(foldLine('X-WR-CALNAME:' + escapeText(name)))
+  // Podpowiedź dla kalendarzy subskrybowanych (RFC 7986): odświeżaj co godzinę,
+  // żeby zmiany planu w aplikacji trafiały do kalendarza tego samego dnia.
+  out.push(foldLine('REFRESH-INTERVAL;VALUE=DURATION:PT1H'))
+  out.push(foldLine('X-PUBLISHED-TTL:PT1H'))
   for (var i = 0; i < events.length; i++) {
     if (!events[i]) continue
     var block = null

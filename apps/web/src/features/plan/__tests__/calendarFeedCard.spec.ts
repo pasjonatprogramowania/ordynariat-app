@@ -6,7 +6,7 @@
  * działa auto-import z `@quasar/vite-plugin`). `Notify.create` jest atrapą.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { QBtn, QCard, QInput, Quasar } from 'quasar'
+import { QBtn, QCard, QInput, QItem, QItemSection, QList, QMenu, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ok } from '@ordynariat/shared'
@@ -47,6 +47,11 @@ const i18n = createI18n({
         copied: 'Skopiowano adres kalendarza',
         copyFailed: 'Nie udało się skopiować. Zaznacz adres i skopiuj go ręcznie.',
         refreshHint: 'Kalendarz odświeża plan co kilka godzin.',
+        addToCalendar: 'Dodaj do kalendarza',
+        subscribe: 'Subskrybuj w kalendarzu',
+        subscribeHint: 'Kalendarz doda plan i będzie go odświeżał.',
+        downloadPlan: 'Pobierz plan jako plik .ics',
+        google: 'Dodaj do Google Calendar',
         feedUnavailable: 'Adres kalendarza jest chwilowo niedostępny.',
       },
     },
@@ -58,7 +63,10 @@ const FEED_URL = 'https://api.example.org/api/ordynariat/ical/tok123/feed.ics'
 const mountCard = (): VueWrapper =>
   mount(CalendarFeedCard, {
     props: { pilgrimageId: 'p1' },
-    global: { plugins: [Quasar, i18n], components: { QCard, QInput, QBtn } },
+    global: {
+      plugins: [Quasar, i18n],
+      components: { QCard, QInput, QBtn, QMenu, QList, QItem, QItemSection },
+    },
   })
 
 beforeEach(() => {
@@ -114,6 +122,28 @@ describe('CalendarFeedCard', () => {
       expect.objectContaining({ type: 'warning', message: expect.stringContaining('kopiować') }),
     )
     expect(wrapper.find('[data-testid="calendar-feed-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('menu „Dodaj do kalendarza”: subskrypcja webcal, Google i plik .ics', async () => {
+    const wrapper = mountCard()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="calendar-feed-add"]').trigger('click')
+    await flushPromises()
+
+    const webcal = document.body.querySelector('[data-testid="calendar-feed-webcal"]')
+    expect(webcal?.getAttribute('href')).toBe('webcal://api.example.org/api/ordynariat/ical/tok123/feed.ics')
+
+    const google = document.body.querySelector('[data-testid="calendar-feed-google"]')
+    expect(decodeURIComponent(google?.getAttribute('href') ?? '')).toContain(
+      'webcal://api.example.org/api/ordynariat/ical/tok123/feed.ics',
+    )
+
+    const download = document.body.querySelector('[data-testid="calendar-feed-download"]')
+    expect(download?.getAttribute('href')).toBe(FEED_URL)
+    expect(download?.getAttribute('download')).toBe('plan-pielgrzymki.ics')
+
     wrapper.unmount()
   })
 })
