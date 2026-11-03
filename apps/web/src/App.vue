@@ -11,8 +11,6 @@ import { notifyLater } from '@/app/notifyLater'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
-import { useSessionStore } from '@/stores/session'
-import { ADMIN_PANEL_PATH, shouldRedirectDemoAdminToPanel } from '@/utils/postLoginRedirect'
 
 /** Nawigacja i wybór pielgrzymki poza krytyczną ścieżką startu (P-09). */
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
@@ -22,20 +20,8 @@ const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/O
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useSessionStore()
 const lastUpdatedAt = ref<string | null>(null)
 const drawerOpen = ref(false)
-
-// Konto demo organizatora ma wgląd tylko w panelu `/admin/`.
-watch(
-  () => [session.user?.email, route.name] as const,
-  ([email, name]) => {
-    if (shouldRedirectDemoAdminToPanel(email, typeof name === 'string' ? name : undefined)) {
-      window.location.replace(ADMIN_PANEL_PATH)
-    }
-  },
-  { immediate: true },
-)
 let disposeAppData: (() => void) | undefined
 
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()

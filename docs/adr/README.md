@@ -69,6 +69,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0023](0023-jakosc-tresci-kategorie-wyszukiwanie.md) | Jakość treści, kategorie i wyszukiwanie bez diakrytyków | Zatwierdzony | 2026-11-01 |
 | [0024](0024-anonimowy-feedback-i-zgloszenia.md) | Anonimowy feedback i zgłoszenia treści | Zastąpiony przez ADR-0025 | 2026-11-02 |
 | [0025](0025-feedback-wymaga-logowania.md) | Ankieta opinii wymaga logowania, rekord pozostaje anonimowy | Zatwierdzony | 2026-11-02 |
+| [0026](0026-przydzial-kont-do-pielgrzymki.md) | Przypisanie konta do jednej pielgrzymki i superadministrator | Zatwierdzony | 2026-11-03 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

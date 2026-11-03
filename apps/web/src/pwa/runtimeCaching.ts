@@ -19,11 +19,13 @@ export const CACHEABLE_COLLECTIONS = [
   'prayers',
   'map_points',
   'groups',
+  'news',
 ] as const
 
 /** Kolekcje wymagające logowania - NIGDY nie trafiają do Cache Storage (issue #186). */
 export const PERSONAL_COLLECTIONS = [
   'users',
+  'people',
   'participants',
   'favorites',
   'user_points',

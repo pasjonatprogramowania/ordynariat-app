@@ -4,9 +4,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { eventFormSchema } from '@ordynariat/shared'
-import type { EventType, PilgrimageEvent } from '@ordynariat/shared'
+import type { EventType, MapPoint, Person, PilgrimageEvent } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { combineDateAndTime, coordinatesError, localTimeFromIso, timeRangeError } from '@/utils/plan'
+import CoordinatePicker from './CoordinatePicker.vue'
+import PersonSelect from './PersonSelect.vue'
 
 const EVENT_TYPES: EventType[] = ['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other']
 
@@ -45,12 +47,99 @@ const form = ref({
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
+const savedPoints = ref<MapPoint[]>([])
+const pointsLoading = ref(false)
+const pointsError = ref('')
+const savedPointId = ref<string | null>(null)
+const pickedPoint = ref<MapPoint | null>(null)
+const mapOpen = ref(false)
+const contactPersonId = ref<string | null>(null)
+
+const savedPointOptions = computed(() =>
+  savedPoints.value.map((point) => ({
+    label: point.category ? `${point.name} — ${t(`mapPoints.categories.${point.category}`)}` : point.name,
+    value: point.id,
+  })),
+)
+
+/** Pusty albo nieliczbowy wpis oznacza brak współrzędnych, nie zero. */
+const coordinateValue = (value: number | null): number | null => {
+  if (value === null) return null
+  const text = String(value).trim()
+  if (!text) return null
+  const numeric = Number(text.replace(',', '.'))
+  return Number.isFinite(numeric) ? numeric : null
+}
+
+const hasCoordinates = computed(
+  () => coordinateValue(form.value.lat) !== null || coordinateValue(form.value.lng) !== null,
+)
+
+const coordinateText = computed(() => {
+  const lat = coordinateValue(form.value.lat)
+  const lng = coordinateValue(form.value.lng)
+  return lat !== null && lng !== null ? `${lat}, ${lng}` : t('plan.noCoords')
+})
+
+const coords = computed({
+  get: () => ({ lat: coordinateValue(form.value.lat), lng: coordinateValue(form.value.lng) }),
+  set: (value: { lat: number | null; lng: number | null }) => {
+    form.value.lat = value.lat
+    form.value.lng = value.lng
+  },
+})
+
+const loadSavedPoints = async (): Promise<void> => {
+  savedPoints.value = []
+  savedPointId.value = null
+  pickedPoint.value = null
+  pointsError.value = ''
+  if (!props.pilgrimageId) return
+  pointsLoading.value = true
+  try {
+    const result = await session.repos.mapPoints.list(props.pilgrimageId)
+    if (!result.ok) {
+      pointsError.value = result.error.message || t('common.error')
+      return
+    }
+    savedPoints.value = result.data
+  } finally {
+    pointsLoading.value = false
+  }
+}
+
+/** Wybór zapisanego punktu uzupełnia miejsce, adres i współrzędne. */
+const onSavedPointPicked = (id: string | null): void => {
+  savedPointId.value = id
+  const point = savedPoints.value.find((item) => item.id === id) ?? null
+  pickedPoint.value = point
+  if (!point) return
+  form.value.placeName = point.name
+  if (point.description) form.value.address = point.description
+  form.value.lat = point.lat
+  form.value.lng = point.lng
+}
+
+const clearCoords = (): void => {
+  form.value.lat = null
+  form.value.lng = null
+}
+
+/** Wybór osoby uzupełnia trzy pola kontaktu; można je potem zmienić ręcznie. */
+const onPersonPicked = (person: Person | null): void => {
+  form.value.contactName = person?.name ?? ''
+  form.value.contactRole = person?.role ?? ''
+  form.value.contactPhone = person?.phone ?? ''
+}
+
 // Edycja wypełnia pola z ISO przez localTimeFromIso; tworzenie startuje puste.
 watch(
   () => props.modelValue,
   (open) => {
     if (!open) return
     errors.value = {}
+    mapOpen.value = false
+    contactPersonId.value = null
     const e = props.event
     form.value = {
       type: e?.type ?? 'other',
@@ -68,6 +157,7 @@ watch(
       contactRole: e?.contactRole ?? '',
       contactPhone: e?.contactPhone ?? '',
     }
+    void loadSavedPoints()
   },
 )
 
@@ -87,10 +177,12 @@ const save = async (): Promise<void> => {
   const next: Record<string, string> = {}
   const startsAt = combineDateAndTime(props.dayDate, form.value.startTime)
   const endsAt = form.value.endTime ? combineDateAndTime(props.dayDate, form.value.endTime) : undefined
+  const lat = coordinateValue(form.value.lat)
+  const lng = coordinateValue(form.value.lng)
   if (!startsAt) next.startAt = t('validation.startAt')
   // Współrzędne opcjonalne, ale obie muszą być poprawne naraz.
-  const hasCoords = form.value.lat !== null || form.value.lng !== null
-  const coordKey = hasCoords ? coordinatesError(form.value.lat, form.value.lng) : null
+  const hasCoords = lat !== null || lng !== null
+  const coordKey = hasCoords ? coordinatesError(lat, lng) : null
   if (coordKey) {
     next.lat = t(coordKey)
     next.lng = t(coordKey)
@@ -108,8 +200,8 @@ const save = async (): Promise<void> => {
     endsAt,
     placeName: form.value.placeName.trim() || undefined,
     address: form.value.address.trim() || undefined,
-    lat: form.value.lat ?? undefined,
-    lng: form.value.lng ?? undefined,
+    lat: lat ?? undefined,
+    lng: lng ?? undefined,
     description: form.value.description.trim() || undefined,
     tips: form.value.tips
       .split('\n')
@@ -156,18 +248,20 @@ const close = (): void => emit('update:modelValue', false)
 
 <template>
   <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
-    <q-card style="min-width: 360px; max-width: 560px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.event ? t('plan.editEvent') : t('plan.addEvent') }}</div>
       </q-card-section>
-      <q-card-section>
-        <q-form data-testid="admin-event-form" class="q-gutter-sm" @submit.prevent="save">
+
+      <q-card-section class="admin-dialog-body">
+        <q-form data-testid="admin-event-form" class="admin-form" @submit.prevent="save">
           <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
+
           <q-input
             v-model="form.title"
             :label="t('plan.eventTitle')"
             outlined
-            dense
+            stack-label
             :error="Boolean(errors.title)"
             :error-message="errors.title"
           />
@@ -178,38 +272,63 @@ const close = (): void => emit('update:modelValue', false)
             map-options
             :label="t('plan.type')"
             outlined
-            dense
+            stack-label
           />
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
+          <div class="row q-col-gutter-md">
+            <div class="col-12 col-sm-6">
               <q-input
                 v-model="form.startTime"
                 type="time"
                 :label="t('plan.startAt')"
                 outlined
-                dense
+                stack-label
                 :error="Boolean(errors.startAt)"
                 :error-message="errors.startAt"
               />
             </div>
-            <div class="col-6">
+            <div class="col-12 col-sm-6">
               <q-input
                 v-model="form.endTime"
                 type="time"
                 :label="t('plan.endAt')"
                 outlined
-                dense
+                stack-label
                 clearable
                 :error="Boolean(errors.endAt)"
                 :error-message="errors.endAt"
               />
             </div>
           </div>
+
+          <q-select
+            :model-value="savedPointId"
+            :options="savedPointOptions"
+            :label="t('plan.savedPoint')"
+            emit-value
+            map-options
+            clearable
+            outlined
+            stack-label
+            :loading="pointsLoading"
+            :error="Boolean(pointsError)"
+            :error-message="pointsError"
+            @update:model-value="onSavedPointPicked"
+          />
+          <div v-if="pickedPoint" class="text-caption text-positive">
+            {{ t('plan.savedPointHint', { name: pickedPoint.name }) }}
+          </div>
+          <div
+            v-else-if="!pointsLoading && !pointsError && savedPoints.length === 0"
+            class="text-caption text-grey-7"
+          >
+            {{ t('plan.noSavedPoints') }}
+          </div>
+
           <q-input
             v-model="form.placeName"
             :label="t('plan.place')"
             outlined
-            dense
+            stack-label
             :error="Boolean(errors.place)"
             :error-message="errors.place"
           />
@@ -217,59 +336,106 @@ const close = (): void => emit('update:modelValue', false)
             v-model="form.address"
             :label="t('plan.address')"
             outlined
-            dense
+            stack-label
             :error="Boolean(errors.address)"
             :error-message="errors.address"
           />
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
+
+          <div class="row q-col-gutter-md">
+            <div class="col-12 col-sm-6">
               <q-input
                 v-model.number="form.lat"
                 type="number"
                 step="any"
                 :label="t('plan.lat')"
                 outlined
-                dense
+                stack-label
                 clearable
                 :error="Boolean(errors.lat)"
                 :error-message="errors.lat"
               />
             </div>
-            <div class="col-6">
+            <div class="col-12 col-sm-6">
               <q-input
                 v-model.number="form.lng"
                 type="number"
                 step="any"
                 :label="t('plan.lng')"
                 outlined
-                dense
+                stack-label
                 clearable
                 :error="Boolean(errors.lng)"
                 :error-message="errors.lng"
               />
             </div>
           </div>
-          <q-input v-model="form.description" type="textarea" :label="t('plan.description')" outlined dense />
+
+          <q-expansion-item v-model="mapOpen" icon="mdi-map-search-outline" :label="t('plan.pickOnMap')">
+            <CoordinatePicker v-if="mapOpen" v-model="coords" />
+          </q-expansion-item>
+
+          <div class="row items-center q-col-gutter-md">
+            <div class="col-12 col-sm">
+              <div class="text-caption text-grey-7">{{ t('plan.coordinates') }}</div>
+              <div class="text-body2">{{ coordinateText }}</div>
+            </div>
+            <div v-if="hasCoordinates" class="col-12 col-sm-auto">
+              <q-btn
+                flat
+                no-caps
+                color="primary"
+                icon="mdi-map-marker-off-outline"
+                :label="t('plan.clearCoords')"
+                @click="clearCoords"
+              />
+            </div>
+          </div>
+
+          <q-input
+            v-model="form.description"
+            type="textarea"
+            :label="t('plan.description')"
+            outlined
+            stack-label
+          />
           <q-input
             v-model="form.tips"
             type="textarea"
             :label="t('plan.tips')"
             hint="Jedno wskazanie na wiersz"
             outlined
-            dense
+            stack-label
           />
-          <q-input v-model="form.contactName" :label="t('pilgrimages.contactName')" outlined dense />
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
-              <q-input v-model="form.contactRole" :label="t('validation.role')" outlined dense />
+
+          <PersonSelect
+            v-model="contactPersonId"
+            :pilgrimage-id="props.pilgrimageId"
+            :label="t('people.select')"
+            @picked="onPersonPicked"
+          />
+          <div class="text-caption text-grey-7">{{ t('plan.peopleHint') }}</div>
+
+          <q-input v-model="form.contactName" :label="t('people.name')" outlined stack-label />
+          <div class="row q-col-gutter-md">
+            <div class="col-12 col-sm-6">
+              <q-input v-model="form.contactRole" :label="t('people.role')" outlined stack-label />
             </div>
-            <div class="col-6">
-              <q-input v-model="form.contactPhone" :label="t('pilgrimages.contactPhone')" outlined dense />
+            <div class="col-12 col-sm-6">
+              <q-input
+                v-model="form.contactPhone"
+                type="tel"
+                inputmode="tel"
+                autocomplete="tel"
+                :label="t('pilgrimages.contactPhone')"
+                outlined
+                stack-label
+              />
             </div>
           </div>
         </q-form>
       </q-card-section>
-      <q-card-actions align="right">
+
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

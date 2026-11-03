@@ -12,6 +12,7 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { writeQueue } from '@/app/queue'
+import { ADMIN_PANEL_PATH, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 
 export const initAppData = (onLastUpdated: (value: string | null) => void): (() => void) => {
   const session = useSessionStore()
@@ -23,6 +24,15 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
+
+  // Konto demo organizatora ma wgląd tylko w panelu `/admin/`.
+  const stopDemoAdminGuard = watch(
+    () => session.user?.email,
+    (email) => {
+      if (email?.trim().toLowerCase() === DEMO_ADMIN_EMAIL) window.location.replace(ADMIN_PANEL_PATH)
+    },
+    { immediate: true },
+  )
 
   // Przełącznik opinii jest publiczny - nie czeka na sesję ani pielgrzymkę.
   void feedback.loadSettings()
@@ -78,10 +88,16 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   )
 
   window.addEventListener('online', onReconnect)
-  void loadAll()
+  // Przypisanie do pielgrzymki zmienia organizator; odśwież rekord konta,
+  // zanim zdecydujemy, czy pokazać plan (ADR-0026). Offline zostaje cache.
+  void (async () => {
+    if (session.isAuthenticated) await session.refreshUser()
+    await loadAll()
+  })()
   retryPendingWrites()
 
   return () => {
+    stopDemoAdminGuard()
     stopLastUpdated()
     stopAuth()
     stopPilgrimage()

@@ -95,12 +95,12 @@ describe('NetworkStatusBar', () => {
     wrapper.unmount()
   })
 
-  it('pokazuje wiek danych starszych niż 15 minut', async () => {
+  it('nie pokazuje paska dla starych danych, gdy sieć działa', async () => {
     const twentyMinutesAgo = new Date(Date.now() - 20 * 60_000).toISOString()
     const wrapper = mountBar(twentyMinutesAgo)
     await nextTick()
 
-    expect(wrapper.get('[data-testid="network-stale-text"]').text()).toContain('min temu')
+    expect(wrapper.find('[data-testid="network-status-bar"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

@@ -44,6 +44,8 @@ export const userSchema = z.object({
   phone: optionalText(40, 'validation.phone'),
   role: userRole,
   activePilgrimage: z.string().optional(),
+  assignedPilgrimage: z.string().optional(),
+  isSuperadmin: z.boolean().optional(),
   consentMarketing: z.boolean(),
   lastLoginAt: z.string().optional(),
 }) satisfies z.ZodType<User>
@@ -292,3 +294,38 @@ export const mapPointFormSchema = z.object({
   isPublished: z.boolean().optional(),
 })
 export type MapPointFormInput = z.infer<typeof mapPointFormSchema>
+
+/* ------------------------------------------------------------------ */
+/* Ogłoszenia i osoby/kontakty (panel oraz aplikacja pielgrzyma)        */
+/* ------------------------------------------------------------------ */
+
+/** Osoba/kontakt wielokrotnego użytku - email opcjonalny (pusty string dozwolony). */
+export const personFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  name: z.string().trim().min(1, 'validation.name').max(160, 'validation.name'),
+  role: optionalText(120, 'validation.role'),
+  phone: optionalText(40, 'validation.phone'),
+  email: z.union([emailSchema, z.literal('')]).optional(),
+  notes: optionalText(1000, 'validation.notes'),
+  sortOrder: z.number().optional(),
+})
+export type PersonFormInput = z.infer<typeof personFormSchema>
+
+/** Ogłoszenie pielgrzymki - tytuł i treść wymagane, adresy tylko http(s). */
+export const newsFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  title: z.string().trim().min(1, 'validation.title').max(200, 'validation.title'),
+  body: z.string().trim().min(1, 'validation.body').max(20000, 'validation.body'),
+  excerpt: optionalText(500, 'validation.description'),
+  imageUrl: httpUrl('validation.sourceUrl'),
+  fileUrl: httpUrl('validation.sourceUrl'),
+  linkUrl: httpUrl('validation.sourceUrl'),
+  linkTitle: optionalText(200, 'validation.title'),
+  isPublished: z.boolean().optional(),
+  publishedAt: z.string().optional(),
+  authorName: optionalText(120, 'validation.author'),
+  authorRole: optionalText(120, 'validation.role'),
+  authorPhone: optionalText(40, 'validation.phone'),
+  sortOrder: z.number().optional(),
+})
+export type NewsFormInput = z.infer<typeof newsFormSchema>

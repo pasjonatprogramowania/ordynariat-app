@@ -104,6 +104,7 @@ async function adminLogin() {
   const first = await loginAs(base, admEmail)
   const promo = await api('PATCH', `/api/collections/users/records/${first.user.id}`, su, {
     role: 'admin',
+    assigned_pilgrimage: pgA.id,
   })
   assert.equal(promo.status, 200)
   // Bez reloginu: reguły (@request.auth.role) czytają świeży rekord z bazy,
@@ -121,6 +122,17 @@ async function setup() {
   a1 = await loginAs(base, `acc-a1-${uid()}@example.com`)
   a2 = await loginAs(base, `acc-a2-${uid()}@example.com`)
   b1 = await loginAs(base, `acc-b1-${uid()}@example.com`)
+  // ADR-0026: użytkownik widzi treść wyłącznie po przypisaniu do pielgrzymki.
+  for (const [account, pilgrimageId] of [
+    [a1, pgA.id],
+    [a2, pgA.id],
+    [b1, pgB.id],
+  ]) {
+    const assigned = await api('PATCH', `/api/collections/users/records/${account.user.id}`, su, {
+      assigned_pilgrimage: pilgrimageId,
+    })
+    assert.equal(assigned.status, 200, `przypisanie konta: ${JSON.stringify(assigned.body)}`)
+  }
   admin = await adminLogin()
   pa1 = (await api('POST', '/api/collections/participants/records', su, partPayload(a1.user.id, pgA.id))).body
   pa2 = (await api('POST', '/api/collections/participants/records', su, partPayload(a2.user.id, pgA.id))).body
@@ -293,16 +305,18 @@ test('anon — NEGATYWNY: bez tokenu zero danych osobowych (B-06)', async () => 
   }
 })
 
-test('admin — widzi rekordy z obu pielgrzymek (B-06)', async () => {
+test('admin — widzi rekordy tylko własnej pielgrzymki (ADR-0026)', async () => {
   await setup()
   const parts = await api('GET', '/api/collections/participants/records?perPage=100', admin.token)
   assert.equal(parts.status, 200)
-  for (const id of [pa1.id, pa2.id, pb1.id]) {
+  for (const id of [pa1.id, pa2.id]) {
     assert.ok(ids(parts.body).includes(id), `admin nie widzi ${id}`)
   }
+  assert.equal(ids(parts.body).includes(pb1.id), false, 'admin widzi uczestnika obcej pielgrzymki')
   const songs = await api('GET', '/api/collections/songs/records?perPage=100', admin.token)
   assert.equal(songs.status, 200)
-  assert.ok(ids(songs.body).includes(songB.id), 'admin nie widzi treści z draftu')
+  assert.ok(ids(songs.body).includes(songA.id), 'admin nie widzi treści własnej pielgrzymki')
+  assert.equal(ids(songs.body).includes(songB.id), false, 'admin widzi treść obcej pielgrzymki')
 })
 
 const subPayload = (userId, extra = {}) => ({

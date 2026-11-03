@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Ustawienia panelu: motyw jasny/ciemny i rozmiar tekstu (spójne z aplikacją pielgrzyma). */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Dark, setCssVar } from 'quasar'
 import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui'
@@ -10,21 +10,24 @@ const { t } = useI18n()
 const KEY = 'ordynariat-admin:prefs'
 const FONT_SCALES = [100, 112, 125, 137] as const
 
-const read = (): { dark: boolean; fontScale: number } => {
+const read = (): { dark: boolean; fontScale: number } | null => {
   try {
     const raw = localStorage.getItem(KEY)
-    if (!raw) return { dark: false, fontScale: 100 }
+    if (!raw) return null
     const parsed = JSON.parse(raw) as { dark?: unknown; fontScale?: unknown }
     return {
       dark: parsed.dark === true,
       fontScale: typeof parsed.fontScale === 'number' ? parsed.fontScale : 100,
     }
   } catch {
-    return { dark: false, fontScale: 100 }
+    return null
   }
 }
 
-const prefs = read()
+const stored = read()
+// Bez zapisanych preferencji zachowujemy aktualny motyw (nie wymuszamy jasnego).
+const dark = ref(stored?.dark ?? Dark.isActive)
+const fontScale = ref(stored?.fontScale ?? 100)
 
 const applyBrand = (dark: boolean): void => {
   const brand = dark ? ordinariatDarkBrand : ordinariatBrand
@@ -34,37 +37,37 @@ const applyBrand = (dark: boolean): void => {
 }
 
 const applyTheme = (): void => {
-  Dark.set(prefs.dark)
-  applyBrand(prefs.dark)
-  document.documentElement.style.backgroundColor = prefs.dark ? '#121212' : '#DDD9D0'
+  Dark.set(dark.value)
+  applyBrand(dark.value)
+  document.documentElement.style.backgroundColor = dark.value ? '#121212' : '#F3F1ED'
 }
 
 const applyTextScale = (): void => {
-  document.documentElement.style.fontSize = prefs.fontScale === 100 ? '' : `${prefs.fontScale}%`
+  document.documentElement.style.fontSize = fontScale.value === 100 ? '' : `${fontScale.value}%`
 }
 
 const persist = (): void => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ dark: prefs.dark, fontScale: prefs.fontScale }))
+    localStorage.setItem(KEY, JSON.stringify({ dark: dark.value, fontScale: fontScale.value }))
   } catch {
     /* ignore */
   }
 }
 
 const toggleDark = (): void => {
-  prefs.dark = !prefs.dark
+  dark.value = !dark.value
   persist()
   applyTheme()
 }
 
 const setFontScale = (value: number): void => {
-  prefs.fontScale = value
+  fontScale.value = value
   persist()
   applyTextScale()
 }
 
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
-const themeLabel = computed(() => (prefs.dark ? t('settings.themeDark') : t('settings.themeLight')))
+const themeLabel = computed(() => (dark.value ? t('settings.themeDark') : t('settings.themeLight')))
 
 applyTheme()
 applyTextScale()
@@ -97,7 +100,7 @@ applyTextScale()
           <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
         </div>
         <q-select
-          :model-value="prefs.fontScale"
+          :model-value="fontScale"
           :options="fontOptions"
           emit-value
           map-options

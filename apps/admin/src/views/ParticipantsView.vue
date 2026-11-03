@@ -18,6 +18,7 @@ import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import {
   PARTICIPANT_STATUSES,
   applyParticipantsTablePatch,
@@ -51,9 +52,11 @@ const selected = ref<Participant[]>([])
 
 // Stan początkowy z adresu (E3-04 § 7) - link do konkretnej strony i filtra działa po wklejeniu.
 const initial = tableStateFromQuery(route.query)
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
 const pagination = ref({
   page: initial.page,
-  rowsPerPage: initial.perPage,
+  // Link z adresu ma pierwszeństwo; bez niego telefon dostaje 10, desktop 50.
+  rowsPerPage: route.query.perPage ? initial.perPage : responsiveRowsPerPage.value,
   sortBy: initial.sortBy,
   descending: initial.descending,
 })
@@ -372,7 +375,7 @@ onMounted(async () => {
       :columns="columns"
       row-key="id"
       selection="multiple"
-      :rows-per-page-options="[25, 50, 100]"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
       binary-state-sort

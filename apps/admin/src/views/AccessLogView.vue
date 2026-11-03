@@ -8,6 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 
 const { t, te } = useI18n()
 const session = useAdminSessionStore()
@@ -56,7 +57,13 @@ const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 
-const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'created', descending: true })
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const pagination = ref({
+  page: 1,
+  rowsPerPage: responsiveRowsPerPage.value,
+  sortBy: 'created',
+  descending: true,
+})
 const actionFilter = ref<AccessLogAction | null>(null)
 const dateFrom = ref('')
 const dateTo = ref('')
@@ -197,7 +204,7 @@ onMounted(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
-      :rows-per-page-options="[25, 50, 100]"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
       binary-state-sort

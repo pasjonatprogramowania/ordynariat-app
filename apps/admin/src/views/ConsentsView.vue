@@ -11,6 +11,7 @@ import { Notify } from 'quasar'
 import type { ConsentEntry, ConsentType } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import PaperConsentDialog from '@/components/gdpr/PaperConsentDialog.vue'
 
@@ -21,12 +22,11 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
+const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
 const items = ref<ConsentEntry[]>([])
-const total = ref(0)
 const loading = ref(false)
 const error = ref('')
-const page = ref(1)
-const perPage = ref(100)
+const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, rowsNumber: 0 })
 
 const typeFilter = ref<ConsentType | null>(null)
 const versionFilter = ref('')
@@ -64,29 +64,33 @@ const fetchPage = async (): Promise<void> => {
       pilgrimageId: pilgrimageId.value,
       type: typeFilter.value ?? undefined,
       version: versionFilter.value.trim() || undefined,
-      page: page.value,
-      perPage: perPage.value,
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
     })
     if (!result.ok) {
       error.value = result.error.message
       return
     }
     items.value = result.data.items
-    total.value = result.data.totalItems
+    pagination.value.rowsNumber = result.data.totalItems
   } finally {
     loading.value = false
   }
 }
 
+const onRequest = (): void => {
+  void fetchPage()
+}
+
 watch([typeFilter, versionFilter], () => {
-  page.value = 1
+  pagination.value.page = 1
   void fetchPage()
 })
 
 const clearFilters = (): void => {
   typeFilter.value = null
   versionFilter.value = ''
-  page.value = 1
+  pagination.value.page = 1
   void fetchPage()
 }
 
@@ -200,21 +204,16 @@ onMounted(async () => {
     </q-banner>
 
     <q-table
+      v-model:pagination="pagination"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
-      :rows-per-page-options="[100]"
-      :pagination="{ page, rowsPerPage: perPage, rowsNumber: total }"
       data-testid="admin-consents-table"
       :no-data-label="t('consents.empty')"
-      @request="
-        (props) => {
-          page = props.pagination.page
-          void fetchPage()
-        }
-      "
+      @request="onRequest"
     >
       <template #body-cell-type="props">
         <q-td :props="props">{{ t(`consents.types.${props.row.type}`) }}</q-td>

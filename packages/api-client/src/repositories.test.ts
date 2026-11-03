@@ -5,7 +5,9 @@ import {
   EventsRepository,
   FavoritesRepository,
   FeedbackRepository,
+  NewsRepository,
   ParticipantsRepository,
+  PeopleRepository,
   PilgrimagesRepository,
   PlanDaysRepository,
   PrayersRepository,
@@ -434,11 +436,98 @@ describe('obsługa błędów', () => {
   })
 })
 
+const newsRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'n1',
+  pilgrimage: 'p1',
+  title: 'Zbiórka',
+  body: 'Zbiórka o 8:00',
+  is_published: true,
+  published_at: '2026-08-01 08:00:00.000Z',
+  ...overrides,
+})
+
+const personRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'o1',
+  pilgrimage: 'p1',
+  name: 'Jan Kowalski',
+  role: 'przewodnik',
+  ...overrides,
+})
+
+describe('ogłoszenia i osoby/kontakty', () => {
+  it('lista ogłoszeń filtruje po pielgrzymce i korzysta z cache', async () => {
+    const { calls } = installFetch(() => listBody([newsRecord()]))
+
+    const result = await new NewsRepository(client()).list('p1')
+
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.searchParams.get('filter')).toBe('pilgrimage = "p1"')
+    expect(url.searchParams.get('perPage')).toBe('100')
+    expect(result.ok && result.data[0]?.title).toBe('Zbiórka')
+    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:news:p1')
+  })
+
+  it('zapis ogłoszenia wysyła nazwy pól z bazy', async () => {
+    const { calls } = installFetch(() => jsonResponse(newsRecord({ is_published: false })))
+
+    const result = await new NewsRepository(client()).create({
+      pilgrimage: 'p1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      isPublished: false,
+      publishedAt: '2026-08-01T08:00:00Z',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(calls[0]?.body).toMatchObject({
+      pilgrimage: 'p1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      is_published: false,
+      published_at: '2026-08-01T08:00:00Z',
+    })
+  })
+
+  it('osoby/kontakty nie trafiają do cache i wysyłają snake_case', async () => {
+    const { calls } = installFetch(() => jsonResponse(personRecord()))
+
+    const result = await new PeopleRepository(client()).create({
+      pilgrimage: 'p1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(Object.keys(localStorage)).toHaveLength(0)
+    expect(calls[0]?.body).toEqual({
+      pilgrimage: 'p1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+    })
+  })
+
+  it('lista osób filtruje po pielgrzymce i nie zapisuje cache', async () => {
+    const { calls } = installFetch(() => listBody([personRecord()]))
+
+    const result = await new PeopleRepository(client()).list('p1')
+
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.searchParams.get('filter')).toBe('pilgrimage = "p1"')
+    expect(url.searchParams.get('perPage')).toBe('100')
+    expect(result.ok && result.data[0]?.name).toBe('Jan Kowalski')
+    expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+})
+
 describe('komplet repozytoriów', () => {
   it('createRepositories daje repozytorium na każdą kolekcję', () => {
     const repositories = createRepositories(client())
 
     expect(repositories.songs).toBeInstanceOf(SongsRepository)
+    expect(repositories.news).toBeInstanceOf(NewsRepository)
+    expect(repositories.people).toBeInstanceOf(PeopleRepository)
     expect(repositories.participants).toBeInstanceOf(ParticipantsRepository)
     expect(repositories.auth).toBeDefined()
   })

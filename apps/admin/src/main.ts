@@ -8,6 +8,7 @@ import iconSet from 'quasar/icon-set/mdi-v7'
 
 import '@quasar/extras/mdi-v7/mdi-v7.css'
 import 'quasar/src/css/index.sass'
+import '@ordynariat/ui/styles/quasar-surfaces.css'
 import '@fontsource/poppins/400.css'
 import '@fontsource/poppins/500.css'
 import '@fontsource/poppins/600.css'

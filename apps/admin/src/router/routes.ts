@@ -98,6 +98,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'mapPoints.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
+    path: '/aktualnosci',
+    name: 'admin-news',
+    component: () => import('@/views/NewsView.vue'),
+    meta: { titleKey: 'news.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/osoby',
+    name: 'admin-people',
+    component: () => import('@/views/PeopleView.vue'),
+    meta: { titleKey: 'people.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
     path: '/uzytkownicy',
     name: 'admin-users',
     component: () => import('@/views/UsersView.vue'),

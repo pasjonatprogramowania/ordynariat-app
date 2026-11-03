@@ -53,7 +53,10 @@ export const usePilgrimageStore = defineStore('pilgrimage', () => {
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
-    const result = await repos.pilgrimages.published()
+    // Lista jest zależna od przypisania konta - bez cache współdzielonego między sesjami.
+    // Reguła API zwraca wyłącznie pielgrzymkę przypisaną do konta (ADR-0026),
+    // także archiwalną - dlatego nie filtrujemy tu po statusie.
+    const result = await repos.pilgrimages.list({ sort: '-start_date' })
     loading.value = false
     if (!result.ok) {
       error.value = result.error.message

@@ -11,6 +11,7 @@ import { canPublishContent } from '@ordynariat/shared'
 import type { Song } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import SongFormDialog from '@/components/content/SongFormDialog.vue'
 
 const { t } = useI18n()
@@ -19,6 +20,9 @@ const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
 
 const items = ref<Song[]>([])
 const loading = ref(false)
@@ -177,10 +181,12 @@ onMounted(async () => {
     </q-banner>
 
     <q-table
+      v-model:pagination="pagination"
       separator="horizontal"
       :rows="filtered"
       :columns="columns"
       row-key="id"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-songs-list"
       :no-data-label="t('songs.empty')"

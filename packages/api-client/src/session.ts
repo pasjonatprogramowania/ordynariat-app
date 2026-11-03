@@ -44,6 +44,8 @@ const toStoredUser = (value: unknown): User | null => {
     name: optionalString(value.name),
     phone: optionalString(value.phone),
     activePilgrimage: optionalString(value.activePilgrimage),
+    assignedPilgrimage: optionalString(value.assignedPilgrimage),
+    isSuperadmin: value.isSuperadmin === true,
     consentMarketing: typeof value.consentMarketing === 'boolean' ? value.consentMarketing : false,
     lastLoginAt: optionalString(value.lastLoginAt),
     createdAt: optionalString(value.createdAt),

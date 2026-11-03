@@ -3,11 +3,13 @@ import {
   eventFormSchema,
   groupFormSchema,
   mapPointFormSchema,
+  newsFormSchema,
   otpCodeSchema,
   otpRequestSchema,
   otpVerifySchema,
   participantAdminEditSchema,
   participantEditSchema,
+  personFormSchema,
   pilgrimageFormSchema,
   planDayFormSchema,
   prayerFormSchema,
@@ -213,5 +215,44 @@ describe('formularze organizatora', () => {
     const point = { pilgrimage: 'p-1', name: 'Kaplica' }
     expect(mapPointFormSchema.safeParse(point).success).toBe(false)
     expect(mapPointFormSchema.safeParse({ ...point, lat: 52.1, lng: 21.2 }).success).toBe(true)
+  })
+})
+
+describe('ogłoszenia i osoby/kontakty', () => {
+  it('przyjmuje ogłoszenie i osobę z opcjonalnymi polami', () => {
+    const news = {
+      pilgrimage: 'p-1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      excerpt: 'Krótko',
+      imageUrl: 'https://example.org/plakat.jpg',
+      isPublished: true,
+    }
+    const person = {
+      pilgrimage: 'p-1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+    }
+
+    expect(newsFormSchema.safeParse(news).success).toBe(true)
+    expect(personFormSchema.safeParse(person).success).toBe(true)
+    expect(personFormSchema.safeParse({ ...person, email: '' }).success).toBe(true)
+  })
+
+  it('odrzuca ogłoszenie bez treści i osobę bez imienia', () => {
+    expect(newsFormSchema.safeParse({ pilgrimage: 'p-1', title: 'Zbiórka' }).success).toBe(false)
+    expect(personFormSchema.safeParse({ pilgrimage: 'p-1' }).success).toBe(false)
+  })
+
+  it('odrzuca adres ogłoszenia, który nie jest http(s)', () => {
+    const news = {
+      pilgrimage: 'p-1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      linkUrl: 'javascript:alert(1)',
+    }
+
+    expect(newsFormSchema.safeParse(news).success).toBe(false)
   })
 })

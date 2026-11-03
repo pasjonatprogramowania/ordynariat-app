@@ -8,13 +8,19 @@
  */
 import { useI18n } from 'vue-i18n'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
 </script>
 
 <template>
-  <div v-if="pilgrimage.pilgrimages.length" class="q-pa-md" data-testid="web-pilgrimage-context">
+  <div
+    v-if="session.isAuthenticated && pilgrimage.pilgrimages.length"
+    class="q-pa-md"
+    data-testid="web-pilgrimage-context"
+  >
     <span class="text-caption text-grey-7">{{ t('pilgrimage.label') }}</span>
     <p class="text-body2 text-weight-medium q-mt-xs q-mb-none" data-testid="pilgrimage-active-name">
       {{ pilgrimage.active?.name }}

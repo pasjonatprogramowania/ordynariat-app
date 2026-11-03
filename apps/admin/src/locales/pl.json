@@ -38,6 +38,8 @@
     "prayers": "Modlitwy",
     "plan": "Plan",
     "mapPoints": "Punkty mapy",
+    "news": "Aktualności",
+    "people": "Osoby",
     "users": "Użytkownicy",
     "consents": "Zgody RODO",
     "accessLog": "Log dostępu",
@@ -70,7 +72,8 @@
     "missing": "Nie wybrano pielgrzymki",
     "missingHint": "Wybierz pielgrzymkę, żeby zobaczyć jej dane. Bez kontekstu nie edytujemy żadnych danych.",
     "required": "Najpierw wybierz pielgrzymkę",
-    "use": "Użyj jako aktywnej"
+    "use": "Użyj jako aktywnej",
+    "noAssigned": "Konto nie ma przypisanej pielgrzymki. Skontaktuj się z superadministratorem."
   },
   "pilgrimages": {
     "title": "Pielgrzymki",
@@ -308,6 +311,14 @@
     "address": "Adres",
     "lat": "Szerokość (lat)",
     "lng": "Długość (lng)",
+    "coordinates": "Współrzędne",
+    "noCoords": "Brak współrzędnych",
+    "clearCoords": "Wyczyść współrzędne",
+    "savedPoint": "Wybierz zapisany punkt",
+    "savedPointHint": "Uzupełniono dane z punktu „{name}”.",
+    "noSavedPoints": "Brak zapisanych punktów. Dodaj je w zakładce „Punkty mapy”.",
+    "pickOnMap": "Wskaż na mapie",
+    "peopleHint": "Brakuje osoby? Dodaj ją w zakładce „Osoby”.",
     "description": "Opis",
     "tips": "Wskazania",
     "addTip": "Dodaj wskazanie",
@@ -371,7 +382,46 @@
       "inne": "Inne"
     },
     "icon": "Ikona",
-    "iconHint": "Nazwa ikony MDI (np. mdi-church) albo emoji"
+    "iconHint": "Nazwa ikony MDI (np. mdi-church) albo emoji",
+    "eventHint": "Te punkty możesz wybrać w formularzu wydarzenia."
+  },
+  "news": {
+    "title": "Aktualności",
+    "create": "Nowe ogłoszenie",
+    "edit": "Edytuj ogłoszenie",
+    "titleField": "Tytuł",
+    "body": "Treść ogłoszenia",
+    "excerpt": "Zajawka",
+    "published": "Opublikowane",
+    "draft": "Szkic",
+    "publishedAt": "Data publikacji",
+    "author": "Osoba odpowiedzialna",
+    "authorName": "Imię i nazwisko",
+    "authorRole": "Funkcja",
+    "authorPhone": "Telefon",
+    "empty": "Brak ogłoszeń w tej pielgrzymce.",
+    "saved": "Ogłoszenie zapisane.",
+    "removed": "Ogłoszenie usunięte.",
+    "deleteTitle": "Usunięcie ogłoszenia",
+    "deleteConfirm": "Usunąć ogłoszenie „{title}”?",
+    "status": "Status",
+    "actions": "Akcje"
+  },
+  "people": {
+    "title": "Osoby",
+    "create": "Nowa osoba",
+    "edit": "Edytuj osobę",
+    "name": "Imię i nazwisko",
+    "role": "Funkcja",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "notes": "Notatki",
+    "empty": "Brak osób w tej pielgrzymce.",
+    "saved": "Osoba zapisana.",
+    "removed": "Osoba usunięta.",
+    "deleteTitle": "Usunięcie osoby",
+    "deleteConfirm": "Usunąć osobę „{name}”?",
+    "select": "Wybierz osobę"
   },
   "users": {
     "title": "Użytkownicy",
@@ -400,7 +450,13 @@
     "revoked": "Rola organizatora odebrana.",
     "emailChanged": "Adres e-mail zmieniony.",
     "confirmEmail": "Przepisany adres nie jest zgodny.",
-    "forbidden": "Brak uprawnień do listy użytkowników."
+    "forbidden": "Brak uprawnień do listy użytkowników.",
+    "pilgrimage": "Pielgrzymka",
+    "assign": "Przypisz",
+    "assignTitle": "Przypisz do pielgrzymki",
+    "assignHint": "Konto zobaczy tylko treści przypisanej pielgrzymki.",
+    "assigned": "Przypisano konto do pielgrzymki.",
+    "unassigned": "Oczekuje na przypisanie"
   },
   "consents": {
     "title": "Zgody RODO",

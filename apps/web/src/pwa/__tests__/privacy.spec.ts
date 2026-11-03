@@ -24,10 +24,12 @@ const PUBLIC_COLLECTIONS = [
   'prayers',
   'map_points',
   'groups',
+  'news',
 ] as const
 
 const PRIVATE_COLLECTIONS = [
   'users',
+  'people',
   'participants',
   'favorites',
   'user_points',

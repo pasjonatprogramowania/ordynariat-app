@@ -9,6 +9,16 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ContextGuardBanner from '../ContextGuardBanner.vue'
 
+const contextMock = vi.hoisted(() => ({
+  available: [{ id: 'p1', name: 'Pielgrzymka testowa' }],
+  activeId: null as string | null,
+  select: vi.fn(),
+}))
+
+vi.mock('@/stores/adminContext', () => ({
+  useAdminContextStore: () => contextMock,
+}))
+
 const i18n = createI18n({
   legacy: false,
   locale: 'pl',
@@ -18,6 +28,8 @@ const i18n = createI18n({
         missingHint: 'Wybierz pielgrzymkę, żeby zobaczyć jej dane.',
         choose: 'Wybierz pielgrzymkę',
       },
+      pilgrimages: { statusLabel: { published: 'opublikowana' }, empty: 'Brak pielgrzymek' },
+      common: { close: 'Zamknij' },
     },
   },
 })
@@ -43,7 +55,7 @@ describe('ContextGuardBanner', () => {
 
     expect(wrapper.find('[data-testid="admin-context-missing"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Wybierz pielgrzymkę')
-    expect(wrapper.find('a').attributes('href')).toContain('pielgrzymki')
+    expect(wrapper.find('button').exists()).toBe(true)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

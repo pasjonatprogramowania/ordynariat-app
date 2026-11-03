@@ -61,6 +61,8 @@ export const userRecordSchema = z.object({
   phone: optionalText(40),
   role: z.enum(['user', 'admin']),
   active_pilgrimage: optionalRelation,
+  assigned_pilgrimage: optionalRelation,
+  is_superadmin: optionalBool,
   consent_marketing: optionalBool,
   last_login_at: optionalText(64),
   created: optionalText(64),
@@ -351,6 +353,41 @@ export const feedbackSettingsRecordSchema = z.object({
   updated: optionalText(64),
 })
 
+/** Kolekcja `people` - dane osobowe, wyłącznie dla roli admin. */
+export const personRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  name: text(160),
+  role: optionalText(120),
+  phone: optionalText(40),
+  email: optionalText(320),
+  notes: optionalText(1000),
+  sort_order: optionalNumber,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+/** Kolekcja `news` - treść publiczna po publikacji pielgrzymki i wpisu. */
+export const newsRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  title: text(200),
+  body: text(20000),
+  excerpt: optionalText(500),
+  image_url: optionalText(512),
+  file_url: optionalText(512),
+  link_url: optionalText(512),
+  link_title: optionalText(200),
+  is_published: optionalBool,
+  published_at: optionalText(64),
+  author_name: optionalText(120),
+  author_role: optionalText(120),
+  author_phone: optionalText(40),
+  sort_order: optionalNumber,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
 export type UserRecord = z.infer<typeof userRecordSchema>
 export type PilgrimageRecord = z.infer<typeof pilgrimageRecordSchema>
 export type GroupRecord = z.infer<typeof groupRecordSchema>
@@ -367,3 +404,5 @@ export type AccessLogRecord = z.infer<typeof accessLogRecordSchema>
 export type EmailMessageRecord = z.infer<typeof emailMessageRecordSchema>
 export type FeedbackRecord = z.infer<typeof feedbackRecordSchema>
 export type FeedbackSettingsRecord = z.infer<typeof feedbackSettingsRecordSchema>
+export type PersonRecord = z.infer<typeof personRecordSchema>
+export type NewsRecord = z.infer<typeof newsRecordSchema>

@@ -57,7 +57,9 @@
     "tips": "Wskazówki",
     "contact": "Osoba kontaktowa",
     "navigate": "Nawiguj",
-    "groups": "Logistyka grup"
+    "groups": "Logistyka grup",
+    "awaitingAssignment": "Twoje konto oczekuje na przypisanie do pielgrzymki. Skontaktuj się z organizatorem.",
+    "loginRequired": "Zaloguj się, aby zobaczyć plan pielgrzymki."
   },
   "calendar": {
     "title": "Plan w kalendarzu",
@@ -76,7 +78,10 @@
     "pushConsent": "Chcę otrzymywać powiadomienia, gdy plan pielgrzymki się zmieni. Zgodę mogę wycofać w każdej chwili, wyłączając ten przełącznik.",
     "pushIosInstall": "Dodaj aplikację do ekranu głównego, aby włączyć powiadomienia.",
     "pushDenied": "Powiadomienia są zablokowane w ustawieniach przeglądarki.",
-    "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie."
+    "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie.",
+    "subscribe": "Subskrybuj w kalendarzu",
+    "subscribeHint": "Kalendarz doda plan i będzie go odświeżał wraz ze zmianami w aplikacji.",
+    "downloadPlan": "Pobierz plan jako plik .ics"
   },
   "prayer": {
     "title": "Modlitwa",
@@ -206,7 +211,12 @@
     }
   },
   "news": {
-    "title": "Aktualności"
+    "title": "Aktualności",
+    "empty": "Brak aktualności.",
+    "file": "Pobierz plik",
+    "link": "Otwórz link",
+    "author": "Autor",
+    "publishedAt": "Opublikowano"
   },
   "documents": {
     "title": "Dokumenty",

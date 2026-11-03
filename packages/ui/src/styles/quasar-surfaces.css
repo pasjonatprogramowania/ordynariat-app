@@ -4,8 +4,8 @@
  * zdefiniować jawnie - inaczej karty i szuflada są przezroczyste.
  */
 :root {
-  --q-background: #ddd9d0;
-  --q-surface: #e6e2d9;
+  --q-background: #f3f1ed;
+  --q-surface: #fbfaf8;
 }
 
 body.body--dark {
@@ -17,7 +17,7 @@ body.body--dark {
  * Powierzchnie Quasara wg tokenu marki.
  * QCard/QDrawer mają w CSS Quasara zaszyte `background: #fff` (bez zmiennej),
  * więc jasny motyw świecił czystą bielą. Tu podpinamy je pod `--q-surface`
- * (jasny: #E6E2D9, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
+ * (jasny: #FBFAF8, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
  * Quasarowi - one już biorą `--q-dark`.
  */
 .q-card:not(.q-dark),
@@ -93,27 +93,108 @@ body.body--dark .q-drawer .q-router-link--active {
 .q-field--outlined .q-field__control,
 .q-field--filled .q-field__control {
   border-radius: 12px;
+  overflow: visible;
+}
+
+/*
+ * Etykieta pola outlined leży na obrysie. Bez własnego kontekstu warstw
+ * potrafi zostać przykryta przez tło sąsiedniej sekcji albo przycięta przez
+ * rodzica z `overflow: hidden` (np. karta dialogu).
+ */
+.q-field--outlined .q-field__label {
+  z-index: 1;
 }
 
 .q-chip {
-  border-radius: 999px;
+  border-radius: 12px;
 }
 
+.q-tooltip {
+  border-radius: 12px;
+}
+
+.q-item {
+  border-radius: 12px;
+}
+
+/*
+ * Karta dialogu nie może przycinać etykiet pól przy górnej krawędzi.
+ * Zaokrąglenie zostaje na tle karty, a sekcje nie wychodzą poza obrys.
+ */
 .q-dialog .q-card {
+  overflow: visible;
+}
+
+/*
+ * Wspólny szkielet dialogu administracyjnego (formularze treści, uczestnika,
+ * grupy). Używany przez kolejne widoki zamiast indywidualnych stylów.
+ */
+.admin-dialog-card {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 94vw);
+  max-width: 94vw;
+  max-height: 92vh;
+  border-radius: 16px;
+}
+
+.admin-dialog-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding-top: 8px;
+}
+
+.admin-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 0 0 16px 16px;
+  background: var(--q-surface);
+}
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+body.body--dark .admin-dialog-actions {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+/*
+ * Tabele: zaokrąglone narożniki nagłówka i stopki. Wewnętrzna warstwa
+ * `.q-table__middle` nadal przewija się poziomo na telefonie.
+ */
+.q-table__container,
+.q-table__card {
+  border-radius: 16px;
+}
+
+.q-table__container {
   overflow: hidden;
+}
+
+@media (max-width: 600px) {
+  .q-table__container {
+    overflow-x: auto;
+  }
 }
 
 /* Więcej światła na telefonie: większe pola i odstępy. */
 @media (max-width: 600px) {
   .q-page {
-    padding: 16px;
+    /* Telefon: o polowe mniejszy margines boczny (16px -> 8px). */
+    padding: 16px 8px;
   }
 
   .q-card__section {
     padding: 18px;
   }
 
-  .q-dialog .q-card {
+  .q-dialog .q-card:not(.admin-dialog-card) {
     width: 100%;
     max-width: calc(100vw - 24px);
     min-width: 0;
@@ -157,10 +238,6 @@ body.body--dark .q-drawer .q-router-link--active {
 
   .q-page .q-btn--dense:not(.q-btn--round) {
     padding: 6px 14px;
-  }
-
-  .q-table__container {
-    overflow-x: auto;
   }
 }
 /* Menu i popupy w dark mode - Quasar domyślnie zostawia białe tło. */

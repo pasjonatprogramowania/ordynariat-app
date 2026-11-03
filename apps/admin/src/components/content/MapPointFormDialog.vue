@@ -26,8 +26,8 @@ const form = ref({
   description: '',
   category: 'other',
   icon: '',
-  lat: 52.23,
-  lng: 21.01,
+  lat: 52.23 as number | null,
+  lng: 21.01 as number | null,
   distanceKm: undefined as number | undefined,
   isPublished: false,
 })
@@ -58,7 +58,7 @@ watch(
 
 const coords = computed({
   get: () => ({ lat: form.value.lat, lng: form.value.lng }),
-  set: (value: { lat: number; lng: number }) => {
+  set: (value: { lat: number | null; lng: number | null }) => {
     form.value.lat = value.lat
     form.value.lng = value.lng
   },
@@ -113,18 +113,20 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
-    <q-card style="min-width: 360px; max-width: 560px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.point ? t('mapPoints.edit') : t('mapPoints.create') }}</div>
       </q-card-section>
-      <q-card-section>
-        <q-form data-testid="admin-mappoint-form" class="q-gutter-sm" @submit.prevent="save">
+
+      <q-card-section class="admin-dialog-body">
+        <q-form data-testid="admin-mappoint-form" class="admin-form" @submit.prevent="save">
           <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
+
           <q-input
             v-model="form.name"
             :label="t('mapPoints.name')"
             outlined
-            dense
+            stack-label
             :error="Boolean(errors.name)"
             :error-message="errors.name"
           />
@@ -133,7 +135,7 @@ const save = async (): Promise<void> => {
             type="textarea"
             :label="t('mapPoints.description')"
             outlined
-            dense
+            stack-label
           />
           <q-select
             v-model="form.category"
@@ -142,19 +144,21 @@ const save = async (): Promise<void> => {
             map-options
             :label="t('mapPoints.category')"
             outlined
-            dense
+            stack-label
           />
           <q-input
             v-model="form.icon"
             :label="t('mapPoints.icon')"
             :hint="t('mapPoints.iconHint')"
             outlined
-            dense
+            stack-label
           />
+
           <CoordinatePicker v-model="coords" />
           <div v-if="errors.lat" class="text-negative text-caption">{{ errors.lat }}</div>
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
+
+          <div class="row q-col-gutter-md">
+            <div class="col-12 col-sm-6">
               <q-input
                 v-model.number="form.distanceKm"
                 type="number"
@@ -162,17 +166,18 @@ const save = async (): Promise<void> => {
                 min="0"
                 :label="t('mapPoints.distanceKm')"
                 outlined
-                dense
+                stack-label
                 clearable
               />
             </div>
-            <div class="col-6 row items-center">
+            <div class="col-12 col-sm-6 row items-center">
               <q-toggle v-model="form.isPublished" :label="t('mapPoints.published')" />
             </div>
           </div>
         </q-form>
       </q-card-section>
-      <q-card-actions align="right">
+
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

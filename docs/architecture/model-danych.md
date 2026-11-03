@@ -547,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 5f223f8 2026-11-02 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 407d680 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -683,6 +683,24 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         autodate updated
     }
+    news {
+        text author_name
+        text author_phone
+        text author_role
+        text body "wymagane"
+        autodate created
+        text excerpt
+        url file_url
+        url image_url
+        bool is_published
+        text link_title
+        url link_url
+        relation pilgrimage "-> pilgrimages"
+        date published_at
+        number sort_order
+        text title "wymagane"
+        autodate updated
+    }
     participants {
         text address
         date birth_date
@@ -710,6 +728,17 @@ erDiagram
         select status "wymagane"
         autodate updated
         relation user "-> users"
+    }
+    people {
+        autodate created
+        email email
+        text name "wymagane"
+        text notes
+        text phone
+        relation pilgrimage "-> pilgrimages"
+        text role
+        number sort_order
+        autodate updated
     }
     pilgrimages {
         number capacity
@@ -824,7 +853,9 @@ erDiagram
     }
     users {
         relation active_pilgrimage "-> pilgrimages"
+        relation assigned_pilgrimage "-> pilgrimages"
         bool consent_marketing
+        bool is_superadmin
         date last_login_at
         text phone
         select role "wymagane"
@@ -839,7 +870,9 @@ erDiagram
     pilgrimages ||--o{ favorites : pilgrimage
     pilgrimages ||--o{ groups : pilgrimage
     pilgrimages ||--o{ map_points : pilgrimage
+    pilgrimages ||--o{ news : pilgrimage
     pilgrimages ||--o{ participants : pilgrimage
+    pilgrimages ||--o{ people : pilgrimage
     pilgrimages ||--o{ plan_days : pilgrimage
     pilgrimages ||--o{ prayers : pilgrimage
     pilgrimages ||--o{ push_outbox : pilgrimage
@@ -847,6 +880,7 @@ erDiagram
     pilgrimages ||--o{ songs : pilgrimage
     pilgrimages ||--o{ user_points : pilgrimage
     pilgrimages ||--o{ users : active_pilgrimage
+    pilgrimages ||--o{ users : assigned_pilgrimage
     plan_days ||--o{ events : day
     users ||--o{ access_logs : user
     users ||--o{ data_requests : user
@@ -967,6 +1001,22 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | map_points.name | text | tak | okres pielgrzymki + 12 mies. |
 | map_points.pilgrimage | relation | nie | brak danych osobowych |
 | map_points.updated | autodate | nie | brak danych osobowych |
+| news.author_name | text | nie | brak danych osobowych |
+| news.author_phone | text | nie | brak danych osobowych |
+| news.author_role | text | nie | brak danych osobowych |
+| news.body | text | nie | brak danych osobowych |
+| news.created | autodate | nie | brak danych osobowych |
+| news.excerpt | text | nie | brak danych osobowych |
+| news.file_url | url | nie | brak danych osobowych |
+| news.image_url | url | nie | brak danych osobowych |
+| news.is_published | bool | nie | brak danych osobowych |
+| news.link_title | text | nie | brak danych osobowych |
+| news.link_url | url | nie | brak danych osobowych |
+| news.pilgrimage | relation | nie | brak danych osobowych |
+| news.published_at | date | nie | brak danych osobowych |
+| news.sort_order | number | nie | brak danych osobowych |
+| news.title | text | nie | brak danych osobowych |
+| news.updated | autodate | nie | brak danych osobowych |
 | participants.address | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.birth_date | date | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.consent_at | date | nie | brak danych osobowych |
@@ -993,6 +1043,15 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | participants.status | select | nie | brak danych osobowych |
 | participants.updated | autodate | nie | brak danych osobowych |
 | participants.user | relation | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| people.created | autodate | nie | brak danych osobowych |
+| people.email | email | tak | okres pielgrzymki + 12 mies. |
+| people.name | text | tak | okres pielgrzymki + 12 mies. |
+| people.notes | text | tak | okres pielgrzymki + 12 mies. |
+| people.phone | text | tak | okres pielgrzymki + 12 mies. |
+| people.pilgrimage | relation | nie | brak danych osobowych |
+| people.role | text | nie | brak danych osobowych |
+| people.sort_order | number | nie | brak danych osobowych |
+| people.updated | autodate | nie | brak danych osobowych |
 | pilgrimages.capacity | number | nie | brak danych osobowych |
 | pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
 | pilgrimages.contact_email | email | tak | okres pielgrzymki + 12 mies. |
@@ -1087,7 +1146,9 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | user_points.updated | autodate | nie | brak danych osobowych |
 | user_points.user | relation | tak | okres pielgrzymki + 12 mies. |
 | users.active_pilgrimage | relation | nie | brak danych osobowych |
+| users.assigned_pilgrimage | relation | nie | brak danych osobowych |
 | users.consent_marketing | bool | nie | brak danych osobowych |
+| users.is_superadmin | bool | nie | brak danych osobowych |
 | users.last_login_at | date | tak | okres pielgrzymki + 12 mies. |
 | users.phone | text | tak | okres pielgrzymki + 12 mies. |
 | users.role | select | nie | brak danych osobowych |

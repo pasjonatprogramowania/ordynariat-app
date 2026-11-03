@@ -32,6 +32,7 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
     }
 
     const role = demo.roleForDemoEmail(email)
+    const isSuperadmin = email === 'demo@admin.pl'
     let record = null
     try {
       record = $app.findAuthRecordByEmail('users', email)
@@ -47,6 +48,8 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
           // przez token demo. Wymóg niepustego hasła w kolekcji auth.
           password: 'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
           role: role,
+          is_superadmin: isSuperadmin,
+          assigned_pilgrimage: '',
           consent_marketing: false,
           verified: true,
         })
@@ -55,10 +58,12 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
         console.log('Demo login: utworzenie konta nieudane')
         return e.json(500, { message: 'Nie udało się przygotować konta demo.' })
       }
-    } else if (record.get('role') !== role) {
-      // Istniejące konto demo dostaje rolę zgodną z adresem (naprawia ręczne zmiany).
+    } else if (record.get('role') !== role || Boolean(record.get('is_superadmin')) !== isSuperadmin) {
+      // Istniejace konto demo dostaje role i flage superadministratora zgodna z adresem.
       try {
         record.set('role', role)
+        record.set('is_superadmin', isSuperadmin)
+        if (!record.get('assigned_pilgrimage')) record.set('assigned_pilgrimage', '')
         $app.save(record)
       } catch (err) {
         console.log('Demo login: aktualizacja roli nieudana')

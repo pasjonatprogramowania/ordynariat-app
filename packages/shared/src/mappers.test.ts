@@ -6,7 +6,9 @@ import {
   toFavorite,
   toGroup,
   toMapPoint,
+  toNews,
   toParticipant,
+  toPerson,
   toPilgrimage,
   toPlanDay,
   toPrayer,
@@ -14,8 +16,10 @@ import {
   toSong,
   toUser,
   toUserPoint,
+  toRawNews,
   toRawParticipant,
   toRawParticipantAdminEdit,
+  toRawPerson,
   toRawSong,
 } from './mappers/index.js'
 
@@ -287,6 +291,41 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(email.ok && email.data.template).toBe('otp')
     expect(email.ok && email.data.attempts).toBe(1)
   })
+
+  it('mapuje ogłoszenie i osobę/kontakt', () => {
+    const news = toNews({
+      id: 'n1',
+      pilgrimage: 'p1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      excerpt: 'Krótko',
+      image_url: 'https://example.org/plakat.jpg',
+      link_url: 'https://example.org/szczegoly',
+      is_published: true,
+      published_at: '2026-08-01 08:00:00.000Z',
+      author_name: 'Anna Nowak',
+      author_phone: '000000000',
+      sort_order: 2,
+      created: '2026-07-01 10:00:00.000Z',
+    })
+    const person = toPerson({
+      id: 'o1',
+      pilgrimage: 'p1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+      notes: 'Kontakt telefoniczny',
+      sort_order: 1,
+    })
+
+    expect(news.ok && news.data.isPublished).toBe(true)
+    expect(news.ok && news.data.imageUrl).toBe('https://example.org/plakat.jpg')
+    expect(news.ok && news.data.publishedAt).toBe('2026-08-01 08:00:00.000Z')
+    expect(news.ok && news.data.authorName).toBe('Anna Nowak')
+    expect(person.ok && person.data.name).toBe('Jan Kowalski')
+    expect(person.ok && person.data.role).toBe('przewodnik')
+    expect(person.ok && person.data.sortOrder).toBe(1)
+  })
 })
 
 describe('mapowanie camelCase -> snake_case (zapis)', () => {
@@ -370,6 +409,38 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
       notes: 'Zgłoszenie telefoniczne',
     })
   })
+
+  it('buduje rekord ogłoszenia i osoby w snake_case, pomijając puste pola', () => {
+    const news = toRawNews({
+      pilgrimage: 'p1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      imageUrl: 'https://example.org/plakat.jpg',
+      isPublished: false,
+      sortOrder: 2,
+    })
+    const person = toRawPerson({
+      pilgrimage: 'p1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+    })
+
+    expect(news).toEqual({
+      pilgrimage: 'p1',
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00',
+      image_url: 'https://example.org/plakat.jpg',
+      is_published: false,
+      sort_order: 2,
+    })
+    expect(person).toEqual({
+      pilgrimage: 'p1',
+      name: 'Jan Kowalski',
+      role: 'przewodnik',
+      email: 'jan@example.com',
+    })
+  })
 })
 
 describe('rekordy niezgodne z kontraktem', () => {
@@ -409,6 +480,11 @@ describe('rekordy niezgodne z kontraktem', () => {
     })
 
     expect(result.ok).toBe(false)
+  })
+
+  it('odrzuca ogłoszenie bez treści i osobę bez imienia', () => {
+    expect(toNews({ id: 'n1', pilgrimage: 'p1', title: 'Zbiórka' }).ok).toBe(false)
+    expect(toPerson({ id: 'o1', pilgrimage: 'p1' }).ok).toBe(false)
   })
 
   it('nieznany typ wydarzenia mapuje się na "other", a nie na błąd', () => {

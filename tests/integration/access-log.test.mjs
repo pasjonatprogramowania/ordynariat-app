@@ -50,7 +50,7 @@ async function setup() {
   const promo = await fetch(`${base}/api/collections/users/records/${first.user.id}`, {
     method: 'PATCH',
     headers: { Authorization: su, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role: 'admin' }),
+    body: JSON.stringify({ role: 'admin', assigned_pilgrimage: pg.id }),
   })
   assert.equal(promo.status, 200)
   // świeży login po promocji (token z rolą admin)

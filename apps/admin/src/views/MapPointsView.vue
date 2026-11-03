@@ -15,6 +15,7 @@ import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { categoryIcon, clusterPoints } from '@/utils/mapPoints'
 
 const { t } = useI18n()
@@ -23,6 +24,9 @@ const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value })
 
 const points = ref<MapPoint[]>([])
 const loading = ref(false)
@@ -43,6 +47,7 @@ let markersLayer: L.LayerGroup | null = null
 let spiderLayer: L.LayerGroup | null = null
 /** Dopasowanie do punktów tylko raz - potem decyduje użytkownik. */
 let fitted = false
+let resizeObserver: ResizeObserver | null = null
 
 /** Od tego zoomu pokazujemy pojedyncze ikony zamiast numerów skupisk. */
 const CLUSTER_MAX_ZOOM = 15
@@ -190,11 +195,19 @@ onMounted(async () => {
       syncMarkers()
     })
     map.on('click', () => spiderLayer?.clearLayers())
+    // Telefon: kontener może dostać rozmiar dopiero po zamknięciu szuflady.
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => map?.invalidateSize())
+      resizeObserver.observe(mapEl.value)
+    }
   }
   await fetchAll()
+  map?.invalidateSize()
 })
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
   map?.remove()
   map = null
   markersLayer = null
@@ -268,11 +281,15 @@ const confirmDelete = async (): Promise<void> => {
       <div ref="mapEl" class="map-canvas" data-testid="admin-mappoints-map" />
     </div>
 
+    <p class="text-caption text-grey-7 q-mb-sm">{{ t('mapPoints.eventHint') }}</p>
+
     <q-table
+      v-model:pagination="pagination"
       separator="horizontal"
       :rows="points"
       :columns="columns"
       row-key="id"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-mappoints-table"
       :no-data-label="t('mapPoints.empty')"
@@ -367,7 +384,7 @@ const confirmDelete = async (): Promise<void> => {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  background: var(--q-surface);
+  background: var(--q-background);
   padding: 8px 0;
   display: flex;
   justify-content: flex-end;

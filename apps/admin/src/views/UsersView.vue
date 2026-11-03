@@ -1,18 +1,23 @@
 <script setup lang="ts">
 /**
  * Tabela użytkowników (E3-11) - paginacja i wyszukiwanie po stronie serwera.
- * Rolę `admin` nadaje się wyłącznie tutaj (nie w karcie uczestnika).
+ * Rola `admin` i przypisanie do pielgrzymki są zarządzane tylko przez
+ * superadministratora; admin pielgrzymki może przypisać konto do swojej.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AdminUser } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
+import UserPilgrimageDialog from '@/components/users/UserPilgrimageDialog.vue'
 import UserRoleDialog from '@/components/users/UserRoleDialog.vue'
 import { formatDateTime as formatDate } from '@/utils/dates'
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
+const context = useAdminContextStore()
 
 const items = ref<AdminUser[]>([])
 const total = ref(0)
@@ -24,13 +29,21 @@ const USER_SORT_FIELD: Readonly<Record<string, string>> = {
   lastLoginAt: 'last_login_at',
 }
 
-const pagination = ref({ page: 1, rowsPerPage: 25, sortBy: 'email', descending: false })
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const pagination = ref({
+  page: 1,
+  rowsPerPage: responsiveRowsPerPage.value,
+  sortBy: 'email',
+  descending: false,
+})
 const search = ref('')
 
 const roleOpen = ref(false)
 const emailOpen = ref(false)
+const pilgrimageOpen = ref(false)
 const roleTarget = ref<AdminUser | null>(null)
 const emailTarget = ref<AdminUser | null>(null)
+const pilgrimageTarget = ref<AdminUser | null>(null)
 
 /** Escapowanie cudzysłowu w filtrze PocketBase. */
 const esc = (value: string): string => value.replace(/"/g, '\\"')
@@ -38,6 +51,12 @@ const esc = (value: string): string => value.replace(/"/g, '\\"')
 const columns = computed(() => [
   { name: 'email', label: t('users.email'), field: 'email', sortable: true, align: 'left' as const },
   { name: 'role', label: t('users.role'), field: 'role', sortable: true, align: 'left' as const },
+  {
+    name: 'assignedPilgrimage',
+    label: t('users.pilgrimage'),
+    field: 'assignedPilgrimage',
+    align: 'left' as const,
+  },
   {
     name: 'createdAt',
     label: t('users.createdAt'),
@@ -99,6 +118,11 @@ const openEmail = (row: AdminUser): void => {
   emailOpen.value = true
 }
 
+const openPilgrimage = (row: AdminUser): void => {
+  pilgrimageTarget.value = row
+  pilgrimageOpen.value = true
+}
+
 /** Po operacji odśwież listę; błędy pokazuje dialog przez Notify. */
 const afterSaved = async (): Promise<void> => {
   await fetchPage()
@@ -106,7 +130,11 @@ const afterSaved = async (): Promise<void> => {
 
 const roleOf = (row: AdminUser): string => t(`users.roles.${row.role}`)
 
+const pilgrimageName = (id?: string): string =>
+  context.available.find((pilgrimage) => pilgrimage.id === id)?.name ?? t('users.unassigned')
+
 onMounted(() => {
+  void context.load()
   void fetchPage()
 })
 </script>
@@ -134,7 +162,7 @@ onMounted(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
-      :rows-per-page-options="[25, 50, 100]"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
       binary-state-sort
@@ -150,16 +178,29 @@ onMounted(() => {
               {{ roleOf(props.row) }}
             </q-badge>
           </q-td>
+          <q-td key="assignedPilgrimage" :props="props">
+            <span :class="{ 'text-grey-7': !props.row.assignedPilgrimage }">
+              {{ pilgrimageName(props.row.assignedPilgrimage) }}
+            </span>
+          </q-td>
           <q-td key="createdAt" :props="props">{{ formatDate(props.row.createdAt) }}</q-td>
           <q-td key="lastLoginAt" :props="props">{{ formatDate(props.row.lastLoginAt) }}</q-td>
           <q-td key="actions" :props="props" class="text-right">
             <q-btn
+              v-if="session.isSuperadmin"
               flat
               dense
               round
               icon="mdi-shield-account"
               :aria-label="t('users.grant')"
               @click="openRole(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              icon="mdi-map-marker-path"
+              :label="t('users.assign')"
+              @click="openPilgrimage(props.row)"
             />
             <q-btn
               flat
@@ -174,6 +215,13 @@ onMounted(() => {
       </template>
     </q-table>
 
+    <UserPilgrimageDialog
+      v-model="pilgrimageOpen"
+      :user="pilgrimageTarget"
+      :pilgrimages="context.available"
+      :can-clear="session.isSuperadmin"
+      @saved="afterSaved"
+    />
     <UserRoleDialog
       v-model="roleOpen"
       :user="roleTarget"

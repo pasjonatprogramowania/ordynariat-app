@@ -15,6 +15,7 @@ const { t } = useI18n()
 const router = useRouter()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
+const canManage = computed(() => session.isSuperadmin)
 
 const statusFilter = ref<PilgrimageStatus | null>(null)
 const formOpen = ref(false)
@@ -134,6 +135,7 @@ const confirmDelete = async (): Promise<void> => {
   <q-page padding data-testid="admin-pilgrimages-list">
     <div class="row items-center q-mb-md q-gutter-sm">
       <q-btn
+        v-if="canManage"
         color="primary"
         no-caps
         :label="t('pilgrimages.create')"
@@ -190,49 +192,52 @@ const confirmDelete = async (): Promise<void> => {
             </q-badge>
           </q-td>
           <q-td key="actions" :props="props" class="text-right">
-            <div class="row q-gutter-xs justify-end">
+            <div class="row q-gutter-xs justify-end pilgrimage-actions">
               <q-btn
                 flat
-                round
+                no-caps
                 color="primary"
                 icon="mdi-open-in-new"
+                :label="t('common.open')"
                 class="q-btn--action"
-                :aria-label="t('common.open')"
                 @click="openDetail(props.row)"
               />
               <q-btn
                 flat
-                round
+                no-caps
                 color="primary"
                 icon="mdi-account-group"
+                :label="t('pilgrimages.participants')"
                 class="q-btn--action"
-                :aria-label="t('pilgrimages.participants')"
                 @click="openParticipants(props.row)"
               />
               <q-btn
                 flat
-                round
+                no-caps
                 color="primary"
                 icon="mdi-pencil"
+                :label="t('common.edit')"
                 class="q-btn--action"
-                :aria-label="t('common.edit')"
                 @click="openEdit(props.row)"
               />
               <q-btn
+                v-if="canManage"
                 flat
-                round
+                no-caps
                 color="primary"
                 icon="mdi-archive"
+                :label="t('pilgrimages.archive')"
                 class="q-btn--action"
-                :aria-label="t('pilgrimages.archive')"
                 :loading="busyId === props.row.id"
                 @click="askArchive(props.row)"
               />
               <q-btn
+                v-if="canManage"
                 flat
-                round
+                no-caps
                 color="negative"
                 icon="mdi-delete"
+                :label="t('common.delete')"
                 class="q-btn--action"
                 :aria-label="t('pilgrimages.hardDelete')"
                 :loading="busyId === props.row.id"
@@ -309,5 +314,9 @@ const confirmDelete = async (): Promise<void> => {
 .q-btn--action {
   min-width: 44px;
   min-height: 44px;
+}
+
+.pilgrimage-actions {
+  flex-wrap: wrap;
 }
 </style>

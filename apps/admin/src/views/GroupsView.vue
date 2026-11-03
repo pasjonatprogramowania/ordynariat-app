@@ -11,6 +11,7 @@ import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
 
 const { t } = useI18n()
@@ -19,6 +20,9 @@ const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
 
 const groups = ref<Group[]>([])
 const memberCount = ref<Record<string, number>>({})
@@ -154,10 +158,12 @@ onMounted(async () => {
     </q-banner>
 
     <q-table
+      v-model:pagination="pagination"
       separator="horizontal"
       :rows="sortedGroups"
       :columns="columns"
       row-key="id"
+      :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :no-data-label="t('groups.empty')"
       data-testid="admin-groups-list"

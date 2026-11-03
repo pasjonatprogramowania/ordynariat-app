@@ -2,6 +2,7 @@
 /**
  * Wybór współrzędnych na mapie (E3-10): jeden przeciągalny marker,
  * kliknięcie ustawia lat/lng, pola liczbowe działają dwukierunkowo.
+ * Współrzędne mogą być puste - wtedy marker jest ukryty.
  * Lokalizacja przeglądarki nigdy nie trafia na serwer.
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -10,23 +11,41 @@ import L from 'leaflet'
 import type { Map as LeafletMap, Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
+type Coords = { lat: number | null; lng: number | null }
+
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: { lat: number; lng: number } }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: { lat: number; lng: number }): void }>()
+const props = defineProps<{ modelValue: Coords }>()
+const emit = defineEmits<{ (e: 'update:modelValue', value: Coords): void }>()
+
+/** Środek podglądu, gdy punkt nie ma jeszcze współrzędnych (Polska). */
+const FALLBACK_CENTER: [number, number] = [52.23, 21.01]
 
 const mapEl = ref<HTMLDivElement | null>(null)
 let map: LeafletMap | null = null
 let marker: Marker | null = null
+let resizeTimer: number | undefined
 
-const latText = ref(String(props.modelValue.lat))
-const lngText = ref(String(props.modelValue.lng))
+const latText = ref(props.modelValue.lat === null ? '' : String(props.modelValue.lat))
+const lngText = ref(props.modelValue.lng === null ? '' : String(props.modelValue.lng))
 const geoError = ref('')
 
+const hasCoords = (lat: number | null, lng: number | null): boolean =>
+  lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)
+
 /** Marker zawsze pokazuje bieżącą wartość - jedno miejsce synchronizacji. */
-const syncMarker = (lat: number, lng: number): void => {
-  if (marker) marker.setLatLng([lat, lng])
-  else if (map) {
+const syncMarker = (lat: number | null, lng: number | null): void => {
+  if (!map) return
+  if (lat === null || lng === null) {
+    if (marker) {
+      marker.remove()
+      marker = null
+    }
+    return
+  }
+  if (marker) {
+    marker.setLatLng([lat, lng])
+  } else {
     // Przeciągnięcie markera zapisuje współrzędne w formularzu.
     marker = L.marker([lat, lng], { draggable: true })
     marker.on('dragend', () => {
@@ -35,12 +54,16 @@ const syncMarker = (lat: number, lng: number): void => {
     })
     marker.addTo(map)
   }
-  map?.setView([lat, lng], map.getZoom() || 13)
+  map.setView([lat, lng], map.getZoom() || 13)
 }
 
 onMounted(() => {
   if (!mapEl.value) return
-  map = L.map(mapEl.value).setView([props.modelValue.lat, props.modelValue.lng], 13)
+  const withCoords = hasCoords(props.modelValue.lat, props.modelValue.lng)
+  map = L.map(mapEl.value).setView(
+    withCoords ? [props.modelValue.lat as number, props.modelValue.lng as number] : FALLBACK_CENTER,
+    withCoords ? 13 : 6,
+  )
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map)
@@ -49,9 +72,12 @@ onMounted(() => {
   map.on('click', (e: { latlng: { lat: number; lng: number } }) => {
     emit('update:modelValue', { lat: e.latlng.lat, lng: e.latlng.lng })
   })
+  // Dialog i rozwijana sekcja animują wysokość - po animacji mapa musi przeliczyć rozmiar.
+  resizeTimer = window.setTimeout(() => map?.invalidateSize(), 300)
 })
 
 onBeforeUnmount(() => {
+  if (resizeTimer !== undefined) window.clearTimeout(resizeTimer)
   map?.remove()
   map = null
   marker = null
@@ -61,17 +87,21 @@ onBeforeUnmount(() => {
 watch(
   () => props.modelValue,
   (value) => {
-    latText.value = String(value.lat)
-    lngText.value = String(value.lng)
-    if (map) syncMarker(value.lat, value.lng)
+    latText.value = value.lat === null ? '' : String(value.lat)
+    lngText.value = value.lng === null ? '' : String(value.lng)
+    syncMarker(value.lat, value.lng)
   },
 )
 
+const parseCoord = (text: string): number | null => {
+  const trimmed = text.trim().replace(',', '.')
+  if (!trimmed) return null
+  const value = Number(trimmed)
+  return Number.isFinite(value) ? value : null
+}
+
 const applyInputs = (): void => {
-  const lat = Number(latText.value.replace(',', '.'))
-  const lng = Number(lngText.value.replace(',', '.'))
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-  emit('update:modelValue', { lat, lng })
+  emit('update:modelValue', { lat: parseCoord(latText.value), lng: parseCoord(lngText.value) })
 }
 
 /** Geolokalizacja tylko do podglądu - odmowa pokazuje komunikat, nie błąd. */
@@ -92,28 +122,28 @@ const useMyLocation = (): void => {
 
 <template>
   <div>
-    <div ref="mapEl" data-testid="admin-mappoint-picker" style="height: 280px" />
+    <div ref="mapEl" class="coordinate-picker__map" data-testid="admin-mappoint-picker" />
     <p class="text-caption q-mt-xs">{{ t('mapPoints.picker') }}</p>
-    <div class="row q-col-gutter-sm">
-      <div class="col-6">
+    <div class="row q-col-gutter-md">
+      <div class="col-12 col-sm-6">
         <q-input
           v-model="latText"
           type="number"
           step="any"
           :label="t('mapPoints.lat')"
           outlined
-          dense
+          stack-label
           @change="applyInputs"
         />
       </div>
-      <div class="col-6">
+      <div class="col-12 col-sm-6">
         <q-input
           v-model="lngText"
           type="number"
           step="any"
           :label="t('mapPoints.lng')"
           outlined
-          dense
+          stack-label
           @change="applyInputs"
         />
       </div>
@@ -129,3 +159,20 @@ const useMyLocation = (): void => {
     <div v-if="geoError" class="text-negative text-caption q-mt-xs">{{ geoError }}</div>
   </div>
 </template>
+
+<style scoped>
+.coordinate-picker__map {
+  height: 300px;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md § 14). */
+:deep(.leaflet-control-zoom a) {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 24px;
+}
+</style>

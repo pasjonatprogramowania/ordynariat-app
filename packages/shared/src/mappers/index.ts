@@ -25,7 +25,9 @@ import type {
   FeedbackSettings,
   Group,
   MapPoint,
+  NewsItem,
   Participant,
+  Person,
   ParticipantAdminEdit,
   ParticipantEdit,
   Pilgrimage,
@@ -47,7 +49,9 @@ import {
   feedbackSettingsRecordSchema,
   groupRecordSchema,
   mapPointRecordSchema,
+  newsRecordSchema,
   participantRecordSchema,
+  personRecordSchema,
   pilgrimageRecordSchema,
   planDayRecordSchema,
   prayerRecordSchema,
@@ -116,6 +120,8 @@ export const toUser = (record: unknown): Result<User> => {
     phone: text(raw.phone),
     role: raw.role,
     activePilgrimage: text(raw.active_pilgrimage),
+    assignedPilgrimage: text(raw.assigned_pilgrimage),
+    isSuperadmin: bool(raw.is_superadmin, false),
     consentMarketing: bool(raw.consent_marketing, false),
     lastLoginAt: text(raw.last_login_at),
     createdAt: text(raw.created),
@@ -128,6 +134,8 @@ export const toRawUser = (user: Partial<User>): RawRecord =>
     phone: user.phone,
     role: user.role,
     active_pilgrimage: user.activePilgrimage,
+    assigned_pilgrimage: user.assignedPilgrimage,
+    is_superadmin: user.isSuperadmin,
     consent_marketing: user.consentMarketing,
     last_login_at: user.lastLoginAt,
   })
@@ -593,6 +601,86 @@ export const toRawMapPoint = (point: Partial<MapPoint>): RawRecord =>
     icon: point.icon,
     distance_km: point.distanceKm,
     is_published: point.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* news                                                                */
+/* ------------------------------------------------------------------ */
+
+export const toNews = (record: unknown): Result<NewsItem> => {
+  const parsed = newsRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    title: raw.title,
+    body: raw.body,
+    excerpt: text(raw.excerpt),
+    imageUrl: text(raw.image_url),
+    fileUrl: text(raw.file_url),
+    linkUrl: text(raw.link_url),
+    linkTitle: text(raw.link_title),
+    isPublished: bool(raw.is_published, false),
+    publishedAt: text(raw.published_at),
+    authorName: text(raw.author_name),
+    authorRole: text(raw.author_role),
+    authorPhone: text(raw.author_phone),
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawNews = (news: Partial<NewsItem>): RawRecord =>
+  compact({
+    pilgrimage: news.pilgrimage,
+    title: news.title,
+    body: news.body,
+    excerpt: news.excerpt,
+    image_url: news.imageUrl,
+    file_url: news.fileUrl,
+    link_url: news.linkUrl,
+    link_title: news.linkTitle,
+    is_published: news.isPublished,
+    published_at: news.publishedAt,
+    author_name: news.authorName,
+    author_role: news.authorRole,
+    author_phone: news.authorPhone,
+    sort_order: news.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
+/* people - DANE OSOBOWE, wyłącznie panel                               */
+/* ------------------------------------------------------------------ */
+
+export const toPerson = (record: unknown): Result<Person> => {
+  const parsed = personRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    role: text(raw.role),
+    phone: text(raw.phone),
+    email: text(raw.email),
+    notes: text(raw.notes),
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawPerson = (person: Partial<Person>): RawRecord =>
+  compact({
+    pilgrimage: person.pilgrimage,
+    name: person.name,
+    role: person.role,
+    phone: person.phone,
+    email: person.email,
+    notes: person.notes,
+    sort_order: person.sortOrder,
   })
 
 /* ------------------------------------------------------------------ */

@@ -139,6 +139,26 @@ watch(
           <q-item-section>{{ t('nav.mapPoints') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-news' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-aktualnosci"
+        >
+          <q-item-section avatar><q-icon name="mdi-bullhorn-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.news') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-people' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-osoby"
+        >
+          <q-item-section avatar><q-icon name="mdi-account-tie" /></q-item-section>
+          <q-item-section>{{ t('nav.people') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
 
         <q-separator class="q-my-sm" />
 

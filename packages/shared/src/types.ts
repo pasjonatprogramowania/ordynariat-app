@@ -81,6 +81,10 @@ export interface User {
   phone?: string
   role: UserRole
   activePilgrimage?: string
+  /** Pielgrzymka przypisana ręcznie przez superadministratora. */
+  assignedPilgrimage?: string
+  /** Widzi wszystkie pielgrzymki; docelowo jedno konto w systemie. */
+  isSuperadmin?: boolean
   consentMarketing: boolean
   lastLoginAt?: string
   createdAt?: string
@@ -250,6 +254,41 @@ export interface UserPoint {
   lat: number
   lng: number
   note?: string
+}
+
+/** Osoba/ kontakt wielokrotnego użytku w obrębie pielgrzymki (panel). */
+export interface Person {
+  id: string
+  pilgrimage: string
+  name: string
+  role?: string
+  phone?: string
+  email?: string
+  notes?: string
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** Ogłoszenie pielgrzymki - treść publiczna po publikacji. */
+export interface NewsItem {
+  id: string
+  pilgrimage: string
+  title: string
+  body: string
+  excerpt?: string
+  imageUrl?: string
+  fileUrl?: string
+  linkUrl?: string
+  linkTitle?: string
+  isPublished: boolean
+  publishedAt?: string
+  authorName?: string
+  authorRole?: string
+  authorPhone?: string
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
 }
 
 export interface Favorite {

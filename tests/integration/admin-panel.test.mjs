@@ -61,6 +61,7 @@ async function setup() {
   const created = await post(su, 'users', {
     email,
     role: 'admin',
+    assigned_pilgrimage: pilgrimage.id,
     password: 'Testowe-haslo-12345',
     passwordConfirm: 'Testowe-haslo-12345',
   })
@@ -76,7 +77,7 @@ async function setup() {
     })
   ).body
   otherGroup = (
-    await post(admin.token, 'groups', {
+    await post(su, 'groups', {
       pilgrimage: otherPilgrimage.id,
       name: 'Grupa B',
       color: '#8B0000',

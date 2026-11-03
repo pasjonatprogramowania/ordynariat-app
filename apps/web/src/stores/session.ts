@@ -6,7 +6,7 @@
  */
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
-import { createPocketBaseClient, expiresAtFromToken, SessionStore, toAppError } from '@ordynariat/api-client'
+import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordynariat/api-client'
 import type { AuthSession, Result, User } from '@ordynariat/shared'
 import { API_TIMEOUT_MS } from '@ordynariat/shared'
 
@@ -193,6 +193,9 @@ export const useSessionStore = defineStore('session', () => {
         clearPendingOtp()
         return { ok: true, data: { token: response.token, user: parsedUser.data, expiresAt: nextExpiresAt } }
       } catch (error) {
+        // Ładujemy mapowanie błędu dopiero w gałęzi demo, żeby nie wciągać
+        // repozytoriów do krytycznej ścieżki startu (issue #168).
+        const { toAppError } = await import('@ordynariat/api-client')
         return fail(toAppError(error))
       }
     }

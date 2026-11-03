@@ -55,6 +55,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
   )
   const isAdmin = computed(() => user.value?.role === 'admin')
+  const isSuperadmin = computed(() => user.value?.isSuperadmin === true)
   const userId = computed(() => user.value?.id ?? null)
 
   const restore = (): void => {
@@ -179,6 +180,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     isAuthenticated,
     isDemoPending,
     isAdmin,
+    isSuperadmin,
     userId,
     restore,
     requestOtp,

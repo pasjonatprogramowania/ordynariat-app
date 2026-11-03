@@ -20,7 +20,9 @@ import {
   toFeedbackSettings,
   toGroup,
   toMapPoint,
+  toNews,
   toParticipant,
+  toPerson,
   toPilgrimage,
   toPlanDay,
   toPrayer,
@@ -33,9 +35,11 @@ import {
   toRawFeedback,
   toRawGroup,
   toRawMapPoint,
+  toRawNews,
   toRawParticipant,
   toRawParticipantAdminEdit,
   toRawParticipantEdit,
+  toRawPerson,
   toRawPilgrimage,
   toRawPlanDay,
   toRawPrayer,
@@ -62,11 +66,15 @@ import type {
   Group,
   MapPoint,
   MapPointFormInput,
+  NewsFormInput,
+  NewsItem,
   Paginated,
   Participant,
   ParticipantAdminEdit,
   ParticipantEdit,
   ParticipantStatus,
+  Person,
+  PersonFormInput,
   Pilgrimage,
   PilgrimageEvent,
   PlanDay,
@@ -569,6 +577,40 @@ export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, M
   }
 }
 
+/** Ogłoszenia pielgrzymki - treść publiczna, reguły dostępu ukrywają szkice. */
+export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFormInput> {
+  protected readonly collection = COLLECTIONS.news
+  protected readonly decoder = toNews
+  protected toRaw(input: Partial<NewsFormInput>): Record<string, unknown> {
+    return toRawNews(input)
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
+/* ------------------------------------------------------------------ */
+
+export class PeopleRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Person[]>> {
+    return this.listRecords(COLLECTIONS.people, toPerson, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  async create(input: PersonFormInput): Promise<Result<Person>> {
+    return this.createRecord(COLLECTIONS.people, toRawPerson(input), toPerson)
+  }
+
+  async update(id: string, patch: Partial<PersonFormInput>): Promise<Result<Person>> {
+    return this.updateRecord(COLLECTIONS.people, id, toRawPerson(patch), toPerson)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.people, id)
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Uczestnicy - DANE OSOBOWE, BEZ CACHE                               */
 /* ------------------------------------------------------------------ */
@@ -1001,6 +1043,11 @@ export class UsersRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.users, id, { role }, toAdminUser)
   }
 
+  /** Przypisanie konta do jednej pielgrzymki (superadmin lub admin swojej). */
+  async assignPilgrimage(id: string, pilgrimageId: string | null): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { assigned_pilgrimage: pilgrimageId ?? '' }, toAdminUser)
+  }
+
   /** Zmiana adresu e-mail - jedyna ścieżka odzyskania dostępu (ADR-0003). */
   async changeEmail(id: string, email: string): Promise<Result<AdminUser>> {
     return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser)
@@ -1256,6 +1303,8 @@ export interface Repositories {
   planDays: PlanDaysRepository
   events: EventsRepository
   mapPoints: MapPointsRepository
+  news: NewsRepository
+  people: PeopleRepository
   participants: ParticipantsRepository
   favorites: FavoritesRepository
   userPoints: UserPointsRepository
@@ -1280,6 +1329,8 @@ export const createRepositories = (client: PocketBaseClient): Repositories => ({
   planDays: new PlanDaysRepository(client),
   events: new EventsRepository(client),
   mapPoints: new MapPointsRepository(client),
+  news: new NewsRepository(client),
+  people: new PeopleRepository(client),
   participants: new ParticipantsRepository(client),
   favorites: new FavoritesRepository(client),
   userPoints: new UserPointsRepository(client),

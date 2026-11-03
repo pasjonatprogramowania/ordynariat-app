@@ -12,8 +12,8 @@ describe('paleta marki', () => {
   it('używa kolorów z niezmienników designu (AGENTS.md § 8.3)', () => {
     expect(ordinariatBrand?.primary).toBe('#35444C')
     expect(ordinariatBrand?.secondary).toBe('#1A1A00')
-    expect(ordinariatBrand?.background).toBe('#DDD9D0')
-    expect(ordinariatBrand?.surface).toBe('#E6E2D9')
+    expect(ordinariatBrand?.background).toBe('#F3F1ED')
+    expect(ordinariatBrand?.surface).toBe('#FBFAF8')
     expect(ordinariatBrand?.positive).toBeTruthy()
     expect(ordinariatBrand?.negative).toBeTruthy()
     expect(ordinariatBrand?.info).toBeTruthy()

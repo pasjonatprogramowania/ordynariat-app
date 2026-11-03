@@ -59,7 +59,18 @@ async function setup() {
   const a = await loginAs(base, `pen-a-${uid()}@example.com`)
   const b = await loginAs(base, `pen-b-${uid()}@example.com`)
   const adminLogin = await loginAs(base, `pen-admin-${uid()}@example.com`)
-  await api('PATCH', `/api/collections/users/records/${adminLogin.user.id}`, su, { role: 'admin' })
+  await api('PATCH', `/api/collections/users/records/${a.user.id}`, su, { assigned_pilgrimage: pgA.id })
+  await api('PATCH', `/api/collections/users/records/${b.user.id}`, su, { assigned_pilgrimage: pgB.id })
+  await api('PATCH', `/api/collections/users/records/${adminLogin.user.id}`, su, {
+    role: 'admin',
+    assigned_pilgrimage: pgA.id,
+  })
+  const superadminLogin = await loginAs(base, `pen-super-${uid()}@example.com`)
+  await api('PATCH', `/api/collections/users/records/${superadminLogin.user.id}`, su, {
+    role: 'admin',
+    is_superadmin: true,
+    assigned_pilgrimage: pgA.id,
+  })
 
   const pa = (
     await api('POST', '/api/collections/participants/records', su, participantPayload(a.user.id, pgA.id))
@@ -89,7 +100,21 @@ async function setup() {
     })
   ).body
 
-  ctx = { su, pgA, pgB, draft, a, b, admin: adminLogin, pa, pa2, pb, songDraft, pointB }
+  ctx = {
+    su,
+    pgA,
+    pgB,
+    draft,
+    a,
+    b,
+    admin: adminLogin,
+    superadmin: superadminLogin,
+    pa,
+    pa2,
+    pb,
+    songDraft,
+    pointB,
+  }
   return ctx
 }
 
@@ -119,17 +144,24 @@ test('PEN-03: anonim i user nie widzą treści pielgrzymki draft', async () => {
   const user = await api('GET', '/api/collections/songs/records?perPage=100', c.a.token)
   assert.equal(ids(user.body).includes(c.songDraft.id), false)
   const published = await api('GET', `/api/collections/pilgrimages/records/${c.pgA.id}`)
-  assert.equal(published.status, 200)
+  assert.ok([403, 404].includes(published.status), `anon pilgrimage ${published.status}`)
+  const publishedAuth = await api('GET', `/api/collections/pilgrimages/records/${c.pgA.id}`, c.a.token)
+  assert.equal(publishedAuth.status, 200)
 })
 
-test('PEN-04: organizator X/Y - znana luka modelu (admin widzi wszystkie pielgrzymki)', async () => {
+test('PEN-04: organizator widzi tylko swoją pielgrzymkę; superadmin widzi obie (ADR-0026)', async () => {
   const c = await setup()
   const list = await api('GET', '/api/collections/participants/records?perPage=100', c.admin.token)
   assert.equal(list.status, 200)
   const visible = ids(list.body)
-  // Luka: brak relacji organizator<->pielgrzymka. Do czasu ADR-a admin widzi obie.
   assert.ok(visible.includes(c.pa.id))
-  assert.ok(visible.includes(c.pb.id))
+  assert.ok(!visible.includes(c.pb.id))
+  const asSuper = await api('GET', '/api/collections/participants/records?perPage=100', c.superadmin.token)
+  assert.equal(asSuper.status, 200)
+  const svisible = ids(asSuper.body)
+  assert.ok(svisible.includes(c.pa.id))
+  assert.ok(svisible.includes(c.pa2.id))
+  assert.ok(svisible.includes(c.pb.id))
 })
 
 test('PEN-05: anonim nie widzi participants, ale może się zapisać przy otwartych zapisach', async () => {
