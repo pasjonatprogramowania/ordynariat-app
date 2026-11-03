@@ -33,6 +33,8 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
 
     const role = demo.roleForDemoEmail(email)
     const isSuperadmin = email === 'demo@admin.pl'
+    // Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki (ADR-0029).
+    const demoAllPilgrimages = email === 'demo@user.pl'
     let record = null
     try {
       record = $app.findAuthRecordByEmail('users', email)
@@ -49,6 +51,7 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
           password: 'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
           role: role,
           is_superadmin: isSuperadmin,
+          demo_all_pilgrimages: demoAllPilgrimages,
           assigned_pilgrimage: '',
           consent_marketing: false,
           verified: true,
@@ -58,11 +61,16 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
         console.log('Demo login: utworzenie konta nieudane')
         return e.json(500, { message: 'Nie udało się przygotować konta demo.' })
       }
-    } else if (record.get('role') !== role || Boolean(record.get('is_superadmin')) !== isSuperadmin) {
-      // Istniejace konto demo dostaje role i flage superadministratora zgodna z adresem.
+    } else if (
+      record.get('role') !== role ||
+      Boolean(record.get('is_superadmin')) !== isSuperadmin ||
+      Boolean(record.get('demo_all_pilgrimages')) !== demoAllPilgrimages
+    ) {
+      // Istniejace konto demo dostaje role i flagi zgodne z adresem.
       try {
         record.set('role', role)
         record.set('is_superadmin', isSuperadmin)
+        record.set('demo_all_pilgrimages', demoAllPilgrimages)
         if (!record.get('assigned_pilgrimage')) record.set('assigned_pilgrimage', '')
         $app.save(record)
       } catch (err) {

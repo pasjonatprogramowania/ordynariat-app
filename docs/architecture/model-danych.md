@@ -547,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji dd4fae2 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 7c1521b 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -865,6 +865,7 @@ erDiagram
         relation active_pilgrimage "-> pilgrimages"
         relation assigned_pilgrimage "-> pilgrimages"
         bool consent_marketing
+        bool demo_all_pilgrimages
         bool is_superadmin
         date last_login_at
         text phone
@@ -1167,6 +1168,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | users.active_pilgrimage | relation | nie | brak danych osobowych |
 | users.assigned_pilgrimage | relation | nie | brak danych osobowych |
 | users.consent_marketing | bool | nie | brak danych osobowych |
+| users.demo_all_pilgrimages | bool | nie | brak danych osobowych |
 | users.is_superadmin | bool | nie | brak danych osobowych |
 | users.last_login_at | date | tak | okres pielgrzymki + 12 mies. |
 | users.phone | text | tak | okres pielgrzymki + 12 mies. |

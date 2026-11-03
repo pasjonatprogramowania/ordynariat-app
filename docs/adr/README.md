@@ -72,6 +72,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0026](0026-przydzial-kont-do-pielgrzymki.md) | Przypisanie konta do jednej pielgrzymki i superadministrator | Zatwierdzony | 2026-11-03 |
 | [0027](0027-publiczny-spiewnik-i-modlitwy.md) | Publiczny dostęp do śpiewnika i modlitw | Zatwierdzony | 2026-11-03 |
 | [0028](0028-kontakty-i-dokumenty-pielgrzymki.md) | Kontakty i dokumenty per pielgrzymka, tworzenie dla wielu pielgrzymek | Zatwierdzony | 2026-11-03 |
+| [0029](0029-demo-pielgrzym-wszystkie-pielgrzymki.md) | Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki | Zatwierdzony | 2026-11-03 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

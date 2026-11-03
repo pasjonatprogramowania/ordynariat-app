@@ -68,6 +68,7 @@ onRecordCreateRequest((e) => {
       e.record.set('role', 'user')
       e.record.set('assigned_pilgrimage', '')
       e.record.set('is_superadmin', false)
+      e.record.set('demo_all_pilgrimages', false)
     } catch (err) {}
   }
   e.next()
@@ -139,6 +140,8 @@ onRecordUpdateRequest((e) => {
   if (requesterRole === 'admin') {
     if (get(rec, 'role') !== get(stored, 'role')) fail()
     if (get(rec, 'is_superadmin') !== get(stored, 'is_superadmin')) fail()
+    // Flaga demo należy wyłącznie do hooka demo-login (ADR-0029).
+    if (get(rec, 'demo_all_pilgrimages') !== get(stored, 'demo_all_pilgrimages')) fail()
     const ownPilgrimage = get(authRec, 'assigned_pilgrimage')
     const oldPilgrimage = get(stored, 'assigned_pilgrimage')
     const newPilgrimage = get(rec, 'assigned_pilgrimage')
@@ -151,7 +154,14 @@ onRecordUpdateRequest((e) => {
   }
 
   // Zwykły użytkownik: własny profil, ale bez zmian uprawnień i przypisania.
-  for (const name of ['role', 'email', 'verified', 'assigned_pilgrimage', 'is_superadmin']) {
+  for (const name of [
+    'role',
+    'email',
+    'verified',
+    'assigned_pilgrimage',
+    'is_superadmin',
+    'demo_all_pilgrimages',
+  ]) {
     if (get(rec, name) !== get(stored, name)) fail()
   }
   e.next()
