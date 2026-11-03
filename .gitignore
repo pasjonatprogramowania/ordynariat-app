@@ -85,3 +85,5 @@ tests/lighthouse/reports/
 .serena/
 # --- Dokumenty kopiowane ze źródeł docs/to_display (generowane) ---
 apps/web/public/documents/
+.tmp-tests/
+.hive/
