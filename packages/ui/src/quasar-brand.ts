@@ -8,7 +8,7 @@ import type { QDialogOptions, QuasarUIConfiguration } from 'quasar'
 
 /** Motyw jasny - paleta bazowa Ordynariatu. */
 export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
-  primary: '#35444C',
+  primary: '#34474D',
   secondary: '#1A1A00',
   accent: '#516169',
   dark: '#1A1A1A',
@@ -17,9 +17,9 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   info: '#516169',
   warning: '#8A6D1F',
   // Kolory własne (poza paletą Quasara) - dostępne jako `bg-*` / `text-*`.
-  background: '#F3F1ED',
+  background: '#D2D1CB',
   // Karty i szuflada: przygaszona biel zamiast #fff (czysta biel męczy oczy).
-  surface: '#FBFAF8',
+  surface: '#D9D8D2',
 }
 
 /**

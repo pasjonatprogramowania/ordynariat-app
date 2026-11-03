@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { Person } from '@ordynariat/shared'
+import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
@@ -17,6 +18,17 @@ const session = useSessionStore()
 const people = ref<Person[]>([])
 const loading = ref(false)
 const error = ref('')
+/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
+const offlineFallback = ref(false)
+
+/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
+const readOfflineContacts = (): Person[] => {
+  try {
+    return useOfflineStore().contacts
+  } catch {
+    return []
+  }
+}
 
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
@@ -33,12 +45,19 @@ const fetchPeople = async (): Promise<void> => {
   const current = ++requestId
   loading.value = true
   error.value = ''
+  offlineFallback.value = false
   people.value = []
   try {
     const repos = await session.loadRepos()
     const result = await repos.people.list(id)
     if (current !== requestId) return
     if (!result.ok) {
+      const saved = readOfflineContacts()
+      if (saved.length > 0) {
+        people.value = saved
+        offlineFallback.value = true
+        return
+      }
       error.value = result.error.message || t('common.error')
       return
     }
@@ -67,6 +86,15 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchPeople" />
         </template>
+      </q-banner>
+
+      <q-banner
+        v-if="offlineFallback"
+        data-testid="contact-offline-hint"
+        class="bg-info text-white q-mb-md"
+        role="status"
+      >
+        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !people.length" :rows="3" />

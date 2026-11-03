@@ -25,6 +25,7 @@ const TTL_MS: Record<string, number> = {
   [COLLECTIONS.prayers]: 24 * HOUR,
   [COLLECTIONS.planDays]: 6 * HOUR,
   [COLLECTIONS.events]: 6 * HOUR,
+  [COLLECTIONS.pilgrimageDocuments]: 6 * HOUR,
   [COLLECTIONS.mapPoints]: 7 * DAY,
 }
 

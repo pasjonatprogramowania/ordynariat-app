@@ -77,6 +77,7 @@ import {
   mdiThemeLightDark,
   mdiTranslate,
   mdiUpdate,
+  mdiWifiOff,
 } from '@quasar/extras/mdi-v7'
 
 /** Glify dostępne w aplikacji - klucz to nazwa używana w `icon="..."`. */
@@ -151,6 +152,7 @@ export const pilgrimIcons: Readonly<Record<string, string>> = {
   'mdi-theme-light-dark': mdiThemeLightDark,
   'mdi-translate': mdiTranslate,
   'mdi-update': mdiUpdate,
+  'mdi-wifi-off': mdiWifiOff,
 }
 
 /** Zestaw Quasara (strzałki, checkboxy itd.) + nasze glify nazwane po staremu. */

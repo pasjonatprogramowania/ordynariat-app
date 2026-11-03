@@ -5,12 +5,15 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getActivePinia } from 'pinia'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
+import { notifyLater } from '@/app/notifyLater'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { splitPrayerSections } from '@/utils/prayerSections'
@@ -50,6 +53,23 @@ const loadPrayer = async (): Promise<void> => {
 watch([slug, () => pilgrimage.active?.id], loadPrayer, { immediate: true })
 
 const isFavorite = computed(() => (prayer.value ? favorites.isFavorite('prayer', prayer.value.id) : false))
+
+/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+const offline = getActivePinia() ? useOfflineStore() : null
+const offlinePinned = computed(() =>
+  prayer.value && offline ? offline.isPrayerPinned(prayer.value.slug) : false,
+)
+
+const toggleOffline = (): void => {
+  if (!prayer.value || !offline) return
+  if (offline.isPrayerPinned(prayer.value.slug)) {
+    offline.unpinPrayer(prayer.value.slug)
+    notifyLater({ type: 'positive', message: t('offline.removed') })
+  } else {
+    offline.pinPrayer(prayer.value)
+    notifyLater({ type: 'positive', message: t('offline.saved') })
+  }
+}
 
 /** Czytelne sekcje po kilka zdań zamiast jednego bloku tekstu. */
 const sections = computed(() => splitPrayerSections(prayer.value?.body ?? ''))
@@ -100,6 +120,17 @@ const toggleFavorite = async (): Promise<void> => {
 
       <div class="row q-gutter-sm q-mt-md">
         <q-btn
+          v-if="offline"
+          outline
+          :color="actionColor"
+          no-caps
+          :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
+          :label="offlinePinned ? t('offline.saved') : t('offline.save')"
+          class="utd-offline-btn"
+          data-testid="prayer-offline-toggle"
+          @click="toggleOffline"
+        />
+        <q-btn
           outline
           :color="actionColor"
           no-caps
@@ -127,5 +158,8 @@ const toggleFavorite = async (): Promise<void> => {
 <style scoped>
 .prayer-section {
   line-height: 1.9;
+}
+.utd-offline-btn {
+  min-height: 44px;
 }
 </style>

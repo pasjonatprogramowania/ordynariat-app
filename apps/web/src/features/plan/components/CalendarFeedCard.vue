@@ -7,7 +7,7 @@
  */
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notify } from 'quasar'
+import { notifyLater } from '@/app/notifyLater'
 import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
 import { googleSubscribeUrl, PLAN_ICS_FILENAME, webcalUrl } from '@/features/plan/utils/calendarSubscription'
 import { useSessionStore } from '@/stores/session'
@@ -28,9 +28,9 @@ onMounted(() => {
 const copy = async (): Promise<void> => {
   const result = await copyFeedUrl()
   if (result.ok) {
-    Notify.create({ type: 'positive', message: t('calendar.copied') })
+    notifyLater({ type: 'positive', message: t('calendar.copied') })
   } else {
-    Notify.create({ type: 'warning', message: t('calendar.copyFailed') })
+    notifyLater({ type: 'warning', message: t('calendar.copyFailed') })
   }
 }
 </script>

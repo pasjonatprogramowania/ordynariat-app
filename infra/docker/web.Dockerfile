@@ -40,6 +40,11 @@ ENV VITE_PB_URL=${VITE_PB_URL}
 ARG VITE_DEMO_ACCOUNTS=
 ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 
+# Publiczny klucz VAPID (nie sekret) - bez niego przełącznik powiadomień
+# kończy się błędem konfiguracji.
+ARG VITE_VAPID_PUBLIC_KEY=
+ENV VITE_VAPID_PUBLIC_KEY=${VITE_VAPID_PUBLIC_KEY}
+
 RUN npm run build -w @ordynariat/web
 
 # --- etap serwowania ------------------------------------------------------

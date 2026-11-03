@@ -11,7 +11,7 @@ import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui/quasar-bran
 
 const KEY = 'ordynariat:prefs'
 
-export const FONT_SCALES = [80, 90, 100, 112, 125, 137] as const
+export const FONT_SCALES = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150] as const
 
 interface Prefs {
   dark: boolean
@@ -71,8 +71,10 @@ export const useUiStore = defineStore('ui', {
     applyTheme() {
       Dark.set(this.dark)
       applyBrand(this.dark)
-      // Tło dokumentu: bez tego po powrocie z ciemnego motywu zostaje czarne.
-      document.documentElement.style.backgroundColor = this.dark ? '#121212' : '#F3F1ED'
+      // `data-theme` steruje tłem `body` z reguły w index.html; bez tej linii
+      // po powrocie z ciemnego motywu tło zostaje czarne do odświeżenia.
+      document.documentElement.dataset.theme = this.dark ? 'dark' : 'light'
+      document.documentElement.style.backgroundColor = this.dark ? '#121212' : '#D2D1CB'
     },
     toggleDark() {
       this.dark = !this.dark

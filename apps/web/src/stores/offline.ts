@@ -1,0 +1,278 @@
+/**
+ * Przypięte treści offline - pełne migawki pieśni i modlitw w localStorage.
+ *
+ * Migawki są niezależne od cache API (TTL): raz zapisana pieśń renderuje się
+ * bez sieci, dopóki użytkownik jej nie odepnie. Klucz jest wersjonowany, więc
+ * zmiana kształtu danych czyści stare wpisy automatycznie.
+ */
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import type { Person, PilgrimageDocument, Prayer, Song } from '@ordynariat/shared'
+
+/** Wersjonowany klucz migawek - podbicie wersji czyści stare wpisy. */
+export const OFFLINE_STORAGE_KEY = 'ordynariat:offline:v1'
+
+export interface PinnedSong {
+  song: Song
+  savedAt: string
+}
+
+export interface PinnedPrayer {
+  prayer: Prayer
+  savedAt: string
+}
+
+interface OfflineSnapshot {
+  songs: Record<string, PinnedSong>
+  prayers: Record<string, PinnedPrayer>
+  lastSyncAt: string | null
+  contacts: Person[]
+  documents: PilgrimageDocument[]
+  personalSavedAt: string | null
+}
+
+const emptySnapshot = (): OfflineSnapshot => ({
+  songs: {},
+  prayers: {},
+  lastSyncAt: null,
+  contacts: [],
+  documents: [],
+  personalSavedAt: null,
+})
+
+const storage = (): Storage | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+/** Wpis migawki jest ważny, gdy ma obiekt z tekstowym slugiem - resztę ignorujemy. */
+const isPinnedSong = (value: unknown): value is PinnedSong => {
+  if (typeof value !== 'object' || value === null) return false
+  const { song, savedAt } = value as { song?: unknown; savedAt?: unknown }
+  if (typeof song !== 'object' || song === null) return false
+  return typeof (song as { slug?: unknown }).slug === 'string' && typeof savedAt === 'string'
+}
+
+const isPinnedPrayer = (value: unknown): value is PinnedPrayer => {
+  if (typeof value !== 'object' || value === null) return false
+  const { prayer, savedAt } = value as { prayer?: unknown; savedAt?: unknown }
+  if (typeof prayer !== 'object' || prayer === null) return false
+  return typeof (prayer as { slug?: unknown }).slug === 'string' && typeof savedAt === 'string'
+}
+
+/** Wpis osoby jest ważny, gdy ma tekstowe id i nazwę - resztę ignorujemy. */
+const isPerson = (value: unknown): value is Person => {
+  if (typeof value !== 'object' || value === null) return false
+  const { id, name } = value as { id?: unknown; name?: unknown }
+  return typeof id === 'string' && id.length > 0 && typeof name === 'string' && name.length > 0
+}
+
+/** Wpis dokumentu jest ważny, gdy ma tekstowe id i nazwę - resztę ignorujemy. */
+const isPilgrimageDocument = (value: unknown): value is PilgrimageDocument => {
+  if (typeof value !== 'object' || value === null) return false
+  const { id, name } = value as { id?: unknown; name?: unknown }
+  return typeof id === 'string' && id.length > 0 && typeof name === 'string' && name.length > 0
+}
+
+const cleanPeople = (value: unknown): Person[] =>
+  Array.isArray(value) ? value.filter(isPerson).map((person) => ({ ...person })) : []
+
+const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
+  Array.isArray(value) ? value.filter(isPilgrimageDocument).map((doc) => ({ ...doc })) : []
+
+/** Odczyt migawek; uszkodzony albo obcy kształt to pusty stan, nie wyjątek. */
+const readSnapshot = (): OfflineSnapshot => {
+  const raw = storage()?.getItem(OFFLINE_STORAGE_KEY)
+  if (!raw) return emptySnapshot()
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (typeof value !== 'object' || value === null) return emptySnapshot()
+    const { songs, prayers, lastSyncAt, contacts, documents, personalSavedAt } =
+      value as Partial<OfflineSnapshot>
+    const cleanSongs: Record<string, PinnedSong> = {}
+    if (typeof songs === 'object' && songs !== null) {
+      for (const [key, entry] of Object.entries(songs)) {
+        if (isPinnedSong(entry)) cleanSongs[key] = entry
+      }
+    }
+    const cleanPrayers: Record<string, PinnedPrayer> = {}
+    if (typeof prayers === 'object' && prayers !== null) {
+      for (const [key, entry] of Object.entries(prayers)) {
+        if (isPinnedPrayer(entry)) cleanPrayers[key] = entry
+      }
+    }
+    return {
+      songs: cleanSongs,
+      prayers: cleanPrayers,
+      lastSyncAt: typeof lastSyncAt === 'string' ? lastSyncAt : null,
+      contacts: cleanPeople(contacts),
+      documents: cleanDocuments(documents),
+      personalSavedAt: typeof personalSavedAt === 'string' ? personalSavedAt : null,
+    }
+  } catch {
+    return emptySnapshot()
+  }
+}
+
+export const useOfflineStore = defineStore('offline', () => {
+  const songs = ref<Record<string, PinnedSong>>({})
+  const prayers = ref<Record<string, PinnedPrayer>>({})
+  const lastSyncAt = ref<string | null>(null)
+  /** Jawnie zapisane migawki danych osobowych - kontakty i dokumenty (nie cache API). */
+  const contacts = ref<Person[]>([])
+  const documents = ref<PilgrimageDocument[]>([])
+  const personalSavedAt = ref<string | null>(null)
+  let loaded = false
+
+  const persist = (): void => {
+    try {
+      storage()?.setItem(
+        OFFLINE_STORAGE_KEY,
+        JSON.stringify({
+          songs: songs.value,
+          prayers: prayers.value,
+          lastSyncAt: lastSyncAt.value,
+          contacts: contacts.value,
+          documents: documents.value,
+          personalSavedAt: personalSavedAt.value,
+        }),
+      )
+    } catch {
+      /* brak miejsca albo tryb prywatny - stan żyje tylko w pamięci */
+    }
+  }
+
+  /** Migawki wczytujemy raz, przy pierwszym użyciu store. */
+  const ensureLoaded = (): void => {
+    if (loaded) return
+    loaded = true
+    const snapshot = readSnapshot()
+    songs.value = snapshot.songs
+    prayers.value = snapshot.prayers
+    lastSyncAt.value = snapshot.lastSyncAt
+    contacts.value = snapshot.contacts
+    documents.value = snapshot.documents
+    personalSavedAt.value = snapshot.personalSavedAt
+  }
+  ensureLoaded()
+
+  const isSongPinned = (slug: string): boolean => slug in songs.value
+
+  const pinSong = (song: Song): void => {
+    ensureLoaded()
+    songs.value = { ...songs.value, [song.slug]: { song: { ...song }, savedAt: new Date().toISOString() } }
+    persist()
+  }
+
+  const unpinSong = (slug: string): void => {
+    ensureLoaded()
+    if (!(slug in songs.value)) return
+    const next = { ...songs.value }
+    delete next[slug]
+    songs.value = next
+    persist()
+  }
+
+  const isPrayerPinned = (slug: string): boolean => slug in prayers.value
+
+  const pinPrayer = (prayer: Prayer): void => {
+    ensureLoaded()
+    prayers.value = {
+      ...prayers.value,
+      [prayer.slug]: { prayer: { ...prayer }, savedAt: new Date().toISOString() },
+    }
+    persist()
+  }
+
+  const unpinPrayer = (slug: string): void => {
+    ensureLoaded()
+    if (!(slug in prayers.value)) return
+    const next = { ...prayers.value }
+    delete next[slug]
+    prayers.value = next
+    persist()
+  }
+
+  /** Znacznik ostatniego udanego grupowego zapisu danych pielgrzymki. */
+  const setLastSyncAt = (iso: string): void => {
+    ensureLoaded()
+    lastSyncAt.value = iso
+    persist()
+  }
+
+  /**
+   * Zapisuje jawnie pobrane dane osobowe (kontakty, dokumenty) jako migawkę offline.
+   * Osobowy znacznik czasu jest niezależny od `lastSyncAt` (cache API treści).
+   */
+  const savePilgrimageData = (input: { contacts: Person[]; documents: PilgrimageDocument[] }): void => {
+    ensureLoaded()
+    contacts.value = input.contacts.map((person) => ({ ...person }))
+    documents.value = input.documents.map((doc) => ({ ...doc }))
+    personalSavedAt.value = new Date().toISOString()
+    persist()
+  }
+
+  /** Czyści wyłącznie dane osobowe - przypięte pieśni i modlitwy zostają. */
+  const clearPersonal = (): void => {
+    ensureLoaded()
+    contacts.value = []
+    documents.value = []
+    personalSavedAt.value = null
+    persist()
+  }
+
+  /** Czyści wszystkie migawki i znacznik synchronizacji. */
+  const clear = (): void => {
+    songs.value = {}
+    prayers.value = {}
+    lastSyncAt.value = null
+    contacts.value = []
+    documents.value = []
+    personalSavedAt.value = null
+    persist()
+  }
+
+  const songCount = computed(() => Object.keys(songs.value).length)
+  const prayerCount = computed(() => Object.keys(prayers.value).length)
+
+  /** Przypięte pieśni alfabetycznie - stabilna kolejność na liście offline. */
+  const savedSongs = computed<PinnedSong[]>(() =>
+    Object.values(songs.value).sort((a, b) => a.song.title.localeCompare(b.song.title, 'pl')),
+  )
+
+  /** Przypięte modlitwy alfabetycznie - stabilna kolejność na liście offline. */
+  const savedPrayers = computed<PinnedPrayer[]>(() =>
+    Object.values(prayers.value).sort((a, b) => a.prayer.title.localeCompare(b.prayer.title, 'pl')),
+  )
+
+  const contactCount = computed(() => contacts.value.length)
+  const documentCount = computed(() => documents.value.length)
+
+  return {
+    songs,
+    prayers,
+    lastSyncAt,
+    contacts,
+    documents,
+    personalSavedAt,
+    songCount,
+    prayerCount,
+    contactCount,
+    documentCount,
+    savedSongs,
+    savedPrayers,
+    isSongPinned,
+    pinSong,
+    unpinSong,
+    isPrayerPinned,
+    pinPrayer,
+    unpinPrayer,
+    savePilgrimageData,
+    clearPersonal,
+    setLastSyncAt,
+    clear,
+  }
+})

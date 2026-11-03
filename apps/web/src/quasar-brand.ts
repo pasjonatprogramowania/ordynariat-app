@@ -7,7 +7,7 @@
 import type { QuasarUIConfiguration } from 'quasar'
 
 export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
-  primary: '#35444C',
+  primary: '#34474D',
   secondary: '#1A1A00',
   accent: '#516169',
   dark: '#1A1A1A',
@@ -15,6 +15,8 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   negative: '#BA1A1A',
   info: '#516169',
   warning: '#8A6D1F',
+  background: '#D2D1CB',
+  surface: '#D9D8D2',
 }
 
 /** Domyślne ustawienia komunikatów (Notify) - krótki czas, czytelny komunikat. */

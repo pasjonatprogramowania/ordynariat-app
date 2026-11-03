@@ -16,11 +16,15 @@ import { mapPilgrimIcon } from '@/icon-set'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 
 const { t, te } = useI18n()
 const library = useLibraryStore()
+const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
+const { isOnline } = useNetworkStatus()
 
 L.Icon.Default.mergeOptions({
   iconUrl: markerIcon,
@@ -68,6 +72,74 @@ const panelHidden = ref(false)
 let map: L.Map | null = null
 /** Dopasowanie do punktów tylko raz - potem decyduje użytkownik. */
 let fitted = false
+
+/** Ostatni widok mapy per pielgrzymka (offline-first: wracamy tam, gdzie był użytkownik). */
+const MAP_VIEW_STORAGE_KEY = 'ordynariat:map:view:v1'
+
+interface SavedMapView {
+  lat: number
+  lng: number
+  zoom: number
+}
+
+const isValidSavedView = (entry: unknown): entry is SavedMapView => {
+  if (!entry || typeof entry !== 'object') return false
+  const view = entry as Record<string, unknown>
+  return (
+    typeof view.lat === 'number' &&
+    typeof view.lng === 'number' &&
+    typeof view.zoom === 'number' &&
+    Number.isFinite(view.lat) &&
+    Number.isFinite(view.lng) &&
+    Number.isFinite(view.zoom) &&
+    view.lat >= -90 &&
+    view.lat <= 90 &&
+    view.lng >= -180 &&
+    view.lng <= 180
+  )
+}
+
+/** Zapisany widok dla pielgrzymki; null przy braku id, braku wpisu lub uszkodzonych danych. */
+const readSavedView = (pilgrimageId: string | undefined): SavedMapView | null => {
+  if (!pilgrimageId) return null
+  try {
+    const raw = localStorage.getItem(MAP_VIEW_STORAGE_KEY)
+    if (!raw) return null
+    const all = JSON.parse(raw) as Record<string, unknown>
+    const entry = all[pilgrimageId]
+    return isValidSavedView(entry) ? { lat: entry.lat, lng: entry.lng, zoom: entry.zoom } : null
+  } catch {
+    return null
+  }
+}
+
+const saveView = (): void => {
+  const id = pilgrimage.active?.id
+  if (!map || !id) return
+  try {
+    const center = map.getCenter()
+    const view: SavedMapView = { lat: center.lat, lng: center.lng, zoom: map.getZoom() }
+    if (!isValidSavedView(view)) return
+    let all: Record<string, SavedMapView> = {}
+    try {
+      const raw = localStorage.getItem(MAP_VIEW_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>
+        if (parsed && typeof parsed === 'object') {
+          for (const [key, value] of Object.entries(parsed)) {
+            if (isValidSavedView(value)) all[key] = { lat: value.lat, lng: value.lng, zoom: value.zoom }
+          }
+        }
+      }
+    } catch {
+      all = {}
+    }
+    all[id] = view
+    localStorage.setItem(MAP_VIEW_STORAGE_KEY, JSON.stringify(all))
+  } catch {
+    // Tryb prywatny / pełny storage - mapa działa dalej bez zapisu.
+  }
+}
 const routeLayer = L.layerGroup()
 const savedLayer = L.layerGroup()
 const spiderLayer = L.layerGroup()
@@ -297,15 +369,41 @@ onMounted(() => {
   }).addTo(map)
   spiderLayer.addTo(map)
   map.on('zoomend', draw)
+  map.on('moveend', saveView)
+  map.on('zoomend', saveView)
   map.on('click', () => spiderLayer.clearLayers())
   draw()
-  if (visiblePoints.value.length) {
+  // Zapisany widok tej pielgrzymki wygrywa z auto-dopasowaniem.
+  const saved = readSavedView(pilgrimage.active?.id)
+  if (saved) {
+    fitted = true
+    map.setView([saved.lat, saved.lng], saved.zoom)
+  } else if (visiblePoints.value.length) {
     fitted = true
     fitPoints(visiblePoints.value)
   }
 })
 
 watch(tab, draw)
+watch(
+  () => pilgrimage.active?.id,
+  (id) => {
+    if (!map || !id) return
+    const saved = readSavedView(id)
+    if (saved) {
+      fitted = true
+      map.setView([saved.lat, saved.lng], saved.zoom)
+    } else {
+      // Nowa pielgrzymka bez zapisanego widoku - wróć do auto-dopasowania.
+      fitted = false
+      if (visiblePoints.value.length) {
+        fitted = true
+        fitPoints(visiblePoints.value)
+      }
+    }
+    draw()
+  },
+)
 watch(visiblePoints, (points) => {
   draw()
   // Dane ładują się asynchronicznie - dopasuj mapę, gdy punkty pojawią się
@@ -335,6 +433,13 @@ onBeforeUnmount(() => map?.remove())
           class="q-mb-sm"
           :style="{ height: mapHeight, transition: 'height 0.3s ease' }"
         />
+
+        <q-banner v-if="!isOnline" dense class="q-mb-sm bg-warning text-dark" role="status">
+          <template #avatar>
+            <q-icon name="mdi-wifi-off" color="dark" />
+          </template>
+          {{ t('map.offlineHint') }}
+        </q-banner>
 
         <div class="row items-center justify-between q-mb-sm q-gutter-sm">
           <q-btn

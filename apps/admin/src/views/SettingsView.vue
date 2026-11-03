@@ -39,7 +39,7 @@ const applyBrand = (dark: boolean): void => {
 const applyTheme = (): void => {
   Dark.set(dark.value)
   applyBrand(dark.value)
-  document.documentElement.style.backgroundColor = dark.value ? '#121212' : '#F3F1ED'
+  document.documentElement.style.backgroundColor = dark.value ? '#121212' : '#D2D1CB'
 }
 
 const applyTextScale = (): void => {

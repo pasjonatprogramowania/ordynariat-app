@@ -30,10 +30,7 @@ vi.mock('@/stores/session', () => ({
   }),
 }))
 
-vi.mock('quasar', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('quasar')>()
-  return { ...mod, Notify: { create: notifyCreateMock } }
-})
+vi.mock('@/app/notifyLater', () => ({ notifyLater: notifyCreateMock }))
 
 const i18n = createI18n({
   legacy: false,

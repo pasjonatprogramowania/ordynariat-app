@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="text-center">
+  <div class="text-center utd-chord-diagram-item" :class="`utd-chord-diagram-item--${instrument}`">
     <div
       v-if="hasShape && !failed"
       class="text-subtitle2 q-mb-xs"
@@ -133,15 +133,32 @@ onBeforeUnmount(() => {
 .utd-chord-diagram-hit {
   min-height: 44px;
 }
+/*
+ * Responsywność: svguitar nie ma opcji width/height (ChordSettings ich nie
+ * definiuje, a rozmiar SVG jest liczony z układu strun/progów), więc skalowanie
+ * odbywa się w CSS. Item ma `width: 100%` z płynnym `max-width`, dzięki czemu
+ * wiersz diagramów w SongView (`row q-gutter-md`) zawija się: na 360 px
+ * mieszczą się co najmniej 2 kolumny, na szerszych więcej. SVG wypełnia
+ * wrapper (`width: 100%`), a `height: auto` zachowuje proporcje diagramu.
+ * Proporcje gitara/ukulele 4:3 utrzymują ograniczenia max-width (96/72 px).
+ */
+.utd-chord-diagram-item {
+  width: 100%;
+  max-width: clamp(56px, 18vw, 96px);
+}
+.utd-chord-diagram-item--ukulele {
+  max-width: clamp(42px, 13.5vw, 72px);
+}
+.utd-chord-diagram {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+}
 .utd-chord-diagram :deep(svg) {
   display: block;
-  margin: 0 auto;
+  width: 100%;
   height: auto;
-}
-.utd-chord-diagram--guitar :deep(svg) {
-  width: 96px;
-}
-.utd-chord-diagram--ukulele :deep(svg) {
-  width: 72px;
+  max-width: 100%;
+  margin: 0 auto;
 }
 </style>

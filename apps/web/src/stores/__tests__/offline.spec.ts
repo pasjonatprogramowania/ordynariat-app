@@ -1,0 +1,233 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Person, PilgrimageDocument, Prayer, Song } from '@ordynariat/shared'
+import { OFFLINE_STORAGE_KEY, useOfflineStore } from '../offline'
+
+const song = (overrides: Partial<Song> = {}): Song => ({
+  id: 'song-1',
+  pilgrimage: 'pil-1',
+  slug: 'testowa-piesn',
+  title: 'Testowa pieśń',
+  category: 'Pieśń',
+  lines: [{ text: 'Linia', chords: 'D' }],
+  isPublished: true,
+  ...overrides,
+})
+
+const prayer = (overrides: Partial<Prayer> = {}): Prayer => ({
+  id: 'prayer-1',
+  pilgrimage: 'pil-1',
+  slug: 'ojcze-nasz',
+  title: 'Ojcze nasz',
+  category: 'Podstawowe',
+  body: 'Ojcze nasz, któryś jest w niebie',
+  isPublished: true,
+  ...overrides,
+})
+
+describe('useOfflineStore', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+  })
+
+  it('przypina i odpina pieśń', () => {
+    const offline = useOfflineStore()
+
+    expect(offline.isSongPinned('testowa-piesn')).toBe(false)
+    offline.pinSong(song())
+    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+    expect(offline.songCount).toBe(1)
+
+    offline.unpinSong('testowa-piesn')
+    expect(offline.isSongPinned('testowa-piesn')).toBe(false)
+    expect(offline.songCount).toBe(0)
+  })
+
+  it('przypina i odpina modlitwę', () => {
+    const offline = useOfflineStore()
+
+    offline.pinPrayer(prayer())
+    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(offline.prayerCount).toBe(1)
+
+    offline.unpinPrayer('ojcze-nasz')
+    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(false)
+    expect(offline.prayerCount).toBe(0)
+  })
+
+  it('zapisuje pełną migawkę ze znacznikiem czasu', () => {
+    const offline = useOfflineStore()
+    offline.pinSong(song({ title: 'Pełny tytuł' }))
+
+    const raw = localStorage.getItem(OFFLINE_STORAGE_KEY)
+    expect(raw).toContain('Pełny tytuł')
+    const parsed = JSON.parse(raw ?? '') as {
+      songs: Record<string, { song: Song; savedAt: string }>
+    }
+    expect(parsed.songs['testowa-piesn']?.song.title).toBe('Pełny tytuł')
+    expect(typeof parsed.songs['testowa-piesn']?.savedAt).toBe('string')
+  })
+
+  it('odtwarza stan z localStorage w nowej instancji', () => {
+    const first = useOfflineStore()
+    first.pinSong(song())
+    first.pinPrayer(prayer())
+    first.setLastSyncAt('2026-11-03T10:00:00.000Z')
+
+    setActivePinia(createPinia())
+    const second = useOfflineStore()
+
+    expect(second.isSongPinned('testowa-piesn')).toBe(true)
+    expect(second.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(second.savedSongs[0]?.song.title).toBe('Testowa pieśń')
+    expect(second.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
+  })
+
+  it('NEGATYWNY: uszkodzony JSON daje pusty stan zamiast wyjątku', () => {
+    localStorage.setItem(OFFLINE_STORAGE_KEY, 'to nie jest json{')
+
+    setActivePinia(createPinia())
+    const offline = useOfflineStore()
+
+    expect(offline.songCount).toBe(0)
+    expect(offline.prayerCount).toBe(0)
+    expect(offline.lastSyncAt).toBeNull()
+  })
+
+  it('NEGATYWNY: obcy kształt danych jest ignorowany', () => {
+    localStorage.setItem(
+      OFFLINE_STORAGE_KEY,
+      JSON.stringify({ songs: { x: { song: { title: 42 }, savedAt: 7 } }, prayers: [], lastSyncAt: 123 }),
+    )
+
+    setActivePinia(createPinia())
+    const offline = useOfflineStore()
+
+    expect(offline.songCount).toBe(0)
+    expect(offline.prayerCount).toBe(0)
+    expect(offline.lastSyncAt).toBeNull()
+    // Prawidłowy wpis po uszkodzonym działa dalej.
+    offline.pinSong(song())
+    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+  })
+
+  it('NEGATYWNY: brak localStorage nie rzuca wyjątku', () => {
+    vi.stubGlobal('localStorage', undefined)
+    try {
+      setActivePinia(createPinia())
+      const offline = useOfflineStore()
+
+      expect(() => offline.pinSong(song())).not.toThrow()
+      expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+      expect(() => offline.clear()).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('odpięcie nieznanego slugu nie robi nic', () => {
+    const offline = useOfflineStore()
+
+    expect(() => offline.unpinSong('nie-ma')).not.toThrow()
+    expect(() => offline.unpinPrayer('nie-ma')).not.toThrow()
+    expect(offline.songCount).toBe(0)
+  })
+
+  it('clear() usuwa wszystko', () => {
+    const offline = useOfflineStore()
+    offline.pinSong(song())
+    offline.pinPrayer(prayer())
+    offline.setLastSyncAt('2026-11-03T10:00:00.000Z')
+
+    offline.clear()
+
+    expect(offline.songCount).toBe(0)
+    expect(offline.prayerCount).toBe(0)
+    expect(offline.lastSyncAt).toBeNull()
+  })
+
+  const person = (overrides: Partial<Person> = {}): Person => ({
+    id: 'person-1',
+    pilgrimage: 'pil-1',
+    name: 'Jan Przykładowy',
+    role: 'Koordynator',
+    phone: '+48 000 000 001',
+    email: 'jan@example.com',
+    ...overrides,
+  })
+
+  const document = (overrides: Partial<PilgrimageDocument> = {}): PilgrimageDocument => ({
+    id: 'doc-1',
+    pilgrimage: 'pil-1',
+    name: 'Regulamin',
+    fileUrl: 'https://example.com/regulamin.pdf',
+    isPublished: true,
+    ...overrides,
+  })
+
+  it('savePilgrimageData zapisuje kontakty i dokumenty ze znacznikiem czasu', () => {
+    const offline = useOfflineStore()
+    offline.savePilgrimageData({ contacts: [person()], documents: [document()] })
+
+    expect(offline.contactCount).toBe(1)
+    expect(offline.documentCount).toBe(1)
+    expect(offline.personalSavedAt).not.toBeNull()
+
+    const raw = localStorage.getItem(OFFLINE_STORAGE_KEY)
+    expect(raw).toContain('Jan Przykładowy')
+    expect(raw).toContain('Regulamin')
+  })
+
+  it('savePilgrimageData odtwarza się z localStorage w nowej instancji', () => {
+    const first = useOfflineStore()
+    first.pinSong(song())
+    first.savePilgrimageData({ contacts: [person()], documents: [document()] })
+
+    setActivePinia(createPinia())
+    const second = useOfflineStore()
+
+    expect(second.isSongPinned('testowa-piesn')).toBe(true)
+    expect(second.contacts[0]?.name).toBe('Jan Przykładowy')
+    expect(second.documents[0]?.name).toBe('Regulamin')
+    expect(second.personalSavedAt).not.toBeNull()
+  })
+
+  it('clearPersonal usuwa kontakty i dokumenty, ale zostawia pieśni i modlitwy', () => {
+    const offline = useOfflineStore()
+    offline.pinSong(song())
+    offline.pinPrayer(prayer())
+    offline.setLastSyncAt('2026-11-03T10:00:00.000Z')
+    offline.savePilgrimageData({ contacts: [person()], documents: [document()] })
+
+    offline.clearPersonal()
+
+    expect(offline.contactCount).toBe(0)
+    expect(offline.documentCount).toBe(0)
+    expect(offline.personalSavedAt).toBeNull()
+    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(offline.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
+  })
+
+  it('NEGATYWNY: obcy kształt kontaktów i dokumentów jest ignorowany', () => {
+    localStorage.setItem(
+      OFFLINE_STORAGE_KEY,
+      JSON.stringify({
+        songs: {},
+        prayers: {},
+        lastSyncAt: null,
+        contacts: [{ id: 42 }],
+        documents: 'nie-tablica',
+        personalSavedAt: 123,
+      }),
+    )
+
+    setActivePinia(createPinia())
+    const offline = useOfflineStore()
+
+    expect(offline.contactCount).toBe(0)
+    expect(offline.documentCount).toBe(0)
+    expect(offline.personalSavedAt).toBeNull()
+  })
+})

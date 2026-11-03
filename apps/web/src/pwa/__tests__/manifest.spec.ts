@@ -14,7 +14,7 @@ const pngSize = (file: string) => {
 
 describe('manifest PWA', () => {
   it('zawiera komplet pól wymaganych przy instalacji', () => {
-    expect(manifestOptions.id).toBe('/pielgrzym/')
+    expect(manifestOptions.id).toBe('/plan')
     expect(manifestOptions.lang).toBe('pl')
     expect(manifestOptions.dir).toBe('ltr')
     expect(manifestOptions.description?.length).toBeGreaterThan(10)

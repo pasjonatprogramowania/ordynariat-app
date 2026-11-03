@@ -14,9 +14,11 @@ import {
   QList,
   Quasar,
 } from 'quasar'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useOfflineStore } from '@/stores/offline'
 import DocumentsView from '../DocumentsView.vue'
 
 const { repos } = vi.hoisted(() => ({
@@ -71,6 +73,8 @@ async function mountDocumentsView() {
 describe('DocumentsView', () => {
   beforeEach(() => {
     repos.documents.list.mockReset()
+    localStorage.clear()
+    setActivePinia(createPinia())
   })
 
   it('renderuje wpis PDF z podglądem, drukiem i pobieraniem', async () => {
@@ -129,5 +133,39 @@ describe('DocumentsView', () => {
     expect(wrapper.text()).not.toContain('Podgląd')
     expect(wrapper.text()).not.toContain('Drukuj')
     expect(wrapper.find('a[href="https://example.com/zgoda.html"]').exists()).toBe(true)
+  })
+
+  it('błąd API z zapisanymi dokumentami pokazuje migawkę z oznaczeniem offline', async () => {
+    useOfflineStore().savePilgrimageData({
+      contacts: [],
+      documents: [
+        {
+          id: 'd1',
+          pilgrimage: 'p1',
+          name: 'Regulamin',
+          description: 'Zasady marszu.',
+          fileUrl: 'https://example.com/regulamin.pdf',
+          isPublished: true,
+        },
+      ],
+    })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).toContain('Regulamin')
+    expect(wrapper.text()).toContain('Podgląd')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
+    // Baner błędu (bg-warning) ukryty; widoczny jest wyłącznie baner offline (bg-info).
+    expect(wrapper.find('.bg-warning').exists()).toBe(false)
+  })
+
+  it('NEGATYWNY: błąd API bez zapisanych dokumentów pokazuje błąd bez oznaczenia offline', async () => {
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).toContain('Brak sieci')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
   })
 })

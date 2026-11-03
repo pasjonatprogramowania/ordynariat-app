@@ -47,4 +47,24 @@ describe('ChordDiagram', () => {
 
     expect(wrapper.find('[role="img"]').attributes('aria-label')).toBe('Chwyt D')
   })
+
+  it('wrapper skaluje się płynnie (klasy responsywne dla gitary)', () => {
+    const wrapper = mountChord({ instrument: 'guitar' })
+    const item = wrapper.find('.utd-chord-diagram-item')
+
+    expect(item.exists()).toBe(true)
+    expect(item.classes()).toContain('utd-chord-diagram-item--guitar')
+    expect(wrapper.find('.utd-chord-diagram--guitar').exists()).toBe(true)
+    // SVG wypełnia wrapper - proporcje zachowuje height: auto z CSS.
+    expect(wrapper.find('.utd-chord-diagram svg').exists()).toBe(true)
+  })
+
+  it('ukulele ma węższy limit szerokości niż gitara (proporcje 4:3)', () => {
+    const wrapper = mountChord({ instrument: 'ukulele' })
+    const item = wrapper.find('.utd-chord-diagram-item')
+
+    expect(item.classes()).toContain('utd-chord-diagram-item--ukulele')
+    expect(wrapper.find('.utd-chord-diagram--ukulele').exists()).toBe(true)
+    expect(wrapper.find('.utd-chord-diagram svg').exists()).toBe(true)
+  })
 })

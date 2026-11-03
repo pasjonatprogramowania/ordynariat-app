@@ -91,7 +91,15 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   // Przypisanie do pielgrzymki zmienia organizator; odśwież rekord konta,
   // zanim zdecydujemy, czy pokazać plan (ADR-0026). Offline zostaje cache.
   void (async () => {
-    if (session.isAuthenticated) await session.refreshUser()
+    if (session.isAuthenticated) {
+      // Token wygasa po 30 dniach. Odświeżamy go zawczasu (ostatnie 7 dni),
+      // żeby użytkownik nie został wylogowany bez wyraźnego powodu.
+      const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
+      if (Number.isFinite(expiresAt) && expiresAt > Date.now() && expiresAt - Date.now() < 7 * 86_400_000) {
+        await session.refresh()
+      }
+      await session.refreshUser()
+    }
     await loadAll()
   })()
   retryPendingWrites()

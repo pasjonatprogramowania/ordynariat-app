@@ -58,6 +58,16 @@ export const subscribeToPush = async (input: SubscribeToPushInput): Promise<Resu
         retryable: false,
       })
     }
+    // Najpierw konfiguracja: bez klucza VAPID nie ma sensu prosić o zgodę
+    // systemową, bo subskrypcji i tak nie da się utworzyć.
+    const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY
+    if (!vapidKey) {
+      return fail({
+        kind: 'server',
+        message: 'Powiadomienia push są niedostępne (brak konfiguracji).',
+        retryable: false,
+      })
+    }
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') {
       return fail({
@@ -66,14 +76,6 @@ export const subscribeToPush = async (input: SubscribeToPushInput): Promise<Resu
           permission === 'denied'
             ? 'Powiadomienia są zablokowane w ustawieniach przeglądarki.'
             : 'Powiadomienia wymagają zgody.',
-        retryable: false,
-      })
-    }
-    const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY
-    if (!vapidKey) {
-      return fail({
-        kind: 'server',
-        message: 'Powiadomienia push są niedostępne (brak konfiguracji).',
         retryable: false,
       })
     }

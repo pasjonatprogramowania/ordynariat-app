@@ -88,6 +88,37 @@ describe('PocketBaseClient', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1)
   })
 
+  it('NEGATYWNY: brak sieci, timeout i 5xx nie wylogowują (tylko prawdziwy 401)', async () => {
+    const onUnauthorized = vi.fn()
+
+    // Brak sieci.
+    installFetch(() => {
+      throw new Error('sieć niedostępna')
+    })
+    await client({ onUnauthorized })
+      .list('songs')
+      .catch(() => undefined)
+    expect(onUnauthorized).not.toHaveBeenCalled()
+
+    // Timeout (przerwane żądanie).
+    installFetch(() => {
+      const error = new Error('przerwane')
+      error.name = 'AbortError'
+      throw error
+    })
+    await client({ onUnauthorized })
+      .list('songs')
+      .catch(() => undefined)
+    expect(onUnauthorized).not.toHaveBeenCalled()
+
+    // Błąd serwera 500 (z ponowieniami).
+    installFetch(() => pbError(500))
+    await client({ onUnauthorized })
+      .list('songs')
+      .catch(() => undefined)
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
   it('ponawia żądanie GET po błędzie serwera (1 + 2 ponowienia)', async () => {
     const { calls } = installFetch(() => pbError(500))
 

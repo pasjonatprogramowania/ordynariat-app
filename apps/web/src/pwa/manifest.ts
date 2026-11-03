@@ -7,7 +7,7 @@
 import type { ManifestOptions } from 'vite-plugin-pwa'
 
 export const manifestOptions: Partial<ManifestOptions> = {
-  id: '/pielgrzym/',
+  id: '/plan',
   name: 'Cyfrowy Przewodnik Pielgrzyma',
   short_name: 'Przewodnik',
   description: 'Plan, modlitwy, śpiewnik i mapa pielgrzymki Ordynariatu Polowego.',
@@ -18,8 +18,8 @@ export const manifestOptions: Partial<ManifestOptions> = {
   display: 'standalone',
   display_override: ['standalone'],
   orientation: 'portrait',
-  background_color: '#E6E6E6',
-  theme_color: '#35444C',
+  background_color: '#D2D1CB',
+  theme_color: '#34474D',
   categories: ['travel', 'lifestyle'],
   icons: [
     { src: '/icons/icon-96.png', sizes: '96x96', type: 'image/png', purpose: 'any' },

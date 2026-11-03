@@ -10,10 +10,10 @@ import {
 
 describe('paleta marki', () => {
   it('używa kolorów z niezmienników designu (AGENTS.md § 8.3)', () => {
-    expect(ordinariatBrand?.primary).toBe('#35444C')
+    expect(ordinariatBrand?.primary).toBe('#34474D')
     expect(ordinariatBrand?.secondary).toBe('#1A1A00')
-    expect(ordinariatBrand?.background).toBe('#F3F1ED')
-    expect(ordinariatBrand?.surface).toBe('#FBFAF8')
+    expect(ordinariatBrand?.background).toBe('#D2D1CB')
+    expect(ordinariatBrand?.surface).toBe('#D9D8D2')
     expect(ordinariatBrand?.positive).toBeTruthy()
     expect(ordinariatBrand?.negative).toBeTruthy()
     expect(ordinariatBrand?.info).toBeTruthy()

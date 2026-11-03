@@ -4,25 +4,101 @@
  * zdefiniować jawnie - inaczej karty i szuflada są przezroczyste.
  */
 :root {
-  --q-background: #f3f1ed;
-  --q-surface: #fbfaf8;
+  --q-background: #d2d1cb;
+  --q-surface: #d9d8d2;
+  --q-sidebar: #d9d8d2;
+  --q-list: #cecdc7;
+  --q-hover: #bfc1be;
+  --q-border: #b6b8b5;
+  --q-text: #171a1b;
+  --q-text-secondary: #555957;
+  --q-input: #d9d8d2;
+  --q-input-border: #b6b8b5;
+  --q-badge: #cecdc7;
+  --q-badge-border: #858985;
 }
 
 body.body--dark {
   --q-background: #121212;
   --q-surface: #1d2328;
+  --q-sidebar: #1d2328;
 }
 
 /*
  * Powierzchnie Quasara wg tokenu marki.
  * QCard/QDrawer mają w CSS Quasara zaszyte `background: #fff` (bez zmiennej),
  * więc jasny motyw świecił czystą bielą. Tu podpinamy je pod `--q-surface`
- * (jasny: #FBFAF8, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
+ * (jasny: #D9D8D2, ciemny: #1D2328). Elementy z klasą `q-dark` zostawiamy
  * Quasarowi - one już biorą `--q-dark`.
  */
-.q-card:not(.q-dark),
-.q-drawer:not(.q-dark) {
+.q-card:not(.q-dark) {
   background: var(--q-surface);
+}
+
+.q-drawer:not(.q-dark) {
+  background: var(--q-sidebar);
+}
+
+/*
+ * Jasny motyw: tokeny powierzchni z palety produktu.
+ * Tylko selektory `body.body--light` - tryb ciemny poniżej bez zmian.
+ */
+body.body--light {
+  background: var(--q-background);
+  color: var(--q-text);
+}
+
+body.body--light .q-list--bordered {
+  border-color: var(--q-border);
+}
+
+body.body--light .q-list--bordered > .q-item {
+  background: var(--q-list);
+}
+
+body.body--light .q-list--separator > .q-item + .q-item {
+  border-top-color: var(--q-border);
+}
+
+body.body--light .q-item--clickable:hover,
+body.body--light .q-item--active {
+  background: var(--q-hover);
+  color: var(--q-text);
+}
+
+body.body--light .q-separator {
+  background: var(--q-border);
+}
+
+body.body--light .q-field--outlined .q-field__control {
+  background: var(--q-input);
+}
+
+body.body--light .q-field--outlined .q-field__control:before {
+  border-color: var(--q-input-border);
+}
+
+body.body--light .text-grey-6,
+body.body--light .text-grey-7,
+body.body--light .text-grey-8 {
+  color: var(--q-text-secondary) !important;
+}
+
+body.body--light .q-chip--outline {
+  background: var(--q-badge) !important;
+  border-color: var(--q-badge-border);
+  color: var(--q-text);
+}
+
+body.body--light .q-field__native,
+body.body--light .q-field__input,
+body.body--light .q-field__label {
+  color: var(--q-text);
+}
+
+body.body--light .q-field__native::placeholder,
+body.body--light .q-field__input::placeholder {
+  color: var(--q-text-secondary);
 }
 
 /* Dotyk: przyciski w nagłówku i stopce mają min. 44x44 px (AGENTS.md § 14). */
@@ -59,6 +135,20 @@ body.body--dark .text-grey-8 {
 
 body.body--dark .q-drawer .q-router-link--active {
   color: var(--q-accent);
+}
+
+/*
+ * Twarda zasada trybu ciemnego: cały tekst i ikony są białe, niezależnie od
+ * klasy koloru (primary, grey, accent itd.). Wyjątek: żółte banery ostrzeżeń,
+ * gdzie biały tekst byłby nieczytelny - tam zostaje czarny.
+ */
+body.body--dark * {
+  color: #ffffff !important;
+}
+
+body.body--dark .bg-warning,
+body.body--dark .bg-warning * {
+  color: #000000 !important;
 }
 
 /* iOS: dolny pasek gestów nie może zasłaniać stopki z nawigacją. */

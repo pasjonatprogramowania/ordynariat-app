@@ -25,6 +25,7 @@ const PUBLIC_COLLECTIONS = [
   'map_points',
   'groups',
   'news',
+  'pilgrimage_documents',
 ] as const
 
 const PRIVATE_COLLECTIONS = [

@@ -268,6 +268,17 @@ export const useSessionStore = defineStore('session', () => {
     // Czyszczenie cache poza krytyczną ścieżką startu (issue #168, #186).
     void import('@ordynariat/api-client').then((m) => m.clearCache()).catch(() => undefined)
     void import('../pwa/runtimeCaching').then((m) => m.clearApiCaches()).catch(() => undefined)
+    // Osobowe migawki offline (kontakty, dokumenty) znikają; pieśni i modlitwy zostają.
+    // Import dynamiczny, żeby nie ciągnąć Pinia do krytycznej ścieżki startu.
+    void import('./offline')
+      .then((m) => {
+        try {
+          m.useOfflineStore().clearPersonal()
+        } catch {
+          /* brak aktywnej Pinii (np. test) - nie ma czego czyścić */
+        }
+      })
+      .catch(() => undefined)
   }
 
   // 401 z API kończy sesję (F-08).

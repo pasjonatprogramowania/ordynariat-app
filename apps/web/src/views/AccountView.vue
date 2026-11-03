@@ -6,11 +6,9 @@ import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
-import { useDataExport } from '@/features/account/composables/useDataExport'
 
 const { t } = useI18n()
 const session = useSessionStore()
-const dataExport = useDataExport()
 
 const mySignup = ref<Participant | null>(null)
 const groupName = ref('')
@@ -46,14 +44,6 @@ watch(
     profile.phone = user.phone ?? ''
   },
 )
-
-const exportData = async (): Promise<void> => {
-  const result = await dataExport.download()
-  notifyLater({
-    type: result.ok ? 'positive' : 'negative',
-    message: result.ok ? t('account.exportDone', { count: result.count }) : t('account.exportError'),
-  })
-}
 
 /** Własny zapis pielgrzyma - jego status i grupa (F-11). */
 const loadMine = async (): Promise<void> => {
@@ -218,17 +208,6 @@ const statusLabel = computed(() => {
           @click="saveContact"
         />
       </q-card>
-      <div class="row q-gutter-sm q-mb-md">
-        <q-btn
-          color="primary"
-          no-caps
-          data-testid="account-export-button"
-          :loading="dataExport.busy.value"
-          :label="t('account.exportData')"
-          @click="exportData"
-        />
-        <q-btn outline color="primary" no-caps :label="t('nav.signup')" :to="{ name: 'zapis' }" />
-      </div>
     </template>
   </q-page>
 </template>

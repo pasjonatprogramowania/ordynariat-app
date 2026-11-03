@@ -18,6 +18,11 @@ const routes = [
   { path: '/aktualnosci', name: 'aktualnosci', component: () => import('@/views/NewsView.vue') },
   { path: '/dokumenty', name: 'dokumenty', component: () => import('@/views/DocumentsView.vue') },
   {
+    path: '/zapisane-offline',
+    name: 'zapisane-offline',
+    component: () => import('@/views/OfflineSavedView.vue'),
+  },
+  {
     path: '/dokumenty/druk/:id',
     name: 'dokument-druk',
     component: () => import('@/views/DocumentPrintView.vue'),

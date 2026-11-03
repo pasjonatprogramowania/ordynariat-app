@@ -20,6 +20,7 @@ export const CACHEABLE_COLLECTIONS = [
   'map_points',
   'groups',
   'news',
+  'pilgrimage_documents',
 ] as const
 
 /** Kolekcje wymagające logowania - NIGDY nie trafiają do Cache Storage (issue #186). */

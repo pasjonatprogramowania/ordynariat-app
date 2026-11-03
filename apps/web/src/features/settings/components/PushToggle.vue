@@ -27,6 +27,7 @@ const enabled = ref(false)
 const busy = ref(false)
 const denied = ref(false)
 const failed = ref(false)
+const errorMessage = ref('')
 
 onMounted(async () => {
   if (!isPushSupported()) {
@@ -52,6 +53,7 @@ const onToggle = async (next: boolean): Promise<void> => {
   busy.value = true
   denied.value = false
   failed.value = false
+  errorMessage.value = ''
   if (next) {
     const result = await subscribeToPush({
       pilgrimageId: props.pilgrimageId,
@@ -66,6 +68,7 @@ const onToggle = async (next: boolean): Promise<void> => {
         denied.value = true
       } else {
         failed.value = true
+        errorMessage.value = result.error.message
       }
     }
   } else {
@@ -75,6 +78,7 @@ const onToggle = async (next: boolean): Promise<void> => {
     } else {
       enabled.value = true
       failed.value = true
+      errorMessage.value = result.error.message
     }
   }
   busy.value = false
@@ -110,7 +114,7 @@ const onToggle = async (next: boolean): Promise<void> => {
       {{ t('calendar.pushDenied') }}
     </p>
     <p v-if="failed" data-testid="push-error" role="alert" class="text-body2 q-mt-sm">
-      {{ t('calendar.pushError') }}
+      {{ errorMessage || t('calendar.pushError') }}
     </p>
   </div>
 </template>

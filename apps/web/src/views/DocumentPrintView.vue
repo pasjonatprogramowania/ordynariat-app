@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Strona wydruku dokumentu - dokument z API, osadza PDF i otwiera okno drukowania. */
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
@@ -25,11 +25,6 @@ const fetchDoc = async (): Promise<void> => {
   const result = await repos.documents.list(pilgrimageId)
   if (!result.ok) return
   doc.value = result.data.find((entry) => entry.id === docId.value) ?? null
-  // Druk po załadowaniu dokumentu - iframe może jeszcze nie być gotowy,
-  // więc awaryjnie drukujemy też po jego `load` (printOnce).
-  if (doc.value?.fileUrl && fallback === undefined) {
-    fallback = window.setTimeout(printOnce, 1500)
-  }
 }
 
 watch(
@@ -37,23 +32,6 @@ watch(
   () => void fetchDoc(),
   { immediate: true },
 )
-
-let printed = false
-let fallback: number | undefined
-
-const print = (): void => {
-  printed = true
-  window.print()
-}
-
-const printOnce = (): void => {
-  if (printed || !doc.value?.fileUrl) return
-  print()
-}
-
-onUnmounted(() => {
-  if (fallback !== undefined) window.clearTimeout(fallback)
-})
 </script>
 
 <template>
@@ -65,18 +43,14 @@ onUnmounted(() => {
         no-caps
         icon="mdi-printer-outline"
         :label="t('documents.print')"
-        @click="print"
+        :href="doc?.fileUrl ?? undefined"
+        target="_blank"
+        rel="noopener noreferrer"
       />
       <span class="text-caption text-grey-7">{{ t('documents.printHint') }}</span>
     </div>
 
-    <iframe
-      v-if="doc?.fileUrl"
-      :src="doc.fileUrl"
-      :title="doc.name"
-      class="utd-print-frame"
-      @load="printOnce"
-    />
+    <iframe v-if="doc?.fileUrl" :src="doc.fileUrl" :title="doc.name" class="utd-print-frame" />
     <EmptyState v-else :title="t('documents.preparing')" />
   </q-page>
 </template>

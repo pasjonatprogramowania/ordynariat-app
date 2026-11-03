@@ -2,6 +2,7 @@
 /** Mobilna karta udostępniania linku do konkretnego utworu albo modlitwy. */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { notifyLater } from '@/app/notifyLater'
 
 const props = defineProps<{
   modelValue: boolean
@@ -28,6 +29,7 @@ const copy = async (): Promise<void> => {
   try {
     await navigator.clipboard.writeText(props.url)
     copied.value = true
+    notifyLater({ type: 'positive', message: t('share.copied') })
     window.setTimeout(() => (copied.value = false), 2000)
   } catch {
     /* brak schowka - użytkownik może skopiować ręcznie */

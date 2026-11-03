@@ -23,7 +23,20 @@
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
-    "updated": "Zaktualizowano"
+    "updated": "Zaktualizowano",
+    "title": "Zapisane offline",
+    "save": "Zapisz offline",
+    "saved": "Zapisane offline",
+    "remove": "Usuń z zapisanych",
+    "removed": "Usunięto z zapisanych offline.",
+    "songs": "Pieśni",
+    "prayers": "Modlitwy",
+    "empty": "Brak zapisanych elementów. Otwórz pieśń albo modlitwę i wybierz „Zapisz offline”.",
+    "savedAt": "Zapisano: {time}",
+    "data": "Dane pielgrzymki",
+    "syncAll": "Zapisz dane pielgrzymki offline",
+    "syncDone": "Dane pielgrzymki zapisane.",
+    "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie."
   },
   "nav": {
     "plan": "Plan",
@@ -40,7 +53,15 @@
     "logout": "Wyloguj",
     "login": "Logowanie",
     "account": "Moje konto",
-    "signup": "Zapis na pielgrzymkę"
+    "copyLinks": "Kopiuj linki",
+    "copyPlan": "Kopiuj link do planu",
+    "copySongbook": "Kopiuj link do śpiewnika",
+    "copyPrayers": "Kopiuj link do modlitw",
+    "copyMap": "Kopiuj link do mapy",
+    "linkCopied": "Skopiowano link.",
+    "linkCopyFailed": "Nie udało się skopiować linku.",
+    "logoutConfirmTitle": "Wylogować się?",
+    "logoutConfirm": "Czy na pewno chcesz się wylogować?"
   },
   "pilgrimage": {
     "label": "Pielgrzymka",
@@ -50,7 +71,6 @@
     "title": "Plan pielgrzymki",
     "day": "Dzień {number}",
     "empty": "Plan nie został jeszcze opublikowany",
-    "download": "Pobierz plan (PDF)",
     "time": "Godzina",
     "place": "Miejsce",
     "description": "Opis i wskazania",
@@ -143,7 +163,8 @@
       "start": "Start",
       "inne": "Inne"
     },
-    "loginRequired": "Zaloguj się, aby zobaczyć mapę pielgrzymki."
+    "loginRequired": "Zaloguj się, aby zobaczyć mapę pielgrzymki.",
+    "offlineHint": "Jesteś offline. Widoczne są punkty z ostatniej synchronizacji; kafelki mapy wymagają internetu."
   },
   "contact": {
     "title": "Kontakt i wsparcie",
@@ -224,7 +245,7 @@
     "preview": "Podgląd",
     "preparing": "Dokument w przygotowaniu",
     "printTitle": "Drukuj dokument",
-    "printHint": "Jeśli okno drukowania się nie otworzy, kliknij Drukuj.",
+    "printHint": "Kliknij Drukuj, aby otworzyć PDF w nowej karcie i wydrukować.",
     "loginRequired": "Zaloguj się, aby zobaczyć dokumenty pielgrzymki.",
     "empty": "Brak dokumentów dla tej pielgrzymki."
   },
@@ -240,7 +261,7 @@
     "language": "Język",
     "version": "Wersja aplikacji",
     "checkUpdates": "Sprawdź aktualizacje",
-    "fontSizeHint": "Możesz zmniejszyć tekst poniżej 100%, np. 80% lub 90%."
+    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%)."
   },
   "auth": {
     "title": "Logowanie kodem",
@@ -303,9 +324,6 @@
     "profileTitle": "Mój profil",
     "profileName": "Imię i nazwisko",
     "profileSaved": "Profil został zapisany.",
-    "exportData": "Eksportuj moje dane (JSON)",
-    "exportDone": "Wyeksportowano {count} rekordów. Plik zapisano na Twoim urządzeniu.",
-    "exportError": "Nie udało się wyeksportować danych. Spróbuj ponownie.",
     "editTitle": "Moje dane kontaktowe",
     "editHint": "Te dane możesz poprawić sam. PESEL i informacje o zdrowiu wymagają kontaktu z organizatorem.",
     "saved": "Dane zapisane.",

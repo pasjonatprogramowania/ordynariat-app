@@ -33,6 +33,9 @@ services:
       args:
         VITE_PB_URL: '${VITE_PB_URL:-http://localhost:8080}'
         VITE_DEMO_ACCOUNTS: '${VITE_DEMO_ACCOUNTS:-}'
+        # Publiczny klucz VAPID trafia do builda (nie sekret) - bez niego push
+        # w aplikacji jest wyłączony.
+        VITE_VAPID_PUBLIC_KEY: '${VAPID_PUBLIC_KEY:-}'
     image: 'ordynariat-web:local'
 
   admin:

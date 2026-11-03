@@ -16,8 +16,6 @@ const session = useSessionStore()
 const days = computed(() => [...library.planDays].sort((a, b) => a.dayNumber - b.dayNumber))
 const timeOf = (value: string): string =>
   new Date(value).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
-
-const printPlan = () => window.print()
 </script>
 
 <template>
@@ -68,15 +66,6 @@ const printPlan = () => window.print()
       </section>
 
       <CalendarFeedCard v-if="pilgrimage.active" :pilgrimage-id="pilgrimage.active.id" />
-
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-file-pdf-box"
-        :label="t('plan.download')"
-        @click="printPlan"
-      />
     </template>
   </q-page>
 </template>

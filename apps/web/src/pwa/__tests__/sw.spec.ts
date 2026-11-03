@@ -13,11 +13,14 @@ import {
 
 const showNotification = vi.fn(async (_title: string, _options?: NotificationOptions) => undefined)
 const openWindow = vi.fn(async (_url: string) => null)
+const matchAll = vi.fn(
+  async (_options?: unknown) => [] as Array<{ url: string; focus: () => Promise<unknown> }>,
+)
 
 const installScope = () => {
   ;(globalThis as unknown as Record<string, unknown>).self = {
     registration: { showNotification },
-    clients: { openWindow },
+    clients: { openWindow, matchAll },
   }
 }
 
@@ -59,6 +62,8 @@ describe('sw', () => {
       body: 'Godzina 7:00',
       tag: 'plan-p1',
       data: { url: '/plan/e1' },
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-96.png',
     })
   })
 
@@ -72,6 +77,8 @@ describe('sw', () => {
       body: 'Plan pielgrzymki uległ zmianie.',
       tag: 'plan',
       data: { url: '/plan' },
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-96.png',
     })
   })
 
@@ -115,5 +122,19 @@ describe('sw', () => {
     await handleNotificationClick(event)
 
     expect(openWindow).toHaveBeenCalledWith('/plan')
+  })
+
+  it('kliknięcie skupia istniejące okno zamiast otwierać nowe', async () => {
+    const focus = vi.fn(async () => undefined)
+    matchAll.mockResolvedValueOnce([{ url: 'https://app.example.org/plan/e9', focus }])
+    const event: NotificationClickEventLike = {
+      notification: { close: vi.fn(), data: { url: '/plan/e9' } },
+      waitUntil: () => undefined,
+    }
+
+    await handleNotificationClick(event)
+
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(openWindow).not.toHaveBeenCalled()
   })
 })

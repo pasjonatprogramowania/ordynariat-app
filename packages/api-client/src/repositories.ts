@@ -621,11 +621,14 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* ------------------------------------------------------------------ */
 
 export class PilgrimageDocumentsRepository extends BaseRepository {
+  /** Dokumenty pielgrzymki - treść nieosobowa, więc z cache (jak GroupsRepository.list). */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<PilgrimageDocument[]>> {
-    return this.listRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
-      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
-      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
-    })
+    return cachedResult(COLLECTIONS.pilgrimageDocuments, pilgrimageId, async () =>
+      this.listRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
+        ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
+        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+      }),
+    )
   }
 
   async create(input: PilgrimageDocumentFormInput): Promise<Result<PilgrimageDocument>> {

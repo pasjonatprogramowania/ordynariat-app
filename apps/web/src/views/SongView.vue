@@ -6,6 +6,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getActivePinia } from 'pinia'
 import { useQuasar } from 'quasar'
 import { useRoute } from 'vue-router'
 import { describeChord, transposeChord } from '@ordynariat/ui'
@@ -15,6 +16,7 @@ import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
 import { notifyLater } from '@/app/notifyLater'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
@@ -68,6 +70,21 @@ const loadSong = async (): Promise<void> => {
 watch([slug, () => pilgrimage.active?.id], loadSong, { immediate: true })
 
 const isFavorite = computed(() => (song.value ? favorites.isFavorite('song', song.value.id) : false))
+
+/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+const offline = getActivePinia() ? useOfflineStore() : null
+const offlinePinned = computed(() => (song.value && offline ? offline.isSongPinned(song.value.slug) : false))
+
+const toggleOffline = (): void => {
+  if (!song.value || !offline) return
+  if (offline.isSongPinned(song.value.slug)) {
+    offline.unpinSong(song.value.slug)
+    notifyLater({ type: 'positive', message: t('offline.removed') })
+  } else {
+    offline.pinSong(song.value)
+    notifyLater({ type: 'positive', message: t('offline.saved') })
+  }
+}
 
 /** Wersy podzielone na zwrotki pustą linią - czytelne odstępy jak w śpiewniku. */
 const stanzas = computed<SongLine[][]>(() => {
@@ -157,6 +174,7 @@ const copy = async (): Promise<void> => {
       song.value.lines.map((line) => `${line.text} [${line.chords}]`).join('\n'),
     )
     copied.value = true
+    notifyLater({ type: 'positive', message: t('prayer.copied') })
     window.setTimeout(() => (copied.value = false), 2000)
   } catch {
     /* brak schowka */
@@ -276,6 +294,17 @@ const submitReport = async (): Promise<void> => {
       </q-card>
 
       <div class="row q-gutter-sm q-mt-md">
+        <q-btn
+          v-if="offline"
+          outline
+          :color="actionColor"
+          no-caps
+          :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
+          :label="offlinePinned ? t('offline.saved') : t('offline.save')"
+          class="utd-offline-btn"
+          data-testid="song-offline-toggle"
+          @click="toggleOffline"
+        />
         <q-btn
           v-if="youtubeHref"
           outline
@@ -414,5 +443,8 @@ const submitReport = async (): Promise<void> => {
   width: 100%;
   max-width: 560px;
   border-radius: 16px 16px 0 0;
+}
+.utd-offline-btn {
+  min-height: 44px;
 }
 </style>

@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { PilgrimageDocument } from '@ordynariat/shared'
+import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
@@ -18,6 +19,17 @@ const documents = ref<PilgrimageDocument[]>([])
 const loading = ref(false)
 const error = ref('')
 const previewDoc = ref<PilgrimageDocument | null>(null)
+/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
+const offlineFallback = ref(false)
+
+/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
+const readOfflineDocuments = (): PilgrimageDocument[] => {
+  try {
+    return useOfflineStore().documents
+  } catch {
+    return []
+  }
+}
 
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
@@ -44,12 +56,19 @@ const fetchDocuments = async (): Promise<void> => {
   const current = ++requestId
   loading.value = true
   error.value = ''
+  offlineFallback.value = false
   documents.value = []
   try {
     const repos = await session.loadRepos()
     const result = await repos.documents.list(id)
     if (current !== requestId) return
     if (!result.ok) {
+      const saved = readOfflineDocuments().filter((doc) => doc.isPublished)
+      if (saved.length > 0) {
+        documents.value = saved
+        offlineFallback.value = true
+        return
+      }
       error.value = result.error.message || t('common.error')
       return
     }
@@ -69,18 +88,17 @@ const closePreview = (): void => {
   previewDoc.value = null
 }
 
-const printDocument = (doc: PilgrimageDocument): void => {
-  if (!isPdf(doc.fileUrl)) return
-  void router.push({ name: 'dokument-druk', params: { id: doc.id } })
-}
-
 /** Pobranie pliku z dialogu podglądu (na liście jest zwykła kotwica). */
 const downloadDocument = (doc: PilgrimageDocument): void => {
   if (!doc.fileUrl) return
   const link = document.createElement('a')
   link.href = doc.fileUrl
   if (isLocalPath(doc.fileUrl)) link.download = fileName(doc)
+  link.rel = 'noopener'
+  // Kotwica musi być w DOM - inaczej część przeglądarek ignoruje click().
+  document.body.appendChild(link)
   link.click()
+  link.remove()
 }
 </script>
 
@@ -100,6 +118,15 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchDocuments" />
         </template>
+      </q-banner>
+
+      <q-banner
+        v-if="offlineFallback"
+        data-testid="documents-offline-hint"
+        class="bg-info text-white q-mb-md"
+        role="status"
+      >
+        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !documents.length" :rows="3" />
@@ -139,12 +166,14 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
                   :label="t('documents.print')"
                   class="q-btn--action"
                   :aria-label="`${t('documents.print')}: ${doc.name}`"
-                  @click="printDocument(doc)"
+                  :href="doc.fileUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
                 />
                 <a
                   class="utd-doc-download"
                   :href="doc.fileUrl"
-                  :download="isLocalPath(doc.fileUrl) || undefined"
+                  :download="isLocalPath(doc.fileUrl) ? fileName(doc) : undefined"
                   :aria-label="`${t('documents.download')}: ${doc.name}`"
                 >
                   <q-icon name="mdi-download" size="20px" />
@@ -193,7 +222,9 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
                 no-caps
                 icon="mdi-printer-outline"
                 :label="t('documents.print')"
-                @click="previewDoc && printDocument(previewDoc)"
+                :href="previewDoc?.fileUrl ?? undefined"
+                target="_blank"
+                rel="noopener noreferrer"
               />
             </q-card-actions>
           </q-card>

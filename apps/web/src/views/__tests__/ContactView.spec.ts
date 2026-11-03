@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { QBanner, QBtn, QCard, QIcon, Quasar } from 'quasar'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useOfflineStore } from '@/stores/offline'
 import ContactView from '../ContactView.vue'
 
 const sessionState = { isAuthenticated: false }
@@ -52,6 +54,8 @@ describe('ContactView', () => {
   beforeEach(() => {
     sessionState.isAuthenticated = false
     repos.people.list.mockReset()
+    localStorage.clear()
+    setActivePinia(createPinia())
   })
 
   it('gość widzi komunikat o logowaniu i nie ma żądań do API', async () => {
@@ -98,5 +102,39 @@ describe('ContactView', () => {
     expect(repos.people.list).toHaveBeenCalledWith('p1')
     expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
     expect(wrapper.text()).toContain('Brak kontaktów dla tej pielgrzymki.')
+  })
+
+  it('błąd API z zapisanymi kontaktami pokazuje migawkę z oznaczeniem offline', async () => {
+    sessionState.isAuthenticated = true
+    useOfflineStore().savePilgrimageData({
+      contacts: [
+        {
+          id: 'c1',
+          pilgrimage: 'p1',
+          name: 'Jan Przykładowy',
+          role: 'Koordynator trasy',
+          phone: '+48 000 000 001',
+          email: 'jan@example.com',
+        },
+      ],
+      documents: [],
+    })
+    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+
+    const wrapper = await mountContactView()
+
+    expect(wrapper.text()).toContain('Jan Przykładowy')
+    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('NEGATYWNY: błąd API bez zapisanych kontaktów pokazuje błąd bez oznaczenia offline', async () => {
+    sessionState.isAuthenticated = true
+    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+
+    const wrapper = await mountContactView()
+
+    expect(wrapper.text()).toContain('Brak sieci')
+    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
   })
 })

@@ -100,6 +100,8 @@ export const handlePush = async (event: PushEventLike): Promise<void> => {
         body: payload.body,
         tag: payload.tag,
         data: { url: payload.url },
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-96.png',
       })
     : Promise.resolve()
   event.waitUntil(shown)
@@ -111,6 +113,20 @@ export const handleNotificationClick = async (event: NotificationClickEventLike)
   const rawUrl = event.notification.data?.url
   const url = typeof rawUrl === 'string' && rawUrl.length > 0 ? rawUrl : '/plan'
   const scope = serviceWorkerScope()
+  // Na Androidzie każde `openWindow` tworzy nową kartę. Najpierw szukamy
+  // istniejącego okna aplikacji (także niekontrolowanego przez ten SW).
+  const matchAll =
+    scope?.clients && typeof scope.clients.matchAll === 'function'
+      ? scope.clients.matchAll.bind(scope.clients)
+      : null
+  const windows = matchAll ? await matchAll({ type: 'window', includeUncontrolled: true }) : []
+  const existing = windows.find(
+    (client) => client.url === url || client.url.endsWith(url) || client.url.includes(url),
+  )
+  if (existing) {
+    event.waitUntil(existing.focus())
+    return
+  }
   const opened =
     scope?.clients?.openWindow !== undefined ? scope.clients.openWindow(url) : Promise.resolve(null)
   event.waitUntil(opened)

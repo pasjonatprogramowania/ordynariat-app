@@ -138,6 +138,22 @@ describe('push', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('NEGATYWNY: brak klucza VAPID zwraca błąd konfiguracji bez pytania o zgodę', async () => {
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', '')
+    const { requestPermission } = installBrowser({ permission: 'granted' })
+    installRepos()
+
+    const result = await subscribeToPush({
+      pilgrimageId: 'pielgrzymka-1',
+      userId: 'uzytkownik-1',
+      consentVersion: '2026-01',
+    })
+
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.kind).toBe('server')
+  })
+
   it('unsubscribeFromPush usuwa rekord i wyrejestrowuje subskrypcję', async () => {
     const subscription = makeSubscription()
     const { pushManager } = installBrowser({ pushManager: makePushManager(subscription) })
