@@ -69,8 +69,8 @@ export const useAdminContextStore = defineStore('adminContext', () => {
       name: pilgrimage?.name ?? '',
       selectedAt: new Date().toISOString(),
     })
-    // Inna pielgrzymka = inne treści; stare wpisy cache muszą zniknąć.
-    clearCache()
+    // Inna pielgrzymka = inne treści; stare wpisy cache panelu muszą zniknąć.
+    clearCache({ namespace: 'admin' })
   }
 
   /**
@@ -84,7 +84,7 @@ export const useAdminContextStore = defineStore('adminContext', () => {
   const clear = (): void => {
     activeId.value = ''
     clearStoredPilgrimage()
-    clearCache()
+    clearCache({ namespace: 'admin' })
   }
 
   return { available, activeId, active, hasContext, loading, error, load, select, syncFromRoute, clear }

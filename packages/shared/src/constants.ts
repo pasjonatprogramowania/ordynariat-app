@@ -65,9 +65,22 @@ export const API_TIMEOUT_MS = 3000
 export const CACHE_SCHEMA_VERSION = 2
 
 /**
- * Prefiks kluczy cache w `localStorage`. Wersja schematu jest w kluczu,
- * więc podbicie `CACHE_SCHEMA_VERSION` czyści stare wpisy automatycznie
- * (ADR-0014 § 5.2).
+ * Aplikacja w ramach jednego originu. W APK pielgrzym i panel organizatora
+ * dzielą `http://localhost`, więc sesja i cache muszą mieć osobne klucze
+ * (A-05). `web` jest domyślne dla kodu współdzielonego.
+ */
+export type AppNamespace = 'web' | 'admin'
+
+/** Prefiks kluczy aplikacji: `ordynariat:web`, `ordynariat:admin`. */
+export const appStoragePrefix = (namespace: AppNamespace = 'web'): string => `ordynariat:${namespace}`
+
+/** Prefiks cache aplikacji - wersja schematu jest doklejana w kluczu wpisu. */
+export const cacheKeyPrefix = (namespace: AppNamespace = 'web'): string =>
+  `${appStoragePrefix(namespace)}:cache`
+
+/**
+ * Dawny, wspólny prefiks cache (przed A-05). Zostaje do jednorazowego
+ * sprzątania starych wpisów; nowy kod używa `cacheKeyPrefix(namespace)`.
  */
 export const CACHE_KEY_PREFIX = 'ordynariat:cache'
 

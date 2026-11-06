@@ -54,6 +54,7 @@ import type {
   AccessLogAction,
   AdminUser,
   AppErrorDetail,
+  AppNamespace,
   AuthSession,
   ConsentEntry,
   ConsentType,
@@ -174,7 +175,10 @@ const decodeList = <T>(decode: Decoder<T>, items: readonly unknown[]): Result<T[
 }
 
 abstract class BaseRepository {
-  constructor(protected readonly client: PocketBaseClient) {}
+  constructor(
+    protected readonly client: PocketBaseClient,
+    protected readonly cacheNamespace: AppNamespace = 'web',
+  ) {}
 
   protected async listRecords<T>(
     collection: string,
@@ -276,12 +280,16 @@ export class PilgrimagesRepository extends BaseRepository {
   /** Opublikowane pielgrzymki (pielgrzym) - treść publiczna, więc z cache. */
   async published(options: ListOptions = {}): Promise<Result<Pilgrimage[]>> {
     const filter = options.filter ?? 'status = "published"'
-    return cachedResult(COLLECTIONS.pilgrimages, filter, async () =>
-      this.listRecords(
-        COLLECTIONS.pilgrimages,
-        toPilgrimage,
-        queryFrom({ ...options, filter }, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimages] ?? 50),
-      ),
+    return cachedResult(
+      COLLECTIONS.pilgrimages,
+      filter,
+      async () =>
+        this.listRecords(
+          COLLECTIONS.pilgrimages,
+          toPilgrimage,
+          queryFrom({ ...options, filter }, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimages] ?? 50),
+        ),
+      this.cacheNamespace,
     )
   }
 
@@ -314,11 +322,15 @@ export class PilgrimagesRepository extends BaseRepository {
 export class GroupsRepository extends BaseRepository {
   /** Grupy pielgrzymki - treść publiczna, więc z cache. */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Group[]>> {
-    return cachedResult(COLLECTIONS.groups, pilgrimageId, async () =>
-      this.listRecords(COLLECTIONS.groups, toGroup, {
-        ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
-        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
-      }),
+    return cachedResult(
+      COLLECTIONS.groups,
+      pilgrimageId,
+      async () =>
+        this.listRecords(COLLECTIONS.groups, toGroup, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
+          filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+        }),
+      this.cacheNamespace,
     )
   }
 
@@ -391,11 +403,15 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
 
   /** Lista treści pielgrzymki - filtr i paginacja idą do zapytania. */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<T[]>> {
-    return cachedResult(this.collection, pilgrimageId, async () =>
-      this.listRecords(this.collection, this.decoder, {
-        ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
-        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
-      }),
+    return cachedResult(
+      this.collection,
+      pilgrimageId,
+      async () =>
+        this.listRecords(this.collection, this.decoder, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
+          filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+        }),
+      this.cacheNamespace,
     )
   }
 
@@ -436,38 +452,44 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
       this.collection,
       `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}`,
       () => this.listPageRecords(this.collection, this.decoder, query),
+      this.cacheNamespace,
     )
   }
 
   /** Kategorie treści pielgrzymki (bez duplikatów, alfabetycznie) - do filtra UI. */
   protected async listCategories(pilgrimageId: string): Promise<Result<string[]>> {
-    return cachedResultOnce(this.collection, `${pilgrimageId || 'public'}:categories`, async () => {
-      try {
-        const values = new Set<string>()
-        let page = 1
-        let totalPages = 1
-        do {
-          const response = await this.client.list<{ category?: string }>(this.collection, {
-            query: {
-              page,
-              perPage: 500,
-              fields: 'category',
-              ...(pilgrimageId ? { filter: escapedPilgrimageFilter(pilgrimageId) } : {}),
-            },
-          })
-          for (const item of response.items) {
-            if (typeof item.category === 'string' && item.category.trim()) {
-              values.add(item.category.trim())
+    return cachedResultOnce(
+      this.collection,
+      `${pilgrimageId || 'public'}:categories`,
+      async () => {
+        try {
+          const values = new Set<string>()
+          let page = 1
+          let totalPages = 1
+          do {
+            const response = await this.client.list<{ category?: string }>(this.collection, {
+              query: {
+                page,
+                perPage: 500,
+                fields: 'category',
+                ...(pilgrimageId ? { filter: escapedPilgrimageFilter(pilgrimageId) } : {}),
+              },
+            })
+            for (const item of response.items) {
+              if (typeof item.category === 'string' && item.category.trim()) {
+                values.add(item.category.trim())
+              }
             }
-          }
-          totalPages = response.totalPages
-          page += 1
-        } while (page <= totalPages)
-        return ok([...values].sort((a, b) => a.localeCompare(b, 'pl')))
-      } catch (error) {
-        return fail(toAppError(error))
-      }
-    })
+            totalPages = response.totalPages
+            page += 1
+          } while (page <= totalPages)
+          return ok([...values].sort((a, b) => a.localeCompare(b, 'pl')))
+        } catch (error) {
+          return fail(toAppError(error))
+        }
+      },
+      this.cacheNamespace,
+    )
   }
 
   /** Kategorie dostępne w kolekcji dla danej pielgrzymki. */
@@ -481,18 +503,23 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     slug: string,
     notFoundMessage: string,
   ): Promise<Result<T>> {
-    return cachedResultOnce(this.collection, `${pilgrimageId || 'public'}:item:${slug}`, async () => {
-      const result = await this.listPageRecords(this.collection, this.decoder, {
-        page: 1,
-        perPage: 1,
-        filter: `${pilgrimageId ? escapedPilgrimageFilter(pilgrimageId) + ' && ' : ''}slug = "${escapeFilterValue(slug)}"`,
-      })
-      if (!result.ok) return result
-      const found = result.data.items[0]
-      return found
-        ? ok(found)
-        : fail({ kind: 'server', message: notFoundMessage, status: 404, retryable: false })
-    })
+    return cachedResultOnce(
+      this.collection,
+      `${pilgrimageId || 'public'}:item:${slug}`,
+      async () => {
+        const result = await this.listPageRecords(this.collection, this.decoder, {
+          page: 1,
+          perPage: 1,
+          filter: `${pilgrimageId ? escapedPilgrimageFilter(pilgrimageId) + ' && ' : ''}slug = "${escapeFilterValue(slug)}"`,
+        })
+        if (!result.ok) return result
+        const found = result.data.items[0]
+        return found
+          ? ok(found)
+          : fail({ kind: 'server', message: notFoundMessage, status: 404, retryable: false })
+      },
+      this.cacheNamespace,
+    )
   }
 
   async getById(id: string): Promise<Result<T>> {
@@ -623,11 +650,15 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 export class PilgrimageDocumentsRepository extends BaseRepository {
   /** Dokumenty pielgrzymki - treść nieosobowa, więc z cache (jak GroupsRepository.list). */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<PilgrimageDocument[]>> {
-    return cachedResult(COLLECTIONS.pilgrimageDocuments, pilgrimageId, async () =>
-      this.listRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
-        ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
-        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
-      }),
+    return cachedResult(
+      COLLECTIONS.pilgrimageDocuments,
+      pilgrimageId,
+      async () =>
+        this.listRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
+          filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+        }),
+      this.cacheNamespace,
     )
   }
 
@@ -1384,29 +1415,32 @@ export interface Repositories {
   gdpr: GdprRepository
 }
 
-/** Jedno wywołanie daje aplikacji komplet repozytoriów. */
-export const createRepositories = (client: PocketBaseClient): Repositories => ({
-  pilgrimages: new PilgrimagesRepository(client),
-  groups: new GroupsRepository(client),
-  songs: new SongsRepository(client),
-  prayers: new PrayersRepository(client),
-  planDays: new PlanDaysRepository(client),
-  events: new EventsRepository(client),
-  mapPoints: new MapPointsRepository(client),
-  news: new NewsRepository(client),
-  people: new PeopleRepository(client),
-  documents: new PilgrimageDocumentsRepository(client),
-  participants: new ParticipantsRepository(client),
-  favorites: new FavoritesRepository(client),
-  userPoints: new UserPointsRepository(client),
-  pushSubscriptions: new PushSubscriptionsRepository(client),
-  calendar: new CalendarRepository(client),
-  accessLogs: new AccessLogsRepository(client),
-  emailMessages: new EmailMessagesRepository(client),
-  feedback: new FeedbackRepository(client),
-  users: new UsersRepository(client),
+/** Jedno wywołanie daje aplikacji komplet repozytoriów z cache swojej aplikacji. */
+export const createRepositories = (
+  client: PocketBaseClient,
+  namespace: AppNamespace = 'web',
+): Repositories => ({
+  pilgrimages: new PilgrimagesRepository(client, namespace),
+  groups: new GroupsRepository(client, namespace),
+  songs: new SongsRepository(client, namespace),
+  prayers: new PrayersRepository(client, namespace),
+  planDays: new PlanDaysRepository(client, namespace),
+  events: new EventsRepository(client, namespace),
+  mapPoints: new MapPointsRepository(client, namespace),
+  news: new NewsRepository(client, namespace),
+  people: new PeopleRepository(client, namespace),
+  documents: new PilgrimageDocumentsRepository(client, namespace),
+  participants: new ParticipantsRepository(client, namespace),
+  favorites: new FavoritesRepository(client, namespace),
+  userPoints: new UserPointsRepository(client, namespace),
+  pushSubscriptions: new PushSubscriptionsRepository(client, namespace),
+  calendar: new CalendarRepository(client, namespace),
+  accessLogs: new AccessLogsRepository(client, namespace),
+  emailMessages: new EmailMessagesRepository(client, namespace),
+  feedback: new FeedbackRepository(client, namespace),
+  users: new UsersRepository(client, namespace),
   system: new SystemRepository(client),
-  consents: new ConsentsAdminRepository(client),
+  consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
   gdpr: new GdprRepository(client),
 })

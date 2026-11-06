@@ -100,8 +100,8 @@ describe('repozytoria treści', () => {
     await new EventsRepository(api).list('p1')
     await new PilgrimagesRepository(api).published()
 
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1')
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:events:p1')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:songs:p1')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:events:p1')
   })
 
   it('nie cacheuje szkiców pielgrzymek (lista organizatora)', async () => {
@@ -328,7 +328,7 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(url.searchParams.get('perPage')).toBe('1')
     expect(result.ok).toBe(true)
     if (result.ok) expect(result.data.slug).toBe('barka')
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:item:barka')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:songs:p1:item:barka')
   })
 
   it('bySlug zwraca 404, gdy rekord nie istnieje', async () => {
@@ -356,7 +356,7 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     if (first.ok) expect(first.data.items[0]?.title).toBe('Barka')
     if (second.ok) expect(second.data.items[0]?.title).toBe('Barka')
     expect(calls).toHaveLength(1)
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:songs:p1:p1:n30:sdefault:call')
   })
 
   it('różne sortowania mają osobne wpisy cache', async () => {
@@ -370,8 +370,8 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(calls).toHaveLength(2)
     expect(cached.ok).toBe(true)
     const keys = Object.keys(localStorage)
-    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:call')
-    expect(keys).toContain('ordynariat:cache:v2:songs:p1:p1:n30:stitle:call')
+    expect(keys).toContain('ordynariat:web:cache:v2:songs:p1:p1:n30:sdefault:call')
+    expect(keys).toContain('ordynariat:web:cache:v2:songs:p1:p1:n30:stitle:call')
   })
 
   it("page() filtruje po kategorii i cache'uje osobno", async () => {
@@ -385,7 +385,7 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
       'pilgrimage = "p1" && category = "Maryjne"',
     )
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:p1:p1:n30:sdefault:cMaryjne')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:songs:p1:p1:n30:sdefault:cMaryjne')
   })
 
   it('categories() zwraca unikalne kategorie', async () => {
@@ -419,7 +419,7 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     const url = new URL(calls[0]?.url ?? '')
     expect(url.searchParams.get('filter')).toBe('slug = "barka"')
     expect(result.ok).toBe(true)
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:songs:public:item:barka')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:songs:public:item:barka')
   })
 
   it('wynik wyszukiwania nie trafia do cache - drugie szukanie idzie do sieci', async () => {
@@ -486,7 +486,7 @@ describe('ogłoszenia i osoby/kontakty', () => {
     expect(url.searchParams.get('filter')).toBe('pilgrimage = "p1"')
     expect(url.searchParams.get('perPage')).toBe('100')
     expect(result.ok && result.data[0]?.title).toBe('Zbiórka')
-    expect(Object.keys(localStorage)).toContain('ordynariat:cache:v2:news:p1')
+    expect(Object.keys(localStorage)).toContain('ordynariat:web:cache:v2:news:p1')
   })
 
   it('zapis ogłoszenia wysyła nazwy pól z bazy', async () => {

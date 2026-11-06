@@ -2,14 +2,23 @@
  * Sesja: token i użytkownik w `localStorage`, odczyt JWT payload po stronie klienta
  * (base64url, bez zależności) oraz odświeżenie rekordu użytkownika z API.
  *
- * Klucz tokenu `ordynariat:token` jest zgodny z `apps/web/src/stores/session.ts`,
- * żeby istniejąca aplikacja nie straciła sesji.
+ * Klucze są rozdzielone per aplikacja (A-05): `ordynariat:web:token` i
+ * `ordynariat:admin:token`. Wspólny origin APK nie może mieszać sesji
+ * pielgrzyma i organizatora. Stare klucze `ordynariat:token`/`ordynariat:user`
+ * są jednorazowo migrowane na podstawie roli z JWT.
  */
-import type { Result, User } from '@ordynariat/shared'
+import { appStoragePrefix, type AppNamespace, type Result, type User } from '@ordynariat/shared'
 import type { PocketBaseClient } from './client.js'
 
+/** Stare, wspólne klucze sprzed A-05 - tylko do migracji. */
 export const TOKEN_STORAGE_KEY = 'ordynariat:token'
 export const USER_STORAGE_KEY = 'ordynariat:user'
+
+export const sessionTokenKey = (namespace: AppNamespace = 'web'): string =>
+  `${appStoragePrefix(namespace)}:token`
+
+export const sessionUserKey = (namespace: AppNamespace = 'web'): string =>
+  `${appStoragePrefix(namespace)}:user`
 
 export interface JwtPayload {
   id?: string
@@ -107,26 +116,99 @@ export interface SessionState {
   user: User | null
 }
 
+export interface SessionStoreOptions {
+  storage?: Storage | null
+  namespace?: AppNamespace
+}
+
+export type LegacySessionMigration = 'migrated' | 'skipped' | 'none'
+
+/**
+ * Jednorazowa migracja wspólnych kluczy sprzed A-05. Cel wynika z roli w JWT:
+ * token organizatora trafia do panelu, pozostałe do aplikacji pielgrzyma.
+ * Idempotentna - nowy klucz ma pierwszeństwo, stary jest wtedy usuwany.
+ */
+export const migrateLegacySession = (
+  storage: Storage | null,
+  namespace: AppNamespace,
+): LegacySessionMigration => {
+  if (!storage) return 'none'
+  const read = (key: string): string | null => {
+    try {
+      return storage.getItem(key)
+    } catch {
+      return null
+    }
+  }
+  const write = (key: string, value: string | null): boolean => {
+    try {
+      if (value === null) storage.removeItem(key)
+      else storage.setItem(key, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const legacyToken = read(TOKEN_STORAGE_KEY)
+  if (!legacyToken) {
+    // Osierocony rekord użytkownika bez tokenu nie jest już do niczego potrzebny.
+    if (read(USER_STORAGE_KEY)) write(USER_STORAGE_KEY, null)
+    return 'none'
+  }
+
+  const target: AppNamespace = decodeJwtPayload(legacyToken)?.role === 'admin' ? 'admin' : 'web'
+  if (target !== namespace) return 'skipped'
+
+  if (read(sessionTokenKey(namespace))) {
+    write(TOKEN_STORAGE_KEY, null)
+    write(USER_STORAGE_KEY, null)
+    return 'none'
+  }
+
+  if (!write(sessionTokenKey(namespace), legacyToken)) return 'skipped'
+  const legacyUser = read(USER_STORAGE_KEY)
+  if (legacyUser) write(sessionUserKey(namespace), legacyUser)
+  write(TOKEN_STORAGE_KEY, null)
+  write(USER_STORAGE_KEY, null)
+  return 'migrated'
+}
+
 /**
  * Przechowuje sesję i komunikuje się z klientem PocketBase.
  * Nie zależy od Vue - to warstwa danych.
  */
 export class SessionStore {
+  private readonly storage: Storage | null
+  private readonly namespace: AppNamespace
+
   constructor(
     private readonly client: PocketBaseClient,
-    private readonly storage: Storage | null = safeStorage(),
-  ) {}
+    options: SessionStoreOptions = {},
+  ) {
+    this.storage = options.storage === undefined ? safeStorage() : options.storage
+    this.namespace = options.namespace ?? 'web'
+    migrateLegacySession(this.storage, this.namespace)
+  }
+
+  private get tokenKey(): string {
+    return sessionTokenKey(this.namespace)
+  }
+
+  private get userKey(): string {
+    return sessionUserKey(this.namespace)
+  }
 
   get token(): string {
     try {
-      return this.storage?.getItem(TOKEN_STORAGE_KEY) ?? ''
+      return this.storage?.getItem(this.tokenKey) ?? ''
     } catch {
       return ''
     }
   }
 
   get user(): User | null {
-    const raw = this.tryGet(USER_STORAGE_KEY)
+    const raw = this.tryGet(this.userKey)
     if (!raw) return null
     try {
       const parsed: unknown = JSON.parse(raw)
@@ -179,28 +261,28 @@ export class SessionStore {
   /** Zapisuje token (także w pamięci klienta) i rekord użytkownika. */
   setSession(token: string, user: User | null): void {
     this.client.setToken(token)
-    if (token) this.trySet(TOKEN_STORAGE_KEY, token)
-    else this.tryRemove(TOKEN_STORAGE_KEY)
-    if (user) this.trySet(USER_STORAGE_KEY, JSON.stringify(user))
-    else this.tryRemove(USER_STORAGE_KEY)
+    if (token) this.trySet(this.tokenKey, token)
+    else this.tryRemove(this.tokenKey)
+    if (user) this.trySet(this.userKey, JSON.stringify(user))
+    else this.tryRemove(this.userKey)
   }
 
   setToken(token: string): void {
     this.client.setToken(token)
-    if (token) this.trySet(TOKEN_STORAGE_KEY, token)
-    else this.tryRemove(TOKEN_STORAGE_KEY)
+    if (token) this.trySet(this.tokenKey, token)
+    else this.tryRemove(this.tokenKey)
   }
 
   setUser(user: User | null): void {
-    if (user) this.trySet(USER_STORAGE_KEY, JSON.stringify(user))
-    else this.tryRemove(USER_STORAGE_KEY)
+    if (user) this.trySet(this.userKey, JSON.stringify(user))
+    else this.tryRemove(this.userKey)
   }
 
   /** Wylogowanie po stronie klienta - usuwa token i zapisany rekord. */
   clear(): void {
     this.client.setToken('')
-    this.tryRemove(TOKEN_STORAGE_KEY)
-    this.tryRemove(USER_STORAGE_KEY)
+    this.tryRemove(this.tokenKey)
+    this.tryRemove(this.userKey)
   }
 
   /** Odtwarza sesję ze storage (po odświeżeniu strony). */

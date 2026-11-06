@@ -7,12 +7,21 @@
  * Dane osobowe (uczestnicy, ulubione, własne punkty, logi dostępu, token sesji)
  * NIGDY nie są cache'owane - repozytoria danych osobowych nie wołają `cachedResult`.
  *
- * Klucz cache ma postać `ordynariat:cache:v<CACHE_SCHEMA_VERSION>:<kolekcja>:<zakres>`
- * (ADR-0014 § 5.2) - wersja jest w kluczu, więc podbicie wersji czyści stare wpisy.
+ * Klucz cache ma postać `ordynariat:<aplikacja>:cache:v<CACHE_SCHEMA_VERSION>:<kolekcja>:<zakres>`
+ * (ADR-0014 § 5.2, A-05) - aplikacja i wersja są w kluczu, więc panel admina
+ * nie czyta ani nie kasuje cache pielgrzyma.
  */
-import { CACHE_KEY_PREFIX, CACHE_SCHEMA_VERSION, CACHE_TTL_MS, COLLECTIONS } from '@ordynariat/shared'
+import {
+  CACHE_KEY_PREFIX,
+  CACHE_SCHEMA_VERSION,
+  CACHE_TTL_MS,
+  cacheKeyPrefix,
+  COLLECTIONS,
+  type AppNamespace,
+} from '@ordynariat/shared'
 import type { Result } from '@ordynariat/shared'
 import { ok } from './result.js'
+import { isQuotaExceededError } from './storage.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -34,9 +43,9 @@ export interface CacheEntry<T> {
   updatedAt: number
 }
 
-/** Klucz cache z wersją schematu - zmiana wersji automatycznie czyści stare wpisy. */
-export const cacheKey = (collection: string, scope = ''): string =>
-  `${CACHE_KEY_PREFIX}:v${CACHE_SCHEMA_VERSION}:${collection}${scope ? `:${scope}` : ''}`
+/** Klucz cache z aplikacją i wersją schematu - zmiana wersji automatycznie czyści stare wpisy. */
+export const cacheKey = (collection: string, scope = '', namespace: AppNamespace = 'web'): string =>
+  `${cacheKeyPrefix(namespace)}:v${CACHE_SCHEMA_VERSION}:${collection}${scope ? `:${scope}` : ''}`
 
 const storage = (): Storage | null => {
   try {
@@ -45,6 +54,11 @@ const storage = (): Storage | null => {
     return null
   }
 }
+
+/** Ostatni zapis do cache nie zmieścił się w magazynie (np. `QuotaExceededError`). */
+let cacheStorageFailed = false
+
+export const isCacheStorageFailed = (): boolean => cacheStorageFailed
 
 /** Odczyt wpisu; wygasły wpis to brak danych (ADR-0014 § 5.3). */
 export function readCache<T>(key: string, ttlMs: number = CACHE_TTL_MS): CacheEntry<T> | null {
@@ -63,21 +77,36 @@ export function readCache<T>(key: string, ttlMs: number = CACHE_TTL_MS): CacheEn
 export function writeCache<T>(key: string, data: T): void {
   try {
     storage()?.setItem(key, JSON.stringify({ data, updatedAt: Date.now() }))
-  } catch {
+    cacheStorageFailed = false
+  } catch (error) {
+    if (isQuotaExceededError(error)) cacheStorageFailed = true
     /* brak miejsca w storage - działa dalej bez cache */
   }
 }
 
+export interface ClearCacheOptions {
+  scope?: string
+  namespace?: AppNamespace
+}
+
 /**
- * Czyści cache. Bez argumentu kasuje WSZYSTKIE wpisy `ordynariat:cache:*`
- * (wylogowanie, zmiana pielgrzymki - ADR-0014 § 6.4).
+ * Czyści cache jednej aplikacji. Bez argumentów kasuje wpisy pielgrzyma
+ * (`ordynariat:web:cache:*`) i sprząta wspólne klucze sprzed A-05.
+ * Panel przekazuje `{ namespace: 'admin' }` i nie dotyka cache pielgrzyma.
  */
-export function clearCache(scope?: string): void {
+export function clearCache({ scope, namespace = 'web' }: ClearCacheOptions = {}): void {
   const store = storage()
   if (!store) return
-  const prefix = scope ? `${CACHE_KEY_PREFIX}:v${CACHE_SCHEMA_VERSION}:${scope}` : `${CACHE_KEY_PREFIX}:`
+  const prefix = scope
+    ? `${cacheKeyPrefix(namespace)}:v${CACHE_SCHEMA_VERSION}:${scope}`
+    : `${cacheKeyPrefix(namespace)}:`
   for (const key of Object.keys(store)) {
     if (key.startsWith(prefix)) store.removeItem(key)
+  }
+  if (namespace === 'web') {
+    for (const key of Object.keys(store)) {
+      if (key.startsWith(`${CACHE_KEY_PREFIX}:`)) store.removeItem(key)
+    }
   }
 }
 
@@ -115,8 +144,9 @@ export async function cachedResultOnce<T>(
   collection: string,
   scope: string,
   fetcher: () => Promise<Result<T>>,
+  namespace: AppNamespace = 'web',
 ): Promise<Result<T>> {
-  const key = cacheKey(collection, scope)
+  const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
   const cached = readCache<T>(key, ttl)
   if (cached) return ok(cached.data)
@@ -135,8 +165,9 @@ export async function cachedResult<T>(
   collection: string,
   scope: string,
   fetcher: () => Promise<Result<T>>,
+  namespace: AppNamespace = 'web',
 ): Promise<Result<T>> {
-  const key = cacheKey(collection, scope)
+  const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
   const cached = readCache<T>(key, ttl)
   if (cached) {
