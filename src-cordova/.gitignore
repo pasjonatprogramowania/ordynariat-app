@@ -29,3 +29,6 @@ node_modules/
 /.idea/
 *.iml
 local.properties
+
+# Sekrety podpisu release generowane z env na czas builda (A-09).
+/build-release.local.json

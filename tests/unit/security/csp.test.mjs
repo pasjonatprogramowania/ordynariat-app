@@ -1,0 +1,51 @@
+// A-08: meta CSP dla web i APK. Vite wstrzykuje politykę tylko w buildzie;
+// w dev CSP blokowałoby HMR (inline/eval), dlatego testujemy gotowy HTML.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { CSP_MARKER, apiOrigin, assertCspMeta, buildCsp, renderCspMeta } from '../../../scripts/csp.mjs'
+
+test('CSP: connect-src dopuszcza API, reszta bez unsafe-eval', () => {
+  const csp = buildCsp('https://api.example.org:8443/base')
+
+  assert.match(csp, /connect-src 'self' https:\/\/api\.example\.org:8443/)
+  assert.match(csp, /https:\/\/\*\.tile\.openstreetmap\.org/)
+  assert.doesNotMatch(csp, /unsafe-eval/)
+
+  const scriptSrc = csp.split('; ').find((part) => part.startsWith('script-src'))
+  assert.equal(scriptSrc, "script-src 'self'")
+})
+
+test('CSP: domyślnie dopuszcza lokalne API dev-servera', () => {
+  assert.match(buildCsp(''), /connect-src 'self' http:\/\/localhost:8090/)
+  assert.equal(apiOrigin('http://localhost:8090/api'), 'http://localhost:8090')
+})
+
+test('CSP: render zamienia znacznik na meta tagę', () => {
+  const html = `<html><head>${CSP_MARKER}</head></html>`
+
+  const out = renderCspMeta(html, 'https://api.example.org')
+
+  assert.doesNotMatch(out, /__ORDYNARIAT_CSP__/)
+  assert.match(out, /<meta http-equiv="Content-Security-Policy" content="[^"]+"/)
+  assert.doesNotThrow(() => assertCspMeta(out, 'https://api.example.org'))
+})
+
+test('CSP: walidacja odrzuca brak meta, unsafe-eval i obcy connect-src', () => {
+  assert.throws(() => assertCspMeta('<html></html>', 'https://api.example.org'), /Brak meta CSP/)
+  assert.throws(
+    () =>
+      assertCspMeta(
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'self\' https://api.example.org; unsafe-eval">',
+        'https://api.example.org',
+      ),
+    /unsafe-eval/,
+  )
+  assert.throws(
+    () =>
+      assertCspMeta(
+        '<meta http-equiv="Content-Security-Policy" content="connect-src \'self\' https://other.example.org">',
+        'https://api.example.org',
+      ),
+    /origin API/,
+  )
+})
