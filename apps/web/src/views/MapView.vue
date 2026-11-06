@@ -356,7 +356,9 @@ const locate = (): void => {
         message: error.code === error.PERMISSION_DENIED ? t('map.locationDenied') : t('map.locationError'),
       })
     },
-    { timeout: 8000, maximumAge: 60000 },
+    // GPS zamiast providera sieciowego: bez Wi-Fi (emulator, teren) sieć
+    // nie ma lokalizacji i sam timeout kończy się błędem.
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
   )
 }
 
