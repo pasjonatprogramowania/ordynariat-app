@@ -41,9 +41,15 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
    history mode (ADR-0007).
 5. Service worker PWA nie jest rejestrowany, gdy działa Cordova; assets i tak
    są lokalne, a rejestracja z `file://` kończy się błędem.
-6. Dla lokalnego HTTP (emulator: `http://10.0.2.2:8080`) włącznie z
-   `android:usesCleartextTraffic="true"` w `config.xml`. Produkcja musi używać
-   HTTPS i wyłączyć cleartext.
+6. Dla lokalnego HTTP (emulator: `http://10.0.2.2:8080`):
+   - `android:usesCleartextTraffic="true"` w `config.xml`,
+   - strona startowa z `http://localhost` (`scheme=http`), bo WebView blokuje
+     żądania do API po HTTP z origin `https://localhost` jako mixed content,
+   - wariant dev Caddy'ego przyjmuje dowolny `Host` (`APP_ADDRESS=:80` w
+     `docker-compose.override.yml`), żeby emulator mógł użyć `10.0.2.2:8080`
+     obok wersji webowej na `localhost:8080`.
+
+   Produkcja musi używać HTTPS, `scheme=https` i wyłączonego cleartext.
 7. Pluginy: `cordova-plugin-geolocation` („znajdź mnie” na mapie),
    `cordova-plugin-network-information` (stan sieci/offline) i
    `cordova-plugin-inappbrowser` (zewnętrzne linki i PDF w systemowej

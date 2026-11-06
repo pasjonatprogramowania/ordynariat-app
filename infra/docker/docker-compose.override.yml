@@ -49,6 +49,11 @@ services:
     image: 'ordynariat-admin:local'
 
   caddy:
+    environment:
+      # Dev: emulator Androida widzi host jako 10.0.2.2, więc Caddy musi
+      # przyjmować dowolny Host (także 10.0.2.2:8080), a nie tylko localhost.
+      # Bez tego żądania z aplikacji Cordova dostają 200 bez nagłówków CORS.
+      APP_ADDRESS: ':80'
     # `!override` zastępuje listę portów z pliku podstawowego; bez tego
     # Compose dopisałby 8080/8443 OBOK 80/443 i oba warianty działałyby
     # równocześnie. Wymaga Compose >= 2.24.

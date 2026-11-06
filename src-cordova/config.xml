@@ -24,6 +24,14 @@
 
   <preference name="BackgroundColor" value="#34474D" />
 
+  <!--
+    Strona startowa z http://localhost zamiast https://localhost, bo WebView
+    blokuje żądania do lokalnego API po HTTP jako mixed content
+    (emulator: http://10.0.2.2:8080). Produkcja: HTTPS API i scheme=https.
+  -->
+  <preference name="scheme" value="http" />
+  <preference name="hostname" value="localhost" />
+
   <platform name="android">
     <!--
       Lokalny emulator używa http://10.0.2.2:8080. Na produkcji API musi być

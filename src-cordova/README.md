@@ -35,6 +35,19 @@ npm run mobile:build
 Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
 publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
 
+## PocketBase w Dockerze
+
+Aplikacja i wersja webowa mogą działać równocześnie na tym samym stosie:
+
+- web: `http://localhost:8080`,
+- Cordova/emulator: `http://10.0.2.2:8080` (to ten sam Caddy).
+
+Strona Cordovy jest serwowana z `http://localhost` (`scheme` w `config.xml`),
+bo WebView blokuje żądania HTTP z origin `https://localhost` jako mixed
+content. Wariant dev Caddy'ego (`docker-compose.override.yml`) przyjmuje
+dowolny nagłówek `Host`, więc `10.0.2.2:8080` nie kończy się odpowiedzią bez
+CORS. Na produkcji API musi być HTTPS — wtedy ustaw `scheme=https`.
+
 Wynik:
 
 ```
