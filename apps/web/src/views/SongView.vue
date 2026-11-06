@@ -30,6 +30,9 @@ const session = useSessionStore()
 const favorites = useFavoritesStore()
 const $q = useQuasar()
 
+/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+const offline = getActivePinia() ? useOfflineStore() : null
+
 /** Słownik w formacie wejściowym `svguitar` - typy ze shared są readonly i szersze niż `Finger`/`Barre`. */
 const dictionary: Record<string, { fingers: Finger[]; barres: Barre[] }> = {}
 for (const [chord, shape] of Object.entries(CHORD_DICTIONARY)) {
@@ -63,7 +66,13 @@ const loadSong = async (): Promise<void> => {
     ? await repos.songs.bySlug(pilgrimageId, slug.value)
     : await repos.songs.bySlugPublic(slug.value)
   if (current !== requestId) return
-  song.value = result.ok ? result.data : null
+  if (result.ok) {
+    song.value = result.data
+  } else {
+    // Offline: zamiast pustego ekranu pokaż migawkę zapisaną przez użytkownika.
+    const saved = offline?.savedSongs.find((entry) => entry.song.slug === slug.value)?.song ?? null
+    song.value = saved
+  }
   loading.value = false
 }
 
@@ -71,14 +80,7 @@ watch([slug, () => pilgrimage.active?.id], loadSong, { immediate: true })
 
 const isFavorite = computed(() => (song.value ? favorites.isFavorite('song', song.value.id) : false))
 
-/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
-const offline = getActivePinia() ? useOfflineStore() : null
 const offlinePinned = computed(() => (song.value && offline ? offline.isSongPinned(song.value.slug) : false))
-
-/** Otwarcie pieśni zapisuje ją offline; przycisk pozostaje do odpięcia. */
-watch(song, (value) => {
-  if (value && offline && !offline.isSongPinned(value.slug)) offline.pinSong(value)
-})
 
 const toggleOffline = (): void => {
   if (!song.value || !offline) return

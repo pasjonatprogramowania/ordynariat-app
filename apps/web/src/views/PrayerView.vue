@@ -26,6 +26,9 @@ const session = useSessionStore()
 const favorites = useFavoritesStore()
 const $q = useQuasar()
 
+/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+const offline = getActivePinia() ? useOfflineStore() : null
+
 const prayer = ref<Prayer | null>(null)
 const loading = ref(false)
 let requestId = 0
@@ -46,7 +49,13 @@ const loadPrayer = async (): Promise<void> => {
     ? await repos.prayers.bySlug(pilgrimageId, slug.value)
     : await repos.prayers.bySlugPublic(slug.value)
   if (current !== requestId) return
-  prayer.value = result.ok ? result.data : null
+  if (result.ok) {
+    prayer.value = result.data
+  } else {
+    // Offline: zamiast pustego ekranu pokaż migawkę zapisaną przez użytkownika.
+    const saved = offline?.savedPrayers.find((entry) => entry.prayer.slug === slug.value)?.prayer ?? null
+    prayer.value = saved
+  }
   loading.value = false
 }
 
@@ -54,16 +63,9 @@ watch([slug, () => pilgrimage.active?.id], loadPrayer, { immediate: true })
 
 const isFavorite = computed(() => (prayer.value ? favorites.isFavorite('prayer', prayer.value.id) : false))
 
-/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
-const offline = getActivePinia() ? useOfflineStore() : null
 const offlinePinned = computed(() =>
   prayer.value && offline ? offline.isPrayerPinned(prayer.value.slug) : false,
 )
-
-/** Otwarcie modlitwy zapisuje ją offline; przycisk pozostaje do odpięcia. */
-watch(prayer, (value) => {
-  if (value && offline && !offline.isPrayerPinned(value.slug)) offline.pinPrayer(value)
-})
 
 const toggleOffline = (): void => {
   if (!prayer.value || !offline) return

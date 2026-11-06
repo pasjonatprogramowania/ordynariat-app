@@ -76,10 +76,35 @@ describe('PrayerView', () => {
     expect(wrapper.text()).toContain('Ojcze nasz, któryś jest w niebie')
   })
 
-  it('zapisuje modlitwę offline automatycznie po otwarciu', async () => {
-    await mountPrayerView()
+  it('nie zapisuje modlitwy offline przed wyborem', async () => {
+    const { wrapper } = await mountPrayerView()
+
+    expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(false)
+    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').text()).toContain('Zapisz offline')
+  })
+
+  it('kliknięcie przycisku zapisuje modlitwę offline', async () => {
+    const { wrapper } = await mountPrayerView()
+
+    await wrapper.get('[data-testid="prayer-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(true)
+    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').text()).toContain('Zapisane offline')
+  })
+
+  it('offline: pokazuje zapisaną modlitwę, gdy API zawiedzie', async () => {
+    const first = await mountPrayerView()
+    useOfflineStore().pinPrayer(prayer)
+    first.wrapper.unmount()
+
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountPrayerView()
+
+    expect(wrapper.text()).toContain('Ojcze nasz')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
 
   it('pokazuje pusty stan, gdy API nie zna slugu', async () => {

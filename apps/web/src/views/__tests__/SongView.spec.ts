@@ -124,10 +124,35 @@ describe('SongView', () => {
     expect(wrapper.text()).toContain('Testowa pieśń')
   })
 
-  it('zapisuje pieśń offline automatycznie po otwarciu', async () => {
-    await mountSongView()
+  it('nie zapisuje pieśni offline przed wyborem', async () => {
+    const { wrapper } = await mountSongView()
+
+    expect(useOfflineStore().isSongPinned(song.slug)).toBe(false)
+    expect(wrapper.get('[data-testid="song-offline-toggle"]').text()).toContain('Zapisz offline')
+  })
+
+  it('kliknięcie przycisku zapisuje pieśń offline', async () => {
+    const { wrapper } = await mountSongView()
+
+    await wrapper.get('[data-testid="song-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isSongPinned(song.slug)).toBe(true)
+    expect(wrapper.get('[data-testid="song-offline-toggle"]').text()).toContain('Zapisane offline')
+  })
+
+  it('offline: pokazuje zapisaną pieśń, gdy API zawiedzie', async () => {
+    const first = await mountSongView()
+    useOfflineStore().pinSong(song)
+    first.wrapper.unmount()
+
+    repos.songs.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountSongView()
+
+    expect(wrapper.text()).toContain('Testowa pieśń')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
 
   it('dzieli tekst na zwrotki i renderuje akordy po prawej stronie wersu', async () => {
