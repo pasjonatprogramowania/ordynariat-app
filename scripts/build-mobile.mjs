@@ -228,7 +228,10 @@ const main = () => {
   const requireDocuments = process.env.MOBILE_REQUIRE_DOCUMENTS !== 'false'
   // Debug APK to wariant dev (ADR-0033 pkt 6). Release (A-09) nie może
   // dziedziczyć kont demo — wtedy trzeba ustawić VITE_DEMO_ACCOUNTS=false.
-  const demoAccounts = process.env.VITE_DEMO_ACCOUNTS?.trim() || 'true'
+  const demoAccounts = (process.env.VITE_DEMO_ACCOUNTS?.trim() || 'true').toLowerCase()
+  if (demoAccounts !== 'true' && demoAccounts !== 'false') {
+    fail('VITE_DEMO_ACCOUNTS musi być true albo false.')
+  }
 
   assembleCordovaWww({ apiUrl, demoAccounts, requireDocuments })
 
