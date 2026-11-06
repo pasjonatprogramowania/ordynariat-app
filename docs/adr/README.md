@@ -78,6 +78,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zatwierdzony | 2026-11-06 |
 | [0033](0033-android-audit.md) | Audyt zgodności wersji Android (Cordova) — bramka jakości i zakres napraw | Zatwierdzony | 2026-11-06 |
 | [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Proponowany | 2026-11-06 |
+| [0035](0035-audyt-bezpieczenstwa.md) | Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw | Proponowany | 2026-11-06 |
+| [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Proponowany | 2026-11-06 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
