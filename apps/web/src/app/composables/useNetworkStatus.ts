@@ -7,14 +7,18 @@
  */
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import { subscribeNetworkStatus, type NetworkStatusEvent } from '@/app/networkEvents'
 
 export const useNetworkStatus = () => {
   const network = useQuasar()?.network
   const isOnline = ref(network ? network.online : typeof navigator === 'undefined' ? true : navigator.onLine)
   const lastCheckAt = ref(new Date().toISOString())
+  let unsubscribe: (() => void) | null = null
 
-  const update = (): void => {
-    isOnline.value = network?.online ?? navigator.onLine
+  // Zdarzenie z Cordovy niesie stan wprost - `navigator.onLine` bywa wtedy
+  // nieaktualny, więc nie polegamy na samym odczycie.
+  const update = (status?: NetworkStatusEvent): void => {
+    isOnline.value = status ? status === 'online' : (network?.online ?? navigator.onLine)
     lastCheckAt.value = new Date().toISOString()
   }
 
@@ -37,12 +41,11 @@ export const useNetworkStatus = () => {
   )
 
   onMounted(() => {
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
+    unsubscribe = subscribeNetworkStatus(update)
   })
   onUnmounted(() => {
-    window.removeEventListener('online', update)
-    window.removeEventListener('offline', update)
+    unsubscribe?.()
+    unsubscribe = null
   })
 
   return { isOnline, lastCheckAt, reportNetworkFailure, reportNetworkSuccess }

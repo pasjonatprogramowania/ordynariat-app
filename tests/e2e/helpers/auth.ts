@@ -102,8 +102,8 @@ const requestOtp = async (request: APIRequestContext, email: string) => {
 export const restoreSession = async (page: Page, session: TestSession): Promise<void> => {
   await page.addInitScript(
     ([token, user]) => {
-      localStorage.setItem('ordynariat:token', token)
-      localStorage.setItem('ordynariat:user', user)
+      localStorage.setItem('ordynariat:admin:token', token)
+      localStorage.setItem('ordynariat:admin:user', user)
     },
     [session.token, JSON.stringify(session.user)] as const,
   )

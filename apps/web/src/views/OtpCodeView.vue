@@ -50,6 +50,8 @@ const verify = async (): Promise<void> => {
     const target = postLoginRedirect(session.user?.role)
     if (target.kind === 'admin') {
       // Panel organizatora to osobna aplikacja - pełne przejście, nie router.
+      // Sesja trafia do kluczy panelu, żeby nie logować się drugi raz (A-05).
+      session.handoffToAdmin()
       window.location.assign(target.href)
       return
     }

@@ -51,3 +51,16 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
 }
 
 export const writeQueue = createWriteQueue(send)
+
+/**
+ * Bramka startu (A-04): kolejka nie może wysłać zapisu przed
+ * `session.restore()`, bo request poleciałby bez `Authorization`.
+ * `initAppData` woła `markSessionReady()` zaraz po odtworzeniu sesji.
+ */
+let sessionReady = false
+
+export const markSessionReady = (): void => {
+  sessionReady = true
+}
+
+export const isSessionReady = (): boolean => sessionReady

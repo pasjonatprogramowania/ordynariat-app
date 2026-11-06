@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPocketBaseClient } from './client.js'
-import { decodeJwtPayload, SessionStore, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from './session.js'
+import {
+  decodeJwtPayload,
+  SessionStore,
+  sessionTokenKey,
+  sessionUserKey,
+  TOKEN_STORAGE_KEY,
+  USER_STORAGE_KEY,
+} from './session.js'
 import { fakeJwt, installFetch, jsonResponse } from './testing.js'
 
 const BASE = 'http://pb.test'
@@ -38,13 +45,14 @@ describe('decodeJwtPayload', () => {
 })
 
 describe('SessionStore', () => {
-  it('zapisuje token w localStorage pod kluczem ordynariat:token', () => {
+  it('zapisuje token w localStorage pod kluczem aplikacji pielgrzyma', () => {
     const session = new SessionStore(client())
 
     session.setSession('token-123', { ...user, role: 'user' })
 
-    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('token-123')
-    expect(JSON.parse(localStorage.getItem(USER_STORAGE_KEY) ?? '{}')).toMatchObject({ id: 'usr1' })
+    expect(localStorage.getItem(sessionTokenKey('web'))).toBe('token-123')
+    expect(JSON.parse(localStorage.getItem(sessionUserKey('web')) ?? '{}')).toMatchObject({ id: 'usr1' })
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
   })
 
   it('odtwarza sesję po odświeżeniu strony', () => {
@@ -59,8 +67,8 @@ describe('SessionStore', () => {
   })
 
   it('odrzuca uszkodzony wpis użytkownika zamiast wywalać aplikację', () => {
-    localStorage.setItem(TOKEN_STORAGE_KEY, 'token-123')
-    localStorage.setItem(USER_STORAGE_KEY, '{"id":"usr1"}')
+    localStorage.setItem(sessionTokenKey('web'), 'token-123')
+    localStorage.setItem(sessionUserKey('web'), '{"id":"usr1"}')
 
     const restored = new SessionStore(client()).restore()
 
@@ -74,9 +82,63 @@ describe('SessionStore', () => {
 
     session.clear()
 
-    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
-    expect(localStorage.getItem(USER_STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(sessionTokenKey('web'))).toBeNull()
+    expect(localStorage.getItem(sessionUserKey('web'))).toBeNull()
     expect(session.isAuthenticated).toBe(false)
+  })
+
+  it('izoluje sesję pielgrzyma i panelu organizatora', () => {
+    const web = new SessionStore(client(), { namespace: 'web' })
+    const admin = new SessionStore(client(), { namespace: 'admin' })
+    web.setSession('web-token', { ...user, role: 'user' })
+    admin.setSession('admin-token', { ...user, role: 'admin' })
+
+    expect(web.token).toBe('web-token')
+    expect(admin.token).toBe('admin-token')
+    expect(web.user?.role).toBe('user')
+    expect(admin.user?.role).toBe('admin')
+
+    admin.clear()
+
+    expect(admin.token).toBe('')
+    expect(web.token).toBe('web-token')
+    expect(web.user?.email).toBe('jan@example.com')
+  })
+
+  it('migruje stary token pielgrzyma do klucza web', () => {
+    const token = fakeJwt({ id: 'usr1', role: 'user' })
+    localStorage.setItem(TOKEN_STORAGE_KEY, token)
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...user, role: 'user' }))
+
+    const session = new SessionStore(client(), { namespace: 'web' })
+
+    expect(session.token).toBe(token)
+    expect(session.user?.role).toBe('user')
+    expect(localStorage.getItem(sessionTokenKey('web'))).toBe(token)
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
+  it('nie zabiera tokenu pielgrzyma do panelu organizatora', () => {
+    const token = fakeJwt({ id: 'usr1', role: 'user' })
+    localStorage.setItem(TOKEN_STORAGE_KEY, token)
+
+    const admin = new SessionStore(client(), { namespace: 'admin' })
+
+    expect(admin.token).toBe('')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(token)
+  })
+
+  it('migruje stary token organizatora do klucza admin', () => {
+    const token = fakeJwt({ id: 'usr1', role: 'admin' })
+    localStorage.setItem(TOKEN_STORAGE_KEY, token)
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+
+    const admin = new SessionStore(client(), { namespace: 'admin' })
+
+    expect(admin.token).toBe(token)
+    expect(admin.user?.role).toBe('admin')
+    expect(localStorage.getItem(sessionTokenKey('admin'))).toBe(token)
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
   })
 
   it('czytuje identyfikator i rolę z JWT payload', () => {

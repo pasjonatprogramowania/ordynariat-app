@@ -1,21 +1,31 @@
 <script setup lang="ts">
 /**
- * Informacja o zapisach czekających na wysłanie (P-04, ADR-0005 § 4).
+ * Informacja o zapisach czekających na wysłanie (P-04, ADR-0005 § 4, A-04).
  *
- * Nie blokuje interfejsu. Kolejka jest opróżniana przy zdarzeniu `online`,
- * powrocie do aplikacji i starcie; tutaj pokazujemy stan i pozwalamy
- * ponowić albo odrzucić operację trwale nieudaną.
+ * Nie blokuje interfejsu. Kolejka jest opróżniana przez `appData` (online,
+ * resume, start); tutaj pokazujemy stan, pozwalamy ponowić/odrzucić wpis
+ * trwale nieudany i odróżniamy „0 oczekujących" od niedostępnego magazynu.
  */
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { QBtn, QBanner, QIcon } from 'quasar'
-import type { QueuedWrite } from '@ordynariat/api-client'
-import { writeQueue } from '@/app/queue'
+import { isCacheStorageFailed, type QueuedWrite } from '@ordynariat/api-client'
+import { useSessionStore } from '@/stores/session'
+import { isSessionReady, writeQueue } from '@/app/queue'
+import { subscribeNetworkStatus } from '@/app/networkEvents'
 
 const { t } = useI18n()
+const router = useRouter()
+const session = useSessionStore()
 const pending = ref(0)
 const failed = ref<QueuedWrite[]>([])
+const storageKind = ref(writeQueue.storageKind())
+const cacheFailed = ref(isCacheStorageFailed())
+const authenticated = computed(() => session.isAuthenticated)
+const storageWarning = computed(() => storageKind.value === 'memory' || cacheFailed.value)
 let unsubscribe: (() => void) | null = null
+let unsubscribeNetwork: (() => void) | null = null
 
 const refresh = async (): Promise<void> => {
   try {
@@ -23,14 +33,22 @@ const refresh = async (): Promise<void> => {
     pending.value = entries.length
     failed.value = entries.filter((entry) => entry.state === 'failed')
   } catch {
-    // IndexedDB zablokowana (tryb prywatny) - nie pokazujemy fałszywego stanu.
+    // Magazyn niedostępny - baner magazynu mówi o tym wprost, nie pokazujemy „0”.
     pending.value = 0
     failed.value = []
   }
+  // Po `list()` wiadomo już, czy IndexedDB faktycznie się otworzyła.
+  storageKind.value = writeQueue.storageKind()
+  cacheFailed.value = isCacheStorageFailed()
 }
 
 const flush = (): void => {
-  void writeQueue.flush().then(refresh, refresh)
+  if (!isSessionReady() || !authenticated.value) return
+  // Ręczne „Wyślij teraz" ma pominąć backoff - użytkownik właśnie wrócił do sieci.
+  void writeQueue
+    .resetBackoff()
+    .then(() => writeQueue.flush())
+    .then(refresh, refresh)
 }
 
 const retry = (id: string): void => {
@@ -41,9 +59,8 @@ const discard = (id: string): void => {
   void writeQueue.discard(id).then(refresh, refresh)
 }
 
-const onOnline = (): void => flush()
-const onVisibility = (): void => {
-  if (document.visibilityState === 'visible') flush()
+const goToLogin = (): void => {
+  void router.push({ name: 'logowanie' })
 }
 
 onMounted(() => {
@@ -51,15 +68,15 @@ onMounted(() => {
     pending.value = count
     void refresh()
   })
-  window.addEventListener('online', onOnline)
-  document.addEventListener('visibilitychange', onVisibility)
-  if (navigator.onLine) flush()
+  unsubscribeNetwork = subscribeNetworkStatus((status) => {
+    if (status === 'online') flush()
+  })
+  void refresh()
 })
 
 onUnmounted(() => {
   unsubscribe?.()
-  window.removeEventListener('online', onOnline)
-  document.removeEventListener('visibilitychange', onVisibility)
+  unsubscribeNetwork?.()
 })
 </script>
 
@@ -75,9 +92,12 @@ onUnmounted(() => {
     <template #avatar>
       <QIcon name="mdi-cloud-upload-outline" />
     </template>
-    {{ t('pwa.queuePending', { count: pending }) }}
+    {{
+      authenticated ? t('pwa.queuePending', { count: pending }) : t('pwa.queueNeedsLogin', { count: pending })
+    }}
     <template #action>
       <QBtn
+        v-if="authenticated"
         flat
         dense
         no-caps
@@ -85,7 +105,29 @@ onUnmounted(() => {
         data-testid="offline-queue-send"
         @click="flush"
       />
+      <QBtn
+        v-else
+        flat
+        dense
+        no-caps
+        :label="t('pwa.queueLogin')"
+        data-testid="offline-queue-login"
+        @click="goToLogin"
+      />
     </template>
+  </QBanner>
+
+  <QBanner
+    v-if="storageWarning"
+    dense
+    class="bg-warning text-black"
+    role="status"
+    data-testid="offline-queue-storage"
+  >
+    <template #avatar>
+      <QIcon name="mdi-alert-circle-outline" />
+    </template>
+    {{ t('pwa.queueStorageUnavailable') }}
   </QBanner>
 
   <QBanner

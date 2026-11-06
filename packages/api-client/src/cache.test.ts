@@ -14,8 +14,9 @@ describe('cache', () => {
     localStorage.clear()
   })
 
-  it('buduje klucz z wersją schematu', () => {
-    expect(cacheKey('songs', 'p1')).toBe('ordynariat:cache:v2:songs:p1')
+  it('buduje klucz z wersją schematu i aplikacją', () => {
+    expect(cacheKey('songs', 'p1')).toBe('ordynariat:web:cache:v2:songs:p1')
+    expect(cacheKey('songs', 'p1', 'admin')).toBe('ordynariat:admin:cache:v2:songs:p1')
   })
 
   it('zapisuje i odczytuje wpis', () => {
@@ -64,12 +65,22 @@ describe('cache', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it('czyszczenie kasuje wpisy cache', () => {
+  it('czyszczenie kasuje wpisy cache pielgrzyma', () => {
     writeCache(cacheKey('songs', 'p1'), ['a'])
     writeCache(cacheKey('events', 'p1'), ['b'])
 
     clearCache()
 
     expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+
+  it('clearCache panelu nie usuwa cache pielgrzyma', () => {
+    writeCache(cacheKey('plan_days', 'p1', 'web'), ['plan'])
+    writeCache(cacheKey('plan_days', 'p1', 'admin'), ['panel'])
+
+    clearCache({ namespace: 'admin' })
+
+    expect(readCache<string[]>(cacheKey('plan_days', 'p1', 'web'))?.data).toEqual(['plan'])
+    expect(readCache<string[]>(cacheKey('plan_days', 'p1', 'admin'))).toBeNull()
   })
 })

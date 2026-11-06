@@ -38,8 +38,10 @@ const isDemoAccountEmail = (email: string): boolean =>
 
 export const useAdminSessionStore = defineStore('adminSession', () => {
   const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
-  const session = markRaw(new SessionStore(client))
-  const repos = markRaw(createRepositories(client))
+  // Panel ma własne klucze sesji i cache - wspólny origin APK nie może
+  // wylogować pielgrzyma ani skasować jego danych offline (A-05).
+  const session = markRaw(new SessionStore(client, { namespace: 'admin' }))
+  const repos = markRaw(createRepositories(client, 'admin'))
 
   const user = ref<User | null>(null)
   const expiresAt = ref<string | null>(null)
@@ -152,7 +154,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     return result
   }
 
-  /** Wylogowanie - token znika, cache treści też. */
+  /** Wylogowanie - token znika, cache panelu też (cache pielgrzyma zostaje). */
   const logout = (): void => {
     session.clear()
     token.value = ''
@@ -160,7 +162,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     expiresAt.value = null
     pendingOtpId.value = ''
     pendingEmail.value = ''
-    clearCache()
+    clearCache({ namespace: 'admin' })
   }
 
   /** Reakcja na 401: sesja wygasa; przekierowanie robi warstwa routera (main.ts). */

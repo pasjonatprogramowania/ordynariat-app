@@ -258,6 +258,16 @@ export const useSessionStore = defineStore('session', () => {
     if (result.ok) await refreshUser()
     return result
   }
+  /**
+   * Przekazanie sesji organizatora do panelu (A-05). Panel ma osobne klucze,
+   * więc po przejściu z aplikacji pielgrzyma nie trzeba logować się drugi raz.
+   */
+  const handoffToAdmin = (): void => {
+    if (!token.value) return
+    const admin = new SessionStore(client, { namespace: 'admin' })
+    admin.setSession(token.value, user.value)
+  }
+
   /** Wylogowanie - token zniknie, cache treści publicznych też (F-08). */
   const logout = (): void => {
     session.clear()
@@ -303,6 +313,7 @@ export const useSessionStore = defineStore('session', () => {
     refresh,
     refreshUser,
     saveProfile,
+    handoffToAdmin,
     logout,
   }
 })

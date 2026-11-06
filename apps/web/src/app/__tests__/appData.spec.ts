@@ -1,31 +1,44 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({
-  session: {
-    isAuthenticated: false,
-    user: null as { email?: string } | null,
-    expiresAt: null as string | null,
-    restore: vi.fn(),
-    refresh: vi.fn().mockResolvedValue({ ok: true }),
-    refreshUser: vi.fn().mockResolvedValue({ ok: true }),
-  },
-  pilgrimage: {
-    pilgrimages: [] as { id: string }[],
-    activeId: '',
-    active: null as { id: string } | null,
-    loading: false,
-    load: vi.fn().mockResolvedValue(undefined),
-  },
-  library: { lastUpdatedAt: null as string | null, load: vi.fn().mockResolvedValue(undefined) },
-  favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
-  userPoints: { load: vi.fn().mockResolvedValue(undefined) },
-  feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
-  queue: {
-    flush: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined),
-  },
-}))
+const state = vi.hoisted(() => {
+  const order: string[] = []
+  return {
+    order,
+    session: {
+      isAuthenticated: false,
+      user: null as { email?: string } | null,
+      expiresAt: null as string | null,
+      restore: vi.fn(() => {
+        order.push('restore')
+      }),
+      refresh: vi.fn().mockResolvedValue({ ok: true }),
+      refreshUser: vi.fn().mockResolvedValue({ ok: true }),
+      handoffToAdmin: vi.fn(),
+    },
+    pilgrimage: {
+      pilgrimages: [] as { id: string }[],
+      activeId: '',
+      active: null as { id: string } | null,
+      loading: false,
+      load: vi.fn().mockResolvedValue(undefined),
+    },
+    library: { lastUpdatedAt: null as string | null, load: vi.fn().mockResolvedValue(undefined) },
+    favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
+    userPoints: { load: vi.fn().mockResolvedValue(undefined) },
+    feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
+    queue: {
+      resetBackoff: vi.fn().mockResolvedValue(undefined),
+      flush: vi.fn(async () => {
+        order.push('flush')
+      }),
+      clear: vi.fn().mockResolvedValue(undefined),
+    },
+    markSessionReady: vi.fn(() => {
+      order.push('mark')
+    }),
+  }
+})
 
 const proxies = vi.hoisted(() => ({
   session: null as unknown as typeof state.session,
@@ -64,7 +77,10 @@ vi.mock('@/stores/feedback', async () => {
   return { useFeedbackStore: () => reactive(state.feedback) }
 })
 
-vi.mock('@/app/queue', () => ({ writeQueue: state.queue }))
+vi.mock('@/app/queue', () => ({
+  writeQueue: state.queue,
+  markSessionReady: state.markSessionReady,
+}))
 
 import { initAppData } from '../appData'
 
@@ -75,12 +91,18 @@ describe('initAppData', () => {
     state.pilgrimage.active = null
     state.pilgrimage.activeId = ''
     state.pilgrimage.pilgrimages = []
+    state.order.length = 0
     for (const fn of Object.values(state.pilgrimage)) {
       if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear()
     }
     state.library.load.mockClear()
     state.favorites.load.mockClear()
     state.userPoints.load.mockClear()
+    state.session.restore.mockClear()
+    state.queue.resetBackoff.mockClear()
+    state.queue.flush.mockClear()
+    state.queue.clear.mockClear()
+    state.markSessionReady.mockClear()
   })
 
   it('po zalogowaniu ładuje pielgrzymki, żeby pokazać przypisaną lub wybór', async () => {
@@ -92,6 +114,45 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(state.pilgrimage.load).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
+  it('odtwarza sesję przed pierwszym flush kolejki', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.order.indexOf('restore')).toBeGreaterThanOrEqual(0)
+    expect(state.order.indexOf('restore')).toBeLessThan(state.order.indexOf('mark'))
+    expect(state.order.indexOf('mark')).toBeLessThan(state.order.indexOf('flush'))
+    dispose()
+  })
+
+  it('nie czyści kolejki po wylogowaniu ani po 401', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.queue.clear.mockClear()
+
+    proxies.session.isAuthenticated = false
+    await flushPromises()
+
+    expect(state.queue.clear).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('po zdarzeniu online resetuje backoff i ponawia zapisy', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.queue.resetBackoff.mockClear()
+    state.queue.flush.mockClear()
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+
+    expect(state.queue.resetBackoff).toHaveBeenCalled()
+    expect(state.queue.flush).toHaveBeenCalled()
     dispose()
   })
 })

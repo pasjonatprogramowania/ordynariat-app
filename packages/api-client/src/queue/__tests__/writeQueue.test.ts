@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { fail, ok } from '@ordynariat/shared'
 import type { QueuedWrite, WriteSender } from '../types.js'
 import {
+  createIndexedDbStorage,
   createMemoryStorage,
   createWriteQueue,
   RETRY_BACKOFF_MS,
   WRITE_QUEUE_MAX_ATTEMPTS,
 } from '../writeQueue.js'
 
-const retryableFailure = () =>
-  fail({ kind: 'network' as const, message: 'Brak połączenia.', retryable: true })
+const networkFailure = () => fail({ kind: 'network' as const, message: 'Brak połączenia.', retryable: true })
+
+const serverFailure = () =>
+  fail({ kind: 'server' as const, message: 'Błąd serwera.', status: 500, retryable: true })
 
 const senderReturning = (result: Awaited<ReturnType<WriteSender>>): WriteSender => vi.fn(async () => result)
 
@@ -39,7 +42,7 @@ describe('writeQueue', () => {
       const keys: string[] = []
       const queue = createWriteQueue(async (write) => {
         keys.push(write.idempotencyKey)
-        return retryableFailure()
+        return networkFailure()
       }, createMemoryStorage())
 
       await queue.enqueue({
@@ -57,10 +60,10 @@ describe('writeQueue', () => {
     }
   })
 
-  it('po pięciu nieudanych próbach oznacza operację jako failed i nie usuwa jej', async () => {
+  it('po pięciu nieudanych próbach błędu serwera oznacza operację jako failed i nie usuwa jej', async () => {
     vi.useFakeTimers()
     try {
-      const queue = createWriteQueue(senderReturning(retryableFailure()), createMemoryStorage())
+      const queue = createWriteQueue(senderReturning(serverFailure()), createMemoryStorage())
       await queue.enqueue({ kind: 'registration.submit', payload: {} })
 
       for (let attempt = 0; attempt < WRITE_QUEUE_MAX_ATTEMPTS; attempt += 1) {
@@ -71,11 +74,91 @@ describe('writeQueue', () => {
 
       const report = await queue.flush()
       expect(report.remaining).toBe(1)
-      expect(report.failed.some((entry) => entry.reason === 'Brak połączenia.')).toBe(true)
+      expect(report.failed.some((entry) => entry.reason === 'Błąd serwera.')).toBe(true)
       expect(await queue.pendingCount()).toBe(1)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('błędy sieci nie zwiększają liczby prób i nie oznaczają wpisu jako failed', async () => {
+    vi.useFakeTimers()
+    try {
+      const queue = createWriteQueue(senderReturning(networkFailure()), createMemoryStorage())
+      await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+      for (let attempt = 0; attempt < WRITE_QUEUE_MAX_ATTEMPTS + 3; attempt += 1) {
+        await queue.flush()
+        await vi.advanceTimersByTimeAsync(60_000)
+      }
+
+      const [entry] = await queue.list()
+      expect(entry?.attempts).toBe(0)
+      expect(entry?.state).toBe('queued')
+      expect(entry?.lastError).toBe('Brak połączenia.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('timeout nie zwiększa liczby prób i nie oznacza wpisu jako failed', async () => {
+    vi.useFakeTimers()
+    try {
+      const queue = createWriteQueue(
+        senderReturning(fail({ kind: 'timeout' as const, message: 'Przekroczono czas.', retryable: true })),
+        createMemoryStorage(),
+      )
+      await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+      for (let attempt = 0; attempt < WRITE_QUEUE_MAX_ATTEMPTS + 1; attempt += 1) {
+        await queue.flush()
+        await vi.advanceTimersByTimeAsync(60_000)
+      }
+
+      const [entry] = await queue.list()
+      expect(entry?.attempts).toBe(0)
+      expect(entry?.state).toBe('queued')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('401 nie oznacza wpisu jako failed - czeka na ponowne logowanie', async () => {
+    const queue = createWriteQueue(
+      senderReturning(fail({ kind: 'unauthorized' as const, message: 'Sesja wygasła.', retryable: false })),
+      createMemoryStorage(),
+    )
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    await queue.flush()
+
+    const [entry] = await queue.list()
+    expect(entry?.state).toBe('queued')
+    expect(entry?.attempts).toBe(0)
+    expect(await queue.pendingCount()).toBe(1)
+  })
+
+  it('resetBackoff pozwala ponowić natychmiast po powrocie sieci', async () => {
+    let nowMs = Date.parse('2026-01-01T00:00:00Z')
+    let calls = 0
+    const queue = createWriteQueue(
+      async () => {
+        calls += 1
+        return networkFailure()
+      },
+      createMemoryStorage(),
+      () => nowMs,
+    )
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    await queue.flush()
+    nowMs += 1_000
+    await queue.flush()
+    expect(calls).toBe(1)
+
+    await queue.resetBackoff()
+    await queue.flush()
+    expect(calls).toBe(2)
   })
 
   it('dwa równoległe flush() nie wysyłają tej samej operacji dwa razy', async () => {
@@ -135,5 +218,43 @@ describe('writeQueue', () => {
     await queue.flush()
     await vi.waitFor(() => expect(counts.at(-1)).toBe(0))
     unsubscribe()
+  })
+
+  it('brak miejsca w magazynie daje czytelny błąd zamiast cichej utraty zapisu', async () => {
+    const storage = createMemoryStorage()
+    storage.put = async () => {
+      throw Object.assign(new Error('full'), { name: 'QuotaExceededError' })
+    }
+    const queue = createWriteQueue(senderReturning(ok(null)), storage)
+
+    await expect(queue.enqueue({ kind: 'registration.submit', payload: {} })).rejects.toThrow(
+      'Brak miejsca na urządzeniu',
+    )
+    expect(await queue.pendingCount()).toBe(0)
+  })
+
+  it('magazyn w pamięci jest oznaczony jako ulotny', () => {
+    const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
+
+    expect(queue.storageKind()).toBe('memory')
+  })
+
+  it('gdy IndexedDB nie otwiera się, kolejka działa w pamięci', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('IndexedDB zablokowana')
+      },
+    })
+    try {
+      const storage = createIndexedDbStorage(50)
+      const queue = createWriteQueue(senderReturning(ok(null)), storage)
+
+      await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+      expect(await queue.pendingCount()).toBe(1)
+      expect(queue.storageKind()).toBe('memory')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
