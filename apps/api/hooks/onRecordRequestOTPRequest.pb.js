@@ -169,7 +169,13 @@ onRecordRequestOTPRequest((e) => {
         // w B-02); losowa wartość spełnia wymóg niepustego hasła w kolekcji auth.
         password: 'otp-' + nowMs.toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
         role: 'user',
+        // Konto OTP startuje bez danych profilu i bez zgód: publiczna
+        // rejestracja jest zamknięta, a te pola mogą pochodzić tylko od
+        // użytkownika po zalogowaniu (S-02).
+        name: '',
+        phone: '',
         consent_marketing: false,
+        emailVisibility: false,
         verified: true,
       })
       $app.save(record)

@@ -141,7 +141,7 @@ test('#1 admin nie zmienia e-maila superadministratora ani innego admina', async
   }
 })
 
-test('#1 anonim nie ustawia verified=true przy tworzeniu konta', async () => {
+test('#1 anonim nie tworzy konta przez publiczny POST', async () => {
   await setup()
   const email = `verified-${uid()}@example.com`
   const created = await api('POST', '/api/collections/users/records', '', {
@@ -151,11 +151,14 @@ test('#1 anonim nie ustawia verified=true przy tworzeniu konta', async () => {
     role: 'admin',
     verified: true,
   })
-  assert.equal(created.status, 200, JSON.stringify(created.body))
-  const record = await api('GET', `/api/collections/users/records/${created.body.id}`, su)
-  assert.equal(record.status, 200)
-  assert.equal(record.body.verified, false, 'verified musi być wymuszone po stronie serwera')
-  assert.equal(record.body.role, 'user')
+  assert.ok([403, 404].includes(created.status), `publiczny POST: ${created.status}`)
+  const stored = await api(
+    'GET',
+    `/api/collections/users/records?filter=${encodeURIComponent(`email='${email}'`)}`,
+    su,
+  )
+  assert.equal(stored.status, 200)
+  assert.equal(stored.body.totalItems, 0, 'konto powstało mimo zamkniętej rejestracji')
 })
 
 test('#2 kod usunięcia konta nie jest wyliczalny z tokenu i expiresAt', async () => {

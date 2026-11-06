@@ -196,6 +196,31 @@ onRecordDeleteRequest((e) => {
   const fail = () => {
     throw new ApiError(403, 'Nie możesz usunąć tego konta.')
   }
+  const get = (record, name) => {
+    try {
+      const value = record.get(name)
+      return value === null || value === undefined ? '' : String(value)
+    } catch (err) {
+      return ''
+    }
+  }
+  // Ostatni superadministrator nie może zniknąć żadną ścieżką: DELETE przez
+  // API, konto superusera PocketBase ani proces RODO (sprawdzany osobno).
+  let targetSuper = false
+  try {
+    targetSuper = e.record.get('is_superadmin') === true
+  } catch (err) {}
+  if (targetSuper) {
+    let superCount = 0
+    try {
+      superCount = $app.findRecordsByFilter('users', 'is_superadmin = true', '', 2, 0).length
+    } catch (err) {
+      superCount = 0
+    }
+    if (superCount <= 1) {
+      throw new ApiError(403, 'Nie można usunąć ostatniego konta superadministratora.')
+    }
+  }
   let isSU = false
   try {
     if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
@@ -210,24 +235,14 @@ onRecordDeleteRequest((e) => {
   } catch (err) {}
   const authRec = e.auth || (info && info.auth) || null
   if (!authRec) fail()
-  const get = (record, name) => {
-    try {
-      const value = record.get(name)
-      return value === null || value === undefined ? '' : String(value)
-    } catch (err) {
-      return ''
-    }
-  }
   // Superadministrator aplikacji może usuwać konta administracyjne.
   if (get(authRec, 'is_superadmin') === 'true') {
     e.next()
     return
   }
   const targetId = String(e.record.id || '')
-  if (targetId && targetId === String(authRec.id)) {
-    e.next()
-    return
-  }
+  // Samodzielne usunięcie konta jest zabronione - przechodzi przez RODO.
+  if (targetId && targetId === String(authRec.id)) fail()
   if (get(authRec, 'role') !== 'admin') fail()
   const ownPilgrimage = get(authRec, 'assigned_pilgrimage')
   if (!ownPilgrimage) fail()
