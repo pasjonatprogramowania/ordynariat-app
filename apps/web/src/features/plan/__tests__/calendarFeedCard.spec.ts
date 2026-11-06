@@ -8,7 +8,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QBtn, QCard, QInput, QItem, QItemLabel, QItemSection, QList, QMenu, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ok } from '@ordynariat/shared'
 import CalendarFeedCard from '../components/CalendarFeedCard.vue'
 import { resetCalendarFeedForTests } from '../composables/useCalendarFeed'
@@ -67,6 +67,9 @@ const mountCard = (): VueWrapper =>
   })
 
 beforeEach(() => {
+  // Test nie może zależeć od lokalnego `.env`: bez tego origin API równa się
+  // originowi strony i `resolveFeedOrigin` podmienia adres na localhost.
+  vi.stubEnv('VITE_PB_URL', 'https://api.example.org')
   resetCalendarFeedForTests()
   feedUrlMock.mockReset()
   notifyCreateMock.mockReset()
@@ -77,6 +80,10 @@ beforeEach(() => {
     value: { writeText: clipboardWriteMock },
     configurable: true,
   })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe('CalendarFeedCard', () => {
