@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant } from '@ordynariat/shared'
+import AccountPrivacyCard from '@/features/account/components/AccountPrivacyCard.vue'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -208,6 +209,14 @@ const statusLabel = computed(() => {
           @click="saveContact"
         />
       </q-card>
+
+      <AccountPrivacyCard
+        :participant="mySignup"
+        :email="session.user?.email ?? ''"
+        :marketing="session.user?.consentMarketing === true"
+        @changed="loadMine"
+        @deleted="mySignup = null"
+      />
     </template>
   </div>
 </template>

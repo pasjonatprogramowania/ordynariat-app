@@ -190,7 +190,18 @@ const confirmDeleteDay = async (): Promise<void> => {
   }
 }
 
-const confirmDeleteEvent = async (event: PilgrimageEvent): Promise<void> => {
+const eventDeleteOpen = ref(false)
+const eventDeleteTarget = ref<PilgrimageEvent | null>(null)
+
+/** Usunięcie wydarzenia wymaga potwierdzenia - pomyłka kasuje wpis planu. */
+const askDeleteEvent = (event: PilgrimageEvent): void => {
+  eventDeleteTarget.value = event
+  eventDeleteOpen.value = true
+}
+
+const deleteEvent = async (): Promise<void> => {
+  const event = eventDeleteTarget.value
+  if (!event) return
   busy.value = true
   try {
     const result = await session.repos.events.remove(event.id)
@@ -198,6 +209,7 @@ const confirmDeleteEvent = async (event: PilgrimageEvent): Promise<void> => {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return
     }
+    eventDeleteOpen.value = false
     Notify.create({ type: 'positive', message: t('common.deleted') })
     await fetchAll()
   } finally {
@@ -325,7 +337,7 @@ onMounted(async () => {
                   color="negative"
                   style="min-width: 44px; min-height: 44px"
                   :aria-label="t('plan.removeEvent')"
-                  @click="confirmDeleteEvent(event)"
+                  @click="askDeleteEvent(event)"
                 />
               </div>
             </q-item-section>
@@ -446,6 +458,27 @@ onMounted(async () => {
             :loading="busy"
             :disable="deleteMode === 'move' && !moveTargetId"
             @click="confirmDeleteDay"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+    <q-dialog v-model="eventDeleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('plan.deleteEventTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('plan.deleteEventConfirm', { title: eventDeleteTarget?.title ?? '' }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="eventDeleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            data-testid="admin-plan-delete-event-confirm"
+            :label="t('common.delete')"
+            :loading="busy"
+            @click="deleteEvent"
           />
         </q-card-actions>
       </q-card>

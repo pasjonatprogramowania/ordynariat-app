@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** Zapisane punkty na trasie - prywatne punkty pielgrzyma z API (bez cache). */
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { notifyLater } from '@/app/notifyLater'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
+import type { UserPoint } from '@ordynariat/shared'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useUserPointsStore } from '@/stores/userPoints'
 
@@ -20,11 +21,37 @@ onMounted(() => {
 const navigationUrl = (lat: number, lng: number, label?: string): string =>
   buildNavigationUrl(lat, lng, { label })
 
-const remove = async (id: string): Promise<void> => {
-  const removed = await userPoints.remove(id)
+const deleteOpen = ref(false)
+const pending = ref<UserPoint | null>(null)
+
+const askRemove = (point: UserPoint): void => {
+  pending.value = point
+  deleteOpen.value = true
+}
+
+const restore = async (point: UserPoint): Promise<void> => {
+  const id = pilgrimage.active?.id
+  if (!id) return
+  const restored = await userPoints.add(id, point.name, point.lat, point.lng, point.note)
   notifyLater({
-    type: removed ? 'positive' : 'negative',
-    message: removed ? t('map.pointRemoved') : t('map.pointError'),
+    type: restored ? 'positive' : 'negative',
+    message: restored ? t('map.pointRestored') : t('map.pointError'),
+  })
+}
+
+const confirmRemove = async (): Promise<void> => {
+  const point = pending.value
+  if (!point) return
+  deleteOpen.value = false
+  const removed = await userPoints.remove(point.id)
+  if (!removed) {
+    notifyLater({ type: 'negative', message: t('map.pointError') })
+    return
+  }
+  notifyLater({
+    type: 'positive',
+    message: t('map.pointRemoved'),
+    actions: [{ label: t('map.undo'), color: 'white', handler: () => void restore(point) }],
   })
 }
 </script>
@@ -69,11 +96,30 @@ const remove = async (id: string): Promise<void> => {
               icon="mdi-delete-outline"
               color="negative"
               :aria-label="t('map.removePoint')"
-              @click="remove(point.id)"
+              @click="askRemove(point)"
             />
           </div>
         </q-item-section>
       </q-item>
     </q-list>
+
+    <q-dialog v-model="deleteOpen" persistent>
+      <q-card class="q-pa-md" style="min-width: 320px; max-width: 480px">
+        <q-card-section class="text-h6">{{ t('map.deletePointTitle') }}</q-card-section>
+        <q-card-section class="text-body2">
+          {{ t('map.deletePointConfirm', { name: pending?.name ?? '' }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            data-testid="saved-point-delete-confirm"
+            :label="t('map.removePoint')"
+            @click="confirmRemove"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>

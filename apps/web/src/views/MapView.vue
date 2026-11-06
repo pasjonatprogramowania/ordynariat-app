@@ -16,15 +16,18 @@ import { mapPilgrimIcon } from '@/icon-set'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import SavePointDialog from '@/features/map/components/SavePointDialog.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { useUserPointsStore } from '@/stores/userPoints'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 
 const { t, te } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
+const userPoints = useUserPointsStore()
 const { isOnline } = useNetworkStatus()
 
 L.Icon.Default.mergeOptions({
@@ -217,6 +220,8 @@ interface MapMarker {
   lng: number
   icon: L.DivIcon
   popup: string
+  /** Nazwa dostępna dla czytników ekranu (Leaflet daje markerom rolę `button`). */
+  title: string
 }
 
 /** Punkty w jednym miejscu zastępuje numerem; ikony wracają po przybliżeniu. */
@@ -225,7 +230,11 @@ const addClusteredMarkers = (layer: L.LayerGroup, markers: MapMarker[]): void =>
   const zoom = map.getZoom()
   if (zoom >= CLUSTER_MAX_ZOOM) {
     for (const marker of markers) {
-      layer.addLayer(L.marker([marker.lat, marker.lng], { icon: marker.icon }).bindPopup(marker.popup))
+      layer.addLayer(
+        L.marker([marker.lat, marker.lng], { icon: marker.icon, title: marker.title }).bindPopup(
+          marker.popup,
+        ),
+      )
     }
     return
   }
@@ -241,7 +250,11 @@ const addClusteredMarkers = (layer: L.LayerGroup, markers: MapMarker[]): void =>
     if (cell.length === 1) {
       const marker = cell[0]
       if (!marker) continue
-      layer.addLayer(L.marker([marker.lat, marker.lng], { icon: marker.icon }).bindPopup(marker.popup))
+      layer.addLayer(
+        L.marker([marker.lat, marker.lng], { icon: marker.icon, title: marker.title }).bindPopup(
+          marker.popup,
+        ),
+      )
       continue
     }
     const lat = cell.reduce((sum, item) => sum + item.lat, 0) / cell.length
@@ -266,7 +279,9 @@ const spiderfy = (cell: MapMarker[], lat: number, lng: number): void => {
     const angle = (2 * Math.PI * index) / cell.length - Math.PI / 2
     const position = L.point(center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle))
     const latlng = map!.unproject(position, zoom)
-    spiderLayer.addLayer(L.marker([latlng.lat, latlng.lng], { icon: marker.icon }).bindPopup(marker.popup))
+    spiderLayer.addLayer(
+      L.marker([latlng.lat, latlng.lng], { icon: marker.icon, title: marker.title }).bindPopup(marker.popup),
+    )
     spiderLayer.addLayer(
       L.polyline(
         [
@@ -303,6 +318,7 @@ const draw = (): void => {
         lat: first.lat as number,
         lng: first.lng as number,
         icon: eventIcon(),
+        title: group.map((event) => event.title).join(', '),
         popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br>${navAnchor(first.lat as number, first.lng as number, first.placeName ?? '', escapeHtml(t('plan.navigate')))}`,
       }
     }),
@@ -320,15 +336,22 @@ const draw = (): void => {
     )
   }
 
-  addClusteredMarkers(
-    savedLayer,
-    visiblePoints.value.map((point) => ({
+  addClusteredMarkers(savedLayer, [
+    ...visiblePoints.value.map((point) => ({
       lat: point.lat,
       lng: point.lng,
       icon: categoryIcon(point.category, point.icon),
+      title: point.name,
       popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
     })),
-  )
+    ...userPoints.points.map((point) => ({
+      lat: point.lat,
+      lng: point.lng,
+      icon: divIcon('mdi-bookmark', '#8A6D1F'),
+      title: point.name,
+      popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.note ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
+    })),
+  ])
 
   map.removeLayer(routeLayer)
   map.removeLayer(savedLayer)
@@ -368,6 +391,21 @@ const focusPoint = (point: { lat: number; lng: number }): void => {
   mapElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/** Zapis własnego punktu: współrzędne bierzemy ze środka aktualnego widoku. */
+const saveOpen = ref(false)
+const saveCoords = ref({ lat: 52.2, lng: 21.1 })
+
+const openSavePoint = (): void => {
+  const center = map?.getCenter()
+  saveCoords.value = center ? { lat: center.lat, lng: center.lng } : { lat: 52.2, lng: 21.1 }
+  saveOpen.value = true
+}
+
+const loadUserPoints = (): void => {
+  const id = pilgrimage.active?.id
+  if (session.isAuthenticated && id) void userPoints.load(id)
+}
+
 onMounted(() => {
   if (!session.isAuthenticated) return
   if (!mapElement.value) return
@@ -383,6 +421,7 @@ onMounted(() => {
   map.on('zoomend', saveView)
   map.on('click', () => spiderLayer.clearLayers())
   draw()
+  loadUserPoints()
   // Zapisany widok tej pielgrzymki wygrywa z auto-dopasowaniem.
   const saved = readSavedView(pilgrimage.active?.id)
   if (saved) {
@@ -396,9 +435,15 @@ onMounted(() => {
 
 watch(tab, draw)
 watch(
+  () => userPoints.points,
+  () => draw(),
+  { deep: true },
+)
+watch(
   () => pilgrimage.active?.id,
   (id) => {
     if (!map || !id) return
+    loadUserPoints()
     const saved = readSavedView(id)
     if (saved) {
       fitted = true
@@ -472,6 +517,17 @@ onBeforeUnmount(() => map?.remove())
             :disable="!visiblePoints.length"
             @click="fitAll"
           />
+          <q-btn
+            v-if="!panelHidden"
+            color="primary"
+            no-caps
+            class="q-btn--action"
+            icon="mdi-bookmark-plus-outline"
+            :label="t('map.savePoint')"
+            data-testid="map-save-point"
+            :disable="!pilgrimage.active"
+            @click="openSavePoint"
+          />
         </div>
       </div>
 
@@ -493,7 +549,7 @@ onBeforeUnmount(() => map?.remove())
             clickable
             @click="tab = 'saved'"
           >
-            {{ t('map.saved', { count: library.mapPoints.length }) }}
+            {{ t('map.saved', { count: library.mapPoints.length + userPoints.points.length }) }}
           </q-chip>
           <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
             {{ t('map.myLocation') }}
@@ -518,7 +574,7 @@ onBeforeUnmount(() => map?.remove())
         </q-scroll-area>
 
         <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
-        <q-list bordered separator class="q-mb-md">
+        <q-list bordered separator class="q-mb-md" role="none">
           <q-item v-for="point in visiblePoints" :key="point.id" clickable @click="focusPoint(point)">
             <q-item-section>
               <q-item-label>{{ point.name }}</q-item-label>
@@ -563,6 +619,13 @@ onBeforeUnmount(() => map?.remove())
         />
       </template>
     </template>
+
+    <SavePointDialog
+      v-model="saveOpen"
+      :pilgrimage-id="pilgrimage.active?.id ?? ''"
+      :lat="saveCoords.lat"
+      :lng="saveCoords.lng"
+    />
   </div>
 </template>
 

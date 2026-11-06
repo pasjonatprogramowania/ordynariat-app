@@ -137,7 +137,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       :disable="!library.prayers.hasMore"
       @load="onLoad"
     >
-      <q-list bordered separator>
+      <q-list bordered separator role="none">
         <q-item
           v-for="prayer in library.prayers.items"
           :key="prayer.id"
