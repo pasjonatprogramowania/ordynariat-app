@@ -127,3 +127,31 @@ wymagają testu z dwoma kontekstami.
   użytkownikowi, nie kasować.
 - Nie obiecywać realtime; użytkownik musi wiedzieć, że dane mogą być chwilowo
   nieaktualne.
+
+## Stan implementacji (2026-11-06, branch `fix/a15-concurrency`)
+
+Zrobione:
+
+- `packages/api-client` wysyła `X-Expected-Updated-At` w `PATCH`; repozytoria
+  uczestników, pielgrzymek, grup, użytkowników, pieśni, modlitw, planu,
+  wydarzeń, punktów mapy, aktualności, osób i dokumentów przyjmują
+  `{ expectedUpdatedAt }` jako trzeci argument.
+- `apps/api/hooks/optimisticConcurrency.pb.js` porównuje wersję przed zapisem
+  i zwraca 409 bez zmiany rekordu; żądania bez nagłówka działają jak dotąd.
+- `updateAdmin` nie wykonuje już GET → compare → PATCH.
+- Po udanym zapisie cache kolekcji w danej aplikacji jest unieważniany.
+- Formularz uczestnika przy 409 zostaje otwarty, pokazuje komunikat
+  „Rekord zmienił się na innym urządzeniu” i przycisk „Odśwież dane”.
+- Listy i otwarte rekordy odświeżają się na `focus`/`visibilitychange`/`resume`
+  z throttlingiem 5 s (wspólny `useRefreshOnResume`).
+- Testy: integracyjny (dwa klienty, ten sam rekord, 409, brak nadpisania,
+  równoległe zapisy) oraz test komponentu (409 nie zamyka formularza).
+
+Otwarte / poza tą zmianą:
+
+- Pełny test Playwright na dwóch kontekstach przeglądarki (wymaga E2E).
+- Jawne ID pielgrzymki w każdym żądaniu administracyjnym (osobny zakres
+  bezpieczeństwa; obecnie rekordy treści niosą je w payloadzie przy tworzeniu).
+- Odświeżanie profilu po 401/403 (A-05).
+- Kolejka offline (A-04) musi zachować wpis po 409 — po stronie klienta
+  `retryable: false`, więc wpis nie jest ponawiany automatycznie.
