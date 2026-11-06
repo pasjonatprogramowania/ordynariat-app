@@ -18,6 +18,13 @@ beforeEach(() => {
 })
 
 describe('sesja web vs panel', () => {
+  it('po restarcie store widzi token przed restore (bramki tras)', () => {
+    localStorage.setItem('ordynariat:web:token', 'token-testowy')
+    const session = useSessionStore()
+
+    expect(session.isAuthenticated).toBe(true)
+  })
+
   it('przekazuje sesję do panelu i nie traci jej przy wylogowaniu pielgrzyma', () => {
     localStorage.setItem('ordynariat:web:token', 'token-admina')
     localStorage.setItem('ordynariat:web:user', JSON.stringify(storedUser))

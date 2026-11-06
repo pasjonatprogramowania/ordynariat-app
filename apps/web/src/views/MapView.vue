@@ -4,7 +4,7 @@
  * Kafelki nie są cachowane (licencja OSM), współrzędne prywatnych punktów
  * nie opuszczają urządzenia poza żądaniem do API (ADR-0013 § 5).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -368,9 +368,9 @@ const focusPoint = (point: { lat: number; lng: number }): void => {
   mapElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-onMounted(() => {
-  if (!session.isAuthenticated) return
-  if (!mapElement.value) return
+/** Inicjalizacja Leafleta - dokładnie raz; ponowne wejście po sesji jest no-op. */
+const initMap = (): void => {
+  if (map || !session.isAuthenticated || !mapElement.value) return
   map = L.map(mapElement.value, { zoomControl: false }).setView([52.2, 21.1], 10)
   L.control.zoom({ position: 'topright' }).addTo(map)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -392,7 +392,24 @@ onMounted(() => {
     fitted = true
     fitPoints(visiblePoints.value)
   }
-})
+}
+
+onMounted(initMap)
+
+// Sesja może pojawić się po montowaniu (odtworzenie po reloadzie/deep-linku).
+// Wtedy <template v-else> dopiero tworzy kontener mapy - czekamy na DOM.
+watch(
+  () => session.isAuthenticated,
+  async (authenticated) => {
+    if (authenticated) {
+      await nextTick()
+      initMap()
+      return
+    }
+    map?.remove()
+    map = null
+  },
+)
 
 watch(tab, draw)
 watch(
