@@ -1,6 +1,10 @@
-# Publikacja obrazów do ghcr.io przy tagu v* (D-12).
+# Publikacja obrazów do ghcr.io przy tagu v* (D-12) + podpisany APK (A-08/A-09).
 # Trzy obrazy, trzy tagi każdy: latest, sha-<7>, v<semver>.
 # Produkcja używa tagu wersji albo sha-* — nigdy latest.
+#
+# Kolejność jest bramką bezpieczeństwa (S-10): build lokalny -> skan Trivy ->
+# push. Tag wersji jest niezmienny: ponowne wydanie tego samego vX.Y.Z jest
+# odrzucane przed buildem. Wszystkie akcje pinowane do SHA (Dependabot je podnosi).
 name: Release
 
 on:
@@ -12,10 +16,15 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-push:
-    name: Budowa i publikacja (${{ matrix.name }})
+    name: Budowa, skan i publikacja (${{ matrix.name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -30,12 +39,12 @@ jobs:
             dockerfile: infra/docker/admin.Dockerfile
             image_suffix: ordynariat-admin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       # Logowanie do ghcr.io tokenem GITHUB_TOKEN — bez dodatkowych sekretów.
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -45,7 +54,7 @@ jobs:
       # v<semver> (wersja do produkcji i rollbacku).
       - name: Metadane tagów
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/ordynariat-${{ matrix.name }}
           tags: |
@@ -53,13 +62,35 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=semver,pattern=v{{version}}
 
-      - name: Budowa i push
+      # Wersja wydania jest niezmienna. sha-* i latest mogą się nadpisywać,
+      # ale vX.Y.Z nie — inaczej rollback wskazywałby inny obraz niż wydany.
+      - name: Odrzuć nadpisanie tagu wersji (immutable)
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            case "$ref" in
+              *:v[0-9]*) ;;
+              *) continue ;;
+            esac
+            if docker manifest inspect "$ref" >/dev/null 2>&1; then
+              echo "::error::Tag ${ref} już istnieje — wersje wydania są niezmienne."
+              exit 1
+            fi
+          done <<< "$TAGS"
+
+      # Build trafia tylko do lokalnego demona (load), żeby skan objął dokładnie
+      # ten obraz, który później zostanie wypchnięty.
+      - name: Budowa lokalna (bez pushu)
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: true
+          push: false
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -69,20 +100,122 @@ jobs:
             VITE_BASE_PATH=/admin/
 
       # Skan podatności blokuje publikację przy HIGH/CRITICAL (exit-code 1).
-      - name: Skan Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+      # image-ref to lokalny ID obrazu — nie ma jeszcze czego szukać w rejestrze.
+      - name: Skan Trivy (przed push)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/ordynariat-${{ matrix.name }}:${{ github.ref_name }}
+          image-ref: ${{ steps.build.outputs.imageid }}
           format: table
           severity: HIGH,CRITICAL
           exit-code: '1'
 
+      # Push dopiero po pozytywnym skanie; wszystkie tagi wskazują ten sam obraz.
+      - name: Push po skanie
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            docker push "$ref"
+          done <<< "$TAGS"
+
       - name: Podsumowanie obrazów
         run: |
-          # Komentarz po polsku: wypisz dokładne nazwy i tagi dla wdrożenia.
-          echo "## Obraz: ordynariat-${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Tagi:" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo "${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Obraz: ordynariat-${{ matrix.name }}"
+            echo ""
+            echo "Tagi:"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Podpisany APK z profilu release (A-08/A-09). Bez sekretów podpisu job
+  # kończy się warningiem i pomija build — obrazy nadal mogą się wydać.
+  android-release:
+    name: Android APK (release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '22'
+
+      - name: Sprawdź sekrety podpisu
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Brak ANDROID_KEYSTORE_BASE64 — pomijam podpisany APK."
+          fi
+
+      - name: Wersja z tagu
+        id: version
+        run: echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK (platform 36, build-tools 36.0.0)
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Zależności Cordova i platforma Android
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: src-cordova
+        run: |
+          npm ci
+          npx cordova platform add android@15.1.0
+
+      - name: Zbuduj podpisany APK release
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/ordynariat-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VITE_PB_URL: ${{ vars.VITE_PB_URL }}
+          MOBILE_VERSION_NAME: ${{ steps.version.outputs.name }}
+          MOBILE_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          chmod 600 "$ANDROID_KEYSTORE_PATH"
+          npm run mobile:build -- --release
+
+      - name: Sprawdź APK (aapt/apksigner) i artefakt www
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          APK: src-cordova/platforms/android/app/build/outputs/apk/release/app-release.apk
+          MOBILE_EXPECT_API_URL: ${{ vars.VITE_PB_URL }}
+          MOBILE_EXPECT_DEMO_ACCOUNTS: 'false'
+        run: |
+          set -euo pipefail
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -n "$AAPT" && test -n "$APKSIGNER"
+          AAPT_PATH="$AAPT" APKSIGNER_PATH="$APKSIGNER" \
+            node scripts/check-mobile-artifact.mjs src-cordova/www --apk "$APK"
+
+      - name: Artefakt APK
+        if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-release-apk
+          path: |
+            src-cordova/platforms/android/app/build/outputs/apk/release/app-release.apk
+            src-cordova/www/mobile-build.json
+          retention-days: 30

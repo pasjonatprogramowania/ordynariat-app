@@ -27,10 +27,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Node 22 + cache npm
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
@@ -44,7 +44,7 @@ jobs:
 
       - name: Artefakt raportu
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: npm-audit
           path: audit-report.json
@@ -56,10 +56,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Node 22 + cache npm
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
@@ -82,23 +82,26 @@ jobs:
           --onlyAllow "MIT;Apache-2.0;BSD;BSD-2-Clause;BSD-3-Clause;ISC;OFL;OFL-1.1"
 
   images:
-    name: Trivy (obraz bazowy)
+    name: Trivy (obrazy bazowe)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # Tylko obrazy, które faktycznie istnieją w repo. Źródło: apps/api/Dockerfile
-        # (alpine:3.22). Nowy Dockerfile = nowy wpis w tej macierzy w tym samym PR.
+        # Obrazy bazowe faktycznie używane przez Dockerfile w repo:
+        # apps/api (alpine), web/admin (node build + nginx runtime).
+        # Nowy obraz bazowy = nowy wpis w tej macierzy w tym samym PR.
         # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
         image:
           - alpine:3.22
+          - node:22-alpine
+          - nginxinc/nginx-unprivileged:1.27-alpine
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Skan Trivy (JSON, high+critical)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ matrix.image }}
           format: json
@@ -118,7 +121,7 @@ jobs:
 
       - name: Artefakt raportu
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: trivy-${{ strategy.job-index }}
           path: trivy-${{ strategy.job-index }}.json
@@ -135,17 +138,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: CodeQL init
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
         with:
           languages: javascript-typescript
           queries: security-and-quality
 
       # JS/TS nie wymaga kompilacji — analyze sam wyodrębnia kod.
       - name: CodeQL analyze
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
         with:
           category: '/language:javascript-typescript'
 
@@ -158,12 +161,12 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout (pełna historia)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           # Token wbudowany w przebieg; nie dodajemy własnych sekretów.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

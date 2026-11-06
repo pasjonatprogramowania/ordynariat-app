@@ -183,7 +183,14 @@ node scripts/check-mobile-artifact.mjs src-cordova/www
 - **`android-emulator`** (nightly/manual, nie blokuje PR): podnosi stos
   Docker z testowym seedem, buduje APK, instaluje go na emulatorze i zbiera
   logcat, screenshot oraz odpowiedź API przez `10.0.2.2:8080`.
-- Oba joby nie używają sekretów ani produkcyjnego API. Konflikt portów
+- **`android-release`** (tag `v*`, `.github/workflows/release.yml`): buduje
+  podpisany APK profilem release i publikuje go jako artefakt. Wymaga sekretów
+  `ANDROID_KEYSTORE_BASE64` (keystore zakodowany base64), `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` oraz zmiennej repozytorium
+  `VITE_PB_URL` z publicznym HTTPS. `versionCode` bierze z `GITHUB_RUN_NUMBER`,
+  `versionName` z nazwy tagu. Brak keystore'a kończy job warningiem i pomija
+  APK — obrazy webowe wydają się dalej.
+- Oba joby PR/nocny nie używają sekretów ani produkcyjnego API. Konflikt portów
   8080/8090/8443/5173/5174 zatrzymuje job przed startem compose
   (`scripts/check-ports.mjs`).
 

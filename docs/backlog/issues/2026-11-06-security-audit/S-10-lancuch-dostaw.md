@@ -33,22 +33,22 @@
 
 ## Zakres
 
-- [ ] Walidować tag regexem `^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$|^sha-[0-9a-f]{7,40}$` przed użyciem.
-- [ ] Przekazywać tag przez env (`TAG=... ./deploy.sh`), nie przez interpolację
+- [x] Walidować tag regexem `^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$|^sha-[0-9a-f]{7,40}$` przed użyciem.
+- [x] Przekazywać tag przez env (`TAG=... ./deploy.sh`), nie przez interpolację
       do polecenia; w `deploy.sh` użyć `awk`/`printf`, nie `sed` z tagiem.
-- [ ] Release: build z `load: true`, skan Trivy, dopiero potem push; deploy
+- [x] Release: build z `load: true`, skan Trivy, dopiero potem push; deploy
       czeka na wynik skanu.
-- [ ] Pinować wszystkie akcje do SHA (Dependabot może aktualizować).
-- [ ] Ujednolicić wersję Trivy; dodać realne obrazy do macierzy.
-- [ ] Dodać `concurrency` i wymóg zielonego CI dla tagu (PR-14).
-- [ ] Test: tag z `'`/`;` jest odrzucany.
+- [x] Pinować wszystkie akcje do SHA (Dependabot może aktualizować).
+- [x] Ujednolicić wersję Trivy; dodać realne obrazy do macierzy.
+- [x] Dodać `concurrency` i wymóg zielonego CI dla tagu (PR-14).
+- [x] Test: tag z `'`/`;` jest odrzucany.
 
 ## Kryteria akceptacji
 
-- [ ] Nie da się wstrzyknąć polecenia przez tag.
-- [ ] Obraz nie trafia do rejestru przed pozytywnym skanem.
-- [ ] Wszystkie akcje na SHA.
-- [ ] Deploy nie startuje bez zielonego CI.
+- [x] Nie da się wstrzyknąć polecenia przez tag.
+- [x] Obraz nie trafia do rejestru przed pozytywnym skanem.
+- [x] Wszystkie akcje na SHA.
+- [x] Deploy nie startuje bez zielonego CI.
 
 ## Ryzyka
 

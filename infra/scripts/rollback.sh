@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Rollback do wskazanego tagu obrazu: zmiana IMAGE_TAG + up -d + smoke.
-# Użycie: ./infra/scripts/rollback.sh <tag> [--reason "opis"]
+# Użycie: TAG=<tag> ./infra/scripts/rollback.sh [--reason "opis"]
+#       albo ./infra/scripts/rollback.sh <tag> [--reason "opis"]
 # Kody: 0 sukces, 1 niepowodzenie (przywrócono tag sprzed rollbacku), 2 brak obrazu.
 # Rejestru w docs/architecture/operacje.md NIE edytujemy automatycznie —
 # skrypt wypisuje linię ROLLBACK|... do wklejenia przez człowieka.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=lib/image-tag.sh
+. "${ROOT}/infra/scripts/lib/image-tag.sh"
 DEPLOY_ENV="${DEPLOY_ENV:-production}"
 if [ -n "${ENV_FILE:-}" ]; then
   case "$ENV_FILE" in
@@ -38,14 +41,37 @@ log_step() {
   echo "[$(date -u +%FT%TZ)] $1"
 }
 
-if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then
-  echo "BŁĄD: użycie: $0 <tag> [--reason \"opis\"]" >&2
+TARGET_TAG=""
+REASON=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --reason)
+      REASON="${2:-}"
+      shift 2
+      ;;
+    -*)
+      echo "BŁĄD: nieznany argument: $1" >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "$TARGET_TAG" ]; then
+        echo "BŁĄD: użycie: TAG=<tag> $0 [--reason \"opis\"]" >&2
+        exit 1
+      fi
+      TARGET_TAG="$1"
+      shift
+      ;;
+  esac
+done
+# Tag z argumentu ma pierwszeństwo; w przeciwnym razie env TAG.
+TARGET_TAG="${TARGET_TAG:-${TAG:-}}"
+if [ -z "$TARGET_TAG" ]; then
+  echo "BŁĄD: użycie: TAG=<tag> $0 [--reason \"opis\"]" >&2
   exit 1
 fi
-TARGET_TAG="$1"
-REASON=""
-if [ "${2:-}" = "--reason" ]; then
-  REASON="${3:-}"
+if ! valid_image_tag "$TARGET_TAG"; then
+  echo "BŁĄD: niepoprawny tag '${TARGET_TAG}' — dozwolone: vX.Y.Z[-suffix] albo sha-<7..40 hex>." >&2
+  exit 1
 fi
 
 if [ ! -f "$ENV_FILE" ]; then
@@ -76,7 +102,16 @@ run_compat_check() {
   fi
   runner="${IMAGE_REGISTRY}/ordynariat-api:${CURRENT_TAG}"
   if ! docker image inspect "$runner" >/dev/null 2>&1; then
-    echo "OSTRZEŻENIE: brak node i obrazu ${runner} — nie można sprawdzić migracji." >&2
+    # Auto-rollback po nieudanym pobraniu nowego obrazu: bieżącego obrazu może
+    # nie być, ale docelowy (poprzedni) zwykle działa. Analiza jest
+    # konserwatywna, więc użycie starszego obrazu nadal blokuje realne usunięcia.
+    runner="${IMAGE_REGISTRY}/ordynariat-api:${TARGET_TAG}"
+    if docker image inspect "$runner" >/dev/null 2>&1; then
+      echo "OSTRZEŻENIE: brak obrazu ${CURRENT_TAG} — sprawdzam migracje obrazem ${TARGET_TAG}." >&2
+    fi
+  fi
+  if ! docker image inspect "$runner" >/dev/null 2>&1; then
+    echo "OSTRZEŻENIE: brak node i obrazów ${CURRENT_TAG}/${TARGET_TAG} — nie można sprawdzić migracji." >&2
     return 3
   fi
   docker run --rm --entrypoint node \
@@ -120,17 +155,7 @@ fi
 
 # (b)-(c) Zapisz bieżący tag jako wycofany, ustaw docelowy (atomowo, 600).
 set_image_tag() {
-  local tag="$1"
-  local tmp
-  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
-  if grep -qE '^IMAGE_TAG=' "$ENV_FILE"; then
-    sed -E "s|^IMAGE_TAG=.*|IMAGE_TAG=${tag}|" "$ENV_FILE" > "$tmp"
-  else
-    cat "$ENV_FILE" > "$tmp"
-    printf 'IMAGE_TAG=%s\n' "$tag" >> "$tmp"
-  fi
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
+  set_image_tag_in_file "$ENV_FILE" "$1"
 }
 
 set_image_tag "$TARGET_TAG"
@@ -156,8 +181,17 @@ bring_up() {
   log_step "healthcheck: OK po ~${waited} s"
 }
 
+# Smoke po rollbacku: produkcja read-only, OTP tylko na stagingu.
+run_smoke() {
+  if [ "$DEPLOY_ENV" = "staging" ]; then
+    SMOKE_OTP=1 bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"
+  else
+    SMOKE_OTP=0 bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"
+  fi
+}
+
 SMOKE_RESULT="FAIL"
-if bring_up && bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"; then
+if bring_up && run_smoke; then
   SMOKE_RESULT="PASS"
   log_step "smoke test: OK"
 else
@@ -165,7 +199,7 @@ else
   echo "BŁĄD: rollback do ${TARGET_TAG} nie przeszedł — przywracam ${CURRENT_TAG}." >&2
   set_image_tag "$CURRENT_TAG"
   bring_up || echo "OSTRZEŻENIE: podniesienie poprzedniej wersji też wymaga sprawdzenia ręcznego." >&2
-  bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL" || true
+  run_smoke || true
   ROLLBACK_LINE="ROLLBACK|$(date -u +%F)|${CURRENT_TAG}|${TARGET_TAG}|${REASON:-brak powodu}|FAIL (przywrócono ${CURRENT_TAG})"
   echo "$ROLLBACK_LINE"
   echo "$ROLLBACK_LINE" >> "$ROLLBACK_LOG" || true

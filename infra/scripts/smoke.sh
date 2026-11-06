@@ -15,6 +15,9 @@ PASS_COUNT=0
 # logowanie, inaczej każdy krok poza /healthz dostaje 401. Wartość w formacie
 # "użytkownik:hasło"; ustawiana tylko na stagingu/ćwiczeniu, nigdy na produkcji.
 SMOKE_AUTH="${SMOKE_AUTH:-}"
+# Tryb read-only (domyślnie): smoke nie mutuje bazy. OTP tylko jawnie
+# SMOKE_OTP=1 — staging/feature flag; produkcja zawsze read-only.
+SMOKE_OTP="${SMOKE_OTP:-0}"
 # Unikalny adres na każdy przebieg: limit OTP jest liczony per e-mail, więc
 # stały adres powodował 429 przy drugim smoke teście (np. po deployu) i fałszywy
 # rollback. Domena example.com jest zarezerwowana (ADR-0010).
@@ -105,27 +108,33 @@ esac
 CODE=$(auth_curl -s --max-time 10 -o /dev/null -w '%{http_code}' "${BASE_URL}/_/") || CODE="curl_error:$?"
 report "GET /_/ (blokada panelu)" "404" "$CODE"
 
-# 7. Żądanie kodu OTP. PocketBase 0.40.5 zwraca 200 { otpId } (potwierdzone
-# na żywym stosie; docs/architecture/auth-kontrakt.md § 3). 204 dopuszczamy
-# jako alternatywę. W obu przypadkach odpowiedź NIE może zawierać kodu OTP.
-# Nagłówek Content-Type jest wymagany, żeby PocketBase sparsował JSON.
-OTP_RESPONSE=$(auth_curl -s --max-time 10 -w '\n%{http_code}' \
-  -X POST "${BASE_URL}/api/collections/users/request-otp" \
-  -H 'Content-Type: application/json' \
-  -d "{\"email\":\"${SMOKE_EMAIL}\"}") || OTP_CODE="curl_error:$?"
-OTP_CODE=$(printf '%s' "$OTP_RESPONSE" | tail -n 1)
-OTP_BODY=$(printf '%s' "$OTP_RESPONSE" | sed '$d')
-if [ "$OTP_CODE" = "204" ]; then
-  PASS_COUNT=$((PASS_COUNT + 1))
-  echo "PASS: POST request-otp (HTTP 204)"
-elif [ "$OTP_CODE" = "200" ] && printf '%s' "$OTP_BODY" | grep -q '"otpId"' && ! printf '%s' "$OTP_BODY" | grep -q '"code"'; then
-  PASS_COUNT=$((PASS_COUNT + 1))
-  echo "PASS: POST request-otp (HTTP 200, otpId bez kodu OTP)"
+# 7. Żądanie kodu OTP — tylko gdy SMOKE_OTP=1. Na produkcji ten krok jest
+# pomijany (read-only): awaria SMTP nie może cofać zdrowego wdrożenia.
+# PocketBase 0.40.5 zwraca 200 { otpId } (potwierdzone na żywym stosie;
+# docs/architecture/auth-kontrakt.md § 3). 204 dopuszczamy jako alternatywę.
+# W obu przypadkach odpowiedź NIE może zawierać kodu OTP.
+if [ "$SMOKE_OTP" = "1" ]; then
+  # Nagłówek Content-Type jest wymagany, żeby PocketBase sparsował JSON.
+  OTP_RESPONSE=$(auth_curl -s --max-time 10 -w '\n%{http_code}' \
+    -X POST "${BASE_URL}/api/collections/users/request-otp" \
+    -H 'Content-Type: application/json' \
+    -d "{\"email\":\"${SMOKE_EMAIL}\"}") || OTP_CODE="curl_error:$?"
+  OTP_CODE=$(printf '%s' "$OTP_RESPONSE" | tail -n 1)
+  OTP_BODY=$(printf '%s' "$OTP_RESPONSE" | sed '$d')
+  if [ "$OTP_CODE" = "204" ]; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    echo "PASS: POST request-otp (HTTP 204)"
+  elif [ "$OTP_CODE" = "200" ] && printf '%s' "$OTP_BODY" | grep -q '"otpId"' && ! printf '%s' "$OTP_BODY" | grep -q '"code"'; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    echo "PASS: POST request-otp (HTTP 200, otpId bez kodu OTP)"
+  else
+    # 400/429 oznacza błąd walidacji lub limit — to FAIL (nie maskujemy go).
+    echo "FAIL: POST request-otp — oczekiwano 200 {otpId} lub 204, otrzymano HTTP ${OTP_CODE}: ${OTP_BODY}" >&2
+    echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (request-otp)." >&2
+    exit 1
+  fi
 else
-  # 400/429 oznacza błąd walidacji lub limit — to FAIL (nie maskujemy go).
-  echo "FAIL: POST request-otp — oczekiwano 200 {otpId} lub 204, otrzymano HTTP ${OTP_CODE}: ${OTP_BODY}" >&2
-  echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (request-otp)." >&2
-  exit 1
+  echo "SKIP: POST request-otp (SMOKE_OTP!=1 — tryb read-only)"
 fi
 
 # 8. Lista pieśni przez publiczne API.

@@ -41,12 +41,27 @@ git push origin v0.2.0     # WYMAGA ZGODY CZŁOWIEKA
 
 Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 
-1. `release.yml` buduje obrazy i publikuje do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
-2. SSH na serwer wywołuje `infra/scripts/deploy.sh v0.2.0` (D-10),
-3. `deploy.sh` czeka na obrazy w ghcr.io, wykonuje **backup bazy**
+1. **bramka `gate`**: waliduje tag regexem (`vX.Y.Z[-suffix]` albo `sha-<hex>`),
+   czeka na **zielone CI dla commita** (push na master) i na udany
+   `release.yml` — czyli build, skan Trivy i push obrazów. Brak któregoś
+   warunku = brak SSH do serwera,
+2. `release.yml` buduje obrazy lokalnie, skanuje je Trivy (HIGH/CRITICAL) i
+   dopiero po pozytywnym skanie publikuje do `ghcr.io` z tagami
+   `sha-<krótki>` i `v0.2.0`; tag wersji jest niezmienny (ponowne wydanie
+   `vX.Y.Z` jest odrzucane),
+3. SSH na serwer przekazuje tag i `BASE_URL` przez **stdin/env** (nie przez
+   treść polecenia) i wywołuje `infra/scripts/deploy.sh` (D-10),
+4. `deploy.sh` czeka na obrazy w ghcr.io, wykonuje **backup bazy**
    (`infra/scripts/backup.sh`, Z-17), `pull`, `up -d`, healthcheck,
-4. **smoke test** (`infra/scripts/smoke.sh`, D-10),
-5. przy niepowodzeniu smoke testu — **automatyczny rollback** do poprzedniego tagu.
+5. **smoke test** (`infra/scripts/smoke.sh`, D-10) — na produkcji read-only,
+   bez OTP,
+6. przy niepowodzeniu — **automatyczny rollback** przez `rollback.sh`
+   (kontrola migracji, spójny `IMAGE_TAG`, smoke).
+
+Wdrożenia tego samego środowiska są serializowane (`concurrency`,
+`cancel-in-progress: false`). Środowisko `production` ma ochronę environment
+(wymaganych recenzentów ustawia człowiek w panelu GitHub). Wynik trafia do
+podsumowania runa; opcjonalny webhook to sekret `DEPLOY_NOTIFY_WEBHOOK`.
 
 ### 2.3 Wdrożenie ręczne (awaryjne)
 
@@ -62,6 +77,13 @@ DEPLOY_ENV=production BASE_URL=https://<domena> \
 na obrazy w ghcr.io (maks. 10 min), zmienia `IMAGE_TAG`, robi `pull`/`up -d`,
 czeka na healthcheck i uruchamia smoke test. Brak backupu = kod 2 i brak zmian.
 
+Wymagania hosta wdrożeniowego (bez nich deploy kończy się błędem):
+
+- `docker` + `docker compose`, `curl`, `sqlite3`, `age`, `rsync`,
+- `docker login ghcr.io` (obraz jest prywatny; token z `packages:read`),
+- dostęp do wolumenu `/var/lib/docker/volumes/pb_data/_data` (backup i restore),
+- `.env` z `IMAGE_TAG` i pozostałymi kluczami produkcyjnymi.
+
 ### 2.4 Rollback
 
 ```bash
@@ -76,9 +98,13 @@ DEPLOY_ENV=production BASE_URL=https://<domena> \
 zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz § 4.
 
 `rollback.sh` akceptuje obraz obecny lokalnie (nie wymaga wtedy rejestru) i uruchamia
-kontrolę migracji przez Node, a gdy serwer go nie ma — w kontenerze bieżącego obrazu
-API (`--entrypoint node`). Dzięki temu rollback działa na serwerze, na którym jest
-tylko Docker.
+kontrolę migracji przez Node, a gdy serwer go nie ma - w kontenerze bieżącego obrazu
+API (`--entrypoint node`). Gdy brakuje także obrazu bieżącej wersji (np. deploy
+przerwał się przed pobraniem nowego), kontrola używa obrazu docelowego, a nie
+pomija sprawdzenia. Dzięki temu rollback działa na serwerze, na którym jest
+tylko Docker. Automatyczny rollback w `deploy.sh` idzie tą samą ścieżką
+(`rollback.sh`), więc nie omija kontroli migracji ani nie zostawia `.env`
+niezgodnego z kontenerami.
 
 ### 2.5 Smoke test — co dokładnie sprawdza
 
@@ -88,13 +114,18 @@ tylko Docker.
 | 2 | `GET /` | `200`, zawiera `<div id="app">` |
 | 3 | `GET /admin/` | `200` |
 | 4 | `GET /api/health` | `200` |
-| 5 | `POST /api/collections/users/request-otp` z unikalnym adresem `smoke-<czas>-<pid>@example.com` | `200 {"otpId":...}` (PocketBase 0.40.5; bez kodu OTP — patrz `auth-kontrakt.md` § 3). Unikalny adres omija limit OTP per e-mail przy kolejnych smoke testach |
+| 5 | `POST /api/collections/users/request-otp` z unikalnym adresem `smoke-<czas>-<pid>@example.com` — **tylko przy `SMOKE_OTP=1`** | `200 {"otpId":...}` (PocketBase 0.40.5; bez kodu OTP - patrz `auth-kontrakt.md` § 3). Unikalny adres omija limit OTP per e-mail przy kolejnych smoke testach |
 | 6 | `GET /api/collections/songs/records` | `200`, `Content-Type: application/json` |
 | 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
 | 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
 
-Jeśli którykolwiek punkt zawiedzie — wdrożenie jest nieudane. Skrypt:
+Jeśli którykolwiek punkt zawiedzie - wdrożenie jest nieudane. Skrypt:
 `bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
+
+Produkcja używa trybu **read-only**: `SMOKE_OTP` domyślnie `0`, więc żądanie
+OTP jest pomijane i awaria SMTP nie cofa zdrowego wdrożenia. Staging ustawia
+`SMOKE_OTP=1` automatycznie w `deploy.sh`/`rollback.sh` (jawna flaga, nie
+zależność od `APP_ENV`).
 
 Na stagingu cały ruch poza `/healthz` jest chroniony Basic Auth (D-13), dlatego
 smoke test potrzebuje danych logowania w zmiennej `SMOKE_AUTH` (format
@@ -191,6 +222,21 @@ Przy okazji ćwiczenie wykryło i domknęło błędy runtime: Basic Auth obejmow
 `/healthz` (staging był `unhealthy`), powtórzony smoke test dostawał `429` przez
 stały adres OTP, a `rollback.sh` wymagał Node i manifestu w rejestrze nawet gdy
 obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
+
+### 2.9 Wydanie obrazów i APK
+
+- `release.yml` (tag `v*`) buduje trzy obrazy lokalnie, skanuje Trivy w wersji
+  `0.36.0` (ten sam SHA co `security.yml`) i dopiero po skanie robi `docker push`.
+  Tag `vX.Y.Z` jest niezmienny — ponowne wydanie jest odrzucane.
+- Wszystkie akcje w workflow są pinowane do SHA commitów; aktualizuje je
+  Dependabot (`github-actions`).
+- `android-release` w tym samym workflow buduje podpisany APK profilem release
+  (A-08/A-09). Wymaga sekretów `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` i
+  zmiennej `VITE_PB_URL` (HTTPS). Bez keystore'a job kończy się warningiem i
+  pomija APK — obrazy nadal się wydają. Szczegóły: `src-cordova/README.md`.
+- Testy DR (backup, restore-test, healthcheck) uruchamia job `integration`
+  w `ci.yml`; nie wymagają PocketBase ani sekretów.
 
 ## 3. Backup
 

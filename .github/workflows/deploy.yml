@@ -1,6 +1,9 @@
 # Wdrożenie przez SSH: backup -> pull -> up -d -> smoke, rollback przy błędzie.
 # Wyzwalacze: tag v* (produkcja) albo ręcznie z wyborem środowiska i akcji.
 # Sekrety ustawia człowiek (AGENTS.md §3): DEPLOY_* (produkcja), STAGING_DEPLOY_*.
+# Bramka (S-10/PR-14): tag walidowany regexem, zielone CI dla SHA, udany
+# release z Trivy przed push; tag i adresy idą do skryptu przez env/stdin,
+# nigdy przez interpolację do treści polecenia SSH.
 name: Deploy
 
 on:
@@ -31,73 +34,241 @@ on:
 
 permissions:
   contents: read
+  actions: read
+
+# Dwa wdrożenia tego samego środowiska nie mogą się nakładać; rollback też
+# czeka w kolejce (cancel-in-progress: false).
+concurrency:
+  group: deploy-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Bramka (tag, CI, skan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      env: ${{ steps.vars.outputs.env }}
+      sha: ${{ steps.vars.outputs.sha }}
+    steps:
+      # Pełna historia i tagi: ręczne wdrożenie musi ustalić commit tagu.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Ustal tag, środowisko i SHA
+        id: vars
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ENV: ${{ inputs.environment }}
+          INPUT_ACTION: ${{ inputs.action }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          env_name="${INPUT_ENV:-production}"
+          # Jedno źródło prawdy dla dopuszczalnych tagów (S-10).
+          if ! printf '%s' "$tag" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?|sha-[0-9a-f]{7,40})$'; then
+            echo "::error::Niepoprawny tag '${tag}' — dozwolone: vX.Y.Z[-suffix] albo sha-<7..40 hex>."
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "push" ]; then
+            sha="$GITHUB_SHA"
+          elif [ "${INPUT_ACTION:-}" = "rollback" ]; then
+            # Rollback nie potrzebuje commita; liczy się obraz i zgodność migracji.
+            sha="$GITHUB_SHA"
+          elif git rev-parse -q --verify "refs/tags/${tag}^{commit}" >/dev/null; then
+            sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
+          elif printf '%s' "$tag" | grep -Eq '^sha-[0-9a-f]{7,40}$'; then
+            sha="$(git rev-parse "${tag#sha-}^{commit}")"
+          else
+            echo "::error::Nie znaleziono commita dla tagu '${tag}'."
+            exit 1
+          fi
+          {
+            echo "tag=${tag}"
+            echo "env=${env_name}"
+            echo "sha=${sha}"
+          } >> "$GITHUB_OUTPUT"
+
+      # Deploy startuje tylko dla commita z zielonym CI na master. Rollback jest
+      # akcją bezpieczeństwa i nie czeka na CI (jego bramką jest zgodność migracji).
+      - name: Wymagaj zielonego CI dla commita
+        if: inputs.action != 'rollback'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.vars.outputs.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 1800))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            runs="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100" \
+              --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "master")]')"
+            if jq -e 'length > 0 and any(.[]; .status == "completed" and .conclusion == "success")' \
+              >/dev/null <<<"$runs"; then
+              echo "CI zielone dla ${SHA}."
+              exit 0
+            fi
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' >/dev/null <<<"$runs"; then
+              echo "::error::CI dla ${SHA} nie jest zielone (brak udanego przebiegu push na master)."
+              exit 1
+            fi
+            echo "Czekam na CI dla ${SHA} (${SECONDS}s)..."
+            sleep 30
+          done
+          echo "::error::CI dla ${SHA} nie zakończyło się w 30 min — wdrożenie wstrzymane."
+          exit 1
+
+      # Obrazy trafiają do ghcr.io dopiero po skanie Trivy w release.yml.
+      # Sukces tego workflow = build + skan + push wszystkich trzech obrazów.
+      - name: Czekaj na build i skan Trivy (Release)
+        if: inputs.action != 'rollback'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.vars.outputs.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 2700))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            runs="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?head_sha=${SHA}&per_page=100" \
+              --jq '[.workflow_runs[]]')"
+            if jq -e 'length > 0 and any(.[]; .status == "completed" and .conclusion == "success")' \
+              >/dev/null <<<"$runs"; then
+              echo "Release (build + Trivy + push) zielony dla ${SHA}."
+              exit 0
+            fi
+            if jq -e 'length > 0 and all(.[]; .status == "completed")' >/dev/null <<<"$runs"; then
+              echo "::error::Release dla ${SHA} zakończył się błędem — brak obrazu po skanie."
+              exit 1
+            fi
+            echo "Czekam na release i skan Trivy dla ${SHA} (${SECONDS}s)..."
+            sleep 30
+          done
+          echo "::error::Release dla ${SHA} nie zakończył się w 45 min — wdrożenie wstrzymane."
+          exit 1
+
   deploy:
     name: Deploy / rollback przez SSH
+    needs: gate
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     # Tag z pusha leci na produkcję; ręczne wywołanie — na wybrane środowisko.
+    # Environment protection (wymagani recenzenci) ustawia człowiek w panelu GitHub.
     environment: ${{ inputs.environment || 'production' }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Ustal tag i środowisko
-        id: vars
-        run: |
-          # Komentarz po polsku: tag z inputu albo z nazwy tagu gita (refs/tags/vX.Y.Z).
-          if [ -n "${{ inputs.tag }}" ]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-          echo "env=${{ inputs.environment || 'production' }}" >> "$GITHUB_OUTPUT"
-
       # Wdrożenie na produkcję — tylko gdy środowisko to production.
       - name: Deploy na produkcję (SSH)
-        if: steps.vars.outputs.env == 'production' && (inputs.action == 'deploy' || inputs.action == '')
+        if: needs.gate.outputs.env == 'production' && (inputs.action == 'deploy' || inputs.action == '')
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          BASE_URL: ${{ secrets.DEPLOY_BASE_URL }}
+          DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
         run: |
           # Klucz SSH do pliku z prawami 600; sprzątanie zawsze (trap).
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s' "${{ secrets.DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          # Nie wypisuj sekretów: komenda nie zawiera klucza ani haseł.
-          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "cd /srv/ordynariat && DEPLOY_ENV=production BASE_URL='${{ secrets.DEPLOY_BASE_URL }}' ./infra/scripts/deploy.sh '${{ steps.vars.outputs.tag }}'"
+          # Tag i BASE_URL idą przez stdin; nie ma ich w treści polecenia SSH.
+          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" \
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=production ./infra/scripts/deploy.sh'
 
       # Wdrożenie na staging — osobny krok, osobne sekrety.
       - name: Deploy na staging (SSH)
-        if: steps.vars.outputs.env == 'staging' && (inputs.action == 'deploy' || inputs.action == '')
+        if: needs.gate.outputs.env == 'staging' && (inputs.action == 'deploy' || inputs.action == '')
+        env:
+          SSH_KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          SSH_USER: ${{ secrets.STAGING_DEPLOY_USER }}
+          SSH_HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          BASE_URL: ${{ secrets.STAGING_DEPLOY_BASE_URL }}
+          DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
         run: |
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s' "${{ secrets.STAGING_DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "${{ secrets.STAGING_DEPLOY_USER }}@${{ secrets.STAGING_DEPLOY_HOST }}" \
-            "cd /srv/ordynariat && DEPLOY_ENV=staging BASE_URL='${{ secrets.STAGING_DEPLOY_BASE_URL }}' ./infra/scripts/deploy.sh '${{ steps.vars.outputs.tag }}'"
+          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" \
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=staging ./infra/scripts/deploy.sh'
 
       # Rollback na produkcję.
       - name: Rollback na produkcji (SSH)
-        if: steps.vars.outputs.env == 'production' && inputs.action == 'rollback'
+        if: needs.gate.outputs.env == 'production' && inputs.action == 'rollback'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          BASE_URL: ${{ secrets.DEPLOY_BASE_URL }}
+          DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
         run: |
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s' "${{ secrets.DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "cd /srv/ordynariat && DEPLOY_ENV=production BASE_URL='${{ secrets.DEPLOY_BASE_URL }}' ./infra/scripts/rollback.sh '${{ steps.vars.outputs.tag }}' --reason \"workflow_dispatch\""
+          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" \
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=production ./infra/scripts/rollback.sh --reason workflow_dispatch'
 
       # Rollback na stagingu.
       - name: Rollback na stagingu (SSH)
-        if: steps.vars.outputs.env == 'staging' && inputs.action == 'rollback'
+        if: needs.gate.outputs.env == 'staging' && inputs.action == 'rollback'
+        env:
+          SSH_KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          SSH_USER: ${{ secrets.STAGING_DEPLOY_USER }}
+          SSH_HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          BASE_URL: ${{ secrets.STAGING_DEPLOY_BASE_URL }}
+          DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
         run: |
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s' "${{ secrets.STAGING_DEPLOY_SSH_KEY }}" > "$KEY_FILE"
+          printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "${{ secrets.STAGING_DEPLOY_USER }}@${{ secrets.STAGING_DEPLOY_HOST }}" \
-            "cd /srv/ordynariat && DEPLOY_ENV=staging BASE_URL='${{ secrets.STAGING_DEPLOY_BASE_URL }}' ./infra/scripts/rollback.sh '${{ steps.vars.outputs.tag }}' --reason \"workflow_dispatch\""
+          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+            "$SSH_USER@$SSH_HOST" \
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=staging ./infra/scripts/rollback.sh --reason workflow_dispatch'
+
+  notify:
+    name: Powiadomienie o wyniku
+    needs: [gate, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Podsumowanie i webhook
+        env:
+          WEBHOOK: ${{ secrets.DEPLOY_NOTIFY_WEBHOOK }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
+          TARGET_ENV: ${{ needs.gate.outputs.env }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Deploy: ${DEPLOY_RESULT}"
+            echo ""
+            echo "- środowisko: ${TARGET_ENV:-brak}"
+            echo "- tag: ${DEPLOY_TAG:-brak}"
+            echo "- bramka: ${GATE_RESULT}"
+            echo "- przebieg: ${RUN_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "${WEBHOOK:-}" ]; then
+            echo "Brak sekretu DEPLOY_NOTIFY_WEBHOOK — powiadomienie tylko w podsumowaniu."
+            exit 0
+          fi
+          payload="$(jq -nc \
+            --arg text "Deploy ${DEPLOY_TAG:-?} (${TARGET_ENV:-?}): ${DEPLOY_RESULT} (bramka: ${GATE_RESULT})" \
+            --arg url "$RUN_URL" \
+            '{text: $text, run_url: $url}')"
+          curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' \
+            --data "$payload" "$WEBHOOK" || echo "::warning::Webhook powiadomienia nie odpowiedział."
