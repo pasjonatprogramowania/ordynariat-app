@@ -190,8 +190,7 @@ const togglePanel = (): void => {
 const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
 
 /** „Nawiguj" otwiera natywną aplikację map (Apple Maps / geo: / Google fallback). */
-const navUrl = (lat: number, lng: number, label?: string): string =>
-  buildNavigationUrl(lat, lng, { label })
+const navUrl = (lat: number, lng: number, label?: string): string => buildNavigationUrl(lat, lng, { label })
 
 /** Kotwica do popupu Leafleta: target tylko dla linków http(s), geo: bez target. */
 const navAnchor = (lat: number, lng: number, label: string, text: string): string => {

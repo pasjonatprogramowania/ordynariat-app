@@ -21,7 +21,8 @@ describe('buildNavigationUrl', () => {
 
   it('Android zwraca geo: (systemowy wybór aplikacji)', () => {
     const url = buildNavigationUrl(LAT, LNG, {
-      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
     })
     expect(url).toBe(`geo:${LAT},${LNG}?q=${LAT},${LNG}`)
   })
@@ -47,7 +48,8 @@ describe('buildNavigationUrl', () => {
 
   it('iPad zwraca Apple Maps', () => {
     const url = buildNavigationUrl(LAT, LNG, {
-      userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1',
+      userAgent:
+        'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1',
     })
     expect(url.startsWith('https://maps.apple.com/')).toBe(true)
   })
