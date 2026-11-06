@@ -12,11 +12,12 @@ import { decideGuard } from './guards'
 import { routes } from './routes'
 
 export const router = createRouter({
-  // Cordova serwuje panel jako /admin/index.html, bez fallbacku SPA dla
-  // deep-linków - wtedy tylko hash przeżywa odświeżenie (ADR-0032).
+  // Cordova serwuje panel jako /admin/index.html i nie mapuje katalogu
+  // /admin/ na index.html. Hash bez BASE_URL bazuje na ścieżce dokumentu,
+  // więc adres /admin/index.html#/... przeżywa pełne wczytanie (ADR-0032).
   history:
     import.meta.env.VITE_ROUTER_MODE === 'hash'
-      ? createWebHashHistory(import.meta.env.BASE_URL)
+      ? createWebHashHistory()
       : createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior: () => ({ top: 0 }),
