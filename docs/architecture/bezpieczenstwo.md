@@ -23,6 +23,8 @@ Wartości poniżej są **odwzorowaniem** stałej `EXPECTED_HEADERS` z `[PLANOWAN
 
 Nagłówki `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` i `Permissions-Policy` dotyczą **wszystkich** tras (HTML i API). CSP dotyczy odpowiedzi HTML; dla JSON jest nieszkodliwa, ale nie jest mechanizmem ochrony API.
 
+**Android (Cordova):** WebView ładuje pliki z asset loadera i nie dostaje nagłówków Caddy, dlatego build Vite wstrzykuje do `index.html` meta CSP (`scripts/csp.mjs`, A-08). Polityka jest ta sama poza `connect-src`, który musi jawnie dopuścić origin API z `VITE_PB_URL` (strona w APK ma origin `https://localhost`, a PocketBase stoi pod innym adresem). W trybie dev meta nie powstaje, bo Vite używa inline scriptów, `eval` i WebSocketu HMR.
+
 **Wyjątek `/documents/*`:** publiczne PDF-y są osadzane w iframe okna podglądu aplikacji, dlatego ta jedna ścieżka dostaje `X-Frame-Options: SAMEORIGIN` i `frame-ancestors 'self'`. Nie dotyczy to HTML aplikacji, panelu ani API - tam pozostaje `DENY` / `'none'`.
 
 ### 1.1 Dyrektywy CSP po kolei

@@ -7,6 +7,7 @@ import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import vueDevTools from 'vite-plugin-vue-devtools'
+import { cspPlugin } from '../../scripts/csp.mjs'
 import { manifestOptions } from './src/pwa/manifest'
 
 // Windows: binarka esbuild nie może pisać plików tymczasowych pod %TEMP%
@@ -60,6 +61,7 @@ export default defineConfig({
   // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
   optimizeDeps: { include: ['safe-stable-stringify'] },
   plugins: [
+    cspPlugin(),
     demoAccountsGuard(),
     vue({ template: { transformAssetUrls } }),
     // Jedno miejsce zmiany wyglądu: zmienne SASS Quasara (ADR-0015).

@@ -8,6 +8,7 @@
   "author": "Ordynariat Polowy Wojska Polskiego",
   "scripts": {
     "build:android": "cordova build android --debug",
+    "build:android:release": "cordova build android --release",
     "prepare:android": "cordova prepare android",
     "requirements": "cordova requirements android"
   },
@@ -23,7 +24,9 @@
       "android"
     ],
     "plugins": {
-      "cordova-plugin-geolocation": {},
+      "cordova-plugin-geolocation": {
+        "GPS_REQUIRED": "false"
+      },
       "cordova-plugin-network-information": {},
       "cordova-plugin-inappbrowser": {}
     }

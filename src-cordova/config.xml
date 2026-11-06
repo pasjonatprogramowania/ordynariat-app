@@ -2,7 +2,6 @@
 <widget
   id="pl.ordynariat.pielgrzym"
   version="0.1.0"
-  android-versionCode="1"
   xmlns="http://www.w3.org/ns/widgets"
   xmlns:cdv="http://cordova.apache.org/ns/1.0"
   xmlns:android="http://schemas.android.com/apk/res/android"
@@ -16,18 +15,25 @@
   </author>
   <content src="index.html" />
 
+  <!-- W profilu release build-mobile.mjs usuwa http(s), zostawiając
+       schematy natywne; linki http(s) otwiera InAppBrowser (A-03). -->
   <allow-intent href="http://*/*" />
   <allow-intent href="https://*/*" />
   <allow-intent href="tel:*" />
   <allow-intent href="mailto:*" />
   <allow-intent href="geo:*" />
+  <allow-intent href="webcal:*" />
 
   <preference name="BackgroundColor" value="#34474D" />
 
+  <!-- GPS jest funkcją dodatkową ("Znajdź mnie"), nie wymaganiem instalacji.
+       Zmienna GPS_REQUIRED=false jest w package.json (cordova.plugins) — Cordova
+       czyta zmienne pluginu stamtąd, nie z <preference>. -->
+
   <!--
-    Strona startowa z http://localhost zamiast https://localhost, bo WebView
-    blokuje żądania do lokalnego API po HTTP jako mixed content
-    (emulator: http://10.0.2.2:8080). Produkcja: HTTPS API i scheme=https.
+    Profil dev: http://localhost, bo WebView blokuje żądania do lokalnego API
+    po HTTP jako mixed content (emulator: http://10.0.2.2:8080). Profil
+    release (build-mobile.mjs w trybie release) ustawia https://localhost.
   -->
   <preference name="scheme" value="http" />
   <preference name="hostname" value="localhost" />
@@ -72,8 +78,8 @@
     />
 
     <!--
-      Lokalny emulator używa http://10.0.2.2:8080. Na produkcji API musi być
-      HTTPS, a tę regułę należy usunąć.
+      Tylko profil dev: emulator używa http://10.0.2.2:8080. Profil release
+      zamienia wartość na false (HTTPS-only).
     -->
     <edit-config
       file="app/src/main/AndroidManifest.xml"
