@@ -18,7 +18,10 @@ test('Caddy blokuje wewnętrzne endpointy PocketBase i nadpisuje adres klienta',
   assert.match(caddy, /header_up X-Forwarded-For \{remote_host\}/)
   const hsts = caddy.split(/\r?\n/).find((line) => line.includes('Strict-Transport-Security'))
   assert.ok(hsts)
-  assert.doesNotMatch(hsts, /preload|includeSubDomains/)
+  // R-06 + tests/e2e/security-headers.spec.ts wymagają includeSubDomains;
+  // preload celowo wyłączony, żeby decyzja pozostała odwracalna.
+  assert.match(hsts, /includeSubDomains/)
+  assert.doesNotMatch(hsts, /preload/)
 })
 
 test('compose przekazuje sole, nadawcę poczty i przełączniki retencji/demo', () => {
