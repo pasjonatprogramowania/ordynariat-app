@@ -251,6 +251,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "news-list",
+    "method": "GET",
+    "path": "/api/collections/news/records?perPage=1",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "participants-create",
     "method": "POST",
     "path": "/api/collections/participants/records",
@@ -328,6 +338,26 @@
     "name": "participants-view",
     "method": "GET",
     "path": "/api/collections/participants/records/$PARTICIPANT_ID",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "people-list",
+    "method": "GET",
+    "path": "/api/collections/people/records?perPage=1",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "pilgrimage-documents-list",
+    "method": "GET",
+    "path": "/api/collections/pilgrimage_documents/records?perPage=1",
     "headers": {
       "Authorization": "Bearer $TOKEN"
     },
