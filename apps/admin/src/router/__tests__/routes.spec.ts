@@ -100,6 +100,20 @@ describe('tabela tras panelu', () => {
     for (const route of contextRoutes) expect(route.meta?.requiresAdmin).toBe(true)
   })
 
+  it('moduły administracyjne z menu mają guard roli admin', () => {
+    for (const name of [
+      'admin-pilgrimages',
+      'admin-users',
+      'admin-gdpr',
+      'admin-access-log',
+      'admin-statistics',
+    ]) {
+      const route = routes.find((item) => item.name === name)
+      expect(route, `trasa ${name}`).toBeDefined()
+      expect(route?.meta?.requiresAdmin, `guard trasy ${name}`).toBe(true)
+    }
+  })
+
   it('nieznana trasa ma własny widok, nie redirect na /', () => {
     const fallback = routes.find((route) => route.path === '/:pathMatch(.*)*')
     expect(fallback?.name).toBe('admin-not-found')
