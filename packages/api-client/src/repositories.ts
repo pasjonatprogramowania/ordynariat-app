@@ -437,6 +437,8 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     // Pusty identyfikator = tryb publiczny (śpiewnik i modlitwy, ADR-0027):
     // reguła API ogranicza wynik do opublikowanych treści.
     const conditions = pilgrimageId ? [escapedPilgrimageFilter(pilgrimageId)] : []
+    // Dodatkowy filtr panelu (np. szkic/opublikowana) - nie zastępuje pielgrzymki.
+    if (options.filter) conditions.push(`(${options.filter})`)
     if (search) {
       const normalized = normalizeSearchText(search)
       conditions.push(
@@ -448,9 +450,10 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     const query = { page, perPage, filter, ...(sort ? { sort } : {}) }
     // Wynik wyszukiwania nie jest cache'owany; strony z kategorią i sortowaniem tak.
     if (search) return this.listPageRecords(this.collection, this.decoder, query)
+    const filterScope = options.filter ? `:f${options.filter}` : ''
     return cachedResultOnce(
       this.collection,
-      `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}`,
+      `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}${filterScope}`,
       () => this.listPageRecords(this.collection, this.decoder, query),
       this.cacheNamespace,
     )

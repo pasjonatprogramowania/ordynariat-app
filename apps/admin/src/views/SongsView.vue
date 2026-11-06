@@ -3,7 +3,7 @@
  * Lista pieśni aktywnej pielgrzymki (E3-08) - filtry, publikacja, usuwanie.
  * Edycja i tworzenie w `SongFormDialog`.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
@@ -25,8 +25,11 @@ const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
 
 const items = ref<Song[]>([])
+const total = ref(0)
 const loading = ref(false)
 const error = ref('')
+const search = ref('')
+const categories = ref<string[]>([])
 const categoryFilter = ref<string | null>(null)
 const statusFilter = ref<'published' | 'draft' | null>(null)
 
@@ -36,26 +39,26 @@ const deleteOpen = ref(false)
 const deleteTarget = ref<Song | null>(null)
 const busyId = ref('')
 
-const categories = computed(
-  () => [...new Set(items.value.map((s) => s.category).filter(Boolean))] as string[],
-)
-
 const statusOptions = computed(() => [
   { label: t('songs.published'), value: 'published' as const },
   { label: t('songs.draft'), value: 'draft' as const },
 ])
 
-const filtered = computed(() => {
-  let rows = items.value
-  if (categoryFilter.value) rows = rows.filter((s) => s.category === categoryFilter.value)
-  if (statusFilter.value === 'published') rows = rows.filter((s) => s.isPublished)
-  if (statusFilter.value === 'draft') rows = rows.filter((s) => !s.isPublished)
-  return rows
-})
-
 const columns = computed(() => [
-  { name: 'title', label: t('songs.songTitle'), field: 'title', align: 'left' as const },
-  { name: 'category', label: t('songs.category'), field: 'category', align: 'left' as const },
+  {
+    name: 'title',
+    label: t('songs.songTitle'),
+    field: 'title',
+    align: 'left' as const,
+    sortable: true,
+  },
+  {
+    name: 'category',
+    label: t('songs.category'),
+    field: 'category',
+    align: 'left' as const,
+    sortable: true,
+  },
   { name: 'status', label: t('songs.status'), field: 'isPublished', align: 'left' as const },
   { name: 'lines', label: t('songs.lines'), field: 'lines', align: 'left' as const },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
@@ -66,21 +69,63 @@ const statusLabel = (row: Song): string => (row.isPublished ? t('songs.published
 /** Czy proweniencja pozwala opublikować rekord (ADR-0018). */
 const canPublish = (row: Song): boolean => canPublishContent(row.provenance)
 
+/** Sortowanie trafia do serwera, nie do q-table (PR-05). */
+const sortParam = (): string | undefined =>
+  pagination.value.sortBy ? `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy}` : undefined
+
 const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
-    const result = await session.repos.songs.listPage(pilgrimageId.value)
+    const result = await session.repos.songs.page(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      ...(search.value.trim() ? { search: search.value.trim() } : {}),
+      ...(categoryFilter.value ? { category: categoryFilter.value } : {}),
+      ...(sortParam() ? { sort: sortParam() } : {}),
+      ...(statusFilter.value
+        ? {
+            filter: statusFilter.value === 'published' ? 'is_published = true' : 'is_published != true',
+          }
+        : {}),
+    })
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
     items.value = result.data.items
+    total.value = result.data.totalItems
+    pagination.value.page = result.data.page
   } finally {
     loading.value = false
   }
 }
+
+const loadCategories = async (): Promise<void> => {
+  const result = await session.repos.songs.categories(pilgrimageId.value)
+  if (result.ok) categories.value = result.data
+}
+
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchList()
+}
+
+let searchTimer = 0
+watch([categoryFilter, statusFilter], () => {
+  pagination.value.page = 1
+  void fetchList()
+})
+watch(search, () => {
+  window.clearTimeout(searchTimer)
+  searchTimer = window.setTimeout(() => {
+    pagination.value.page = 1
+    void fetchList()
+  }, 300)
+})
 
 const openCreate = (): void => {
   editTarget.value = null
@@ -128,8 +173,10 @@ const confirmDelete = async (): Promise<void> => {
       return
     }
     items.value = items.value.filter((s) => s.id !== target.id)
+    total.value = Math.max(0, total.value - 1)
     deleteOpen.value = false
     Notify.create({ type: 'positive', message: t('common.deleted') })
+    await fetchList()
   } finally {
     busyId.value = ''
   }
@@ -140,7 +187,7 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
-  await fetchList()
+  await Promise.all([fetchList(), loadCategories()])
 })
 </script>
 
@@ -149,7 +196,19 @@ onMounted(async () => {
     <p class="text-caption text-grey-9 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md items-center">
-      <div class="col-6 col-md-4">
+      <div class="col-12 col-md-6">
+        <q-input
+          v-model="search"
+          :label="t('common.search')"
+          outlined
+          dense
+          clearable
+          data-testid="admin-songs-search"
+        >
+          <template #prepend><q-icon name="mdi-magnify" /></template>
+        </q-input>
+      </div>
+      <div class="col-6 col-md-3">
         <q-select
           v-model="categoryFilter"
           :options="categories"
@@ -159,7 +218,7 @@ onMounted(async () => {
           clearable
         />
       </div>
-      <div class="col-6 col-md-4">
+      <div class="col-6 col-md-3">
         <q-select
           v-model="statusFilter"
           :options="statusOptions"
@@ -183,13 +242,16 @@ onMounted(async () => {
     <q-table
       v-model:pagination="pagination"
       separator="horizontal"
-      :rows="filtered"
+      :rows="items"
       :columns="columns"
       row-key="id"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="total"
       :loading="loading"
+      binary-state-sort
       data-testid="admin-songs-list"
       :no-data-label="t('songs.empty')"
+      @request="onRequest"
     >
       <template #body-cell-status="props">
         <q-td :props="props">

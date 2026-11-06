@@ -374,6 +374,16 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(keys).toContain('ordynariat:web:cache:v2:songs:p1:p1:n30:stitle:call')
   })
 
+  it('page() łączy filtr panelu (szkic/opublikowana) z filtrem pielgrzymki', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new SongsRepository(client()).page('p1', { filter: 'is_published = false' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && (is_published = false)',
+    )
+  })
+
   it("page() filtruje po kategorii i cache'uje osobno", async () => {
     const { calls } = installFetch(() => pageBody([songRecord()]))
     const repo = new SongsRepository(client())
