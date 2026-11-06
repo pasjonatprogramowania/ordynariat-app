@@ -11,7 +11,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
 
 // Oczekiwane joby: D-06 (lint, typecheck, test, build, docker),
-// D-05 (lighthouse), D-07 (integration, e2e), D-09 (commits).
+// D-05 (lighthouse), D-07 (integration, e2e), D-09 (commits), A-16 (android-build).
 const OCZEKIWANE_JABY = [
   'docs',
   'api-docs',
@@ -20,6 +20,7 @@ const OCZEKIWANE_JABY = [
   'test',
   'quality',
   'build',
+  'android-build',
   'docker',
   'integration',
   'e2e',
@@ -48,7 +49,7 @@ test('ci.yml jest poprawnym YAML-em z sekcją jobs', () => {
   assert.ok(ci.jobs && typeof ci.jobs === 'object', 'ci.yml ma mieć sekcję jobs')
 })
 
-test('joby to dokładnie: lint, typecheck, test, build, docker, integration, e2e, lighthouse, commits', () => {
+test('joby to dokładnie: lint, typecheck, test, build, android-build, docker, integration, e2e, lighthouse, commits', () => {
   const { ci } = wczytajCi()
   assert.deepEqual(Object.keys(ci.jobs).sort(), [...OCZEKIWANE_JABY].sort())
 })
@@ -118,6 +119,34 @@ test('job test uruchamia npm run test', () => {
 test('job build uruchamia npm run build', () => {
   const { ci } = wczytajCi()
   assert.match(tekstKrokow(ci.jobs.build), /npm run build/)
+})
+
+test('android-build buduje www bez Gradle i sprawdza artefakt (A-16)', () => {
+  const { ci } = wczytajCi()
+  const tekst = tekstKrokow(ci.jobs['android-build'])
+  assert.match(tekst, /mobile:artifact/)
+  assert.match(tekst, /check-mobile-artifact\.mjs/)
+  assert.match(tekst, /check-ports\.mjs/)
+  assert.doesNotMatch(tekst, /mobile:build|gradle|build:android/i)
+})
+
+test('android-emulator jest nocny/manualny, nie blokuje PR (A-16)', () => {
+  const emulator = YAML.parse(
+    readFileSync(join(ROOT, '.github', 'workflows', 'android-emulator.yml'), 'utf8'),
+  )
+  const on = emulator.true ?? emulator.on
+  assert.ok(on.schedule, 'brak harmonogramu nightly')
+  assert.ok('workflow_dispatch' in on, 'brak uruchomienia manualnego')
+  assert.ok(!on.pull_request, 'emulator nie może blokować PR')
+
+  const kroki = emulator.jobs['android-emulator']?.steps ?? []
+  const akcja = kroki.find((krok) => String(krok.uses ?? '').includes('android-emulator-runner'))
+  assert.ok(akcja, 'brak akcji reactivecircus/android-emulator-runner')
+  assert.match(
+    akcja.uses,
+    /^reactivecircus\/android-emulator-runner@[0-9a-f]{40}$/,
+    'akcja emulatora musi być przypięta do SHA',
+  )
 })
 
 test('publikowane są artefakty dist-web i dist-admin', () => {
