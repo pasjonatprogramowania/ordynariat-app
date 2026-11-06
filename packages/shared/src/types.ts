@@ -88,6 +88,7 @@ export interface User {
   consentMarketing: boolean
   lastLoginAt?: string
   createdAt?: string
+  updatedAt?: string
 }
 
 /** Wiersz tabeli użytkowników w panelu (E3-11). */
@@ -116,6 +117,8 @@ export interface Pilgrimage {
   collectPesel: boolean
   retentionMonths: number
   icalToken?: string
+  /** Wersja rekordu - wykrywanie konfliktu edycji (A-15). */
+  updatedAt?: string
 }
 
 export interface Group {
@@ -127,6 +130,7 @@ export interface Group {
   color?: string
   capacity?: number
   sortOrder?: number
+  updatedAt?: string
 }
 
 export interface Participant {
@@ -180,6 +184,7 @@ export interface Song {
   sortOrder?: number
   isPublished: boolean
   provenance?: ContentProvenance
+  updatedAt?: string
 }
 
 export interface Prayer {
@@ -193,6 +198,7 @@ export interface Prayer {
   sortOrder?: number
   isPublished: boolean
   provenance?: ContentProvenance
+  updatedAt?: string
 }
 
 export interface PlanDay {
@@ -203,6 +209,7 @@ export interface PlanDay {
   title?: string
   route?: string
   isPublished: boolean
+  updatedAt?: string
 }
 
 /**
@@ -231,6 +238,7 @@ export interface PilgrimageEvent {
   contactRole?: string
   contactPhone?: string
   sortOrder?: number
+  updatedAt?: string
 }
 
 export interface MapPoint {
@@ -244,6 +252,7 @@ export interface MapPoint {
   icon?: string
   distanceKm?: number
   isPublished: boolean
+  updatedAt?: string
 }
 
 export interface UserPoint {

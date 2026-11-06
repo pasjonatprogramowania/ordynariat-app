@@ -66,6 +66,7 @@ export const userRecordSchema = z.object({
   consent_marketing: optionalBool,
   last_login_at: optionalText(64),
   created: optionalText(64),
+  updated: optionalText(64),
 })
 
 export const pilgrimageRecordSchema = z.object({
@@ -89,6 +90,7 @@ export const pilgrimageRecordSchema = z.object({
   collect_pesel: z.boolean(),
   retention_months: z.number(),
   ical_token: optionalText(128),
+  updated: optionalText(64),
 })
 
 export const groupRecordSchema = z.object({
@@ -100,6 +102,7 @@ export const groupRecordSchema = z.object({
   color: optionalText(32),
   capacity: optionalNumber,
   sort_order: optionalNumber,
+  updated: optionalText(64),
 })
 
 export const participantRecordSchema = z.object({
@@ -145,6 +148,7 @@ export const songRecordSchema = z.object({
   sort_order: optionalNumber,
   is_published: optionalBool,
   ...provenanceFields,
+  updated: optionalText(64),
 })
 
 export const prayerRecordSchema = z.object({
@@ -158,6 +162,7 @@ export const prayerRecordSchema = z.object({
   sort_order: optionalNumber,
   is_published: optionalBool,
   ...provenanceFields,
+  updated: optionalText(64),
 })
 
 export const planDayRecordSchema = z.object({
@@ -168,6 +173,7 @@ export const planDayRecordSchema = z.object({
   title: optionalText(200),
   route: optionalText(500),
   is_published: optionalBool,
+  updated: optionalText(64),
 })
 
 export const eventRecordSchema = z.object({
@@ -191,6 +197,7 @@ export const eventRecordSchema = z.object({
   contact_role: optionalText(120),
   contact_phone: optionalText(40),
   sort_order: optionalNumber,
+  updated: optionalText(64),
 })
 
 export const mapPointRecordSchema = z.object({
@@ -204,6 +211,7 @@ export const mapPointRecordSchema = z.object({
   icon: optionalText(64),
   distance_km: optionalNumber,
   is_published: optionalBool,
+  updated: optionalText(64),
 })
 
 export const userPointRecordSchema = z.object({

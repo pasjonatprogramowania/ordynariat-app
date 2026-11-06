@@ -38,6 +38,7 @@ describe('mapowanie snake_case -> camelCase', () => {
       collect_pesel: false,
       retention_months: 12,
       ical_token: 'token-abc',
+      updated: '2026-02-02 10:00:00.000Z',
     })
 
     expect(result.ok).toBe(true)
@@ -48,6 +49,7 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.collectPesel).toBe(false)
     expect(result.data.retentionMonths).toBe(12)
     expect(result.data.icalToken).toBe('token-abc')
+    expect(result.data.updatedAt).toBe('2026-02-02 10:00:00.000Z')
   })
 
   it('mapuje uczestnika wraz ze zgodami', () => {

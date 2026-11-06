@@ -127,6 +127,7 @@ export const toUser = (record: unknown): Result<User> => {
     consentMarketing: bool(raw.consent_marketing, false),
     lastLoginAt: text(raw.last_login_at),
     createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -171,6 +172,7 @@ export const toPilgrimage = (record: unknown): Result<Pilgrimage> => {
     collectPesel: raw.collect_pesel,
     retentionMonths: raw.retention_months,
     icalToken: text(raw.ical_token),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -214,6 +216,7 @@ export const toGroup = (record: unknown): Result<Group> => {
     color: text(raw.color),
     capacity: number(raw.capacity),
     sortOrder: number(raw.sort_order),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -435,6 +438,7 @@ export const toSong = (record: unknown): Result<Song> => {
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, true),
     provenance: toProvenance(raw),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -472,6 +476,7 @@ export const toPrayer = (record: unknown): Result<Prayer> => {
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, true),
     provenance: toProvenance(raw),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -504,6 +509,7 @@ export const toPlanDay = (record: unknown): Result<PlanDay> => {
     title: text(raw.title),
     route: text(raw.route),
     isPublished: bool(raw.is_published, true),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -545,6 +551,7 @@ export const toEvent = (record: unknown): Result<PilgrimageEvent> => {
     contactRole: text(raw.contact_role),
     contactPhone: text(raw.contact_phone),
     sortOrder: number(raw.sort_order),
+    updatedAt: text(raw.updated),
   })
 }
 
@@ -589,6 +596,7 @@ export const toMapPoint = (record: unknown): Result<MapPoint> => {
     icon: text(raw.icon),
     distanceKm: number(raw.distance_km),
     isPublished: bool(raw.is_published, true),
+    updatedAt: text(raw.updated),
   })
 }
 
