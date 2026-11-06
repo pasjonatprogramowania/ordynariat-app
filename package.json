@@ -19,6 +19,8 @@
     "dev": "npm run dev --workspace @ordynariat/web",
     "dev:admin": "npm run dev --workspace @ordynariat/admin",
     "build": "npm run build --workspaces --if-present",
+    "mobile:build": "node scripts/build-mobile.mjs",
+    "mobile:requirements": "npm --prefix src-cordova run requirements",
     "test": "vitest run && npm run test:unit",
     "test:unit": "vitest run --config vitest.docs.config.ts && node --test \"tests/unit/**/*.test.mjs\"",
     "test:watch": "vitest",

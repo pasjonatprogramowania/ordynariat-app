@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget
+  id="pl.ordynariat.pielgrzym"
+  version="0.1.0"
+  android-versionCode="1"
+  xmlns="http://www.w3.org/ns/widgets"
+  xmlns:cdv="http://cordova.apache.org/ns/1.0"
+  xmlns:android="http://schemas.android.com/apk/res/android"
+>
+  <name>Przewodnik Pielgrzyma</name>
+  <description>
+    Cyfrowy przewodnik pielgrzyma Ordynariatu Polowego Wojska Polskiego.
+  </description>
+  <author email="ordynariat@example.com" href="https://ordynariat.wp.mil.pl">
+    Ordynariat Polowy Wojska Polskiego
+  </author>
+  <content src="index.html" />
+
+  <allow-intent href="http://*/*" />
+  <allow-intent href="https://*/*" />
+  <allow-intent href="tel:*" />
+  <allow-intent href="mailto:*" />
+  <allow-intent href="geo:*" />
+
+  <preference name="BackgroundColor" value="#34474D" />
+
+  <platform name="android">
+    <!--
+      Lokalny emulator używa http://10.0.2.2:8080. Na produkcji API musi być
+      HTTPS, a tę regułę należy usunąć.
+    -->
+    <edit-config
+      file="app/src/main/AndroidManifest.xml"
+      mode="merge"
+      target="/manifest/application"
+    >
+      <application android:usesCleartextTraffic="true" />
+    </edit-config>
+    <preference name="AndroidWindowSplashScreenBackground" value="#34474D" />
+  </platform>
+</widget>

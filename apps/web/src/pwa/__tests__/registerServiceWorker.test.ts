@@ -25,6 +25,17 @@ describe('registerServiceWorker', () => {
     expect(registerMock).not.toHaveBeenCalled()
   })
 
+  it('w Cordovie nie rejestruje service workera', async () => {
+    ;(window as unknown as Record<string, unknown>).cordova = {}
+    try {
+      await registerServiceWorker(true)
+    } finally {
+      delete (window as unknown as Record<string, unknown>).cordova
+    }
+
+    expect(registerMock).not.toHaveBeenCalled()
+  })
+
   it('w buildzie produkcyjnym rejestruje service worker dokładnie raz', async () => {
     await registerServiceWorker(true)
     await registerServiceWorker(true)

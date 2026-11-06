@@ -9,6 +9,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Dark, Quasar } from 'quasar'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
+import { installCordovaLinkHandler } from './pwa/cordovaLinks'
 
 import './quasar-styles.sass'
 import '@ordynariat/ui/styles/quasar-surfaces.css'
@@ -55,6 +56,8 @@ const scheduleServiceWorker = (): void => {
 export const bootstrap = async (): Promise<void> => {
   // Motyw i skala tekstu przed jakimkolwiek renderem (P-09).
   applyEarlyPrefs()
+  // Cordova: linki zewnętrzne otwieramy w systemowej przeglądarce.
+  installCordovaLinkHandler()
 
   const app = createApp(App)
   setNotifyApp(app)

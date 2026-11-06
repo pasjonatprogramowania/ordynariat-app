@@ -10,6 +10,10 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/pb_data/**',
+      // Cordova: www i platformy są generowane przez build/CLI (ADR-0032).
+      'src-cordova/www/**',
+      'src-cordova/platforms/**',
+      'src-cordova/plugins/**',
       '**/coverage/**',
       'legacy/**',
       'docs/**',

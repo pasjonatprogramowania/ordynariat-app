@@ -1,0 +1,31 @@
+{
+  "name": "ordynariat-mobile",
+  "displayName": "Przewodnik Pielgrzyma",
+  "version": "0.1.0",
+  "description": "Cyfrowy przewodnik pielgrzyma Ordynariatu Polowego Wojska Polskiego.",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Ordynariat Polowy Wojska Polskiego",
+  "scripts": {
+    "build:android": "cordova build android --debug",
+    "prepare:android": "cordova prepare android",
+    "requirements": "cordova requirements android"
+  },
+  "devDependencies": {
+    "cordova": "13.0.0",
+    "cordova-android": "15.1.0",
+    "cordova-plugin-geolocation": "^5.0.0",
+    "cordova-plugin-inappbrowser": "^7.0.0",
+    "cordova-plugin-network-information": "^3.1.0"
+  },
+  "cordova": {
+    "platforms": [
+      "android"
+    ],
+    "plugins": {
+      "cordova-plugin-geolocation": {},
+      "cordova-plugin-network-information": {},
+      "cordova-plugin-inappbrowser": {}
+    }
+  }
+}

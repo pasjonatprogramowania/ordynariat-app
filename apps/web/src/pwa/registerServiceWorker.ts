@@ -27,6 +27,9 @@ const dispatch = (name: string): void => {
  */
 export const registerServiceWorker = async (isProd = import.meta.env.PROD): Promise<void> => {
   if (registered || !isProd) return
+  // Cordova ładuje pliki z `file://` — rejestracja SW kończy się błędem,
+  // a assety są już lokalne. Offline działa przez localStorage (ADR-0032).
+  if (typeof window !== 'undefined' && 'cordova' in window) return
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
 
   registered = true

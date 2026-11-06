@@ -18,6 +18,7 @@ const EXCLUDED_DIRS = new Set([
   'pb_data',
   '.vite-tmp',
   '.serena',
+  'src-cordova',
 ])
 
 const CONSOLE_ALLOWED = [

@@ -2,7 +2,7 @@
  * Trasy aplikacji pielgrzyma - wykaz z ADR-0007 § 7.
  * Kontekst pielgrzymki NIE jest segmentem ścieżki (jest w store i localStorage).
  */
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 
 const routes = [
   { path: '/', redirect: '/plan' },
@@ -41,8 +41,18 @@ const routes = [
   { path: '/:pathMatch(.*)*', name: 'nie-znaleziono', component: () => import('@/views/NotFoundView.vue') },
 ]
 
+/**
+ * Cordova ładuje aplikację z `file://`, gdzie history mode nie przeżywa
+ * reloadu ani deep-linku. Build mobilny ustawia `VITE_ROUTER_MODE=hash`;
+ * PWA i web pozostają przy history mode (ADR-0007, ADR-0032).
+ */
+const history =
+  import.meta.env.VITE_ROUTER_MODE === 'hash'
+    ? createWebHashHistory()
+    : createWebHistory(import.meta.env.BASE_URL)
+
 export const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history,
   routes,
   scrollBehavior: () => ({ top: 0 }),
 })

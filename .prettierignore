@@ -5,6 +5,10 @@ legacy
 docs
 *.log
 pb_data
+# Cordova: generowane przez build/CLI (ADR-0032)
+src-cordova/www
+src-cordova/platforms
+src-cordova/plugins
 
 # Zrodla i artefakt importu tresci (ADR-0022) - nie formatujemy
 apps/api/content/catalog.generated.json

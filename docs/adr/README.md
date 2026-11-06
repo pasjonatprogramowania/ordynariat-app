@@ -75,6 +75,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0029](0029-demo-pielgrzym-wszystkie-pielgrzymki.md) | Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki | Zatwierdzony | 2026-11-03 |
 | [0030](0030-hardening-bezpieczenstwa-api.md) | Hardening bezpieczeństwa API po audycie | Zatwierdzony | 2026-11-05 |
 | [0031](0031-nawigacja-natywne-aplikacje-map.md) | Cel przycisku „Nawiguj" — natywne aplikacje map | Zatwierdzony | 2026-11-06 |
+| [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zatwierdzony | 2026-11-06 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

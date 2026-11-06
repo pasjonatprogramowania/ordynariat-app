@@ -1,0 +1,74 @@
+# Aplikacja Android (Cordova)
+
+Projekt Cordova pakuje build Vite z `apps/web` w aplikację Android. Decyzja
+i ograniczenia: [ADR-0032](../docs/adr/0032-cordova-android.md).
+
+## Wymagania
+
+- JDK 17+ (testowane na JDK 21) — ustaw `JAVA_HOME` na JDK, nie na JRE 8/11.
+- Android SDK z Platform 36 i Build-Tools 36.0.0 (Cordova Android 15).
+- `ANDROID_HOME` ustawione na katalog SDK.
+- Gradle 8.11+ w `PATH` — pierwszy build generuje wrapper projektu.
+- Zależności Cordova: `npm install` w tym katalogu.
+
+Sprawdzenie toolchainu:
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.10.7-hotspot'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+npm run mobile:requirements
+```
+
+## Build
+
+Z katalogu głównego repo:
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.10.7-hotspot'
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:VITE_PB_URL = 'http://10.0.2.2:8080'   # emulator; telefon: LAN IP lub HTTPS
+npm run mobile:build
+```
+
+`VITE_PB_URL` jest adresem API **widzianym z urządzenia**. Dla emulatora
+Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
+publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
+
+Wynik:
+
+```
+src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+To **debug APK** — nie jest podpisany kluczem release i nie nadaje się do
+sklepu. Release wymaga keystore’a poza repozytorium.
+
+## Pluginy
+
+Zainstalowane:
+
+- `cordova-plugin-geolocation` — „znajdź mnie” na mapie,
+- `cordova-plugin-network-information` — wiarygodny stan sieci/offline,
+- `cordova-plugin-inappbrowser` — zewnętrzne linki (YouTube, kalendarz, PDF)
+  w systemowej przeglądarce.
+
+Świadomie **nie** dodano:
+
+- push natywny — obecny push jest webowy (VAPID + Service Worker); wersja
+  Cordova wymaga FCM/Firebase i `google-services.json`, czyli osobnej decyzji
+  i konfiguracji poza repozytorium,
+- camera/media/file/battery/vibration/dialogs/screen-orientation — aplikacja
+  ich nie używa,
+- statusbar/splashscreen — domyślne zasoby Cordova; branding to osobne zadanie.
+
+## Ograniczenia
+
+- Router w buildzie mobilnym działa w trybie hash (`#/plan`), bo `file://`
+  nie obsługuje history mode przy reloadzie.
+- Service Worker PWA nie jest rejestrowany w Cordovie; offline działa przez
+  `localStorage` (przypięte pieśni, modlitwy, migawki dokumentów).
+- Podgląd PDF w `<iframe>` może być pusty w WebView Androida — linki
+  „Drukuj/Pobierz” otwierają systemową przeglądarkę, która obsługuje PDF.
+- `usesCleartextTraffic=true` jest ustawione dla lokalnego HTTP. Przed
+  wydaniem produkcyjnym API musi być HTTPS, a reguła usunięta.
