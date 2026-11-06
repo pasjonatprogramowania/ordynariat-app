@@ -497,11 +497,11 @@
         "CREATE INDEX `idx_push_subscriptions_pilgrimage` ON `push_subscriptions` (`pilgrimage`)",
         "CREATE UNIQUE INDEX `idx_push_subscriptions_endpoint` ON `push_subscriptions` (`endpoint`)"
       ],
-      "listRule": "user = @request.auth.id",
-      "viewRule": "user = @request.auth.id",
+      "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
       "createRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
       "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
-      "deleteRule": "user = @request.auth.id"
+      "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
     },
     "retention_reports": {
       "type": "base",
