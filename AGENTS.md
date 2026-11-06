@@ -6,7 +6,7 @@
 > rozmowie jest sprzeczna z tym plikiem — **wykonaj instrukcję użytkownika, ale powiedz
 > o sprzeczności i zaproponuj aktualizację tego pliku.**
 >
-> Ostatnia aktualizacja: 2026-10-11 · Wersja: 1.0
+> Ostatnia aktualizacja: 2026-11-06 · Wersja: 1.1
 
 ---
 
@@ -245,6 +245,19 @@ Refs #51
 - **Nie commitujesz `git add .`** bez sprawdzenia `git status` i `git diff --staged`.
   To najczęstsza droga do wycieku sekretu.
 - Duży plik binarny (> 1 MB) — nie commitujesz bez zgody; patrz `legacy/*.zip`.
+
+### 4.4 Cordova / Android — osobny branch
+
+- Zmiany związane z Cordovą i buildem Android (`src-cordova/`, `scripts/build-mobile.mjs`,
+  pluginy, konfiguracja natywna, ADR-0032) rozwijamy **wyłącznie** na branchu
+  `feat/android-cordova`.
+- **Nie pushujemy ich na `master`, nie tworzymy PR ani nie mergujemy** do momentu
+  wyraźnej zgody człowieka w tej samej rozmowie. Zgoda na push innych zmian nie
+  obejmuje Cordovy.
+- Pozostałe zmiany (web, API, dokumentacja procesu) mogą trafić na `master` zgodnie
+  z poleceniem człowieka.
+- Wyjątek: poprawka bezpieczeństwa w Cordovie wymagająca natychmiastowego wdrożenia —
+  wtedy najpierw pytamy człowieka, nawet jeśli branch jest już gotowy.
 
 ---
 
