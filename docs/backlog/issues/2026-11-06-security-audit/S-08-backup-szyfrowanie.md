@@ -29,23 +29,27 @@ giną z hostem.
 
 ## Zakres
 
-- [ ] W produkcji brak poprawnego klucza age = **błąd**, nie warning.
-- [ ] `deploy.sh` woła backup z `--require-encryption` (lub
+- [x] W produkcji brak poprawnego klucza age = **błąd**, nie warning.
+- [x] `deploy.sh` woła backup z `--require-encryption` (lub
       `BACKUP_REQUIRE_ENCRYPTION=1`).
-- [ ] `RECIPIENT_FILE` rozwiązywać od `REPO_ROOT`, nie CWD.
+- [x] `RECIPIENT_FILE` rozwiązywać od `REPO_ROOT`, nie CWD.
 - [ ] Dodać offsite: szyfrowana replikacja (restic/rclone/S3) + test
-      odtworzenia z kopii zdalnej.
-- [ ] `healthcheck.sh` ma rozróżniać „backup jawny” od OK.
-- [ ] Test: bez klucza w `APP_ENV=production` backup kończy się błędem.
-- [ ] Wstawić realny klucz age w checklistę wdrożenia (nie do repo).
+      odtworzenia z kopii zdalnej. — **interfejs `BACKUP_OFFSITE_CMD` + docs
+      (`operacje.md` § 3.6); dostawca wymaga ADR, test na żywym magazynie
+      pozostaje otwarty.**
+- [x] `healthcheck.sh` ma rozróżniać „backup jawny” od OK.
+- [x] Test: bez klucza w `APP_ENV=production` backup kończy się błędem.
+- [x] Wstawić realny klucz age w checklistę wdrożenia (nie do repo).
 
 ## Kryteria akceptacji
 
-- [ ] Produkcyjny backup jest zawsze szyfrowany.
-- [ ] Kopia istnieje poza hostem.
-- [ ] Odtworzenie z offsite przechodzi test.
-- [ ] Brak klucza blokuje deploy/backup.
-- [ ] Dokumentacja zgodna z kodem.
+- [x] Produkcyjny backup jest zawsze szyfrowany.
+- [ ] Kopia istnieje poza hostem. — **po ustawieniu `BACKUP_OFFSITE_CMD`;
+      dostawca do wyboru w ADR.**
+- [ ] Odtworzenie z offsite przechodzi test. — **procedura opisana, brak
+      dostawcy w repo.**
+- [x] Brak klucza blokuje deploy/backup.
+- [x] Dokumentacja zgodna z kodem.
 
 ## Ryzyka
 

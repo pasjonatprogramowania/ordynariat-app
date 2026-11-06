@@ -1,6 +1,6 @@
 # Publikacja obrazów do ghcr.io przy tagu v* (D-12) + podpisany APK (A-08/A-09).
-# Trzy obrazy, trzy tagi każdy: latest, sha-<7>, v<semver>.
-# Produkcja używa tagu wersji albo sha-* — nigdy latest.
+# Cztery obrazy (api, web, admin, push-worker), trzy tagi każdy:
+# latest, sha-<7>, v<semver>. Produkcja używa tagu wersji albo sha-* - nigdy latest.
 #
 # Kolejność jest bramką bezpieczeństwa (S-10): build lokalny -> skan Trivy ->
 # push. Tag wersji jest niezmienny: ponowne wydanie tego samego vX.Y.Z jest
@@ -30,14 +30,21 @@ jobs:
       matrix:
         include:
           - name: api
+            context: .
             dockerfile: apps/api/Dockerfile
             image_suffix: ordynariat-api
           - name: web
+            context: .
             dockerfile: infra/docker/web.Dockerfile
             image_suffix: ordynariat-web
           - name: admin
+            context: .
             dockerfile: infra/docker/admin.Dockerfile
             image_suffix: ordynariat-admin
+          - name: push-worker
+            context: apps/push-worker
+            dockerfile: Dockerfile
+            image_suffix: ordynariat-push-worker
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -87,7 +94,7 @@ jobs:
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: false
           load: true

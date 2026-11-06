@@ -238,6 +238,19 @@ obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 - Testy DR (backup, restore-test, healthcheck) uruchamia job `integration`
   w `ci.yml`; nie wymagają PocketBase ani sekretów.
 
+### 2.10 Wymagania jednorazowe przed pierwszym wdrożeniem
+
+| Co | Gdzie | Skutek braku |
+| --- | --- | --- |
+| Klucz publiczny age (`age1...`) | `infra/age/recipient.txt` (nie sekret) | backup i deploy kończą się błędem (S-08) |
+| Klucz prywatny age | menedżer haseł + nośnik offline, **poza serwerem** | brak możliwości odtworzenia kopii |
+| `PB_WORKER_EMAIL` / `PB_WORKER_PASSWORD` | `.env` na serwerze | push wyłączony; API nie zakłada konta `push_worker` |
+| `BACKUP_OFFSITE_CMD` | `.env` + skrypt wysyłki (opcjonalnie) | brak kopii poza hostem (§ 3.6) |
+| `docker login ghcr.io` | konto serwera z `packages:read` | `compose pull` nie pobierze obrazów |
+
+Po skonfigurowaniu `PB_WORKER_*` restart API zakłada lub aktualizuje konto
+w kolekcji `push_worker`; worker **nie** loguje się już jako superuser (S-09).
+
 ## 3. Backup
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system

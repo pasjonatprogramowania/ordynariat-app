@@ -77,6 +77,7 @@ function normalize(collections) {
     'data_requests',
     'deletion_tokens',
     'push_outbox',
+    'push_worker',
   ]
   const out = {}
   for (const c of collections) {

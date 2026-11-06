@@ -640,9 +640,20 @@ curl -sS -X POST "$BASE/api/collections/push_subscriptions/records" \
 ```bash
 # api-example: push-outbox-list
 # expected: 200
-# Kolejka powiadomień o zmianie planu — wyłącznie konto techniczne workera (superuser);
-# rola `user` nie ma dostępu (reguły `null`). Treść bez danych osobowych.
+# Kolejka powiadomień o zmianie planu — wyłącznie konto techniczne `push_worker`
+# (S-09), nie superuser; rola `user` nie ma dostępu. Treść bez danych osobowych.
 curl -sS "$BASE/api/collections/push_outbox/records?sent_at=&sort=created&perPage=100" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### push_worker
+
+```bash
+# api-example: push-worker-list
+# expected: 200
+# Konto techniczne workera (S-09). Rekord zakłada entrypoint API z PB_WORKER_*;
+# lista wymaga superusera, a sam worker loguje się auth-with-password.
+curl -sS "$BASE/api/collections/push_worker/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
 ```
 

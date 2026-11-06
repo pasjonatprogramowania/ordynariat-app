@@ -27,6 +27,8 @@ COPY apps/web ./apps/web
 # sprawdza także pliki __tests__, więc te ścieżki muszą istnieć w obrazie.
 COPY scripts/check-bundle-size.mjs scripts/check-bundle-size.mjs
 COPY scripts/sync-documents.mjs scripts/sync-documents.mjs
+# Vite config importuje plugin CSP (scripts/csp.mjs) - bez niego build TS failuje.
+COPY scripts/csp.mjs scripts/csp.d.mts scripts/
 COPY docs/to_display docs/to_display
 COPY tests/lighthouse tests/lighthouse
 

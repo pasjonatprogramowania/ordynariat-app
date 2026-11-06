@@ -109,6 +109,21 @@ if ! wait_for_health; then
     exit 1
 fi
 
+# (d0) Konto techniczne workera push (S-09). Worker nie jest superuserem;
+# rekord trafia do kolekcji push_worker. Zmiana hasła w .env + restart API
+# rotuje poświadczenie. Brak zmiennych = funkcja push wyłączona.
+if [ -n "${PB_WORKER_EMAIL:-}" ] || [ -n "${PB_WORKER_PASSWORD:-}" ]; then
+    echo "[entrypoint] konto techniczne workera push..."
+    if node /app/apps/api/seed/worker.mjs; then
+        echo "[entrypoint] konto workera gotowe."
+    else
+        STATUS=$?
+        echo "[entrypoint] BŁĄD: konto workera nie zostało założone (kod $STATUS) - przerywam start." >&2
+        stop_temp_server
+        exit 1
+    fi
+fi
+
 # (d) Seed startowy tylko poza produkcją (staging/dev, SEED_ON_START=true).
 # Seed musi poprzedzać import treści: tworzy pielgrzymkę demo, do której
 # importer dokłada pieśni i modlitwy przy pierwszym starcie.

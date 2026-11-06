@@ -10,7 +10,7 @@ const WSL = 'C:\\Windows\\System32\\wsl.exe'
 
 export function bashRunner() {
   if (!IS_WIN) return { command: 'bash', prefix: [] }
-  return existsSync(WSL) ? { command: WSL, prefix: ['-e', 'bash'] } : null
+  return existsSync(WSL) ? { command: WSL, prefix: ['-e'] } : null
 }
 
 export function toBashPath(value) {
@@ -21,13 +21,22 @@ export function toBashPath(value) {
   return `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}`
 }
 
+// Windows nie przekazuje dowolnych zmiennych środowiskowych do WSL.
+// `wsl -e env KEY=VALUE ...` ustawia je wewnątrz Linuksa bez WSLENV.
+// `-l` dodaje ~/.local/bin, gdzie testy backupu mają sqlite3/age.
+// `exec "$@"` zastępuje login shell skryptem — inaczej ~/.bash_logout
+// (clear_console) nadpisuje kod wyjścia skryptu.
+function wslEnv(env) {
+  return ['env', ...Object.entries(env).map(([key, value]) => `${key}=${value}`)]
+}
+
 export function bashHas(tool) {
   const runner = bashRunner()
   if (!runner) return false
-  const r = spawnSync(runner.command, [...runner.prefix, '-lc', `command -v ${tool}`], {
-    encoding: 'utf8',
-    timeout: 30000,
-  })
+  const args = IS_WIN
+    ? [...runner.prefix, ...wslEnv({}), 'bash', '-lc', `command -v ${tool}`]
+    : ['-lc', `command -v ${tool}`]
+  const r = spawnSync(runner.command, args, { encoding: 'utf8', timeout: 30000 })
   return r.status === 0 && r.stdout.trim().length > 0
 }
 
@@ -36,10 +45,13 @@ export function runBash(script, args = [], { env = {}, timeout = 180000 } = {}) 
   const runner = bashRunner()
   if (!runner) throw new Error('Brak bash: zainstaluj WSL (Windows) albo bash (CI).')
   const mapped = args.map((arg) => toBashPath(arg))
-  const r = spawnSync(runner.command, [...runner.prefix, toBashPath(script), ...mapped], {
+  const invocation = IS_WIN
+    ? [...runner.prefix, ...wslEnv(env), 'bash', '-lc', 'exec "$@"', 'bash', toBashPath(script), ...mapped]
+    : [toBashPath(script), ...mapped]
+  const r = spawnSync(runner.command, invocation, {
     encoding: 'utf8',
     timeout,
-    env: { ...process.env, ...env },
+    env: IS_WIN ? process.env : { ...process.env, ...env },
   })
   if (r.error) throw r.error
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }
@@ -48,10 +60,13 @@ export function runBash(script, args = [], { env = {}, timeout = 180000 } = {}) 
 export function runBashCommand(command, { env = {}, timeout = 180000 } = {}) {
   const runner = bashRunner()
   if (!runner) throw new Error('Brak bash: zainstaluj WSL (Windows) albo bash (CI).')
-  const r = spawnSync(runner.command, [...runner.prefix, '-lc', command], {
+  const invocation = IS_WIN
+    ? [...runner.prefix, ...wslEnv(env), 'bash', '-lc', 'exec bash -c "$1"', 'bash', command]
+    : ['-lc', command]
+  const r = spawnSync(runner.command, invocation, {
     encoding: 'utf8',
     timeout,
-    env: { ...process.env, ...env },
+    env: IS_WIN ? process.env : { ...process.env, ...env },
   })
   if (r.error) throw r.error
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' }

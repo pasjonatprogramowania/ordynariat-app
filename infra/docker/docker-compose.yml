@@ -70,6 +70,10 @@ services:
       RETENTION_REPORT_TO: '${RETENTION_REPORT_TO:-}'
       RETENTION_GRACE_DAYS: '${RETENTION_GRACE_DAYS:-30}'
       SECURITY_ALERT_TO: '${SECURITY_ALERT_TO:-}'
+      # Konto techniczne workera push (S-09). API zakłada/aktualizuje rekord
+      # w kolekcji push_worker przy starcie; worker nie jest superuserem.
+      PB_WORKER_EMAIL: '${PB_WORKER_EMAIL:-}'
+      PB_WORKER_PASSWORD: '${PB_WORKER_PASSWORD:-}'
       PB_URL: 'http://127.0.0.1:8090'
     volumes:
       - pb_data:/pb/pb_data
@@ -159,10 +163,9 @@ services:
       - ordynariat
 
   # Wysyłka powiadomień push (ADR-0012 pkt 10). Bez portów - proces roboczy.
+  # Obraz publikuje release.yml; produkcja tylko pobiera (serwer nie buduje).
   push-worker:
-    build:
-      context: ../../apps/push-worker
-    image: 'ordynariat-push-worker:local'
+    image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-push-worker:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
     depends_on:
       api:

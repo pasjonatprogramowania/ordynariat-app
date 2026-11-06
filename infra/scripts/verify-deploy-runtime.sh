@@ -12,8 +12,8 @@
 #
 # Uruchomienie:
 #   bash infra/scripts/verify-deploy-runtime.sh
-# Wymaga: docker (daemon), curl, git, sqlite3, flock, timeout. `age` opcjonalnie
-# (bez niego backup jest jawny, a ćwiczenie nadal przechodzi).
+# Wymaga: docker (daemon), curl, git, sqlite3, flock, timeout, age-keygen
+# (deploy wymusza szyfrowany backup).
 set -euo pipefail
 umask 077
 
@@ -167,9 +167,7 @@ if command -v age-keygen >/dev/null 2>&1; then
   age-keygen -y "$DRILL_DIR/age-key.txt" >"$DRILL_DIR/age-recipient.txt"
   ENCRYPTED_BACKUP=1
 else
-  echo "OSTRZEŻENIE: brak age-keygen — backup będzie jawny (ćwiczenie przejdzie)." >&2
-  : >"$DRILL_DIR/age-recipient.txt"
-  ENCRYPTED_BACKUP=0
+  fail "brak age-keygen — deploy wymaga szyfrowanego backupu (S-08)"
 fi
 
 # Środowisko jak staging, ale z lokalnym rejestrem i katalogiem danych z hosta.
@@ -235,13 +233,13 @@ step "Buduję obrazy z bieżącego commita (to może potrwać kilka minut)"
 run_step build docker compose --env-file "$ENV_FILE" \
   -f "$ROOT/infra/docker/docker-compose.yml" \
   -f "$ROOT/infra/docker/docker-compose.override.yml" \
-  build api web admin \
+  build api web admin push-worker \
   || fail "build obrazów nie powiódł się"
 
 step "Publikuję obrazy w lokalnym rejestrze (${OLD_TAG} i ${NEW_TAG})"
 # Oba tagi pochodzą z tego samego builda: ćwiczenie sprawdza procedurę
 # przełączania wersji, nie różnicę zawartości aplikacji.
-for obraz in api web admin; do
+for obraz in api web admin push-worker; do
   for tag in "$OLD_TAG" "$NEW_TAG"; do
     docker tag "ordynariat-${obraz}:local" "${REGISTRY}/ordynariat-${obraz}:${tag}"
     docker push "${REGISTRY}/ordynariat-${obraz}:${tag}" >/dev/null

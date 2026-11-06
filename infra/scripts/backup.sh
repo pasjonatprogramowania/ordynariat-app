@@ -2,6 +2,9 @@
 # backup.sh — spójna kopia bazy i plików Ordynariat App (D-15/D-16).
 # Użycie: backup.sh [--mode auto|api|sqlite] [--dest KAT] [--source KAT] [--label TEKST] [--require-encryption]
 # Kody: 0 sukces, 1 błąd, 2 błąd weryfikacji, 3 blokada zajęta.
+# W APP_ENV=production szyfrowanie jest wymuszone niezależnie od flagi (S-08).
+# Backupy nie opuszczają serwera bez BACKUP_OFFSITE_CMD (opcjonalny hook, § 3.6
+# w docs/architecture/operacje.md).
 # Na stdout dokładnie jedna linia podsumowania (bez sekretów); szczegóły w logu.
 set -euo pipefail
 umask 077
@@ -15,7 +18,13 @@ MODE="auto"
 DEST="${BACKUP_DEST:-/var/backups/ordynariat}"
 SOURCE="${PB_DATA_DIR:-/var/lib/docker/volumes/pb_data/_data}"
 LABEL=""
+APP_ENV_NORM="$(printf '%s' "${APP_ENV:-}" | tr '[:upper:]' '[:lower:]')"
 REQUIRE_ENC="${BACKUP_REQUIRE_ENCRYPTION:-0}"
+# Produkcja nigdy nie zostawia jawnej kopii, nawet przy błędnym .env (S-08).
+if [ "$APP_ENV_NORM" = "production" ]; then REQUIRE_ENC=1; fi
+# Offsite: opcjonalny program dostający ścieżkę zaszyfrowanego archiwum.
+# Dostawca (rclone/restic/S3) wymaga ADR — patrz docs/architecture/operacje.md § 3.6.
+OFFSITE_CMD="${BACKUP_OFFSITE_CMD:-}"
 
 usage() {
   echo "Użycie: backup.sh [--mode auto|api|sqlite] [--dest KAT] [--source KAT] [--label TEKST] [--require-encryption]"
@@ -63,6 +72,26 @@ fail() { # <kod> <powód>
 }
 
 warn() { backup_log "$LOG_FILE" "WARN" "$*"; echo "backup.sh: ostrzeżenie: $*" >&2; }
+
+# Klucz publiczny: ścieżka względna liczy się od repo, nie od CWD (S-08).
+RECIPIENT_FILE="${BACKUP_AGE_RECIPIENT:-infra/age/recipient.txt}"
+case "$RECIPIENT_FILE" in
+  /*) ;;
+  *) RECIPIENT_FILE="$REPO_ROOT/$RECIPIENT_FILE" ;;
+esac
+RECIPIENT="$(backup_valid_recipient "$RECIPIENT_FILE")"
+
+# Brak klucza w produkcji (albo jawnej kopii przy offsite) przerywa backup
+# PRZED utworzeniem katalogu z danymi osobowymi.
+if [ "$REQUIRE_ENC" = "1" ] && [ -z "$RECIPIENT" ]; then
+  fail 1 "encryption-required"
+fi
+if [ -n "$RECIPIENT" ] && ! command -v age >/dev/null 2>&1; then
+  fail 1 "no-age"
+fi
+if [ -n "$OFFSITE_CMD" ] && [ -z "$RECIPIENT" ]; then
+  fail 1 "offsite-requires-encryption"
+fi
 
 # Blokada przeciw równoległym przebiegom (harmonogram + wdrożenie).
 LOCK_FILE="$DEST/.backup.lock"
@@ -280,8 +309,6 @@ CREATED_AT="$(date -u +%FT%TZ)"
 ARCHIVE_NAME=""
 ENCRYPTED_JSON="false"
 ARCHIVE_JSON="null"
-RECIPIENT_FILE="${BACKUP_AGE_RECIPIENT:-$REPO_ROOT/infra/age/recipient.txt}"
-RECIPIENT="$(backup_valid_recipient "$RECIPIENT_FILE")"
 if [ -n "$RECIPIENT" ]; then
   # Rodzaj przed etykietą — retention.sh rozpoznaje wzorzec także z etykietą.
   ARCHIVE_NAME="backup-${TS}-${KIND}${LABEL_SAFE:+-$LABEL_SAFE}.tar.gz.age"
@@ -325,6 +352,7 @@ write_manifest "$ENCRYPTED_JSON" "$ARCHIVE_JSON"
 
 FINAL_SIZE="${DIR_SIZE:-0}"
 FINAL_TARGET="$DIRNAME"
+OFFSITE_JSON="false"
 
 # Szyfrowanie po weryfikacji: tar | age, potem usunięcie jawnego katalogu.
 if [ -n "$RECIPIENT" ]; then
@@ -347,6 +375,13 @@ if [ -n "$RECIPIENT" ]; then
   FINAL_SIZE="$(backup_fsize "$DEST/$ARCHIVE_NAME")"
   FINAL_TARGET="$ARCHIVE_NAME"
   backup_log "$LOG_FILE" "INFO" "backup zaszyfrowany: $ARCHIVE_NAME"
+  if [ -n "$OFFSITE_CMD" ]; then
+    if ! "$OFFSITE_CMD" "$DEST/$ARCHIVE_NAME"; then
+      fail 1 "offsite-failed"
+    fi
+    OFFSITE_JSON="true"
+    backup_log "$LOG_FILE" "INFO" "offsite OK: $ARCHIVE_NAME"
+  fi
 else
   if [ "$REQUIRE_ENC" = "1" ]; then
     rm -rf "$WORKDIR"
@@ -359,7 +394,7 @@ fi
 FINISHED_AT="$(date -u +%FT%TZ)"
 TMP_LAST="$(mktemp "$DEST/.last-backup.XXXXXX")" || fail 1 "last-backup-tmp"
 cat >"$TMP_LAST" <<EOF
-{"finishedAt": "$FINISHED_AT", "sizeBytes": $FINAL_SIZE, "mode": "$EFFECTIVE", "integrityOk": true, "kind": "$KIND", "archive": ${ARCHIVE_JSON}}
+{"finishedAt": "$FINISHED_AT", "sizeBytes": $FINAL_SIZE, "mode": "$EFFECTIVE", "integrityOk": true, "encrypted": $ENCRYPTED_JSON, "offsite": $OFFSITE_JSON, "kind": "$KIND", "archive": ${ARCHIVE_JSON}}
 EOF
 chmod 600 "$TMP_LAST"
 mv "$TMP_LAST" "$DEST/last-backup.json"

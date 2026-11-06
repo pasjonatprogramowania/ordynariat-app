@@ -31,22 +31,23 @@
 
 ## Zakres
 
-- [ ] Usunąć publikację 8091; deploy/backup mają działać w sieci compose.
-- [ ] Jeśli dostęp zdalny jest konieczny: bind `127.0.0.1:8091` + osobny
-      limiter/bez trustedProxy.
-- [ ] Założyć dedykowane konto `worker` z regułami tylko na
+- [x] Usunąć publikację 8091; deploy/backup mają działać w sieci compose.
+- [x] Jeśli dostęp zdalny jest konieczny: bind `127.0.0.1:8091` + osobny
+      limiter/bez trustedProxy. — **nie jest konieczny; port usunięty.**
+- [x] Założyć dedykowane konto `worker` z regułami tylko na
       `push_outbox`/`push_subscriptions`; zrotować obecne hasło superusera.
-- [ ] Nie przekazywać `PB_WORKER_PASSWORD` do innych usług.
-- [ ] Test: staging nie odpowiada na 8091 z zewnątrz; worker nie ma dostępu do
+      — **kolekcja `push_worker`, provisioning w entrypoincie API.**
+- [x] Nie przekazywać `PB_WORKER_PASSWORD` do innych usług.
+- [x] Test: staging nie odpowiada na 8091 z zewnątrz; worker nie ma dostępu do
       `_superusers`.
-- [ ] Dokumentacja wdrożenia.
+- [x] Dokumentacja wdrożenia.
 
 ## Kryteria akceptacji
 
-- [ ] Port 8091 nie jest publiczny.
-- [ ] Worker działa na koncie technicznym z minimalnymi prawami.
-- [ ] Panel `/_/` i `/api/backups` niedostępne z zewnątrz.
-- [ ] Testy/komenda weryfikacyjna w runbooku.
+- [x] Port 8091 nie jest publiczny.
+- [x] Worker działa na koncie technicznym z minimalnymi prawami.
+- [x] Panel `/_/` i `/api/backups` niedostępne z zewnątrz.
+- [x] Testy/komenda weryfikacyjna w runbooku.
 
 ## Ryzyka
 

@@ -37,11 +37,10 @@ IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}"
 COMPOSE_FILES=(-f "${ROOT}/infra/docker/docker-compose.yml")
 if [ "$DEPLOY_ENV" = "staging" ]; then
   COMPOSE_FILES+=(-f "${ROOT}/infra/docker/docker-compose.staging.yml")
-  # Staging ma osobny wolumen i port API (D-13); backup.sh musi czytać jego
-  # dane, a nie wolumenu produkcyjnego. Na serwerze Linux ścieżka nazwanego
-  # wolumenu jest dostępna bezpośrednio; ćwiczenie runtime podaje własną.
+  # Staging ma osobny wolumen (D-13); backup.sh czyta jego dane, a nie
+  # wolumenu produkcyjnego. API nie jest publikowane na hoście — snapshot
+  # sqlite z wolumenu jest wystarczający (S-09).
   export PB_DATA_DIR="${PB_DATA_DIR:-/var/lib/docker/volumes/pb_data_staging/_data}"
-  export PB_URL="${PB_URL:-http://127.0.0.1:8091}"
 fi
 # Dodatkowa nakładka (ćwiczenie runtime); wyłącznie testowa.
 if [ -n "${COMPOSE_EXTRA_FILE:-}" ]; then
@@ -83,10 +82,11 @@ fi
 log_step "deploy start: ${PREV_TAG} -> ${NEW_TAG} (env=${DEPLOY_ENV})"
 
 # (b) Backup — bez udanego backupu wdrożenie nie startuje (exit 2).
+# Szyfrowanie wymuszone: wdrożenie nigdy nie zostawia jawnej kopii danych (S-08).
 BACKUP_SCRIPT="${ROOT}/infra/scripts/backup.sh"
 if [ -x "$BACKUP_SCRIPT" ]; then
   log_step "backup: start"
-  if ! "$BACKUP_SCRIPT"; then
+  if ! BACKUP_REQUIRE_ENCRYPTION=1 "$BACKUP_SCRIPT" --require-encryption; then
     echo "BŁĄD: backup nie powiódł się — wdrożenie przerwane, wersja niezmieniona." >&2
     exit 2
   fi
@@ -102,13 +102,13 @@ set_image_tag() {
 }
 
 # Release i deploy startują na tym samym tagu, więc obraz może jeszcze nie
-# istnieć w rejestrze. Czekamy na wszystkie trzy obrazy (domyślnie 10 min),
+# istnieć w rejestrze. Czekamy na wszystkie obrazy (domyślnie 10 min),
 # zamiast wywalać wdrożenie wyścigiem workflowów. Wymaga `docker login ghcr.io`.
 wait_for_images() {
   local waited=0
   local obraz ref
   local limit="${IMAGE_WAIT_SECONDS:-600}"
-  for obraz in api web admin; do
+  for obraz in api web admin push-worker; do
     ref="${IMAGE_REGISTRY}/ordynariat-${obraz}:${NEW_TAG}"
     case "$IMAGE_REGISTRY" in
       localhost:*|127.0.0.1:*|host.docker.internal:*)
