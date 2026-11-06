@@ -76,6 +76,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0030](0030-hardening-bezpieczenstwa-api.md) | Hardening bezpieczeństwa API po audycie | Zatwierdzony | 2026-11-05 |
 | [0031](0031-nawigacja-natywne-aplikacje-map.md) | Cel przycisku „Nawiguj" — natywne aplikacje map | Zatwierdzony | 2026-11-06 |
 | [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zatwierdzony | 2026-11-06 |
+| [0033](0033-android-audit.md) | Audyt zgodności wersji Android (Cordova) — bramka jakości i zakres napraw | Zatwierdzony | 2026-11-06 |
+| [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Proponowany | 2026-11-06 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
