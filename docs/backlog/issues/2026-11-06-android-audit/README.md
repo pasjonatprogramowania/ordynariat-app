@@ -1,9 +1,8 @@
 # Audyt Android/Cordova — issues do wykonania
 
-> **Status:** szkice gotowe; **NIE utworzono issues na GitHubie**.
-> Zgodnie z [AGENTS.md](../../../../AGENTS.md) § 3 każda operacja zapisująca do
-> GitHuba wymaga wyraźnej zgody człowieka w tej samej rozmowie. Po akceptacji
-> utwórz issues poleceniami z sekcji 6.
+> **Status:** issues utworzone na GitHubie: **#264–#279** (A-01..A-16).
+> Treść źródłowa pozostaje w tym katalogu; numeracja GitHub jest mapowana
+> w issue po tytule `A-XX — ...`.
 >
 > **Data audytu:** 2026-11-06
 > **Zakres:** wersja Android (Cordova) aplikacji pielgrzyma i panelu organizatora.

@@ -1,8 +1,7 @@
 # Audyt bezpieczeństwa — issues do wykonania
 
-> **Status:** szkice gotowe; **NIE utworzono issues na GitHubie**.
-> Zgodnie z [AGENTS.md](../../../../AGENTS.md) § 3 każda operacja zapisująca do
-> GitHuba wymaga wyraźnej zgody człowieka.
+> **Status:** issues utworzone na GitHubie: **#280–#290** (S-02..S-12).
+> S-01 jest już pokryte przez otwarte [#249](https://github.com/pasjonatprogramowania/ordynariat-app/issues/249).
 >
 > **Data audytu:** 2026-11-06
 > **Zakres:** auth/OTP/autoryzacja, web/XSS/CSRF, infra/Android/łańcuch dostaw.

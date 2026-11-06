@@ -1,8 +1,8 @@
 # Gotowość produkcyjna — issues do wykonania
 
-> **Status:** szkice gotowe; **NIE utworzono issues na GitHubie**.
-> Zgodnie z [AGENTS.md](../../../../AGENTS.md) § 3 operacje na GitHubie wymagają
-> wyraźnej zgody człowieka.
+> **Status:** issues utworzone na GitHubie: **#291–#302** (PR-01, PR-03..PR-14).
+> PR-02 jest pokryte przez [#221](https://github.com/pasjonatprogramowania/ordynariat-app/issues/221),
+> a PR-09 przez [#219](https://github.com/pasjonatprogramowania/ordynariat-app/issues/219).
 >
 > **Data audytu:** 2026-11-06
 > **Zakres:** funkcjonalność pielgrzyma i panelu admina oraz operacje/wdrożenie.
