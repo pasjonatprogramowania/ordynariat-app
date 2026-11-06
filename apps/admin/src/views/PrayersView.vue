@@ -11,6 +11,7 @@ import { canPublishContent } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
 
@@ -95,7 +96,11 @@ const openEdit = (row: Prayer): void => {
 const togglePublish = async (row: Prayer): Promise<void> => {
   busyId.value = row.id
   try {
-    const result = await session.repos.prayers.update(row.id, { isPublished: !row.isPublished })
+    const result = await session.repos.prayers.update(
+      row.id,
+      { isPublished: !row.isPublished },
+      { expectedUpdatedAt: row.updatedAt },
+    )
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return
@@ -137,6 +142,10 @@ onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
   await fetchList()
+})
+
+useRefreshOnResume(() => {
+  if (!formOpen.value) return fetchList()
 })
 </script>
 

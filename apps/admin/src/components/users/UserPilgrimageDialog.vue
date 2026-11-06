@@ -43,7 +43,9 @@ const save = async (): Promise<void> => {
   if (!user) return
   busy.value = true
   try {
-    const result = await session.repos.users.assignPilgrimage(user.id, selected.value)
+    const result = await session.repos.users.assignPilgrimage(user.id, selected.value, {
+      expectedUpdatedAt: user.updatedAt,
+    })
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

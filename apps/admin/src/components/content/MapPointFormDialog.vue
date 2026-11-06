@@ -107,7 +107,9 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     if (props.point) {
-      const result = await session.repos.mapPoints.update(props.point.id, parsed.data)
+      const result = await session.repos.mapPoints.update(props.point.id, parsed.data, {
+        expectedUpdatedAt: props.point.updatedAt,
+      })
       if (!result.ok) {
         errors.value = { form: result.error.message || t('common.error') }
         return

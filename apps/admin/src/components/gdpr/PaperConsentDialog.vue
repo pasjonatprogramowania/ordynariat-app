@@ -103,6 +103,7 @@ const save = async (): Promise<void> => {
       type: consentType.value,
       acceptedAt: new Date(signedAt.value).toISOString(),
       textVersion: textVersion.value.trim(),
+      expectedUpdatedAt: participants.value.find((p) => p.id === participantId.value)?.updatedAt,
     })
     if (!result.ok) {
       error.value = result.error.message

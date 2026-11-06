@@ -21,7 +21,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   401: 'Sesja wygasła. Zaloguj się ponownie.',
   403: 'Brak uprawnień do tej operacji.',
   404: 'Nie znaleziono żądanego rekordu.',
-  409: 'Taki zapis już istnieje.',
+  409: 'Rekord zmienił się na innym urządzeniu. Odśwież dane i spróbuj ponownie.',
   422: 'Niektóre dane są nieprawidłowe. Popraw zaznaczone pola.',
   429: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.',
 }
@@ -49,6 +49,11 @@ export interface RequestOptions {
   timeout?: number
   /** Dodatkowe nagłówki, np. `X-Idempotency-Key` dla kolejki offline. */
   headers?: Record<string, string>
+  /**
+   * Wersja rekordu z odczytu (`updated`). Trafia do nagłówka
+   * `X-Expected-Updated-At`; API zwraca 409, gdy rekord zmienił się w międzyczasie.
+   */
+  expectedUpdatedAt?: string
   /** Liczba ponowień. Domyślnie 2 dla GET/HEAD, 0 dla metod zapisujących. */
   retries?: number
   /** Opóźnienia między ponowieniami (ms) - nadpisywalne w testach. */

@@ -11,6 +11,7 @@ import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
 
@@ -143,6 +144,10 @@ onMounted(async () => {
   context.syncFromRoute(typeof route.params.id === 'string' ? route.params.id : '')
   await context.load()
   await fetchAll()
+})
+
+useRefreshOnResume(() => {
+  if (!formOpen.value) return fetchAll()
 })
 </script>
 

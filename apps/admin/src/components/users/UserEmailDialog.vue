@@ -45,7 +45,9 @@ const save = async (): Promise<void> => {
   error.value = ''
   busy.value = true
   try {
-    const result = await session.repos.users.changeEmail(target.id, parsed.data)
+    const result = await session.repos.users.changeEmail(target.id, parsed.data, {
+      expectedUpdatedAt: target.updatedAt,
+    })
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

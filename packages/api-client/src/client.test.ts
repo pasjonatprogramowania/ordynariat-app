@@ -46,6 +46,41 @@ describe('PocketBaseClient', () => {
     expect(calls[0]?.headers.Authorization).toBe('token-123')
   })
 
+  it('wysyła wersję rekordu w nagłówku X-Expected-Updated-At', async () => {
+    const { calls } = installFetch(() => jsonResponse({ id: 'p1' }))
+
+    await client().update(
+      'pilgrimages',
+      'p1',
+      { name: 'Nowa nazwa' },
+      { expectedUpdatedAt: '2026-02-02 10:00:00.000Z' },
+    )
+
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
+  })
+
+  it('nie wysyła nagłówka wersji, gdy klient jej nie podał', async () => {
+    const { calls } = installFetch(() => jsonResponse({ id: 'p1' }))
+
+    await client().update('pilgrimages', 'p1', { name: 'Nowa nazwa' })
+
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBeUndefined()
+  })
+
+  it('mapuje 409 na konflikt edycji bez ponawiania', async () => {
+    const { calls } = installFetch(() => pbError(409))
+
+    const error = await apiError(
+      client().update('pilgrimages', 'p1', { name: 'X' }, { expectedUpdatedAt: 'stara-wersja' }),
+    )
+
+    expect(error.status).toBe(409)
+    expect(error.retryable).toBe(false)
+    expect(error.message).toBe('Rekord zmienił się na innym urządzeniu. Odśwież dane i spróbuj ponownie.')
+    expect(calls).toHaveLength(1)
+  })
+
   it('mapuje błąd 400 na czytelny komunikat walidacji', async () => {
     installFetch(() => pbError(400, { email: { code: 'validation_invalid_email', message: 'invalid' } }))
 

@@ -115,6 +115,11 @@ export class PocketBaseClient {
       ...options,
       method: 'PATCH',
       body,
+      // Wersja z odczytu - hook PocketBase zwraca 409, gdy rekord się zmienił (A-15).
+      headers: {
+        ...(options.expectedUpdatedAt ? { 'X-Expected-Updated-At': options.expectedUpdatedAt } : {}),
+        ...options.headers,
+      },
       token: options.token ?? this.token,
     })
   }

@@ -10,6 +10,7 @@ import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
 import EventFormDialog from '@/components/content/EventFormDialog.vue'
@@ -162,7 +163,13 @@ const confirmDeleteDay = async (): Promise<void> => {
     if (deleteMode.value === 'move') {
       // Przeniesienie: każde wydarzenie dostaje nowy dzień, potem usuwamy dzień.
       for (const event of dayEvents) {
-        const result = await session.repos.events.update(event.id, { day: moveTargetId.value })
+        const result = await session.repos.events.update(
+          event.id,
+          { day: moveTargetId.value },
+          {
+            expectedUpdatedAt: event.updatedAt,
+          },
+        )
         if (!result.ok) {
           Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
           return
@@ -209,6 +216,11 @@ onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
   await fetchAll()
+})
+
+useRefreshOnResume(() => {
+  if (dayOpen.value || eventOpen.value || publishOpen.value) return
+  return fetchAll()
 })
 </script>
 

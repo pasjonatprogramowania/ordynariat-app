@@ -19,6 +19,7 @@ import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import {
   PARTICIPANT_STATUSES,
   applyParticipantsTablePatch,
@@ -238,6 +239,14 @@ const onSaved = (updated: Participant): void => {
   editTarget.value = updated
 }
 
+/** Konflikt 409: pobierz aktualną wersję bez zamykania formularza. */
+const refreshEditTarget = async (): Promise<void> => {
+  const target = editTarget.value
+  if (!target) return
+  const result = await session.repos.participants.getById(target.id)
+  if (result.ok) editTarget.value = result.data
+}
+
 /* ------------------------- zbiorcze przypisanie do grupy ------------------------- */
 
 const assignOpen = ref(false)
@@ -297,6 +306,14 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
 
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
+  await context.load()
+  const groupResult = await session.repos.groups.list(pilgrimageId.value)
+  if (groupResult.ok) groups.value = groupResult.data
+  await fetchPage()
+})
+
+// Powrót do karty/aplikacji: odśwież kontekst, grupy i bieżącą stronę listy.
+useRefreshOnResume(async () => {
   await context.load()
   const groupResult = await session.repos.groups.list(pilgrimageId.value)
   if (groupResult.ok) groups.value = groupResult.data
@@ -503,6 +520,7 @@ onMounted(async () => {
       :participant="editTarget"
       :groups="groups"
       @saved="onSaved"
+      @refresh="refreshEditTarget"
     />
 
     <AssignParticipantsDialog

@@ -14,6 +14,7 @@ import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { categoryIcon, clusterPoints } from '@/utils/mapPoints'
@@ -230,6 +231,10 @@ const openEdit = (point: MapPoint): void => {
   formTarget.value = point
   formOpen.value = true
 }
+
+useRefreshOnResume(() => {
+  if (!formOpen.value) return fetchAll()
+})
 
 /* ------------------------- usuwanie z potwierdzeniem nazwy ------------------------- */
 

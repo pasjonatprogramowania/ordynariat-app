@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cacheKey } from './cache.js'
 import { createPocketBaseClient } from './client.js'
+import { COLLECTIONS } from '@ordynariat/shared'
 import {
   AccessLogsRepository,
   EventsRepository,
@@ -629,10 +631,8 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
     expect(calls[0]?.body).toEqual({ status: 'confirmed' })
   })
 
-  it('konflikt wersji kończy się błędem 409 bez wysłania PATCH-a', async () => {
-    const { calls } = installFetch(() =>
-      jsonResponse(participantRecord({ updated: '2026-02-02 10:00:00.000Z' })),
-    )
+  it('konflikt wersji kończy się błędem 409 bez nadpisania rekordu', async () => {
+    const { calls } = installFetch(() => pbError(409))
 
     const result = await new ParticipantsRepository(client()).updateAdmin(
       'u1',
@@ -643,8 +643,65 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.status).toBe(409)
+    expect(result.error.retryable).toBe(false)
     expect(calls).toHaveLength(1)
-    expect(calls[0]?.method).toBe('GET')
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-01-01 10:00:00.000Z')
+  })
+
+  it('updateAdmin bez wersji nie wymusza sprawdzenia konfliktu', async () => {
+    const { calls } = installFetch(() => jsonResponse(participantRecord({ status: 'confirmed' })))
+
+    await new ParticipantsRepository(client()).updateAdmin('u1', { status: 'confirmed' })
+
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBeUndefined()
+  })
+
+  it('repozytoria treści przekazują wersję rekordu do nagłówka', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({
+        id: 's1',
+        pilgrimage: 'p1',
+        slug: 'barka',
+        title: 'Barka',
+        lines: [],
+        is_published: true,
+      }),
+    )
+
+    const result = await new SongsRepository(client()).update(
+      's1',
+      { title: 'Barka 2' },
+      { expectedUpdatedAt: '2026-02-02 10:00:00.000Z' },
+    )
+
+    expect(result.ok).toBe(true)
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
+  })
+
+  it('po udanym zapisie unieważnia cache kolekcji w swojej aplikacji', async () => {
+    installFetch(() =>
+      jsonResponse({
+        id: 's1',
+        pilgrimage: 'p1',
+        slug: 'barka',
+        title: 'Barka 2',
+        lines: [],
+        is_published: true,
+      }),
+    )
+    const key = cacheKey(COLLECTIONS.songs, 'p1', 'admin')
+    const other = cacheKey(COLLECTIONS.songs, 'p1', 'web')
+    localStorage.setItem(key, '{"data":[],"updatedAt":1}')
+    localStorage.setItem(other, '{"data":[],"updatedAt":1}')
+
+    const repositories = createRepositories(createPocketBaseClient({ baseUrl: BASE, retries: 0 }), 'admin')
+    await repositories.songs.update('s1', { title: 'Barka 2' })
+
+    expect(localStorage.getItem(key)).toBeNull()
+    expect(localStorage.getItem(other)).not.toBeNull()
   })
 
   it('błąd 422 wskazuje konkretne pole formularza', async () => {

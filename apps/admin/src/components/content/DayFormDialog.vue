@@ -59,7 +59,9 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const result = props.day
-      ? await session.repos.planDays.update(props.day.id, parsed.data)
+      ? await session.repos.planDays.update(props.day.id, parsed.data, {
+          expectedUpdatedAt: props.day.updatedAt,
+        })
       : await session.repos.planDays.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
