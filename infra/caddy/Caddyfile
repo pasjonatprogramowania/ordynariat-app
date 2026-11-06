@@ -17,8 +17,9 @@
 	encode zstd gzip
 
 	header {
-		# Bez includeSubDomains i preload: decyzja musi być odwracalna.
-		Strict-Transport-Security "max-age=31536000"
+		# Bez preload: decyzja o preload musi być odwracalna. includeSubDomains
+		# jest wymagane przez R-06 i test E2E nagłówków bezpieczeństwa.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
