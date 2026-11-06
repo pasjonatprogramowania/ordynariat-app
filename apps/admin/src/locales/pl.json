@@ -2,6 +2,7 @@
   "common": {
     "appTitle": "Panel organizatora",
     "loading": "Wczytywanie...",
+    "menu": "Menu",
     "save": "Zapisz",
     "cancel": "Anuluj",
     "close": "Zamknij",
@@ -338,6 +339,8 @@
     "moveTo": "Przenieś wydarzenia do dnia",
     "remove": "Usuń dzień",
     "removeEvent": "Usuń wydarzenie",
+    "deleteEventTitle": "Usunięcie wydarzenia",
+    "deleteEventConfirm": "Usunąć wydarzenie „{title}”? Tej operacji nie można cofnąć.",
     "eventTypes": {
       "departure": "Wymarsz",
       "mass": "Msza",

@@ -14,11 +14,11 @@ import {
   QHeader,
   QIcon,
   QLayout,
-  QPage,
   QPageContainer,
   QToolbar,
   QToolbarTitle,
 } from 'quasar'
+import { nextTick, ref, watch } from 'vue'
 
 withDefaults(
   defineProps<{
@@ -37,6 +37,15 @@ withDefaults(
 /** Otwartość szuflady (v-model). */
 const drawerOpen = defineModel<boolean>('drawerOpen', { default: false })
 
+/** Powrót fokusu na przycisk menu po zamknięciu szuflady (Esc, klik w tło). */
+const menuButton = ref<InstanceType<typeof QBtn> | null>(null)
+watch(drawerOpen, async (open, wasOpen) => {
+  if (open || !wasOpen) return
+  await nextTick()
+  const el = menuButton.value?.$el
+  if (el instanceof HTMLElement) el.focus()
+})
+
 const emit = defineEmits<{
   /** Użytkownik poprosił o odświeżenie aplikacji (nowa wersja). */
   refresh: []
@@ -47,7 +56,15 @@ const emit = defineEmits<{
   <QLayout view="hHh Lpr lFf" style="height: 100dvh; overflow: hidden">
     <QHeader bordered>
       <QToolbar>
-        <QBtn flat dense icon="mdi-menu" class="lt-md" aria-label="Menu" @click="drawerOpen = !drawerOpen" />
+        <QBtn
+          ref="menuButton"
+          flat
+          dense
+          icon="mdi-menu"
+          class="lt-md"
+          aria-label="Menu"
+          @click="drawerOpen = !drawerOpen"
+        />
         <QToolbarTitle class="text-h6 ellipsis"
           ><h1 class="text-h6 q-ma-none ellipsis" :data-testid="titleTestId">{{ title }}</h1></QToolbarTitle
         >
@@ -79,9 +96,9 @@ const emit = defineEmits<{
         </template>
       </QBanner>
 
-      <QPage>
+      <main class="q-page">
         <slot />
-      </QPage>
+      </main>
     </QPageContainer>
 
     <QFooter bordered>

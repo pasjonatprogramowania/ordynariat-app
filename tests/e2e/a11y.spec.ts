@@ -4,22 +4,8 @@
  * Fail przy `serious`/`critical`; `moderate`/`minor` to ostrzeżenia.
  * Trasy są jawną listą — nowa trasa wymaga dopisania w tym pliku.
  * Fokus: każdy interaktywny element `/plan` ma widoczny obrys.
- *
- * WYJĄTEK OD REGUŁY `data-testid`: otwarcie szuflady na mobile wymaga
- * przycisku menu z `AppShell` (packages/ui — poza zakresem edycji);
- * klikamy po roli/dostępnej nazwie, co w teście a11y jest właściwe.
- * Patch do zgody: `data-testid="nav-open"` w `AppShell.vue`.
  */
 import { expect, test } from '@playwright/test'
-
-// Skan axe (2026-11-01) zgłasza serious/critical na każdej trasie, m.in.
-// `aria-required-children` (q-list w `nav-drawer`), `color-contrast`,
-// `aria-command-name`/`nested-interactive` (markery Leaflet). Bramka
-// `expectNoSeriousViolations` nie może przejść, dopóki UI ich nie naprawi.
-test.skip(
-  true,
-  'axe: serious/critical na wszystkich trasach (aria-required-children, color-contrast, markery mapy)',
-)
 import { expectNoSeriousViolations, scanPage } from './helpers/axe'
 
 const ROUTES = [
@@ -29,6 +15,8 @@ const ROUTES = [
   '/spiewnik',
   '/mapa',
   '/zapis',
+  '/dokumenty',
+  '/moje-konto',
   '/ustawienia',
 ] as const
 
@@ -59,6 +47,8 @@ test.describe('a11y: skan tras', () => {
   })
 
   test('szuflada: Esc zamyka i zwraca fokus na przycisk menu', async ({ page }) => {
+    // Szuflada sterowana przyciskiem istnieje tylko na telefonie.
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/plan')
     const menuButton = page.getByRole('button', { name: 'Menu' })
     await expect(menuButton).toBeVisible()

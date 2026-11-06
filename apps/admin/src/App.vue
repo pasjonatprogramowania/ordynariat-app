@@ -54,7 +54,7 @@ watch(
   <AppShell :title="title" data-testid="admin-shell">
     <template #drawer>
       <ContextBar v-if="session.isAuthenticated" />
-      <q-list>
+      <q-list tag="nav" role="navigation" :aria-label="t('common.menu')">
         <q-item
           disable
           clickable

@@ -24,7 +24,7 @@ const logout = (): void => {
 </script>
 
 <template>
-  <q-list data-testid="nav-drawer">
+  <q-list tag="nav" role="navigation" :aria-label="t('common.menu')" data-testid="nav-drawer">
     <q-item clickable :to="{ name: 'moje-konto' }">
       <q-item-section avatar><q-icon name="mdi-account-circle" /></q-item-section>
       <q-item-section>{{ t('nav.profile') }}</q-item-section>

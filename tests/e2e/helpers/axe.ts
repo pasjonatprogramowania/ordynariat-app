@@ -7,8 +7,11 @@ import { AxeBuilder } from '@axe-core/playwright'
 import type { AxeResults } from 'axe-core'
 
 /** Skanuje widok po ustabilizowaniu (wywoływacz czeka na widoczny element). */
-export const scanPage = async (page: Page, options?: { theme?: 'light' | 'dark' }): Promise<AxeResults> => {
-  if (options?.theme) await setTheme(page, options.theme)
+export const scanPage = async (
+  page: Page,
+  options?: { theme?: 'light' | 'dark'; storageKey?: string },
+): Promise<AxeResults> => {
+  if (options?.theme) await setTheme(page, options.theme, options.storageKey)
   return new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
 }
 
@@ -33,17 +36,25 @@ export const expectNoSeriousViolations = (results: AxeResults): void => {
 
 /**
  * Motyw bez selektorów: preferencje czyta store `ui` z localStorage
- * (`ordynariat:prefs`), więc wystarczy zapis + przeładowanie.
+ * (`ordynariat:prefs` w aplikacji pielgrzyma, `ordynariat-admin:prefs` w panelu),
+ * więc wystarczy zapis + przeładowanie.
  */
-export const setTheme = async (page: Page, theme: 'light' | 'dark'): Promise<void> => {
-  await page.addInitScript((dark: boolean) => {
-    try {
-      const raw = localStorage.getItem('ordynariat:prefs')
-      const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
-      localStorage.setItem('ordynariat:prefs', JSON.stringify({ ...prefs, dark }))
-    } catch {
-      /* tryb prywatny — pomijamy */
-    }
-  }, theme === 'dark')
+export const setTheme = async (
+  page: Page,
+  theme: 'light' | 'dark',
+  storageKey = 'ordynariat:prefs',
+): Promise<void> => {
+  await page.addInitScript(
+    ({ dark, key }: { dark: boolean; key: string }) => {
+      try {
+        const raw = localStorage.getItem(key)
+        const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+        localStorage.setItem(key, JSON.stringify({ ...prefs, dark }))
+      } catch {
+        /* tryb prywatny — pomijamy */
+      }
+    },
+    { dark: theme === 'dark', key: storageKey },
+  )
   await page.reload()
 }
