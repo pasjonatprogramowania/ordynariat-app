@@ -94,7 +94,7 @@ import type {
   User,
   UserPoint,
 } from '@ordynariat/shared'
-import { cachedResult, cachedResultOnce } from './cache.js'
+import { cachedResult, cachedResultOnce, clearCache } from './cache.js'
 import type { PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
@@ -232,6 +232,7 @@ abstract class BaseRepository {
   ): Promise<Result<T>> {
     try {
       const response = await this.client.create<unknown>(collection, body, options)
+      clearCache({ scope: collection, namespace: this.cacheNamespace })
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -247,6 +248,8 @@ abstract class BaseRepository {
   ): Promise<Result<T>> {
     try {
       const response = await this.client.update<unknown>(collection, id, body, options)
+      // Po udanym zapisie lista z cache jest nieaktualna (A-15, ADR-0034 pkt 5).
+      clearCache({ scope: collection, namespace: this.cacheNamespace })
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -256,6 +259,7 @@ abstract class BaseRepository {
   protected async removeRecord(collection: string, id: string): Promise<Result<void>> {
     try {
       await this.client.remove(collection, id)
+      clearCache({ scope: collection, namespace: this.cacheNamespace })
       return ok(undefined)
     } catch (error) {
       return fail(toAppError(error))
@@ -301,13 +305,17 @@ export class PilgrimagesRepository extends BaseRepository {
     return this.createRecord(COLLECTIONS.pilgrimages, toRawPilgrimage(input), toPilgrimage)
   }
 
-  async update(id: string, patch: Partial<Pilgrimage>): Promise<Result<Pilgrimage>> {
-    return this.updateRecord(COLLECTIONS.pilgrimages, id, toRawPilgrimage(patch), toPilgrimage)
+  async update(
+    id: string,
+    patch: Partial<Pilgrimage>,
+    options: RequestOptions = {},
+  ): Promise<Result<Pilgrimage>> {
+    return this.updateRecord(COLLECTIONS.pilgrimages, id, toRawPilgrimage(patch), toPilgrimage, options)
   }
 
   /** Archiwizacja zamiast usuwania - dane zostają do czasu retencji (ADR-0010 § 4). */
-  async archive(id: string): Promise<Result<Pilgrimage>> {
-    return this.update(id, { status: 'archived' })
+  async archive(id: string, expectedUpdatedAt?: string): Promise<Result<Pilgrimage>> {
+    return this.update(id, { status: 'archived' }, { expectedUpdatedAt })
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -349,8 +357,8 @@ export class GroupsRepository extends BaseRepository {
     return this.createRecord(COLLECTIONS.groups, toRawGroup(input), toGroup)
   }
 
-  async update(id: string, patch: Partial<Group>): Promise<Result<Group>> {
-    return this.updateRecord(COLLECTIONS.groups, id, toRawGroup(patch), toGroup)
+  async update(id: string, patch: Partial<Group>, options: RequestOptions = {}): Promise<Result<Group>> {
+    return this.updateRecord(COLLECTIONS.groups, id, toRawGroup(patch), toGroup, options)
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -381,7 +389,14 @@ export class GroupsRepository extends BaseRepository {
               retryable: false,
             })
           }
-          await this.client.update(COLLECTIONS.participants, id, { group: groupId ?? '' })
+          await this.client.update(
+            COLLECTIONS.participants,
+            id,
+            { group: groupId ?? '' },
+            {
+              expectedUpdatedAt: String(record.updated ?? ''),
+            },
+          )
           updated += 1
         } catch (error) {
           return fail(toAppError(error))
@@ -530,8 +545,8 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     return this.createRecord(this.collection, this.toRaw(input), this.decoder)
   }
 
-  async update(id: string, patch: Partial<TInput>): Promise<Result<T>> {
-    return this.updateRecord(this.collection, id, this.toRaw(patch), this.decoder)
+  async update(id: string, patch: Partial<TInput>, options: RequestOptions = {}): Promise<Result<T>> {
+    return this.updateRecord(this.collection, id, this.toRaw(patch), this.decoder, options)
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -606,11 +621,16 @@ export class PlanDaysRepository extends PilgrimageContentRepository<PlanDay, Pla
 
   /** Publikacja/wycofanie całego planu - stan planu to flaga każdego dnia. */
   async setPlanPublished(pilgrimageId: string, published: boolean): Promise<Result<{ updated: number }>> {
-    const list = await this.list(pilgrimageId, { perPage: 500 })
+    // `listPage` bez cache: wersje dni muszą być świeże, inaczej PATCH dostanie 409.
+    const list = await this.listPage(pilgrimageId, { perPage: 500 })
     if (!list.ok) return list
     let updated = 0
-    for (const day of list.data) {
-      const result = await this.update(day.id, { isPublished: published })
+    for (const day of list.data.items) {
+      const result = await this.update(
+        day.id,
+        { isPublished: published },
+        { expectedUpdatedAt: day.updatedAt },
+      )
       if (!result.ok) return result
       updated += 1
     }
@@ -670,12 +690,17 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
     )
   }
 
-  async update(id: string, patch: Partial<PilgrimageDocumentFormInput>): Promise<Result<PilgrimageDocument>> {
+  async update(
+    id: string,
+    patch: Partial<PilgrimageDocumentFormInput>,
+    options: RequestOptions = {},
+  ): Promise<Result<PilgrimageDocument>> {
     return this.updateRecord(
       COLLECTIONS.pilgrimageDocuments,
       id,
       toRawPilgrimageDocument(patch),
       toPilgrimageDocument,
+      options,
     )
   }
 
@@ -696,8 +721,12 @@ export class PeopleRepository extends BaseRepository {
     return this.createRecord(COLLECTIONS.people, toRawPerson(input), toPerson)
   }
 
-  async update(id: string, patch: Partial<PersonFormInput>): Promise<Result<Person>> {
-    return this.updateRecord(COLLECTIONS.people, id, toRawPerson(patch), toPerson)
+  async update(
+    id: string,
+    patch: Partial<PersonFormInput>,
+    options: RequestOptions = {},
+  ): Promise<Result<Person>> {
+    return this.updateRecord(COLLECTIONS.people, id, toRawPerson(patch), toPerson, options)
   }
 
   async remove(id: string): Promise<Result<void>> {
@@ -778,28 +807,18 @@ export class ParticipantsRepository extends BaseRepository {
   }
 
   /**
-   * Edycja organizatora (E3-05, E3-14) z optymistyczną blokadą: gdy podano
-   * `expectedUpdatedAt`, najpierw sprawdzamy, czy rekord nie zmienił się
-   * od czasu otwarcia formularza. Konflikt kończy się błędem 409 bez zapisu.
+   * Edycja organizatora (E3-05, E3-14) z optymistyczną blokadą: `expectedUpdatedAt`
+   * jedzie w nagłówku, a hook PocketBase porównuje wersję atomowo i zwraca 409
+   * bez zapisu (A-15). Klient nie robi już GET → compare → PATCH.
    */
   async updateAdmin(
     id: string,
     patch: ParticipantAdminEdit,
     expectedUpdatedAt?: string,
   ): Promise<Result<Participant>> {
-    if (expectedUpdatedAt) {
-      const current = await this.getById(id)
-      if (!current.ok) return current
-      if (current.data.updatedAt && current.data.updatedAt !== expectedUpdatedAt) {
-        return fail({
-          kind: 'server',
-          status: 409,
-          message: 'Rekord został zmieniony przez inną osobę - odśwież dane.',
-          retryable: false,
-        })
-      }
-    }
-    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
+    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant, {
+      expectedUpdatedAt,
+    })
   }
 
   /** Liczba uczestników wg statusu - kafelki podsumowania tabeli (E3-04). */
@@ -1133,18 +1152,32 @@ export class UsersRepository extends BaseRepository {
     })
   }
 
-  async setRole(id: string, role: 'user' | 'admin'): Promise<Result<AdminUser>> {
-    return this.updateRecord(COLLECTIONS.users, id, { role }, toAdminUser)
+  async setRole(
+    id: string,
+    role: 'user' | 'admin',
+    options: RequestOptions = {},
+  ): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { role }, toAdminUser, options)
   }
 
   /** Przypisanie konta do jednej pielgrzymki (superadmin lub admin swojej). */
-  async assignPilgrimage(id: string, pilgrimageId: string | null): Promise<Result<AdminUser>> {
-    return this.updateRecord(COLLECTIONS.users, id, { assigned_pilgrimage: pilgrimageId ?? '' }, toAdminUser)
+  async assignPilgrimage(
+    id: string,
+    pilgrimageId: string | null,
+    options: RequestOptions = {},
+  ): Promise<Result<AdminUser>> {
+    return this.updateRecord(
+      COLLECTIONS.users,
+      id,
+      { assigned_pilgrimage: pilgrimageId ?? '' },
+      toAdminUser,
+      options,
+    )
   }
 
   /** Zmiana adresu e-mail - jedyna ścieżka odzyskania dostępu (ADR-0003). */
-  async changeEmail(id: string, email: string): Promise<Result<AdminUser>> {
-    return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser)
+  async changeEmail(id: string, email: string, options: RequestOptions = {}): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser, options)
   }
 }
 
@@ -1238,6 +1271,7 @@ export class ConsentsAdminRepository extends BaseRepository {
     type: ConsentType
     acceptedAt: string
     textVersion: string
+    expectedUpdatedAt?: string
   }): Promise<Result<Participant>> {
     const patch: ParticipantAdminEdit = {
       consentVersion: input.textVersion,
@@ -1254,6 +1288,7 @@ export class ConsentsAdminRepository extends BaseRepository {
         consent_at: input.acceptedAt,
       },
       toParticipant,
+      { expectedUpdatedAt: input.expectedUpdatedAt },
     )
   }
 
@@ -1263,10 +1298,14 @@ export class ConsentsAdminRepository extends BaseRepository {
     const result = await this.viewRecord(COLLECTIONS.participants, participantId, toParticipant)
     if (!result.ok) return result
     const notes = [result.data.notes, note].filter(Boolean).join('\n')
-    return this.updateAdminParticipant(participantId, {
-      deletionRequestedAt: now,
-      notes: notes || null,
-    })
+    return this.updateAdminParticipant(
+      participantId,
+      {
+        deletionRequestedAt: now,
+        notes: notes || null,
+      },
+      result.data.updatedAt,
+    )
   }
 
   async listDeletionRequests(pilgrimageId: string): Promise<Result<DeletionRequest[]>> {
@@ -1299,8 +1338,11 @@ export class ConsentsAdminRepository extends BaseRepository {
   private async updateAdminParticipant(
     id: string,
     patch: ParticipantAdminEdit,
+    expectedUpdatedAt?: string,
   ): Promise<Result<Participant>> {
-    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant)
+    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant, {
+      expectedUpdatedAt,
+    })
   }
 
   /** Twarde usunięcie rekordu i konta - serwer weryfikuje nazwisko (E3-14 § 4). */
