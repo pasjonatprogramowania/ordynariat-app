@@ -39,6 +39,8 @@
 
 | 11 | Konfiguracja anonimowej opinii | — | `feedback_settings`: `anonymous_enabled` (flaga techniczna; brak danych osobowych) | nie dotyczy — brak danych osobowych | administrator systemu | do usunięcia konfiguracji |
 
+| 12 | Nawigacja do punktu („Nawiguj", [ADR-0031](../adr/0031-nawigacja-natywne-aplikacje-map.md)) | pielgrzymi korzystający z mapy | współrzędne celu (`lat`, `lng`) i nazwa punktu — wyłącznie po kliknięciu; brak transferu w tle, geolokalizacja użytkownika nie opuszcza urządzenia | działanie użytkownika na jego żądanie (wywołanie zewnętrznej aplikacji map, jak eksport iCal w wierszu 8) | aplikacja map użytkownika; po kliknięciu Apple / Google (USA, poza EOG) — ocena dopuszczalności po stronie administratora danych | nie dotyczy — brak zapisu; transfer jednorazowy po kliknięciu |
+
 ## 3. Minimalizacja — czego NIE zbieramy
 
 | Nie zbieramy | Dlaczego |
