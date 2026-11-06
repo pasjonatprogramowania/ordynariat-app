@@ -50,6 +50,7 @@ po akceptacji.
 | [A-13](A-13-testy-android.md) | Testy Android/WebView w CI | P1 | L | A-12 | regresje |
 | [A-14](A-14-sprzatanie.md) | Porządki: plugin sieci, komentarze, admin hash edge-case | P2 | S | - | - |
 | [A-15](A-15-wielourzadzeniowa-edycja.md) | Wiele urządzeń i współbieżna edycja admina | P0 | L | A-04, A-05 | bezpieczna praca organizatora |
+| [A-16](A-16-gh-actions-port-konflikty.md) | GitHub Actions: port API na Androidzie i brak konfliktów Android↔web | P1 | L | A-12, A-13 | wykrywanie regresji portów i równoległej pracy |
 
 ## 4. Kolejność wykonania
 
@@ -63,8 +64,9 @@ po akceptacji.
 7. A-15  (konflikty wielu urządzeń — po A-04/A-05)
 8. A-12  (integralność builda)
 9. A-13  (testy Android — domyka regresje)
-10. A-08, A-09 (release i sklep)
-11. A-06, A-10, A-11, A-14 (reszta)
+10. A-16  (CI: port API na Androidzie i brak konfliktów Android↔web)
+11. A-08, A-09 (release i sklep)
+12. A-06, A-10, A-11, A-14 (reszta)
 ```
 
 P0 nie oznacza „wszystko naraz”. A-01..A-05 i A-15 są niezależne na poziomie
@@ -148,6 +150,10 @@ gh issue create --title "test(android): testy WebView i builda mobilnego" \
 gh issue create --title "chore(android): porządki po audycie" \
   --body-file docs/backlog/issues/2026-11-06-android-audit/A-14-sprzatanie.md \
   --label "android,web,P2"
+
+gh issue create --title "test(android): CI port API i brak konfliktów Android↔web" \
+  --body-file docs/backlog/issues/2026-11-06-android-audit/A-16-gh-actions-port-konflikty.md \
+  --label "android,infra,testy,P1"
 
 gh issue create --title "fix(admin): współbieżna edycja i wiele urządzeń" \
   --body-file docs/backlog/issues/2026-11-06-android-audit/A-15-wielourzadzeniowa-edycja.md \

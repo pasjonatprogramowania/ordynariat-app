@@ -38,7 +38,7 @@ produkcyjnej.
 ## Decyzja
 
 Przyjmujemy, że **wersja Android pozostaje wersją preview do czasu zamknięcia
-issue A-01..A-15** z `docs/backlog/issues/2026-11-06-android-audit/`.
+issue A-01..A-16** z `docs/backlog/issues/2026-11-06-android-audit/`.
 Wydanie produkcyjne (sklep, fizyczne urządzenia pielgrzymów) wymaga
 zamknięcia co najmniej pozycji oznaczonych P0/P1 oraz wykonania testu na
 urządzeniu.
@@ -79,7 +79,9 @@ Przyjmujemy następujące zasady naprawy:
 7. **Testy.** Testy webowe nie wystarczają. Wymagany jest projekt Playwright
    dla `Pixel`/Chromium, test builda mobilnego (obecność `www/admin/index.html`,
    `www/documents`, `cordova.js`, brak martwego `sw.js`) oraz checklista
-   manualna na urządzeniu/emulatorze.
+   manualna na urządzeniu/emulatorze. CI ma też sprawdzać port API używany
+   przez Androida (`10.0.2.2:8080`) i brak konfliktów z równoległym webem
+   (`localhost:8080`) — issue A-16.
 
 ## Znaleziska i przypisane issue
 
@@ -104,6 +106,7 @@ Poniższa tabela jest indeksem, nie duplikatem treści.
 | A-13 | P1 | Testy | Brak projektu Android/WebView w Playwright; brak testu builda pod kątem admina, dokumentów i linków | [A-13](../backlog/issues/2026-11-06-android-audit/A-13-testy-android.md) |
 | A-14 | P2 | Porządki | Plugin network-information nieużywany; komentarze o `file://` nieaktualne; admin hash edge-case; martwe pliki PWA | [A-14](../backlog/issues/2026-11-06-android-audit/A-14-sprzatanie.md) |
 | A-15 | P0 | Wiele urządzeń | Brak wspólnej strategii konfliktu; częściowy, nieatomowy `expectedUpdatedAt`; brak odświeżania na fokus; różny kontekst pielgrzymki per urządzenie | [A-15](../backlog/issues/2026-11-06-android-audit/A-15-wielourzadzeniowa-edycja.md) |
+| A-16 | P1 | CI | Brak joba Androida; nikt nie sprawdza portu `10.0.2.2:8080`, kolizji 8080/8090 i nadpisania webowego `dist` przez build mobilny | [A-16](../backlog/issues/2026-11-06-android-audit/A-16-gh-actions-port-konflikty.md) |
 
 ### Co działa i nie jest znaleziskiem
 
