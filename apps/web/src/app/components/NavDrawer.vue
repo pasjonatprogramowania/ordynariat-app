@@ -21,7 +21,6 @@ const logout = (): void => {
   session.logout()
   void router.push({ name: 'plan' })
 }
-
 </script>
 
 <template>

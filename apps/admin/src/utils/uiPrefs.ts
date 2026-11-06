@@ -15,10 +15,7 @@ export interface AdminPrefs {
 
 /** Stare wartości (100/112/125/137) mapują się na najbliższą nową. */
 export const normalizeFontScale = (value: number): number =>
-  FONT_SCALES.reduce(
-    (best, scale) => (Math.abs(scale - value) < Math.abs(best - value) ? scale : best),
-    100,
-  )
+  FONT_SCALES.reduce((best, scale) => (Math.abs(scale - value) < Math.abs(best - value) ? scale : best), 100)
 
 export const readAdminPrefs = (): AdminPrefs | null => {
   try {
