@@ -23,6 +23,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const lastUpdatedAt = ref<string | null>(null)
+const staleData = ref(false)
 const drawerOpen = ref(false)
 let disposeAppData: (() => void) | undefined
 let disposeBackButton: (() => void) | undefined
@@ -66,8 +67,9 @@ onMounted(() => {
     },
   })
   void import('@/app/appData').then(({ initAppData }) => {
-    disposeAppData = initAppData((value) => {
+    disposeAppData = initAppData((value, stale) => {
       lastUpdatedAt.value = value
+      staleData.value = stale
     })
   })
 })
@@ -91,7 +93,7 @@ watch(offlineReady, (ready) => {
     :title-test-id="route.name === 'plan' ? 'plan-title' : undefined"
   >
     <template #status>
-      <NetworkStatusBar :last-updated-at="lastUpdatedAt" />
+      <NetworkStatusBar :last-updated-at="lastUpdatedAt" :stale="staleData" />
     </template>
 
     <template #actions>

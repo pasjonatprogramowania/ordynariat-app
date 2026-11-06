@@ -32,7 +32,7 @@ const timeOf = (value: string): string =>
       <p v-if="pilgrimage.active" class="text-body2 text-grey-7 q-mb-md">{{ pilgrimage.active.name }}</p>
 
       <q-banner
-        v-if="!pilgrimage.loading && !pilgrimage.active"
+        v-if="!pilgrimage.loading && !pilgrimage.active && !days.length"
         dense
         class="bg-warning text-black q-mb-md"
         data-testid="plan-awaiting-assignment"

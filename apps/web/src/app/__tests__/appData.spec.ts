@@ -23,7 +23,11 @@ const state = vi.hoisted(() => {
       loading: false,
       load: vi.fn().mockResolvedValue(undefined),
     },
-    library: { lastUpdatedAt: null as string | null, load: vi.fn().mockResolvedValue(undefined) },
+    library: {
+      lastUpdatedAt: null as string | null,
+      stale: false,
+      load: vi.fn().mockResolvedValue(undefined),
+    },
     favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     userPoints: { load: vi.fn().mockResolvedValue(undefined) },
     feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
@@ -103,6 +107,17 @@ describe('initAppData', () => {
     state.queue.flush.mockClear()
     state.queue.clear.mockClear()
     state.markSessionReady.mockClear()
+  })
+
+  it('startuje offline z zapisaną pielgrzymką, gdy lista jest niedostępna', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.active = null
+    state.pilgrimage.activeId = 'p1'
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.library.load).toHaveBeenCalledWith('p1')
+    dispose()
   })
 
   it('po zalogowaniu ładuje pielgrzymki, żeby pokazać przypisaną lub wybór', async () => {

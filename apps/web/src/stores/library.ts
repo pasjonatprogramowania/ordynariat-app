@@ -203,6 +203,8 @@ export const useLibraryStore = defineStore('library', () => {
   const error = ref<string | null>(null)
   /** Znacznik ostatniej udanej synchronizacji treści (UTC, P-07). */
   const lastUpdatedAt = ref<string | null>(null)
+  /** Ostatni odczyt pochodzi z wygasłego cache - dane mogą być nieaktualne (PR-07). */
+  const stale = ref(false)
 
   const songs = createPagedContent<Song>(async (pilgrimageId, options) => {
     const repos = await useSessionStore().loadRepos()
@@ -267,11 +269,12 @@ export const useLibraryStore = defineStore('library', () => {
 
     const failed = [days, evts, points].find((result) => !result.ok)
     error.value = failed && !failed.ok ? failed.error.message : null
+    stale.value = [days, evts, points].some((result) => result.ok && result.stale === true)
 
     if (days.ok) planDays.value = days.data
     if (evts.ok) events.value = evts.data
     if (points.ok) mapPoints.value = points.data
-    if (!failed) lastUpdatedAt.value = new Date().toISOString()
+    if (!failed && !stale.value) lastUpdatedAt.value = new Date().toISOString()
   }
 
   const eventBySlug = (slug: string): PilgrimageEvent | null =>
@@ -290,6 +293,7 @@ export const useLibraryStore = defineStore('library', () => {
     loading,
     error,
     lastUpdatedAt,
+    stale,
     eventsByDay,
     load,
     eventBySlug,

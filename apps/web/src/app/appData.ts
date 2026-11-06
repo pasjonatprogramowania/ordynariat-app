@@ -16,7 +16,7 @@ import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 
-export const initAppData = (onLastUpdated: (value: string | null) => void): (() => void) => {
+export const initAppData = (onLastUpdated: (value: string | null, stale: boolean) => void): (() => void) => {
   const session = useSessionStore()
   const pilgrimage = usePilgrimageStore()
   const library = useLibraryStore()
@@ -50,7 +50,9 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
 
   const loadAll = async (): Promise<void> => {
     await pilgrimage.load()
-    const activeId = pilgrimage.active?.id
+    // Po restarcie offline lista może być niedostępna, ale zapisany wybór
+    // wystarcza, żeby wczytać plan i punkty z cache (PR-07).
+    const activeId = pilgrimage.active?.id ?? pilgrimage.activeId
     if (!activeId) return
     await library.load(activeId)
     if (session.isAuthenticated) {
@@ -87,7 +89,11 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     if (document.visibilityState === 'visible') onResume()
   }
 
-  const stopLastUpdated = watch(() => library.lastUpdatedAt, onLastUpdated, { immediate: true })
+  const stopLastUpdated = watch(
+    [() => library.lastUpdatedAt, () => library.stale],
+    ([value, stale]) => onLastUpdated(value, stale),
+    { immediate: true },
+  )
   const stopAuth = watch(
     () => session.isAuthenticated,
     (authenticated) => {

@@ -6,6 +6,8 @@
  */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { cachedResult } from '@ordynariat/api-client'
+import { COLLECTIONS } from '@ordynariat/shared'
 import type { Pilgrimage } from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
@@ -53,10 +55,13 @@ export const usePilgrimageStore = defineStore('pilgrimage', () => {
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
-    // Lista jest zależna od przypisania konta - bez cache współdzielonego między sesjami.
+    // Lista jest zależna od przypisania konta - zakres cache zawiera użytkownika,
+    // żeby jedna sesja nie zobaczyła pielgrzymki innej (PR-07).
     // Reguła API zwraca wyłącznie pielgrzymkę przypisaną do konta (ADR-0026),
     // także archiwalną - dlatego nie filtrujemy tu po statusie.
-    const result = await repos.pilgrimages.list({ sort: '-start_date' })
+    const result = await cachedResult(COLLECTIONS.pilgrimages, `assigned:${session.userId ?? 'anon'}`, () =>
+      repos.pilgrimages.list({ sort: '-start_date' }),
+    )
     loading.value = false
     if (!result.ok) {
       error.value = result.error.message

@@ -23,6 +23,7 @@
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
+    "stale": "Dane mogą być nieaktualne - ostatnia synchronizacja się nie powiodła",
     "updated": "Zaktualizowano",
     "title": "Zapisane offline",
     "save": "Zapisz offline",

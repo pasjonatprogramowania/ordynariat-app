@@ -489,7 +489,7 @@ export interface AppError {
   details?: ReadonlyArray<AppErrorDetail>
 }
 
-export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError }
+export type Result<T> = { ok: true; data: T; stale?: boolean } | { ok: false; error: AppError }
 
 export interface Paginated<T> {
   items: T[]

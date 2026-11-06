@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cacheKey,
+  cachedResult,
   cachedResultOnce,
   clearCache,
   readCache,
   staleWhileRevalidate,
   writeCache,
 } from './cache.js'
-import { ok } from './result.js'
+import { fail, ok } from './result.js'
 
 describe('cache', () => {
   beforeEach(() => {
@@ -63,6 +64,41 @@ describe('cache', () => {
     expect(first).toEqual(ok([1, 2]))
     expect(second).toEqual(ok([1, 2]))
     expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('po TTL zwraca wygasły wpis jako stale, gdy sieć zawiedzie', async () => {
+    const key = cacheKey('songs', 'p1')
+    writeCache(key, ['ostatnia kopia'])
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: ['ostatnia kopia'], updatedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }),
+    )
+    const offline = fail({ kind: 'network', message: 'Brak sieci', retryable: true })
+
+    const result = await cachedResult('songs', 'p1', async () => offline)
+
+    expect(result).toEqual({ ok: true, data: ['ostatnia kopia'], stale: true })
+  })
+
+  it('po TTL bez kopii w cache nadal zwraca błąd sieci', async () => {
+    const offline = fail({ kind: 'network', message: 'Brak sieci', retryable: true })
+
+    const result = await cachedResult('songs', 'brak', async () => offline)
+
+    expect(result).toEqual(offline)
+  })
+
+  it('błąd trwały (403) nie jest maskowany wygasłym cache', async () => {
+    const key = cacheKey('songs', 'p1')
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: ['stare'], updatedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }),
+    )
+    const forbidden = fail({ kind: 'forbidden', message: 'Brak dostępu', retryable: false })
+
+    const result = await cachedResult('songs', 'p1', async () => forbidden)
+
+    expect(result).toEqual(forbidden)
   })
 
   it('czyszczenie kasuje wpisy cache pielgrzyma', () => {
