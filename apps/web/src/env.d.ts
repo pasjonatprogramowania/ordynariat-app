@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_VAPID_PUBLIC_KEY?: string
   /** Konta demo (demo@user.pl / demo@admin.pl, kod 12345) - tylko development. */
   readonly VITE_DEMO_ACCOUNTS?: string
+  /** Publiczny origin aplikacji (HTTPS) do linków udostępnianych i plików poza APK. */
+  readonly VITE_PUBLIC_APP_URL?: string
 }
 
 declare module '*.vue' {

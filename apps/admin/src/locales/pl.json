@@ -490,6 +490,7 @@
     "paperSaved": "Zgoda papierowa zapisana.",
     "export": "Eksportuj rejestr zgód",
     "exported": "Wyeksportowano {count} zgód.",
+    "exportUnavailable": "Zapis CSV nie jest dostępny w tej wersji aplikacji. Otwórz panel w przeglądarce.",
     "retentionInfo": "Zgody i dane są przechowywane 12 miesięcy od zakończenia pielgrzymki."
   },
   "accessLog": {
@@ -654,6 +655,7 @@
     "confirm": "Pobierz CSV",
     "records": "Rekordów do eksportu: {count}",
     "error": "Eksport przerwany - plik nie został pobrany.",
+    "unavailable": "Zapis CSV nie jest dostępny w tej wersji aplikacji. Otwórz panel w przeglądarce.",
     "purposeRequired": "Podaj cel eksportu (min. 10 znaków).",
     "defaultColumns": "Domyślnie wszystkie kolumny poza notatkami organizatora."
   },

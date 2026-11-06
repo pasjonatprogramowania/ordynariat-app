@@ -8,7 +8,13 @@
  * dostaje ten sam feed przez parametr `cid` formularza „Dodaj przez URL”.
  */
 
+import { isDeviceReachableHttpUrl } from '@/utils/publicLinks'
+
 const GOOGLE_SUBSCRIBE_BASE = 'https://calendar.google.com/calendar/render'
+
+/** Feed osiągalny przez systemową przeglądarkę i kalendarz (nie `localhost`). */
+export const isPublicFeedUrl = (feedUrl: string | null | undefined): boolean =>
+  isDeviceReachableHttpUrl(feedUrl)
 
 /** Zamienia adres http(s) feedu na `webcal://`; `null` dla innego schematu. */
 export const webcalUrl = (feedUrl: string | null | undefined): string | null => {

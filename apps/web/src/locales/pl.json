@@ -94,7 +94,9 @@
     "pushError": "Nie udało się zmienić ustawienia powiadomień. Spróbuj ponownie.",
     "subscribe": "Subskrybuj w kalendarzu",
     "subscribeHint": "Kalendarz doda plan i będzie go odświeżał wraz ze zmianami w aplikacji.",
-    "downloadPlan": "Pobierz plan jako plik .ics"
+    "downloadPlan": "Pobierz plan jako plik .ics",
+    "cordovaHint": "W aplikacji Android użyj Google Calendar albo pliku .ics — otworzą się poza aplikacją.",
+    "feedUnavailableInApp": "Adres kalendarza jest lokalny. Otwórz go w wersji webowej."
   },
   "prayer": {
     "title": "Modlitwa",
@@ -114,6 +116,7 @@
     "copy": "Kopiuj",
     "contents": "Spis treści",
     "fontSize": "Rozmiar czcionki",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "transpose": "Tonacja",
     "original": "Oryginał",
     "transposeUp": "+2",
@@ -240,7 +243,13 @@
     "printTitle": "Drukuj dokument",
     "printHint": "Kliknij Drukuj, aby otworzyć PDF w nowej karcie i wydrukować.",
     "loginRequired": "Zaloguj się, aby zobaczyć dokumenty pielgrzymki.",
-    "empty": "Brak dokumentów dla tej pielgrzymki."
+    "empty": "Brak dokumentów dla tej pielgrzymki.",
+    "openPdf": "Otwórz PDF",
+    "cordovaPreview": "PDF otworzy się w systemowej przeglądarce. Jeśli się nie otworzy, skorzystaj z wersji webowej.",
+    "unavailableInApp": "Ten dokument nie ma publicznego adresu. Otwórz go w wersji webowej aplikacji.",
+    "downloadUnavailable": "Pobieranie nie jest dostępne w tej wersji aplikacji. Skorzystaj z wersji webowej.",
+    "downloadHint": "Otwieramy plik w przeglądarce — pobierz go z paska przeglądarki.",
+    "shared": "Plik przekazano do systemowego udostępniania."
   },
   "settings": {
     "title": "Ustawienia",
@@ -344,6 +353,9 @@
     "link": "Link do utworu",
     "copy": "Kopiuj link",
     "copied": "Skopiowano link",
-    "native": "Udostępnij..."
+    "native": "Udostępnij...",
+    "unavailable": "Link działa tylko w aplikacji. Skorzystaj z wersji webowej, aby udostępnić treść.",
+    "copyFailed": "Nie udało się skopiować. Zaznacz link i skopiuj go ręcznie.",
+    "failed": "Nie udało się udostępnić. Skopiuj link ręcznie."
   }
 }

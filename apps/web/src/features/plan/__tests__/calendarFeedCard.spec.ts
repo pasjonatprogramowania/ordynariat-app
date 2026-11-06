@@ -50,6 +50,8 @@ const i18n = createI18n({
         downloadPlan: 'Pobierz plan jako plik .ics',
         google: 'Dodaj do Google Calendar',
         feedUnavailable: 'Adres kalendarza jest chwilowo niedostępny.',
+        cordovaHint: 'W aplikacji Android użyj Google Calendar albo pliku .ics.',
+        feedUnavailableInApp: 'Adres kalendarza jest lokalny. Otwórz go w wersji webowej.',
       },
     },
   },
@@ -84,6 +86,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  delete (window as Window & { cordova?: unknown }).cordova
+  document.body.innerHTML = ''
 })
 
 describe('CalendarFeedCard', () => {
@@ -150,6 +154,39 @@ describe('CalendarFeedCard', () => {
     expect(download?.getAttribute('href')).toBe(FEED_URL)
     expect(download?.getAttribute('download')).toBe('plan-pielgrzymki.ics')
 
+    wrapper.unmount()
+  })
+
+  it('Cordova: ukrywa webcal, .ics otwiera w systemie bez atrybutu download', async () => {
+    ;(window as Window & { cordova?: unknown }).cordova = {}
+    const wrapper = mountCard()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="calendar-feed-add"]').trigger('click')
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="calendar-feed-webcal"]')).toBeNull()
+    const download = document.body.querySelector('[data-testid="calendar-feed-download"]')
+    expect(download?.getAttribute('href')).toBe(FEED_URL)
+    expect(download?.hasAttribute('download')).toBe(false)
+    expect(download?.getAttribute('target')).toBe('_blank')
+    expect(document.body.querySelector('[data-testid="calendar-cordova-hint"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('Cordova z lokalnym feedem: żadna akcja nie prowadzi do localhost', async () => {
+    ;(window as Window & { cordova?: unknown }).cordova = {}
+    feedUrlMock.mockResolvedValue(ok('http://localhost:8090/api/ordynariat/ical/tok/feed.ics'))
+    const wrapper = mountCard()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="calendar-feed-add"]').trigger('click')
+    await flushPromises()
+
+    const download = document.body.querySelector('[data-testid="calendar-feed-download"]')
+    const google = document.body.querySelector('[data-testid="calendar-feed-google"]')
+    expect(download?.getAttribute('href')).toBeNull()
+    expect(google?.getAttribute('href')).toBeNull()
     wrapper.unmount()
   })
 })

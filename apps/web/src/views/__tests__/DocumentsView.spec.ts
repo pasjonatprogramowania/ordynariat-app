@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import type { PilgrimageDocument } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import {
   QBanner,
@@ -16,7 +17,7 @@ import {
 } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import { useOfflineStore } from '@/stores/offline'
 import DocumentsView from '../DocumentsView.vue'
@@ -70,11 +71,28 @@ async function mountDocumentsView() {
   return wrapper
 }
 
+type MutableWindow = Window & { cordova?: unknown }
+
+const pdf: PilgrimageDocument = {
+  id: 'd1',
+  pilgrimage: 'p1',
+  name: 'Regulamin',
+  description: 'Zasady marszu.',
+  fileUrl: '/documents/regulamin.pdf',
+  isPublished: true,
+}
+
 describe('DocumentsView', () => {
   beforeEach(() => {
     repos.documents.list.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    delete (window as MutableWindow).cordova
+    vi.unstubAllEnvs()
+    document.body.innerHTML = ''
   })
 
   it('renderuje wpis PDF z podglądem, drukiem i pobieraniem', async () => {
@@ -190,5 +208,36 @@ describe('DocumentsView', () => {
 
     expect(wrapper.text()).toContain('Brak sieci')
     expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+  })
+
+  it('Cordova: podgląd nie osadza iframe, „Otwórz PDF” prowadzi do publicznego adresu', async () => {
+    vi.stubEnv('VITE_PUBLIC_APP_URL', 'https://example.org')
+    ;(window as MutableWindow).cordova = {}
+    repos.documents.list.mockResolvedValue({ ok: true, data: [pdf] })
+
+    const wrapper = await mountDocumentsView()
+    await wrapper.get('[data-testid="document-preview"]').trigger('click')
+    await flushPromises()
+
+    expect(document.body.querySelector('iframe')).toBeNull()
+    const link = document.body.querySelector('[data-testid="document-open-pdf"]')
+    expect(link?.getAttribute('href')).toBe('https://example.org/documents/regulamin.pdf')
+    expect(link?.getAttribute('href')).not.toContain('localhost')
+    wrapper.unmount()
+  })
+
+  it('Cordova bez publicznego originu: czytelny komunikat zamiast martwego linku', async () => {
+    ;(window as MutableWindow).cordova = {}
+    repos.documents.list.mockResolvedValue({ ok: true, data: [pdf] })
+
+    const wrapper = await mountDocumentsView()
+    await wrapper.get('[data-testid="document-preview"]').trigger('click')
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="document-open-pdf"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="document-unavailable"]')?.textContent).toContain(
+      'publicznego adresu',
+    )
+    wrapper.unmount()
   })
 })

@@ -9,6 +9,7 @@ import { fail, ok } from '@ordynariat/shared'
 import type { AppError, Result } from '@ordynariat/shared'
 import type { Repositories } from '@ordynariat/api-client'
 import { resolveFeedOrigin } from '@/features/plan/utils/calendarSubscription'
+import { copyText } from '@/utils/clipboard'
 import { useSessionStore } from '@/stores/session'
 
 const feedUrl: Ref<string | null> = ref(null)
@@ -68,20 +69,12 @@ export const useCalendarFeed = (): {
         retryable: false,
       })
     }
-    try {
-      const clipboard = globalThis.navigator?.clipboard
-      if (!clipboard || typeof clipboard.writeText !== 'function') {
-        throw new Error('clipboard-unsupported')
-      }
-      await clipboard.writeText(feedUrl.value)
-      return ok(undefined)
-    } catch {
-      return fail({
-        kind: 'forbidden',
-        message: 'Nie udało się skopiować. Zaznacz adres i skopiuj go ręcznie.',
-        retryable: false,
-      })
-    }
+    if (await copyText(feedUrl.value)) return ok(undefined)
+    return fail({
+      kind: 'forbidden',
+      message: 'Nie udało się skopiować. Zaznacz adres i skopiuj go ręcznie.',
+      retryable: false,
+    })
   }
 
   /** Adres pliku `.ics` wydarzenia; `null`, dopóki feed nie został pobrany. */
