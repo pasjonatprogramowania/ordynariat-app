@@ -31,17 +31,39 @@ export const googleSubscribeUrl = (feedUrl: string | null | undefined): string |
   return `${GOOGLE_SUBSCRIBE_BASE}?cid=${encodeURIComponent(webcal)}`
 }
 
+/** Poprawny origin http(s) albo `null`; ścieżkę i parametry odrzucamy. */
+const httpOrigin = (value: string | null | undefined): string | null => {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null
+  } catch {
+    return null
+  }
+}
+
 /**
- * Adres feedu pod domeną strony. Serwer za reverse proxy widzi adres
- * wewnętrzny (np. `http://localhost:8090`), dlatego gdy publiczne API jest
- * tym samym originem co strona, podmieniamy origin na adres z paska przeglądarki.
- * Gdy API stoi pod innym originem (dev, osobna domena), zostawiamy adres serwera.
+ * Adres feedu pod publicznym originem.
+ *
+ * Feed zawsze serwuje API, ale serwer za reverse proxy i w APK widzi adres
+ * wewnętrzny (`http://localhost`, `10.0.2.2`). Wybór originu:
+ * - strona i API pod tym samym originem — domena z paska przeglądarki,
+ * - różne originy (Cordova, dev) — jawny `publicOrigin`, a bez niego API
+ *   widziane przez klienta (nigdy `localhost` z konfiguracji serwera).
  */
-export const resolveFeedOrigin = (feedUrl: string, pageOrigin: string, apiOrigin: string): string => {
-  if (!pageOrigin || !apiOrigin || pageOrigin !== apiOrigin) return feedUrl
+export const resolveFeedOrigin = (
+  feedUrl: string,
+  pageOrigin: string,
+  apiOrigin: string,
+  publicOrigin?: string | null,
+): string => {
+  const page = httpOrigin(pageOrigin)
+  if (!page) return feedUrl
   try {
     const url = new URL(feedUrl)
-    return new URL(url.pathname + url.search, pageOrigin).toString()
+    const target = page === httpOrigin(apiOrigin) ? page : (httpOrigin(publicOrigin) ?? httpOrigin(apiOrigin))
+    if (!target || target === url.origin) return feedUrl
+    return new URL(url.pathname + url.search, target).toString()
   } catch {
     return feedUrl
   }

@@ -41,6 +41,8 @@ it('nazwa pliku nie zawiera tokenu ani danych osobowych', () => {
 })
 
 describe('resolveFeedOrigin', () => {
+  const FEED_PATH = '/api/ordynariat/ical/tok123/feed.ics'
+
   it('podmienia wewnętrzny origin na domenę strony', () => {
     expect(
       resolveFeedOrigin(
@@ -51,9 +53,48 @@ describe('resolveFeedOrigin', () => {
     ).toBe('https://pielgrzymka.example.org/api/ordynariat/ical/tok123/feed.ics')
   })
 
+  it('w APK używa publicznego originu feedu, gdy strona i API mają różne originy', () => {
+    expect(
+      resolveFeedOrigin(
+        `http://localhost${FEED_PATH}`,
+        'http://localhost',
+        'http://10.0.2.2:8080',
+        'https://pielgrzymka.example.org',
+      ),
+    ).toBe(`https://pielgrzymka.example.org${FEED_PATH}`)
+  })
+
+  it('bez publicznego originu w APK używa adresu API zamiast localhost', () => {
+    expect(
+      resolveFeedOrigin(`http://localhost${FEED_PATH}`, 'http://localhost', 'http://10.0.2.2:8080'),
+    ).toBe(`http://10.0.2.2:8080${FEED_PATH}`)
+  })
+
+  it('ignoruje niepoprawny publiczny origin i wraca do adresu API', () => {
+    expect(
+      resolveFeedOrigin(
+        `http://localhost${FEED_PATH}`,
+        'http://localhost',
+        'http://10.0.2.2:8080',
+        'nie-url',
+      ),
+    ).toBe(`http://10.0.2.2:8080${FEED_PATH}`)
+  })
+
   it('zostawia adres API, gdy strona i API mają różne originy (dev)', () => {
     const feed = 'http://localhost:8090/api/ordynariat/ical/tok123/feed.ics'
     expect(resolveFeedOrigin(feed, 'http://localhost:5173', 'http://localhost:8090')).toBe(feed)
+  })
+
+  it('nie podmienia originu, gdy strona jest publicznym API', () => {
+    expect(
+      resolveFeedOrigin(
+        'http://localhost:8090/api/ordynariat/ical/tok123/feed.ics',
+        'https://pielgrzymka.example.org',
+        'https://pielgrzymka.example.org',
+        'https://feed.example.org',
+      ),
+    ).toBe('https://pielgrzymka.example.org/api/ordynariat/ical/tok123/feed.ics')
   })
 
   it('zostawia niepoprawny adres bez zmian', () => {

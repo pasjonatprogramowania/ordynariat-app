@@ -35,13 +35,28 @@ npm run mobile:build
 Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
 publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
 
-Build wymaga też dokumentów z `docs/to_display` — brak źródła albo pusty
+Build wymaga też dokumentów z `docs/to_display` - brak źródła albo pusty
 `www/documents` przerywa build. Świadomy profil bez dokumentów:
 `MOBILE_REQUIRE_DOCUMENTS=false`.
 
 Debug APK to wariant dev, więc domyślnie włącza konta demo
 (`VITE_DEMO_ACCOUNTS=true`). Przed wydaniem wyłącz je jawnie:
 `VITE_DEMO_ACCOUNTS=false`.
+
+## Feed iCal
+
+Link do kalendarza buduje API z `APP_ADDRESS`/`appURL`, więc w APK może wskazać
+`http://localhost` albo `10.0.2.2` — adres nieosiągalny z innego urządzenia.
+Ustaw jawnie publiczny origin feedu:
+
+```powershell
+$env:VITE_PUBLIC_FEED_ORIGIN = 'https://pielgrzymka.example.org'
+```
+
+Musi być osiągalny z urządzenia, na którym otworzysz kalendarz. Dla emulatora
+w wersji dev dopuszczalne jest `http://10.0.2.2:8080`, build release wymaga
+HTTPS. Bez tej zmiennej feed użyje `VITE_PB_URL`, a nie `localhost` z serwera.
+
 
 ## PocketBase w Dockerze
 
