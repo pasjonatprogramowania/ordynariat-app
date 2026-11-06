@@ -24,6 +24,7 @@ const i18n = createI18n({
         googleNotice: 'Otworzy się Google Calendar — dane wydarzenia zostaną przesłane do Google.',
         assumedDuration: 'Przyjęto czas trwania 1 godzina',
         feedUnavailable: 'Adres kalendarza jest chwilowo niedostępny. Spróbuj ponownie później.',
+        feedUnavailableInApp: 'Adres kalendarza jest lokalny. Otwórz go w wersji webowej.',
       },
     },
   },
@@ -63,6 +64,7 @@ const byTestId = (id: string): Element | null => document.body.querySelector(`[d
 
 afterEach(() => {
   document.body.innerHTML = ''
+  delete (window as Window & { cordova?: unknown }).cordova
   vi.restoreAllMocks()
 })
 
@@ -111,6 +113,22 @@ describe('AddToCalendarButton', () => {
     })
     expect(byTestId('calendar-assumed-duration')).toBeNull()
     withEnd.unmount()
+  })
+
+  it('Cordova: .ics otwiera w systemie bez atrybutu download', async () => {
+    ;(window as Window & { cordova?: unknown }).cordova = {}
+    const icsUrl = 'https://api.example.org/api/ordynariat/ical/tok/event/e1.ics'
+    const wrapper = await mountOpenButton({
+      event: baseEvent,
+      icsUrl,
+      googleUrl: 'https://g/',
+    })
+
+    const ics = byTestId('event-add-calendar-ics')
+    expect(ics?.getAttribute('href')).toBe(icsUrl)
+    expect(ics?.hasAttribute('download')).toBe(false)
+    expect(ics?.getAttribute('target')).toBe('_blank')
+    wrapper.unmount()
   })
 
   it('negatywny: icsUrl null — brak href, pozycja nieaktywna, zero żądań', async () => {

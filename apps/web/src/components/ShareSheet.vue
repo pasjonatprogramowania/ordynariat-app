@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
+import { copyText } from '@/utils/clipboard'
 
 const props = defineProps<{
   modelValue: boolean
@@ -26,21 +27,23 @@ const close = (): void => {
 }
 
 const copy = async (): Promise<void> => {
-  try {
-    await navigator.clipboard.writeText(props.url)
-    copied.value = true
-    notifyLater({ type: 'positive', message: t('share.copied') })
-    window.setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    /* brak schowka - użytkownik może skopiować ręcznie */
+  const ok = await copyText(props.url)
+  if (!ok) {
+    notifyLater({ type: 'warning', message: t('share.copyFailed') })
+    return
   }
+  copied.value = true
+  notifyLater({ type: 'positive', message: t('share.copied') })
+  window.setTimeout(() => (copied.value = false), 2000)
 }
 
 const nativeShare = async (): Promise<void> => {
   try {
     await navigator.share({ title: props.title, url: props.url })
-  } catch {
-    /* użytkownik anulował */
+  } catch (error) {
+    // Anulowanie przez użytkownika to nie błąd; reszcie nie udajemy sukcesu.
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    notifyLater({ type: 'warning', message: t('share.failed') })
   }
 }
 </script>
@@ -66,11 +69,16 @@ const nativeShare = async (): Promise<void> => {
         <template #append><q-icon name="mdi-link-variant" /></template>
       </q-input>
 
-      <div class="row q-gutter-sm">
+      <q-banner v-if="!url" data-testid="share-unavailable" dense class="bg-warning text-white q-mb-md">
+        {{ t('share.unavailable') }}
+      </q-banner>
+
+      <div v-if="url" class="row q-gutter-sm">
         <q-btn
           color="primary"
           no-caps
           icon="mdi-content-copy"
+          data-testid="share-copy"
           :label="copied ? t('share.copied') : t('share.copy')"
           @click="copy"
         />

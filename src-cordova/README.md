@@ -28,12 +28,19 @@ Z katalogu głównego repo:
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.10.7-hotspot'
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:VITE_PB_URL = 'http://10.0.2.2:8080'   # emulator; telefon: LAN IP lub HTTPS
+$env:VITE_PUBLIC_APP_URL = 'https://pielgrzymka.example.org'   # opcjonalnie, patrz niżej
 npm run mobile:build
 ```
 
 `VITE_PB_URL` jest adresem API **widzianym z urządzenia**. Dla emulatora
 Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
 publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
+
+`VITE_PUBLIC_APP_URL` to publiczny HTTPS aplikacji. Bez niego PDF-y z
+`/documents/...` i linki do pieśni/modlitw nie mają adresu osiągalnego poza
+WebView - aplikacja pokazuje wtedy komunikat "tylko w wersji webowej" zamiast
+kierować do `http://localhost`. Ustaw go w buildzie, który ma obsługiwać
+udostępnianie i otwieranie plików na telefonie.
 
 Build wymaga też dokumentów z `docs/to_display` - brak źródła albo pusty
 `www/documents` przerywa build. Świadomy profil bez dokumentów:
@@ -56,7 +63,6 @@ $env:VITE_PUBLIC_FEED_ORIGIN = 'https://pielgrzymka.example.org'
 Musi być osiągalny z urządzenia, na którym otworzysz kalendarz. Dla emulatora
 w wersji dev dopuszczalne jest `http://10.0.2.2:8080`, build release wymaga
 HTTPS. Bez tej zmiennej feed użyje `VITE_PB_URL`, a nie `localhost` z serwera.
-
 
 ## PocketBase w Dockerze
 
@@ -135,7 +141,12 @@ Zainstalowane:
   nie obsługuje history mode przy reloadzie.
 - Service Worker PWA nie jest rejestrowany w Cordovie; offline działa przez
   `localStorage` (przypięte pieśni, modlitwy, migawki dokumentów).
-- Podgląd PDF w `<iframe>` może być pusty w WebView Androida — linki
-  „Drukuj/Pobierz” otwierają systemową przeglądarkę, która obsługuje PDF.
+- Android WebView nie ma czytnika PDF, więc w APK nie osadzamy dokumentu w
+  `<iframe>`. PDF otwiera się w systemowej przeglądarce, ale tylko gdy ma
+  publiczny adres (`VITE_PUBLIC_APP_URL` albo pełny HTTPS). Lokalny plik bez
+  publicznego originu pokazuje komunikat zamiast pustego ekranu.
+- Główny WebView nie ma `DownloadListener` — `<a download>` nie tworzy pliku.
+  ICS i CSV idą przez systemowy arkusz udostępniania, a gdy Android go nie
+  wspiera, użytkownik dostaje komunikat i wskazanie wersji webowej.
 - `usesCleartextTraffic=true` jest ustawione dla lokalnego HTTP. Przed
   wydaniem produkcyjnym API musi być HTTPS, a reguła usunięta.

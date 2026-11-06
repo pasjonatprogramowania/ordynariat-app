@@ -123,7 +123,11 @@ const exportRegister = async (): Promise<void> => {
       { key: 'source', label: t('consents.source') },
     ],
   )
-  downloadCsv(`zgody-${pilgrimageId.value}.csv`, csv)
+  const saved = await downloadCsv(`zgody-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
   await session.repos.accessLogs.logClientEvent({
     action: 'export_consents',
     pilgrimageId: pilgrimageId.value,

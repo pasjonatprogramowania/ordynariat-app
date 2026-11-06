@@ -7,9 +7,15 @@
  */
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { notifyLater } from '@/app/notifyLater'
 import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
-import { googleSubscribeUrl, PLAN_ICS_FILENAME, webcalUrl } from '@/features/plan/utils/calendarSubscription'
+import {
+  googleSubscribeUrl,
+  isPublicFeedUrl,
+  PLAN_ICS_FILENAME,
+  webcalUrl,
+} from '@/features/plan/utils/calendarSubscription'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ pilgrimageId: string }>()
@@ -18,8 +24,14 @@ const { t } = useI18n()
 const session = useSessionStore()
 const { feedUrl, loading, error, ensureFeedUrl, copyFeedUrl } = useCalendarFeed()
 
-const webcalHref = computed(() => webcalUrl(feedUrl.value))
-const googleHref = computed(() => googleSubscribeUrl(feedUrl.value))
+const cordova = isCordovaApp()
+/** W Cordowie link musi być osiągalny poza WebView; `localhost` daje martwy klik. */
+const feedHref = computed(() => {
+  if (!feedUrl.value) return null
+  return !cordova || isPublicFeedUrl(feedUrl.value) ? feedUrl.value : null
+})
+const webcalHref = computed(() => (cordova ? null : webcalUrl(feedUrl.value)))
+const googleHref = computed(() => (cordova && !feedHref.value ? null : googleSubscribeUrl(feedUrl.value)))
 
 onMounted(() => {
   if (session.isAuthenticated) void ensureFeedUrl(props.pilgrimageId)
@@ -64,6 +76,7 @@ const copy = async (): Promise<void> => {
           <q-menu>
             <q-list style="min-width: 280px">
               <q-item
+                v-if="!cordova"
                 tag="a"
                 class="calendar-link"
                 data-testid="calendar-feed-webcal"
@@ -94,16 +107,25 @@ const copy = async (): Promise<void> => {
                 tag="a"
                 class="calendar-link"
                 data-testid="calendar-feed-download"
-                :href="feedUrl ?? undefined"
-                :download="PLAN_ICS_FILENAME"
-                :disable="!feedUrl"
-                :clickable="Boolean(feedUrl)"
+                :href="feedHref ?? undefined"
+                :download="cordova ? undefined : PLAN_ICS_FILENAME"
+                :target="cordova ? '_blank' : undefined"
+                :rel="cordova ? 'noopener noreferrer' : undefined"
+                :disable="!feedHref"
+                :clickable="Boolean(feedHref)"
               >
                 <q-item-section>
                   <q-item-label>{{ t('calendar.downloadPlan') }}</q-item-label>
                 </q-item-section>
               </q-item>
             </q-list>
+            <p
+              v-if="cordova"
+              data-testid="calendar-cordova-hint"
+              class="text-caption text-grey-7 q-ma-sm q-mb-none"
+            >
+              {{ t('calendar.cordovaHint') }}
+            </p>
           </q-menu>
         </q-btn>
 

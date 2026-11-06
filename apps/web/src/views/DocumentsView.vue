@@ -5,7 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
+import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import type { PilgrimageDocument } from '@ordynariat/shared'
+import { notifyLater } from '@/app/notifyLater'
+import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -88,17 +91,73 @@ const closePreview = (): void => {
   previewDoc.value = null
 }
 
-/** Pobranie pliku z dialogu podglądu (na liście jest zwykła kotwica). */
-const downloadDocument = (doc: PilgrimageDocument): void => {
+const cordova = isCordovaApp()
+const busyDocId = ref('')
+
+/** Publiczny adres pliku (bez `http://localhost`); `''`, gdy go nie ma. */
+const externalUrl = (doc: PilgrimageDocument): string => resolveRedistributableUrl(doc.fileUrl)
+
+/** Adres akcji „Drukuj”: web — oryginał, Cordova — publiczny plik. */
+const printHref = (doc: PilgrimageDocument | null): string | undefined => {
+  if (!doc) return undefined
+  return (cordova ? externalUrl(doc) : doc.fileUrl) || undefined
+}
+
+type CordovaWindow = Window & {
+  cordova?: { InAppBrowser?: { open?: (url: string, target?: string) => unknown } }
+}
+
+/** Otwarcie w systemowej przeglądarce; `false`, gdy plugin jeszcze nie istnieje. */
+const openExternally = (url: string): boolean => {
+  const open = (window as CordovaWindow).cordova?.InAppBrowser?.open
+  if (typeof open !== 'function') return false
+  open(url, '_system')
+  return true
+}
+
+/** Pobranie/udostępnienie pliku: web przez kotwicę, Cordova przez arkusz. */
+const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
   if (!doc.fileUrl) return
-  const link = document.createElement('a')
-  link.href = doc.fileUrl
-  if (isLocalPath(doc.fileUrl)) link.download = fileName(doc)
-  link.rel = 'noopener'
-  // Kotwica musi być w DOM - inaczej część przeglądarek ignoruje click().
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
+
+  if (!cordova) {
+    const link = document.createElement('a')
+    link.href = doc.fileUrl
+    if (isLocalPath(doc.fileUrl)) link.download = fileName(doc)
+    link.rel = 'noopener'
+    // Kotwica musi być w DOM - inaczej część przeglądarek ignoruje click().
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    return
+  }
+
+  if (busyDocId.value) return
+  busyDocId.value = doc.id
+  try {
+    // WebView nie ma DownloadListenera - próbujemy systemowego arkusza.
+    let result: Awaited<ReturnType<typeof shareFile>> = 'failed'
+    try {
+      const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(3000) : undefined
+      const response = await fetch(doc.fileUrl, { signal })
+      if (response.ok) result = await shareFile(fileName(doc), await response.blob())
+    } catch {
+      result = 'failed'
+    }
+    if (result === 'shared') {
+      notifyLater({ type: 'positive', message: t('documents.shared') })
+      return
+    }
+    if (result === 'cancelled') return
+
+    const url = externalUrl(doc)
+    if (url && openExternally(url)) {
+      notifyLater({ type: 'info', message: t('documents.downloadHint') })
+      return
+    }
+    notifyLater({ type: 'warning', message: t('documents.downloadUnavailable') })
+  } finally {
+    busyDocId.value = ''
+  }
 }
 </script>
 
@@ -156,11 +215,12 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
                   icon="mdi-file-pdf-box"
                   :label="t('documents.preview')"
                   class="q-btn--action"
+                  data-testid="document-preview"
                   :aria-label="`${t('documents.preview')}: ${doc.name}`"
                   @click="openPreview(doc)"
                 />
                 <q-btn
-                  v-if="isPdf(doc.fileUrl)"
+                  v-if="isPdf(doc.fileUrl) && printHref(doc)"
                   outline
                   color="primary"
                   no-caps
@@ -168,11 +228,22 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
                   :label="t('documents.print')"
                   class="q-btn--action"
                   :aria-label="`${t('documents.print')}: ${doc.name}`"
-                  :href="doc.fileUrl"
+                  :href="printHref(doc)"
                   target="_blank"
                   rel="noopener noreferrer"
                 />
+                <q-btn
+                  v-if="cordova"
+                  flat
+                  no-caps
+                  icon="mdi-download"
+                  :label="t('documents.download')"
+                  :loading="busyDocId === doc.id"
+                  :aria-label="`${t('documents.download')}: ${doc.name}`"
+                  @click="downloadDocument(doc)"
+                />
                 <a
+                  v-else
                   class="utd-doc-download"
                   :href="doc.fileUrl"
                   :download="isLocalPath(doc.fileUrl) ? fileName(doc) : undefined"
@@ -203,11 +274,28 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
 
             <q-card-section class="q-pt-none">
               <iframe
-                v-if="previewDoc?.fileUrl"
+                v-if="!cordova && previewDoc?.fileUrl"
                 :src="previewDoc.fileUrl"
                 :title="previewDoc.name"
                 class="utd-doc-frame"
               />
+              <div v-else-if="cordova" data-testid="document-cordova-preview">
+                <p class="text-body2 text-grey-7 q-mb-md">{{ t('documents.cordovaPreview') }}</p>
+                <q-btn
+                  v-if="previewDoc && externalUrl(previewDoc)"
+                  color="primary"
+                  no-caps
+                  icon="mdi-file-pdf-box"
+                  :label="t('documents.openPdf')"
+                  :href="externalUrl(previewDoc)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="document-open-pdf"
+                />
+                <q-banner v-else data-testid="document-unavailable" dense class="bg-warning text-white">
+                  {{ t('documents.unavailableInApp') }}
+                </q-banner>
+              </div>
             </q-card-section>
 
             <q-card-actions align="right">
@@ -217,14 +305,16 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
                 no-caps
                 icon="mdi-download"
                 :label="t('documents.download')"
+                :loading="previewDoc !== null && busyDocId === previewDoc.id"
                 @click="previewDoc && downloadDocument(previewDoc)"
               />
               <q-btn
+                v-if="printHref(previewDoc)"
                 color="primary"
                 no-caps
                 icon="mdi-printer-outline"
                 :label="t('documents.print')"
-                :href="previewDoc?.fileUrl ?? undefined"
+                :href="printHref(previewDoc)"
                 target="_blank"
                 rel="noopener noreferrer"
               />

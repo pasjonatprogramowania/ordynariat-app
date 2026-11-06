@@ -12,6 +12,8 @@ interface ImportMetaEnv {
    * użyje `VITE_PB_URL`; serwerowy `localhost` nie trafi na urządzenie.
    */
   readonly VITE_PUBLIC_FEED_ORIGIN?: string
+  /** Publiczny origin aplikacji (HTTPS) do linków udostępnianych i plików poza APK. */
+  readonly VITE_PUBLIC_APP_URL?: string
 }
 
 declare module '*.vue' {

@@ -15,6 +15,8 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
 import { notifyLater } from '@/app/notifyLater'
+import { copyText } from '@/utils/clipboard'
+import { buildPublicAppUrl } from '@/utils/publicLinks'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -167,7 +169,7 @@ const shareOpen = ref(false)
 const shareUrl = ref('')
 
 const openShare = (): void => {
-  shareUrl.value = window.location.href
+  shareUrl.value = buildPublicAppUrl(route.fullPath)
   shareOpen.value = true
 }
 
@@ -176,16 +178,14 @@ const copied = ref(false)
 
 const copy = async (): Promise<void> => {
   if (!song.value) return
-  try {
-    await navigator.clipboard.writeText(
-      song.value.lines.map((line) => `${line.text} [${line.chords}]`).join('\n'),
-    )
-    copied.value = true
-    notifyLater({ type: 'positive', message: t('prayer.copied') })
-    window.setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    /* brak schowka */
+  const text = song.value.lines.map((line) => `${line.text} [${line.chords}]`).join('\n')
+  if (!(await copyText(text))) {
+    notifyLater({ type: 'warning', message: t('songbook.copyFailed') })
+    return
   }
+  copied.value = true
+  notifyLater({ type: 'positive', message: t('prayer.copied') })
+  window.setTimeout(() => (copied.value = false), 2000)
 }
 
 const toggleFavorite = async (): Promise<void> => {

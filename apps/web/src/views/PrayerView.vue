@@ -12,6 +12,7 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
 import { notifyLater } from '@/app/notifyLater'
+import { buildPublicAppUrl } from '@/utils/publicLinks'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -88,7 +89,7 @@ const shareOpen = ref(false)
 const shareUrl = ref('')
 
 const openShare = (): void => {
-  shareUrl.value = window.location.href
+  shareUrl.value = buildPublicAppUrl(route.fullPath)
   shareOpen.value = true
 }
 

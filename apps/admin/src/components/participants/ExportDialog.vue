@@ -184,7 +184,11 @@ const doExport = async (): Promise<void> => {
       }
       return record
     })
-    downloadCsv(csvFilename(props.pilgrimageSlug), toCsv(csvRows, columns))
+    const saved = await downloadCsv(csvFilename(props.pilgrimageSlug), toCsv(csvRows, columns))
+    if (!saved) {
+      error.value = t('export.unavailable')
+      return
+    }
 
     // Dokładnie jeden wpis w logu dostępu na udany eksport.
     await session.repos.accessLogs.logClientEvent({
