@@ -209,13 +209,17 @@ const submitReport = async (): Promise<void> => {
   reportBusy.value = true
   try {
     const repos = await session.loadRepos()
-    await repos.feedback.create({
+    const result = await repos.feedback.create({
       source: 'song_report',
       category: 'song_report',
       message,
       songSlug: song.value.slug,
       songTitle: song.value.title,
     })
+    if (!result.ok) {
+      notifyLater({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
     reportOpen.value = false
     reportMessage.value = ''
     notifyLater({ type: 'positive', message: t('songbook.reportSent') })

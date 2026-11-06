@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import CalendarFeedCard from '@/features/plan/components/CalendarFeedCard.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -16,6 +17,13 @@ const session = useSessionStore()
 const days = computed(() => [...library.planDays].sort((a, b) => a.dayNumber - b.dayNumber))
 const timeOf = (value: string): string =>
   new Date(value).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+
+/** Ponawia to, co zawiodło: listę pielgrzymek i/lub treści aktywnej pielgrzymki. */
+const retry = async (): Promise<void> => {
+  if (!pilgrimage.active) await pilgrimage.load()
+  const id = pilgrimage.active?.id
+  if (id) await library.load(id)
+}
 </script>
 
 <template>
@@ -32,21 +40,56 @@ const timeOf = (value: string): string =>
       <p v-if="pilgrimage.active" class="text-body2 text-grey-7 q-mb-md">{{ pilgrimage.active.name }}</p>
 
       <q-banner
-        v-if="!pilgrimage.loading && !pilgrimage.active"
+        v-if="pilgrimage.error"
+        dense
+        class="bg-negative text-white q-mb-md"
+        data-testid="plan-pilgrimage-error"
+      >
+        {{ t('common.error') }}
+        <template #action>
+          <q-btn flat dense no-caps :label="t('common.retry')" @click="retry" />
+        </template>
+      </q-banner>
+      <q-banner
+        v-else-if="!pilgrimage.loading && !pilgrimage.active"
         dense
         class="bg-warning text-black q-mb-md"
         data-testid="plan-awaiting-assignment"
       >
         {{ t('plan.awaitingAssignment') }}
       </q-banner>
-      <q-banner v-else-if="!days.length" dense class="bg-info text-white q-mb-md">
-        {{ t('plan.empty') }}
-      </q-banner>
+
+      <template v-if="pilgrimage.loading || (library.loading && !days.length)">
+        <div class="text-body2 q-mb-md" role="status">{{ t('common.loading') }}</div>
+        <ListSkeleton :rows="3" />
+      </template>
+
+      <template v-else>
+        <q-banner
+          v-if="library.error && pilgrimage.active"
+          dense
+          class="bg-negative text-white q-mb-md"
+          data-testid="plan-error"
+        >
+          {{ t('plan.loadError') }}
+          <template #action>
+            <q-btn flat dense no-caps :label="t('common.retry')" @click="retry" />
+          </template>
+        </q-banner>
+        <q-banner
+          v-else-if="!pilgrimage.error && pilgrimage.active && !days.length"
+          dense
+          class="bg-info text-white q-mb-md"
+          data-testid="plan-empty"
+        >
+          {{ t('plan.empty') }}
+        </q-banner>
+      </template>
 
       <section v-for="day in days" :key="day.id" class="q-mb-lg">
         <h2 class="text-h6">{{ t('plan.day', { number: day.dayNumber }) }}</h2>
         <p v-if="day.route" class="text-body2 text-grey-7 q-mb-sm">{{ day.route }}</p>
-        <q-list bordered separator>
+        <q-list bordered separator role="none">
           <q-item
             v-for="event in library.eventsByDay.get(day.id) ?? []"
             :key="event.id"

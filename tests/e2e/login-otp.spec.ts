@@ -12,6 +12,14 @@ test.describe('logowanie OTP', () => {
     await loginAs(page, uniqueEmail('e2e-login'))
     await page.goto('/plan')
     await expect(page.getByTestId('plan-title')).toBeVisible()
+    // Sam tytuł jest w nagłówku także bez sesji - sprawdzamy stan planu.
+    await expect(
+      page
+        .getByTestId('plan-awaiting-assignment')
+        .or(page.getByTestId('plan-empty'))
+        .or(page.getByTestId('plan-error'))
+        .or(page.locator('section').first()),
+    ).toBeVisible()
   })
 
   test('odświeżenie na ekranie kodu nie gubi odliczania', async ({ page }) => {

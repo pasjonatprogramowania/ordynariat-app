@@ -109,7 +109,15 @@ describe('SongView', () => {
     repos.songs.bySlug.mockReset()
     repos.songs.bySlug.mockResolvedValue({ ok: true, data: song })
     repos.feedback.create.mockReset()
-    repos.feedback.create.mockResolvedValue(undefined)
+    repos.feedback.create.mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'fb-1',
+        source: 'song_report',
+        category: 'song_report',
+        message: 'Test',
+      },
+    })
   })
 
   afterEach(() => {
@@ -276,6 +284,28 @@ describe('SongView', () => {
     await wrapper.get('[data-testid="song-report-open"]').trigger('click')
     await flushPromises()
     expect((byTestId('song-report-message') as HTMLTextAreaElement | null)?.value).toBe('')
+  })
+
+  it('błąd API zgłoszenia nie pokazuje sukcesu i zostawia formularz', async () => {
+    repos.feedback.create.mockResolvedValue({
+      ok: false,
+      error: { kind: 'server', message: 'Serwer odrzucił zgłoszenie.', retryable: true },
+    })
+    const { wrapper } = await mountSongView()
+
+    await wrapper.get('[data-testid="song-report-open"]').trigger('click')
+    await flushPromises()
+    const textarea = byTestId('song-report-message') as HTMLTextAreaElement | null
+    if (textarea) {
+      textarea.value = 'Błędny akord'
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await flushPromises()
+    byTestId('song-report-submit')?.click()
+    await flushPromises()
+
+    expect(byTestId('song-report-message')).not.toBeNull()
+    expect((byTestId('song-report-message') as HTMLTextAreaElement | null)?.value).toBe('Błędny akord')
   })
 
   it('renderuje chip jako fallback dla nieznanego chwytu', async () => {

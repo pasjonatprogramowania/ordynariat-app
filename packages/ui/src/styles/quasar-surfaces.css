@@ -84,6 +84,11 @@ body.body--light .text-grey-8 {
   color: var(--q-text-secondary) !important;
 }
 
+/* Nagłówki sekcji listy: Quasar rgba(0,0,0,.54) nie osiąga kontrastu na tle marki. */
+body.body--light .q-item__label--header {
+  color: var(--q-text-secondary);
+}
+
 body.body--light .q-chip--outline {
   background: var(--q-badge) !important;
   border-color: var(--q-badge-border);
@@ -94,6 +99,13 @@ body.body--light .q-field__native,
 body.body--light .q-field__input,
 body.body--light .q-field__label {
   color: var(--q-text);
+}
+
+/* Podpowiedzi i komunikaty pól: Quasar domyślnie rgba(0,0,0,.54) - za mało na tle marki. */
+body.body--light .q-field__bottom,
+body.body--light .q-field__messages,
+body.body--light .q-field__hint {
+  color: var(--q-text-secondary);
 }
 
 body.body--light .q-field__native::placeholder,
@@ -138,17 +150,22 @@ body.body--dark .q-drawer .q-router-link--active {
 }
 
 /*
- * Twarda zasada trybu ciemnego: cały tekst i ikony są białe, niezależnie od
- * klasy koloru (primary, grey, accent itd.). Wyjątek: żółte banery ostrzeżeń,
- * gdzie biały tekst byłby nieczytelny - tam zostaje czarny.
+ * Ciemny motyw: kolory statusów są jasne (positive/negative/info/warning),
+ * więc biały tekst na nich nie osiąga kontrastu 4,5:1. Tekst przechodzi na
+ * ciemny; sam kolor pozostaje nośnikiem znaczenia (nie nadpisujemy go).
  */
-body.body--dark * {
-  color: #ffffff !important;
+body.body--dark .bg-positive,
+body.body--dark .bg-negative,
+body.body--dark .bg-info,
+body.body--dark .bg-warning {
+  color: #121212 !important;
 }
 
-body.body--dark .bg-warning,
-body.body--dark .bg-warning * {
-  color: #000000 !important;
+/* Klawiatura: Quasar usuwa domyślny obrys (`.no-outline` ma !important),
+ * więc fokus musi być jawny (WCAG 2.4.7). */
+:focus-visible {
+  outline: 2px solid var(--q-accent) !important;
+  outline-offset: 2px;
 }
 
 /* iOS: dolny pasek gestów nie może zasłaniać stopki z nawigacją. */

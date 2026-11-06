@@ -156,7 +156,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       :disable="!library.songs.hasMore"
       @load="onLoad"
     >
-      <q-list bordered separator>
+      <q-list bordered separator role="none">
         <q-item
           v-for="song in library.songs.items"
           :key="song.id"

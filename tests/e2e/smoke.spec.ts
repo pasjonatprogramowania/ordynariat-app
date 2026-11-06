@@ -14,6 +14,13 @@ test('strona główna ładuje aplikację (widoczny #app)', async ({ page }) => {
   await expect(page.locator('#app')).toBeVisible()
 })
 
+test('/plan bez sesji pokazuje komunikat logowania, nie pusty plan', async ({ page }) => {
+  await page.goto('/plan')
+  await expect(page.getByTestId('plan-title')).toBeVisible()
+  await expect(page.getByText('Zaloguj się, aby zobaczyć plan pielgrzymki.')).toBeVisible()
+  await expect(page.getByTestId('plan-empty')).toBeHidden()
+})
+
 test('/admin/ ładuje panel (status 200 i widoczny #app)', async ({ page }) => {
   const odpowiedz = await page.goto('/admin/')
   expect(odpowiedz?.status()).toBe(200)
