@@ -193,6 +193,16 @@ describe('push', () => {
     await expect(unsubscribeFromPush()).resolves.toMatchObject({ ok: true })
   })
 
+  it('w Cordovie (brak PushManager) isPushSupported() zwraca false', () => {
+    installBrowser({})
+    ;(window as unknown as Record<string, unknown>).cordova = { platformId: 'android' }
+    delete (window as unknown as Record<string, unknown>).PushManager
+    delete (globalThis as unknown as Record<string, unknown>).PushManager
+
+    expect(isPushSupported()).toBe(false)
+    delete (window as unknown as Record<string, unknown>).cordova
+  })
+
   it('iOS bez standalone wykrywa ograniczenie, standalone przechodzi', () => {
     installBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' })
     Object.defineProperty(window, 'matchMedia', {

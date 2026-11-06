@@ -1,8 +1,9 @@
 /**
  * Build aplikacji Android przez Cordova.
  *
- * UI buduje Vite (jeden build dla PWA i mobile), a Cordova pakuje gotowe
- * `apps/web/dist` do `src-cordova/www` i uruchamia Gradle. Wymagane jest
+ * UI buduje Vite do osobnych katalogów `apps/web/dist-mobile` i
+ * `apps/admin/dist-mobile`, a Cordova pakuje je do `src-cordova/www`.
+ * Webowy `dist` (history mode, PWA) nie jest nadpisywany. Wymagane jest
  * jawne `VITE_PB_URL` — adres API widziany z emulatora/telefonu.
  */
 import { execFileSync } from 'node:child_process'
@@ -11,8 +12,13 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const WEB_DIST = join(ROOT, 'apps', 'web', 'dist')
-const ADMIN_DIST = join(ROOT, 'apps', 'admin', 'dist')
+// Osobne katalogi mobilne: build APK nie nadpisuje webowego `dist`, z którego
+// korzysta job web/Lighthouse (A-16). `dist` zostaje w history mode.
+export const WEB_DIST = join(ROOT, 'apps', 'web', 'dist')
+export const WEB_MOBILE_DIST = join(ROOT, 'apps', 'web', 'dist-mobile')
+export const ADMIN_DIST = join(ROOT, 'apps', 'admin', 'dist')
+export const ADMIN_MOBILE_DIST = join(ROOT, 'apps', 'admin', 'dist-mobile')
+export const MOBILE_PROFILE_FILE = 'mobile-build.json'
 const CORDOVA_DIR = join(ROOT, 'src-cordova')
 const CORDOVA_WWW = join(CORDOVA_DIR, 'www')
 const CORDOVA_INDEX = join(CORDOVA_WWW, 'index.html')
@@ -116,38 +122,21 @@ const fail = (message) => {
   throw new Error(message)
 }
 
-const main = () => {
-  const javaHome = process.env.JAVA_HOME?.trim()
-  const javaBinary = process.platform === 'win32' ? 'java.exe' : 'java'
-  if (!javaHome || !existsSync(join(javaHome, 'bin', javaBinary))) {
-    fail('Ustaw JAVA_HOME na JDK 17+ (cordova-android 15 wymaga JDK 17).')
-  }
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
-  const androidHome = (process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT)?.trim()
-  if (!androidHome || !existsSync(androidHome)) {
-    fail('Ustaw ANDROID_HOME na katalog Android SDK.')
-  }
+/** Metadane artefaktu — sprawdzane bez Gradle przez check-mobile-artifact.mjs. */
+export const mobileProfile = ({ apiUrl, demoAccounts, requireDocuments = true }) => ({
+  apiUrl,
+  routerMode: 'hash',
+  demoAccounts: String(demoAccounts).trim().toLowerCase() === 'true',
+  documents: requireDocuments !== false,
+})
 
-  const apiUrl = process.env.VITE_PB_URL?.trim()
-  if (!apiUrl) {
-    fail('Ustaw VITE_PB_URL na adres API widziany z urządzenia, np. http://10.0.2.2:8080 dla emulatora.')
-  }
-  if (!/^https?:\/\//i.test(apiUrl)) {
-    fail('VITE_PB_URL musi być pełnym adresem http(s).')
-  }
-
-  if (!existsSync(join(CORDOVA_DIR, 'platforms', 'android'))) {
-    fail(
-      'Brak platformy Android. Uruchom najpierw: cd src-cordova && npx cordova platform add android@15.1.0',
-    )
-  }
-
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-  const requireDocuments = process.env.MOBILE_REQUIRE_DOCUMENTS !== 'false'
-  // Debug APK to wariant dev (ADR-0033 pkt 6). Release (A-09) nie może
-  // dziedziczyć kont demo — wtedy trzeba ustawić VITE_DEMO_ACCOUNTS=false.
-  const demoAccounts = process.env.VITE_DEMO_ACCOUNTS?.trim() || 'true'
-
+/**
+ * Buduje `src-cordova/www` do `dist-mobile` (web bez PWA, admin pod /admin/).
+ * Nie uruchamia Gradle; `--artifact` w CLI kończy pracę na tym etapie.
+ */
+export const assembleCordovaWww = ({ apiUrl, demoAccounts, requireDocuments = true }) => {
   execFileSync(npm, ['run', 'build:mobile', '-w', '@ordynariat/web'], {
     cwd: ROOT,
     stdio: 'inherit',
@@ -161,13 +150,13 @@ const main = () => {
     },
   })
 
-  if (!existsSync(join(WEB_DIST, 'index.html'))) {
-    fail('Build web nie utworzył apps/web/dist/index.html.')
+  if (!existsSync(join(WEB_MOBILE_DIST, 'index.html'))) {
+    fail('Build web nie utworzył apps/web/dist-mobile/index.html.')
   }
 
   // Panel organizatora trafia do APK pod /admin/index.html. Hash router,
   // bo Cordova nie ma fallbacku SPA dla history mode (ADR-0032).
-  execFileSync(npm, ['run', 'build', '-w', '@ordynariat/admin'], {
+  execFileSync(npm, ['run', 'build:mobile', '-w', '@ordynariat/admin'], {
     cwd: ROOT,
     stdio: 'inherit',
     shell: process.platform === 'win32',
@@ -179,13 +168,13 @@ const main = () => {
       VITE_DEMO_ACCOUNTS: demoAccounts,
     },
   })
-  if (!existsSync(join(ADMIN_DIST, 'index.html'))) {
-    fail('Build admin nie utworzył apps/admin/dist/index.html.')
+  if (!existsSync(join(ADMIN_MOBILE_DIST, 'index.html'))) {
+    fail('Build admin nie utworzył apps/admin/dist-mobile/index.html.')
   }
 
   rmSync(CORDOVA_WWW, { recursive: true, force: true })
-  cpSync(WEB_DIST, CORDOVA_WWW, { recursive: true })
-  cpSync(ADMIN_DIST, join(CORDOVA_WWW, 'admin'), { recursive: true })
+  cpSync(WEB_MOBILE_DIST, CORDOVA_WWW, { recursive: true })
+  cpSync(ADMIN_MOBILE_DIST, join(CORDOVA_WWW, 'admin'), { recursive: true })
   removePwaArtifacts(CORDOVA_WWW)
 
   const mobileIndex = toCordovaPage(readFileSync(CORDOVA_INDEX, 'utf8'), '/')
@@ -201,6 +190,52 @@ const main = () => {
   writeFileSync(CORDOVA_INDEX, mobileIndex)
   writeFileSync(CORDOVA_ADMIN_INDEX, mobileAdminIndex)
   validateCordovaWww({ wwwDir: CORDOVA_WWW, requireDocuments })
+  writeFileSync(
+    join(CORDOVA_WWW, MOBILE_PROFILE_FILE),
+    `${JSON.stringify(mobileProfile({ apiUrl, demoAccounts, requireDocuments }), null, 2)}\n`,
+  )
+}
+
+const main = () => {
+  const artifactOnly = process.argv.includes('--artifact')
+  if (!artifactOnly) {
+    const javaHome = process.env.JAVA_HOME?.trim()
+    const javaBinary = process.platform === 'win32' ? 'java.exe' : 'java'
+    if (!javaHome || !existsSync(join(javaHome, 'bin', javaBinary))) {
+      fail('Ustaw JAVA_HOME na JDK 17+ (cordova-android 15 wymaga JDK 17).')
+    }
+
+    const androidHome = (process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT)?.trim()
+    if (!androidHome || !existsSync(androidHome)) {
+      fail('Ustaw ANDROID_HOME na katalog Android SDK.')
+    }
+
+    if (!existsSync(join(CORDOVA_DIR, 'platforms', 'android'))) {
+      fail(
+        'Brak platformy Android. Uruchom najpierw: cd src-cordova && npx cordova platform add android@15.1.0',
+      )
+    }
+  }
+
+  const apiUrl = process.env.VITE_PB_URL?.trim()
+  if (!apiUrl) {
+    fail('Ustaw VITE_PB_URL na adres API widziany z urządzenia, np. http://10.0.2.2:8080 dla emulatora.')
+  }
+  if (!/^https?:\/\//i.test(apiUrl)) {
+    fail('VITE_PB_URL musi być pełnym adresem http(s).')
+  }
+
+  const requireDocuments = process.env.MOBILE_REQUIRE_DOCUMENTS !== 'false'
+  // Debug APK to wariant dev (ADR-0033 pkt 6). Release (A-09) nie może
+  // dziedziczyć kont demo — wtedy trzeba ustawić VITE_DEMO_ACCOUNTS=false.
+  const demoAccounts = process.env.VITE_DEMO_ACCOUNTS?.trim() || 'true'
+
+  assembleCordovaWww({ apiUrl, demoAccounts, requireDocuments })
+
+  if (artifactOnly) {
+    console.log(`Artefakt www: ${CORDOVA_WWW}`)
+    return
+  }
 
   execFileSync(npm, ['run', 'build:android'], {
     cwd: CORDOVA_DIR,

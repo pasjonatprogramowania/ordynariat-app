@@ -33,6 +33,12 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-safari', use: { ...devices['iPhone 13'] } },
     {
+      // Android WebView to nie Chromium, ale Pixel 7 łapie layout mobilny,
+      // safe-area i podstawowe API (A-13).
+      name: 'pixel-7',
+      use: { ...devices['Pixel 7'] },
+    },
+    {
       // Offline (T-11): service workers muszą być dozwolone, inaczej
       // test cache'owania nie ma sensu.
       name: 'chromium-offline',

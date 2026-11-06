@@ -59,4 +59,9 @@ describe('resolveFeedOrigin', () => {
   it('zostawia niepoprawny adres bez zmian', () => {
     expect(resolveFeedOrigin('nie-url', 'https://example.org', 'https://example.org')).toBe('nie-url')
   })
+
+  it('Cordova: strona i API mają różne originy, więc feed zostaje przy API', () => {
+    const feed = 'http://10.0.2.2:8080/api/ordynariat/ical/tok123/feed.ics'
+    expect(resolveFeedOrigin(feed, 'http://localhost', 'http://10.0.2.2:8080')).toBe(feed)
+  })
 })
