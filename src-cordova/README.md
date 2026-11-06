@@ -35,6 +35,14 @@ npm run mobile:build
 Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
 publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
 
+Build wymaga też dokumentów z `docs/to_display` — brak źródła albo pusty
+`www/documents` przerywa build. Świadomy profil bez dokumentów:
+`MOBILE_REQUIRE_DOCUMENTS=false`.
+
+Debug APK to wariant dev, więc domyślnie włącza konta demo
+(`VITE_DEMO_ACCOUNTS=true`). Przed wydaniem wyłącz je jawnie:
+`VITE_DEMO_ACCOUNTS=false`.
+
 ## PocketBase w Dockerze
 
 Aplikacja i wersja webowa mogą działać równocześnie na tym samym stosie:
