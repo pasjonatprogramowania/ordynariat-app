@@ -7,8 +7,14 @@ export type PostLoginRedirect = { kind: 'admin'; href: string } | { kind: 'accou
 export const ADMIN_PANEL_PATH = '/admin/'
 export const DEMO_ADMIN_EMAIL = 'demo@admin.pl'
 
+/** Cordova pakuje panel jako plik /admin/index.html (hash router, ADR-0032). */
+export const adminPanelHref = (): string => {
+  const isCordova = typeof window !== 'undefined' && 'cordova' in window
+  return isCordova ? '/admin/index.html' : ADMIN_PANEL_PATH
+}
+
 export const postLoginRedirect = (role: string | undefined): PostLoginRedirect =>
-  role === 'admin' ? { kind: 'admin', href: ADMIN_PANEL_PATH } : { kind: 'account' }
+  role === 'admin' ? { kind: 'admin', href: adminPanelHref() } : { kind: 'account' }
 
 /**
  * Konto demo organizatora nie może przeglądać aplikacji pielgrzyma - po

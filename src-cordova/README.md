@@ -57,6 +57,10 @@ src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
 To **debug APK** — nie jest podpisany kluczem release i nie nadaje się do
 sklepu. Release wymaga keystore’a poza repozytorium.
 
+APK zawiera też panel organizatora pod `http://localhost/admin/index.html`
+(build `apps/admin` z routerem hash). Konto demo organizatora trafia tam
+automatycznie po zalogowaniu.
+
 ## Emulator: mapa i lokalizacja
 
 Kafelki OpenStreetMap i geolokalizacja wymagają działającego DNS w emulatorze.

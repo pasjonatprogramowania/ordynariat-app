@@ -12,7 +12,7 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { writeQueue } from '@/app/queue'
-import { ADMIN_PANEL_PATH, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
+import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 
 export const initAppData = (onLastUpdated: (value: string | null) => void): (() => void) => {
   const session = useSessionStore()
@@ -29,7 +29,7 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const stopDemoAdminGuard = watch(
     () => session.user?.email,
     (email) => {
-      if (email?.trim().toLowerCase() === DEMO_ADMIN_EMAIL) window.location.replace(ADMIN_PANEL_PATH)
+      if (email?.trim().toLowerCase() === DEMO_ADMIN_EMAIL) window.location.replace(adminPanelHref())
     },
     { immediate: true },
   )

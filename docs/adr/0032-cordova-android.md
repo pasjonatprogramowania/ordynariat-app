@@ -55,8 +55,13 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
    `cordova-plugin-inappbrowser` (zewnętrzne linki i PDF w systemowej
    przeglądarce). Push natywny wymaga FCM/Firebase i nie jest częścią tego
    kroku; obecny push webowy (VAPID + Service Worker) nie działa w Cordovie.
-8. Budujemy **debug APK**. Release wymaga keystore’a, którego nie trzymamy w
+8. Budujemy **debug APK**. Release wymaga keystore'a, którego nie trzymamy w
    repozytorium; podpisanie release to osobny, świadomy krok wdrożeniowy.
+9. Panel organizatora (`apps/admin`) jest pakowany do APK pod
+   `/admin/index.html` z routerem hash (`VITE_ROUTER_MODE=hash`), bo Cordova
+   nie ma serwerowego fallbacku SPA dla history mode. Dzięki temu konto demo
+   organizatora przechodzi do panelu w tej samej aplikacji i korzysta z tego
+   samego API co aplikacja pielgrzyma.
 
 ## Konsekwencje
 
@@ -72,7 +77,10 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
 
 - Dwa systemy budowania: Vite (UI) i Cordova/Gradle (native). Build mobilny
   wymaga JDK 17+, Android SDK 36 i sieci do pobrania Gradle.
-- Debug APK nie jest podpisany kluczem release — nie nadaje się do sklepu.
+- Debug APK nie jest podpisany kluczem release - nie nadaje się do sklepu.
+- APK zawiera też panel organizatora (+~2,5 MB). Oba SPA dzielą origin
+  `http://localhost`, więc korzystają z tych samych kluczy sesji w
+  `localStorage` - logowanie/wylogowanie w jednym dotyczy drugiego.
 - Wersja mobilna nie korzysta z cache Service Workera; offline działa przez
   `localStorage` (przypięte pieśni, modlitwy, migawki dokumentów), a nie przez
   cache sieciowy PWA.

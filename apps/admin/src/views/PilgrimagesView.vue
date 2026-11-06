@@ -319,4 +319,19 @@ const confirmDelete = async (): Promise<void> => {
 .pilgrimage-actions {
   flex-wrap: wrap;
 }
+
+/* Telefon: same ikony akcji, żeby wiersz nie rozciągał się na cały ekran. */
+@media (max-width: 599px) {
+  .pilgrimage-actions {
+    flex-wrap: nowrap;
+  }
+
+  .pilgrimage-actions :deep(.q-btn__content) {
+    font-size: 0;
+  }
+
+  .pilgrimage-actions :deep(.q-icon) {
+    font-size: 24px;
+  }
+}
 </style>

@@ -1,9 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import { ADMIN_PANEL_PATH, postLoginRedirect, shouldRedirectDemoAdminToPanel } from '../postLoginRedirect'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  ADMIN_PANEL_PATH,
+  adminPanelHref,
+  postLoginRedirect,
+  shouldRedirectDemoAdminToPanel,
+} from '../postLoginRedirect'
+
+afterEach(() => {
+  delete (window as unknown as Record<string, unknown>).cordova
+})
 
 describe('postLoginRedirect', () => {
   it('konto admina trafia do panelu organizatora', () => {
     expect(postLoginRedirect('admin')).toEqual({ kind: 'admin', href: ADMIN_PANEL_PATH })
+  })
+
+  it('w Cordovie panel jest plikiem /admin/index.html (hash router)', () => {
+    ;(window as unknown as Record<string, unknown>).cordova = {}
+    expect(adminPanelHref()).toBe('/admin/index.html')
+    expect(postLoginRedirect('admin')).toEqual({ kind: 'admin', href: '/admin/index.html' })
   })
 
   it('zwykły użytkownik zostaje w aplikacji pielgrzyma', () => {

@@ -5,14 +5,19 @@
  * Każdy widok ładuje się leniwie; kontekst pielgrzymki NIE jest segmentem
  * ścieżki poza trasą jawnie wskazującą pielgrzymkę.
  */
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { decideGuard } from './guards'
 import { routes } from './routes'
 
 export const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  // Cordova serwuje panel jako /admin/index.html, bez fallbacku SPA dla
+  // deep-linków - wtedy tylko hash przeżywa odświeżenie (ADR-0032).
+  history:
+    import.meta.env.VITE_ROUTER_MODE === 'hash'
+      ? createWebHashHistory(import.meta.env.BASE_URL)
+      : createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior: () => ({ top: 0 }),
 })

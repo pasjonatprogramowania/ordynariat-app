@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const WEB_DIST = join(ROOT, 'apps', 'web', 'dist')
+const ADMIN_DIST = join(ROOT, 'apps', 'admin', 'dist')
 const CORDOVA_DIR = join(ROOT, 'src-cordova')
 const CORDOVA_WWW = join(CORDOVA_DIR, 'www')
 const CORDOVA_INDEX = join(CORDOVA_WWW, 'index.html')
@@ -84,8 +85,26 @@ const main = () => {
     fail('Build web nie utworzył apps/web/dist/index.html.')
   }
 
+  // Panel organizatora trafia do APK pod /admin/index.html. Hash router,
+  // bo Cordova nie ma fallbacku SPA dla history mode (ADR-0032).
+  execFileSync(npm, ['run', 'build', '-w', '@ordynariat/admin'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    env: {
+      ...process.env,
+      VITE_BASE_PATH: '/admin/',
+      VITE_PB_URL: apiUrl,
+      VITE_ROUTER_MODE: 'hash',
+    },
+  })
+  if (!existsSync(join(ADMIN_DIST, 'index.html'))) {
+    fail('Build admin nie utworzył apps/admin/dist/index.html.')
+  }
+
   rmSync(CORDOVA_WWW, { recursive: true, force: true })
   cpSync(WEB_DIST, CORDOVA_WWW, { recursive: true })
+  cpSync(ADMIN_DIST, join(CORDOVA_WWW, 'admin'), { recursive: true })
 
   const html = readFileSync(CORDOVA_INDEX, 'utf8')
   const mobileHtml = toCordovaIndex(html)
