@@ -279,6 +279,7 @@
     "invalidCode": "Kod to 6 cyfr",
     "attemptsLeft": "Pozostały próby: {count}. Po pięciu błędnych próbach wyślij nowy kod.",
     "tooManyAttempts": "Zbyt wiele błędnych prób. Wyślij nowy kod.",
+    "codeExpired": "Kod wygasł. Wyślij nowy.",
     "error": "Nie udało się zalogować. Spróbuj ponownie."
   },
   "signup": {

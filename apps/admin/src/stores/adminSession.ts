@@ -14,15 +14,19 @@ import {
   SessionStore,
   toAppError,
 } from '@ordynariat/api-client'
-import type { AuthSession, Result, User } from '@ordynariat/shared'
+import type { AuthSession, PendingOtp, Result, User } from '@ordynariat/shared'
 import {
   API_TIMEOUT_MS,
+  browserLocalStorage,
   fail,
   ok,
   OTP_RESEND_SECONDS,
   otpCodeSchema,
   otpRequestSchema,
+  pendingOtpExpiresAt,
+  readPendingOtp,
   toUser,
+  writePendingOtp,
 } from '@ordynariat/shared'
 
 const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
@@ -45,11 +49,31 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
 
   const user = ref<User | null>(null)
   const expiresAt = ref<string | null>(null)
-  const pendingEmail = ref('')
-  const pendingOtpId = ref('')
-  const resendAvailableAt = ref(0)
+  const restoredPending = readPendingOtp(browserLocalStorage(), 'admin')
+  const pendingEmail = ref(restoredPending?.email ?? '')
+  const pendingOtpId = ref(restoredPending?.otpId ?? '')
+  const resendAvailableAt = ref(restoredPending?.resendAvailableAt ?? 0)
   // Token w ref — getter SessionStore czyta localStorage i nie jest reaktywny.
   const token = ref(session.token)
+
+  const persistPendingOtp = (): void => {
+    const pending: PendingOtp | null = pendingOtpId.value
+      ? {
+          email: pendingEmail.value,
+          otpId: pendingOtpId.value,
+          resendAvailableAt: resendAvailableAt.value,
+          expiresAt: pendingOtpExpiresAt(),
+        }
+      : null
+    writePendingOtp(browserLocalStorage(), pending, 'admin')
+  }
+
+  const clearPendingOtp = (): void => {
+    pendingEmail.value = ''
+    pendingOtpId.value = ''
+    resendAvailableAt.value = 0
+    writePendingOtp(browserLocalStorage(), null, 'admin')
+  }
 
   const isAuthenticated = computed(() => Boolean(token.value))
   /** Oczekujący kod pochodzi z konta demo - wtedy obowiązuje kod `12345`. */
@@ -83,6 +107,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
       pendingEmail.value = parsed.data.email.trim().toLowerCase()
       pendingOtpId.value = DEMO_OTP_ID
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      persistPendingOtp()
       return ok({ otpId: DEMO_OTP_ID })
     }
     const result = await repos.auth.requestOtp({ email: parsed.data.email })
@@ -90,6 +115,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
       pendingEmail.value = parsed.data.email
       pendingOtpId.value = result.data.otpId
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
+      persistPendingOtp()
     }
     return result
   }
@@ -119,8 +145,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
         token.value = response.token
         user.value = parsedUser.data
         expiresAt.value = nextExpiresAt
-        pendingOtpId.value = ''
-        pendingEmail.value = ''
+        clearPendingOtp()
         return { ok: true, data: { token: response.token, user: parsedUser.data, expiresAt: nextExpiresAt } }
       } catch (error) {
         return fail(toAppError(error))
@@ -149,7 +174,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
       token.value = result.data.token
       user.value = result.data.user
       expiresAt.value = result.data.expiresAt
-      pendingOtpId.value = ''
+      clearPendingOtp()
     }
     return result
   }
@@ -160,8 +185,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     token.value = ''
     user.value = null
     expiresAt.value = null
-    pendingOtpId.value = ''
-    pendingEmail.value = ''
+    clearPendingOtp()
     clearCache({ namespace: 'admin' })
   }
 

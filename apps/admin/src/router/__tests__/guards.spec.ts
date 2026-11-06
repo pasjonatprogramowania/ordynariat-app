@@ -110,6 +110,42 @@ describe('decideGuard - przekierowania', () => {
       ),
     ).toEqual({ name: 'admin-no-access' })
   })
+
+  it('ekran kodu bez oczekującego OTP wraca na logowanie z komunikatem', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: false,
+          isAdmin: false,
+          hasContext: false,
+          requiresAdmin: false,
+          requiresContext: false,
+          guestOnly: true,
+          requiresPendingOtp: true,
+          hasPendingOtp: false,
+        },
+        '/logowanie/kod',
+      ),
+    ).toEqual({ name: 'admin-login', query: { expired: '1' } })
+  })
+
+  it('ekran kodu z oczekującym OTP przechodzi bez przekierowania', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: false,
+          isAdmin: false,
+          hasContext: false,
+          requiresAdmin: false,
+          requiresContext: false,
+          guestOnly: true,
+          requiresPendingOtp: true,
+          hasPendingOtp: true,
+        },
+        '/logowanie/kod',
+      ),
+    ).toBeNull()
+  })
 })
 
 describe('tabela tras - kompletność', () => {

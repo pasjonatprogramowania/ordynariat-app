@@ -55,8 +55,14 @@ npm run mobile:build -- --release
 
 `VITE_PB_URL` jest adresem API **widzianym z urządzenia**. Dla emulatora
 Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
-publicznego HTTPS. Bez tej zmiennej build kończy się błędem. Release odrzuca
-`http://`, brak `MOBILE_VERSION_CODE` i `VITE_DEMO_ACCOUNTS=true`.
+publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
+
+Profil dev domyślnie ustawia `VITE_DEMO_ACCOUNTS=true`, więc APK zawiera konta
+demo (`demo@user.pl` / `demo@admin.pl`, kod `12345`). Po stronie API muszą być
+włączone `APP_ENV=development`, `OTP_TEST_ENDPOINT_ENABLED=true` i
+`DEMO_LOGIN_ENABLED=true`. Aby zbudować dev bez kont demo, ustaw
+`VITE_DEMO_ACCOUNTS=false`. Release wymusza `false` i odrzuca `http://`, brak
+`MOBILE_VERSION_CODE` oraz `VITE_DEMO_ACCOUNTS=true`.
 
 `VITE_PUBLIC_APP_URL` to publiczny HTTPS aplikacji. Bez niego PDF-y z
 `/documents/...` i linki do pieśni/modlitw nie mają adresu osiągalnego poza

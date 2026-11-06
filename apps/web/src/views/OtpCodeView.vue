@@ -4,7 +4,7 @@
  * Kod wygasa po 15 minutach (ADR-0003) - po wygaśnięciu prosimy o nowy.
  * R-08: po pięciu błędnych próbach UI wymaga wysłania nowego kodu.
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { OtpCodeInput, ResendCooldown } from '@ordynariat/ui'
@@ -25,6 +25,14 @@ const valid = computed(() =>
   session.isDemoPending ? code.value === '12345' : otpCodeSchema.safeParse(code.value).success,
 )
 const blocked = computed(() => attempts.value >= OTP_MAX_ATTEMPTS)
+
+// A-06: po zabiciu procesu WebView wpis OTP mógł wygasnąć albo zniknąć.
+// Ekran bez `otpId` nie ma czego weryfikować - wracamy na logowanie.
+onMounted(() => {
+  if (!session.pendingOtpId) {
+    void router.replace({ name: 'logowanie', query: { expired: '1' } })
+  }
+})
 
 const verify = async (): Promise<void> => {
   error.value = ''

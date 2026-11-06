@@ -16,7 +16,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/logowanie/kod',
     name: 'admin-otp',
     component: () => import('@/views/OtpView.vue'),
-    meta: { titleKey: 'auth.codeLabel', guestOnly: true },
+    meta: { titleKey: 'auth.codeLabel', guestOnly: true, requiresPendingOtp: true },
   },
   {
     path: '/brak-dostepu',

@@ -7,8 +7,14 @@
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
 import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordynariat/api-client'
-import type { AuthSession, Result, User } from '@ordynariat/shared'
-import { API_TIMEOUT_MS } from '@ordynariat/shared'
+import type { AuthSession, PendingOtp, Result, User } from '@ordynariat/shared'
+import {
+  API_TIMEOUT_MS,
+  browserLocalStorage,
+  pendingOtpExpiresAt,
+  readPendingOtp,
+  writePendingOtp,
+} from '@ordynariat/shared'
 
 /** Repozytoria bez statycznego importu - typ znika w kompilacji (issue #168). */
 type Repositories = ReturnType<(typeof import('@ordynariat/api-client'))['createRepositories']>
@@ -21,16 +27,6 @@ const apiUrl = (): string => {
   throw new Error('Brak VITE_PB_URL w buildzie produkcyjnym')
 }
 
-/** Stan oczekującego kodu OTP - przeżywa odświeżenie strony (sessionStorage). */
-interface PendingOtp {
-  email: string
-  otpId: string
-  /** Moment (ms), od którego można poprosić o kolejny kod. */
-  resendAvailableAt: number
-}
-
-const PENDING_OTP_KEY = 'ordynariat:otp-pending'
-
 /** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
 const DEMO_OTP_ID = 'demo'
 const DEMO_CODE = '12345'
@@ -39,33 +35,6 @@ const DEMO_EMAILS = ['demo@user.pl', 'demo@admin.pl'] as const
 const isDemoAccountEmail = (email: string): boolean =>
   import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&
   (DEMO_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
-
-/** Odczyt zapisanego stanu; uszkodzony albo obcy kształt ignorujemy. Kod OTP nigdy tu nie trafia. */
-const readPendingOtp = (): PendingOtp | null => {
-  try {
-    const raw = sessionStorage.getItem(PENDING_OTP_KEY)
-    if (!raw) return null
-    const value: unknown = JSON.parse(raw)
-    if (typeof value !== 'object' || value === null) return null
-    if (!('email' in value) || !('otpId' in value) || !('resendAvailableAt' in value)) return null
-    const { email, otpId, resendAvailableAt } = value
-    if (typeof email !== 'string' || typeof otpId !== 'string' || typeof resendAvailableAt !== 'number') {
-      return null
-    }
-    return { email, otpId, resendAvailableAt }
-  } catch {
-    return null
-  }
-}
-
-const writePendingOtp = (pending: PendingOtp | null): void => {
-  try {
-    if (pending === null) sessionStorage.removeItem(PENDING_OTP_KEY)
-    else sessionStorage.setItem(PENDING_OTP_KEY, JSON.stringify(pending))
-  } catch {
-    /* tryb prywatny - stan zostaje tylko w pamięci */
-  }
-}
 
 export const useSessionStore = defineStore('session', () => {
   let reposPromise: Promise<Repositories> | null = null
@@ -85,28 +54,29 @@ export const useSessionStore = defineStore('session', () => {
   /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */
   const token = ref<string | null>(null)
   const expiresAt = ref<string | null>(null)
-  const restoredPending = readPendingOtp()
+  const restoredPending = readPendingOtp(browserLocalStorage(), 'web')
   const pendingEmail = ref(restoredPending?.email ?? '')
   const pendingOtpId = ref(restoredPending?.otpId ?? '')
   /** Moment (ms), od którego można poprosić o kolejny kod (ADR-0011 § 4). */
   const resendAvailableAt = ref(restoredPending?.resendAvailableAt ?? 0)
 
-  const persistPendingOtp = (): void =>
-    writePendingOtp(
-      pendingOtpId.value
-        ? {
-            email: pendingEmail.value,
-            otpId: pendingOtpId.value,
-            resendAvailableAt: resendAvailableAt.value,
-          }
-        : null,
-    )
+  const persistPendingOtp = (): void => {
+    const pending: PendingOtp | null = pendingOtpId.value
+      ? {
+          email: pendingEmail.value,
+          otpId: pendingOtpId.value,
+          resendAvailableAt: resendAvailableAt.value,
+          expiresAt: pendingOtpExpiresAt(),
+        }
+      : null
+    writePendingOtp(browserLocalStorage(), pending, 'web')
+  }
 
   const clearPendingOtp = (): void => {
     pendingEmail.value = ''
     pendingOtpId.value = ''
     resendAvailableAt.value = 0
-    writePendingOtp(null)
+    writePendingOtp(browserLocalStorage(), null, 'web')
   }
 
   const isAuthenticated = computed(() => Boolean(token.value))

@@ -35,11 +35,14 @@ router.beforeEach((to) => {
       hasContext: context.hasContext || fromParams,
       requiresAdmin: to.meta.requiresAdmin === true,
       requiresContext: to.meta.requiresAdminContext === true,
+      requiresPendingOtp: to.meta.requiresPendingOtp === true,
+      hasPendingOtp: Boolean(session.pendingOtpId),
       guestOnly: to.meta.guestOnly === true,
     },
     to.fullPath,
   )
   if (decision?.redirect) return { name: decision.name, query: { redirect: decision.redirect } }
+  if (decision?.query) return { name: decision.name, query: decision.query }
   if (decision) return { name: decision.name }
   return true
 })
