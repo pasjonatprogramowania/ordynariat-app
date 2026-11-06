@@ -13,6 +13,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { notifyLater } from '@/app/notifyLater'
 import { mapPilgrimIcon } from '@/icon-set'
+import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
@@ -188,8 +189,16 @@ const togglePanel = (): void => {
 
 const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
 
-const navigationUrl = (lat: number, lng: number): string =>
-  `https://www.openstreetmap.org/directions?to=${lat},${lng}`
+/** „Nawiguj" otwiera natywną aplikację map (Apple Maps / geo: / Google fallback). */
+const navUrl = (lat: number, lng: number, label?: string): string =>
+  buildNavigationUrl(lat, lng, { label })
+
+/** Kotwica do popupu Leafleta: target tylko dla linków http(s), geo: bez target. */
+const navAnchor = (lat: number, lng: number, label: string, text: string): string => {
+  const url = navUrl(lat, lng, label)
+  const target = navigationTarget(url) === '_blank' ? ' target="_blank" rel="noopener"' : ''
+  return `<a href="${url}"${target}>${text}</a>`
+}
 
 /** Od tego zoomu pokazujemy pojedyncze ikony zamiast numerów skupisk. */
 const CLUSTER_MAX_ZOOM = 15
@@ -295,7 +304,7 @@ const draw = (): void => {
         lat: first.lat as number,
         lng: first.lng as number,
         icon: eventIcon(),
-        popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br><a href="${navigationUrl(first.lat as number, first.lng as number)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
+        popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br>${navAnchor(first.lat as number, first.lng as number, first.placeName ?? '', escapeHtml(t('plan.navigate')))}`,
       }
     }),
   )
@@ -318,7 +327,7 @@ const draw = (): void => {
       lat: point.lat,
       lng: point.lng,
       icon: categoryIcon(point.category, point.icon),
-      popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br><a href="${navigationUrl(point.lat, point.lng)}" target="_blank" rel="noopener">${escapeHtml(t('plan.navigate'))}</a>`,
+      popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
     })),
   )
 
@@ -524,8 +533,8 @@ onBeforeUnmount(() => map?.remove())
                   dense
                   round
                   icon="mdi-navigation"
-                  :href="navigationUrl(point.lat, point.lng)"
-                  target="_blank"
+                  :href="navUrl(point.lat, point.lng, point.name)"
+                  :target="navigationTarget(navUrl(point.lat, point.lng, point.name))"
                   rel="noopener"
                   :aria-label="t('plan.navigate')"
                   @click.stop

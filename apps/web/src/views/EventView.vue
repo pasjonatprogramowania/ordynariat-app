@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** Szczegóły wydarzenia z planu - dane z API, nawigacja przez OpenStreetMap. */
+/** Szczegóły wydarzenia z planu - dane z API, nawigacja przez natywną aplikację map. */
 import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import AddToCalendarButton from '@/features/plan/components/AddToCalendarButton.vue'
 import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
 import { buildGoogleCalendarUrl } from '@/features/plan/utils/googleCalendarLink'
@@ -23,7 +24,7 @@ const time = (value?: string): string =>
   value ? new Date(value).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
 const navigationUrl = computed(() =>
   event.value?.lat != null && event.value.lng != null
-    ? `https://www.openstreetmap.org/directions?to=${event.value.lat},${event.value.lng}`
+    ? buildNavigationUrl(event.value.lat, event.value.lng, { label: event.value.placeName ?? '' })
     : '',
 )
 /** Adres Google Calendar (czysty link, bez żądań) i pliku `.ics` wydarzenia. */
@@ -101,7 +102,7 @@ watchEffect(() => {
           icon="mdi-navigation"
           :label="t('plan.navigate')"
           :href="navigationUrl"
-          target="_blank"
+          :target="navigationTarget(navigationUrl)"
           rel="noopener"
         />
         <AddToCalendarButton v-if="event" :event="event" :ics-url="icsUrl" :google-url="googleUrl" />

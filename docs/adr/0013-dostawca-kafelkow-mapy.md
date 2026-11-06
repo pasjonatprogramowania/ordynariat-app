@@ -1,6 +1,7 @@
 # ADR-0013: Dostawca kafelków mapy i renderowanie mapy
 
 - **Status:** Zatwierdzony
+- **Uszczegółowienie:** § 7 (cel przycisku „Nawiguj") zastąpiony przez [ADR-0031](0031-nawigacja-natywne-aplikacje-map.md) (2026-11-06). Podkład mapy i pozostałe punkty bez zmian.
 - **Data:** 2026-10-22
 - **Decydenci:** Zespół projektu (decyzja właściciela produktu: pasjonatprogramowania)
 - **Dotyczy:** `apps/web/src/features/map`, `apps/admin/src/features/content/mapPoints`, `packages/shared/src/constants/maps.ts`, `packages/ui`, `apps/web/vite.config.ts`, `infra/caddy`

@@ -4,6 +4,7 @@ import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { notifyLater } from '@/app/notifyLater'
+import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useUserPointsStore } from '@/stores/userPoints'
 
@@ -16,8 +17,8 @@ onMounted(() => {
   if (id) void userPoints.load(id)
 })
 
-const navigationUrl = (lat: number, lng: number): string =>
-  `https://www.openstreetmap.org/directions?to=${lat},${lng}`
+const navigationUrl = (lat: number, lng: number, label?: string): string =>
+  buildNavigationUrl(lat, lng, { label })
 
 const remove = async (id: string): Promise<void> => {
   const removed = await userPoints.remove(id)
@@ -56,8 +57,8 @@ const remove = async (id: string): Promise<void> => {
               dense
               round
               icon="mdi-navigation"
-              :href="navigationUrl(point.lat, point.lng)"
-              target="_blank"
+              :href="navigationUrl(point.lat, point.lng, point.name)"
+              :target="navigationTarget(navigationUrl(point.lat, point.lng, point.name))"
               rel="noopener"
               :aria-label="t('plan.navigate')"
             />
