@@ -9,16 +9,34 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { subscribeNetworkStatus, type NetworkStatusEvent } from '@/app/networkEvents'
 
+/** Cordova network-information dopisuje `type` do `navigator.connection`. */
+type CordovaConnection = { readonly type?: string }
+type NavigatorWithConnection = Navigator & { readonly connection?: CordovaConnection }
+
+const cordovaOnline = (): boolean | null => {
+  if (typeof navigator === 'undefined') return null
+  const connection = (navigator as NavigatorWithConnection).connection
+  if (typeof connection?.type !== 'string') return null
+  // Plugin zwraca `none` bez sieci; każdy inny typ (wifi, 4g, unknown) to online.
+  return connection.type !== 'none'
+}
+
 export const useNetworkStatus = () => {
   const network = useQuasar()?.network
-  const isOnline = ref(network ? network.online : typeof navigator === 'undefined' ? true : navigator.onLine)
+  const readOnline = (): boolean => {
+    const fromCordova = cordovaOnline()
+    if (fromCordova !== null) return fromCordova
+    if (typeof navigator === 'undefined') return true
+    return network?.online ?? navigator.onLine
+  }
+  const isOnline = ref(readOnline())
   const lastCheckAt = ref(new Date().toISOString())
   let unsubscribe: (() => void) | null = null
 
   // Zdarzenie z Cordovy niesie stan wprost - `navigator.onLine` bywa wtedy
   // nieaktualny, więc nie polegamy na samym odczycie.
   const update = (status?: NetworkStatusEvent): void => {
-    isOnline.value = status ? status === 'online' : (network?.online ?? navigator.onLine)
+    isOnline.value = status ? status === 'online' : readOnline()
     lastCheckAt.value = new Date().toISOString()
   }
 
@@ -42,10 +60,13 @@ export const useNetworkStatus = () => {
 
   onMounted(() => {
     unsubscribe = subscribeNetworkStatus(update)
+    // `navigator.connection.type` istnieje dopiero po wczytaniu pluginów.
+    document.addEventListener('deviceready', update, { once: true })
   })
   onUnmounted(() => {
     unsubscribe?.()
     unsubscribe = null
+    document.removeEventListener('deviceready', update)
   })
 
   return { isOnline, lastCheckAt, reportNetworkFailure, reportNetworkSuccess }

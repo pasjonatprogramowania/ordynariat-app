@@ -1,5 +1,5 @@
-// Test transformacji stron dla Cordova: pod file:// ścieżki absolutne
-// wskazują na system plików, a nie na katalog aplikacji. Walidacja pilnuje
+// Test transformacji stron dla Cordova: pod http://localhost ścieżki absolutne
+// wskazują na root serwera, a nie na katalog aplikacji. Walidacja pilnuje
 // kompletności www (index, admin, dokumenty, brak martwego PWA).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -80,8 +80,8 @@ export const bootstrap = async (): Promise<void> => {
     iconSet: pilgrimIconSet,
     config: quasarConfig,
     // Android WebView: `navigator.connection` nie ma addEventListener,
-    // więc AppNetwork wywala instalację. W Cordovie stan sieci obsługuje
-    // useNetworkStatus + cordova-plugin-network-information.
+    // więc AppNetwork wywala instalację. W Cordovie stan sieci czyta
+    // useNetworkStatus z cordova-plugin-network-information po `deviceready`.
     plugins: isCordova ? {} : { AppNetwork },
   })
 

@@ -33,8 +33,8 @@ const APK_PATH = join(
 const DEAD_PWA_ARTIFACTS = ['sw.js', 'manifest.webmanifest']
 
 /**
- * Pod `file://`/Cordova ścieżki `/icons/...` wskazują na root systemu plików,
- * a nie na katalog aplikacji. Zamieniamy je na względne i dokładamy
+ * W Cordowie strona działa pod `http://localhost/...` (scheme w `config.xml`),
+ * więc ścieżki `/icons/...` trzeba zamienić na względne i dołożyć
  * `cordova.js`. Dla admina (`basePath = '/admin/'`) prefiks `/admin/` znika,
  * a pozostałe ścieżki rootowe schodzą o katalog wyżej (`../`).
  * Adresy `http(s)://` i `//` pozostają bez zmian.
