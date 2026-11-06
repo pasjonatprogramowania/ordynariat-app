@@ -186,6 +186,19 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
     return e.json(400, { code: 'invalid_code' })
   }
 
+  // Ostatnie konto superadministratora nie może zostać usunięte także przez
+  // proces RODO (S-06) - bez tego kroku DELETE omijałby blokadę w hooku kont.
+  let account = null
+  try {
+    account = $app.findRecordById('users', userId)
+    if (account.get('is_superadmin') === true) {
+      const supers = $app.findRecordsByFilter('users', 'is_superadmin = true', '', 2, 0)
+      if (!supers || supers.length <= 1) return e.json(403, { code: 'last_superadmin' })
+    }
+  } catch (err) {
+    return e.json(404, { code: 'account_not_found' })
+  }
+
   try {
     row.set('confirmed', true)
     $app.save(row)
@@ -248,7 +261,6 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
         } catch (err) {}
       }
     } catch (err) {}
-    const account = $app.findRecordById('users', userId)
     $app.delete(account)
     try {
       gdpr.clearDeletionCode(token)

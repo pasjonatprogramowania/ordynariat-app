@@ -69,7 +69,7 @@ w panelu `/_/` lub przez migrację seedującą.
 | `otp.duration` | **900` s (15 min)** | wymóg właściciela produktu |
 | `otp.length` | 6 | kompromis wygoda/entropia; bezpieczeństwo opiera się na limitach |
 | `authToken.duration` | 2592000 (30 dni) | sesja długa, żeby offline działał dla zalogowanych |
-| `createRule` | `""` (otwarta) | każdy może założyć konto |
+| `createRule` | `null` (zamknięta) | konto zakłada wyłącznie hook OTP przy pierwszym kodzie; publiczny POST jest odrzucany |
 | `verificationTemplate` | — | **nie używamy** weryfikacji e-mail osobnym linkiem; wystarcza potwierdzenie kodem |
 
 Relacje użytkownik↔pielgrzymka wynikają z kolekcji `participants`, **nie** z listy
@@ -512,7 +512,7 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 
 | Kolekcja | List / View | Create | Update / Delete |
 | --- | --- | --- | --- |
-| `users` | własny rekord: `id = @request.auth.id`; admin: zwykli użytkownicy jego pielgrzymki lub bez przypisania (bez kont superadminów) | `""` (otwarta rejestracja; hook zeruje `role`, `verified` i przypisanie) | własny rekord (bez `email`/`verified`/roli) lub superadmin; **admin nie zmienia e-maila ani `verified` i nie dotyka innych adminów** |
+| `users` | własny rekord: `id = @request.auth.id`; admin: zwykli użytkownicy jego pielgrzymki lub bez przypisania (bez kont superadminów) | `null` (tylko hook OTP i superuser; konto startuje bez profilu i zgód) | własny rekord (bez `email`/`verified`/roli) lub superadmin; **admin nie zmienia e-maila ani `verified` i nie dotyka innych adminów**; usunięcie tylko przez superadmina/RODO, nigdy self-delete |
 | `pilgrimages` | `status = "published"` (publicznie) | admin: wszystko | admin | admin |
 | `groups` | pielgrzymka publiczna | admin | admin | admin |
 | `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
@@ -525,9 +525,9 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `content_imports` | brak dostępu (`null`) | tylko backend (import) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
-| `retention_reports` | admin | tylko backend | admin (bez usuwania) |
-| `security_events` | admin | tylko backend | zakaz edycji i usuwania |
-| `data_requests` | admin lub właściciel | tylko backend | admin (zmiana statusu) |
+| `retention_reports` | superadministrator | tylko backend | superadministrator (bez usuwania) |
+| `security_events` | superadministrator | tylko backend | zakaz edycji i usuwania |
+| `data_requests` | superadministrator, admin własnej pielgrzymki (przez `user.assigned_pilgrimage`) lub właściciel | tylko backend | superadministrator lub admin własnej pielgrzymki (zmiana statusu) |
 | `deletion_tokens` | brak | tylko backend | brak |
 
 **Zasady, których nie wolno złamać:**
@@ -547,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 7c1521b 2026-11-03 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji e02dbbc 2026-11-06 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram

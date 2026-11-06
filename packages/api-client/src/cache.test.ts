@@ -15,8 +15,8 @@ describe('cache', () => {
   })
 
   it('buduje klucz z wersją schematu i aplikacją', () => {
-    expect(cacheKey('songs', 'p1')).toBe('ordynariat:web:cache:v2:songs:p1')
-    expect(cacheKey('songs', 'p1', 'admin')).toBe('ordynariat:admin:cache:v2:songs:p1')
+    expect(cacheKey('songs', 'p1')).toBe('ordynariat:web:cache:v3:songs:p1')
+    expect(cacheKey('songs', 'p1', 'admin')).toBe('ordynariat:admin:cache:v3:songs:p1')
   })
 
   it('zapisuje i odczytuje wpis', () => {

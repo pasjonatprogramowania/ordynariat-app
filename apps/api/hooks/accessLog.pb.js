@@ -130,6 +130,7 @@ onRecordDeleteRequest((e) => {
           plan_days: 'remove_day',
           events: 'remove_event',
           map_points: 'remove_map_point',
+          users: 'delete_user',
         }
         snapshot = { userId: id, pilgrimageId: pg, action: ACTIONS[cname] || '' }
       }
