@@ -20,8 +20,20 @@ if (demoEnabled()) {
     // helperów lokalnie (ten sam wzorzec co w onRecordRequestOTPRequest.pb.js).
     const demo = require(__hooks + '/lib/demo-accounts.js')
 
+    // JSVM: `demoEnabled` z poziomu pliku nie jest widoczne w callbacku -
+    // definiujemy bramkę lokalnie (ten sam wzorzec co w pozostałych hookach).
+    const enabled = () => {
+      const testEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
+      return (
+        testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV')) &&
+        String($os.getenv('DEMO_LOGIN_ENABLED') || 'false')
+          .trim()
+          .toLowerCase() === 'true'
+      )
+    }
+
     // Druga bramka: nawet gdyby route powstał, poza allowlistą 404.
-    if (!demoEnabled()) return e.noContent(404)
+    if (!enabled()) return e.noContent(404)
 
     let email = ''
     let code = ''
