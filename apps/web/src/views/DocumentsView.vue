@@ -143,9 +143,11 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
             <q-item-section>
               <q-item-label>{{ doc.name }}</q-item-label>
               <q-item-label v-if="doc.description" caption>{{ doc.description }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <div v-if="doc.fileUrl" class="row items-center q-gutter-xs">
+              <div
+                v-if="doc.fileUrl"
+                class="row items-center q-gutter-xs q-mt-sm"
+                data-testid="document-actions"
+              >
                 <q-btn
                   v-if="isPdf(doc.fileUrl)"
                   outline

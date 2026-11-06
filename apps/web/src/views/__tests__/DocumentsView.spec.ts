@@ -102,6 +102,29 @@ describe('DocumentsView', () => {
     expect(wrapper.find('a[href="https://example.com/regulamin.pdf"]').exists()).toBe(true)
   })
 
+  it('akcje dokumentu są pod opisem, poza sekcją side (brak nachodzenia na telefonie)', async () => {
+    repos.documents.list.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'd1',
+          pilgrimage: 'p1',
+          name: 'Regulamin',
+          description: 'Zasady marszu.',
+          fileUrl: 'https://example.com/regulamin.pdf',
+          isPublished: true,
+        },
+      ],
+    })
+
+    const wrapper = await mountDocumentsView()
+    const item = wrapper.get('.q-item')
+    const actions = item.get('[data-testid="document-actions"]')
+
+    expect(item.find('.q-item__section--side').exists()).toBe(false)
+    expect(actions.element.closest('.q-item__section--main')).not.toBeNull()
+  })
+
   it('pusta lista pokazuje pusty stan', async () => {
     repos.documents.list.mockResolvedValue({ ok: true, data: [] })
 
