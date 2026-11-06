@@ -141,7 +141,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md items-center">
@@ -267,7 +267,7 @@ onMounted(async () => {
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

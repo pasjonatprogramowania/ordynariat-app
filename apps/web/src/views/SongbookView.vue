@@ -97,7 +97,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-input
       v-model="library.songs.query"
       name="songbook-search"
@@ -183,5 +183,5 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         </div>
       </template>
     </q-infinite-scroll>
-  </q-page>
+  </div>
 </template>

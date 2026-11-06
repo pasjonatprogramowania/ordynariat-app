@@ -6,9 +6,9 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <q-page padding class="text-center q-py-xl">
+  <div class="q-layout-padding text-center q-py-xl">
     <q-icon name="mdi-map-marker-off" size="56px" color="primary" />
     <p class="text-body2 text-grey-7 q-mt-sm">{{ t('notFound.description') }}</p>
     <q-btn color="primary" no-caps class="q-mt-md" :label="t('notFound.cta')" :to="{ name: 'plan' }" />
-  </q-page>
+  </div>
 </template>

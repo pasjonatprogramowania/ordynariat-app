@@ -30,7 +30,7 @@ const remove = async (id: string): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-btn
       flat
       color="primary"
@@ -75,5 +75,5 @@ const remove = async (id: string): Promise<void> => {
         </q-item-section>
       </q-item>
     </q-list>
-  </q-page>
+  </div>
 </template>

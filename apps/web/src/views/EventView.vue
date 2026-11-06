@@ -44,7 +44,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <template v-if="event">
       <q-btn
         flat
@@ -110,5 +110,5 @@ watchEffect(() => {
     </template>
 
     <EmptyState v-else icon="mdi-calendar-remove" :title="t('common.empty')" />
-  </q-page>
+  </div>
 </template>

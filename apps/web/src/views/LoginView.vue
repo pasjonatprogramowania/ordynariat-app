@@ -32,7 +32,7 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
 
@@ -74,5 +74,5 @@ const submit = async (): Promise<void> => {
         /admin/). Kod: 12345.
       </p>
     </div>
-  </q-page>
+  </div>
 </template>

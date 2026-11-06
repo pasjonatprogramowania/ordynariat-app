@@ -45,7 +45,7 @@ applyTextScale()
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-card flat bordered class="q-pa-md q-mb-md">
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
@@ -82,5 +82,5 @@ applyTextScale()
         />
       </div>
     </q-card>
-  </q-page>
+  </div>
 </template>

@@ -71,7 +71,7 @@ const resend = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <h2 class="text-h5 q-mb-sm">{{ t('auth.codeLabel') }}</h2>
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('auth.codeSent') }}</p>
@@ -115,5 +115,5 @@ const resend = async (): Promise<void> => {
         @resend="resend"
       />
     </div>
-  </q-page>
+  </div>
 </template>

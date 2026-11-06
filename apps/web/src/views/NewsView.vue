@@ -63,7 +63,7 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-banner v-if="error" class="bg-warning text-white q-mb-md" role="alert">
       {{ error }}
       <template #action>
@@ -156,7 +156,7 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         <q-img :src="lightboxUrl" fit="contain" class="news-lightbox__image" />
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

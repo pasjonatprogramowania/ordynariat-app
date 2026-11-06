@@ -118,7 +118,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <q-page padding data-testid="admin-participant-detail">
+  <div class="q-layout-padding" data-testid="admin-participant-detail">
     <div class="row items-center q-gutter-sm q-mb-md">
       <q-btn
         flat
@@ -316,5 +316,5 @@ onMounted(() => {
         @saved="onSaved"
       />
     </template>
-  </q-page>
+  </div>
 </template>

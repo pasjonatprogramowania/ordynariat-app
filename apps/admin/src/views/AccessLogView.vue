@@ -162,7 +162,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <!-- Retencja logów: 12 miesięcy (ADR-0010). -->
     <p class="text-caption text-grey-7 q-mb-md">{{ t('accessLog.retention') }}</p>
 
@@ -228,5 +228,5 @@ onMounted(() => {
         <q-td :props="props">{{ props.row.recordCount ?? '—' }}</q-td>
       </template>
     </q-table>
-  </q-page>
+  </div>
 </template>

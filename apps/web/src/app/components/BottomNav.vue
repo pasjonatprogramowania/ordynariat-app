@@ -9,7 +9,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <q-tabs align="justify" dense no-caps data-testid="bottom-nav">
+  <q-tabs align="justify" no-caps data-testid="bottom-nav">
     <q-route-tab :to="{ name: 'plan' }" icon="mdi-calendar-month" :label="t('nav.plan')" />
     <q-route-tab :to="{ name: 'modlitwy' }" icon="mdi-book-open-variant" :label="t('nav.prayers')" />
     <q-route-tab :to="{ name: 'spiewnik' }" icon="mdi-music-note" :label="t('nav.songbook')" />

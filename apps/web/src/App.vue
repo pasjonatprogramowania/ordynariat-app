@@ -6,8 +6,9 @@
  */
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { notifyLater } from '@/app/notifyLater'
+import { closeTopQuasarOverlay, installCordovaBackButton } from '@/app/backButton'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
@@ -20,9 +21,11 @@ const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/O
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const lastUpdatedAt = ref<string | null>(null)
 const drawerOpen = ref(false)
 let disposeAppData: (() => void) | undefined
+let disposeBackButton: (() => void) | undefined
 
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
 
@@ -46,6 +49,22 @@ const title = computed(() => {
 })
 
 onMounted(() => {
+  // Android Back: najpierw szuflada/dialog, potem historia, na końcu wyjście.
+  disposeBackButton = installCordovaBackButton({
+    closeTopOverlay: () => {
+      if (drawerOpen.value) {
+        drawerOpen.value = false
+        return true
+      }
+      return closeTopQuasarOverlay()
+    },
+    canGoBack: () => Boolean(router.options.history.state.back),
+    goBack: () => router.back(),
+    exitApp: () => {
+      const cordovaNavigator = navigator as Navigator & { app?: { exitApp?: () => void } }
+      cordovaNavigator.app?.exitApp?.()
+    },
+  })
   void import('@/app/appData').then(({ initAppData }) => {
     disposeAppData = initAppData((value) => {
       lastUpdatedAt.value = value
@@ -53,6 +72,7 @@ onMounted(() => {
   })
 })
 onUnmounted(() => {
+  disposeBackButton?.()
   disposeAppData?.()
 })
 
@@ -75,7 +95,7 @@ watch(offlineReady, (ready) => {
     </template>
 
     <template #actions>
-      <q-btn flat dense round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
+      <q-btn flat round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
     </template>
 
     <template #drawer>

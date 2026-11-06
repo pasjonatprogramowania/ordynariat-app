@@ -35,7 +35,7 @@ watch(
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="row items-center q-gutter-sm q-mb-md utd-print-toolbar">
       <q-btn flat no-caps icon="mdi-arrow-left" :label="t('common.back')" :to="{ name: 'dokumenty' }" />
       <q-btn
@@ -52,7 +52,7 @@ watch(
 
     <iframe v-if="doc?.fileUrl" :src="doc.fileUrl" :title="doc.name" class="utd-print-frame" />
     <EmptyState v-else :title="t('documents.preparing')" />
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

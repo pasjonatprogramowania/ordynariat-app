@@ -103,7 +103,7 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -233,7 +233,7 @@ const downloadDocument = (doc: PilgrimageDocument): void => {
         </q-dialog>
       </div>
     </template>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

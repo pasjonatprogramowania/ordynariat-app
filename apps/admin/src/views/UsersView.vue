@@ -56,6 +56,7 @@ const columns = computed(() => [
     label: t('users.pilgrimage'),
     field: 'assignedPilgrimage',
     align: 'left' as const,
+    headerClasses: 'gt-xs',
   },
   {
     name: 'createdAt',
@@ -63,8 +64,15 @@ const columns = computed(() => [
     field: 'createdAt',
     sortable: true,
     align: 'left' as const,
+    headerClasses: 'gt-xs',
   },
-  { name: 'lastLoginAt', label: t('users.lastLoginAt'), field: 'lastLoginAt', align: 'left' as const },
+  {
+    name: 'lastLoginAt',
+    label: t('users.lastLoginAt'),
+    field: 'lastLoginAt',
+    align: 'left' as const,
+    headerClasses: 'gt-xs',
+  },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
@@ -140,7 +148,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-6">
         <q-input v-model="search" :label="t('users.search')" outlined dense clearable>
@@ -162,6 +170,7 @@ onMounted(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      wrap-cells
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
@@ -178,38 +187,68 @@ onMounted(() => {
               {{ roleOf(props.row) }}
             </q-badge>
           </q-td>
-          <q-td key="assignedPilgrimage" :props="props">
+          <q-td key="assignedPilgrimage" :props="props" class="gt-xs">
             <span :class="{ 'text-grey-7': !props.row.assignedPilgrimage }">
               {{ pilgrimageName(props.row.assignedPilgrimage) }}
             </span>
           </q-td>
-          <q-td key="createdAt" :props="props">{{ formatDate(props.row.createdAt) }}</q-td>
-          <q-td key="lastLoginAt" :props="props">{{ formatDate(props.row.lastLoginAt) }}</q-td>
+          <q-td key="createdAt" :props="props" class="gt-xs">{{ formatDate(props.row.createdAt) }}</q-td>
+          <q-td key="lastLoginAt" :props="props" class="gt-xs">{{ formatDate(props.row.lastLoginAt) }}</q-td>
           <q-td key="actions" :props="props" class="text-right">
-            <q-btn
-              v-if="session.isSuperadmin"
+            <q-btn-dropdown
+              v-if="$q.screen.lt.sm"
               flat
-              dense
               round
-              icon="mdi-shield-account"
-              :aria-label="t('users.grant')"
-              @click="openRole(props.row)"
-            />
-            <q-btn
-              flat
-              no-caps
-              icon="mdi-map-marker-path"
-              :label="t('users.assign')"
-              @click="openPilgrimage(props.row)"
-            />
-            <q-btn
-              flat
-              dense
-              round
-              icon="mdi-email-edit"
-              :aria-label="t('users.emailTitle')"
-              @click="openEmail(props.row)"
-            />
+              icon="mdi-dots-vertical"
+              :aria-label="t('common.actions')"
+            >
+              <q-list>
+                <q-item
+                  v-if="session.isSuperadmin"
+                  v-close-popup
+                  clickable
+                  :aria-label="t('users.grant')"
+                  @click="openRole(props.row)"
+                >
+                  <q-item-section avatar><q-icon name="mdi-shield-account" /></q-item-section>
+                  <q-item-section>{{ t('users.grant') }}</q-item-section>
+                </q-item>
+                <q-item v-close-popup clickable @click="openPilgrimage(props.row)">
+                  <q-item-section avatar><q-icon name="mdi-map-marker-path" /></q-item-section>
+                  <q-item-section>{{ t('users.assign') }}</q-item-section>
+                </q-item>
+                <q-item v-close-popup clickable @click="openEmail(props.row)">
+                  <q-item-section avatar><q-icon name="mdi-email-edit" /></q-item-section>
+                  <q-item-section>{{ t('users.emailTitle') }}</q-item-section>
+                </q-item>
+              </q-list>
+            </q-btn-dropdown>
+            <template v-else>
+              <q-btn
+                v-if="session.isSuperadmin"
+                flat
+                dense
+                round
+                icon="mdi-shield-account"
+                :aria-label="t('users.grant')"
+                @click="openRole(props.row)"
+              />
+              <q-btn
+                flat
+                no-caps
+                icon="mdi-map-marker-path"
+                :label="t('users.assign')"
+                @click="openPilgrimage(props.row)"
+              />
+              <q-btn
+                flat
+                dense
+                round
+                icon="mdi-email-edit"
+                :aria-label="t('users.emailTitle')"
+                @click="openEmail(props.row)"
+              />
+            </template>
           </q-td>
         </q-tr>
       </template>
@@ -229,5 +268,5 @@ onMounted(() => {
       @saved="afterSaved"
     />
     <UserEmailDialog v-model="emailOpen" :user="emailTarget" @saved="afterSaved" />
-  </q-page>
+  </div>
 </template>

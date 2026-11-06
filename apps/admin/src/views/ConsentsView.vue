@@ -143,7 +143,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <p class="text-caption text-grey-7 q-mb-md">
       {{ t('context.label') }}: {{ context.active?.name ?? pilgrimageId }}
     </p>
@@ -227,5 +227,5 @@ onMounted(async () => {
     </q-table>
 
     <PaperConsentDialog v-model="paperOpen" :pilgrimage-id="pilgrimageId" @saved="fetchPage" />
-  </q-page>
+  </div>
 </template>

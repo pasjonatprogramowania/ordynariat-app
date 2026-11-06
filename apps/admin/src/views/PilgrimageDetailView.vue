@@ -83,7 +83,7 @@ const confirmArchive = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-btn flat dense no-caps color="primary" :label="t('common.back')" @click="backToList" />
     <h2 class="text-h5 q-mt-sm q-mb-xs">
       {{ t('pilgrimages.detailTitle') }} — {{ item?.name ?? pilgrimageId }}
@@ -206,7 +206,7 @@ const confirmArchive = async (): Promise<void> => {
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

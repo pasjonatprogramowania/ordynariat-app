@@ -228,7 +228,7 @@ const submitReport = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-btn
       flat
       :color="actionColor"
@@ -401,7 +401,7 @@ const submitReport = async (): Promise<void> => {
       </q-card>
     </q-dialog>
     <ShareSheet v-model="shareOpen" :title="song?.title ?? ''" :url="shareUrl" />
-  </q-page>
+  </div>
 </template>
 
 <style scoped>
