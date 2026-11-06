@@ -208,11 +208,9 @@ describe('writeQueue', () => {
     expect(await queue.pendingCount()).toBe(1)
   })
 
-  // A-04 nie jest jeszcze w bazie: dziś `attempts` rośnie dla `network`,
-  // więc test oczekujący braku inkrementacji musi pozostać pominięty.
-  it.skip('błąd network nie zwiększa attempts (A-04)', async () => {
+  it('błąd network nie zwiększa attempts (A-04)', async () => {
     const storage = createMemoryStorage()
-    const queue = createWriteQueue(senderReturning(retryableFailure()), storage)
+    const queue = createWriteQueue(senderReturning(networkFailure()), storage)
     await queue.enqueue({ kind: 'registration.submit', payload: {} })
 
     await queue.flush()
