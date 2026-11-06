@@ -9,6 +9,7 @@ import OtpCodeView from '../OtpCodeView.vue'
 const { sessionState } = vi.hoisted(() => ({
   sessionState: {
     isDemoPending: false,
+    pendingOtpId: 'otp-1',
     user: { id: 'u1', email: 'jan@example.com', role: 'user' },
     resendAvailableAt: 0,
     verifyOtp: vi.fn(),
@@ -25,6 +26,7 @@ async function mountOtp(redirect?: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
       { path: '/logowanie/kod', name: 'logowanie-kod', component: OtpCodeView },
       { path: '/mapa', name: 'mapa', component: { template: '<div />' } },
       { path: '/moje-konto', name: 'moje-konto', component: { template: '<div />' } },
