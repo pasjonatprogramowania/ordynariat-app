@@ -42,9 +42,11 @@ const routes = [
 ]
 
 /**
- * Cordova ładuje aplikację z `file://`, gdzie history mode nie przeżywa
- * reloadu ani deep-linku. Build mobilny ustawia `VITE_ROUTER_MODE=hash`;
- * PWA i web pozostają przy history mode (ADR-0007, ADR-0032).
+ * Cordova ładuje aplikację z `http://localhost/` (`scheme` i `hostname`
+ * w `src-cordova/config.xml`), gdzie history mode nie przeżywa reloadu ani
+ * deep-linku. Build mobilny ustawia `VITE_ROUTER_MODE=hash`; PWA i web
+ * pozostają przy history mode (ADR-0007, ADR-0032). Produkcja używa HTTPS
+ * i `scheme=https` (ADR-0033 pkt 6).
  */
 const history =
   import.meta.env.VITE_ROUTER_MODE === 'hash'

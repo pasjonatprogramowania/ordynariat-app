@@ -69,6 +69,11 @@ APK zawiera też panel organizatora pod `http://localhost/admin/index.html`
 (build `apps/admin` z routerem hash). Konto demo organizatora trafia tam
 automatycznie po zalogowaniu.
 
+Pełne wczytanie adresu panelu działa dla `/admin/index.html#/...` — router
+hash bazuje na ścieżce dokumentu. Adres `/admin/#/...` (katalog bez
+`index.html`) nie jest obsługiwany przez asset loader Cordovy i kończy się
+błędem; nie używaj go w linkach ani testach na urządzeniu.
+
 ## Emulator: mapa i lokalizacja
 
 Kafelki OpenStreetMap i geolokalizacja wymagają działającego DNS w emulatorze.
@@ -101,7 +106,8 @@ przybliżony punkt.
 Zainstalowane:
 
 - `cordova-plugin-geolocation` — „znajdź mnie” na mapie,
-- `cordova-plugin-network-information` — wiarygodny stan sieci/offline,
+- `cordova-plugin-network-information` — stan sieci/offline w
+  `useNetworkStatus` (odczyt `connection.type` po `deviceready`),
 - `cordova-plugin-inappbrowser` — zewnętrzne linki (YouTube, kalendarz, PDF)
   w systemowej przeglądarce.
 
@@ -116,10 +122,12 @@ Zainstalowane:
 
 ## Ograniczenia
 
-- Router w buildzie mobilnym działa w trybie hash (`#/plan`), bo `file://`
-  nie obsługuje history mode przy reloadzie.
+- Router w buildzie mobilnym działa w trybie hash (`#/plan`), bo aplikacja
+  pod `http://localhost` (scheme w `config.xml`) nie ma serwerowego fallbacku
+  SPA dla history mode przy reloadzie. Produkcja: `scheme=https`.
 - Service Worker PWA nie jest rejestrowany w Cordovie; offline działa przez
-  `localStorage` (przypięte pieśni, modlitwy, migawki dokumentów).
+  `localStorage` (przypięte pieśni, modlitwy, migawki dokumentów). Build usuwa
+  martwe `sw.js` i manifest PWA z `www` (A-12).
 - Podgląd PDF w `<iframe>` może być pusty w WebView Androida — linki
   „Drukuj/Pobierz” otwierają systemową przeglądarkę, która obsługuje PDF.
 - `usesCleartextTraffic=true` jest ustawione dla lokalnego HTTP. Przed

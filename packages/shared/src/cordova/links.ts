@@ -3,9 +3,10 @@
  * przeglądarce przez InAppBrowser `_system`. Android WebView nie obsługuje
  * nowych okien, a systemowa przeglądarka poprawnie otwiera też PDF-y.
  *
- * Linki wewnętrzne (ten sam origin, np. `/documents/...`) i schematy natywne
- * (`geo:`, `tel:`, `mailto:`) pozostają bez zmian — lokalne zasoby otwiera
- * natywny mostek (A-01), a schematy obsługuje `<allow-intent>` w config.xml.
+ * W APK aplikacja działa pod `http://localhost` (`scheme`/`hostname`
+ * w `config.xml`), więc linki wewnętrzne (ten sam origin, np. `/documents/...`)
+ * i schematy natywne (`geo:`, `tel:`, `mailto:`) pozostają bez zmian — lokalne
+ * zasoby otwiera natywny mostek (A-01), a schematy `<allow-intent>`.
  *
  * Namespace `cordova.InAppBrowser` pojawia się dopiero po asynchronicznym
  * wczytaniu `cordova_plugins.js`, więc pluginu szukamy przy kliknięciu, a nie
