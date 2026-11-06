@@ -26,9 +26,10 @@
 
   <preference name="BackgroundColor" value="#34474D" />
 
-  <!-- GPS jest funkcją dodatkową ("Znajdź mnie"), nie wymaganiem instalacji.
-       Zmienna GPS_REQUIRED=false jest w package.json (cordova.plugins) — Cordova
-       czyta zmienne pluginu stamtąd, nie z <preference>. -->
+  <!-- GPS jest funkcją dodatkową ("Znajdź mnie"), nie wymaganiem instalacji. -->
+  <plugin name="cordova-plugin-geolocation" spec="5.0.0">
+    <variable name="GPS_REQUIRED" value="false" />
+  </plugin>
 
   <!--
     Profil dev: http://localhost, bo WebView blokuje żądania do lokalnego API
