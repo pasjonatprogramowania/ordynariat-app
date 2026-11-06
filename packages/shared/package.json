@@ -9,6 +9,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./cordova": "./src/cordova/links.ts",
     "./i18n": "./src/i18n.ts",
     "./locales/pl.json": "./src/locales/pl.json"
   },

@@ -8,8 +8,8 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Dark, Quasar } from 'quasar'
+import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
-import { installCordovaLinkHandler } from './pwa/cordovaLinks'
 
 import './quasar-styles.sass'
 import '@ordynariat/ui/styles/quasar-surfaces.css'

@@ -5,6 +5,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { Dialog, Loading, Notify, Quasar } from 'quasar'
 import iconSet from 'quasar/icon-set/mdi-v7'
+import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 
 import '@quasar/extras/mdi-v7/mdi-v7.css'
 import 'quasar/src/css/index.sass'
@@ -20,6 +21,10 @@ import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui'
 import { useAdminSessionStore } from './stores/adminSession'
 import { applyAdminTextScale, applyAdminTheme, readAdminPrefs } from './utils/uiPrefs'
+
+// Panel jest pakowany do APK pod /admin/index.html — ten sam mostek linków
+// zewnętrznych co aplikacja pielgrzyma (A-03).
+installCordovaLinkHandler()
 
 const prefs = readAdminPrefs()
 if (prefs) applyAdminTextScale(prefs.fontScale)
