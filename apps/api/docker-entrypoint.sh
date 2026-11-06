@@ -10,6 +10,13 @@ set -eu
 # (0) Twarda walidacja sekretów. Puste lub deweloperskie wartości w produkcji
 # oznaczają odwracalne hasze IP albo jawny SMTP w bazie - lepiej nie wystartować.
 APP_ENV_NORM=$(printf '%s' "${APP_ENV:-production}" | tr '[:upper:]' '[:lower:]')
+# S-01: profil produkcyjny (compose bazowy) nie może wystartować z APP_ENV
+# innym niż production. Nakładki lokalne/staging/drill ustawiają DEPLOY_PROFILE.
+DEPLOY_PROFILE_NORM=$(printf '%s' "${DEPLOY_PROFILE:-production}" | tr '[:upper:]' '[:lower:]')
+if [ "$DEPLOY_PROFILE_NORM" = "production" ] && [ "$APP_ENV_NORM" != "production" ]; then
+    echo "[entrypoint] BŁĄD: profil produkcyjny wymaga APP_ENV=production (jest: ${APP_ENV:-brak})." >&2
+    exit 1
+fi
 if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
     echo "[entrypoint] BŁĄD: PB_ENCRYPTION_KEY musi mieć dokładnie 32 znaki." >&2
     exit 1

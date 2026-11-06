@@ -306,15 +306,18 @@ onRecordRequestOTPRequest((e) => {
   e.next()
 })
 
-// B-07 krok 5: endpoint testowy — WYŁĄCZNIE allowlista środowisk
-// deweloperskich (development/local/test). Poza nią (w tym production i brak
-// APP_ENV) route nie jest rejestrowany, więc odpowiedź to 404 bez śladu istnienia.
+// B-07 krok 5, S-01: endpoint testowy — allowlista środowisk deweloperskich
+// ORAZ jawna flaga OTP_TEST_ENDPOINT_ENABLED=true. Poza nimi (w tym production,
+// brak APP_ENV albo brak flagi) route nie jest rejestrowany, więc odpowiedź to
+// 404 bez śladu istnienia.
 const otpTestEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
-if (otpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+if (
+  otpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))
+) {
   routerAdd('GET', '/api/ordynariat/test/last-otp', (e) => {
     // Druga bramka w handlerze: nawet gdyby route powstał, poza allowlistą 404.
     const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
-    if (!otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+    if (!otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))) {
       return e.noContent(404)
     }
     const normEmail = (raw) => {
@@ -410,7 +413,7 @@ onMailerRecordOTPSend((e) => {
     // produkcja i brak APP_ENV nie zostawiają kodu w procesie.
     if (to && code && globalThis.__otpMailbox) {
       const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
-      if (otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+      if (otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))) {
         globalThis.__otpMailbox.remember(to, code, otpId, text)
       }
     }

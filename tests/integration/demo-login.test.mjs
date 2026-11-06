@@ -8,6 +8,7 @@ const { base, cleanup } = await ensureTestServer({
   port: 8112,
   env: {
     APP_ENV: 'test',
+    OTP_TEST_ENDPOINT_ENABLED: 'true',
     DEMO_LOGIN_ENABLED: 'true',
     PB_RATE_LIMITS_DISABLED: '1',
   },

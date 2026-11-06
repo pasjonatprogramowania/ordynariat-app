@@ -21,6 +21,11 @@ services:
         PB_SHA256: '${PB_SHA256:-}'
     # Jawny tag obrazu - compose bez `image:` oznaczałby domyślne `latest`.
     image: 'ordynariat-api:local'
+    environment:
+      # Lokalna nakładka nie jest profilem produkcyjnym (S-01). Puste APP_ENV
+      # w .env daje development; jawna wartość (np. test w CI) ma pierwszeństwo.
+      DEPLOY_PROFILE: development
+      APP_ENV: '${APP_ENV:-development}'
     # Publikacja portu 8090 na host - na produkcji port publikuje wyłącznie
     # Caddy, a panel /_/ jest tam niedostępny publicznie (ADR-0011 § 7).
     ports:

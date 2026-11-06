@@ -293,24 +293,31 @@ routerAdd('POST', '/api/ordynariat/gdpr/request', (e) => {
   return e.json(200, created)
 })
 
-// --- Endpoint testowy (tylko poza produkcją) -------------------------
-routerAdd('GET', '/api/ordynariat/test/last-deletion-code', (e) => {
-  const gdpr = require(__hooks + '/lib/gdpr.js')
-  const testEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
-  if (!testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
-    return e.noContent(404)
-  }
-  let token = ''
-  try {
-    const info = e.requestInfo()
-    token = String((info && info.query && info.query.token) || '')
-  } catch (err) {
-    token = ''
-  }
-  const code = gdpr.getDeletionCode(token)
-  if (!code) return e.noContent(404)
-  return e.json(200, { code: code })
-})
+// --- Endpoint testowy (S-01: tylko poza produkcją i z jawną flagą) -----
+const gdprTestEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
+if (
+  gdprTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))
+) {
+  routerAdd('GET', '/api/ordynariat/test/last-deletion-code', (e) => {
+    const gdpr = require(__hooks + '/lib/gdpr.js')
+    const testEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
+    if (
+      !testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))
+    ) {
+      return e.noContent(404)
+    }
+    let token = ''
+    try {
+      const info = e.requestInfo()
+      token = String((info && info.query && info.query.token) || '')
+    } catch (err) {
+      token = ''
+    }
+    const code = gdpr.getDeletionCode(token)
+    if (!code) return e.noContent(404)
+    return e.json(200, { code: code })
+  })
+}
 
 // --- Terminy wniosków: cron oznacza przekroczone 30 dni -----------------
 $app.cron().add('data-requests-overdue', '10 3 * * *', () => {

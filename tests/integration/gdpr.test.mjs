@@ -7,6 +7,8 @@ import { loginAs, superToken, makePilgrimageApi } from './_auth.mjs'
 const { base, cleanup } = await ensureTestServer({
   port: 8094,
   env: {
+    APP_ENV: 'test',
+    OTP_TEST_ENDPOINT_ENABLED: 'true',
     SMTP_HOST: '127.0.0.1',
     SMTP_PORT: '1028',
     SMTP_TLS: 'false',

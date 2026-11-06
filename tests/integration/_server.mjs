@@ -69,7 +69,9 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
         `--migrationsDir=${MIGRATIONS_DIR}`,
         `--hooksDir=${HOOKS_DIR}`,
       ],
-      { env: { ...process.env, APP_ENV: 'test', ...env }, stdio },
+      // Testowe endpointy OTP są domyślnie włączone w środowisku testowym;
+      // testy negatywne nadpisują APP_ENV albo flagę jawnie (S-01).
+      { env: { ...process.env, APP_ENV: 'test', OTP_TEST_ENDPOINT_ENABLED: 'true', ...env }, stdio },
     )
   const waitHealthy = async (child) => {
     const deadline = Date.now() + 60000

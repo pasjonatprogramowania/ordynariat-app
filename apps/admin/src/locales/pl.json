@@ -66,6 +66,7 @@
     "notAdmin": "Brak uprawnień",
     "notAdminHint": "To konto nie ma roli organizatora. Poproś administratora o nadanie roli.",
     "sessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
+    "codeExpired": "Kod wygasł. Wyślij nowy.",
     "resendHint": "Kolejny kod możesz poprosić za {seconds} s"
   },
   "context": {

@@ -18,6 +18,7 @@ services:
     volumes: !override
       - pb_data_staging:/pb/pb_data
     environment:
+      DEPLOY_PROFILE: staging
       APP_ENV: staging
       # Na stagingu dane demonstracyjne są potrzebne (osobna baza, fikstury).
       SEED_ON_START: '${SEED_ON_START:-true}'

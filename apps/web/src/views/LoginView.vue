@@ -2,10 +2,11 @@
 /** Logowanie kodem OTP - bez haseł (ADR-0003). Odpowiedź nigdy nie ujawnia, czy konto istnieje. */
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
@@ -35,6 +36,9 @@ const submit = async (): Promise<void> => {
   <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
+      <q-banner v-if="route.query.expired" dense class="bg-warning text-black q-mb-md">
+        {{ t('auth.codeExpired') }}
+      </q-banner>
 
       <q-input
         v-model="email"

@@ -12,6 +12,9 @@ export interface GuardState {
   requiresContext: boolean
   /** Trasa tylko dla gości (logowanie) - zalogowany nie ma tu czego szukać. */
   guestOnly?: boolean
+  /** Trasa weryfikacji kodu wymaga zapisanego (i niewygasłego) oczekującego OTP. */
+  requiresPendingOtp?: boolean
+  hasPendingOtp?: boolean
 }
 
 export interface GuardRedirect {
@@ -19,11 +22,16 @@ export interface GuardRedirect {
   name: string
   /** Oryginalna ścieżka - po zalogowaniu wracamy, skąd przyszedł organizator. */
   redirect?: string
+  /** Komunikat na ekranie docelowym (np. wygasły kod). */
+  query?: Record<string, string>
 }
 
 export const decideGuard = (state: GuardState, fullPath: string): GuardRedirect | null => {
   if (state.guestOnly && state.authenticated) {
     return { name: state.isAdmin ? 'admin-pilgrimages' : 'admin-no-access' }
+  }
+  if (state.requiresPendingOtp && !state.hasPendingOtp) {
+    return { name: 'admin-login', query: { expired: '1' } }
   }
   if (!state.requiresAdmin) return null
   if (!state.authenticated) return { name: 'admin-login', redirect: fullPath }

@@ -3,6 +3,7 @@
  */
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pendingOtpKey } from '@ordynariat/shared'
 import { useAdminSessionStore } from '../adminSession'
 
 const demoRecord = {
@@ -65,6 +66,7 @@ describe('adminSession: konto demo organizatora', () => {
     expect(session.isAuthenticated).toBe(true)
     expect(session.isAdmin).toBe(true)
     expect(session.user?.email).toBe('demo@admin.pl')
+    expect(localStorage.getItem(pendingOtpKey('admin'))).toBeNull()
   })
 
   it('błędny kod demo nie woła API', async () => {

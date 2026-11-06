@@ -29,6 +29,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: UTC
+      # Profil wdrożenia pilnuje, żeby baza produkcyjna nie wystartowała
+      # z APP_ENV innym niż production (S-01). Nakładki nadpisują tę wartość.
+      DEPLOY_PROFILE: 'production'
       APP_ENV: '${APP_ENV:-production}'
       # Publiczny adres aplikacji - używany m.in. do budowy linku iCal.
       APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
@@ -43,8 +46,12 @@ services:
       PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:?PB_ADMIN_PASSWORD jest wymagane}'
       # Seed danych demonstracyjnych tylko poza produkcją (D-02, D-13).
       SEED_ON_START: '${SEED_ON_START:-false}'
-      # Endpoint demo wymaga jednocześnie APP_ENV z allowlisty i tej flagi.
+      # Endpoint demo wymaga jednocześnie APP_ENV z allowlisty, flagi
+      # OTP_TEST_ENDPOINT_ENABLED i tej flagi.
       DEMO_LOGIN_ENABLED: '${DEMO_LOGIN_ENABLED:-false}'
+      # Testowe endpointy OTP (last-otp, last-deletion-code, demo-login):
+      # poza produkcją i tylko po jawnym włączeniu (S-01).
+      OTP_TEST_ENDPOINT_ENABLED: '${OTP_TEST_ENDPOINT_ENABLED:-false}'
       # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
       SMTP_HOST: '${SMTP_HOST:-}'
       SMTP_PORT: '${SMTP_PORT:-}'
