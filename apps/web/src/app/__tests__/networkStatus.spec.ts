@@ -27,13 +27,22 @@ const mountBar = (lastUpdatedAt: string | null = null) =>
     global: { plugins: [Quasar, i18n] },
   })
 
+const setCordovaConnection = (type: string | undefined): void => {
+  Object.defineProperty(window.navigator, 'connection', {
+    configurable: true,
+    get: () => (type === undefined ? undefined : { type }),
+  })
+}
+
 beforeEach(() => {
   online = true
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => online })
+  setCordovaConnection(undefined)
 })
 
 afterEach(() => {
   document.body.innerHTML = ''
+  Reflect.deleteProperty(window.navigator, 'connection')
 })
 
 describe('useNetworkStatus', () => {
@@ -76,6 +85,39 @@ describe('useNetworkStatus', () => {
 
     state.reportNetworkFailure()
     state.reportNetworkSuccess()
+    await nextTick()
+    expect(state.isOnline).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reaguje na zdarzenia offline/online wysyłane przez plugin na document', async () => {
+    const wrapper = mount(Probe)
+    const state = wrapper.vm as unknown as { isOnline: boolean }
+
+    setCordovaConnection('none')
+    document.dispatchEvent(new Event('offline'))
+    await nextTick()
+    expect(state.isOnline).toBe(false)
+
+    setCordovaConnection('wifi')
+    document.dispatchEvent(new Event('online'))
+    await nextTick()
+    expect(state.isOnline).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('po deviceready czyta stan z cordova-plugin-network-information', async () => {
+    setCordovaConnection(undefined)
+    const wrapper = mount(Probe)
+    const state = wrapper.vm as unknown as { isOnline: boolean }
+
+    setCordovaConnection('none')
+    document.dispatchEvent(new Event('deviceready'))
+    await nextTick()
+    expect(state.isOnline).toBe(false)
+
+    setCordovaConnection('wifi')
+    document.dispatchEvent(new Event('online'))
     await nextTick()
     expect(state.isOnline).toBe(true)
     wrapper.unmount()
