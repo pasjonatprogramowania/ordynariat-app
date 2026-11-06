@@ -118,6 +118,22 @@ export interface Pilgrimage {
   icalToken?: string
 }
 
+/**
+ * Publiczny podzbiór pielgrzymki dla formularza zapisu gościa (PR-01).
+ * Endpoint publiczny nie zwraca danych kontaktowych organizatora ani tokenu ICS.
+ */
+export interface PublicPilgrimage {
+  id: string
+  name: string
+  slug: string
+  startDate: string
+  endDate: string
+  enrollmentOpen: boolean
+  enrollmentOpensAt?: string
+  enrollmentClosesAt?: string
+  privacyPolicyUrl?: string
+}
+
 export interface Group {
   id: string
   pilgrimage: string

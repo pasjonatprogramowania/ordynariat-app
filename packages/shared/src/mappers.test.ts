@@ -12,6 +12,7 @@ import {
   toPilgrimage,
   toPlanDay,
   toPrayer,
+  toPublicPilgrimage,
   toPushSubscription,
   toSong,
   toUser,
@@ -48,6 +49,34 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.collectPesel).toBe(false)
     expect(result.data.retentionMonths).toBe(12)
     expect(result.data.icalToken).toBe('token-abc')
+  })
+
+  it('mapuje publiczny podzbiór pielgrzymki do zapisu gościa', () => {
+    const result = toPublicPilgrimage({
+      id: 'p1',
+      name: 'Pielgrzymka 2026',
+      slug: 'pielgrzymka-2026',
+      start_date: '2026-08-15',
+      end_date: '2026-08-20',
+      enrollment_open: true,
+      enrollment_opens_at: '2026-01-01',
+      enrollment_closes_at: '2026-07-31',
+      privacy_policy_url: 'https://example.org/rodo',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data).toEqual({
+      id: 'p1',
+      name: 'Pielgrzymka 2026',
+      slug: 'pielgrzymka-2026',
+      startDate: '2026-08-15',
+      endDate: '2026-08-20',
+      enrollmentOpen: true,
+      enrollmentOpensAt: '2026-01-01',
+      enrollmentClosesAt: '2026-07-31',
+      privacyPolicyUrl: 'https://example.org/rodo',
+    })
   })
 
   it('mapuje uczestnika wraz ze zgodami', () => {
@@ -378,6 +407,7 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
   it('buduje rekord uczestnika w nazwy pól z bazy', () => {
     const raw = toRawParticipant({
       pilgrimageId: 'p1',
+      userId: 'u1',
       firstName: 'Jan',
       lastName: 'Kowalski',
       email: 'jan@example.com',
@@ -391,9 +421,25 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
     expect(raw.first_name).toBe('Jan')
     expect(raw.last_name).toBe('Kowalski')
     expect(raw.pilgrimage).toBe('p1')
+    expect(raw.user).toBe('u1')
     expect(raw.emergency_contact_name).toBe('Anna')
     expect(raw.consent_processing).toBe(true)
     expect(raw.health_notes).toBeUndefined()
+  })
+
+  it('pomija user w zapisie anonimowym', () => {
+    const raw = toRawParticipant({
+      pilgrimageId: 'p1',
+      firstName: 'Jan',
+      lastName: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      consentProcessing: true,
+      consentHealth: false,
+      consentImage: false,
+    })
+
+    expect(raw.user).toBeUndefined()
   })
 
   it('buduje PATCH organizatora tylko z podanych pól; null czyści pole', () => {

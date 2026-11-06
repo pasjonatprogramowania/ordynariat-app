@@ -6,7 +6,15 @@
  */
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CONSENT_TEXTS, CONSENT_VERSION, signupSchema, type SignupInput } from '@ordynariat/shared'
+import { useRoute } from 'vue-router'
+import {
+  CONSENT_TEXTS,
+  CONSENT_VERSION,
+  signupSchema,
+  type AppError,
+  type PublicPilgrimage,
+  type SignupInput,
+} from '@ordynariat/shared'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -14,11 +22,14 @@ import { useSessionStore } from '@/stores/session'
 import ConsentCheckbox from '@/features/registration/components/ConsentCheckbox.vue'
 
 const { t } = useI18n()
+const route = useRoute()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const updatePrompt = useUpdatePrompt()
 
 type SignupForm = Omit<SignupInput, 'consentProcessing'> & { consentProcessing: boolean }
+/** Kontekst potrzebny formularzowi - wspólny dla przypisanej i publicznej pielgrzymki. */
+type SignupPilgrimage = Pick<PublicPilgrimage, 'id' | 'name' | 'enrollmentOpen' | 'privacyPolicyUrl'>
 
 const form = reactive<SignupForm>({
   pilgrimageId: pilgrimage.active?.id ?? '',
@@ -36,8 +47,52 @@ const done = ref(false)
 const queued = ref(false)
 const busy = ref(false)
 
+/** Publiczna lista dla gościa i konta bez przypisania (PR-01). */
+const publicPilgrimages = ref<PublicPilgrimage[]>([])
+const publicLoading = ref(true)
+const selectedId = ref('')
+
 const fieldError = (field: string): string | undefined => errors.value[field]
-const enrollmentOpen = computed(() => pilgrimage.active?.enrollmentOpen ?? false)
+const selected = computed<SignupPilgrimage | null>(() => {
+  if (pilgrimage.active) return pilgrimage.active
+  return (
+    publicPilgrimages.value.find((item) => item.id === selectedId.value) ?? publicPilgrimages.value[0] ?? null
+  )
+})
+const showPilgrimagePicker = computed(() => !pilgrimage.active && publicPilgrimages.value.length > 0)
+const pilgrimageOptions = computed(() =>
+  publicPilgrimages.value.map((item) => ({
+    label: item.enrollmentOpen ? item.name : t('signup.closedOption', { name: item.name }),
+    value: item.id,
+  })),
+)
+const enrollmentOpen = computed(() => selected.value?.enrollmentOpen ?? false)
+const loadingPilgrimages = computed(() => !selected.value && (publicLoading.value || pilgrimage.loading))
+
+const readableError = (error: AppError): string => {
+  if (error.kind === 'forbidden' || error.status === 403) return t('signup.forbidden')
+  if (error.status === 409) return t('signup.conflict')
+  return error.message
+}
+
+/** Lista publiczna działa też dla zalogowanego bez przypisania. */
+const loadPublicPilgrimages = async (): Promise<void> => {
+  publicLoading.value = true
+  try {
+    const repos = await session.loadRepos()
+    const result = await repos.pilgrimages.publicSignupOptions()
+    if (!result.ok) {
+      errors.value = { form: readableError(result.error) }
+      return
+    }
+    publicPilgrimages.value = result.data
+    const requested = typeof route.query.pielgrzymka === 'string' ? route.query.pielgrzymka : ''
+    const fallback = result.data.find((item) => item.enrollmentOpen) ?? result.data[0]
+    selectedId.value = result.data.some((item) => item.id === requested) ? requested : (fallback?.id ?? '')
+  } finally {
+    publicLoading.value = false
+  }
+}
 
 const newIdempotencyKey = (): string =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -73,12 +128,13 @@ onMounted(() => {
     /* uszkodzony szkic ignorujemy */
   }
   unregisterDirtyGuard = updatePrompt.registerDirtyGuard(() => JSON.stringify(form) !== initialForm)
+  void loadPublicPilgrimages()
 })
 onUnmounted(() => unregisterDirtyGuard?.())
 
 const submit = async (): Promise<void> => {
   errors.value = {}
-  const parsed = signupSchema.safeParse({ ...form, pilgrimageId: pilgrimage.active?.id ?? '' })
+  const parsed = signupSchema.safeParse({ ...form, pilgrimageId: selected.value?.id ?? '' })
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const key = issue.path.join('.')
@@ -90,6 +146,8 @@ const submit = async (): Promise<void> => {
   const input = {
     ...parsed.data,
     consentVersion: CONSENT_VERSION,
+    // Konto zalogowane musi powiązać zapis z `user` - reguła create tego wymaga.
+    userId: session.userId ?? undefined,
   }
   const idempotencyKey = newIdempotencyKey()
 
@@ -117,7 +175,7 @@ const submit = async (): Promise<void> => {
       clearDraft()
       return
     }
-    errors.value = { form: result.error.message }
+    errors.value = { form: readableError(result.error) }
   } catch (error) {
     errors.value = {
       form: error instanceof Error ? error.message : t('signup.error'),
@@ -133,21 +191,77 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 <template>
   <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 640px">
-      <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">{{
-        t('signup.done')
-      }}</q-banner>
+      <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">
+        {{ t('signup.done') }}
+        <template v-if="session.isAuthenticated" #action>
+          <q-btn
+            flat
+            no-caps
+            :label="t('signup.goToAccount')"
+            :to="{ name: 'moje-konto' }"
+            data-testid="signup-account-link"
+          />
+        </template>
+      </q-banner>
       <q-banner v-else-if="queued" dense class="bg-info text-white q-mb-md" data-testid="signup-queued">
         {{ t('signup.queued') }}
       </q-banner>
-      <q-banner v-else-if="!enrollmentOpen" dense class="bg-warning text-black q-mb-md">
+
+      <q-banner v-if="errors['form']" dense class="bg-negative text-white q-mb-md">{{
+        errors['form']
+      }}</q-banner>
+
+      <q-banner
+        v-if="loadingPilgrimages"
+        dense
+        class="bg-info text-white q-mb-md"
+        data-testid="signup-loading"
+      >
+        {{ t('common.loading') }}
+      </q-banner>
+      <q-banner
+        v-else-if="!selected"
+        dense
+        class="bg-warning text-black q-mb-md"
+        data-testid="signup-no-pilgrimage"
+      >
+        {{ t('signup.noPilgrimages') }}
+      </q-banner>
+
+      <q-select
+        v-if="!done && !queued && selected && showPilgrimagePicker"
+        v-model="selectedId"
+        name="pilgrimage"
+        :options="pilgrimageOptions"
+        :label="t('signup.choosePilgrimage')"
+        emit-value
+        map-options
+        outlined
+        class="q-mb-md"
+        data-testid="signup-pilgrimage"
+      />
+
+      <p
+        v-if="!done && !queued && selected"
+        class="text-body2 text-grey-7 q-mb-md"
+        data-testid="signup-pilgrimage-name"
+      >
+        {{ selected.name }}
+      </p>
+
+      <q-banner
+        v-if="!done && !queued && selected && !enrollmentOpen"
+        dense
+        class="bg-warning text-black q-mb-md"
+      >
         {{ t('signup.closed') }}
       </q-banner>
 
-      <q-form v-else data-testid="registration-form" @submit.prevent="submit">
-        <q-banner v-if="errors['form']" dense class="bg-negative text-white q-mb-md">{{
-          errors['form']
-        }}</q-banner>
-
+      <q-form
+        v-if="!done && !queued && selected && enrollmentOpen"
+        data-testid="registration-form"
+        @submit.prevent="submit"
+      >
         <q-input
           v-model="form.firstName"
           name="first-name"
@@ -242,7 +356,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.consentProcessing"
           :label="t('signup.consentProcessing')"
           :description="CONSENT_TEXTS.processing.body"
-          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :policy-url="selected.privacyPolicyUrl"
           :error="fieldError('consentProcessing')"
           testid="consent-processing"
           required
@@ -252,7 +366,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.consentHealth"
           :label="t('signup.consentHealth')"
           :description="CONSENT_TEXTS.health.body"
-          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :policy-url="selected.privacyPolicyUrl"
           :error="fieldError('consentHealth')"
           testid="consent-health"
         />
@@ -260,7 +374,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.consentImage"
           :label="t('signup.consentImage')"
           :description="CONSENT_TEXTS.image.body"
-          :policy-url="pilgrimage.active?.privacyPolicyUrl"
+          :policy-url="selected.privacyPolicyUrl"
           :error="fieldError('consentImage')"
           testid="consent-image"
         />

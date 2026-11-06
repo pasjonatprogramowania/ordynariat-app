@@ -18,7 +18,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const invalid = (message: string): Result<never> => fail({ kind: 'validation', message, retryable: false })
 
 const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
-  const { client } = useSessionStore()
+  const { client, userId } = useSessionStore()
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
 
   try {
@@ -41,9 +41,13 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
         ? write.payload.consentVersion
         : undefined
     return ok(
-      await client.create('participants', toRawParticipant({ ...registration.data, consentVersion }), {
-        headers,
-      }),
+      await client.create(
+        'participants',
+        toRawParticipant({ ...registration.data, consentVersion, userId: userId ?? undefined }),
+        {
+          headers,
+        },
+      ),
     )
   } catch (error) {
     return fail(toAppError(error))

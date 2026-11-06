@@ -35,6 +35,7 @@ import type {
   PilgrimageEvent,
   PlanDay,
   Prayer,
+  PublicPilgrimage,
   PushSubscription,
   Song,
   SongLine,
@@ -57,6 +58,7 @@ import {
   pilgrimageRecordSchema,
   planDayRecordSchema,
   prayerRecordSchema,
+  publicPilgrimageRecordSchema,
   pushSubscriptionRecordSchema,
   songRecordSchema,
   userPointRecordSchema,
@@ -174,6 +176,23 @@ export const toPilgrimage = (record: unknown): Result<Pilgrimage> => {
   })
 }
 
+export const toPublicPilgrimage = (record: unknown): Result<PublicPilgrimage> => {
+  const parsed = publicPilgrimageRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    name: raw.name,
+    slug: raw.slug,
+    startDate: raw.start_date,
+    endDate: raw.end_date,
+    enrollmentOpen: raw.enrollment_open,
+    enrollmentOpensAt: text(raw.enrollment_opens_at),
+    enrollmentClosesAt: text(raw.enrollment_closes_at),
+    privacyPolicyUrl: text(raw.privacy_policy_url),
+  })
+}
+
 export const toRawPilgrimage = (pilgrimage: Partial<Pilgrimage>): RawRecord =>
   compact({
     name: pilgrimage.name,
@@ -270,6 +289,7 @@ export const toParticipant = (record: unknown): Result<Participant> => {
 /** Formularz zapisu (camelCase) -> rekord `participants` (snake_case). */
 export const toRawParticipant = (participant: {
   pilgrimageId?: string
+  userId?: string
   firstName?: string
   lastName?: string
   email?: string
@@ -288,6 +308,7 @@ export const toRawParticipant = (participant: {
 }): RawRecord =>
   compact({
     pilgrimage: participant.pilgrimageId,
+    user: participant.userId,
     first_name: participant.firstName,
     last_name: participant.lastName,
     email: participant.email,

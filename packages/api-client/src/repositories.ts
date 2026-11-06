@@ -27,6 +27,7 @@ import {
   toPilgrimageDocument,
   toPlanDay,
   toPrayer,
+  toPublicPilgrimage,
   toPushSubscription,
   toSong,
   toUser,
@@ -86,6 +87,7 @@ import type {
   PlanDayFormInput,
   Prayer,
   PrayerFormInput,
+  PublicPilgrimage,
   PushSubscription,
   Result,
   Song,
@@ -295,6 +297,29 @@ export class PilgrimagesRepository extends BaseRepository {
 
   async getById(id: string): Promise<Result<Pilgrimage>> {
     return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage)
+  }
+
+  /**
+   * Publiczna lista pielgrzymek do zapisu gościa (PR-01).
+   * Osobny endpoint zwraca wyłącznie pola formularza - bez kontaktów
+   * organizatora i tokenu ICS, których nie wolno pokazywać anonimowym.
+   */
+  async publicSignupOptions(): Promise<Result<PublicPilgrimage[]>> {
+    try {
+      const response = await this.client.get<{ items?: unknown }>('/api/ordynariat/pilgrimages/public', {
+        token: '',
+      })
+      const items = Array.isArray(response?.items) ? response.items : []
+      const decoded: PublicPilgrimage[] = []
+      for (const item of items) {
+        const result = toPublicPilgrimage(item)
+        if (!result.ok) return result
+        decoded.push(result.data)
+      }
+      return ok(decoded)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 
   async create(input: Partial<Pilgrimage>): Promise<Result<Pilgrimage>> {
@@ -714,6 +739,7 @@ export class ParticipantsRepository extends BaseRepository {
   async create(
     input: {
       pilgrimageId: string
+      userId?: string
       firstName: string
       lastName: string
       email: string

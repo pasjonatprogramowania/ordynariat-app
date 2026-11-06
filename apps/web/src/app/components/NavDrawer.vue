@@ -25,6 +25,10 @@ const logout = (): void => {
 
 <template>
   <q-list data-testid="nav-drawer">
+    <q-item clickable :to="{ name: 'zapis' }" data-testid="nav-signup">
+      <q-item-section avatar><q-icon name="mdi-account-outline" /></q-item-section>
+      <q-item-section>{{ t('nav.signup') }}</q-item-section>
+    </q-item>
     <q-item clickable :to="{ name: 'moje-konto' }">
       <q-item-section avatar><q-icon name="mdi-account-circle" /></q-item-section>
       <q-item-section>{{ t('nav.profile') }}</q-item-section>

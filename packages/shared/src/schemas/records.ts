@@ -91,6 +91,19 @@ export const pilgrimageRecordSchema = z.object({
   ical_token: optionalText(128),
 })
 
+/** Publiczna lista do zapisu gościa - bez danych kontaktowych i tokenu ICS. */
+export const publicPilgrimageRecordSchema = z.object({
+  id,
+  name: text(200),
+  slug: text(120),
+  start_date: text(64),
+  end_date: text(64),
+  enrollment_open: z.boolean(),
+  enrollment_opens_at: optionalText(64),
+  enrollment_closes_at: optionalText(64),
+  privacy_policy_url: optionalText(512),
+})
+
 export const groupRecordSchema = z.object({
   id,
   pilgrimage: text(32),

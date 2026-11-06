@@ -111,12 +111,12 @@ export const restoreSession = async (page: Page, session: TestSession): Promise<
 
 /** Identyfikator pielgrzymki po slugu (trasa panelu wymaga `:id`, nie slugu). */
 export const findPilgrimageId = async (request: APIRequestContext, slug: string): Promise<string> => {
-  const response = await request.get('/api/collections/pilgrimages/records', {
-    params: { perPage: 1, fields: 'id,slug', filter: `slug="${slug}"` },
-  })
-  expect(response.ok(), 'pilgrimages').toBe(true)
-  const body = (await response.json()) as { items?: Array<{ id?: unknown }> }
-  const id = body.items?.[0]?.id
+  // Publiczny endpoint zapisu (PR-01) działa też bez sesji, więc ten sam
+  // helper obsługuje testy gościa i panelu.
+  const response = await request.get('/api/ordynariat/pilgrimages/public')
+  expect(response.ok(), 'publiczne pielgrzymki').toBe(true)
+  const body = (await response.json()) as { items?: Array<{ id?: unknown; slug?: unknown }> }
+  const id = body.items?.find((item) => item.slug === slug)?.id
   expect(typeof id, `pielgrzymka o slugu ${slug}`).toBe('string')
   return id as string
 }

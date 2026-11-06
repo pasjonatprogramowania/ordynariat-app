@@ -111,6 +111,37 @@ describe('repozytoria treści', () => {
 
     expect(Object.keys(localStorage)).toHaveLength(0)
   })
+
+  it('publiczna lista do zapisu nie wymaga tokenu i mapuje tylko bezpieczne pola', async () => {
+    const { calls } = installFetch((call) =>
+      call.url.includes('/api/ordynariat/pilgrimages/public')
+        ? jsonResponse({
+            items: [
+              {
+                id: 'p1',
+                name: 'Pielgrzymka 2026',
+                slug: 'pielgrzymka-2026',
+                start_date: '2026-08-15',
+                end_date: '2026-08-20',
+                enrollment_open: true,
+                enrollment_opens_at: '',
+                enrollment_closes_at: '',
+                privacy_policy_url: 'https://example.org/rodo',
+              },
+            ],
+          })
+        : listBody([]),
+    )
+
+    const result = await new PilgrimagesRepository(client()).publicSignupOptions()
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data[0]?.id).toBe('p1')
+    expect(result.data[0]?.enrollmentOpen).toBe(true)
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/ordynariat/pilgrimages/public')
+    expect(calls[0]?.headers.Authorization).toBeUndefined()
+  })
 })
 
 describe('repozytoria danych osobowych', () => {
@@ -141,6 +172,7 @@ describe('repozytoria danych osobowych', () => {
 
     await new ParticipantsRepository(client()).create({
       pilgrimageId: 'p1',
+      userId: 'u1',
       firstName: 'Jan',
       lastName: 'Kowalski',
       email: 'jan@example.com',
@@ -153,6 +185,7 @@ describe('repozytoria danych osobowych', () => {
     const body = calls[0]?.body as Record<string, unknown>
     expect(body.first_name).toBe('Jan')
     expect(body.pilgrimage).toBe('p1')
+    expect(body.user).toBe('u1')
     expect(body.consent_processing).toBe(true)
   })
 
