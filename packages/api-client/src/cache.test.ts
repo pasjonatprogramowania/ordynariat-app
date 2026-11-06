@@ -101,6 +101,28 @@ describe('cache', () => {
     expect(result).toEqual(forbidden)
   })
 
+  it('fresh pomija świeży cache i zapisuje nowe dane', async () => {
+    const key = cacheKey('songs', 'p1')
+    writeCache(key, ['stare'])
+    const fetcher = vi.fn().mockResolvedValue(ok(['nowe']))
+
+    const result = await cachedResult('songs', 'p1', fetcher, 'web', { fresh: true })
+
+    expect(result).toEqual(ok(['nowe']))
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(readCache<string[]>(key)?.data).toEqual(['nowe'])
+  })
+
+  it('fresh przy błędzie sieci wraca do zapisanej kopii jako stale', async () => {
+    const key = cacheKey('songs', 'p1')
+    writeCache(key, ['ostatnia kopia'])
+    const offline = fail({ kind: 'network', message: 'Brak sieci', retryable: true })
+
+    const result = await cachedResult('songs', 'p1', async () => offline, 'web', { fresh: true })
+
+    expect(result).toEqual({ ok: true, data: ['ostatnia kopia'], stale: true })
+  })
+
   it('czyszczenie kasuje wpisy cache pielgrzyma', () => {
     writeCache(cacheKey('songs', 'p1'), ['a'])
     writeCache(cacheKey('events', 'p1'), ['b'])

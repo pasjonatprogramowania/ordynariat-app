@@ -255,16 +255,22 @@ export const useLibraryStore = defineStore('library', () => {
    * bo każda kolekcja to osobne żądanie. Pieśni i modlitwy mają własne,
    * stronicowane `songs.load()` / `prayers.load()`, więc start ich nie pobiera.
    */
-  const load = async (pilgrimageId: string): Promise<void> => {
+  const load = async (pilgrimageId: string, options: { fresh?: boolean } = {}): Promise<void> => {
     if (!pilgrimageId) return
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
-    const [days, evts, points] = await Promise.all([
-      repos.planDays.list(pilgrimageId),
-      repos.events.list(pilgrimageId),
-      repos.mapPoints.list(pilgrimageId),
-    ])
+    const [days, evts, points] = options.fresh
+      ? await Promise.all([
+          repos.planDays.list(pilgrimageId, { fresh: true }),
+          repos.events.list(pilgrimageId, { fresh: true }),
+          repos.mapPoints.list(pilgrimageId, { fresh: true }),
+        ])
+      : await Promise.all([
+          repos.planDays.list(pilgrimageId),
+          repos.events.list(pilgrimageId),
+          repos.mapPoints.list(pilgrimageId),
+        ])
     loading.value = false
 
     const failed = [days, evts, points].find((result) => !result.ok)

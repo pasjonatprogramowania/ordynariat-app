@@ -259,6 +259,20 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     }
   })
 
+  it('list(fresh) pobiera nowe dane mimo świeżego cache', async () => {
+    let title = 'Stara'
+    const { calls } = installFetch(() => listBody([songRecord({ title })]))
+    const repo = new SongsRepository(client())
+
+    await repo.list('p1')
+    title = 'Nowa'
+    const fresh = await repo.list('p1', { fresh: true })
+
+    expect(calls).toHaveLength(2)
+    expect(fresh.ok).toBe(true)
+    if (fresh.ok) expect(fresh.data[0]?.title).toBe('Nowa')
+  })
+
   it('page() domyślnie bierze 30 pozycji', async () => {
     const { calls } = installFetch(() => pageBody([]))
 

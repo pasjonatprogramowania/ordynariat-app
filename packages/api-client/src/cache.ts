@@ -167,6 +167,11 @@ export async function cachedResultOnce<T>(
   return result
 }
 
+export interface CachedResultOptions {
+  /** Pomija świeży cache i pobiera dane z sieci (odświeżenie po powrocie łącza). */
+  fresh?: boolean
+}
+
 /**
  * Wariant dla repozytoriów zwracających `Result<T>`.
  * Błąd z API przy obecnym cache NIE kasuje danych - UI pokazuje dane i stan świeżości.
@@ -179,10 +184,11 @@ export async function cachedResult<T>(
   scope: string,
   fetcher: () => Promise<Result<T>>,
   namespace: AppNamespace = 'web',
+  options: CachedResultOptions = {},
 ): Promise<Result<T>> {
   const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
-  const cached = readCache<T>(key, ttl)
+  const cached = options.fresh ? null : readCache<T>(key, ttl)
   if (cached) {
     void fetcher()
       .then((result) => {

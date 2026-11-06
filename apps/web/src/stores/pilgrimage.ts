@@ -51,7 +51,7 @@ export const usePilgrimageStore = defineStore('pilgrimage', () => {
   }
 
   /** Lista opublikowanych pielgrzymek - treść publiczna, więc z cache. */
-  const load = async (): Promise<void> => {
+  const load = async (fresh = false): Promise<void> => {
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
@@ -59,8 +59,12 @@ export const usePilgrimageStore = defineStore('pilgrimage', () => {
     // żeby jedna sesja nie zobaczyła pielgrzymki innej (PR-07).
     // Reguła API zwraca wyłącznie pielgrzymkę przypisaną do konta (ADR-0026),
     // także archiwalną - dlatego nie filtrujemy tu po statusie.
-    const result = await cachedResult(COLLECTIONS.pilgrimages, `assigned:${session.userId ?? 'anon'}`, () =>
-      repos.pilgrimages.list({ sort: '-start_date' }),
+    const result = await cachedResult(
+      COLLECTIONS.pilgrimages,
+      `assigned:${session.userId ?? 'anon'}`,
+      () => repos.pilgrimages.list({ sort: '-start_date', ...(fresh ? { fresh: true } : {}) }),
+      'web',
+      { fresh },
     )
     loading.value = false
     if (!result.ok) {

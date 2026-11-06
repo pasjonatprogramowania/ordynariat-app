@@ -156,6 +156,23 @@ describe('initAppData', () => {
     dispose()
   })
 
+  it('po powrocie sieci odświeża dane z pominięciem cache', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1' }
+    state.pilgrimage.activeId = 'p1'
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.pilgrimage.load.mockClear()
+    state.library.load.mockClear()
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+
+    expect(state.pilgrimage.load).toHaveBeenLastCalledWith(true)
+    expect(state.library.load).toHaveBeenLastCalledWith('p1', { fresh: true })
+    dispose()
+  })
+
   it('po zdarzeniu online resetuje backoff i ponawia zapisy', async () => {
     state.session.isAuthenticated = true
     const dispose = initAppData(() => {})

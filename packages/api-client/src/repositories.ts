@@ -108,6 +108,8 @@ export interface ListOptions {
   filter?: string
   search?: string
   category?: string
+  /** Pobierz z sieci, nawet gdy cache jest świeży (po powrocie łącza). */
+  fresh?: boolean
 }
 
 /** Dekoder rekordu: surowy rekord -> model domenowy (albo błąd walidacji). */
@@ -290,6 +292,7 @@ export class PilgrimagesRepository extends BaseRepository {
           queryFrom({ ...options, filter }, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimages] ?? 50),
         ),
       this.cacheNamespace,
+      { fresh: options.fresh === true },
     )
   }
 
@@ -412,6 +415,7 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
           filter: options.filter ?? pilgrimageFilter(pilgrimageId),
         }),
       this.cacheNamespace,
+      { fresh: options.fresh === true },
     )
   }
 
