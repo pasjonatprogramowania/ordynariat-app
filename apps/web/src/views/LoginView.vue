@@ -2,10 +2,11 @@
 /** Logowanie kodem OTP - bez haseł (ADR-0003). Odpowiedź nigdy nie ujawnia, czy konto istnieje. */
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
@@ -24,7 +25,10 @@ const submit = async (): Promise<void> => {
       error.value = result.error.message
       return
     }
-    await router.push({ name: 'logowanie-kod' })
+    await router.push({
+      name: 'logowanie-kod',
+      query: typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {},
+    })
   } finally {
     busy.value = false
   }

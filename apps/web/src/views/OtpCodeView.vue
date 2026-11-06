@@ -6,13 +6,15 @@
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { OtpCodeInput, ResendCooldown } from '@ordynariat/ui'
 import { OTP_MAX_ATTEMPTS, otpCodeSchema } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 import { postLoginRedirect } from '@/utils/postLoginRedirect'
+import { safeRedirectPath } from '@/router/guards'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 
@@ -55,7 +57,8 @@ const verify = async (): Promise<void> => {
       window.location.assign(target.href)
       return
     }
-    await router.push({ name: 'moje-konto' })
+    const redirect = safeRedirectPath(route.query.redirect)
+    await router.push(redirect ? { path: redirect } : { name: 'moje-konto' })
   } finally {
     busy.value = false
   }
