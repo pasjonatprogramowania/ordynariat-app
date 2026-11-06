@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Wdrożenie na serwerze: backup -> pull -> up -d -> healthcheck -> smoke.
-# Użycie: ./infra/scripts/deploy.sh <tag>
+# Użycie: TAG=<tag> ./infra/scripts/deploy.sh  albo  ./infra/scripts/deploy.sh <tag>
 # Kody wyjścia: 0 sukces, 1 błąd wdrożenia (po rollbacku), 2 brak backupu.
 # Wymaga pliku .env w katalogu głównym repo (klucz IMAGE_TAG).
 # Nie loguje zawartości .env — tylko sam tag.
@@ -8,6 +8,8 @@ set -euo pipefail
 
 # Katalog główny repo = dwa poziomy powyżej tego skryptu.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=lib/image-tag.sh
+. "${ROOT}/infra/scripts/lib/image-tag.sh"
 DEPLOY_ENV="${DEPLOY_ENV:-production}"
 # Staging ma własny plik zmiennych (D-13); produkcja korzysta z .env.
 # ENV_FILE można wskazać jawnie (ćwiczenie runtime, niestandardowy serwer).
@@ -52,11 +54,21 @@ log_step() {
   echo "[$(date -u +%FT%TZ)] $1"
 }
 
-if [ "$#" -ne 1 ] || [ -z "${1:-}" ]; then
-  echo "BŁĄD: użycie: $0 <tag> (np. $0 v1.2.0)" >&2
+if [ "$#" -gt 1 ]; then
+  echo "BŁĄD: użycie: TAG=<tag> $0 albo $0 <tag> (np. v1.2.0)" >&2
   exit 1
 fi
-NEW_TAG="$1"
+# Tag z argumentu albo zmiennej TAG (workflow przekazuje go przez env, nie
+# przez treść polecenia SSH — S-10).
+NEW_TAG="${1:-${TAG:-}}"
+if [ -z "$NEW_TAG" ]; then
+  echo "BŁĄD: użycie: TAG=<tag> $0 albo $0 <tag> (np. v1.2.0)" >&2
+  exit 1
+fi
+if ! valid_image_tag "$NEW_TAG"; then
+  echo "BŁĄD: niepoprawny tag '${NEW_TAG}' — dozwolone: vX.Y.Z[-suffix] albo sha-<7..40 hex>." >&2
+  exit 1
+fi
 
 # (a) Odczytaj poprzedni IMAGE_TAG — rollback potrzebuje go przy błędzie.
 if [ ! -f "$ENV_FILE" ]; then
@@ -86,17 +98,7 @@ fi
 
 # Atomowa zmiana tagu: plik tymczasowy + mv, uprawnienia 600.
 set_image_tag() {
-  local tag="$1"
-  local tmp
-  tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
-  if grep -qE '^IMAGE_TAG=' "$ENV_FILE"; then
-    sed -E "s|^IMAGE_TAG=.*|IMAGE_TAG=${tag}|" "$ENV_FILE" > "$tmp"
-  else
-    cat "$ENV_FILE" > "$tmp"
-    printf 'IMAGE_TAG=%s\n' "$tag" >> "$tmp"
-  fi
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
+  set_image_tag_in_file "$ENV_FILE" "$1"
 }
 
 # Release i deploy startują na tym samym tagu, więc obraz może jeszcze nie
@@ -153,12 +155,24 @@ bring_up() {
   log_step "healthcheck: OK po ~${waited} s"
 }
 
-# Funkcja rollbacku przy błędzie — przywraca poprzedni tag i podnosi stack.
+# Smoke po wdrożeniu: produkcja wyłącznie read-only; OTP tylko na stagingu.
+run_smoke() {
+  if [ "$DEPLOY_ENV" = "staging" ]; then
+    SMOKE_OTP=1 bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"
+  else
+    SMOKE_OTP=0 bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"
+  fi
+}
+
+# Rollback przy błędzie idzie tą samą ścieżką co ręczny rollback.sh:
+# kontrola kompatybilności migracji, spójny IMAGE_TAG i smoke.
 do_rollback() {
   echo "rollback started: przywracam IMAGE_TAG=${PREV_TAG}" >&2
-  set_image_tag "$PREV_TAG"
-  bring_up || echo "OSTRZEŻENIE: podniesienie poprzedniej wersji też wymaga sprawdzenia ręcznego." >&2
-  bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL" || true
+  if ! ENV_FILE="$ENV_FILE" DEPLOY_ENV="$DEPLOY_ENV" BASE_URL="$BASE_URL" \
+    IMAGE_REGISTRY="$IMAGE_REGISTRY" COMPOSE_EXTRA_FILE="${COMPOSE_EXTRA_FILE:-}" \
+    bash "${ROOT}/infra/scripts/rollback.sh" "$PREV_TAG" --reason "auto-rollback po ${NEW_TAG}"; then
+    echo "BŁĄD: automatyczny rollback nie powiódł się — wymagane sprawdzenie ręczne." >&2
+  fi
   echo "rollback finished"
 }
 
@@ -172,7 +186,7 @@ fi
 
 # (g) Smoke test po wdrożeniu.
 log_step "smoke test: start"
-if ! bash "${ROOT}/infra/scripts/smoke.sh" "$BASE_URL"; then
+if ! run_smoke; then
   log_step "smoke test: FAIL"
   # (h) Błąd — przywróć poprzedni tag, podnieś, ponów smoke.
   do_rollback

@@ -134,7 +134,8 @@ assert_tag() {
 
 run_smoke() {
   local name="$1"
-  SMOKE_AUTH="${BASIC_USER}:${BASIC_PASS}" \
+  SMOKE_OTP=1 \
+    SMOKE_AUTH="${BASIC_USER}:${BASIC_PASS}" \
     bash "$ROOT/infra/scripts/smoke.sh" "$BASE_URL" 2>&1 | tee "$LOG_DIR/smoke-${name}.log"
   grep -q '0 FAIL' "$LOG_DIR/smoke-${name}.log" || fail "smoke ${name} nie jest zielony"
   local passes

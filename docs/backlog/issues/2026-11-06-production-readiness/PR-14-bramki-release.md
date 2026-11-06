@@ -41,23 +41,26 @@ Zbiór blokad wydania:
 
 ## Zakres
 
-- [ ] Deploy: wymagać zielonego CI dla SHA, `concurrency`, environment
+- [x] Deploy: wymagać zielonego CI dla SHA, `concurrency`, environment
       protection, powiadomienie o wyniku.
-- [ ] Release: build → skan → push; tagi immutable; deploy czeka na skan.
-- [ ] Rollback: wspólna ścieżka z `check-migration-compat`, spójny `IMAGE_TAG`.
-- [ ] Offsite backup (restic/rclone/S3) + test odtworzenia.
-- [ ] Cron/systemd dla backup/retention/healthcheck + zewnętrzny uptime.
-- [ ] Provisioning/prerekwizyty w dokumentacji; `docker login` w workflow.
-- [ ] CI: uruchamiać testy backup/restore/monitoring.
-- [ ] Smoke: read-only dla produkcji, OTP tylko na staging/feature flag.
-- [ ] Android release: podpis, `versionCode`, CI, HTTPS/cleartext (A-08/A-09).
-- [ ] Testy i dokumentacja.
+- [x] Release: build → skan → push; tagi immutable; deploy czeka na skan.
+- [x] Rollback: wspólna ścieżka z `check-migration-compat`, spójny `IMAGE_TAG`.
+- [ ] Offsite backup (restic/rclone/S3) + test odtworzenia — **poza tym PR**;
+      zależy od S-08 i agenta infra.
+- [ ] Cron/systemd dla backup/retention/healthcheck + zewnętrzny uptime —
+      **poza tym PR**; zależy od S-08 i agenta infra.
+- [x] Provisioning/prerekwizyty w dokumentacji; `docker login` w release
+      i na hoście wdrożeniowym (deploy przez SSH).
+- [x] CI: uruchamiać testy backup/restore/monitoring.
+- [x] Smoke: read-only dla produkcji, OTP tylko na staging/feature flag.
+- [x] Android release: podpis, `versionCode`, CI, HTTPS/cleartext (A-08/A-09).
+- [x] Testy i dokumentacja.
 
 ## Kryteria akceptacji
 
-- [ ] Deploy nie startuje bez zielonego CI i skanu.
-- [ ] Rollback jest bezpieczny migracyjnie.
-- [ ] Backup offsite i cron działają; test odtworzenia.
-- [ ] Smoke nie mutuje produkcji.
-- [ ] Android ma podpisany release i CI.
-- [ ] Testy DR w CI.
+- [x] Deploy nie startuje bez zielonego CI i skanu.
+- [x] Rollback jest bezpieczny migracyjnie.
+- [ ] Backup offsite i cron działają; test odtworzenia — **poza tym PR** (S-08/infra).
+- [x] Smoke nie mutuje produkcji.
+- [x] Android ma podpisany release i CI.
+- [x] Testy DR w CI.
