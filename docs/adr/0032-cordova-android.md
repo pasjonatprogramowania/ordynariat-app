@@ -111,4 +111,6 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
 - [ADR-0007](0007-routing-history-mode.md) — history mode w web; hash w Cordovie
 - [ADR-0015](0015-quasar-zamiast-vuetify.md) — Quasar 2 przez Vite plugin
 - [ADR-0020](0020-vite-8-vue-devtools-mcp.md) — Vite 8
+- [ADR-0033](0033-android-audit.md) — audyt zgodności Android i bramka jakości (A-01..A-16)
+- [ADR-0034](0034-wielourzadzeniowa-edycja-admina.md) — współbieżna edycja w panelu organizatora
 - [`src-cordova/README.md`](../../src-cordova/README.md) — instrukcja builda
