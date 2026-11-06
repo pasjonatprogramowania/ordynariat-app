@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ok } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 import {
+  SERVICE_WORKER_READY_TIMEOUT_MS,
   getPushPermissionState,
   isIosWithoutStandalone,
   isPushSupported,
@@ -191,6 +192,64 @@ describe('push', () => {
       subscribeToPush({ pilgrimageId: 'p', userId: 'u', consentVersion: '2026-01' }),
     ).resolves.toMatchObject({ ok: false })
     await expect(unsubscribeFromPush()).resolves.toMatchObject({ ok: true })
+  })
+
+  it('NEGATYWNY: Cordova nie wspiera push, nawet gdy WebView ma PushManager', async () => {
+    installBrowser({ permission: 'granted' })
+    installRepos()
+    ;(window as unknown as Record<string, unknown>).cordova = {}
+
+    expect(isPushSupported()).toBe(false)
+    await expect(
+      subscribeToPush({ pilgrimageId: 'p', userId: 'u', consentVersion: '2026-01' }),
+    ).resolves.toMatchObject({ ok: false })
+
+    delete (window as unknown as Record<string, unknown>).cordova
+  })
+
+  it('NEGATYWNY: brak gotowego service workera kończy subscribe po timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      installBrowser({ permission: 'granted' })
+      installRepos()
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { ready: new Promise<never>(() => {}) },
+      })
+
+      const pending = subscribeToPush({
+        pilgrimageId: 'p',
+        userId: 'u',
+        consentVersion: '2026-01',
+      })
+      await vi.advanceTimersByTimeAsync(SERVICE_WORKER_READY_TIMEOUT_MS)
+      const result = await pending
+
+      expect(result.ok).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('NEGATYWNY: brak gotowego SW nie blokuje wyłączania powiadomień', async () => {
+    vi.useFakeTimers()
+    try {
+      installBrowser({ permission: 'granted' })
+      const { removeByEndpoint } = installRepos()
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { ready: new Promise<never>(() => {}) },
+      })
+
+      const pending = unsubscribeFromPush()
+      await vi.advanceTimersByTimeAsync(SERVICE_WORKER_READY_TIMEOUT_MS)
+      const result = await pending
+
+      expect(result.ok).toBe(true)
+      expect(removeByEndpoint).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('iOS bez standalone wykrywa ograniczenie, standalone przechodzi', () => {

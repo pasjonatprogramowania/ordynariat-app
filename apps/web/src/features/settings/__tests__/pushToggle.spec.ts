@@ -118,6 +118,7 @@ describe('PushToggle', () => {
 
     expect(wrapper.find('[data-testid="push-denied"]').exists()).toBe(true)
     expect(wrapper.findComponent(QToggle).props('modelValue')).toBe(false)
+    expect(wrapper.findComponent(QToggle).props('disable')).toBe(false)
   })
 
   it('bez wsparcia push sekcja jest ukryta', async () => {

@@ -54,34 +54,38 @@ const onToggle = async (next: boolean): Promise<void> => {
   denied.value = false
   failed.value = false
   errorMessage.value = ''
-  if (next) {
-    const result = await subscribeToPush({
-      pilgrimageId: props.pilgrimageId,
-      userId: session.userId ?? '',
-      consentVersion: PUSH_CONSENT_VERSION,
-    })
-    if (result.ok) {
-      enabled.value = true
-    } else {
-      enabled.value = false
-      if (result.error.kind === 'forbidden') {
-        denied.value = true
+  try {
+    if (next) {
+      const result = await subscribeToPush({
+        pilgrimageId: props.pilgrimageId,
+        userId: session.userId ?? '',
+        consentVersion: PUSH_CONSENT_VERSION,
+      })
+      if (result.ok) {
+        enabled.value = true
       } else {
+        enabled.value = false
+        if (result.error.kind === 'forbidden') {
+          denied.value = true
+        } else {
+          failed.value = true
+          errorMessage.value = result.error.message
+        }
+      }
+    } else {
+      const result = await unsubscribeFromPush()
+      if (result.ok) {
+        enabled.value = false
+      } else {
+        enabled.value = true
         failed.value = true
         errorMessage.value = result.error.message
       }
     }
-  } else {
-    const result = await unsubscribeFromPush()
-    if (result.ok) {
-      enabled.value = false
-    } else {
-      enabled.value = true
-      failed.value = true
-      errorMessage.value = result.error.message
-    }
+  } finally {
+    // Każda ścieżka (także odrzucony promise) zwalnia przełącznik.
+    busy.value = false
   }
-  busy.value = false
 }
 </script>
 
