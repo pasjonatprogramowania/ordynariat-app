@@ -232,6 +232,7 @@ watch(
     </template>
 
     <ContextGuardBanner v-if="session.isAuthenticated && !context.hasContext && !onLoginScreen" />
-    <router-view />
+    <!-- Zmiana kontekstu montuje widok od nowa: żadne dane A nie zostają na ekranie B (PR-03). -->
+    <router-view :key="context.activeId" />
   </AppShell>
 </template>
