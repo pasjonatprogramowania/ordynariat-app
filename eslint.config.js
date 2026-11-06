@@ -8,6 +8,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-mobile/**',
       '**/node_modules/**',
       '**/pb_data/**',
       // Cordova: www i platformy są generowane przez build/CLI (ADR-0032).

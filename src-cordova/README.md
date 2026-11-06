@@ -63,6 +63,25 @@ $env:VITE_PUBLIC_FEED_ORIGIN = 'https://pielgrzymka.example.org'
 Musi być osiągalny z urządzenia, na którym otworzysz kalendarz. Dla emulatora
 w wersji dev dopuszczalne jest `http://10.0.2.2:8080`, build release wymaga
 HTTPS. Bez tej zmiennej feed użyje `VITE_PB_URL`, a nie `localhost` z serwera.
+Sam artefakt `www` (bez Gradle i Android SDK) zbuduje:
+
+```powershell
+$env:VITE_PB_URL = 'http://10.0.2.2:8080'
+npm run mobile:artifact
+node scripts/check-mobile-artifact.mjs src-cordova/www
+```
+
+## CI
+
+- **`android-build`** (każdy PR, blocking): buduje `www` przez
+  `npm run mobile:artifact`, sprawdza kompletność, hash, adres
+  `10.0.2.2:8080` i brak `localhost:8080` w JS. Nie uruchamia Gradle.
+- **`android-emulator`** (nightly/manual, nie blokuje PR): podnosi stos
+  Docker z testowym seedem, buduje APK, instaluje go na emulatorze i zbiera
+  logcat, screenshot oraz odpowiedź API przez `10.0.2.2:8080`.
+- Oba joby nie używają sekretów ani produkcyjnego API. Konflikt portów
+  8080/8090/8443/5173/5174 zatrzymuje job przed startem compose
+  (`scripts/check-ports.mjs`).
 
 ## PocketBase w Dockerze
 
@@ -158,3 +177,35 @@ Zainstalowane:
   wspiera, użytkownik dostaje komunikat i wskazanie wersji webowej.
 - `usesCleartextTraffic=true` jest ustawione dla lokalnego HTTP. Przed
   wydaniem produkcyjnym API musi być HTTPS, a reguła usunięta.
+
+## Checklista manualna APK (przed release)
+
+Wymagana przed wydaniem; wynik wklej w issue release/A-13. Testuj na
+emulatorze albo fizycznym urządzeniu z `VITE_PB_URL` ustawionym jak w buildzie.
+
+| #   | Scenariusz                | Oczekiwany wynik                                                                    | Wynik |
+| --- | ------------------------- | ----------------------------------------------------------------------------------- | ----- |
+| 1   | Instalacja i start        | APK instaluje się, ekran startowy, brak `FATAL EXCEPTION` w `adb logcat`            | ☐     |
+| 2   | Logowanie demo            | kod `12345`, wejście na plan                                                        | ☐     |
+| 3   | Dokumenty/PDF             | „Podgląd” albo „Pobierz” otwiera PDF (systemowa przeglądarka), nie pusty ekran      | ☐     |
+| 4   | Linki zewnętrzne          | YouTube/regulamin otwiera systemową przeglądarkę, nie WebView w aplikacji           | ☐     |
+| 5   | Kalendarz                 | link `webcal:`/ICS otwiera kalendarz albo pobiera plik; brak cichego braku pliku    | ☐     |
+| 6   | Offline                   | samolot → zapis/ocena → samolot off → kolejka sama się opróżnia, bez restartu       | ☐     |
+| 7   | Offline po zimnym starcie | zabij proces z oczekującym zapisem, uruchom ponownie → request ma sesję             | ☐     |
+| 8   | Back                      | sprzętowy Back zamyka dialog/szufladę, nie wychodzi z aplikacji w środku formularza | ☐     |
+| 9   | Push                      | sekcja push jest ukryta albo jasno mówi „niedostępne w tej wersji”                  | ☐     |
+| 10  | Admin                     | `/admin/index.html` loguje organizatora i nie wylogowuje pielgrzyma                 | ☐     |
+| 11  | Reload/deep-link          | `#/plan` przeżywa pełne odświeżenie WebView                                         | ☐     |
+| 12  | API z emulatora           | `http://10.0.2.2:8080/api/health` odpowiada `200` z emulatora                       | ☐     |
+
+Dowód do wklejenia:
+
+```text
+Data:
+APK/commit:
+Urządzenie/emulator + Android:
+VITE_PB_URL:
+Wynik 1–12:
+Logcat (fragment bez danych osobowych):
+Screenshot:
+```

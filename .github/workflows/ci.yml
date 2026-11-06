@@ -175,6 +175,33 @@ jobs:
           path: apps/admin/dist
           retention-days: 7
 
+  # APK, aapt i apksigner są weryfikowane w android-emulator.yml (nightly):
+  # ten job celowo nie uruchamia Gradle ani Android SDK na każdym PR.
+  android-build:
+    name: Android www + artefakt (bez Gradle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Sprawdź porty przed startem (A-16)
+        run: node scripts/check-ports.mjs
+      - name: Zbuduj artefakt www (hash, 10.0.2.2:8080)
+        env:
+          VITE_PB_URL: http://10.0.2.2:8080
+          VITE_DEMO_ACCOUNTS: 'true'
+        run: npm run mobile:artifact
+      - name: Sprawdź artefakt mobilny
+        run: node scripts/check-mobile-artifact.mjs src-cordova/www
+      - name: Artefakt www
+        uses: actions/upload-artifact@v4
+        with:
+          name: cordova-www
+          path: src-cordova/www
+          retention-days: 7
+
   docker:
     name: Build obrazów (bez pushu)
     needs: build
@@ -279,6 +306,8 @@ jobs:
       # WebKit pozostaje w playwright.config.ts do uruchomień lokalnych/pełnych.
       - name: Instaluj przeglądarki Playwright
         run: npx playwright install --with-deps chromium
+      - name: Sprawdź porty przed startem (A-16)
+        run: node scripts/check-ports.mjs
       - name: Podnieś stos (docker compose)
         run: APP_ENV=test SEED_ON_START=true docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
       - name: Czekaj na backend (maks. 120 s)
@@ -299,6 +328,8 @@ jobs:
           PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
       - name: Testy E2E (Playwright, Chromium)
         run: npx playwright test --project=chromium
+      - name: Testy E2E (Playwright, Pixel 7)
+        run: npx playwright test --project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts
       - name: Zbierz logi compose (przy niepowodzeniu)
         if: failure()
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs --no-color > compose-logs.txt 2>&1

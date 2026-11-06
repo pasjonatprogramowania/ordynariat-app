@@ -1,0 +1,178 @@
+# Nocny/manualny test APK na emulatorze (A-16). Nie blokuje PR — job
+# `android-build` w ci.yml sprawdza sam artefakt bez Gradle i emulatora.
+# Sekrety: brak; stos używa wyłącznie testowego seeda i lokalnych haseł CI.
+name: Android emulator (nightly)
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 22
+  PB_VERSION: 0.40.5
+  PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+  PB_ADMIN_EMAIL: ci@example.com
+  PB_ADMIN_PASSWORD: ci-not-a-secret
+  APP_ADDRESS: http://localhost
+  APP_ENV: test
+  SMTP_HOST: 127.0.0.1
+  SMTP_PORT: 1025
+  SMTP_TLS: 'false'
+  VITE_PB_URL: http://localhost:8080
+  IMAGE_TAG: ci
+  CADDY_EMAIL: admin@example.com
+
+jobs:
+  android-emulator:
+    name: Emulator Android (nightly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Sprawdź porty przed startem (A-16)
+        run: node scripts/check-ports.mjs
+
+      - name: Podnieś stos (docker compose)
+        run: APP_ENV=test SEED_ON_START=true docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+
+      - name: Czekaj na healthz i API (maks. 120 s)
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS http://localhost:8080/healthz \
+              && curl -fsS http://localhost:8080/api/health \
+              && curl -fsS -H "Host: 10.0.2.2:8080" http://localhost:8080/api/health; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Caddy/API nie odpowiadają na localhost:8080"
+          exit 1
+
+      - name: Seed danych demonstracyjnych
+        run: node apps/api/seed/seed.mjs
+        env:
+          PB_URL: http://localhost:8090
+          PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
+
+      - name: Web (history) i Host emulatora na tym samym stosie
+        run: |
+          curl -fsS http://localhost:8080/ > /dev/null
+          curl -fsS http://localhost:8080/plan > /dev/null
+          curl -fsS -H "Host: 10.0.2.2:8080" http://localhost:8080/api/health | grep -q '"code":200'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK (platform 36, build-tools 36.0.0)
+        run: |
+          yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Zależności Cordova i platforma Android
+        working-directory: src-cordova
+        run: |
+          npm ci
+          npx cordova platform add android@15.1.0
+
+      - name: Zbuduj APK (hash, 10.0.2.2:8080)
+        env:
+          VITE_PB_URL: http://10.0.2.2:8080
+          VITE_DEMO_ACCOUNTS: 'true'
+        run: npm run mobile:build
+
+      - name: Sprawdź APK i www (aapt/apksigner)
+        run: |
+          APK=src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -n "$AAPT" && test -n "$APKSIGNER"
+          AAPT_PATH="$AAPT" APKSIGNER_PATH="$APKSIGNER" \
+            node scripts/check-mobile-artifact.mjs src-cordova/www --apk "$APK"
+
+      - name: KVM dla emulatora
+        run: sudo chmod 666 /dev/kvm || true
+
+      - name: 'Emulator: instalacja, logcat, screenshot, API'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 8.8.8.8,1.1.1.1
+          script: |
+            set -euo pipefail
+            APK=src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+            adb wait-for-device
+            adb install -r "$APK"
+            adb shell am start -W -n pl.ordynariat.pielgrzym/.MainActivity
+            sleep 25
+
+            PID=$(adb shell pidof pl.ordynariat.pielgrzym | tr -d '\r')
+            adb shell dumpsys activity activities > emulator-activity.txt
+            adb exec-out screencap -p > emulator-screen.png
+            if [ -n "$PID" ]; then
+              adb logcat -d --pid="$PID" > emulator-logcat.txt
+            else
+              adb logcat -d > emulator-logcat.txt
+            fi
+
+            grep -q "pl.ordynariat.pielgrzym" emulator-activity.txt
+            if grep -q "FATAL EXCEPTION" emulator-logcat.txt; then
+              echo "::error::FATAL EXCEPTION w logcat aplikacji"
+              exit 1
+            fi
+            if grep -q "ERR_CONNECTION_REFUSED" emulator-logcat.txt; then
+              echo "::error::WebView nie połączył się z API (ERR_CONNECTION_REFUSED)"
+              exit 1
+            fi
+
+            if adb shell "command -v curl" > /dev/null 2>&1; then
+              adb shell "curl -fsS http://10.0.2.2:8080/api/health" > emulator-api-health.json
+            elif adb shell "command -v wget" > /dev/null 2>&1; then
+              adb shell "wget -qO- http://10.0.2.2:8080/api/health" > emulator-api-health.json
+            elif adb shell "toybox wget --help" > /dev/null 2>&1; then
+              adb shell "toybox wget -qO- http://10.0.2.2:8080/api/health" > emulator-api-health.json
+            else
+              echo "::error::Brak curl/wget/toybox wget w obrazie emulatora — nie da się sprawdzić 10.0.2.2:8080"
+              exit 1
+            fi
+            cat emulator-api-health.json
+            grep -q '"code":200' emulator-api-health.json
+
+      - name: Logi compose (przy niepowodzeniu)
+        if: failure()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs --no-color > compose-logs.txt 2>&1
+
+      - name: Artefakty emulatora
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator
+          path: |
+            emulator-screen.png
+            emulator-logcat.txt
+            emulator-activity.txt
+            emulator-api-health.json
+            compose-logs.txt
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Sprzątnij stos
+        if: always()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml down -v

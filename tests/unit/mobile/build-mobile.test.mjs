@@ -7,10 +7,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  ADMIN_DIST,
+  ADMIN_MOBILE_DIST,
+  mobileProfile,
   removePwaArtifacts,
   toCordovaIndex,
   toCordovaPage,
   validateCordovaWww,
+  WEB_DIST,
+  WEB_MOBILE_DIST,
 } from '../../../scripts/build-mobile.mjs'
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'ordynariat-mobile-'))
@@ -185,4 +190,24 @@ test('nie kopiuje manifestu PWA do HTML Cordovy', () => {
   const out = toCordovaIndex(html)
 
   assert.doesNotMatch(out, /manifest\.webmanifest/)
+})
+
+test('profil mobilny zapisuje hash, API emulatora i konta demo', () => {
+  assert.deepEqual(mobileProfile({ apiUrl: 'http://10.0.2.2:8080', demoAccounts: 'true' }), {
+    apiUrl: 'http://10.0.2.2:8080',
+    routerMode: 'hash',
+    demoAccounts: true,
+    documents: true,
+  })
+  assert.equal(
+    mobileProfile({ apiUrl: 'https://api.example.org', demoAccounts: 'false' }).demoAccounts,
+    false,
+  )
+})
+
+test('build mobilny używa osobnych katalogów niż web (brak nadpisania dist)', () => {
+  assert.notEqual(WEB_MOBILE_DIST, WEB_DIST)
+  assert.notEqual(ADMIN_MOBILE_DIST, ADMIN_DIST)
+  assert.match(WEB_MOBILE_DIST, /dist-mobile$/)
+  assert.match(ADMIN_MOBILE_DIST, /dist-mobile$/)
 })

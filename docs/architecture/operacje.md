@@ -805,11 +805,16 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `test`
 - `quality`
 - `build`
+- `android-build`
 - `docker`
 - `integration`
 - `e2e`
 - `lighthouse`
 - `commits`
+
+Joby nocne i manualne (nie blokują PR): workflow android-emulator.yml
+uruchamia emulator, instaluje APK i zbiera logcat/screenshot/API health.
+Wymaga runnera z KVM; nie jest wpisany na listę wymaganych checków.
 
 Do włączenia w GitHubie: Require a pull request before merging, Require status
 checks to pass (lista powyżej), Require branches to be up to date, zakaz force
