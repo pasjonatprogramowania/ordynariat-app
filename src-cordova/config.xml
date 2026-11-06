@@ -33,6 +33,44 @@
   <preference name="hostname" value="localhost" />
 
   <platform name="android">
+    <!-- Ikona z PWA (apps/web/public/icons/icon-512.png): legacy + adaptive. -->
+    <icon density="ldpi" src="res/android/icon-ldpi.png" />
+    <icon
+      density="mdpi"
+      src="res/android/icon-mdpi.png"
+      background="res/android/adaptive-background-108.png"
+      foreground="res/android/adaptive-foreground-108.png"
+      monochrome="res/android/adaptive-monochrome-108.png"
+    />
+    <icon
+      density="hdpi"
+      src="res/android/icon-hdpi.png"
+      background="res/android/adaptive-background-162.png"
+      foreground="res/android/adaptive-foreground-162.png"
+      monochrome="res/android/adaptive-monochrome-162.png"
+    />
+    <icon
+      density="xhdpi"
+      src="res/android/icon-xhdpi.png"
+      background="res/android/adaptive-background-216.png"
+      foreground="res/android/adaptive-foreground-216.png"
+      monochrome="res/android/adaptive-monochrome-216.png"
+    />
+    <icon
+      density="xxhdpi"
+      src="res/android/icon-xxhdpi.png"
+      background="res/android/adaptive-background-324.png"
+      foreground="res/android/adaptive-foreground-324.png"
+      monochrome="res/android/adaptive-monochrome-324.png"
+    />
+    <icon
+      density="xxxhdpi"
+      src="res/android/icon-xxxhdpi.png"
+      background="res/android/adaptive-background-432.png"
+      foreground="res/android/adaptive-foreground-432.png"
+      monochrome="res/android/adaptive-monochrome-432.png"
+    />
+
     <!--
       Lokalny emulator używa http://10.0.2.2:8080. Na produkcji API musi być
       HTTPS, a tę regułę należy usunąć.
