@@ -167,21 +167,45 @@ async function main() {
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 
   const pb = new PocketBase(PB_URL)
-  if (PB_WORKER_EMAIL && PB_WORKER_PASSWORD) {
-    try {
-      await pb.collection('_superusers').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
-    } catch {
-      await pb.collection('users').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
-    }
-  }
   const client = createPocketBaseClient(pb)
   const sender = {
     sendNotification: (sub, payload, opts) => webPush.sendNotification(sub, payload, opts),
   }
 
-  const run = () => runOnce({ client, sender, now: Date.now() }).catch((err) => console.error(err))
+  if (!PB_WORKER_EMAIL || !PB_WORKER_PASSWORD) {
+    console.error('push-worker: brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD — funkcja wyłączona.')
+    if (!once) setInterval(() => {}, 60 * 60 * 1000)
+    return
+  }
+
+  // PocketBase nie odnawia tokenu sam. Każdy przebieg sprawdza ważność,
+  // a odpowiedź 401/403 wymusza ponowne logowanie i jedną powtórkę.
+  const authenticate = async (force = false) => {
+    if (!force && pb.authStore.isValid) return
+    await pb.collection('_superusers').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
+  }
+
+  const run = async () => {
+    try {
+      await authenticate()
+      try {
+        await runOnce({ client, sender, now: Date.now() })
+      } catch (err) {
+        const status = err?.status ?? err?.statusCode
+        if (status !== 401 && status !== 403) throw err
+        await authenticate(true)
+        await runOnce({ client, sender, now: Date.now() })
+      }
+      return true
+    } catch (err) {
+      // Błąd logowania nie może zabić procesu i wywołać pętli restartów.
+      console.error(`push-worker: ${err?.message ?? err}`)
+      return false
+    }
+  }
+
   if (once) {
-    await run()
+    if (!(await run())) process.exitCode = 1
     return
   }
   await run()

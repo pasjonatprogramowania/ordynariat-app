@@ -71,6 +71,13 @@ onRecordCreateRequest((e) => {
       e.record.set('demo_all_pilgrimages', false)
     } catch (err) {}
   }
+  if (!isSU) {
+    // Weryfikację adresu ustawia wyłącznie zaufany kod OTP albo superuser
+    // PocketBase. Żądanie HTTP nie może samo nadać `verified = true`.
+    try {
+      e.record.set('verified', false)
+    } catch (err) {}
+  }
   e.next()
 }, 'users')
 
@@ -93,6 +100,8 @@ onRecordUpdateRequest((e) => {
       return null
     }
   })()
+  const body = (info && info.body) || {}
+  const sent = (name) => Object.prototype.hasOwnProperty.call(body, name)
   const authRec = e.auth || (info && info.auth) || null
   const isSU = (() => {
     try {
@@ -138,17 +147,30 @@ onRecordUpdateRequest((e) => {
   const requesterRole = get(authRec, 'role')
 
   if (requesterRole === 'admin') {
+    const ownPilgrimage = get(authRec, 'assigned_pilgrimage')
+    const isSelf = String(stored.id) === String(authRec.id)
+    // Administrator bez przypisania nie administruje żadnym kontem.
+    if (!ownPilgrimage) fail()
+    // Cudze konto administratora (w tym superadministratora) jest poza zasięgiem.
+    if (!isSelf && get(stored, 'role') === 'admin') fail()
+    if (get(stored, 'is_superadmin') === 'true') fail()
     if (get(rec, 'role') !== get(stored, 'role')) fail()
     if (get(rec, 'is_superadmin') !== get(stored, 'is_superadmin')) fail()
     // Flaga demo należy wyłącznie do hooka demo-login (ADR-0029).
     if (get(rec, 'demo_all_pilgrimages') !== get(stored, 'demo_all_pilgrimages')) fail()
-    const ownPilgrimage = get(authRec, 'assigned_pilgrimage')
+    // E-mail jest tożsamością logowania OTP - zmienia go tylko superuser.
+    // Sprawdzamy też samo żądanie: PocketBase potrafi ustawić `verified`
+    // przed hookiem aktualizacji, więc porównanie ze stanem bazy nie wystarcza.
+    if (sent('email') || sent('verified')) fail()
+    if (get(rec, 'email') !== get(stored, 'email')) fail()
+    if (get(rec, 'verified') !== get(stored, 'verified')) fail()
     const oldPilgrimage = get(stored, 'assigned_pilgrimage')
     const newPilgrimage = get(rec, 'assigned_pilgrimage')
     if (newPilgrimage !== oldPilgrimage) {
       // Admin może wyłącznie przypisać konto bez pielgrzymki do swojej.
       if (!(oldPilgrimage === '' && newPilgrimage === ownPilgrimage)) fail()
     }
+    if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
     e.next()
     return
   }
@@ -162,7 +184,61 @@ onRecordUpdateRequest((e) => {
     'is_superadmin',
     'demo_all_pilgrimages',
   ]) {
+    if (sent(name)) fail()
     if (get(rec, name) !== get(stored, name)) fail()
   }
+  e.next()
+}, 'users')
+
+// Usuwanie kont: administrator pielgrzymki nie usuwa innych administratorów
+// ani superadministratora - nawet jeśli są uczestnikami jego pielgrzymki.
+onRecordDeleteRequest((e) => {
+  const fail = () => {
+    throw new ApiError(403, 'Nie możesz usunąć tego konta.')
+  }
+  let isSU = false
+  try {
+    if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
+  } catch (err) {}
+  if (isSU) {
+    e.next()
+    return
+  }
+  let info = null
+  try {
+    info = e.requestInfo()
+  } catch (err) {}
+  const authRec = e.auth || (info && info.auth) || null
+  if (!authRec) fail()
+  const get = (record, name) => {
+    try {
+      const value = record.get(name)
+      return value === null || value === undefined ? '' : String(value)
+    } catch (err) {
+      return ''
+    }
+  }
+  // Superadministrator aplikacji może usuwać konta administracyjne.
+  if (get(authRec, 'is_superadmin') === 'true') {
+    e.next()
+    return
+  }
+  const targetId = String(e.record.id || '')
+  if (targetId && targetId === String(authRec.id)) {
+    e.next()
+    return
+  }
+  if (get(authRec, 'role') !== 'admin') fail()
+  const ownPilgrimage = get(authRec, 'assigned_pilgrimage')
+  if (!ownPilgrimage) fail()
+  let stored = null
+  try {
+    stored = $app.findRecordById('users', targetId)
+  } catch (err) {
+    fail()
+  }
+  if (!stored) fail()
+  if (get(stored, 'role') === 'admin' || get(stored, 'is_superadmin') === 'true') fail()
+  if (get(stored, 'assigned_pilgrimage') !== ownPilgrimage) fail()
   e.next()
 }, 'users')

@@ -17,7 +17,8 @@
 	encode zstd gzip
 
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		# Bez includeSubDomains i preload: decyzja musi być odwracalna.
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
@@ -77,10 +78,30 @@
 		respond 404
 	}
 
+	# Wewnętrzne endpointy PocketBase nie są częścią API aplikacji.
+	# Blokada przed /api/*, żeby nie trafiły do reverse_proxy.
+	handle /api/collections/_superusers* {
+		respond 404
+	}
+	handle /api/collections/_otps* {
+		respond 404
+	}
+	handle /api/settings* {
+		respond 404
+	}
+	handle /api/backups* {
+		respond 404
+	}
+
 	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
 	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
 	handle /api/* {
-		reverse_proxy api:8090
+		reverse_proxy api:8090 {
+			# Nadpisujemy nagłówki adresem połączenia, żeby klient nie mógł
+			# podszyć się pod inny adres i obejść limitera per IP.
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle /admin/* {

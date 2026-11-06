@@ -150,6 +150,26 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
+  // Pola decyzyjne zapisu nadaje wyłącznie organizator. Bez tego klient mógł
+  // wysłać status "confirmed" i ominąć listę rezerwową oraz akceptację.
+  if (!isAdmin && !isUpdate) {
+    try {
+      rec.set('status', 'pending')
+    } catch (err) {}
+    try {
+      rec.set('group', '')
+    } catch (err) {}
+    // Pola redakcyjne organizatora nie należą do formularza pielgrzyma.
+    try {
+      rec.set('notes', '')
+    } catch (err) {}
+    // Adres e-mail jest nieczuły na wielkość liter - normalizujemy go, żeby
+    // kontrola duplikatów działała także dla zapisów bez konta.
+    try {
+      rec.set('email', str(get('email')).trim().toLowerCase())
+    } catch (err) {}
+  }
+
   if (!isAdmin) {
     // Reguła 2: zgoda na przetwarzanie.
     if (get('consent_processing') !== true) fail('Zgoda na przetwarzanie danych jest wymagana do zapisu.')
@@ -296,6 +316,28 @@ const participantRulesHandler = () => (e) => {
       dups = []
     }
     if (dups && dups.length > 0) fail('Masz już zapis na tę pielgrzymkę.')
+  }
+  // Zapis bez konta nie ma `user`, więc duplikat rozpoznajemy po e-mailu.
+  if (!isAdmin && !checkUser) {
+    const email = str(get('email')).trim().toLowerCase()
+    if (email) {
+      let emailDups = []
+      try {
+        emailDups = $app.findRecordsByFilter(
+          'participants',
+          "pilgrimage = {:pg} && email = {:email} && status != 'cancelled' && id != {:id}",
+          '',
+          1,
+          0,
+          { pg: pilgrimageId, email: email, id: selfId },
+        )
+      } catch (err) {
+        emailDups = []
+      }
+      if (emailDups && emailDups.length > 0) {
+        fail('Na ten adres e-mail istnieje już zapis na tę pielgrzymkę.')
+      }
+    }
   }
 
   // Reguła 7: lista rezerwowa przy pełnym limicie (sukces, nie błąd).

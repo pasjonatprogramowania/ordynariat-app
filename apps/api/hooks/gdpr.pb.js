@@ -80,12 +80,29 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-request', (e) => {
     return e.json(400, { code: 'confirmation_mismatch' })
   }
   try {
+    const nowIso = new Date().toISOString().replace('T', ' ')
+    let active = []
+    try {
+      active = $app.findRecordsByFilter(
+        'deletion_tokens',
+        'user = {:user} && confirmed != true && expires_at > {:now}',
+        '',
+        5,
+        0,
+        { user: String(user.id), now: nowIso },
+      )
+    } catch (err) {
+      active = []
+    }
+    if (active && active.length >= 3) {
+      return e.json(429, { code: 'too_many_requests' })
+    }
     const token = $security
       .sha256(String(Date.now()) + ':' + accountEmail + ':' + Math.random().toString(36).slice(2))
       .slice(0, 40)
-    const code = String(
-      parseInt($security.sha256(token + ':' + String(Date.now())).slice(0, 8), 16) % 1000000,
-    ).padStart(6, '0')
+    // Kod musi być nieprzewidywalny: token i expiresAt wracają do klienta,
+    // więc kod nie może być funkcją żadnego z nich.
+    const code = String($security.randomStringWithAlphabet(6, '0123456789'))
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString()
     const record = new Record($app.findCollectionByNameOrId('deletion_tokens'), {
       user: String(user.id),
@@ -233,6 +250,9 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
     } catch (err) {}
     const account = $app.findRecordById('users', userId)
     $app.delete(account)
+    try {
+      gdpr.clearDeletionCode(token)
+    } catch (clearErr) {}
     return e.noContent(204)
   } catch (err) {
     return e.json(500, { code: 'deletion_failed' })
@@ -254,7 +274,21 @@ routerAdd('POST', '/api/ordynariat/gdpr/request', (e) => {
   const kind = String(body.kind || '').trim()
   const allowed = ['access', 'rectification', 'export', 'erasure', 'restriction', 'objection']
   if (allowed.indexOf(kind) === -1) return e.json(400, { code: 'invalid_kind' })
-  const created = gdpr.createRequest(kind, String(user.id), String(body.notes || ''))
+  const notes = String(body.notes || '').slice(0, 1000)
+  // Limit wniosków: 10 na dobę na konto (spam nie może zalać rejestru RODO).
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().replace('T', ' ')
+    const recent = $app.findRecordsByFilter(
+      'data_requests',
+      'user = {:user} && created > {:since}',
+      '',
+      11,
+      0,
+      { user: String(user.id), since: since },
+    )
+    if (recent && recent.length >= 10) return e.json(429, { code: 'too_many_requests' })
+  } catch (err) {}
+  const created = gdpr.createRequest(kind, String(user.id), notes)
   if (!created) return e.json(500, { code: 'request_failed' })
   return e.json(200, created)
 })
@@ -262,7 +296,8 @@ routerAdd('POST', '/api/ordynariat/gdpr/request', (e) => {
 // --- Endpoint testowy (tylko poza produkcją) -------------------------
 routerAdd('GET', '/api/ordynariat/test/last-deletion-code', (e) => {
   const gdpr = require(__hooks + '/lib/gdpr.js')
-  if (String($os.getenv('APP_ENV') || 'development') === 'production') {
+  const testEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
+  if (!testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
     return e.noContent(404)
   }
   let token = ''
@@ -301,9 +336,43 @@ $app.cron().add('data-requests-overdue', '10 3 * * *', () => {
 // --- Logowanie wyników uwierzytelniania bez danych osobowych (R-05) ----
 // Ten hook nie loguje kodów ani adresów; wynik trafia wyłącznie jako status.
 onRecordAuthRequest((e) => {
+  const LOCK_AFTER = 5
+  const WINDOW_SECONDS = 900
   let result = 'ok'
+  let lockKey = ''
+  const nowIso = () => new Date().toISOString()
   try {
+    const info = e.requestInfo()
+    const body = (info && info.body) || {}
+    // auth-with-otp: pole `password` to kod, `otpId` identyfikuje próbę.
+    if (body && body.otpId) lockKey = $security.sha256('otp-lock:' + String(body.otpId))
+  } catch (err) {
+    lockKey = ''
+  }
+  const since = () => new Date(Date.now() - WINDOW_SECONDS * 1000).toISOString().replace('T', ' ')
+  const findLock = () => {
+    if (!lockKey) return null
+    try {
+      const rows = $app.findRecordsByFilter(
+        'security_events',
+        "type = 'otp_lockout' && email_hash = {:hash} && occurred_at > {:since}",
+        '-occurred_at',
+        1,
+        0,
+        { hash: lockKey, since: since() },
+      )
+      return rows && rows.length > 0 ? rows[0] : null
+    } catch (err) {
+      return null
+    }
+  }
+  try {
+    const existing = findLock()
+    if (existing && Number(existing.get('count') || 0) >= LOCK_AFTER) {
+      throw new ApiError(429, 'Zbyt wiele prób kodu. Poproś o nowy kod.')
+    }
     e.next()
+    result = 'ok'
     // R-08: udane logowanie zeruje licznik nadużyć OTP dla tego adresu.
     try {
       const email = e.record
@@ -312,8 +381,6 @@ onRecordAuthRequest((e) => {
             .toLowerCase()
         : ''
       if (email) {
-        const at = email.lastIndexOf('@')
-        void at
         const pepper =
           String($os.getenv('CONSENT_IP_PEPPER') || '').trim() ||
           String($os.getenv('OTP_IP_SALT') || '').trim() ||
@@ -335,8 +402,43 @@ onRecordAuthRequest((e) => {
     } catch (resetErr) {
       // Reset licznika nie może blokować logowania.
     }
+    // Udane logowanie czyści blokadę dla tego otpId.
+    try {
+      if (lockKey) {
+        const rows = $app.findRecordsByFilter(
+          'security_events',
+          "type = 'otp_lockout' && email_hash = {:hash}",
+          '',
+          20,
+          0,
+          { hash: lockKey },
+        )
+        for (let i = 0; i < rows.length; i++) $app.delete(rows[i])
+      }
+    } catch (clearErr) {}
   } catch (err) {
     result = 'failed'
+    // Nieudana próba zwiększa licznik dla tego samego otpId.
+    try {
+      if (lockKey) {
+        const existing = findLock()
+        if (existing) {
+          existing.set('count', Number(existing.get('count') || 0) + 1)
+          existing.set('occurred_at', nowIso())
+          $app.save(existing)
+        } else {
+          const created = new Record($app.findCollectionByNameOrId('security_events'), {
+            type: 'otp_lockout',
+            email_hash: lockKey,
+            count: 1,
+            window_seconds: WINDOW_SECONDS,
+            occurred_at: nowIso(),
+            details: 'limit prob kodu OTP',
+          })
+          $app.save(created)
+        }
+      }
+    } catch (lockErr) {}
     throw err
   } finally {
     try {

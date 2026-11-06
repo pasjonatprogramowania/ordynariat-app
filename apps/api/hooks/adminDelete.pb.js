@@ -1,22 +1,33 @@
 // E3-14: twarde usuniecie uczestnika na wniosek RODO.
 //
 // Operacja nieodwracalna, dlatego:
-// - tylko rola `admin`,
+// - tylko rola `admin` (albo superuser PocketBase),
+// - administrator dziala wylacznie w swojej pielgrzymce (IDOR),
+// - konta adminow i superadminow nie sa usuwane ta droga,
 // - wymaga przepisania nazwiska uczestnika (potwierdzenie w dialogu),
 // - usuwa rekord uczestnika, powiazane dane konta i konto uzytkownika,
 // - zapisuje `delete_data` w rejestrze dostepu (bez danych osobowych w opisie).
 // Reguly dostepu nie wystarcza: usuniecie konta wymaga uprawnien systemowych.
 routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
   const normStr = (v) => (v === null || v === undefined ? '' : String(v))
-  let who = { role: '', id: '' }
+  let who = { role: '', id: '', pilgrimage: '', superadmin: false }
+  let isSU = false
   let body = {}
   try {
     const ri = e.requestInfo()
     const a = e.auth || (ri && ri.auth)
-    if (a) who = { role: normStr(a.get('role')), id: normStr(a.id) }
+    if (a) {
+      who = {
+        role: normStr(a.get('role')),
+        id: normStr(a.id),
+        pilgrimage: normStr(a.get('assigned_pilgrimage')),
+        superadmin: a.get('is_superadmin') === true,
+      }
+    }
     body = (ri && ri.body) || {}
+    if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
   } catch (err) {}
-  if (who.role !== 'admin') return e.noContent(403)
+  if (!isSU && who.role !== 'admin') return e.noContent(403)
 
   const participantId = normStr(body.participantId)
   const confirmation = normStr(body.confirmationName).trim().toLowerCase()
@@ -38,7 +49,30 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
 
   const pilgrimageId = normStr(participant.get('pilgrimage'))
   const userId = normStr(participant.get('user'))
-  let deletedUserName = ''
+
+  // Administrator pielgrzymki A nie dotyka danych pielgrzymki B.
+  if (!isSU && !who.superadmin) {
+    if (!who.pilgrimage || who.pilgrimage !== pilgrimageId) {
+      return e.json(403, { message: 'Uczestnik nalezy do innej pielgrzymki.' })
+    }
+  }
+
+  // Konto administracyjne nie jest usuwane przez ten endpoint - nawet gdy
+  // administrator jest uczestnikiem pielgrzymki.
+  let targetUser = null
+  if (userId) {
+    try {
+      targetUser = $app.findRecordById('users', userId)
+    } catch (err) {
+      targetUser = null
+    }
+    if (targetUser) {
+      const targetRole = normStr(targetUser.get('role'))
+      if (targetRole === 'admin' || targetUser.get('is_superadmin') === true) {
+        return e.json(403, { message: 'Konta administracyjnego nie mozna usunac ta droga.' })
+      }
+    }
+  }
 
   try {
     $app.delete(participant)
@@ -46,27 +80,27 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
     return e.json(500, { message: 'Nie udalo sie usunac uczestnika.' })
   }
 
-  if (userId) {
+  if (userId && targetUser) {
     try {
-      const user = $app.findRecordById('users', userId)
-      deletedUserName = normStr(user.get('email'))
       // Konto bez innych zapisow: usuwamy je razem z danymi uzytkownika.
       let otherRegistrations = 0
       try {
-        const rows = $app.findRecordsByFilter('participants', 'user = "' + userId + '"', '', 1, 0)
+        const rows = $app.findRecordsByFilter('participants', 'user = {:user}', '', 1, 0, { user: userId })
         otherRegistrations = rows ? rows.length : 0
       } catch (err) {}
       if (otherRegistrations === 0) {
         const related = ['favorites', 'push_subscriptions', 'user_points']
         for (let i = 0; i < related.length; i++) {
           try {
-            const records = $app.findRecordsByFilter(related[i], 'user = "' + userId + '"', '', 1000, 0)
+            const records = $app.findRecordsByFilter(related[i], 'user = {:user}', '', 1000, 0, {
+              user: userId,
+            })
             if (records && records.length) {
               for (let j = 0; j < records.length; j++) $app.delete(records[j])
             }
           } catch (err) {}
         }
-        $app.delete(user)
+        $app.delete(targetUser)
       }
     } catch (err) {}
   }
@@ -77,7 +111,7 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
       pilgrimage: pilgrimageId,
       action: 'delete_data',
       record_count: 1,
-      details: deletedUserName ? 'konto usuniete' : 'uczestnik usuniety',
+      details: targetUser ? 'konto usuniete' : 'uczestnik usuniety',
     })
     $app.save(log)
   } catch (err) {

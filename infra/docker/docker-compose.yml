@@ -30,6 +30,8 @@ services:
     environment:
       TZ: UTC
       APP_ENV: '${APP_ENV:-production}'
+      # Publiczny adres aplikacji - używany m.in. do budowy linku iCal.
+      APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
       # GOMEMLIMIT to miękki limit pamięci procesu Go; mem_limit poniżej to
       # twardy limit kontenera. Zależność: GOMEMLIMIT ≈ 75% mem_limit
       # (512m -> 384MiB). Zmiana jednej wartości bez drugiej jest błędem.
@@ -41,12 +43,26 @@ services:
       PB_ADMIN_PASSWORD: '${PB_ADMIN_PASSWORD:?PB_ADMIN_PASSWORD jest wymagane}'
       # Seed danych demonstracyjnych tylko poza produkcją (D-02, D-13).
       SEED_ON_START: '${SEED_ON_START:-false}'
+      # Endpoint demo wymaga jednocześnie APP_ENV z allowlisty i tej flagi.
+      DEMO_LOGIN_ENABLED: '${DEMO_LOGIN_ENABLED:-false}'
       # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
       SMTP_HOST: '${SMTP_HOST:-}'
       SMTP_PORT: '${SMTP_PORT:-}'
       SMTP_TLS: '${SMTP_TLS:-}'
       SMTP_USERNAME: '${SMTP_USERNAME:-}'
       SMTP_PASSWORD: '${SMTP_PASSWORD:-}'
+      # Nadawca i sole zgód (R-02/R-08). Produkcja odrzuca wartości domyślne
+      # w docker-entrypoint.sh - bez nich hasze IP byłyby odwracalne.
+      MAIL_FROM: '${MAIL_FROM:-}'
+      MAIL_FROM_NAME: '${MAIL_FROM_NAME:-Przewodnik Pielgrzyma}'
+      CONSENT_IP_PEPPER: '${CONSENT_IP_PEPPER:-}'
+      OTP_IP_SALT: '${OTP_IP_SALT:-}'
+      CONSENT_VERSION: '${CONSENT_VERSION:-2026-10-11-v1}'
+      # Retencja: cron tworzy raport, ale usuwa tylko przy RETENTION_EXECUTE=true.
+      RETENTION_EXECUTE: '${RETENTION_EXECUTE:-false}'
+      RETENTION_REPORT_TO: '${RETENTION_REPORT_TO:-}'
+      RETENTION_GRACE_DAYS: '${RETENTION_GRACE_DAYS:-30}'
+      SECURITY_ALERT_TO: '${SECURITY_ALERT_TO:-}'
       PB_URL: 'http://127.0.0.1:8090'
     volumes:
       - pb_data:/pb/pb_data

@@ -35,6 +35,19 @@ onRecordAfterCreateSuccess((e) => {
         return
       }
       if (status !== 'published') return
+      // Wydarzenie w nieopublikowanym dniu nie może ujawnić planu.
+      let dayId = ''
+      try {
+        dayId = String(record.get('day') || '')
+      } catch (err) {}
+      if (!dayId) return
+      try {
+        const day = $app.findRecordById('plan_days', dayId)
+        if (day.get('is_published') !== true) return
+        if (String(day.get('pilgrimage') || '') !== pilgrimageId) return
+      } catch (err) {
+        return
+      }
       const body = sanitize('Nowe wydarzenie: ' + title).slice(0, 500)
       const row = new Record($app.findCollectionByNameOrId('push_outbox'), {
         pilgrimage: pilgrimageId,
@@ -110,6 +123,19 @@ onRecordAfterUpdateSuccess((e) => {
         return
       }
       if (status !== 'published') return
+      // Zmiana w nieopublikowanym dniu nie może wywołać powiadomienia.
+      let dayId = ''
+      try {
+        dayId = String(record.get('day') || '')
+      } catch (err) {}
+      if (!dayId) return
+      try {
+        const day = $app.findRecordById('plan_days', dayId)
+        if (day.get('is_published') !== true) return
+        if (String(day.get('pilgrimage') || '') !== pilgrimageId) return
+      } catch (err) {
+        return
+      }
       const when = startsAt ? startsAt : 'bez terminu'
       const body = sanitize(when + ' — ' + title).slice(0, 500)
       const row = new Record($app.findCollectionByNameOrId('push_outbox'), {

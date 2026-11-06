@@ -7,6 +7,35 @@
 # Nie wypisujemy haseł ani kodów OTP.
 set -eu
 
+# (0) Twarda walidacja sekretów. Puste lub deweloperskie wartości w produkcji
+# oznaczają odwracalne hasze IP albo jawny SMTP w bazie - lepiej nie wystartować.
+APP_ENV_NORM=$(printf '%s' "${APP_ENV:-production}" | tr '[:upper:]' '[:lower:]')
+if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
+    echo "[entrypoint] BŁĄD: PB_ENCRYPTION_KEY musi mieć dokładnie 32 znaki." >&2
+    exit 1
+fi
+if [ "$APP_ENV_NORM" = "production" ]; then
+    for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM; do
+        eval "value=\${$var:-}"
+        if [ -z "$value" ]; then
+            echo "[entrypoint] BŁĄD: $var jest wymagane w produkcji." >&2
+            exit 1
+        fi
+        case "$value" in
+            *zmien-mnie*|ordynariat-dev-pepper)
+                echo "[entrypoint] BŁĄD: $var zawiera wartość deweloperską." >&2
+                exit 1
+                ;;
+        esac
+    done
+    case "${MAIL_FROM:-}" in
+        *@example.com|*@example.org)
+            echo "[entrypoint] BŁĄD: MAIL_FROM nie może używać domeny example.com/example.org." >&2
+            exit 1
+            ;;
+    esac
+fi
+
 PB_BIN=/pb/pocketbase
 DATA_DIR=/pb/pb_data
 MIGRATIONS_DIR=/pb/pb_migrations

@@ -288,13 +288,22 @@ onRecordUpdateRequest((e) => {
 // Eksport (E3-13, B-14): jawne logowanie po stronie backendu.
 routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   const normStr = (v) => (v === null || v === undefined ? '' : String(v))
-  let who = { role: '', id: '' }
+  let who = { role: '', id: '', pilgrimage: '', superadmin: false }
+  let isSU = false
   try {
     const info = e.requestInfo()
     const a = e.auth || (info && info.auth)
-    if (a) who = { role: normStr(a.get('role')), id: normStr(a.id) }
+    if (a) {
+      who = {
+        role: normStr(a.get('role')),
+        id: normStr(a.id),
+        pilgrimage: normStr(a.get('assigned_pilgrimage')),
+        superadmin: a.get('is_superadmin') === true,
+      }
+    }
+    if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
   } catch (err) {}
-  if (who.role !== 'admin') return e.noContent(403)
+  if (!isSU && who.role !== 'admin') return e.noContent(403)
   let pg = ''
   let n = 0
   let action = 'export_participants'
@@ -302,8 +311,18 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   try {
     const ri = e.requestInfo()
     const q = ri && ri.query ? ri.query : {}
-    pg = normStr(q.pilgrimage)
+    const requestedPg = normStr(q.pilgrimage)
+    // Administrator loguje wyłącznie czynności we własnej pielgrzymce.
+    if (!isSU && !who.superadmin) {
+      if (!who.pilgrimage) return e.noContent(403)
+      if (requestedPg && requestedPg !== who.pilgrimage) return e.noContent(403)
+      pg = who.pilgrimage
+    } else {
+      pg = requestedPg
+    }
     n = parseInt(normStr(q.count || '0'), 10) || 0
+    if (n < 0) n = 0
+    if (n > 1000000) n = 1000000
     const requested = normStr(q.action)
     if (
       requested === 'export_consents' ||
@@ -315,7 +334,9 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
     ) {
       action = requested
     }
-    details = normStr(q.details).slice(0, 300)
+    details = normStr(q.details)
+      .replace(/[\r\n]+/g, ' ')
+      .slice(0, 300)
   } catch (err) {}
   try {
     const r = new Record($app.findCollectionByNameOrId('access_logs'), {

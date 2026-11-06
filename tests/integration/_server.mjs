@@ -3,14 +3,17 @@
 // W przeciwnym razie stawia własny na czystym katalogu w temp OS:
 // migracje + superuser + serve z hookami z apps/api/hooks.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, openSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATIONS_DIR = join(ROOT, 'apps', 'api', 'migrations')
 const HOOKS_DIR = join(ROOT, 'apps', 'api', 'hooks')
+// Windows + PocketBase nie potrafi otworzyć bazy w katalogu z `os.tmpdir()`
+// (SQLITE_CANTOPEN). Katalog roboczy repo jest ignorowany przez git i działa
+// na wszystkich platformach.
+const TEMP_ROOT = join(ROOT, '.tmp-tests')
 const PB_BIN =
   process.env.PB_BIN || join(ROOT, process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase')
 
@@ -38,7 +41,8 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
   // mógł wystartować z innymi zmiennymi. Bez env używamy PB_TEST_URL/portu.
   const base = dedicated ? `http://127.0.0.1:${port}` : process.env.PB_TEST_URL || `http://127.0.0.1:${port}`
   if (!dedicated && (await serverUp(base))) return { base, dataDir: null, cleanup: () => {} }
-  const data = mkdtempSync(join(tmpdir(), 'ordynariat-hooks-'))
+  mkdirSync(TEMP_ROOT, { recursive: true })
+  const data = mkdtempSync(join(TEMP_ROOT, 'ordynariat-hooks-'))
   sh(PB_BIN, ['migrate', 'up', `--dir=${data}`, `--migrationsDir=${MIGRATIONS_DIR}`], env)
   sh(
     PB_BIN,

@@ -512,7 +512,7 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 
 | Kolekcja | List / View | Create | Update / Delete |
 | --- | --- | --- | --- |
-| `users` | własny rekord: `id = @request.auth.id` | admin: wszystko | `""` (otwarta rejestracja) | własny rekord lub admin; **roli `role` nie może zmienić sam użytkownik** |
+| `users` | własny rekord: `id = @request.auth.id`; admin: zwykli użytkownicy jego pielgrzymki lub bez przypisania (bez kont superadminów) | `""` (otwarta rejestracja; hook zeruje `role`, `verified` i przypisanie) | własny rekord (bez `email`/`verified`/roli) lub superadmin; **admin nie zmienia e-maila ani `verified` i nie dotyka innych adminów** |
 | `pilgrimages` | `status = "published"` (publicznie) | admin: wszystko | admin | admin |
 | `groups` | pielgrzymka publiczna | admin | admin | admin |
 | `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
@@ -520,7 +520,7 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
-| `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
+| `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` oraz `pilgrimage` puste albo zgodne z `assigned_pilgrimage` (superadmin/demo: dowolne) | `user = @request.auth.id`; usunięcie tylko właściciel |
 | `push_outbox` | brak dostępu (`null`) | tylko backend (hook) | brak dostępu (`null`) |
 | `content_imports` | brak dostępu (`null`) | tylko backend (import) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |

@@ -6,15 +6,22 @@ console.log('HOOKLOAD demoLogin.pb.js')
 
 const demoOtpTestEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
 
-if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
+// Endpoint demo wymaga JEDNOCZEŚNIE środowiska z allowlisty i jawnej zgody
+// operatora. Sama literówka APP_ENV nie wystarcza do włączenia kont demo.
+const demoEnabled = () =>
+  demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV')) &&
+  String($os.getenv('DEMO_LOGIN_ENABLED') || 'false')
+    .trim()
+    .toLowerCase() === 'true'
+
+if (demoEnabled()) {
   routerAdd('POST', '/api/ordynariat/demo-login', (e) => {
     // JSVM: deklaracje z poziomu pliku nie są widoczne w callbacku — wymagamy
     // helperów lokalnie (ten sam wzorzec co w onRecordRequestOTPRequest.pb.js).
     const demo = require(__hooks + '/lib/demo-accounts.js')
-    const guard = require(__hooks + '/lib/otp-test-endpoint.js')
 
     // Druga bramka: nawet gdyby route powstał, poza allowlistą 404.
-    if (!guard.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) return e.noContent(404)
+    if (!demoEnabled()) return e.noContent(404)
 
     let email = ''
     let code = ''
@@ -84,3 +91,32 @@ if (demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'))) {
     return $apis.recordAuthResponse(e, record, 'otp', { demo: true })
   })
 }
+
+// Produkcja nigdy nie może pozostawić kont demo z uprawnieniami. To zabezpieczenie
+// działa nawet po odtworzeniu bazy deweloperskiej na serwerze produkcyjnym.
+onBootstrap((e) => {
+  e.next()
+  try {
+    const env = String($os.getenv('APP_ENV') || 'production')
+      .trim()
+      .toLowerCase()
+    if (env !== 'production') return
+    for (const email of ['demo@admin.pl', 'demo@user.pl']) {
+      let record = null
+      try {
+        record = $app.findAuthRecordByEmail('users', email)
+      } catch (err) {
+        record = null
+      }
+      if (!record) continue
+      record.set('role', 'user')
+      record.set('is_superadmin', false)
+      record.set('demo_all_pilgrimages', false)
+      record.set('verified', false)
+      $app.save(record)
+    }
+    console.log('demo accounts demoted (APP_ENV=production)')
+  } catch (err) {
+    console.log('demo account production guard failed')
+  }
+})

@@ -10,7 +10,10 @@ console.log('HOOKLOAD retention.pb.js')
 $app.cron().add('retention-daily', '0 3 * * *', () => {
   try {
     const retention = require(__hooks + '/lib/retention.js')
-    const result = retention.runRetention({ execute: true, actorId: 'cron' })
+    // Cron tworzy raport zawsze, ale usuwa dane tylko po jawnym włączeniu
+    // RETENTION_EXECUTE=true (karencja 30 dni pozostaje mechanizmem zgody).
+    const execute = String($os.getenv('RETENTION_EXECUTE') || 'false').toLowerCase() === 'true'
+    const result = retention.runRetention({ execute: execute, actorId: 'cron' })
     console.log(
       'retention: raport=' +
         (result.reportId || 'brak') +
@@ -25,21 +28,30 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
 })
 
 routerAdd('POST', '/api/ordynariat/retention/run', (e) => {
-  let isAdmin = false
+  let allowed = false
   let actorId = ''
   try {
+    let isSU = false
+    try {
+      if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
+    } catch (err) {}
     const info = e.requestInfo()
-    if (info && typeof info.hasSuperuserAuth === 'function' && info.hasSuperuserAuth()) {
-      isAdmin = true
+    if (!isSU && info && typeof info.hasSuperuserAuth === 'function') {
+      isSU = !!info.hasSuperuserAuth()
+    }
+    if (isSU) {
+      allowed = true
       actorId = 'superuser'
     } else if (e.auth) {
       actorId = String(e.auth.id || '')
-      isAdmin = String(e.auth.get('role') || '') === 'admin'
+      // Retencja jest globalna i nieodwracalna - tylko superadministrator
+      // aplikacji, nie administrator pojedynczej pielgrzymki.
+      allowed = e.auth.get('is_superadmin') === true
     }
   } catch (err) {
-    isAdmin = false
+    allowed = false
   }
-  if (!isAdmin) return e.noContent(403)
+  if (!allowed) return e.noContent(403)
   let execute = false
   try {
     const info = e.requestInfo()

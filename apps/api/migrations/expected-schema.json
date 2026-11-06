@@ -499,8 +499,8 @@
       ],
       "listRule": "user = @request.auth.id",
       "viewRule": "user = @request.auth.id",
-      "createRule": "user = @request.auth.id",
-      "updateRule": "user = @request.auth.id",
+      "createRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
+      "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
       "deleteRule": "user = @request.auth.id"
     },
     "retention_reports": {
@@ -642,11 +642,11 @@
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)"
       ],
-      "listRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
-      "viewRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
+      "listRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
+      "viewRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
       "createRule": "",
-      "updateRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
-      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && assigned_pilgrimage = @request.auth.assigned_pilgrimage)"
+      "updateRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && role != \"admin\" && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
+      "deleteRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && role != \"admin\" && assigned_pilgrimage = @request.auth.assigned_pilgrimage)"
     }
   }
 }

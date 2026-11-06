@@ -104,15 +104,18 @@ routerAdd('GET', '/api/ordynariat/ical/{a}/{b}', (e) => {
     var a = seg('a')
     var b = seg('b')
 
-    // --- link do subskrypcji: tylko zalogowani ---
+    // --- link do subskrypcji: tylko właściciel pielgrzymki ---
     if (a === 'link') {
-      var authed = false
+      var ax = null
+      var isSU0 = false
       try {
         var ri0 = e.requestInfo()
-        var ax = e.auth || (ri0 && ri0.auth)
-        if (ax) authed = true
-      } catch (err) {}
-      if (!authed) return e.json(401, { message: 'Brak uwierzytelnienia.', data: {} })
+        ax = e.auth || (ri0 && ri0.auth) || null
+        if (typeof e.hasSuperuserAuth === 'function') isSU0 = !!e.hasSuperuserAuth()
+      } catch (err) {
+        ax = null
+      }
+      if (!ax && !isSU0) return e.json(401, { message: 'Brak uwierzytelnienia.', data: {} })
       var rec = null
       try {
         rec = $app.findRecordById('pilgrimages', b)
@@ -123,35 +126,44 @@ routerAdd('GET', '/api/ordynariat/ical/{a}/{b}', (e) => {
       if (getS(rec, 'status') !== 'published' || getS(rec, 'ical_token') === '') {
         return e.json(404, { error: 'ical.notPublished' })
       }
-      // Adres budujemy z URL-a, pod którym przyszło żądanie (domena strony),
-      // a nie z zapisanego `appURL` - inaczej link pokazywałby localhost.
+      var allowed = isSU0
+      try {
+        if (!allowed && ax) {
+          allowed =
+            ax.get('is_superadmin') === true ||
+            ax.get('demo_all_pilgrimages') === true ||
+            String(ax.get('assigned_pilgrimage') || '') === String(rec.id)
+        }
+      } catch (err) {
+        allowed = false
+      }
+      if (!allowed) return e.json(403, { message: 'Brak dostępu do tej pielgrzymki.', data: {} })
+      // Adres budujemy wyłącznie z zaufanego appURL ustawień PocketBase.
+      // Nagłówek Host nie może wstrzyknąć obcego adresu do linku.
       var base = ''
       try {
-        var maybeOrigin = e.request.origin
-        if (typeof maybeOrigin === 'string' && /^https?:\/\//.test(maybeOrigin)) {
-          base = maybeOrigin.replace(/\/+$/, '')
-        }
-      } catch (err) {}
+        var st = $app.settings()
+        base = String((st && st.meta && st.meta.appURL) || '')
+      } catch (err) {
+        base = ''
+      }
+      base = base.replace(/\/+$/, '')
       if (!base) {
         try {
-          var st = $app.settings()
-          base = String((st && st.meta && st.meta.appURL) || '')
+          base = String($os.getenv('APP_ADDRESS') || '')
+            .trim()
+            .replace(/\/+$/, '')
         } catch (err) {
           base = ''
         }
-        base = base.replace(/\/+$/, '')
       }
-      if (!base) {
-        try {
-          var host = String(e.request.host || e.request.Host || '')
-          var scheme = 'http'
-          try {
-            if (e.request.tls) scheme = 'https'
-          } catch (tlsErr) {}
-          if (host) base = scheme + '://' + host
-        } catch (err) {}
+      var appEnv = String($os.getenv('APP_ENV') || 'production')
+        .trim()
+        .toLowerCase()
+      if (!base && appEnv === 'production') {
+        return e.json(500, { error: 'ical.appUrlMissing' })
       }
-      if (!base) base = 'http://localhost'
+      if (!base) base = 'http://localhost:8090'
       return e.json(200, {
         url: base + '/api/ordynariat/ical/' + getS(rec, 'ical_token') + '/feed.ics',
       })

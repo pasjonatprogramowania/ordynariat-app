@@ -4,6 +4,30 @@
 // callbackami różnych plików.
 
 const deletionCodes = {}
+const DELETION_CODE_TTL_MS = 60 * 60 * 1000
+const DELETION_CODE_MAX = 500
+
+function pruneDeletionCodes(nowMs) {
+  const now = typeof nowMs === 'number' ? nowMs : Date.now()
+  let count = 0
+  for (const token of Object.keys(deletionCodes)) {
+    const entry = deletionCodes[token]
+    if (!entry || now - entry.createdAt > DELETION_CODE_TTL_MS) {
+      delete deletionCodes[token]
+    } else {
+      count += 1
+    }
+  }
+  // Twardy limit: najstarsze wpisy wypadają pierwsze (bez wycieku pamięci).
+  if (count > DELETION_CODE_MAX) {
+    const entries = Object.keys(deletionCodes)
+      .map((token) => ({ token, createdAt: deletionCodes[token].createdAt }))
+      .sort((a, b) => a.createdAt - b.createdAt)
+    for (let i = 0; i < entries.length - DELETION_CODE_MAX; i++) {
+      delete deletionCodes[entries[i].token]
+    }
+  }
+}
 
 function mask(addr) {
   const value = addr === null || addr === undefined ? '' : String(addr)
@@ -99,6 +123,7 @@ function createRequest(kind, userId, notes) {
 }
 
 function sendDeletionCode(email, token, code) {
+  pruneDeletionCodes()
   deletionCodes[token] = { code: code, email: email, createdAt: Date.now() }
   try {
     const settings = $app.settings()
@@ -123,9 +148,21 @@ function sendDeletionCode(email, token, code) {
 }
 
 function getDeletionCode(token) {
+  pruneDeletionCodes()
   const entry =
     token && Object.prototype.hasOwnProperty.call(deletionCodes, token) ? deletionCodes[token] : null
-  return entry ? entry.code : null
+  if (!entry) return null
+  if (Date.now() - entry.createdAt > DELETION_CODE_TTL_MS) {
+    delete deletionCodes[token]
+    return null
+  }
+  return entry.code
+}
+
+function clearDeletionCode(token) {
+  if (token && Object.prototype.hasOwnProperty.call(deletionCodes, token)) {
+    delete deletionCodes[token]
+  }
 }
 
 module.exports = {
@@ -136,4 +173,5 @@ module.exports = {
   createRequest,
   sendDeletionCode,
   getDeletionCode,
+  clearDeletionCode,
 }

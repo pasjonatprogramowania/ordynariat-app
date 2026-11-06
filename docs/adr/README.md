@@ -73,6 +73,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0027](0027-publiczny-spiewnik-i-modlitwy.md) | Publiczny dostęp do śpiewnika i modlitw | Zatwierdzony | 2026-11-03 |
 | [0028](0028-kontakty-i-dokumenty-pielgrzymki.md) | Kontakty i dokumenty per pielgrzymka, tworzenie dla wielu pielgrzymek | Zatwierdzony | 2026-11-03 |
 | [0029](0029-demo-pielgrzym-wszystkie-pielgrzymki.md) | Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki | Zatwierdzony | 2026-11-03 |
+| [0030](0030-hardening-bezpieczenstwa-api.md) | Hardening bezpieczeństwa API po audycie | Zatwierdzony | 2026-11-05 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
