@@ -60,7 +60,7 @@ const resend = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('auth.codeSent', { email }) }}</p>
 
@@ -97,5 +97,5 @@ const resend = async (): Promise<void> => {
 
       <ResendCooldown :resend-available-at="session.resendAvailableAt" :loading="busy" @resend="resend" />
     </div>
-  </q-page>
+  </div>
 </template>

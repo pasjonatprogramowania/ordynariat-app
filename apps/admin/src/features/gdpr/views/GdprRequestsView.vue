@@ -52,7 +52,7 @@ const columns = computed(() => [
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="row items-center q-mb-md">
       <h1 class="text-h5 q-mb-none">{{ t('gdpr.title') }}</h1>
       <q-space />
@@ -86,5 +86,5 @@ const columns = computed(() => [
         </q-td>
       </template>
     </q-table>
-  </q-page>
+  </div>
 </template>

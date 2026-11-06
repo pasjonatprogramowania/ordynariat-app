@@ -168,7 +168,7 @@ const severityIcon = (severity: StatusSeverity): string =>
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="row items-center justify-between q-mb-md">
       <q-btn
         outline
@@ -208,5 +208,5 @@ const severityIcon = (severity: StatusSeverity): string =>
         </q-card>
       </div>
     </div>
-  </q-page>
+  </div>
 </template>

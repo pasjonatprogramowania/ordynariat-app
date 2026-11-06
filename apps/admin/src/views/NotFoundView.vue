@@ -6,10 +6,10 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <p class="text-body2 text-grey-7 q-mb-md">{{ t('notFound.description') }}</p>
       <q-btn color="primary" no-caps :label="t('notFound.cta')" :to="{ name: 'admin-pilgrimages' }" />
     </div>
-  </q-page>
+  </div>
 </template>

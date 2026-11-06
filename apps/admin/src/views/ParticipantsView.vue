@@ -96,7 +96,13 @@ const columns = computed(() => [
     sortable: true,
     align: 'left' as const,
   },
-  { name: 'group', label: t('participants.group'), field: 'group', align: 'left' as const },
+  {
+    name: 'group',
+    label: t('participants.group'),
+    field: 'group',
+    align: 'left' as const,
+    headerClasses: 'gt-xs',
+  },
   {
     name: 'status',
     label: t('participants.status'),
@@ -104,14 +110,28 @@ const columns = computed(() => [
     sortable: true,
     align: 'left' as const,
   },
-  { name: 'phone', label: t('participants.phone'), field: 'phone', align: 'left' as const },
-  { name: 'email', label: t('participants.email'), field: 'email', align: 'left' as const },
+  {
+    name: 'phone',
+    label: t('participants.phone'),
+    field: 'phone',
+    align: 'left' as const,
+    headerClasses: 'gt-xs',
+    classes: 'gt-xs',
+  },
+  {
+    name: 'email',
+    label: t('participants.email'),
+    field: 'email',
+    align: 'left' as const,
+    headerClasses: 'gt-xs',
+  },
   {
     name: 'created',
     label: t('participants.created'),
     field: 'created',
     sortable: true,
     align: 'left' as const,
+    headerClasses: 'gt-xs',
   },
   { name: 'actions', label: t('participants.actions'), field: 'id', align: 'right' as const },
 ])
@@ -285,7 +305,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <p class="text-caption text-grey-7 q-mb-md" data-testid="admin-context-name">
       {{ t('context.label') }}: {{ activeName }}
     </p>
@@ -375,6 +395,7 @@ onMounted(async () => {
       :columns="columns"
       row-key="id"
       selection="multiple"
+      wrap-cells
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
@@ -384,7 +405,7 @@ onMounted(async () => {
       @request="onRequest"
     >
       <template #body-cell-group="props">
-        <q-td :props="props">{{ groupName(props.row.group) }}</q-td>
+        <q-td :props="props" class="gt-xs">{{ groupName(props.row.group) }}</q-td>
       </template>
       <template #body-cell-status="props">
         <q-td :props="props">
@@ -394,38 +415,66 @@ onMounted(async () => {
         </q-td>
       </template>
       <template #body-cell-email="props">
-        <q-td :props="props">{{ maskEmail(props.row.email) }}</q-td>
+        <q-td :props="props" class="gt-xs">{{ maskEmail(props.row.email) }}</q-td>
       </template>
       <template #body-cell-created="props">
-        <q-td :props="props">{{ formatDate(props.row.createdAt) }}</q-td>
+        <q-td :props="props" class="gt-xs">{{ formatDate(props.row.createdAt) }}</q-td>
       </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right" :data-testid="`admin-row-${props.row.id}`">
-          <q-btn
+          <q-btn-dropdown
+            v-if="$q.screen.lt.sm"
             flat
-            dense
             round
-            icon="mdi-eye"
-            :aria-label="t('common.open')"
-            :to="{ name: 'admin-participant', params: { id: props.row.id } }"
-          />
-          <q-btn
-            flat
-            dense
-            round
-            icon="mdi-pencil"
-            :aria-label="t('common.edit')"
-            @click="openEdit(props.row)"
-          />
-          <q-btn
-            flat
-            dense
-            round
-            icon="mdi-delete"
-            color="negative"
-            :aria-label="t('common.delete')"
-            @click="askDelete(props.row)"
-          />
+            icon="mdi-dots-vertical"
+            :aria-label="t('common.actions')"
+          >
+            <q-list>
+              <q-item
+                v-close-popup
+                clickable
+                :to="{ name: 'admin-participant', params: { id: props.row.id } }"
+              >
+                <q-item-section avatar><q-icon name="mdi-eye" /></q-item-section>
+                <q-item-section>{{ t('common.open') }}</q-item-section>
+              </q-item>
+              <q-item v-close-popup clickable @click="openEdit(props.row)">
+                <q-item-section avatar><q-icon name="mdi-pencil" /></q-item-section>
+                <q-item-section>{{ t('common.edit') }}</q-item-section>
+              </q-item>
+              <q-item v-close-popup clickable @click="askDelete(props.row)">
+                <q-item-section avatar><q-icon name="mdi-delete" color="negative" /></q-item-section>
+                <q-item-section class="text-negative">{{ t('common.delete') }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-btn-dropdown>
+          <template v-else>
+            <q-btn
+              flat
+              dense
+              round
+              icon="mdi-eye"
+              :aria-label="t('common.open')"
+              :to="{ name: 'admin-participant', params: { id: props.row.id } }"
+            />
+            <q-btn
+              flat
+              dense
+              round
+              icon="mdi-pencil"
+              :aria-label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              dense
+              round
+              icon="mdi-delete"
+              color="negative"
+              :aria-label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
         </q-td>
       </template>
       <template #no-data>
@@ -496,7 +545,7 @@ onMounted(async () => {
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

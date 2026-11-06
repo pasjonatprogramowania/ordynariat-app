@@ -162,7 +162,7 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -323,7 +323,7 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
         </q-dialog>
       </div>
     </template>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

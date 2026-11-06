@@ -265,7 +265,7 @@ const confirmDelete = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
@@ -375,7 +375,7 @@ const confirmDelete = async (): Promise<void> => {
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

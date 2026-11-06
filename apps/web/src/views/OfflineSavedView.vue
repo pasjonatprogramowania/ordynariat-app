@@ -90,7 +90,7 @@ const syncAll = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <h1 class="text-h5 q-mt-none">{{ t('offline.title') }}</h1>
 
     <q-banner
@@ -176,7 +176,7 @@ const syncAll = async (): Promise<void> => {
       data-testid="offline-sync-all"
       @click="syncAll"
     />
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

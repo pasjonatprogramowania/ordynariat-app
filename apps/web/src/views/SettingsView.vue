@@ -6,6 +6,7 @@ import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { FONT_SCALES, useUiStore } from '@/stores/ui'
 import { getPerformanceReport } from '@/app/performance/report'
+import { isPushSupported } from '@/pwa/push'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
 
 const { t } = useI18n()
@@ -14,6 +15,8 @@ const pilgrimage = usePilgrimageStore()
 const { checkForUpdate } = useUpdatePrompt()
 const appVersion = import.meta.env.VITE_APP_VERSION ?? '0.1.0'
 const checking = ref(false)
+/** W APK push webowy nie działa - karta z samym tytułem byłaby martwa (A-11). */
+const pushAvailable = isPushSupported()
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
 
 /** Mediana z lokalnych pomiarów startu - tylko liczby, bez danych osobowych (P-10). */
@@ -30,7 +33,7 @@ const checkUpdates = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-card flat bordered class="q-pa-md q-mb-md">
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
@@ -93,7 +96,7 @@ const checkUpdates = async (): Promise<void> => {
       </div>
     </q-card>
 
-    <q-card flat bordered class="q-pa-md q-mt-md">
+    <q-card v-if="pushAvailable && pilgrimage.active?.id" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-bullhorn" color="primary" size="28px" />
         <div class="col">
@@ -101,7 +104,6 @@ const checkUpdates = async (): Promise<void> => {
         </div>
       </div>
       <PushToggle
-        v-if="pilgrimage.active?.id"
         :pilgrimage-id="pilgrimage.active.id"
         :privacy-policy-url="pilgrimage.active.privacyPolicyUrl"
       />
@@ -121,7 +123,7 @@ const checkUpdates = async (): Promise<void> => {
         </div>
       </div>
     </q-card>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

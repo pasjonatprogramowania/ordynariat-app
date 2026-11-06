@@ -71,7 +71,7 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -133,7 +133,7 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), {
         </q-card>
       </div>
     </template>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

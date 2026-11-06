@@ -427,7 +427,7 @@ onBeforeUnmount(() => map?.remove())
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -563,7 +563,7 @@ onBeforeUnmount(() => map?.remove())
         />
       </template>
     </template>
-  </q-page>
+  </div>
 </template>
 
 <style scoped>

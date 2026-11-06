@@ -15,12 +15,12 @@ const logout = () => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <q-banner dense class="bg-warning text-black q-mb-md" data-testid="admin-no-access">
         {{ t('auth.notAdmin') }}. {{ t('auth.notAdminHint') }}
       </q-banner>
       <q-btn color="primary" no-caps :label="t('nav.logout')" @click="logout" />
     </div>
-  </q-page>
+  </div>
 </template>

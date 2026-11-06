@@ -19,7 +19,7 @@ const timeOf = (value: string): string =>
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -67,5 +67,5 @@ const timeOf = (value: string): string =>
 
       <CalendarFeedCard v-if="pilgrimage.active" :pilgrimage-id="pilgrimage.active.id" />
     </template>
-  </q-page>
+  </div>
 </template>

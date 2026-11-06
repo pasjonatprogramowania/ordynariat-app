@@ -13,6 +13,9 @@ import { useSessionStore } from '@/stores/session'
 /** Wersja tekstu zgody zapisywana przy włączeniu powiadomień (ADR-0012 § 3). */
 export const PUSH_CONSENT_VERSION = '2026-01'
 
+/** Ile czekamy na gotowość service workera, zanim uznamy push za niedostępny. */
+export const SERVICE_WORKER_READY_TIMEOUT_MS = 5000
+
 export interface SubscribeToPushInput {
   pilgrimageId: string
   userId: string
@@ -20,10 +23,30 @@ export interface SubscribeToPushInput {
   userAgent?: string
 }
 
-/** Czy przeglądarka w ogóle potrafi przyjmować push (ADR-0012 § 7). */
+/** Czy przeglądarka w ogóle potrafi przyjmować push (ADR-0012 § 7, ADR-0032). */
 export const isPushSupported = (): boolean => {
   if (typeof navigator === 'undefined' || typeof window === 'undefined') return false
+  // Cordova nie rejestruje service workera (ADR-0032 § 7) - push webowy
+  // w APK jest martwy, nawet jeśli WebView wystawia PushManager.
+  if ('cordova' in window) return false
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+}
+
+/** `navigator.serviceWorker.ready` nigdy nie czeka w nieskończoność. */
+const waitForServiceWorker = async (): Promise<ServiceWorkerRegistration | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), SERVICE_WORKER_READY_TIMEOUT_MS)
+      }),
+    ])
+  } catch {
+    return null
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 /** Stan zgody systemowej albo `'unsupported'` gdy brak API powiadomień. */
@@ -79,7 +102,14 @@ export const subscribeToPush = async (input: SubscribeToPushInput): Promise<Resu
         retryable: false,
       })
     }
-    const registration = await navigator.serviceWorker.ready
+    const registration = await waitForServiceWorker()
+    if (!registration) {
+      return fail({
+        kind: 'server',
+        message: 'Usługa powiadomień nie jest gotowa. Spróbuj ponownie.',
+        retryable: true,
+      })
+    }
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(vapidKey),
@@ -115,7 +145,9 @@ export const subscribeToPush = async (input: SubscribeToPushInput): Promise<Resu
 export const unsubscribeFromPush = async (): Promise<Result<void>> => {
   try {
     if (!isPushSupported()) return ok(undefined)
-    const registration = await navigator.serviceWorker.ready
+    const registration = await waitForServiceWorker()
+    // Brak gotowego SW: nie ma subskrypcji do wyrejestrowania, a UI nie może czekać.
+    if (!registration) return ok(undefined)
     const subscription = await registration.pushManager.getSubscription()
     if (!subscription) return ok(undefined)
     const repos = await useSessionStore().loadRepos()

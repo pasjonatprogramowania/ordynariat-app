@@ -131,7 +131,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 640px">
       <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">{{
         t('signup.done')
@@ -277,5 +277,5 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
         />
       </q-form>
     </div>
-  </q-page>
+  </div>
 </template>

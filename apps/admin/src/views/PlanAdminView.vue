@@ -213,7 +213,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <div class="row items-center q-gutter-sm q-mb-md">
       <q-btn
         v-if="allPublished"
@@ -450,5 +450,5 @@ onMounted(async () => {
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>

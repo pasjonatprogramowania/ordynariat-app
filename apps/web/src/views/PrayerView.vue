@@ -101,7 +101,7 @@ const toggleFavorite = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-page padding>
+  <div class="q-layout-padding">
     <q-btn
       flat
       :color="actionColor"
@@ -160,7 +160,7 @@ const toggleFavorite = async (): Promise<void> => {
 
     <EmptyState v-else icon="mdi-book-off-outline" :title="t('prayer.empty')" />
     <ShareSheet v-model="shareOpen" :title="prayer?.title ?? ''" :url="shareUrl" />
-  </q-page>
+  </div>
 </template>
 
 <style scoped>
