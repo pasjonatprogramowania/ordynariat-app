@@ -34,9 +34,9 @@ const server = http.createServer((req, res) => {
 server.listen(0, '127.0.0.1', () => console.log('PORT:' + server.address().port));
 `
 
-function freshBackupState(dir) {
+function freshBackupState(dir, extra = {}) {
   const path = join(dir, `last-backup-${Date.now()}-${Math.random().toString(36).slice(2)}.json`)
-  writeFileSync(path, JSON.stringify({ finishedAt: new Date().toISOString() }))
+  writeFileSync(path, JSON.stringify({ finishedAt: new Date().toISOString(), encrypted: true, ...extra }))
   return path
 }
 
@@ -180,5 +180,17 @@ describe('healthcheck.sh', { skip: SKIP }, () => {
       HEALTHCHECK_CADDY_LOG: log,
     })
     assert.equal(r.status, 0, `stdout: ${r.stdout} stderr: ${r.stderr}`)
+  })
+
+  it('(g) jawny backup => kod 2 (S-08)', () => {
+    const state = freshBackupState(dir, { encrypted: false })
+    const r = runHealthcheck({
+      HEALTHCHECK_BASE_URL: baseUrl,
+      HEALTHCHECK_THRESHOLDS: THRESHOLDS,
+      HEALTHCHECK_DISK_PATH: '/',
+      HEALTHCHECK_BACKUP_STATE: state,
+    })
+    assert.equal(r.status, 2, `stdout: ${r.stdout} stderr: ${r.stderr}`)
+    assert.match(r.stdout, /backup jawny/)
   })
 })

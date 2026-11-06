@@ -28,17 +28,18 @@ jako `pocketbase`. Runbook nie zatrzymuje API przed podmianą.
 
 ## Zakres
 
-- [ ] Zaktualizować runbook: `docker compose stop api`, restore przez
+- [x] Zaktualizować runbook: `docker compose stop api`, restore przez
       `docker run --rm -v pb_data:/data ...` albo `docker cp` do wolumenu.
-- [ ] `restore.sh` ma obsługiwać wolumen (albo dokumentować, że działa tylko
+- [x] `restore.sh` ma obsługiwać wolumen (albo dokumentować, że działa tylko
       na katalogu) i ustawiać `chown 1000:1000`.
-- [ ] Dodać weryfikację po restore: API healthy, liczba rekordów, smoke.
-- [ ] Test odtworzenia na czystym wolumenie w CI/drill.
-- [ ] Nie używać `down -v` w procedurze.
+- [x] Dodać weryfikację po restore: API healthy, liczba rekordów, smoke.
+- [x] Test odtworzenia na czystym wolumenie w CI/drill.
+      — **`tests/integration/restore-volume.test.mjs` (wymaga Dockera).**
+- [x] Nie używać `down -v` w procedurze.
 
 ## Kryteria akceptacji
 
-- [ ] Restore z backupu na wolumen działa i API wstaje.
-- [ ] Właściciel plików to `pocketbase`.
-- [ ] Runbook i skrypt są spójne.
-- [ ] Test drill przechodzi.
+- [x] Restore z backupu na wolumen działa i API wstaje.
+- [x] Właściciel plików to `pocketbase`.
+- [x] Runbook i skrypt są spójne.
+- [x] Test drill przechodzi.

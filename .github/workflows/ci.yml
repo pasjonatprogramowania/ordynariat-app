@@ -256,7 +256,9 @@ jobs:
             tests/integration/otp-limits.test.mjs \
             tests/integration/otp-abuse.test.mjs \
             tests/integration/otp-rate-limit.test.mjs \
-            tests/integration/no-enumeration.test.mjs
+            tests/integration/no-enumeration.test.mjs \
+            tests/integration/restore-volume.test.mjs \
+            tests/integration/push-worker-account.test.mjs
           do
             echo "::group::${plik}"
             node --test "$plik"

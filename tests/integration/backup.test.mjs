@@ -87,6 +87,8 @@ test('sqlite: tworzy strukturę, weryfikuje integralność, manifest i last-back
   const last = readJson(join(dest, 'last-backup.json'))
   assert.equal(last.mode, 'sqlite')
   assert.equal(last.integrityOk, true)
+  assert.equal(last.encrypted, false)
+  assert.equal(last.offsite, false)
   assert.equal(last.kind, manifest.kind)
   assert.equal(last.archive, null)
   assert.ok(last.sizeBytes > 0)
@@ -143,6 +145,21 @@ test('brak miejsca (BACKUP_MIN_FREE_KB) kończy się kodem 1', () => {
   assert.equal(r.status, 1, `stdout=${r.stdout} stderr=${r.stderr}`)
   assert.match(r.stdout, /backup FAIL/)
   assert.equal(datedDirs(dest).length, 0, 'nie utworzono katalogu backupu')
+})
+
+test('produkcja bez poprawnego klucza age kończy się kodem 1 i nie tworzy kopii', () => {
+  const src = makeSource()
+  const dest = tempDir('ord-prod-nokey-')
+  const r = runBash(BACKUP_SH, ['--mode', 'sqlite', '--source', src, '--dest', dest], {
+    env: bashEnv({
+      BACKUP_LOG: join(dest, 't.log'),
+      BACKUP_AGE_RECIPIENT: join(dest, 'brak-klucza.txt'),
+      APP_ENV: 'production',
+    }),
+  })
+  assert.equal(r.status, 1, `stdout=${r.stdout} stderr=${r.stderr}`)
+  assert.match(r.stdout, /backup FAIL reason=encryption-required/)
+  assert.equal(datedDirs(dest).length, 0, 'nie utworzono katalogu z danymi')
 })
 
 test('auto: snapshot sqlite + ZIP z Backups API na żywym PocketBase (pomijany na Windows/bez PB_BIN)', async (t) => {

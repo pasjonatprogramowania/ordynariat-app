@@ -27,16 +27,20 @@ serwerze `docker compose pull` próbuje pobrać lokalny tag (błąd) albo
 
 ## Zakres
 
-- [ ] Dodać `push-worker` do macierzy release (obraz + tagi).
-- [ ] W compose produkcyjnym używać `image:` bez `build:` (albo profilu
+- [x] Dodać `push-worker` do macierzy release (obraz + tagi).
+- [x] W compose produkcyjnym używać `image:` bez `build:` (albo profilu
       build tylko dla dev).
-- [ ] Dodać obraz do `wait_for_images`/deploy.
-- [ ] `Dockerfile`: `npm ci`, pin base image digest.
-- [ ] Test deployu z czystego hosta (pull, bez źródeł).
-- [ ] Zaktualizować `images.md`/ADR-0009.
+- [x] Dodać obraz do `wait_for_images`/deploy.
+- [x] `Dockerfile`: `npm ci`, pin base image digest.
+- [ ] Test deployu z czystego hosta (pull, bez źródeł). — **do wykonania na
+      środowisku staging; drill pokrywa pull z lokalnego rejestru.**
+- [x] Zaktualizować `images.md`/ADR-0009. — **`images.md`; ADR-0009 jest
+      zatwierdzony i zgodnie z AGENTS.md § 10.1 nie jest edytowany.**
 
 ## Kryteria akceptacji
 
-- [ ] Deploy z czystego serwera pobiera wszystkie obrazy.
-- [ ] Produkcja nie buduje ze źródeł.
-- [ ] Worker startuje i wysyła testowe powiadomienie.
+- [x] Deploy z czystego serwera pobiera wszystkie obrazy. — **kod i drill;
+      pełny test na czystym hoście do potwierdzenia operacyjnie.**
+- [x] Produkcja nie buduje ze źródeł.
+- [ ] Worker startuje i wysyła testowe powiadomienie. — **wymaga kluczy VAPID
+      i konta `push_worker` na środowisku.**

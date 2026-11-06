@@ -110,6 +110,57 @@ test('szyfrowany backup: powstaje .age, jawny katalog usunięty', (t) => {
   assert.ok(dbEntry && /^[0-9a-f]{64}$/.test(dbEntry.sha256), 'manifest ma sha256 data.db')
 })
 
+test('RECIPIENT_FILE względny liczy się od BACKUP_REPO_ROOT, nie od CWD', (t) => {
+  if (!needAge(t) || !shared.recipient) {
+    t.skip('brak pary age z poprzedniego testu')
+    return
+  }
+  const repo = tempDir('ord-repo-')
+  mkdirSync(join(repo, 'infra', 'age'), { recursive: true })
+  writeFileSync(join(repo, 'infra', 'age', 'recipient.txt'), readFileSync(shared.recipient))
+  const src = makeSource()
+  const dest = tempDir('ord-rel-dest-')
+  const r = runBash(BACKUP_SH, ['--mode', 'sqlite', '--source', src, '--dest', dest], {
+    env: bashEnv({
+      BACKUP_LOG: join(dest, 't.log'),
+      BACKUP_REPO_ROOT: repo,
+      BACKUP_AGE_RECIPIENT: 'infra/age/recipient.txt',
+    }),
+  })
+  assert.equal(r.status, 0, `stdout=${r.stdout} stderr=${r.stderr}`)
+  assert.equal(readdirSync(dest).filter((f) => f.endsWith('.tar.gz.age')).length, 1)
+})
+
+test('offsite: hook dostaje archiwum i wynik trafia do last-backup.json', (t) => {
+  if (!needAge(t) || !shared.recipient) {
+    t.skip('brak pary age z poprzedniego testu')
+    return
+  }
+  const src = makeSource()
+  const dest = tempDir('ord-off-')
+  const r = runBash(BACKUP_SH, ['--mode', 'sqlite', '--source', src, '--dest', dest], {
+    env: bashEnv({
+      BACKUP_LOG: join(dest, 't.log'),
+      BACKUP_AGE_RECIPIENT: shared.recipient,
+      BACKUP_OFFSITE_CMD: 'true',
+    }),
+  })
+  assert.equal(r.status, 0, `stdout=${r.stdout} stderr=${r.stderr}`)
+  assert.equal(readJson(join(dest, 'last-backup.json')).offsite, true)
+
+  const dest2 = tempDir('ord-off-fail-')
+  const fail = runBash(BACKUP_SH, ['--mode', 'sqlite', '--source', src, '--dest', dest2], {
+    env: bashEnv({
+      BACKUP_LOG: join(dest2, 't.log'),
+      BACKUP_AGE_RECIPIENT: shared.recipient,
+      BACKUP_OFFSITE_CMD: 'false',
+    }),
+  })
+  assert.equal(fail.status, 1, `stdout=${fail.stdout} stderr=${fail.stderr}`)
+  assert.match(fail.stdout, /offsite-failed/)
+  assert.equal(readdirSync(dest2).filter((f) => f.endsWith('.tar.gz.age')).length, 1, 'lokalna kopia zostaje')
+})
+
 test('restore.sh odtwarza bit-identyczną bazę (sha256 z manifestu)', (t) => {
   if (!needAge(t) || !shared.ageFile) {
     t.skip('brak backupu .age')

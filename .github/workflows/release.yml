@@ -1,6 +1,6 @@
 # Publikacja obrazów do ghcr.io przy tagu v* (D-12).
-# Trzy obrazy, trzy tagi każdy: latest, sha-<7>, v<semver>.
-# Produkcja używa tagu wersji albo sha-* — nigdy latest.
+# Cztery obrazy (api, web, admin, push-worker), trzy tagi każdy:
+# latest, sha-<7>, v<semver>. Produkcja używa tagu wersji albo sha-* — nigdy latest.
 name: Release
 
 on:
@@ -21,14 +21,21 @@ jobs:
       matrix:
         include:
           - name: api
+            context: .
             dockerfile: apps/api/Dockerfile
             image_suffix: ordynariat-api
           - name: web
+            context: .
             dockerfile: infra/docker/web.Dockerfile
             image_suffix: ordynariat-web
           - name: admin
+            context: .
             dockerfile: infra/docker/admin.Dockerfile
             image_suffix: ordynariat-admin
+          - name: push-worker
+            context: apps/push-worker
+            dockerfile: Dockerfile
+            image_suffix: ordynariat-push-worker
     steps:
       - uses: actions/checkout@v4
 
@@ -57,7 +64,7 @@ jobs:
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}

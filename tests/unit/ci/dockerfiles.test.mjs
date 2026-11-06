@@ -46,6 +46,10 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
   test(`${nazwa} nie kopiuje node_modules z hosta`, () => {
     assert.ok(!/COPY.*node_modules/.test(tresc), `${nazwa} kopiuje node_modules`)
   })
+
+  test(`${nazwa} kopiuje scripts/csp.mjs i typy wymagane przez vite.config`, () => {
+    assert.match(tresc, /COPY scripts\/csp\.mjs scripts\/csp\.d\.mts scripts\//)
+  })
 }
 
 test('API buduje na alpine:3.22', () => {

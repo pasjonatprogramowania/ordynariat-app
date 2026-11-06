@@ -22,6 +22,8 @@ RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/admin ./apps/admin
+# Vite config importuje plugin CSP (scripts/csp.mjs) - bez niego build TS failuje.
+COPY scripts/csp.mjs scripts/csp.d.mts scripts/
 
 ARG VITE_BASE_PATH=/admin/
 ARG VITE_PB_URL

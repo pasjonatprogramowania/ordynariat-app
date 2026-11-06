@@ -41,10 +41,10 @@ git push origin v0.2.0     # WYMAGA ZGODY CZŁOWIEKA
 
 Workflow (`.github/workflows/deploy.yml`) wykonuje po kolei:
 
-1. `release.yml` buduje obrazy i publikuje do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
+1. `release.yml` buduje obrazy `api`, `web`, `admin` i `push-worker` i publikuje do `ghcr.io` z tagami `sha-<krótki>` i `v0.2.0`,
 2. SSH na serwer wywołuje `infra/scripts/deploy.sh v0.2.0` (D-10),
 3. `deploy.sh` czeka na obrazy w ghcr.io, wykonuje **backup bazy**
-   (`infra/scripts/backup.sh`, Z-17), `pull`, `up -d`, healthcheck,
+   (`infra/scripts/backup.sh`, Z-17) z wymuszonym szyfrowaniem, `pull`, `up -d`, healthcheck,
 4. **smoke test** (`infra/scripts/smoke.sh`, D-10),
 5. przy niepowodzeniu smoke testu — **automatyczny rollback** do poprzedniego tagu.
 
@@ -113,7 +113,8 @@ Staging: osobny projekt compose (`ordynariat-staging`), osobne wolumeny,
 `SEED_ON_START=true` i Basic Auth + `X-Robots-Tag: noindex`. `/healthz` jest
 wyłączony z Basic Auth (healthcheck). Deploy na staging czyta `.env.staging`
 (`DEPLOY_ENV=staging`) i domyślnie bierze dane z wolumenu `pb_data_staging`.
-**Zakaz kopiowania bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
+API **nie jest publikowane na hoście** — cały ruch przechodzi przez Caddy
+(S-09). **Zakaz kopiowania bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
 
 ### 2.7 Rejestr wdrożeń i rollbacków
 
@@ -184,6 +185,19 @@ Przy okazji ćwiczenie wykryło i domknęło błędy runtime: Basic Auth obejmow
 stały adres OTP, a `rollback.sh` wymagał Node i manifestu w rejestrze nawet gdy
 obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 
+### 2.9 Wymagania jednorazowe przed pierwszym wdrożeniem
+
+| Co | Gdzie | Skutek braku |
+| --- | --- | --- |
+| Klucz publiczny age (`age1...`) | `infra/age/recipient.txt` (nie sekret) | backup i deploy kończą się błędem (S-08) |
+| Klucz prywatny age | menedżer haseł + nośnik offline, **poza serwerem** | brak możliwości odtworzenia kopii |
+| `PB_WORKER_EMAIL` / `PB_WORKER_PASSWORD` | `.env` na serwerze | push wyłączony; API nie zakłada konta `push_worker` |
+| `BACKUP_OFFSITE_CMD` | `.env` + skrypt wysyłki (opcjonalnie) | brak kopii poza hostem (§ 3.6) |
+| `docker login ghcr.io` | konto serwera z `packages:read` | `compose pull` nie pobierze obrazów |
+
+Po skonfigurowaniu `PB_WORKER_*` restart API zakłada lub aktualizuje konto
+w kolekcji `push_worker`; worker **nie** loguje się już jako superuser (S-09).
+
 ## 3. Backup
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · utrzymujący system
@@ -202,9 +216,9 @@ obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 
 | Typ | Częstotliwość | Retencja | Miejsce |
 | --- | --- | --- | --- |
-| Codzienny | 02:00 UTC | 7 kopii | serwer (dysk) |
-| Tygodniowy | poniedziałek 02:00 UTC | 4 kopie | serwer + magazyn zewnętrzny (UE) |
-| Miesięczny | 1. dzień miesiąca 02:00 UTC | 12 kopii | magazyn zewnętrzny (UE) |
+| Codzienny | 02:00 UTC | 7 kopii | serwer (dysk) + offsite, gdy hook ustawiony |
+| Tygodniowy | poniedziałek 02:00 UTC | 4 kopie | serwer + offsite, gdy hook ustawiony |
+| Miesięczny | 1. dzień miesiąca 02:00 UTC | 12 kopii | serwer + offsite, gdy hook ustawiony |
 | Przed wdrożeniem | przy każdym deploy | 5 ostatnich | serwer |
 
 Rodzaj kopii wynika z daty: 1. dzień miesiąca → `monthly`, poniedziałek → `weekly`,
@@ -229,7 +243,7 @@ export PB_URL=http://127.0.0.1:8090
 export PB_ADMIN_EMAIL=...
 export PB_ADMIN_PASSWORD=...
 
-./infra/scripts/backup.sh --label "przed-migracja-2026-11"
+./infra/scripts/backup.sh --require-encryption --label "przed-migracja-2026-11"
 ls -lh "$BACKUP_DEST" | tail -5
 ```
 
@@ -241,9 +255,15 @@ Kody wyjścia: `0` sukces, `1` błąd kopiowania (w tym brak miejsca), `2` błą
 weryfikacji (integralność/suma), `3` blokada zajęta (inny backup w toku —
 nie jest błędem krytycznym).
 
-Bez poprawnego klucza `age1...` skrypt zostawia jawny katalog i loguje ostrzeżenie.
-Na produkcji ustaw `BACKUP_REQUIRE_ENCRYPTION=1` — wtedy brak klucza kończy backup
-kodem `1`, zamiast zostawiać nieszyfrowane dane.
+Bez poprawnego klucza `age1...` skrypt w trybie deweloperskim zostawia jawny
+katalog i loguje ostrzeżenie. **Produkcja wymusza szyfrowanie:** przy
+`APP_ENV=production` (a także przy `BACKUP_REQUIRE_ENCRYPTION=1` albo fladze
+`--require-encryption`) brak klucza kończy backup kodem `1`, zanim powstanie
+katalog z danymi. `deploy.sh` zawsze woła backup z `--require-encryption` —
+wdrożenie bez klucza kończy się kodem `2` i nie zmienia wersji.
+
+Ścieżka `BACKUP_AGE_RECIPIENT`, jeśli jest względna, liczy się od katalogu
+głównego repo (nie od CWD wywołania).
 
 ### 3.4 Zawartość jednej kopii
 
@@ -260,7 +280,7 @@ kodem `1`, zamiast zostawiać nieszyfrowane dane.
 
 Po zaszyfrowaniu jawny katalog jest usuwany (`shred`, jeśli dostępny).
 `last-backup.json` zawiera `finishedAt`, `sizeBytes`, `mode`, `integrityOk`,
-`kind` i `archive` — z niego korzysta monitoring (§ 5).
+`encrypted`, `offsite`, `kind` i `archive` — z niego korzysta monitoring (§ 5).
 
 ### 3.5 Retencja
 
@@ -275,6 +295,38 @@ Po zaszyfrowaniu jawny katalog jest usuwany (`shred`, jeśli dostępny).
 Pliki spoza wzorca `backup-*.tar.gz.age` nigdy nie są usuwane. `--dry-run`
 nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
 
+### 3.6 Offsite — interfejs i wymagania
+
+Kod nie zawiera dostawcy offsite (S3, restic, rclone). Wybór dostawcy i regionu
+(UE) wymaga ADR-a — do tego czasu działa **opcjonalny hook**:
+
+```bash
+# W .env na serwerze: program dostaje ścieżkę zaszyfrowanego archiwum .age.
+BACKUP_OFFSITE_CMD=/usr/local/bin/ordynariat-offsite-upload
+```
+
+```bash
+#!/usr/bin/env bash
+# /usr/local/bin/ordynariat-offsite-upload — przykład (rclone, region UE).
+set -euo pipefail
+archiwum="$1"
+case "$archiwum" in *.tar.gz.age) ;; *) echo "odmawiam: nie .age" >&2; exit 1 ;; esac
+rclone copy --immutable "$archiwum" "ordynariat-offsite:backups/"
+```
+
+Zasady:
+
+1. Hook dostaje **wyłącznie** zaszyfrowany plik `.age`; jawna kopia nigdy nie
+   opuszcza serwera (`offsite-requires-encryption`).
+2. Błąd hooka kończy backup kodem `1`; lokalne archiwum zostaje, a monitoring
+   zgłasza brak świeżego `last-backup.json`.
+3. `last-backup.json` ma pola `encrypted` i `offsite`; `healthcheck.sh` traktuje
+   `encrypted=false` jako stan krytyczny.
+4. Test odtworzenia z offsite: pobierz plik (`rclone copy`), sprawdź `age -d`
+   i wykonaj `restore.sh --volume ...` na czystym wolumenie — procedura z § 4.
+5. Do czasu wdrożenia dostawcy **kopia offsite nie istnieje**; pozycja jest
+   śledzona w S-08/PR-14 i nie może zniknąć z listy blokad produkcyjnych.
+
 ## 4. Odtworzenie z backupu (procedura ćwiczona kwartalnie)
 
 > Zweryfikowano: 2026-10-26 · d0df759 · utrzymujący system
@@ -285,20 +337,25 @@ nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
 ### 4.1 Odtworzenie na staging
 
 ```bash
-# 1. Zatrzymaj stack stagingowy
-docker compose -f docker-compose.staging.yml down
-
-# 2. Odszyfruj i rozpakuj backup do katalogu danych
+# 1. Restore sam zatrzymuje API (kontener używający wolumenu) i podnosi je po
+#    podmianie danych; nie używaj `down -v`.
 AGE_IDENTITY_FILE=~/.age/ordynariat.txt \
   ./infra/scripts/restore.sh /var/backups/ordynariat/backup-2026-11-01_0200-daily.tar.gz.age \
-  --dest /srv/ordynariat-staging/pb_data --force
+  --volume pb_data_staging --force
 
-# 3. Podnieś stack
-docker compose -f docker-compose.staging.yml up -d
+# 2. Jeśli restore nie zastał działającego API (było już zatrzymane), podnieś je:
+docker compose -f infra/docker/docker-compose.yml \
+  -f infra/docker/docker-compose.staging.yml up -d api
 
-# 4. Zweryfikuj
+# 3. Zweryfikuj
 bash infra/scripts/smoke.sh https://staging.<domena>
 ```
+
+`restore.sh --volume` działa wyłącznie na nazwanym wolumenie Docker: strumień
+tar trafia do `alpine`, więc działa też na Docker Desktop. Właściciel plików
+jest ustawiany na `1000:1000` (użytkownik `pocketbase`). Katalog `--dest`
+pozostaje wspierany dla testów i środowisk bez Dockera; wtedy `chown` wykonuje
+się tylko jako root.
 
 `restore.sh` odmawia użycia jako celu katalogu `/`, katalogu domowego i katalogu
 repozytorium — `--force` kasuje zawartość celu. Klucz prywatny podaj przez `--key`
@@ -308,23 +365,33 @@ albo `AGE_IDENTITY_FILE`; nigdy nie umieszczaj go w repozytorium.
 
 | # | Co sprawdzić | Jak |
 | --- | --- | --- |
-| 1 | Liczba użytkowników | `SELECT COUNT(*) FROM users` w stosunku do stanu sprzed |
-| 2 | Liczba pielgrzymek i uczestników | porównanie z manifestem/rejestrem |
-| 3 | Logowanie OTP działa | wyślij kod na testowy adres |
-| 4 | Pliki z `storage/` są dostępne | otwórz losowe zdjęcie z galerii pielgrzymki |
-| 5 | Reguły dostępu działają | test: użytkownik A nie widzi uczestnika B |
+| 1 | API wstało po restore | `curl -fsS https://<domena>/api/health` i `docker compose ps api` = `healthy` |
+| 2 | Liczba użytkowników | `SELECT COUNT(*) FROM users` w stosunku do stanu sprzed |
+| 3 | Liczba pielgrzymek i uczestników | porównanie z manifestem/rejestrem |
+| 4 | Logowanie OTP działa | wyślij kod na testowy adres |
+| 5 | Pliki z `storage/` są dostępne | otwórz losowe zdjęcie z galerii pielgrzymki |
+| 6 | Reguły dostępu działają | test: użytkownik A nie widzi uczestnika B |
 
 ### 4.3 Odtworzenie na produkcji (sytuacja awaryjna)
 
 ```bash
-docker compose down
-mv pb_data pb_data_broken_$(date +%F)
-./infra/scripts/restore.sh <plik.tar.gz.age> --dest ./pb_data
-docker compose up -d
-bash infra/scripts/smoke.sh
+# 1. Restore zatrzymuje API, podmienia wolumen i czeka na healthcheck.
+AGE_IDENTITY_FILE=~/.age/ordynariat.txt \
+  ./infra/scripts/restore.sh <plik.tar.gz.age> --volume pb_data --force
+
+# 2. Jeśli API było już zatrzymane przed restore:
+docker compose up -d api
+
+# 3. Weryfikacja: health + smoke + liczby rekordów (restore-test.sh wypisuje je
+#    na kopii testowej; na produkcji porównaj z manifestem/ostatnim stanem).
+curl -fsS https://<domena>/api/health >/dev/null && echo API-OK
+bash infra/scripts/smoke.sh https://<domena>
 ```
 
-**Nie usuwaj `pb_data_broken`** przed potwierdzeniem, że odtworzenie się powiodło.
+**Nie usuwaj pliku backupu** przed potwierdzeniem, że odtworzenie się powiodło —
+to jedyna kopia źródłowa. Standardowa procedura nadpisuje wolumen `pb_data`.
+
+**Nie używaj `docker compose down -v`** — to kasuje wolumen `pb_data`.
 
 ### 4.4 Rejestr testów odtworzenia
 
@@ -364,6 +431,7 @@ w miejscu wskazanym w § 12.
 | Dostępność `/healthz` | każdy nieudany przebieg (cron co 5 min) | `healthcheck.sh` | utrzymujący system, telefon i e-mail z listy kontaktów | 15 min w dzień, 1 h w nocy | § 5.2 A, potem § 12.1 |
 | Miejsce na dysku | < 15% ostrzeżenie, < 5% krytyczny | `healthcheck.sh` | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 5.2 B, potem § 12.2 |
 | Wiek ostatniego backupu | > 26 h albo brak `last-backup.json` | `healthcheck.sh` | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 5.2 C, potem § 12.5 |
+| Backup jawny (nieszyfrowany) | `encrypted=false` w `last-backup.json` | `healthcheck.sh` | utrzymujący system, e-mail z listy kontaktów | natychmiast | § 5.2 C (traktuj jak incydent danych osobowych) |
 | Błędy 5xx w API | > 1% żądań w logu | `/var/log/caddy/access.log` (JSON) | utrzymujący system, telefon z listy kontaktów | 30 min | § 5.2 D, potem § 12.1 |
 | Nieudane wysyłki e-mail | > 5 w 15 min | tabela `email_messages` i cron | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 i panel dostawcy poczty |
 | Liczba żądań OTP na IP | > 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 (429) i ADR-0011 |
@@ -412,6 +480,8 @@ Alert nie zawiera danych osobowych ani kodów OTP (ADR-0010 pkt 9).
 #### C. `brak backupu / backup starszy niż 26 h` (krytyczny)
 
 1. `cat "$BACKUP_DEST/last-backup.json"` i `tail -50 /var/log/ordynariat/backup.log`.
+   Pole `encrypted=false` oznacza jawną kopię danych osobowych — usuń ją po
+   wykonaniu poprawnego backupu i zgłoś zdarzenie zgodnie z § 12.6.
 2. Sprawdź blokadę: `fuser "$BACKUP_DEST/.backup.lock"` — jeśli trwa inny przebieg,
    poczekaj; kod `3` nie jest błędem.
 3. Sprawdź miejsce (alert B) i dostęp do API: `curl -i http://127.0.0.1:8090/api/health`.
@@ -508,7 +578,7 @@ Na serwerze bez Node kontrola uruchamia się w kontenerze bieżącego obrazu API
 | Wolumen `pb_data` pusty po restarcie | brak nazwanego wolumenu w compose | popraw `volumes:` i **nie** używaj `down -v` |
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2); szczegóły w § 12(b) |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużytych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
-| Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker albo pusta kolejka | 1) `docker compose ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? 4) `docker compose logs push-worker` — błędy wysyłki i `last_error` w kolejce |
+| Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker, brak konta `push_worker` albo pusta kolejka | 1) `docker compose ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) w logach API `[entrypoint] konto workera gotowe`? 4) `docker compose logs push-worker` — błędy `401` oznaczają złe `PB_WORKER_*`; 5) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? |
 | Feed iCal zwraca 404 po zmianie tokenu | patrz [`sekrety.md`](sekrety.md) (rotacja `pilgrimages.ical_token`) | użytkownik musi dodać kalendarz ponownie z nowym adresem |
 | Caddy na stagingu `unhealthy`, deploy czeka na `/healthz` | Basic Auth obejmował `/healthz` | `infra/caddy/staging.caddy` musi mieć `@protected not path /healthz` |
 | Smoke po deployu dostaje `429` na `request-otp` | stały adres testowy trafił w limit OTP per e-mail | skrypt używa unikalnego `SMOKE_EMAIL`; nie ustawiaj stałego adresu |

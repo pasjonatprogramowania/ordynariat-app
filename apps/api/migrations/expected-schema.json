@@ -473,10 +473,10 @@
         "CREATE INDEX `idx_push_outbox_pending` ON `push_outbox` (`sent_at`, `created`)",
         "CREATE INDEX `idx_push_outbox_pilgrimage` ON `push_outbox` (`pilgrimage`)"
       ],
-      "listRule": null,
-      "viewRule": null,
+      "listRule": "@request.auth.collectionName = \"push_worker\"",
+      "viewRule": "@request.auth.collectionName = \"push_worker\"",
       "createRule": null,
-      "updateRule": null,
+      "updateRule": "@request.auth.collectionName = \"push_worker\"",
       "deleteRule": null
     },
     "push_subscriptions": {
@@ -497,11 +497,30 @@
         "CREATE INDEX `idx_push_subscriptions_pilgrimage` ON `push_subscriptions` (`pilgrimage`)",
         "CREATE UNIQUE INDEX `idx_push_subscriptions_endpoint` ON `push_subscriptions` (`endpoint`)"
       ],
-      "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
-      "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "listRule": "@request.auth.collectionName = \"push_worker\" || (@request.auth.id != \"\" && user = @request.auth.id)",
+      "viewRule": "@request.auth.collectionName = \"push_worker\" || (@request.auth.id != \"\" && user = @request.auth.id)",
       "createRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
       "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage || @request.auth.is_superadmin = true || @request.auth.demo_all_pilgrimages = true)",
-      "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+      "deleteRule": "@request.auth.collectionName = \"push_worker\" || (@request.auth.id != \"\" && user = @request.auth.id)"
+    },
+    "push_worker": {
+      "type": "auth",
+      "fields": {
+        "email": "email",
+        "emailVisibility": "bool",
+        "password": "password",
+        "tokenKey": "text",
+        "verified": "bool"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_email_pbc_3376845710` ON `push_worker` (`email`) WHERE `email` != ''",
+        "CREATE UNIQUE INDEX `idx_tokenKey_pbc_3376845710` ON `push_worker` (`tokenKey`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
     },
     "retention_reports": {
       "type": "base",

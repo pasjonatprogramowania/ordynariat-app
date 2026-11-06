@@ -12,9 +12,9 @@ name: ordynariat-staging
 
 services:
   api:
-    # `!override` zastępuje listy z pliku podstawowego (Compose >= 2.24).
-    ports: !override
-      - '8091:8090'
+    # API nie jest publikowane na hoście: cały ruch idzie przez Caddy
+    # (Basic Auth + blokady /_/ i /api/backups). Publikacja 8091 omijała
+    # Caddy i limiter per IP (S-09).
     volumes: !override
       - pb_data_staging:/pb/pb_data
     environment:

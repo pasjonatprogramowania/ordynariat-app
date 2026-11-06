@@ -510,6 +510,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "push-worker-list",
+    "method": "GET",
+    "path": "/api/collections/push_worker/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "record-missing",
     "method": "GET",
     "path": "/api/collections/participants/records/000000000000000",

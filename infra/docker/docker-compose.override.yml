@@ -48,6 +48,12 @@ services:
         VITE_DEMO_ACCOUNTS: '${VITE_DEMO_ACCOUNTS:-}'
     image: 'ordynariat-admin:local'
 
+  # Produkcja pobiera obraz z ghcr.io; lokalnie i w E2E budujemy z kodu.
+  push-worker:
+    build:
+      context: ../../apps/push-worker
+    image: 'ordynariat-push-worker:local'
+
   caddy:
     environment:
       # Dev: emulator Androida widzi host jako 10.0.2.2, więc Caddy musi

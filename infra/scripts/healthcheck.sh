@@ -98,6 +98,13 @@ else
       fi
     fi
   fi
+  # Jawna kopia danych osobowych to incydent, nie stan przejściowy (S-08).
+  encrypted="$(grep -o '"encrypted"[[:space:]]*:[[:space:]]*\(true\|false\)' "$BACKUP_STATE" 2>/dev/null | grep -o 'true\|false' | head -1)"
+  if [ -z "${encrypted:-}" ]; then
+    escalate 1 "last-backup.json bez pola encrypted (ostrzeżenie)"
+  elif [ "$encrypted" = "false" ]; then
+    escalate 2 "backup jawny (nieszyfrowany) — krytyczny"
+  fi
 fi
 
 # (d) Błędy 5xx w logu Caddy (JSON, pole "status"). Brak pliku = brak kontroli.

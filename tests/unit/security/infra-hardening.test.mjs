@@ -58,12 +58,48 @@ test('migracja włącza trustedProxy dla X-Forwarded-For', () => {
   assert.match(migration, /useLeftmostIP: false/)
 })
 
-test('push-worker loguje się tylko jako superuser i sprawdza ważność tokenu', () => {
+test('push-worker loguje się do dedykowanej kolekcji push_worker, nie jako superuser', () => {
   const worker = read('apps/push-worker/src/index.mjs')
-  assert.match(worker, /_superusers/)
+  assert.match(worker, /collection\('push_worker'\)\.authWithPassword/)
+  assert.doesNotMatch(worker, /_superusers/)
   assert.match(worker, /authStore\.isValid/)
   assert.match(worker, /authenticate\(true\)/)
-  assert.doesNotMatch(worker, /collection\('users'\)\.authWithPassword/)
+})
+
+test('staging nie publikuje API na 8091', () => {
+  const staging = read('infra/docker/docker-compose.staging.yml')
+  assert.doesNotMatch(staging, /8091:8090/)
+})
+
+test('push-worker jest publikowany i nie jest budowany na produkcji', () => {
+  const release = read('.github/workflows/release.yml')
+  assert.match(release, /name: push-worker/)
+  assert.match(release, /ordynariat-push-worker/)
+
+  const compose = read('infra/docker/docker-compose.yml')
+  assert.match(compose, /ordynariat-push-worker:\$\{IMAGE_TAG/)
+  assert.doesNotMatch(compose, /push-worker:\s*\n\s+build:/)
+
+  const dockerfile = read('apps/push-worker/Dockerfile')
+  assert.match(dockerfile, /FROM node:22-alpine@sha256:[0-9a-f]{64}/)
+  assert.match(dockerfile, /npm ci --omit=dev/)
+})
+
+test('restore.sh obsługuje nazwany wolumen i właściciela 1000:1000', () => {
+  const restore = read('infra/scripts/restore.sh')
+  assert.match(restore, /--volume/)
+  assert.match(restore, /docker run --rm -i -v "\$VOLUME:\/data"/)
+  assert.match(restore, /chown -R 1000:1000/)
+  assert.match(restore, /docker stop/)
+})
+
+test('backup.sh liczy ścieżkę klucza od repo i wymusza szyfrowanie w produkcji', () => {
+  const backup = read('infra/scripts/backup.sh')
+  assert.match(backup, /APP_ENV_NORM.*production/s)
+  assert.match(backup, /RECIPIENT_FILE="\$REPO_ROOT\/\$RECIPIENT_FILE"/)
+  assert.match(backup, /offsite-requires-encryption/)
+  const deploy = read('infra/scripts/deploy.sh')
+  assert.match(deploy, /--require-encryption/)
 })
 
 test('users-guard odrzuca verified/email na podstawie treści żądania', () => {

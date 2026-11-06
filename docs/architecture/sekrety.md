@@ -266,15 +266,21 @@ bezczynny), nie błąd startu aplikacji.
 ### 4.13 `PB_WORKER_PASSWORD`
 
 ```bash
-# 1. Zmień hasło konta technicznego workera w PocketBase (superuser)
-# 2. Wpisz nową wartość do .env na serwerze
-# 3. Zrestartuj wyłącznie worker
-docker compose up -d --force-recreate push-worker
+# 1. Nowe hasło w .env na serwerze (PB_WORKER_PASSWORD). Nie w repo.
+# 2. Zrestartuj API — entrypoint zakłada/aktualizuje konto w kolekcji
+#    push_worker (bez superuprawnień), potem worker:
+docker compose up -d --force-recreate api push-worker
 ```
 
-**Weryfikacja:** w logach workera nie ma błędów `401`; nowe powiadomienia trafiają
-do `push_outbox` i są wysyłane; stare hasło nie pozwala się zalogować. Konto musi
-mieć uprawnienia superusera — reguły `push_outbox` są puste dla ról API.
+**Weryfikacja:** w logach API `[entrypoint] konto workera gotowe`; w logach
+workera brak `401`; stare hasło nie loguje się do `push_worker`; konto nie ma
+dostępu do `_superusers` (S-09). Worker czyta i zapisuje `push_outbox` oraz
+usuwa martwe `push_subscriptions` na podstawie reguł kolekcji — **nie** jest
+superuserem.
+
+Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
+`PB_ADMIN_PASSWORD`** (nowa wartość w `.env` + restart API). Entrypoint robi
+`superuser upsert`, więc stare poświadczenie superusera przestaje działać.
 
 ## 5. Rejestr rotacji
 

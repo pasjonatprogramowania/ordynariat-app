@@ -180,9 +180,10 @@ async function main() {
 
   // PocketBase nie odnawia tokenu sam. Każdy przebieg sprawdza ważność,
   // a odpowiedź 401/403 wymusza ponowne logowanie i jedną powtórkę.
+  // Konto techniczne w dedykowanej kolekcji `push_worker` (S-09), nie superuser.
   const authenticate = async (force = false) => {
     if (!force && pb.authStore.isValid) return
-    await pb.collection('_superusers').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
+    await pb.collection('push_worker').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
   }
 
   const run = async () => {

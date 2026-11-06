@@ -32,6 +32,8 @@ const whoFor = (collection) => {
     return 'admin (odczyt); zapis tylko hook backendowy'
   if (collection === 'push_outbox')
     return 'brak dostępu przez API; zapis tylko hook; odczyt przez konto techniczne workera'
+  if (collection === 'push_worker')
+    return 'tylko logowanie techniczne (bez CRUD); rekord zakłada entrypoint API'
   if (['songs', 'prayers', 'plan_days', 'events', 'map_points'].includes(collection)) {
     return 'publiczne: opublikowane treści; admin: wszystko'
   }
