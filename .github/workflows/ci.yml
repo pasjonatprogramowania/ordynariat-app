@@ -256,6 +256,7 @@ jobs:
             tests/integration/otp-limits.test.mjs \
             tests/integration/otp-abuse.test.mjs \
             tests/integration/otp-rate-limit.test.mjs \
+            tests/integration/otp-test-endpoint.test.mjs \
             tests/integration/no-enumeration.test.mjs
           do
             echo "::group::${plik}"
@@ -290,6 +291,8 @@ jobs:
       PB_ADMIN_PASSWORD: ci-not-a-secret
       APP_ADDRESS: http://localhost
       APP_ENV: test
+      # E2E loguje się kodem z testowego endpointu OTP (S-01).
+      OTP_TEST_ENDPOINT_ENABLED: 'true'
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: 1025
       SMTP_TLS: 'false'

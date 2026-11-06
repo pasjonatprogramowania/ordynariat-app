@@ -7,7 +7,13 @@ import { startSink } from './_smtp-sink.mjs'
 
 const { base, cleanup } = await ensureTestServer({
   port: 8102,
-  env: { APP_ENV: 'test', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025', SMTP_TLS: 'false' },
+  env: {
+    APP_ENV: 'test',
+    OTP_TEST_ENDPOINT_ENABLED: 'true',
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: '1025',
+    SMTP_TLS: 'false',
+  },
 })
 after(() => cleanup())
 const sink = await startSink(1025)
@@ -142,9 +148,8 @@ test('otp NEGATYWNY — adres bez domeny to 400 i brak konta (B-07)', async () =
   assert.equal(r.status, 400)
 })
 
-test('otp NEGATYWNY — produkcja: endpoint testowy zwraca 404 (B-07)', async () => {
-  // Serwer testowy startuje z APP_ENV=test; produkcję symulujemy brakiem kodu:
-  // endpoint bez zapamiętanego kodu zwraca 404 (nie ujawnia istnienia).
+test('otp NEGATYWNY — nieznany adres nie ujawnia kodu (B-07)', async () => {
+  // Endpoint bez zapamiętanego kodu zwraca 404 (nie ujawnia istnienia).
   const r = await fetch(
     `${base}/api/ordynariat/test/last-otp?email=${encodeURIComponent(`nie-ma-${uid()}@example.com`)}`,
   )

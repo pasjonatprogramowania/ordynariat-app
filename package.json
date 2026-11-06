@@ -25,7 +25,7 @@
     "ports:check": "node scripts/check-ports.mjs",
     "mobile:requirements": "npm --prefix src-cordova run requirements",
     "test": "vitest run && npm run test:unit",
-    "test:unit": "vitest run --config vitest.docs.config.ts && node --test \"tests/unit/**/*.test.mjs\"",
+    "test:unit": "vitest run --config vitest.docs.config.ts && node --test \"tests/unit/**/*.test.mjs\" \"apps/api/tests/**/*.test.mjs\"",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage && node scripts/check-coverage.mjs",
     "test:integration": "node tests/integration/run-all.mjs",

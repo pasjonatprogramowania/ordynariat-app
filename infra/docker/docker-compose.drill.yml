@@ -15,6 +15,7 @@ services:
     volumes: !override
       - '${DRILL_PB_DATA_DIR:?Ustaw DRILL_PB_DATA_DIR na katalog tymczasowy}:/pb/pb_data'
     environment:
+      DEPLOY_PROFILE: drill
       APP_ENV: drill
       # Ćwiczenie nie może zależeć od seeda ani wydłużać startu.
       SEED_ON_START: 'false'

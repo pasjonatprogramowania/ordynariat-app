@@ -35,6 +35,7 @@ test('compose przekazuje sole, nadawcę poczty i przełączniki retencji/demo', 
     'RETENTION_EXECUTE',
     'RETENTION_REPORT_TO',
     'DEMO_LOGIN_ENABLED',
+    'OTP_TEST_ENDPOINT_ENABLED',
   ]) {
     assert.match(compose, new RegExp(`${name}:`), `compose bez ${name}`)
   }
@@ -49,6 +50,13 @@ test('entrypoint odrzuca deweloperskie sekrety w produkcji', () => {
   assert.match(entrypoint, /MAIL_FROM/)
   assert.match(entrypoint, /zmien-mnie/)
   assert.match(entrypoint, /example\.com/)
+})
+
+test('entrypoint wymaga APP_ENV=production w profilu produkcyjnym (S-01)', () => {
+  const entrypoint = read('apps/api/docker-entrypoint.sh')
+  assert.match(entrypoint, /DEPLOY_PROFILE_NORM/)
+  assert.match(entrypoint, /DEPLOY_PROFILE_NORM" = "production"/)
+  assert.match(entrypoint, /APP_ENV_NORM" != "production"[\s\S]*?exit 1/)
 })
 
 test('migracja włącza trustedProxy dla X-Forwarded-For', () => {

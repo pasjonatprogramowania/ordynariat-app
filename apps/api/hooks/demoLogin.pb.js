@@ -6,10 +6,13 @@ console.log('HOOKLOAD demoLogin.pb.js')
 
 const demoOtpTestEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
 
-// Endpoint demo wymaga JEDNOCZEŚNIE środowiska z allowlisty i jawnej zgody
-// operatora. Sama literówka APP_ENV nie wystarcza do włączenia kont demo.
+// Endpoint demo wymaga JEDNOCZEŚNIE środowiska z allowlisty, jawnej zgody
+// operatora (DEMO_LOGIN_ENABLED) i flagi testowych endpointów OTP (S-01).
 const demoEnabled = () =>
-  demoOtpTestEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV')) &&
+  demoOtpTestEndpoint.isOtpTestEndpointEnabled(
+    $os.getenv('APP_ENV'),
+    $os.getenv('OTP_TEST_ENDPOINT_ENABLED'),
+  ) &&
   String($os.getenv('DEMO_LOGIN_ENABLED') || 'false')
     .trim()
     .toLowerCase() === 'true'
@@ -25,7 +28,10 @@ if (demoEnabled()) {
     const enabled = () => {
       const testEndpoint = require(__hooks + '/lib/otp-test-endpoint.js')
       return (
-        testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV')) &&
+        testEndpoint.isOtpTestEndpointEnabled(
+          $os.getenv('APP_ENV'),
+          $os.getenv('OTP_TEST_ENDPOINT_ENABLED'),
+        ) &&
         String($os.getenv('DEMO_LOGIN_ENABLED') || 'false')
           .trim()
           .toLowerCase() === 'true'

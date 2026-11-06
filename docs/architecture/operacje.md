@@ -115,6 +115,14 @@ wyłączony z Basic Auth (healthcheck). Deploy na staging czyta `.env.staging`
 (`DEPLOY_ENV=staging`) i domyślnie bierze dane z wolumenu `pb_data_staging`.
 **Zakaz kopiowania bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
 
+Testowe endpointy OTP (`/api/ordynariat/test/last-otp`,
+`/api/ordynariat/test/last-deletion-code`) i `demo-login` działają **tylko
+lokalnie**: wymagają jednocześnie `APP_ENV=development|local|test` **oraz**
+`OTP_TEST_ENDPOINT_ENABLED=true` (demo dodatkowo `DEMO_LOGIN_ENABLED=true`).
+Włączaj je wyłącznie w lokalnym `.env`; na stagingu i produkcji zostaw
+wyłączone. Profil produkcyjny compose odrzuca start, gdy `APP_ENV` nie jest
+`production`.
+
 ### 2.7 Rejestr wdrożeń i rollbacków
 
 | Data | Wersja | Kto | Smoke | Rollback | Powód |

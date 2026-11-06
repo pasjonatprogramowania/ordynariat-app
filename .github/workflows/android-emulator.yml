@@ -23,6 +23,7 @@ env:
   PB_ADMIN_PASSWORD: ci-not-a-secret
   APP_ADDRESS: http://localhost
   APP_ENV: test
+  OTP_TEST_ENDPOINT_ENABLED: 'true'
   SMTP_HOST: 127.0.0.1
   SMTP_PORT: 1025
   SMTP_TLS: 'false'

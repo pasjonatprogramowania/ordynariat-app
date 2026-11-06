@@ -25,6 +25,7 @@ const { base, cleanup } = await ensureTestServer({
     CONSENT_VERSION: '2026-10-11-v1',
     PB_RATE_LIMITS_DISABLED: '1',
     APP_ENV: 'test',
+    OTP_TEST_ENDPOINT_ENABLED: 'true',
   },
 })
 after(() => cleanup())
