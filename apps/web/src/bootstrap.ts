@@ -58,6 +58,7 @@ export const bootstrap = async (): Promise<void> => {
   applyEarlyPrefs()
   // Cordova: linki zewnętrzne otwieramy w systemowej przeglądarce.
   installCordovaLinkHandler()
+  const isCordova = typeof window !== 'undefined' && 'cordova' in window
 
   const app = createApp(App)
   setNotifyApp(app)
@@ -78,7 +79,10 @@ export const bootstrap = async (): Promise<void> => {
   app.use(Quasar, {
     iconSet: pilgrimIconSet,
     config: quasarConfig,
-    plugins: { AppNetwork },
+    // Android WebView: `navigator.connection` nie ma addEventListener,
+    // więc AppNetwork wywala instalację. W Cordovie stan sieci obsługuje
+    // useNetworkStatus + cordova-plugin-network-information.
+    plugins: isCordova ? {} : { AppNetwork },
   })
 
   // Motyw i rozmiar tekstu startują z preferencji użytkownika, nie z domyślnych.
