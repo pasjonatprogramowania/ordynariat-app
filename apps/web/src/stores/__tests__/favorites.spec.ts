@@ -27,7 +27,12 @@ const harness = vi.hoisted(() => ({
 }))
 
 vi.mock('@/app/queue', () => ({
-  writeQueue: { flush: vi.fn(async () => undefined), clear: harness.queueClear },
+  writeQueue: {
+    flush: vi.fn(async () => undefined),
+    resetBackoff: vi.fn(async () => undefined),
+    clear: harness.queueClear,
+  },
+  markSessionReady: vi.fn(),
 }))
 
 vi.mock('@/stores/session', async () => {

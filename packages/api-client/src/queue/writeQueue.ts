@@ -9,7 +9,8 @@
  * i nie zmieniają się przy ponowieniach. Dzięki temu serwer może odrzucić
  * duplikat na podstawie `X-Idempotency-Key`.
  */
-import { fail, type Result } from '@ordynariat/shared'
+import { fail, logger, type AppErrorKind, type Result } from '@ordynariat/shared'
+import { isQuotaExceededError } from '../storage.js'
 import type { EnqueueInput, FlushFailure, FlushReport, QueuedWrite, WriteSender } from './types.js'
 
 export const QUEUE_STORE = 'queue'
@@ -17,11 +18,16 @@ export const QUEUE_DB_NAME = 'ordynariat-cache'
 export const WRITE_QUEUE_LIMIT = 50
 export const WRITE_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 export const WRITE_QUEUE_MAX_ATTEMPTS = 5
+/** Po tylu ms bez otwarcia IndexedDB kolejka przechodzi na pamięć. */
+export const IDB_OPEN_TIMEOUT_MS = 3_000
 
 /** Backoff po nieudanej próbie: 2 s, 8 s, 30 s, 2 min, 10 min. */
 export const RETRY_BACKOFF_MS = [2_000, 8_000, 30_000, 120_000, 600_000] as const
 
+export type WriteQueueStorageKind = 'indexeddb' | 'memory'
+
 export interface WriteQueueStorage {
+  readonly kind?: WriteQueueStorageKind
   getAll(): Promise<QueuedWrite[]>
   put(write: QueuedWrite): Promise<void>
   delete(id: string): Promise<void>
@@ -36,6 +42,7 @@ const randomId = (): string =>
 export const createMemoryStorage = (seed: QueuedWrite[] = []): WriteQueueStorage => {
   const entries = new Map(seed.map((write) => [write.id, write]))
   return {
+    kind: 'memory',
     getAll: async () => [...entries.values()],
     put: async (write) => {
       entries.set(write.id, write)
@@ -49,47 +56,128 @@ export const createMemoryStorage = (seed: QueuedWrite[] = []): WriteQueueStorage
   }
 }
 
-const openDatabase = (): Promise<IDBDatabase> =>
+const openDatabase = (timeoutMs: number): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
-    const request = indexedDB.open(QUEUE_DB_NAME, 1)
+    let settled = false
+    const finish = (action: () => void): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      action()
+    }
+    const timer = setTimeout(
+      () => finish(() => reject(new Error('IndexedDB nie odpowiedziała w wyznaczonym czasie.'))),
+      timeoutMs,
+    )
+    let request: IDBOpenDBRequest
+    try {
+      request = indexedDB.open(QUEUE_DB_NAME, 1)
+    } catch (error) {
+      finish(() => reject(error))
+      return
+    }
     request.onupgradeneeded = () => {
       const database = request.result
       if (!database.objectStoreNames.contains(QUEUE_STORE)) {
         database.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
       }
     }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Nie udało się otworzyć IndexedDB.'))
+    request.onsuccess = () => {
+      const db = request.result
+      if (settled) {
+        db.close()
+        return
+      }
+      finish(() => {
+        db.onversionchange = () => db.close()
+        resolve(db)
+      })
+    }
+    request.onerror = () =>
+      finish(() => reject(request.error ?? new Error('Nie udało się otworzyć IndexedDB.')))
+    request.onblocked = () =>
+      finish(() => reject(new Error('IndexedDB jest zablokowana przez inną kartę aplikacji.')))
   })
 
-export const createIndexedDbStorage = (): WriteQueueStorage => {
+/**
+ * IndexedDB z trwałym fallbackiem do pamięci. Baza otwiera się od razu przy
+ * starcie (A-04); gdy `open` zawiedzie, kolejka działa do końca sesji
+ * w pamięci, a UI widzi `kind === 'memory'`. Błędy zapisu (np. brak miejsca)
+ * NIE przełączają na pamięć - użytkownik musi zobaczyć, że zapis się nie udał.
+ */
+export const createIndexedDbStorage = (timeoutMs: number = IDB_OPEN_TIMEOUT_MS): WriteQueueStorage => {
   let database: Promise<IDBDatabase> | null = null
-  const db = (): Promise<IDBDatabase> => (database ??= openDatabase())
+  let failed = false
+  let memory: WriteQueueStorage | null = null
 
-  const run = async <T>(
+  const memoryStorage = (): WriteQueueStorage => (memory ??= createMemoryStorage())
+
+  const connection = async (): Promise<IDBDatabase | null> => {
+    if (failed) return null
+    try {
+      database ??= openDatabase(timeoutMs)
+      return await database
+    } catch {
+      failed = true
+      // Bez treści wpisów - kolejka może zawierać dane osobowe.
+      logger.warn({ event: 'queue.storage_fallback', reason: 'indexeddb-unavailable' })
+      return null
+    }
+  }
+
+  const run = <T>(
+    db: IDBDatabase,
     mode: IDBTransactionMode,
     operation: (store: IDBObjectStore) => IDBRequest<T>,
-  ): Promise<T> => {
-    const connection = await db()
-    return new Promise<T>((resolve, reject) => {
-      const transaction = connection.transaction(QUEUE_STORE, mode)
+  ): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(QUEUE_STORE, mode)
       const request = operation(transaction.objectStore(QUEUE_STORE))
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error ?? new Error('Operacja IndexedDB nie powiodła się.'))
     })
+
+  const withDb = async <T>(
+    idb: (db: IDBDatabase) => Promise<T>,
+    fallback: (storage: WriteQueueStorage) => Promise<T>,
+  ): Promise<T> => {
+    const db = await connection()
+    return db ? idb(db) : fallback(memoryStorage())
   }
 
+  // Otwórz bazę przy inicjalizacji, a nie dopiero przy pierwszym zapisie.
+  void connection()
+
   return {
-    getAll: () => run<QueuedWrite[]>('readonly', (store) => store.getAll() as IDBRequest<QueuedWrite[]>),
-    put: async (write) => {
-      await run('readwrite', (store) => store.put(write))
+    get kind() {
+      return failed ? 'memory' : 'indexeddb'
     },
-    delete: async (id) => {
-      await run('readwrite', (store) => store.delete(id))
-    },
-    clear: async () => {
-      await run('readwrite', (store) => store.clear())
-    },
+    getAll: () =>
+      withDb(
+        (db) => run<QueuedWrite[]>(db, 'readonly', (store) => store.getAll() as IDBRequest<QueuedWrite[]>),
+        (storage) => storage.getAll(),
+      ),
+    put: (write) =>
+      withDb(
+        async (db) => {
+          await run(db, 'readwrite', (store) => store.put(write))
+        },
+        (storage) => storage.put(write),
+      ),
+    delete: (id) =>
+      withDb(
+        async (db) => {
+          await run(db, 'readwrite', (store) => store.delete(id))
+        },
+        (storage) => storage.delete(id),
+      ),
+    clear: () =>
+      withDb(
+        async (db) => {
+          await run(db, 'readwrite', (store) => store.clear())
+        },
+        (storage) => storage.clear(),
+      ),
   }
 }
 
@@ -111,6 +199,9 @@ export interface WriteQueue {
   clear(): Promise<void>
   discard(id: string): Promise<void>
   retry(id: string): Promise<void>
+  /** Po powrocie sieci: ponów natychmiast, bez czekania na backoff. */
+  resetBackoff(): Promise<void>
+  storageKind(): WriteQueueStorageKind
 }
 
 const retryDelay = (attempts: number): number =>
@@ -123,6 +214,9 @@ const isExpired = (write: QueuedWrite, nowMs: number): boolean => {
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Nie udało się wysłać zapisu.'
+
+/** Brak sieci i timeout nie zużywają limitu prób - to nie jest wina zapisu. */
+const isOfflineError = (kind: AppErrorKind): boolean => kind === 'network' || kind === 'timeout'
 
 export const createWriteQueue = (
   sender: WriteSender,
@@ -169,7 +263,14 @@ export const createWriteQueue = (
       state: 'queued',
       nextAttemptAt: null,
     }
-    await storage.put(write)
+    try {
+      await storage.put(write)
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.')
+      }
+      throw error
+    }
     notify()
     return write.id
   }
@@ -202,17 +303,39 @@ export const createWriteQueue = (
         continue
       }
 
-      const attempts = result.error.retryable ? write.attempts + 1 : write.attempts
-      const rejected = !result.error.retryable || attempts >= WRITE_QUEUE_MAX_ATTEMPTS
+      const error = result.error
+      if (isOfflineError(error.kind)) {
+        // Offline nie zużywa limitu prób i nie oznacza wpisu jako `failed`.
+        await storage.put({
+          ...write,
+          lastError: error.message,
+          state: 'queued',
+          nextAttemptAt: new Date(nowMs + retryDelay(write.attempts + 1)).toISOString(),
+        })
+        continue
+      }
+      if (error.kind === 'unauthorized') {
+        // Wpis czeka na ponowne logowanie; 401 nie kasuje kolejki (A-04).
+        await storage.put({
+          ...write,
+          lastError: error.message,
+          state: 'queued',
+          nextAttemptAt: null,
+        })
+        continue
+      }
+
+      const attempts = error.retryable ? write.attempts + 1 : write.attempts
+      const rejected = !error.retryable || attempts >= WRITE_QUEUE_MAX_ATTEMPTS
       const next: QueuedWrite = {
         ...write,
         attempts,
-        lastError: result.error.message,
+        lastError: error.message,
         state: rejected ? 'failed' : 'queued',
         nextAttemptAt: rejected ? null : new Date(nowMs + retryDelay(attempts)).toISOString(),
       }
       await storage.put(next)
-      if (rejected) failed.push({ id: write.id, reason: result.error.message })
+      if (rejected) failed.push({ id: write.id, reason: error.message })
     }
 
     const remaining = (await storage.getAll()).length
@@ -259,5 +382,12 @@ export const createWriteQueue = (
       notify()
     },
     retry: (id) => update(id, { attempts: 0, state: 'queued', lastError: null, nextAttemptAt: null }),
+    resetBackoff: async () => {
+      const all = await storage.getAll()
+      for (const write of all) {
+        if (write.nextAttemptAt !== null) await storage.put({ ...write, nextAttemptAt: null })
+      }
+    },
+    storageKind: () => storage.kind ?? 'memory',
   }
 }

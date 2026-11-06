@@ -11,7 +11,9 @@ import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
-import { writeQueue } from '@/app/queue'
+import { markSessionReady, writeQueue } from '@/app/queue'
+import { subscribeNetworkStatus } from '@/app/networkEvents'
+import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 
 export const initAppData = (onLastUpdated: (value: string | null) => void): (() => void) => {
@@ -24,12 +26,17 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
+  // Od tego momentu wolno opróżniać kolejkę - request ma już token (A-04).
+  markSessionReady()
 
   // Konto demo organizatora ma wgląd tylko w panelu `/admin/`.
   const stopDemoAdminGuard = watch(
     () => session.user?.email,
     (email) => {
-      if (email?.trim().toLowerCase() === DEMO_ADMIN_EMAIL) window.location.replace(adminPanelHref())
+      if (email?.trim().toLowerCase() !== DEMO_ADMIN_EMAIL) return
+      // Panel ma osobne klucze sesji (A-05) - przekazujemy ją przed przejściem.
+      session.handoffToAdmin()
+      window.location.replace(adminPanelHref())
     },
     { immediate: true },
   )
@@ -51,13 +58,33 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     }
   }
 
-  const retryPendingWrites = (): void => {
-    if (navigator.onLine) void writeQueue.flush().catch(() => undefined)
+  const retryPendingWrites = (force = false): void => {
+    // Bez sesji zapis nie ma `Authorization` - czekamy na logowanie.
+    if (!session.isAuthenticated) return
+    if (!force && !navigator.onLine) return
+    void writeQueue
+      .resetBackoff()
+      .then(() => writeQueue.flush())
+      .catch(() => undefined)
   }
 
-  const onReconnect = (): void => {
-    retryPendingWrites()
+  const onReconnect = (status: 'online' | 'offline'): void => {
+    if (status !== 'online') return
+    retryPendingWrites(true)
     void loadAll()
+  }
+
+  /** Cordova: aplikacja wraca z tła - odczytaj sieć i dokończ zaległe zapisy. */
+  const onResume = (): void => {
+    if (typeof navigator === 'undefined' || navigator.onLine) retryPendingWrites(true)
+    void loadAll()
+  }
+  /** Cordova: przed przejściem w tło spróbuj wysłać, co się da. */
+  const onPause = (): void => retryPendingWrites()
+  /** Web: powrót do karty. W Cordovie rolę tę przejmuje `resume`. */
+  const onVisibility = (): void => {
+    if ('cordova' in window) return
+    if (document.visibilityState === 'visible') onResume()
   }
 
   const stopLastUpdated = watch(() => library.lastUpdatedAt, onLastUpdated, { immediate: true })
@@ -68,9 +95,11 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
         // Po OTP lista pielgrzymek jest jeszcze pusta - ładujemy ją teraz,
         // żeby pojawiła się przypisana pielgrzymka i wybór w szufladzie.
         void loadAll()
+        // Po ponownym logowaniu wpisy sprzed 401 ruszają bez ręcznego retry.
+        retryPendingWrites(true)
         return
       }
-      void writeQueue.clear().catch(() => undefined)
+      // 401/wylogowanie NIE kasuje kolejki - wpisy czekają na logowanie (A-04).
       favorites.clear()
       try {
         sessionStorage.removeItem('ordynariat:signup:draft')
@@ -88,7 +117,10 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     },
   )
 
-  window.addEventListener('online', onReconnect)
+  const unsubscribeNetwork = subscribeNetworkStatus(onReconnect)
+  document.addEventListener('visibilitychange', onVisibility)
+  document.addEventListener('pause', onPause)
+  document.addEventListener('resume', onResume)
   // Przypisanie do pielgrzymki zmienia organizator; odśwież rekord konta,
   // zanim zdecydujemy, czy pokazać plan (ADR-0026). Offline zostaje cache.
   void (async () => {
@@ -104,12 +136,16 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     await loadAll()
   })()
   retryPendingWrites()
+  void requestPersistentStorage()
 
   return () => {
     stopDemoAdminGuard()
     stopLastUpdated()
     stopAuth()
     stopPilgrimage()
-    window.removeEventListener('online', onReconnect)
+    unsubscribeNetwork()
+    document.removeEventListener('visibilitychange', onVisibility)
+    document.removeEventListener('pause', onPause)
+    document.removeEventListener('resume', onResume)
   }
 }

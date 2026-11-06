@@ -305,7 +305,10 @@
     "queueSendNow": "Wyślij teraz",
     "queueRetry": "Wyślij ponownie",
     "queueDiscard": "Odrzuć",
-    "queueFailed": "Zapis nie został wysłany."
+    "queueFailed": "Zapis nie został wysłany.",
+    "queueNeedsLogin": "Zapisów czeka na wysłanie: {count}. Zaloguj się, aby je wysłać.",
+    "queueLogin": "Zaloguj się",
+    "queueStorageUnavailable": "Pamięć urządzenia jest niedostępna lub pełna - nowe zapisy offline mogą przepaść po zamknięciu aplikacji."
   },
   "account": {
     "title": "Moje konto",
