@@ -16,6 +16,7 @@ import '@ordynariat/ui/styles/quasar-surfaces.css'
 import './assets/fonts/fonts.css'
 
 import router from './router'
+import { installAuthGuard } from './router/guards'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotify } from './quasar-brand'
 import { mapPilgrimIcon, pilgrimIconSet } from './icon-set'
@@ -72,6 +73,12 @@ export const bootstrap = async (): Promise<void> => {
   Object.assign(quasarConfig, { iconMapFn: mapPilgrimIcon })
 
   app.use(createPinia())
+  // Sesja musi istnieć przed pierwszą nawigacją: bramka tras i widoki (mapa)
+  // czytają token od razu po reloadzie. Import dynamiczny trzyma api-client
+  // poza grafem startowym (P-09, issue #168).
+  const { useSessionStore } = await import('./stores/session')
+  const session = useSessionStore()
+  installAuthGuard(router, () => session)
   app.use(router)
   app.use(i18n)
   await yieldToMain()

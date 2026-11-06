@@ -23,7 +23,11 @@ const state = vi.hoisted(() => {
       loading: false,
       load: vi.fn().mockResolvedValue(undefined),
     },
-    library: { lastUpdatedAt: null as string | null, load: vi.fn().mockResolvedValue(undefined) },
+    library: {
+      lastUpdatedAt: null as string | null,
+      stale: false,
+      load: vi.fn().mockResolvedValue(undefined),
+    },
     favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     userPoints: { load: vi.fn().mockResolvedValue(undefined) },
     feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
@@ -105,6 +109,17 @@ describe('initAppData', () => {
     state.markSessionReady.mockClear()
   })
 
+  it('startuje offline z zapisaną pielgrzymką, gdy lista jest niedostępna', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.active = null
+    state.pilgrimage.activeId = 'p1'
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.library.load).toHaveBeenCalledWith('p1')
+    dispose()
+  })
+
   it('po zalogowaniu ładuje pielgrzymki, żeby pokazać przypisaną lub wybór', async () => {
     const dispose = initAppData(() => {})
     await flushPromises()
@@ -138,6 +153,23 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(state.queue.clear).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('po powrocie sieci odświeża dane z pominięciem cache', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1' }
+    state.pilgrimage.activeId = 'p1'
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.pilgrimage.load.mockClear()
+    state.library.load.mockClear()
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+
+    expect(state.pilgrimage.load).toHaveBeenLastCalledWith(true)
+    expect(state.library.load).toHaveBeenLastCalledWith('p1', { fresh: true })
     dispose()
   })
 

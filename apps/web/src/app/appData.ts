@@ -16,7 +16,7 @@ import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 
-export const initAppData = (onLastUpdated: (value: string | null) => void): (() => void) => {
+export const initAppData = (onLastUpdated: (value: string | null, stale: boolean) => void): (() => void) => {
   const session = useSessionStore()
   const pilgrimage = usePilgrimageStore()
   const library = useLibraryStore()
@@ -48,11 +48,14 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     await Promise.all([favorites.load(id), userPoints.load(id)])
   }
 
-  const loadAll = async (): Promise<void> => {
-    await pilgrimage.load()
-    const activeId = pilgrimage.active?.id
+  const loadAll = async (fresh = false): Promise<void> => {
+    await pilgrimage.load(fresh)
+    // Po restarcie offline lista może być niedostępna, ale zapisany wybór
+    // wystarcza, żeby wczytać plan i punkty z cache (PR-07).
+    const activeId = pilgrimage.active?.id ?? pilgrimage.activeId
     if (!activeId) return
-    await library.load(activeId)
+    if (fresh) await library.load(activeId, { fresh: true })
+    else await library.load(activeId)
     if (session.isAuthenticated) {
       await loadPersonalData(activeId)
     }
@@ -71,13 +74,13 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
   const onReconnect = (status: 'online' | 'offline'): void => {
     if (status !== 'online') return
     retryPendingWrites(true)
-    void loadAll()
+    void loadAll(true)
   }
 
   /** Cordova: aplikacja wraca z tła - odczytaj sieć i dokończ zaległe zapisy. */
   const onResume = (): void => {
     if (typeof navigator === 'undefined' || navigator.onLine) retryPendingWrites(true)
-    void loadAll()
+    void loadAll(true)
   }
   /** Cordova: przed przejściem w tło spróbuj wysłać, co się da. */
   const onPause = (): void => retryPendingWrites()
@@ -87,7 +90,11 @@ export const initAppData = (onLastUpdated: (value: string | null) => void): (() 
     if (document.visibilityState === 'visible') onResume()
   }
 
-  const stopLastUpdated = watch(() => library.lastUpdatedAt, onLastUpdated, { immediate: true })
+  const stopLastUpdated = watch(
+    [() => library.lastUpdatedAt, () => library.stale],
+    ([value, stale]) => onLastUpdated(value, stale),
+    { immediate: true },
+  )
   const stopAuth = watch(
     () => session.isAuthenticated,
     (authenticated) => {

@@ -18,12 +18,14 @@ const Probe = defineComponent({
 const i18n = createI18n({
   legacy: false,
   locale: 'pl',
-  messages: { pl: { offline: { banner: 'Brak połączenia - dane z urządzenia' } } },
+  messages: {
+    pl: { offline: { banner: 'Brak połączenia - dane z urządzenia', stale: 'Dane mogą być nieaktualne' } },
+  },
 })
 
-const mountBar = (lastUpdatedAt: string | null = null) =>
+const mountBar = (lastUpdatedAt: string | null = null, stale = false) =>
   mount(NetworkStatusBar, {
-    props: { lastUpdatedAt },
+    props: { lastUpdatedAt, stale },
     global: { plugins: [Quasar, i18n] },
   })
 
@@ -134,6 +136,15 @@ describe('NetworkStatusBar', () => {
     expect(wrapper.find('[data-testid="network-status-bar"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="network-offline-text"]').text()).toContain('Brak połączenia')
     expect(wrapper.find('[data-testid="network-stale-text"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('pokazuje oznaczenie nieaktualnych danych, gdy sieć działa', async () => {
+    const wrapper = mountBar(new Date().toISOString(), true)
+    await nextTick()
+
+    expect(wrapper.get('[data-testid="network-stale-text"]').text()).toContain('nieaktualne')
+    expect(wrapper.find('[data-testid="network-offline-text"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

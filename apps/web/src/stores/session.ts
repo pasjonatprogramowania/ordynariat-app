@@ -50,10 +50,12 @@ export const useSessionStore = defineStore('session', () => {
   const loadRepos = (): Promise<Repositories> =>
     (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(client)))
 
-  const user = ref<User | null>(null)
+  const user = ref<User | null>(session.user)
   /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */
-  const token = ref<string | null>(null)
-  const expiresAt = ref<string | null>(null)
+  // Start z zapisanego tokenu: bramka tras i pierwszy widok widzą sesję
+  // jeszcze przed `restore()` w warstwie danych (PR-06/PR-08).
+  const token = ref<string | null>(session.token || null)
+  const expiresAt = ref<string | null>(session.token ? expiresAtFromToken(session.token) : null)
   const restoredPending = readPendingOtp(browserLocalStorage(), 'web')
   const pendingEmail = ref(restoredPending?.email ?? '')
   const pendingOtpId = ref(restoredPending?.otpId ?? '')

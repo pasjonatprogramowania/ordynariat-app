@@ -25,7 +25,10 @@ const submit = async (): Promise<void> => {
       error.value = result.error.message
       return
     }
-    await router.push({ name: 'logowanie-kod' })
+    await router.push({
+      name: 'logowanie-kod',
+      query: typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {},
+    })
   } finally {
     busy.value = false
   }

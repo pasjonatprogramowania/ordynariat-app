@@ -51,7 +51,7 @@ const retry = async (): Promise<void> => {
         </template>
       </q-banner>
       <q-banner
-        v-else-if="!pilgrimage.loading && !pilgrimage.active"
+        v-else-if="!pilgrimage.loading && !pilgrimage.active && !days.length"
         dense
         class="bg-warning text-black q-mb-md"
         data-testid="plan-awaiting-assignment"

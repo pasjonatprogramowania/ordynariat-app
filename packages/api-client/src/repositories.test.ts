@@ -294,6 +294,20 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     }
   })
 
+  it('list(fresh) pobiera nowe dane mimo świeżego cache', async () => {
+    let title = 'Stara'
+    const { calls } = installFetch(() => listBody([songRecord({ title })]))
+    const repo = new SongsRepository(client())
+
+    await repo.list('p1')
+    title = 'Nowa'
+    const fresh = await repo.list('p1', { fresh: true })
+
+    expect(calls).toHaveLength(2)
+    expect(fresh.ok).toBe(true)
+    if (fresh.ok) expect(fresh.data[0]?.title).toBe('Nowa')
+  })
+
   it('page() domyślnie bierze 30 pozycji', async () => {
     const { calls } = installFetch(() => pageBody([]))
 
@@ -407,6 +421,16 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     const keys = Object.keys(localStorage)
     expect(keys).toContain('ordynariat:web:cache:v3:songs:p1:p1:n30:sdefault:call')
     expect(keys).toContain('ordynariat:web:cache:v3:songs:p1:p1:n30:stitle:call')
+  })
+
+  it('page() łączy filtr panelu (szkic/opublikowana) z filtrem pielgrzymki', async () => {
+    const { calls } = installFetch(() => pageBody([]))
+
+    await new SongsRepository(client()).page('p1', { filter: 'is_published = false' })
+
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('filter')).toBe(
+      'pilgrimage = "p1" && (is_published = false)',
+    )
   })
 
   it("page() filtruje po kategorii i cache'uje osobno", async () => {

@@ -60,14 +60,21 @@ let cacheStorageFailed = false
 
 export const isCacheStorageFailed = (): boolean => cacheStorageFailed
 
-/** Odczyt wpisu; wygasły wpis to brak danych (ADR-0014 § 5.3). */
-export function readCache<T>(key: string, ttlMs: number = CACHE_TTL_MS): CacheEntry<T> | null {
+/**
+ * Odczyt wpisu. Domyślnie wygasły wpis to brak danych (ADR-0014 § 5.3);
+ * `allowExpired` pozwala użyć go jako danych stale, gdy sieć zawiedzie (PR-07).
+ */
+export function readCache<T>(
+  key: string,
+  ttlMs: number = CACHE_TTL_MS,
+  allowExpired = false,
+): CacheEntry<T> | null {
   const raw = storage()?.getItem(key)
   if (!raw) return null
   try {
     const entry = JSON.parse(raw) as CacheEntry<T>
     if (typeof entry?.updatedAt !== 'number') return null
-    if (Date.now() - entry.updatedAt > ttlMs) return null
+    if (!allowExpired && Date.now() - entry.updatedAt > ttlMs) return null
     return entry
   } catch {
     return null
@@ -139,6 +146,7 @@ export async function staleWhileRevalidate<T>(
  * Wariant bez odświeżania w tle: w okresie TTL zwraca zapisane dane i NIE
  * wykonuje żądania sieciowego. Dla stron treści i pojedynczych pieśni,
  * żeby przeglądanie nie pobierało w kółko tych samych rekordów.
+ * Gdy sieć zawiedzie, wygasły wpis wraca jako `stale` zamiast błędu (PR-07).
  */
 export async function cachedResultOnce<T>(
   collection: string,
@@ -152,12 +160,22 @@ export async function cachedResultOnce<T>(
   if (cached) return ok(cached.data)
   const result = await fetcher()
   if (result.ok) writeCache(key, result.data)
+  else if (result.error.retryable) {
+    const expired = readCache<T>(key, ttl, true)
+    if (expired) return { ok: true, data: expired.data, stale: true }
+  }
   return result
+}
+
+export interface CachedResultOptions {
+  /** Pomija świeży cache i pobiera dane z sieci (odświeżenie po powrocie łącza). */
+  fresh?: boolean
 }
 
 /**
  * Wariant dla repozytoriów zwracających `Result<T>`.
  * Błąd z API przy obecnym cache NIE kasuje danych - UI pokazuje dane i stan świeżości.
+ * Po TTL wygasły wpis jest ostatnią linią obrony, oznaczoną jako `stale` (PR-07).
  *
  * UWAGA: wołają TYLKO dla treści publicznych. Dane osobowe nie mają tu drogi.
  */
@@ -166,10 +184,11 @@ export async function cachedResult<T>(
   scope: string,
   fetcher: () => Promise<Result<T>>,
   namespace: AppNamespace = 'web',
+  options: CachedResultOptions = {},
 ): Promise<Result<T>> {
   const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
-  const cached = readCache<T>(key, ttl)
+  const cached = options.fresh ? null : readCache<T>(key, ttl)
   if (cached) {
     void fetcher()
       .then((result) => {
@@ -180,5 +199,9 @@ export async function cachedResult<T>(
   }
   const result = await fetcher()
   if (result.ok) writeCache(key, result.data)
+  else if (result.error.retryable) {
+    const expired = readCache<T>(key, ttl, true)
+    if (expired) return { ok: true, data: expired.data, stale: true }
+  }
   return result
 }

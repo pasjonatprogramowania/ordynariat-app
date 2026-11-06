@@ -203,6 +203,8 @@ export const useLibraryStore = defineStore('library', () => {
   const error = ref<string | null>(null)
   /** Znacznik ostatniej udanej synchronizacji treści (UTC, P-07). */
   const lastUpdatedAt = ref<string | null>(null)
+  /** Ostatni odczyt pochodzi z wygasłego cache - dane mogą być nieaktualne (PR-07). */
+  const stale = ref(false)
 
   const songs = createPagedContent<Song>(async (pilgrimageId, options) => {
     const repos = await useSessionStore().loadRepos()
@@ -253,25 +255,32 @@ export const useLibraryStore = defineStore('library', () => {
    * bo każda kolekcja to osobne żądanie. Pieśni i modlitwy mają własne,
    * stronicowane `songs.load()` / `prayers.load()`, więc start ich nie pobiera.
    */
-  const load = async (pilgrimageId: string): Promise<void> => {
+  const load = async (pilgrimageId: string, options: { fresh?: boolean } = {}): Promise<void> => {
     if (!pilgrimageId) return
     const session = useSessionStore()
     const repos = await session.loadRepos()
     loading.value = true
-    const [days, evts, points] = await Promise.all([
-      repos.planDays.list(pilgrimageId),
-      repos.events.list(pilgrimageId),
-      repos.mapPoints.list(pilgrimageId),
-    ])
+    const [days, evts, points] = options.fresh
+      ? await Promise.all([
+          repos.planDays.list(pilgrimageId, { fresh: true }),
+          repos.events.list(pilgrimageId, { fresh: true }),
+          repos.mapPoints.list(pilgrimageId, { fresh: true }),
+        ])
+      : await Promise.all([
+          repos.planDays.list(pilgrimageId),
+          repos.events.list(pilgrimageId),
+          repos.mapPoints.list(pilgrimageId),
+        ])
     loading.value = false
 
     const failed = [days, evts, points].find((result) => !result.ok)
     error.value = failed && !failed.ok ? failed.error.message : null
+    stale.value = [days, evts, points].some((result) => result.ok && result.stale === true)
 
     if (days.ok) planDays.value = days.data
     if (evts.ok) events.value = evts.data
     if (points.ok) mapPoints.value = points.data
-    if (!failed) lastUpdatedAt.value = new Date().toISOString()
+    if (!failed && !stale.value) lastUpdatedAt.value = new Date().toISOString()
   }
 
   const eventBySlug = (slug: string): PilgrimageEvent | null =>
@@ -290,6 +299,7 @@ export const useLibraryStore = defineStore('library', () => {
     loading,
     error,
     lastUpdatedAt,
+    stale,
     eventsByDay,
     load,
     eventBySlug,
