@@ -57,6 +57,33 @@ src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
 To **debug APK** — nie jest podpisany kluczem release i nie nadaje się do
 sklepu. Release wymaga keystore’a poza repozytorium.
 
+## Emulator: mapa i lokalizacja
+
+Kafelki OpenStreetMap i geolokalizacja wymagają działającego DNS w emulatorze.
+Gdy mapa jest szara, sprawdź:
+
+```powershell
+adb shell ping -c 1 tile.openstreetmap.org
+```
+
+Jeśli nazwa się nie rozwiązuje, uruchom emulator z jawnym DNS i (jeśli Wi-Fi
+korzysta z netsim) przełącz go na sieć komórkową:
+
+```powershell
+emulator -avd Pixel_API36 -dns-server 8.8.8.8,1.1.1.1
+adb shell svc wifi disable
+```
+
+Lokalizację ustawia się z hosta:
+
+```powershell
+adb emu geo fix 21.0122 52.2297   # Warszawa
+```
+
+Przy pierwszym wejściu na mapę Android pokazuje pytanie o dostęp do
+lokalizacji — wybierz „Dokładna”. Bez tego „Moja lokalizacja” dostaje tylko
+przybliżony punkt.
+
 ## Pluginy
 
 Zainstalowane:
