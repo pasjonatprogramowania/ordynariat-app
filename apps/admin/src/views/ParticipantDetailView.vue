@@ -12,6 +12,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { participantStatusColor, participantStatusKey, showsPesel } from '@/utils/participants'
@@ -114,6 +115,11 @@ const requestDeletion = async (): Promise<void> => {
 
 onMounted(() => {
   void load()
+})
+
+// Formularz otwarty = nie nadpisujemy pól w trakcie edycji; konflikt obsłuży 409.
+useRefreshOnResume(() => {
+  if (!editOpen.value) return load()
 })
 </script>
 
@@ -314,6 +320,7 @@ onMounted(() => {
         :participant="participant"
         :groups="groups"
         @saved="onSaved"
+        @refresh="load"
       />
     </template>
   </div>

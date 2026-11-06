@@ -84,7 +84,7 @@ const confirmArchive = async (): Promise<void> => {
   if (!target) return
   busyId.value = target.id
   try {
-    const result = await session.repos.pilgrimages.archive(target.id)
+    const result = await session.repos.pilgrimages.archive(target.id, target.updatedAt)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

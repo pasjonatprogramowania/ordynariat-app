@@ -9,6 +9,7 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -45,6 +46,12 @@ onMounted(() => {
   void fetchDetail()
 })
 
+// Formularz otwarty = nie nadpisujemy pól; zamknięty odświeża rekord z serwera.
+useRefreshOnResume(() => {
+  void context.load()
+  if (!formOpen.value) return fetchDetail()
+})
+
 const activeName = computed(() => context.available.find((p) => p.id === context.activeId)?.name ?? '')
 
 const takenSlugs = computed(() => context.available.filter((p) => p.id !== item.value?.id).map((p) => p.slug))
@@ -67,7 +74,7 @@ const confirmArchive = async (): Promise<void> => {
   if (!item.value) return
   busy.value = true
   try {
-    const result = await session.repos.pilgrimages.archive(item.value.id)
+    const result = await session.repos.pilgrimages.archive(item.value.id, item.value.updatedAt)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

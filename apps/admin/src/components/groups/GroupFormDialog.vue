@@ -81,7 +81,9 @@ const save = async (): Promise<void> => {
       capacity: parsed.data.capacity,
     }
     const result = props.group
-      ? await session.repos.groups.update(props.group.id, payload)
+      ? await session.repos.groups.update(props.group.id, payload, {
+          expectedUpdatedAt: props.group.updatedAt,
+        })
       : await session.repos.groups.create(payload)
     if (!result.ok) {
       errors.value = { form: result.error.message }

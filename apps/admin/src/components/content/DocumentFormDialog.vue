@@ -86,7 +86,9 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     if (isEdit.value && props.document) {
-      const result = await session.repos.documents.update(props.document.id, parsed.data)
+      const result = await session.repos.documents.update(props.document.id, parsed.data, {
+        expectedUpdatedAt: props.document.updatedAt,
+      })
       if (!result.ok) {
         errors.value = { form: result.error.message || t('common.error') }
         return

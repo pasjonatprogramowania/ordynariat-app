@@ -61,16 +61,20 @@ const save = async (): Promise<void> => {
   busy.value = true
   error.value = ''
   try {
-    const result = await session.repos.participants.updateAdmin(props.participant.id, {
-      status: status.value,
-      groupId: groupId.value,
-      phone: phone.value.trim(),
-      notes: notes.value.trim() || null,
-      shirtSize: shirtSize.value === '' ? null : shirtSize.value,
-      healthNotes: healthNotes.value.trim() || null,
-      emergencyContactName: emergencyContactName.value.trim() || null,
-      emergencyContactPhone: emergencyContactPhone.value.trim() || null,
-    })
+    const result = await session.repos.participants.updateAdmin(
+      props.participant.id,
+      {
+        status: status.value,
+        groupId: groupId.value,
+        phone: phone.value.trim(),
+        notes: notes.value.trim() || null,
+        shirtSize: shirtSize.value === '' ? null : shirtSize.value,
+        healthNotes: healthNotes.value.trim() || null,
+        emergencyContactName: emergencyContactName.value.trim() || null,
+        emergencyContactPhone: emergencyContactPhone.value.trim() || null,
+      },
+      props.participant.updatedAt,
+    )
     if (!result.ok) {
       error.value = result.error.message
       return

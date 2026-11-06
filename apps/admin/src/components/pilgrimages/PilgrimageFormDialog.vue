@@ -137,7 +137,9 @@ const save = async (): Promise<void> => {
     const payload = { ...parsed.data }
     const result =
       isEdit.value && props.pilgrimage
-        ? await session.repos.pilgrimages.update(props.pilgrimage.id, payload)
+        ? await session.repos.pilgrimages.update(props.pilgrimage.id, payload, {
+            expectedUpdatedAt: props.pilgrimage.updatedAt,
+          })
         : await session.repos.pilgrimages.create(payload)
     if (!result.ok) {
       // Błędy polowe z API (details[].path) lądują przy polach, reszta w bannerze.

@@ -56,7 +56,9 @@ const save = async (): Promise<void> => {
   if (!target || !canSave.value) return
   busy.value = true
   try {
-    const result = await session.repos.users.setRole(target.id, isRevoke.value ? 'user' : 'admin')
+    const result = await session.repos.users.setRole(target.id, isRevoke.value ? 'user' : 'admin', {
+      expectedUpdatedAt: target.updatedAt,
+    })
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

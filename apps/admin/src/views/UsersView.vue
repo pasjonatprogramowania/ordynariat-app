@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import type { AdminUser } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserPilgrimageDialog from '@/components/users/UserPilgrimageDialog.vue'
@@ -145,6 +146,8 @@ onMounted(() => {
   void context.load()
   void fetchPage()
 })
+
+useRefreshOnResume(() => fetchPage())
 </script>
 
 <template>

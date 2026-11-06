@@ -115,7 +115,9 @@ const save = async (): Promise<void> => {
   try {
     const result =
       isEdit.value && props.news
-        ? await session.repos.news.update(props.news.id, parsed.data)
+        ? await session.repos.news.update(props.news.id, parsed.data, {
+            expectedUpdatedAt: props.news.updatedAt,
+          })
         : await session.repos.news.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }

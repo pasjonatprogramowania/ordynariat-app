@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import ContextBar from '@/features/context/components/ContextBar.vue'
 import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 
@@ -48,6 +49,9 @@ watch(
   },
   { immediate: true },
 )
+
+// Powrót do panelu po pracy na innym urządzeniu - lista pielgrzymek bez reloadu strony.
+useRefreshOnResume(() => context.load())
 </script>
 
 <template>

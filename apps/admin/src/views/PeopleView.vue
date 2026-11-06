@@ -10,6 +10,7 @@ import { Notify } from 'quasar'
 import type { Person } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PersonFormDialog from '@/components/content/PersonFormDialog.vue'
 
@@ -94,6 +95,10 @@ onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
   await fetchList()
+})
+
+useRefreshOnResume(() => {
+  if (!formOpen.value) return fetchList()
 })
 </script>
 

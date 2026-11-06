@@ -30,6 +30,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   saved: [participant: Participant]
+  refresh: []
 }>()
 
 const { t } = useI18n()
@@ -37,6 +38,7 @@ const session = useAdminSessionStore()
 
 const form = ref<ParticipantAdminForm>(toParticipantForm(props.participant))
 const errors = ref<Record<string, string>>({})
+const conflict = ref(false)
 const busy = ref(false)
 
 watch(
@@ -45,6 +47,7 @@ watch(
     if (!open) return
     form.value = toParticipantForm(props.participant)
     errors.value = {}
+    conflict.value = false
   },
   { immediate: true },
 )
@@ -77,6 +80,7 @@ const save = async (): Promise<void> => {
     return
   }
   busy.value = true
+  conflict.value = false
   try {
     const result = await session.repos.participants.updateAdmin(
       props.participant.id,
@@ -86,6 +90,7 @@ const save = async (): Promise<void> => {
     if (!result.ok) {
       const kind = participantEditErrorKind(result.error)
       if (kind === 'conflict') {
+        conflict.value = true
         errors.value = { form: t('participants.conflict') }
       } else if (kind === 'forbidden') {
         errors.value = { form: t('participants.forbidden') }
@@ -126,6 +131,16 @@ const save = async (): Promise<void> => {
           data-testid="admin-participant-error"
         >
           {{ errors.form }}
+          <template v-if="conflict" #action>
+            <q-btn
+              flat
+              no-caps
+              color="white"
+              :label="t('participants.refreshData')"
+              data-testid="admin-participant-refresh"
+              @click="emit('refresh')"
+            />
+          </template>
         </q-banner>
 
         <div class="row q-col-gutter-sm">
