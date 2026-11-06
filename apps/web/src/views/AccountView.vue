@@ -4,7 +4,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import type { Participant } from '@ordynariat/shared'
+import type { Participant, ParticipantEdit } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -20,8 +20,17 @@ const edit = reactive({
 })
 const savingContact = ref(false)
 const savingProfile = ref(false)
+const contactError = ref('')
 const profile = reactive({ name: session.user?.name ?? '', phone: session.user?.phone ?? '' })
 const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']
+
+/** Formularz startuje z zapisanego rekordu, nie z pustych pól (PR-04). */
+const fillContact = (participant: Participant): void => {
+  edit.phone = participant.phone ?? ''
+  edit.shirtSize = participant.shirtSize ?? ''
+  edit.emergencyContactName = participant.emergencyContactName ?? ''
+  edit.emergencyContactPhone = participant.emergencyContactPhone ?? ''
+}
 
 const saveProfile = async (): Promise<void> => {
   savingProfile.value = true
@@ -53,6 +62,7 @@ const loadMine = async (): Promise<void> => {
   const result = await repos.participants.getMine(session.userId)
   if (result.ok) {
     mySignup.value = result.data[0] ?? null
+    if (mySignup.value) fillContact(mySignup.value)
     if (mySignup.value?.group) {
       const group = await repos.groups.getById(mySignup.value.group)
       if (group.ok) groupName.value = group.data.name
@@ -60,21 +70,42 @@ const loadMine = async (): Promise<void> => {
   }
 }
 
+/** Wysyła wyłącznie pola zmienione względem rekordu - puste nie kasuje reszty. */
+const contactPatch = (participant: Participant): ParticipantEdit => {
+  const patch: ParticipantEdit = {}
+  if (edit.phone !== (participant.phone ?? '')) patch.phone = edit.phone
+  if (edit.shirtSize !== (participant.shirtSize ?? '')) {
+    patch.shirtSize = (edit.shirtSize || null) as Participant['shirtSize']
+  }
+  if (edit.emergencyContactName !== (participant.emergencyContactName ?? '')) {
+    patch.emergencyContactName = edit.emergencyContactName
+  }
+  if (edit.emergencyContactPhone !== (participant.emergencyContactPhone ?? '')) {
+    patch.emergencyContactPhone = edit.emergencyContactPhone
+  }
+  return patch
+}
+
 const saveContact = async (): Promise<void> => {
   if (!mySignup.value) return
+  const patch = contactPatch(mySignup.value)
+  if (!Object.keys(patch).length) {
+    notifyLater({ type: 'positive', message: t('account.saved') })
+    return
+  }
   savingContact.value = true
+  contactError.value = ''
   try {
     const repos = await session.loadRepos()
-    const result = await repos.participants.update(mySignup.value.id, {
-      phone: edit.phone,
-      shirtSize: (edit.shirtSize || null) as Participant['shirtSize'],
-      emergencyContactName: edit.emergencyContactName,
-      emergencyContactPhone: edit.emergencyContactPhone,
-    })
-    notifyLater({
-      type: result.ok ? 'positive' : 'negative',
-      message: result.ok ? t('account.saved') : result.error.message,
-    })
+    const result = await repos.participants.update(mySignup.value.id, patch)
+    if (!result.ok) {
+      contactError.value = result.error.message
+      notifyLater({ type: 'negative', message: result.error.message })
+      return
+    }
+    mySignup.value = result.data
+    fillContact(result.data)
+    notifyLater({ type: 'positive', message: t('account.saved') })
   } finally {
     savingContact.value = false
   }
@@ -155,8 +186,11 @@ const statusLabel = computed(() => {
         </p>
       </q-card>
 
-      <q-card v-if="mySignup" flat bordered class="q-pa-md q-mb-md">
+      <q-card v-if="mySignup" flat bordered class="q-pa-md q-mb-md" data-testid="account-contact-card">
         <p class="text-subtitle2 q-mb-sm">{{ t('account.editTitle') }}</p>
+        <q-banner v-if="contactError" dense class="bg-negative text-white q-mb-sm" role="alert">
+          {{ contactError }}
+        </q-banner>
         <p
           v-if="!mySignup.status || mySignup.status !== 'cancelled'"
           class="text-caption text-grey-8 q-mb-sm"
