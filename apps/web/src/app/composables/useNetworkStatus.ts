@@ -40,6 +40,8 @@ export const useNetworkStatus = () => {
     lastCheckAt.value = new Date().toISOString()
   }
 
+  const onDeviceReady = (): void => update()
+
   const reportNetworkFailure = (): void => {
     isOnline.value = false
     lastCheckAt.value = new Date().toISOString()
@@ -61,12 +63,12 @@ export const useNetworkStatus = () => {
   onMounted(() => {
     unsubscribe = subscribeNetworkStatus(update)
     // `navigator.connection.type` istnieje dopiero po wczytaniu pluginów.
-    document.addEventListener('deviceready', update, { once: true })
+    document.addEventListener('deviceready', onDeviceReady, { once: true })
   })
   onUnmounted(() => {
     unsubscribe?.()
     unsubscribe = null
-    document.removeEventListener('deviceready', update)
+    document.removeEventListener('deviceready', onDeviceReady)
   })
 
   return { isOnline, lastCheckAt, reportNetworkFailure, reportNetworkSuccess }

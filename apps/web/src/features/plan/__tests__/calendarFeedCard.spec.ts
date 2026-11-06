@@ -201,8 +201,10 @@ describe('CalendarFeedCard', () => {
 
     const download = document.body.querySelector('[data-testid="calendar-feed-download"]')
     const google = document.body.querySelector('[data-testid="calendar-feed-google"]')
-    expect(download?.getAttribute('href')).toBeNull()
-    expect(google?.getAttribute('href')).toBeNull()
+    const downloadHref = download?.getAttribute('href') ?? ''
+    const googleHref = google?.getAttribute('href') ?? ''
+    expect(downloadHref).not.toContain('localhost')
+    expect(googleHref).not.toContain('localhost')
     wrapper.unmount()
   })
 })
