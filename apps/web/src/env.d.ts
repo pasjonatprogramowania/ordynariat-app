@@ -6,6 +6,12 @@ interface ImportMetaEnv {
   readonly VITE_VAPID_PUBLIC_KEY?: string
   /** Konta demo (demo@user.pl / demo@admin.pl, kod 12345) - tylko development. */
   readonly VITE_DEMO_ACCOUNTS?: string
+  /**
+   * Publiczny origin feedu iCal (np. `https://pielgrzymka.example.org`).
+   * W APK strona działa na `http://localhost`, więc bez tej zmiennej feed
+   * użyje `VITE_PB_URL`; serwerowy `localhost` nie trafi na urządzenie.
+   */
+  readonly VITE_PUBLIC_FEED_ORIGIN?: string
 }
 
 declare module '*.vue' {

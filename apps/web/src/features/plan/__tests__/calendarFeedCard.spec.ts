@@ -70,6 +70,7 @@ beforeEach(() => {
   // Test nie może zależeć od lokalnego `.env`: bez tego origin API równa się
   // originowi strony i `resolveFeedOrigin` podmienia adres na localhost.
   vi.stubEnv('VITE_PB_URL', 'https://api.example.org')
+  vi.stubEnv('VITE_PUBLIC_FEED_ORIGIN', '')
   resetCalendarFeedForTests()
   feedUrlMock.mockReset()
   notifyCreateMock.mockReset()
@@ -96,6 +97,21 @@ describe('CalendarFeedCard', () => {
     const root = wrapper.find('[data-testid="calendar-feed-url"]')
     expect((root.element as HTMLInputElement).value).toBe(FEED_URL)
     expect(wrapper.find('[data-testid="calendar-refresh-hint"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('w APK używa publicznego originu feedu zamiast localhost', async () => {
+    vi.stubEnv('VITE_PB_URL', 'http://10.0.2.2:8080')
+    vi.stubEnv('VITE_PUBLIC_FEED_ORIGIN', 'https://pielgrzymka.example.org')
+    feedUrlMock.mockResolvedValue(ok('http://localhost/api/ordynariat/ical/tok123/feed.ics'))
+
+    const wrapper = mountCard()
+    await flushPromises()
+
+    const root = wrapper.find('[data-testid="calendar-feed-url"]')
+    expect((root.element as HTMLInputElement).value).toBe(
+      'https://pielgrzymka.example.org/api/ordynariat/ical/tok123/feed.ics',
+    )
     wrapper.unmount()
   })
 

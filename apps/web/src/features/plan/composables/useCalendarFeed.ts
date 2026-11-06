@@ -40,8 +40,8 @@ export const useCalendarFeed = (): {
       calendarRepo = repos.calendar
       const result = await calendarRepo.feedUrl(pilgrimageId)
       if (result.ok) {
-        // Publiczne API w tej aplikacji jest tym samym originem co strona;
-        // adres z serwera bywa wewnętrzny, więc bierzemy domenę z przeglądarki.
+        // Publiczne API jest tym samym originem co strona; w APK strona działa
+        // pod `http://localhost`, a feed musi wskazać publiczny origin z env.
         const pageOrigin = globalThis.location?.origin ?? ''
         let apiOrigin = pageOrigin
         try {
@@ -49,7 +49,12 @@ export const useCalendarFeed = (): {
         } catch {
           apiOrigin = pageOrigin
         }
-        feedUrl.value = resolveFeedOrigin(result.data, pageOrigin, apiOrigin)
+        feedUrl.value = resolveFeedOrigin(
+          result.data,
+          pageOrigin,
+          apiOrigin,
+          import.meta.env.VITE_PUBLIC_FEED_ORIGIN,
+        )
       } else {
         error.value = result.error
       }
