@@ -776,13 +776,13 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       />
     </div>
 
-    <div class="admin-actions-bar">
+    <div class="utd-admin-bar">
       <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
         :label="t('mapPoints.create')"
-        class="admin-actions-bar__button"
+        class="utd-admin-bar__button"
         @click="openCreate"
       />
       <q-btn
@@ -791,11 +791,12 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         no-caps
         icon="mdi-ray-start-arrow"
         :label="t('mapRoutes.create')"
-        class="admin-actions-bar__button"
+        class="utd-admin-bar__button"
         :disable="points.length < 2"
         @click="openCreateRoute"
       />
     </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <MapPointFormDialog
       v-model="formOpen"
@@ -966,28 +967,6 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
 </template>
 
 <style scoped>
-/* Główna akcja przyklejona do dołu, na telefonie pełna szerokość. */
-.admin-actions-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: var(--q-background);
-  padding: 8px 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.admin-actions-bar__button {
-  min-height: 44px;
-}
-
-@media (max-width: 599px) {
-  .admin-actions-bar__button {
-    width: 100%;
-  }
-}
-
 /* Mapa zostaje na górze, gdy lista punktów się przewija. */
 .map-sticky {
   position: sticky;

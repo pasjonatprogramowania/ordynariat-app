@@ -18,7 +18,8 @@
     "./PilgrimageSwitcher.vue": "./src/components/PilgrimageSwitcher.vue",
     "./quasar-brand": "./src/quasar-brand.ts",
     "./quasar-variables.sass": "./src/quasar-variables.sass",
-    "./styles/quasar-surfaces.css": "./src/styles/quasar-surfaces.css"
+    "./styles/quasar-surfaces.css": "./src/styles/quasar-surfaces.css",
+    "./styles/utd-admin-bar.scss": "./src/styles/utd-admin-bar.scss"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",

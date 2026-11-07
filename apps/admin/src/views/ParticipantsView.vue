@@ -625,17 +625,18 @@ useRefreshOnResume(async () => {
       </template>
     </q-table>
 
-    <div class="admin-actions-bar">
+    <div class="utd-admin-bar">
       <q-btn
         color="primary"
         no-caps
         icon="mdi-download"
         :label="t('common.export')"
-        class="admin-actions-bar__button"
+        class="utd-admin-bar__button"
         data-testid="admin-export-open"
         @click="exportOpen = true"
       />
     </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <ParticipantEditDialog
       v-if="editTarget"
@@ -710,26 +711,3 @@ useRefreshOnResume(async () => {
     </q-dialog>
   </div>
 </template>
-
-<style scoped>
-.admin-actions-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: var(--q-surface);
-  padding: 8px 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.admin-actions-bar__button {
-  min-height: 44px;
-}
-
-@media (max-width: 599px) {
-  .admin-actions-bar__button {
-    width: 100%;
-  }
-}
-</style>

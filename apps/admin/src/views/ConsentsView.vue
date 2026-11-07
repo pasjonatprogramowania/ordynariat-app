@@ -193,15 +193,6 @@ onMounted(async () => {
           dense
           no-caps
           color="primary"
-          icon="mdi-plus"
-          :label="t('consents.addPaper')"
-          @click="paperOpen = true"
-        />
-        <q-btn
-          outline
-          dense
-          no-caps
-          color="primary"
           icon="mdi-download"
           :label="t('consents.export')"
           data-testid="admin-consents-export"
@@ -278,6 +269,18 @@ onMounted(async () => {
         </ResponsiveTableCard>
       </template>
     </q-table>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('consents.addPaper')"
+        class="utd-admin-bar__button"
+        @click="paperOpen = true"
+      />
+    </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <PaperConsentDialog v-model="paperOpen" :pilgrimage-id="pilgrimageId" @saved="fetchPage" />
   </div>

@@ -358,16 +358,17 @@ useRefreshOnResume(() => {
       </template>
     </q-table>
 
-    <div class="admin-actions-bar">
+    <div class="utd-admin-bar">
       <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
         :label="t('groups.create')"
-        class="admin-actions-bar__button"
+        class="utd-admin-bar__button"
         @click="openCreate"
       />
     </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <GroupFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :group="formGroup" @saved="fetchAll" />
 
@@ -443,26 +444,3 @@ useRefreshOnResume(() => {
     </q-dialog>
   </div>
 </template>
-
-<style scoped>
-.admin-actions-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  background: var(--q-surface);
-  padding: 8px 0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.admin-actions-bar__button {
-  min-height: 44px;
-}
-
-@media (max-width: 599px) {
-  .admin-actions-bar__button {
-    width: 100%;
-  }
-}
-</style>
