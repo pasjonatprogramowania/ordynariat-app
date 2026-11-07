@@ -1,0 +1,76 @@
+/**
+ * Mini-test graniczny (audyt): limity zod i rozjazd komunikatów
+ * `validation.phone` / `validation.pesel`.
+ *
+ * Zielone granice: PESEL 11 cyfr + suma kontrolna, firstName max 80,
+ * telefon 6–40. Format PESEL egzekwuje regex i checksum w `validation.ts`
+ * (współpraca z równoległą zmianą schematu); ten plik dokłada tylko
+ * brakujące granice: 12 znaków, 81 znaków i rozjazd limitu telefonu.
+ */
+import { describe, expect, it } from 'vitest'
+import { signupSchema } from './validation.js'
+import sharedPl from './locales/pl.json'
+
+const validSignup = {
+  pilgrimageId: 'p-1',
+  firstName: 'Jan',
+  lastName: 'Kowalski',
+  email: 'jan@example.com',
+  phone: '123456789',
+  consentProcessing: true as const,
+  consentHealth: false,
+  consentImage: false,
+}
+
+const issueKeys = (result: { success: boolean; error?: { issues: Array<{ message: string }> } }): string[] =>
+  result.success ? [] : (result.error?.issues.map((issue) => issue.message) ?? [])
+
+describe('granice zod (audyt)', () => {
+  it('zły PESEL (po regex): litery, zła suma i 12 znaków odrzucone', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: 'abcdefghijk' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '44051401360' }).success).toBe(false)
+    const tooLong = signupSchema.safeParse({ ...validSignup, pesel: '440514013599' })
+    expect(tooLong.success).toBe(false)
+    expect(issueKeys(tooLong)).toContain('validation.pesel')
+  })
+
+  it('dobry PESEL (11 cyfr, suma kontrolna) przyjęty', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '44051401359' }).success).toBe(true)
+  })
+
+  it('firstName: 81 znaków odrzucone, 80 przyjęte (limit migracji)', () => {
+    expect(signupSchema.safeParse({ ...validSignup, firstName: 'a'.repeat(81) }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, firstName: 'a'.repeat(80) }).success).toBe(true)
+  })
+
+  it('rozjazd limitu telefonu: 5 i 41 odrzucone, 6 i 40 przyjęte — jeden klucz na oba końce', () => {
+    expect(signupSchema.safeParse({ ...validSignup, phone: '12345' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(41) }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '123456' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(40) }).success).toBe(true)
+
+    // Ten sam klucz za krótki i za długi — stąd `validation.phoneTooLong`.
+    const tooShort = signupSchema.safeParse({ ...validSignup, phone: '12345' })
+    const tooLong = signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(41) })
+    expect(issueKeys(tooShort)).toContain('validation.phone')
+    expect(issueKeys(tooLong)).toContain('validation.phone')
+  })
+})
+
+describe('klucze validation.phone/pesel (audyt komunikatów)', () => {
+  it('pesel: osobny klucz formatu i osobny klucz reguły kolekcji', () => {
+    const validation = (sharedPl as { validation: Record<string, string> }).validation
+    expect(validation.pesel).toBeTruthy()
+    expect(validation.peselNotCollected).toBeTruthy()
+    expect(validation.peselNotCollected).toContain('nie zbiera')
+    expect(validation.pesel).not.toBe(validation.peselNotCollected)
+  })
+
+  it('phone: osobny klucz za długiego numeru', () => {
+    const validation = (sharedPl as { validation: Record<string, string> }).validation
+    expect(validation.phone).toBeTruthy()
+    expect(validation.phoneTooLong).toBeTruthy()
+    expect(validation.phoneTooLong).toContain('40')
+    expect(validation.phone).not.toBe(validation.phoneTooLong)
+  })
+})

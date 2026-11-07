@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   eventFormSchema,
+  feedbackFormSchema,
   groupFormSchema,
   mapPointFormSchema,
   mapRouteFormSchema,
@@ -262,5 +263,130 @@ describe('ogłoszenia i osoby/kontakty', () => {
     }
 
     expect(newsFormSchema.safeParse(news).success).toBe(false)
+  })
+})
+
+describe('pesel w signupSchema', () => {
+  it('przyjmuje poprawny PESEL z dobrą sumą kontrolną', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '44051401359' }).success).toBe(true)
+  })
+
+  it('odrzuca PESEL ze złą sumą kontrolną', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '44051401360' }).success).toBe(false)
+  })
+
+  it('odrzuca PESEL z literami', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: 'abcdefghijk' }).success).toBe(false)
+  })
+
+  it('odrzuca za krótki PESEL', () => {
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '12345' }).success).toBe(false)
+  })
+
+  it('dopuszcza brak PESEL i pusty string (formularz wysyła pusty input)', () => {
+    expect(signupSchema.safeParse(validSignup).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, pesel: '' }).success).toBe(true)
+  })
+})
+
+describe('birthDate w signupSchema', () => {
+  it('przyjmuje datę ISO i pusty string', () => {
+    expect(signupSchema.safeParse({ ...validSignup, birthDate: '1990-05-01' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, birthDate: '' }).success).toBe(true)
+    expect(signupSchema.safeParse(validSignup).success).toBe(true)
+  })
+
+  it('odrzuca datę w innym formacie', () => {
+    expect(signupSchema.safeParse({ ...validSignup, birthDate: '01.05.1990' }).success).toBe(false)
+  })
+})
+
+describe('kontakt pielgrzymki w pilgrimageFormSchema', () => {
+  const pilgrimage = {
+    name: 'Pielgrzymka Wojskowa 2026',
+    slug: 'pielgrzymka-2026',
+    edition: 2026,
+    startDate: '2026-08-15',
+    endDate: '2026-08-20',
+    status: 'published',
+    enrollmentOpen: true,
+    collectPesel: false,
+    retentionMonths: 12,
+  }
+
+  it('przyjmuje poprawny e-mail i adres https albo ich brak', () => {
+    const result = pilgrimageFormSchema.safeParse({
+      ...pilgrimage,
+      contactEmail: 'kontakt@example.com',
+      privacyPolicyUrl: 'https://example.com/prywatnosc',
+    })
+    expect(result.success).toBe(true)
+    expect(pilgrimageFormSchema.safeParse(pilgrimage).success).toBe(true)
+  })
+
+  it('odrzuca błędny e-mail kontaktowy', () => {
+    expect(pilgrimageFormSchema.safeParse({ ...pilgrimage, contactEmail: 'nie-adres' }).success).toBe(false)
+  })
+
+  it('odrzuca politykę prywatności, która nie jest http(s)', () => {
+    expect(
+      pilgrimageFormSchema.safeParse({ ...pilgrimage, privacyPolicyUrl: 'javascript:alert(1)' }).success,
+    ).toBe(false)
+  })
+})
+
+describe('współrzędne w mapPointFormSchema', () => {
+  const point = { pilgrimage: 'p-1', name: 'Kaplica', lat: 52.1, lng: 21.2 }
+
+  it('przyjmuje poprawne współrzędne i wolny tekst kategorii (ADR-0037)', () => {
+    expect(mapPointFormSchema.safeParse({ ...point, category: 'kaplica' }).success).toBe(true)
+  })
+
+  it('odrzuca szerokość poza zakresem -90..90', () => {
+    expect(mapPointFormSchema.safeParse({ ...point, lat: 91 }).success).toBe(false)
+    expect(mapPointFormSchema.safeParse({ ...point, lat: -91 }).success).toBe(false)
+  })
+
+  it('odrzuca długość poza zakresem -180..180', () => {
+    expect(mapPointFormSchema.safeParse({ ...point, lng: 181 }).success).toBe(false)
+    expect(mapPointFormSchema.safeParse({ ...point, lng: -181 }).success).toBe(false)
+  })
+})
+
+describe('feedbackFormSchema', () => {
+  const feedback = {
+    source: 'anonymous_survey',
+    category: 'suggestion',
+    message: 'Proszę o więcej ławek przy kaplicy.',
+  }
+
+  it('przyjmuje poprawną opinię', () => {
+    expect(feedbackFormSchema.safeParse(feedback).success).toBe(true)
+  })
+
+  it('odrzuca zbyt krótką treść', () => {
+    expect(feedbackFormSchema.safeParse({ ...feedback, message: 'ab' }).success).toBe(false)
+  })
+
+  it('odrzuca nieznaną kategorię', () => {
+    expect(feedbackFormSchema.safeParse({ ...feedback, category: 'spam' }).success).toBe(false)
+  })
+
+  it('wymaga nazwy uczelni, gdy university to other', () => {
+    expect(feedbackFormSchema.safeParse({ ...feedback, university: 'other' }).success).toBe(false)
+    expect(
+      feedbackFormSchema.safeParse({ ...feedback, university: 'other', universityOther: '  ' }).success,
+    ).toBe(false)
+    expect(
+      feedbackFormSchema.safeParse({
+        ...feedback,
+        university: 'other',
+        universityOther: 'Politechnika Przykładowa',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('nie wymaga nazwy uczelni dla innych wartości university', () => {
+    expect(feedbackFormSchema.safeParse({ ...feedback, university: 'wat' }).success).toBe(true)
   })
 })

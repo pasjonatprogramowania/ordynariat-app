@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { canPublishContent, LICENSE_STATUSES } from './provenance.js'
 import type { ContentProvenance } from './provenance.js'
-import type { User } from './types.js'
+import type { FeedbackInput, User } from './types.js'
 
 /* ------------------------------------------------------------------ */
 /* Elementy wspólne                                                    */
@@ -25,7 +25,51 @@ export const otpCodeSchema = z
   .trim()
   .regex(/^\d{6}$/, 'validation.otp')
 
+/* ------------------------------------------------------------------ */
+/* PESEL (F-10) - 11 cyfr + suma kontrolna                             */
+/* ------------------------------------------------------------------ */
+
+const peselWeights = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3]
+
+const hasValidPeselChecksum = (value: string): boolean => {
+  const digits = value.split('').map(Number)
+  const sum = peselWeights.reduce((acc, weight, index) => acc + weight * (digits[index] ?? 0), 0)
+  return (10 - (sum % 10)) % 10 === digits[10]
+}
+
+/**
+ * PESEL jest opcjonalny, ale podany musi mieć 11 cyfr i dobrą sumę kontrolną.
+ * Pusty string to brak numeru (formularz wysyła pusty input).
+ * Klucz `validation.pesel` już istniał przy tym polu - jego tekst w locale
+ * dotyczy nie-zbierania numeru i wymaga poprawy w obszarze locale.
+ */
+const peselSchema = z
+  .union([
+    z
+      .string()
+      .trim()
+      .regex(/^\d{11}$/, 'validation.pesel')
+      .refine(hasValidPeselChecksum, 'validation.pesel'),
+    z.literal(''),
+  ])
+  .optional()
+
 const optionalText = (max: number, message: string) => z.string().trim().max(max, message).optional()
+
+const httpUrl = (message: string) =>
+  z
+    .string()
+    .trim()
+    .max(512)
+    .refine((value) => /^https?:\/\//.test(value), message)
+    .optional()
+
+const isoDate = (message: string) =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, message)
+    .optional()
 
 const shirtSize = z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'])
 const participantStatus = z.enum(['pending', 'confirmed', 'waitlist', 'cancelled'])
@@ -84,8 +128,8 @@ export const signupSchema = z
     lastName: z.string().trim().min(1, 'validation.lastName').max(80, 'validation.lastName'),
     email: emailSchema,
     phone: phoneSchema,
-    birthDate: z.string().optional(),
-    pesel: optionalText(11, 'validation.pesel'),
+    birthDate: z.union([isoDate('validation.date'), z.literal('')]),
+    pesel: peselSchema,
     address: optionalText(200, 'validation.address'),
     shirtSize: shirtSize.optional(),
     healthNotes: optionalText(1000, 'validation.healthNotes'),
@@ -143,8 +187,8 @@ export const pilgrimageFormSchema = z.object({
   capacity: z.number().optional(),
   contactName: optionalText(120, 'validation.name'),
   contactPhone: optionalText(40, 'validation.phone'),
-  contactEmail: z.string().optional(),
-  privacyPolicyUrl: z.string().optional(),
+  contactEmail: emailSchema.optional(),
+  privacyPolicyUrl: httpUrl('validation.sourceUrl'),
   collectPesel: z.boolean(),
   retentionMonths: z.number({ error: 'validation.retentionMonths' }),
   icalToken: z.string().optional(),
@@ -161,21 +205,6 @@ export const groupFormSchema = z.object({
   sortOrder: z.number().optional(),
 })
 export type GroupFormInput = z.infer<typeof groupFormSchema>
-
-const httpUrl = (message: string) =>
-  z
-    .string()
-    .trim()
-    .max(512)
-    .refine((value) => /^https?:\/\//.test(value), message)
-    .optional()
-
-const isoDate = (message: string) =>
-  z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, message)
-    .optional()
 
 /** Proweniencja treści (ADR-0018) - te same pola dla pieśni i modlitw. */
 export const contentProvenanceSchema = z.object({
@@ -286,8 +315,9 @@ export const mapPointFormSchema = z.object({
   pilgrimage: z.string().min(1, 'validation.pilgrimage'),
   name: z.string().trim().min(1, 'validation.name').max(200, 'validation.name'),
   description: optionalText(2000, 'validation.description'),
-  lat: z.number({ error: 'validation.lat' }),
-  lng: z.number({ error: 'validation.lng' }),
+  lat: z.number({ error: 'validation.lat' }).min(-90, 'validation.lat').max(90, 'validation.lat'),
+  lng: z.number({ error: 'validation.lng' }).min(-180, 'validation.lng').max(180, 'validation.lng'),
+  // Kategoria celowo wolnym tekstem (ADR-0037) - bez enuma, zgodnie z decyzją.
   category: optionalText(80, 'validation.category'),
   icon: optionalText(64, 'validation.icon'),
   isPublished: z.boolean().optional(),
@@ -371,3 +401,45 @@ export const pilgrimageDocumentFormSchema = z.object({
   isPublished: z.boolean().optional(),
 })
 export type PilgrimageDocumentFormInput = z.infer<typeof pilgrimageDocumentFormSchema>
+
+/* ------------------------------------------------------------------ */
+/* Anonimowy feedback (ADR-0024)                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Formularz opinii - słowniki zgodne z `FeedbackInput` (`types.ts`)
+ * i rekordem `feedback` (`schemas/records.ts`).
+ * Klucz `validation.title` przy `universityOther` jest tymczasowy
+ * (limit 200 się zgadza) - tekst do poprawy w obszarze locale.
+ */
+export const feedbackFormSchema = z
+  .object({
+    source: z.enum(['song_report', 'anonymous_survey']),
+    category: z.enum([
+      'pilgrimage_opinion',
+      'app_bug',
+      'content_error',
+      'map_issue',
+      'schedule_issue',
+      'login_issue',
+      'accessibility',
+      'suggestion',
+      'complaint',
+      'song_report',
+      'other',
+    ]),
+    message: z.string().trim().min(3, 'validation.body').max(10000, 'validation.body'),
+    songSlug: optionalText(160, 'validation.slug'),
+    songTitle: optionalText(200, 'validation.title'),
+    university: z.enum(['wat', 'law', 'awl', 'amw', 'umed', 'other', 'not_specified']).optional(),
+    universityOther: optionalText(200, 'validation.title'),
+    gender: z.enum(['female', 'male', 'other', 'not_specified']).optional(),
+    age: z
+      .enum(['under_18', '18_24', '25_34', '35_44', '45_54', '55_64', '65_plus', 'not_specified'])
+      .optional(),
+  })
+  .refine((data) => data.university !== 'other' || (data.universityOther?.trim().length ?? 0) > 0, {
+    message: 'validation.required',
+    path: ['universityOther'],
+  }) satisfies z.ZodType<FeedbackInput>
+export type FeedbackFormInput = z.infer<typeof feedbackFormSchema>
