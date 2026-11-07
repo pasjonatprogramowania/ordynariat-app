@@ -28,7 +28,10 @@ test.describe('offline', () => {
     await goOnline(page)
   })
 
+  // Wolny test z natury: login OTP + offline + flush z 30 s oknem na zniknięcie
+  // bannera. test.slow() potraja budżet (30 s → 90 s) zamiast spać.
   test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page, request }) => {
+    test.slow()
     // Kolejka opróżnia się tylko na zalogowanej sesji (appData.retryPendingWrites
     // i OfflineQueueBanner.flush wymagają auth) — zapis gościa czekałby w kolejce
     // bez wysyłki, więc scenariusz idzie na koncie (patch gościa: patrz raport).
