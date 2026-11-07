@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "pocketbase": "0.26.2",
+    "pocketbase": "0.28.2",
     "web-push": "3.6.7"
   },
   "name": "@ordynariat/push-worker",
