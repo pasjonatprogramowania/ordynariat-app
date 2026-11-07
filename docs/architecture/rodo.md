@@ -137,7 +137,7 @@ Brak odpowiedzi w tym terminie jest błędem procesu i wymaga eskalacji do admin
 | Ochrona przed XSS | escapowanie popupów mapy, zakaz `v-html`, sanityzacja treści | zrealizowane: `R-07` (`sanitizeRichText`, `RichText.vue`, reguła ESLint) |
 | Ochrona przed nadużyciem OTP | limity per e-mail i per IP, monitoring | zrealizowane: `R-08` (migracja limitera, `security_events`, testy abuse) |
 | Brak enumeracji kont | identyczna odpowiedź `request-otp` | zrealizowane: `R-09` (`no-enumeration.test.mjs`, mediana ≤ 50 ms) |
-| Rejestrowanie i wycofywanie zgód | pola `consent_*` w `participants` | zrealizowane: `R-02` (`consent.pb.js`, `ConsentCheckbox.vue`, testy zgód); samoobsługa w „Moim koncie” (PR-09) |
+| Rejestrowanie i wycofywanie zgód | pola `consent_*` w `participants` | zrealizowane: `R-02` (`consent.pb.js`, `ConsentCheckbox.vue`, testy zgód); samoobsługa w „Moim koncie” (`F-11`) |
 | Skanowanie podatności | zależności npm, obrazy, licencje | zrealizowane w repo: `R-12` (`security.yml`, `podatnosci.md`); wymaga przebiegu CI |
 | Reakcja na incydenty | procedura art. 33–34, rejestr, szablony | do zrobienia: `R-13` |
 | Rotacja sekretów | inwentarz, kalendarz, weryfikacja | zrealizowane: `R-14` (`sekrety.md`, `check-secrets.mjs`) |
