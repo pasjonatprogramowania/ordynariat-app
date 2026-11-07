@@ -249,7 +249,8 @@ const fetchAll = async (): Promise<void> => {
     const result = await adminRepos.mapPoints.listPage(pilgrimageId.value, {
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
-      sort: 'sort_order,name',
+      // map_points NIE MA pola sort_order (jest w map_routes) - sortujemy po nazwie.
+      sort: 'name',
     })
     if (!result.ok) {
       error.value = result.error.message
