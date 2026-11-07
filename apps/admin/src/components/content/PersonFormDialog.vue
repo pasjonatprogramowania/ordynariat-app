@@ -41,6 +41,7 @@ const role = ref('')
 const phone = ref('')
 const email = ref('')
 const notes = ref('')
+const sortOrder = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
@@ -54,6 +55,7 @@ watch(
     phone.value = person?.phone ?? ''
     email.value = person?.email ?? ''
     notes.value = person?.notes ?? ''
+    sortOrder.value = person?.sortOrder ?? null
     if (!person) targets.value = [props.pilgrimageId]
     else targets.value = []
     errors.value = {}
@@ -72,7 +74,7 @@ const save = async (): Promise<void> => {
     phone: phone.value.trim() || undefined,
     email: email.value.trim() || undefined,
     notes: notes.value.trim() || undefined,
-    sortOrder: props.person?.sortOrder,
+    sortOrder: sortOrder.value ?? undefined,
   })
   if (!parsed.success) {
     const next: Record<string, string> = {}
@@ -194,6 +196,16 @@ const save = async (): Promise<void> => {
           stack-label
           :error="Boolean(errors.notes)"
           :error-message="errors.notes"
+        />
+        <q-input
+          v-model.number="sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          stack-label
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
         />
       </q-card-section>
 

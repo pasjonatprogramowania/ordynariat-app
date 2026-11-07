@@ -42,6 +42,7 @@ const description = ref('')
 const fileUrl = ref('')
 const pickedFile = ref<File | File[] | null>(null)
 const fileError = ref('')
+const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -68,6 +69,7 @@ watch(
     fileUrl.value = doc?.fileUrl ?? ''
     pickedFile.value = null
     fileError.value = ''
+    sortOrder.value = doc?.sortOrder ?? null
     isPublished.value = doc?.isPublished ?? false
     targets.value = doc ? [] : [props.pilgrimageId]
     errors.value = {}
@@ -82,6 +84,7 @@ const save = async (): Promise<void> => {
     name: name.value.trim(),
     description: description.value.trim() || undefined,
     fileUrl: fileUrl.value.trim() || undefined,
+    sortOrder: sortOrder.value ?? undefined,
     isPublished: isPublished.value,
   }
   const resolved = resolveTargets(targets.value, props.pilgrimageId)
@@ -222,6 +225,16 @@ const save = async (): Promise<void> => {
           :error-message="errors.fileUrl"
         />
         <q-toggle v-model="isPublished" :label="t('documents.published')" />
+        <q-input
+          v-model.number="sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          stack-label
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
+        />
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">

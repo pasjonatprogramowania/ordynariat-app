@@ -46,6 +46,7 @@ const category = ref('')
 const author = ref('')
 const tagsText = ref('')
 const lines = ref<SongLine[]>([{ text: '', chords: '' }])
+const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const chordErrorLines = ref<number[]>([])
@@ -83,6 +84,7 @@ watch(
     category.value = song?.category ?? ''
     author.value = song?.author ?? ''
     tagsText.value = (song?.tags ?? []).join(', ')
+    sortOrder.value = song?.sortOrder ?? null
     lines.value =
       song && song.lines.length > 0 ? song.lines.map((l) => ({ ...l })) : [{ text: '', chords: '' }]
     isPublished.value = canPublishContent(song?.provenance) ? (song?.isPublished ?? false) : false
@@ -116,6 +118,7 @@ const save = async (): Promise<void> => {
     category: (category.value ?? '').trim() || undefined,
     tags: tagList(),
     lines: lines.value,
+    sortOrder: sortOrder.value ?? undefined,
     isPublished: isPublished.value,
     provenance: props.song?.provenance,
   }
@@ -208,6 +211,16 @@ const save = async (): Promise<void> => {
           :error-message="errors.author"
         />
         <q-input v-model="tagsText" :label="t('songs.tags')" outlined dense />
+        <q-input
+          v-model.number="sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          dense
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
+        />
         <div class="text-caption text-grey-7">{{ t('songs.lines') }}</div>
         <SongLinesEditor v-model="lines" :error-lines="chordErrorLines" />
         <q-toggle v-model="isPublished" :label="t('songs.status')" :disable="!provenanceReady" />

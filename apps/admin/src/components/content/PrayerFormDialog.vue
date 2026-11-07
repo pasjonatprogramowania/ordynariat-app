@@ -37,6 +37,7 @@ const slugTouched = ref(false)
 const category = ref('')
 const subtitle = ref('')
 const body = ref('')
+const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -97,6 +98,7 @@ watch(
     category.value = prayer?.category ?? ''
     subtitle.value = prayer?.subtitle ?? ''
     body.value = prayer?.body ?? ''
+    sortOrder.value = prayer?.sortOrder ?? null
     isPublished.value = prayer?.isPublished ?? false
     errors.value = {}
     void loadOptions()
@@ -124,6 +126,7 @@ const save = async (): Promise<void> => {
     category: (category.value ?? '').trim() || undefined,
     subtitle: (subtitle.value ?? '').trim() || undefined,
     body: cleaned,
+    sortOrder: sortOrder.value ?? undefined,
     isPublished: isPublished.value,
     provenance: props.prayer?.provenance,
   }
@@ -218,6 +221,17 @@ const save = async (): Promise<void> => {
           :error="Boolean(errors.body)"
           :error-message="errors.body"
         />
+        <q-input
+          v-model.number="sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          dense
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
+        />
+        <q-toggle v-model="isPublished" :label="t('prayers.status')" />
       </q-card-section>
       <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />

@@ -33,6 +33,8 @@ const form = ref({
   description: '',
   status: 'draft' as Pilgrimage['status'],
   enrollmentOpen: false,
+  enrollmentOpensAt: '',
+  enrollmentClosesAt: '',
   capacity: undefined as number | undefined,
   contactName: '',
   contactPhone: '',
@@ -67,6 +69,8 @@ watch(
         description: p.description ?? '',
         status: p.status,
         enrollmentOpen: p.enrollmentOpen,
+        enrollmentOpensAt: p.enrollmentOpensAt ?? '',
+        enrollmentClosesAt: p.enrollmentClosesAt ?? '',
         capacity: p.capacity,
         contactName: p.contactName ?? '',
         contactPhone: p.contactPhone ?? '',
@@ -85,6 +89,8 @@ watch(
         description: '',
         status: 'draft',
         enrollmentOpen: false,
+        enrollmentOpensAt: '',
+        enrollmentClosesAt: '',
         capacity: undefined,
         contactName: '',
         contactPhone: '',
@@ -112,6 +118,8 @@ const save = async (): Promise<void> => {
   const parsed = pilgrimageFormSchema.safeParse({
     ...form.value,
     description: form.value.description || undefined,
+    enrollmentOpensAt: form.value.enrollmentOpensAt || undefined,
+    enrollmentClosesAt: form.value.enrollmentClosesAt || undefined,
     capacity: form.value.capacity ?? undefined,
     contactName: form.value.contactName || undefined,
     contactPhone: form.value.contactPhone || undefined,
@@ -273,6 +281,32 @@ const save = async (): Promise<void> => {
               <q-toggle v-model="form.enrollmentOpen" :label="t('pilgrimages.enrollmentOpen')" />
             </div>
           </div>
+          <div class="row q-col-gutter-sm">
+            <div class="col-6">
+              <q-input
+                v-model="form.enrollmentOpensAt"
+                type="date"
+                :label="t('pilgrimages.enrollmentOpensAt')"
+                outlined
+                dense
+                clearable
+                :error="Boolean(errors.enrollmentOpensAt)"
+                :error-message="errors.enrollmentOpensAt"
+              />
+            </div>
+            <div class="col-6">
+              <q-input
+                v-model="form.enrollmentClosesAt"
+                type="date"
+                :label="t('pilgrimages.enrollmentClosesAt')"
+                outlined
+                dense
+                clearable
+                :error="Boolean(errors.enrollmentClosesAt)"
+                :error-message="errors.enrollmentClosesAt"
+              />
+            </div>
+          </div>
           <q-input
             v-model="form.contactName"
             :label="t('pilgrimages.contactName')"
@@ -304,6 +338,27 @@ const save = async (): Promise<void> => {
               />
             </div>
           </div>
+          <!-- Pole istniało w stanie/zapisie, ale nie miało inputu — dane niewidoczne. -->
+          <q-input
+            v-model="form.privacyPolicyUrl"
+            type="url"
+            :label="t('pilgrimages.privacyPolicyUrl')"
+            outlined
+            dense
+            clearable
+            :error="Boolean(errors.privacyPolicyUrl)"
+            :error-message="errors.privacyPolicyUrl"
+          />
+          <!-- Token generuje baza (autogenerate); brak endpointu regeneracji — tylko odczyt. -->
+          <q-input
+            v-if="isEdit && pilgrimage?.icalToken"
+            :model-value="pilgrimage?.icalToken ?? ''"
+            :label="t('pilgrimages.icalToken')"
+            outlined
+            dense
+            readonly
+            hint="Generowany automatycznie; regeneracja wymaga nowego endpointu API."
+          />
 
           <q-separator spaced />
           <div data-testid="admin-pilgrimage-data-policy">

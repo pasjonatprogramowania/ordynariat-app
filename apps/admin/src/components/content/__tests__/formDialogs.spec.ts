@@ -1,6 +1,7 @@
 /**
- * Dialogi formularzy treści: brak bramki proweniencji w modlitwach,
- * QSelect kategorii/podtytułu oraz widoczne akcje Zapisz/Anuluj w pieśniach.
+ * Dialogi formularzy treści: przełącznik publikacji w modlitwach (decyzja
+ * właściciela: każde pole biznesowe edytowalne), QSelect kategorii/podtytułu
+ * oraz widoczne akcje Zapisz/Anuluj w pieśniach.
  * Test na prawdziwych dialogach Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -95,14 +96,12 @@ afterEach(() => {
 })
 
 describe('PrayerFormDialog', () => {
-  it('nie pokazuje przełącznika Status ani komunikatu o proweniencji', async () => {
+  it('pokazuje przełącznik Status (publikacja edytowalna z dialogu)', async () => {
     const wrapper = mountPrayerDialog()
     await flushPromises()
 
     expect(document.body.querySelector('.q-dialog')).not.toBeNull()
-    expect(document.body.querySelector('.q-toggle')).toBeNull()
-    expect(document.body.textContent).not.toContain('ZABLOKOWANE')
-    expect(document.body.textContent).not.toContain('Publikacja wymaga')
+    expect(document.body.querySelector('.q-toggle')).not.toBeNull()
     wrapper.unmount()
   })
 

@@ -221,6 +221,17 @@ const save = async (): Promise<void> => {
         </div>
 
         <q-input
+          v-model="form.healthNotes"
+          :label="t('participants.healthNotes')"
+          type="textarea"
+          autogrow
+          outlined
+          dense
+          :error="Boolean(errors.healthNotes)"
+          :error-message="errors.healthNotes"
+        />
+
+        <q-input
           v-model="form.notes"
           :label="t('participants.notes')"
           type="textarea"

@@ -35,7 +35,14 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: '
 
 const { t } = useI18n()
 
-const form = ref({ name: '', description: '', from: '', to: '', isPublished: false })
+const form = ref({
+  name: '',
+  description: '',
+  from: '',
+  to: '',
+  sortOrder: null as number | null,
+  isPublished: false,
+})
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 const repoMissing = ref(false)
@@ -52,6 +59,7 @@ const resetFromRoute = (): void => {
     description: props.route?.description ?? '',
     from: props.route?.from ?? '',
     to: props.route?.to ?? '',
+    sortOrder: props.route?.sortOrder ?? null,
     isPublished: props.route?.isPublished ?? false,
   }
   errors.value = {}
@@ -78,6 +86,7 @@ const save = async (): Promise<void> => {
     description: form.value.description.trim() || undefined,
     from: form.value.from,
     to: form.value.to,
+    sortOrder: form.value.sortOrder ?? undefined,
     isPublished: form.value.isPublished,
   })
   const next: Record<string, string> = {}
@@ -176,6 +185,16 @@ const save = async (): Promise<void> => {
             data-testid="admin-maproute-to"
           />
           <q-toggle v-model="form.isPublished" :label="t('mapRoutes.published')" />
+          <q-input
+            v-model.number="form.sortOrder"
+            type="number"
+            :label="t('common.sortOrder')"
+            outlined
+            stack-label
+            clearable
+            :error="Boolean(errors.sortOrder)"
+            :error-message="errors.sortOrder"
+          />
         </q-form>
       </q-card-section>
 

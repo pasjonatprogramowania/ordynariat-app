@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import type { Group, Participant, ParticipantStatus, ShirtSize } from '@ordynariat/shared'
 import { participantAdminEditSchema } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
-import { PARTICIPANT_STATUSES, participantStatusKey } from '@/utils/participants'
+import { PARTICIPANT_STATUSES, SHIRT_SIZES, participantStatusKey } from '@/utils/participants'
 
 const props = defineProps<{
   modelValue: boolean
@@ -27,7 +27,7 @@ const status = ref<ParticipantStatus>('pending')
 const groupId = ref<string | null>(null)
 const phone = ref('')
 const notes = ref('')
-const shirtSize = ref<ShirtSize | ''>('')
+const shirtSize = ref<ShirtSize | '' | null>('')
 const healthNotes = ref('')
 const emergencyContactName = ref('')
 const emergencyContactPhone = ref('')
@@ -63,7 +63,7 @@ const validate = (): boolean => {
     status: status.value,
     groupId: groupId.value,
     phone: phone.value,
-    shirtSize: shirtSize.value === '' ? null : shirtSize.value,
+    shirtSize: shirtSize.value === '' || shirtSize.value === null ? null : shirtSize.value,
     healthNotes: healthNotes.value,
     emergencyContactName: emergencyContactName.value,
     emergencyContactPhone: emergencyContactPhone.value,
@@ -94,7 +94,7 @@ const save = async (): Promise<void> => {
         groupId: groupId.value,
         phone: phone.value.trim(),
         notes: notes.value.trim() || null,
-        shirtSize: shirtSize.value === '' ? null : shirtSize.value,
+        shirtSize: shirtSize.value === '' || shirtSize.value === null ? null : shirtSize.value,
         healthNotes: healthNotes.value.trim() || null,
         emergencyContactName: emergencyContactName.value.trim() || null,
         emergencyContactPhone: emergencyContactPhone.value.trim() || null,
@@ -156,8 +156,10 @@ const save = async (): Promise<void> => {
           :error="Boolean(fieldErrors.phone)"
           :error-message="fieldErrors.phone"
         />
-        <q-input
+        <q-select
           v-model="shirtSize"
+          :options="[...SHIRT_SIZES]"
+          clearable
           :label="t('participants.shirtSize')"
           outlined
           dense

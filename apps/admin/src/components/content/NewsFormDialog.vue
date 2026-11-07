@@ -41,6 +41,7 @@ const body = ref('')
 const media = ref<MediaLinks>({})
 const imageFile = ref<File | File[] | null>(null)
 const attachmentFile = ref<File | File[] | null>(null)
+const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const publishedAt = ref('')
 const authorId = ref<string | null>(null)
@@ -66,6 +67,7 @@ watch(
     }
     imageFile.value = null
     attachmentFile.value = null
+    sortOrder.value = item?.sortOrder ?? null
     isPublished.value = item?.isPublished ?? false
     publishedAt.value = item?.publishedAt?.slice(0, 10) ?? ''
     authorId.value = null
@@ -112,7 +114,7 @@ const save = async (): Promise<void> => {
   const parsed = newsFormSchema.safeParse({
     pilgrimage: props.pilgrimageId,
     ...cleaned,
-    sortOrder: props.news?.sortOrder,
+    sortOrder: sortOrder.value ?? undefined,
   })
   if (!parsed.success) {
     const next: Record<string, string> = {}
@@ -227,6 +229,17 @@ const save = async (): Promise<void> => {
             <q-toggle v-model="isPublished" :label="t('news.published')" />
           </div>
         </div>
+
+        <q-input
+          v-model.number="sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          stack-label
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
+        />
 
         <div class="text-subtitle2">{{ t('news.author') }}</div>
         <PersonSelect

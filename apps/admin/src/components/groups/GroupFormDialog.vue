@@ -23,6 +23,7 @@ const form = ref({
   leaderPhone: '',
   capacity: undefined as number | undefined,
   color: '',
+  sortOrder: undefined as number | undefined,
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -34,6 +35,7 @@ const resetFromGroup = (): void => {
     leaderPhone: props.group?.leaderPhone ?? '',
     capacity: props.group?.capacity,
     color: props.group?.color ?? '',
+    sortOrder: props.group?.sortOrder,
   }
   errors.value = {}
 }
@@ -56,6 +58,7 @@ const save = async (): Promise<void> => {
     leaderPhone: form.value.leaderPhone.trim() || undefined,
     color: form.value.color || undefined,
     capacity: form.value.capacity,
+    sortOrder: form.value.sortOrder,
   })
   const next: Record<string, string> = {}
   if (!parsed.success) {
@@ -78,6 +81,7 @@ const save = async (): Promise<void> => {
       leaderPhone: parsed.data.leaderPhone,
       color: parsed.data.color,
       capacity: parsed.data.capacity,
+      sortOrder: parsed.data.sortOrder,
     }
     const result = props.group
       ? await adminRepos.groups.update(props.group.id, payload, {
@@ -122,6 +126,16 @@ const save = async (): Promise<void> => {
           min="1"
           outlined
           dense
+        />
+        <q-input
+          v-model.number="form.sortOrder"
+          type="number"
+          :label="t('common.sortOrder')"
+          outlined
+          dense
+          clearable
+          :error="Boolean(errors.sortOrder)"
+          :error-message="errors.sortOrder"
         />
         <div>
           <div class="text-caption q-mb-xs">{{ t('groups.color') }}</div>
