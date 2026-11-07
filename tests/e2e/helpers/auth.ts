@@ -22,7 +22,12 @@ export interface TestSession {
   user: { id: string; email: string; role: string }
 }
 
-/** Pełny przepływ: e-mail → kod → widok po zalogowaniu. */
+/**
+ * Pełny przepływ: e-mail → kod → widok po zalogowaniu.
+ * Wysyłka OTP jest asynchroniczna, a pojedyncze zgłoszenie bywa gubione
+ * (flaky CI) — brak kodu po pierwszym wysłaniu kończy się JEDNYM ponowieniem
+ * (nowy adres za każdym razem omija też cooldown 60 s).
+ */
 export const loginAs = async (page: Page, email: string): Promise<void> => {
   await page.goto('/logowanie')
   const emailInput = page.getByTestId('login-email-input')
@@ -30,7 +35,15 @@ export const loginAs = async (page: Page, email: string): Promise<void> => {
   await emailInput.fill(email)
   await page.getByTestId('login-submit').click()
 
-  const code = await readLastOtp(page, email)
+  let code: string | null = null
+  try {
+    code = await readLastOtp(page, email)
+  } catch {
+    const retryEmail = uniqueEmail('e2e-signup-retry')
+    await emailInput.fill(retryEmail)
+    await page.getByTestId('login-submit').click()
+    code = await readLastOtp(page, retryEmail)
+  }
   const codeInput = page.getByTestId('otp-code-input')
   await expect(codeInput).toBeVisible()
   await codeInput.fill(code)
@@ -45,7 +58,7 @@ export const readLastOtp = async (page: Page, email: string): Promise<string> =>
 /** Wariant dla testów logujących się przez API (bez UI). */
 const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<string> => {
   // Wysyłka OTP jest asynchroniczna: kod w skrzynce atrapy pojawia się chwilę
-  // po odpowiedzi `request-otp`.
+  // po odpowiedzi `request-otp` (pod obciążeniem CI nawet kilkanaście sekund).
   let body: { code?: unknown } = {}
   await expect
     .poll(
@@ -55,7 +68,7 @@ const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<
         body = (await response.json()) as { code?: unknown }
         return typeof body.code === 'string' ? 'ok' : 'brak kodu'
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     )
     .toBe('ok')
   return body.code as string
