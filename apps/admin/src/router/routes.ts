@@ -52,12 +52,6 @@ export const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: '/wnioski-rodo',
-    name: 'admin-gdpr',
-    component: () => import('@/features/gdpr/views/GdprRequestsView.vue'),
-    meta: { titleKey: 'gdpr.title', requiresAdmin: true },
-  },
-  {
     path: '/uczestnicy/:id',
     name: 'admin-participant',
     component: () => import('@/views/ParticipantDetailView.vue'),

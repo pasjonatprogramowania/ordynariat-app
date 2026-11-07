@@ -101,17 +101,16 @@ describe('tabela tras panelu', () => {
   })
 
   it('moduły administracyjne z menu mają guard roli admin', () => {
-    for (const name of [
-      'admin-pilgrimages',
-      'admin-users',
-      'admin-gdpr',
-      'admin-access-log',
-      'admin-statistics',
-    ]) {
+    for (const name of ['admin-pilgrimages', 'admin-users', 'admin-access-log', 'admin-statistics']) {
       const route = routes.find((item) => item.name === name)
       expect(route, `trasa ${name}`).toBeDefined()
       expect(route?.meta?.requiresAdmin, `guard trasy ${name}`).toBe(true)
     }
+  })
+
+  it('zakładka Wniosków RODO usunięta z panelu (decyzja właściciela)', () => {
+    expect(routes.find((route) => route.name === 'admin-gdpr')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/wnioski-rodo')).toBeUndefined()
   })
 
   it('nieznana trasa ma własny widok, nie redirect na /', () => {

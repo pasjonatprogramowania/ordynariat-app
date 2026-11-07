@@ -31,7 +31,6 @@ test.beforeEach(async ({ page }, testInfo) => {
 const MODULES: ReadonlyArray<{ testId: string; path: RegExp; content: string }> = [
   { testId: 'admin-nav-pielgrzymki', path: /\/admin\/pielgrzymki$/, content: 'admin-pilgrimages-list' },
   { testId: 'admin-nav-uzytkownicy', path: /\/admin\/uzytkownicy$/, content: 'admin-users-table' },
-  { testId: 'admin-nav-rodo', path: /\/admin\/wnioski-rodo$/, content: 'gdpr-requests-table' },
   { testId: 'admin-nav-log-dostepu', path: /\/admin\/log-dostepu$/, content: 'admin-access-log-table' },
   { testId: 'admin-nav-statystyki', path: /\/admin\/statystyki$/, content: 'admin-status-refresh' },
 ]

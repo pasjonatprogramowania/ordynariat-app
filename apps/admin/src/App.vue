@@ -79,15 +79,6 @@ useRefreshOnResume(() => context.load())
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
         <q-item
-          v-if="session.isAuthenticated && session.isAdmin"
-          clickable
-          :to="{ name: 'admin-gdpr' }"
-          data-testid="admin-nav-rodo"
-        >
-          <q-item-section avatar><q-icon name="mdi-shield-account" /></q-item-section>
-          <q-item-section>{{ t('nav.gdpr') }}</q-item-section>
-        </q-item>
-        <q-item
           clickable
           :to="{ name: 'admin-groups' }"
           :disable="!context.hasContext"
