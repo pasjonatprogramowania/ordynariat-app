@@ -13,7 +13,9 @@ export interface CsvColumn {
 export type CsvValue = string | number | null | undefined
 
 const escapeCell = (value: CsvValue): string => {
-  const text = value === null || value === undefined ? '' : String(value)
+  let text = value === null || value === undefined ? '' : String(value)
+  // H1 #303: formuła Excela — wiodący apostrof PRZED quotingiem.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
   if (/[;"\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`
   return text
 }

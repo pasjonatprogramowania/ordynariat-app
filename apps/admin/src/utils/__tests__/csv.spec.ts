@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { downloadCsv } from '@/utils/csv'
+import { describe, expect, it, afterEach, vi } from 'vitest'
+import { downloadCsv, toCsv } from '@/utils/csv'
 
 type MutableWindow = Window & { cordova?: unknown }
 
@@ -19,6 +19,35 @@ afterEach(() => {
   delete (window as MutableWindow).cordova
   setShare(undefined, undefined)
   vi.restoreAllMocks()
+})
+
+describe('toCsv formula injection (issue #303)', () => {
+  const cols = [{ key: 'name', label: 'Imię' }] as const
+
+  it.each(['=2+2', '+2+2', '-2+2', '@SUM(A1)', '\t2+2', '\r2+2'])(
+    'prefixuje apostrofem wartość %j',
+    (payload) => {
+      const csv = toCsv([{ name: payload }], [...cols])
+      // contains: split('\r\n') łamałby się na payloadzie z \r
+      expect(csv).toContain(`'${payload}`)
+    },
+  )
+
+  it('neutralizuje payload =cmd|...', () => {
+    const payload = "=cmd|'/c calc'!A0"
+    const csv = toCsv([{ name: payload }], [...cols])
+    expect(csv.split('\r\n')[1]).toBe(`'${payload}`)
+  })
+
+  it('cytuje po prefixie gdy pole ma separator', () => {
+    const csv = toCsv([{ name: '=a;b' }], [...cols])
+    expect(csv.split('\r\n')[1]).toBe(`"'=a;b"`)
+  })
+
+  it('nie rusza zwykłych wartości', () => {
+    const csv = toCsv([{ name: 'Jan Kowalski' }], [...cols])
+    expect(csv.split('\r\n')[1]).toBe('Jan Kowalski')
+  })
 })
 
 describe('downloadCsv', () => {
