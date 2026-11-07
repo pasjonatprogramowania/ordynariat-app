@@ -331,7 +331,11 @@ jobs:
       - name: Sprawdź porty przed startem (A-16)
         run: node scripts/check-ports.mjs
       - name: Podnieś stos (docker compose)
-        run: APP_ENV=test SEED_ON_START=true docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+        # PB_RATE_LIMITS_DISABLED=1: kilkadziesiąt logowań OTP w jednym przebiegu
+        # wyczerpywałoby limit IP 20/h (429), a limity per e-mail i tak obowiązują.
+        # Flaga działa tylko z APP_ENV=test (bramka w settings.pb.js, S-12);
+        # ochronę brute-force pokrywają testy integracyjne z włączonym limiterem.
+        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do

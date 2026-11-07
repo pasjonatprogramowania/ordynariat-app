@@ -52,6 +52,10 @@ services:
       # Testowe endpointy OTP (last-otp, last-deletion-code, demo-login):
       # poza produkcją i tylko po jawnym włączeniu (S-01).
       OTP_TEST_ENDPOINT_ENABLED: '${OTP_TEST_ENDPOINT_ENABLED:-false}'
+      # Awaryjne wyłączenie limitera IP dla testów E2E (CI). Działa TYLKO
+      # z APP_ENV z allowlisty (development/local/test) — poza nią hook
+      # flagę ignoruje (S-12). Na produkcji zawsze false.
+      PB_RATE_LIMITS_DISABLED: '${PB_RATE_LIMITS_DISABLED:-false}'
       # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
       SMTP_HOST: '${SMTP_HOST:-}'
       SMTP_PORT: '${SMTP_PORT:-}'

@@ -102,6 +102,10 @@
 			# podszyć się pod inny adres i obejść limitera per IP.
 			header_up X-Forwarded-For {remote_host}
 			header_up X-Real-IP {remote_host}
+			# PocketBase dokleja własne X-Frame-Options: SAMEORIGIN —
+			# kasujemy na poziomie proxy, żeby zewnętrzny `header`
+			# postawił dokładnie jeden DENY (R-06).
+			header_down -X-Frame-Options
 		}
 	}
 
