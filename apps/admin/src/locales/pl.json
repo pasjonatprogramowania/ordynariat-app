@@ -31,7 +31,8 @@
     "requiresReviewHint": "Nie można opublikować treści bez kompletnej proweniencji: źródła, daty weryfikacji i statusu licencji. Uzupełnij dane w formularzu i zapisz rekord.",
     "targets": "Dodaj do pielgrzymek",
     "targetsHint": "Wybierz jedną lub więcej pielgrzymek.",
-    "selectAll": "Zaznacz wszystkie"
+    "selectAll": "Zaznacz wszystkie",
+    "import": "Importuj"
   },
   "bulk": {
     "selected": "Zaznaczono {count}",
@@ -46,6 +47,15 @@
     "deletedOk": "Usunięto {count}.",
     "savedOk": "Zapisano {count}.",
     "failed": "Nie udało się: {count}."
+  },
+  "import": {
+    "pickFile": "Wybierz plik CSV",
+    "downloadTemplate": "Pobierz wzór",
+    "confirm": "Importuj",
+    "row": "Wiersz",
+    "resultOk": "Zaimportowano {count}.",
+    "resultSkipped": "Pominięto {count}.",
+    "templateHint": "Wzór pokazuje poprawne formaty kolumn."
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",
