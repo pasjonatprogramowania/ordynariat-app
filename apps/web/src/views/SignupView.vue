@@ -101,9 +101,21 @@ const newIdempotencyKey = (): string =>
 
 /** Szkic w sessionStorage przeżywa przeładowanie przy aktualizacji (P-05, F-10). */
 const DRAFT_KEY = 'ordynariat:signup:draft'
+/**
+ * Pola wrażliwe, które NIGDY nie trafiają do szkicu: PESEL (identyfikator)
+ * i healthNotes (dane o zdrowiu, art. 9 RODO). Szkic odtwarza tylko pola
+ * niezbędne do wypełnienia formularza.
+ */
+const SENSITIVE_DRAFT_FIELDS = ['pesel', 'healthNotes'] as const
+type SignupDraft = Omit<SignupForm, (typeof SENSITIVE_DRAFT_FIELDS)[number]>
+const toDraft = (source: SignupForm): SignupDraft => {
+  const draft = { ...source }
+  for (const field of SENSITIVE_DRAFT_FIELDS) delete draft[field]
+  return draft
+}
 const saveDraft = (): void => {
   try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form))
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(toDraft(form)))
   } catch {
     /* tryb prywatny - szkic tylko w pamięci */
   }
@@ -123,14 +135,24 @@ watch(form, saveDraft, { deep: true })
 onMounted(() => {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY)
-    if (raw) Object.assign(form, JSON.parse(raw))
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SignupForm>
+      // Szkice sprzed poprawki mogły zawierać pola wrażliwe - odrzucamy je.
+      for (const field of SENSITIVE_DRAFT_FIELDS) delete parsed[field]
+      Object.assign(form, parsed)
+    }
   } catch {
     /* uszkodzony szkic ignorujemy */
   }
   unregisterDirtyGuard = updatePrompt.registerDirtyGuard(() => JSON.stringify(form) !== initialForm)
   void loadPublicPilgrimages()
 })
-onUnmounted(() => unregisterDirtyGuard?.())
+onUnmounted(() => {
+  unregisterDirtyGuard?.()
+  // Wyjście z widoku kasuje szkic (przeładowanie strony nie wywołuje
+  // onUnmounted, więc szkic P-05 przeżywa „Odśwież" przy aktualizacji).
+  clearDraft()
+})
 
 const submit = async (): Promise<void> => {
   errors.value = {}

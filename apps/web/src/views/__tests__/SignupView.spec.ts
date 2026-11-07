@@ -36,6 +36,13 @@ vi.mock('@/app/composables/useUpdatePrompt', () => ({
   useUpdatePrompt: () => ({ registerDirtyGuard: () => () => undefined }),
 }))
 
+const DRAFT_KEY = 'ordynariat:signup:draft'
+
+const readDraft = (): Record<string, unknown> | null => {
+  const raw = sessionStorage.getItem(DRAFT_KEY)
+  return raw ? (JSON.parse(raw) as Record<string, unknown>) : null
+}
+
 const openPilgrimage = {
   id: 'p1',
   name: 'Pielgrzymka otwarta',
@@ -79,6 +86,7 @@ const fillRequired = async (wrapper: Awaited<ReturnType<typeof mountView>>, emai
 describe('SignupView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    sessionStorage.clear()
     sessionState.isAuthenticated = false
     sessionState.userId = null
     pilgrimageState.active = null
@@ -129,5 +137,62 @@ describe('SignupView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Zapisy na tę pielgrzymkę są zamknięte lub nie masz do niej dostępu.')
+  })
+
+  it('szkic w sessionStorage nie zawiera PESEL ani healthNotes (art. 9 RODO)', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('input[name="first-name"]').setValue('Jan')
+    await wrapper.get('[name="health-notes"]').setValue('alergia na penicylinę')
+    await flushPromises()
+
+    const draft = readDraft()
+    expect(draft).not.toBeNull()
+    expect(draft).not.toHaveProperty('pesel')
+    expect(draft).not.toHaveProperty('healthNotes')
+    expect(draft).toHaveProperty('firstName', 'Jan')
+  })
+
+  it('przywracanie szkicu odrzuca pola wrażliwe z zapisów sprzed poprawki', async () => {
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({ firstName: 'Jan', pesel: '90010112345', healthNotes: 'alergia na penicylinę' }),
+    )
+    const wrapper = await mountView()
+    await flushPromises()
+
+    expect((wrapper.get('[name="health-notes"]').element as HTMLTextAreaElement).value).toBe('')
+    const draft = readDraft()
+    expect(draft).not.toBeNull()
+    expect(draft).not.toHaveProperty('pesel')
+    expect(draft).not.toHaveProperty('healthNotes')
+    expect(draft).toHaveProperty('firstName', 'Jan')
+  })
+
+  it('szkic jest czyszczony po skutecznym zapisie', async () => {
+    sessionState.isAuthenticated = true
+    sessionState.userId = 'u1'
+    const wrapper = await mountView()
+
+    await fillRequired(wrapper, 'jan@example.com')
+    await flushPromises()
+    expect(readDraft()).not.toBeNull()
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+  })
+
+  it('szkic jest czyszczony przy unmount widoku', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('input[name="first-name"]').setValue('Jan')
+    await flushPromises()
+    expect(readDraft()).not.toBeNull()
+
+    wrapper.unmount()
+
+    expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
   })
 })
