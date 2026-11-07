@@ -254,8 +254,6 @@
     "download": "Pobierz dokument",
     "preview": "Podgląd",
     "preparing": "Dokument w przygotowaniu",
-    "printTitle": "Drukuj dokument",
-    "printHint": "Kliknij Drukuj, aby otworzyć PDF w nowej karcie i wydrukować.",
     "loginRequired": "Zaloguj się, aby zobaczyć dokumenty pielgrzymki.",
     "empty": "Brak dokumentów dla tej pielgrzymki.",
     "openPdf": "Otwórz PDF",
@@ -336,7 +334,7 @@
     "queueRetry": "Wyślij ponownie",
     "queueDiscard": "Odrzuć",
     "queueFailed": "Zapis nie został wysłany.",
-    "queueNeedsLogin": "Zapisów czeka na wysłanie: {count}. Zaloguj się, aby je wysłać.",
+    "queueNeedsLogin": "Zaloguj się, aby wysłać oczekujące zapisy ({count}).",
     "queueLogin": "Zaloguj się",
     "queueStorageUnavailable": "Pamięć urządzenia jest niedostępna lub pełna - nowe zapisy offline mogą przepaść po zamknięciu aplikacji."
   },

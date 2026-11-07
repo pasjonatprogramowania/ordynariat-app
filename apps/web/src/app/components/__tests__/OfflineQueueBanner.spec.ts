@@ -1,0 +1,96 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { Quasar } from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import pl from '@/locales/pl.json'
+import OfflineQueueBanner from '../OfflineQueueBanner.vue'
+
+const sessionState = reactive({ isAuthenticated: false })
+
+vi.mock('@/stores/session', () => ({ useSessionStore: () => sessionState }))
+
+const queueState = reactive({
+  entries: [] as { id: string; state: string }[],
+  storage: 'indexeddb' as string,
+})
+
+vi.mock('@/app/queue', () => ({
+  isSessionReady: () => true,
+  writeQueue: {
+    list: () => Promise.resolve(queueState.entries),
+    subscribe: () => () => undefined,
+    storageKind: () => queueState.storage,
+    resetBackoff: () => Promise.resolve(),
+    flush: () => Promise.resolve(),
+    retry: () => Promise.resolve(),
+    discard: () => Promise.resolve(),
+  },
+}))
+
+vi.mock('@/app/networkEvents', () => ({ subscribeNetworkStatus: () => () => undefined }))
+
+vi.mock('@ordynariat/api-client', () => ({ isCacheStorageFailed: () => false }))
+
+const pushMock = vi.fn()
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }))
+
+const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
+
+const mountBanner = () =>
+  mount(OfflineQueueBanner, {
+    attachTo: document.body,
+    global: { plugins: [Quasar, i18n] },
+  })
+
+beforeEach(() => {
+  sessionState.isAuthenticated = false
+  queueState.entries = [
+    { id: 'a', state: 'pending' },
+    { id: 'b', state: 'pending' },
+  ]
+  queueState.storage = 'indexeddb'
+  pushMock.mockClear()
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('OfflineQueueBanner — gość', () => {
+  it('mówi jednym zdaniem o zalogowaniu i pokazuje przycisk logowania', async () => {
+    sessionState.isAuthenticated = false
+    mountBanner()
+    await flushPromises()
+
+    const banner = document.body.querySelector('[data-testid="offline-queue-banner"]')
+    expect(banner).not.toBeNull()
+    const text = banner?.textContent ?? ''
+    // Jedno zdanie: komunikat o zalogowaniu, bez dwukropka z licznikiem jako osobne zdanie.
+    expect(text).toContain('Zaloguj się, aby wysłać oczekujące zapisy')
+    expect(text.match(/\./g)?.length ?? 0).toBeLessThanOrEqual(1)
+    expect(document.body.querySelector('[data-testid="offline-queue-login"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="offline-queue-send"]')).toBeNull()
+  })
+
+  it('zalogowany widzi licznik i przycisk wysyłki, bez komunikatu o logowaniu', async () => {
+    sessionState.isAuthenticated = true
+    mountBanner()
+    await flushPromises()
+
+    const text = document.body.querySelector('[data-testid="offline-queue-banner"]')?.textContent ?? ''
+    expect(text).toContain('Zapisów czeka na wysłanie')
+    expect(text).not.toContain('Zaloguj się, aby wysłać')
+    expect(document.body.querySelector('[data-testid="offline-queue-send"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="offline-queue-login"]')).toBeNull()
+  })
+
+  it('bez oczekujących wpisów nie pokazuje bannera kolejki', async () => {
+    queueState.entries = []
+    mountBanner()
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
+  })
+})

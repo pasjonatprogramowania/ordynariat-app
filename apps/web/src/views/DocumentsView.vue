@@ -327,6 +327,7 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
                 no-caps
                 icon="mdi-printer-outline"
                 :label="t('documents.print')"
+                :aria-label="`${t('documents.print')}: ${previewDoc?.name ?? ''}`"
                 :href="printHref(previewDoc)"
                 target="_blank"
                 rel="noopener noreferrer"

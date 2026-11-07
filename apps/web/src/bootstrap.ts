@@ -7,7 +7,7 @@
  */
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { AppNetwork, Dark, Quasar } from 'quasar'
+import { AppNetwork, Quasar } from 'quasar'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
@@ -29,6 +29,64 @@ import { useUiStore } from './stores/ui'
 
 /** Oddaje wątek między fazami startu - mniejsze zadania zamiast jednego długiego. */
 const yieldToMain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+/**
+ * Floor WebView z ADR-0039: Quasar 2.35.2 wymaga Chromium 121+ (Chrome/Edge 121).
+ * Starszy WebView w Cordovie nie wywala startu, ale UI może sypać się po cichu.
+ */
+export const MIN_SUPPORTED_CHROME = 121
+
+/** `data-testid` banneru o nieobsługiwanym WebView (wariant C, issue #307). */
+export const UNSUPPORTED_WEBVIEW_TESTID = 'unsupported-webview-banner'
+
+/** Wersja major z `Chrome/NNN` w user agencie albo null, gdy jej nie ma. */
+export const parseChromeVersion = (userAgent: string): number | null => {
+  const match = /Chrome\/(\d+)/.exec(userAgent)
+  if (!match) return null
+  const version = Number.parseInt(match[1] ?? '', 10)
+  return Number.isNaN(version) ? null : version
+}
+
+/**
+ * Wariant C (ADR-0039): tylko Cordova + znana wersja poniżej flooru.
+ * Brak `Chrome/NNN` w UA to brak ostrzeżenia - nie blokujemy na wszelki wypadek.
+ */
+export const isUnsupportedWebView = (userAgent: string, cordova: boolean): boolean => {
+  if (!cordova) return false
+  const version = parseChromeVersion(userAgent)
+  return version !== null && version < MIN_SUPPORTED_CHROME
+}
+
+/**
+ * Nieblokujący komunikat o nieobsługiwanym WebView (wariant C).
+ * Zwykły `div` w klasach `q-banner` Quasara zamiast komponentu `QBanner`:
+ * bootstrap działa poza szablonem Vue, a montowanie drugiej instancji Vue
+ * dla jednego paska to przerost. Bez nowych zależności. Idempotentny.
+ *
+ * @returns true, gdy banner jest widoczny (także gdy już wisiał).
+ */
+export const maybeShowUnsupportedWebViewBanner = (
+  userAgent: string = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  cordova: boolean = isCordovaApp(),
+): boolean => {
+  if (!isUnsupportedWebView(userAgent, cordova)) return false
+  if (document.querySelector(`[data-testid="${UNSUPPORTED_WEBVIEW_TESTID}"]`)) return true
+  const version = parseChromeVersion(userAgent)
+  const banner = document.createElement('div')
+  banner.className = 'q-banner q-px-md q-py-sm bg-warning text-dark'
+  banner.setAttribute('data-testid', UNSUPPORTED_WEBVIEW_TESTID)
+  // `status`, nie `alert`: informacja, nie błąd blokujący pracę.
+  banner.setAttribute('role', 'status')
+  banner.textContent =
+    version === null
+      ? `Twoja wersja WebView jest nieobsługiwana (wymagany Chrome ${MIN_SUPPORTED_CHROME}+). ` +
+        'Zaktualizuj aplikację WebView, żeby wszystko działało poprawnie.'
+      : `Twoja wersja WebView (Chrome ${version}) jest nieobsługiwana ` +
+        `(wymagany Chrome ${MIN_SUPPORTED_CHROME}+). ` +
+        'Zaktualizuj aplikację WebView, żeby wszystko działało poprawnie.'
+  document.body.prepend(banner)
+  return true
+}
 
 /** Prace niekrytyczne po pierwszym renderze - nie wydłużają zadania startowego. */
 const idle = (fn: () => void): void => {
@@ -94,12 +152,17 @@ export const bootstrap = async (): Promise<void> => {
   })
 
   // Motyw i rozmiar tekstu startują z preferencji użytkownika, nie z domyślnych.
+  // `applyTheme` (nie sam `Dark.set`): dokłada paletę marki i `data-theme` na boocie,
+  // inaczej zmienne `--q-*` rozjeżdżają się do pierwszego togglu (audyt a11y, issue #307).
   const ui = useUiStore()
-  Dark.set(ui.dark)
+  ui.applyTheme()
   ui.applyTextScale()
   await yieldToMain()
 
   app.mount('#app')
+
+  // Wariant C (ADR-0039, issue #307): stary WebView dostaje komunikat, nie cichą awarię.
+  maybeShowUnsupportedWebViewBanner()
 
   idle(() => {
     // Pierwszy render mierzymy lokalnie - żadnej telemetrii (P-10, AGENTS.md § 5).

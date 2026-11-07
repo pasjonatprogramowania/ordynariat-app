@@ -39,7 +39,6 @@ const title = computed(() => {
   if (name === 'kontakt') return t('contact.title')
   if (name === 'aktualnosci') return t('news.title')
   if (name === 'dokumenty') return t('documents.title')
-  if (name === 'dokument-druk') return t('documents.printTitle')
   if (name === 'opinia-anonimowa') return t('feedback.title')
   if (name === 'ustawienia') return t('settings.title')
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')

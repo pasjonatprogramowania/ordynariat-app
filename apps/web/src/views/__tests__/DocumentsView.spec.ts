@@ -41,7 +41,6 @@ async function mountDocumentsView() {
     history: createMemoryHistory(),
     routes: [
       { path: '/dokumenty', name: 'dokumenty', component: DocumentsView },
-      { path: '/dokumenty/druk/:id', name: 'dokument-druk', component: { template: '<div />' } },
       { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
     ],
   })

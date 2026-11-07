@@ -1,4 +1,4 @@
-// Dokumenty: podgląd PDF w oknie, strona drukowania i jasne etykiety w trybie ciemnym.
+// Dokumenty: podgląd PDF w oknie i jasne etykiety w trybie ciemnym.
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -74,7 +74,7 @@ test.describe('Dokumenty', () => {
     expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'self'")
   })
 
-  test('PDF ma podgląd i stronę drukowania', async ({ page }) => {
+  test('PDF ma podgląd i link drukowania', async ({ page }) => {
     await mockDocumentsApi(page)
     await page.goto('/dokumenty')
 
@@ -86,16 +86,11 @@ test.describe('Dokumenty', () => {
     await expect(frame).toBeVisible()
     await expect(frame).toHaveAttribute('src', /documents\/NASZA_SLUZBA_12_2025\.pdf/)
 
-    // Druk otwiera PDF w nowej karcie (href), więc nawigację do strony
-    // drukowania sprawdzamy bezpośrednim wejściem na jej adres.
-    const printLink = page.locator('.utd-doc-preview').getByRole('link', { name: 'Drukuj' })
+    // Druk otwiera PDF w nowej karcie (href) - weryfikujemy sam link.
+    const printLink = page
+      .locator('.utd-doc-preview')
+      .getByRole('link', { name: /Drukuj: Nasza służba 12\/2025/ })
     await expect(printLink).toHaveAttribute('href', /documents\/NASZA_SLUZBA_12_2025\.pdf/)
-
-    await page.goto('/dokumenty/druk/doc1')
-    await expect(page.locator('iframe.utd-print-frame')).toHaveAttribute(
-      'src',
-      /documents\/NASZA_SLUZBA_12_2025\.pdf/,
-    )
   })
 
   test('przyciski mają jasny napis w trybie ciemnym', async ({ page }) => {

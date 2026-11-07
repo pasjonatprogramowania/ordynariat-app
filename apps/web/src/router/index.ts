@@ -58,12 +58,6 @@ const routes = [
     component: () => import('@/views/OfflineSavedView.vue'),
   },
   {
-    path: '/dokumenty/druk/:id',
-    name: 'dokument-druk',
-    component: () => import('@/views/DocumentPrintView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
     path: '/opinia-anonimowa',
     name: 'opinia-anonimowa',
     component: () => import('@/views/AnonymousFeedbackView.vue'),
