@@ -1,0 +1,9 @@
+# Deklaracja wsparcia przeglądarek (issue #307, ADR-0039).
+# Plik deklaratywny: żaden plugin buildu (autoprefixer/legacy) go nie czyta,
+# o transpilacji decyduje `build.target` w Vite. Zero wpływu na build.
+# Floor = floor Quasara 2.35.2 (Baseline Widely Available).
+Chrome >= 121
+Edge >= 121
+Firefox >= 123
+Safari >= 17.2
+iOS >= 17.2

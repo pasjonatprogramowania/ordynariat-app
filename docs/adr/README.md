@@ -82,6 +82,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Proponowany | 2026-11-06 |
 | [0037](0037-rozszerzenie-modelu-map.md) | Trasy mapy i wycofanie `map_points.distance_km` | Zatwierdzony | 2026-11-07 |
 | [0038](0038-zalaczniki-file-upload.md) | Załączniki jako pliki PocketBase (file picker w panelu) | Zatwierdzony | 2026-11-07 |
+| [0039](0039-macierz-wsparcia-przegladarek.md) | Macierz wsparcia przeglądarek (floor Quasara 2.35.2) | Proponowany | 2026-11-07 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
