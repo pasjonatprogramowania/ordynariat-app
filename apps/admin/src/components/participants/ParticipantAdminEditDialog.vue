@@ -89,12 +89,12 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog v-model="open" persistent>
-    <q-card style="min-width: 360px; max-width: 560px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('participants.editTitle') }}</div>
       </q-card-section>
 
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body admin-form">
         <q-banner v-if="error" dense class="bg-negative text-white">{{ error }}</q-banner>
         <q-select
           v-model="status"
@@ -132,7 +132,7 @@ const save = async (): Promise<void> => {
         />
       </q-card-section>
 
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
         <q-btn
           color="primary"

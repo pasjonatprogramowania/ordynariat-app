@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, te } = useI18n()
 const session = useAdminSessionStore()
@@ -57,7 +58,7 @@ const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 
-const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({
   page: 1,
   rowsPerPage: responsiveRowsPerPage.value,
@@ -204,6 +205,7 @@ onMounted(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
@@ -226,6 +228,30 @@ onMounted(() => {
       </template>
       <template #body-cell-recordCount="props">
         <q-td :props="props">{{ props.row.recordCount ?? '—' }}</q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="actionLabel(props.row.action)">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('accessLog.occurredAt') }}</span>
+            <span class="rtc-value">{{ formatTime(props.row.created) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('accessLog.actor') }}</span>
+            <span class="rtc-value">{{ props.row.actorEmailMasked ?? '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('accessLog.pilgrimage') }}</span>
+            <span class="rtc-value">{{ props.row.pilgrimageName ?? '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('accessLog.recordCount') }}</span>
+            <span class="rtc-value">{{ props.row.recordCount ?? '—' }}</span>
+          </div>
+          <div v-if="props.row.details" class="rtc-field">
+            <span class="rtc-label">{{ t('accessLog.details') }}</span>
+            <span class="rtc-value">{{ props.row.details }}</span>
+          </div>
+        </ResponsiveTableCard>
       </template>
     </q-table>
   </div>

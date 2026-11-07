@@ -208,13 +208,13 @@ const doExport = async (): Promise<void> => {
 
 <template>
   <q-dialog v-model="open" persistent>
-    <q-card style="min-width: 360px; max-width: 560px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('export.title') }}</div>
         <p class="text-caption text-grey-7">{{ t('export.warning') }}</p>
       </q-card-section>
 
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body admin-form">
         <q-banner v-if="error" dense class="bg-negative text-white">{{ error }}</q-banner>
 
         <div class="text-subtitle2">{{ t('export.scope') }}</div>
@@ -251,7 +251,7 @@ const doExport = async (): Promise<void> => {
         />
       </q-card-section>
 
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
         <q-btn
           color="primary"

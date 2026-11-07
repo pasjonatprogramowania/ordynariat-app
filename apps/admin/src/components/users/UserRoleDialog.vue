@@ -74,11 +74,11 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="min-width: 360px; max-width: 480px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ isRevoke ? t('users.revokeTitle') : t('users.grantTitle') }}</div>
       </q-card-section>
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body admin-form">
         <!-- Ostrzeżenie o utracie dostępu do panelu po odebraniu roli. -->
         <q-banner v-if="isRevoke" dense class="bg-warning text-black">
           {{ t('users.revokeConfirm', { email: user?.email ?? '' }) }}
@@ -98,7 +98,7 @@ const save = async (): Promise<void> => {
           />
         </template>
       </q-card-section>
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
         <q-btn
           color="primary"

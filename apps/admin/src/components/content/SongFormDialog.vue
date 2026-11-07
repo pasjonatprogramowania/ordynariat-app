@@ -51,6 +51,26 @@ const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const chordErrorLines = ref<number[]>([])
 const busy = ref(false)
+/** Istniejące kategorie do podpowiedzi (wpis własnej wartości dozwolony). */
+const categoryOptions = ref<string[]>([])
+
+/** Pobranie istniejących kategorii pieśni pielgrzymki. */
+const loadCategoryOptions = async (): Promise<void> => {
+  const result = await session.repos.songs.categories(props.pilgrimageId)
+  const base = result.ok ? result.data : []
+  const current = category.value.trim()
+  categoryOptions.value = current && !base.includes(current) ? [...base, current] : [...base]
+}
+
+/** Wpisanie nowej kategorii (Enter) dopisuje ją do listy opcji. */
+const onNewCategory = (
+  val: string,
+  done: (item?: unknown, mode?: 'toggle' | 'add' | 'add-unique') => void,
+): void => {
+  const v = val.trim()
+  if (v && !categoryOptions.value.includes(v)) categoryOptions.value = [...categoryOptions.value, v]
+  done(v || val, 'add-unique')
+}
 
 /** Przepisanie danych pieśni do formularza przy otwarciu. */
 watch(
@@ -69,6 +89,7 @@ watch(
     isPublished.value = canPublishContent(song?.provenance) ? (song?.isPublished ?? false) : false
     errors.value = {}
     chordErrorLines.value = []
+    void loadCategoryOptions()
   },
   { immediate: true },
 )
@@ -93,7 +114,7 @@ const save = async (): Promise<void> => {
     slug: slug.value.trim(),
     title: title.value.trim(),
     author: author.value.trim() || undefined,
-    category: category.value.trim() || undefined,
+    category: (category.value ?? '').trim() || undefined,
     tags: tagList(),
     lines: lines.value,
     isPublished: isPublished.value,
@@ -140,11 +161,11 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog v-model="open" persistent data-testid="admin-song-form">
-    <q-card style="min-width: 360px; max-width: 640px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ isEdit ? t('songs.edit') : t('songs.create') }}</div>
       </q-card-section>
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body q-gutter-sm">
         <q-banner v-if="errors.form || errors.chords" dense class="bg-negative text-white">
           {{ errors.form || errors.chords }}
         </q-banner>
@@ -165,13 +186,19 @@ const save = async (): Promise<void> => {
           :error-message="errors.slug"
           @update:model-value="slugTouched = true"
         />
-        <q-input
+        <q-select
           v-model="category"
+          :options="categoryOptions"
+          use-input
+          input-debounce="0"
+          new-value-mode="add-unique"
           :label="t('songs.category')"
           outlined
           dense
+          clearable
           :error="Boolean(errors.category)"
           :error-message="errors.category"
+          @new-value="onNewCategory"
         />
         <q-input
           v-model="author"
@@ -189,7 +216,7 @@ const save = async (): Promise<void> => {
           {{ t('songs.provenanceLocked') }}
         </div>
       </q-card-section>
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

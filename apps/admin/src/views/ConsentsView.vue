@@ -14,6 +14,7 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import PaperConsentDialog from '@/components/gdpr/PaperConsentDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -22,7 +23,7 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const items = ref<ConsentEntry[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -213,6 +214,7 @@ onMounted(async () => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-consents-table"
@@ -227,6 +229,30 @@ onMounted(async () => {
       </template>
       <template #body-cell-source="props">
         <q-td :props="props">{{ t(`consents.sources.${props.row.source}`) }}</q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.participantName">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('consents.type') }}</span>
+            <span class="rtc-value">{{ t(`consents.types.${props.row.type}`) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('consents.version') }}</span>
+            <span class="rtc-value">{{ props.row.textVersion }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('consents.acceptedAt') }}</span>
+            <span class="rtc-value">{{ formatLocal(props.row.acceptedAt) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('consents.source') }}</span>
+            <span class="rtc-value">{{ t(`consents.sources.${props.row.source}`) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.email') }}</span>
+            <span class="rtc-value">{{ props.row.acceptedByEmailMasked }}</span>
+          </div>
+        </ResponsiveTableCard>
       </template>
     </q-table>
 

@@ -297,8 +297,7 @@
     "publish": "Opublikuj",
     "unpublish": "Wycofaj",
     "saved": "Modlitwa zapisana.",
-    "htmlStripped": "Znaczniki HTML zostały usunięte - treść zapisujemy jako tekst.",
-    "provenanceLocked": "Publikacja wymaga kompletnej proweniencji i recenzji. Uzupełnij rejestr treści (import), a następnie wróć do edycji."
+    "htmlStripped": "Znaczniki HTML zostały usunięte - treść zapisujemy jako tekst."
   },
   "plan": {
     "title": "Plan pielgrzymki",
@@ -359,9 +358,9 @@
     "name": "Nazwa punktu",
     "description": "Opis",
     "category": "Typ",
+    "categoryHint": "Wybierz z listy albo wpisz własną kategorię",
     "lat": "Szerokość (lat)",
     "lng": "Długość (lng)",
-    "distanceKm": "Odległość (km)",
     "published": "publikowany",
     "empty": "Brak punktów mapy.",
     "create": "Nowy punkt",
@@ -391,8 +390,29 @@
       "inne": "Inne"
     },
     "icon": "Ikona",
-    "iconHint": "Nazwa ikony MDI (np. mdi-church) albo emoji",
+    "iconHint": "Wybierz z listy albo wpisz nazwę ikony MDI (np. mdi-church) lub emoji",
+    "iconSearch": "Szukaj ikony",
+    "iconMdi": "Ikony",
+    "iconEmoji": "Emoji",
     "eventHint": "Te punkty możesz wybrać w formularzu wydarzenia."
+  },
+  "mapRoutes": {
+    "title": "Trasy",
+    "name": "Nazwa trasy",
+    "description": "Opis",
+    "from": "Punkt początkowy",
+    "to": "Punkt końcowy",
+    "legs": "Przebieg",
+    "published": "publikowana",
+    "empty": "Brak tras w tej pielgrzymce.",
+    "create": "Nowa trasa",
+    "edit": "Edytuj trasę",
+    "samePoints": "Punkt początkowy i końcowy muszą się różnić.",
+    "saved": "Trasa zapisana.",
+    "removed": "Trasa usunięta.",
+    "removeTitle": "Usunięcie trasy",
+    "removeConfirm": "Usunąć trasę „{name}”? Punkty trasy zostaną na mapie.",
+    "repoMissing": "Repozytorium tras (map_routes) nie jest jeszcze dostępne - zapis niemożliwy."
   },
   "news": {
     "title": "Aktualności",
@@ -414,7 +434,14 @@
     "deleteTitle": "Usunięcie ogłoszenia",
     "deleteConfirm": "Usunąć ogłoszenie „{title}”?",
     "status": "Status",
-    "actions": "Akcje"
+    "actions": "Akcje",
+    "imagePick": "Wybierz zdjęcie z dysku (JPG, PNG, WEBP, GIF, maks. 5 MB)",
+    "filePick": "Wybierz plik z dysku (PDF, DOC, DOCX, maks. 20 MB)",
+    "storedFile": "Zapisany plik",
+    "imageTooBig": "Zdjęcie jest za duże (maks. 5 MB).",
+    "fileTooBig": "Plik jest za duży (maks. 20 MB).",
+    "imageBadType": "Dopuszczalne są tylko zdjęcia JPG, PNG, WEBP i GIF.",
+    "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX."
   },
   "people": {
     "title": "Osoby",
@@ -681,6 +708,11 @@
     "name": "Nazwa",
     "description": "Opis",
     "fileUrl": "Adres pliku (PDF lub link)",
+    "filePick": "Wybierz plik z dysku (PDF, DOC, DOCX, maks. 20 MB)",
+    "fileStored": "Zapisany plik",
+    "fileTooBig": "Plik jest za duży (maks. 20 MB).",
+    "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX.",
+    "fileExternalHint": "…albo wklej link zewnętrzny powyżej.",
     "published": "Widoczny dla pielgrzymów",
     "empty": "Brak dokumentów",
     "saved": "Dokument zapisany.",

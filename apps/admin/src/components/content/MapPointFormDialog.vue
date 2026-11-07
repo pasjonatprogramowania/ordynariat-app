@@ -10,10 +10,10 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { coordinatesError } from '@/utils/plan'
 import { resolveTargets } from '@/utils/targets'
 import CoordinatePicker from './CoordinatePicker.vue'
+import IconPicker from './IconPicker.vue'
+import { MAP_POINT_CATEGORIES } from '@/utils/mapPoints'
 
-const CATEGORIES = ['stop', 'water', 'attraction', 'other']
-
-const { t } = useI18n()
+const { t, te } = useI18n()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
@@ -21,21 +21,30 @@ const isEdit = computed(() => Boolean(props.point))
 const targetOptions = computed(() => context.available.map((p) => ({ label: p.name, value: p.id })))
 const targets = ref<string[]>([])
 
-const props = defineProps<{ modelValue: boolean; pilgrimageId: string; point?: MapPoint | null }>()
+const props = defineProps<{
+  modelValue: boolean
+  pilgrimageId: string
+  point?: MapPoint | null
+  existingCategories?: string[]
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
-const categoryOptions = computed(() =>
-  CATEGORIES.map((value) => ({ label: t(`mapPoints.categories.${value}`), value })),
-)
+/** Predefiniowane kategorie + kategorie już użyte w tej pielgrzymce. */
+const categoryOptions = computed(() => {
+  const extra = (props.existingCategories ?? []).filter((c) => !MAP_POINT_CATEGORIES.includes(c))
+  return [...MAP_POINT_CATEGORIES, ...extra].map((value) => {
+    const key = `mapPoints.categories.${value}`
+    return { label: te(key) ? t(key) : value, value }
+  })
+})
 
 const form = ref({
   name: '',
   description: '',
-  category: 'other',
+  category: 'inne',
   icon: '',
   lat: 52.23 as number | null,
   lng: 21.01 as number | null,
-  distanceKm: undefined as number | undefined,
   isPublished: false,
 })
 const errors = ref<Record<string, string>>({})
@@ -45,11 +54,10 @@ const resetFromPoint = (): void => {
   form.value = {
     name: props.point?.name ?? '',
     description: props.point?.description ?? '',
-    category: props.point?.category ?? 'other',
+    category: props.point?.category ?? 'inne',
     icon: props.point?.icon ?? '',
     lat: props.point?.lat ?? 52.23,
     lng: props.point?.lng ?? 21.01,
-    distanceKm: props.point?.distanceKm,
     isPublished: props.point?.isPublished ?? false,
   }
   errors.value = {}
@@ -87,7 +95,6 @@ const save = async (): Promise<void> => {
     lng: form.value.lng,
     category: form.value.category || undefined,
     icon: form.value.icon.trim() || undefined,
-    distanceKm: form.value.distanceKm,
     isPublished: form.value.isPublished,
   })
   const next: Record<string, string> = {}
@@ -184,38 +191,19 @@ const save = async (): Promise<void> => {
             :options="categoryOptions"
             emit-value
             map-options
+            use-input
+            new-value-mode="add-unique"
             :label="t('mapPoints.category')"
+            :hint="t('mapPoints.categoryHint')"
             outlined
             stack-label
           />
-          <q-input
-            v-model="form.icon"
-            :label="t('mapPoints.icon')"
-            :hint="t('mapPoints.iconHint')"
-            outlined
-            stack-label
-          />
+          <IconPicker v-model="form.icon" />
 
           <CoordinatePicker v-model="coords" />
           <div v-if="errors.lat" class="text-negative text-caption">{{ errors.lat }}</div>
 
-          <div class="row q-col-gutter-md">
-            <div class="col-12 col-sm-6">
-              <q-input
-                v-model.number="form.distanceKm"
-                type="number"
-                step="any"
-                min="0"
-                :label="t('mapPoints.distanceKm')"
-                outlined
-                stack-label
-                clearable
-              />
-            </div>
-            <div class="col-12 col-sm-6 row items-center">
-              <q-toggle v-model="form.isPublished" :label="t('mapPoints.published')" />
-            </div>
-          </div>
+          <q-toggle v-model="form.isPublished" :label="t('mapPoints.published')" />
         </q-form>
       </q-card-section>
 

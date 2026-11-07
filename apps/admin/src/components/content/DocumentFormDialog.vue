@@ -5,12 +5,13 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notify } from 'quasar'
+import { format, Notify } from 'quasar'
 import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import type { PilgrimageDocument } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { resolveTargets } from '@/utils/targets'
+import { ATTACHMENT_ACCEPT, attachmentError, firstFile } from './MediaLinksEditor.vue'
 
 const { t } = useI18n()
 const session = useAdminSessionStore()
@@ -40,9 +41,23 @@ const targets = ref<string[]>([])
 const name = ref('')
 const description = ref('')
 const fileUrl = ref('')
+const pickedFile = ref<File | File[] | null>(null)
+const fileError = ref('')
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
+
+/** Nazwa i rozmiar wybranego pliku - czytelne dla osoby nietechnicznej. */
+const pickedLabel = computed(() => {
+  const single = firstFile(pickedFile.value)
+  return single ? `${single.name} (${format.humanStorageSize(single.size)})` : ''
+})
+
+const onFilePicked = (value: File | File[] | null): void => {
+  const single = firstFile(value)
+  fileError.value = single ? (attachmentError(single, 'document', 'documents') ?? '') : ''
+  if (fileError.value) pickedFile.value = null
+}
 
 watch(
   () => [props.modelValue, props.document] as const,
@@ -52,6 +67,8 @@ watch(
     name.value = doc?.name ?? ''
     description.value = doc?.description ?? ''
     fileUrl.value = doc?.fileUrl ?? ''
+    pickedFile.value = null
+    fileError.value = ''
     isPublished.value = doc?.isPublished ?? false
     targets.value = doc ? [] : [props.pilgrimageId]
     errors.value = {}
@@ -85,10 +102,20 @@ const save = async (): Promise<void> => {
   }
   busy.value = true
   try {
+    const file = firstFile(pickedFile.value)
+    const invalidKey = file ? attachmentError(file, 'document', 'documents') : null
+    if (invalidKey) {
+      errors.value = { form: t(invalidKey) }
+      return
+    }
     if (isEdit.value && props.document) {
-      const result = await session.repos.documents.update(props.document.id, parsed.data, {
-        expectedUpdatedAt: props.document.updatedAt,
-      })
+      const result = file
+        ? await session.repos.documents.updateWithFile(props.document.id, parsed.data, file, {
+            expectedUpdatedAt: props.document.updatedAt,
+          })
+        : await session.repos.documents.update(props.document.id, parsed.data, {
+            expectedUpdatedAt: props.document.updatedAt,
+          })
       if (!result.ok) {
         errors.value = { form: result.error.message || t('common.error') }
         return
@@ -97,7 +124,9 @@ const save = async (): Promise<void> => {
       let saved = 0
       let lastError = ''
       for (const target of resolved) {
-        const result = await session.repos.documents.create({ ...parsed.data, pilgrimage: target })
+        const result = file
+          ? await session.repos.documents.createWithFile({ ...parsed.data, pilgrimage: target }, file)
+          : await session.repos.documents.create({ ...parsed.data, pilgrimage: target })
         if (result.ok) saved += 1
         else lastError = result.error.message || t('common.error')
       }
@@ -161,6 +190,29 @@ const save = async (): Promise<void> => {
           :error="Boolean(errors.description)"
           :error-message="errors.description"
         />
+        <q-file
+          v-model="pickedFile"
+          :label="t('documents.filePick')"
+          outlined
+          stack-label
+          clearable
+          :accept="ATTACHMENT_ACCEPT.document"
+          :error="Boolean(fileError)"
+          :error-message="fileError ? t(fileError) : ''"
+          data-testid="admin-document-file"
+          @update:model-value="onFilePicked"
+        >
+          <template #prepend>
+            <q-icon name="mdi-file-upload" />
+          </template>
+        </q-file>
+        <p v-if="pickedLabel" class="text-caption text-grey-7" data-testid="admin-document-filename">
+          {{ pickedLabel }}
+        </p>
+        <p v-else-if="document?.file" class="text-caption text-grey-7">
+          {{ t('documents.fileStored') }}: {{ document.file }}
+        </p>
+        <p class="text-caption text-grey-7">{{ t('documents.fileExternalHint') }}</p>
         <q-input
           v-model="fileUrl"
           :label="t('documents.fileUrl')"

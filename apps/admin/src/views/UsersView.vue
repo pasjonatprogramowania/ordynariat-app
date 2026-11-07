@@ -13,6 +13,7 @@ import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserPilgrimageDialog from '@/components/users/UserPilgrimageDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import UserRoleDialog from '@/components/users/UserRoleDialog.vue'
 import { formatDateTime as formatDate } from '@/utils/dates'
 
@@ -30,7 +31,7 @@ const USER_SORT_FIELD: Readonly<Record<string, string>> = {
   lastLoginAt: 'last_login_at',
 }
 
-const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({
   page: 1,
   rowsPerPage: responsiveRowsPerPage.value,
@@ -174,6 +175,7 @@ useRefreshOnResume(() => fetchPage())
       :columns="columns"
       row-key="id"
       wrap-cells
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
@@ -254,6 +256,57 @@ useRefreshOnResume(() => fetchPage())
             </template>
           </q-td>
         </q-tr>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.email" :testid="`admin-user-row-${props.row.id}`">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('users.role') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="props.row.role === 'admin' ? 'primary' : 'grey-6'">
+                {{ roleOf(props.row) }}
+              </q-badge>
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('users.pilgrimage') }}</span>
+            <span class="rtc-value">{{ pilgrimageName(props.row.assignedPilgrimage) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('users.createdAt') }}</span>
+            <span class="rtc-value">{{ formatDate(props.row.createdAt) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('users.lastLoginAt') }}</span>
+            <span class="rtc-value">{{ formatDate(props.row.lastLoginAt) }}</span>
+          </div>
+          <template #actions>
+            <q-btn
+              v-if="session.isSuperadmin"
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-shield-account"
+              :label="t('users.grant')"
+              @click="openRole(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-map-marker-path"
+              :label="t('users.assign')"
+              @click="openPilgrimage(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-email-edit"
+              :label="t('users.emailTitle')"
+              @click="openEmail(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
     </q-table>
 

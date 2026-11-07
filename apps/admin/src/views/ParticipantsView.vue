@@ -14,6 +14,7 @@ import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -53,7 +54,7 @@ const selected = ref<Participant[]>([])
 
 // Stan początkowy z adresu (E3-04 § 7) - link do konkretnej strony i filtra działa po wklejeniu.
 const initial = tableStateFromQuery(route.query)
-const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({
   page: initial.page,
   // Link z adresu ma pierwszeństwo; bez niego telefon dostaje 10, desktop 50.
@@ -413,6 +414,7 @@ useRefreshOnResume(async () => {
       row-key="id"
       selection="multiple"
       wrap-cells
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :rows-number="total"
@@ -493,6 +495,66 @@ useRefreshOnResume(async () => {
             />
           </template>
         </q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard
+          :title="`${props.row.firstName} ${props.row.lastName}`"
+          :testid="`admin-row-${props.row.id}`"
+        >
+          <template #select>
+            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+          </template>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.status') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="participantStatusColor(props.row.status)">
+                {{ t(participantStatusKey(props.row.status)) }}
+              </q-badge>
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.group') }}</span>
+            <span class="rtc-value">{{ groupName(props.row.group) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.phone') }}</span>
+            <span class="rtc-value">{{ props.row.phone || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.email') }}</span>
+            <span class="rtc-value">{{ maskEmail(props.row.email) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('participants.created') }}</span>
+            <span class="rtc-value">{{ formatDate(props.row.createdAt) }}</span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-eye"
+              :label="t('common.open')"
+              :to="{ name: 'admin-participant', params: { id: props.row.id } }"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
       <template #no-data>
         <div class="full-width text-center q-pa-md" data-testid="admin-participants-empty">

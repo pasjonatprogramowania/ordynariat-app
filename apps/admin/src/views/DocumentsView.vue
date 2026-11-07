@@ -8,11 +8,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageDocument } from '@ordynariat/shared'
+import { COLLECTIONS } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -21,7 +24,7 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name', descending: false })
 
 const items = ref<PilgrimageDocument[]>([])
@@ -32,6 +35,16 @@ const editTarget = ref<PilgrimageDocument | null>(null)
 const deleteOpen = ref(false)
 const deleteTarget = ref<PilgrimageDocument | null>(null)
 const busy = ref(false)
+
+/** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
+const docHref = (doc: PilgrimageDocument): string | undefined => {
+  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  if (doc.file && base) return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file)
+  return doc.fileUrl
+}
+
+/** Etykieta łącza: nazwa pliku ze storage albo pełny URL zewnętrzny. */
+const docLabel = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl ?? ''
 
 const columns = computed(() => [
   { name: 'name', label: t('documents.name'), field: 'name', align: 'left' as const },
@@ -119,6 +132,7 @@ useRefreshOnResume(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-documents-list"
@@ -126,8 +140,8 @@ useRefreshOnResume(() => {
     >
       <template #body-cell-file="props">
         <q-td :props="props">
-          <a v-if="props.row.fileUrl" :href="props.row.fileUrl" target="_blank" rel="noopener">
-            {{ props.row.fileUrl }}
+          <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
+            {{ docLabel(props.row) }}
           </a>
           <span v-else>—</span>
         </q-td>
@@ -160,6 +174,50 @@ useRefreshOnResume(() => {
             @click="askDelete(props.row)"
           />
         </q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('documents.description') }}</span>
+            <span class="rtc-value">{{ props.row.description || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('documents.fileUrl') }}</span>
+            <span class="rtc-value">
+              <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
+                {{ docLabel(props.row) }}
+              </a>
+              <span v-else>—</span>
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('documents.published') }}</span>
+            <span class="rtc-value">
+              <q-icon
+                :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
+                :color="props.row.isPublished ? 'positive' : 'grey'"
+              />
+            </span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
     </q-table>
 

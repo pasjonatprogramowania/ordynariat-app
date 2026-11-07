@@ -12,7 +12,7 @@ import { Notify } from 'quasar'
 import { newsFormSchema } from '@ordynariat/shared'
 import type { NewsItem, Person } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
-import MediaLinksEditor, { type MediaLinks } from './MediaLinksEditor.vue'
+import MediaLinksEditor, { type MediaLinks, attachmentError, firstFile } from './MediaLinksEditor.vue'
 import PersonSelect from './PersonSelect.vue'
 
 const { t } = useI18n()
@@ -40,6 +40,8 @@ const title = ref('')
 const excerpt = ref('')
 const body = ref('')
 const media = ref<MediaLinks>({})
+const imageFile = ref<File | File[] | null>(null)
+const attachmentFile = ref<File | File[] | null>(null)
 const isPublished = ref(false)
 const publishedAt = ref('')
 const authorId = ref<string | null>(null)
@@ -63,6 +65,8 @@ watch(
       linkUrl: item?.linkUrl,
       linkTitle: item?.linkTitle,
     }
+    imageFile.value = null
+    attachmentFile.value = null
     isPublished.value = item?.isPublished ?? false
     publishedAt.value = item?.publishedAt?.slice(0, 10) ?? ''
     authorId.value = null
@@ -113,12 +117,32 @@ const save = async (): Promise<void> => {
   }
   busy.value = true
   try {
+    const image = firstFile(imageFile.value)
+    const file = firstFile(attachmentFile.value)
+    const invalidKey =
+      (image ? attachmentError(image, 'image', 'news') : null) ??
+      (file ? attachmentError(file, 'document', 'news') : null)
+    if (invalidKey) {
+      errors.value = { form: t(invalidKey) }
+      return
+    }
+    const files = {
+      ...(image ? { image } : {}),
+      ...(file ? { file } : {}),
+    }
+    const hasFiles = image !== null || file !== null
     const result =
       isEdit.value && props.news
-        ? await session.repos.news.update(props.news.id, parsed.data, {
-            expectedUpdatedAt: props.news.updatedAt,
-          })
-        : await session.repos.news.create(parsed.data)
+        ? hasFiles
+          ? await session.repos.news.updateWithFiles(props.news.id, parsed.data, files, {
+              expectedUpdatedAt: props.news.updatedAt,
+            })
+          : await session.repos.news.update(props.news.id, parsed.data, {
+              expectedUpdatedAt: props.news.updatedAt,
+            })
+        : hasFiles
+          ? await session.repos.news.createWithFiles(parsed.data, files)
+          : await session.repos.news.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return
@@ -171,7 +195,13 @@ const save = async (): Promise<void> => {
           :error-message="errors.body"
         />
 
-        <MediaLinksEditor v-model="media" />
+        <MediaLinksEditor
+          v-model="media"
+          v-model:image-file="imageFile"
+          v-model:attachment-file="attachmentFile"
+          :existing-image="props.news?.image"
+          :existing-file="props.news?.file"
+        />
 
         <div class="row q-col-gutter-sm items-center">
           <div class="col-12 col-sm-6">

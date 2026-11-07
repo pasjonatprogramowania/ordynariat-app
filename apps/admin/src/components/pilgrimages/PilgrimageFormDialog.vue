@@ -167,15 +167,15 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog :model-value="modelValue" persistent @update:model-value="close">
-    <q-card style="min-width: 360px; max-width: 560px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">
           {{ isEdit ? t('pilgrimages.edit') : t('pilgrimages.create') }}
         </div>
       </q-card-section>
 
-      <q-card-section>
-        <q-form data-testid="admin-pilgrimage-form" class="q-gutter-sm" @submit.prevent="save">
+      <q-card-section class="admin-dialog-body admin-form">
+        <q-form data-testid="admin-pilgrimage-form" class="admin-form" @submit.prevent="save">
           <q-banner v-if="errors.form" dense class="bg-negative text-white">
             {{ errors.form }}
           </q-banner>
@@ -324,7 +324,7 @@ const save = async (): Promise<void> => {
         </q-form>
       </q-card-section>
 
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

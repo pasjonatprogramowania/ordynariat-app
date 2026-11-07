@@ -152,6 +152,17 @@ const RESERVE_ADMIN: Record<string, string> = {
   'users.granted': 'E3-11',
   'users.registrations': 'E3-11',
   'users.revoked': 'E3-11',
+  // ADR-0038: klucze budowane dynamicznie w `attachmentError`
+  // (`${scope}.imageTooBig` itd., MediaLinksEditor.vue) i wołane przez
+  // `t(invalidKey)` w dialogach. Skaner T-13 nie widzi szablonu `${scope}.`,
+  // więc te 6 kluczy jest jawnie wymienionych, żeby test B nie zgłaszał ich
+  // jako martwe. Usunięcie wpisu = zmiana `attachmentError` na klucze statyczne.
+  'news.imageTooBig': 'ADR-0038',
+  'news.fileTooBig': 'ADR-0038',
+  'news.imageBadType': 'ADR-0038',
+  'news.fileBadType': 'ADR-0038',
+  'documents.fileTooBig': 'ADR-0038',
+  'documents.fileBadType': 'ADR-0038',
 }
 
 describe('i18n — spójność kluczy (T-13)', () => {

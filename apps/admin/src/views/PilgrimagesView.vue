@@ -10,12 +10,15 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { PILGRIMAGE_STATUSES } from '@/utils/pilgrimages'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
+import { useResponsiveTable } from '@/composables/useResponsiveTable'
 
 const { t } = useI18n()
 const router = useRouter()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
 const canManage = computed(() => session.isSuperadmin)
+const { isGrid } = useResponsiveTable()
 
 const statusFilter = ref<PilgrimageStatus | null>(null)
 const formOpen = ref(false)
@@ -173,6 +176,7 @@ const confirmDelete = async (): Promise<void> => {
       row-key="id"
       :loading="context.loading"
       hide-pagination
+      :grid="isGrid"
       :rows-per-page-options="[0]"
       :no-data-label="t('pilgrimages.empty')"
     >
@@ -247,6 +251,75 @@ const confirmDelete = async (): Promise<void> => {
           </q-td>
         </q-tr>
       </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name" :testid="`admin-pilgrimage-row-${props.row.id}`">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('pilgrimages.dates') }}</span>
+            <span class="rtc-value">
+              {{ formatDate(props.row.startDate) }} – {{ formatDate(props.row.endDate) }}
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('pilgrimages.status') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="props.row.id === context.activeId ? 'positive' : 'grey-6'">
+                {{
+                  props.row.id === context.activeId
+                    ? t('pilgrimages.active')
+                    : t(`pilgrimages.statusLabel.${props.row.status}`)
+                }}
+              </q-badge>
+            </span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-open-in-new"
+              :label="t('common.open')"
+              @click="openDetail(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-account-group"
+              :label="t('pilgrimages.participants')"
+              @click="openParticipants(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              v-if="canManage"
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-archive"
+              :label="t('pilgrimages.archive')"
+              :loading="busyId === props.row.id"
+              @click="askArchive(props.row)"
+            />
+            <q-btn
+              v-if="canManage"
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              :aria-label="t('pilgrimages.hardDelete')"
+              :loading="busyId === props.row.id"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
+      </template>
     </q-table>
 
     <PilgrimageFormDialog
@@ -318,20 +391,5 @@ const confirmDelete = async (): Promise<void> => {
 
 .pilgrimage-actions {
   flex-wrap: wrap;
-}
-
-/* Telefon: same ikony akcji, żeby wiersz nie rozciągał się na cały ekran. */
-@media (max-width: 599px) {
-  .pilgrimage-actions {
-    flex-wrap: nowrap;
-  }
-
-  .pilgrimage-actions :deep(.q-btn__content) {
-    font-size: 0;
-  }
-
-  .pilgrimage-actions :deep(.q-icon) {
-    font-size: 24px;
-  }
 }
 </style>

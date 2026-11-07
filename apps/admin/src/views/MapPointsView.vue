@@ -16,10 +16,12 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
+import MapRouteFormDialog from '@/components/content/MapRouteFormDialog.vue'
+import type { MapRoute } from '@ordynariat/shared'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
-import { categoryIcon, clusterPoints } from '@/utils/mapPoints'
+import { clusterPoints, markerHtml } from '@/utils/mapPoints'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
@@ -37,8 +39,14 @@ const busy = ref(false)
 const columns = computed(() => [
   { name: 'name', label: t('mapPoints.name'), field: 'name', align: 'left' as const },
   { name: 'category', label: t('mapPoints.category'), field: 'category', align: 'left' as const },
-  { name: 'distanceKm', label: t('mapPoints.distanceKm'), field: 'distanceKm', align: 'left' as const },
   { name: 'published', label: t('mapPoints.published'), field: 'isPublished', align: 'left' as const },
+  { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
+])
+
+const routeColumns = computed(() => [
+  { name: 'name', label: t('mapRoutes.name'), field: 'name', align: 'left' as const },
+  { name: 'legs', label: t('mapRoutes.legs'), field: 'from', align: 'left' as const },
+  { name: 'published', label: t('mapRoutes.published'), field: 'isPublished', align: 'left' as const },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
@@ -56,15 +64,13 @@ const CLUSTER_MAX_ZOOM = 15
 const CLUSTER_GRID_PX = 44
 
 /**
- * Ikona markera w divIcon: nazwa `mdi-*` to ikona fontu MDI (panel ładuje go
- * globalnie w main.ts), każda inna wartość to emoji wpisane przez organizatora.
+ * Ikona markera w divIcon - HTML z `markerHtml` (ta sama reguła co w webie:
+ * `mdi-*` to ikona MDI, reszta to emoji; panel ładuje font MDI w main.ts).
  */
-const markIcon = (name: string): L.DivIcon =>
+const markIcon = (icon: string | undefined, category: string | undefined): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: name.startsWith('mdi-')
-      ? `<i class="mdi ${name}" style="font-size:28px;color:#35444C;filter:drop-shadow(0 1px 1px #fff)"></i>`
-      : `<span style="font-size:26px;line-height:1">${escapeHtml(name)}</span>`,
+    html: markerHtml(icon, category),
     iconSize: [28, 28],
     iconAnchor: [14, 28],
     popupAnchor: [0, -24],
@@ -82,7 +88,7 @@ const addMarker = (point: MapPoint): void => {
   if (!markersLayer) return
   const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
   L.marker([point.lat, point.lng], {
-    icon: markIcon(point.icon || categoryIcon(point.category)),
+    icon: markIcon(point.icon, point.category),
     title: point.name,
   })
     .bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
@@ -102,7 +108,7 @@ const spiderfy = (currentMap: L.Map, clustered: MapPoint[], lat: number, lng: nu
     const latlng = currentMap.unproject(position, zoom)
     const description = point.description ? `<br>${escapeHtml(point.description)}` : ''
     const marker = L.marker(latlng, {
-      icon: markIcon(point.icon || categoryIcon(point.category)),
+      icon: markIcon(point.icon, point.category),
       title: point.name,
     }).bindPopup(`<strong>${escapeHtml(point.name)}</strong>${description}`)
     spiderLayer?.addLayer(marker)
@@ -116,6 +122,42 @@ const spiderfy = (currentMap: L.Map, clustered: MapPoint[], lat: number, lng: nu
       ),
     )
   })
+}
+
+/** Trasy (kontrakt `map_routes`) - repo dowiezie równoległy agent B1. */
+type MapRoutesRepo = {
+  list: (
+    pilgrimageId: string,
+  ) => Promise<{ ok: true; data: MapRoute[] } | { ok: false; error: { message: string } }>
+  remove: (id: string) => Promise<{ ok: true } | { ok: false; error: { message: string } }>
+}
+
+const routesRepo = (): MapRoutesRepo | null =>
+  (session.repos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
+
+const routes = ref<MapRoute[]>([])
+const routesLayer: { current: L.LayerGroup | null } = { current: null }
+
+/** Trasa to linia między punktami - rysowana, gdy obie końcówki istnieją. */
+const syncRoutes = (): void => {
+  const layer = routesLayer.current
+  if (!map || !layer) return
+  layer.clearLayers()
+  const byId = new Map(points.value.map((point) => [point.id, point]))
+  for (const route of routes.value) {
+    const from = byId.get(route.from)
+    const to = byId.get(route.to)
+    if (!from || !to) continue
+    layer.addLayer(
+      L.polyline(
+        [
+          [from.lat, from.lng],
+          [to.lat, to.lng],
+        ],
+        { color: '#35444C', weight: 3, opacity: 0.8, dashArray: '8 6' },
+      ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
+    )
+  }
 }
 
 /** Markery zawsze z bieżącej listy - jedno miejsce synchronizacji z tabelą. */
@@ -152,6 +194,7 @@ const syncMarkers = (): void => {
       { padding: [24, 24], maxZoom: CLUSTER_MAX_ZOOM },
     )
   }
+  syncRoutes()
 }
 
 /** Klik w wiersz listy: wyśrodkuj punkt i pokaż pojedyncze ikony. */
@@ -174,8 +217,27 @@ const fetchAll = async (): Promise<void> => {
     }
     points.value = result.data
     syncMarkers()
+    await fetchRoutes()
   } finally {
     loading.value = false
+  }
+}
+
+/** Trasy są opcjonalne, dopóki B1 nie dowiezie repo `mapRoutes`. */
+const fetchRoutes = async (): Promise<void> => {
+  const repo = routesRepo()
+  if (!repo) {
+    routes.value = []
+    return
+  }
+  const result = await repo.list(pilgrimageId.value)
+  if (result.ok) {
+    routes.value = [...result.data].sort(
+      (a, b) =>
+        (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+        a.name.localeCompare(b.name, 'pl'),
+    )
+    syncRoutes()
   }
 }
 
@@ -191,6 +253,7 @@ onMounted(async () => {
     }).addTo(map)
     markersLayer = L.layerGroup().addTo(map)
     spiderLayer = L.layerGroup().addTo(map)
+    routesLayer.current = L.layerGroup().addTo(map)
     map.on('zoomend', () => {
       spiderLayer?.clearLayers()
       syncMarkers()
@@ -214,8 +277,18 @@ onBeforeUnmount(() => {
   markersLayer = null
 })
 
-const categoryLabel = (point: MapPoint): string =>
-  point.category ? t(`mapPoints.categories.${point.category}`) : t('mapPoints.categories.other')
+/** Własna kategoria organizatora nie ma klucza tłumaczenia - pokazujemy ją wprost. */
+const categoryLabel = (point: MapPoint): string => {
+  if (!point.category) return t('mapPoints.categories.inne')
+  const key = `mapPoints.categories.${point.category}`
+  return te(key) ? t(key) : point.category
+}
+
+const existingCategories = computed(() => [
+  ...new Set(points.value.map((point) => point.category).filter((c): c is string => Boolean(c))),
+])
+
+const pointName = (id: string): string => points.value.find((p) => p.id === id)?.name ?? '…'
 
 /* ------------------------- tworzenie / edycja ------------------------- */
 
@@ -230,6 +303,47 @@ const openCreate = (): void => {
 const openEdit = (point: MapPoint): void => {
   formTarget.value = point
   formOpen.value = true
+}
+
+/* ------------------------- trasy: tworzenie / edycja / usuwanie ------------------------- */
+
+const routeFormOpen = ref(false)
+const routeFormTarget = ref<MapRoute | null>(null)
+const routeDeleteOpen = ref(false)
+const routeDeleteTarget = ref<MapRoute | null>(null)
+
+const openCreateRoute = (): void => {
+  routeFormTarget.value = null
+  routeFormOpen.value = true
+}
+
+const openEditRoute = (route: MapRoute): void => {
+  routeFormTarget.value = route
+  routeFormOpen.value = true
+}
+
+const askDeleteRoute = (route: MapRoute): void => {
+  routeDeleteTarget.value = route
+  routeDeleteOpen.value = true
+}
+
+const confirmDeleteRoute = async (): Promise<void> => {
+  const target = routeDeleteTarget.value
+  const repo = routesRepo()
+  if (!target || !repo) return
+  busy.value = true
+  try {
+    const result = await repo.remove(target.id)
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    routeDeleteOpen.value = false
+    Notify.create({ type: 'positive', message: t('mapRoutes.removed') })
+    await fetchRoutes()
+  } finally {
+    busy.value = false
+  }
 }
 
 useRefreshOnResume(() => {
@@ -333,6 +447,50 @@ const confirmDelete = async (): Promise<void> => {
       </template>
     </q-table>
 
+    <h2 class="text-subtitle1 q-mt-lg q-mb-sm">{{ t('mapRoutes.title') }}</h2>
+
+    <q-table
+      separator="horizontal"
+      :rows="routes"
+      :columns="routeColumns"
+      row-key="id"
+      :loading="loading"
+      data-testid="admin-maproutes-table"
+      :no-data-label="t('mapRoutes.empty')"
+    >
+      <template #body-cell-legs="props">
+        <q-td :props="props">{{ pointName(props.row.from) }} → {{ pointName(props.row.to) }}</q-td>
+      </template>
+      <template #body-cell-published="props">
+        <q-td :props="props">
+          <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+            {{ props.row.isPublished ? t('mapRoutes.published') : t('common.no') }}
+          </q-badge>
+        </q-td>
+      </template>
+      <template #body-cell-actions="props">
+        <q-td :props="props" class="text-right">
+          <q-btn
+            flat
+            round
+            icon="mdi-pencil"
+            class="utd-touch"
+            :aria-label="t('common.edit')"
+            @click.stop="openEditRoute(props.row)"
+          />
+          <q-btn
+            flat
+            round
+            icon="mdi-delete"
+            color="negative"
+            class="utd-touch"
+            :aria-label="t('common.delete')"
+            @click.stop="askDeleteRoute(props.row)"
+          />
+        </q-td>
+      </template>
+    </q-table>
+
     <div class="admin-actions-bar">
       <q-btn
         color="primary"
@@ -342,13 +500,32 @@ const confirmDelete = async (): Promise<void> => {
         class="admin-actions-bar__button"
         @click="openCreate"
       />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-ray-start-arrow"
+        :label="t('mapRoutes.create')"
+        class="admin-actions-bar__button"
+        :disable="points.length < 2"
+        @click="openCreateRoute"
+      />
     </div>
 
     <MapPointFormDialog
       v-model="formOpen"
       :pilgrimage-id="pilgrimageId"
       :point="formTarget"
+      :existing-categories="existingCategories"
       @saved="fetchAll"
+    />
+
+    <MapRouteFormDialog
+      v-model="routeFormOpen"
+      :pilgrimage-id="pilgrimageId"
+      :points="points"
+      :route="routeFormTarget"
+      @saved="fetchRoutes"
     />
 
     <q-dialog v-model="deleteOpen" persistent>
@@ -376,6 +553,27 @@ const confirmDelete = async (): Promise<void> => {
             :disable="deleteMismatch"
             :loading="busy"
             @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="routeDeleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('mapRoutes.removeTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('mapRoutes.removeConfirm', { name: routeDeleteTarget?.name }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="routeDeleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="busy"
+            @click="confirmDeleteRoute"
           />
         </q-card-actions>
       </q-card>

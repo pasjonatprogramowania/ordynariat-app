@@ -13,6 +13,7 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PersonFormDialog from '@/components/content/PersonFormDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -21,7 +22,7 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name', descending: false })
 
 const items = ref<Person[]>([])
@@ -119,6 +120,7 @@ useRefreshOnResume(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-people-list"
@@ -144,6 +146,40 @@ useRefreshOnResume(() => {
             @click="askDelete(props.row)"
           />
         </q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('people.role') }}</span>
+            <span class="rtc-value">{{ props.row.role || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('people.phone') }}</span>
+            <span class="rtc-value">{{ props.row.phone || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('people.email') }}</span>
+            <span class="rtc-value">{{ props.row.email || '—' }}</span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
     </q-table>
 

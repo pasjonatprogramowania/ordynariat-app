@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
-import { canPublishContent, prayerFormSchema, slugify } from '@ordynariat/shared'
+import { prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { stripHtml } from '@/utils/gdpr'
@@ -31,8 +31,6 @@ const open = computed({
 })
 
 const isEdit = computed(() => Boolean(props.prayer))
-/** Bramka publikacji (ADR-0018) - formularz nie edytuje pól proweniencji. */
-const provenanceReady = computed(() => canPublishContent(props.prayer?.provenance))
 
 const title = ref('')
 const slug = ref('')
@@ -43,6 +41,50 @@ const body = ref('')
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
+/** Istniejące wartości do podpowiedzi (wpis własnej wartości dozwolony). */
+const categoryOptions = ref<string[]>([])
+const subtitleOptions = ref<string[]>([])
+
+/** Pobranie istniejących kategorii i podtytułów pielgrzymki. */
+const loadOptions = async (): Promise<void> => {
+  const [cats, all] = await Promise.all([
+    session.repos.prayers.categories(props.pilgrimageId),
+    session.repos.prayers.list(props.pilgrimageId),
+  ])
+  const base = cats.ok ? cats.data : []
+  const current = category.value.trim()
+  categoryOptions.value = current && !base.includes(current) ? [...base, current] : [...base]
+  const subs = new Set<string>()
+  if (all.ok) {
+    for (const p of all.data) {
+      const s = (p.subtitle ?? '').trim()
+      if (s) subs.add(s)
+    }
+  }
+  const curSub = subtitle.value.trim()
+  if (curSub) subs.add(curSub)
+  subtitleOptions.value = [...subs].sort((a, b) => a.localeCompare(b, 'pl'))
+}
+
+/** Wpisanie nowej wartości (Enter) dopisuje ją do listy opcji. */
+const onNewCategory = (
+  val: string,
+  done: (item?: unknown, mode?: 'toggle' | 'add' | 'add-unique') => void,
+): void => {
+  const v = val.trim()
+  if (v && !categoryOptions.value.includes(v)) categoryOptions.value = [...categoryOptions.value, v]
+  done(v || val, 'add-unique')
+}
+
+/** Wpisanie nowego podtytułu (Enter) dopisuje go do listy opcji. */
+const onNewSubtitle = (
+  val: string,
+  done: (item?: unknown, mode?: 'toggle' | 'add' | 'add-unique') => void,
+): void => {
+  const v = val.trim()
+  if (v && !subtitleOptions.value.includes(v)) subtitleOptions.value = [...subtitleOptions.value, v]
+  done(v || val, 'add-unique')
+}
 
 /** Przepisanie danych modlitwy do formularza przy otwarciu. */
 watch(
@@ -56,8 +98,9 @@ watch(
     category.value = prayer?.category ?? ''
     subtitle.value = prayer?.subtitle ?? ''
     body.value = prayer?.body ?? ''
-    isPublished.value = canPublishContent(prayer?.provenance) ? (prayer?.isPublished ?? false) : false
+    isPublished.value = prayer?.isPublished ?? false
     errors.value = {}
+    void loadOptions()
   },
   { immediate: true },
 )
@@ -79,8 +122,8 @@ const save = async (): Promise<void> => {
     pilgrimage: props.pilgrimageId,
     slug: slug.value.trim(),
     title: title.value.trim(),
-    category: category.value.trim() || undefined,
-    subtitle: subtitle.value.trim() || undefined,
+    category: (category.value ?? '').trim() || undefined,
+    subtitle: (subtitle.value ?? '').trim() || undefined,
     body: cleaned,
     isPublished: isPublished.value,
     provenance: props.prayer?.provenance,
@@ -117,11 +160,11 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog v-model="open" persistent data-testid="admin-prayer-form">
-    <q-card style="min-width: 360px; max-width: 600px">
+    <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ isEdit ? t('prayers.edit') : t('prayers.create') }}</div>
       </q-card-section>
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body admin-form">
         <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
         <q-input
           v-model="title"
@@ -140,21 +183,33 @@ const save = async (): Promise<void> => {
           :error-message="errors.slug"
           @update:model-value="slugTouched = true"
         />
-        <q-input
+        <q-select
           v-model="category"
+          :options="categoryOptions"
+          use-input
+          input-debounce="0"
+          new-value-mode="add-unique"
           :label="t('prayers.category')"
           outlined
           dense
+          clearable
           :error="Boolean(errors.category)"
           :error-message="errors.category"
+          @new-value="onNewCategory"
         />
-        <q-input
+        <q-select
           v-model="subtitle"
+          :options="subtitleOptions"
+          use-input
+          input-debounce="0"
+          new-value-mode="add-unique"
           :label="t('prayers.subtitle')"
           outlined
           dense
+          clearable
           :error="Boolean(errors.subtitle)"
           :error-message="errors.subtitle"
+          @new-value="onNewSubtitle"
         />
         <q-input
           v-model="body"
@@ -164,12 +219,8 @@ const save = async (): Promise<void> => {
           :error="Boolean(errors.body)"
           :error-message="errors.body"
         />
-        <q-toggle v-model="isPublished" :label="t('prayers.status')" :disable="!provenanceReady" />
-        <div v-if="!provenanceReady" class="text-caption text-grey-7">
-          {{ t('prayers.provenanceLocked') }}
-        </div>
       </q-card-section>
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

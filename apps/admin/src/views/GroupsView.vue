@@ -14,6 +14,7 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -22,7 +23,7 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
 
 const groups = ref<Group[]>([])
@@ -168,6 +169,7 @@ useRefreshOnResume(() => {
       :rows="sortedGroups"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       :no-data-label="t('groups.empty')"
@@ -207,6 +209,52 @@ useRefreshOnResume(() => {
             @click="askDelete(props.row)"
           />
         </q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('groups.leaderName') }}</span>
+            <span class="rtc-value">{{ props.row.leaderName || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('groups.color') }}</span>
+            <span class="rtc-value">
+              <span
+                v-if="props.row.color"
+                class="inline-block"
+                :style="{
+                  backgroundColor: props.row.color,
+                  width: '16px',
+                  height: '16px',
+                  verticalAlign: 'middle',
+                }"
+              />
+              <span v-else>—</span>
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('groups.participantsCount') }}</span>
+            <span class="rtc-value">{{ memberCount[props.row.id] ?? 0 }}</span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
       <template #no-data>
         <div class="full-width text-center q-pa-md">{{ t('groups.empty') }}</div>

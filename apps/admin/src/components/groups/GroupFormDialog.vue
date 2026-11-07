@@ -100,11 +100,11 @@ const save = async (): Promise<void> => {
 
 <template>
   <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
-    <q-card style="min-width: 360px; max-width: 520px" data-testid="admin-group-form">
+    <q-card class="admin-dialog-card" data-testid="admin-group-form">
       <q-card-section>
         <div class="text-h6">{{ props.group ? t('groups.edit') : t('groups.create') }}</div>
       </q-card-section>
-      <q-card-section class="q-gutter-sm">
+      <q-card-section class="admin-dialog-body admin-form">
         <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
         <q-input
           v-model="form.name"
@@ -130,7 +130,7 @@ const save = async (): Promise<void> => {
           <div v-if="errors.color" class="text-negative text-caption q-mt-xs">{{ errors.color }}</div>
         </div>
       </q-card-section>
-      <q-card-actions align="right">
+      <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>

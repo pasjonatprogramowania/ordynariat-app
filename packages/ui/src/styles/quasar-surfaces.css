@@ -272,6 +272,45 @@ body.body--dark .admin-dialog-actions {
 }
 
 /*
+ * Równa wysokość pól w rzędach dialogów (AGENTS.md: miękka geometria).
+ * Kolumna jest flexem, a pole rozciąga się na całą szerokość - pola w jednym
+ * `.row` trzymają równy dół także przy komunikacie błędu. Nie ruszamy
+ * `q-col-gutter-*` (marginesy Quasara zostają), tylko wyrównanie w pionie.
+ */
+.admin-form .row > [class*='col-'] {
+  display: flex;
+  align-items: stretch;
+}
+
+.admin-form .row > [class*='col-'] > .q-field,
+.admin-form .row > [class*='col-'] > .q-toggle,
+.admin-form .row > [class*='col-'] > .q-select {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+/*
+ * Focus w polach Quasara (WCAG 2.4.7): globalny prostokąt `:focus-visible`
+ * zostaje na przyciskach i innych kontrolkach, ale na polach go gasimy
+ * (brzydki obrys na całym polu) i zamiast tego podświetlamy sam obrys
+ * kontrolki subtelną poświatą w kolorze akcentu.
+ */
+.q-field:focus-visible,
+.q-field :focus-visible {
+  outline: none !important;
+}
+
+.q-field--outlined .q-field__control:focus-within {
+  outline: none;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-accent) 55%, transparent);
+}
+
+.q-field--outlined.q-field--focused .q-field__control:before {
+  border-color: var(--q-accent);
+}
+
+/*
  * Tabele: zaokrąglone narożniki nagłówka i stopki. Wewnętrzna warstwa
  * `.q-table__middle` nadal przewija się poziomo na telefonie.
  */

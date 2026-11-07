@@ -14,6 +14,7 @@ import { useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import SongFormDialog from '@/components/content/SongFormDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -22,7 +23,7 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
 
 const items = ref<Song[]>([])
@@ -254,6 +255,7 @@ useRefreshOnResume(() => {
       :rows="items"
       :columns="columns"
       row-key="id"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :rows-number="total"
       :loading="loading"
@@ -307,6 +309,58 @@ useRefreshOnResume(() => {
             @click="askDelete(props.row)"
           />
         </q-td>
+      </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.title">
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('songs.category') }}</span>
+            <span class="rtc-value">{{ props.row.category || '—' }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('songs.status') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+                {{ statusLabel(props.row) }}
+              </q-badge>
+              <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
+                {{ t('common.requiresReview') }}
+              </q-badge>
+            </span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('songs.lines') }}</span>
+            <span class="rtc-value">{{ props.row.lines.length }}</span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
+              :label="props.row.isPublished ? t('songs.unpublish') : t('songs.publish')"
+              :disable="!props.row.isPublished && !canPublish(props.row)"
+              :loading="busyId === props.row.id"
+              data-testid="admin-song-publish"
+              @click="togglePublish(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
       </template>
     </q-table>
 

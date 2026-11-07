@@ -133,6 +133,12 @@ describe('SongsView - serwerowa paginacja', () => {
     )
   })
 
+  it('tabela nie jest w trybie grid na desktopie (karty tylko na mobile)', async () => {
+    const wrapper = await mountSongs()
+
+    expect(wrapper.findComponent(QTable).props('grid')).toBe(false)
+  })
+
   it('szukanie idzie do serwera i pokazuje rekord spoza pierwszej strony', async () => {
     const wrapper = await mountSongs()
 

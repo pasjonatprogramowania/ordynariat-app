@@ -21,8 +21,11 @@ export function defaultRowsPerPage(width: number): 10 | 25 | 50 {
 export function useResponsiveTable(): {
   rowsPerPage: ComputedRef<number>
   rowsPerPageOptions: number[]
+  /** Telefon (< 1024 px, `md`): QTable renderuje się jako karty (`grid`). */
+  isGrid: ComputedRef<boolean>
 } {
   const $q = useQuasar()
   const rowsPerPage = computed(() => defaultRowsPerPage($q.screen.width))
-  return { rowsPerPage, rowsPerPageOptions: ROWS_PER_PAGE_OPTIONS }
+  const isGrid = computed(() => $q.screen.lt.md)
+  return { rowsPerPage, rowsPerPageOptions: ROWS_PER_PAGE_OPTIONS, isGrid }
 }
