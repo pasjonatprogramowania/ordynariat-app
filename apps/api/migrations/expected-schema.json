@@ -243,6 +243,26 @@
       "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
     },
+    "map_routes": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "description": "text",
+        "from": "relation",
+        "is_published": "bool",
+        "name": "text",
+        "pilgrimage": "relation",
+        "sort_order": "number",
+        "to": "relation",
+        "updated": "autodate"
+      },
+      "indexes": ["CREATE INDEX `idx_map_routes_pilgrimage` ON `map_routes` (`pilgrimage`)"],
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || ((@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) && pilgrimage.status = \"published\" && is_published = true) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\" && is_published = true)",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || ((@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) && pilgrimage.status = \"published\" && is_published = true) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\" && is_published = true)",
+      "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
+    },
     "news": {
       "type": "base",
       "fields": {
@@ -252,7 +272,9 @@
         "body": "text",
         "created": "autodate",
         "excerpt": "text",
+        "file": "file",
         "file_url": "url",
+        "image": "file",
         "image_url": "url",
         "is_published": "bool",
         "link_title": "text",
@@ -341,6 +363,7 @@
       "fields": {
         "created": "autodate",
         "description": "text",
+        "file": "file",
         "file_url": "text",
         "is_published": "bool",
         "name": "text",

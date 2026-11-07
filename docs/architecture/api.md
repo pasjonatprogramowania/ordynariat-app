@@ -107,6 +107,7 @@ Konwencja ścieżek (wbudowane API PocketBase, żadnych własnych CRUD):
 | `plan_days` | jak `songs` | admin | admin | jak wyżej |
 | `events` | pielgrzymka `published` i dzień `is_published` | admin | admin | warunek idzie przez relację `day` |
 | `map_points` | jak `songs` | admin | admin | jak `songs` |
+| `map_routes` | jak `songs` | admin | admin | trasa łączy 2 punkty tej samej pielgrzymki (ADR-0037) |
 | `user_points` | wyłącznie właściciel | właściciel | właściciel | `user = @request.auth.id` wszędzie |
 | `favorites` | wyłącznie właściciel | właściciel | właściciel | jak wyżej (polimorficzne `item_type`/`item_id`) |
 | `push_subscriptions` | wyłącznie właściciel | właściciel | właściciel | organizator nie widzi subskrypcji |
@@ -554,7 +555,17 @@ curl -sS "$BASE/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGR
 curl -sS -X POST "$BASE/api/collections/map_points/records" \
   -H "Content-Type: application/json" \
   --oauth2-bearer "$TOKEN" \
-  -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Kaplica polowa", "lat": 52.2297, "lng": 21.0122, "category": "kaplica", "distance_km": 2.4, "is_published": true}'
+  -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Kaplica polowa", "lat": 52.2297, "lng": 21.0122, "category": "kaplica", "is_published": true}'
+```
+
+### map_routes
+
+```bash
+# api-example: map-routes-list
+# expected: 200
+# Trasy pielgrzymki (odcinki między punktami mapy, ADR-0037).
+curl -sS "$BASE/api/collections/map_routes/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
+  --oauth2-bearer "$TOKEN"
 ```
 
 ### news

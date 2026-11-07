@@ -15,6 +15,7 @@ export const COLLECTIONS = {
   planDays: 'plan_days',
   events: 'events',
   mapPoints: 'map_points',
+  mapRoutes: 'map_routes',
   news: 'news',
   people: 'people',
   pilgrimageDocuments: 'pilgrimage_documents',
@@ -62,7 +63,7 @@ export const OTP_MAX_ATTEMPTS = 5
 export const API_TIMEOUT_MS = 3000
 
 /** Wersja schematu cache - podniesienie kasuje cache bez migracji (F-06). */
-export const CACHE_SCHEMA_VERSION = 3
+export const CACHE_SCHEMA_VERSION = 4
 
 /**
  * Aplikacja w ramach jednego originu. W APK pielgrzym i panel organizatora
@@ -108,6 +109,7 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
   plan_days: 100,
   events: 300,
   map_points: 200,
+  map_routes: 200,
   news: 100,
   people: 100,
   pilgrimage_documents: 100,

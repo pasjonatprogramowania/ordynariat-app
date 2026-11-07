@@ -264,10 +264,29 @@ export interface MapPoint {
   description?: string
   lat: number
   lng: number
+  /** Wolny tekst - własne typy organizatora, NIE select w bazie (ADR-0037). */
   category?: string
   icon?: string
-  distanceKm?: number
   isPublished: boolean
+  updatedAt?: string
+}
+
+/**
+ * Trasa między dwoma punktami mapy (ADR-0037).
+ * Kontrakt dla UI: `from`/`to` to ID rekordów `map_points` z tej samej pielgrzymki.
+ */
+export interface MapRoute {
+  id: string
+  pilgrimage: string
+  name: string
+  description?: string
+  /** ID punktu początkowego (`map_points`). */
+  from: string
+  /** ID punktu końcowego (`map_points`). */
+  to: string
+  isPublished: boolean
+  sortOrder?: number
+  createdAt?: string
   updatedAt?: string
 }
 
@@ -295,12 +314,15 @@ export interface Person {
   updatedAt?: string
 }
 
-/** Dokument pielgrzymki (PDF lub link) - widoczny dla przypisanego pielgrzyma. */
+/** Dokument pielgrzymki (PDF lub link) - widoczny dla przypisanego pielgrzyma.
+ * `file` to nazwa pliku w storage PocketBase (ADR-0038); `fileUrl` zostaje
+ * jako fallback dla linku zewnętrznego. */
 export interface PilgrimageDocument {
   id: string
   pilgrimage: string
   name: string
   description?: string
+  file?: string
   fileUrl?: string
   sortOrder?: number
   isPublished: boolean
@@ -308,14 +330,18 @@ export interface PilgrimageDocument {
   updatedAt?: string
 }
 
-/** Ogłoszenie pielgrzymki - treść publiczna po publikacji. */
+/** Ogłoszenie pielgrzymki - treść publiczna po publikacji.
+ * `image`/`file` to nazwy plików w storage PocketBase (ADR-0038);
+ * `imageUrl`/`fileUrl` zostają jako fallback dla linków zewnętrznych. */
 export interface NewsItem {
   id: string
   pilgrimage: string
   title: string
   body: string
   excerpt?: string
+  image?: string
   imageUrl?: string
+  file?: string
   fileUrl?: string
   linkUrl?: string
   linkTitle?: string

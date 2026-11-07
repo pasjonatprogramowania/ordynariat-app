@@ -326,9 +326,24 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `description` | text | nie | |
 | `lat` | number | tak | |
 | `lng` | number | tak | |
-| `category` | text | nie | np. „atrakcja", „postój", „kaplica" |
-| `distance_km` | number | nie | **liczba**, nie „2,4 km" (poprawa modelu) |
+| `category` | text | nie | wolny tekst — własne typy organizatora (ADR-0037); NIE select |
+| `distance_km` | number | nie | **przestarzałe** (ADR-0037): kolumna zostaje dla danych historycznych, kontrakt jej nie używa; odległość jest własnością trasy (`map_routes`), nie punktu |
 | `is_published` | bool | tak | |
+
+### 3.9.1 `map_routes` — trasy między punktami (per pielgrzymka)
+
+| Pole | Typ | Wymagane | Opis |
+| --- | --- | --- | --- |
+| `pilgrimage` | relation → `pilgrimages` | tak | |
+| `name` | text | tak | max 160 |
+| `description` | text | nie | max 1000 |
+| `from` | relation → `map_points` | tak | punkt początkowy; musi należeć do tej samej pielgrzymki (hook) |
+| `to` | relation → `map_points` | tak | punkt końcowy; różny od `from` (hook + formularz) |
+| `is_published` | bool | nie | |
+| `sort_order` | number | nie | kolejność tras |
+
+> Spójność (`from != to`, oba punkty z pielgrzymki trasy) pilnuje hook
+> `mapRoutesValidate.pb.js` — reguł API nie da się tak wyrazić (ADR-0037).
 
 ### 3.10 `user_points` — prywatne punkty użytkownika
 
@@ -517,7 +532,7 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `groups` | pielgrzymka publiczna | admin | admin | admin |
 | `participants` | własny rekord: `user = @request.auth.id` | admin: wszystkie w swoich pielgrzymkach | zalogowany dla siebie **lub** anonimowy, gdy zapisy otwarte; `user` musi być `@request.auth.id` albo puste | właściciel: tylko własne dane kontaktowe i tylko gdy `status != cancelled`; admin: wszystko |
 | `songs`, `prayers` | `pilgrimage.status = "published"`, `is_published = true` **i** niepuste `source_name`, `source_url`, `source_accessed_at`, `verified_at`, `verified_by` (3.6a) | admin | admin | admin |
-| `map_points`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
+| `map_points`, `map_routes`, `plan_days`, `events` | `pilgrimage.status = "published"` **i** rekord opublikowany | admin | admin | admin |
 | `user_points` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `favorites` | `user = @request.auth.id` | `user = @request.auth.id` | `user = @request.auth.id` |
 | `push_subscriptions` | `user = @request.auth.id` | `user = @request.auth.id` oraz `pilgrimage` puste albo zgodne z `assigned_pilgrimage` (superadmin/demo: dowolne) | `user = @request.auth.id`; usunięcie tylko właściciel |
@@ -547,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji e02dbbc 2026-11-06 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji e0dc9a9 2026-11-07 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -683,6 +698,17 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         autodate updated
     }
+    map_routes {
+        autodate created
+        text description
+        relation from "-> map_points"
+        bool is_published
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        number sort_order
+        relation to "-> map_points"
+        autodate updated
+    }
     news {
         text author_name
         text author_phone
@@ -690,7 +716,9 @@ erDiagram
         text body "wymagane"
         autodate created
         text excerpt
+        file file
         url file_url
+        file image
         url image_url
         bool is_published
         text link_title
@@ -743,6 +771,7 @@ erDiagram
     pilgrimage_documents {
         autodate created
         text description
+        file file
         text file_url
         bool is_published
         text name "wymagane"
@@ -874,6 +903,8 @@ erDiagram
     events ||--o{ push_outbox : event
     groups ||--o{ participants : group
     groups }o--o{ events : groups
+    map_points ||--o{ map_routes : from
+    map_points ||--o{ map_routes : to
     pilgrimages ||--o{ access_logs : pilgrimage
     pilgrimages ||--o{ content_imports : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
@@ -881,6 +912,7 @@ erDiagram
     pilgrimages ||--o{ favorites : pilgrimage
     pilgrimages ||--o{ groups : pilgrimage
     pilgrimages ||--o{ map_points : pilgrimage
+    pilgrimages ||--o{ map_routes : pilgrimage
     pilgrimages ||--o{ news : pilgrimage
     pilgrimages ||--o{ participants : pilgrimage
     pilgrimages ||--o{ people : pilgrimage
@@ -1013,13 +1045,24 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | map_points.name | text | tak | okres pielgrzymki + 12 mies. |
 | map_points.pilgrimage | relation | nie | brak danych osobowych |
 | map_points.updated | autodate | nie | brak danych osobowych |
+| map_routes.created | autodate | nie | brak danych osobowych |
+| map_routes.description | text | nie | brak danych osobowych |
+| map_routes.from | relation | nie | brak danych osobowych |
+| map_routes.is_published | bool | nie | brak danych osobowych |
+| map_routes.name | text | tak | okres pielgrzymki + 12 mies. |
+| map_routes.pilgrimage | relation | nie | brak danych osobowych |
+| map_routes.sort_order | number | nie | brak danych osobowych |
+| map_routes.to | relation | tak | okres pielgrzymki + 12 mies. |
+| map_routes.updated | autodate | nie | brak danych osobowych |
 | news.author_name | text | nie | brak danych osobowych |
 | news.author_phone | text | nie | brak danych osobowych |
 | news.author_role | text | nie | brak danych osobowych |
 | news.body | text | nie | brak danych osobowych |
 | news.created | autodate | nie | brak danych osobowych |
 | news.excerpt | text | nie | brak danych osobowych |
+| news.file | file | nie | brak danych osobowych |
 | news.file_url | url | nie | brak danych osobowych |
+| news.image | file | nie | brak danych osobowych |
 | news.image_url | url | nie | brak danych osobowych |
 | news.is_published | bool | nie | brak danych osobowych |
 | news.link_title | text | nie | brak danych osobowych |
@@ -1066,6 +1109,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | people.updated | autodate | nie | brak danych osobowych |
 | pilgrimage_documents.created | autodate | nie | brak danych osobowych |
 | pilgrimage_documents.description | text | nie | brak danych osobowych |
+| pilgrimage_documents.file | file | nie | brak danych osobowych |
 | pilgrimage_documents.file_url | text | nie | brak danych osobowych |
 | pilgrimage_documents.is_published | bool | nie | brak danych osobowych |
 | pilgrimage_documents.name | text | tak | okres pielgrzymki + 12 mies. |

@@ -61,6 +61,7 @@ function normalize(collections) {
     'plan_days',
     'events',
     'map_points',
+    'map_routes',
     'news',
     'people',
     'pilgrimage_documents',

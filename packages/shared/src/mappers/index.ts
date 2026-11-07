@@ -25,6 +25,7 @@ import type {
   FeedbackSettings,
   Group,
   MapPoint,
+  MapRoute,
   NewsItem,
   Participant,
   Person,
@@ -51,6 +52,7 @@ import {
   feedbackSettingsRecordSchema,
   groupRecordSchema,
   mapPointRecordSchema,
+  mapRouteRecordSchema,
   newsRecordSchema,
   participantRecordSchema,
   personRecordSchema,
@@ -615,7 +617,6 @@ export const toMapPoint = (record: unknown): Result<MapPoint> => {
     lng: raw.lng,
     category: text(raw.category),
     icon: text(raw.icon),
-    distanceKm: number(raw.distance_km),
     isPublished: bool(raw.is_published, true),
     updatedAt: text(raw.updated),
   })
@@ -630,8 +631,40 @@ export const toRawMapPoint = (point: Partial<MapPoint>): RawRecord =>
     lng: point.lng,
     category: point.category,
     icon: point.icon,
-    distance_km: point.distanceKm,
     is_published: point.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* map_routes - trasa łączy dwa punkty (ADR-0037)                       */
+/* ------------------------------------------------------------------ */
+
+export const toMapRoute = (record: unknown): Result<MapRoute> => {
+  const parsed = mapRouteRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    name: raw.name,
+    description: text(raw.description),
+    from: raw.from,
+    to: raw.to,
+    isPublished: bool(raw.is_published, false),
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawMapRoute = (route: Partial<MapRoute>): RawRecord =>
+  compact({
+    pilgrimage: route.pilgrimage,
+    name: route.name,
+    description: route.description,
+    from: route.from,
+    to: route.to,
+    is_published: route.isPublished,
+    sort_order: route.sortOrder,
   })
 
 /* ------------------------------------------------------------------ */
@@ -648,7 +681,9 @@ export const toNews = (record: unknown): Result<NewsItem> => {
     title: raw.title,
     body: raw.body,
     excerpt: text(raw.excerpt),
+    image: text(raw.image),
     imageUrl: text(raw.image_url),
+    file: text(raw.file),
     fileUrl: text(raw.file_url),
     linkUrl: text(raw.link_url),
     linkTitle: text(raw.link_title),
@@ -727,6 +762,7 @@ export const toPilgrimageDocument = (record: unknown): Result<PilgrimageDocument
     pilgrimage: raw.pilgrimage,
     name: raw.name,
     description: text(raw.description),
+    file: text(raw.file),
     fileUrl: text(raw.file_url),
     sortOrder: number(raw.sort_order),
     isPublished: bool(raw.is_published, false),

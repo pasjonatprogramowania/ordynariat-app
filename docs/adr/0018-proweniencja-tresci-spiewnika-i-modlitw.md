@@ -1,6 +1,6 @@
 # ADR-0018: Proweniencja treści śpiewnika i modlitw
 
-- **Status:** Zatwierdzony
+- **Status:** Częściowo wycofany (2026-11-07: bramka w formularzach panelu zniesiona — patrz „Aktualizacja 2026-11-07” na końcu pliku; reguły API, migracje i import bez zmian)
 - **Data:** 2026-10-25
 - **Decydenci:** zespół Ordynariat App (decyzja delegowana przez właściciela repo w rozmowie 2026-10-25; do potwierdzenia w review PR)
 - **Dotyczy:** [#156](https://github.com/pasjonatprogramowania/ordynariat-app/issues/156), `docs/architecture/model-danych.md` § 3.5–3.6, `apps/api/content/catalog.json`
@@ -116,4 +116,15 @@ kolekcją ani wyłącznie plikiem w repozytorium.
 - Dokumentacja: `docs/architecture/model-danych.md` § 3.5–3.6,
   `docs/architecture/reguly-dostepu.md`, `apps/api/content/README.md`
 - ADR: [0006](0006-strategia-testow.md), [0010](0010-lokalizacja-bezpieczenstwo-danych.md),
-  [0014](0014-kontrakt-warstwy-danych.md), [0015](0015-quasar-zamiast-vuetify.md)
+  [0014](0014-kontrakt-warstwy-danych.md),   [0015](0015-quasar-zamiast-vuetify.md)
+
+## Aktualizacja 2026-11-07: zniesienie bramki w formularzach panelu
+
+Formularz edycji modlitwy (`apps/admin/src/components/content/PrayerFormDialog.vue`)
+nie pokazuje już przełącznika „Status” ani komunikatu „Publikacja wymaga
+kompletnej proweniencji i recenzji. (…)”. Publikowanie z poziomu panelu nie
+wymaga już kompletnej proweniencji ani recenzji drugiej osoby.
+
+Zakres zniesienia: wyłącznie warstwa formularzy panelu organizatora.
+Reguły dostępu PocketBase, migracje, walidator i import (`content:validate`,
+`content:import`) pozostają bez zmian, dopóki osobna decyzja ich nie zmieni.

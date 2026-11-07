@@ -235,7 +235,6 @@
       "lat": 52.2297,
       "lng": 21.0122,
       "category": "kaplica",
-      "distance_km": 2.4,
       "is_published": true
     },
     "expectedStatus": 200
@@ -244,6 +243,16 @@
     "name": "map-points-list",
     "method": "GET",
     "path": "/api/collections/map_points/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "map-routes-list",
+    "method": "GET",
+    "path": "/api/collections/map_routes/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
     "headers": {
       "Authorization": "Bearer $TOKEN"
     },

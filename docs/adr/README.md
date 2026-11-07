@@ -80,6 +80,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Proponowany | 2026-11-06 |
 | [0035](0035-audyt-bezpieczenstwa.md) | Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw | Proponowany | 2026-11-06 |
 | [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Proponowany | 2026-11-06 |
+| [0037](0037-rozszerzenie-modelu-map.md) | Trasy mapy i wycofanie `map_points.distance_km` | Zatwierdzony | 2026-11-07 |
+| [0038](0038-zalaczniki-file-upload.md) | Załączniki jako pliki PocketBase (file picker w panelu) | Zatwierdzony | 2026-11-07 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -20,6 +20,7 @@ import {
   toFeedbackSettings,
   toGroup,
   toMapPoint,
+  toMapRoute,
   toNews,
   toParticipant,
   toPerson,
@@ -37,6 +38,7 @@ import {
   toRawFeedback,
   toRawGroup,
   toRawMapPoint,
+  toRawMapRoute,
   toRawNews,
   toRawParticipant,
   toRawParticipantAdminEdit,
@@ -70,6 +72,8 @@ import type {
   Group,
   MapPoint,
   MapPointFormInput,
+  MapRoute,
+  MapRouteFormInput,
   NewsFormInput,
   NewsItem,
   Paginated,
@@ -112,6 +116,31 @@ export interface ListOptions {
   category?: string
   /** Pobierz z sieci, nawet gdy cache jest świeży (po powrocie łącza). */
   fresh?: boolean
+}
+
+/** Pliki do wysyłki multipart razem z rekordem (nazwa pola -> Blob). */
+export interface AttachmentFiles {
+  file?: Blob
+  image?: Blob
+}
+
+/**
+ * Rekord JSON + pliki -> FormData dla PocketBase (ADR-0038).
+ * Skalary idą jako stringi, tablice/obiekty jako JSON; same Blob-y nigdy
+ * nie trafiają do cache (cache przechowuje wyłącznie zdekodowany rekord).
+ */
+export const recordFormData = (raw: Record<string, unknown>, files: AttachmentFiles = {}): FormData => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue
+    form.append(
+      key,
+      Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value) : String(value),
+    )
+  }
+  if (files.file !== undefined) form.append('file', files.file)
+  if (files.image !== undefined) form.append('image', files.image)
+  return form
 }
 
 /** Dekoder rekordu: surowy rekord -> model domenowy (albo błąd walidacji). */
@@ -230,7 +259,7 @@ abstract class BaseRepository {
 
   protected async createRecord<T>(
     collection: string,
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | FormData,
     decode: Decoder<T>,
     options: RequestOptions = {},
   ): Promise<Result<T>> {
@@ -246,7 +275,7 @@ abstract class BaseRepository {
   protected async updateRecord<T>(
     collection: string,
     id: string,
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | FormData,
     decode: Decoder<T>,
     options: RequestOptions = {},
   ): Promise<Result<T>> {
@@ -686,12 +715,42 @@ export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, M
   }
 }
 
+/** Trasy mapy (punkt -> punkt) - treść publiczna, reguły ukrywają szkice. */
+export class MapRoutesRepository extends PilgrimageContentRepository<MapRoute, MapRouteFormInput> {
+  protected readonly collection = COLLECTIONS.mapRoutes
+  protected readonly decoder = toMapRoute
+  protected toRaw(input: Partial<MapRouteFormInput>): Record<string, unknown> {
+    return toRawMapRoute(input)
+  }
+}
+
 /** Ogłoszenia pielgrzymki - treść publiczna, reguły dostępu ukrywają szkice. */
 export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFormInput> {
   protected readonly collection = COLLECTIONS.news
   protected readonly decoder = toNews
   protected toRaw(input: Partial<NewsFormInput>): Record<string, unknown> {
     return toRawNews(input)
+  }
+
+  /** Zapis z plikami (multipart) - `image`/`file` lądują w storage (ADR-0038). */
+  async createWithFiles(input: NewsFormInput, files: AttachmentFiles = {}): Promise<Result<NewsItem>> {
+    return this.createRecord(this.collection, recordFormData(this.toRaw(input), files), this.decoder)
+  }
+
+  /** Aktualizacja z plikami - bez plików zachowuje istniejące załączniki. */
+  async updateWithFiles(
+    id: string,
+    patch: Partial<NewsFormInput>,
+    files: AttachmentFiles = {},
+    options: RequestOptions = {},
+  ): Promise<Result<NewsItem>> {
+    return this.updateRecord(
+      this.collection,
+      id,
+      recordFormData(this.toRaw(patch), files),
+      this.decoder,
+      options,
+    )
   }
 }
 
@@ -731,6 +790,31 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
       COLLECTIONS.pilgrimageDocuments,
       id,
       toRawPilgrimageDocument(patch),
+      toPilgrimageDocument,
+      options,
+    )
+  }
+
+  /** Zapis z plikiem (multipart) - plik ląduje w storage (ADR-0038). */
+  async createWithFile(input: PilgrimageDocumentFormInput, file?: Blob): Promise<Result<PilgrimageDocument>> {
+    return this.createRecord(
+      COLLECTIONS.pilgrimageDocuments,
+      recordFormData(toRawPilgrimageDocument(input), file === undefined ? {} : { file }),
+      toPilgrimageDocument,
+    )
+  }
+
+  /** Aktualizacja z plikiem - bez pliku zachowuje istniejący załącznik. */
+  async updateWithFile(
+    id: string,
+    patch: Partial<PilgrimageDocumentFormInput>,
+    file?: Blob,
+    options: RequestOptions = {},
+  ): Promise<Result<PilgrimageDocument>> {
+    return this.updateRecord(
+      COLLECTIONS.pilgrimageDocuments,
+      id,
+      recordFormData(toRawPilgrimageDocument(patch), file === undefined ? {} : { file }),
       toPilgrimageDocument,
       options,
     )
@@ -1472,6 +1556,7 @@ export interface Repositories {
   planDays: PlanDaysRepository
   events: EventsRepository
   mapPoints: MapPointsRepository
+  mapRoutes: MapRoutesRepository
   news: NewsRepository
   people: PeopleRepository
   documents: PilgrimageDocumentsRepository
@@ -1502,6 +1587,7 @@ export const createRepositories = (
   planDays: new PlanDaysRepository(client, namespace),
   events: new EventsRepository(client, namespace),
   mapPoints: new MapPointsRepository(client, namespace),
+  mapRoutes: new MapRoutesRepository(client, namespace),
   news: new NewsRepository(client, namespace),
   people: new PeopleRepository(client, namespace),
   documents: new PilgrimageDocumentsRepository(client, namespace),

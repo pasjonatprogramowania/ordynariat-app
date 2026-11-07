@@ -3,6 +3,7 @@ import {
   eventFormSchema,
   groupFormSchema,
   mapPointFormSchema,
+  mapRouteFormSchema,
   newsFormSchema,
   otpCodeSchema,
   otpRequestSchema,
@@ -215,6 +216,13 @@ describe('formularze organizatora', () => {
     const point = { pilgrimage: 'p-1', name: 'Kaplica' }
     expect(mapPointFormSchema.safeParse(point).success).toBe(false)
     expect(mapPointFormSchema.safeParse({ ...point, lat: 52.1, lng: 21.2 }).success).toBe(true)
+  })
+
+  it('przyjmuje trasę o różnych końcach, odrzuca trasę zapętloną', () => {
+    const route = { pilgrimage: 'p-1', name: 'Szlak', from: 'mp1', to: 'mp2' }
+    expect(mapRouteFormSchema.safeParse(route).success).toBe(true)
+    expect(mapRouteFormSchema.safeParse({ ...route, to: 'mp1' }).success).toBe(false)
+    expect(mapRouteFormSchema.safeParse({ pilgrimage: 'p-1', name: 'Szlak' }).success).toBe(false)
   })
 })
 

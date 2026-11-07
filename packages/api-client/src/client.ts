@@ -59,6 +59,15 @@ export class PocketBaseClient {
     this.token = token
   }
 
+  /**
+   * Publiczny adres pliku ze storage PocketBase (ADR-0038).
+   * Plik jest częścią rekordu treści (news, document), więc reguły
+   * kolekcji decydują o dostępie - helper tylko buduje adres.
+   */
+  fileUrl(collection: string, recordId: string, filename: string): string {
+    return buildFileUrl(this.baseUrl, collection, recordId, filename)
+  }
+
   private async send<T>(path: string, options: RequestOptions): Promise<T> {
     const method = options.method ?? 'GET'
     const merged: RequestOptions = {
@@ -237,3 +246,14 @@ export class PocketBaseClient {
 /** Fabryka klienta - adres podaje caller, klient nie czyta `import.meta.env`. */
 export const createPocketBaseClient = (config: PocketBaseClientConfig): PocketBaseClient =>
   new PocketBaseClient(config.baseUrl, config)
+
+/**
+ * Adres pliku ze storage PocketBase bez klienta (do widoków tylko do odczytu).
+ * Pusty filename = brak pliku, wtedy wywołujący używa fallbacku URL.
+ */
+export const buildFileUrl = (
+  baseUrl: string,
+  collection: string,
+  recordId: string,
+  filename: string,
+): string => `${baseUrl.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${filename}`

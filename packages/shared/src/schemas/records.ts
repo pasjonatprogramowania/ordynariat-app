@@ -222,8 +222,21 @@ export const mapPointRecordSchema = z.object({
   lng: z.number(),
   category: optionalText(80),
   icon: optionalText(64),
-  distance_km: optionalNumber,
   is_published: optionalBool,
+  updated: optionalText(64),
+})
+
+/** Kolekcja `map_routes` - trasa łączy dwa punkty `map_points` (ADR-0037). */
+export const mapRouteRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  name: text(160),
+  description: optionalText(1000),
+  from: text(32),
+  to: text(32),
+  is_published: optionalBool,
+  sort_order: optionalNumber,
+  created: optionalText(64),
   updated: optionalText(64),
 })
 
@@ -388,14 +401,17 @@ export const personRecordSchema = z.object({
   updated: optionalText(64),
 })
 
-/** Kolekcja `news` - treść publiczna po publikacji pielgrzymki i wpisu. */
+/** Kolekcja `news` - treść publiczna po publikacji pielgrzymki i wpisu.
+ * `image`/`file` to nazwy plików w storage PocketBase (ADR-0038). */
 export const newsRecordSchema = z.object({
   id,
   pilgrimage: text(32),
   title: text(200),
   body: text(20000),
   excerpt: optionalText(500),
+  image: optionalText(512),
   image_url: optionalText(512),
+  file: optionalText(512),
   file_url: optionalText(512),
   link_url: optionalText(512),
   link_title: optionalText(200),
@@ -418,6 +434,7 @@ export type PrayerRecord = z.infer<typeof prayerRecordSchema>
 export type PlanDayRecord = z.infer<typeof planDayRecordSchema>
 export type EventRecord = z.infer<typeof eventRecordSchema>
 export type MapPointRecord = z.infer<typeof mapPointRecordSchema>
+export type MapRouteRecord = z.infer<typeof mapRouteRecordSchema>
 export type UserPointRecord = z.infer<typeof userPointRecordSchema>
 export type FavoriteRecord = z.infer<typeof favoriteRecordSchema>
 export type PushSubscriptionRecord = z.infer<typeof pushSubscriptionRecordSchema>
@@ -425,12 +442,14 @@ export type AccessLogRecord = z.infer<typeof accessLogRecordSchema>
 export type EmailMessageRecord = z.infer<typeof emailMessageRecordSchema>
 export type FeedbackRecord = z.infer<typeof feedbackRecordSchema>
 export type FeedbackSettingsRecord = z.infer<typeof feedbackSettingsRecordSchema>
-/** Kolekcja `pilgrimage_documents` - dokumenty widoczne dla przypisanego konta. */
+/** Kolekcja `pilgrimage_documents` - dokumenty widoczne dla przypisanego konta.
+ * `file` to nazwa pliku w storage PocketBase (ADR-0038). */
 export const pilgrimageDocumentRecordSchema = z.object({
   id,
   pilgrimage: text(32),
   name: text(200),
   description: optionalText(1000),
+  file: optionalText(512),
   file_url: optionalText(1000),
   sort_order: optionalNumber,
   is_published: optionalBool,

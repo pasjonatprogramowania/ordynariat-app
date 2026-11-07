@@ -6,10 +6,12 @@ import {
   toFavorite,
   toGroup,
   toMapPoint,
+  toMapRoute,
   toNews,
   toParticipant,
   toPerson,
   toPilgrimage,
+  toPilgrimageDocument,
   toPlanDay,
   toPrayer,
   toPublicPilgrimage,
@@ -247,9 +249,8 @@ describe('mapowanie snake_case -> camelCase', () => {
       name: 'Kaplica',
       lat: 52.1,
       lng: 21.2,
-      distance_km: 2.4,
     })
-    expect(point.ok && point.data.distanceKm).toBe(2.4)
+    expect(point.ok).toBe(true)
 
     const user = toUser({
       id: 'usr1',
@@ -330,7 +331,10 @@ describe('mapowanie snake_case -> camelCase', () => {
       title: 'Zbiórka',
       body: 'Zbiórka o 8:00',
       excerpt: 'Krótko',
+      image: 'plakat.jpg',
       image_url: 'https://example.org/plakat.jpg',
+      file: 'regulamin.pdf',
+      file_url: 'https://example.org/regulamin.pdf',
       link_url: 'https://example.org/szczegoly',
       is_published: true,
       published_at: '2026-08-01 08:00:00.000Z',
@@ -351,11 +355,43 @@ describe('mapowanie snake_case -> camelCase', () => {
 
     expect(news.ok && news.data.isPublished).toBe(true)
     expect(news.ok && news.data.imageUrl).toBe('https://example.org/plakat.jpg')
+    expect(news.ok && news.data.image).toBe('plakat.jpg')
+    expect(news.ok && news.data.file).toBe('regulamin.pdf')
+    expect(news.ok && news.data.fileUrl).toBe('https://example.org/regulamin.pdf')
     expect(news.ok && news.data.publishedAt).toBe('2026-08-01 08:00:00.000Z')
     expect(news.ok && news.data.authorName).toBe('Anna Nowak')
     expect(person.ok && person.data.name).toBe('Jan Kowalski')
     expect(person.ok && person.data.role).toBe('przewodnik')
     expect(person.ok && person.data.sortOrder).toBe(1)
+  })
+
+  it('mapuje dokument z plikiem ze storage i fallbackiem URL', () => {
+    const doc = toPilgrimageDocument({
+      id: 'd1',
+      pilgrimage: 'p1',
+      name: 'Regulamin',
+      description: 'Do pobrania',
+      file: 'regulamin.pdf',
+      file_url: 'https://example.org/regulamin.pdf',
+      is_published: true,
+      sort_order: 1,
+    })
+
+    expect(doc.ok).toBe(true)
+    if (!doc.ok) return
+    expect(doc.data.file).toBe('regulamin.pdf')
+    expect(doc.data.fileUrl).toBe('https://example.org/regulamin.pdf')
+    expect(doc.data.isPublished).toBe(true)
+
+    const withoutFile = toPilgrimageDocument({
+      id: 'd2',
+      pilgrimage: 'p1',
+      name: 'Link',
+      is_published: false,
+    })
+    expect(withoutFile.ok).toBe(true)
+    if (!withoutFile.ok) return
+    expect(withoutFile.data.file).toBeUndefined()
   })
 })
 
@@ -548,5 +584,30 @@ describe('rekordy niezgodne z kontraktem', () => {
 
     expect(result.ok).toBe(true)
     expect(result.ok && result.data.type).toBe('other')
+  })
+
+  it('mapuje trasę mapy (from/to jako relacje do punktów)', () => {
+    const result = toMapRoute({
+      id: 'r1',
+      pilgrimage: 'p1',
+      name: 'Szlak kaplic',
+      description: 'Dzień pierwszy',
+      from: 'mp1',
+      to: 'mp2',
+      is_published: true,
+      sort_order: 1,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.name).toBe('Szlak kaplic')
+    expect(result.data.from).toBe('mp1')
+    expect(result.data.to).toBe('mp2')
+    expect(result.data.isPublished).toBe(true)
+    expect(result.data.sortOrder).toBe(1)
+  })
+
+  it('odrzuca trasę bez punktów końcowych', () => {
+    expect(toMapRoute({ id: 'r1', pilgrimage: 'p1', name: 'Szlak' }).ok).toBe(false)
   })
 })

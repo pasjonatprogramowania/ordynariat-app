@@ -147,15 +147,22 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options.timeout ?? REQUEST_TIMEOUT)
   try {
+    const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData
     const response = await fetch(buildUrl(base, path, options.query), {
       method: options.method ?? 'GET',
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
+        // FormData ustawia własny `Content-Type` z granicą - nie nadpisujemy.
+        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token ? { Authorization: options.token } : {}),
         ...options.headers,
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined
+          ? undefined
+          : isForm
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
     })
     if (!response.ok) {
       const body = await response.json().catch(() => null)

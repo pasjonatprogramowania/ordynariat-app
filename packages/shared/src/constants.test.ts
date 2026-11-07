@@ -40,7 +40,7 @@ describe('limity', () => {
     expect(OTP_TTL_MINUTES).toBe(15)
     expect(OTP_RESEND_SECONDS).toBe(60)
     expect(API_TIMEOUT_MS).toBe(3000)
-    expect(CACHE_SCHEMA_VERSION).toBe(3)
+    expect(CACHE_SCHEMA_VERSION).toBe(4)
   })
 
   it('trzyma wersję schematu cache w kluczu cache', () => {

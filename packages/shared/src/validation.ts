@@ -290,10 +290,30 @@ export const mapPointFormSchema = z.object({
   lng: z.number({ error: 'validation.lng' }),
   category: optionalText(80, 'validation.category'),
   icon: optionalText(64, 'validation.icon'),
-  distanceKm: z.number().optional(),
   isPublished: z.boolean().optional(),
 })
 export type MapPointFormInput = z.infer<typeof mapPointFormSchema>
+
+/**
+ * Trasa mapy (ADR-0037): `from != to` (zapętlenie odrzucane).
+ * Przynależność obu punktów do pielgrzymki trasy sprawdza hook serwera
+ * (`apps/api/hooks/mapRoutesValidate.pb.js`) - formularz nie ma tych danych.
+ */
+export const mapRouteFormSchema = z
+  .object({
+    pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+    name: z.string().trim().min(1, 'validation.name').max(160, 'validation.name'),
+    description: optionalText(1000, 'validation.description'),
+    from: z.string().min(1, 'validation.required'),
+    to: z.string().min(1, 'validation.required'),
+    sortOrder: z.number().optional(),
+    isPublished: z.boolean().optional(),
+  })
+  .refine((data) => data.from !== data.to, {
+    message: 'validation.route',
+    path: ['to'],
+  })
+export type MapRouteFormInput = z.infer<typeof mapRouteFormSchema>
 
 /* ------------------------------------------------------------------ */
 /* Ogłoszenia i osoby/kontakty (panel oraz aplikacja pielgrzyma)        */

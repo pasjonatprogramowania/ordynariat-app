@@ -51,10 +51,12 @@ Konkretnie:
    zakończeniu pielgrzymki**, automatycznie, zadaniem cyklicznym. Zadanie raportuje
    liczbę rekordów do usunięcia **przed** usunięciem (na wypadek pomyłki w konfiguracji).
    Organizator może skrócić okres, nie może go wydłużyć bez nowego ADR-a.
-5. **Prawa użytkownika** realizowane w UI: podgląd własnych danych, edycja,
-   eksport do pliku (JSON/PDF), usunięcie konta (twarde usunięcie rekordu
-   i powiązanych danych, z zachowaniem anonimowych statystyk).
-   Wniosek obsługuje administrator z panelu; brak odpowiedzi w 30 dni jest błędem procesu.
+5. **Prawa użytkownika:** podgląd własnych danych i edycja danych kontaktowych
+    w UI „Moje konto”. Eksport danych, wycofanie zgód i usunięcie konta
+    **nie są samoobsługowe w UI** — realizowane są na wniosek użytkownika
+    obsługiwanym przez administratora/organizatora (twarde usunięcie rekordu
+    i powiązanych danych, z zachowaniem anonimowych statystyk).
+    Wniosek obsługuje administrator z panelu; brak odpowiedzi w 30 dni jest błędem procesu.
 6. **Dostęp do danych.** Reguły PocketBase zapewniają, że uczestnik widzi **wyłącznie
    własny rekord**, a organizator — uczestników **swojej pielgrzymki**. Dostęp do listy
    uczestników jest logowany (kto, kiedy, którą pielgrzymkę przeglądał). Logi dostępu
@@ -87,7 +89,9 @@ Konkretnie:
 
 - Jasna, audytowalna odpowiedzialność za dane — wiemy, gdzie są i jak długo.
 - Automatyczna retencja eliminuje najczęstszy problem: „dane z 2019 nadal w bazie".
-- Prawa użytkownika są funkcją aplikacji, nie procedurą mailową.
+- Prawa użytkownika są realizowane przez aplikację (podgląd, edycja) oraz
+  na wniosek obsługiwany przez administratora (eksport, wycofanie zgód,
+  usunięcie konta) — nie procedurą mailową bez systemu.
 - Repozytorium pozostaje wolne od danych osobowych — bezpieczne dla współpracy z agentami AI.
 
 ### Negatywne / koszty
