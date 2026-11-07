@@ -6,6 +6,7 @@
  * (`useUpdatePrompt`) decyduje, kiedy przeładować stronę.
  */
 import { registerSW } from 'virtual:pwa-register'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 export const PWA_NEED_REFRESH_EVENT = 'ordynariat:pwa:need-refresh'
 export const PWA_OFFLINE_READY_EVENT = 'ordynariat:pwa:offline-ready'
@@ -29,7 +30,7 @@ export const registerServiceWorker = async (isProd = import.meta.env.PROD): Prom
   if (registered || !isProd) return
   // W Cordowie `sw.js` nie trafia do `www` (A-12), a assety są już lokalne.
   // Offline działa przez localStorage, nie przez cache SW (ADR-0032).
-  if (typeof window !== 'undefined' && 'cordova' in window) return
+  if (typeof window !== 'undefined' && isCordovaApp()) return
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
 
   registered = true

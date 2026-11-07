@@ -8,6 +8,8 @@
 import { toAppError } from '@ordynariat/api-client'
 import type { PushSubscription, Result } from '@ordynariat/shared'
 import { fail, ok } from '@ordynariat/shared'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
+import { Platform } from 'quasar'
 import { useSessionStore } from '@/stores/session'
 
 /** Wersja tekstu zgody zapisywana przy włączeniu powiadomień (ADR-0012 § 3). */
@@ -28,7 +30,7 @@ export const isPushSupported = (): boolean => {
   if (typeof navigator === 'undefined' || typeof window === 'undefined') return false
   // Cordova nie rejestruje service workera (ADR-0032 § 7) - push webowy
   // w APK jest martwy, nawet jeśli WebView wystawia PushManager.
-  if ('cordova' in window) return false
+  if (isCordovaApp()) return false
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 }
 
@@ -164,11 +166,21 @@ export const unsubscribeFromPush = async (): Promise<Result<void>> => {
  * iOS bez trybu standalone (Safari albo PWA nie dodana do ekranu głównego) -
  * tam Web Push nie działa (ADR-0012 § 7, ADR-0005). W tym stanie NIE WOLNO
  * wołać `Notification.requestPermission()`.
+ *
+ * Detekcja: `Platform.is.ios` z Quasara (wykrywa też iPadOS z desktopowym
+ * UA "Macintosh"), z fallbackiem na regex UA. Wstrzyknięty `platform`
+ * służy testom.
  */
-export const isIosWithoutStandalone = (): boolean => {
+export const isIosWithoutStandalone = (
+  opts: { platform?: { ios?: boolean }; userAgent?: string } = {},
+): boolean => {
   if (typeof navigator === 'undefined' || typeof window === 'undefined') return false
-  const userAgent = navigator.userAgent ?? ''
-  if (!/iPad|iPhone|iPod/.test(userAgent)) return false
+  const userAgent = opts.userAgent ?? navigator.userAgent ?? ''
+  // OR: Quasar wykrywa iPadOS z desktopowym UA, regex kryje stare wołania
+  // bez wstrzykniętej platformy (np. istniejące testy z UA iPhone'a).
+  const isIosDevice =
+    opts.platform?.ios === true || Platform.is?.ios === true || /iPad|iPhone|iPod/.test(userAgent)
+  if (!isIosDevice) return false
   if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return false
   if (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) {
     return false

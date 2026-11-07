@@ -9,6 +9,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Dark, Quasar } from 'quasar'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
 
 import './quasar-styles.sass'
@@ -59,7 +60,7 @@ export const bootstrap = async (): Promise<void> => {
   applyEarlyPrefs()
   // Cordova: linki zewnętrzne otwieramy w systemowej przeglądarce.
   installCordovaLinkHandler()
-  const isCordova = typeof window !== 'undefined' && 'cordova' in window
+  const isCordova = isCordovaApp()
 
   const app = createApp(App)
   setNotifyApp(app)

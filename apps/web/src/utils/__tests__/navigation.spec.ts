@@ -54,6 +54,31 @@ describe('buildNavigationUrl', () => {
     expect(url.startsWith('https://maps.apple.com/')).toBe(true)
   })
 
+  it('wstrzyknięta platforma android rozstrzyga bez UA', () => {
+    expect(buildNavigationUrl(LAT, LNG, { platform: { android: true } })).toBe(
+      `geo:${LAT},${LNG}?q=${LAT},${LNG}`,
+    )
+  })
+
+  it('wstrzyknięta platforma ios rozstrzyga bez UA', () => {
+    const url = buildNavigationUrl(LAT, LNG, { platform: { ios: true } })
+    expect(url.startsWith('https://maps.apple.com/')).toBe(true)
+  })
+
+  it('iPadOS z desktopowym UA (Macintosh) + platforma ios zwraca Apple Maps', () => {
+    const url = buildNavigationUrl(LAT, LNG, {
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+      platform: { ios: true },
+    })
+    expect(url.startsWith('https://maps.apple.com/')).toBe(true)
+  })
+
+  it('wstrzyknięta pusta platforma zwraca fallback Google Maps', () => {
+    const url = new URL(buildNavigationUrl(LAT, LNG, { platform: {} }))
+    expect(url.origin + url.pathname).toBe('https://www.google.com/maps/dir/')
+  })
+
   it('niepoprawne współrzędne rzucają błąd', () => {
     expect(() => buildNavigationUrl(Number.NaN, LNG)).toThrow()
     expect(() => buildNavigationUrl(91, LNG)).toThrow()

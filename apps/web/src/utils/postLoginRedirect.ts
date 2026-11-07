@@ -2,6 +2,8 @@
  * Miejsce po zalogowaniu: konto z rolą `admin` przechodzi do panelu
  * organizatora, zwykły użytkownik zostaje w aplikacji pielgrzyma.
  */
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
+
 export type PostLoginRedirect = { kind: 'admin'; href: string } | { kind: 'account' }
 
 export const ADMIN_PANEL_PATH = '/admin/'
@@ -9,8 +11,7 @@ export const DEMO_ADMIN_EMAIL = 'demo@admin.pl'
 
 /** Cordova pakuje panel jako plik /admin/index.html (hash router, ADR-0032). */
 export const adminPanelHref = (): string => {
-  const isCordova = typeof window !== 'undefined' && 'cordova' in window
-  return isCordova ? '/admin/index.html' : ADMIN_PANEL_PATH
+  return isCordovaApp() ? '/admin/index.html' : ADMIN_PANEL_PATH
 }
 
 export const postLoginRedirect = (role: string | undefined): PostLoginRedirect =>

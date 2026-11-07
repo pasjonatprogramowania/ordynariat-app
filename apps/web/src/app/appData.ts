@@ -15,6 +15,7 @@ import { markSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 export const initAppData = (onLastUpdated: (value: string | null, stale: boolean) => void): (() => void) => {
   const session = useSessionStore()
@@ -86,7 +87,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   const onPause = (): void => retryPendingWrites()
   /** Web: powrót do karty. W Cordovie rolę tę przejmuje `resume`. */
   const onVisibility = (): void => {
-    if ('cordova' in window) return
+    if (isCordovaApp()) return
     if (document.visibilityState === 'visible') onResume()
   }
 

@@ -6,6 +6,8 @@
  * listener `backbutton` istnieje tylko po `deviceready` (ADR-0032).
  */
 
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
+
 export interface BackNavigation {
   /** Zamyka najwyższy otwarty dialog/menu; `true`, jeśli coś zamknięto. */
   closeTopOverlay: () => boolean
@@ -68,7 +70,7 @@ export const installCordovaBackButton = (
   navigation: BackNavigation = createNavigation(),
   doc: Document = document,
 ): (() => void) => {
-  if (typeof window === 'undefined' || !('cordova' in window)) return () => {}
+  if (typeof window === 'undefined' || !isCordovaApp()) return () => {}
 
   const onBack = (): void => handleBackButton(navigation)
   const onReady = (): void => {

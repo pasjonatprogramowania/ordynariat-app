@@ -272,4 +272,19 @@ describe('push', () => {
     expect(isIosWithoutStandalone()).toBe(true)
     expect(getPushPermissionState()).not.toBe('unsupported')
   })
+
+  it('iPadOS z desktopowym UA wykrywa iOS przez wstrzykniętą platformę', () => {
+    const desktopUa =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'
+    installBrowser({ userAgent: desktopUa })
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn(() => ({ matches: false })),
+    })
+
+    // Sam desktopowy UA bez platformy to nie iOS (regex nie łapie "Macintosh").
+    expect(isIosWithoutStandalone({ userAgent: desktopUa })).toBe(false)
+    // Wstrzyknięta platforma Quasara naprawia detekcję iPadOS.
+    expect(isIosWithoutStandalone({ platform: { ios: true }, userAgent: desktopUa })).toBe(true)
+  })
 })
