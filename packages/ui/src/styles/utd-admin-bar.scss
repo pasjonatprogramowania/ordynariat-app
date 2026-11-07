@@ -8,7 +8,6 @@
   position: sticky;
   bottom: 0;
   z-index: 5;
-  background: var(--q-surface);
   padding: 8px 0;
   display: flex;
   justify-content: flex-end;
@@ -23,6 +22,7 @@
     left: 0;
     right: 0;
     bottom: 0;
+    background: var(--q-surface);
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
     justify-content: stretch;
     box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
