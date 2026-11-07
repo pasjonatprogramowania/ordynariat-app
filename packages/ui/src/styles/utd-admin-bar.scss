@@ -5,9 +5,8 @@
 // `<div class="lt-md q-py-xl" aria-hidden="true" />` pod paskiem,
 // żeby fixed bar nie przykrywał treści na telefonie.
 .utd-admin-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
+  // Desktop: zwykły wiersz w layoucie — nigdy nie unosi się nad treścią.
+  position: static;
   padding: 8px 0;
   display: flex;
   justify-content: flex-end;
@@ -22,6 +21,7 @@
     left: 0;
     right: 0;
     bottom: 0;
+    z-index: 5;
     background: var(--q-surface);
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
     justify-content: stretch;
