@@ -15,9 +15,10 @@ import {
   PrayersRepository,
   SongsRepository,
   UserPointsRepository,
+  UsersRepository,
   createRepositories,
 } from './repositories.js'
-import { installFetch, jsonResponse, pbError } from './testing.js'
+import { emptyResponse, installFetch, jsonResponse, pbError } from './testing.js'
 
 const BASE = 'http://pb.test'
 
@@ -869,5 +870,17 @@ describe('anonimowe opinie (feedback)', () => {
 
   it('jest częścią kompletu repozytoriów', () => {
     expect(createRepositories(client()).feedback).toBeInstanceOf(FeedbackRepository)
+  })
+})
+
+describe('użytkownicy (akcje zbiorcze)', () => {
+  it('remove wysyła DELETE na rekord użytkownika', async () => {
+    const { calls } = installFetch(() => emptyResponse(204))
+
+    const result = await new UsersRepository(client()).remove('u1')
+
+    expect(result.ok).toBe(true)
+    expect(calls[0]?.method).toBe('DELETE')
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/users/records/u1')
   })
 })

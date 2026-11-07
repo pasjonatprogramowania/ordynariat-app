@@ -1296,6 +1296,11 @@ export class UsersRepository extends BaseRepository {
   async changeEmail(id: string, email: string, options: RequestOptions = {}): Promise<Result<AdminUser>> {
     return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser, options)
   }
+
+  /** Usunięcie konta (akcje zbiorcze w UsersView). */
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.users, id)
+  }
 }
 
 /* ------------------------------------------------------------------ */
