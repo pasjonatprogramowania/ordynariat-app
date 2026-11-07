@@ -84,18 +84,19 @@ ordynariat-app/
 
 ### 4.1 Wymagania
 
-- Node.js >= 22, npm >= 10, Docker Desktop >= 4.30 (z `docker compose`), Git.
+- Docker Desktop >= 4.30 (z `docker compose`) i Git.
+- Node.js >= 22 i npm >= 10 są potrzebne **tylko do pracy nad kodem**
+  (dev-servery, testy, lint). Do uruchomienia całego stacku wystarczy Docker.
 
-Co robi: jedna komenda pokazuje wszystkie wersje naraz.
+Co robi: pokazuje wersje Dockera, Compose i Gita.
 
 ```bash
-node -v; npm -v; docker compose version
+docker compose version
+git --version
 ```
 
-Oczekiwany wynik: `v22.x.x`, `10.x.x` (lub nowsze) oraz wiersz
-`Docker Compose version v2.x.x`. Jeśli któraś wersja jest za stara —
-zaktualizuj ją przed dalszymi krokami (Node przez `nvm`/instalator,
-Docker Desktop przez instalator).
+Oczekiwany wynik: `Docker Compose version v2.x.x` oraz `git version 2.x.x`.
+Jeśli wersja jest za stara — zaktualizuj Docker Desktop przed dalszymi krokami.
 
 ### 4.2 Krok 1 — klonowanie
 
@@ -109,23 +110,20 @@ cd "ordynariat-app"
 Oczekiwany wynik: katalog `ordynariat-app` z plikami repo.
 Ścieżki zawsze bierz w cudzysłów — katalog może zawierać spacje.
 
-### 4.3 Krok 2 — instalacja zależności
+### 4.3 Krok 2 — zależności
 
-Co robi: instaluje workspace'y npm (`apps/*`, `packages/*`).
+Do uruchomienia stacku przez Docker **nie uruchamiaj `npm install`**.
+Każdy obraz instaluje zależności sam podczas budowy (`npm ci` w Dockerfile).
 
-```bash
-npm install
-```
-
-Oczekiwany wynik: na końcu podsumowanie `added N packages`
-bez błędów krytycznych.
+`npm install` jest potrzebny wyłącznie do pracy bez Dockera — opis w § 4.8.
 
 ### 4.4 Krok 3 — plik `.env`
 
 Co robi: tworzy lokalną konfigurację z szablonu.
 
 ```bash
-cp .env.example .env
+cp .env.example .env          # bash
+Copy-Item .env.example .env   # PowerShell
 ```
 
 Oczekiwany wynik: plik `.env` obok `.env.example`.
@@ -137,33 +135,64 @@ Uzupełnij w nim:
   **Bez skonfigurowanego SMTP nie da się zalogować** (kod nigdy nie dotrze);
   z pustymi polami stack wstanie, ale logowanie nie zadziała.
 
+Dla lokalnego developmentu ustaw także:
+
+- `APP_ENV=development` — bez tego compose użyje `production` i wyłączy
+  endpointy testowe/demo.
+- `SEED_ON_START=true` — przy starcie API wstawi dane demonstracyjne.
+- `VITE_DEMO_ACCOUNTS=true` — build aplikacji pielgrzyma pokaże konta demo.
+- `OTP_TEST_ENDPOINT_ENABLED=true` i `DEMO_LOGIN_ENABLED=true` — włączają
+  testowy odczyt OTP i endpoint `POST /api/ordynariat/demo-login`.
+  Bez tych flag logowanie demo zwraca 404.
+
 Plik `.env` jest ignorowany przez git — nigdy go nie commituj.
 
 ### 4.5 Krok 4 — kontenery
 
-Co robi: buduje i startuje PocketBase + web + admin + Caddy.
+Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy i push-worker.
 
 ```bash
-npm run docker:up
+docker compose --env-file .env \
+  -f infra/docker/docker-compose.yml \
+  -f infra/docker/docker-compose.override.yml \
+  up -d --build
 ```
 
-Oczekiwany wynik: cztery kontenery w stanie `running (healthy)`.
-Sprawdź: `docker compose -f infra/docker/docker-compose.yml ps`.
+Oczekiwany wynik: pięć usług w stanie `running` (cztery ze statusem
+`healthy`, push-worker bez healthchecku). Sprawdź:
+
+```bash
+docker compose --env-file .env \
+  -f infra/docker/docker-compose.yml \
+  -f infra/docker/docker-compose.override.yml \
+  ps
+```
+
+Zatrzymanie i podgląd logów:
+
+```bash
+docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml down
+docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs -f
+```
+
+Nigdy nie używaj `down -v` — kasuje wolumen z bazą danych.
 
 ### 4.6 Krok 5 — migracje i seed
 
-Co robi: zakłada kolekcje w bazie, potem wstawia dane startowe.
+Migracje i import treści wykonują się automatycznie przy każdym starcie API
+(`docker-entrypoint.sh`). Nie uruchamiaj ich ręcznie.
+
+Dane demonstracyjne wstawia `SEED_ON_START=true` (sekcja 4.4). Dodatkowy seed
+pielgrzymek — Lourdes 2026, Rzym 2025 i Jasna Góra 2026 — uruchom ręcznie:
 
 ```bash
-npm run pb:migrate
-npm run pb:seed
-npm run pb:seed:pilgrimages
+docker compose --env-file .env \
+  -f infra/docker/docker-compose.yml \
+  -f infra/docker/docker-compose.override.yml \
+  exec -T api node /app/apps/api/seed/seed-pilgrimages.mjs
 ```
 
-Oczekiwany wynik: lista wykonanych migracji bez błędów,
-potem liczba utworzonych rekordów (pielgrzymki, pieśni, modlitwy).
-Drugi seed dodaje pielgrzymki Lourdes 2026, Rzym 2025 i Jasna Góra 2026
-(dni planu, wydarzenia, grupy, punkty mapy); oba są idempotentne.
+Oba seedy są idempotentne — ponowne uruchomienie nie duplikuje rekordów.
 
 ### 4.7 Krok 6 — otwarcie aplikacji
 
@@ -172,11 +201,13 @@ Drugi seed dodaje pielgrzymki Lourdes 2026, Rzym 2025 i Jasna Góra 2026
 - API health: <http://localhost:8090/api/health> — odpowiedź 200
   z JSON-em zawierającym pole `"code": 200`.
 
-### 4.8 Praca nad jedną aplikacją (bez Dockera)
+### 4.8 Praca nad kodem bez Dockera (opcjonalnie)
 
-Co robią: startują pojedynczą aplikację albo bramkę jakości.
+Ta ścieżka wymaga jednorazowo `npm install`; nie jest potrzebna do samego
+uruchomienia stacku. Używaj jej do dev-serverów i bramek jakości.
 
 ```bash
+npm install
 npm run dev              # apps/web  -> http://localhost:5173
 npm run dev:admin        # apps/admin -> http://localhost:5174
 npm run test             # testy jednostkowe wszystkich workspace'ów
@@ -193,16 +224,18 @@ testy integracyjne (`npm run test:integration`) wymagają.
 
 Portów nie zmieniamy w konfiguracji (AGENTS.md § 11).
 
-| Objaw                                         | Przyczyna / co zrobić                                                                                                                                       |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Port zajęty (`5173`, `5174`, `8080`, `8090`)  | Sprawdź, kto słucha: `docker compose -f infra/docker/docker-compose.yml ps` oraz `netstat -ano \| findstr :5173`; zatrzymaj obcy proces albo stary kontener |
-| Biała strona po starcie                       | Brak `VITE_PB_URL` w zbudowanym obrazie (zmienne `VITE_*` są wstrzykiwane w czasie budowy) — przebuduj obraz                                                |
-| Kod OTP odrzucany mimo poprawnego przepisania | Brak `TZ=UTC` w kontenerach — sprawdź `.env` i zrestartuj stack                                                                                             |
-| Brak e-maila z kodem                          | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*`/`MAIL_API_KEY` i tabelę `email_messages` w panelu PocketBase                               |
-| 404 po odświeżeniu głębokiego adresu          | Brak fallbacku SPA w Caddy — sprawdź `infra/caddy/Caddyfile`                                                                                                |
-| Puste `/admin/`                               | Zły `base` w buildzie panelu — `VITE_BASE_PATH` musi kończyć się ukośnikiem (`/admin/`), potem przebudowa                                                   |
-| Wolumen `pb_data` pusty po restarcie          | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                      |
-| Stara wersja w przeglądarce                   | Zarejestrowany service worker serwuje cache: wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież         |
+| Objaw                                            | Przyczyna / co zrobić                                                                                                                                                                                                                                 |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Port zajęty (`5173`, `5174`, `8080`, `8090`)     | Sprawdź, kto słucha: `docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml ps` oraz `netstat -ano \| findstr :8080`; zatrzymaj obcy proces albo stary kontener                               |
+| 404 na `/api/ordynariat/demo-login`              | Brak flag w `.env`: ustaw `APP_ENV=development`, `OTP_TEST_ENDPOINT_ENABLED=true`, `DEMO_LOGIN_ENABLED=true` i odtwórz API: `docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d api` |
+| Błąd ładowania `/assets/src-*.js` po przebudowie | Stary service worker serwuje poprzedni `index.html`; wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież                                                                                           |
+| Biała strona po starcie                          | Brak `VITE_PB_URL` w zbudowanym obrazie (zmienne `VITE_*` są wstrzykiwane w czasie budowy) — przebuduj obraz                                                                                                                                          |
+| Kod OTP odrzucany mimo poprawnego przepisania    | Brak `TZ=UTC` w kontenerach — sprawdź `.env` i zrestartuj stack                                                                                                                                                                                       |
+| Brak e-maila z kodem                             | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*`/`MAIL_API_KEY` i tabelę `email_messages` w panelu PocketBase                                                                                                                         |
+| 404 po odświeżeniu głębokiego adresu             | Brak fallbacku SPA w Caddy — sprawdź `infra/caddy/Caddyfile`                                                                                                                                                                                          |
+| Puste `/admin/`                                  | Zły `base` w buildzie panelu — `VITE_BASE_PATH` musi kończyć się ukośnikiem (`/admin/`), potem przebudowa                                                                                                                                             |
+| Wolumen `pb_data` pusty po restarcie             | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                                                                                                                |
+| Stara wersja w przeglądarce                      | Zarejestrowany service worker serwuje cache: wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież                                                                                                   |
 
 ### 4.10 Konta do logowania (tylko development)
 
@@ -240,15 +273,24 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
 **Konta demo (development):** szybkie logowanie bez wysyłki e-maila.
 
 1. Dla `npm run dev` ustaw w `apps/web/.env.development.local` (plik ignorowany
-   przez git), a dla `npm run docker:up` w głównym `.env`:
+   przez git), a dla Docker Compose w głównym `.env`:
 
    ```bash
    VITE_DEMO_ACCOUNTS=true
+   APP_ENV=development
+   OTP_TEST_ENDPOINT_ENABLED=true
+   DEMO_LOGIN_ENABLED=true
    ```
 
-2. API musi działać z `APP_ENV=development` (endpoint demo rejestruje się
-   wyłącznie poza produkcją). W Dockerze wartość jest przekazywana jako build
-   arg `VITE_DEMO_ACCOUNTS`.
+2. `VITE_DEMO_ACCOUNTS` jest argumentem **builda** — po zmianie przebuduj obraz
+   web. `APP_ENV` i pozostałe flagi są odczytywane przy starcie API — wystarczy
+   odtworzyć kontener API:
+
+   ```bash
+   docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build web
+   docker compose --env-file .env -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d api
+   ```
+
 3. Na ekranie logowania wpisz jeden z adresów:
 
    - `demo@user.pl` — zwykły użytkownik (aplikacja pielgrzyma),
@@ -261,7 +303,8 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
 > usuń `VITE_DEMO_ACCOUNTS` (m.in. z `apps/web/.env.development.local`) oraz plik
 > `apps/api/hooks/demoLogin.pb.js`.** Build wypisze w konsoli głośne
 > ostrzeżenie, a endpoint `/api/ordynariat/demo-login` jest niedostępny poza
-> `APP_ENV=development/local/test`.
+> `APP_ENV=development/local/test` oraz bez `OTP_TEST_ENDPOINT_ENABLED=true`
+> i `DEMO_LOGIN_ENABLED=true`.
 
 ---
 
