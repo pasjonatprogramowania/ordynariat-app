@@ -395,6 +395,31 @@ pobierające kod z sieci w runtime, duplikujące funkcje już używane w repo.
 - Budżet: initial JS < 250 kB gzip, LCP < 2,5 s na 4G, CLS < 0,1. Przekroczenie =
   zadanie wraca do poprawy.
 
+### 8.5 Multi-select i akcje zbiorcze w panelu admina
+
+Wzorzec jak w `ParticipantsView.vue` (jedyny kanoniczny przykład). Każda tabela
+admina z wierszami użytkownika ma:
+
+- `selection="multiple"` + `v-model:selected` na `QTable`; reset
+  (`selected.value = []`) przy każdym przeładowaniu/filtrze.
+- Slot `#select` z `q-checkbox` 44×44 px w karcie `#item`
+  (`ResponsiveTableCard`); checkbox „Zaznacz wszystkie"
+  (`common.selectAll`) nad listą w trybie grid — zaznacza **załadowane**
+  wiersze (paginacja serwerowa, nigdy cała baza).
+- `BulkActionsBar` (`count`, `showAssign`/`assignLabel`,
+  `showPublish`/`publishLabel`; emity `delete`/`assign`/`publish`) —
+  delete wszędzie, assign tylko z sensownym celem (uczestnicy→grupa
+  istniejącym dialogiem, reszta→`MoveDialog`), publish tylko przy
+  `is_published`. AccessLog i Consents: sam wybór, bez bara.
+- **Przed każdą akcją zbiorczą QDialog z liczbą** (`bulk.deleteTitle`,
+  `bulk.deleteConfirm {count}`). Pętle BEZ `expectedUpdatedAt`;
+  błędy cząstkowe → `Notify` (`bulk.failed`) + reload + czyszczenie selection.
+- Akcje desktopowe ZAWSZE z etykietą (`flat no-caps`, te same klucze co
+  mobile); dropdown `lt.sm` nietknięty. Klucze: `common.selectAll`, `bulk.*`.
+- TDD per widok: select-all, reset, confirm przed delete, publish/move,
+  1 fail + reszta ok. QDialog teleportuje do body — w testach
+  `document.body.querySelector`, nie `wrapper.find`.
+
 ---
 
 ## 9. Testy
