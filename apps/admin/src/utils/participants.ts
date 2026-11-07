@@ -15,6 +15,13 @@ import type {
   ShirtSize,
 } from '@ordynariat/shared'
 
+/**
+ * Jedno źródło prawdy (RODO, ADR-0010 § 6): kanoniczny `maskEmail`
+ * z `packages/shared/src/logging/maskEmail.ts`. Adres jednoliterowy
+ * maskuje się do `*@domena`, pusty/null to `***` - nigdy nie rzuca.
+ */
+export { maskEmail } from '@ordynariat/shared'
+
 /** Statusy w kolejności wyświetlania w filtrze. */
 export const PARTICIPANT_STATUSES: readonly ParticipantStatus[] = [
   'pending',
@@ -39,19 +46,6 @@ export const participantStatusColor = (status: ParticipantStatus): string => {
     case 'cancelled':
       return 'negative'
   }
-}
-
-/**
- * Maskowanie e-maila do listy: `j***@example.com`.
- * Krótka nazwa (< 2 znaki) i brak `@` zwracają samą maskę domeny.
- */
-export const maskEmail = (email: string): string => {
-  const at = email.indexOf('@')
-  if (at < 0) return '***'
-  const local = email.slice(0, at)
-  const domain = email.slice(at + 1)
-  const first = local.length > 0 ? local[0] : ''
-  return `${first}***@${domain}`
 }
 
 export interface ParticipantFilterInput {

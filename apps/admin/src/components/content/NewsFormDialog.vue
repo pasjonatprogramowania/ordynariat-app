@@ -86,7 +86,15 @@ const onPersonPicked = (person: Person | null): void => {
 
 const messageOf = (key: string): string => (key.startsWith('validation.') ? t(key) : key)
 
+/** Ten sam format co `isoDate` w `@ordynariat/shared` (RRRR-MM-DD). */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
 const save = async (): Promise<void> => {
+  const publishedAtValue = (publishedAt.value ?? '').trim()
+  if (publishedAtValue && !ISO_DATE.test(publishedAtValue)) {
+    errors.value = { publishedAt: t('validation.date') }
+    return
+  }
   const cleaned = {
     title: title.value.trim(),
     body: body.value.trim(),
@@ -96,7 +104,7 @@ const save = async (): Promise<void> => {
     linkUrl: media.value.linkUrl?.trim() || undefined,
     linkTitle: media.value.linkTitle?.trim() || undefined,
     isPublished: isPublished.value,
-    publishedAt: (publishedAt.value ?? '').trim() || undefined,
+    publishedAt: publishedAtValue || undefined,
     authorName: authorName.value.trim() || undefined,
     authorRole: authorRole.value.trim() || undefined,
     authorPhone: authorPhone.value.trim() || undefined,

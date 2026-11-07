@@ -53,6 +53,15 @@ const ACTION_OPTIONS: readonly AccessLogAction[] = [
 ]
 
 const items = ref<AccessLog[]>([])
+/** Wiersze wybrane w tabeli (jak w Uczestnikach: `selection="multiple"`). Widok read-only - sam wybór, bez akcji. */
+const selected = ref<AccessLog[]>([])
+/** „Zaznacz wszystkie" nad listą w trybie grid - tylko załadowane wiersze. */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
@@ -128,6 +137,7 @@ const fetchPage = async (): Promise<void> => {
     items.value = result.data.items
     total.value = result.data.totalItems
     pagination.value.page = result.data.page
+    selected.value = []
   } finally {
     loading.value = false
   }
@@ -198,12 +208,23 @@ onMounted(() => {
       </template>
     </q-banner>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-access-log-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
@@ -229,7 +250,13 @@ onMounted(() => {
         <q-td :props="props">{{ props.row.recordCount ?? '—' }}</q-td>
       </template>
       <template #item="props">
-        <ResponsiveTableCard :title="actionLabel(props.row.action)">
+        <ResponsiveTableCard
+          :title="actionLabel(props.row.action)"
+          :testid="`admin-access-log-row-${props.row.id}`"
+        >
+          <template #select>
+            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('accessLog.occurredAt') }}</span>
             <span class="rtc-value">{{ formatTime(props.row.created) }}</span>

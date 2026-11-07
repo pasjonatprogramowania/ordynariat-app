@@ -74,7 +74,15 @@ const save = async (): Promise<void> => {
         <q-banner v-if="error" dense class="bg-negative text-white">
           {{ error }}
         </q-banner>
-        <q-input v-model="email" :label="t('users.emailLabel')" outlined dense type="email" />
+        <q-input
+          v-model="email"
+          :label="t('users.emailLabel')"
+          outlined
+          dense
+          type="email"
+          :error="Boolean(error)"
+          :error-message="error"
+        />
       </q-card-section>
       <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="close" />

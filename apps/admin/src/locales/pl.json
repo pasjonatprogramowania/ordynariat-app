@@ -30,7 +30,22 @@
     "requiresReview": "Wymaga recenzji",
     "requiresReviewHint": "Nie można opublikować treści bez kompletnej proweniencji: źródła, daty weryfikacji i statusu licencji. Uzupełnij dane w formularzu i zapisz rekord.",
     "targets": "Dodaj do pielgrzymek",
-    "targetsHint": "Wybierz jedną lub więcej pielgrzymek."
+    "targetsHint": "Wybierz jedną lub więcej pielgrzymek.",
+    "selectAll": "Zaznacz wszystkie"
+  },
+  "bulk": {
+    "selected": "Zaznaczono {count}",
+    "delete": "Usuń zaznaczone",
+    "assign": "Przypisz",
+    "publish": "Opublikuj",
+    "unpublish": "Wycofaj",
+    "moveTitle": "Przenieś do pielgrzymki",
+    "moveConfirm": "Wybierz pielgrzymkę docelową",
+    "deleteTitle": "Usunąć zaznaczone?",
+    "deleteConfirm": "Usuniętych zostanie {count}. Tej operacji nie można cofnąć.",
+    "deletedOk": "Usunięto {count}.",
+    "savedOk": "Zapisano {count}.",
+    "failed": "Nie udało się: {count}."
   },
   "nav": {
     "pilgrimages": "Pielgrzymki",

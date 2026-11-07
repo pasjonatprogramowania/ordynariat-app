@@ -20,6 +20,16 @@ describe('maskEmail (RODO - lista pokazuje tylko maskę)', () => {
   it('adres bez @ to sama maska', () => {
     expect(maskEmail('nie-adres')).toBe('***')
   })
+
+  it('adres jednoliterowy nie zdradza litery (kanoniczny maskEmail)', () => {
+    expect(maskEmail('a@example.com')).toBe('*@example.com')
+  })
+
+  it('pusty/null to sama maska i nigdy nie rzuca', () => {
+    expect(maskEmail('')).toBe('***')
+    expect(maskEmail(null)).toBe('***')
+    expect(maskEmail(undefined)).toBe('***')
+  })
 })
 
 describe('statusy uczestnika', () => {

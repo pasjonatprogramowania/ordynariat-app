@@ -14,6 +14,7 @@ import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
@@ -29,6 +30,21 @@ const groups = ref<Group[]>([])
 const memberCount = ref<Record<string, number>>({})
 const loading = ref(false)
 const error = ref('')
+const selected = ref<Group[]>([])
+
+/** Zaznaczenie wszystkich ZAŁADOWANYCH wierszy (bez dociągania bazy). */
+const allSelected = computed({
+  get: () => sortedGroups.value.length > 0 && selected.value.length === sortedGroups.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...sortedGroups.value] : []
+  },
+})
+
+const isSelected = (row: Group): boolean => selected.value.some((item) => item.id === row.id)
+
+const toggleRow = (row: Group, value: boolean): void => {
+  selected.value = value ? [...selected.value, row] : selected.value.filter((item) => item.id !== row.id)
+}
 
 const formOpen = ref(false)
 const formGroup = ref<Group | null>(null)
@@ -38,6 +54,17 @@ const deleteTarget = ref<Group | null>(null)
 const deleteCount = ref(0)
 const deleteBusy = ref(false)
 const deleteMoveTo = ref<string | null>(null)
+
+const bulkOpen = ref(false)
+const bulkBusy = ref(false)
+const bulkMoveTo = ref<string | null>(null)
+
+/** Cele przenosin przy kasowaniu zbiorczym: grupy spoza zaznaczenia. */
+const bulkMoveOptions = computed(() =>
+  groups.value
+    .filter((g) => !selected.value.some((item) => item.id === g.id))
+    .map((g) => ({ label: g.name, value: g.id })),
+)
 
 const columns = computed(() => [
   { name: 'name', label: t('groups.name'), field: 'name', sortable: true, align: 'left' as const },
@@ -60,6 +87,7 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
 const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  selected.value = []
   try {
     const groupResult = await adminRepos.groups.list(pilgrimageId.value)
     if (!groupResult.ok) {
@@ -140,6 +168,55 @@ const confirmDelete = async (): Promise<void> => {
   }
 }
 
+const askBulkDelete = (): void => {
+  bulkMoveTo.value = null
+  bulkOpen.value = true
+}
+
+/**
+ * Zbiorcze usuwanie grup: każda grupa najpierw przenosi lub odpina swoich
+ * uczestników (jak przy usuwaniu pojedynczym), dopiero potem jest usuwana.
+ * Uczestnicy nigdy nie są usuwani. Błędy cząstkowe nie blokują reszty.
+ */
+const confirmBulkDelete = async (): Promise<void> => {
+  const targets = [...selected.value]
+  if (targets.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const group of targets) {
+      const page = await adminRepos.participants.listPage(pilgrimageId.value, {
+        perPage: 500,
+        filter: `pilgrimage = "${pilgrimageId.value}" && group = "${group.id}"`,
+      })
+      if (!page.ok) {
+        failed += 1
+        continue
+      }
+      const ids = page.data.items.map((p) => p.id)
+      if (ids.length > 0) {
+        const moved = await adminRepos.groups.assignParticipants(pilgrimageId.value, ids, bulkMoveTo.value)
+        if (!moved.ok) {
+          failed += 1
+          continue
+        }
+      }
+      const removed = await adminRepos.groups.remove(group.id)
+      if (!removed.ok) failed += 1
+    }
+    selected.value = []
+    bulkOpen.value = false
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: targets.length }) })
+    }
+    await fetchAll()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 onMounted(async () => {
   context.syncFromRoute(typeof route.params.id === 'string' ? route.params.id : '')
   await context.load()
@@ -162,12 +239,24 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
+    <div class="row items-center q-gutter-sm q-mb-md">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-groups-select-all"
+        style="min-height: 44px"
+      />
+      <BulkActionsBar :count="selected.length" @delete="askBulkDelete" />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="sortedGroups"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
@@ -192,25 +281,34 @@ useRefreshOnResume(() => {
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            dense
-            round
+            no-caps
+            color="primary"
             icon="mdi-pencil"
-            :aria-label="t('common.edit')"
+            :label="t('common.edit')"
+            style="min-height: 44px"
             @click="openEdit(props.row)"
           />
           <q-btn
             flat
-            dense
-            round
-            icon="mdi-delete"
+            no-caps
             color="negative"
-            :aria-label="t('common.delete')"
+            icon="mdi-delete"
+            :label="t('common.delete')"
+            style="min-height: 44px"
             @click="askDelete(props.row)"
           />
         </q-td>
       </template>
       <template #item="props">
         <ResponsiveTableCard :title="props.row.name">
+          <template #select>
+            <q-checkbox
+              :model-value="isSelected(props.row)"
+              dense
+              style="min-width: 44px; min-height: 44px"
+              @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
+            />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('groups.leaderName') }}</span>
             <span class="rtc-value">{{ props.row.leaderName || '—' }}</span>
@@ -307,6 +405,38 @@ useRefreshOnResume(() => {
             :label="t('common.delete')"
             :loading="deleteBusy"
             @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <div>{{ t('bulk.deleteConfirm', { count: selected.length }) }}</div>
+          <q-select
+            v-model="bulkMoveTo"
+            :options="bulkMoveOptions"
+            emit-value
+            map-options
+            :label="t('groups.reassignTo')"
+            outlined
+            dense
+            clearable
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="bulk-delete-confirm"
+            @click="confirmBulkDelete"
           />
         </q-card-actions>
       </q-card>

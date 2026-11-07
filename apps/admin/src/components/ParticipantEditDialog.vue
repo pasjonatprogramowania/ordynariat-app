@@ -60,7 +60,7 @@ const validate = (): ParticipantAdminForm | null => {
   if (!parsed.success) {
     const found: Record<string, string> = {}
     for (const issue of parsed.error.issues) {
-      found[String(issue.path[0] ?? 'form')] = t(`validation.${issue.message}`)
+      found[String(issue.path[0] ?? 'form')] = t(issue.message)
     }
     errors.value = found
     return null

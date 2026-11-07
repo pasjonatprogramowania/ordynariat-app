@@ -13,6 +13,7 @@ import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PersonFormDialog from '@/components/content/PersonFormDialog.vue'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
@@ -27,11 +28,56 @@ const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name'
 const items = ref<Person[]>([])
 const loading = ref(false)
 const error = ref('')
+const selected = ref<Person[]>([])
+
+/** Zaznaczenie wszystkich ZAŁADOWANYCH wierszy (bez dociągania bazy). */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
+
+const isSelected = (row: Person): boolean => selected.value.some((item) => item.id === row.id)
+
+const toggleRow = (row: Person, value: boolean): void => {
+  selected.value = value ? [...selected.value, row] : selected.value.filter((item) => item.id !== row.id)
+}
 const formOpen = ref(false)
 const editTarget = ref<Person | null>(null)
 const deleteOpen = ref(false)
 const deleteTarget = ref<Person | null>(null)
 const busy = ref(false)
+const bulkOpen = ref(false)
+const bulkBusy = ref(false)
+
+const askBulkDelete = (): void => {
+  bulkOpen.value = true
+}
+
+/** Pętla zbiorcza BEZ expectedUpdatedAt; błędy cząstkowe nie blokują reszty. */
+const confirmBulkDelete = async (): Promise<void> => {
+  const ids = selected.value.map((person) => person.id)
+  if (ids.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const id of ids) {
+      const result = await adminRepos.people.remove(id)
+      if (!result.ok) failed += 1
+    }
+    selected.value = []
+    bulkOpen.value = false
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: ids.length }) })
+    }
+    await fetchList()
+  } finally {
+    bulkBusy.value = false
+  }
+}
 
 const columns = computed(() => [
   { name: 'name', label: t('people.name'), field: 'name', align: 'left' as const },
@@ -44,6 +90,7 @@ const columns = computed(() => [
 const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  selected.value = []
   try {
     const result = await adminRepos.people.list(pilgrimageId.value, { sort: 'sort_order,name' })
     if (!result.ok) {
@@ -82,6 +129,7 @@ const confirmDelete = async (): Promise<void> => {
       return
     }
     items.value = items.value.filter((person) => person.id !== target.id)
+    selected.value = selected.value.filter((person) => person.id !== target.id)
     deleteOpen.value = false
     Notify.create({ type: 'positive', message: t('people.removed') })
   } finally {
@@ -113,12 +161,24 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
+    <div class="row items-center q-gutter-sm q-mb-md">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-people-select-all"
+        style="min-height: 44px"
+      />
+      <BulkActionsBar :count="selected.length" @delete="askBulkDelete" />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
@@ -129,25 +189,34 @@ useRefreshOnResume(() => {
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            dense
-            round
+            no-caps
+            color="primary"
             icon="mdi-pencil"
-            :aria-label="t('common.edit')"
+            :label="t('common.edit')"
+            style="min-height: 44px"
             @click="openEdit(props.row)"
           />
           <q-btn
             flat
-            dense
-            round
-            icon="mdi-delete"
+            no-caps
             color="negative"
-            :aria-label="t('common.delete')"
+            icon="mdi-delete"
+            :label="t('common.delete')"
+            style="min-height: 44px"
             @click="askDelete(props.row)"
           />
         </q-td>
       </template>
       <template #item="props">
         <ResponsiveTableCard :title="props.row.name">
+          <template #select>
+            <q-checkbox
+              :model-value="isSelected(props.row)"
+              dense
+              style="min-width: 44px; min-height: 44px"
+              @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
+            />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('people.role') }}</span>
             <span class="rtc-value">{{ props.row.role || '—' }}</span>
@@ -216,6 +285,28 @@ useRefreshOnResume(() => {
             :label="t('common.delete')"
             :loading="busy"
             @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('bulk.deleteConfirm', { count: selected.length }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="bulk-delete-confirm"
+            @click="confirmBulkDelete"
           />
         </q-card-actions>
       </q-card>

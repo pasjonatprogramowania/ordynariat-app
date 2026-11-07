@@ -15,6 +15,9 @@ import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import MoveDialog from '@/components/MoveDialog.vue'
+import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
 import MapRouteFormDialog from '@/components/content/MapRouteFormDialog.vue'
 import type { MapRoute } from '@ordynariat/shared'
@@ -27,8 +30,25 @@ const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
-const { rowsPerPage, rowsPerPageOptions } = useResponsiveTable()
+const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value })
+
+/** Osobne selekcje tabel (punkty / trasy) - jak w Uczestnikach. */
+const selectedPoints = ref<MapPoint[]>([])
+const selectedRoutes = ref<MapRoute[]>([])
+/** „Zaznacz wszystkie" - tylko ZAŁADOWANE wiersze (bez dociągania bazy). */
+const allSelectedPoints = computed({
+  get: () => points.value.length > 0 && selectedPoints.value.length === points.value.length,
+  set: (value: boolean) => {
+    selectedPoints.value = value ? [...points.value] : []
+  },
+})
+const allSelectedRoutes = computed({
+  get: () => routes.value.length > 0 && selectedRoutes.value.length === routes.value.length,
+  set: (value: boolean) => {
+    selectedRoutes.value = value ? [...routes.value] : []
+  },
+})
 
 const points = ref<MapPoint[]>([])
 const loading = ref(false)
@@ -129,6 +149,10 @@ type MapRoutesRepo = {
     pilgrimageId: string,
   ) => Promise<{ ok: true; data: MapRoute[] } | { ok: false; error: { message: string } }>
   remove: (id: string) => Promise<{ ok: true } | { ok: false; error: { message: string } }>
+  update: (
+    id: string,
+    patch: Partial<import('@ordynariat/shared').MapRouteFormInput>,
+  ) => Promise<{ ok: true; data: MapRoute } | { ok: false; error: { message: string } }>
 }
 
 const routesRepo = (): MapRoutesRepo | null =>
@@ -215,6 +239,7 @@ const fetchAll = async (): Promise<void> => {
       return
     }
     points.value = result.data
+    selectedPoints.value = []
     syncMarkers()
     await fetchRoutes()
   } finally {
@@ -227,6 +252,7 @@ const fetchRoutes = async (): Promise<void> => {
   const repo = routesRepo()
   if (!repo) {
     routes.value = []
+    selectedRoutes.value = []
     return
   }
   const result = await repo.list(pilgrimageId.value)
@@ -236,6 +262,7 @@ const fetchRoutes = async (): Promise<void> => {
         (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
         a.name.localeCompare(b.name, 'pl'),
     )
+    selectedRoutes.value = []
     syncRoutes()
   }
 }
@@ -380,6 +407,123 @@ const confirmDelete = async (): Promise<void> => {
     busy.value = false
   }
 }
+
+/* ------------------------- akcje zbiorcze ------------------------- */
+
+const bulkBusy = ref(false)
+const bulkDeletePointsOpen = ref(false)
+const bulkPublishPointsOpen = ref(false)
+const bulkDeleteRoutesOpen = ref(false)
+const bulkPublishRoutesOpen = ref(false)
+const moveOpen = ref(false)
+
+/** Etykieta publikacji wg stanu zaznaczenia (wszystkie opublikowane -> wycofaj). */
+const pointsPublishLabel = computed(() =>
+  selectedPoints.value.length > 0 && selectedPoints.value.every((point) => point.isPublished)
+    ? t('bulk.unpublish')
+    : t('bulk.publish'),
+)
+const routesPublishLabel = computed(() =>
+  selectedRoutes.value.length > 0 && selectedRoutes.value.every((route) => route.isPublished)
+    ? t('bulk.unpublish')
+    : t('bulk.publish'),
+)
+/** Docelowa flaga publikacji (odwrotność „wszystkie opublikowane"). */
+const pointsPublishTarget = computed(() => !selectedPoints.value.every((point) => point.isPublished))
+const routesPublishTarget = computed(() => !selectedRoutes.value.every((route) => route.isPublished))
+
+/**
+ * Pętla zbiorcza BEZ expectedUpdatedAt; błędy cząstkowe -> Notify
+ * negatywny, a potem i tak reload + wyczyszczenie zaznaczenia.
+ */
+const runBulk = async (
+  ids: string[],
+  action: (id: string) => Promise<{ ok: boolean }>,
+  successMessage: string,
+): Promise<void> => {
+  bulkBusy.value = true
+  let failed = 0
+  try {
+    for (const id of ids) {
+      const result = await action(id)
+      if (!result.ok) failed += 1
+    }
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: successMessage })
+    }
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+const confirmBulkDeletePoints = async (): Promise<void> => {
+  const ids = selectedPoints.value.map((point) => point.id)
+  if (ids.length === 0) return
+  await runBulk(ids, (id) => adminRepos.mapPoints.remove(id), t('bulk.deletedOk', { count: ids.length }))
+  bulkDeletePointsOpen.value = false
+  selectedPoints.value = []
+  await fetchAll()
+}
+
+const confirmBulkPublishPoints = async (): Promise<void> => {
+  const target = pointsPublishTarget.value
+  const ids = selectedPoints.value.map((point) => point.id)
+  if (ids.length === 0) return
+  await runBulk(
+    ids,
+    (id) => adminRepos.mapPoints.update(id, { isPublished: target }),
+    t('bulk.savedOk', { count: ids.length }),
+  )
+  bulkPublishPointsOpen.value = false
+  selectedPoints.value = []
+  await fetchAll()
+}
+
+/** MoveDialog nie pokazuje liczby - doklejamy ją do tytułu. */
+const moveTitle = computed(
+  () => `${t('bulk.moveTitle')} — ${t('bulk.selected', { count: selectedPoints.value.length })}`,
+)
+
+const confirmMovePoints = async (pilgrimageId: string): Promise<void> => {
+  const ids = selectedPoints.value.map((point) => point.id)
+  if (ids.length === 0) return
+  await runBulk(
+    ids,
+    (id) => adminRepos.mapPoints.update(id, { pilgrimage: pilgrimageId }),
+    t('bulk.savedOk', { count: ids.length }),
+  )
+  selectedPoints.value = []
+  await fetchAll()
+}
+
+const confirmBulkDeleteRoutes = async (): Promise<void> => {
+  const repo = routesRepo()
+  if (!repo) return
+  const ids = selectedRoutes.value.map((route) => route.id)
+  if (ids.length === 0) return
+  await runBulk(ids, (id) => repo.remove(id), t('bulk.deletedOk', { count: ids.length }))
+  bulkDeleteRoutesOpen.value = false
+  selectedRoutes.value = []
+  await fetchRoutes()
+}
+
+const confirmBulkPublishRoutes = async (): Promise<void> => {
+  const repo = routesRepo()
+  if (!repo) return
+  const target = routesPublishTarget.value
+  const ids = selectedRoutes.value.map((route) => route.id)
+  if (ids.length === 0) return
+  await runBulk(
+    ids,
+    (id) => repo.update(id, { isPublished: target }),
+    t('bulk.savedOk', { count: ids.length }),
+  )
+  bulkPublishRoutesOpen.value = false
+  selectedRoutes.value = []
+  await fetchRoutes()
+}
 </script>
 
 <template>
@@ -401,12 +545,24 @@ const confirmDelete = async (): Promise<void> => {
 
     <p class="text-caption text-grey-7 q-mb-sm">{{ t('mapPoints.eventHint') }}</p>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelectedPoints"
+        :label="t('common.selectAll')"
+        data-testid="admin-mappoints-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selectedPoints"
       separator="horizontal"
       :rows="points"
       :columns="columns"
       row-key="id"
+      selection="multiple"
+      :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
       data-testid="admin-mappoints-table"
@@ -427,32 +583,104 @@ const confirmDelete = async (): Promise<void> => {
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            round
+            no-caps
+            color="primary"
             icon="mdi-pencil"
+            :label="t('common.edit')"
             class="utd-touch"
             :aria-label="t('common.edit')"
+            :data-testid="`admin-mappoint-edit-${props.row.id}`"
             @click.stop="openEdit(props.row)"
           />
           <q-btn
             flat
-            round
+            no-caps
             icon="mdi-delete"
             color="negative"
+            :label="t('common.delete')"
             class="utd-touch"
             :aria-label="t('common.delete')"
+            :data-testid="`admin-mappoint-delete-${props.row.id}`"
             @click.stop="askDelete(props.row)"
           />
         </q-td>
       </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name" :testid="`admin-row-${props.row.id}`">
+          <template #select>
+            <q-checkbox
+              v-model="props.selected"
+              dense
+              :data-testid="`admin-row-${props.row.id}-select`"
+              style="min-width: 44px; min-height: 44px"
+            />
+          </template>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('mapPoints.category') }}</span>
+            <span class="rtc-value">{{ categoryLabel(props.row) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('mapPoints.published') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+                {{ props.row.isPublished ? t('mapPoints.published') : t('common.no') }}
+              </q-badge>
+            </span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEdit(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              :data-testid="`admin-mappoint-delete-${props.row.id}`"
+              @click="askDelete(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
+      </template>
     </q-table>
+
+    <div data-testid="admin-mappoints-bulk">
+      <BulkActionsBar
+        :count="selectedPoints.length"
+        show-assign
+        show-publish
+        :publish-label="pointsPublishLabel"
+        @delete="bulkDeletePointsOpen = true"
+        @assign="moveOpen = true"
+        @publish="bulkPublishPointsOpen = true"
+      />
+    </div>
 
     <h2 class="text-subtitle1 q-mt-lg q-mb-sm">{{ t('mapRoutes.title') }}</h2>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelectedRoutes"
+        :label="t('common.selectAll')"
+        data-testid="admin-maproutes-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
+      v-model:selected="selectedRoutes"
       separator="horizontal"
       :rows="routes"
       :columns="routeColumns"
       row-key="id"
+      selection="multiple"
+      :grid="isGrid"
       :loading="loading"
       data-testid="admin-maproutes-table"
       :no-data-label="t('mapRoutes.empty')"
@@ -471,24 +699,82 @@ const confirmDelete = async (): Promise<void> => {
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            round
+            no-caps
+            color="primary"
             icon="mdi-pencil"
+            :label="t('common.edit')"
             class="utd-touch"
             :aria-label="t('common.edit')"
+            :data-testid="`admin-maproute-edit-${props.row.id}`"
             @click.stop="openEditRoute(props.row)"
           />
           <q-btn
             flat
-            round
+            no-caps
             icon="mdi-delete"
             color="negative"
+            :label="t('common.delete')"
             class="utd-touch"
             :aria-label="t('common.delete')"
+            :data-testid="`admin-maproute-delete-${props.row.id}`"
             @click.stop="askDeleteRoute(props.row)"
           />
         </q-td>
       </template>
+      <template #item="props">
+        <ResponsiveTableCard :title="props.row.name" :testid="`admin-maproute-row-${props.row.id}`">
+          <template #select>
+            <q-checkbox
+              v-model="props.selected"
+              dense
+              :data-testid="`admin-maproute-row-${props.row.id}-select`"
+              style="min-width: 44px; min-height: 44px"
+            />
+          </template>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('mapRoutes.legs') }}</span>
+            <span class="rtc-value">{{ pointName(props.row.from) }} → {{ pointName(props.row.to) }}</span>
+          </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('mapRoutes.published') }}</span>
+            <span class="rtc-value">
+              <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+                {{ props.row.isPublished ? t('mapRoutes.published') : t('common.no') }}
+              </q-badge>
+            </span>
+          </div>
+          <template #actions>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-pencil"
+              :label="t('common.edit')"
+              @click="openEditRoute(props.row)"
+            />
+            <q-btn
+              flat
+              no-caps
+              color="negative"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              :data-testid="`admin-maproute-delete-${props.row.id}`"
+              @click="askDeleteRoute(props.row)"
+            />
+          </template>
+        </ResponsiveTableCard>
+      </template>
     </q-table>
+
+    <div data-testid="admin-maproutes-bulk">
+      <BulkActionsBar
+        :count="selectedRoutes.length"
+        show-publish
+        :publish-label="routesPublishLabel"
+        @delete="bulkDeleteRoutesOpen = true"
+        @publish="bulkPublishRoutesOpen = true"
+      />
+    </div>
 
     <div class="admin-actions-bar">
       <q-btn
@@ -539,6 +825,7 @@ const confirmDelete = async (): Promise<void> => {
             :label="t('mapPoints.name')"
             outlined
             dense
+            data-testid="admin-mappoint-delete-confirm"
             :error="deleteConfirm.length > 0 && deleteMismatch"
             :error-message="t('validation.confirmation')"
           />
@@ -551,6 +838,7 @@ const confirmDelete = async (): Promise<void> => {
             :label="t('common.delete')"
             :disable="deleteMismatch"
             :loading="busy"
+            data-testid="admin-mappoint-delete-submit"
             @click="confirmDelete"
           />
         </q-card-actions>
@@ -558,7 +846,7 @@ const confirmDelete = async (): Promise<void> => {
     </q-dialog>
 
     <q-dialog v-model="routeDeleteOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 480px">
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-maproute-delete-dialog">
         <q-card-section>
           <div class="text-h6">{{ t('mapRoutes.removeTitle') }}</div>
         </q-card-section>
@@ -572,7 +860,104 @@ const confirmDelete = async (): Promise<void> => {
             no-caps
             :label="t('common.delete')"
             :loading="busy"
+            data-testid="admin-maproute-delete-submit"
             @click="confirmDeleteRoute"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <MoveDialog v-model="moveOpen" :title="moveTitle" @save="confirmMovePoints" />
+
+    <q-dialog v-model="bulkDeletePointsOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-mappoints-bulk-delete">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('bulk.deleteConfirm', { count: selectedPoints.length }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            no-caps
+            :label="t('common.cancel')"
+            data-testid="admin-mappoints-bulk-delete-cancel"
+            @click="bulkDeletePointsOpen = false"
+          />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="admin-mappoints-bulk-delete-confirm"
+            @click="confirmBulkDeletePoints"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkPublishPointsOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-mappoints-bulk-publish">
+        <q-card-section>
+          <div class="text-h6">{{ pointsPublishLabel }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('bulk.selected', { count: selectedPoints.length }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkPublishPointsOpen = false" />
+          <q-btn
+            color="primary"
+            no-caps
+            :label="pointsPublishLabel"
+            :loading="bulkBusy"
+            data-testid="admin-mappoints-bulk-publish-confirm"
+            @click="confirmBulkPublishPoints"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkDeleteRoutesOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-maproutes-bulk-delete">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('bulk.deleteConfirm', { count: selectedRoutes.length }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkDeleteRoutesOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="admin-maproutes-bulk-delete-confirm"
+            @click="confirmBulkDeleteRoutes"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkPublishRoutesOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-maproutes-bulk-publish">
+        <q-card-section>
+          <div class="text-h6">{{ routesPublishLabel }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('bulk.selected', { count: selectedRoutes.length }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkPublishRoutesOpen = false" />
+          <q-btn
+            color="primary"
+            no-caps
+            :label="routesPublishLabel"
+            :loading="bulkBusy"
+            data-testid="admin-maproutes-bulk-publish-confirm"
+            @click="confirmBulkPublishRoutes"
           />
         </q-card-actions>
       </q-card>

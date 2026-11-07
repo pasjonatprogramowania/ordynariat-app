@@ -195,6 +195,17 @@ describe('attachmentError', () => {
     expect(attachmentError(big, 'document')).toBe('news.fileTooBig')
   })
 
+  it('zdjęcie z pustym file.type przechodzi po rozszerzeniu (WebView)', () => {
+    const noType = new File([new Uint8Array(10)], 'plakat.jpg', { type: '' })
+    expect(noType.type).toBe('')
+    expect(attachmentError(noType, 'image')).toBeNull()
+  })
+
+  it('zdjęcie z pustym file.type i złym rozszerzeniem odpada', () => {
+    const noType = new File(['x'], 'program.exe', { type: '' })
+    expect(attachmentError(noType, 'image')).toBe('news.imageBadType')
+  })
+
   it('firstFile bierze pierwszy plik z tablicy', () => {
     const file = pdfFile()
     expect(firstFile([file])).toBe(file)

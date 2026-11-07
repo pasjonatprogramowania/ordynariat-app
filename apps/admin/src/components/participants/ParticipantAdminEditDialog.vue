@@ -6,6 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Group, Participant, ParticipantStatus, ShirtSize } from '@ordynariat/shared'
+import { participantAdminEditSchema } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { PARTICIPANT_STATUSES, participantStatusKey } from '@/utils/participants'
 
@@ -32,6 +33,7 @@ const emergencyContactName = ref('')
 const emergencyContactPhone = ref('')
 const busy = ref(false)
 const error = ref('')
+const fieldErrors = ref<Record<string, string>>({})
 
 const open = computed({
   get: () => props.modelValue,
@@ -42,6 +44,7 @@ watch(
   () => props.participant,
   (participant: Participant | null) => {
     error.value = ''
+    fieldErrors.value = {}
     if (!participant) return
     status.value = participant.status
     groupId.value = participant.group ?? null
@@ -55,8 +58,32 @@ watch(
   { immediate: true },
 )
 
+const validate = (): boolean => {
+  const parsed = participantAdminEditSchema.safeParse({
+    status: status.value,
+    groupId: groupId.value,
+    phone: phone.value,
+    shirtSize: shirtSize.value === '' ? null : shirtSize.value,
+    healthNotes: healthNotes.value,
+    emergencyContactName: emergencyContactName.value,
+    emergencyContactPhone: emergencyContactPhone.value,
+    notes: notes.value,
+  })
+  if (!parsed.success) {
+    const found: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      found[String(issue.path[0] ?? 'form')] = t(issue.message)
+    }
+    fieldErrors.value = found
+    return false
+  }
+  fieldErrors.value = {}
+  return true
+}
+
 const save = async (): Promise<void> => {
   if (!props.participant) return
+  if (!validate()) return
   busy.value = true
   error.value = ''
   try {
@@ -103,6 +130,8 @@ const save = async (): Promise<void> => {
           :label="t('participants.status')"
           outlined
           dense
+          :error="Boolean(fieldErrors.status)"
+          :error-message="fieldErrors.status"
         />
         <q-select
           v-model="groupId"
@@ -116,18 +145,58 @@ const save = async (): Promise<void> => {
           outlined
           dense
           clearable
+          :error="Boolean(fieldErrors.groupId)"
+          :error-message="fieldErrors.groupId"
         />
-        <q-input v-model="phone" :label="t('participants.phone')" outlined dense />
-        <q-input v-model="shirtSize" :label="t('participants.shirtSize')" outlined dense />
-        <q-input v-model="emergencyContactName" :label="t('participants.emergencyContact')" outlined dense />
-        <q-input v-model="emergencyContactPhone" :label="t('participants.phone')" outlined dense />
-        <q-input v-model="notes" :label="t('participants.notes')" type="textarea" outlined dense />
+        <q-input
+          v-model="phone"
+          :label="t('participants.phone')"
+          outlined
+          dense
+          :error="Boolean(fieldErrors.phone)"
+          :error-message="fieldErrors.phone"
+        />
+        <q-input
+          v-model="shirtSize"
+          :label="t('participants.shirtSize')"
+          outlined
+          dense
+          :error="Boolean(fieldErrors.shirtSize)"
+          :error-message="fieldErrors.shirtSize"
+        />
+        <q-input
+          v-model="emergencyContactName"
+          :label="t('participants.emergencyContact')"
+          outlined
+          dense
+          :error="Boolean(fieldErrors.emergencyContactName)"
+          :error-message="fieldErrors.emergencyContactName"
+        />
+        <q-input
+          v-model="emergencyContactPhone"
+          :label="t('participants.phone')"
+          outlined
+          dense
+          :error="Boolean(fieldErrors.emergencyContactPhone)"
+          :error-message="fieldErrors.emergencyContactPhone"
+        />
+        <q-input
+          v-model="notes"
+          :label="t('participants.notes')"
+          type="textarea"
+          outlined
+          dense
+          :error="Boolean(fieldErrors.notes)"
+          :error-message="fieldErrors.notes"
+        />
         <q-input
           v-model="healthNotes"
           :label="t('participants.healthNotes')"
           type="textarea"
           outlined
           dense
+          :error="Boolean(fieldErrors.healthNotes)"
+          :error-message="fieldErrors.healthNotes"
         />
       </q-card-section>
 

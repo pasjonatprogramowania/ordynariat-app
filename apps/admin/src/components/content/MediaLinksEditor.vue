@@ -24,6 +24,7 @@ export const ATTACHMENT_MAX_BYTES: Record<AttachmentKind, number> = {
 }
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif']
 const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx']
 const DOCUMENT_TYPES = [
   'application/pdf',
@@ -47,9 +48,11 @@ export const attachmentError = (
   if (file.size > ATTACHMENT_MAX_BYTES[kind]) {
     return kind === 'image' ? `${scope}.imageTooBig` : `${scope}.fileTooBig`
   }
+  // Niektóre WebView oddają pliki z pustym `file.type` - wtedy zdjęcie
+  // rozpoznajemy po rozszerzeniu, tak jak dokumenty.
   const typeOk =
     kind === 'image'
-      ? IMAGE_TYPES.includes(file.type)
+      ? IMAGE_TYPES.includes(file.type) || IMAGE_EXTENSIONS.includes(extensionOf(file.name))
       : DOCUMENT_TYPES.includes(file.type) || DOCUMENT_EXTENSIONS.includes(extensionOf(file.name))
   if (!typeOk) return kind === 'image' ? `${scope}.imageBadType` : `${scope}.fileBadType`
   return null

@@ -11,7 +11,7 @@ import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
-import { formatDateTime } from '@/utils/dates'
+import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
 import EventFormDialog from '@/components/content/EventFormDialog.vue'
 
@@ -43,10 +43,6 @@ const allPublished = computed(() => days.value.length > 0 && days.value.every((d
 const eventsCount = computed(() => events.value.length)
 
 const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
-
-/** ISO -> DD.MM.YYYY HH:mm (formatDateTime zwraca YYYY-MM-DD HH:mm). */
-const formatEventDateTime = (value?: string): string =>
-  formatDateTime(value).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3.$2.$1')
 
 const fetchAll = async (): Promise<void> => {
   error.value = ''
@@ -291,7 +287,9 @@ useRefreshOnResume(() => {
         <q-card-section>
           <div class="row items-start no-wrap q-gutter-sm">
             <div class="col">
-              <div class="text-subtitle1">{{ day.date }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}</div>
+              <div class="text-subtitle1">
+                {{ formatDayMonthYear(day.date) }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}
+              </div>
               <div v-if="day.title" class="text-body2">{{ day.title }}</div>
               <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
             </div>
@@ -328,8 +326,8 @@ useRefreshOnResume(() => {
             <q-item-section>
               <q-item-label>{{ event.title }}</q-item-label>
               <q-item-label caption>
-                {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatEventDateTime(event.startsAt)
-                }}<span v-if="event.endsAt"> – {{ formatEventDateTime(event.endsAt) }}</span>
+                {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatDateTime(event.startsAt)
+                }}<span v-if="event.endsAt"> – {{ formatDateTime(event.endsAt) }}</span>
               </q-item-label>
               <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
               <div class="row justify-end q-gutter-xs q-mt-sm">
@@ -451,7 +449,7 @@ useRefreshOnResume(() => {
             :options="
               days
                 .filter((d) => d.id !== deleteTarget?.id)
-                .map((d) => ({ label: `${d.date} · ${d.dayNumber}`, value: d.id }))
+                .map((d) => ({ label: `${formatDayMonthYear(d.date)} · ${d.dayNumber}`, value: d.id }))
             "
             emit-value
             map-options

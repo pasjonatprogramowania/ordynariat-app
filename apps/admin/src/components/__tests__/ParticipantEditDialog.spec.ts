@@ -37,7 +37,10 @@ const i18n = createI18n({
         refreshData: 'Odśwież dane',
         noChanges: 'Brak zmian do zapisania.',
       },
-      validation: { record: 'Popraw to pole.' },
+      validation: {
+        record: 'Popraw to pole.',
+        phone: 'Podaj poprawny numer telefonu.',
+      },
       common: { cancel: 'Anuluj', save: 'Zapisz' },
     },
   },
@@ -114,6 +117,29 @@ describe('ParticipantEditDialog — konflikt edycji', () => {
     await refreshButton?.trigger('click')
     await flushPromises()
     expect(wrapper.emitted('refresh')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
+  it('zły telefon pokazuje zdanie walidacji, nie klucz (bez podwójnego prefixu)', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const phone = wrapper.findAllComponents(QInput)[0]
+    if (!phone) throw new Error('brak pola telefonu w formularzu')
+    phone.vm.$emit('update:modelValue', '1')
+    await flushPromises()
+
+    const saveButton = wrapper
+      .findAllComponents(QBtn)
+      .find((button) => button.attributes('data-testid') === 'admin-participant-edit')
+    expect(saveButton).toBeDefined()
+    await saveButton?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.updateAdmin).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Podaj poprawny numer telefonu.')
+    expect(document.body.textContent).not.toContain('validation.')
 
     wrapper.unmount()
   })

@@ -6,11 +6,14 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Notify } from 'quasar'
 import type { AdminUser } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import MoveDialog from '@/components/MoveDialog.vue'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserPilgrimageDialog from '@/components/users/UserPilgrimageDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -25,6 +28,21 @@ const items = ref<AdminUser[]>([])
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
+const selected = ref<AdminUser[]>([])
+
+/** Zaznaczenie wszystkich ZAŁADOWANYCH wierszy (paginacja serwerowa - bez dociągania bazy). */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
+
+const isSelected = (row: AdminUser): boolean => selected.value.some((item) => item.id === row.id)
+
+const toggleRow = (row: AdminUser, value: boolean): void => {
+  selected.value = value ? [...selected.value, row] : selected.value.filter((item) => item.id !== row.id)
+}
 
 const USER_SORT_FIELD: Readonly<Record<string, string>> = {
   createdAt: 'created',
@@ -43,6 +61,9 @@ const search = ref('')
 const roleOpen = ref(false)
 const emailOpen = ref(false)
 const pilgrimageOpen = ref(false)
+const moveOpen = ref(false)
+const bulkOpen = ref(false)
+const bulkBusy = ref(false)
 const roleTarget = ref<AdminUser | null>(null)
 const emailTarget = ref<AdminUser | null>(null)
 const pilgrimageTarget = ref<AdminUser | null>(null)
@@ -81,6 +102,7 @@ const columns = computed(() => [
 const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  selected.value = []
   try {
     const q = search.value.trim()
     const result = await adminRepos.users.listPage({
@@ -138,6 +160,51 @@ const afterSaved = async (): Promise<void> => {
   await fetchPage()
 }
 
+const askBulkDelete = (): void => {
+  bulkOpen.value = true
+}
+
+/** Pętla zbiorcza BEZ expectedUpdatedAt; błędy cząstkowe nie blokują reszty. */
+const confirmBulkDelete = async (): Promise<void> => {
+  const ids = selected.value.map((user) => user.id)
+  if (ids.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const id of ids) {
+      const result = await adminRepos.users.remove(id)
+      if (!result.ok) failed += 1
+    }
+    selected.value = []
+    bulkOpen.value = false
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: ids.length }) })
+    }
+    await fetchPage()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+/** Zbiorcze przypisanie kont do pielgrzymki (bez expectedUpdatedAt). */
+const onMoveSave = async (pilgrimageId: string): Promise<void> => {
+  const ids = selected.value.map((user) => user.id)
+  if (ids.length === 0) return
+  let failed = 0
+  for (const id of ids) {
+    const result = await adminRepos.users.assignPilgrimage(id, pilgrimageId)
+    if (!result.ok) failed += 1
+  }
+  if (failed > 0) {
+    Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+  } else {
+    Notify.create({ type: 'positive', message: t('bulk.savedOk', { count: ids.length }) })
+  }
+  await fetchPage()
+}
+
 const roleOf = (row: AdminUser): string => t(`users.roles.${row.role}`)
 
 const pilgrimageName = (id?: string): string =>
@@ -168,12 +235,29 @@ useRefreshOnResume(() => fetchPage())
       </template>
     </q-banner>
 
+    <div class="row items-center q-gutter-sm q-mb-md">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-users-select-all"
+        style="min-height: 44px"
+      />
+      <BulkActionsBar
+        :count="selected.length"
+        show-assign
+        @assign="moveOpen = true"
+        @delete="askBulkDelete"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       wrap-cells
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
@@ -186,6 +270,14 @@ useRefreshOnResume(() => fetchPage())
     >
       <template #body="props">
         <q-tr :props="props" :data-testid="`admin-user-row-${props.row.id}`">
+          <q-td auto-width>
+            <q-checkbox
+              :model-value="isSelected(props.row)"
+              dense
+              style="min-width: 44px; min-height: 44px"
+              @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
+            />
+          </q-td>
           <q-td key="email" :props="props">{{ props.row.email }}</q-td>
           <q-td key="role" :props="props">
             <q-badge :color="props.row.role === 'admin' ? 'primary' : 'grey-6'">
@@ -232,25 +324,26 @@ useRefreshOnResume(() => fetchPage())
               <q-btn
                 v-if="session.isSuperadmin"
                 flat
-                dense
-                round
+                no-caps
+                color="primary"
                 icon="mdi-shield-account"
-                :aria-label="t('users.grant')"
+                :label="t('users.grant')"
                 @click="openRole(props.row)"
               />
               <q-btn
                 flat
                 no-caps
+                color="primary"
                 icon="mdi-map-marker-path"
                 :label="t('users.assign')"
                 @click="openPilgrimage(props.row)"
               />
               <q-btn
                 flat
-                dense
-                round
+                no-caps
+                color="primary"
                 icon="mdi-email-edit"
-                :aria-label="t('users.emailTitle')"
+                :label="t('users.emailTitle')"
                 @click="openEmail(props.row)"
               />
             </template>
@@ -259,6 +352,14 @@ useRefreshOnResume(() => fetchPage())
       </template>
       <template #item="props">
         <ResponsiveTableCard :title="props.row.email" :testid="`admin-user-row-${props.row.id}`">
+          <template #select>
+            <q-checkbox
+              :model-value="isSelected(props.row)"
+              dense
+              style="min-width: 44px; min-height: 44px"
+              @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
+            />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('users.role') }}</span>
             <span class="rtc-value">
@@ -317,6 +418,29 @@ useRefreshOnResume(() => fetchPage())
       :can-clear="session.isSuperadmin"
       @saved="afterSaved"
     />
+    <MoveDialog v-model="moveOpen" @save="onMoveSave" />
+
+    <q-dialog v-model="bulkOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('bulk.deleteConfirm', { count: selected.length }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="bulk-delete-confirm"
+            @click="confirmBulkDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
     <UserRoleDialog
       v-model="roleOpen"
       :user="roleTarget"

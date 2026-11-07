@@ -15,6 +15,8 @@ import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
@@ -27,6 +29,14 @@ const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name', descending: false })
 
 const items = ref<PilgrimageDocument[]>([])
+const selected = ref<PilgrimageDocument[]>([])
+/** „Zaznacz wszystkie" — tylko załadowane wiersze (jak w Uczestnikach). */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
 const loading = ref(false)
 const error = ref('')
 const formOpen = ref(false)
@@ -34,6 +44,14 @@ const editTarget = ref<PilgrimageDocument | null>(null)
 const deleteOpen = ref(false)
 const deleteTarget = ref<PilgrimageDocument | null>(null)
 const busy = ref(false)
+/** Akcje zbiorcze: każdy start spod QDialoga z liczbą; pętle bez expectedUpdatedAt. */
+const bulkDeleteOpen = ref(false)
+const bulkPublishOpen = ref(false)
+const moveOpen = ref(false)
+const bulkBusy = ref(false)
+const moveTitle = computed(
+  () => `${t('bulk.moveTitle')} — ${t('bulk.selected', { count: selected.value.length })}`,
+)
 
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const docHref = (doc: PilgrimageDocument): string | undefined => {
@@ -63,6 +81,7 @@ const fetchList = async (): Promise<void> => {
       return
     }
     items.value = result.data
+    selected.value = []
   } finally {
     loading.value = false
   }
@@ -103,6 +122,73 @@ const confirmDelete = async (): Promise<void> => {
 
 const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
 
+/** Zbiorcze usuwanie: QDialog z liczbą, pętla, błędy cząstkowe → Notify + reload + clear. */
+const askBulkDelete = (): void => {
+  bulkDeleteOpen.value = true
+}
+
+const confirmBulkDelete = async (): Promise<void> => {
+  const targets = [...selected.value]
+  if (targets.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const target of targets) {
+      const result = await adminRepos.documents.remove(target.id)
+      if (!result.ok) failed += 1
+    }
+    bulkDeleteOpen.value = false
+    if (failed > 0) Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    else Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: targets.length }) })
+    await fetchList()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+/** Przenoszenie: MoveDialog (tytuł z liczbą) jest potwierdzeniem, pętla update bez wersji. */
+const onMoveSave = async (targetPilgrimageId: string): Promise<void> => {
+  const targets = [...selected.value]
+  if (targets.length === 0 || !targetPilgrimageId) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const target of targets) {
+      const result = await adminRepos.documents.update(target.id, { pilgrimage: targetPilgrimageId })
+      if (!result.ok) failed += 1
+    }
+    if (failed > 0) Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    else Notify.create({ type: 'positive', message: t('bulk.savedOk', { count: targets.length }) })
+    await fetchList()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+/** Zbiorcza publikacja: QDialog z liczbą, pętla update { isPublished: true }. */
+const askBulkPublish = (): void => {
+  bulkPublishOpen.value = true
+}
+
+const confirmBulkPublish = async (): Promise<void> => {
+  const targets = [...selected.value]
+  if (targets.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const target of targets) {
+      const result = await adminRepos.documents.update(target.id, { isPublished: true })
+      if (!result.ok) failed += 1
+    }
+    bulkPublishOpen.value = false
+    if (failed > 0) Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    else Notify.create({ type: 'positive', message: t('bulk.savedOk', { count: targets.length }) })
+    await fetchList()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -125,12 +211,23 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-documents-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
@@ -157,25 +254,28 @@ useRefreshOnResume(() => {
         <q-td :props="props" class="text-right">
           <q-btn
             flat
-            dense
-            round
+            no-caps
             icon="mdi-pencil"
-            :aria-label="t('common.edit')"
+            :label="t('common.edit')"
+            style="min-height: 44px"
             @click="openEdit(props.row)"
           />
           <q-btn
             flat
-            dense
-            round
+            no-caps
             icon="mdi-delete"
             color="negative"
-            :aria-label="t('common.delete')"
+            :label="t('common.delete')"
+            style="min-height: 44px"
             @click="askDelete(props.row)"
           />
         </q-td>
       </template>
       <template #item="props">
         <ResponsiveTableCard :title="props.row.name">
+          <template #select>
+            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('documents.description') }}</span>
             <span class="rtc-value">{{ props.row.description || '—' }}</span>
@@ -219,6 +319,63 @@ useRefreshOnResume(() => {
         </ResponsiveTableCard>
       </template>
     </q-table>
+
+    <BulkActionsBar
+      :count="selected.length"
+      show-assign
+      :assign-label="t('bulk.assign')"
+      show-publish
+      :publish-label="t('bulk.publish')"
+      @delete="askBulkDelete"
+      @assign="moveOpen = true"
+      @publish="askBulkPublish"
+    />
+
+    <MoveDialog v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
+
+    <q-dialog v-model="bulkDeleteOpen" persistent data-testid="admin-documents-bulk-delete">
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('bulk.deleteConfirm', { count: selected.length }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkDeleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="admin-documents-bulk-delete-confirm"
+            @click="confirmBulkDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkPublishOpen" persistent data-testid="admin-documents-bulk-publish">
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.publish') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('bulk.selected', { count: selected.length }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkPublishOpen = false" />
+          <q-btn
+            color="primary"
+            no-caps
+            :label="t('bulk.publish')"
+            :loading="bulkBusy"
+            data-testid="admin-documents-bulk-publish-confirm"
+            @click="confirmBulkPublish"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <div class="admin-actions-bar">
       <q-btn

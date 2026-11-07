@@ -14,6 +14,7 @@ import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
@@ -50,6 +51,20 @@ const error = ref('')
 const keptPrevious = ref(false)
 const groups = ref<Group[]>([])
 const selected = ref<Participant[]>([])
+
+/** Zaznaczenie wszystkich ZAŁADOWANYCH wierszy (bez dociągania bazy). */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
+
+const isSelected = (row: Participant): boolean => selected.value.some((item) => item.id === row.id)
+
+const toggleRow = (row: Participant, value: boolean): void => {
+  selected.value = value ? [...selected.value, row] : selected.value.filter((item) => item.id !== row.id)
+}
 
 // Stan początkowy z adresu (E3-04 § 7) - link do konkretnej strony i filtra działa po wklejeniu.
 const initial = tableStateFromQuery(route.query)
@@ -140,6 +155,7 @@ const columns = computed(() => [
 const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  selected.value = []
   try {
     const query = toTableQuery({
       page: pagination.value.page,
@@ -257,6 +273,39 @@ const afterAssign = async (): Promise<void> => {
   await fetchPage()
 }
 
+/* ------------------------- zbiorcze usuwanie ------------------------- */
+
+const bulkOpen = ref(false)
+const bulkBusy = ref(false)
+
+const askBulkDelete = (): void => {
+  bulkOpen.value = true
+}
+
+/** Pętla zbiorcza BEZ expectedUpdatedAt; błędy cząstkowe nie blokują reszty. */
+const confirmBulkDelete = async (): Promise<void> => {
+  const ids = selected.value.map((p) => p.id)
+  if (ids.length === 0) return
+  bulkBusy.value = true
+  try {
+    let failed = 0
+    for (const id of ids) {
+      const result = await adminRepos.participants.remove(id)
+      if (!result.ok) failed += 1
+    }
+    selected.value = []
+    bulkOpen.value = false
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: ids.length }) })
+    }
+    await fetchPage()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 /* ------------------------- RODO: eksport CSV, usuwanie ------------------------- */
 
 const exportOpen = ref(false)
@@ -295,6 +344,7 @@ const confirmDelete = async (): Promise<void> => {
     }
     items.value = items.value.filter((p) => p.id !== target.id)
     total.value = Math.max(0, total.value - 1)
+    selected.value = selected.value.filter((p) => p.id !== target.id)
     deleteOpen.value = false
     Notify.create({ type: 'positive', message: t('participants.deleted') })
   } finally {
@@ -367,17 +417,6 @@ useRefreshOnResume(async () => {
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
         <q-btn
-          v-if="selected.length > 0"
-          outline
-          dense
-          no-caps
-          color="primary"
-          icon="mdi-account-group"
-          :label="t('participants.assignGroup')"
-          data-testid="admin-participants-assign"
-          @click="assignOpen = true"
-        />
-        <q-btn
           flat
           dense
           no-caps
@@ -386,6 +425,22 @@ useRefreshOnResume(async () => {
           @click="clearFilters"
         />
       </div>
+    </div>
+
+    <div class="row items-center q-gutter-sm q-mb-md">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-participants-select-all"
+        style="min-height: 44px"
+      />
+      <BulkActionsBar
+        :count="selected.length"
+        show-assign
+        :assign-label="t('participants.assignGroup')"
+        @delete="askBulkDelete"
+        @assign="assignOpen = true"
+      />
     </div>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
@@ -469,27 +524,29 @@ useRefreshOnResume(async () => {
           <template v-else>
             <q-btn
               flat
-              dense
-              round
+              no-caps
+              color="primary"
               icon="mdi-eye"
-              :aria-label="t('common.open')"
+              :label="t('common.open')"
+              style="min-height: 44px"
               :to="{ name: 'admin-participant', params: { id: props.row.id } }"
             />
             <q-btn
               flat
-              dense
-              round
+              no-caps
+              color="primary"
               icon="mdi-pencil"
-              :aria-label="t('common.edit')"
+              :label="t('common.edit')"
+              style="min-height: 44px"
               @click="openEdit(props.row)"
             />
             <q-btn
               flat
-              dense
-              round
-              icon="mdi-delete"
+              no-caps
               color="negative"
-              :aria-label="t('common.delete')"
+              icon="mdi-delete"
+              :label="t('common.delete')"
+              style="min-height: 44px"
               @click="askDelete(props.row)"
             />
           </template>
@@ -501,7 +558,12 @@ useRefreshOnResume(async () => {
           :testid="`admin-row-${props.row.id}`"
         >
           <template #select>
-            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+            <q-checkbox
+              :model-value="isSelected(props.row)"
+              dense
+              style="min-width: 44px; min-height: 44px"
+              @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
+            />
           </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('participants.status') }}</span>
@@ -620,6 +682,28 @@ useRefreshOnResume(async () => {
             :label="t('common.delete')"
             :loading="deleteBusy"
             @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          {{ t('bulk.deleteConfirm', { count: selected.length }) }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="bulk-delete-confirm"
+            @click="confirmBulkDelete"
           />
         </q-card-actions>
       </q-card>

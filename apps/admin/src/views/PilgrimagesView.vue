@@ -11,6 +11,7 @@ import { PILGRIMAGE_STATUSES } from '@/utils/pilgrimages'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
+import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 
 const { t } = useI18n()
@@ -24,6 +25,17 @@ const statusFilter = ref<PilgrimageStatus | null>(null)
 const formOpen = ref(false)
 const editTarget = ref<Pilgrimage | null>(null)
 const busyId = ref('')
+const bulkBusy = ref(false)
+
+/** Zaznaczenie tabeli (jak w Uczestnikach); reload je czyści. */
+const selected = ref<Pilgrimage[]>([])
+/** „Zaznacz wszystkie" - tylko ZAŁADOWANE wiersze. */
+const allSelected = computed({
+  get: () => filtered.value.length > 0 && selected.value.length === filtered.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...filtered.value] : []
+  },
+})
 
 /** Opcje filtra - tylko istniejące klucze (pilgrimages.statusLabel.*). */
 const statusOptions = computed(() =>
@@ -65,6 +77,7 @@ const openParticipants = (row: Pilgrimage): void => {
 }
 
 const reload = async (): Promise<void> => {
+  selected.value = []
   await context.load()
 }
 
@@ -132,6 +145,37 @@ const confirmDelete = async (): Promise<void> => {
     busyId.value = ''
   }
 }
+
+/* ------------------------- zbiorcze usuwanie ------------------------- */
+
+/**
+ * Tylko delete: brak sensownego celu przenosin ani flagi publikacji.
+ * Pętla BEZ expectedUpdatedAt; błędy cząstkowe -> Notify + reload + clear.
+ */
+const bulkDeleteOpen = ref(false)
+
+const confirmBulkDelete = async (): Promise<void> => {
+  const ids = selected.value.map((row) => row.id)
+  if (ids.length === 0) return
+  bulkBusy.value = true
+  let failed = 0
+  try {
+    for (const id of ids) {
+      const result = await adminRepos.pilgrimages.remove(id)
+      if (!result.ok) failed += 1
+    }
+    if (failed > 0) {
+      Notify.create({ type: 'negative', message: t('bulk.failed', { count: failed }) })
+    } else {
+      Notify.create({ type: 'positive', message: t('bulk.deletedOk', { count: ids.length }) })
+    }
+  } finally {
+    bulkBusy.value = false
+  }
+  bulkDeleteOpen.value = false
+  selected.value = []
+  await reload()
+}
 </script>
 
 <template>
@@ -169,19 +213,34 @@ const confirmDelete = async (): Promise<void> => {
       </div>
     </div>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-pilgrimages-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
+      v-model:selected="selected"
       separator="horizontal"
       :rows="filtered"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :loading="context.loading"
       hide-pagination
       :grid="isGrid"
       :rows-per-page-options="[0]"
       :no-data-label="t('pilgrimages.empty')"
+      data-testid="admin-pilgrimages-table"
     >
       <template #body="props">
         <q-tr :props="props" :data-testid="`admin-pilgrimage-row-${props.row.id}`">
+          <q-td auto-width>
+            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+          </q-td>
           <q-td key="name" :props="props">{{ props.row.name }}</q-td>
           <q-td key="dates" :props="props">
             {{ formatDate(props.row.startDate) }} – {{ formatDate(props.row.endDate) }}
@@ -233,6 +292,7 @@ const confirmDelete = async (): Promise<void> => {
                 :label="t('pilgrimages.archive')"
                 class="q-btn--action"
                 :loading="busyId === props.row.id"
+                :data-testid="`admin-pilgrimage-archive-${props.row.id}`"
                 @click="askArchive(props.row)"
               />
               <q-btn
@@ -245,6 +305,7 @@ const confirmDelete = async (): Promise<void> => {
                 class="q-btn--action"
                 :aria-label="t('pilgrimages.hardDelete')"
                 :loading="busyId === props.row.id"
+                :data-testid="`admin-pilgrimage-delete-${props.row.id}`"
                 @click="askDelete(props.row)"
               />
             </div>
@@ -253,6 +314,14 @@ const confirmDelete = async (): Promise<void> => {
       </template>
       <template #item="props">
         <ResponsiveTableCard :title="props.row.name" :testid="`admin-pilgrimage-row-${props.row.id}`">
+          <template #select>
+            <q-checkbox
+              v-model="props.selected"
+              dense
+              :data-testid="`admin-pilgrimage-row-${props.row.id}-select`"
+              style="min-width: 44px; min-height: 44px"
+            />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('pilgrimages.dates') }}</span>
             <span class="rtc-value">
@@ -304,6 +373,7 @@ const confirmDelete = async (): Promise<void> => {
               icon="mdi-archive"
               :label="t('pilgrimages.archive')"
               :loading="busyId === props.row.id"
+              :data-testid="`admin-pilgrimage-archive-${props.row.id}`"
               @click="askArchive(props.row)"
             />
             <q-btn
@@ -315,12 +385,17 @@ const confirmDelete = async (): Promise<void> => {
               :label="t('common.delete')"
               :aria-label="t('pilgrimages.hardDelete')"
               :loading="busyId === props.row.id"
+              :data-testid="`admin-pilgrimage-delete-${props.row.id}`"
               @click="askDelete(props.row)"
             />
           </template>
         </ResponsiveTableCard>
       </template>
     </q-table>
+
+    <div data-testid="admin-pilgrimages-bulk">
+      <BulkActionsBar :count="selected.length" @delete="bulkDeleteOpen = true" />
+    </div>
 
     <PilgrimageFormDialog
       v-model="formOpen"
@@ -344,6 +419,7 @@ const confirmDelete = async (): Promise<void> => {
             no-caps
             :label="t('common.confirm')"
             :loading="Boolean(archiveTarget && busyId === archiveTarget.id)"
+            data-testid="admin-pilgrimage-archive-submit"
             @click="confirmArchive"
           />
         </q-card-actions>
@@ -363,6 +439,7 @@ const confirmDelete = async (): Promise<void> => {
             :label="t('pilgrimages.name')"
             outlined
             dense
+            data-testid="admin-pilgrimage-delete-confirm"
             :error="deleteConfirm.length > 0 && deleteMismatch"
             :error-message="t('validation.confirmation')"
           />
@@ -375,7 +452,30 @@ const confirmDelete = async (): Promise<void> => {
             :label="t('common.delete')"
             :disable="deleteMismatch"
             :loading="Boolean(deleteTarget && busyId === deleteTarget.id)"
+            data-testid="admin-pilgrimage-delete-submit"
             @click="confirmDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="bulkDeleteOpen" persistent>
+      <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-pilgrimages-bulk-delete">
+        <q-card-section>
+          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+        </q-card-section>
+        <q-card-section>
+          <p>{{ t('bulk.deleteConfirm', { count: selected.length }) }}</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkDeleteOpen = false" />
+          <q-btn
+            color="negative"
+            no-caps
+            :label="t('common.delete')"
+            :loading="bulkBusy"
+            data-testid="admin-pilgrimages-bulk-delete-confirm"
+            @click="confirmBulkDelete"
           />
         </q-card-actions>
       </q-card>

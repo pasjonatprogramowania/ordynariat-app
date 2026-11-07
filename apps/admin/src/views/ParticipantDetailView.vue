@@ -16,6 +16,7 @@ import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { participantStatusColor, participantStatusKey, showsPesel } from '@/utils/participants'
+import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -49,13 +50,6 @@ const consents = computed(() => {
     { key: 'image', granted: current.consentImage },
   ] as const
 })
-
-const formatDateTime = (value: string | undefined): string => {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-}
 
 const load = async (): Promise<void> => {
   error.value = ''
@@ -189,7 +183,7 @@ useRefreshOnResume(() => {
                 <q-item>
                   <q-item-section>
                     <q-item-label caption>{{ t('participants.birthDate') }}</q-item-label>
-                    <q-item-label>{{ participant.birthDate || '—' }}</q-item-label>
+                    <q-item-label>{{ formatDayMonthYear(participant.birthDate) }}</q-item-label>
                   </q-item-section>
                 </q-item>
                 <q-item>

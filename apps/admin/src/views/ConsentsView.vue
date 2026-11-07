@@ -24,6 +24,15 @@ const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const items = ref<ConsentEntry[]>([])
+/** Wiersze wybrane w tabeli (jak w Uczestnikach: `selection="multiple"`). */
+const selected = ref<ConsentEntry[]>([])
+/** „Zaznacz wszystkie" nad listą w trybie grid - tylko załadowane wiersze. */
+const allSelected = computed({
+  get: () => items.value.length > 0 && selected.value.length === items.value.length,
+  set: (value: boolean) => {
+    selected.value = value ? [...items.value] : []
+  },
+})
 const loading = ref(false)
 const error = ref('')
 const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, rowsNumber: 0 })
@@ -73,6 +82,7 @@ const fetchPage = async (): Promise<void> => {
     }
     items.value = result.data.items
     pagination.value.rowsNumber = result.data.totalItems
+    selected.value = []
   } finally {
     loading.value = false
   }
@@ -207,12 +217,23 @@ onMounted(async () => {
       </template>
     </q-banner>
 
+    <div v-if="isGrid" class="row items-center q-mb-sm">
+      <q-checkbox
+        v-model="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-consents-select-all"
+        style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
+      v-model:selected="selected"
       separator="horizontal"
       :rows="items"
       :columns="columns"
       row-key="id"
+      selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
       :loading="loading"
@@ -230,7 +251,10 @@ onMounted(async () => {
         <q-td :props="props">{{ t(`consents.sources.${props.row.source}`) }}</q-td>
       </template>
       <template #item="props">
-        <ResponsiveTableCard :title="props.row.participantName">
+        <ResponsiveTableCard :title="props.row.participantName" :testid="`admin-row-${props.row.id}`">
+          <template #select>
+            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+          </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('consents.type') }}</span>
             <span class="rtc-value">{{ t(`consents.types.${props.row.type}`) }}</span>
