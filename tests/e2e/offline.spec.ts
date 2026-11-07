@@ -5,7 +5,7 @@
  * NIGDY nie trafiają do Cache Storage (NetworkOnly, P-03/ADR-0010).
  */
 import { expect, test } from '@playwright/test'
-import { findPilgrimageId, uniqueEmail } from './helpers/auth'
+import { findPilgrimageId, loginAs, uniqueEmail } from './helpers/auth'
 import { goOffline, goOnline, waitForServiceWorker } from './helpers/offline'
 
 // WebKit ma ograniczone wsparcie `setOffline` (T-11 § 8) — scenariusze
@@ -14,6 +14,9 @@ test.skip(({ browserName }) => browserName === 'webkit', 'setOffline niewspieran
 
 test.describe('offline', () => {
   test('powłoka i plan renderują się z cache po przełączeniu offline', async ({ page }) => {
+    // Trasa /plan wymaga logowania (strażnik router/guards.ts) — gość ląduje
+    // na /logowaniu (por. smoke.spec.ts), więc powłokę testujemy na koncie.
+    await loginAs(page, uniqueEmail('e2e-offline-shell'))
     await page.goto('/plan')
     await expect(page.getByTestId('plan-title')).toBeVisible()
     await waitForServiceWorker(page)
@@ -26,6 +29,11 @@ test.describe('offline', () => {
   })
 
   test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page, request }) => {
+    // Kolejka opróżnia się tylko na zalogowanej sesji (appData.retryPendingWrites
+    // i OfflineQueueBanner.flush wymagają auth) — zapis gościa czekałby w kolejce
+    // bez wysyłki, więc scenariusz idzie na koncie (patch gościa: patrz raport).
+    const email = uniqueEmail('e2e-offline-signup')
+    await loginAs(page, email)
     // Formularz renderuje się tylko dla otwartej pielgrzymki (jak w registration.spec.ts).
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
     await page.addInitScript((id) => {
@@ -40,7 +48,7 @@ test.describe('offline', () => {
     await goOffline(page)
     await page.getByTestId('signup-first-name').fill('Jan')
     await page.getByTestId('signup-last-name').fill('Przykładowy')
-    await page.getByTestId('signup-email').fill(uniqueEmail('e2e-offline-signup'))
+    await page.getByTestId('signup-email').fill(email)
     await page.locator('input[name="phone"]').fill('600100200')
     await page.getByTestId('consent-processing').locator('.q-checkbox').click()
     await page.getByTestId('registration-submit').click()

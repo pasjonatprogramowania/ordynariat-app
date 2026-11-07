@@ -7,6 +7,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { expectNoSeriousViolations, scanPage } from './helpers/axe'
+import { loginAs, uniqueEmail } from './helpers/auth'
 
 const ROUTES = [
   '/logowanie',
@@ -34,6 +35,8 @@ test.describe('a11y: skan tras', () => {
   }
 
   test('fokus jest widoczny na elementach interaktywnych /plan', async ({ page }) => {
+    // `/plan` wymaga sesji (guard przekierowuje gościa na logowanie).
+    await loginAs(page, uniqueEmail('e2e-a11y-focus'))
     await page.goto('/plan')
     await expect(page.getByTestId('plan-title')).toBeVisible()
     await page.keyboard.press('Tab')

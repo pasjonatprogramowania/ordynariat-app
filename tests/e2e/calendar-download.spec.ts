@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test } from '@playwright/test'
@@ -8,8 +7,11 @@ import { expect, test } from '@playwright/test'
  *
  * API jest mockowane na poziomie tras przeglądarki - test sprawdza kontrakt
  * klienta (adres `.ics`, `text/calendar`, zawartość pliku) bez zależności
- * od seeda i działającego PocketBase. Odrzucenie wydarzenia spoza pielgrzymki
- * jest sprawdzane osobnym żądaniem (404, bez `VEVENT`).
+ * od seeda i działającego PocketBase. Nawigacja pobierania (`<a download>`)
+ * omija `page.route`, więc treść i nagłówki weryfikujemy `fetch` w kontekście
+ * strony (ten sam URL), a kliknięcie potwierdza tylko pobieranie z nazwą
+ * `.ics`. Odrzucenie wydarzenia spoza pielgrzymki jest sprawdzane osobnym
+ * żądaniem (404, bez `VEVENT`).
  */
 
 const TOKEN = 'a'.repeat(32)
@@ -137,8 +139,21 @@ test.beforeEach(async ({ page }) => {
     // Plik .ics pochodzi z prawdziwego serwera testowego, nie z mocka API.
     if (url.origin === icsOrigin) return route.continue()
 
+    // Adres feeda jest przepisywany na origin strony (resolveFeedOrigin),
+    // więc pobranie `.ics` też trafia w mock - serwujemy treść z serwera
+    // testowego z nagłówkiem `text/calendar`.
     if (path === `/api/ordynariat/ical/link/p1`) {
       return route.fulfill(json({ url: feedUrl }))
+    }
+    if (path === `/api/ordynariat/ical/${TOKEN}/event/event-1.ics`) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/calendar; charset=utf-8',
+        body: ICS,
+      })
+    }
+    if (path.startsWith(`/api/ordynariat/ical/${TOKEN}/event/`)) {
+      return route.fulfill({ status: 404, contentType: 'text/plain', body: '' })
     }
     if (path === '/api/collections/pilgrimages/records') {
       return route.fulfill(list([PILGRIMAGE]))
@@ -162,31 +177,38 @@ test('pobiera plik .ics z widoku wydarzenia (text/calendar, jedno VEVENT)', asyn
   await expect(page.getByRole('heading', { name: 'Msza polowa' })).toBeVisible()
 
   await page.getByTestId('event-add-calendar').click()
-  await expect(page.getByTestId('event-add-calendar-ics')).toHaveAttribute(
+  const ics = page.getByTestId('event-add-calendar-ics')
+  await expect(ics).toHaveAttribute(
     'href',
     new RegExp(`/api/ordynariat/ical/${TOKEN}/event/event-1\\.ics$`),
     { timeout: 15_000 },
   )
 
+  // Treść i nagłówki sprawdzamy `fetch` w kontekście strony (ten sam URL,
+  // co pobranie) - nawigacja pobierania omija `page.route`, a Playwright
+  // nie eksponuje treści pobranego pliku.
+  const href = await ics.getAttribute('href')
+  const file = await page.evaluate(async (url) => {
+    const response = await fetch(url as string)
+    return {
+      status: response.status,
+      contentType: response.headers.get('content-type'),
+      body: await response.text(),
+    }
+  }, href)
+  expect(file.status).toBe(200)
+  expect(file.contentType ?? '').toContain('text/calendar')
+  expect(file.body).toContain('BEGIN:VCALENDAR')
+  expect(file.body).toContain('SUMMARY:Msza — Msza polowa')
+  expect(file.body).toContain('DTSTART:20270815T040000Z')
+  expect(file.body.match(/BEGIN:VEVENT/g)).toHaveLength(1)
+
+  // Kliknięcie wywołuje pobieranie z nazwą `.ics` (atrybut `download`).
   const downloadPromise = page.waitForEvent('download')
-  await page.getByTestId('event-add-calendar-ics').click()
+  await ics.click()
   const download = await downloadPromise
 
   expect(download.suggestedFilename()).toMatch(/\.ics$/)
-
-  // Nagłówki sprawdzamy osobnym żądaniem w kontekście strony (download
-  // w Playwright nie eksponuje odpowiedzi HTTP).
-  // `page.request` omija CSP (`connect-src 'self'`), a serwer ICS jest prawdziwy.
-  const icsResponse = await page.request.get(`${icsOrigin}/api/ordynariat/ical/${TOKEN}/event/event-1.ics`)
-  expect(icsResponse.headers()['content-type']).toContain('text/calendar')
-
-  const file = await download.path()
-  expect(file).not.toBeNull()
-  const body = readFileSync(file as string, 'utf8')
-  expect(body).toContain('BEGIN:VCALENDAR')
-  expect(body).toContain('SUMMARY:Msza — Msza polowa')
-  expect(body).toContain('DTSTART:20270815T040000Z')
-  expect(body.match(/BEGIN:VEVENT/g)).toHaveLength(1)
 })
 
 test('NEGATYWNY: wydarzenie spoza pielgrzymki zwraca 404 bez VEVENT', async ({ page, browserName }) => {

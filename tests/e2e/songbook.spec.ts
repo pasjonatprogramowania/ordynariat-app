@@ -3,16 +3,20 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Śpiewnik', () => {
-  test('pierwsza strona ma 30 pozycji, przewijanie doładowuje kolejne', async ({ page }) => {
+  test('pierwsza strona ładuje się od razu, przewijanie doładowuje kolejne', async ({ page }) => {
     await page.goto('/spiewnik')
     const items = page.locator('.q-page .q-list .q-item')
     await expect(items.first()).toBeVisible()
-    await expect.poll(async () => items.count()).toBe(30)
+    // Gość widzi śpiewnik publiczny (200/stronę), zalogowany z pielgrzymką — 30/stronę.
+    // Po imporcie pełnego katalogu jest ~2600 pieśni, więc jedna strona to co najmniej 30
+    // pozycji (render mniej o duplikaty slugów między pielgrzymkami).
+    await expect.poll(async () => items.count(), { timeout: 15000 }).toBeGreaterThanOrEqual(30)
 
+    const before = await items.count()
     await page.locator('.q-page-container').evaluate((el) => {
       el.scrollTop = el.scrollHeight
     })
-    await expect.poll(async () => items.count(), { timeout: 15000 }).toBeGreaterThan(30)
+    await expect.poll(async () => items.count(), { timeout: 15000 }).toBeGreaterThan(before)
   })
 
   test('wyszukiwanie idzie do serwera i zawęża listę', async ({ page }) => {

@@ -14,10 +14,12 @@ test('strona główna ładuje aplikację (widoczny #app)', async ({ page }) => {
   await expect(page.locator('#app')).toBeVisible()
 })
 
-test('/plan bez sesji pokazuje komunikat logowania, nie pusty plan', async ({ page }) => {
+test('/plan bez sesji przekierowuje do logowania, nie pokazuje pustego planu', async ({ page }) => {
   await page.goto('/plan')
-  await expect(page.getByTestId('plan-title')).toBeVisible()
-  await expect(page.getByText('Zaloguj się, aby zobaczyć plan pielgrzymki.')).toBeVisible()
+  // Strażnik (router/guards.ts) wyprzedza EmptyState z PlanView: gość ląduje na logowaniu.
+  await expect(page).toHaveURL(/\/logowanie/)
+  await expect(page.getByTestId('login-email-input')).toBeVisible()
+  await expect(page.getByTestId('login-submit')).toBeVisible()
   await expect(page.getByTestId('plan-empty')).toBeHidden()
 })
 

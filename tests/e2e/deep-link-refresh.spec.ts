@@ -12,12 +12,14 @@
 import { expect, test } from '@playwright/test'
 
 test.describe('deep-link i odświeżenie', () => {
-  test('bezpośrednie wejście na /plan i reload pokazuje plan', async ({ page }) => {
+  test('bezpośrednie wejście na /plan i reload pokazuje logowanie (strażnik)', async ({ page }) => {
+    // /plan wymaga sesji (router/guards.ts): gość ląduje na /logowanie, fallback SPA + reload trzymają ten stan.
     await page.goto('/plan')
-    await expect(page.getByTestId('plan-title')).toBeVisible()
+    await expect(page).toHaveURL(/\/logowanie/)
+    await expect(page.getByTestId('login-email-input')).toBeVisible()
     await page.reload()
-    await expect(page).toHaveURL(/\/plan\/?$/)
-    await expect(page.getByTestId('plan-title')).toBeVisible()
+    await expect(page).toHaveURL(/\/logowanie/)
+    await expect(page.getByTestId('login-email-input')).toBeVisible()
   })
 
   test('bezpośrednie wejście na /spiewnik renderuje widok (nie 404)', async ({ page }) => {
