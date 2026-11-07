@@ -62,7 +62,7 @@ const emit = defineEmits<{
           dense
           icon="mdi-menu"
           class="lt-md"
-          aria-label="Menu"
+          aria-label="Otwórz menu"
           @click="drawerOpen = !drawerOpen"
         />
         <QToolbarTitle class="text-h6 ellipsis"

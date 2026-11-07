@@ -53,7 +53,7 @@ test.describe('a11y: skan tras', () => {
     // Szuflada sterowana przyciskiem istnieje tylko na telefonie.
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/plan')
-    const menuButton = page.getByRole('button', { name: 'Menu' })
+    const menuButton = page.getByRole('button', { name: 'Otwórz menu' })
     await expect(menuButton).toBeVisible()
     await menuButton.click()
     const drawer = page.getByTestId('nav-drawer')

@@ -63,7 +63,7 @@ describe('AppShell', () => {
     const wrapper = mountShell({ drawerOpen: false })
     const przed = ostatniStanSzuflady(wrapper)
 
-    await wrapper.find('button[aria-label="Menu"]').trigger('click')
+    await wrapper.find('button[aria-label="Otwórz menu"]').trigger('click')
 
     expect(ostatniStanSzuflady(wrapper)).toBe(!przed)
   })
@@ -71,7 +71,7 @@ describe('AppShell', () => {
   it('przycisk menu ma etykietę dla czytników ekranowych', () => {
     const wrapper = mountShell()
 
-    expect(wrapper.find('button[aria-label="Menu"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Otwórz menu"]').exists()).toBe(true)
   })
 
   it('na desktopie szuflada jest stale otwarta', () => {

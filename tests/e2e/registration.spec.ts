@@ -28,8 +28,8 @@ const openSignup = async (page: Page, request: APIRequestContext): Promise<void>
 
 const openDrawerIfNeeded = async (page: Page): Promise<void> => {
   const cta = page.getByTestId('nav-signup')
-  const menuButton = page.getByRole('toolbar').getByLabel('Menu')
-  // Szuflada na desktopie (`show-if-above`) albo przycisk Menu na telefonie
+  const menuButton = page.getByRole('toolbar').getByLabel('Otwórz menu')
+  // Szuflada na desktopie (`show-if-above`) albo przycisk „Otwórz menu" na telefonie
   // (`lt-md`): czekamy na wariant dla tej szerokości, zamiast zgadywać.
   // Bezpośrednie `getByLabel('Menu')` łapie też `nav[data-testid=nav-drawer]`
   // (`aria-label` = ten sam tekst) — stąd zakres do toolbaru.
