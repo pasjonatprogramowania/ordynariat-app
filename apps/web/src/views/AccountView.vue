@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant, ParticipantEdit } from '@ordynariat/shared'
-import AccountPrivacyCard from '@/features/account/components/AccountPrivacyCard.vue'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -21,7 +20,6 @@ const edit = reactive({
 })
 const savingContact = ref(false)
 const savingProfile = ref(false)
-const signupLoaded = ref(false)
 const contactError = ref('')
 const profile = reactive({ name: session.user?.name ?? '', phone: session.user?.phone ?? '' })
 const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']
@@ -59,20 +57,16 @@ watch(
 /** Własny zapis pielgrzyma - jego status i grupa (F-11). */
 const loadMine = async (): Promise<void> => {
   if (!session.isAuthenticated || !session.userId) return
-  try {
-    await session.refreshUser()
-    const repos = await session.loadRepos()
-    const result = await repos.participants.getMine(session.userId)
-    if (result.ok) {
-      mySignup.value = result.data[0] ?? null
-      if (mySignup.value) fillContact(mySignup.value)
-      if (mySignup.value?.group) {
-        const group = await repos.groups.getById(mySignup.value.group)
-        if (group.ok) groupName.value = group.data.name
-      }
+  await session.refreshUser()
+  const repos = await session.loadRepos()
+  const result = await repos.participants.getMine(session.userId)
+  if (result.ok) {
+    mySignup.value = result.data[0] ?? null
+    if (mySignup.value) fillContact(mySignup.value)
+    if (mySignup.value?.group) {
+      const group = await repos.groups.getById(mySignup.value.group)
+      if (group.ok) groupName.value = group.data.name
     }
-  } finally {
-    signupLoaded.value = true
   }
 }
 
@@ -183,24 +177,6 @@ const statusLabel = computed(() => {
         />
       </q-card>
 
-      <q-card
-        v-if="!mySignup && signupLoaded"
-        flat
-        bordered
-        class="q-pa-md q-mb-md"
-        data-testid="account-signup-cta"
-      >
-        <p class="text-body2 q-mb-sm">{{ t('account.noSignup') }}</p>
-        <q-btn
-          color="primary"
-          no-caps
-          icon="mdi-account-outline"
-          :label="t('account.signupCta')"
-          :to="{ name: 'zapis' }"
-          data-testid="account-signup-link"
-        />
-      </q-card>
-
       <q-card v-if="mySignup" flat bordered class="q-pa-md q-mb-md" data-testid="account-signup">
         <p class="text-body2" data-testid="account-signup-status">
           {{ t('account.status') }}: <strong>{{ statusLabel }}</strong>
@@ -266,14 +242,6 @@ const statusLabel = computed(() => {
           @click="saveContact"
         />
       </q-card>
-
-      <AccountPrivacyCard
-        :participant="mySignup"
-        :email="session.user?.email ?? ''"
-        :marketing="session.user?.consentMarketing === true"
-        @changed="loadMine"
-        @deleted="mySignup = null"
-      />
     </template>
   </div>
 </template>

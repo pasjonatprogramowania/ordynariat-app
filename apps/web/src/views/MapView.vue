@@ -12,6 +12,7 @@ import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { notifyLater } from '@/app/notifyLater'
+import type { MapRoute } from '@ordynariat/shared'
 import { mapPilgrimIcon } from '@/icon-set'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { escapeHtml } from '@ordynariat/ui'
@@ -49,11 +50,19 @@ const CATEGORY_ICONS: Record<string, string> = {
   start: 'mdi-play-circle-outline',
 }
 
+/**
+ * Ta sama reguła co w panelu (`resolveMarkerIcon`): `mdi-*` to ikona MDI,
+ * reszta to emoji. Nieznany `mdi-*` (brak glifa w secie SVG) dostaje
+ * domyślną pinezkę, a nie surowy tekst nazwy.
+ */
 const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
-  const path = mapPilgrimIcon(name)?.icon ?? ''
+  const trimmed = name.trim()
+  const path =
+    mapPilgrimIcon(trimmed)?.icon ??
+    (trimmed.startsWith('mdi-') ? (mapPilgrimIcon('mdi-map-marker')?.icon ?? '') : '')
   const html = path
     ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`
-    : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(name)}</span>`
+    : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(trimmed)}</span>`
   return L.divIcon({
     className: '',
     html,
@@ -147,6 +156,59 @@ const saveView = (): void => {
 const routeLayer = L.layerGroup()
 const savedLayer = L.layerGroup()
 const spiderLayer = L.layerGroup()
+/** Linie tras - osobna warstwa, zawsze widoczna niezależnie od zakładki. */
+const mapRoutesLayer = L.layerGroup()
+
+const mapRoutes = ref<MapRoute[]>([])
+
+/** Tylko opublikowane trasy przy opublikowanej pielgrzymce. */
+const publishedRoutes = computed(() =>
+  pilgrimage.active?.status === 'published' ? mapRoutes.value.filter((route) => route.isPublished) : [],
+)
+
+/** Trasy ładujemy bezpośrednio - store biblioteki nie zna kolekcji `map_routes`. */
+const loadMapRoutes = async (): Promise<void> => {
+  const id = pilgrimage.active?.id
+  if (!session.isAuthenticated || !id) {
+    mapRoutes.value = []
+    return
+  }
+  try {
+    const repos = await session.loadRepos()
+    const repo = (repos as unknown as { mapRoutes?: { list: (pid: string) => Promise<unknown> } }).mapRoutes
+    if (!repo) {
+      mapRoutes.value = []
+      return
+    }
+    const result = (await repo.list(id)) as
+      { ok: true; data: MapRoute[] } | { ok: false; error: { message: string } }
+    mapRoutes.value = result.ok ? result.data : []
+  } catch {
+    mapRoutes.value = []
+  }
+  drawMapRoutes()
+}
+
+/** Trasa to linia między punktami - nie duplikujemy punktów markerami. */
+const drawMapRoutes = (): void => {
+  if (!map) return
+  mapRoutesLayer.clearLayers()
+  const byId = new Map(library.mapPoints.map((point) => [point.id, point]))
+  for (const route of publishedRoutes.value) {
+    const from = byId.get(route.from)
+    const to = byId.get(route.to)
+    if (!from || !to) continue
+    mapRoutesLayer.addLayer(
+      L.polyline(
+        [
+          [from.lat, from.lng],
+          [to.lat, to.lng],
+        ],
+        { color: '#35444C', weight: 3, opacity: 0.7 },
+      ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
+    )
+  }
+}
 
 /** Kategorie punktów z list organizatora (seed) - do filtrów na mapie. */
 const categories = computed(() => {
@@ -356,6 +418,27 @@ const draw = (): void => {
   map.removeLayer(routeLayer)
   map.removeLayer(savedLayer)
   map.addLayer(tab.value === 'route' ? routeLayer : savedLayer)
+  drawMapRoutes()
+}
+
+/** Bieżąca lokalizacja użytkownika - tylko do liczenia dystansu na ekranie. */
+const userLocation = ref<{ lat: number; lng: number } | null>(null)
+
+/** Odległość w km (haversine) - liczymy lokalnie, bez zapisu do bazy. */
+const haversineKm = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const rad = (deg: number): number => (deg * Math.PI) / 180
+  const dLat = rad(lat2 - lat1)
+  const dLng = rad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  return 2 * 6371 * Math.asin(Math.sqrt(a))
+}
+
+/** Etykieta dystansu punktu - tylko gdy znamy lokalizację użytkownika. */
+const distanceLabel = (point: { lat: number; lng: number }): string | null => {
+  if (!userLocation.value) return null
+  return `${haversineKm(userLocation.value.lat, userLocation.value.lng, point.lat, point.lng).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} km`
 }
 
 const locate = (): void => {
@@ -366,6 +449,7 @@ const locate = (): void => {
   const currentMap = map
   navigator.geolocation.getCurrentPosition(
     (position) => {
+      userLocation.value = { lat: position.coords.latitude, lng: position.coords.longitude }
       const here: [number, number] = [position.coords.latitude, position.coords.longitude]
       L.circleMarker(here, { radius: 8, color: '#35444C' })
         .addTo(currentMap)
@@ -416,6 +500,8 @@ const initMap = (): void => {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map)
   spiderLayer.addTo(map)
+  mapRoutesLayer.addTo(map)
+  void loadMapRoutes()
   map.on('zoomend', draw)
   map.on('moveend', saveView)
   map.on('zoomend', saveView)
@@ -461,6 +547,7 @@ watch(
   (id) => {
     if (!map || !id) return
     loadUserPoints()
+    void loadMapRoutes()
     const saved = readSavedView(id)
     if (saved) {
       fitted = true
@@ -599,8 +686,8 @@ onBeforeUnmount(() => map?.remove())
             </q-item-section>
             <q-item-section side>
               <div class="row items-center q-gutter-xs">
-                <q-chip v-if="point.distanceKm != null" size="sm" outline>
-                  {{ point.distanceKm.toLocaleString('pl-PL') }} km
+                <q-chip v-if="distanceLabel(point)" size="sm" outline>
+                  {{ distanceLabel(point) }}
                 </q-chip>
                 <q-btn
                   flat

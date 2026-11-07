@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { NewsItem } from '@ordynariat/shared'
+import { COLLECTIONS } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
@@ -37,6 +39,18 @@ const openImage = (url?: string): void => {
   lightboxUrl.value = url
   lightboxOpen.value = true
 }
+
+/** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
+const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
+  const filename = field === 'image' ? item.image : item.file
+  if (!filename) return ''
+  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename) : ''
+}
+
+/** Efektywny adres zdjęcia / pliku: storage albo fallback URL. */
+const imageSrc = (item: NewsItem): string | undefined => storedUrl(item, 'image') || item.imageUrl
+const fileHref = (item: NewsItem): string | undefined => storedUrl(item, 'file') || item.fileUrl
 
 const fetchNews = async (): Promise<void> => {
   const id = pilgrimageId.value
@@ -92,13 +106,13 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         <p class="text-body2 q-mt-sm news-text">{{ item.body }}</p>
 
         <button
-          v-if="item.imageUrl"
+          v-if="imageSrc(item)"
           type="button"
           class="news-image-button q-mt-md"
           :aria-label="`Powiększ zdjęcie: ${item.title}`"
-          @click="openImage(item.imageUrl)"
+          @click="openImage(imageSrc(item))"
         >
-          <q-img :src="item.imageUrl" :alt="item.title" height="240px" fit="cover" class="news-image" />
+          <q-img :src="imageSrc(item)" :alt="item.title" height="240px" fit="cover" class="news-image" />
         </button>
 
         <div v-if="item.authorName" class="row items-center q-gutter-x-sm q-mt-md text-body2">
@@ -130,9 +144,9 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         </a>
 
         <a
-          v-if="item.fileUrl"
+          v-if="fileHref(item)"
           class="news-resource q-mt-sm"
-          :href="item.fileUrl"
+          :href="fileHref(item)"
           target="_blank"
           rel="noopener noreferrer"
           download

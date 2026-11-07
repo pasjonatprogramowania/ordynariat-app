@@ -1,5 +1,12 @@
 # [Treści] Zebranie i weryfikacja pieśni religijnych, modlitw i akordów gitarowych
 
+> **Aktualizacja 2026-11-07:** wymóg kompletnej proweniencji i recenzji jako
+> warunku publikacji z poziomu formularza modlitw został zniesiony — formularz
+> edycji modlitwy nie pokazuje przełącznika „Status” ani komunikatu o blokadzie
+> („Publikacja wymaga kompletnej proweniencji i recenzji. (…)”). Reguły API,
+> migracje oraz walidator i import treści (`content:validate`, `content:import`)
+> pozostają bez zmian, dopóki osobna decyzja ich nie zmieni.
+
 - **Typ:** zadanie zbiorcze (dane + prawo + import + jedna poprawka UI)
 - **Priorytet:** P0/P1 — część prawna blokuje publikację
 - **Warstwa:** backend, frontend, dokumentacja

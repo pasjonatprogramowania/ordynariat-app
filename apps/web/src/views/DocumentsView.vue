@@ -7,6 +7,8 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import type { PilgrimageDocument } from '@ordynariat/shared'
+import { COLLECTIONS } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { useOfflineStore } from '@/stores/offline'
@@ -49,7 +51,17 @@ const isPdf = (url?: string): boolean => {
 /** Ścieżka lokalna (public/) - tylko tu atrybut `download` ma sens. */
 const isLocalPath = (url: string): boolean => !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)
 
-const fileName = (doc: PilgrimageDocument): string => doc.fileUrl?.split('/').pop() || doc.name
+/** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
+const storedUrl = (doc: PilgrimageDocument): string => {
+  if (!doc.file) return ''
+  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  return base ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file) : ''
+}
+
+/** Efektywny adres dokumentu: storage albo fallback `fileUrl`. */
+const docUrl = (doc: PilgrimageDocument): string | undefined => storedUrl(doc) || doc.fileUrl
+
+const fileName = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl?.split('/').pop() ?? doc.name
 
 const fetchDocuments = async (): Promise<void> => {
   // Gość widzi bramkę logowania - żadnych żądań do API.
@@ -84,7 +96,7 @@ const fetchDocuments = async (): Promise<void> => {
 watch([pilgrimageId, () => session.isAuthenticated], () => void fetchDocuments(), { immediate: true })
 
 const openPreview = (doc: PilgrimageDocument): void => {
-  if (isPdf(doc.fileUrl)) previewDoc.value = doc
+  if (isPdf(docUrl(doc))) previewDoc.value = doc
 }
 
 const closePreview = (): void => {
@@ -95,12 +107,12 @@ const cordova = isCordovaApp()
 const busyDocId = ref('')
 
 /** Publiczny adres pliku (bez `http://localhost`); `''`, gdy go nie ma. */
-const externalUrl = (doc: PilgrimageDocument): string => resolveRedistributableUrl(doc.fileUrl)
+const externalUrl = (doc: PilgrimageDocument): string => resolveRedistributableUrl(docUrl(doc))
 
 /** Adres akcji „Drukuj”: web — oryginał, Cordova — publiczny plik. */
 const printHref = (doc: PilgrimageDocument | null): string | undefined => {
   if (!doc) return undefined
-  return (cordova ? externalUrl(doc) : doc.fileUrl) || undefined
+  return (cordova ? externalUrl(doc) : docUrl(doc)) || undefined
 }
 
 type CordovaWindow = Window & {
@@ -117,12 +129,13 @@ const openExternally = (url: string): boolean => {
 
 /** Pobranie/udostępnienie pliku: web przez kotwicę, Cordova przez arkusz. */
 const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
-  if (!doc.fileUrl) return
+  const url = docUrl(doc)
+  if (!url) return
 
   if (!cordova) {
     const link = document.createElement('a')
-    link.href = doc.fileUrl
-    if (isLocalPath(doc.fileUrl)) link.download = fileName(doc)
+    link.href = url
+    if (isLocalPath(url)) link.download = fileName(doc)
     link.rel = 'noopener'
     // Kotwica musi być w DOM - inaczej część przeglądarek ignoruje click().
     document.body.appendChild(link)
@@ -138,7 +151,7 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
     let result: Awaited<ReturnType<typeof shareFile>> = 'failed'
     try {
       const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(3000) : undefined
-      const response = await fetch(doc.fileUrl, { signal })
+      const response = await fetch(url, { signal })
       if (response.ok) result = await shareFile(fileName(doc), await response.blob())
     } catch {
       result = 'failed'
@@ -149,8 +162,8 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
     }
     if (result === 'cancelled') return
 
-    const url = externalUrl(doc)
-    if (url && openExternally(url)) {
+    const external = externalUrl(doc)
+    if (external && openExternally(external)) {
       notifyLater({ type: 'info', message: t('documents.downloadHint') })
       return
     }
@@ -203,12 +216,12 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
               <q-item-label>{{ doc.name }}</q-item-label>
               <q-item-label v-if="doc.description" caption>{{ doc.description }}</q-item-label>
               <div
-                v-if="doc.fileUrl"
+                v-if="docUrl(doc)"
                 class="row items-center q-gutter-xs q-mt-sm"
                 data-testid="document-actions"
               >
                 <q-btn
-                  v-if="isPdf(doc.fileUrl)"
+                  v-if="isPdf(docUrl(doc))"
                   outline
                   color="primary"
                   no-caps
@@ -220,7 +233,7 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
                   @click="openPreview(doc)"
                 />
                 <q-btn
-                  v-if="isPdf(doc.fileUrl) && printHref(doc)"
+                  v-if="isPdf(docUrl(doc)) && printHref(doc)"
                   outline
                   color="primary"
                   no-caps
@@ -245,8 +258,8 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
                 <a
                   v-else
                   class="utd-doc-download"
-                  :href="doc.fileUrl"
-                  :download="isLocalPath(doc.fileUrl) ? fileName(doc) : undefined"
+                  :href="docUrl(doc)"
+                  :download="docUrl(doc) && isLocalPath(docUrl(doc) as string) ? fileName(doc) : undefined"
                   :aria-label="`${t('documents.download')}: ${doc.name}`"
                 >
                   <q-icon name="mdi-download" size="20px" />
@@ -274,8 +287,8 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
 
             <q-card-section class="q-pt-none">
               <iframe
-                v-if="!cordova && previewDoc?.fileUrl"
-                :src="previewDoc.fileUrl"
+                v-if="!cordova && previewDoc && docUrl(previewDoc)"
+                :src="docUrl(previewDoc)"
                 :title="previewDoc.name"
                 class="utd-doc-frame"
               />
