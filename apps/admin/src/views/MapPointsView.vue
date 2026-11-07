@@ -157,7 +157,7 @@ type MapRoutesRepo = {
     pilgrimageId: string,
     options?: { page?: number; perPage?: number; sort?: string; filter?: string },
   ) => Promise<
-    | { ok: true; data: { items: MapRoute[]; totalItems: number; page: number } }
+    | { ok: true; data: { items: MapRoute[]; totalItems: number; page: number; totalPages?: number } }
     | { ok: false; error: { message: string } }
   >
   remove: (id: string) => Promise<{ ok: true } | { ok: false; error: { message: string } }>
@@ -246,15 +246,26 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await adminRepos.mapPoints.listPage(pilgrimageId.value, {
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      // map_points NIE MA pola sort_order (jest w map_routes) - sortujemy po nazwie.
-      sort: 'name',
-    })
+    const load = () =>
+      adminRepos.mapPoints.listPage(pilgrimageId.value, {
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        // map_points NIE MA pola sort_order (jest w map_routes) - sortujemy po nazwie.
+        sort: 'name',
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message
+        return
+      }
     }
     points.value = result.data.items
     pointsTotal.value = result.data.totalItems
@@ -287,11 +298,20 @@ const fetchRoutes = async (): Promise<void> => {
     selectedRoutes.value = []
     return
   }
-  const result = await repo.listPage(pilgrimageId.value, {
-    page: routesPagination.value.page,
-    perPage: routesPagination.value.rowsPerPage,
-    sort: 'sort_order,name',
-  })
+  const load = () =>
+    repo.listPage(pilgrimageId.value, {
+      page: routesPagination.value.page,
+      perPage: routesPagination.value.rowsPerPage,
+      sort: 'sort_order,name',
+    })
+  let result = await load()
+  if (result.ok) {
+    const totalPages = result.data.totalPages ?? 0
+    if (routesPagination.value.page > totalPages && totalPages > 0) {
+      routesPagination.value.page = totalPages
+      result = await load()
+    }
+  }
   if (result.ok) {
     routes.value = [...result.data.items].sort(
       (a, b) =>

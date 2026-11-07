@@ -115,21 +115,32 @@ const fetchList = async (): Promise<void> => {
   selected.value = []
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
-    const result = await adminRepos.songs.page(pilgrimageId.value, {
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      ...(search.value.trim() ? { search: search.value.trim() } : {}),
-      ...(categoryFilter.value ? { category: categoryFilter.value } : {}),
-      ...(sortParam() ? { sort: sortParam() } : {}),
-      ...(statusFilter.value
-        ? {
-            filter: statusFilter.value === 'published' ? 'is_published = true' : 'is_published != true',
-          }
-        : {}),
-    })
+    const load = () =>
+      adminRepos.songs.page(pilgrimageId.value, {
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        ...(search.value.trim() ? { search: search.value.trim() } : {}),
+        ...(categoryFilter.value ? { category: categoryFilter.value } : {}),
+        ...(sortParam() ? { sort: sortParam() } : {}),
+        ...(statusFilter.value
+          ? {
+              filter: statusFilter.value === 'published' ? 'is_published = true' : 'is_published != true',
+            }
+          : {}),
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message || t('common.error')
+        return
+      }
     }
     items.value = result.data.items
     total.value = result.data.totalItems

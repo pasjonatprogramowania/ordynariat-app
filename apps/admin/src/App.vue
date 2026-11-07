@@ -152,17 +152,6 @@ useRefreshOnResume(() => context.load())
           <q-item-section>{{ t('nav.documents') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
-        <q-item
-          clickable
-          :to="{ name: 'admin-people' }"
-          :disable="!context.hasContext"
-          data-testid="admin-nav-osoby"
-        >
-          <q-item-section avatar><q-icon name="mdi-account-tie" /></q-item-section>
-          <q-item-section>{{ t('nav.people') }}</q-item-section>
-          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
-        </q-item>
-
         <template v-if="session.isAuthenticated && session.isAdmin">
           <q-separator class="q-my-sm" />
 

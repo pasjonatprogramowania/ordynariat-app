@@ -14,6 +14,7 @@ import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
+import UserCreateDialog from '@/components/users/UserCreateDialog.vue'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
 import UserPilgrimageDialog from '@/components/users/UserPilgrimageDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -59,6 +60,7 @@ const pagination = ref({
 })
 const search = ref('')
 
+const createOpen = ref(false)
 const roleOpen = ref(false)
 const emailOpen = ref(false)
 const pilgrimageOpen = ref(false)
@@ -106,15 +108,26 @@ const fetchPage = async (): Promise<void> => {
   selected.value = []
   try {
     const q = search.value.trim()
-    const result = await adminRepos.users.listPage({
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,
-      ...(q ? { filter: `email ~ "${esc(q)}"` } : {}),
-    })
+    const load = () =>
+      adminRepos.users.listPage({
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,
+        ...(q ? { filter: `email ~ "${esc(q)}"` } : {}),
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message
+        return
+      }
     }
     items.value = result.data.items
     total.value = result.data.totalItems
@@ -249,6 +262,14 @@ useRefreshOnResume(() => fetchPage())
         show-assign
         @assign="moveOpen = true"
         @delete="askBulkDelete"
+      />
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-account-plus"
+        label="Dodaj użytkownika"
+        data-testid="admin-users-add"
+        @click="createOpen = true"
       />
     </div>
 
@@ -443,6 +464,12 @@ useRefreshOnResume(() => fetchPage())
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <UserCreateDialog
+      v-model="createOpen"
+      :pilgrimages="context.available"
+      :can-grant-admin="session.isSuperadmin"
+      @saved="afterSaved"
+    />
     <UserRoleDialog
       v-model="roleOpen"
       :user="roleTarget"

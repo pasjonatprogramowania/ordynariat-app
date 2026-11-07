@@ -883,4 +883,50 @@ describe('użytkownicy (akcje zbiorcze)', () => {
     expect(calls[0]?.method).toBe('DELETE')
     expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/users/records/u1')
   })
+
+  it('create wysyła POST z e-mailem i domyślną rolą user', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'u9', email: 'n@example.com', role: 'user', assigned_pilgrimage: '' }),
+    )
+
+    const result = await new UsersRepository(client()).create({ email: 'n@example.com' })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data.email).toBe('n@example.com')
+      expect(result.data.role).toBe('user')
+    }
+    expect(calls[0]?.method).toBe('POST')
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/users/records')
+    expect(calls[0]?.body).toMatchObject({ email: 'n@example.com', role: 'user' })
+  })
+
+  it('create przekazuje rolę admin i pielgrzymkę gdy podane', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'u9', email: 'a@example.com', role: 'admin', assigned_pilgrimage: 'p1' }),
+    )
+
+    const result = await new UsersRepository(client()).create({
+      email: 'a@example.com',
+      name: 'Anna',
+      role: 'admin',
+      assignedPilgrimage: 'p1',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(calls[0]?.body).toMatchObject({
+      email: 'a@example.com',
+      name: 'Anna',
+      role: 'admin',
+      assigned_pilgrimage: 'p1',
+    })
+  })
+
+  it('create zwraca błąd walidacji gdy serwer odeśle uszkodzony rekord', async () => {
+    installFetch(() => jsonResponse({ id: 'u9', email: 123 }))
+
+    const result = await new UsersRepository(client()).create({ email: 'n@example.com' })
+
+    expect(result.ok).toBe(false)
+  })
 })

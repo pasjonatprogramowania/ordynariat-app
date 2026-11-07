@@ -99,14 +99,25 @@ const fetchAll = async (): Promise<void> => {
   loading.value = true
   selected.value = []
   try {
-    const groupResult = await adminRepos.groups.listPage(pilgrimageId.value, {
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      sort: 'name',
-    })
+    const load = () =>
+      adminRepos.groups.listPage(pilgrimageId.value, {
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        sort: 'name',
+      })
+    let groupResult = await load()
     if (!groupResult.ok) {
       error.value = groupResult.error.message
       return
+    }
+    const totalPages = groupResult.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      groupResult = await load()
+      if (!groupResult.ok) {
+        error.value = groupResult.error.message
+        return
+      }
     }
     groups.value = groupResult.data.items
     total.value = groupResult.data.totalItems

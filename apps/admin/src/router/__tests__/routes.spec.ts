@@ -113,6 +113,11 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/wnioski-rodo')).toBeUndefined()
   })
 
+  it('zakładka Osób usunięta z panelu (decyzja właściciela)', () => {
+    expect(routes.find((route) => route.name === 'admin-people')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/osoby')).toBeUndefined()
+  })
+
   it('nieznana trasa ma własny widok, nie redirect na /', () => {
     const fallback = routes.find((route) => route.path === '/:pathMatch(.*)*')
     expect(fallback?.name).toBe('admin-not-found')

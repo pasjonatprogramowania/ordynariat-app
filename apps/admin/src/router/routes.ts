@@ -104,12 +104,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'documents.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
-    path: '/osoby',
-    name: 'admin-people',
-    component: () => import('@/views/PeopleView.vue'),
-    meta: { titleKey: 'people.title', requiresAdmin: true, requiresAdminContext: true },
-  },
-  {
     path: '/uzytkownicy',
     name: 'admin-users',
     component: () => import('@/views/UsersView.vue'),

@@ -69,16 +69,27 @@ const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await adminRepos.consents.list({
-      pilgrimageId: pilgrimageId.value,
-      type: typeFilter.value ?? undefined,
-      version: versionFilter.value.trim() || undefined,
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-    })
+    const load = () =>
+      adminRepos.consents.list({
+        pilgrimageId: pilgrimageId.value,
+        type: typeFilter.value ?? undefined,
+        version: versionFilter.value.trim() || undefined,
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message
+        return
+      }
     }
     items.value = result.data.items
     pagination.value.rowsNumber = result.data.totalItems

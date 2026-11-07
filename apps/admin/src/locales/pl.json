@@ -68,7 +68,6 @@
     "plan": "Plan",
     "mapPoints": "Punkty mapy",
     "news": "Aktualności",
-    "people": "Osoby",
     "users": "Użytkownicy",
     "consents": "Zgody RODO",
     "accessLog": "Log dostępu",
@@ -332,7 +331,7 @@
     "savedPointHint": "Uzupełniono dane z punktu „{name}”.",
     "noSavedPoints": "Brak zapisanych punktów. Dodaj je w zakładce „Punkty mapy”.",
     "pickOnMap": "Wskaż na mapie",
-    "peopleHint": "Brakuje osoby? Dodaj ją w zakładce „Osoby”.",
+    "peopleHint": "Brakuje osoby? Dodaj ją przyciskiem +.",
     "description": "Opis",
     "tips": "Wskazania",
     "addTip": "Dodaj wskazanie",
@@ -462,9 +461,6 @@
     "notes": "Notatki",
     "empty": "Brak osób w tej pielgrzymce.",
     "saved": "Osoba zapisana.",
-    "removed": "Osoba usunięta.",
-    "deleteTitle": "Usunięcie osoby",
-    "deleteConfirm": "Usunąć osobę „{name}”?",
     "select": "Wybierz osobę"
   },
   "users": {
@@ -500,7 +496,11 @@
     "assignTitle": "Przypisz do pielgrzymki",
     "assignHint": "Konto zobaczy tylko treści przypisanej pielgrzymki.",
     "assigned": "Przypisano konto do pielgrzymki.",
-    "unassigned": "Oczekuje na przypisanie"
+    "unassigned": "Oczekuje na przypisanie",
+    "createTitle": "Dodaj użytkownika",
+    "createNameLabel": "Imię i nazwisko (opcjonalnie)",
+    "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres.",
+    "created": "Konto użytkownika utworzone."
   },
   "consents": {
     "title": "Zgody RODO",

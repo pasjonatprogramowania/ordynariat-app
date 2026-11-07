@@ -161,24 +161,34 @@ const fetchPage = async (): Promise<void> => {
   loading.value = true
   selected.value = []
   try {
-    const query = toTableQuery({
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      sortBy: pagination.value.sortBy,
-      descending: pagination.value.descending,
-      filter: {
-        pilgrimageId: pilgrimageId.value,
-        status: statusFilter.value,
-        groupId: groupFilter.value,
-        search: search.value,
-      },
-    })
-    const result = await adminRepos.participants.listPage(pilgrimageId.value, {
-      page: query.page,
-      perPage: query.perPage,
-      sort: query.sort,
-      filter: query.filter,
-    })
+    const load = () => {
+      const query = toTableQuery({
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        sortBy: pagination.value.sortBy,
+        descending: pagination.value.descending,
+        filter: {
+          pilgrimageId: pilgrimageId.value,
+          status: statusFilter.value,
+          groupId: groupFilter.value,
+          search: search.value,
+        },
+      })
+      return adminRepos.participants.listPage(pilgrimageId.value, {
+        page: query.page,
+        perPage: query.perPage,
+        sort: query.sort,
+        filter: query.filter,
+      })
+    }
+    let result = await load()
+    if (result.ok) {
+      const totalPages = result.data.totalPages ?? 0
+      if (pagination.value.page > totalPages && totalPages > 0) {
+        pagination.value.page = totalPages
+        result = await load()
+      }
+    }
     const snapshot = pageSnapshotAfter(
       { items: items.value, total: total.value, page: pagination.value.page },
       result,

@@ -1316,6 +1316,26 @@ export class UsersRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser, options)
   }
 
+  /**
+   * Utworzenie konta przez organizatora. Konto aktywuje się pierwszym
+   * logowaniem OTP (hook users-guard wymusza role=user i verified=false
+   * dla nie-superadministratora).
+   */
+  async create(input: {
+    email: string
+    name?: string
+    role?: 'user' | 'admin'
+    assignedPilgrimage?: string
+  }): Promise<Result<AdminUser>> {
+    const body: Record<string, unknown> = {
+      email: input.email,
+      role: input.role ?? 'user',
+      assigned_pilgrimage: input.assignedPilgrimage ?? '',
+    }
+    if (input.name !== undefined && input.name.trim() !== '') body.name = input.name.trim()
+    return this.createRecord(COLLECTIONS.users, body, toAdminUser)
+  }
+
   /** Usunięcie konta (akcje zbiorcze w UsersView). */
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.users, id)

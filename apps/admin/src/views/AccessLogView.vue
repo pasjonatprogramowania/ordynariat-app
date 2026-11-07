@@ -125,15 +125,26 @@ const fetchPage = async (): Promise<void> => {
   loading.value = true
   try {
     const filter = buildFilter()
-    const result = await adminRepos.accessLogs.listPage(undefined, {
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'created'}`,
-      ...(filter ? { filter } : {}),
-    })
+    const load = () =>
+      adminRepos.accessLogs.listPage(undefined, {
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'created'}`,
+        ...(filter ? { filter } : {}),
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message
+        return
+      }
     }
     items.value = result.data.items
     total.value = result.data.totalItems

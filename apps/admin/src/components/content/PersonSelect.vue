@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Person } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
+import PersonFormDialog from './PersonFormDialog.vue'
 
 const props = defineProps<{
   modelValue: string | null
@@ -27,6 +28,7 @@ const { t } = useI18n()
 const people = ref<Person[]>([])
 const loading = ref(false)
 const error = ref('')
+const createOpen = ref(false)
 
 const options = computed(() =>
   people.value.map((person) => ({
@@ -61,6 +63,11 @@ const onChange = (value: string | null): void => {
   emit('update:modelValue', value)
   emit('picked', people.value.find((person) => person.id === value) ?? null)
 }
+
+/** Po zapisie nowej osoby odśwież listę (wybór zostaje przy użytkowniku). */
+const onPersonSaved = async (): Promise<void> => {
+  await load()
+}
 </script>
 
 <template>
@@ -85,5 +92,23 @@ const onChange = (value: string | null): void => {
         </q-item-section>
       </q-item>
     </template>
+    <template #after>
+      <q-btn
+        flat
+        dense
+        round
+        icon="mdi-plus"
+        :aria-label="t('people.create')"
+        data-testid="person-add"
+        style="min-width: 44px; min-height: 44px"
+        @click="createOpen = true"
+      />
+    </template>
   </q-select>
+  <PersonFormDialog
+    v-model="createOpen"
+    :pilgrimage-id="pilgrimageId"
+    :person="null"
+    @saved="onPersonSaved"
+  />
 </template>

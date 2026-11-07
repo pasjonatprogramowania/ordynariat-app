@@ -92,14 +92,25 @@ const fetchList = async (): Promise<void> => {
   // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
   selected.value = []
   try {
-    const result = await adminRepos.news.listPage(pilgrimageId.value, {
-      page: pagination.value.page,
-      perPage: pagination.value.rowsPerPage,
-      ...(sortParam() ? { sort: sortParam() } : {}),
-    })
+    const load = () =>
+      adminRepos.news.listPage(pilgrimageId.value, {
+        page: pagination.value.page,
+        perPage: pagination.value.rowsPerPage,
+        ...(sortParam() ? { sort: sortParam() } : {}),
+      })
+    let result = await load()
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
+    }
+    const totalPages = result.data.totalPages ?? 0
+    if (pagination.value.page > totalPages && totalPages > 0) {
+      pagination.value.page = totalPages
+      result = await load()
+      if (!result.ok) {
+        error.value = result.error.message || t('common.error')
+        return
+      }
     }
     items.value = result.data.items
     total.value = result.data.totalItems ?? result.data.items.length
