@@ -33,6 +33,7 @@ const retry = async (): Promise<void> => {
       icon="mdi-account-lock-outline"
       :title="t('plan.loginRequired')"
       :action-label="t('account.loginCta')"
+      data-testid="plan-title"
       @action="$router.push({ name: 'logowanie' })"
     />
 

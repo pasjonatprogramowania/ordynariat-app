@@ -39,7 +39,7 @@ const submit = async (): Promise<void> => {
   <div class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 480px">
       <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">{{ error }}</q-banner>
-      <q-banner v-if="route.query.expired" dense class="bg-warning text-black q-mb-md">
+      <q-banner v-if="route.query.expired" dense class="bg-warning text-white q-mb-md">
         {{ t('auth.codeExpired') }}
       </q-banner>
 

@@ -145,19 +145,44 @@ body.body--dark .text-grey-8 {
   color: #b0b0b0 !important;
 }
 
-body.body--dark .q-drawer .q-router-link--active {
-  color: var(--q-accent);
+body.body--dark .q-drawer .q-router-link--active,
+body.body--dark .q-drawer .q-router-link--exact-active {
+  /*
+   * Literał == `ordinariatDarkBrand.accent`, a nie `var(--q-accent)`: po
+   * przeładowaniu z ciemnymi preferencjami boot woła sam `Dark.set` (bez
+   * `applyBrand`), więc zmienna trzyma jeszcze jasny akcent #516169, który
+   * na tle szuflady #1A1A1A daje 2,7:1 (axe color-contrast, np. nav-songbook
+   * na `/spiewnik [dark]`). Quasar oznacza dokładne dopasowanie TYLKO klasą
+   * `q-router-link--exact-active`, więc obie klasy trzeba pokryć.
+   */
+  color: #93a7b1;
 }
 
 /*
- * Ciemny motyw: kolory statusów są jasne (positive/negative/info/warning),
- * więc biały tekst na nich nie osiąga kontrastu 4,5:1. Tekst przechodzi na
- * ciemny; sam kolor pozostaje nośnikiem znaczenia (nie nadpisujemy go).
+ * Ciemny motyw: statusy mają jasne tła z `ordinariatDarkBrand`, więc tekst
+ * na nich jest ciemny. Tło też przypinamy literałem (nie tylko kolor tekstu):
+ * po przeładowaniu z ciemnymi preferencjami `--q-*` trzymają jeszcze jasne
+ * wartości marki (boot nie woła `applyBrand`), więc ciemny tekst #121212 na
+ * jasnym tle statusu nie osiąga kontrastu (np. #121212 na #8A6D1F = 3,8:1).
+ * Przypięcie wyrównuje wygląd ze stanem po przełączeniu motywu w sesji.
  */
-body.body--dark .bg-positive,
-body.body--dark .bg-negative,
-body.body--dark .bg-info,
+body.body--dark .bg-positive {
+  background-color: #6fbf92 !important;
+  color: #121212 !important;
+}
+
+body.body--dark .bg-negative {
+  background-color: #e08585 !important;
+  color: #121212 !important;
+}
+
+body.body--dark .bg-info {
+  background-color: #9db4be !important;
+  color: #121212 !important;
+}
+
 body.body--dark .bg-warning {
+  background-color: #d8b96a !important;
   color: #121212 !important;
 }
 
