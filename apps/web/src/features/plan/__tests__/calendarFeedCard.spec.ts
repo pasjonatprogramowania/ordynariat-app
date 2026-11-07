@@ -135,6 +135,34 @@ describe('CalendarFeedCard', () => {
     wrapper.unmount()
   })
 
+  it('negatywny: brak schowka i brak execCommand — pudło, NIE sukces', async () => {
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      value: undefined,
+      configurable: true,
+    })
+    const docAsRecord = document as unknown as Record<string, unknown>
+    const origExecCommand = docAsRecord.execCommand
+    docAsRecord.execCommand = undefined
+    try {
+      const wrapper = mountCard()
+      await flushPromises()
+
+      await expect(
+        wrapper.find('[data-testid="calendar-feed-copy"]').trigger('click'),
+      ).resolves.toBeUndefined()
+      await flushPromises()
+
+      expect(clipboardWriteMock).not.toHaveBeenCalled()
+      expect(notifyCreateMock).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'warning', message: expect.stringContaining('kopiować') }),
+      )
+      expect(wrapper.find('[data-testid="calendar-feed-error"]').exists()).toBe(false)
+      wrapper.unmount()
+    } finally {
+      docAsRecord.execCommand = origExecCommand
+    }
+  })
+
   it('negatywny: odrzucony schowek — ostrzeżenie, brak wyjątku', async () => {
     clipboardWriteMock.mockRejectedValue(new Error('denied'))
     const wrapper = mountCard()

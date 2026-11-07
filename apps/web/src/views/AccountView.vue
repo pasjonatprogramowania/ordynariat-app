@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { Participant, ParticipantEdit } from '@ordynariat/shared'
+import { participantEditSchema, phoneSchema, userSchema } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -22,6 +23,12 @@ const savingContact = ref(false)
 const savingProfile = ref(false)
 const contactError = ref('')
 const profile = reactive({ name: session.user?.name ?? '', phone: session.user?.phone ?? '' })
+/** Błędy walidacji klienta: profil (name/phone) i dane kontaktowe (patch F-11). */
+const profileErrors = ref<Record<string, string>>({})
+const contactErrors = ref<Record<string, string>>({})
+
+const profileFieldError = (field: string): string | undefined => profileErrors.value[field]
+const contactFieldError = (field: string): string | undefined => contactErrors.value[field]
 const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']
 
 /** Formularz startuje z zapisanego rekordu, nie z pustych pól (PR-04). */
@@ -33,6 +40,24 @@ const fillContact = (participant: Participant): void => {
 }
 
 const saveProfile = async (): Promise<void> => {
+  // Profil nie ma własnego schematu w shared: nazwa z userSchema,
+  // telefon z phoneSchema (min. 6 znaków). Pusty telefon = brak telefonu.
+  profileErrors.value = {}
+  const nameParsed = userSchema.shape.name.safeParse(profile.name)
+  if (!nameParsed.success) {
+    for (const issue of nameParsed.error.issues) {
+      if (!profileErrors.value['name']) profileErrors.value['name'] = t(String(issue.message))
+    }
+  }
+  if (profile.phone.trim() !== '') {
+    const phoneParsed = phoneSchema.safeParse(profile.phone)
+    if (!phoneParsed.success) {
+      for (const issue of phoneParsed.error.issues) {
+        if (!profileErrors.value['phone']) profileErrors.value['phone'] = t(String(issue.message))
+      }
+    }
+  }
+  if (Object.keys(profileErrors.value).length > 0) return
   savingProfile.value = true
   try {
     const result = await session.saveProfile({ name: profile.name, phone: profile.phone })
@@ -89,8 +114,18 @@ const contactPatch = (participant: Participant): ParticipantEdit => {
 const saveContact = async (): Promise<void> => {
   if (!mySignup.value) return
   const patch = contactPatch(mySignup.value)
+  contactErrors.value = {}
   if (!Object.keys(patch).length) {
     notifyLater({ type: 'positive', message: t('account.saved') })
+    return
+  }
+  // Walidacja patchem F-11 PRZED wysyłką - zły telefon nie idzie do API.
+  const parsed = participantEditSchema.safeParse(patch)
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join('.')
+      if (!contactErrors.value[key]) contactErrors.value[key] = t(String(issue.message))
+    }
     return
   }
   savingContact.value = true
@@ -154,6 +189,8 @@ const statusLabel = computed(() => {
           name="profile-name"
           autocomplete="name"
           :label="t('account.profileName')"
+          :error-message="profileFieldError('name')"
+          :error="!!profileFieldError('name')"
           outlined
           class="q-mb-sm"
         />
@@ -162,6 +199,8 @@ const statusLabel = computed(() => {
           name="phone"
           autocomplete="tel"
           :label="t('signup.phone')"
+          :error-message="profileFieldError('phone')"
+          :error="!!profileFieldError('phone')"
           type="tel"
           outlined
           class="q-mb-sm"
@@ -173,6 +212,7 @@ const statusLabel = computed(() => {
           class="q-btn--action"
           :loading="savingProfile"
           :label="t('common.save')"
+          data-testid="account-save-profile"
           @click="saveProfile"
         />
       </q-card>
@@ -202,6 +242,8 @@ const statusLabel = computed(() => {
           name="phone"
           autocomplete="tel"
           :label="t('signup.phone')"
+          :error-message="contactFieldError('phone')"
+          :error="!!contactFieldError('phone')"
           type="tel"
           outlined
           dense
@@ -212,6 +254,8 @@ const statusLabel = computed(() => {
           name="shirt-size"
           :options="shirtSizes"
           :label="t('signup.shirtSize')"
+          :error-message="contactFieldError('shirtSize')"
+          :error="!!contactFieldError('shirtSize')"
           outlined
           dense
           class="q-mb-sm"
@@ -220,6 +264,8 @@ const statusLabel = computed(() => {
           v-model="edit.emergencyContactName"
           name="emergency-contact-name"
           :label="t('signup.emergencyName')"
+          :error-message="contactFieldError('emergencyContactName')"
+          :error="!!contactFieldError('emergencyContactName')"
           outlined
           dense
           class="q-mb-sm"
@@ -228,6 +274,8 @@ const statusLabel = computed(() => {
           v-model="edit.emergencyContactPhone"
           name="emergency-contact-phone"
           :label="t('signup.emergencyPhone')"
+          :error-message="contactFieldError('emergencyContactPhone')"
+          :error="!!contactFieldError('emergencyContactPhone')"
           type="tel"
           outlined
           dense

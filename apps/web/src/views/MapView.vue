@@ -15,6 +15,7 @@ import { notifyLater } from '@/app/notifyLater'
 import type { MapRoute } from '@ordynariat/shared'
 import { mapPilgrimIcon } from '@/icon-set'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
+import { scrollToElement } from '@/utils/scroll'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import SavePointDialog from '@/features/map/components/SavePointDialog.vue'
@@ -469,10 +470,11 @@ const locate = (): void => {
   )
 }
 
-/** Klik na liście pod mapą: wyśrodkuj punkt na mapie. */
+/** Klik na liście pod mapą: wyśrodkuj punkt na mapie i przewiń do niej helperem
+ * (AppShell ma własny kontener scrolla; natywny smooth jest nierówny w WebView). */
 const focusPoint = (point: { lat: number; lng: number }): void => {
   map?.setView([point.lat, point.lng], 15)
-  mapElement.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (mapElement.value) scrollToElement(mapElement.value)
 }
 
 /** Zapis własnego punktu: współrzędne bierzemy ze środka aktualnego widoku. */

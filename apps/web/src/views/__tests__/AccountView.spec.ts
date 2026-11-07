@@ -73,8 +73,10 @@ describe('AccountView', () => {
     repos.groups.getById.mockReset()
     sessionState.refreshUser.mockReset()
     sessionState.loadRepos.mockReset()
+    sessionState.saveProfile.mockReset()
     sessionState.refreshUser.mockResolvedValue({ ok: true })
     sessionState.loadRepos.mockResolvedValue(repos)
+    sessionState.saveProfile.mockResolvedValue({ ok: true, data: { id: 'u1', name: 'Jan', phone: '' } })
     repos.participants.getMine.mockResolvedValue({ ok: true, data: [participant] })
   })
 
@@ -107,5 +109,43 @@ describe('AccountView', () => {
     expect(repos.participants.update).toHaveBeenCalledWith('part1', {
       emergencyContactName: 'Nowy Kontakt',
     })
+  })
+
+  it('nie wysyła patcha ze zbyt krótkim telefonem (walidacja przed API)', async () => {
+    const wrapper = await mountAccount()
+
+    const card = wrapper.get('[data-testid="account-contact-card"]')
+    await card.find('input[name="phone"]').setValue('1')
+    await wrapper.get('[data-testid="account-save-contact"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.participants.update).not.toHaveBeenCalled()
+    expect(card.find('.q-field--error').exists()).toBe(true)
+  })
+
+  it('nie zapisuje profilu ze zbyt krótkim telefonem (walidacja przed API)', async () => {
+    const wrapper = await mountAccount()
+
+    const card = wrapper.get('[data-testid="account-profile-card"]')
+    await card.find('input[name="phone"]').setValue('1')
+    await wrapper.get('[data-testid="account-save-profile"]').trigger('click')
+    await flushPromises()
+
+    expect(sessionState.saveProfile).not.toHaveBeenCalled()
+    expect(card.find('.q-field--error').exists()).toBe(true)
+  })
+
+  it('zapisuje profil z poprawnym telefonem', async () => {
+    const wrapper = await mountAccount()
+
+    const card = wrapper.get('[data-testid="account-profile-card"]')
+    await card.find('input[name="phone"]').setValue('+48 600 100 200')
+    await wrapper.get('[data-testid="account-save-profile"]').trigger('click')
+    await flushPromises()
+
+    expect(sessionState.saveProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: '+48 600 100 200' }),
+    )
+    expect(card.find('.q-field--error').exists()).toBe(false)
   })
 })

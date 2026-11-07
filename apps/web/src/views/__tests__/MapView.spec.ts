@@ -4,7 +4,7 @@
  * instancje, nie renderuje kafelków.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { Quasar } from 'quasar'
+import { QBanner, QBtn, QChip, QItem, QItemLabel, QItemSection, QList, QScrollArea, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,7 +45,16 @@ const { state, leaflet, proxies } = vi.hoisted(() => {
     state: {
       session: { isAuthenticated: false },
       pilgrimage: { active: { id: 'p1', name: 'Pielgrzymka A' } },
-      library: { events: [], mapPoints: [] },
+      library: {
+        events: [] as { id: string }[],
+        mapPoints: [] as {
+          id: string
+          name: string
+          lat: number
+          lng: number
+          category: string
+        }[],
+      },
     },
     proxies: {
       session: null as unknown as { isAuthenticated: boolean },
@@ -63,6 +72,14 @@ const { state, leaflet, proxies } = vi.hoisted(() => {
     },
   }
 })
+
+const { scrollToElementMock } = vi.hoisted(() => ({
+  scrollToElementMock: vi.fn(),
+}))
+
+vi.mock('@/utils/scroll', () => ({
+  scrollToElement: (...args: unknown[]) => scrollToElementMock(...args),
+}))
 
 vi.mock('@/stores/session', async () => {
   const { reactive } = await import('vue')
@@ -109,7 +126,10 @@ async function mountMap() {
   await router.push('/mapa')
   await router.isReady()
   const wrapper = mount(MapView, {
-    global: { plugins: [Quasar, i18n, router] },
+    global: {
+      plugins: [Quasar, i18n, router],
+      components: { QBanner, QBtn, QChip, QItem, QItemLabel, QItemSection, QList, QScrollArea },
+    },
   })
   await flushPromises()
   return wrapper
@@ -158,6 +178,33 @@ describe('MapView - inicjalizacja po sesji', () => {
     await wrapper.vm.$nextTick()
     await flushPromises()
     expect(leaflet.map).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+})
+
+describe('MapView - focusPoint przez kontener AppShell', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.layerGroup.mockClear()
+    leaflet.maps.length = 0
+    scrollToElementMock.mockClear()
+    proxies.session.isAuthenticated = false
+    state.library.mapPoints = [{ id: 'p1', name: 'Punkt A', lat: 52.2, lng: 21.1, category: 'inne' }]
+    state.library.events = []
+  })
+
+  it('klik na liście przewija helperem scrollToElement, nie natywnym scrollIntoView', async () => {
+    const spy = vi.fn()
+    Element.prototype.scrollIntoView = spy as unknown as typeof Element.prototype.scrollIntoView
+    proxies.session.isAuthenticated = true
+    const wrapper = await mountMap()
+
+    await wrapper.findAll('.q-item')[0]!.trigger('click')
+
+    expect(scrollToElementMock).toHaveBeenCalledTimes(1)
+    expect(scrollToElementMock.mock.calls[0]![0]).toBeInstanceOf(Element)
+    expect(spy).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

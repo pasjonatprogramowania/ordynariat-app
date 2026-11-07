@@ -3,6 +3,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { emailSchema } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
@@ -12,9 +13,16 @@ const session = useSessionStore()
 
 const email = ref('')
 const error = ref('')
+const emailError = ref('')
 const busy = ref(false)
 /** Podpowiedź z kontami demo tylko przy włączonym VITE_DEMO_ACCOUNTS. */
 const demoEnabled = import.meta.env.VITE_DEMO_ACCOUNTS === 'true'
+
+/** Feedback przed kliknięciem: blur waliduje e-mail tym samym schematem co store. */
+const validateEmail = (): void => {
+  const parsed = emailSchema.safeParse(email.value.trim())
+  emailError.value = parsed.success ? '' : t(parsed.error.issues[0]?.message ?? 'validation.email')
+}
 
 const submit = async (): Promise<void> => {
   error.value = ''
@@ -48,12 +56,16 @@ const submit = async (): Promise<void> => {
         name="email"
         :label="t('auth.emailLabel')"
         :hint="t('auth.emailHint')"
+        :error-message="emailError"
+        :error="!!emailError"
         type="email"
         autocomplete="email"
         inputmode="email"
         outlined
         class="q-mb-md"
         data-testid="login-email-input"
+        @blur="validateEmail"
+        @update:model-value="emailError = ''"
         @keyup.enter="submit"
       />
 

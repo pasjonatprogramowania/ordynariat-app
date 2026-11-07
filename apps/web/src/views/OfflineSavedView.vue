@@ -23,7 +23,7 @@ const syncing = ref(false)
 
 const formatDateTime = (iso: string): string => {
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
+  if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })
 }
 

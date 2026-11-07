@@ -36,6 +36,9 @@ vi.mock('@/app/composables/useUpdatePrompt', () => ({
   useUpdatePrompt: () => ({ registerDirtyGuard: () => () => undefined }),
 }))
 
+const { scrollToElement } = vi.hoisted(() => ({ scrollToElement: vi.fn() }))
+vi.mock('@/utils/scroll', () => ({ scrollToElement }))
+
 const DRAFT_KEY = 'ordynariat:signup:draft'
 
 const readDraft = (): Record<string, unknown> | null => {
@@ -96,6 +99,7 @@ describe('SignupView', () => {
     repos.participants.create.mockReset()
     repos.pilgrimages.publicSignupOptions.mockResolvedValue({ ok: true, data: [openPilgrimage] })
     repos.participants.create.mockResolvedValue({ ok: true, data: {} })
+    vi.mocked(scrollToElement).mockClear()
   })
 
   it('gość widzi publiczną listę i formularz zapisu', async () => {
@@ -194,5 +198,31 @@ describe('SignupView', () => {
     wrapper.unmount()
 
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+  })
+
+  it('za długi telefon alarmowy blokuje wysyłkę i przewija do błędu', async () => {
+    const wrapper = await mountView()
+
+    await fillRequired(wrapper, 'jan@example.com')
+    await wrapper.get('input[name="emergency-contact-phone"]').setValue('1'.repeat(41))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(repos.participants.create).not.toHaveBeenCalled()
+    const firstError = wrapper.find('.q-field--error')
+    expect(firstError.exists()).toBe(true)
+    expect(scrollToElement).toHaveBeenCalledWith(firstError.element, expect.any(Number))
+  })
+
+  it('pusty submit przewija do pierwszego błędu pola', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(repos.participants.create).not.toHaveBeenCalled()
+    const errors = wrapper.findAll('.q-field--error')
+    expect(errors.length).toBeGreaterThan(0)
+    expect(scrollToElement).toHaveBeenCalledWith(errors[0]!.element, expect.any(Number))
   })
 })

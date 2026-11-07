@@ -4,7 +4,7 @@
  * przez repozytorium (user = zalogowany, pilgrimage = wybrana, zgody RODO
  * z wersją i datą po stronie API).
  */
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import {
@@ -17,6 +17,7 @@ import {
 } from '@ordynariat/shared'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
+import { scrollToElement } from '@/utils/scroll'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import ConsentCheckbox from '@/features/registration/components/ConsentCheckbox.vue'
@@ -43,6 +44,7 @@ const form = reactive<SignupForm>({
 })
 
 const errors = ref<Record<string, string>>({})
+const formRoot = ref<HTMLElement | null>(null)
 const done = ref(false)
 const queued = ref(false)
 const busy = ref(false)
@@ -162,6 +164,10 @@ const submit = async (): Promise<void> => {
       const key = issue.path.join('.')
       if (!errors.value[key]) errors.value[key] = String(issue.message)
     }
+    // Nieudany submit przewija do pierwszego błędnego pola.
+    await nextTick()
+    const firstError = formRoot.value?.querySelector('.q-field--error')
+    if (firstError) scrollToElement(firstError, 16)
     return
   }
   busy.value = true
@@ -211,7 +217,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 </script>
 
 <template>
-  <div class="q-layout-padding">
+  <div ref="formRoot" class="q-layout-padding">
     <div class="q-mx-auto" style="max-width: 640px">
       <q-banner v-if="done" dense class="bg-positive text-white q-mb-md" data-testid="signup-done">
         {{ t('signup.done') }}
@@ -334,6 +340,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           name="birth-date"
           autocomplete="bday"
           :label="t('signup.birthDate')"
+          :error-message="fieldError('birthDate')"
+          :error="!!fieldError('birthDate')"
           type="date"
           outlined
           class="q-mb-sm"
@@ -343,6 +351,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           name="shirt-size"
           :options="[...shirtSizes]"
           :label="t('signup.shirtSize')"
+          :error-message="fieldError('shirtSize')"
+          :error="!!fieldError('shirtSize')"
           outlined
           class="q-mb-sm"
         />
@@ -362,6 +372,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.emergencyContactName"
           name="emergency-contact-name"
           :label="t('signup.emergencyName')"
+          :error-message="fieldError('emergencyContactName')"
+          :error="!!fieldError('emergencyContactName')"
           outlined
           class="q-mb-sm"
         />
@@ -369,6 +381,8 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           v-model="form.emergencyContactPhone"
           name="emergency-contact-phone"
           :label="t('signup.emergencyPhone')"
+          :error-message="fieldError('emergencyContactPhone')"
+          :error="!!fieldError('emergencyContactPhone')"
           type="tel"
           outlined
           class="q-mb-sm"
