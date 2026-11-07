@@ -6,7 +6,7 @@
 #   docker build -f infra/docker/web.Dockerfile -t ordynariat-web .
 
 # --- etap budowania -------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 
 WORKDIR /app
 ENV HUSKY=0
@@ -50,7 +50,7 @@ ENV VITE_VAPID_PUBLIC_KEY=${VITE_VAPID_PUBLIC_KEY}
 RUN npm run build -w @ordynariat/web
 
 # --- etap serwowania ------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 
 COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html

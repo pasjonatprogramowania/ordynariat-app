@@ -6,7 +6,7 @@
 #   docker build -f infra/docker/admin.Dockerfile -t ordynariat-admin .
 
 # --- etap budowania -------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 
 WORKDIR /app
 ENV HUSKY=0
@@ -38,7 +38,7 @@ ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 RUN npm run build -w @ordynariat/admin
 
 # --- etap serwowania ------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 
 COPY infra/docker/nginx.admin.conf /etc/nginx/conf.d/default.conf
 # Panel jest serwowany pod /admin/, a Vite buduje assety z prefiksem
