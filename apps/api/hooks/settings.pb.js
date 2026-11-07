@@ -24,14 +24,23 @@ onBootstrap((e) => {
     const st = $app.settings()
     const rl = st.rateLimits || {}
     // Wyłącznie środowiska testowe: pozwala sprawdzić limit prób kodu OTP
-    // bez czekania na okno limitera per IP. Produkcja nigdy tego nie ustawia.
-    if (String($os.getenv('PB_RATE_LIMITS_DISABLED') || '') === '1') {
+    // bez czekania na okno limitera per IP. Flaga działa tylko z APP_ENV
+    // z allowlisty (S-12) — poza nią jest ignorowana z głośnym logiem,
+    // żeby nikt nie wyłączył limitera w produkcji.
+    const bypassLib = require(__hooks + '/lib/rate-limit-env.js')
+    const bypassFlag = String($os.getenv('PB_RATE_LIMITS_DISABLED') || '')
+    if (bypassLib.isRateLimitBypassAllowed($os.getenv('APP_ENV'), bypassFlag)) {
       if (rl.enabled === true) {
         st.rateLimits = { enabled: false, rules: rl.rules || [], excludedIPs: rl.excludedIPs || [] }
         $app.save(st)
       }
       console.log('HOOKLOAD settings.pb.js rateLimits IP wyłączone (środowisko testowe)')
       return
+    }
+    if (bypassFlag.trim() === '1') {
+      console.log(
+        'HOOKLOAD settings.pb.js IGNORUJĘ PB_RATE_LIMITS_DISABLED=1 poza allowlistą APP_ENV (development/local/test)',
+      )
     }
     const current = rl.rules || []
     const plain = []
