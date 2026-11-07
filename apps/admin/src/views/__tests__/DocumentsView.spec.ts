@@ -65,7 +65,7 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    documents: { list: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
+    documents: { listPage: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
   },
 }))
 
@@ -130,7 +130,7 @@ async function mountDocuments() {
 describe('DocumentsView - multi-select jak w Uczestnikach', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    repos.documents.list.mockReset()
+    repos.documents.listPage.mockReset()
     repos.documents.remove.mockReset()
     repos.documents.update.mockReset()
     contextState.syncFromRoute.mockClear()
@@ -140,9 +140,13 @@ describe('DocumentsView - multi-select jak w Uczestnikach', () => {
       ok: true,
       data: docItem(id, `Dokument ${id}`),
     }))
-    repos.documents.list.mockResolvedValue({
+    repos.documents.listPage.mockResolvedValue({
       ok: true,
-      data: [docItem('d1', 'Regulamin'), docItem('d2', 'Program')],
+      data: {
+        items: [docItem('d1', 'Regulamin'), docItem('d2', 'Program')],
+        totalItems: 2,
+        page: 1,
+      },
     })
   })
 
@@ -174,7 +178,10 @@ describe('DocumentsView - multi-select jak w Uczestnikach', () => {
     await wrapper.findAllComponents(QCheckbox)[0]!.setValue(true)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(2)
 
-    repos.documents.list.mockResolvedValueOnce({ ok: true, data: [docItem('d1', 'Regulamin')] })
+    repos.documents.listPage.mockResolvedValueOnce({
+      ok: true,
+      data: { items: [docItem('d1', 'Regulamin')], totalItems: 1, page: 1 },
+    })
     await wrapper.findComponent({ name: 'DocumentFormDialog' }).vm.$emit('saved')
     await flushPromises()
 
@@ -245,7 +252,7 @@ describe('DocumentsView - pasek akcji zbiorczych', () => {
     expect(repos.documents.remove).toHaveBeenCalledTimes(2)
     expect(repos.documents.remove).toHaveBeenCalledWith('d1')
     expect(repos.documents.remove).toHaveBeenCalledWith('d2')
-    expect(repos.documents.list).toHaveBeenCalledTimes(2)
+    expect(repos.documents.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
     wrapper.unmount()
   })
@@ -264,7 +271,7 @@ describe('DocumentsView - pasek akcji zbiorczych', () => {
     expect(repos.documents.update).toHaveBeenCalledTimes(2)
     expect(repos.documents.update).toHaveBeenCalledWith('d1', { pilgrimage: 'p2' })
     expect(repos.documents.update).toHaveBeenCalledWith('d2', { pilgrimage: 'p2' })
-    expect(repos.documents.list).toHaveBeenCalledTimes(2)
+    expect(repos.documents.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
     wrapper.unmount()
   })
@@ -285,7 +292,7 @@ describe('DocumentsView - pasek akcji zbiorczych', () => {
     expect(repos.documents.update).toHaveBeenCalledTimes(2)
     expect(repos.documents.update).toHaveBeenCalledWith('d1', { isPublished: true })
     expect(repos.documents.update).toHaveBeenCalledWith('d2', { isPublished: true })
-    expect(repos.documents.list).toHaveBeenCalledTimes(2)
+    expect(repos.documents.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
     wrapper.unmount()
   })
@@ -303,7 +310,7 @@ describe('DocumentsView - pasek akcji zbiorczych', () => {
     await flushPromises()
 
     expect(repos.documents.update).toHaveBeenCalledTimes(2)
-    expect(repos.documents.list).toHaveBeenCalledTimes(2)
+    expect(repos.documents.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
     wrapper.unmount()
   })
@@ -318,9 +325,9 @@ describe('DocumentsView - import CSV', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    repos.documents.list.mockReset()
+    repos.documents.listPage.mockReset()
     repos.documents.create.mockReset()
-    repos.documents.list.mockResolvedValue({ ok: true, data: [] })
+    repos.documents.listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
     repos.documents.create.mockResolvedValue({ ok: true, data: {} })
   })
 
@@ -358,7 +365,7 @@ describe('DocumentsView - import CSV', () => {
   it('poprawny import woła create i przeładowuje listę', async () => {
     const wrapper = await mountDocuments()
     const dialog = wrapper.findComponent(ImportDialog)
-    const callsBefore = repos.documents.list.mock.calls.length
+    const callsBefore = repos.documents.listPage.mock.calls.length
     const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
     const result = await importRow(goodRow)
     expect(result.ok).toBe(true)
@@ -372,7 +379,7 @@ describe('DocumentsView - import CSV', () => {
     )
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
-    expect(repos.documents.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(repos.documents.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
     wrapper.unmount()
   })
 })
@@ -381,9 +388,12 @@ describe('DocumentsView - eksport CSV', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(Notify.create).mockClear()
-    repos.documents.list.mockReset()
+    repos.documents.listPage.mockReset()
     repos.documents.create.mockReset()
-    repos.documents.list.mockResolvedValue({ ok: true, data: [docItem('d1', 'Regulamin')] })
+    repos.documents.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [docItem('d1', 'Regulamin')], totalItems: 1, page: 1 },
+    })
   })
 
   it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
@@ -395,7 +405,7 @@ describe('DocumentsView - eksport CSV', () => {
     await wrapper.find('[data-testid="admin-documents-export"]').trigger('click')
     await flushPromises()
 
-    expect(repos.documents.list).toHaveBeenCalledWith(
+    expect(repos.documents.listPage).toHaveBeenCalledWith(
       'p1',
       expect.objectContaining({ page: 1, perPage: 500 }),
     )
@@ -411,7 +421,7 @@ describe('DocumentsView - eksport CSV', () => {
   it('negatywny: błąd API → Notify, brak pliku', async () => {
     await setGrid(false)
     const wrapper = await mountDocuments()
-    repos.documents.list.mockResolvedValueOnce({
+    repos.documents.listPage.mockResolvedValueOnce({
       ok: false,
       error: { kind: 'server', message: 'Błąd', retryable: false },
     })

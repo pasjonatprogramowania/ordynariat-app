@@ -823,11 +823,30 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.pilgrimageDocuments, id)
   }
+
+  /** Lista ze metadanymi paginacji (panel organizatora) - bez cache. */
+  async listPage(
+    pilgrimageId: string,
+    options: ListOptions = {},
+  ): Promise<Result<Paginated<PilgrimageDocument>>> {
+    return this.listPageRecords(COLLECTIONS.pilgrimageDocuments, toPilgrimageDocument, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.pilgrimageDocuments] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
 }
 
 export class PeopleRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Person[]>> {
     return this.listRecords(COLLECTIONS.people, toPerson, {
+      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
+      filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+    })
+  }
+
+  /** Lista ze metadanymi paginacji (tabela osób w panelu) - BEZ cache (dane osobowe). */
+  async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Person>>> {
+    return this.listPageRecords(COLLECTIONS.people, toPerson, {
       ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
       filter: options.filter ?? pilgrimageFilter(pilgrimageId),
     })

@@ -31,9 +31,16 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'publishedAt', descending: true })
+const pagination = ref({
+  page: 1,
+  rowsPerPage: rowsPerPage.value,
+  rowsNumber: 0,
+  sortBy: 'publishedAt',
+  descending: true,
+})
 
 const items = ref<NewsItem[]>([])
+const total = ref(0)
 const selected = ref<NewsItem[]>([])
 /** „Zaznacz wszystkie" — tylko załadowane wiersze (jak w Uczestnikach). */
 const allSelected = computed({
@@ -59,26 +66,55 @@ const moveTitle = computed(
 )
 
 const columns = computed(() => [
-  { name: 'title', label: t('news.titleField'), field: 'title', align: 'left' as const },
-  { name: 'publishedAt', label: t('news.publishedAt'), field: 'publishedAt', align: 'left' as const },
+  { name: 'title', label: t('news.titleField'), field: 'title', align: 'left' as const, sortable: true },
+  {
+    name: 'publishedAt',
+    label: t('news.publishedAt'),
+    field: 'publishedAt',
+    align: 'left' as const,
+    sortable: true,
+  },
   { name: 'status', label: t('news.status'), field: 'isPublished', align: 'left' as const },
   { name: 'actions', label: t('news.actions'), field: 'id', align: 'right' as const },
 ])
 
+/** Sortowanie trafia do serwera, nie do q-table (PR-05). */
+const sortParam = (): string | undefined => {
+  const sortBy = pagination.value.sortBy
+  if (!sortBy) return undefined
+  const field = sortBy === 'publishedAt' ? 'published_at' : sortBy
+  return `${pagination.value.descending ? '-' : ''}${field}`
+}
+
 const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
+  selected.value = []
   try {
-    const result = await adminRepos.news.listPage(pilgrimageId.value, { sort: '-published_at' })
+    const result = await adminRepos.news.listPage(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      ...(sortParam() ? { sort: sortParam() } : {}),
+    })
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
     items.value = result.data.items
-    selected.value = []
+    total.value = result.data.totalItems ?? result.data.items.length
+    pagination.value.page = result.data.page ?? pagination.value.page
+    pagination.value.rowsNumber = result.data.totalItems ?? result.data.items.length
   } finally {
     loading.value = false
   }
+}
+
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchList()
 }
 
 const openCreate = (): void => {
@@ -293,9 +329,12 @@ useRefreshOnResume(() => {
       selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="total"
       :loading="loading"
+      binary-state-sort
       data-testid="admin-news-list"
       :no-data-label="t('news.empty')"
+      @request="onRequest"
     >
       <template #body-cell-publishedAt="props">
         <q-td :props="props">{{ formatDate(props.row.publishedAt) }}</q-td>

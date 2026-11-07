@@ -28,7 +28,7 @@ const { contextState, repos } = vi.hoisted(() => ({
     syncFromRoute: vi.fn(),
     load: vi.fn().mockResolvedValue(undefined),
   },
-  repos: { people: { list: vi.fn(), remove: vi.fn(), create: vi.fn() } },
+  repos: { people: { list: vi.fn(), listPage: vi.fn(), remove: vi.fn(), create: vi.fn() } },
 }))
 
 vi.mock('@/stores/adminSession', () => ({ useAdminSessionStore: () => ({}), adminRepos: repos }))
@@ -94,7 +94,16 @@ describe('PeopleView - multi-select', () => {
     document.body.innerHTML = ''
     vi.mocked(Notify.create).mockClear()
     repos.people.list.mockReset()
+    repos.people.listPage.mockReset()
     repos.people.remove.mockReset()
+    repos.people.listPage.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [person('s1', 'Anna Nowak'), person('s2', 'Jan Kowalski')],
+        totalItems: 2,
+        page: 1,
+      },
+    })
     repos.people.list.mockResolvedValue({
       ok: true,
       data: [person('s1', 'Anna Nowak'), person('s2', 'Jan Kowalski')],
@@ -176,7 +185,7 @@ describe('PeopleView - multi-select', () => {
     expect(repos.people.remove).toHaveBeenCalledWith('s1')
     expect(repos.people.remove).toHaveBeenCalledWith('s2')
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
-    expect(repos.people.list).toHaveBeenCalledTimes(2)
+    expect(repos.people.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 
@@ -192,7 +201,7 @@ describe('PeopleView - multi-select', () => {
     await confirmBulkInBody()
     expect(repos.people.remove).toHaveBeenCalledTimes(2)
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
-    expect(repos.people.list).toHaveBeenCalledTimes(2)
+    expect(repos.people.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 })
@@ -209,7 +218,9 @@ describe('PeopleView - import CSV', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     repos.people.list.mockReset()
+    repos.people.listPage.mockReset()
     repos.people.create.mockReset()
+    repos.people.listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
     repos.people.list.mockResolvedValue({ ok: true, data: [] })
     repos.people.create.mockResolvedValue({ ok: true, data: {} })
   })
@@ -248,7 +259,7 @@ describe('PeopleView - import CSV', () => {
   it('poprawny import woła create i przeładowuje listę', async () => {
     const wrapper = await mountPeople()
     const dialog = wrapper.findComponent(ImportDialog)
-    const callsBefore = repos.people.list.mock.calls.length
+    const callsBefore = repos.people.listPage.mock.calls.length
     const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
     const result = await importRow(goodRow)
     expect(result.ok).toBe(true)
@@ -257,7 +268,7 @@ describe('PeopleView - import CSV', () => {
     )
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
-    expect(repos.people.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(repos.people.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
     wrapper.unmount()
   })
 })
@@ -267,7 +278,12 @@ describe('PeopleView - eksport CSV', () => {
     setActivePinia(createPinia())
     vi.mocked(Notify.create).mockClear()
     repos.people.list.mockReset()
+    repos.people.listPage.mockReset()
     repos.people.create.mockReset()
+    repos.people.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [person('s1', 'Anna Nowak')], totalItems: 1, page: 1 },
+    })
     repos.people.list.mockResolvedValue({ ok: true, data: [person('s1', 'Anna Nowak')] })
   })
 

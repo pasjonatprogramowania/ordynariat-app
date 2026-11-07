@@ -8,15 +8,25 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
-import type { Map as LeafletMap, Marker } from 'leaflet'
+import type { DivIcon, Map as LeafletMap, Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { markerHtml } from '@/utils/mapPoints'
 
 type Coords = { lat: number | null; lng: number | null }
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: Coords }>()
+const props = defineProps<{ modelValue: Coords; icon?: string; category?: string }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: Coords): void }>()
+
+/** Ta sama ikonka co na mapie panelu (nie domyślny niebieski marker Leafleta). */
+const pickIcon = (): DivIcon =>
+  L.divIcon({
+    className: '',
+    html: markerHtml(props.icon, props.category),
+    iconSize: [28, 28],
+    iconAnchor: [14, 28],
+  })
 
 /** Środek podglądu, gdy punkt nie ma jeszcze współrzędnych (Polska). */
 const FALLBACK_CENTER: [number, number] = [52.23, 21.01]
@@ -45,9 +55,10 @@ const syncMarker = (lat: number | null, lng: number | null): void => {
   }
   if (marker) {
     marker.setLatLng([lat, lng])
+    marker.setIcon(pickIcon())
   } else {
     // Przeciągnięcie markera zapisuje współrzędne w formularzu.
-    marker = L.marker([lat, lng], { draggable: true })
+    marker = L.marker([lat, lng], { draggable: true, icon: pickIcon() })
     marker.on('dragend', () => {
       const pos = marker?.getLatLng()
       if (pos) emit('update:modelValue', { lat: pos.lat, lng: pos.lng })
@@ -90,6 +101,14 @@ watch(
     latText.value = value.lat === null ? '' : String(value.lat)
     lngText.value = value.lng === null ? '' : String(value.lng)
     syncMarker(value.lat, value.lng)
+  },
+)
+
+// Zmiana ikonki w formularzu odświeża marker na podglądzie.
+watch(
+  () => [props.icon, props.category] as const,
+  () => {
+    marker?.setIcon(pickIcon())
   },
 )
 

@@ -75,6 +75,8 @@ const pagination = ref({
   page: initial.page,
   // Link z adresu ma pierwszeństwo; bez niego telefon dostaje 10, desktop 50.
   rowsPerPage: route.query.perPage ? initial.perPage : responsiveRowsPerPage.value,
+  // Stopka QTable czyta rowsNumber z v-modelu (nie z propu) - bez tego 1 strona.
+  rowsNumber: 0,
   sortBy: initial.sortBy,
   descending: initial.descending,
 })
@@ -184,6 +186,7 @@ const fetchPage = async (): Promise<void> => {
     items.value = snapshot.items
     total.value = snapshot.total
     pagination.value.page = snapshot.page
+    pagination.value.rowsNumber = snapshot.total
     error.value = snapshot.error
     keptPrevious.value = snapshot.keptPrevious
     if (result.ok) syncUrl()

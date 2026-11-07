@@ -46,8 +46,8 @@ const setBodyInput = (testid: string, value: string): void => {
 
 const { repos, contextState, gridState } = vi.hoisted(() => ({
   repos: {
-    mapPoints: { list: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
-    mapRoutes: { list: vi.fn(), remove: vi.fn(), update: vi.fn() },
+    mapPoints: { list: vi.fn(), listPage: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
+    mapRoutes: { list: vi.fn(), listPage: vi.fn(), remove: vi.fn(), update: vi.fn() },
   },
   contextState: {
     activeId: 'p1',
@@ -197,15 +197,25 @@ describe('MapPointsView - multi-select jak w Uczestnikach', () => {
     setActivePinia(createPinia())
     gridState.value = false
     repos.mapPoints.list.mockReset()
+    repos.mapPoints.listPage.mockReset()
     repos.mapPoints.remove.mockReset()
     repos.mapPoints.update.mockReset()
     repos.mapRoutes.list.mockReset()
+    repos.mapRoutes.listPage.mockReset()
     repos.mapRoutes.remove.mockReset()
     repos.mapRoutes.update.mockReset()
     vi.mocked(Notify.create).mockClear()
+    repos.mapPoints.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [point('m1', 'Kaplica'), point('m2', 'Sanktuarium')], totalItems: 2, page: 1 },
+    })
     repos.mapPoints.list.mockResolvedValue({
       ok: true,
       data: [point('m1', 'Kaplica'), point('m2', 'Sanktuarium')],
+    })
+    repos.mapRoutes.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [routeRow('r1', 'Trasa A')], totalItems: 1, page: 1 },
     })
     repos.mapRoutes.list.mockResolvedValue({
       ok: true,
@@ -312,15 +322,25 @@ describe('MapPointsView - akcje zbiorcze (BulkActionsBar)', () => {
     setActivePinia(createPinia())
     gridState.value = false
     repos.mapPoints.list.mockReset()
+    repos.mapPoints.listPage.mockReset()
     repos.mapPoints.remove.mockReset()
     repos.mapPoints.update.mockReset()
     repos.mapRoutes.list.mockReset()
+    repos.mapRoutes.listPage.mockReset()
     repos.mapRoutes.remove.mockReset()
     repos.mapRoutes.update.mockReset()
     vi.mocked(Notify.create).mockClear()
+    repos.mapPoints.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [point('m1', 'Kaplica'), point('m2', 'Sanktuarium')], totalItems: 2, page: 1 },
+    })
     repos.mapPoints.list.mockResolvedValue({
       ok: true,
       data: [point('m1', 'Kaplica'), point('m2', 'Sanktuarium')],
+    })
+    repos.mapRoutes.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [routeRow('r1', 'Trasa A')], totalItems: 1, page: 1 },
     })
     repos.mapRoutes.list.mockResolvedValue({
       ok: true,
@@ -426,7 +446,7 @@ describe('MapPointsView - akcje zbiorcze (BulkActionsBar)', () => {
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(pointsTableOf(wrapper).props('selected')).toHaveLength(0)
     // Lista przeładowana mimo błędu cząstkowego.
-    expect(repos.mapPoints.list).toHaveBeenCalledTimes(2)
+    expect(repos.mapPoints.listPage).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -442,9 +462,12 @@ describe('MapPointsView - import CSV', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     repos.mapPoints.list.mockReset()
+    repos.mapPoints.listPage.mockReset()
     repos.mapPoints.create.mockReset()
+    repos.mapPoints.listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
     repos.mapPoints.list.mockResolvedValue({ ok: true, data: [] })
     repos.mapRoutes.list.mockResolvedValue({ ok: true, data: [] })
+    repos.mapRoutes.listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
     repos.mapPoints.create.mockResolvedValue({ ok: true, data: {} })
   })
 
@@ -482,7 +505,7 @@ describe('MapPointsView - import CSV', () => {
   it('poprawny import woła create i przeładowuje listę', async () => {
     const wrapper = await mountPoints()
     const dialog = wrapper.findComponent(ImportDialog)
-    const callsBefore = repos.mapPoints.list.mock.calls.length
+    const callsBefore = repos.mapPoints.listPage.mock.calls.length
     const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
     const result = await importRow(goodRow)
     expect(result.ok).toBe(true)
@@ -497,7 +520,7 @@ describe('MapPointsView - import CSV', () => {
     )
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
-    expect(repos.mapPoints.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(repos.mapPoints.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
     wrapper.unmount()
   })
 })
@@ -508,8 +531,18 @@ describe('MapPointsView - eksport CSV (tylko punkty, trasy pominięte)', () => {
     gridState.value = false
     vi.mocked(Notify.create).mockClear()
     repos.mapPoints.list.mockReset()
+    repos.mapPoints.listPage.mockReset()
     repos.mapRoutes.list.mockReset()
+    repos.mapRoutes.listPage.mockReset()
+    repos.mapPoints.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [point('m1', 'Kaplica')], totalItems: 1, page: 1 },
+    })
     repos.mapPoints.list.mockResolvedValue({ ok: true, data: [point('m1', 'Kaplica')] })
+    repos.mapRoutes.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [routeRow('r1', 'Trasa A')], totalItems: 1, page: 1 },
+    })
     repos.mapRoutes.list.mockResolvedValue({ ok: true, data: [routeRow('r1', 'Trasa A')] })
   })
 

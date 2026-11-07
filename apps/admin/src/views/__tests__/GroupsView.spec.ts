@@ -31,7 +31,13 @@ const { contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    groups: { list: vi.fn(), remove: vi.fn(), assignParticipants: vi.fn(), create: vi.fn() },
+    groups: {
+      list: vi.fn(),
+      listPage: vi.fn(),
+      remove: vi.fn(),
+      assignParticipants: vi.fn(),
+      create: vi.fn(),
+    },
     participants: { listPage: vi.fn() },
   },
 }))
@@ -100,9 +106,14 @@ describe('GroupsView - multi-select', () => {
     document.body.innerHTML = ''
     vi.mocked(Notify.create).mockClear()
     repos.groups.list.mockReset()
+    repos.groups.listPage.mockReset()
     repos.groups.remove.mockReset()
     repos.groups.assignParticipants.mockReset()
     repos.participants.listPage.mockReset()
+    repos.groups.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [group('g1', 'Grupa A'), group('g2', 'Grupa B')], totalItems: 2, page: 1 },
+    })
     repos.groups.list.mockResolvedValue({ ok: true, data: [group('g1', 'Grupa A'), group('g2', 'Grupa B')] })
     repos.participants.listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
     repos.groups.remove.mockResolvedValue({ ok: true })
@@ -154,7 +165,7 @@ describe('GroupsView - multi-select', () => {
     confirm?.click()
     await flushPromises()
     expect(repos.groups.remove).toHaveBeenCalledWith('g1')
-    expect(repos.groups.list).toHaveBeenCalledTimes(2)
+    expect(repos.groups.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 
@@ -186,7 +197,7 @@ describe('GroupsView - multi-select', () => {
     // Bez członków nie ma przenosin.
     expect(repos.groups.assignParticipants).not.toHaveBeenCalled()
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
-    expect(repos.groups.list).toHaveBeenCalledTimes(2)
+    expect(repos.groups.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 
@@ -202,7 +213,7 @@ describe('GroupsView - multi-select', () => {
     await confirmBulkInBody()
     expect(repos.groups.remove).toHaveBeenCalledTimes(2)
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
-    expect(repos.groups.list).toHaveBeenCalledTimes(2)
+    expect(repos.groups.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 })
@@ -219,8 +230,13 @@ describe('GroupsView - import CSV', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     repos.groups.list.mockReset()
+    repos.groups.listPage.mockReset()
     repos.groups.create.mockReset()
     repos.participants.listPage.mockReset()
+    repos.groups.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
     repos.groups.list.mockResolvedValue({ ok: true, data: [] })
     repos.participants.listPage.mockResolvedValue({
       ok: true,
@@ -264,7 +280,7 @@ describe('GroupsView - import CSV', () => {
   it('poprawny import woła create i przeładowuje listę', async () => {
     const wrapper = await mountGroups()
     const dialog = wrapper.findComponent(ImportDialog)
-    const callsBefore = repos.groups.list.mock.calls.length
+    const callsBefore = repos.groups.listPage.mock.calls.length
     const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
     const result = await importRow(goodRow)
     expect(result.ok).toBe(true)
@@ -273,7 +289,7 @@ describe('GroupsView - import CSV', () => {
     )
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
-    expect(repos.groups.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(repos.groups.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
     wrapper.unmount()
   })
 })
@@ -283,7 +299,12 @@ describe('GroupsView - eksport CSV', () => {
     setActivePinia(createPinia())
     vi.mocked(Notify.create).mockClear()
     repos.groups.list.mockReset()
+    repos.groups.listPage.mockReset()
     repos.participants.listPage.mockReset()
+    repos.groups.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [group('g1', 'Grupa 1')], totalItems: 1, page: 1 },
+    })
     repos.groups.list.mockResolvedValue({ ok: true, data: [group('g1', 'Grupa 1')] })
     repos.participants.listPage.mockResolvedValue({
       ok: true,

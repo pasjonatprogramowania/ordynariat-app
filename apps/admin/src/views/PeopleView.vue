@@ -26,9 +26,16 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name', descending: false })
+const pagination = ref({
+  page: 1,
+  rowsPerPage: rowsPerPage.value,
+  rowsNumber: 0,
+  sortBy: 'name',
+  descending: false,
+})
 
 const items = ref<Person[]>([])
+const total = ref(0)
 const loading = ref(false)
 const error = ref('')
 const selected = ref<Person[]>([])
@@ -95,15 +102,28 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   selected.value = []
   try {
-    const result = await adminRepos.people.list(pilgrimageId.value, { sort: 'sort_order,name' })
+    const result = await adminRepos.people.listPage(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      sort: 'sort_order,name',
+    })
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
-    items.value = result.data
+    items.value = result.data.items
+    total.value = result.data.totalItems
+    pagination.value.rowsNumber = result.data.totalItems
   } finally {
     loading.value = false
   }
+}
+
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchList()
 }
 
 const openCreate = (): void => {
@@ -261,9 +281,11 @@ useRefreshOnResume(() => {
       selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="total"
       :loading="loading"
       data-testid="admin-people-list"
       :no-data-label="t('people.empty')"
+      @request="onRequest"
     >
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">

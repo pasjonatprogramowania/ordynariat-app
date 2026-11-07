@@ -53,6 +53,7 @@ const { rowsPerPage: responsiveRowsPerPage, rowsPerPageOptions, isGrid } = useRe
 const pagination = ref({
   page: 1,
   rowsPerPage: responsiveRowsPerPage.value,
+  rowsNumber: 0,
   sortBy: 'email',
   descending: false,
 })
@@ -118,6 +119,7 @@ const fetchPage = async (): Promise<void> => {
     items.value = result.data.items
     total.value = result.data.totalItems
     pagination.value.page = result.data.page
+    pagination.value.rowsNumber = result.data.totalItems
   } finally {
     loading.value = false
   }

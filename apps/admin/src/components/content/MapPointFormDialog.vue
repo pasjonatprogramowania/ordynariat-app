@@ -199,7 +199,7 @@ const save = async (): Promise<void> => {
           />
           <IconPicker v-model="form.icon" />
 
-          <CoordinatePicker v-model="coords" />
+          <CoordinatePicker v-model="coords" :icon="form.icon" :category="form.category" />
           <div v-if="errors.lat" class="text-negative text-caption">{{ errors.lat }}</div>
 
           <q-toggle v-model="form.isPublished" :label="t('mapPoints.published')" />

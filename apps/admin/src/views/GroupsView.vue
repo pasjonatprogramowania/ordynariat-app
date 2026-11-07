@@ -27,9 +27,16 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
+const pagination = ref({
+  page: 1,
+  rowsPerPage: rowsPerPage.value,
+  rowsNumber: 0,
+  sortBy: '',
+  descending: false,
+})
 
 const groups = ref<Group[]>([])
+const total = ref(0)
 const memberCount = ref<Record<string, number>>({})
 const loading = ref(false)
 const error = ref('')
@@ -92,12 +99,18 @@ const fetchAll = async (): Promise<void> => {
   loading.value = true
   selected.value = []
   try {
-    const groupResult = await adminRepos.groups.list(pilgrimageId.value)
+    const groupResult = await adminRepos.groups.listPage(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      sort: 'name',
+    })
     if (!groupResult.ok) {
       error.value = groupResult.error.message
       return
     }
-    groups.value = groupResult.data
+    groups.value = groupResult.data.items
+    total.value = groupResult.data.totalItems
+    pagination.value.rowsNumber = groupResult.data.totalItems
     // Jedno pobranie uczestników i zliczenie po grupie (bez N zapytań).
     const page = await adminRepos.participants.listPage(pilgrimageId.value, { perPage: 500 })
     const counts: Record<string, number> = {}
@@ -112,11 +125,17 @@ const fetchAll = async (): Promise<void> => {
   }
 }
 
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchAll()
+}
+
 const openCreate = (): void => {
   formGroup.value = null
   formOpen.value = true
 }
-
 const openEdit = (row: Group): void => {
   formGroup.value = row
   formOpen.value = true
@@ -332,9 +351,11 @@ useRefreshOnResume(() => {
       selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="total"
       :loading="loading"
       :no-data-label="t('groups.empty')"
       data-testid="admin-groups-list"
+      @request="onRequest"
     >
       <template #body-cell-color="props">
         <q-td :props="props">

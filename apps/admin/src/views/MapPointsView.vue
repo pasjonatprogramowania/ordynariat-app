@@ -34,7 +34,8 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value })
+const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, rowsNumber: 0 })
+const routesPagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, rowsNumber: 0 })
 
 /** Osobne selekcje tabel (punkty / trasy) - jak w Uczestnikach. */
 const selectedPoints = ref<MapPoint[]>([])
@@ -54,6 +55,7 @@ const allSelectedRoutes = computed({
 })
 
 const points = ref<MapPoint[]>([])
+const pointsTotal = ref(0)
 const loading = ref(false)
 const error = ref('')
 const busy = ref(false)
@@ -151,6 +153,13 @@ type MapRoutesRepo = {
   list: (
     pilgrimageId: string,
   ) => Promise<{ ok: true; data: MapRoute[] } | { ok: false; error: { message: string } }>
+  listPage: (
+    pilgrimageId: string,
+    options?: { page?: number; perPage?: number; sort?: string; filter?: string },
+  ) => Promise<
+    | { ok: true; data: { items: MapRoute[]; totalItems: number; page: number } }
+    | { ok: false; error: { message: string } }
+  >
   remove: (id: string) => Promise<{ ok: true } | { ok: false; error: { message: string } }>
   update: (
     id: string,
@@ -162,6 +171,7 @@ const routesRepo = (): MapRoutesRepo | null =>
   (adminRepos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
 
 const routes = ref<MapRoute[]>([])
+const routesTotal = ref(0)
 const routesLayer: { current: L.LayerGroup | null } = { current: null }
 
 /** Trasa to linia między punktami - rysowana, gdy obie końcówki istnieją. */
@@ -236,12 +246,18 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await adminRepos.mapPoints.list(pilgrimageId.value)
+    const result = await adminRepos.mapPoints.listPage(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      sort: 'sort_order,name',
+    })
     if (!result.ok) {
       error.value = result.error.message
       return
     }
-    points.value = result.data
+    points.value = result.data.items
+    pointsTotal.value = result.data.totalItems
+    pagination.value.rowsNumber = result.data.totalItems
     selectedPoints.value = []
     syncMarkers()
     await fetchRoutes()
@@ -250,21 +266,39 @@ const fetchAll = async (): Promise<void> => {
   }
 }
 
+const onRequestPoints = (props: { pagination: { page: number; rowsPerPage: number } }): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchAll()
+}
+
+const onRequestRoutes = (props: { pagination: { page: number; rowsPerPage: number } }): void => {
+  routesPagination.value = { ...routesPagination.value, ...props.pagination }
+  void fetchRoutes()
+}
+
 /** Trasy są opcjonalne, dopóki B1 nie dowiezie repo `mapRoutes`. */
 const fetchRoutes = async (): Promise<void> => {
   const repo = routesRepo()
   if (!repo) {
     routes.value = []
+    routesTotal.value = 0
+    routesPagination.value.rowsNumber = 0
     selectedRoutes.value = []
     return
   }
-  const result = await repo.list(pilgrimageId.value)
+  const result = await repo.listPage(pilgrimageId.value, {
+    page: routesPagination.value.page,
+    perPage: routesPagination.value.rowsPerPage,
+    sort: 'sort_order,name',
+  })
   if (result.ok) {
-    routes.value = [...result.data].sort(
+    routes.value = [...result.data.items].sort(
       (a, b) =>
         (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
         a.name.localeCompare(b.name, 'pl'),
     )
+    routesTotal.value = result.data.totalItems
+    routesPagination.value.rowsNumber = result.data.totalItems
     selectedRoutes.value = []
     syncRoutes()
   }
@@ -658,10 +692,12 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="pointsTotal"
       :loading="loading"
       data-testid="admin-mappoints-table"
       :no-data-label="t('mapPoints.empty')"
       @row-click="onRowClick"
+      @request="onRequestPoints"
     >
       <template #body-cell-category="props">
         <q-td :props="props">{{ categoryLabel(props.row) }}</q-td>
@@ -768,6 +804,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
     </div>
 
     <q-table
+      v-model:pagination="routesPagination"
       v-model:selected="selectedRoutes"
       separator="horizontal"
       :rows="routes"
@@ -775,9 +812,12 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       row-key="id"
       selection="multiple"
       :grid="isGrid"
+      :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="routesTotal"
       :loading="loading"
       data-testid="admin-maproutes-table"
       :no-data-label="t('mapRoutes.empty')"
+      @request="onRequestRoutes"
     >
       <template #body-cell-legs="props">
         <q-td :props="props">{{ pointName(props.row.from) }} → {{ pointName(props.row.to) }}</q-td>

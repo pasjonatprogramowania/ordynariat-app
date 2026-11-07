@@ -27,7 +27,13 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: '', descending: false })
+const pagination = ref({
+  page: 1,
+  rowsPerPage: rowsPerPage.value,
+  rowsNumber: 0,
+  sortBy: '',
+  descending: false,
+})
 
 const items = ref<Song[]>([])
 const total = ref(0)
@@ -128,6 +134,7 @@ const fetchList = async (): Promise<void> => {
     items.value = result.data.items
     total.value = result.data.totalItems
     pagination.value.page = result.data.page
+    pagination.value.rowsNumber = result.data.totalItems
   } finally {
     loading.value = false
   }

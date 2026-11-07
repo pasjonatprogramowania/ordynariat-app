@@ -29,9 +29,16 @@ const context = useAdminContextStore()
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
-const pagination = ref({ page: 1, rowsPerPage: rowsPerPage.value, sortBy: 'name', descending: false })
+const pagination = ref({
+  page: 1,
+  rowsPerPage: rowsPerPage.value,
+  rowsNumber: 0,
+  sortBy: 'name',
+  descending: false,
+})
 
 const items = ref<PilgrimageDocument[]>([])
+const total = ref(0)
 const selected = ref<PilgrimageDocument[]>([])
 /** „Zaznacz wszystkie" — tylko załadowane wiersze (jak w Uczestnikach). */
 const allSelected = computed({
@@ -67,27 +74,46 @@ const docHref = (doc: PilgrimageDocument): string | undefined => {
 const docLabel = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl ?? ''
 
 const columns = computed(() => [
-  { name: 'name', label: t('documents.name'), field: 'name', align: 'left' as const },
+  { name: 'name', label: t('documents.name'), field: 'name', align: 'left' as const, sortable: true },
   { name: 'description', label: t('documents.description'), field: 'description', align: 'left' as const },
   { name: 'file', label: t('documents.fileUrl'), field: 'fileUrl', align: 'left' as const },
   { name: 'published', label: t('documents.published'), field: 'isPublished', align: 'left' as const },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
+/** Sortowanie trafia do serwera, nie do q-table (PR-05). */
+const sortParam = (): string | undefined =>
+  pagination.value.sortBy ? `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy}` : undefined
+
 const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
+  // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
+  selected.value = []
   try {
-    const result = await adminRepos.documents.list(pilgrimageId.value)
+    const result = await adminRepos.documents.listPage(pilgrimageId.value, {
+      page: pagination.value.page,
+      perPage: pagination.value.rowsPerPage,
+      ...(sortParam() ? { sort: sortParam() } : {}),
+    })
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
-    items.value = result.data
-    selected.value = []
+    items.value = result.data.items
+    total.value = result.data.totalItems ?? result.data.items.length
+    pagination.value.page = result.data.page ?? pagination.value.page
+    pagination.value.rowsNumber = result.data.totalItems ?? result.data.items.length
   } finally {
     loading.value = false
   }
+}
+
+const onRequest = (props: {
+  pagination: { page: number; rowsPerPage: number; sortBy: string; descending: boolean }
+}): void => {
+  pagination.value = { ...pagination.value, ...props.pagination }
+  void fetchList()
 }
 
 const openCreate = (): void => {
@@ -233,13 +259,13 @@ const onImported = async (): Promise<void> => {
 
 /** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
 const exportDocuments = async (): Promise<void> => {
-  const result = await adminRepos.documents.list(pilgrimageId.value, { page: 1, perPage: 500 })
+  const result = await adminRepos.documents.listPage(pilgrimageId.value, { page: 1, perPage: 500 })
   if (!result.ok) {
     Notify.create({ type: 'negative', message: result.error.message })
     return
   }
   const csv = toCsv(
-    result.data.map((doc) => ({
+    result.data.items.map((doc) => ({
       name: doc.name,
       description: doc.description ?? '',
       fileUrl: doc.fileUrl ?? doc.file ?? '',
@@ -251,7 +277,10 @@ const exportDocuments = async (): Promise<void> => {
     Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
     return
   }
-  Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })
+  Notify.create({
+    type: 'positive',
+    message: t('participants.exported', { count: result.data.items.length }),
+  })
 }
 
 onMounted(async () => {
@@ -295,9 +324,12 @@ useRefreshOnResume(() => {
       selection="multiple"
       :grid="isGrid"
       :rows-per-page-options="rowsPerPageOptions"
+      :rows-number="total"
       :loading="loading"
+      binary-state-sort
       data-testid="admin-documents-list"
       :no-data-label="t('documents.empty')"
+      @request="onRequest"
     >
       <template #body-cell-file="props">
         <q-td :props="props">
