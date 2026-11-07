@@ -1,6 +1,6 @@
 # ADR-0039: Macierz wsparcia przeglądarek (floor Quasara 2.35.2)
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-11-07
 - **Decydenci:** właściciel produktu (decyzja końcowa, w tym próg minSdk)
 - **Dotyczy:** `.browserslistrc`, `apps/web/vite.config.ts`, `apps/admin/vite.config.ts`, issue #307
@@ -58,6 +58,12 @@ Warianty progu minSdk (rekomendacja, nie zmiana — sama zmiana to osobne zadani
 | C. minSdk 24 + runtime check WebView | Bez zmian progu, komunikat w aplikacji | Kompromis: zasięg bez zmian, ale starsze urządzenia dostają degradację zamiast awarii |
 
 Rekomendujemy wariant B albo C; wybór i próg liczbowy zatwierdza właściciel produktu.
+
+**Wybór właściciela (2026-11-07, issue #307): wariant C.** minSdk 24 zostaje
+bez zmian; `apps/web/src/bootstrap.ts` sprawdza wersję WebView z UA (`Chrome/NNN`)
+i przy wersji poniżej 121 pokazuje nieblokujący komunikat z `data-testid`
+zamiast cichej awarii. Bez nowych zależności. Wariant B (podniesienie minSdk)
+odrzucony na ten moment - odcinałby najstarsze urządzenia bez potrzeby.
 
 ## Konsekwencje
 
