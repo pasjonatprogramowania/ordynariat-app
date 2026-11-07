@@ -8,11 +8,10 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { emailSchema } from '@ordynariat/shared'
 import type { AdminUser } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { normalizeEmail } from '@/utils/users'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{ modelValue: boolean; user: AdminUser | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -45,7 +44,7 @@ const save = async (): Promise<void> => {
   error.value = ''
   busy.value = true
   try {
-    const result = await session.repos.users.changeEmail(target.id, parsed.data, {
+    const result = await adminRepos.users.changeEmail(target.id, parsed.data, {
       expectedUpdatedAt: target.updatedAt,
     })
     if (!result.ok) {

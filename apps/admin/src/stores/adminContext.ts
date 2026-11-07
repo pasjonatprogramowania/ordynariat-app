@@ -9,7 +9,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { clearCache } from '@ordynariat/api-client'
 import type { Pilgrimage } from '@ordynariat/shared'
-import { useAdminSessionStore } from './adminSession'
+import { adminRepos, useAdminSessionStore } from './adminSession'
 import { clearStoredPilgrimage, readStoredPilgrimage, writeStoredPilgrimage } from './selectedPilgrimage'
 
 export const useAdminContextStore = defineStore('adminContext', () => {
@@ -34,9 +34,8 @@ export const useAdminContextStore = defineStore('adminContext', () => {
       const session = useAdminSessionStore()
       // Rola `user` nie może wywołać żadnego żądania do kolekcji panelu (E3-02).
       if (!session.isAuthenticated || !session.isAdmin) return
-      const { repos } = session
       loading.value = true
-      const result = await repos.pilgrimages.list({ perPage: 100, sort: '-start_date' })
+      const result = await adminRepos.pilgrimages.list({ perPage: 100, sort: '-start_date' })
       loading.value = false
       if (!result.ok) {
         error.value = result.error.message

@@ -40,12 +40,18 @@ const isDemoAccountEmail = (email: string): boolean =>
   import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&
   (DEMO_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
 
+/**
+ * Klient i repozytoria w zakresie modułu, nie w stanie Pinia - instancje
+ * klas nie serializują się, więc store ich nie zwraca (issue #306).
+ * Widoki importują je wprost z tego modułu zamiast ze store'a.
+ */
+export const adminClient = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
+// Panel ma własne klucze sesji i cache - wspólny origin APK nie może
+// wylogować pielgrzyma ani skasować jego danych offline (A-05).
+export const adminRepos = markRaw(createRepositories(adminClient, 'admin'))
+
 export const useAdminSessionStore = defineStore('adminSession', () => {
-  const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
-  // Panel ma własne klucze sesji i cache - wspólny origin APK nie może
-  // wylogować pielgrzyma ani skasować jego danych offline (A-05).
-  const session = markRaw(new SessionStore(client, { namespace: 'admin' }))
-  const repos = markRaw(createRepositories(client, 'admin'))
+  const session = markRaw(new SessionStore(adminClient, { namespace: 'admin' }))
 
   const user = ref<User | null>(null)
   const expiresAt = ref<string | null>(null)
@@ -110,7 +116,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
       persistPendingOtp()
       return ok({ otpId: DEMO_OTP_ID })
     }
-    const result = await repos.auth.requestOtp({ email: parsed.data.email })
+    const result = await adminRepos.auth.requestOtp({ email: parsed.data.email })
     if (result.ok) {
       pendingEmail.value = parsed.data.email
       pendingOtpId.value = result.data.otpId
@@ -128,10 +134,13 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
         return fail({ kind: 'validation', message: 'Kod demo to 12345.', retryable: false })
       }
       try {
-        const response = await client.post<{ token: string; record: unknown }>('/api/ordynariat/demo-login', {
-          email: pendingEmail.value,
-          code: DEMO_CODE,
-        })
+        const response = await adminClient.post<{ token: string; record: unknown }>(
+          '/api/ordynariat/demo-login',
+          {
+            email: pendingEmail.value,
+            code: DEMO_CODE,
+          },
+        )
         const parsedUser = toUser(response.record)
         if (!parsedUser.ok) {
           return fail({
@@ -168,7 +177,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
         retryable: false,
       })
     }
-    const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
+    const result = await adminRepos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
       session.setSession(result.data.token, result.data.user)
       token.value = result.data.token
@@ -193,11 +202,9 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
   const handleUnauthorized = (): void => logout()
 
   // Domyślna reakcja, dopóki main.ts nie podłączy przekierowania.
-  client.onUnauthorized = handleUnauthorized
+  adminClient.onUnauthorized = handleUnauthorized
 
   return {
-    client,
-    repos,
     user,
     expiresAt,
     pendingEmail,

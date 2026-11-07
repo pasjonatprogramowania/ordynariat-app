@@ -7,12 +7,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, te } = useI18n()
-const session = useAdminSessionStore()
 
 /** Akcje dostępne w filtrze - pełna lista ze słownika `AccessLogAction`. */
 const ACTION_OPTIONS: readonly AccessLogAction[] = [
@@ -116,7 +115,7 @@ const fetchPage = async (): Promise<void> => {
   loading.value = true
   try {
     const filter = buildFilter()
-    const result = await session.repos.accessLogs.listPage(undefined, {
+    const result = await adminRepos.accessLogs.listPage(undefined, {
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
       sort: `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy || 'created'}`,
@@ -158,7 +157,7 @@ const clearFilters = (): void => {
 onMounted(() => {
   void fetchPage()
   // Wejście do logu też jest zdarzeniem - inaczej rejestr nie jest kompletny.
-  void session.repos.accessLogs.logClientEvent({ action: 'access_log.view' })
+  void adminRepos.accessLogs.logClientEvent({ action: 'access_log.view' })
 })
 </script>
 

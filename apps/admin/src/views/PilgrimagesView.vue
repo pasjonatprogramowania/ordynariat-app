@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Pilgrimage, PilgrimageStatus } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { PILGRIMAGE_STATUSES } from '@/utils/pilgrimages'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
@@ -87,7 +87,7 @@ const confirmArchive = async (): Promise<void> => {
   if (!target) return
   busyId.value = target.id
   try {
-    const result = await session.repos.pilgrimages.archive(target.id, target.updatedAt)
+    const result = await adminRepos.pilgrimages.archive(target.id, target.updatedAt)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return
@@ -120,7 +120,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target || deleteMismatch.value) return
   busyId.value = target.id
   try {
-    const result = await session.repos.pilgrimages.remove(target.id)
+    const result = await adminRepos.pilgrimages.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

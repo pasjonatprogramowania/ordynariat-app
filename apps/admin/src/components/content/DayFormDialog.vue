@@ -5,10 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { planDayFormSchema } from '@ordynariat/shared'
 import type { PlanDay } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{ modelValue: boolean; pilgrimageId: string; day?: PlanDay | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -59,10 +58,10 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const result = props.day
-      ? await session.repos.planDays.update(props.day.id, parsed.data, {
+      ? await adminRepos.planDays.update(props.day.id, parsed.data, {
           expectedUpdatedAt: props.day.updatedAt,
         })
-      : await session.repos.planDays.create(parsed.data)
+      : await adminRepos.planDays.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return

@@ -14,12 +14,11 @@ import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { participantStatusColor, participantStatusKey, showsPesel } from '@/utils/participants'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const participantId = computed(() => String(route.params.id ?? route.params.participantId ?? ''))
@@ -66,15 +65,15 @@ const load = async (): Promise<void> => {
       error.value = t('participants.notFound')
       return
     }
-    const record = await session.repos.participants.getById(participantId.value)
+    const record = await adminRepos.participants.getById(participantId.value)
     if (!record.ok) {
       error.value = record.error.message
       return
     }
     participant.value = record.data
-    const pilgrimageRecord = await session.repos.pilgrimages.getById(record.data.pilgrimage)
+    const pilgrimageRecord = await adminRepos.pilgrimages.getById(record.data.pilgrimage)
     if (pilgrimageRecord.ok) pilgrimage.value = pilgrimageRecord.data
-    const groupList = await session.repos.groups.list(record.data.pilgrimage)
+    const groupList = await adminRepos.groups.list(record.data.pilgrimage)
     if (groupList.ok) groups.value = groupList.data
   } finally {
     loading.value = false
@@ -95,14 +94,14 @@ const requestDeletion = async (): Promise<void> => {
   if (!current) return
   requestingDeletion.value = true
   try {
-    const result = await session.repos.consents.requestDeletion(current.id, deletionNote.value.trim())
+    const result = await adminRepos.consents.requestDeletion(current.id, deletionNote.value.trim())
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message })
       return
     }
     participant.value = result.data
     deletionNote.value = ''
-    await session.repos.accessLogs.logClientEvent({
+    await adminRepos.accessLogs.logClientEvent({
       action: 'request_deletion',
       pilgrimageId: current.pilgrimage,
       count: 1,

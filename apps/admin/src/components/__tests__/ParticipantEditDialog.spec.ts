@@ -11,11 +11,13 @@ import ParticipantEditDialog from '../ParticipantEditDialog.vue'
 
 const mocks = vi.hoisted(() => ({ updateAdmin: vi.fn() }))
 
-vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({
-    repos: { participants: { updateAdmin: mocks.updateAdmin } },
-  }),
-}))
+vi.mock('@/stores/adminSession', () => {
+  const repos = { participants: { updateAdmin: mocks.updateAdmin } }
+  return {
+    useAdminSessionStore: () => ({ repos }),
+    adminRepos: repos,
+  }
+})
 
 const i18n = createI18n({
   legacy: false,

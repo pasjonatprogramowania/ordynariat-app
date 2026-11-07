@@ -8,11 +8,10 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { AdminUser } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { canRevokeAdmin, confirmationMatches } from '@/utils/users'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{ modelValue: boolean; user: AdminUser | null; currentUserId: string | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -56,7 +55,7 @@ const save = async (): Promise<void> => {
   if (!target || !canSave.value) return
   busy.value = true
   try {
-    const result = await session.repos.users.setRole(target.id, isRevoke.value ? 'user' : 'admin', {
+    const result = await adminRepos.users.setRole(target.id, isRevoke.value ? 'user' : 'admin', {
       expectedUpdatedAt: target.updatedAt,
     })
     if (!result.ok) {

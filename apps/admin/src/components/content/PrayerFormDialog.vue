@@ -8,11 +8,10 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { stripHtml } from '@/utils/gdpr'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -48,8 +47,8 @@ const subtitleOptions = ref<string[]>([])
 /** Pobranie istniejących kategorii i podtytułów pielgrzymki. */
 const loadOptions = async (): Promise<void> => {
   const [cats, all] = await Promise.all([
-    session.repos.prayers.categories(props.pilgrimageId),
-    session.repos.prayers.list(props.pilgrimageId),
+    adminRepos.prayers.categories(props.pilgrimageId),
+    adminRepos.prayers.list(props.pilgrimageId),
   ])
   const base = cats.ok ? cats.data : []
   const current = category.value.trim()
@@ -141,10 +140,10 @@ const save = async (): Promise<void> => {
   try {
     const result =
       isEdit.value && props.prayer
-        ? await session.repos.prayers.update(props.prayer.id, parsed.data, {
+        ? await adminRepos.prayers.update(props.prayer.id, parsed.data, {
             expectedUpdatedAt: props.prayer.updatedAt,
           })
-        : await session.repos.prayers.create(parsed.data)
+        : await adminRepos.prayers.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return

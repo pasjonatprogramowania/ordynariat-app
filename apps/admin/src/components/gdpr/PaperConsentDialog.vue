@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { ConsentType, Participant } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
   modelValue: boolean
@@ -20,7 +20,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const participants = ref<Participant[]>([])
 const loading = ref(false)
@@ -60,7 +59,7 @@ const loadParticipants = async (): Promise<void> => {
     let page = 1
     let totalPages = 1
     do {
-      const result = await session.repos.participants.listPage(props.pilgrimageId, {
+      const result = await adminRepos.participants.listPage(props.pilgrimageId, {
         page,
         perPage: 500,
         sort: 'last_name',
@@ -98,7 +97,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   error.value = ''
   try {
-    const result = await session.repos.consents.recordPaper({
+    const result = await adminRepos.consents.recordPaper({
       participantId: participantId.value,
       type: consentType.value,
       acceptedAt: new Date(signedAt.value).toISOString(),
@@ -109,7 +108,7 @@ const save = async (): Promise<void> => {
       error.value = result.error.message
       return
     }
-    await session.repos.accessLogs.logClientEvent({
+    await adminRepos.accessLogs.logClientEvent({
       action: 'create_consent',
       pilgrimageId: props.pilgrimageId,
       details: 'paper',

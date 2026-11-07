@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AdminUser } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
@@ -18,8 +18,8 @@ import UserRoleDialog from '@/components/users/UserRoleDialog.vue'
 import { formatDateTime as formatDate } from '@/utils/dates'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
 
 const items = ref<AdminUser[]>([])
 const total = ref(0)
@@ -83,7 +83,7 @@ const fetchPage = async (): Promise<void> => {
   loading.value = true
   try {
     const q = search.value.trim()
-    const result = await session.repos.users.listPage({
+    const result = await adminRepos.users.listPage({
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
       sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,

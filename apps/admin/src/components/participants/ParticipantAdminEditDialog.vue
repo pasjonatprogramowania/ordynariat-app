@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Group, Participant, ParticipantStatus, ShirtSize } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { PARTICIPANT_STATUSES, participantStatusKey } from '@/utils/participants'
 
 const props = defineProps<{
@@ -21,7 +21,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const status = ref<ParticipantStatus>('pending')
 const groupId = ref<string | null>(null)
@@ -61,7 +60,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   error.value = ''
   try {
-    const result = await session.repos.participants.updateAdmin(
+    const result = await adminRepos.participants.updateAdmin(
       props.participant.id,
       {
         status: status.value,

@@ -10,7 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { Participant } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { csvFilename, downloadCsv, toCsv } from '@/utils/csv'
 import type { CsvColumn, CsvValue } from '@/utils/csv'
 import { participantStatusKey } from '@/utils/participants'
@@ -30,7 +30,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 type Scope = 'all' | 'selected' | 'filtered'
 
@@ -138,7 +137,7 @@ const doExport = async (): Promise<void> => {
   busy.value = true
   try {
     // Mapowanie id grupy na nazwę do kolumny `group`.
-    const groupResult = await session.repos.groups.list(props.pilgrimageId)
+    const groupResult = await adminRepos.groups.list(props.pilgrimageId)
     if (!groupResult.ok) {
       error.value = groupResult.error.message
       return
@@ -151,7 +150,7 @@ const doExport = async (): Promise<void> => {
     let totalPages = 1
     do {
       const pageFilter = scope.value === 'filtered' ? props.filter || undefined : undefined
-      const result = await session.repos.participants.listPage(props.pilgrimageId, {
+      const result = await adminRepos.participants.listPage(props.pilgrimageId, {
         page,
         perPage: 500,
         sort: 'last_name',
@@ -191,7 +190,7 @@ const doExport = async (): Promise<void> => {
     }
 
     // Dokładnie jeden wpis w logu dostępu na udany eksport.
-    await session.repos.accessLogs.logClientEvent({
+    await adminRepos.accessLogs.logClientEvent({
       action: 'export_participants',
       pilgrimageId: props.pilgrimageId,
       count: rows.length,

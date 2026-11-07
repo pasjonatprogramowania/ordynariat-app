@@ -10,11 +10,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SystemStatus } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { apiSeverity, backupSeverity, diskFreeSeverity, type StatusSeverity } from '@/utils/status'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const status = ref<SystemStatus | null>(null)
 const loading = ref(false)
@@ -26,7 +25,7 @@ const fetchStatus = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.system.status(adminVersion())
+    const result = await adminRepos.system.status(adminVersion())
     if (!result.ok) {
       error.value = result.error.message
       return

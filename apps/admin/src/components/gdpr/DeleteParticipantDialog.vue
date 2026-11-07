@@ -8,7 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
   modelValue: boolean
@@ -22,7 +22,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const confirmation = ref('')
 const statement = ref(false)
@@ -58,7 +57,7 @@ const confirmDelete = async (): Promise<void> => {
   busy.value = true
   error.value = ''
   try {
-    const result = await session.repos.consents.executeDeletion(
+    const result = await adminRepos.consents.executeDeletion(
       props.participantId,
       confirmation.value.trim(),
     )

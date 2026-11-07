@@ -11,12 +11,11 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { newsFormSchema } from '@ordynariat/shared'
 import type { NewsItem, Person } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import MediaLinksEditor, { type MediaLinks, attachmentError, firstFile } from './MediaLinksEditor.vue'
 import PersonSelect from './PersonSelect.vue'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -134,15 +133,15 @@ const save = async (): Promise<void> => {
     const result =
       isEdit.value && props.news
         ? hasFiles
-          ? await session.repos.news.updateWithFiles(props.news.id, parsed.data, files, {
+          ? await adminRepos.news.updateWithFiles(props.news.id, parsed.data, files, {
               expectedUpdatedAt: props.news.updatedAt,
             })
-          : await session.repos.news.update(props.news.id, parsed.data, {
+          : await adminRepos.news.update(props.news.id, parsed.data, {
               expectedUpdatedAt: props.news.updatedAt,
             })
         : hasFiles
-          ? await session.repos.news.createWithFiles(parsed.data, files)
-          : await session.repos.news.create(parsed.data)
+          ? await adminRepos.news.createWithFiles(parsed.data, files)
+          : await adminRepos.news.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return

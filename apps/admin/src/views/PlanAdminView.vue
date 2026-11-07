@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
@@ -17,7 +17,6 @@ import EventFormDialog from '@/components/content/EventFormDialog.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -53,13 +52,13 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const daysResult = await session.repos.planDays.list(pilgrimageId.value, { sort: 'day_number' })
+    const daysResult = await adminRepos.planDays.list(pilgrimageId.value, { sort: 'day_number' })
     if (!daysResult.ok) {
       error.value = daysResult.error.message
       return
     }
     days.value = daysResult.data
-    const eventsResult = await session.repos.events.list(pilgrimageId.value, { sort: 'starts_at' })
+    const eventsResult = await adminRepos.events.list(pilgrimageId.value, { sort: 'starts_at' })
     if (!eventsResult.ok) {
       error.value = eventsResult.error.message
       return
@@ -118,13 +117,13 @@ const askPublish = (published: boolean): void => {
 const confirmPublish = async (): Promise<void> => {
   busy.value = true
   try {
-    const result = await session.repos.planDays.setPlanPublished(pilgrimageId.value, publishTarget.value)
+    const result = await adminRepos.planDays.setPlanPublished(pilgrimageId.value, publishTarget.value)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return
     }
     if (publishTarget.value) {
-      await session.repos.accessLogs.logClientEvent({
+      await adminRepos.accessLogs.logClientEvent({
         action: 'publish_plan',
         pilgrimageId: pilgrimageId.value,
       })
@@ -163,7 +162,7 @@ const confirmDeleteDay = async (): Promise<void> => {
     if (deleteMode.value === 'move') {
       // Przeniesienie: każde wydarzenie dostaje nowy dzień, potem usuwamy dzień.
       for (const event of dayEvents) {
-        const result = await session.repos.events.update(
+        const result = await adminRepos.events.update(
           event.id,
           { day: moveTargetId.value },
           {
@@ -177,14 +176,14 @@ const confirmDeleteDay = async (): Promise<void> => {
       }
     } else {
       for (const event of dayEvents) {
-        const result = await session.repos.events.remove(event.id)
+        const result = await adminRepos.events.remove(event.id)
         if (!result.ok) {
           Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
           return
         }
       }
     }
-    const removed = await session.repos.planDays.remove(target.id)
+    const removed = await adminRepos.planDays.remove(target.id)
     if (!removed.ok) {
       Notify.create({ type: 'negative', message: removed.error.message || t('common.error') })
       return
@@ -211,7 +210,7 @@ const deleteEvent = async (): Promise<void> => {
   if (!event) return
   busy.value = true
   try {
-    const result = await session.repos.events.remove(event.id)
+    const result = await adminRepos.events.remove(event.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

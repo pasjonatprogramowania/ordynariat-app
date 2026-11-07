@@ -10,7 +10,7 @@ import { Notify } from 'quasar'
 import { canPublishContent } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
@@ -18,7 +18,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -79,7 +78,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
-    const result = await session.repos.prayers.page(pilgrimageId.value, {
+    const result = await adminRepos.prayers.page(pilgrimageId.value, {
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
       ...(search.value.trim() ? { search: search.value.trim() } : {}),
@@ -104,7 +103,7 @@ const fetchList = async (): Promise<void> => {
 }
 
 const loadCategories = async (): Promise<void> => {
-  const result = await session.repos.prayers.categories(pilgrimageId.value)
+  const result = await adminRepos.prayers.categories(pilgrimageId.value)
   if (result.ok) categories.value = result.data
 }
 
@@ -142,7 +141,7 @@ const openEdit = (row: Prayer): void => {
 const togglePublish = async (row: Prayer): Promise<void> => {
   busyId.value = row.id
   try {
-    const result = await session.repos.prayers.update(
+    const result = await adminRepos.prayers.update(
       row.id,
       { isPublished: !row.isPublished },
       { expectedUpdatedAt: row.updatedAt },
@@ -169,7 +168,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   busyId.value = target.id
   try {
-    const result = await session.repos.prayers.remove(target.id)
+    const result = await adminRepos.prayers.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { eventFormSchema } from '@ordynariat/shared'
 import type { EventType, MapPoint, Person, PilgrimageEvent } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { combineDateAndTime, coordinatesError, localTimeFromIso, timeRangeError } from '@/utils/plan'
 import CoordinatePicker from './CoordinatePicker.vue'
 import PersonSelect from './PersonSelect.vue'
@@ -13,7 +13,6 @@ import PersonSelect from './PersonSelect.vue'
 const EVENT_TYPES: EventType[] = ['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other']
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -97,7 +96,7 @@ const loadSavedPoints = async (): Promise<void> => {
   if (!props.pilgrimageId) return
   pointsLoading.value = true
   try {
-    const result = await session.repos.mapPoints.list(props.pilgrimageId)
+    const result = await adminRepos.mapPoints.list(props.pilgrimageId)
     if (!result.ok) {
       pointsError.value = result.error.message || t('common.error')
       return
@@ -229,12 +228,12 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const result = props.event
-      ? await session.repos.events.update(
+      ? await adminRepos.events.update(
           props.event.id,
           { ...parsed.data, day: props.dayId },
           { expectedUpdatedAt: props.event.updatedAt },
         )
-      : await session.repos.events.create(parsed.data)
+      : await adminRepos.events.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return

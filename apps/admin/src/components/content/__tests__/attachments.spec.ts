@@ -41,27 +41,29 @@ vi.mock('quasar', async (importOriginal) => {
   return { ...actual, Notify: { create: vi.fn() } }
 })
 
-vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({
-    repos: {
-      documents: {
-        create: createDoc,
-        update: updateDoc,
-        createWithFile,
-        updateWithFile,
-      },
-      news: {
-        create: createNews,
-        update: updateNews,
-        createWithFiles: createNewsFiles,
-        updateWithFiles: updateNewsFiles,
-      },
-      people: {
-        list: async () => ({ ok: true as const, data: [] }),
-      },
+vi.mock('@/stores/adminSession', () => {
+  const repos = {
+    documents: {
+      create: createDoc,
+      update: updateDoc,
+      createWithFile,
+      updateWithFile,
     },
-  }),
-}))
+    news: {
+      create: createNews,
+      update: updateNews,
+      createWithFiles: createNewsFiles,
+      updateWithFiles: updateNewsFiles,
+    },
+    people: {
+      list: async () => ({ ok: true as const, data: [] }),
+    },
+  }
+  return {
+    useAdminSessionStore: () => ({ repos }),
+    adminRepos: repos,
+  }
+})
 
 vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({

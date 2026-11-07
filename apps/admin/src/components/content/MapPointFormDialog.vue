@@ -6,7 +6,7 @@ import { Notify } from 'quasar'
 import { mapPointFormSchema } from '@ordynariat/shared'
 import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { coordinatesError } from '@/utils/plan'
 import { resolveTargets } from '@/utils/targets'
 import CoordinatePicker from './CoordinatePicker.vue'
@@ -14,7 +14,6 @@ import IconPicker from './IconPicker.vue'
 import { MAP_POINT_CATEGORIES } from '@/utils/mapPoints'
 
 const { t, te } = useI18n()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const isEdit = computed(() => Boolean(props.point))
@@ -114,7 +113,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     if (props.point) {
-      const result = await session.repos.mapPoints.update(props.point.id, parsed.data, {
+      const result = await adminRepos.mapPoints.update(props.point.id, parsed.data, {
         expectedUpdatedAt: props.point.updatedAt,
       })
       if (!result.ok) {
@@ -125,7 +124,7 @@ const save = async (): Promise<void> => {
       let saved = 0
       let lastError = ''
       for (const target of resolved) {
-        const result = await session.repos.mapPoints.create({ ...parsed.data, pilgrimage: target })
+        const result = await adminRepos.mapPoints.create({ ...parsed.data, pilgrimage: target })
         if (result.ok) saved += 1
         else lastError = result.error.message || t('common.error')
       }

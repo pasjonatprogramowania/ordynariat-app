@@ -7,10 +7,9 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -59,7 +58,7 @@ const save = async (): Promise<void> => {
   error.value = ''
   try {
     const groupId = mode.value === 'clear' ? null : targetGroupId.value
-    const result = await session.repos.groups.assignParticipants(
+    const result = await adminRepos.groups.assignParticipants(
       props.pilgrimageId,
       props.participantIds,
       groupId,
@@ -69,7 +68,7 @@ const save = async (): Promise<void> => {
       return
     }
     // Błąd logu nie blokuje - przypisanie już się udało.
-    const logged = await session.repos.accessLogs.logClientEvent({
+    const logged = await adminRepos.accessLogs.logClientEvent({
       action: 'assign_group',
       pilgrimageId: props.pilgrimageId,
       count: result.data.updated,

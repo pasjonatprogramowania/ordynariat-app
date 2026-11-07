@@ -9,11 +9,10 @@ import { Notify } from 'quasar'
 import { personFormSchema } from '@ordynariat/shared'
 import type { Person } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { resolveTargets } from '@/utils/targets'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const props = defineProps<{
@@ -86,7 +85,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     if (isEdit.value && props.person) {
-      const result = await session.repos.people.update(props.person.id, parsed.data, {
+      const result = await adminRepos.people.update(props.person.id, parsed.data, {
         expectedUpdatedAt: props.person.updatedAt,
       })
       if (!result.ok) {
@@ -97,7 +96,7 @@ const save = async (): Promise<void> => {
       let saved = 0
       let lastError = ''
       for (const target of resolved) {
-        const result = await session.repos.people.create({ ...parsed.data, pilgrimage: target })
+        const result = await adminRepos.people.create({ ...parsed.data, pilgrimage: target })
         if (result.ok) saved += 1
         else lastError = result.error.message || t('common.error')
       }

@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { mapRouteFormSchema } from '@ordynariat/shared'
 import type { MapRoute, MapRouteFormInput, Result } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 /** Minimalny kształt punktu do wyboru końcówek trasy. */
 export interface MapRoutePointOption {
@@ -34,7 +34,6 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const form = ref({ name: '', description: '', from: '', to: '', isPublished: false })
 const errors = ref<Record<string, string>>({})
@@ -68,7 +67,7 @@ watch(
 
 /** Repo tras - do czasu dowiezienia B1 może go nie być (packages/api-client). */
 const routesRepo = (): MapRoutesRepo | null =>
-  (session.repos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
+  (adminRepos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
 
 const close = (): void => emit('update:modelValue', false)
 

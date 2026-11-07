@@ -14,11 +14,10 @@ import {
   validateSongChords,
 } from '@ordynariat/shared'
 import type { Song, SongLine } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import SongLinesEditor from './SongLinesEditor.vue'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -56,7 +55,7 @@ const categoryOptions = ref<string[]>([])
 
 /** Pobranie istniejących kategorii pieśni pielgrzymki. */
 const loadCategoryOptions = async (): Promise<void> => {
-  const result = await session.repos.songs.categories(props.pilgrimageId)
+  const result = await adminRepos.songs.categories(props.pilgrimageId)
   const base = result.ok ? result.data : []
   const current = category.value.trim()
   categoryOptions.value = current && !base.includes(current) ? [...base, current] : [...base]
@@ -142,10 +141,10 @@ const save = async (): Promise<void> => {
   try {
     const result =
       isEdit.value && props.song
-        ? await session.repos.songs.update(props.song.id, parsed.data, {
+        ? await adminRepos.songs.update(props.song.id, parsed.data, {
             expectedUpdatedAt: props.song.updatedAt,
           })
-        : await session.repos.songs.create(parsed.data)
+        : await adminRepos.songs.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return

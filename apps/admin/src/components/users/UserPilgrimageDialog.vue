@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { AdminUser, Pilgrimage } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
   modelValue: boolean
@@ -19,7 +19,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const selected = ref<string | null>(null)
 const busy = ref(false)
@@ -43,7 +42,7 @@ const save = async (): Promise<void> => {
   if (!user) return
   busy.value = true
   try {
-    const result = await session.repos.users.assignPilgrimage(user.id, selected.value, {
+    const result = await adminRepos.users.assignPilgrimage(user.id, selected.value, {
       expectedUpdatedAt: user.updatedAt,
     })
     if (!result.ok) {

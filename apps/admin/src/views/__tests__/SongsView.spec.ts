@@ -40,6 +40,7 @@ sessionState.repos = repos
 
 vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => sessionState,
+  adminRepos: repos,
 }))
 
 vi.mock('@/stores/adminContext', () => ({

@@ -9,12 +9,11 @@ import { format, Notify } from 'quasar'
 import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import type { PilgrimageDocument } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { resolveTargets } from '@/utils/targets'
 import { ATTACHMENT_ACCEPT, attachmentError, firstFile } from './MediaLinksEditor.vue'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const props = defineProps<{
@@ -110,10 +109,10 @@ const save = async (): Promise<void> => {
     }
     if (isEdit.value && props.document) {
       const result = file
-        ? await session.repos.documents.updateWithFile(props.document.id, parsed.data, file, {
+        ? await adminRepos.documents.updateWithFile(props.document.id, parsed.data, file, {
             expectedUpdatedAt: props.document.updatedAt,
           })
-        : await session.repos.documents.update(props.document.id, parsed.data, {
+        : await adminRepos.documents.update(props.document.id, parsed.data, {
             expectedUpdatedAt: props.document.updatedAt,
           })
       if (!result.ok) {
@@ -125,8 +124,8 @@ const save = async (): Promise<void> => {
       let lastError = ''
       for (const target of resolved) {
         const result = file
-          ? await session.repos.documents.createWithFile({ ...parsed.data, pilgrimage: target }, file)
-          : await session.repos.documents.create({ ...parsed.data, pilgrimage: target })
+          ? await adminRepos.documents.createWithFile({ ...parsed.data, pilgrimage: target }, file)
+          : await adminRepos.documents.create({ ...parsed.data, pilgrimage: target })
         if (result.ok) saved += 1
         else lastError = result.error.message || t('common.error')
       }

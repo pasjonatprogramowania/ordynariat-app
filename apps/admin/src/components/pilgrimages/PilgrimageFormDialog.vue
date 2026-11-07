@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { pilgrimageFormSchema } from '@ordynariat/shared'
 import type { Pilgrimage } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { dateRangeError, uniqueSlug } from '@/utils/pilgrimages'
 
 const props = defineProps<{
@@ -20,7 +20,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const isEdit = computed(() => Boolean(props.pilgrimage))
 
@@ -137,10 +136,10 @@ const save = async (): Promise<void> => {
     const payload = { ...parsed.data }
     const result =
       isEdit.value && props.pilgrimage
-        ? await session.repos.pilgrimages.update(props.pilgrimage.id, payload, {
+        ? await adminRepos.pilgrimages.update(props.pilgrimage.id, payload, {
             expectedUpdatedAt: props.pilgrimage.updatedAt,
           })
-        : await session.repos.pilgrimages.create(payload)
+        : await adminRepos.pilgrimages.create(payload)
     if (!result.ok) {
       // Błędy polowe z API (details[].path) lądują przy polach, reszta w bannerze.
       if (result.error.details) {

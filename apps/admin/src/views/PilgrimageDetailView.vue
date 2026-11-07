@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Pilgrimage } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import PilgrimageFormDialog from '@/components/pilgrimages/PilgrimageFormDialog.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -15,7 +15,6 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const context = useAdminContextStore()
-const session = useAdminSessionStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? ''))
 const item = ref<Pilgrimage | null>(null)
@@ -29,7 +28,7 @@ const fetchDetail = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.pilgrimages.getById(pilgrimageId.value)
+    const result = await adminRepos.pilgrimages.getById(pilgrimageId.value)
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
@@ -74,7 +73,7 @@ const confirmArchive = async (): Promise<void> => {
   if (!item.value) return
   busy.value = true
   try {
-    const result = await session.repos.pilgrimages.archive(item.value.id, item.value.updatedAt)
+    const result = await adminRepos.pilgrimages.archive(item.value.id, item.value.updatedAt)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

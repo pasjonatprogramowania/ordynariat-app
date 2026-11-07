@@ -6,10 +6,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DataRequest } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const items = ref<DataRequest[]>([])
 const loading = ref(false)
@@ -19,7 +18,7 @@ const load = async (): Promise<void> => {
   loading.value = true
   error.value = ''
   try {
-    const result = await session.repos.gdpr.listRequests()
+    const result = await adminRepos.gdpr.listRequests()
     if (result.ok) items.value = result.data
     else error.value = result.error.message
   } finally {

@@ -10,7 +10,7 @@ import {
   toRawParticipantEdit,
   type Result,
 } from '@ordynariat/shared'
-import { useSessionStore } from '@/stores/session'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -18,7 +18,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const invalid = (message: string): Result<never> => fail({ kind: 'validation', message, retryable: false })
 
 const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
-  const { client, userId } = useSessionStore()
+  const { userId } = useSessionStore()
+  const client = sessionClient
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
 
   try {

@@ -10,7 +10,7 @@ import { Notify } from 'quasar'
 import { canPublishContent } from '@ordynariat/shared'
 import type { Song } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import SongFormDialog from '@/components/content/SongFormDialog.vue'
@@ -18,7 +18,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -80,7 +79,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
-    const result = await session.repos.songs.page(pilgrimageId.value, {
+    const result = await adminRepos.songs.page(pilgrimageId.value, {
       page: pagination.value.page,
       perPage: pagination.value.rowsPerPage,
       ...(search.value.trim() ? { search: search.value.trim() } : {}),
@@ -105,7 +104,7 @@ const fetchList = async (): Promise<void> => {
 }
 
 const loadCategories = async (): Promise<void> => {
-  const result = await session.repos.songs.categories(pilgrimageId.value)
+  const result = await adminRepos.songs.categories(pilgrimageId.value)
   if (result.ok) categories.value = result.data
 }
 
@@ -143,7 +142,7 @@ const openEdit = (row: Song): void => {
 const togglePublish = async (row: Song): Promise<void> => {
   busyId.value = row.id
   try {
-    const result = await session.repos.songs.update(
+    const result = await adminRepos.songs.update(
       row.id,
       { isPublished: !row.isPublished },
       { expectedUpdatedAt: row.updatedAt },
@@ -173,7 +172,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   busyId.value = target.id
   try {
-    const result = await session.repos.songs.remove(target.id)
+    const result = await adminRepos.songs.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

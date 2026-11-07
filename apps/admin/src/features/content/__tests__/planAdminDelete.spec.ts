@@ -42,15 +42,17 @@ vi.mock('@/stores/adminContext', () => ({
   }),
 }))
 
-vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({
-    repos: {
-      planDays: { list: harness.listDays, setPlanPublished: vi.fn(), remove: vi.fn() },
-      events: { list: harness.listEvents, remove: harness.removeEvent },
-      accessLogs: { logClientEvent: vi.fn() },
-    },
-  }),
-}))
+vi.mock('@/stores/adminSession', () => {
+  const repos = {
+    planDays: { list: harness.listDays, setPlanPublished: vi.fn(), remove: vi.fn() },
+    events: { list: harness.listEvents, remove: harness.removeEvent },
+    accessLogs: { logClientEvent: vi.fn() },
+  }
+  return {
+    useAdminSessionStore: () => ({ repos }),
+    adminRepos: repos,
+  }
+})
 
 const mountView = async () => {
   const wrapper = mount(PlanAdminView, {

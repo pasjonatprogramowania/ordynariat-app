@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { participantAdminEditSchema } from '@ordynariat/shared'
 import type { Group, Participant } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import {
   SHIRT_SIZES,
   buildParticipantAdminPatch,
@@ -34,7 +34,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const form = ref<ParticipantAdminForm>(toParticipantForm(props.participant))
 const errors = ref<Record<string, string>>({})
@@ -82,7 +81,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   conflict.value = false
   try {
-    const result = await session.repos.participants.updateAdmin(
+    const result = await adminRepos.participants.updateAdmin(
       props.participant.id,
       patch,
       props.participant.updatedAt,

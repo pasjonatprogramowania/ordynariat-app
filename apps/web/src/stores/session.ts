@@ -36,19 +36,25 @@ const isDemoAccountEmail = (email: string): boolean =>
   import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&
   (DEMO_EMAILS as readonly string[]).includes(email.trim().toLowerCase())
 
+/**
+ * Klient HTTP w zakresie modułu, nie w stanie Pinia - instancje klas
+ * nie serializują się, więc store ich nie zwraca (issue #306).
+ * Widoki importują go wprost z tego modułu zamiast ze store'a.
+ */
+export const sessionClient = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
+
 export const useSessionStore = defineStore('session', () => {
   let reposPromise: Promise<Repositories> | null = null
 
-  // Klient i sesję trzymamy poza stanem Pinia - instancje klas nie serializują się.
-  const client = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
-  const session = markRaw(new SessionStore(client))
+  // Sesję trzymamy poza stanem Pinia - instancje klas nie serializują się.
+  const session = markRaw(new SessionStore(sessionClient))
 
   /**
    * Repozytoria ładują się dynamicznie (osobny chunk), żeby nie wydłużać
    * krytycznej ścieżki startu (issue #168). Obietnica jest współdzielona.
    */
   const loadRepos = (): Promise<Repositories> =>
-    (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(client)))
+    (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(sessionClient)))
 
   const user = ref<User | null>(session.user)
   /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */
@@ -145,10 +151,13 @@ export const useSessionStore = defineStore('session', () => {
         return fail({ kind: 'validation', message: 'Kod demo to 12345.', retryable: false })
       }
       try {
-        const response = await client.post<{ token: string; record: unknown }>('/api/ordynariat/demo-login', {
-          email: pendingEmail.value,
-          code: DEMO_CODE,
-        })
+        const response = await sessionClient.post<{ token: string; record: unknown }>(
+          '/api/ordynariat/demo-login',
+          {
+            email: pendingEmail.value,
+            code: DEMO_CODE,
+          },
+        )
         const parsedUser = toUser(response.record)
         if (!parsedUser.ok) {
           return fail({
@@ -236,7 +245,7 @@ export const useSessionStore = defineStore('session', () => {
    */
   const handoffToAdmin = (): void => {
     if (!token.value) return
-    const admin = new SessionStore(client, { namespace: 'admin' })
+    const admin = new SessionStore(sessionClient, { namespace: 'admin' })
     admin.setSession(token.value, user.value)
   }
 
@@ -264,10 +273,9 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   // 401 z API kończy sesję (F-08).
-  client.onUnauthorized = () => logout()
+  sessionClient.onUnauthorized = () => logout()
 
   return {
-    client,
     loadRepos,
     user,
     expiresAt,

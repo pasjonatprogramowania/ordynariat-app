@@ -21,27 +21,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import PrayerFormDialog from '../PrayerFormDialog.vue'
 import SongFormDialog from '../SongFormDialog.vue'
 
-vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({
-    repos: {
-      prayers: {
-        categories: async () => ({ ok: true as const, data: ['Poranne'] }),
-        list: async () => ({
-          ok: true as const,
-          data: [{ subtitle: 'Na rozpoczęcie dnia' }],
-        }),
-        create: async () => ({ ok: true as const, data: null }),
-        update: async () => ({ ok: true as const, data: null }),
-      },
-      songs: {
-        categories: async () => ({ ok: true as const, data: ['Maryjne'] }),
-        list: async () => ({ ok: true as const, data: [] }),
-        create: async () => ({ ok: true as const, data: null }),
-        update: async () => ({ ok: true as const, data: null }),
-      },
+vi.mock('@/stores/adminSession', () => {
+  const repos = {
+    prayers: {
+      categories: async () => ({ ok: true as const, data: ['Poranne'] }),
+      list: async () => ({
+        ok: true as const,
+        data: [{ subtitle: 'Na rozpoczęcie dnia' }],
+      }),
+      create: async () => ({ ok: true as const, data: null }),
+      update: async () => ({ ok: true as const, data: null }),
     },
-  }),
-}))
+    songs: {
+      categories: async () => ({ ok: true as const, data: ['Maryjne'] }),
+      list: async () => ({ ok: true as const, data: [] }),
+      create: async () => ({ ok: true as const, data: null }),
+      update: async () => ({ ok: true as const, data: null }),
+    },
+  }
+  return {
+    useAdminSessionStore: () => ({ repos }),
+    adminRepos: repos,
+  }
+})
 
 const i18n = createI18n({
   legacy: false,

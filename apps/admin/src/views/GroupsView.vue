@@ -10,7 +10,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
@@ -18,7 +18,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -62,14 +61,14 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const groupResult = await session.repos.groups.list(pilgrimageId.value)
+    const groupResult = await adminRepos.groups.list(pilgrimageId.value)
     if (!groupResult.ok) {
       error.value = groupResult.error.message
       return
     }
     groups.value = groupResult.data
     // Jedno pobranie uczestników i zliczenie po grupie (bez N zapytań).
-    const page = await session.repos.participants.listPage(pilgrimageId.value, { perPage: 500 })
+    const page = await adminRepos.participants.listPage(pilgrimageId.value, { perPage: 500 })
     const counts: Record<string, number> = {}
     if (page.ok) {
       for (const p of page.data.items) {
@@ -112,7 +111,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   deleteBusy.value = true
   try {
-    const page = await session.repos.participants.listPage(pilgrimageId.value, {
+    const page = await adminRepos.participants.listPage(pilgrimageId.value, {
       perPage: 500,
       filter: `pilgrimage = "${pilgrimageId.value}" && group = "${target.id}"`,
     })
@@ -122,13 +121,13 @@ const confirmDelete = async (): Promise<void> => {
     }
     const ids = page.data.items.map((p) => p.id)
     if (ids.length > 0) {
-      const moved = await session.repos.groups.assignParticipants(pilgrimageId.value, ids, deleteMoveTo.value)
+      const moved = await adminRepos.groups.assignParticipants(pilgrimageId.value, ids, deleteMoveTo.value)
       if (!moved.ok) {
         Notify.create({ type: 'negative', message: moved.error.message })
         return
       }
     }
-    const removed = await session.repos.groups.remove(target.id)
+    const removed = await adminRepos.groups.remove(target.id)
     if (!removed.ok) {
       Notify.create({ type: 'negative', message: removed.error.message })
       return

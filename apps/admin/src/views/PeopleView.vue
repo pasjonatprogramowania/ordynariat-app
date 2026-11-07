@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Person } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PersonFormDialog from '@/components/content/PersonFormDialog.vue'
@@ -17,7 +17,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -46,7 +45,7 @@ const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.people.list(pilgrimageId.value, { sort: 'sort_order,name' })
+    const result = await adminRepos.people.list(pilgrimageId.value, { sort: 'sort_order,name' })
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
@@ -77,7 +76,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   busy.value = true
   try {
-    const result = await session.repos.people.remove(target.id)
+    const result = await adminRepos.people.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

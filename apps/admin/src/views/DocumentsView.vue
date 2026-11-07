@@ -11,7 +11,7 @@ import type { PilgrimageDocument } from '@ordynariat/shared'
 import { COLLECTIONS } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
@@ -19,7 +19,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -58,7 +57,7 @@ const fetchList = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.documents.list(pilgrimageId.value)
+    const result = await adminRepos.documents.list(pilgrimageId.value)
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
@@ -89,7 +88,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   busy.value = true
   try {
-    const result = await session.repos.documents.remove(target.id)
+    const result = await adminRepos.documents.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

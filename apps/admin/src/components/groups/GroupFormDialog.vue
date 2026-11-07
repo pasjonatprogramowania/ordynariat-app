@@ -8,12 +8,11 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { groupFormSchema } from '@ordynariat/shared'
 import type { Group } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { isValidGroupColor } from '@/utils/groups'
 import GroupColorPicker from './GroupColorPicker.vue'
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const props = defineProps<{ modelValue: boolean; pilgrimageId: string; group?: Group | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -81,10 +80,10 @@ const save = async (): Promise<void> => {
       capacity: parsed.data.capacity,
     }
     const result = props.group
-      ? await session.repos.groups.update(props.group.id, payload, {
+      ? await adminRepos.groups.update(props.group.id, payload, {
           expectedUpdatedAt: props.group.updatedAt,
         })
-      : await session.repos.groups.create(payload)
+      : await adminRepos.groups.create(payload)
     if (!result.ok) {
       errors.value = { form: result.error.message }
       return

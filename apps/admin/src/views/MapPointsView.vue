@@ -13,7 +13,7 @@ import 'leaflet/dist/leaflet.css'
 import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
 import MapRouteFormDialog from '@/components/content/MapRouteFormDialog.vue'
@@ -23,7 +23,6 @@ import { clusterPoints, markerHtml } from '@/utils/mapPoints'
 
 const { t, te } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -133,7 +132,7 @@ type MapRoutesRepo = {
 }
 
 const routesRepo = (): MapRoutesRepo | null =>
-  (session.repos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
+  (adminRepos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
 
 const routes = ref<MapRoute[]>([])
 const routesLayer: { current: L.LayerGroup | null } = { current: null }
@@ -210,7 +209,7 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.mapPoints.list(pilgrimageId.value)
+    const result = await adminRepos.mapPoints.list(pilgrimageId.value)
     if (!result.ok) {
       error.value = result.error.message
       return
@@ -369,7 +368,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target || deleteMismatch.value) return
   busy.value = true
   try {
-    const result = await session.repos.mapPoints.remove(target.id)
+    const result = await adminRepos.mapPoints.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
       return

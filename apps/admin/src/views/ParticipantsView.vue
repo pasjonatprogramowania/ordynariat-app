@@ -18,7 +18,7 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import {
@@ -38,7 +38,6 @@ import type { ParticipantsTableState } from '@/utils/participants'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -154,7 +153,7 @@ const fetchPage = async (): Promise<void> => {
         search: search.value,
       },
     })
-    const result = await session.repos.participants.listPage(pilgrimageId.value, {
+    const result = await adminRepos.participants.listPage(pilgrimageId.value, {
       page: query.page,
       perPage: query.perPage,
       sort: query.sort,
@@ -244,7 +243,7 @@ const onSaved = (updated: Participant): void => {
 const refreshEditTarget = async (): Promise<void> => {
   const target = editTarget.value
   if (!target) return
-  const result = await session.repos.participants.getById(target.id)
+  const result = await adminRepos.participants.getById(target.id)
   if (result.ok) editTarget.value = result.data
 }
 
@@ -289,7 +288,7 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   deleteBusy.value = true
   try {
-    const result = await session.repos.participants.remove(target.id)
+    const result = await adminRepos.participants.remove(target.id)
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message })
       return
@@ -308,7 +307,7 @@ const activeName = computed(() => context.available.find((p) => p.id === pilgrim
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
-  const groupResult = await session.repos.groups.list(pilgrimageId.value)
+  const groupResult = await adminRepos.groups.list(pilgrimageId.value)
   if (groupResult.ok) groups.value = groupResult.data
   await fetchPage()
 })
@@ -316,7 +315,7 @@ onMounted(async () => {
 // Powrót do karty/aplikacji: odśwież kontekst, grupy i bieżącą stronę listy.
 useRefreshOnResume(async () => {
   await context.load()
-  const groupResult = await session.repos.groups.list(pilgrimageId.value)
+  const groupResult = await adminRepos.groups.list(pilgrimageId.value)
   if (groupResult.ok) groups.value = groupResult.data
   await fetchPage()
 })

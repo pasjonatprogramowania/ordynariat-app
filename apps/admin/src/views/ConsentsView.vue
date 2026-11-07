@@ -10,7 +10,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { ConsentEntry, ConsentType } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import PaperConsentDialog from '@/components/gdpr/PaperConsentDialog.vue'
@@ -18,7 +18,6 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
-const session = useAdminSessionStore()
 const context = useAdminContextStore()
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
@@ -61,7 +60,7 @@ const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
-    const result = await session.repos.consents.list({
+    const result = await adminRepos.consents.list({
       pilgrimageId: pilgrimageId.value,
       type: typeFilter.value ?? undefined,
       version: versionFilter.value.trim() || undefined,
@@ -97,7 +96,7 @@ const clearFilters = (): void => {
 
 /** Eksport rejestru: tylko metadane zgód, nigdy dane o zdrowiu ani PESEL. */
 const exportRegister = async (): Promise<void> => {
-  const result = await session.repos.consents.list({
+  const result = await adminRepos.consents.list({
     pilgrimageId: pilgrimageId.value,
     type: typeFilter.value ?? undefined,
     version: versionFilter.value.trim() || undefined,
@@ -129,7 +128,7 @@ const exportRegister = async (): Promise<void> => {
     Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
     return
   }
-  await session.repos.accessLogs.logClientEvent({
+  await adminRepos.accessLogs.logClientEvent({
     action: 'export_consents',
     pilgrimageId: pilgrimageId.value,
     count: result.data.items.length,

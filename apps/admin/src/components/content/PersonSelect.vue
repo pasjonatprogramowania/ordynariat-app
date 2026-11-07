@@ -9,7 +9,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Person } from '@ordynariat/shared'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
   modelValue: string | null
@@ -23,7 +23,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const session = useAdminSessionStore()
 
 const people = ref<Person[]>([])
 const loading = ref(false)
@@ -44,7 +43,7 @@ const load = async (): Promise<void> => {
   }
   loading.value = true
   try {
-    const result = await session.repos.people.list(props.pilgrimageId, { sort: 'sort_order,name' })
+    const result = await adminRepos.people.list(props.pilgrimageId, { sort: 'sort_order,name' })
     if (!result.ok) {
       people.value = []
       error.value = result.error.message || t('common.error')
