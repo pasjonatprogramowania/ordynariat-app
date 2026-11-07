@@ -15,12 +15,14 @@ import {
   QTd,
   QTooltip,
   Quasar,
+  Notify,
 } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import MoveDialog from '@/components/MoveDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import PrayersView from '../PrayersView.vue'
 
 const { sessionState, contextState, repos, gridFlag } = vi.hoisted(() => ({
@@ -33,12 +35,17 @@ const { sessionState, contextState, repos, gridFlag } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    prayers: { page: vi.fn(), categories: vi.fn(), update: vi.fn(), remove: vi.fn() },
+    prayers: { page: vi.fn(), categories: vi.fn(), update: vi.fn(), remove: vi.fn(), create: vi.fn() },
   },
   gridFlag: { value: false },
 }))
 
 sessionState.repos = repos
+
+vi.mock('@/utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/csv')>()
+  return { ...actual, downloadCsv: vi.fn(async () => true) }
+})
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -320,5 +327,145 @@ describe('PrayersView - akcje zbiorcze z potwierdzeniem', () => {
     expect(repos.prayers.update).toHaveBeenCalledTimes(2)
     expect(repos.prayers.update).toHaveBeenCalledWith('m1', { pilgrimage: 'p2' })
     expect(repos.prayers.update).toHaveBeenCalledWith('m2', { pilgrimage: 'p2' })
+  })
+})
+
+describe('PrayersView - import CSV', () => {
+  const goodRow = {
+    slug: 'ojcze-nasz',
+    title: 'Ojcze nasz',
+    category: 'Codzienne',
+    body: 'Ojcze nasz, któryś jest w niebie',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.prayers.page.mockReset()
+    repos.prayers.create.mockReset()
+    repos.prayers.categories.mockReset()
+    repos.prayers.categories.mockResolvedValue({ ok: true, data: [] })
+    repos.prayers.page.mockResolvedValue({
+      ok: true,
+      data: { items: [], page: 1, perPage: 10, totalItems: 0, totalPages: 0 },
+    })
+    repos.prayers.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountPrayers()
+    await wrapper.find('[data-testid="admin-prayers-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['slug', 'title', 'category', 'body'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountPrayers()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.slug).toBe('slug (małe litery, myślniki)')
+    expect(byKey.title).toBe('tekst')
+    expect(byKey.body).toBe('tekst')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountPrayers()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ slug: '', title: '', category: '', body: '' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountPrayers()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.prayers.page.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.prayers.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'p1',
+        slug: 'ojcze-nasz',
+        title: 'Ojcze nasz',
+        isPublished: false,
+      }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.prayers.page.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+
+  it('negatywny: duplikat slugu nie nadpisuje (skip z raportem)', async () => {
+    repos.prayers.create.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'slug zajęty', retryable: false },
+    })
+    const wrapper = await mountPrayers()
+    const importRow = wrapper.findComponent(ImportDialog).props('importRow') as (
+      row: Record<string, string>,
+    ) => Promise<{ ok: boolean; error?: string }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('slug')
+    expect(repos.prayers.update).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('PrayersView - eksport CSV', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(Notify.create).mockClear()
+    repos.prayers.page.mockReset()
+    repos.prayers.categories.mockReset()
+    repos.prayers.categories.mockResolvedValue({ ok: true, data: [] })
+    repos.prayers.page.mockResolvedValue({
+      ok: true,
+      data: { items: [prayer('p1', 'Ojcze nasz')], page: 1, perPage: 500, totalItems: 1, totalPages: 1 },
+    })
+  })
+
+  it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+    const wrapper = await mountPrayers()
+
+    await wrapper.find('[data-testid="admin-prayers-export"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.prayers.page).toHaveBeenCalledWith('p1', expect.objectContaining({ page: 1, perPage: 500 }))
+    expect(downloadCsv).toHaveBeenCalledTimes(1)
+    const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
+    expect(filename).toMatch(/^modlitwy-.*\.csv$/)
+    expect(csv).toContain(';')
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(4)
+    expect(csv).toContain('Ojcze nasz')
+    wrapper.unmount()
+  })
+
+  it('negatywny: błąd API → Notify, brak pliku', async () => {
+    const wrapper = await mountPrayers()
+    repos.prayers.page.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd', retryable: false },
+    })
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+
+    await wrapper.find('[data-testid="admin-prayers-export"]').trigger('click')
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

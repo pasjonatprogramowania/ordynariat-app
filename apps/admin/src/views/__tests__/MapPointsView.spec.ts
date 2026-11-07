@@ -24,6 +24,7 @@ import { computed, ref } from 'vue'
 import i18n from '@/i18n'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import MapPointsView from '../MapPointsView.vue'
 
 /** QDialog teleportuje treść do body — przyciski i teksty dialogów przez body. */
@@ -45,7 +46,7 @@ const setBodyInput = (testid: string, value: string): void => {
 
 const { repos, contextState, gridState } = vi.hoisted(() => ({
   repos: {
-    mapPoints: { list: vi.fn(), remove: vi.fn(), update: vi.fn() },
+    mapPoints: { list: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
     mapRoutes: { list: vi.fn(), remove: vi.fn(), update: vi.fn() },
   },
   contextState: {
@@ -81,6 +82,11 @@ vi.mock('@/composables/useResponsiveTable', () => ({
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
   return { ...actual, Notify: { create: vi.fn() } }
+})
+
+vi.mock('@/utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/csv')>()
+  return { ...actual, downloadCsv: vi.fn(async () => true) }
 })
 
 vi.mock('leaflet', () => {
@@ -421,5 +427,129 @@ describe('MapPointsView - akcje zbiorcze (BulkActionsBar)', () => {
     expect(pointsTableOf(wrapper).props('selected')).toHaveLength(0)
     // Lista przeładowana mimo błędu cząstkowego.
     expect(repos.mapPoints.list).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('MapPointsView - import CSV', () => {
+  const goodRow = {
+    name: 'Postój',
+    category: 'parking',
+    lat: '52.23',
+    lng: '21.01',
+    description: 'Miejsce odpoczynku',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.mapPoints.list.mockReset()
+    repos.mapPoints.create.mockReset()
+    repos.mapPoints.list.mockResolvedValue({ ok: true, data: [] })
+    repos.mapRoutes.list.mockResolvedValue({ ok: true, data: [] })
+    repos.mapPoints.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountPoints()
+    await wrapper.find('[data-testid="admin-mappoints-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['name', 'category', 'lat', 'lng', 'description'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountPoints()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.lat).toBe('szerokość geograficzna (liczba, przecinek dozwolony)')
+    expect(byKey.lng).toBe('długość geograficzna (liczba, przecinek dozwolony)')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountPoints()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ name: '', category: '', lat: 'nie-liczba', lng: '', description: '' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountPoints()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.mapPoints.list.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.mapPoints.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'p1',
+        name: 'Postój',
+        lat: 52.23,
+        lng: 21.01,
+        isPublished: false,
+      }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.mapPoints.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+})
+
+describe('MapPointsView - eksport CSV (tylko punkty, trasy pominięte)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    gridState.value = false
+    vi.mocked(Notify.create).mockClear()
+    repos.mapPoints.list.mockReset()
+    repos.mapRoutes.list.mockReset()
+    repos.mapPoints.list.mockResolvedValue({ ok: true, data: [point('m1', 'Kaplica')] })
+    repos.mapRoutes.list.mockResolvedValue({ ok: true, data: [routeRow('r1', 'Trasa A')] })
+  })
+
+  it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+    const wrapper = await mountPoints()
+
+    await wrapper.find('[data-testid="admin-mappoints-export"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.mapPoints.list).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ page: 1, perPage: 500 }),
+    )
+    expect(downloadCsv).toHaveBeenCalledTimes(1)
+    const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
+    expect(filename).toMatch(/^punkty-mapy-.*\.csv$/)
+    expect(csv).toContain(';')
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(5)
+    expect(csv).toContain('Kaplica')
+    // Trasy nie są eksportowane - w CSV nie ma nazwy trasy ani jej punktów końcowych.
+    expect(csv).not.toContain('Trasa A')
+    wrapper.unmount()
+  })
+
+  it('negatywny: błąd API → Notify, brak pliku', async () => {
+    const wrapper = await mountPoints()
+    repos.mapPoints.list.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd', retryable: false },
+    })
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+
+    await wrapper.find('[data-testid="admin-mappoints-export"]').trigger('click')
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

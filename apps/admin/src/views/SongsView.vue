@@ -7,13 +7,15 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import { canPublishContent } from '@ordynariat/shared'
+import { canPublishContent, slugify, songFormSchema } from '@ordynariat/shared'
 import type { Song } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import SongFormDialog from '@/components/content/SongFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -286,6 +288,87 @@ const onMoveSave = async (targetPilgrimageId: string): Promise<void> => {
   }
 }
 
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza pieśni (tekst = wiersze rozdzielone enterem). */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'slug', label: t('songs.slug'), required: false, format: 'slug (małe litery, myślniki)' },
+  { key: 'title', label: t('songs.songTitle'), required: true, format: 'tekst' },
+  { key: 'category', label: t('songs.category'), required: false, format: 'tekst' },
+  { key: 'author', label: t('songs.author'), required: false, format: 'tekst' },
+  { key: 'text', label: t('songs.lines'), required: true, format: 'tekst' },
+])
+
+const importExampleRow = ['barka', 'Barka', 'Uwielbienie', 'Jan Kowalski', 'Pan kiedyś stanął nad brzegiem']
+
+/** Pusty slug uzupełniamy z tytułu; treść bez proweniencji ląduje jako szkic. */
+const buildSongPayload = (row: Record<string, string>) => {
+  const title = (row.title ?? '').trim()
+  const lines = (row.text ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((text) => ({ text, chords: '' }))
+  return {
+    pilgrimage: pilgrimageId.value,
+    slug: (row.slug ?? '').trim() || slugify(title),
+    title,
+    category: (row.category ?? '').trim() || undefined,
+    author: (row.author ?? '').trim() || undefined,
+    lines,
+    isPublished: false,
+  }
+}
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = songFormSchema.safeParse(buildSongPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+/** Duplikat slugu serwer odrzuca - zwracamy skip z raportem, nigdy nie nadpisujemy. */
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.songs.create(buildSongPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await Promise.all([fetchList(), loadCategories()])
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
+const exportSongs = async (): Promise<void> => {
+  const result = await adminRepos.songs.page(pilgrimageId.value, { page: 1, perPage: 500 })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.items.map((song) => ({
+      slug: song.slug,
+      title: song.title,
+      category: song.category ?? '',
+      author: song.author ?? '',
+      text: song.lines.map((line) => line.text).join('\n'),
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`piesni-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({
+    type: 'positive',
+    message: t('participants.exported', { count: result.data.items.length }),
+  })
+}
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -496,6 +579,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-songs-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-songs-export"
+        style="min-height: 44px"
+        @click="exportSongs"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -507,6 +612,17 @@ useRefreshOnResume(() => {
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <SongFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :song="editTarget" @saved="fetchList" />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('songs.title')"
+      template-filename="piesni-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
+    />
 
     <MoveDialog
       v-model="moveOpen"

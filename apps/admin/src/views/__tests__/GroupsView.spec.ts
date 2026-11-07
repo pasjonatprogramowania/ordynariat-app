@@ -20,6 +20,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed } from 'vue'
 import i18n from '@/i18n'
+import ImportDialog from '@/components/ImportDialog.vue'
 import GroupsView from '../GroupsView.vue'
 
 const { contextState, repos } = vi.hoisted(() => ({
@@ -30,12 +31,17 @@ const { contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    groups: { list: vi.fn(), remove: vi.fn(), assignParticipants: vi.fn() },
+    groups: { list: vi.fn(), remove: vi.fn(), assignParticipants: vi.fn(), create: vi.fn() },
     participants: { listPage: vi.fn() },
   },
 }))
 
 vi.mock('@/stores/adminSession', () => ({ useAdminSessionStore: () => ({}), adminRepos: repos }))
+
+vi.mock('@/utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/csv')>()
+  return { ...actual, downloadCsv: vi.fn(async () => true) }
+})
 vi.mock('@/stores/adminContext', () => ({ useAdminContextStore: () => contextState }))
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -198,5 +204,125 @@ describe('GroupsView - multi-select', () => {
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(repos.groups.list).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
+  })
+})
+
+describe('GroupsView - import CSV', () => {
+  const goodRow = {
+    name: 'Grupa 1',
+    leaderName: 'Jan Kowalski',
+    leaderPhone: '+48 000 000 000',
+    color: '#ff0000',
+    capacity: '20',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.groups.list.mockReset()
+    repos.groups.create.mockReset()
+    repos.participants.listPage.mockReset()
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
+    repos.participants.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
+    repos.groups.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountGroups()
+    await wrapper.find('[data-testid="admin-groups-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['name', 'leaderName', 'leaderPhone', 'color', 'capacity'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountGroups()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.leaderPhone).toBe('telefon (min. 6 znaków)')
+    expect(byKey.color).toBe('kolor (#RRGGBB)')
+    expect(byKey.capacity).toBe('liczba')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountGroups()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ name: '', leaderName: '', leaderPhone: '', color: '', capacity: '' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountGroups()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.groups.list.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.groups.create).toHaveBeenCalledWith(
+      expect.objectContaining({ pilgrimage: 'p1', name: 'Grupa 1', capacity: 20 }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.groups.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+})
+
+describe('GroupsView - eksport CSV', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(Notify.create).mockClear()
+    repos.groups.list.mockReset()
+    repos.participants.listPage.mockReset()
+    repos.groups.list.mockResolvedValue({ ok: true, data: [group('g1', 'Grupa 1')] })
+    repos.participants.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
+  })
+
+  it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+    const wrapper = await mountGroups()
+
+    await wrapper.find('[data-testid="admin-groups-export"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.groups.list).toHaveBeenCalledWith('p1', expect.objectContaining({ page: 1, perPage: 500 }))
+    expect(downloadCsv).toHaveBeenCalledTimes(1)
+    const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
+    expect(filename).toMatch(/^grupy-.*\.csv$/)
+    expect(csv).toContain(';')
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(5)
+    expect(csv).toContain('Grupa 1')
+    wrapper.unmount()
+  })
+
+  it('negatywny: błąd API → Notify, brak pliku', async () => {
+    const wrapper = await mountGroups()
+    repos.groups.list.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd', retryable: false },
+    })
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+
+    await wrapper.find('[data-testid="admin-groups-export"]').trigger('click')
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

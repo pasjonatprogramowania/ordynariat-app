@@ -12,12 +12,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
+import { signupSchema } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
@@ -321,6 +323,48 @@ const pilgrimageSlug = computed(() => context.active?.slug ?? pilgrimageId.value
 
 const afterExport = (): void => {
   Notify.create({ type: 'positive', message: t('participants.exported', { count: total.value }) })
+}
+
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza zapisu (etykiety z kluczy participants.*). */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'firstName', label: t('participants.firstName'), required: true, format: 'tekst' },
+  { key: 'lastName', label: t('participants.lastName'), required: true, format: 'tekst' },
+  { key: 'email', label: t('participants.email'), required: true, format: 'e-mail' },
+  { key: 'phone', label: t('participants.phone'), required: true, format: 'telefon (min. 6 znaków)' },
+])
+
+const importExampleRow = ['Jan', 'Kowalski', 'jan.kowalski@example.com', '+48 000 000 000']
+
+/** Status `pending` nadaje hook serwera - formularz go nie wysyła. */
+const buildParticipantPayload = (row: Record<string, string>) => ({
+  pilgrimageId: pilgrimageId.value,
+  firstName: (row.firstName ?? '').trim(),
+  lastName: (row.lastName ?? '').trim(),
+  email: (row.email ?? '').trim(),
+  phone: (row.phone ?? '').trim(),
+  consentProcessing: true as const,
+  consentHealth: false,
+  consentImage: false,
+})
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = signupSchema.safeParse(buildParticipantPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.participants.create(buildParticipantPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchPage()
 }
 
 const deleteOpen = ref(false)
@@ -627,6 +671,17 @@ useRefreshOnResume(async () => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-participants-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-download"
@@ -663,6 +718,17 @@ useRefreshOnResume(async () => {
       :filter="exportFilter"
       :total="total"
       @exported="afterExport"
+    />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('participants.title')"
+      template-filename="uczestnicy-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
     />
 
     <q-dialog v-model="deleteOpen" persistent>

@@ -9,11 +9,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
+import { groupFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
@@ -217,6 +220,76 @@ const confirmBulkDelete = async (): Promise<void> => {
   }
 }
 
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza grupy. */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'name', label: t('groups.name'), required: true, format: 'tekst' },
+  { key: 'leaderName', label: t('groups.leaderName'), required: false, format: 'tekst' },
+  { key: 'leaderPhone', label: t('groups.leaderPhone'), required: false, format: 'telefon (min. 6 znaków)' },
+  { key: 'color', label: t('groups.color'), required: false, format: 'kolor (#RRGGBB)' },
+  { key: 'capacity', label: t('groups.capacity'), required: false, format: 'liczba' },
+])
+
+const importExampleRow = ['Grupa 1', 'Jan Kowalski', '+48 000 000 000', '#ff0000', '20']
+
+const buildGroupPayload = (row: Record<string, string>) => {
+  const capacityText = (row.capacity ?? '').trim()
+  return {
+    pilgrimage: pilgrimageId.value,
+    name: (row.name ?? '').trim(),
+    leaderName: (row.leaderName ?? '').trim() || undefined,
+    leaderPhone: (row.leaderPhone ?? '').trim() || undefined,
+    color: (row.color ?? '').trim() || undefined,
+    capacity: capacityText ? Number(capacityText) : undefined,
+  }
+}
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = groupFormSchema.safeParse(buildGroupPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.groups.create(buildGroupPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchAll()
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
+const exportGroups = async (): Promise<void> => {
+  const result = await adminRepos.groups.list(pilgrimageId.value, { page: 1, perPage: 500 })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.map((group) => ({
+      name: group.name,
+      leaderName: group.leaderName ?? '',
+      leaderPhone: group.leaderPhone ?? '',
+      color: group.color ?? '',
+      capacity: group.capacity === undefined ? '' : String(group.capacity),
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`grupy-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })
+}
+
 onMounted(async () => {
   context.syncFromRoute(typeof route.params.id === 'string' ? route.params.id : '')
   await context.load()
@@ -360,6 +433,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-groups-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-groups-export"
+        style="min-height: 44px"
+        @click="exportGroups"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -371,6 +466,17 @@ useRefreshOnResume(() => {
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <GroupFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :group="formGroup" @saved="fetchAll" />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('groups.title')"
+      template-filename="grupy-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
+    />
 
     <q-dialog v-model="deleteOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px">

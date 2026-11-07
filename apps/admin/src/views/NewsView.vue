@@ -11,11 +11,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { NewsItem } from '@ordynariat/shared'
+import { newsFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import NewsFormDialog from '@/components/content/NewsFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
@@ -178,6 +181,75 @@ const confirmBulkPublish = async (): Promise<void> => {
   } finally {
     bulkBusy.value = false
   }
+}
+
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza ogłoszenia (bez załączników - tylko linki tekstowe). */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'title', label: t('news.titleField'), required: true, format: 'tekst' },
+  { key: 'body', label: t('news.body'), required: true, format: 'tekst' },
+  { key: 'excerpt', label: t('news.excerpt'), required: false, format: 'tekst' },
+])
+
+const importExampleRow = ['Zmiana godziny wyjazdu', 'Wyjazd o 6:00 rano spod kościoła.', 'Wyjazd o 6:00']
+
+const buildNewsPayload = (row: Record<string, string>) => ({
+  pilgrimage: pilgrimageId.value,
+  title: (row.title ?? '').trim(),
+  body: (row.body ?? '').trim(),
+  excerpt: (row.excerpt ?? '').trim() || undefined,
+  isPublished: false,
+})
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = newsFormSchema.safeParse(buildNewsPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.news.create(buildNewsPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchList()
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
+const exportNews = async (): Promise<void> => {
+  const result = await adminRepos.news.listPage(pilgrimageId.value, {
+    page: 1,
+    perPage: 500,
+    sort: '-published_at',
+  })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.items.map((item) => ({
+      title: item.title,
+      body: item.body,
+      excerpt: item.excerpt ?? '',
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`ogloszenia-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({
+    type: 'positive',
+    message: t('participants.exported', { count: result.data.items.length }),
+  })
 }
 
 onMounted(async () => {
@@ -354,6 +426,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-news-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-news-export"
+        style="min-height: 44px"
+        @click="exportNews"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -365,6 +459,17 @@ useRefreshOnResume(() => {
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <NewsFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :news="editTarget" @saved="fetchList" />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('news.title')"
+      template-filename="ogloszenia-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
+    />
 
     <q-dialog v-model="deleteOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px">

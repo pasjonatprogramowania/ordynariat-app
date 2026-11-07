@@ -7,13 +7,15 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import { canPublishContent } from '@ordynariat/shared'
+import { canPublishContent, prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -282,6 +284,79 @@ const onMoveSave = async (targetPilgrimageId: string): Promise<void> => {
   }
 }
 
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza modlitwy. */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'slug', label: t('prayers.slug'), required: false, format: 'slug (małe litery, myślniki)' },
+  { key: 'title', label: t('prayers.prayerTitle'), required: true, format: 'tekst' },
+  { key: 'category', label: t('prayers.category'), required: false, format: 'tekst' },
+  { key: 'body', label: t('prayers.body'), required: true, format: 'tekst' },
+])
+
+const importExampleRow = ['ojcze-nasz', 'Ojcze nasz', 'Codzienne', 'Ojcze nasz, któryś jest w niebie']
+
+/** Pusty slug uzupełniamy z tytułu; treść bez proweniencji ląduje jako szkic. */
+const buildPrayerPayload = (row: Record<string, string>) => {
+  const title = (row.title ?? '').trim()
+  return {
+    pilgrimage: pilgrimageId.value,
+    slug: (row.slug ?? '').trim() || slugify(title),
+    title,
+    category: (row.category ?? '').trim() || undefined,
+    body: (row.body ?? '').trim(),
+    isPublished: false,
+  }
+}
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = prayerFormSchema.safeParse(buildPrayerPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+/** Duplikat slugu serwer odrzuca - zwracamy skip z raportem, nigdy nie nadpisujemy. */
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.prayers.create(buildPrayerPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await Promise.all([fetchList(), loadCategories()])
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
+const exportPrayers = async (): Promise<void> => {
+  const result = await adminRepos.prayers.page(pilgrimageId.value, { page: 1, perPage: 500 })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.items.map((prayer) => ({
+      slug: prayer.slug,
+      title: prayer.title,
+      category: prayer.category ?? '',
+      body: prayer.body,
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`modlitwy-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({
+    type: 'positive',
+    message: t('participants.exported', { count: result.data.items.length }),
+  })
+}
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -484,6 +559,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-prayers-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-prayers-export"
+        style="min-height: 44px"
+        @click="exportPrayers"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -499,6 +596,17 @@ useRefreshOnResume(() => {
       :pilgrimage-id="pilgrimageId"
       :prayer="editTarget"
       @saved="fetchList"
+    />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('prayers.title')"
+      template-filename="modlitwy-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
     />
 
     <MoveDialog

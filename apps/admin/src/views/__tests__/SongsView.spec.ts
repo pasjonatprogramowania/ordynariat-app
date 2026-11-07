@@ -16,12 +16,14 @@ import {
   QToggle,
   QTooltip,
   Quasar,
+  Notify,
 } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import MoveDialog from '@/components/MoveDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import SongsView from '../SongsView.vue'
 
 const { sessionState, contextState, repos, gridFlag } = vi.hoisted(() => ({
@@ -34,7 +36,7 @@ const { sessionState, contextState, repos, gridFlag } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    songs: { page: vi.fn(), categories: vi.fn(), update: vi.fn(), remove: vi.fn() },
+    songs: { page: vi.fn(), categories: vi.fn(), update: vi.fn(), remove: vi.fn(), create: vi.fn() },
   },
   gridFlag: { value: false },
 }))
@@ -50,6 +52,11 @@ vi.mock('@/composables/useResponsiveTable', () => ({
     isGrid: gridFlag.value,
   }),
 }))
+
+vi.mock('@/utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/csv')>()
+  return { ...actual, downloadCsv: vi.fn(async () => true) }
+})
 
 sessionState.repos = repos
 
@@ -398,5 +405,141 @@ describe('SongsView - akcje zbiorcze z potwierdzeniem', () => {
     expect(repos.songs.update).toHaveBeenCalledTimes(2)
     expect(repos.songs.update).toHaveBeenCalledWith('s1', { pilgrimage: 'p2' })
     expect(repos.songs.update).toHaveBeenCalledWith('s2', { pilgrimage: 'p2' })
+  })
+})
+
+describe('SongsView - import CSV', () => {
+  const goodRow = {
+    slug: 'barka',
+    title: 'Barka',
+    category: 'Uwielbienie',
+    author: 'Jan Kowalski',
+    text: 'Pan kiedyś stanął nad brzegiem',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.songs.page.mockReset()
+    repos.songs.create.mockReset()
+    repos.songs.categories.mockReset()
+    repos.songs.categories.mockResolvedValue({ ok: true, data: [] })
+    repos.songs.page.mockResolvedValue({
+      ok: true,
+      data: { items: [], page: 1, perPage: 10, totalItems: 0, totalPages: 0 },
+    })
+    repos.songs.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountSongs()
+    await wrapper.find('[data-testid="admin-songs-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['slug', 'title', 'category', 'author', 'text'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountSongs()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.slug).toBe('slug (małe litery, myślniki)')
+    expect(byKey.title).toBe('tekst')
+    expect(byKey.text).toBe('tekst')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountSongs()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ slug: '', title: '', category: '', author: '', text: '' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountSongs()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.songs.page.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.songs.create).toHaveBeenCalledWith(
+      expect.objectContaining({ pilgrimage: 'p1', slug: 'barka', title: 'Barka', isPublished: false }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.songs.page.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+
+  it('negatywny: duplikat slugu nie nadpisuje (skip z raportem)', async () => {
+    repos.songs.create.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'slug zajęty', retryable: false },
+    })
+    const wrapper = await mountSongs()
+    const importRow = wrapper.findComponent(ImportDialog).props('importRow') as (
+      row: Record<string, string>,
+    ) => Promise<{ ok: boolean; error?: string }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain('slug')
+    expect(repos.songs.update).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('SongsView - eksport CSV', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(Notify.create).mockClear()
+    repos.songs.page.mockReset()
+    repos.songs.categories.mockReset()
+    repos.songs.categories.mockResolvedValue({ ok: true, data: [] })
+    repos.songs.page.mockResolvedValue({
+      ok: true,
+      data: { items: [song('s1', 'Barka')], page: 1, perPage: 500, totalItems: 1, totalPages: 1 },
+    })
+  })
+
+  it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+    const wrapper = await mountSongs()
+
+    await wrapper.find('[data-testid="admin-songs-export"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.songs.page).toHaveBeenCalledWith('p1', expect.objectContaining({ page: 1, perPage: 500 }))
+    expect(downloadCsv).toHaveBeenCalledTimes(1)
+    const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
+    expect(filename).toMatch(/^piesni-.*\.csv$/)
+    expect(csv).toContain(';')
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(5)
+    expect(csv).toContain('Barka')
+    wrapper.unmount()
+  })
+
+  it('negatywny: błąd API → Notify, brak pliku', async () => {
+    const wrapper = await mountSongs()
+    repos.songs.page.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd', retryable: false },
+    })
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+
+    await wrapper.find('[data-testid="admin-songs-export"]').trigger('click')
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

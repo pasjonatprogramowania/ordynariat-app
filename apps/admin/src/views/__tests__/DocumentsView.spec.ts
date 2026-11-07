@@ -13,6 +13,7 @@ import {
   QTable,
   QTd,
   Quasar,
+  Notify,
 } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -22,6 +23,7 @@ import i18n from '@/i18n'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import DocumentsView from '../DocumentsView.vue'
 
 vi.mock('quasar', async (importOriginal) => {
@@ -63,11 +65,16 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    documents: { list: vi.fn(), remove: vi.fn(), update: vi.fn() },
+    documents: { list: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
   },
 }))
 
 sessionState.repos = repos
+
+vi.mock('@/utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/csv')>()
+  return { ...actual, downloadCsv: vi.fn(async () => true) }
+})
 
 vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => sessionState,
@@ -298,6 +305,124 @@ describe('DocumentsView - pasek akcji zbiorczych', () => {
     expect(repos.documents.update).toHaveBeenCalledTimes(2)
     expect(repos.documents.list).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})
+
+describe('DocumentsView - import CSV', () => {
+  const goodRow = {
+    name: 'Regulamin',
+    description: 'Zasady uczestnictwa',
+    fileUrl: 'https://example.com/regulamin.pdf',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.documents.list.mockReset()
+    repos.documents.create.mockReset()
+    repos.documents.list.mockResolvedValue({ ok: true, data: [] })
+    repos.documents.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountDocuments()
+    await wrapper.find('[data-testid="admin-documents-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['name', 'description', 'fileUrl'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountDocuments()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.name).toBe('tekst')
+    expect(byKey.fileUrl).toBe('link http(s)://… albo /…')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountDocuments()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ name: '', description: '', fileUrl: 'nie-link' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountDocuments()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.documents.list.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.documents.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'p1',
+        name: 'Regulamin',
+        fileUrl: 'https://example.com/regulamin.pdf',
+        isPublished: false,
+      }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.documents.list.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+})
+
+describe('DocumentsView - eksport CSV', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(Notify.create).mockClear()
+    repos.documents.list.mockReset()
+    repos.documents.create.mockReset()
+    repos.documents.list.mockResolvedValue({ ok: true, data: [docItem('d1', 'Regulamin')] })
+  })
+
+  it('klik eksportu pobiera listę (perPage 500) i zapisuje CSV po średnikach', async () => {
+    await setGrid(false)
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+    const wrapper = await mountDocuments()
+
+    await wrapper.find('[data-testid="admin-documents-export"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.documents.list).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ page: 1, perPage: 500 }),
+    )
+    expect(downloadCsv).toHaveBeenCalledTimes(1)
+    const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
+    expect(filename).toMatch(/^dokumenty-.*\.csv$/)
+    expect(csv).toContain(';')
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(3)
+    expect(csv).toContain('Regulamin')
+    wrapper.unmount()
+  })
+
+  it('negatywny: błąd API → Notify, brak pliku', async () => {
+    await setGrid(false)
+    const wrapper = await mountDocuments()
+    repos.documents.list.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd', retryable: false },
+    })
+    const { downloadCsv } = await import('@/utils/csv')
+    vi.mocked(downloadCsv).mockClear()
+
+    await wrapper.find('[data-testid="admin-documents-export"]').trigger('click')
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(downloadCsv).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

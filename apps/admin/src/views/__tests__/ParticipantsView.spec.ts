@@ -23,6 +23,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed } from 'vue'
 import i18n from '@/i18n'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import ParticipantsView from '../ParticipantsView.vue'
 
 const { contextState, repos } = vi.hoisted(() => ({
@@ -34,7 +35,7 @@ const { contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    participants: { listPage: vi.fn(), remove: vi.fn(), getById: vi.fn() },
+    participants: { listPage: vi.fn(), remove: vi.fn(), getById: vi.fn(), create: vi.fn() },
     groups: { list: vi.fn(), assignParticipants: vi.fn() },
   },
 }))
@@ -225,5 +226,81 @@ describe('ParticipantsView - multi-select', () => {
   it('desktopowe akcje mają podpisy tekstowe', async () => {
     const wrapper = await mountParticipants()
     expect(wrapper.html()).toContain('Otwórz')
+  })
+})
+
+describe('ParticipantsView - import CSV', () => {
+  const goodRow = {
+    firstName: 'Jan',
+    lastName: 'Kowalski',
+    email: 'jan.kowalski@example.com',
+    phone: '+48 000 000 000',
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    repos.participants.listPage.mockReset()
+    repos.participants.create.mockReset()
+    repos.groups.list.mockReset()
+    repos.participants.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
+    repos.participants.create.mockResolvedValue({ ok: true, data: {} })
+  })
+
+  it('przycisk Importuj otwiera dialog z kolumnami formularza', async () => {
+    const wrapper = await mountParticipants()
+    await wrapper.find('[data-testid="admin-participants-import-open"]').trigger('click')
+    const dialog = wrapper.findComponent(ImportDialog)
+    expect(dialog.exists()).toBe(true)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    expect(columns.map((c) => c.key)).toEqual(['firstName', 'lastName', 'email', 'phone'])
+    expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
+    wrapper.unmount()
+  })
+
+  it('dry-run pokazuje podpowiedzi formatów kolumn', async () => {
+    const wrapper = await mountParticipants()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
+    const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
+    expect(byKey.firstName).toBe('tekst')
+    expect(byKey.lastName).toBe('tekst')
+    expect(byKey.email).toBe('e-mail')
+    expect(byKey.phone).toBe('telefon (min. 6 znaków)')
+    wrapper.unmount()
+  })
+
+  it('zły wiersz blokuje confirm (validateRow zwraca komunikat)', async () => {
+    const wrapper = await mountParticipants()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    expect(validateRow({ firstName: '', lastName: 'K', email: 'zly', phone: '1' })).toBeTruthy()
+    expect(validateRow(goodRow)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('poprawny import woła create i przeładowuje listę', async () => {
+    const wrapper = await mountParticipants()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const callsBefore = repos.participants.listPage.mock.calls.length
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow(goodRow)
+    expect(result.ok).toBe(true)
+    expect(repos.participants.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimageId: 'p1',
+        firstName: 'Jan',
+        lastName: 'Kowalski',
+        email: 'jan.kowalski@example.com',
+      }),
+    )
+    await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.participants.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
   })
 })

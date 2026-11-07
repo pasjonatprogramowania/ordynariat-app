@@ -12,6 +12,7 @@ import type { Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
+import { mapPointFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -19,10 +20,12 @@ import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import MapRouteFormDialog from '@/components/content/MapRouteFormDialog.vue'
 import type { MapRoute } from '@ordynariat/shared'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { clusterPoints, markerHtml } from '@/utils/mapPoints'
+import { downloadCsv, toCsv } from '@/utils/csv'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -375,6 +378,97 @@ const confirmDeleteRoute = async (): Promise<void> => {
 useRefreshOnResume(() => {
   if (!formOpen.value) return fetchAll()
 })
+
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza punktu (współrzędne dziesiętne, kropka lub przecinek). */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'name', label: t('mapPoints.name'), required: true, format: 'tekst' },
+  { key: 'category', label: t('mapPoints.category'), required: false, format: 'tekst' },
+  {
+    key: 'lat',
+    label: t('mapPoints.lat'),
+    required: true,
+    format: 'szerokość geograficzna (liczba, przecinek dozwolony)',
+  },
+  {
+    key: 'lng',
+    label: t('mapPoints.lng'),
+    required: true,
+    format: 'długość geograficzna (liczba, przecinek dozwolony)',
+  },
+  { key: 'description', label: t('mapPoints.description'), required: false, format: 'tekst' },
+])
+
+const importExampleRow = ['Postój', 'parking', '52.23', '21.01', 'Miejsce odpoczynku']
+
+const toCoordinate = (value: string | undefined): number | undefined => {
+  const text = (value ?? '').trim().replace(',', '.')
+  if (!text) return undefined
+  const parsed = Number(text)
+  return Number.isFinite(parsed) ? parsed : Number.NaN
+}
+
+const buildMapPointPayload = (row: Record<string, string>) => ({
+  pilgrimage: pilgrimageId.value,
+  name: (row.name ?? '').trim(),
+  category: (row.category ?? '').trim() || undefined,
+  lat: toCoordinate(row.lat),
+  lng: toCoordinate(row.lng),
+  description: (row.description ?? '').trim() || undefined,
+  isPublished: false,
+})
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = mapPointFormSchema.safeParse(buildMapPointPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  // Dialog woła import tylko po zielonym dry-runie; ponowna walidacja
+  // zawęża typy (lat/lng są liczbami) i chroni przed obejściem UI.
+  const parsed = mapPointFormSchema.safeParse(buildMapPointPayload(row))
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? t('common.error') }
+  }
+  const result = await adminRepos.mapPoints.create(parsed.data)
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchAll()
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport punktów w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. Trasy pominięte. */
+const exportMapPoints = async (): Promise<void> => {
+  const result = await adminRepos.mapPoints.list(pilgrimageId.value, { page: 1, perPage: 500 })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.map((point) => ({
+      name: point.name,
+      category: point.category ?? '',
+      lat: String(point.lat),
+      lng: String(point.lng),
+      description: point.description ?? '',
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`punkty-mapy-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })
+}
 
 /* ------------------------- usuwanie z potwierdzeniem nazwy ------------------------- */
 
@@ -778,6 +872,28 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-mappoints-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-mappoints-export"
+        style="min-height: 44px"
+        @click="exportMapPoints"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -804,6 +920,17 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       :point="formTarget"
       :existing-categories="existingCategories"
       @saved="fetchAll"
+    />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('mapPoints.title')"
+      template-filename="punkty-mapy-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
     />
 
     <MapRouteFormDialog

@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageDocument } from '@ordynariat/shared'
+import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import { COLLECTIONS } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -15,6 +16,8 @@ import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -187,6 +190,68 @@ const confirmBulkPublish = async (): Promise<void> => {
   } finally {
     bulkBusy.value = false
   }
+}
+
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza dokumentu (plik tylko jako link - bez uploadu). */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'name', label: t('documents.name'), required: true, format: 'tekst' },
+  { key: 'description', label: t('documents.description'), required: false, format: 'tekst' },
+  { key: 'fileUrl', label: t('documents.fileUrl'), required: false, format: 'link http(s)://… albo /…' },
+])
+
+const importExampleRow = ['Regulamin', 'Zasady uczestnictwa', 'https://example.com/regulamin.pdf']
+
+const buildDocumentPayload = (row: Record<string, string>) => ({
+  pilgrimage: pilgrimageId.value,
+  name: (row.name ?? '').trim(),
+  description: (row.description ?? '').trim() || undefined,
+  fileUrl: (row.fileUrl ?? '').trim() || undefined,
+  isPublished: false,
+})
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = pilgrimageDocumentFormSchema.safeParse(buildDocumentPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.documents.create(buildDocumentPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchList()
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. */
+const exportDocuments = async (): Promise<void> => {
+  const result = await adminRepos.documents.list(pilgrimageId.value, { page: 1, perPage: 500 })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.map((doc) => ({
+      name: doc.name,
+      description: doc.description ?? '',
+      fileUrl: doc.fileUrl ?? doc.file ?? '',
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`dokumenty-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })
 }
 
 onMounted(async () => {
@@ -379,6 +444,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-documents-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-documents-export"
+        style="min-height: 44px"
+        @click="exportDocuments"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -395,6 +482,17 @@ useRefreshOnResume(() => {
       :pilgrimage-id="pilgrimageId"
       :document="editTarget"
       @saved="fetchList"
+    />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('documents.title')"
+      template-filename="dokumenty-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
     />
 
     <q-dialog v-model="deleteOpen" persistent data-testid="admin-documents-delete">

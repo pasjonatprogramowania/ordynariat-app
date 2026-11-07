@@ -8,11 +8,14 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Person } from '@ordynariat/shared'
+import { personFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PersonFormDialog from '@/components/content/PersonFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
+import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
@@ -139,6 +142,83 @@ const confirmDelete = async (): Promise<void> => {
 
 const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
 
+/* ------------------------- import CSV ------------------------- */
+
+/** Kolumny importu = pola formularza osoby. */
+const importOpen = ref(false)
+
+const importColumns = computed(() => [
+  { key: 'name', label: t('people.name'), required: true, format: 'tekst' },
+  { key: 'role', label: t('people.role'), required: false, format: 'tekst' },
+  { key: 'phone', label: t('people.phone'), required: false, format: 'telefon (min. 6 znaków)' },
+  { key: 'email', label: t('people.email'), required: false, format: 'e-mail' },
+  { key: 'notes', label: t('people.notes'), required: false, format: 'tekst' },
+])
+
+const importExampleRow = [
+  'Anna Nowak',
+  'Medyk',
+  '+48 000 000 000',
+  'anna.nowak@example.com',
+  'Alergia na orzechy',
+]
+
+const buildPersonPayload = (row: Record<string, string>) => ({
+  pilgrimage: pilgrimageId.value,
+  name: (row.name ?? '').trim(),
+  role: (row.role ?? '').trim() || undefined,
+  phone: (row.phone ?? '').trim() || undefined,
+  email: (row.email ?? '').trim() || undefined,
+  notes: (row.notes ?? '').trim() || undefined,
+})
+
+const validateImportRow = (row: Record<string, string>): string | null => {
+  const result = personFormSchema.safeParse(buildPersonPayload(row))
+  if (result.success) return null
+  return result.error.issues[0]?.message ?? t('common.error')
+}
+
+const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const result = await adminRepos.people.create(buildPersonPayload(row))
+  if (result.ok) return { ok: true }
+  return { ok: false, error: result.error.message }
+}
+
+const onImported = async (): Promise<void> => {
+  await fetchList()
+}
+
+/* ------------------------- eksport CSV ------------------------- */
+
+/** Eksport w formacie importu (`;`, BOM, CRLF) - odwrotność importRow. Zawiera dane osobowe jak eksport uczestników. */
+const exportPeople = async (): Promise<void> => {
+  const result = await adminRepos.people.list(pilgrimageId.value, {
+    page: 1,
+    perPage: 500,
+    sort: 'sort_order,name',
+  })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: result.error.message })
+    return
+  }
+  const csv = toCsv(
+    result.data.map((person) => ({
+      name: person.name,
+      role: person.role ?? '',
+      phone: person.phone ?? '',
+      email: person.email ?? '',
+      notes: person.notes ?? '',
+    })),
+    importColumns.value.map((column) => ({ key: column.key, label: column.label })),
+  )
+  const saved = await downloadCsv(`osoby-${pilgrimageId.value}.csv`, csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    return
+  }
+  Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })
+}
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -253,6 +333,28 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-people-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-people-export"
+        style="min-height: 44px"
+        @click="exportPeople"
+      />
+      <q-btn
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -268,6 +370,17 @@ useRefreshOnResume(() => {
       :pilgrimage-id="pilgrimageId"
       :person="editTarget"
       @saved="fetchList"
+    />
+
+    <ImportDialog
+      v-model="importOpen"
+      :title="t('people.title')"
+      template-filename="osoby-wzor.csv"
+      :columns="importColumns"
+      :example-row="importExampleRow"
+      :validate-row="validateImportRow"
+      :import-row="importImportRow"
+      @imported="onImported"
     />
 
     <q-dialog v-model="deleteOpen" persistent>

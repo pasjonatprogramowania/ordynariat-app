@@ -358,3 +358,111 @@ Wysyłka (`npm run issues:sync`) wymaga zgody człowieka — AGENTS.md § 3.
 
 Kod prywatny (repozytorium `private`). Treści religijne (pieśni, modlitwy) mogą być
 objęte odrębnymi prawami — patrz `docs/architecture/dane-i-prawa.md`.
+
+---
+
+## 9. Import CSV
+
+Każda z 8 zakładek panelu (uczestnicy, pieśni, modlitwy, ogłoszenia, dokumenty,
+punkty mapy, grupy, osoby) ma przycisk **Importuj** (ikona `mdi-upload` na dolnym
+pasku). Import działa w trzech krokach: wybór pliku → **dry-run** (podgląd
+walidacji każdego wiersza, zapis zablokowany przy błędach) → confirm (zapis
+wyłącznie poprawnych wierszy) → raport liczbowy (zaimportowane / pominięte).
+
+### 9.1 Zasady wspólne
+
+- Separator: **średnik** (`;`), kodowanie **UTF-8** (BOM dozwolony).
+- Pierwszy wiersz to nagłówek z dokładnymi nazwami kolumn z tabeli poniżej.
+- Dry-run przed zapisem: błędny wiersz pokazuje komunikat i **nie trafia do bazy**.
+- Duplikaty (ten sam slug pieśni/modlitwy) są **pomijane z raportem** — import
+  nigdy nie nadpisuje istniejących rekordów.
+- Wiersze utworzone przez import: uczestnicy ze statusem `pending`, treści jako
+  **szkice** (`isPublished: false`).
+- Plik CSV pozostaje **wyłącznie w pamięci przeglądarki** (RODO — dane osobowe
+  uczestników nie są nigdzie wysyłane poza API przy zapisie); limit rozmiaru
+  pliku: **5 MB**.
+
+### 9.2 Kolumny per zakładka
+
+`wymagane: tak` = pusty wiersz blokuje confirm dla tego wiersza.
+
+**Uczestnicy** (`uczestnicy-wzor.csv`):
+
+| kolumna   | wymagane | format                  | opis                       |
+| --------- | -------- | ----------------------- | -------------------------- |
+| firstName | tak      | tekst                   | imię (maks. 80 znaków)     |
+| lastName  | tak      | tekst                   | nazwisko (maks. 80 znaków) |
+| email     | tak      | e-mail                  | adres e-mail               |
+| phone     | tak      | telefon (min. 6 znaków) | telefon (min. 6 znaków)    |
+
+**Pieśni** (`piesni-wzor.csv`):
+
+| kolumna  | wymagane | format                       | opis                                              |
+| -------- | -------- | ---------------------------- | ------------------------------------------------- |
+| slug     | nie      | slug (małe litery, myślniki) | adres; pusty = generowany z tytułu                |
+| title    | tak      | tekst                        | tytuł (maks. 200 znaków)                          |
+| category | nie      | tekst                        | kategoria                                         |
+| author   | nie      | tekst                        | autor                                             |
+| text     | tak      | tekst                        | tekst, wiersze rozdzielone enterem (akordy puste) |
+
+**Modlitwy** (`modlitwy-wzor.csv`):
+
+| kolumna  | wymagane | format                       | opis                               |
+| -------- | -------- | ---------------------------- | ---------------------------------- |
+| slug     | nie      | slug (małe litery, myślniki) | adres; pusty = generowany z tytułu |
+| title    | tak      | tekst                        | tytuł (maks. 200 znaków)           |
+| category | nie      | tekst                        | kategoria                          |
+| body     | tak      | tekst                        | treść modlitwy                     |
+
+**Ogłoszenia** (`ogloszenia-wzor.csv`):
+
+| kolumna | wymagane | format | opis                     |
+| ------- | -------- | ------ | ------------------------ |
+| title   | tak      | tekst  | tytuł (maks. 200 znaków) |
+| body    | tak      | tekst  | treść ogłoszenia         |
+| excerpt | nie      | tekst  | zajawka                  |
+
+**Dokumenty** (`dokumenty-wzor.csv`):
+
+| kolumna     | wymagane | format                   | opis                                 |
+| ----------- | -------- | ------------------------ | ------------------------------------ |
+| name        | tak      | tekst                    | nazwa (maks. 200 znaków)             |
+| description | nie      | tekst                    | opis                                 |
+| fileUrl     | nie      | link http(s)://… albo /… | link `http(s)://…` albo ścieżka `/…` |
+
+**Punkty mapy** (`punkty-mapy-wzor.csv`):
+
+| kolumna     | wymagane | format                                               | opis                                         |
+| ----------- | -------- | ---------------------------------------------------- | -------------------------------------------- |
+| name        | tak      | tekst                                                | nazwa punktu (maks. 200 znaków)              |
+| category    | nie      | tekst                                                | typ: `parking`, `sklepy`, `nocleg`, …        |
+| lat         | tak      | szerokość geograficzna (liczba, przecinek dozwolony) | szerokość dziesiętnie (kropka lub przecinek) |
+| lng         | tak      | długość geograficzna (liczba, przecinek dozwolony)   | długość dziesiętnie (kropka lub przecinek)   |
+| description | nie      | tekst                                                | opis                                         |
+
+**Grupy** (`grupy-wzor.csv`):
+
+| kolumna     | wymagane | format                  | opis                           |
+| ----------- | -------- | ----------------------- | ------------------------------ |
+| name        | tak      | tekst                   | nazwa grupy (maks. 120 znaków) |
+| leaderName  | nie      | tekst                   | opiekun                        |
+| leaderPhone | nie      | telefon (min. 6 znaków) | telefon opiekuna               |
+| color       | nie      | kolor (#RRGGBB)         | kolor (np. `#ff0000`)          |
+| capacity    | nie      | liczba                  | limit miejsc (liczba)          |
+
+**Osoby** (`osoby-wzor.csv`):
+
+| kolumna | wymagane | format                  | opis                               |
+| ------- | -------- | ----------------------- | ---------------------------------- |
+| name    | tak      | tekst                   | imię i nazwisko (maks. 160 znaków) |
+| role    | nie      | tekst                   | funkcja                            |
+| phone   | nie      | telefon (min. 6 znaków) | telefon                            |
+| email   | nie      | e-mail                  | adres e-mail                       |
+| notes   | nie      | tekst                   | notatki                            |
+
+### 9.3 Eksport CSV
+
+Każda z 8 zakładek z importem ma obok przycisk **Eksportuj** (ikona `mdi-download`):
+pobiera listę bieżącej pielgrzymki (`perPage 500`) i zapisuje plik w **tym samym
+formacie co wzór importu** (separator `;`, BOM, CRLF, te same nagłówki i kolejność
+kolumn — gotowy do ponownego importu). Eksport punktów mapy nie obejmuje tras.
