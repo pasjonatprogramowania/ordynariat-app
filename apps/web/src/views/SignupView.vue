@@ -13,7 +13,6 @@ import {
   signupSchema,
   type AppError,
   type PublicPilgrimage,
-  type SignupInput,
 } from '@ordynariat/shared'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
@@ -28,7 +27,21 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const updatePrompt = useUpdatePrompt()
 
-type SignupForm = Omit<SignupInput, 'consentProcessing'> & { consentProcessing: boolean }
+type SignupForm = {
+  pilgrimageId: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  birthDate: string
+  pesel: string
+  address?: string
+  militaryUnit: string
+  rank: string
+  position: string
+  consentProcessing: boolean
+  consentImage: boolean
+}
 /** Kontekst potrzebny formularzowi - wspólny dla przypisanej i publicznej pielgrzymki. */
 type SignupPilgrimage = Pick<PublicPilgrimage, 'id' | 'name' | 'enrollmentOpen' | 'privacyPolicyUrl'>
 
@@ -38,8 +51,12 @@ const form = reactive<SignupForm>({
   lastName: '',
   email: '',
   phone: '',
+  birthDate: '',
+  pesel: '',
+  militaryUnit: '',
+  rank: '',
+  position: '',
   consentProcessing: false,
-  consentHealth: false,
   consentImage: false,
 })
 
@@ -56,12 +73,19 @@ const selectedId = ref('')
 
 const fieldError = (field: string): string | undefined => errors.value[field]
 const selected = computed<SignupPilgrimage | null>(() => {
+  const fromList = publicPilgrimages.value.find((item) => item.id === selectedId.value)
+  if (fromList) return fromList
   if (pilgrimage.active) return pilgrimage.active
-  return (
-    publicPilgrimages.value.find((item) => item.id === selectedId.value) ?? publicPilgrimages.value[0] ?? null
-  )
+  return publicPilgrimages.value[0] ?? null
 })
-const showPilgrimagePicker = computed(() => !pilgrimage.active && publicPilgrimages.value.length > 0)
+/** Picker zawsze gdy lista publiczna niepusta - też dla usera z przypisaną. */
+const showPilgrimagePicker = computed(() => publicPilgrimages.value.length > 0)
+/** Formularz ważny gdy wymagane pola niepuste (pierwsza linia obrony; druga to signupSchema w submit). */
+const valid = computed(() =>
+  [form.firstName, form.lastName, form.email, form.phone, form.militaryUnit, form.rank, form.position].every(
+    (value) => value.trim() !== '',
+  ),
+)
 const pilgrimageOptions = computed(() =>
   publicPilgrimages.value.map((item) => ({
     label: item.enrollmentOpen ? item.name : t('signup.closedOption', { name: item.name }),
@@ -90,7 +114,12 @@ const loadPublicPilgrimages = async (): Promise<void> => {
     publicPilgrimages.value = result.data
     const requested = typeof route.query.pielgrzymka === 'string' ? route.query.pielgrzymka : ''
     const fallback = result.data.find((item) => item.enrollmentOpen) ?? result.data[0]
-    selectedId.value = result.data.some((item) => item.id === requested) ? requested : (fallback?.id ?? '')
+    const activeId = pilgrimage.active?.id ?? ''
+    selectedId.value = result.data.some((item) => item.id === activeId)
+      ? activeId
+      : result.data.some((item) => item.id === requested)
+        ? requested
+        : (fallback?.id ?? '')
   } finally {
     publicLoading.value = false
   }
@@ -104,15 +133,14 @@ const newIdempotencyKey = (): string =>
 /** Szkic w sessionStorage przeżywa przeładowanie przy aktualizacji (P-05, F-10). */
 const DRAFT_KEY = 'ordynariat:signup:draft'
 /**
- * Pola wrażliwe, które NIGDY nie trafiają do szkicu: PESEL (identyfikator)
- * i healthNotes (dane o zdrowiu, art. 9 RODO). Szkic odtwarza tylko pola
- * niezbędne do wypełnienia formularza.
+ * Pole wrażliwe, które NIGDY nie trafia do szkicu: PESEL (identyfikator).
+ * Szkic odtwarza tylko pola niezbędne do wypełnienia formularza.
  */
-const SENSITIVE_DRAFT_FIELDS = ['pesel', 'healthNotes'] as const
+const SENSITIVE_DRAFT_FIELDS = ['pesel'] as const
 type SignupDraft = Omit<SignupForm, (typeof SENSITIVE_DRAFT_FIELDS)[number]>
 const toDraft = (source: SignupForm): SignupDraft => {
-  const draft = { ...source }
-  for (const field of SENSITIVE_DRAFT_FIELDS) delete draft[field]
+  const { pesel: _pesel, ...draft } = source
+  void _pesel
   return draft
 }
 const saveDraft = (): void => {
@@ -212,8 +240,6 @@ const submit = async (): Promise<void> => {
     busy.value = false
   }
 }
-
-const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
 </script>
 
 <template>
@@ -346,46 +372,37 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           outlined
           class="q-mb-sm"
         />
-        <q-select
-          v-model="form.shirtSize"
-          name="shirt-size"
-          :options="[...shirtSizes]"
-          :label="t('signup.shirtSize')"
-          :error-message="fieldError('shirtSize')"
-          :error="!!fieldError('shirtSize')"
+        <q-input
+          v-model="form.militaryUnit"
+          name="military-unit"
+          autocomplete="organization"
+          :label="t('signup.militaryUnit')"
+          :error-message="fieldError('militaryUnit')"
+          :error="!!fieldError('militaryUnit')"
           outlined
           class="q-mb-sm"
+          data-testid="signup-military-unit"
         />
         <q-input
-          v-model="form.healthNotes"
-          name="health-notes"
-          :label="t('signup.healthNotes')"
-          :error-message="fieldError('consentHealth')"
-          :error="!!fieldError('consentHealth')"
-          type="textarea"
-          rows="2"
+          v-model="form.rank"
+          name="rank"
+          autocomplete="organization-title"
+          :label="t('signup.rank')"
+          :error-message="fieldError('rank')"
+          :error="!!fieldError('rank')"
           outlined
           class="q-mb-sm"
-          data-testid="signup-health-notes"
+          data-testid="signup-rank"
         />
         <q-input
-          v-model="form.emergencyContactName"
-          name="emergency-contact-name"
-          :label="t('signup.emergencyName')"
-          :error-message="fieldError('emergencyContactName')"
-          :error="!!fieldError('emergencyContactName')"
+          v-model="form.position"
+          name="position"
+          :label="t('signup.position')"
+          :error-message="fieldError('position')"
+          :error="!!fieldError('position')"
           outlined
           class="q-mb-sm"
-        />
-        <q-input
-          v-model="form.emergencyContactPhone"
-          name="emergency-contact-phone"
-          :label="t('signup.emergencyPhone')"
-          :error-message="fieldError('emergencyContactPhone')"
-          :error="!!fieldError('emergencyContactPhone')"
-          type="tel"
-          outlined
-          class="q-mb-sm"
+          data-testid="signup-position"
         />
 
         <ConsentCheckbox
@@ -398,21 +415,13 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           required
         />
         <ConsentCheckbox
-          v-if="form.healthNotes"
-          v-model="form.consentHealth"
-          :label="t('signup.consentHealth')"
-          :description="CONSENT_TEXTS.health.body"
-          :policy-url="selected.privacyPolicyUrl"
-          :error="fieldError('consentHealth')"
-          testid="consent-health"
-        />
-        <ConsentCheckbox
           v-model="form.consentImage"
           :label="t('signup.consentImage')"
           :description="CONSENT_TEXTS.image.body"
           :policy-url="selected.privacyPolicyUrl"
           :error="fieldError('consentImage')"
           testid="consent-image"
+          required
         />
 
         <q-btn
@@ -422,6 +431,7 @@ const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] as const
           size="lg"
           class="full-width q-mt-md"
           :loading="busy"
+          :disable="!form.consentProcessing || !form.consentImage || busy || !valid"
           :label="t('signup.submit')"
           data-testid="registration-submit"
         />

@@ -1,5 +1,9 @@
+/**
+ * Moje konto jest READ-ONLY: wyświetla wszystkie dane z formularza i z bazy,
+ * bez żadnych opcji zapisu.
+ */
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QIcon, QInput, QSelect, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QIcon, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,14 +13,18 @@ import AccountView from '../AccountView.vue'
 const participant = {
   id: 'part1',
   pilgrimage: 'p1',
+  group: 'g1',
   firstName: 'Jan',
   lastName: 'Przykładowy',
   email: 'jan@example.com',
   phone: '+48 000 000 001',
-  shirtSize: 'L',
-  emergencyContactName: 'Anna Przykładowa',
-  emergencyContactPhone: '+48 000 000 002',
+  birthDate: '1990-05-01',
+  militaryUnit: 'JW 1234',
+  rank: 'szer.',
+  position: 'Kierowca',
   status: 'confirmed',
+  consentProcessing: true,
+  consentImage: false,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
@@ -32,11 +40,11 @@ const { sessionState, repos } = vi.hoisted(() => ({
     },
     refreshUser: vi.fn(),
     loadRepos: vi.fn(),
-    saveProfile: vi.fn(),
   },
   repos: {
-    participants: { getMine: vi.fn(), update: vi.fn() },
+    participants: { getMine: vi.fn() },
     groups: { getById: vi.fn() },
+    pilgrimages: { getById: vi.fn() },
   },
 }))
 
@@ -58,7 +66,7 @@ async function mountAccount() {
   const wrapper = mount(AccountView, {
     global: {
       plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QCard, QIcon, QInput, QSelect },
+      components: { QBanner, QBtn, QCard, QIcon },
     },
   })
   await flushPromises()
@@ -69,83 +77,69 @@ describe('AccountView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     repos.participants.getMine.mockReset()
-    repos.participants.update.mockReset()
     repos.groups.getById.mockReset()
+    repos.pilgrimages.getById.mockReset()
     sessionState.refreshUser.mockReset()
     sessionState.loadRepos.mockReset()
-    sessionState.saveProfile.mockReset()
+    sessionState.isAuthenticated = true
     sessionState.refreshUser.mockResolvedValue({ ok: true })
     sessionState.loadRepos.mockResolvedValue(repos)
-    sessionState.saveProfile.mockResolvedValue({ ok: true, data: { id: 'u1', name: 'Jan', phone: '' } })
     repos.participants.getMine.mockResolvedValue({ ok: true, data: [participant] })
+    repos.groups.getById.mockResolvedValue({ ok: true, data: { id: 'g1', name: 'Grupa 1' } })
+    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', name: 'Pielgrzymka 2026' } })
   })
 
-  it('wypełnia formularz zapisanymi danymi po wczytaniu konta', async () => {
+  it('nie ma żadnych przycisków zapisu ani pól edycji', async () => {
     const wrapper = await mountAccount()
 
-    const card = wrapper.get('[data-testid="account-contact-card"]')
-    expect(card.find('input[name="phone"]').element).toHaveProperty('value', '+48 000 000 001')
-    expect(card.find('input[name="emergency-contact-name"]').element).toHaveProperty(
-      'value',
-      'Anna Przykładowa',
-    )
-    expect(card.find('input[name="emergency-contact-phone"]').element).toHaveProperty(
-      'value',
-      '+48 000 000 002',
-    )
+    expect(wrapper.find('[data-testid="account-save-profile"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="account-save-contact"]').exists()).toBe(false)
+    expect(wrapper.find('input').exists()).toBe(false)
+    expect(wrapper.find('button[type="submit"]').exists()).toBe(false)
   })
 
-  it('zapis jednego pola nie zeruje pozostałych danych', async () => {
-    repos.participants.update.mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({
-      ok: true,
-      data: { ...participant, ...patch },
-    }))
+  it('pokazuje dane osobowe: imię, nazwisko, e-mail, telefon, datę urodzenia', async () => {
     const wrapper = await mountAccount()
+    const card = wrapper.get('[data-testid="account-contact-card"]').text()
 
-    await wrapper.find('input[name="emergency-contact-name"]').setValue('Nowy Kontakt')
-    await wrapper.get('[data-testid="account-save-contact"]').trigger('click')
-    await flushPromises()
-
-    expect(repos.participants.update).toHaveBeenCalledWith('part1', {
-      emergencyContactName: 'Nowy Kontakt',
-    })
+    expect(card).toContain('Jan Przykładowy')
+    expect(card).toContain('jan@example.com')
+    expect(card).toContain('+48 000 000 001')
+    expect(card).toContain('1990-05-01')
   })
 
-  it('nie wysyła patcha ze zbyt krótkim telefonem (walidacja przed API)', async () => {
+  it('pokazuje jednostkę, stopień i stanowisko', async () => {
     const wrapper = await mountAccount()
+    const card = wrapper.get('[data-testid="account-contact-card"]').text()
 
-    const card = wrapper.get('[data-testid="account-contact-card"]')
-    await card.find('input[name="phone"]').setValue('1')
-    await wrapper.get('[data-testid="account-save-contact"]').trigger('click')
-    await flushPromises()
-
-    expect(repos.participants.update).not.toHaveBeenCalled()
-    expect(card.find('.q-field--error').exists()).toBe(true)
+    expect(card).toContain('JW 1234')
+    expect(card).toContain('szer.')
+    expect(card).toContain('Kierowca')
   })
 
-  it('nie zapisuje profilu ze zbyt krótkim telefonem (walidacja przed API)', async () => {
+  it('pokazuje pielgrzymkę, status zapisu i grupę', async () => {
     const wrapper = await mountAccount()
+    const card = wrapper.get('[data-testid="account-signup"]').text()
 
-    const card = wrapper.get('[data-testid="account-profile-card"]')
-    await card.find('input[name="phone"]').setValue('1')
-    await wrapper.get('[data-testid="account-save-profile"]').trigger('click')
-    await flushPromises()
-
-    expect(sessionState.saveProfile).not.toHaveBeenCalled()
-    expect(card.find('.q-field--error').exists()).toBe(true)
+    expect(card).toContain('Pielgrzymka 2026')
+    expect(card).toContain('Grupa 1')
+    expect(wrapper.find('[data-testid="account-signup-status"]').exists()).toBe(true)
   })
 
-  it('zapisuje profil z poprawnym telefonem', async () => {
+  it('pokazuje zgody: przetwarzanie tak, wizerunek nie', async () => {
+    const wrapper = await mountAccount()
+    const card = wrapper.get('[data-testid="account-contact-card"]').text()
+
+    expect(card).toContain('Tak')
+    expect(card).toContain('Nie')
+  })
+
+  it('niezalogowany widzi EmptyState zamiast danych', async () => {
+    sessionState.isAuthenticated = false
+    repos.participants.getMine.mockResolvedValue({ ok: true, data: [] })
     const wrapper = await mountAccount()
 
-    const card = wrapper.get('[data-testid="account-profile-card"]')
-    await card.find('input[name="phone"]').setValue('+48 600 100 200')
-    await wrapper.get('[data-testid="account-save-profile"]').trigger('click')
-    await flushPromises()
-
-    expect(sessionState.saveProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ phone: '+48 600 100 200' }),
-    )
-    expect(card.find('.q-field--error').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="account-signup"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="account-contact-card"]').exists()).toBe(false)
   })
 })
