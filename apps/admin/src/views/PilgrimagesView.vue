@@ -180,17 +180,6 @@ const confirmBulkDelete = async (): Promise<void> => {
 
 <template>
   <div class="q-layout-padding" data-testid="admin-pilgrimages-list">
-    <div class="row items-center q-mb-md q-gutter-sm">
-      <q-btn
-        v-if="canManage"
-        color="primary"
-        no-caps
-        :label="t('pilgrimages.create')"
-        data-testid="admin-pilgrimage-create"
-        @click="openCreate"
-      />
-    </div>
-
     <q-banner v-if="context.error" dense class="bg-negative text-white q-mb-md">
       {{ context.error }}
       <template #action>
@@ -396,6 +385,21 @@ const confirmBulkDelete = async (): Promise<void> => {
     <div data-testid="admin-pilgrimages-bulk">
       <BulkActionsBar :count="selected.length" @delete="bulkDeleteOpen = true" />
     </div>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canManage"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('pilgrimages.create')"
+        class="utd-admin-bar__button"
+        data-testid="admin-pilgrimage-create"
+        style="min-height: 44px"
+        @click="openCreate"
+      />
+    </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <PilgrimageFormDialog
       v-model="formOpen"

@@ -93,7 +93,8 @@
     "notAdminHint": "To konto nie ma roli organizatora. Poproś administratora o nadanie roli.",
     "sessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
     "codeExpired": "Kod wygasł. Wyślij nowy.",
-    "resendHint": "Kolejny kod możesz poprosić za {seconds} s"
+    "resendHint": "Kolejny kod możesz poprosić za {seconds} s",
+    "userLogin": "Zaloguj jako pielgrzym"
   },
   "context": {
     "label": "Aktywna pielgrzymka",
@@ -164,6 +165,9 @@
     "status": "Status",
     "phone": "Telefon",
     "email": "E-mail",
+    "militaryUnit": "Jednostka wojskowa",
+    "rank": "Stopień",
+    "position": "Stanowisko",
     "created": "Zapisano",
     "actions": "Akcje",
     "noGroup": "bez grupy",
@@ -209,6 +213,10 @@
     "deleteConfirm": "Usunąć dane uczestnika {name}? Operacja jest nieodwracalna i dotyczy danych osobowych (RODO).",
     "deleted": "Dane uczestnika usunięto.",
     "saved": "Zapisano zmiany.",
+    "create": "Dodaj uczestnika",
+    "createTitle": "Nowy uczestnik",
+    "createHint": "Ręczne dopisanie uczestnika do aktywnej pielgrzymki. Zgoda na przetwarzanie dopisuje się automatycznie.",
+    "createdOk": "Uczestnik dodany.",
     "exported": "Wyeksportowano {count} rekordów.",
     "exportSelected": "Eksportuj zaznaczonych (JSON)",
     "healthNotes": "Dane o zdrowiu",
@@ -615,6 +623,8 @@
   },
   "validation": {
     "required": "To pole jest wymagane.",
+    "firstName": "Podaj imię.",
+    "lastName": "Podaj nazwisko.",
     "email": "Podaj poprawny adres e-mail.",
     "phone": "Podaj poprawny numer telefonu.",
     "name": "Podaj poprawną nazwę.",

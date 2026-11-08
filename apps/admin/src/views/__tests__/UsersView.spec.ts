@@ -221,3 +221,36 @@ describe('UsersView - multi-select', () => {
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 })
+
+describe('UsersView - przycisk dodawania w dolnym pasku', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    repos.users.listPage.mockReset()
+    repos.users.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [user('u1', 'a@example.com')], totalItems: 1, page: 1 },
+    })
+  })
+
+  it('przycisk Dodaj użytkownika jest w dolnym pasku utd-admin-bar', async () => {
+    const wrapper = await mountUsers()
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(bar.exists()).toBe(true)
+    const add = bar.find('[data-testid="admin-users-add"]')
+    expect(add.exists()).toBe(true)
+    await add.trigger('click')
+    await flushPromises()
+    const { default: UserCreateDialog } = await import('@/components/users/UserCreateDialog.vue')
+    expect(wrapper.findComponent(UserCreateDialog).props('modelValue')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('brak duplikatu przycisku dodawania poza dolnym paskiem', async () => {
+    const wrapper = await mountUsers()
+    const adds = wrapper.findAll('[data-testid="admin-users-add"]')
+    expect(adds).toHaveLength(1)
+    expect(adds[0]?.element.closest('.utd-admin-bar')).not.toBeNull()
+    wrapper.unmount()
+  })
+})

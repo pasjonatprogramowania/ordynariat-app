@@ -263,14 +263,6 @@ useRefreshOnResume(() => fetchPage())
         @assign="moveOpen = true"
         @delete="askBulkDelete"
       />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-account-plus"
-        label="Dodaj użytkownika"
-        data-testid="admin-users-add"
-        @click="createOpen = true"
-      />
     </div>
 
     <q-table
@@ -433,6 +425,20 @@ useRefreshOnResume(() => fetchPage())
         </ResponsiveTableCard>
       </template>
     </q-table>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-account-plus"
+        label="Dodaj użytkownika"
+        class="utd-admin-bar__button"
+        data-testid="admin-users-add"
+        style="min-height: 44px"
+        @click="createOpen = true"
+      />
+    </div>
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <UserPilgrimageDialog
       v-model="pilgrimageOpen"
