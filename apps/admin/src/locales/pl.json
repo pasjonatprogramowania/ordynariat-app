@@ -93,7 +93,8 @@
     "notAdminHint": "To konto nie ma roli organizatora. Poproś administratora o nadanie roli.",
     "sessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
     "codeExpired": "Kod wygasł. Wyślij nowy.",
-    "resendHint": "Kolejny kod możesz poprosić za {seconds} s"
+    "resendHint": "Kolejny kod możesz poprosić za {seconds} s",
+    "userLogin": "Zaloguj jako pielgrzym"
   },
   "context": {
     "label": "Aktywna pielgrzymka",
