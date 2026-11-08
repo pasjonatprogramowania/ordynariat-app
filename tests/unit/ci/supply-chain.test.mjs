@@ -116,7 +116,7 @@ test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   const images = securityConfig.jobs.images.strategy.matrix.image
   assert.ok(images.includes('alpine:3.22'))
   assert.ok(images.includes('node:22-alpine'))
-  assert.ok(images.includes('nginxinc/nginx-unprivileged:1.27-alpine'))
+  assert.ok(images.includes('nginxinc/nginx-unprivileged:1.31.7-alpine'))
 })
 
 test('smoke.sh: domyślnie read-only, OTP tylko za flagą (PR-14)', () => {

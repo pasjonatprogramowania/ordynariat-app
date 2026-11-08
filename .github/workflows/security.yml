@@ -95,7 +95,7 @@ jobs:
         image:
           - alpine:3.22
           - node:22-alpine
-          - nginxinc/nginx-unprivileged:1.27-alpine
+          - nginxinc/nginx-unprivileged:1.31.7-alpine
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

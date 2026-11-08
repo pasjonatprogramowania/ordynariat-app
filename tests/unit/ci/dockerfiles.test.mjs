@@ -28,10 +28,11 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
     assert.match(tresc, /FROM node:22-alpine/)
   })
 
-  test(`${nazwa} serwuje przez przypięty nginx 1.27-alpine`, () => {
+  test(`${nazwa} serwuje przez przypięty nginx 1.31.7-alpine`, () => {
     assert.ok(
-      /FROM nginxinc\/nginx-unprivileged:1\.27-alpine/.test(tresc) || /FROM nginx:1\.27-alpine/.test(tresc),
-      `${nazwa} ma używać nginx:1.27-alpine albo nginxinc/nginx-unprivileged:1.27-alpine`,
+      /FROM nginxinc\/nginx-unprivileged:1\.31\.7-alpine/.test(tresc) ||
+        /FROM nginx:1\.31\.7-alpine/.test(tresc),
+      `${nazwa} ma używać nginx:1.31.7-alpine albo nginxinc/nginx-unprivileged:1.31.7-alpine`,
     )
   })
 

@@ -38,7 +38,7 @@ ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 RUN npm run build -w @ordynariat/admin
 
 # --- etap serwowania ------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS runtime
 
 COPY infra/docker/nginx.admin.conf /etc/nginx/conf.d/default.conf
 # Panel jest serwowany pod /admin/, a Vite buduje assety z prefiksem
