@@ -18,7 +18,6 @@ import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { scrollToElement } from '@/utils/scroll'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import SavePointDialog from '@/features/map/components/SavePointDialog.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -477,16 +476,6 @@ const focusPoint = (point: { lat: number; lng: number }): void => {
   if (mapElement.value) scrollToElement(mapElement.value)
 }
 
-/** Zapis własnego punktu: współrzędne bierzemy ze środka aktualnego widoku. */
-const saveOpen = ref(false)
-const saveCoords = ref({ lat: 52.2, lng: 21.1 })
-
-const openSavePoint = (): void => {
-  const center = map?.getCenter()
-  saveCoords.value = center ? { lat: center.lat, lng: center.lng } : { lat: 52.2, lng: 21.1 }
-  saveOpen.value = true
-}
-
 const loadUserPoints = (): void => {
   const id = pilgrimage.active?.id
   if (session.isAuthenticated && id) void userPoints.load(id)
@@ -591,7 +580,7 @@ onBeforeUnmount(() => map?.remove())
       <div class="map-sticky">
         <div
           ref="mapElement"
-          class="q-mb-sm"
+          class="map-canvas q-mb-sm"
           :style="{ height: mapHeight, transition: 'height 0.3s ease' }"
         />
 
@@ -622,17 +611,6 @@ onBeforeUnmount(() => map?.remove())
             :label="t('map.fit')"
             :disable="!visiblePoints.length"
             @click="fitAll"
-          />
-          <q-btn
-            v-if="!panelHidden"
-            color="primary"
-            no-caps
-            class="q-btn--action"
-            icon="mdi-bookmark-plus-outline"
-            :label="t('map.savePoint')"
-            data-testid="map-save-point"
-            :disable="!pilgrimage.active"
-            @click="openSavePoint"
           />
         </div>
       </div>
@@ -725,17 +703,15 @@ onBeforeUnmount(() => map?.remove())
         />
       </template>
     </template>
-
-    <SavePointDialog
-      v-model="saveOpen"
-      :pilgrimage-id="pilgrimage.active?.id ?? ''"
-      :lat="saveCoords.lat"
-      :lng="saveCoords.lng"
-    />
   </div>
 </template>
 
 <style scoped>
+/* Zaokrąglone rogi jak w panelu admina (MapPointsView `.map-canvas`). */
+.map-canvas {
+  width: 100%;
+  border-radius: 12px;
+}
 /* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md). */
 :deep(.leaflet-control-zoom a) {
   width: 44px;

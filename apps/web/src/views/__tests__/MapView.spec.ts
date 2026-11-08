@@ -182,6 +182,34 @@ describe('MapView - inicjalizacja po sesji', () => {
   })
 })
 
+describe('MapView - panel użytkownika bez zapisu punktów', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.layerGroup.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = false
+    state.library.mapPoints = []
+    state.library.events = []
+  })
+
+  it('nie renderuje przycisku Zapisz punkt', async () => {
+    proxies.session.isAuthenticated = true
+    const wrapper = await mountMap()
+
+    expect(wrapper.find('[data-testid="map-save-point"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('kontener mapy ma klasę map-canvas (zaokrąglone rogi jak w panelu admina)', async () => {
+    proxies.session.isAuthenticated = true
+    const wrapper = await mountMap()
+
+    expect(wrapper.find('.map-canvas').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
 describe('MapView - focusPoint przez kontener AppShell', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
