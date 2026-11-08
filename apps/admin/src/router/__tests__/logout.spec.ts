@@ -104,7 +104,7 @@ describe('wylogowanie z ekranu braku dostępu', () => {
     await flushPromises()
 
     const link = wrapper.get('[data-testid="admin-no-access-as-user"]')
-    expect(link.attributes('href')).toBe('/logowanie')
+    expect(link.attributes('href')).toBe('/logowanie?switch=1')
   })
 })
 
@@ -121,6 +121,6 @@ describe('ekran logowania panelu', () => {
     await flushPromises()
 
     const link = wrapper.get('[data-testid="admin-login-as-user"]')
-    expect(link.attributes('href')).toBe('/logowanie')
+    expect(link.attributes('href')).toBe('/logowanie?switch=1')
   })
 })

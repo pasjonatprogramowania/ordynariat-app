@@ -8,5 +8,6 @@
  */
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
-/** Href logowania pielgrzyma: `/logowanie` na webie, hash-href w Cordovie. */
-export const userAppHref = (): string => (isCordovaApp() ? '../index.html#/logowanie' : '/logowanie')
+/** Href logowania pielgrzyma: `/logowanie?switch=1` na webie, hash-href w Cordovie. */
+export const userAppHref = (): string =>
+  isCordovaApp() ? '../index.html#/logowanie?switch=1' : '/logowanie?switch=1'
