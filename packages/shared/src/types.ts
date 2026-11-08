@@ -161,6 +161,12 @@ export interface Participant {
   birthDate?: string
   pesel?: string
   address?: string
+  /** Jednostka wojskowa - wymagana przy samodzielnym zapisie; brak w rekordach historycznych. */
+  militaryUnit?: string
+  /** Stopień wojskowy - wymagany przy samodzielnym zapisie; brak w rekordach historycznych. */
+  rank?: string
+  /** Stanowisko służbowe - wymagane przy samodzielnym zapisie; brak w rekordach historycznych. */
+  position?: string
   shirtSize?: ShirtSize
   healthNotes?: string
   emergencyContactName?: string

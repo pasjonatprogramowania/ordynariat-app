@@ -92,6 +92,9 @@ describe('mapowanie snake_case -> camelCase', () => {
       email: 'jan@example.com',
       phone: '123456789',
       birth_date: '1990-01-01',
+      military_unit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       shirt_size: 'M',
       health_notes: 'alergia',
       emergency_contact_name: 'Anna',
@@ -110,6 +113,9 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.firstName).toBe('Jan')
     expect(result.data.lastName).toBe('Kowalski')
     expect(result.data.birthDate).toBe('1990-01-01')
+    expect(result.data.militaryUnit).toBe('1 Brygada Pancerna')
+    expect(result.data.rank).toBe('kapral')
+    expect(result.data.position).toBe('dowódca drużyny')
     expect(result.data.shirtSize).toBe('M')
     expect(result.data.emergencyContactName).toBe('Anna')
     expect(result.data.emergencyContactPhone).toBe('987654321')
@@ -117,6 +123,24 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.consentProcessing).toBe(true)
     expect(result.data.consentHealth).toBe(true)
     expect(result.data.consentVersion).toBe('2026-01')
+  })
+
+  it('mapuje uczestnika bez pól wojskowych (rekordy historyczne)', () => {
+    const result = toParticipant({
+      id: 'u1',
+      pilgrimage: 'p1',
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      status: 'pending',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.militaryUnit).toBeUndefined()
+    expect(result.data.rank).toBeUndefined()
+    expect(result.data.position).toBeUndefined()
   })
 
   it('mapuje znaczniki czasu uczestnika potrzebne do wykrycia konfliktu', () => {
@@ -450,6 +474,9 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
       lastName: 'Kowalski',
       email: 'jan@example.com',
       phone: '123456789',
+      militaryUnit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       emergencyContactName: 'Anna',
       consentProcessing: true,
       consentHealth: false,
@@ -460,6 +487,9 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
     expect(raw.last_name).toBe('Kowalski')
     expect(raw.pilgrimage).toBe('p1')
     expect(raw.user).toBe('u1')
+    expect(raw.military_unit).toBe('1 Brygada Pancerna')
+    expect(raw.rank).toBe('kapral')
+    expect(raw.position).toBe('dowódca drużyny')
     expect(raw.emergency_contact_name).toBe('Anna')
     expect(raw.consent_processing).toBe(true)
     expect(raw.health_notes).toBeUndefined()

@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji e0dc9a9 2026-11-07 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji e911b17 2026-11-08 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -748,10 +748,13 @@ erDiagram
         relation group "-> groups"
         text health_notes
         text last_name "wymagane"
+        text military_unit
         text notes
         text pesel
         text phone "wymagane"
         relation pilgrimage "-> pilgrimages"
+        text position
+        text rank
         select shirt_size
         select status "wymagane"
         autodate updated
@@ -1090,10 +1093,13 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | participants.group | relation | nie | brak danych osobowych |
 | participants.health_notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.last_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.military_unit | text | nie | brak danych osobowych |
 | participants.notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.pesel | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.phone | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.pilgrimage | relation | nie | brak danych osobowych |
+| participants.position | text | nie | brak danych osobowych |
+| participants.rank | text | nie | brak danych osobowych |
 | participants.shirt_size | select | nie | brak danych osobowych |
 | participants.status | select | nie | brak danych osobowych |
 | participants.updated | autodate | nie | brak danych osobowych |

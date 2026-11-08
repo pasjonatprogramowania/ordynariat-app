@@ -76,8 +76,12 @@ test('R-02: health_notes bez consent_health → 400, ze zgodą → 200', async (
     last_name: 'Testowy',
     email,
     phone: '500100100',
+    military_unit: '1 Brygada Pancerna',
+    rank: 'kapral',
+    position: 'dowódca drużyny',
     health_notes: 'Alergia na penicylinę',
     consent_processing: true,
+    consent_image: true,
     consent_version: VERSION,
   }
   const denied = await createParticipant(token, { ...baseBody, consent_health: false })
@@ -123,7 +127,11 @@ test('R-02: wycofanie zgody działa z konta bez organizatora', async () => {
     last_name: 'Testowy',
     email,
     phone: '500100100',
+    military_unit: '1 Brygada Pancerna',
+    rank: 'kapral',
+    position: 'dowódca drużyny',
     consent_processing: true,
+    consent_image: true,
     consent_version: VERSION,
   })
   assert.equal(created.status, 200)

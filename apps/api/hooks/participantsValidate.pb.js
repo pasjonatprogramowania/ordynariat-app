@@ -173,6 +173,15 @@ const participantRulesHandler = () => (e) => {
   if (!isAdmin) {
     // Reguła 2: zgoda na przetwarzanie.
     if (get('consent_processing') !== true) fail('Zgoda na przetwarzanie danych jest wymagana do zapisu.')
+    // Formularz wojskowy: pola jednostki, stopnia i stanowiska oraz zgoda na
+    // wizerunek są wymagane TYLKO przy tworzeniu zapisu (stare rekordy nie
+    // mają nowych pól i edycja ich nie dotyczy).
+    if (!isUpdate) {
+      if (!str(get('military_unit')).trim()) fail('Podaj jednostkę wojskową.')
+      if (!str(get('rank')).trim()) fail('Podaj stopień.')
+      if (!str(get('position')).trim()) fail('Podaj stanowisko.')
+      if (get('consent_image') !== true) fail('Zgoda na wykorzystanie wizerunku jest wymagana do zapisu.')
+    }
     // Reguła 3: dane o zdrowiu → osobna zgoda (art. 9 RODO).
     const healthNotes = str(get('health_notes'))
     if (healthNotes && get('consent_health') !== true) {

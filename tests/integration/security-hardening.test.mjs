@@ -111,7 +111,11 @@ const participantPayload = (pgId, extra = {}) => ({
   last_name: 'Testowy',
   email: `uczestnik-${uid()}@example.com`,
   phone: '600100200',
+  military_unit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   consent_processing: true,
+  consent_image: true,
   consent_version: '2026-10-11-v1',
   ...extra,
 })

@@ -20,7 +20,11 @@ const userPayload = (userId, pgId, extra = {}) => ({
   last_name: 'Kowalski',
   email: `jan-${uid()}@example.com`,
   phone: '600100200',
+  military_unit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   consent_processing: true,
+  consent_image: true,
   consent_version: '2026-10-11-v1',
   ...extra,
 })
@@ -141,6 +145,25 @@ test('reguła 7 — pełny limit daje waitlist (sukces); brak limitu daje pendin
   const r3 = await postParticipant(userPayload(f3.user.id, pgFree.id), f3.token)
   assert.equal(r3.status, 200)
   assert.equal(r3.body.status, 'pending')
+})
+
+test('reguła 2b — brak zgody na wizerunek → 400 (exploit odrzucony)', async () => {
+  await setup()
+  const fresh = await loginAs(base, `rule-i-${uid()}@example.com`)
+  const r = await postParticipant(
+    userPayload(fresh.user.id, pgOpen.id, { consent_image: false }),
+    fresh.token,
+  )
+  assert.equal(r.status, 400)
+})
+
+test('reguła 2c — brak danych wojskowych → 400 (exploit odrzucony)', async () => {
+  await setup()
+  for (const field of ['military_unit', 'rank', 'position']) {
+    const fresh = await loginAs(base, `rule-m-${field}-${uid()}@example.com`)
+    const r = await postParticipant(userPayload(fresh.user.id, pgOpen.id, { [field]: '' }), fresh.token)
+    assert.equal(r.status, 400, `pole ${field}`)
+  }
 })
 
 test('NEGATYWNY — eskalacja roli: PATCH role=admin → 403, rola bez zmian', async () => {

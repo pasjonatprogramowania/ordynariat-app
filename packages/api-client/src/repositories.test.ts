@@ -180,16 +180,23 @@ describe('repozytoria danych osobowych', () => {
       lastName: 'Kowalski',
       email: 'jan@example.com',
       phone: '123456789',
+      militaryUnit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       consentProcessing: true,
       consentHealth: false,
-      consentImage: false,
+      consentImage: true,
     })
 
     const body = calls[0]?.body as Record<string, unknown>
     expect(body.first_name).toBe('Jan')
     expect(body.pilgrimage).toBe('p1')
     expect(body.user).toBe('u1')
+    expect(body.military_unit).toBe('1 Brygada Pancerna')
+    expect(body.rank).toBe('kapral')
+    expect(body.position).toBe('dowódca drużyny')
     expect(body.consent_processing).toBe(true)
+    expect(body.consent_image).toBe(true)
   })
 
   it('odrzuca zapis, gdy serwer zwraca rekord bez wymaganych pól', async () => {
@@ -201,9 +208,12 @@ describe('repozytoria danych osobowych', () => {
       lastName: 'Kowalski',
       email: 'jan@example.com',
       phone: '123456789',
+      militaryUnit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       consentProcessing: true,
       consentHealth: false,
-      consentImage: false,
+      consentImage: true,
     })
 
     expect(result.ok).toBe(false)

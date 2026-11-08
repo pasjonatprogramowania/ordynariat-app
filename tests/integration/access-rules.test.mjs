@@ -47,7 +47,11 @@ const partPayload = (userId, pgId, extra = {}) => ({
   last_name: 'Kowalski',
   email: `p-${uid()}@example.com`,
   phone: '600100200',
+  military_unit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   consent_processing: true,
+  consent_image: true,
   status: 'pending',
   ...extra,
 })

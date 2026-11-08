@@ -49,8 +49,12 @@ async function createParticipant(token, pilgrimageId, userId, email, firstName) 
       last_name: 'Testowy',
       email,
       phone: '500100100',
+      military_unit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       status: 'confirmed',
       consent_processing: true,
+      consent_image: true,
       consent_version: '2026-10-11-v1',
     }),
   })
