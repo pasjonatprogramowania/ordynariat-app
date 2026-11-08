@@ -17,9 +17,11 @@ const validSignup = {
   lastName: 'Kowalski',
   email: 'jan@example.com',
   phone: '123456789',
+  militaryUnit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   consentProcessing: true as const,
-  consentHealth: false,
-  consentImage: false,
+  consentImage: true as const,
 }
 
 const issueKeys = (result: { success: boolean; error?: { issues: Array<{ message: string }> } }): string[] =>

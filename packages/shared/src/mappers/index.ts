@@ -272,6 +272,9 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     birthDate: text(raw.birth_date),
     pesel: text(raw.pesel),
     address: text(raw.address),
+    militaryUnit: text(raw.military_unit),
+    rank: text(raw.rank),
+    position: text(raw.position),
     shirtSize: raw.shirt_size === '' ? undefined : raw.shirt_size,
     healthNotes: text(raw.health_notes),
     emergencyContactName: text(raw.emergency_contact_name),
@@ -302,6 +305,9 @@ export const toRawParticipant = (participant: {
   birthDate?: string
   pesel?: string
   address?: string
+  militaryUnit?: string
+  rank?: string
+  position?: string
   shirtSize?: string
   healthNotes?: string
   emergencyContactName?: string
@@ -321,6 +327,9 @@ export const toRawParticipant = (participant: {
     birth_date: participant.birthDate,
     pesel: participant.pesel,
     address: participant.address,
+    military_unit: participant.militaryUnit,
+    rank: participant.rank,
+    position: participant.position,
     shirt_size: participant.shirtSize,
     health_notes: participant.healthNotes,
     emergency_contact_name: participant.emergencyContactName,

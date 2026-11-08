@@ -886,12 +886,15 @@ export class ParticipantsRepository extends BaseRepository {
       birthDate?: string
       pesel?: string
       address?: string
+      militaryUnit?: string
+      rank?: string
+      position?: string
       shirtSize?: string
       healthNotes?: string
       emergencyContactName?: string
       emergencyContactPhone?: string
       consentProcessing: boolean
-      consentHealth: boolean
+      consentHealth?: boolean
       consentImage: boolean
       consentVersion?: string
     },

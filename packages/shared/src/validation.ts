@@ -121,28 +121,21 @@ export type OtpVerify = z.infer<typeof otpVerifySchema>
  * Formularz zapisu - model pól jest zgodny z `participants`
  * (`docs/architecture/model-danych.md` § 3.4).
  */
-export const signupSchema = z
-  .object({
-    pilgrimageId: z.string().min(1, 'validation.pilgrimage'),
-    firstName: z.string().trim().min(1, 'validation.firstName').max(80, 'validation.firstName'),
-    lastName: z.string().trim().min(1, 'validation.lastName').max(80, 'validation.lastName'),
-    email: emailSchema,
-    phone: phoneSchema,
-    birthDate: z.union([isoDate('validation.date'), z.literal('')]),
-    pesel: peselSchema,
-    address: optionalText(200, 'validation.address'),
-    shirtSize: shirtSize.optional(),
-    healthNotes: optionalText(1000, 'validation.healthNotes'),
-    emergencyContactName: optionalText(120, 'validation.emergencyContact'),
-    emergencyContactPhone: optionalText(40, 'validation.emergencyContact'),
-    consentProcessing: z.literal(true, { error: 'validation.consentProcessing' }),
-    consentHealth: z.boolean(),
-    consentImage: z.boolean(),
-  })
-  .refine((data) => !data.healthNotes || data.consentHealth, {
-    message: 'validation.consentHealth',
-    path: ['consentHealth'],
-  })
+export const signupSchema = z.object({
+  pilgrimageId: z.string().min(1, 'validation.pilgrimage'),
+  firstName: z.string().trim().min(1, 'validation.firstName').max(80, 'validation.firstName'),
+  lastName: z.string().trim().min(1, 'validation.lastName').max(80, 'validation.lastName'),
+  email: emailSchema,
+  phone: phoneSchema,
+  birthDate: z.union([isoDate('validation.date'), z.literal('')]),
+  pesel: peselSchema,
+  address: optionalText(200, 'validation.address'),
+  militaryUnit: z.string().trim().min(1, 'validation.militaryUnit').max(120, 'validation.militaryUnit'),
+  rank: z.string().trim().min(1, 'validation.rank').max(80, 'validation.rank'),
+  position: z.string().trim().min(1, 'validation.position').max(120, 'validation.position'),
+  consentProcessing: z.literal(true, { error: 'validation.consentProcessing' }),
+  consentImage: z.literal(true, { error: 'validation.consentImage' }),
+})
 export type SignupInput = z.infer<typeof signupSchema>
 
 /** Ten sam schemat co `signupSchema` - nazwa z kontraktu F-10. */

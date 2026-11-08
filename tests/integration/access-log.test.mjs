@@ -90,7 +90,11 @@ async function setup() {
       last_name: 'Kowalski',
       email: `jan-${uid()}@example.com`,
       phone: '600100200',
+      military_unit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
       consent_processing: true,
+      consent_image: true,
     }),
   })
   assert.equal(p.status, 200)

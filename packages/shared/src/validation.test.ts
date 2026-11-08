@@ -26,9 +26,11 @@ const validSignup = {
   lastName: 'Kowalski',
   email: 'jan@example.com',
   phone: '123456789',
+  militaryUnit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   consentProcessing: true as const,
-  consentHealth: false,
-  consentImage: false,
+  consentImage: true as const,
 }
 
 describe('signupSchema', () => {
@@ -41,12 +43,48 @@ describe('signupSchema', () => {
     expect(result.success).toBe(false)
   })
 
-  it('wymaga osobnej zgody przy informacjach o zdrowiu', () => {
-    const result = signupSchema.safeParse({ ...validSignup, healthNotes: 'alergia na penicylinę' })
+  it('odrzuca zapis bez zgody na wizerunek', () => {
+    const result = signupSchema.safeParse({ ...validSignup, consentImage: false })
     expect(result.success).toBe(false)
     if (!result.success) {
-      expect(result.error.issues.some((issue) => issue.path.includes('consentHealth'))).toBe(true)
+      expect(result.error.issues.some((issue) => issue.message === 'validation.consentImage')).toBe(true)
     }
+  })
+
+  it('odrzuca zapis bez pól wojskowych', () => {
+    for (const field of ['militaryUnit', 'rank', 'position'] as const) {
+      const bezPola: Record<string, unknown> = { ...validSignup }
+      delete bezPola[field]
+      const result = signupSchema.safeParse(bezPola)
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((issue) => issue.path.includes(field))).toBe(true)
+      }
+    }
+  })
+
+  it('odrzuca za długie pola wojskowe', () => {
+    expect(signupSchema.safeParse({ ...validSignup, militaryUnit: 'a'.repeat(121) }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, rank: 'a'.repeat(81) }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, position: 'a'.repeat(121) }).success).toBe(false)
+  })
+
+  it('wycina usunięte pola formularza (shirtSize, healthNotes, kontakty alarmowe)', () => {
+    const result = signupSchema.safeParse({
+      ...validSignup,
+      shirtSize: 'M',
+      healthNotes: 'alergia na penicylinę',
+      consentHealth: true,
+      emergencyContactName: 'Anna',
+      emergencyContactPhone: '987654321',
+    })
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data).not.toHaveProperty('shirtSize')
+    expect(result.data).not.toHaveProperty('healthNotes')
+    expect(result.data).not.toHaveProperty('consentHealth')
+    expect(result.data).not.toHaveProperty('emergencyContactName')
+    expect(result.data).not.toHaveProperty('emergencyContactPhone')
   })
 
   it('odrzuca błędny adres e-mail', () => {
