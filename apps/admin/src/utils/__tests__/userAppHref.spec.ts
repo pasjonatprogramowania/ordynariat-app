@@ -8,12 +8,12 @@ afterEach(() => {
 })
 
 describe('userAppHref', () => {
-  it('na webie prowadzi do logowania pielgrzyma', () => {
-    expect(userAppHref()).toBe('/logowanie')
+  it('na webie prowadzi do logowania pielgrzyma z jawnym przełączeniem konta', () => {
+    expect(userAppHref()).toBe('/logowanie?switch=1')
   })
 
   it('w Cordovie prowadzi do webowego index.html z hashem (osobna aplikacja w APK)', () => {
     ;(window as CordovaWindow).cordova = {}
-    expect(userAppHref()).toBe('../index.html#/logowanie')
+    expect(userAppHref()).toBe('../index.html#/logowanie?switch=1')
   })
 })
