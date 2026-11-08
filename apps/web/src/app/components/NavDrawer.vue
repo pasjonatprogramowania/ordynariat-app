@@ -19,7 +19,9 @@ const confirmLogout = ref(false)
 const logout = (): void => {
   confirmLogout.value = false
   session.logout()
-  void router.push({ name: 'plan' })
+  // Ekran publiczny: po wylogowaniu nie wracamy na trasę wymagającą auth
+  // (strażnik i tak odbiłby do logowania z mylącym `?redirect=`).
+  void router.push({ name: 'logowanie' })
 }
 </script>
 
