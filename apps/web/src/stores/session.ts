@@ -62,6 +62,12 @@ export const useSessionStore = defineStore('session', () => {
   // jeszcze przed `restore()` w warstwie danych (PR-06/PR-08).
   const token = ref<string | null>(session.token || null)
   const expiresAt = ref<string | null>(session.token ? expiresAtFromToken(session.token) : null)
+  /**
+   * Licznik wylogowań - lotne odpowiedzi (refresh/verifyOtp/refreshUser w locie)
+   * nie mogą wskrzesić sesji po `logout()`. Przy starcie PWA odświeżenie tokenu
+   * leci automatycznie, a użytkownik może wylogować się zanim wróci odpowiedź.
+   */
+  let sessionEpoch = 0
   const restoredPending = readPendingOtp(browserLocalStorage(), 'web')
   const pendingEmail = ref(restoredPending?.email ?? '')
   const pendingOtpId = ref(restoredPending?.otpId ?? '')
@@ -110,6 +116,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Żądanie kodu OTP - odpowiedź nigdy nie ujawnia, czy konto istnieje (ADR-0003). */
   const requestOtp = async (email: string): Promise<Result<{ otpId: string }>> => {
+    const epoch = sessionEpoch
     const [{ otpRequestSchema, fail, ok, OTP_RESEND_SECONDS }, repos] = await Promise.all([
       import('@ordynariat/shared'),
       loadRepos(),
@@ -125,6 +132,7 @@ export const useSessionStore = defineStore('session', () => {
     }
     // Konta demo: żadnego żądania do API i żadnej wysyłki e-maila.
     if (isDemoAccountEmail(parsed.data.email)) {
+      if (epoch !== sessionEpoch) return ok({ otpId: DEMO_OTP_ID })
       pendingEmail.value = parsed.data.email.trim().toLowerCase()
       pendingOtpId.value = DEMO_OTP_ID
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
@@ -133,6 +141,8 @@ export const useSessionStore = defineStore('session', () => {
     }
     const result = await repos.auth.requestOtp({ email: parsed.data.email })
     if (result.ok) {
+      // Wylogowano w trakcie żądania - nie odtwarzamy "pół-sesji" (ekran kodu).
+      if (epoch !== sessionEpoch) return result
       pendingEmail.value = parsed.data.email
       pendingOtpId.value = result.data.otpId
       resendAvailableAt.value = Date.now() + OTP_RESEND_SECONDS * 1000
@@ -143,6 +153,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Weryfikacja kodu - pole `code` to w API `password` (PocketBase). */
   const verifyOtp = async (code: string): Promise<Result<AuthSession>> => {
+    const epoch = sessionEpoch
     const { otpCodeSchema, fail, toUser } = await import('@ordynariat/shared')
 
     // Konta demo: kod 12345 poza schematem 6 cyfr, token z endpointu demo.
@@ -167,6 +178,13 @@ export const useSessionStore = defineStore('session', () => {
           })
         }
         const nextExpiresAt = expiresAtFromToken(response.token)
+        // Wylogowano w trakcie weryfikacji - spóźniona odpowiedź nie wskrzesza sesji.
+        if (epoch !== sessionEpoch) {
+          return {
+            ok: true,
+            data: { token: response.token, user: parsedUser.data, expiresAt: nextExpiresAt },
+          }
+        }
         session.setSession(response.token, parsedUser.data)
         token.value = response.token
         user.value = parsedUser.data
@@ -200,6 +218,8 @@ export const useSessionStore = defineStore('session', () => {
     const repos = await loadRepos()
     const result = await repos.auth.verifyOtp({ otpId: pendingOtpId.value, code: parsed.data })
     if (result.ok) {
+      // Wylogowano w trakcie weryfikacji - spóźniona odpowiedź nie wskrzesza sesji.
+      if (epoch !== sessionEpoch) return result
       session.setSession(result.data.token, result.data.user)
       token.value = result.data.token
       user.value = result.data.user
@@ -211,9 +231,12 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Odświeżenie tokenu sesji (30 dni, ADR-0003). */
   const refresh = async (): Promise<Result<AuthSession>> => {
+    const epoch = sessionEpoch
     const repos = await loadRepos()
     const result = await repos.auth.refresh()
     if (result.ok) {
+      // Wylogowano w trakcie odświeżania - spóźniona odpowiedź nie wskrzesza sesji.
+      if (epoch !== sessionEpoch) return result
       session.setSession(result.data.token, result.data.user)
       token.value = result.data.token
       user.value = result.data.user
@@ -224,8 +247,18 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Odświeżenie rekordu użytkownika z API (rola, aktywna pielgrzymka). */
   const refreshUser = async (): Promise<Result<User>> => {
+    const epoch = sessionEpoch
     const result = await session.refreshUser()
-    if (result.ok) user.value = result.data
+    if (result.ok) {
+      // Wylogowano w trakcie odświeżania - nie odtwarzamy rekordu po wylogowaniu.
+      // `session.refreshUser()` zdążył już zapisać odpowiedź w storage, więc
+      // sprzątamy ją, o ile w międzyczasie nie zalogowano się ponownie.
+      if (epoch !== sessionEpoch) {
+        if (!token.value) session.clear()
+        return result
+      }
+      user.value = result.data
+    }
     return result
   }
 
@@ -251,6 +284,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Wylogowanie - token zniknie, cache treści publicznych też (F-08). */
   const logout = (): void => {
+    sessionEpoch += 1
     session.clear()
     token.value = null
     user.value = null
