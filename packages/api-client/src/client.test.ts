@@ -46,6 +46,26 @@ describe('PocketBaseClient', () => {
     expect(calls[0]?.headers.Authorization).toBe('token-123')
   })
 
+  it('logClientEvent dokłada token sesji (endpoint wymaga roli admin)', async () => {
+    const { calls } = installFetch(() => jsonResponse({ logged: true }))
+    const api = client()
+    api.setToken('token-123')
+
+    await api.logClientEvent({ action: 'access_log.view' })
+
+    expect(calls[0]?.headers.Authorization).toBe('token-123')
+  })
+
+  it('deleteParticipantAccount dokłada token sesji', async () => {
+    const { calls } = installFetch(() => jsonResponse({ deleted: true }))
+    const api = client()
+    api.setToken('token-123')
+
+    await api.deleteParticipantAccount({ participantId: 'p1', confirmationName: 'Jan' })
+
+    expect(calls[0]?.headers.Authorization).toBe('token-123')
+  })
+
   it('wysyła wersję rekordu w nagłówku X-Expected-Updated-At', async () => {
     const { calls } = installFetch(() => jsonResponse({ id: 'p1' }))
 

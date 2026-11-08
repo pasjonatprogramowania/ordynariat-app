@@ -19,6 +19,8 @@ export interface ListResult<T> {
 
 export interface PocketBaseClientOptions {
   token?: string
+  /** Nazwa nagłówka z tokenem (domyślnie Authorization). */
+  tokenHeader?: string
   timeoutMs?: number
   /** Liczba ponowień żądania (domyślnie 2 dla GET, 0 dla zapisów). */
   retries?: number
@@ -74,6 +76,7 @@ export class PocketBaseClient {
     const merged: RequestOptions = {
       timeout: this.options.timeoutMs,
       retryDelaysMs: this.options.retryDelaysMs,
+      tokenHeader: this.options.tokenHeader,
       ...options,
     }
     // Ponowienia dotyczą tylko żądań idempotentnych - zapis nie może się powtórzyć (F-04).
@@ -249,6 +252,7 @@ export class PocketBaseClient {
     return this.send<{ deleted: boolean }>('/api/ordynariat/delete-participant', {
       method: 'POST',
       body: input,
+      token: this.token,
     })
   }
 }

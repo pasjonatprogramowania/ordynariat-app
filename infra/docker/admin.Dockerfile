@@ -45,6 +45,11 @@ ENV VITE_PB_URL=${VITE_PB_URL}
 ARG VITE_DEMO_ACCOUNTS=
 ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 
+# Demo za basic-auth: token PocketBase jedzie w X-PB-Token (Caddy zamienia go
+# na Authorization przed API). Puste = domyślne Authorization.
+ARG VITE_PB_TOKEN_HEADER=
+ENV VITE_PB_TOKEN_HEADER=${VITE_PB_TOKEN_HEADER}
+
 RUN npm run build -w @ordynariat/admin
 
 # --- etap serwowania ------------------------------------------------------

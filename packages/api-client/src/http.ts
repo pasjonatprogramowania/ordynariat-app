@@ -45,6 +45,8 @@ export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   token?: string
+  /** Nazwa nagłówka z tokenem (domyślnie Authorization). */
+  tokenHeader?: string
   query?: Record<string, string | number | boolean | undefined>
   timeout?: number
   /** Dodatkowe nagłówki, np. `X-Idempotency-Key` dla kolejki offline. */
@@ -165,7 +167,7 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
       headers: {
         // FormData ustawia własny `Content-Type` z granicą - nie nadpisujemy.
         ...(isForm ? {} : { 'Content-Type': 'application/json' }),
-        ...(options.token ? { Authorization: options.token } : {}),
+        ...(options.token ? { [options.tokenHeader ?? 'Authorization']: options.token } : {}),
         ...options.headers,
       },
       body:
