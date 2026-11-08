@@ -258,3 +258,32 @@ describe('PilgrimagesView - zbiorcze usuwanie (BulkActionsBar, tylko delete)', (
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 })
+
+describe('PilgrimagesView - przycisk tworzenia w dolnym pasku', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    resetMocks()
+  })
+
+  it('przycisk Nowa pielgrzymka jest w dolnym pasku utd-admin-bar', async () => {
+    const wrapper = await mountPilgrimages()
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(bar.exists()).toBe(true)
+    const create = bar.find('[data-testid="admin-pilgrimage-create"]')
+    expect(create.exists()).toBe(true)
+    await create.trigger('click')
+    await flushPromises()
+    const form = wrapper.findComponent({ name: 'PilgrimageFormDialog' })
+    expect(form.exists()).toBe(true)
+    expect(form.props('modelValue')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('brak duplikatu przycisku tworzenia poza dolnym paskiem', async () => {
+    const wrapper = await mountPilgrimages()
+    const creates = wrapper.findAll('[data-testid="admin-pilgrimage-create"]')
+    expect(creates).toHaveLength(1)
+    expect(creates[0]?.element.closest('.utd-admin-bar')).not.toBeNull()
+    wrapper.unmount()
+  })
+})

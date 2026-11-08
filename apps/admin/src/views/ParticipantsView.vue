@@ -14,6 +14,7 @@ import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
 import { signupSchema } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
+import ParticipantCreateDialog from '@/components/participants/ParticipantCreateDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
@@ -321,6 +322,14 @@ const confirmBulkDelete = async (): Promise<void> => {
   }
 }
 
+/* ------------------------- ręczne dodawanie ------------------------- */
+
+const createOpen = ref(false)
+
+const onCreated = async (): Promise<void> => {
+  await fetchPage()
+}
+
 /* ------------------------- RODO: eksport CSV, usuwanie ------------------------- */
 
 const exportOpen = ref(false)
@@ -348,9 +357,20 @@ const importColumns = computed(() => [
   { key: 'lastName', label: t('participants.lastName'), required: true, format: 'tekst' },
   { key: 'email', label: t('participants.email'), required: true, format: 'e-mail' },
   { key: 'phone', label: t('participants.phone'), required: true, format: 'telefon (min. 6 znaków)' },
+  { key: 'militaryUnit', label: t('participants.militaryUnit'), required: true, format: 'tekst' },
+  { key: 'rank', label: t('participants.rank'), required: true, format: 'tekst' },
+  { key: 'position', label: t('participants.position'), required: true, format: 'tekst' },
 ])
 
-const importExampleRow = ['Jan', 'Kowalski', 'jan.kowalski@example.com', '+48 000 000 000']
+const importExampleRow = [
+  'Jan',
+  'Kowalski',
+  'jan.kowalski@example.com',
+  '+48 000 000 000',
+  '1 Brygada Pancerna',
+  'kapral',
+  'dowódca drużyny',
+]
 
 /** Status `pending` nadaje hook serwera - formularz go nie wysyła. */
 const buildParticipantPayload = (row: Record<string, string>) => ({
@@ -359,9 +379,11 @@ const buildParticipantPayload = (row: Record<string, string>) => ({
   lastName: (row.lastName ?? '').trim(),
   email: (row.email ?? '').trim(),
   phone: (row.phone ?? '').trim(),
+  militaryUnit: (row.militaryUnit ?? '').trim(),
+  rank: (row.rank ?? '').trim(),
+  position: (row.position ?? '').trim(),
   consentProcessing: true as const,
-  consentHealth: false,
-  consentImage: false,
+  consentImage: true as const,
 })
 
 const validateImportRow = (row: Record<string, string>): string | null => {
@@ -684,6 +706,16 @@ useRefreshOnResume(async () => {
 
     <div class="utd-admin-bar">
       <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('participants.create')"
+        class="utd-admin-bar__button"
+        data-testid="admin-participants-add"
+        style="min-height: 44px"
+        @click="createOpen = true"
+      />
+      <q-btn
         outline
         color="primary"
         no-caps
@@ -705,6 +737,13 @@ useRefreshOnResume(async () => {
       />
     </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
+
+    <ParticipantCreateDialog
+      v-model="createOpen"
+      :pilgrimage-id="pilgrimageId"
+      :groups="groups"
+      @created="onCreated"
+    />
 
     <ParticipantEditDialog
       v-if="editTarget"

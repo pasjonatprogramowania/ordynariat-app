@@ -235,6 +235,9 @@ describe('ParticipantsView - import CSV', () => {
     lastName: 'Kowalski',
     email: 'jan.kowalski@example.com',
     phone: '+48 000 000 000',
+    militaryUnit: '1 Brygada Pancerna',
+    rank: 'kapral',
+    position: 'dowódca drużyny',
   }
 
   beforeEach(() => {
@@ -256,7 +259,15 @@ describe('ParticipantsView - import CSV', () => {
     const dialog = wrapper.findComponent(ImportDialog)
     expect(dialog.exists()).toBe(true)
     const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
-    expect(columns.map((c) => c.key)).toEqual(['firstName', 'lastName', 'email', 'phone'])
+    expect(columns.map((c) => c.key)).toEqual([
+      'firstName',
+      'lastName',
+      'email',
+      'phone',
+      'militaryUnit',
+      'rank',
+      'position',
+    ])
     expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
     wrapper.unmount()
   })
@@ -299,6 +310,53 @@ describe('ParticipantsView - import CSV', () => {
       }),
     )
     await dialog.vm.$emit('imported', 1)
+    await flushPromises()
+    expect(repos.participants.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+})
+
+describe('ParticipantsView - ręczne dodawanie', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    repos.participants.listPage.mockReset()
+    repos.groups.list.mockReset()
+    repos.participants.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
+  })
+
+  it('przycisk Dodaj jest w dolnym pasku utd-admin-bar', async () => {
+    const wrapper = await mountParticipants()
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(bar.exists()).toBe(true)
+    const add = bar.find('[data-testid="admin-participants-add"]')
+    expect(add.exists()).toBe(true)
+    await add.trigger('click')
+    await flushPromises()
+    const { default: ParticipantCreateDialog } =
+      await import('@/components/participants/ParticipantCreateDialog.vue')
+    expect(wrapper.findComponent(ParticipantCreateDialog).props('modelValue')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('brak duplikatu przycisku dodawania poza dolnym paskiem', async () => {
+    const wrapper = await mountParticipants()
+    const adds = wrapper.findAll('[data-testid="admin-participants-add"]')
+    expect(adds).toHaveLength(1)
+    expect(adds[0]?.element.closest('.utd-admin-bar')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('sukces dialogu przeładowuje listę', async () => {
+    const wrapper = await mountParticipants()
+    const callsBefore = repos.participants.listPage.mock.calls.length
+    const { default: ParticipantCreateDialog } =
+      await import('@/components/participants/ParticipantCreateDialog.vue')
+    wrapper.findComponent(ParticipantCreateDialog).vm.$emit('created', { id: 's9' })
     await flushPromises()
     expect(repos.participants.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
     wrapper.unmount()

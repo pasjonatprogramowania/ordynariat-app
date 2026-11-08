@@ -1,0 +1,148 @@
+/**
+ * ParticipantCreateDialog (ręczne dodawanie uczestnika): pusty formularz
+ * blokuje zapis, poprawny formularz woła `participants.create` z payloadem
+ * jak import CSV (zgody nadaje formularz, status nadaje hook serwera).
+ * Test na prawdziwym dialogu Quasara (teleport do body).
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect, Quasar } from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Group } from '@ordynariat/shared'
+import ParticipantCreateDialog from '../ParticipantCreateDialog.vue'
+
+const mocks = vi.hoisted(() => ({ create: vi.fn(), updateAdmin: vi.fn() }))
+
+vi.mock('quasar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('quasar')>()
+  return { ...actual, Notify: { create: vi.fn() } }
+})
+
+vi.mock('@/stores/adminSession', () => {
+  const repos = { participants: { create: mocks.create, updateAdmin: mocks.updateAdmin } }
+  return {
+    useAdminSessionStore: () => ({ repos }),
+    adminRepos: repos,
+  }
+})
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'pl',
+  messages: {
+    pl: {
+      participants: {
+        createTitle: 'Nowy uczestnik',
+        createHint: 'Uzupełnij dane uczestnika.',
+        firstName: 'Imię',
+        lastName: 'Nazwisko',
+        email: 'E-mail',
+        phone: 'Telefon',
+        group: 'Grupa',
+        noGroup: 'Bez grupy',
+        createdOk: 'Uczestnik dodany.',
+      },
+      validation: {
+        firstName: 'Podaj imię.',
+        lastName: 'Podaj nazwisko.',
+        email: 'Podaj poprawny adres e-mail.',
+        phone: 'Podaj poprawny numer telefonu.',
+      },
+      common: { cancel: 'Anuluj', add: 'Dodaj' },
+    },
+  },
+})
+
+const groups: Group[] = [{ id: 'g1', pilgrimage: 'p1', name: 'Grupa A' }]
+
+const mountDialog = () =>
+  mount(ParticipantCreateDialog, {
+    props: { modelValue: true, pilgrimageId: 'p1', groups },
+    global: {
+      plugins: [Quasar, i18n],
+      components: { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect },
+    },
+    attachTo: document.body,
+  })
+
+const saveButton = (wrapper: ReturnType<typeof mountDialog>) =>
+  wrapper
+    .findAllComponents(QBtn)
+    .find((button) => button.attributes('data-testid') === 'admin-participant-create-save')
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  mocks.create.mockReset()
+  mocks.updateAdmin.mockReset()
+})
+
+describe('ParticipantCreateDialog — ręczne dodawanie', () => {
+  it('pusty formularz blokuje zapis i pokazuje błąd', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Podaj imię.')
+
+    wrapper.unmount()
+  })
+
+  it('zły e-mail blokuje zapis', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const inputs = wrapper.findAllComponents(QInput)
+    await inputs[0]?.setValue('Jan')
+    await inputs[1]?.setValue('Kowalski')
+    await inputs[2]?.setValue('nie-adres')
+    await inputs[3]?.setValue('+48 000 000 000')
+    await flushPromises()
+
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.create).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+  })
+
+  it('poprawny formularz woła create z payloadem i emituje created', async () => {
+    const created = { id: 's1', updatedAt: '2026-11-08T00:00:00.000Z' }
+    mocks.create.mockResolvedValue({ ok: true as const, data: created })
+    mocks.updateAdmin.mockResolvedValue({ ok: true as const, data: created })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const inputs = wrapper.findAllComponents(QInput)
+    await inputs[0]?.setValue('Jan')
+    await inputs[1]?.setValue('Kowalski')
+    await inputs[2]?.setValue('jan.kowalski@example.com')
+    await inputs[3]?.setValue('+48 000 000 000')
+    const group = wrapper.findAllComponents(QSelect)[0]
+    if (!group) throw new Error('brak selecta grupy w formularzu')
+    group.vm.$emit('update:modelValue', 'g1')
+    await flushPromises()
+
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.create).toHaveBeenCalledTimes(1)
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimageId: 'p1',
+        firstName: 'Jan',
+        lastName: 'Kowalski',
+        email: 'jan.kowalski@example.com',
+        phone: '+48 000 000 000',
+        consentProcessing: true,
+      }),
+    )
+    expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { groupId: 'g1' }, created.updatedAt)
+    expect(wrapper.emitted('created')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+})
