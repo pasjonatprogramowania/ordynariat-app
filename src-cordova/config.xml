@@ -31,6 +31,15 @@
     <variable name="GPS_REQUIRED" value="false" />
   </plugin>
 
+  <!-- Push natywny FCM (ADR-0040). SENDER_ID to placeholder: prawdziwy numer
+       projektu Firebase wpisuje człowiek przy instalacji pluginu
+       (flaga variable SENDER_ID), a google-services.json dokłada obok
+       config.xml poza repo (sekret, nigdy do commita). Bez nich APK z pushem
+       nie powstanie; mostek JS milczy bez pluginu. -->
+  <plugin name="@havesource/cordova-plugin-push" spec="7.0.0">
+    <variable name="SENDER_ID" value="FCM_SENDER_ID" />
+  </plugin>
+
   <!--
     Profil dev: http://localhost, bo WebView blokuje żądania do lokalnego API
     po HTTP jako mixed content (emulator: http://10.0.2.2:8080). Profil
@@ -40,6 +49,10 @@
   <preference name="hostname" value="localhost" />
 
   <platform name="android">
+    <!-- FCM (ADR-0040): odkomentuj DOPIERO gdy google-services.json leży obok
+         config.xml (plik z konsoli Firebase, sekret poza repozytorium).
+    <resource-file src="google-services.json" target="app/google-services.json" />
+    -->
     <!-- Ikona z PWA (apps/web/public/icons/icon-512.png): legacy + adaptive. -->
     <icon density="ldpi" src="res/android/icon-ldpi.png" />
     <icon
