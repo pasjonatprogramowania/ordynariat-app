@@ -17,7 +17,8 @@
     "cordova-android": "15.1.0",
     "cordova-plugin-geolocation": "^5.0.0",
     "cordova-plugin-inappbrowser": "^7.0.0",
-    "cordova-plugin-network-information": "^3.1.0"
+    "cordova-plugin-network-information": "^3.1.0",
+    "@havesource/cordova-plugin-push": "^7.0.0"
   },
   "cordova": {
     "platforms": [
@@ -28,7 +29,10 @@
         "GPS_REQUIRED": "false"
       },
       "cordova-plugin-network-information": {},
-      "cordova-plugin-inappbrowser": {}
+      "cordova-plugin-inappbrowser": {},
+      "@havesource/cordova-plugin-push": {
+        "SENDER_ID": "FCM_SENDER_ID"
+      }
     }
   }
 }

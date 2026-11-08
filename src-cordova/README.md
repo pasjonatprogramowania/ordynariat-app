@@ -280,13 +280,12 @@ Zainstalowane:
 - `cordova-plugin-network-information` — stan sieci/offline w
   `useNetworkStatus` (odczyt `connection.type` po `deviceready`),
 - `cordova-plugin-inappbrowser` — zewnętrzne linki (YouTube, kalendarz, PDF)
-  w systemowej przeglądarce.
+  w systemowej przeglądarce,
+- `@havesource/cordova-plugin-push` — push natywny FCM (ADR-0040; wymaga
+  sekretów Firebase poza repo: `SENDER_ID` i `google-services.json`).
 
 Świadomie **nie** dodano:
 
-- push natywny — obecny push jest webowy (VAPID + Service Worker); wersja
-  Cordova wymaga FCM/Firebase i `google-services.json`, czyli osobnej decyzji
-  i konfiguracji poza repozytorium,
 - camera/media/file/battery/vibration/dialogs/screen-orientation — aplikacja
   ich nie używa,
 - statusbar/splashscreen — domyślne zasoby Cordova; branding to osobne zadanie.
