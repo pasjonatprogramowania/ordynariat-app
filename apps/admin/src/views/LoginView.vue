@@ -4,11 +4,15 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { userAppHref } from '@/utils/userAppHref'
 
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const session = useAdminSessionStore()
+
+/** Droga do aplikacji pielgrzyma - osobna aplikacja, zwykły href (nie trasa). */
+const userLoginHref = userAppHref()
 
 const email = ref('')
 const error = ref('')
@@ -70,6 +74,12 @@ const submit = async (): Promise<void> => {
       <p v-if="demoEnabled" class="text-caption text-grey-7 q-mt-md" data-testid="admin-login-demo-hint">
         Konto demo: demo@admin.pl (organizator). Kod: 12345.
       </p>
+
+      <div class="text-center q-mt-md">
+        <a :href="userLoginHref" data-testid="admin-login-as-user" class="block q-py-sm">
+          {{ t('auth.userLogin') }}
+        </a>
+      </div>
     </div>
   </div>
 </template>
