@@ -2,6 +2,11 @@
  * PR-01: widok zapisu musi obsłużyć gościa (publiczna lista) i zalogowanego
  * (rekord powiązany z `user`). Test komponentowy nie dotyka sieci - repozytoria
  * są atrapami.
+ *
+ * Kontrakt po zmianie: pola militaryUnit/rank/position (wymagane), zgody
+ * processing+image (obie wymagane, przycisk disabled bez nich), BEZ starych
+ * pol rozmiaru, zdrowia i kontaktu alarmowego. Picker pielgrzymki
+ * zawsze gdy lista publiczna niepusta (tez dla usera z przypisana).
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { QBanner, QBtn, QCheckbox, QForm, QInput, QSelect, Quasar } from 'quasar'
@@ -81,8 +86,13 @@ const fillRequired = async (wrapper: Awaited<ReturnType<typeof mountView>>, emai
   await wrapper.get('input[name="last-name"]').setValue('Przykładowy')
   await wrapper.get('input[name="email"]').setValue(email)
   await wrapper.get('input[name="phone"]').setValue('600100200')
-  const consent = wrapper.get('[data-testid="consent-processing"]').findComponent({ name: 'QCheckbox' })
-  consent.vm.$emit('update:modelValue', true)
+  await wrapper.get('input[name="military-unit"]').setValue('JW 1234')
+  await wrapper.get('input[name="rank"]').setValue('szer.')
+  await wrapper.get('input[name="position"]').setValue('Kierowca')
+  const processing = wrapper.get('[data-testid="consent-processing"]').findComponent({ name: 'QCheckbox' })
+  processing.vm.$emit('update:modelValue', true)
+  const image = wrapper.get('[data-testid="consent-image"]').findComponent({ name: 'QCheckbox' })
+  image.vm.$emit('update:modelValue', true)
   await flushPromises()
 }
 
@@ -108,6 +118,62 @@ describe('SignupView', () => {
     expect(wrapper.find('[data-testid="signup-pilgrimage"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="registration-form"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Pielgrzymka otwarta')
+  })
+
+  it('picker pielgrzymki widoczny też dla usera z przypisaną pielgrzymką', async () => {
+    pilgrimageState.active = {
+      id: 'p1',
+      name: 'Pielgrzymka otwarta',
+      enrollmentOpen: true,
+    }
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="signup-pilgrimage"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="registration-form"]').exists()).toBe(true)
+  })
+
+  it('nie ma starych pól: rozmiar koszulki, zdrowie, osoba/telefon alarmowy', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[name="shirt-size"]').exists()).toBe(false)
+    expect(wrapper.find('[name="health-notes"]').exists()).toBe(false)
+    expect(wrapper.find('[name="emergency-contact-name"]').exists()).toBe(false)
+    expect(wrapper.find('[name="emergency-contact-phone"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="signup-health-notes"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="consent-health"]').exists()).toBe(false)
+  })
+
+  it('są nowe wymagane pola: jednostka, stopień, stanowisko', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('input[name="military-unit"]').exists()).toBe(true)
+    expect(wrapper.find('input[name="rank"]').exists()).toBe(true)
+    expect(wrapper.find('input[name="position"]').exists()).toBe(true)
+  })
+
+  it('przycisk zapisu jest nieaktywny dopóki obie zgody nie są zaznaczone', async () => {
+    const wrapper = await mountView()
+    const submit = () => wrapper.get('[data-testid="registration-submit"]')
+
+    expect(submit().attributes('disabled')).toBeDefined()
+
+    const processing = wrapper.get('[data-testid="consent-processing"]').findComponent({ name: 'QCheckbox' })
+    processing.vm.$emit('update:modelValue', true)
+    await flushPromises()
+    // Sama zgoda processing nie wystarcza - brakuje image.
+    expect(submit().attributes('disabled')).toBeDefined()
+
+    const image = wrapper.get('[data-testid="consent-image"]').findComponent({ name: 'QCheckbox' })
+    image.vm.$emit('update:modelValue', true)
+    await wrapper.get('input[name="first-name"]').setValue('Jan')
+    await wrapper.get('input[name="last-name"]').setValue('Przykładowy')
+    await wrapper.get('input[name="email"]').setValue('jan@example.com')
+    await wrapper.get('input[name="phone"]').setValue('600100200')
+    await wrapper.get('input[name="military-unit"]').setValue('JW 1234')
+    await wrapper.get('input[name="rank"]').setValue('szer.')
+    await wrapper.get('input[name="position"]').setValue('Kierowca')
+    await flushPromises()
+    expect(submit().attributes('disabled')).toBeUndefined()
   })
 
   it('zalogowany zapis wysyła userId i prowadzi do konta', async () => {
@@ -143,34 +209,33 @@ describe('SignupView', () => {
     expect(wrapper.text()).toContain('Zapisy na tę pielgrzymkę są zamknięte lub nie masz do niej dostępu.')
   })
 
-  it('szkic w sessionStorage nie zawiera PESEL ani healthNotes (art. 9 RODO)', async () => {
+  it('szkic w sessionStorage nie zawiera PESEL (identyfikator)', async () => {
     const wrapper = await mountView()
 
     await wrapper.get('input[name="first-name"]').setValue('Jan')
-    await wrapper.get('[name="health-notes"]').setValue('alergia na penicylinę')
+    await wrapper.get('input[name="military-unit"]').setValue('JW 1234')
     await flushPromises()
 
     const draft = readDraft()
     expect(draft).not.toBeNull()
     expect(draft).not.toHaveProperty('pesel')
-    expect(draft).not.toHaveProperty('healthNotes')
     expect(draft).toHaveProperty('firstName', 'Jan')
+    expect(draft).toHaveProperty('militaryUnit', 'JW 1234')
   })
 
-  it('przywracanie szkicu odrzuca pola wrażliwe z zapisów sprzed poprawki', async () => {
+  it('przywracanie szkicu odrzuca PESEL z zapisów sprzed poprawki', async () => {
     sessionStorage.setItem(
       DRAFT_KEY,
-      JSON.stringify({ firstName: 'Jan', pesel: '90010112345', healthNotes: 'alergia na penicylinę' }),
+      JSON.stringify({ firstName: 'Jan', pesel: '90010112345', militaryUnit: 'JW 1234' }),
     )
-    const wrapper = await mountView()
+    await mountView()
     await flushPromises()
 
-    expect((wrapper.get('[name="health-notes"]').element as HTMLTextAreaElement).value).toBe('')
     const draft = readDraft()
     expect(draft).not.toBeNull()
     expect(draft).not.toHaveProperty('pesel')
-    expect(draft).not.toHaveProperty('healthNotes')
     expect(draft).toHaveProperty('firstName', 'Jan')
+    expect(draft).toHaveProperty('militaryUnit', 'JW 1234')
   })
 
   it('szkic jest czyszczony po skutecznym zapisie', async () => {
@@ -200,11 +265,10 @@ describe('SignupView', () => {
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
   })
 
-  it('za długi telefon alarmowy blokuje wysyłkę i przewija do błędu', async () => {
+  it('brak nowych wymaganych pól blokuje wysyłkę i przewija do błędu', async () => {
     const wrapper = await mountView()
 
-    await fillRequired(wrapper, 'jan@example.com')
-    await wrapper.get('input[name="emergency-contact-phone"]').setValue('1'.repeat(41))
+    await wrapper.get('input[name="first-name"]').setValue('Jan')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
