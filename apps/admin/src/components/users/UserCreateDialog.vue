@@ -40,7 +40,7 @@ const pilgrimage = ref<string | null>(null)
 const guardianGroup = ref<string | null>(null)
 const groups = ref<Group[]>([])
 const groupsLoading = ref(false)
-const error = ref('')
+const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
 /** Administrator bez pielgrzymki nie przejdzie reguły create serwera. */
@@ -85,7 +85,7 @@ const reset = (): void => {
   role.value = 'user'
   pilgrimage.value = props.pilgrimageId ?? null
   guardianGroup.value = null
-  error.value = ''
+  errors.value = {}
   busy.value = false
   groups.value = []
 }
@@ -111,19 +111,19 @@ const close = (): void => emit('update:modelValue', false)
 
 const save = async (): Promise<void> => {
   if (blockedByAssignment.value) {
-    error.value = t('users.assignmentRequired')
+    errors.value = { form: t('users.assignmentRequired') }
     return
   }
   const parsed = emailSchema.safeParse(normalizeEmail(email.value))
   if (!parsed.success) {
-    error.value = t(parsed.error.issues[0]?.message ?? 'validation.email')
+    errors.value = { email: t(parsed.error.issues[0]?.message ?? 'validation.email') }
     return
   }
   if (role.value === 'opiekun' && !guardianGroup.value) {
-    error.value = t('users.guardianGroupRequired')
+    errors.value = { guardianGroup: t('users.guardianGroupRequired') }
     return
   }
-  error.value = ''
+  errors.value = {}
   busy.value = true
   try {
     // Opiekun zawsze w kontekście bieżącej pielgrzymki (serwer wymaga
@@ -140,7 +140,7 @@ const save = async (): Promise<void> => {
       ...(role.value === 'opiekun' && guardianGroup.value ? { guardianGroup: guardianGroup.value } : {}),
     })
     if (!created.ok) {
-      Notify.create({ type: 'negative', message: created.error.message || t('common.error') })
+      errors.value = { form: created.error.message || t('common.error') }
       return
     }
     Notify.create({ type: 'positive', message: t('users.created') })
@@ -170,8 +170,8 @@ const save = async (): Promise<void> => {
         >
           {{ t('users.assignmentRequired') }}
         </q-banner>
-        <q-banner v-if="error" dense class="bg-negative text-white">
-          {{ error }}
+        <q-banner v-if="errors && Object.keys(errors).length > 0" dense class="bg-negative text-white">
+          {{ errors.form ?? t('users.invalidField') }}
         </q-banner>
         <q-input
           v-model="email"
@@ -180,8 +180,8 @@ const save = async (): Promise<void> => {
           dense
           type="email"
           autocomplete="email"
-          :error="Boolean(error)"
-          :error-message="error"
+          :error="Boolean(errors.email)"
+          :error-message="errors.email"
           data-testid="admin-user-create-email"
         />
         <q-input
@@ -200,6 +200,8 @@ const save = async (): Promise<void> => {
           :label="t('users.role')"
           outlined
           dense
+          :error="Boolean(errors.role)"
+          :error-message="errors.role"
           data-testid="admin-user-create-role"
         />
         <q-select
@@ -225,6 +227,8 @@ const save = async (): Promise<void> => {
           :label="t('users.guardianGroup')"
           outlined
           dense
+          :error="Boolean(errors.guardianGroup)"
+          :error-message="errors.guardianGroup"
           data-testid="admin-user-create-group"
         />
       </q-card-section>

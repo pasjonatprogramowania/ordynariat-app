@@ -92,7 +92,7 @@ const save = async (): Promise<void> => {
     const existing = found.ok ? found.data.items[0] : undefined
     if (existing) {
       if (existing.role !== functionRole.value) {
-        errors.value = { function: t('participants.functionMismatch') }
+        errors.value = { functionRole: t('participants.functionMismatch') }
         return
       }
       account = existing

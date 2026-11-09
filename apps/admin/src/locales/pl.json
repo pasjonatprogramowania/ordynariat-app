@@ -512,7 +512,8 @@
     "created": "Konto użytkownika utworzone.",
     "guardianGroup": "Grupa",
     "guardianGroupRequired": "Wybierz grupę opiekuna.",
-    "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta."
+    "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta.",
+    "invalidField": "Popraw to pole."
   },
   "consents": {
     "title": "Zgody RODO",
