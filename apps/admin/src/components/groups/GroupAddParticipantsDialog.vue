@@ -8,6 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
+import { formatPhonePl } from '@ordynariat/shared'
 import type { Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { buildParticipantFilter } from '@/utils/participants'
@@ -180,7 +181,7 @@ const save = async (): Promise<void> => {
             </q-item-section>
             <q-item-section>
               <q-item-label>{{ participant.firstName }} {{ participant.lastName }}</q-item-label>
-              <q-item-label caption>{{ participant.phone }}</q-item-label>
+              <q-item-label caption>{{ formatPhonePl(participant.phone) }}</q-item-label>
             </q-item-section>
           </q-item>
         </q-list>

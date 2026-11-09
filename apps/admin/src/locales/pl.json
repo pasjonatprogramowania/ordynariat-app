@@ -238,7 +238,14 @@
     "requestDeletion": "Zgłoś wniosek o usunięcie",
     "requestDeletionNote": "Notatka do wniosku",
     "requestDeletionDone": "Wniosek o usunięcie zapisany.",
-    "deletionRequested": "Wniosek o usunięcie złożony"
+    "deletionRequested": "Wniosek o usunięcie złożony",
+    "function": "Funkcja",
+    "functions": {
+      "user": "uczestnik",
+      "opiekun": "opiekun"
+    },
+    "groupRequiredForGuardian": "Opiekun musi mieć grupę.",
+    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję."
   },
   "groups": {
     "title": "Grupy",
@@ -468,7 +475,7 @@
     "email": "E-mail",
     "role": "Rola",
     "roles": {
-      "user": "pielgrzym",
+      "user": "uczestnik",
       "admin": "organizator",
       "opiekun": "opiekun"
     },
@@ -500,10 +507,11 @@
     "unassigned": "Oczekuje na przypisanie",
     "createTitle": "Dodaj użytkownika",
     "createNameLabel": "Imię i nazwisko (opcjonalnie)",
-    "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres.",
+    "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres. Funkcja decyduje o dostępie: uczestnik, opiekun grupy albo organizator.",
     "created": "Konto użytkownika utworzone.",
     "guardianGroup": "Grupa",
-    "guardianGroupRequired": "Wybierz grupę opiekuna."
+    "guardianGroupRequired": "Wybierz grupę opiekuna.",
+    "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta."
   },
   "consents": {
     "title": "Zgody RODO",

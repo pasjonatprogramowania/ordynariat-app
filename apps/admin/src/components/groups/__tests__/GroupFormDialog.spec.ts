@@ -1,7 +1,8 @@
 /**
- * GroupFormDialog (ADR-0041): opiekun jako link do uczestnika
- * (`leaderParticipantId`), kontakt read-only, fallback do starego tekstu,
- * brak inputu `sort_order` (wartość przechodzi w payloadzie bez zmian).
+ * GroupFormDialog (ADR-0044): opiekun grupy to konto użytkownika z rolą
+ * `opiekun` przypisane przez `users.guardian_group`; kontakt read-only,
+ * fallback do starego tekstu, brak inputu `sort_order` (wartość przechodzi
+ * w payloadzie bez zmian), `leader_participant` nie jest już wysyłany.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import {
@@ -23,9 +24,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Group } from '@ordynariat/shared'
 import GroupFormDialog from '../GroupFormDialog.vue'
 
-const { listPage, getById, create, update } = vi.hoisted(() => ({
-  listPage: vi.fn(),
-  getById: vi.fn(),
+const { usersListPage, setGuardianGroup, create, update } = vi.hoisted(() => ({
+  usersListPage: vi.fn(),
+  setGuardianGroup: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
 }))
@@ -38,7 +39,7 @@ vi.mock('quasar', async (importOriginal) => {
 vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => ({}),
   adminRepos: {
-    participants: { listPage, getById },
+    users: { listPage: usersListPage, setGuardianGroup },
     groups: { create, update },
   },
 }))
@@ -58,29 +59,25 @@ const i18n = createI18n({
         saved: 'Zapisano',
       },
       validation: { name: 'Podaj nazwę.', required: 'Wymagane.' },
-      common: { cancel: 'Anuluj', save: 'Zapisz', error: 'Błąd', loading: 'Ładowanie…', empty: 'Brak' },
+      common: { cancel: 'Anuluj', save: 'Zapisz', error: 'Błąd', loading: 'Ładowanie', empty: 'Brak' },
     },
   },
 })
 
-const leader = {
+const guardian = {
   id: 'u1',
-  pilgrimage: 'p1',
-  firstName: 'Jan',
-  lastName: 'Kowalski',
-  email: 'jan@example.com',
+  email: 'opiekun@example.com',
+  name: 'Opiekun Grupy',
+  role: 'opiekun',
+  assignedPilgrimage: 'p1',
+  guardianGroup: 'g1',
   phone: '600100200',
-  status: 'confirmed',
-  consentProcessing: true,
-  consentHealth: false,
-  consentImage: false,
 }
 
-const groupWithLeader: Group = {
+const groupWithGuardian: Group = {
   id: 'g1',
   pilgrimage: 'p1',
   name: 'Grupa 1',
-  leaderParticipantId: 'u1',
   leaderName: 'Stary Tekst',
   leaderPhone: '+48 000 000 000',
   color: '#8B0000',
@@ -123,27 +120,26 @@ const saveButton = (): HTMLElement => {
 
 afterEach(() => {
   document.body.innerHTML = ''
-  listPage.mockReset()
-  getById.mockReset()
+  usersListPage.mockReset()
+  setGuardianGroup.mockReset()
   create.mockReset()
   update.mockReset()
 })
 
-describe('GroupFormDialog - opiekun jako link (ADR-0041)', () => {
-  it('pokazuje kontakt opiekuna z rekordu i fallback ukrywa stary tekst', async () => {
-    listPage.mockResolvedValue({ ok: true, data: { items: [leader], totalItems: 1, page: 1 } })
-    getById.mockResolvedValue({ ok: true, data: leader })
-    const wrapper = mountDialog(groupWithLeader)
+describe('GroupFormDialog - opiekun z rolą (ADR-0044)', () => {
+  it('pokazuje kontakt opiekuna z konta i ukrywa stary tekst', async () => {
+    usersListPage.mockResolvedValue({ ok: true, data: { items: [guardian], totalItems: 1, page: 1 } })
+    const wrapper = mountDialog(groupWithGuardian)
     await openDialog(wrapper)
 
-    expect(document.body.textContent).toContain('600100200')
+    expect(document.body.textContent).toContain('+48 600 100 200')
     expect(document.body.querySelector('[data-testid="admin-group-leader-legacy"]')).toBeNull()
     wrapper.unmount()
   })
 
-  it('bez linku pokazuje fallback do starego tekstu', async () => {
-    listPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
-    const wrapper = mountDialog({ ...groupWithLeader, leaderParticipantId: undefined })
+  it('bez konta opiekuna pokazuje fallback do starego tekstu', async () => {
+    usersListPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
+    const wrapper = mountDialog(groupWithGuardian)
     await openDialog(wrapper)
 
     const legacy = document.body.querySelector('[data-testid="admin-group-leader-legacy"]')
@@ -151,22 +147,28 @@ describe('GroupFormDialog - opiekun jako link (ADR-0041)', () => {
     wrapper.unmount()
   })
 
-  it('zapis edycji zachowuje sort_order i wysyła leaderParticipantId', async () => {
-    listPage.mockResolvedValue({ ok: true, data: { items: [leader], totalItems: 1, page: 1 } })
-    getById.mockResolvedValue({ ok: true, data: leader })
-    update.mockResolvedValue({ ok: true, data: groupWithLeader })
-    const wrapper = mountDialog(groupWithLeader)
+  it('zapis zachowuje sort_order, nie wysyła leaderParticipantId i przypina opiekuna', async () => {
+    usersListPage.mockResolvedValue({
+      ok: true,
+      data: { items: [{ ...guardian, guardianGroup: undefined }], totalItems: 1, page: 1 },
+    })
+    update.mockResolvedValue({ ok: true, data: groupWithGuardian })
+    setGuardianGroup.mockResolvedValue({ ok: true, data: guardian })
+    const wrapper = mountDialog(groupWithGuardian)
     await openDialog(wrapper)
 
-    // Brak inputu Kolejność w formularzu.
     expect(document.body.textContent).not.toContain('Kolejność')
+    const select = wrapper.findComponent(QSelect)
+    await select.setValue('u1')
+    await flushPromises()
     saveButton().click()
     await flushPromises()
 
     expect(update).toHaveBeenCalledTimes(1)
-    expect(update.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({ sortOrder: 3, leaderParticipantId: 'u1', name: 'Grupa 1' }),
-    )
+    const payload = update.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(payload).toEqual(expect.objectContaining({ sortOrder: 3, name: 'Grupa 1' }))
+    expect('leaderParticipantId' in payload).toBe(false)
+    expect(setGuardianGroup).toHaveBeenCalledWith('u1', 'g1')
     wrapper.unmount()
   })
 })
