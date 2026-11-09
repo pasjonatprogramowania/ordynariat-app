@@ -40,17 +40,13 @@ export const loginAs = async (page: Page, email: string): Promise<void> => {
   try {
     code = await readLastOtp(page, email)
   } catch {
-    // UI mógł już przejść do kroku kodu (pierwsza wysyłka dotarła, ale odczyt
-    // skrzynki się spóźnił) — wtedy nie ma pola e-mail; próbujemy odczytać kod
-    // jeszcze raz zamiast wpisywać nowy adres.
-    if (await codeInput.isVisible().catch(() => false)) {
-      code = await readLastOtp(page, email)
-    } else {
-      const retryEmail = uniqueEmail('e2e-signup-retry')
-      await emailInput.fill(retryEmail)
-      await page.getByTestId('login-submit').click()
-      code = await readLastOtp(page, retryEmail)
-    }
+    // UI mógł już przejść do kroku kodu, więc ponawiamy od świeżej strony:
+    // nowy adres = nowy kod i brak czekania na pole e-mail, którego już nie ma.
+    const retryEmail = uniqueEmail('e2e-signup-retry')
+    await page.goto('/logowanie')
+    await emailInput.fill(retryEmail)
+    await page.getByTestId('login-submit').click()
+    code = await readLastOtp(page, retryEmail)
   }
   await expect(codeInput).toBeVisible()
   await codeInput.fill(code)
