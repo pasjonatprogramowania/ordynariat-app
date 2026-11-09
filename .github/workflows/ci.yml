@@ -115,7 +115,7 @@ jobs:
           if-no-files-found: ignore
 
   quality:
-    name: Bramki repo (migracje, RODO, logi, reguły, sekrety)
+    name: Bramki repo (migracje, logi, reguły, sekrety)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -131,8 +131,8 @@ jobs:
           echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
-      - name: Rejestr RODO (R-01)
-        run: node scripts/check-rodo.mjs
+      # Bramka RODO (scripts/check-rodo.mjs) nie jest uruchamiana w Actions —
+      # na życzenie właściciela produktu; skrypt zostaje do ręcznego użycia.
       - name: Logi bez danych osobowych i OTP (R-05)
         run: node scripts/check-logs.mjs
       - name: Reguły dostępu zgodne z migracjami (R-11)
