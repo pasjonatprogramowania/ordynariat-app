@@ -178,7 +178,11 @@ test('PEN-05: anonim nie widzi participants, ale może się zapisać przy otwart
     last_name: 'Testowy',
     email: `anon-${uid()}@example.com`,
     phone: '600100200',
+    military_unit: '1 Batalion Łączności',
+    rank: 'porucznik',
+    position: 'dowódca plutonu',
     consent_processing: true,
+    consent_image: true,
     consent_version: '2026-10-11-v1',
   })
   assert.equal(created.status, 200, JSON.stringify(created.body))

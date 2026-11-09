@@ -29,7 +29,7 @@ const logout = () => {
       </q-banner>
       <q-btn color="primary" no-caps :label="t('nav.logout')" @click="logout" />
       <div class="text-center q-mt-md">
-        <a :href="userLoginHref" data-testid="admin-no-access-as-user" class="block q-py-sm">
+        <a :href="userLoginHref" data-testid="admin-no-access-as-user" class="block q-py-sm text-primary">
           {{ t('auth.userLogin') }}
         </a>
       </div>

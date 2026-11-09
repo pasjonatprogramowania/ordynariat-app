@@ -141,7 +141,6 @@
     "pointRemoved": "Punkt usunięty",
     "pointError": "Nie udało się zapisać punktu",
     "removePoint": "Usuń",
-    "savePoint": "Zapisz punkt",
     "savePointTitle": "Zapisz punkt na trasie",
     "savePointHint": "Ustaw mapę na wybrane miejsce, a następnie zapisz je tutaj. Punkt będzie widoczny tylko dla Ciebie.",
     "savePointCoords": "Współrzędne: {coords}",
