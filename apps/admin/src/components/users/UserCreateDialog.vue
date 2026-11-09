@@ -4,9 +4,10 @@
  * Tworzy konto jednym żądaniem (e-mail + opcjonalna nazwa, funkcja, grupa
  * opiekuna); konto aktywuje się pierwszym logowaniem kodem OTP.
  *
- * ADR-0044: funkcja to `users.role` — uczestnik (`user`), opiekun i admin
- * (admin tylko dla superadministratora). Opiekun wymaga grupy w kontekście
- * pielgrzymki; uczestnik dziedziczy pielgrzymkę administratora.
+ * ADR-0044: funkcja to `users.role` — opiekun i admin (admin tylko dla
+ * superadministratora). Opiekun wymaga grupy w kontekście pielgrzymki.
+ * ADR-0046: panel Użytkownicy zakłada wyłącznie konta personelu; uczestnicy
+ * powstają w panelu Uczestnicy.
  * Konto administratora bez przypisanej pielgrzymki nie może zakładać kont
  * (reguła serwera) — dialog mówi o tym wprost zamiast pokazywać 400.
  */
@@ -31,11 +32,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
-type CreateRole = 'user' | 'opiekun' | 'admin'
+type CreateRole = 'opiekun' | 'admin'
 
 const email = ref('')
 const name = ref('')
-const role = ref<CreateRole>('user')
+const role = ref<CreateRole>('opiekun')
 const pilgrimage = ref<string | null>(null)
 const guardianGroup = ref<string | null>(null)
 const groups = ref<Group[]>([])
@@ -48,7 +49,6 @@ const blockedByAssignment = computed(() => !props.canGrantAdmin && !props.assign
 
 const roleOptions = computed<{ label: string; value: CreateRole }[]>(() => {
   const options: { label: string; value: CreateRole }[] = [
-    { label: t('users.roles.user'), value: 'user' },
     { label: t('users.roles.opiekun'), value: 'opiekun' },
   ]
   if (props.canGrantAdmin) {
@@ -82,7 +82,7 @@ const loadGroups = async (): Promise<void> => {
 const reset = (): void => {
   email.value = ''
   name.value = ''
-  role.value = 'user'
+  role.value = 'opiekun'
   pilgrimage.value = props.pilgrimageId ?? null
   guardianGroup.value = null
   errors.value = {}
@@ -93,8 +93,13 @@ const reset = (): void => {
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) reset()
+    if (open) {
+      reset()
+      // Domyślnie zakładamy opiekuna — grupy trzeba pobrać od razu.
+      if (role.value === 'opiekun') void loadGroups()
+    }
   },
+  { immediate: true },
 )
 
 watch(role, (next) => {

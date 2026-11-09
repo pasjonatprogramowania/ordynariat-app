@@ -59,6 +59,13 @@ const pagination = ref({
   descending: false,
 })
 const search = ref('')
+/** Panel Użytkownicy pokazuje wyłącznie personel (ADR-0046); filtr zawęża funkcję. */
+const roleFilter = ref<'' | 'admin' | 'opiekun'>('')
+const roleFilterOptions = computed(() => [
+  { label: t('users.allRoles'), value: '' },
+  { label: t('users.roles.admin'), value: 'admin' },
+  { label: t('users.roles.opiekun'), value: 'opiekun' },
+])
 
 const createOpen = ref(false)
 const roleOpen = ref(false)
@@ -108,9 +115,9 @@ const fetchPage = async (): Promise<void> => {
   selected.value = []
   try {
     const q = search.value.trim()
-    // ADR-0044: funkcja osoby to users.role — panel pokazuje też konta
-    // uczestników (role `user`) w zakresie pielgrzymki administratora.
-    const filters: string[] = []
+    // ADR-0046: panel Użytkownicy = personel; uczestnicy są w panelu Uczestnicy.
+    const filters: string[] = ['role != "user"']
+    if (roleFilter.value) filters.push(`role = "${roleFilter.value}"`)
     if (q) filters.push(`email ~ "${esc(q)}"`)
     const load = () =>
       adminRepos.users.listPage({
@@ -157,6 +164,11 @@ watch(search, () => {
     pagination.value.page = 1
     void fetchPage()
   }, 300)
+})
+
+watch(roleFilter, () => {
+  pagination.value.page = 1
+  void fetchPage()
 })
 
 const openRole = (row: AdminUser): void => {
@@ -246,10 +258,22 @@ useRefreshOnResume(() => fetchPage())
 <template>
   <div class="q-layout-padding">
     <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-md-6">
+      <div class="col-12 col-md-5">
         <q-input v-model="search" :label="t('users.search')" outlined dense clearable>
           <template #prepend><q-icon name="mdi-magnify" /></template>
         </q-input>
+      </div>
+      <div class="col-12 col-md-4">
+        <q-select
+          v-model="roleFilter"
+          :options="roleFilterOptions"
+          emit-value
+          map-options
+          :label="t('users.roleFilter')"
+          outlined
+          dense
+          data-testid="admin-users-role-filter"
+        />
       </div>
     </div>
 

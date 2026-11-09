@@ -31,7 +31,10 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
     syncFromRoute: vi.fn(),
     load: vi.fn().mockResolvedValue(undefined),
   },
-  repos: { users: { listPage: vi.fn(), assignPilgrimage: vi.fn(), remove: vi.fn() } },
+  repos: {
+    users: { listPage: vi.fn(), assignPilgrimage: vi.fn(), remove: vi.fn() },
+    groups: { list: vi.fn() },
+  },
 }))
 
 vi.mock('@/stores/adminSession', () => ({
@@ -122,6 +125,7 @@ describe('UsersView - multi-select', () => {
       data: { items: [user('u1', 'a@example.com'), user('u2', 'b@example.com')], totalItems: 2, page: 1 },
     })
     repos.users.assignPilgrimage.mockResolvedValue({ ok: true })
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
   })
 
   it('tabela ma selection multiple', async () => {
@@ -283,6 +287,21 @@ describe('UsersView - przycisk dodawania w dolnym pasku', () => {
     await flushPromises()
 
     expect(repos.users.listPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, sort: '-created' }))
+    wrapper.unmount()
+  })
+
+  it('pokazuje tylko personel i filtruje listę po funkcji', async () => {
+    const wrapper = await mountUsers()
+    const first = repos.users.listPage.mock.calls[0]?.[0] as { filter: string }
+    expect(first.filter).toContain('role != "user"')
+
+    const filter = wrapper.findComponent(QSelect)
+    expect(wrapper.find('[data-testid="admin-users-role-filter"]').exists()).toBe(true)
+    await filter.setValue('admin')
+    await flushPromises()
+
+    const last = repos.users.listPage.mock.calls.at(-1)?.[0] as { filter: string }
+    expect(last.filter).toContain('role = "admin"')
     wrapper.unmount()
   })
 })

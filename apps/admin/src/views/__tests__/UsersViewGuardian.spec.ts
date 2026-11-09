@@ -1,6 +1,6 @@
 /**
- * UsersView dla ADR-0044: lista pokazuje wszystkie funkcje w zakresie
- * pielgrzymki (także role `user`), a wyszukiwanie dokłada tylko frazę.
+ * UsersView dla ADR-0046: panel pokazuje wyłącznie personel (bez roli `user`);
+ * wyszukiwanie dokłada frazę e-mail, a filtr funkcji zawęża rolę.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import {
@@ -37,7 +37,10 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
     syncFromRoute: vi.fn(),
     load: vi.fn().mockResolvedValue(undefined),
   },
-  repos: { users: { listPage: vi.fn(), assignPilgrimage: vi.fn(), remove: vi.fn() } },
+  repos: {
+    users: { listPage: vi.fn(), assignPilgrimage: vi.fn(), remove: vi.fn() },
+    groups: { list: vi.fn() },
+  },
 }))
 
 vi.mock('@/stores/adminSession', () => ({
@@ -90,35 +93,33 @@ async function mountUsers() {
   return wrapper
 }
 
-describe('UsersView - funkcje kont (ADR-0044)', () => {
+describe('UsersView - zakres personelu (ADR-0046)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''
     repos.users.listPage.mockReset()
+    repos.groups.list.mockReset()
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
     repos.users.listPage.mockResolvedValue({
       ok: true,
       data: {
-        items: [
-          userRow('u1', 'a@example.com', 'admin'),
-          userRow('u2', 'o@example.com', 'opiekun'),
-          userRow('u3', 'u@example.com', 'user'),
-        ],
-        totalItems: 3,
+        items: [userRow('u1', 'a@example.com', 'admin'), userRow('u2', 'o@example.com', 'opiekun')],
+        totalItems: 2,
         page: 1,
       },
     })
   })
 
-  it('zapytanie startowe nie odcina roli user', async () => {
+  it('zapytanie startowe odcina role user', async () => {
     const wrapper = await mountUsers()
 
     expect(repos.users.listPage).toHaveBeenCalled()
     const options = repos.users.listPage.mock.calls[0]?.[0] as { filter?: string }
-    expect(options.filter ?? '').not.toContain('role != "user"')
+    expect(options.filter ?? '').toContain('role != "user"')
     wrapper.unmount()
   })
 
-  it('wyszukiwanie dokłada tylko frazę e-mail', async () => {
+  it('wyszukiwanie dokłada frazę e-mail i nie gubi filtra personelu', async () => {
     const wrapper = await mountUsers()
     await wrapper.findComponent(QInput).setValue('o@example.com')
     await new Promise((r) => setTimeout(r, 400))
@@ -126,17 +127,17 @@ describe('UsersView - funkcje kont (ADR-0044)', () => {
 
     const last = repos.users.listPage.mock.calls.at(-1)?.[0] as { filter?: string }
     expect(last.filter ?? '').toContain('email ~ "o@example.com"')
-    expect(last.filter ?? '').not.toContain('role != "user"')
+    expect(last.filter ?? '').toContain('role != "user"')
     wrapper.unmount()
   })
 
-  it('tabela pokazuje uczestników, opiekunów i organizatorów', async () => {
+  it('tabela pokazuje tylko personel', async () => {
     const wrapper = await mountUsers()
     const table = wrapper.findComponent(QTable)
     const rows = table.props('rows') as Array<{ role: string }>
 
-    expect(rows).toHaveLength(3)
-    expect(rows.some((row) => row.role === 'user')).toBe(true)
+    expect(rows).toHaveLength(2)
+    expect(rows.some((row) => row.role === 'user')).toBe(false)
     wrapper.unmount()
   })
 })
