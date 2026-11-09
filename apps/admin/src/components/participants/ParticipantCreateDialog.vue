@@ -66,6 +66,30 @@ watch(
 
 const close = (): void => emit('update:modelValue', false)
 
+/** Mapuje błąd serwera (pole z `error.details[0].path`) na pole formularza. */
+const mapServerError = (error: {
+  details?: ReadonlyArray<{ path: string }>
+  serverMessage?: string
+  message: string
+}): Record<string, string> => {
+  const field = error.details?.[0]?.path
+  const target =
+    field === 'email'
+      ? 'email'
+      : field === 'phone'
+        ? 'phone'
+        : field === 'first_name'
+          ? 'firstName'
+          : field === 'last_name'
+            ? 'lastName'
+            : field === 'role'
+              ? 'functionRole'
+              : field === 'guardian_group'
+                ? 'groupId'
+                : 'form'
+  return { [target]: error.serverMessage || error.message }
+}
+
 const save = async (): Promise<void> => {
   const first = firstName.value.trim()
   const last = lastName.value.trim()
@@ -99,7 +123,7 @@ const save = async (): Promise<void> => {
       if (functionRole.value === 'opiekun' && groupId.value && existing.guardianGroup !== groupId.value) {
         const attached = await adminRepos.users.setGuardianGroup(existing.id, groupId.value)
         if (!attached.ok) {
-          errors.value = { form: attached.error.message || t('common.error') }
+          errors.value = mapServerError(attached.error)
           return
         }
       }
@@ -112,7 +136,7 @@ const save = async (): Promise<void> => {
         ...(functionRole.value === 'opiekun' && groupId.value ? { guardianGroup: groupId.value } : {}),
       })
       if (!createdAccount.ok) {
-        errors.value = { form: createdAccount.error.message || t('common.error') }
+        errors.value = mapServerError(createdAccount.error)
         return
       }
       account = createdAccount.data
@@ -130,7 +154,7 @@ const save = async (): Promise<void> => {
       consentImage: false,
     })
     if (!result.ok) {
-      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      errors.value = mapServerError(result.error)
       return
     }
     let created = result.data
@@ -143,7 +167,8 @@ const save = async (): Promise<void> => {
       if (linked.ok) {
         created = linked.data
       } else {
-        Notify.create({ type: 'negative', message: linked.error.message || t('common.error') })
+        errors.value = mapServerError(linked.error)
+        return
       }
     }
     if (groupId.value) {
@@ -155,7 +180,8 @@ const save = async (): Promise<void> => {
       if (grouped.ok) {
         created = grouped.data
       } else {
-        Notify.create({ type: 'negative', message: grouped.error.message || t('common.error') })
+        errors.value = mapServerError(grouped.error)
+        return
       }
     }
     Notify.create({ type: 'positive', message: t('participants.createdOk') })

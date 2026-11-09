@@ -23,6 +23,7 @@ export const toAppError = (error: unknown): AppError => {
     return {
       kind: error.kind,
       message: error.message,
+      ...(error.serverMessage ? { serverMessage: error.serverMessage } : {}),
       status: error.status || undefined,
       retryable: error.retryable,
       ...(details ? { details } : {}),

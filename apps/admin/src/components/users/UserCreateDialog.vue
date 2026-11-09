@@ -140,7 +140,18 @@ const save = async (): Promise<void> => {
       ...(role.value === 'opiekun' && guardianGroup.value ? { guardianGroup: guardianGroup.value } : {}),
     })
     if (!created.ok) {
-      errors.value = { form: created.error.message || t('common.error') }
+      const field = created.error.details?.[0]?.path
+      const target =
+        field === 'email'
+          ? 'email'
+          : field === 'role'
+            ? 'role'
+            : field === 'guardian_group'
+              ? 'guardianGroup'
+              : field === 'assigned_pilgrimage'
+                ? 'pilgrimage'
+                : 'form'
+      errors.value = { [target]: created.error.serverMessage || created.error.message }
       return
     }
     Notify.create({ type: 'positive', message: t('users.created') })
