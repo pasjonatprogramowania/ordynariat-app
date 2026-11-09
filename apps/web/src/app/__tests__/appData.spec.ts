@@ -12,9 +12,6 @@ const state = vi.hoisted(() => {
       restore: vi.fn(() => {
         order.push('restore')
       }),
-      logout: vi.fn(() => {
-        order.push('logout')
-      }),
       refresh: vi.fn().mockResolvedValue({ ok: true }),
       refreshUser: vi.fn().mockResolvedValue({ ok: true }),
       handoffToAdmin: vi.fn(),
@@ -106,7 +103,6 @@ describe('initAppData', () => {
     state.favorites.load.mockClear()
     state.userPoints.load.mockClear()
     state.session.restore.mockClear()
-    state.session.logout.mockClear()
     state.queue.resetBackoff.mockClear()
     state.queue.flush.mockClear()
     state.queue.clear.mockClear()
@@ -189,28 +185,6 @@ describe('initAppData', () => {
 
     expect(state.queue.resetBackoff).toHaveBeenCalled()
     expect(state.queue.flush).toHaveBeenCalled()
-    dispose()
-  })
-
-  it('?switch=1 z linku panelu czyści sesję pielgrzyma przed odczytem bramek', async () => {
-    state.session.isAuthenticated = true
-    state.session.user = { email: 'demo@admin.pl' }
-    window.history.replaceState({}, '', '/logowanie?switch=1')
-    try {
-      const dispose = initAppData(() => {})
-      await flushPromises()
-      expect(state.session.logout).toHaveBeenCalledTimes(1)
-      dispose()
-    } finally {
-      window.history.replaceState({}, '', '/')
-    }
-  })
-
-  it('bez ?switch=1 start nie wylogowuje', async () => {
-    state.session.isAuthenticated = true
-    const dispose = initAppData(() => {})
-    await flushPromises()
-    expect(state.session.logout).not.toHaveBeenCalled()
     dispose()
   })
 })

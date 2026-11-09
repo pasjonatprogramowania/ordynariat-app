@@ -14,7 +14,6 @@ import { useUserPointsStore } from '@/stores/userPoints'
 import { markSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
-import { wantsAccountSwitch } from '@/utils/accountSwitch'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
@@ -28,10 +27,6 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
-  // Jawne przełączenie konta linkiem z panelu (?switch=1): czyścimy sesję
-  // pielgrzyma ZANIM bramki i strażnik demo-admina ją odczytają, inaczej
-  // link zapętla się między aplikacjami (bramka gościa / powrót do panelu).
-  if (wantsAccountSwitch()) session.logout()
   // Od tego momentu wolno opróżniać kolejkę - request ma już token (A-04).
   markSessionReady()
 
