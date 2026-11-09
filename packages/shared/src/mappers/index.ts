@@ -127,6 +127,7 @@ export const toUser = (record: unknown): Result<User> => {
     role: raw.role,
     activePilgrimage: text(raw.active_pilgrimage),
     assignedPilgrimage: text(raw.assigned_pilgrimage),
+    guardianGroup: text(raw.guardian_group),
     isSuperadmin: bool(raw.is_superadmin, false),
     consentMarketing: bool(raw.consent_marketing, false),
     lastLoginAt: text(raw.last_login_at),
@@ -142,6 +143,7 @@ export const toRawUser = (user: Partial<User>): RawRecord =>
     role: user.role,
     active_pilgrimage: user.activePilgrimage,
     assigned_pilgrimage: user.assignedPilgrimage,
+    guardian_group: user.guardianGroup,
     is_superadmin: user.isSuperadmin,
     consent_marketing: user.consentMarketing,
     last_login_at: user.lastLoginAt,
@@ -234,6 +236,7 @@ export const toGroup = (record: unknown): Result<Group> => {
     name: raw.name,
     leaderName: text(raw.leader_name),
     leaderPhone: text(raw.leader_phone),
+    leaderParticipantId: text(raw.leader_participant),
     color: text(raw.color),
     capacity: number(raw.capacity),
     sortOrder: number(raw.sort_order),
@@ -247,6 +250,7 @@ export const toRawGroup = (group: Partial<Group>): RawRecord =>
     name: group.name,
     leader_name: group.leaderName,
     leader_phone: group.leaderPhone,
+    leader_participant: group.leaderParticipantId,
     color: group.color,
     capacity: group.capacity,
     sort_order: group.sortOrder,
@@ -287,6 +291,7 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentVersion: text(raw.consent_version),
     consentAt: text(raw.consent_at),
     consentSource: raw.consent_source === '' ? undefined : (raw.consent_source ?? undefined),
+    consentCustomType: text(raw.consent_custom_type),
     consentIpHash: text(raw.consent_ip_hash),
     deletionRequestedAt: text(raw.deletion_requested_at),
     createdAt: text(raw.created),
@@ -360,7 +365,14 @@ export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecor
   if (patch.status !== undefined) raw.status = patch.status
   if (patch.groupId !== undefined) raw.group = patch.groupId ?? ''
   if (patch.notes !== undefined) raw.notes = patch.notes ?? ''
+  if (patch.firstName !== undefined) raw.first_name = patch.firstName
+  if (patch.lastName !== undefined) raw.last_name = patch.lastName
+  if (patch.email !== undefined) raw.email = patch.email
   if (patch.phone !== undefined) raw.phone = patch.phone
+  if (patch.birthDate !== undefined) raw.birth_date = patch.birthDate ?? ''
+  if (patch.militaryUnit !== undefined) raw.military_unit = patch.militaryUnit
+  if (patch.rank !== undefined) raw.rank = patch.rank
+  if (patch.position !== undefined) raw.position = patch.position
   if (patch.shirtSize !== undefined) raw.shirt_size = patch.shirtSize ?? ''
   if (patch.healthNotes !== undefined) raw.health_notes = patch.healthNotes ?? ''
   if (patch.emergencyContactName !== undefined) raw.emergency_contact_name = patch.emergencyContactName ?? ''
@@ -371,6 +383,7 @@ export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecor
   if (patch.consentImage !== undefined) raw.consent_image = patch.consentImage
   if (patch.consentVersion !== undefined) raw.consent_version = patch.consentVersion
   if (patch.consentSource !== undefined) raw.consent_source = patch.consentSource
+  if (patch.consentCustomType !== undefined) raw.consent_custom_type = patch.consentCustomType
   if (patch.deletionRequestedAt !== undefined) raw.deletion_requested_at = patch.deletionRequestedAt ?? ''
   return raw
 }

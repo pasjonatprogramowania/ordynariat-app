@@ -1,5 +1,6 @@
 /**
- * Edycja rekordu uczestnika (E3-05): PATCH wyłącznie ze zmienionymi polami,
+ * Edycja rekordu uczestnika (E3-05): pola z formularza zapisu plus decyzje
+ * organizatora (status, grupa). PATCH wyłącznie ze zmienionymi polami,
  * mapowanie błędów serwera na pola formularza i brak PESEL w formularzu.
  */
 import { describe, expect, it } from 'vitest'
@@ -23,6 +24,9 @@ const participant: Participant = {
   birthDate: '1990-01-01',
   pesel: '90010112345',
   address: 'ul. Przykładowa 1',
+  militaryUnit: '1 Brygada Pancerna',
+  rank: 'kapral',
+  position: 'dowódca drużyny',
   shirtSize: 'M',
   emergencyContactName: 'Anna',
   emergencyContactPhone: '987654321',
@@ -38,13 +42,24 @@ const participant: Participant = {
 }
 
 describe('toParticipantForm', () => {
-  it('przenosi tylko pola edytowalne - bez PESEL i e-maila', () => {
+  it('przenosi pola z formularza zapisu - bez PESEL i bez pól organizatora sprzed zmiany', () => {
     const form = toParticipantForm(participant)
 
     expect(form).not.toHaveProperty('pesel')
-    expect(form).not.toHaveProperty('email')
+    expect(form).not.toHaveProperty('shirtSize')
+    expect(form).not.toHaveProperty('healthNotes')
+    expect(form).not.toHaveProperty('emergencyContactName')
+    expect(form).not.toHaveProperty('emergencyContactPhone')
+    expect(form).not.toHaveProperty('notes')
     expect(form.status).toBe('pending')
     expect(form.groupId).toBe('g1')
+    expect(form.firstName).toBe('Jan')
+    expect(form.lastName).toBe('Kowalski')
+    expect(form.email).toBe('jan@example.com')
+    expect(form.birthDate).toBe('1990-01-01')
+    expect(form.militaryUnit).toBe('1 Brygada Pancerna')
+    expect(form.rank).toBe('kapral')
+    expect(form.position).toBe('dowódca drużyny')
   })
 })
 
@@ -59,30 +74,48 @@ describe('buildParticipantAdminPatch', () => {
     expect(buildParticipantAdminPatch(participant, form)).toEqual({ phone: '500600700' })
   })
 
+  it('zmiana nazwiska i e-maila wysyła wyłącznie te pola', () => {
+    const form = {
+      ...toParticipantForm(participant),
+      lastName: 'Nowak',
+      email: 'jan.nowak@example.com',
+    }
+    expect(buildParticipantAdminPatch(participant, form)).toEqual({
+      lastName: 'Nowak',
+      email: 'jan.nowak@example.com',
+    })
+  })
+
+  it('wyczyszczenie daty urodzenia wysyła null', () => {
+    const form = { ...toParticipantForm(participant), birthDate: '   ' }
+    expect(buildParticipantAdminPatch(participant, form)).toEqual({ birthDate: null })
+  })
+
   it('brak zmian daje pusty patch (żadnego PATCH-a)', () => {
     expect(buildParticipantAdminPatch(participant, toParticipantForm(participant))).toEqual({})
   })
 
-  it('wyczyszczenie grupy i notatki wysyła null', () => {
-    const form = { ...toParticipantForm(participant), groupId: null, notes: '   ' }
-    expect(buildParticipantAdminPatch(participant, form)).toEqual({ groupId: null, notes: null })
+  it('wyczyszczenie grupy wysyła null', () => {
+    const form = { ...toParticipantForm(participant), groupId: null }
+    expect(buildParticipantAdminPatch(participant, form)).toEqual({ groupId: null })
   })
 
-  it('patch nigdy nie zawiera PESEL ani e-maila', () => {
+  it('patch nigdy nie zawiera PESEL', () => {
     const form = { ...toParticipantForm(participant), status: 'cancelled' as const, phone: '111222333' }
     const patch = buildParticipantAdminPatch(participant, form)
 
     expect(JSON.stringify(patch)).not.toContain('pesel')
-    expect(JSON.stringify(patch)).not.toContain('email')
   })
 })
 
 describe('błędy zapisu', () => {
   it('mapuje nazwy pól z API na pola formularza', () => {
     expect(formFieldFromServer('phone')).toBe('phone')
-    expect(formFieldFromServer('shirt_size')).toBe('shirtSize')
-    expect(formFieldFromServer('emergency_contact_phone')).toBe('emergencyContactPhone')
+    expect(formFieldFromServer('first_name')).toBe('firstName')
+    expect(formFieldFromServer('email')).toBe('email')
+    expect(formFieldFromServer('military_unit')).toBe('militaryUnit')
     expect(formFieldFromServer('group')).toBe('groupId')
+    expect(formFieldFromServer('shirt_size')).toBeNull()
     expect(formFieldFromServer('nieznane')).toBeNull()
   })
 

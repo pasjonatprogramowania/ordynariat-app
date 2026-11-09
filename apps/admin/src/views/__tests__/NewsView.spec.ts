@@ -63,7 +63,7 @@ const setGrid = async (value: boolean): Promise<void> => {
 }
 
 const { sessionState, contextState, repos } = vi.hoisted(() => ({
-  sessionState: { repos: null as unknown },
+  sessionState: { repos: null as unknown, canEdit: true, isStaff: true },
   contextState: {
     available: [
       { id: 'p1', name: 'Pielgrzymka A' },
@@ -95,13 +95,14 @@ vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => contextState,
 }))
 
-const newsItem = (id: string, title: string) => ({
+const newsItem = (id: string, title: string, authorName?: string) => ({
   id,
   pilgrimage: 'p1',
   title,
   body: `Treść ${title}`,
   isPublished: true,
   publishedAt: '2026-05-01',
+  ...(authorName ? { authorName } : {}),
 })
 
 async function mountNews() {
@@ -195,6 +196,21 @@ describe('NewsView - multi-select jak w Uczestnikach', () => {
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
 
+  it('kolumna pokazuje autora wpisu, brak autora to myślnik', async () => {
+    await setGrid(false)
+    repos.news.listPage.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        items: [newsItem('n1', 'Ogłoszenie A', 'Anna Admin'), newsItem('n2', 'Ogłoszenie B')],
+      },
+    })
+    const wrapper = await mountNews()
+    const html = wrapper.find('[data-testid="admin-news-list"]').html()
+    expect(html).toContain('Anna Admin')
+    expect(html).toContain('—')
+    wrapper.unmount()
+  })
+
   it('karta w grid ma checkbox 44x44 (slot select)', async () => {
     await setGrid(true)
     const wrapper = await mountNews()
@@ -222,6 +238,18 @@ describe('NewsView - multi-select jak w Uczestnikach', () => {
 })
 
 describe('NewsView - pasek akcji zbiorczych', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await selectAllLoaded()
+    const table = wrapper.find('[data-testid="admin-news-list"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const bulk = wrapper.find('[data-testid="bulk-bar"]')
+    expect(bulk.exists()).toBe(true)
+    expect(bulk.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    wrapper.unmount()
+  })
   afterEach(() => {
     document.body.innerHTML = ''
   })

@@ -85,6 +85,8 @@ const props = defineProps<{
   modelValue: MediaLinks
   existingImage?: string | null
   existingFile?: string | null
+  /** Ukryj inputy URL (zostają pickery z dysku) - np. formularz ogłoszeń. */
+  hideUrls?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: MediaLinks] }>()
 
@@ -148,6 +150,7 @@ const onFilePicked = (value: File | File[] | null): void => {
   <div class="media-links-editor">
     <div class="admin-form">
       <q-input
+        v-if="!hideUrls"
         :model-value="modelValue.imageUrl"
         label="Zdjęcie (URL)"
         outlined
@@ -181,6 +184,7 @@ const onFilePicked = (value: File | File[] | null): void => {
         {{ t('news.storedFile') }}: {{ existingImage }}
       </p>
       <q-input
+        v-if="!hideUrls"
         :model-value="modelValue.fileUrl"
         label="Plik (URL)"
         outlined
@@ -218,6 +222,7 @@ const onFilePicked = (value: File | File[] | null): void => {
         {{ t('news.storedFile') }}: {{ existingFile }}
       </p>
       <q-input
+        v-if="!hideUrls"
         :model-value="modelValue.linkUrl"
         label="Link (URL)"
         outlined
@@ -229,6 +234,7 @@ const onFilePicked = (value: File | File[] | null): void => {
         @update:model-value="patch('linkUrl', $event)"
       />
       <q-input
+        v-if="!hideUrls"
         :model-value="modelValue.linkTitle"
         label="Tytuł linku"
         outlined
@@ -239,15 +245,15 @@ const onFilePicked = (value: File | File[] | null): void => {
       />
     </div>
 
-    <div v-if="imageUrl" class="q-mt-md">
+    <div v-if="!hideUrls && imageUrl" class="q-mt-md">
       <ImagePreview :src="imageUrl" alt="Podgląd zdjęcia" :height="140" />
     </div>
 
-    <div v-if="linkUrl" class="q-mt-md">
+    <div v-if="!hideUrls && linkUrl" class="q-mt-md">
       <RichLink :url="linkUrl" :title="modelValue.linkTitle" />
     </div>
 
-    <div v-if="fileUrl" class="q-mt-md">
+    <div v-if="!hideUrls && fileUrl" class="q-mt-md">
       <a class="media-links-editor__file" :href="fileUrl" target="_blank" rel="noopener noreferrer" download>
         <q-icon name="mdi-download" size="20px" />
         <span class="media-links-editor__file-url">{{ fileUrl }}</span>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * Dialog edycji uczestnika (E3-05): walidacja zod, PATCH tylko ze zmienionymi
+ * Dialog edycji uczestnika (E3-05): pola z formularza zapisu plus decyzje
+ * organizatora (status, grupa). Walidacja zod, PATCH tylko ze zmienionymi
  * polami, obsługa konfliktu (409), braku uprawnień (403) i błędów pól (422).
  *
- * PESEL nie jest polem formularza - edytuje się wyłącznie dane administracyjne
- * i kontaktowe (ADR-0010 § 2).
+ * PESEL nie jest polem formularza - edytuje się wyłącznie dane z zapisu
+ * i decyzje administracyjne (ADR-0010 § 2).
  */
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -13,7 +14,6 @@ import { participantAdminEditSchema } from '@ordynariat/shared'
 import type { Group, Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import {
-  SHIRT_SIZES,
   buildParticipantAdminPatch,
   formFieldFromServer,
   participantEditErrorKind,
@@ -177,20 +177,20 @@ const save = async (): Promise<void> => {
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-sm-6">
             <q-input
-              v-model="form.phone"
-              :label="t('participants.phone')"
-              :error="Boolean(errors.phone)"
-              :error-message="errors.phone"
+              v-model="form.firstName"
+              :label="t('participants.firstName')"
+              :error="Boolean(errors.firstName)"
+              :error-message="errors.firstName"
               outlined
               dense
             />
           </div>
           <div class="col-12 col-sm-6">
-            <q-select
-              v-model="form.shirtSize"
-              :options="SHIRT_SIZES"
-              clearable
-              :label="t('participants.shirtSize')"
+            <q-input
+              v-model="form.lastName"
+              :label="t('participants.lastName')"
+              :error="Boolean(errors.lastName)"
+              :error-message="errors.lastName"
               outlined
               dense
             />
@@ -200,20 +200,24 @@ const save = async (): Promise<void> => {
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-sm-6">
             <q-input
-              v-model="form.emergencyContactName"
-              :label="t('participants.emergencyContactName')"
-              :error="Boolean(errors.emergencyContactName)"
-              :error-message="errors.emergencyContactName"
+              v-model="form.email"
+              type="email"
+              autocomplete="email"
+              :label="t('participants.email')"
+              :error="Boolean(errors.email)"
+              :error-message="errors.email"
               outlined
               dense
             />
           </div>
           <div class="col-12 col-sm-6">
             <q-input
-              v-model="form.emergencyContactPhone"
-              :label="t('participants.emergencyContactPhone')"
-              :error="Boolean(errors.emergencyContactPhone)"
-              :error-message="errors.emergencyContactPhone"
+              v-model="form.phone"
+              type="tel"
+              autocomplete="tel"
+              :label="t('participants.phone')"
+              :error="Boolean(errors.phone)"
+              :error-message="errors.phone"
               outlined
               dense
             />
@@ -221,24 +225,46 @@ const save = async (): Promise<void> => {
         </div>
 
         <q-input
-          v-model="form.healthNotes"
-          :label="t('participants.healthNotes')"
-          type="textarea"
-          autogrow
+          v-model="form.birthDate"
+          type="date"
+          :label="t('participants.birthDate')"
+          :error="Boolean(errors.birthDate)"
+          :error-message="errors.birthDate"
           outlined
           dense
-          :error="Boolean(errors.healthNotes)"
-          :error-message="errors.healthNotes"
         />
 
         <q-input
-          v-model="form.notes"
-          :label="t('participants.notes')"
-          type="textarea"
-          autogrow
+          v-model="form.militaryUnit"
+          :label="t('participants.militaryUnit')"
+          :error="Boolean(errors.militaryUnit)"
+          :error-message="errors.militaryUnit"
           outlined
           dense
         />
+
+        <div class="row q-col-gutter-sm">
+          <div class="col-12 col-sm-6">
+            <q-input
+              v-model="form.rank"
+              :label="t('participants.rank')"
+              :error="Boolean(errors.rank)"
+              :error-message="errors.rank"
+              outlined
+              dense
+            />
+          </div>
+          <div class="col-12 col-sm-6">
+            <q-input
+              v-model="form.position"
+              :label="t('participants.position')"
+              :error="Boolean(errors.position)"
+              :error-message="errors.position"
+              outlined
+              dense
+            />
+          </div>
+        </div>
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">

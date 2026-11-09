@@ -2,15 +2,20 @@
 /**
  * Formularz grupy - tworzenie i edycja (E3-07).
  * Walidacja przez groupFormSchema; kolor wyłącznie z palety GROUP_COLORS.
+ * Opiekun to link do uczestnika (ADR-0041): `ParticipantSelect` + kontakt
+ * read-only; stare kolumny tekstowe służą jako fallback, UI ich nie zapisuje.
+ * Kolumna `sort_order` zostaje w bazie, ale nie ma inputu - wartość
+ * przechodzi w payloadzie bez zmian.
  */
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { groupFormSchema } from '@ordynariat/shared'
-import type { Group } from '@ordynariat/shared'
+import type { Group, Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { isValidGroupColor } from '@/utils/groups'
 import GroupColorPicker from './GroupColorPicker.vue'
+import ParticipantSelect from './ParticipantSelect.vue'
 
 const { t } = useI18n()
 
@@ -19,34 +24,51 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: '
 
 const form = ref({
   name: '',
-  leaderName: '',
-  leaderPhone: '',
+  leaderParticipantId: null as string | null,
   capacity: undefined as number | undefined,
   color: '',
-  sortOrder: undefined as number | undefined,
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
+/** Rekord wybranego opiekuna - kontakt read-only bez drugiego żądania. */
+const leader = ref<Participant | null>(null)
+/** Stary tekst opiekuna (fallback, gdy brak linku) - tylko do wyświetlenia. */
+const legacyLeader = ref({ name: '', phone: '' })
+/** `sort_order` bez inputu - przechodzi w payloadzie bez zmian. */
+const sortOrder = ref<number | undefined>(undefined)
 
-const resetFromGroup = (): void => {
+const resetFromGroup = async (): Promise<void> => {
   form.value = {
     name: props.group?.name ?? '',
-    leaderName: props.group?.leaderName ?? '',
-    leaderPhone: props.group?.leaderPhone ?? '',
+    leaderParticipantId: props.group?.leaderParticipantId ?? null,
     capacity: props.group?.capacity,
     color: props.group?.color ?? '',
-    sortOrder: props.group?.sortOrder,
   }
+  leader.value = null
+  legacyLeader.value = {
+    name: props.group?.leaderName ?? '',
+    phone: props.group?.leaderPhone ?? '',
+  }
+  sortOrder.value = props.group?.sortOrder
   errors.value = {}
+  const leaderId = props.group?.leaderParticipantId
+  if (leaderId) {
+    const result = await adminRepos.participants.getById(leaderId)
+    if (result.ok) leader.value = result.data
+  }
 }
 
 // Otwarcie dialogu zawsze startuje ze świeżych danych edytowanej grupy.
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) resetFromGroup()
+    if (open) void resetFromGroup()
   },
 )
+
+const onLeaderPicked = (participant: Participant | null): void => {
+  leader.value = participant
+}
 
 const close = (): void => emit('update:modelValue', false)
 
@@ -54,11 +76,10 @@ const save = async (): Promise<void> => {
   const parsed = groupFormSchema.safeParse({
     pilgrimage: props.pilgrimageId,
     name: form.value.name.trim(),
-    leaderName: form.value.leaderName.trim() || undefined,
-    leaderPhone: form.value.leaderPhone.trim() || undefined,
+    leaderParticipantId: form.value.leaderParticipantId ?? undefined,
     color: form.value.color || undefined,
     capacity: form.value.capacity,
-    sortOrder: form.value.sortOrder,
+    sortOrder: sortOrder.value,
   })
   const next: Record<string, string> = {}
   if (!parsed.success) {
@@ -74,14 +95,14 @@ const save = async (): Promise<void> => {
   if (!parsed.success || next.color) return
   busy.value = true
   try {
-    const payload = {
+    // `null` odpina opiekuna (relacja czyszczona jak w `assignParticipants`).
+    const payload: Partial<Group> & { leaderParticipantId: string | null } = {
       pilgrimage: props.pilgrimageId,
       name: parsed.data.name,
-      leaderName: parsed.data.leaderName,
-      leaderPhone: parsed.data.leaderPhone,
+      leaderParticipantId: form.value.leaderParticipantId,
       color: parsed.data.color,
       capacity: parsed.data.capacity,
-      sortOrder: parsed.data.sortOrder,
+      sortOrder: sortOrder.value,
     }
     const result = props.group
       ? await adminRepos.groups.update(props.group.id, payload, {
@@ -117,8 +138,22 @@ const save = async (): Promise<void> => {
           outlined
           dense
         />
-        <q-input v-model="form.leaderName" :label="t('groups.leaderName')" outlined dense />
-        <q-input v-model="form.leaderPhone" :label="t('groups.leaderPhone')" outlined dense />
+        <ParticipantSelect
+          v-model="form.leaderParticipantId"
+          :pilgrimage-id="props.pilgrimageId"
+          :label="t('groups.leaderName')"
+          @picked="onLeaderPicked"
+        />
+        <div v-if="leader" class="text-body2 q-mb-sm" data-testid="admin-group-leader-contact">
+          {{ leader.phone }} · {{ leader.email }}
+        </div>
+        <div
+          v-else-if="legacyLeader.name || legacyLeader.phone"
+          class="text-body2 text-grey-7 q-mb-sm"
+          data-testid="admin-group-leader-legacy"
+        >
+          {{ [legacyLeader.name, legacyLeader.phone].filter(Boolean).join(' — ') }}
+        </div>
         <q-input
           v-model.number="form.capacity"
           :label="t('groups.capacity')"
@@ -126,16 +161,6 @@ const save = async (): Promise<void> => {
           min="1"
           outlined
           dense
-        />
-        <q-input
-          v-model.number="form.sortOrder"
-          type="number"
-          :label="t('common.sortOrder')"
-          outlined
-          dense
-          clearable
-          :error="Boolean(errors.sortOrder)"
-          :error-message="errors.sortOrder"
         />
         <div>
           <div class="text-caption q-mb-xs">{{ t('groups.color') }}</div>

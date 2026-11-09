@@ -121,7 +121,9 @@ test('S-02: anonim nie tworzy konta i nie rozróżnia nowego adresu od istnieją
     passwordConfirm: 'Testowe-haslo-12345',
   })
   for (const result of [fresh, existing]) {
-    assert.ok([403, 404].includes(result.status), `publiczny POST: ${result.status}`)
+    // Odmowa reguły create (wyrażenie, nie null): PB zwraca 400 z pustym data,
+    // nie 403 (403 dotyczy wyłącznie reguły null dla superusera).
+    assert.ok([400, 403, 404].includes(result.status), `publiczny POST: ${result.status}`)
     assert.ok(!result.body?.id, 'odpowiedź nie może ujawniać rekordu konta')
   }
   assert.equal(fresh.status, existing.status, 'status zdradza istnienie konta')

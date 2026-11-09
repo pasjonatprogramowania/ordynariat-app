@@ -292,6 +292,47 @@ describe('DocumentFormDialog', () => {
     expect(createDoc).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it('odchudzony: brak pola fileUrl, hintu zewnętrznego i kolejności w DOM', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const text = document.body.textContent ?? ''
+    expect(text, 'hint zewnętrzny nadal w DOM').not.toContain('…albo link')
+    expect(text, 'etykieta Adres pliku nadal w DOM').not.toContain('Adres pliku')
+    const labels = wrapper.findAllComponents(QInput).map((i) => String(i.props('label') ?? ''))
+    expect(labels, `nieoczekiwane inputy: ${labels.join(', ')}`).toEqual(['Nazwa', 'Opis'])
+    wrapper.unmount()
+  })
+
+  it('odchudzony: payload bez fileUrl i sortOrder', async () => {
+    createDoc.mockResolvedValue(okDoc())
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await wrapper.findAllComponents(QInput)[0]?.setValue('Regulamin')
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(createDoc).toHaveBeenCalledTimes(1)
+    const payload = createDoc.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(payload.fileUrl, 'payload zawiera fileUrl').toBeUndefined()
+    expect(payload.sortOrder, 'payload zawiera sortOrder').toBeUndefined()
+    expect(payload.name).toBe('Regulamin')
+    wrapper.unmount()
+  })
+
+  it('odchudzony negatywny: pusta nazwa blokuje zapis', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(createDoc).not.toHaveBeenCalled()
+    expect(createWithFile).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
 })
 
 describe('NewsFormDialog', () => {
@@ -310,7 +351,7 @@ describe('NewsFormDialog', () => {
 
     const inputs = wrapper.findAllComponents(QInput)
     await inputs[0]?.setValue('Zbiórka')
-    await inputs[2]?.setValue('Zbiórka o 8:00 przed kościołem.')
+    await inputs[1]?.setValue('Zbiórka o 8:00 przed kościołem.')
     const media = wrapper.findComponent(MediaLinksEditor)
     const pickers = media.findAllComponents(QFile)
     expect(pickers).toHaveLength(2)

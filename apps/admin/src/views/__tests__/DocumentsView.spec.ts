@@ -53,7 +53,7 @@ const setGrid = async (value: boolean): Promise<void> => {
 }
 
 const { sessionState, contextState, repos } = vi.hoisted(() => ({
-  sessionState: { repos: null as unknown },
+  sessionState: { repos: null as unknown, canEdit: true, isStaff: true },
   contextState: {
     available: [
       { id: 'p1', name: 'Pielgrzymka A' },
@@ -215,6 +215,18 @@ describe('DocumentsView - multi-select jak w Uczestnikach', () => {
 })
 
 describe('DocumentsView - pasek akcji zbiorczych', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await selectAllLoaded()
+    const table = wrapper.find('[data-testid="admin-documents-list"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const bulk = wrapper.find('[data-testid="bulk-bar"]')
+    expect(bulk.exists()).toBe(true)
+    expect(bulk.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    wrapper.unmount()
+  })
   afterEach(() => {
     document.body.innerHTML = ''
   })

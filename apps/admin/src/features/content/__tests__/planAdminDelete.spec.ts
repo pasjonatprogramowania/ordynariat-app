@@ -49,7 +49,7 @@ vi.mock('@/stores/adminSession', () => {
     accessLogs: { logClientEvent: vi.fn() },
   }
   return {
-    useAdminSessionStore: () => ({ repos }),
+    useAdminSessionStore: () => ({ repos, canEdit: true, isStaff: true }),
     adminRepos: repos,
   }
 })

@@ -8,7 +8,7 @@
  */
 import type { ContentProvenance } from './provenance.js'
 
-export type UserRole = 'user' | 'admin'
+export type UserRole = 'user' | 'admin' | 'opiekun'
 export type PilgrimageStatus = 'draft' | 'published' | 'archived'
 export type ParticipantStatus = 'pending' | 'confirmed' | 'waitlist' | 'cancelled'
 export type EventType = 'departure' | 'mass' | 'meal' | 'rest' | 'prayer' | 'transport' | 'other'
@@ -83,6 +83,8 @@ export interface User {
   activePilgrimage?: string
   /** Pielgrzymka przypisana ręcznie przez superadministratora. */
   assignedPilgrimage?: string
+  /** Grupa, której opiekunem jest użytkownik roli `opiekun` (ADR-0042). */
+  guardianGroup?: string
   /** Widzi wszystkie pielgrzymki; docelowo jedno konto w systemie. */
   isSuperadmin?: boolean
   consentMarketing: boolean
@@ -143,6 +145,8 @@ export interface Group {
   name: string
   leaderName?: string
   leaderPhone?: string
+  /** Opiekun jako link do uczestnika tej pielgrzymki (ADR-0041). */
+  leaderParticipantId?: string | null
   color?: string
   capacity?: number
   sortOrder?: number
@@ -179,6 +183,8 @@ export interface Participant {
   consentVersion?: string
   consentAt?: string
   consentSource?: ConsentSource
+  /** Własna nazwa typu zgody `other` (E3-14); pusta = brak zgody własnej. */
+  consentCustomType?: string
   consentIpHash?: string
   deletionRequestedAt?: string
   /** Znaczniki czasu z bazy - potrzebne do wykrycia konfliktu edycji. */
@@ -402,7 +408,11 @@ export interface ConsentEntry {
   id: string
   participantId: string
   participantName: string
+  /** Relacja uczestnika do konta użytkownika (`participants.user`, pusty = zapis papierowy). */
+  userId: string | null
   type: ConsentType
+  /** Własna nazwa typu dla `other` (z `consent_custom_type`); `null` dla typów stałych. */
+  customType: string | null
   textVersion: string
   acceptedAt: string
   source: ConsentSource
@@ -505,11 +515,20 @@ export interface ParticipantAdminEdit extends ParticipantEdit {
   status?: ParticipantStatus
   groupId?: string | null
   notes?: string | null
+  // Pola z formularza zapisu (edycja organizatora):
+  firstName?: string
+  lastName?: string
+  email?: string
+  birthDate?: string | null
+  militaryUnit?: string
+  rank?: string
+  position?: string
   consentProcessing?: boolean
   consentHealth?: boolean
   consentImage?: boolean
   consentVersion?: string
   consentSource?: ConsentSource
+  consentCustomType?: string
   deletionRequestedAt?: string | null
 }
 

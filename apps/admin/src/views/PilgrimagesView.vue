@@ -19,6 +19,8 @@ const router = useRouter()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
 const canManage = computed(() => session.isSuperadmin)
+/** Opiekun (ADR-0042): read-only - edycja i bulk ukryte, archive/delete/create już tylko superadmin. */
+const canEdit = computed(() => session.canEdit)
 const { isGrid } = useResponsiveTable()
 
 const statusFilter = ref<PilgrimageStatus | null>(null)
@@ -211,6 +213,24 @@ const confirmBulkDelete = async (): Promise<void> => {
       />
     </div>
 
+    <div v-if="canEdit" data-testid="admin-pilgrimages-bulk">
+      <BulkActionsBar :count="selected.length" @delete="bulkDeleteOpen = true" />
+    </div>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canManage"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('pilgrimages.create')"
+        class="utd-admin-bar__button"
+        data-testid="admin-pilgrimage-create"
+        style="min-height: 44px"
+        @click="openCreate"
+      />
+    </div>
+
     <q-table
       v-model:selected="selected"
       separator="horizontal"
@@ -264,6 +284,7 @@ const confirmBulkDelete = async (): Promise<void> => {
                 @click="openParticipants(props.row)"
               />
               <q-btn
+                v-if="canEdit"
                 flat
                 no-caps
                 color="primary"
@@ -347,6 +368,7 @@ const confirmBulkDelete = async (): Promise<void> => {
               @click="openParticipants(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -381,27 +403,10 @@ const confirmBulkDelete = async (): Promise<void> => {
         </ResponsiveTableCard>
       </template>
     </q-table>
-
-    <div data-testid="admin-pilgrimages-bulk">
-      <BulkActionsBar :count="selected.length" @delete="bulkDeleteOpen = true" />
-    </div>
-
-    <div class="utd-admin-bar">
-      <q-btn
-        v-if="canManage"
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('pilgrimages.create')"
-        class="utd-admin-bar__button"
-        data-testid="admin-pilgrimage-create"
-        style="min-height: 44px"
-        @click="openCreate"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <PilgrimageFormDialog
+      v-if="canEdit"
       v-model="formOpen"
       :pilgrimage="editTarget"
       :taken-slugs="takenSlugs"

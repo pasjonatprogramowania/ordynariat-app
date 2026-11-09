@@ -932,6 +932,27 @@ describe('użytkownicy (akcje zbiorcze)', () => {
     })
   })
 
+  it('create przekazuje rolę opiekuna z grupą gdy podane', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'u9', email: 'o@example.com', role: 'opiekun', assigned_pilgrimage: 'p1' }),
+    )
+
+    const result = await new UsersRepository(client()).create({
+      email: 'o@example.com',
+      role: 'opiekun',
+      assignedPilgrimage: 'p1',
+      guardianGroup: 'g1',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(calls[0]?.body).toMatchObject({
+      email: 'o@example.com',
+      role: 'opiekun',
+      assigned_pilgrimage: 'p1',
+      guardian_group: 'g1',
+    })
+  })
+
   it('create zwraca błąd walidacji gdy serwer odeśle uszkodzony rekord', async () => {
     installFetch(() => jsonResponse({ id: 'u9', email: 123 }))
 

@@ -40,7 +40,10 @@ const { contextState, repos } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@/stores/adminSession', () => ({ useAdminSessionStore: () => ({}), adminRepos: repos }))
+vi.mock('@/stores/adminSession', () => ({
+  useAdminSessionStore: () => ({ canEdit: true, isStaff: true, user: null }),
+  adminRepos: repos,
+}))
 vi.mock('@/stores/adminContext', () => ({ useAdminContextStore: () => contextState }))
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -102,6 +105,26 @@ async function mountParticipants() {
 }
 
 describe('ParticipantsView - multi-select', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await mountParticipants()
+    await wrapper
+      .findComponent('[data-testid="admin-participants-select-all"]')
+      .findComponent(QCheckbox)
+      .setValue(true)
+    await flushPromises()
+    const table = wrapper.find('[data-testid="admin-participants-table"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const selectAll = wrapper.find('[data-testid="admin-participants-select-all"]')
+    expect(selectAll.exists()).toBe(true)
+    expect(selectAll.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const bulk = wrapper.find('[data-testid="bulk-bar"]')
+    expect(bulk.exists()).toBe(true)
+    expect(bulk.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    wrapper.unmount()
+  })
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''

@@ -33,7 +33,7 @@ export const useAdminContextStore = defineStore('adminContext', () => {
     const task = (async (): Promise<void> => {
       const session = useAdminSessionStore()
       // Rola `user` nie może wywołać żadnego żądania do kolekcji panelu (E3-02).
-      if (!session.isAuthenticated || !session.isAdmin) return
+      if (!session.isAuthenticated || !session.isStaff) return
       loading.value = true
       const result = await adminRepos.pilgrimages.list({ perPage: 100, sort: '-start_date' })
       loading.value = false

@@ -13,7 +13,7 @@ import { Notify } from 'quasar'
 import type { NewsItem } from '@ordynariat/shared'
 import { newsFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import NewsFormDialog from '@/components/content/NewsFormDialog.vue'
@@ -27,6 +27,10 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): czyta listę i może dodawać aktualności; edycja/usuwanie tylko organizator. */
+const canEdit = computed(() => session.canEdit)
+const canCreate = computed(() => session.isStaff)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -75,6 +79,7 @@ const columns = computed(() => [
     sortable: true,
   },
   { name: 'status', label: t('news.status'), field: 'isPublished', align: 'left' as const },
+  { name: 'author', label: t('news.author'), field: 'authorName', align: 'left' as const },
   { name: 'actions', label: t('news.actions'), field: 'id', align: 'right' as const },
 ])
 
@@ -330,6 +335,53 @@ useRefreshOnResume(() => {
       />
     </div>
 
+    <BulkActionsBar
+      v-if="canEdit"
+      :count="selected.length"
+      show-assign
+      :assign-label="t('bulk.assign')"
+      show-publish
+      :publish-label="t('bulk.publish')"
+      @delete="askBulkDelete"
+      @assign="moveOpen = true"
+      @publish="askBulkPublish"
+    />
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-news-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-news-export"
+        style="min-height: 44px"
+        @click="exportNews"
+      />
+      <q-btn
+        v-if="canCreate"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('news.create')"
+        class="utd-admin-bar__button"
+        @click="openCreate"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
       v-model:selected="selected"
@@ -357,9 +409,13 @@ useRefreshOnResume(() => {
           </q-badge>
         </q-td>
       </template>
+      <template #body-cell-author="props">
+        <q-td :props="props">{{ props.row.authorName ?? '—' }}</q-td>
+      </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-pencil"
@@ -368,6 +424,7 @@ useRefreshOnResume(() => {
             @click="openEdit(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-delete"
@@ -388,6 +445,10 @@ useRefreshOnResume(() => {
             <span class="rtc-value">{{ formatDate(props.row.publishedAt) }}</span>
           </div>
           <div class="rtc-field">
+            <span class="rtc-label">{{ t('news.author') }}</span>
+            <span class="rtc-value">{{ props.row.authorName ?? '—' }}</span>
+          </div>
+          <div class="rtc-field">
             <span class="rtc-label">{{ t('news.status') }}</span>
             <span class="rtc-value">
               <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
@@ -397,6 +458,7 @@ useRefreshOnResume(() => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -405,6 +467,7 @@ useRefreshOnResume(() => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -416,17 +479,6 @@ useRefreshOnResume(() => {
         </ResponsiveTableCard>
       </template>
     </q-table>
-
-    <BulkActionsBar
-      :count="selected.length"
-      show-assign
-      :assign-label="t('bulk.assign')"
-      show-publish
-      :publish-label="t('bulk.publish')"
-      @delete="askBulkDelete"
-      @assign="moveOpen = true"
-      @publish="askBulkPublish"
-    />
 
     <MoveDialog v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
 
@@ -474,38 +526,6 @@ useRefreshOnResume(() => {
       </q-card>
     </q-dialog>
 
-    <div class="utd-admin-bar">
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-news-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-news-export"
-        style="min-height: 44px"
-        @click="exportNews"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('news.create')"
-        class="utd-admin-bar__button"
-        @click="openCreate"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <NewsFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :news="editTarget" @saved="fetchList" />

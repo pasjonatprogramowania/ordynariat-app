@@ -10,7 +10,7 @@ import { Notify } from 'quasar'
 import { canPublishContent, prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
@@ -23,6 +23,9 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -444,6 +447,52 @@ useRefreshOnResume(() => {
       @update:model-value="toggleSelectAll"
     />
 
+    <BulkActionsBar
+      v-if="canEdit"
+      :count="selected.length"
+      show-assign
+      show-publish
+      :publish-label="publishLabel"
+      @delete="bulkDeleteOpen = true"
+      @assign="moveOpen = true"
+      @publish="bulkPublishOpen = true"
+    />
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-prayers-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-prayers-export"
+        style="min-height: 44px"
+        @click="exportPrayers"
+      />
+      <q-btn
+        v-if="canEdit"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('prayers.create')"
+        class="utd-admin-bar__button"
+        @click="openCreate"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
       v-model:selected="selected"
@@ -475,6 +524,7 @@ useRefreshOnResume(() => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-pencil"
@@ -484,6 +534,7 @@ useRefreshOnResume(() => {
             @click="openEdit(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
@@ -496,6 +547,7 @@ useRefreshOnResume(() => {
             @click="togglePublish(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-delete"
@@ -535,6 +587,7 @@ useRefreshOnResume(() => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -543,6 +596,7 @@ useRefreshOnResume(() => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -553,6 +607,7 @@ useRefreshOnResume(() => {
               @click="togglePublish(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -564,52 +619,10 @@ useRefreshOnResume(() => {
         </ResponsiveTableCard>
       </template>
     </q-table>
-
-    <BulkActionsBar
-      :count="selected.length"
-      show-assign
-      show-publish
-      :publish-label="publishLabel"
-      @delete="bulkDeleteOpen = true"
-      @assign="moveOpen = true"
-      @publish="bulkPublishOpen = true"
-    />
-
-    <div class="utd-admin-bar">
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-prayers-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-prayers-export"
-        style="min-height: 44px"
-        @click="exportPrayers"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('prayers.create')"
-        class="utd-admin-bar__button"
-        @click="openCreate"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <PrayerFormDialog
+      v-if="canEdit"
       v-model="formOpen"
       :pilgrimage-id="pilgrimageId"
       :prayer="editTarget"
@@ -617,6 +630,7 @@ useRefreshOnResume(() => {
     />
 
     <ImportDialog
+      v-if="canEdit"
       v-model="importOpen"
       :title="t('prayers.title')"
       template-filename="modlitwy-wzor.csv"
@@ -628,6 +642,7 @@ useRefreshOnResume(() => {
     />
 
     <MoveDialog
+      v-if="canEdit"
       v-model="moveOpen"
       :title="`${t('bulk.moveTitle')} (${selected.length})`"
       @save="onMoveSave"

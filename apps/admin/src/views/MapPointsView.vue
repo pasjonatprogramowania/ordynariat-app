@@ -14,7 +14,7 @@ import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
 import { mapPointFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
@@ -30,6 +30,9 @@ import { downloadCsv, toCsv } from '@/utils/csv'
 const { t, te } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -703,6 +706,64 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       />
     </div>
 
+    <div v-if="canEdit" data-testid="admin-mappoints-bulk">
+      <BulkActionsBar
+        :count="selectedPoints.length"
+        show-assign
+        show-publish
+        :publish-label="pointsPublishLabel"
+        @delete="bulkDeletePointsOpen = true"
+        @assign="moveOpen = true"
+        @publish="bulkPublishPointsOpen = true"
+      />
+    </div>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-mappoints-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-mappoints-export"
+        style="min-height: 44px"
+        @click="exportMapPoints"
+      />
+      <q-btn
+        v-if="canEdit"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('mapPoints.create')"
+        class="utd-admin-bar__button"
+        @click="openCreate"
+      />
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-ray-start-arrow"
+        :label="t('mapRoutes.create')"
+        class="utd-admin-bar__button"
+        :disable="points.length < 2"
+        @click="openCreateRoute"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
       v-model:selected="selectedPoints"
@@ -733,6 +794,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             color="primary"
@@ -744,6 +806,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
             @click.stop="openEdit(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-delete"
@@ -780,6 +843,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -788,6 +852,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -801,18 +866,6 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       </template>
     </q-table>
 
-    <div data-testid="admin-mappoints-bulk">
-      <BulkActionsBar
-        :count="selectedPoints.length"
-        show-assign
-        show-publish
-        :publish-label="pointsPublishLabel"
-        @delete="bulkDeletePointsOpen = true"
-        @assign="moveOpen = true"
-        @publish="bulkPublishPointsOpen = true"
-      />
-    </div>
-
     <h2 class="text-subtitle1 q-mt-lg q-mb-sm">{{ t('mapRoutes.title') }}</h2>
 
     <div v-if="isGrid" class="row items-center q-mb-sm">
@@ -821,6 +874,16 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         :label="t('common.selectAll')"
         data-testid="admin-maproutes-select-all"
         style="min-width: 44px; min-height: 44px"
+      />
+    </div>
+
+    <div v-if="canEdit" data-testid="admin-maproutes-bulk">
+      <BulkActionsBar
+        :count="selectedRoutes.length"
+        show-publish
+        :publish-label="routesPublishLabel"
+        @delete="bulkDeleteRoutesOpen = true"
+        @publish="bulkPublishRoutesOpen = true"
       />
     </div>
 
@@ -853,6 +916,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             color="primary"
@@ -864,6 +928,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
             @click.stop="openEditRoute(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-delete"
@@ -900,6 +965,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -908,6 +974,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
               @click="openEditRoute(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -920,62 +987,10 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         </ResponsiveTableCard>
       </template>
     </q-table>
-
-    <div data-testid="admin-maproutes-bulk">
-      <BulkActionsBar
-        :count="selectedRoutes.length"
-        show-publish
-        :publish-label="routesPublishLabel"
-        @delete="bulkDeleteRoutesOpen = true"
-        @publish="bulkPublishRoutesOpen = true"
-      />
-    </div>
-
-    <div class="utd-admin-bar">
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-mappoints-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-mappoints-export"
-        style="min-height: 44px"
-        @click="exportMapPoints"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('mapPoints.create')"
-        class="utd-admin-bar__button"
-        @click="openCreate"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-ray-start-arrow"
-        :label="t('mapRoutes.create')"
-        class="utd-admin-bar__button"
-        :disable="points.length < 2"
-        @click="openCreateRoute"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <MapPointFormDialog
+      v-if="canEdit"
       v-model="formOpen"
       :pilgrimage-id="pilgrimageId"
       :point="formTarget"
@@ -984,6 +999,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
     />
 
     <ImportDialog
+      v-if="canEdit"
       v-model="importOpen"
       :title="t('mapPoints.title')"
       template-filename="punkty-mapy-wzor.csv"
@@ -995,6 +1011,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
     />
 
     <MapRouteFormDialog
+      v-if="canEdit"
       v-model="routeFormOpen"
       :pilgrimage-id="pilgrimageId"
       :points="points"
@@ -1056,7 +1073,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       </q-card>
     </q-dialog>
 
-    <MoveDialog v-model="moveOpen" :title="moveTitle" @save="confirmMovePoints" />
+    <MoveDialog v-if="canEdit" v-model="moveOpen" :title="moveTitle" @save="confirmMovePoints" />
 
     <q-dialog v-model="bulkDeletePointsOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px" data-testid="admin-mappoints-bulk-delete">

@@ -39,10 +39,8 @@ const targetOptions = computed(() => context.available.map((p) => ({ label: p.na
 const targets = ref<string[]>([])
 const name = ref('')
 const description = ref('')
-const fileUrl = ref('')
 const pickedFile = ref<File | File[] | null>(null)
 const fileError = ref('')
-const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -66,10 +64,8 @@ watch(
     const doc = props.document
     name.value = doc?.name ?? ''
     description.value = doc?.description ?? ''
-    fileUrl.value = doc?.fileUrl ?? ''
     pickedFile.value = null
     fileError.value = ''
-    sortOrder.value = doc?.sortOrder ?? null
     isPublished.value = doc?.isPublished ?? false
     targets.value = doc ? [] : [props.pilgrimageId]
     errors.value = {}
@@ -83,8 +79,6 @@ const save = async (): Promise<void> => {
   const base = {
     name: name.value.trim(),
     description: description.value.trim() || undefined,
-    fileUrl: fileUrl.value.trim() || undefined,
-    sortOrder: sortOrder.value ?? undefined,
     isPublished: isPublished.value,
   }
   const resolved = resolveTargets(targets.value, props.pilgrimageId)
@@ -214,27 +208,7 @@ const save = async (): Promise<void> => {
         <p v-else-if="document?.file" class="text-caption text-grey-7">
           {{ t('documents.fileStored') }}: {{ document.file }}
         </p>
-        <p class="text-caption text-grey-7">{{ t('documents.fileExternalHint') }}</p>
-        <q-input
-          v-model="fileUrl"
-          :label="t('documents.fileUrl')"
-          hint="/documents/... albo http(s)://..."
-          outlined
-          stack-label
-          :error="Boolean(errors.fileUrl)"
-          :error-message="errors.fileUrl"
-        />
         <q-toggle v-model="isPublished" :label="t('documents.published')" />
-        <q-input
-          v-model.number="sortOrder"
-          type="number"
-          :label="t('common.sortOrder')"
-          outlined
-          stack-label
-          clearable
-          :error="Boolean(errors.sortOrder)"
-          :error-message="errors.sortOrder"
-        />
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">

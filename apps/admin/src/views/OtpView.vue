@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Weryfikacja kodu OTP w panelu. Konto bez roli `admin` kończy na ekranie
- * braku uprawnień - bez wylogowywania (użytkownik może być też pielgrzymem).
+ * Weryfikacja kodu OTP w panelu. Konto bez roli personelu (`admin`/`opiekun`,
+ * ADR-0042) kończy na ekranie braku uprawnień - bez wylogowywania
+ * (użytkownik może być też pielgrzymem).
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,7 +26,7 @@ const valid = computed(() =>
 const email = computed(() => session.pendingEmail)
 
 const afterLogin = async (): Promise<void> => {
-  if (!session.isAdmin) {
+  if (!session.isStaff) {
     await router.push({ name: 'admin-no-access' })
     return
   }

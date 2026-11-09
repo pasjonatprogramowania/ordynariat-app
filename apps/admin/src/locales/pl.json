@@ -131,12 +131,9 @@
     "capacity": "Limit miejsc",
     "contactName": "Osoba kontaktowa",
     "contactPhone": "Telefon kontaktowy",
-    "contactEmail": "E-mail kontaktowy",
     "enrollmentOpen": "Zapisy otwarte",
     "enrollmentOpensAt": "Zapisy od",
     "enrollmentClosesAt": "Zapisy do",
-    "privacyPolicyUrl": "Polityka prywatności (URL)",
-    "icalToken": "Token kalendarza",
     "collectPesel": "Zbieraj numer PESEL",
     "retentionMonths": "Retencja danych (miesiące)",
     "dataPolicy": "Konfiguracja zbieranych danych",
@@ -194,8 +191,6 @@
     "shirtSize": "Rozmiar koszulki",
     "pesel": "PESEL",
     "emergencyContact": "Kontakt w nagłym wypadku",
-    "emergencyContactName": "Imię i nazwisko kontaktu",
-    "emergencyContactPhone": "Telefon kontaktu",
     "consents": "Zgody",
     "consent": {
       "processing": "Przetwarzanie danych",
@@ -440,9 +435,6 @@
     "draft": "Szkic",
     "publishedAt": "Data publikacji",
     "author": "Osoba odpowiedzialna",
-    "authorName": "Imię i nazwisko",
-    "authorRole": "Funkcja",
-    "authorPhone": "Telefon",
     "empty": "Brak ogłoszeń w tej pielgrzymce.",
     "saved": "Ogłoszenie zapisane.",
     "removed": "Ogłoszenie usunięte.",
@@ -477,7 +469,8 @@
     "role": "Rola",
     "roles": {
       "user": "pielgrzym",
-      "admin": "organizator"
+      "admin": "organizator",
+      "opiekun": "opiekun"
     },
     "createdAt": "Utworzono",
     "lastLoginAt": "Ostatnie logowanie",
@@ -508,7 +501,9 @@
     "createTitle": "Dodaj użytkownika",
     "createNameLabel": "Imię i nazwisko (opcjonalnie)",
     "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres.",
-    "created": "Konto użytkownika utworzone."
+    "created": "Konto użytkownika utworzone.",
+    "guardianGroup": "Grupa",
+    "guardianGroupRequired": "Wybierz grupę opiekuna."
   },
   "consents": {
     "title": "Zgody RODO",
@@ -730,7 +725,6 @@
     "fileStored": "Zapisany plik",
     "fileTooBig": "Plik jest za duży (maks. 20 MB).",
     "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX.",
-    "fileExternalHint": "…albo wklej link zewnętrzny powyżej.",
     "published": "Widoczny dla pielgrzymów",
     "empty": "Brak dokumentów",
     "saved": "Dokument zapisany.",

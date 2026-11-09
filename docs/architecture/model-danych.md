@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji e911b17 2026-11-08 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji dee7ebb 2026-11-09 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -679,6 +679,7 @@ erDiagram
         text color
         autodate created
         text leader_name
+        relation leader_participant "-> participants"
         text leader_phone
         text name "wymagane"
         relation pilgrimage "-> pilgrimages"
@@ -733,6 +734,7 @@ erDiagram
         text address
         date birth_date
         date consent_at
+        text consent_custom_type
         bool consent_health
         bool consent_image
         text consent_ip_hash
@@ -898,6 +900,7 @@ erDiagram
         relation assigned_pilgrimage "-> pilgrimages"
         bool consent_marketing
         bool demo_all_pilgrimages
+        relation guardian_group "-> groups"
         bool is_superadmin
         date last_login_at
         text phone
@@ -905,9 +908,11 @@ erDiagram
     }
     events ||--o{ push_outbox : event
     groups ||--o{ participants : group
+    groups ||--o{ users : guardian_group
     groups }o--o{ events : groups
     map_points ||--o{ map_routes : from
     map_points ||--o{ map_routes : to
+    participants ||--o{ groups : leader_participant
     pilgrimages ||--o{ access_logs : pilgrimage
     pilgrimages ||--o{ content_imports : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
@@ -1032,6 +1037,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
 | groups.leader_name | text | tak | okres pielgrzymki + 12 mies. |
+| groups.leader_participant | relation | nie | brak danych osobowych |
 | groups.leader_phone | text | tak | okres pielgrzymki + 12 mies. |
 | groups.name | text | tak | okres pielgrzymki + 12 mies. |
 | groups.pilgrimage | relation | nie | brak danych osobowych |
@@ -1078,6 +1084,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | participants.address | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.birth_date | date | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
 | participants.consent_at | date | nie | brak danych osobowych |
+| participants.consent_custom_type | text | nie | brak danych osobowych |
 | participants.consent_health | bool | nie | brak danych osobowych |
 | participants.consent_image | bool | nie | brak danych osobowych |
 | participants.consent_ip_hash | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
@@ -1219,6 +1226,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | users.assigned_pilgrimage | relation | nie | brak danych osobowych |
 | users.consent_marketing | bool | nie | brak danych osobowych |
 | users.demo_all_pilgrimages | bool | nie | brak danych osobowych |
+| users.guardian_group | relation | nie | brak danych osobowych |
 | users.is_superadmin | bool | nie | brak danych osobowych |
 | users.last_login_at | date | tak | okres pielgrzymki + 12 mies. |
 | users.phone | text | tak | okres pielgrzymki + 12 mies. |

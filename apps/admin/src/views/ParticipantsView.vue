@@ -22,7 +22,7 @@ import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import {
@@ -43,6 +43,10 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only, tylko własna grupa. */
+const canEdit = computed(() => session.canEdit)
+const guardianGroupId = computed(() => session.user?.guardianGroup ?? null)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -171,7 +175,8 @@ const fetchPage = async (): Promise<void> => {
         filter: {
           pilgrimageId: pilgrimageId.value,
           status: statusFilter.value,
-          groupId: groupFilter.value,
+          // Opiekun widzi tylko swoją grupę - filtr serwerowy (liczniki się zgadzają).
+          groupId: guardianGroupId.value ?? groupFilter.value,
           search: search.value,
         },
       })
@@ -337,7 +342,7 @@ const exportFilter = computed(() =>
   buildParticipantFilter({
     pilgrimageId: pilgrimageId.value,
     status: statusFilter.value,
-    groupId: groupFilter.value,
+    groupId: guardianGroupId.value ?? groupFilter.value,
     search: search.value,
   }),
 )
@@ -438,6 +443,8 @@ onMounted(async () => {
   await context.load()
   const groupResult = await adminRepos.groups.list(pilgrimageId.value)
   if (groupResult.ok) groups.value = groupResult.data
+  // Opiekun: filtr grupy zablokowany na własnej grupie (ADR-0042).
+  if (guardianGroupId.value) groupFilter.value = guardianGroupId.value
   await fetchPage()
 })
 
@@ -492,6 +499,7 @@ useRefreshOnResume(async () => {
           outlined
           dense
           clearable
+          :disable="Boolean(guardianGroupId)"
         />
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
@@ -514,6 +522,7 @@ useRefreshOnResume(async () => {
         style="min-height: 44px"
       />
       <BulkActionsBar
+        v-if="canEdit"
         :count="selected.length"
         show-assign
         :assign-label="t('participants.assignGroup')"
@@ -537,6 +546,41 @@ useRefreshOnResume(async () => {
     >
       {{ t('context.missing') }}. {{ t('context.missingHint') }}
     </q-banner>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('participants.create')"
+        class="utd-admin-bar__button"
+        data-testid="admin-participants-add"
+        style="min-height: 44px"
+        @click="createOpen = true"
+      />
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-participants-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-export-open"
+        @click="exportOpen = true"
+      />
+    </div>
 
     <q-table
       v-model:pagination="pagination"
@@ -590,11 +634,11 @@ useRefreshOnResume(async () => {
                 <q-item-section avatar><q-icon name="mdi-eye" /></q-item-section>
                 <q-item-section>{{ t('common.open') }}</q-item-section>
               </q-item>
-              <q-item v-close-popup clickable @click="openEdit(props.row)">
+              <q-item v-if="canEdit" v-close-popup clickable @click="openEdit(props.row)">
                 <q-item-section avatar><q-icon name="mdi-pencil" /></q-item-section>
                 <q-item-section>{{ t('common.edit') }}</q-item-section>
               </q-item>
-              <q-item v-close-popup clickable @click="askDelete(props.row)">
+              <q-item v-if="canEdit" v-close-popup clickable @click="askDelete(props.row)">
                 <q-item-section avatar><q-icon name="mdi-delete" color="negative" /></q-item-section>
                 <q-item-section class="text-negative">{{ t('common.delete') }}</q-item-section>
               </q-item>
@@ -611,6 +655,7 @@ useRefreshOnResume(async () => {
               :to="{ name: 'admin-participant', params: { id: props.row.id } }"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -620,6 +665,7 @@ useRefreshOnResume(async () => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -678,6 +724,7 @@ useRefreshOnResume(async () => {
               :to="{ name: 'admin-participant', params: { id: props.row.id } }"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -686,6 +733,7 @@ useRefreshOnResume(async () => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -703,42 +751,10 @@ useRefreshOnResume(async () => {
         </div>
       </template>
     </q-table>
-
-    <div class="utd-admin-bar">
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('participants.create')"
-        class="utd-admin-bar__button"
-        data-testid="admin-participants-add"
-        style="min-height: 44px"
-        @click="createOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-participants-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-export-open"
-        @click="exportOpen = true"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <ParticipantCreateDialog
+      v-if="canEdit"
       v-model="createOpen"
       :pilgrimage-id="pilgrimageId"
       :groups="groups"
@@ -746,7 +762,7 @@ useRefreshOnResume(async () => {
     />
 
     <ParticipantEditDialog
-      v-if="editTarget"
+      v-if="editTarget && canEdit"
       v-model="editOpen"
       :participant="editTarget"
       :groups="groups"
@@ -755,6 +771,7 @@ useRefreshOnResume(async () => {
     />
 
     <AssignParticipantsDialog
+      v-if="canEdit"
       v-model="assignOpen"
       :pilgrimage-id="pilgrimageId"
       :participant-ids="selectedIds"
@@ -773,6 +790,7 @@ useRefreshOnResume(async () => {
     />
 
     <ImportDialog
+      v-if="canEdit"
       v-model="importOpen"
       :title="t('participants.title')"
       template-filename="uczestnicy-wzor.csv"
