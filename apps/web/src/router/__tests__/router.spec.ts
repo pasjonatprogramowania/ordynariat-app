@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import router from '../index'
 import { installAuthGuard } from '../guards'
 
@@ -35,5 +36,64 @@ describe('router - bramki sesji', () => {
     await router.push('/logowanie')
 
     expect(router.currentRoute.value.name).toBe('moje-konto')
+  })
+})
+
+describe('router - jawne przełączenie konta (?switch=1)', () => {
+  const makeSwitchRouter = (session: { isAuthenticated: boolean; logout: () => void }) => {
+    const testRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: '/logowanie',
+          name: 'logowanie',
+          component: { template: '<div />' },
+          meta: { guestOnly: true },
+        },
+        {
+          path: '/moje-konto',
+          name: 'moje-konto',
+          component: { template: '<div />' },
+          meta: { requiresAuth: true },
+        },
+      ],
+    })
+    installAuthGuard(testRouter, () => session)
+    return testRouter
+  }
+
+  it('?switch=1 + zalogowany wylogowuje raz i ląduje na logowaniu', async () => {
+    const session = {
+      isAuthenticated: true,
+      logout: vi.fn(() => {
+        session.isAuthenticated = false
+      }),
+    }
+    const testRouter = makeSwitchRouter(session)
+
+    await testRouter.push('/logowanie?switch=1')
+
+    expect(session.logout).toHaveBeenCalledTimes(1)
+    expect(testRouter.currentRoute.value.name).toBe('logowanie')
+  })
+
+  it('?switch=1 + niezalogowany nie woła logout', async () => {
+    const session = { isAuthenticated: false, logout: vi.fn() }
+    const testRouter = makeSwitchRouter(session)
+
+    await testRouter.push('/logowanie?switch=1')
+
+    expect(session.logout).not.toHaveBeenCalled()
+    expect(testRouter.currentRoute.value.name).toBe('logowanie')
+  })
+
+  it('brak ?switch + zalogowany gość zachowuje stare odbicie na moje-konto', async () => {
+    const session = { isAuthenticated: true, logout: vi.fn() }
+    const testRouter = makeSwitchRouter(session)
+
+    await testRouter.push('/logowanie')
+
+    expect(session.logout).not.toHaveBeenCalled()
+    expect(testRouter.currentRoute.value.name).toBe('moje-konto')
   })
 })
