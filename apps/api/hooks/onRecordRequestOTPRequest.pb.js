@@ -175,7 +175,9 @@ onRecordRequestOTPRequest((e) => {
         name: '',
         phone: '',
         consent_marketing: false,
-        emailVisibility: false,
+        // ADR-0046: panel Użytkownicy i Uczestnicy identyfikują konto po
+        // e-mailu; widoczność ograniczają reguły list/view.
+        emailVisibility: true,
         verified: true,
       })
       $app.save(record)

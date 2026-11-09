@@ -180,6 +180,12 @@ onRecordCreateRequest((e) => {
     // konto bez hasła z panelu - losowe, nieudostępniane (logowanie kodem OTP).
     ensurePassword()
   }
+  // ADR-0046: e-mail konta jest widoczny w panelu (Użytkownicy identyfikują
+  // konto, Uczestnicy szukają istniejącego konta po adresie). Widoczność
+  // ograniczają reguły list/view kolekcji.
+  try {
+    e.record.set('emailVisibility', true)
+  } catch (err) {}
   e.next()
 }, 'users')
 
@@ -229,6 +235,15 @@ onRecordUpdateRequest((e) => {
     }
   })()
 
+  // ADR-0046: widoczność e-maila musi być włączona w panelach (Użytkownicy
+  // identyfikują konto, Uczestnicy szukają konta po adresie). Wymuszamy przy
+  // każdej udanej aktualizacji, żeby self-service nie wyłączył jej na stałe.
+  const syncEmailVisibility = () => {
+    try {
+      e.record.set('emailVisibility', true)
+    } catch (err) {}
+  }
+
   const isAppSuper = authRec ? get(authRec, 'is_superadmin') === 'true' : false
   if (isSU || isAppSuper) {
     if (get(rec, 'is_superadmin') === 'true' && (!stored || get(stored, 'is_superadmin') !== 'true')) {
@@ -241,6 +256,7 @@ onRecordUpdateRequest((e) => {
       }
       if (other) throw new ApiError(403, 'Może istnieć tylko jedno konto superadministratora.')
     }
+    syncEmailVisibility()
     e.next()
     return
   }
@@ -321,6 +337,7 @@ onRecordUpdateRequest((e) => {
       }
       if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
     }
+    syncEmailVisibility()
     e.next()
     return
   }
@@ -339,6 +356,7 @@ onRecordUpdateRequest((e) => {
     if (sent(name)) fail()
     if (get(rec, name) !== get(stored, name)) fail()
   }
+  syncEmailVisibility()
   e.next()
 }, 'users')
 

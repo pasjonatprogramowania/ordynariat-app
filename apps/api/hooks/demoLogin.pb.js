@@ -79,6 +79,8 @@ if (demoEnabled()) {
           demo_all_pilgrimages: demoAllPilgrimages,
           assigned_pilgrimage: '',
           consent_marketing: false,
+          // ADR-0046: e-mail widoczny w panelach dla uprawnionych reguł.
+          emailVisibility: true,
           verified: true,
         })
         $app.save(record)

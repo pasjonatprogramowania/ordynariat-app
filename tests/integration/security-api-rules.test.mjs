@@ -151,9 +151,32 @@ test('S-02: konto z OTP ma puste pola profilu i wyłączoną zgodę marketingow�
   assert.equal(account.name, '')
   assert.equal(account.phone, '')
   assert.equal(account.consent_marketing, false)
-  assert.equal(account.emailVisibility, false)
+  // ADR-0046: e-mail jest widoczny w panelach; widoczność ograniczają
+  // reguły list/view (właściciel, superadmin, admin pielgrzymki).
+  assert.equal(account.emailVisibility, true)
   assert.equal(account.role, 'user')
   assert.equal(account.verified, true)
+})
+
+test('ADR-0046: administrator widzi e-mail personelu i uczestnika w swoim zakresie', async () => {
+  await setup()
+  const staff = await createAccount(su, { role: 'opiekun', assigned_pilgrimage: pgA.id })
+  const staffRows = await api(
+    'GET',
+    `/api/collections/users/records?filter=${encodeURIComponent(`id='${staff.id}'`)}`,
+    adminA.token,
+  )
+  assert.equal(staffRows.status, 200)
+  assert.equal(staffRows.body.items[0]?.email, staff.email)
+  // Panel Uczestnicy szuka istniejącego konta po e-mailu - rola `user`
+  // musi pozostać czytelna (wykluczenie uczestników jest filtrem widoku).
+  const participantRows = await api(
+    'GET',
+    `/api/collections/users/records?filter=${encodeURIComponent(`id='${userA.id}'`)}`,
+    adminA.token,
+  )
+  assert.equal(participantRows.status, 200)
+  assert.equal(participantRows.body.items[0]?.email, userA.email)
 })
 
 test('S-03: API odrzuca javascript:, data:, file:, intent: i // w file_url', async () => {
