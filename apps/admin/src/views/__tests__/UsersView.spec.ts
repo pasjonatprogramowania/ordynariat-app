@@ -304,4 +304,23 @@ describe('UsersView - przycisk dodawania w dolnym pasku', () => {
     expect(last.filter).toContain('role = "admin"')
     wrapper.unmount()
   })
+
+  it('filtruje personel po aktywnej pielgrzymce (przypisani lub bez przypisania)', async () => {
+    const wrapper = await mountUsers()
+    const first = repos.users.listPage.mock.calls[0]?.[0] as { filter: string }
+    expect(first.filter).toContain('(assigned_pilgrimage = "p1" || assigned_pilgrimage = "")')
+    wrapper.unmount()
+  })
+
+  it('bez aktywnej pielgrzymki nie zawęża listy personelu', async () => {
+    contextState.activeId = ''
+    try {
+      const wrapper = await mountUsers()
+      const first = repos.users.listPage.mock.calls[0]?.[0] as { filter: string }
+      expect(first.filter).not.toContain('assigned_pilgrimage')
+      wrapper.unmount()
+    } finally {
+      contextState.activeId = 'p1'
+    }
+  })
 })

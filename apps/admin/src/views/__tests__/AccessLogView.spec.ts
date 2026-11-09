@@ -17,18 +17,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import AccessLogView from '../AccessLogView.vue'
 
-const { repos } = vi.hoisted(() => ({
+const { repos, contextState } = vi.hoisted(() => ({
   repos: {
     accessLogs: {
       listPage: vi.fn(),
       logClientEvent: vi.fn().mockResolvedValue({ ok: true }),
     },
   },
+  contextState: {
+    available: [{ id: 'p1', name: 'Pielgrzymka A' }],
+    activeId: 'p1',
+    hasContext: true,
+    syncFromRoute: vi.fn(),
+    load: vi.fn().mockResolvedValue(undefined),
+  },
 }))
 
 vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => ({ repos }),
   adminRepos: repos,
+}))
+vi.mock('@/stores/adminContext', () => ({
+  useAdminContextStore: () => contextState,
 }))
 
 /** Wymuszamy tryb grid (karty + „Zaznacz wszystkie"), jak na telefonie. */
@@ -123,5 +133,27 @@ describe('AccessLogView - multi-select (read-only, bez akcji)', () => {
     const boxes = wrapper.findAllComponents(QCheckbox)
     // 1 × „zaznacz wszystkie" + 2 × karta
     expect(boxes.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('listę filtruje po aktywnej pielgrzymce', async () => {
+    await mountLog()
+    expect(repos.accessLogs.listPage).toHaveBeenCalled()
+    const call = repos.accessLogs.listPage.mock.calls[0] as [unknown, { filter?: string }]
+    expect(call[1]?.filter ?? '').toContain('pilgrimage = "p1"')
+    // Wpis „wejście do logu" też musi mieć pielgrzymkę, inaczej nie widać go na liście.
+    expect(repos.accessLogs.logClientEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'access_log.view', pilgrimageId: 'p1' }),
+    )
+  })
+
+  it('bez aktywnej pielgrzymki nie zawęża logu', async () => {
+    contextState.activeId = ''
+    try {
+      await mountLog()
+      const call = repos.accessLogs.listPage.mock.calls[0] as [unknown, { filter?: string }]
+      expect(call[1]?.filter ?? '').not.toContain('pilgrimage =')
+    } finally {
+      contextState.activeId = 'p1'
+    }
   })
 })

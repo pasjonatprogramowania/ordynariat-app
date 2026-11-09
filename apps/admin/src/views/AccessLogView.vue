@@ -8,10 +8,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
+import { useAdminContextStore } from '@/stores/adminContext'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, te } = useI18n()
+const context = useAdminContextStore()
 
 /** Akcje dostępne w filtrze - pełna lista ze słownika `AccessLogAction`. */
 const ACTION_OPTIONS: readonly AccessLogAction[] = [
@@ -81,9 +83,11 @@ const dateTo = ref('')
 /** Escapowanie cudzysłowu w filtrze PocketBase. */
 const esc = (value: string): string => value.replace(/"/g, '\\"')
 
-/** Filtr PocketBase: akcja + zakres dat (`created >= ... && created <= ...`). */
+/** Filtr PocketBase: pielgrzymka + akcja + zakres dat (`created >= ... && created <= ...`). */
 const buildFilter = (): string => {
   const parts: string[] = []
+  // Bez wybranej pielgrzymki log nie ma kontekstu do zawężenia.
+  if (context.activeId) parts.push(`pilgrimage = "${esc(context.activeId)}"`)
   if (actionFilter.value) parts.push(`action = "${actionFilter.value}"`)
   if (dateFrom.value) parts.push(`created >= "${esc(dateFrom.value)} 00:00:00"`)
   if (dateTo.value) parts.push(`created <= "${esc(dateTo.value)} 23:59:59"`)
@@ -178,9 +182,13 @@ const clearFilters = (): void => {
 }
 
 onMounted(() => {
+  void context.load()
   void fetchPage()
   // Wejście do logu też jest zdarzeniem - inaczej rejestr nie jest kompletny.
-  void adminRepos.accessLogs.logClientEvent({ action: 'access_log.view' })
+  void adminRepos.accessLogs.logClientEvent({
+    action: 'access_log.view',
+    pilgrimageId: context.activeId || undefined,
+  })
 })
 </script>
 

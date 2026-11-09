@@ -171,4 +171,16 @@ describe('GroupFormDialog - opiekun z rolą (ADR-0044)', () => {
     expect(setGuardianGroup).toHaveBeenCalledWith('u1', 'g1')
     wrapper.unmount()
   })
+
+  it('listę opiekunów pobiera tylko z pielgrzymki grupy (przypisani lub bez przypisania)', async () => {
+    usersListPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
+    const wrapper = mountDialog(groupWithGuardian)
+    await openDialog(wrapper)
+
+    expect(usersListPage).toHaveBeenCalled()
+    const call = usersListPage.mock.calls[0]?.[0] as { filter: string }
+    expect(call.filter).toContain('role = "opiekun"')
+    expect(call.filter).toContain('(assigned_pilgrimage = "p1" || assigned_pilgrimage = "")')
+    wrapper.unmount()
+  })
 })

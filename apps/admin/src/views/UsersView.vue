@@ -116,7 +116,13 @@ const fetchPage = async (): Promise<void> => {
   try {
     const q = search.value.trim()
     // ADR-0046: panel Użytkownicy = personel; uczestnicy są w panelu Uczestnicy.
+    // Zakres widoku: aktywna pielgrzymka albo brak przypisania (superadmin
+    // przeglądający pielgrzymkę A nie widzi personelu pielgrzymki B).
     const filters: string[] = ['role != "user"']
+    // Bez wybranej pielgrzymki panel nie ma kontekstu do zawężenia.
+    if (context.activeId) {
+      filters.push(`(assigned_pilgrimage = "${esc(context.activeId)}" || assigned_pilgrimage = "")`)
+    }
     if (roleFilter.value) filters.push(`role = "${roleFilter.value}"`)
     if (q) filters.push(`email ~ "${esc(q)}"`)
     const load = () =>

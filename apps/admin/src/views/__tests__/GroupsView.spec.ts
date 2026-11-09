@@ -242,6 +242,15 @@ describe('GroupsView - multi-select', () => {
     expect(repos.groups.listPage).toHaveBeenCalledTimes(2)
     expect(wrapper.findComponent(QTable).props('selected')).toHaveLength(0)
   })
+
+  it('etykiety opiekunów pobiera tylko z aktywnej pielgrzymki (przypisani lub bez przypisania)', async () => {
+    const wrapper = await mountGroups()
+    expect(repos.users.listPage).toHaveBeenCalled()
+    const call = repos.users.listPage.mock.calls[0]?.[0] as { filter: string }
+    expect(call.filter).toContain('role = "opiekun"')
+    expect(call.filter).toContain('(assigned_pilgrimage = "p1" || assigned_pilgrimage = "")')
+    wrapper.unmount()
+  })
 })
 
 describe('GroupsView - import CSV', () => {
