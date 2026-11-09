@@ -1,7 +1,7 @@
 /**
- * UserCreateDialog dla ADR-0042: wybór roli admin/opiekun (bez user),
- * wybór grupy widoczny tylko dla opiekuna, pojedyncze `users.create`
- * z rolą + grupą (serwer weryfikuje zakres, hook users-guard).
+ * UserCreateDialog dla ADR-0044: funkcje to uczestnik (user), opiekun i admin
+ * (admin tylko dla superadmina). Wybór grupy widoczny tylko dla opiekuna;
+ * pojedyncze `users.create` z funkcją + grupą (serwer weryfikuje zakres).
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect, Quasar } from 'quasar'
@@ -37,9 +37,13 @@ const i18n = createI18n({
         email: 'E-mail',
         role: 'Rola',
         pilgrimage: 'Pielgrzymka',
+        createNameLabel: 'Imię i nazwisko (opcjonalnie)',
+        createHint: 'Konto aktywuje się pierwszym logowaniem kodem OTP.',
         guardianGroup: 'Grupa',
         guardianGroupRequired: 'Wybierz grupę opiekuna.',
-        roles: { admin: 'organizator', opiekun: 'opiekun' },
+        assignmentRequired: 'Twoje konto nie jest przypisane do pielgrzymki.',
+        created: 'Konto użytkownika utworzone.',
+        roles: { user: 'uczestnik', admin: 'organizator', opiekun: 'opiekun' },
       },
       validation: { email: 'Podaj poprawny adres e-mail.' },
       common: { cancel: 'Anuluj', add: 'Dodaj', error: 'Błąd', saved: 'Zapisano zmiany.' },
@@ -51,7 +55,13 @@ const pilgrimages = [{ id: 'p1', name: 'Pielgrzymka A' }] as unknown as Pilgrima
 
 const mountDialog = (canGrantAdmin = true, startOpen = true) =>
   mount(UserCreateDialog, {
-    props: { modelValue: startOpen, pilgrimages, pilgrimageId: 'p1', canGrantAdmin },
+    props: {
+      modelValue: startOpen,
+      pilgrimages,
+      pilgrimageId: 'p1',
+      canGrantAdmin,
+      assignedPilgrimage: 'p1',
+    },
     global: {
       plugins: [Quasar, i18n],
       components: { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect },
@@ -87,28 +97,25 @@ afterEach(() => {
   mocks.groupsList.mockReset()
 })
 
-describe('UserCreateDialog - opiekun (ADR-0042)', () => {
-  it('opcje roli to admin/opiekun, bez user', async () => {
+describe('UserCreateDialog - funkcje (ADR-0044)', () => {
+  it('opcje funkcji: uczestnik, opiekun i admin (superadmin)', async () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
     const wrapper = mountDialog(true)
     await flushPromises()
 
     const roleOptions = roleSelect(wrapper)?.props('options') as Array<{ value: string }>
-    const values = roleOptions.map((option) => option.value)
-    expect(values).toContain('admin')
-    expect(values).toContain('opiekun')
-    expect(values).not.toContain('user')
+    expect(roleOptions.map((option) => option.value)).toEqual(['user', 'opiekun', 'admin'])
 
     wrapper.unmount()
   })
 
-  it('bez uprawnień superadmina tylko opiekun', async () => {
+  it('bez uprawnień superadmina: uczestnik i opiekun', async () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
     const wrapper = mountDialog(false)
     await flushPromises()
 
     const roleOptions = roleSelect(wrapper)?.props('options') as Array<{ value: string }>
-    expect(roleOptions.map((option) => option.value)).toEqual(['opiekun'])
+    expect(roleOptions.map((option) => option.value)).toEqual(['user', 'opiekun'])
 
     wrapper.unmount()
   })
@@ -118,7 +125,7 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
     const wrapper = mountDialog(true)
     await flushPromises()
 
-    // Domyślnie admin - brak selecta grupy.
+    // Domyślnie uczestnik - brak selecta grupy.
     expect(groupSelect(wrapper)).toBeUndefined()
 
     await roleSelect(wrapper)?.setValue('opiekun')
@@ -129,16 +136,16 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
     wrapper.unmount()
   })
 
-  it('opiekun z grupą: jedno wywołanie create z rolą i grupą, saved', async () => {
+  it('opiekun z grupą: jedno wywołanie create z funkcją i grupą, saved', async () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [{ id: 'g1', name: 'Grupa 1' }] })
     mocks.create.mockResolvedValue({ ok: true, data: { id: 'u9' } })
-    // Montaż zamkniętego dialogu i otwarcie - jak w realnym użyciu (watcher ładuje grupy).
     const wrapper = mountDialog(false, false)
     await flushPromises()
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
 
     await inputs(wrapper)[0]?.setValue('opiekun@example.com')
+    await roleSelect(wrapper)?.setValue('opiekun')
     await flushPromises()
     await groupSelect(wrapper)?.setValue('g1')
     await flushPromises()
@@ -159,17 +166,19 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
     wrapper.unmount()
   })
 
-  it('wybór pielgrzymki ukryty dla opiekuna, widoczny dla admina', async () => {
+  it('wybór pielgrzymki ukryty dla opiekuna, widoczny dla uczestnika', async () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [{ id: 'g1', name: 'Grupa 1' }] })
     const opiekun = mountDialog(false)
+    await flushPromises()
+    await roleSelect(opiekun)?.setValue('opiekun')
     await flushPromises()
     expect(pilgrimageSelect(opiekun)).toBeUndefined()
     opiekun.unmount()
 
-    const admin = mountDialog(true)
+    const uczen = mountDialog(true)
     await flushPromises()
-    expect(pilgrimageSelect(admin)).toBeDefined()
-    admin.unmount()
+    expect(pilgrimageSelect(uczen)).toBeDefined()
+    uczen.unmount()
   })
 
   it('negatywny: opiekun bez grupy nie woła API', async () => {
@@ -178,6 +187,7 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
     await flushPromises()
 
     await inputs(wrapper)[0]?.setValue('opiekun@example.com')
+    await roleSelect(wrapper)?.setValue('opiekun')
     await flushPromises()
     await saveButton(wrapper)?.trigger('click')
     await flushPromises()
@@ -188,13 +198,14 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
     wrapper.unmount()
   })
 
-  it('admin: create z rolą admin, bez update guardian_group', async () => {
+  it('admin: create z funkcją admin, bez guardian_group', async () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
     mocks.create.mockResolvedValue({ ok: true, data: { id: 'u7' } })
     const wrapper = mountDialog(true)
     await flushPromises()
 
     await inputs(wrapper)[0]?.setValue('admin@example.com')
+    await roleSelect(wrapper)?.setValue('admin')
     await flushPromises()
     await saveButton(wrapper)?.trigger('click')
     await flushPromises()
@@ -203,6 +214,28 @@ describe('UserCreateDialog - opiekun (ADR-0042)', () => {
       expect.objectContaining({ email: 'admin@example.com', role: 'admin' }),
     )
     expect(wrapper.emitted('saved')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
+  it('uczestnik: create z rolą user i pielgrzymką kontekstu', async () => {
+    mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
+    mocks.create.mockResolvedValue({ ok: true, data: { id: 'u8' } })
+    const wrapper = mountDialog(false)
+    await flushPromises()
+
+    await inputs(wrapper)[0]?.setValue('uczestnik@example.com')
+    await flushPromises()
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'uczestnik@example.com',
+        role: 'user',
+        assignedPilgrimage: 'p1',
+      }),
+    )
 
     wrapper.unmount()
   })

@@ -1,7 +1,7 @@
 /**
  * ParticipantCreateDialog (ręczne dodawanie uczestnika): pusty formularz
- * blokuje zapis, poprawny formularz woła `participants.create` z payloadem
- * jak import CSV (zgody nadaje formularz, status nadaje hook serwera).
+ * blokuje zapis, poprawny formularz zakłada konto z funkcją (ADR-0044),
+ * woła `participants.create` z payloadem jak import CSV i linkuje konto.
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -11,7 +11,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Group } from '@ordynariat/shared'
 import ParticipantCreateDialog from '../ParticipantCreateDialog.vue'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), updateAdmin: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  updateAdmin: vi.fn(),
+  usersListPage: vi.fn(),
+  usersCreate: vi.fn(),
+  setGuardianGroup: vi.fn(),
+}))
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -19,7 +25,14 @@ vi.mock('quasar', async (importOriginal) => {
 })
 
 vi.mock('@/stores/adminSession', () => {
-  const repos = { participants: { create: mocks.create, updateAdmin: mocks.updateAdmin } }
+  const repos = {
+    participants: { create: mocks.create, updateAdmin: mocks.updateAdmin },
+    users: {
+      listPage: mocks.usersListPage,
+      create: mocks.usersCreate,
+      setGuardianGroup: mocks.setGuardianGroup,
+    },
+  }
   return {
     useAdminSessionStore: () => ({ repos }),
     adminRepos: repos,
@@ -38,6 +51,10 @@ const i18n = createI18n({
         lastName: 'Nazwisko',
         email: 'E-mail',
         phone: 'Telefon',
+        function: 'Funkcja',
+        functions: { user: 'uczestnik', opiekun: 'opiekun' },
+        groupRequiredForGuardian: 'Opiekun musi mieć grupę.',
+        functionMismatch: 'Konto z tym adresem ma inną funkcję.',
         group: 'Grupa',
         noGroup: 'Bez grupy',
         createdOk: 'Uczestnik dodany.',
@@ -74,9 +91,12 @@ afterEach(() => {
   document.body.innerHTML = ''
   mocks.create.mockReset()
   mocks.updateAdmin.mockReset()
+  mocks.usersListPage.mockReset()
+  mocks.usersCreate.mockReset()
+  mocks.setGuardianGroup.mockReset()
 })
 
-describe('ParticipantCreateDialog — ręczne dodawanie', () => {
+describe('ParticipantCreateDialog - ręczne dodawanie', () => {
   it('pusty formularz blokuje zapis i pokazuje błąd', async () => {
     const wrapper = mountDialog()
     await flushPromises()
@@ -109,8 +129,10 @@ describe('ParticipantCreateDialog — ręczne dodawanie', () => {
     wrapper.unmount()
   })
 
-  it('poprawny formularz woła create z payloadem i emituje created', async () => {
+  it('poprawny formularz zakłada konto, tworzy uczestnika i linkuje', async () => {
     const created = { id: 's1', updatedAt: '2026-11-08T00:00:00.000Z' }
+    mocks.usersListPage.mockResolvedValue({ ok: true, data: { items: [] } })
+    mocks.usersCreate.mockResolvedValue({ ok: true, data: { id: 'u1', role: 'user' } })
     mocks.create.mockResolvedValue({ ok: true as const, data: created })
     mocks.updateAdmin.mockResolvedValue({ ok: true as const, data: created })
     const wrapper = mountDialog()
@@ -121,7 +143,7 @@ describe('ParticipantCreateDialog — ręczne dodawanie', () => {
     await inputs[1]?.setValue('Kowalski')
     await inputs[2]?.setValue('jan.kowalski@example.com')
     await inputs[3]?.setValue('+48 000 000 000')
-    const group = wrapper.findAllComponents(QSelect)[0]
+    const group = wrapper.findAllComponents(QSelect)[1]
     if (!group) throw new Error('brak selecta grupy w formularzu')
     group.vm.$emit('update:modelValue', 'g1')
     await flushPromises()
@@ -129,6 +151,13 @@ describe('ParticipantCreateDialog — ręczne dodawanie', () => {
     await saveButton(wrapper)?.trigger('click')
     await flushPromises()
 
+    expect(mocks.usersCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'jan.kowalski@example.com',
+        role: 'user',
+        assignedPilgrimage: 'p1',
+      }),
+    )
     expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -140,8 +169,32 @@ describe('ParticipantCreateDialog — ręczne dodawanie', () => {
         consentProcessing: true,
       }),
     )
+    expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { userId: 'u1' }, created.updatedAt)
     expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { groupId: 'g1' }, created.updatedAt)
     expect(wrapper.emitted('created')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
+  it('opiekun bez grupy nie woła API', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const inputs = wrapper.findAllComponents(QInput)
+    await inputs[0]?.setValue('Jan')
+    await inputs[1]?.setValue('Kowalski')
+    await inputs[2]?.setValue('jan.kowalski@example.com')
+    await inputs[3]?.setValue('+48 000 000 000')
+    const role = wrapper.findAllComponents(QSelect)[0]
+    role?.vm.$emit('update:modelValue', 'opiekun')
+    await flushPromises()
+
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.usersCreate).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Opiekun musi mieć grupę.')
 
     wrapper.unmount()
   })

@@ -8,8 +8,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import type { Group } from '@ordynariat/shared'
-import { groupFormSchema } from '@ordynariat/shared'
+import type { AdminUser, Group } from '@ordynariat/shared'
+import { formatPhonePl, groupFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -43,8 +43,8 @@ const pagination = ref({
 const groups = ref<Group[]>([])
 const total = ref(0)
 const memberCount = ref<Record<string, number>>({})
-/** Uczestnicy z jednego pobrania (do liczników i etykiet opiekunów). */
-const participantsById = ref<Record<string, { firstName: string; lastName: string; phone: string }>>({})
+/** Opiekunowie (role=opiekun) z jednego pobrania - etykiety w tabeli (ADR-0044). */
+const guardiansByGroup = ref<Record<string, { name: string; phone: string; email: string }>>({})
 const loading = ref(false)
 const error = ref('')
 const selected = ref<Group[]>([])
@@ -115,12 +115,12 @@ const sortedGroups = computed(() => {
 })
 
 /**
- * Opiekun grupy: linkowany uczestnik (imię + telefon) albo fallback
- * do starego tekstu, gdy brak linku (ADR-0041).
+ * Opiekun grupy: konto z rolą `opiekun` przypisane przez `guardian_group`
+ * (ADR-0044), a gdy go brak — stary tekst z bazy (fallback legacy).
  */
 const leaderLabel = (row: Group): string => {
-  const linked = row.leaderParticipantId ? participantsById.value[row.leaderParticipantId] : undefined
-  if (linked) return `${linked.firstName} ${linked.lastName} — ${linked.phone}`
+  const guardian = guardiansByGroup.value[row.id]
+  if (guardian) return `${guardian.name || guardian.email} — ${formatPhonePl(guardian.phone)}`
   return row.leaderName || '—'
 }
 
@@ -157,15 +157,31 @@ const fetchAll = async (): Promise<void> => {
     // Jedno pobranie uczestników i zliczenie po grupie (bez N zapytań).
     const page = await adminRepos.participants.listPage(pilgrimageId.value, { perPage: 500 })
     const counts: Record<string, number> = {}
-    const byId: Record<string, { firstName: string; lastName: string; phone: string }> = {}
     if (page.ok) {
       for (const p of page.data.items) {
         if (p.group) counts[p.group] = (counts[p.group] ?? 0) + 1
-        byId[p.id] = { firstName: p.firstName, lastName: p.lastName, phone: p.phone }
       }
     }
     memberCount.value = counts
-    participantsById.value = byId
+    // Opiekunowie (role=opiekun) — etykieta kolumny "Opiekun" (ADR-0044).
+    const usersPage = await adminRepos.users.listPage({
+      page: 1,
+      perPage: 200,
+      filter: 'role = "opiekun"',
+    })
+    const byGroup: Record<string, { name: string; phone: string; email: string }> = {}
+    if (usersPage.ok) {
+      for (const user of usersPage.data.items as AdminUser[]) {
+        if (user.guardianGroup) {
+          byGroup[user.guardianGroup] = {
+            name: user.name || '',
+            phone: user.phone || '',
+            email: user.email,
+          }
+        }
+      }
+    }
+    guardiansByGroup.value = byGroup
   } finally {
     loading.value = false
   }

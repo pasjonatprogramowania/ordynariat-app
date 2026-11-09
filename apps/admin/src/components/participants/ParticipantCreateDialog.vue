@@ -5,12 +5,16 @@
  * status `pending` nadaje hook serwera, a zgodę na przetwarzanie
  * formularz (tak samo jak import). Grupa jest dopisywana osobnym
  * `updateAdmin`, bo `participants.create` jej nie przyjmuje.
+ *
+ * ADR-0044: każdy dodany uczestnik dostaje konto z funkcją
+ * (`uczestnik` domyślnie, `opiekun` wymaga grupy). Konto jest
+ * tworzone albo — gdy już istnieje — linkowane przez `participants.user`.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { emailSchema, phoneSchema } from '@ordynariat/shared'
-import type { Group, Participant } from '@ordynariat/shared'
+import type { AdminUser, Group, Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
@@ -30,8 +34,14 @@ const lastName = ref('')
 const email = ref('')
 const phone = ref('')
 const groupId = ref<string | null>(null)
+const functionRole = ref<'user' | 'opiekun'>('user')
 const error = ref('')
 const busy = ref(false)
+
+const functionOptions = computed(() => [
+  { label: t('participants.functions.user'), value: 'user' as const },
+  { label: t('participants.functions.opiekun'), value: 'opiekun' as const },
+])
 
 const groupOptions = computed(() => [
   { label: t('participants.noGroup'), value: null },
@@ -47,6 +57,7 @@ watch(
       email.value = ''
       phone.value = ''
       groupId.value = null
+      functionRole.value = 'user'
       error.value = ''
       busy.value = false
     }
@@ -76,9 +87,50 @@ const save = async (): Promise<void> => {
     error.value = t('validation.phone')
     return
   }
+  if (functionRole.value === 'opiekun' && !groupId.value) {
+    error.value = t('participants.groupRequiredForGuardian')
+    return
+  }
   error.value = ''
   busy.value = true
   try {
+    // 1. Konto z funkcją (ADR-0044): istniejące linkujemy, nowe zakładamy.
+    let account: AdminUser | null = null
+    const found = await adminRepos.users.listPage({
+      page: 1,
+      perPage: 1,
+      filter: `email = "${mail.replace(/"/g, '\\"')}"`,
+    })
+    const existing = found.ok ? found.data.items[0] : undefined
+    if (existing) {
+      if (existing.role !== functionRole.value) {
+        error.value = t('participants.functionMismatch')
+        return
+      }
+      account = existing
+      if (functionRole.value === 'opiekun' && groupId.value && existing.guardianGroup !== groupId.value) {
+        const attached = await adminRepos.users.setGuardianGroup(existing.id, groupId.value)
+        if (!attached.ok) {
+          error.value = attached.error.message || t('common.error')
+          return
+        }
+      }
+    } else {
+      const createdAccount = await adminRepos.users.create({
+        email: mail,
+        name: `${first} ${last}`.trim(),
+        role: functionRole.value,
+        assignedPilgrimage: props.pilgrimageId,
+        ...(functionRole.value === 'opiekun' && groupId.value ? { guardianGroup: groupId.value } : {}),
+      })
+      if (!createdAccount.ok) {
+        error.value = createdAccount.error.message || t('common.error')
+        return
+      }
+      account = createdAccount.data
+    }
+
+    // 2. Rekord uczestnika i powiązanie z kontem (`participants.user`).
     const result = await adminRepos.participants.create({
       pilgrimageId: props.pilgrimageId,
       firstName: first,
@@ -94,6 +146,18 @@ const save = async (): Promise<void> => {
       return
     }
     let created = result.data
+    if (account) {
+      const linked = await adminRepos.participants.updateAdmin(
+        created.id,
+        { userId: account.id },
+        created.updatedAt,
+      )
+      if (linked.ok) {
+        created = linked.data
+      } else {
+        Notify.create({ type: 'negative', message: linked.error.message || t('common.error') })
+      }
+    }
     if (groupId.value) {
       const grouped = await adminRepos.participants.updateAdmin(
         created.id,
@@ -167,6 +231,16 @@ const save = async (): Promise<void> => {
           inputmode="tel"
           autocomplete="tel"
           data-testid="admin-participant-create-phone"
+        />
+        <q-select
+          v-model="functionRole"
+          :options="functionOptions"
+          emit-value
+          map-options
+          :label="t('participants.function')"
+          outlined
+          dense
+          data-testid="admin-participant-create-function"
         />
         <q-select
           v-model="groupId"

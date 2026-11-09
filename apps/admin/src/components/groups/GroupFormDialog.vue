@@ -2,20 +2,22 @@
 /**
  * Formularz grupy - tworzenie i edycja (E3-07).
  * Walidacja przez groupFormSchema; kolor wyłącznie z palety GROUP_COLORS.
- * Opiekun to link do uczestnika (ADR-0041): `ParticipantSelect` + kontakt
- * read-only; stare kolumny tekstowe służą jako fallback, UI ich nie zapisuje.
+ *
+ * ADR-0044: opiekun grupy to konto użytkownika z rolą `opiekun` w tej samej
+ * pielgrzymce; zapis ustawia `users.guardian_group` (poprzedni opiekun jest
+ * odpinany). `groups.leader_participant` zostaje w bazie jako relacja legacy
+ * (kontakt) — UI go nie zapisuje, a stary tekst służy jako fallback.
  * Kolumna `sort_order` zostaje w bazie, ale nie ma inputu - wartość
  * przechodzi w payloadzie bez zmian.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
-import { groupFormSchema } from '@ordynariat/shared'
-import type { Group, Participant } from '@ordynariat/shared'
+import { formatPhonePl, groupFormSchema } from '@ordynariat/shared'
+import type { AdminUser, Group } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { isValidGroupColor } from '@/utils/groups'
 import GroupColorPicker from './GroupColorPicker.vue'
-import ParticipantSelect from './ParticipantSelect.vue'
 
 const { t } = useI18n()
 
@@ -24,38 +26,65 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: '
 
 const form = ref({
   name: '',
-  leaderParticipantId: null as string | null,
   capacity: undefined as number | undefined,
   color: '',
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
-/** Rekord wybranego opiekuna - kontakt read-only bez drugiego żądania. */
-const leader = ref<Participant | null>(null)
-/** Stary tekst opiekuna (fallback, gdy brak linku) - tylko do wyświetlenia. */
+const guardians = ref<AdminUser[]>([])
+const guardiansLoading = ref(false)
+const guardianId = ref<string | null>(null)
+/** Opiekun zapisany w bazie dla tej grupy (do odpięcia przy zmianie). */
+const storedGuardianId = ref<string | null>(null)
+/** Stary tekst opiekuna (fallback, gdy brak konta opiekuna) - tylko wyświetlanie. */
 const legacyLeader = ref({ name: '', phone: '' })
 /** `sort_order` bez inputu - przechodzi w payloadzie bez zmian. */
 const sortOrder = ref<number | undefined>(undefined)
 
+const guardianOptions = computed(() =>
+  guardians.value.map((user) => ({ label: user.name || user.email, value: user.id })),
+)
+const selectedGuardian = computed(() => guardians.value.find((user) => user.id === guardianId.value) ?? null)
+
+const loadGuardians = async (): Promise<void> => {
+  if (!props.pilgrimageId) {
+    guardians.value = []
+    return
+  }
+  guardiansLoading.value = true
+  try {
+    // Lista serwerowa jest już ograniczona do pielgrzymki administratora;
+    // filtr zawęża do funkcji opiekuna (ADR-0044).
+    const result = await adminRepos.users.listPage({
+      page: 1,
+      perPage: 200,
+      filter: 'role = "opiekun"',
+    })
+    guardians.value = result.ok ? result.data.items : []
+  } finally {
+    guardiansLoading.value = false
+  }
+  storedGuardianId.value = props.group
+    ? (guardians.value.find((user) => user.guardianGroup === props.group?.id)?.id ?? null)
+    : null
+  guardianId.value = storedGuardianId.value
+}
+
 const resetFromGroup = async (): Promise<void> => {
   form.value = {
     name: props.group?.name ?? '',
-    leaderParticipantId: props.group?.leaderParticipantId ?? null,
     capacity: props.group?.capacity,
     color: props.group?.color ?? '',
   }
-  leader.value = null
   legacyLeader.value = {
     name: props.group?.leaderName ?? '',
     phone: props.group?.leaderPhone ?? '',
   }
   sortOrder.value = props.group?.sortOrder
   errors.value = {}
-  const leaderId = props.group?.leaderParticipantId
-  if (leaderId) {
-    const result = await adminRepos.participants.getById(leaderId)
-    if (result.ok) leader.value = result.data
-  }
+  guardianId.value = null
+  storedGuardianId.value = null
+  await loadGuardians()
 }
 
 // Otwarcie dialogu zawsze startuje ze świeżych danych edytowanej grupy.
@@ -66,17 +95,12 @@ watch(
   },
 )
 
-const onLeaderPicked = (participant: Participant | null): void => {
-  leader.value = participant
-}
-
 const close = (): void => emit('update:modelValue', false)
 
 const save = async (): Promise<void> => {
   const parsed = groupFormSchema.safeParse({
     pilgrimage: props.pilgrimageId,
     name: form.value.name.trim(),
-    leaderParticipantId: form.value.leaderParticipantId ?? undefined,
     color: form.value.color || undefined,
     capacity: form.value.capacity,
     sortOrder: sortOrder.value,
@@ -95,11 +119,10 @@ const save = async (): Promise<void> => {
   if (!parsed.success || next.color) return
   busy.value = true
   try {
-    // `null` odpina opiekuna (relacja czyszczona jak w `assignParticipants`).
-    const payload: Partial<Group> & { leaderParticipantId: string | null } = {
+    // `leader_participant` nie jest wysyłany — zostaje jako legacy w bazie.
+    const payload: Partial<Group> = {
       pilgrimage: props.pilgrimageId,
       name: parsed.data.name,
-      leaderParticipantId: form.value.leaderParticipantId,
       color: parsed.data.color,
       capacity: parsed.data.capacity,
       sortOrder: sortOrder.value,
@@ -112,6 +135,23 @@ const save = async (): Promise<void> => {
     if (!result.ok) {
       errors.value = { form: result.error.message }
       return
+    }
+    // Zmiana opiekuna: odepnij poprzednie konto, przypisz wybrane (ADR-0044).
+    if (guardianId.value !== storedGuardianId.value) {
+      if (storedGuardianId.value) {
+        const detached = await adminRepos.users.setGuardianGroup(storedGuardianId.value, null)
+        if (!detached.ok) {
+          errors.value = { form: detached.error.message }
+          return
+        }
+      }
+      if (guardianId.value) {
+        const attached = await adminRepos.users.setGuardianGroup(guardianId.value, result.data.id)
+        if (!attached.ok) {
+          errors.value = { form: attached.error.message }
+          return
+        }
+      }
     }
     Notify.create({ type: 'positive', message: t('groups.saved') })
     emit('saved')
@@ -138,21 +178,27 @@ const save = async (): Promise<void> => {
           outlined
           dense
         />
-        <ParticipantSelect
-          v-model="form.leaderParticipantId"
-          :pilgrimage-id="props.pilgrimageId"
+        <q-select
+          v-model="guardianId"
+          :options="guardianOptions"
+          :loading="guardiansLoading"
           :label="t('groups.leaderName')"
-          @picked="onLeaderPicked"
+          emit-value
+          map-options
+          clearable
+          outlined
+          dense
+          data-testid="admin-group-guardian"
         />
-        <div v-if="leader" class="text-body2 q-mb-sm" data-testid="admin-group-leader-contact">
-          {{ leader.phone }} · {{ leader.email }}
+        <div v-if="selectedGuardian" class="text-body2 q-mb-sm" data-testid="admin-group-leader-contact">
+          {{ formatPhonePl(selectedGuardian.phone) }} · {{ selectedGuardian.email }}
         </div>
         <div
           v-else-if="legacyLeader.name || legacyLeader.phone"
           class="text-body2 text-grey-7 q-mb-sm"
           data-testid="admin-group-leader-legacy"
         >
-          {{ [legacyLeader.name, legacyLeader.phone].filter(Boolean).join(' — ') }}
+          {{ [legacyLeader.name, formatPhonePl(legacyLeader.phone)].filter(Boolean).join(' — ') }}
         </div>
         <q-input
           v-model.number="form.capacity"

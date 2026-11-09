@@ -108,9 +108,9 @@ const fetchPage = async (): Promise<void> => {
   selected.value = []
   try {
     const q = search.value.trim()
-    // Panel pokazuje TYLKO konta adminów i opiekunów (ADR-0042) - serwer i tak
-    // odcina role `user` regułą, ale UI ma nie prosić o ukryte.
-    const filters = ['role != "user"']
+    // ADR-0044: funkcja osoby to users.role — panel pokazuje też konta
+    // uczestników (role `user`) w zakresie pielgrzymki administratora.
+    const filters: string[] = []
     if (q) filters.push(`email ~ "${esc(q)}"`)
     const load = () =>
       adminRepos.users.listPage({
@@ -479,6 +479,7 @@ useRefreshOnResume(() => fetchPage())
       :pilgrimages="context.available"
       :pilgrimage-id="context.activeId || undefined"
       :can-grant-admin="session.isSuperadmin"
+      :assigned-pilgrimage="session.user?.assignedPilgrimage"
       @saved="afterSaved"
     />
     <UserRoleDialog

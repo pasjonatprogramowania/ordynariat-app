@@ -39,6 +39,9 @@ const { contextState, repos } = vi.hoisted(() => ({
       create: vi.fn(),
     },
     participants: { listPage: vi.fn() },
+    users: {
+      listPage: vi.fn().mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } }),
+    },
   },
 }))
 

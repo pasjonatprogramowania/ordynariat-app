@@ -1,7 +1,7 @@
 /**
  * UserCreateDialog: walidacja e-maila blokuje zapis, poprawny zapis woła
- * `users.create` i emituje `saved`, a opcja roli admin zależy od uprawnień.
- * Od ADR-0042 role to admin/opiekun (bez user); opiekun wymaga grupy.
+ * `users.create` i emituje `saved`, a opcje funkcji zależą od uprawnień.
+ * ADR-0044: funkcje to uczestnik (user), opiekun i admin (dla superadmina).
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -35,7 +35,13 @@ const i18n = createI18n({
         email: 'E-mail',
         role: 'Rola',
         pilgrimage: 'Pielgrzymka',
-        roles: { user: 'pielgrzym', admin: 'organizator' },
+        createNameLabel: 'Imię i nazwisko (opcjonalnie)',
+        createHint: 'Konto aktywuje się pierwszym logowaniem kodem OTP.',
+        guardianGroup: 'Grupa',
+        guardianGroupRequired: 'Wybierz grupę opiekuna.',
+        assignmentRequired: 'Twoje konto nie jest przypisane do pielgrzymki.',
+        created: 'Konto użytkownika utworzone.',
+        roles: { user: 'uczestnik', admin: 'organizator', opiekun: 'opiekun' },
       },
       validation: { email: 'Podaj poprawny adres e-mail.' },
       common: { cancel: 'Anuluj', add: 'Dodaj', error: 'Błąd', saved: 'Zapisano zmiany.' },
@@ -47,7 +53,13 @@ const pilgrimages = [{ id: 'p1', name: 'Pielgrzymka A' }] as unknown as Pilgrima
 
 const mountDialog = (canGrantAdmin = false) =>
   mount(UserCreateDialog, {
-    props: { modelValue: true, pilgrimages, pilgrimageId: 'p1', canGrantAdmin },
+    props: {
+      modelValue: true,
+      pilgrimages,
+      pilgrimageId: 'p1',
+      canGrantAdmin,
+      assignedPilgrimage: 'p1',
+    },
     global: {
       plugins: [Quasar, i18n],
       components: { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect },
@@ -59,6 +71,7 @@ type Wrapper = ReturnType<typeof mountDialog>
 
 const inputs = (wrapper: Wrapper) => wrapper.findAllComponents(QInput)
 const selects = (wrapper: Wrapper) => wrapper.findAllComponents(QSelect)
+const roleSelect = (wrapper: Wrapper) => selects(wrapper)[0]
 const saveButton = (wrapper: Wrapper) =>
   wrapper
     .findAllComponents(QBtn)
@@ -95,14 +108,15 @@ describe('UserCreateDialog', () => {
     mocks.groupsList.mockResolvedValue({ ok: true, data: [{ id: 'g1', name: 'Grupa 1' }] })
     mocks.create.mockResolvedValue({ ok: true, data: { id: 'u9' } })
     const wrapper = mountDialog()
-    // Otwarcie po montażu - watcher ładuje grupy (jak w realnym użyciu).
     await wrapper.setProps({ modelValue: false })
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
 
     await inputs(wrapper)[0]?.setValue('n@example.com')
     await inputs(wrapper)[1]?.setValue('Nowa Osoba')
+    await roleSelect(wrapper)?.setValue('opiekun')
     await flushPromises()
+
     const groupSelect = selects(wrapper).find((select) =>
       ((select.props('options') as Array<{ value: string }>) ?? []).some((option) =>
         String(option.value).startsWith('g'),
@@ -127,17 +141,17 @@ describe('UserCreateDialog', () => {
     wrapper.unmount()
   })
 
-  it('negatywny: bez uprawnień rola admin jest niedostępna, z uprawnieniami — dostępna', async () => {
+  it('funkcje: uczestnik i opiekun zawsze, admin tylko dla superadmina', async () => {
     const plain = mountDialog(false)
     await flushPromises()
-    const plainOptions = selects(plain)[0]?.props('options') as unknown[]
-    expect(plainOptions).toHaveLength(1)
+    const plainOptions = roleSelect(plain)?.props('options') as Array<{ value: string }>
+    expect(plainOptions.map((option) => option.value)).toEqual(['user', 'opiekun'])
     plain.unmount()
 
     const superadmin = mountDialog(true)
     await flushPromises()
-    const superOptions = selects(superadmin)[0]?.props('options') as unknown[]
-    expect(superOptions).toHaveLength(2)
+    const superOptions = roleSelect(superadmin)?.props('options') as Array<{ value: string }>
+    expect(superOptions.map((option) => option.value)).toEqual(['user', 'opiekun', 'admin'])
     superadmin.unmount()
   })
 })

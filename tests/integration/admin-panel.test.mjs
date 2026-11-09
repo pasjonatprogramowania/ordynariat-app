@@ -98,7 +98,7 @@ async function setup() {
   assert.ok(group?.id && otherGroup?.id && participant?.id, 'setup: rekordy muszą powstać')
 }
 
-test('E3-11 (ADR-0042): admin widzi konta admin/opiekun, nie widzi zwykłych kont', async () => {
+test('E3-11 (ADR-0044): admin widzi konta admin/opiekun i uczestników w swoim zakresie', async () => {
   await setup()
   const token = await superToken(base)
   const regular = await loginAs(base, `panel-usr-${uid()}@example.com`)
@@ -120,8 +120,8 @@ test('E3-11 (ADR-0042): admin widzi konta admin/opiekun, nie widzi zwykłych kon
     'admin widzi inne konto admina',
   )
   assert.ok(
-    !listed.items.some((item) => item.id === regular.user.id),
-    'admin NIE widzi zwykłego konta (ADR-0042)',
+    listed.items.some((item) => item.id === regular.user.id),
+    'admin widzi konto uczestnika (ADR-0044)',
   )
 
   const asUser = await fetch(`${base}/api/collections/users/records?perPage=50`, {

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * Dialog dodawania użytkownika (zakładka Użytkownicy).
- * Tworzy konto jednym żądaniem (e-mail + opcjonalna nazwa, rola, pielgrzymka,
- * grupa opiekuna); konto aktywuje się pierwszym logowaniem kodem OTP.
- * Role do wyboru to wyłącznie `admin` (tylko superadministrator,
- * prop `canGrantAdmin`) i `opiekun` (ADR-0042) - panel nie zakłada zwykłych
- * kont (te powstają przez samodzielną rejestrację).
- * Dla opiekuna wymagana jest grupa (kontekst `pilgrimageId`, lista przez
- * `groups.list`); serwer weryfikuje zgodność grupy z pielgrzymką
- * administratora i losuje nieudostępniane hasło (logowanie kodem OTP).
+ * Tworzy konto jednym żądaniem (e-mail + opcjonalna nazwa, funkcja, grupa
+ * opiekuna); konto aktywuje się pierwszym logowaniem kodem OTP.
+ *
+ * ADR-0044: funkcja to `users.role` — uczestnik (`user`), opiekun i admin
+ * (admin tylko dla superadministratora). Opiekun wymaga grupy w kontekście
+ * pielgrzymki; uczestnik dziedziczy pielgrzymkę administratora.
+ * Konto administratora bez przypisanej pielgrzymki nie może zakładać kont
+ * (reguła serwera) — dialog mówi o tym wprost zamiast pokazywać 400.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -26,12 +26,16 @@ const props = defineProps<{
   canGrantAdmin: boolean
   /** Kontekst pielgrzymki - do listy grup przy wyborze opiekuna. */
   pilgrimageId?: string
+  /** Pielgrzymka przypisana do konta zalogowanego administratora. */
+  assignedPilgrimage?: string
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
+type CreateRole = 'user' | 'opiekun' | 'admin'
+
 const email = ref('')
 const name = ref('')
-const role = ref<'admin' | 'opiekun'>(props.canGrantAdmin ? 'admin' : 'opiekun')
+const role = ref<CreateRole>('user')
 const pilgrimage = ref<string | null>(null)
 const guardianGroup = ref<string | null>(null)
 const groups = ref<Group[]>([])
@@ -39,13 +43,16 @@ const groupsLoading = ref(false)
 const error = ref('')
 const busy = ref(false)
 
-const roleOptions = computed<{ label: string; value: 'admin' | 'opiekun' }[]>(() => {
-  const options: { label: string; value: 'admin' | 'opiekun' }[] = [
-    // Klucz users.roles.opiekun (spójny z tabelą: users.roles.${role}).
+/** Administrator bez pielgrzymki nie przejdzie reguły create serwera. */
+const blockedByAssignment = computed(() => !props.canGrantAdmin && !props.assignedPilgrimage)
+
+const roleOptions = computed<{ label: string; value: CreateRole }[]>(() => {
+  const options: { label: string; value: CreateRole }[] = [
+    { label: t('users.roles.user'), value: 'user' },
     { label: t('users.roles.opiekun'), value: 'opiekun' },
   ]
   if (props.canGrantAdmin) {
-    options.unshift({ label: t('users.roles.admin'), value: 'admin' })
+    options.push({ label: t('users.roles.admin'), value: 'admin' })
   }
   return options
 })
@@ -72,47 +79,59 @@ const loadGroups = async (): Promise<void> => {
   }
 }
 
+const reset = (): void => {
+  email.value = ''
+  name.value = ''
+  role.value = 'user'
+  pilgrimage.value = props.pilgrimageId ?? null
+  guardianGroup.value = null
+  error.value = ''
+  busy.value = false
+  groups.value = []
+}
+
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) {
-      email.value = ''
-      name.value = ''
-      role.value = props.canGrantAdmin ? 'admin' : 'opiekun'
-      pilgrimage.value = null
-      guardianGroup.value = null
-      error.value = ''
-      busy.value = false
-      if (!props.canGrantAdmin) void loadGroups()
-      else groups.value = []
-    }
+    if (open) reset()
   },
 )
 
 watch(role, (next) => {
-  if (next === 'opiekun') void loadGroups()
-  else guardianGroup.value = null
+  if (next === 'opiekun') {
+    guardianGroup.value = null
+    void loadGroups()
+  } else {
+    guardianGroup.value = null
+    groups.value = []
+  }
 })
 
 const close = (): void => emit('update:modelValue', false)
 
 const save = async (): Promise<void> => {
+  if (blockedByAssignment.value) {
+    error.value = t('users.assignmentRequired')
+    return
+  }
   const parsed = emailSchema.safeParse(normalizeEmail(email.value))
   if (!parsed.success) {
     error.value = t(parsed.error.issues[0]?.message ?? 'validation.email')
     return
   }
   if (role.value === 'opiekun' && !guardianGroup.value) {
-    // NOWY klucz locale: users.guardianGroupRequired (koordynator doda).
     error.value = t('users.guardianGroupRequired')
     return
   }
   error.value = ''
   busy.value = true
   try {
-    // Opiekun zawsze w kontekście bieżącej pielgrzymki (serwer i tak wymaga
+    // Opiekun zawsze w kontekście bieżącej pielgrzymki (serwer wymaga
     // zgodności grupy z pielgrzymką administratora - ADR-0042a).
-    const assignedPilgrimage = role.value === 'opiekun' ? props.pilgrimageId : pilgrimage.value || undefined
+    // Uczestnik: pielgrzymka wybrana w formularzu, a dla administratora
+    // bez superuprawnień serwer i tak przypisze jego własną (ADR-0044).
+    const assignedPilgrimage =
+      role.value === 'opiekun' ? props.pilgrimageId : pilgrimage.value || props.pilgrimageId || undefined
     const created = await adminRepos.users.create({
       email: parsed.data,
       ...(name.value.trim() ? { name: name.value.trim() } : {}),
@@ -143,6 +162,14 @@ const save = async (): Promise<void> => {
         <p class="text-body2 text-grey-7 q-ma-none">
           {{ t('users.createHint') }}
         </p>
+        <q-banner
+          v-if="blockedByAssignment"
+          dense
+          class="bg-warning text-black"
+          data-testid="admin-user-create-no-pilgrimage"
+        >
+          {{ t('users.assignmentRequired') }}
+        </q-banner>
         <q-banner v-if="error" dense class="bg-negative text-white">
           {{ error }}
         </q-banner>
@@ -208,6 +235,7 @@ const save = async (): Promise<void> => {
           no-caps
           :label="t('common.add')"
           :loading="busy"
+          :disable="blockedByAssignment"
           data-testid="admin-user-create-save"
           @click="save"
         />

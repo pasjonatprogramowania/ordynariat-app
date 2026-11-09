@@ -10,6 +10,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
+import { formatPhonePl } from '@ordynariat/shared'
 import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -174,7 +175,7 @@ useRefreshOnResume(() => {
                 <q-item>
                   <q-item-section>
                     <q-item-label caption>{{ t('participants.phone') }}</q-item-label>
-                    <q-item-label>{{ participant.phone }}</q-item-label>
+                    <q-item-label>{{ formatPhonePl(participant.phone) }}</q-item-label>
                   </q-item-section>
                 </q-item>
                 <q-item>

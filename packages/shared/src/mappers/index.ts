@@ -365,6 +365,7 @@ export const toRawParticipantAdminEdit = (patch: ParticipantAdminEdit): RawRecor
   if (patch.status !== undefined) raw.status = patch.status
   if (patch.groupId !== undefined) raw.group = patch.groupId ?? ''
   if (patch.notes !== undefined) raw.notes = patch.notes ?? ''
+  if (patch.userId !== undefined) raw.user = patch.userId ?? ''
   if (patch.firstName !== undefined) raw.first_name = patch.firstName
   if (patch.lastName !== undefined) raw.last_name = patch.lastName
   if (patch.email !== undefined) raw.email = patch.email

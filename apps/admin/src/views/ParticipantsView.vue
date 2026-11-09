@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group, Participant, ParticipantStatus } from '@ordynariat/shared'
-import { signupSchema } from '@ordynariat/shared'
+import { formatPhonePl, signupSchema } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import ParticipantCreateDialog from '@/components/participants/ParticipantCreateDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
@@ -139,6 +139,7 @@ const columns = computed(() => [
     name: 'phone',
     label: t('participants.phone'),
     field: 'phone',
+    format: (value: unknown) => formatPhonePl(String(value ?? '')),
     align: 'left' as const,
     headerClasses: 'gt-xs',
     classes: 'gt-xs',
@@ -704,7 +705,7 @@ useRefreshOnResume(async () => {
           </div>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('participants.phone') }}</span>
-            <span class="rtc-value">{{ props.row.phone || '—' }}</span>
+            <span class="rtc-value">{{ formatPhonePl(props.row.phone) || '—' }}</span>
           </div>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('participants.email') }}</span>

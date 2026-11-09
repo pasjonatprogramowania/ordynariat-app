@@ -6,6 +6,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import { formatPhonePl } from '@ordynariat/shared'
 import type { Participant } from '@ordynariat/shared'
 import { useSessionStore } from '@/stores/session'
 
@@ -98,7 +99,7 @@ const yesNo = (value: boolean | undefined): string => {
           {{ t('account.email') }}: <strong>{{ mySignup.email ?? '—' }}</strong>
         </p>
         <p class="text-body2">
-          {{ t('signup.phone') }}: <strong>{{ mySignup.phone ?? '—' }}</strong>
+          {{ t('signup.phone') }}: <strong>{{ formatPhonePl(mySignup.phone) || '—' }}</strong>
         </p>
         <p v-if="mySignup.birthDate" class="text-body2">
           {{ t('account.birthDate') }}: <strong>{{ mySignup.birthDate }}</strong>
