@@ -38,10 +38,6 @@ const form = ref({
   capacity: undefined as number | undefined,
   contactName: '',
   contactPhone: '',
-  contactEmail: '',
-  privacyPolicyUrl: '',
-  collectPesel: false,
-  retentionMonths: 12,
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -74,10 +70,6 @@ watch(
         capacity: p.capacity,
         contactName: p.contactName ?? '',
         contactPhone: p.contactPhone ?? '',
-        contactEmail: p.contactEmail ?? '',
-        privacyPolicyUrl: p.privacyPolicyUrl ?? '',
-        collectPesel: p.collectPesel,
-        retentionMonths: p.retentionMonths,
       }
     } else {
       form.value = {
@@ -94,10 +86,6 @@ watch(
         capacity: undefined,
         contactName: '',
         contactPhone: '',
-        contactEmail: '',
-        privacyPolicyUrl: '',
-        collectPesel: false,
-        retentionMonths: 12,
       }
     }
   },
@@ -123,8 +111,6 @@ const save = async (): Promise<void> => {
     capacity: form.value.capacity ?? undefined,
     contactName: form.value.contactName || undefined,
     contactPhone: form.value.contactPhone || undefined,
-    contactEmail: form.value.contactEmail || undefined,
-    privacyPolicyUrl: form.value.privacyPolicyUrl || undefined,
   })
   const fieldErrors: Record<string, string> = {}
   if (!parsed.success) {
@@ -141,7 +127,14 @@ const save = async (): Promise<void> => {
 
   busy.value = true
   try {
+    // Tworzenie: defaulty collectPesel/retentionMonths ze schematu zod (false/12).
+    // Edycja: zachowaj wartości historyczne rekordu - formularz ich nie pokazuje
+    // (semantyka update bez zmian: nadal pełny obiekt, bez resetu do defaultów).
     const payload = { ...parsed.data }
+    if (isEdit.value && props.pilgrimage) {
+      payload.collectPesel = props.pilgrimage.collectPesel
+      payload.retentionMonths = props.pilgrimage.retentionMonths
+    }
     const result =
       isEdit.value && props.pilgrimage
         ? await adminRepos.pilgrimages.update(props.pilgrimage.id, payload, {
@@ -315,66 +308,14 @@ const save = async (): Promise<void> => {
             :error="Boolean(errors.contactName)"
             :error-message="errors.contactName"
           />
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
-              <q-input
-                v-model="form.contactPhone"
-                :label="t('pilgrimages.contactPhone')"
-                outlined
-                dense
-                :error="Boolean(errors.contactPhone)"
-                :error-message="errors.contactPhone"
-              />
-            </div>
-            <div class="col-6">
-              <q-input
-                v-model="form.contactEmail"
-                type="email"
-                :label="t('pilgrimages.contactEmail')"
-                outlined
-                dense
-                :error="Boolean(errors.contactEmail)"
-                :error-message="errors.contactEmail"
-              />
-            </div>
-          </div>
-          <!-- Pole istniało w stanie/zapisie, ale nie miało inputu — dane niewidoczne. -->
           <q-input
-            v-model="form.privacyPolicyUrl"
-            type="url"
-            :label="t('pilgrimages.privacyPolicyUrl')"
+            v-model="form.contactPhone"
+            :label="t('pilgrimages.contactPhone')"
             outlined
             dense
-            clearable
-            :error="Boolean(errors.privacyPolicyUrl)"
-            :error-message="errors.privacyPolicyUrl"
+            :error="Boolean(errors.contactPhone)"
+            :error-message="errors.contactPhone"
           />
-          <!-- Token generuje baza (autogenerate); brak endpointu regeneracji — tylko odczyt. -->
-          <q-input
-            v-if="isEdit && pilgrimage?.icalToken"
-            :model-value="pilgrimage?.icalToken ?? ''"
-            :label="t('pilgrimages.icalToken')"
-            outlined
-            dense
-            readonly
-            hint="Generowany automatycznie; regeneracja wymaga nowego endpointu API."
-          />
-
-          <q-separator spaced />
-          <div data-testid="admin-pilgrimage-data-policy">
-            <div class="text-subtitle2 q-mb-xs">{{ t('pilgrimages.dataPolicy') }}</div>
-            <p class="text-caption">{{ t('pilgrimages.dataPolicyHint') }}</p>
-            <q-toggle v-model="form.collectPesel" :label="t('pilgrimages.collectPesel')" />
-            <q-input
-              v-model.number="form.retentionMonths"
-              type="number"
-              :label="t('pilgrimages.retentionMonths')"
-              outlined
-              dense
-              :error="Boolean(errors.retentionMonths)"
-              :error-message="errors.retentionMonths"
-            />
-          </div>
         </q-form>
       </q-card-section>
 

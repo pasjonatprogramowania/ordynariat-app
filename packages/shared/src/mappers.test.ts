@@ -20,6 +20,7 @@ import {
   toUser,
   toUserPoint,
   toRawNews,
+  toRawGroup,
   toRawParticipant,
   toRawParticipantAdminEdit,
   toRawPerson,
@@ -123,6 +124,25 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.consentProcessing).toBe(true)
     expect(result.data.consentHealth).toBe(true)
     expect(result.data.consentVersion).toBe('2026-01')
+  })
+
+  it('mapuje własny typ zgody i relację użytkownika', () => {
+    const result = toParticipant({
+      id: 'u1',
+      pilgrimage: 'p1',
+      user: 'usr1',
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '123456789',
+      status: 'pending',
+      consent_custom_type: 'Zgoda na SMS',
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.consentCustomType).toBe('Zgoda na SMS')
+    expect(result.data.user).toBe('usr1')
   })
 
   it('mapuje uczestnika bez pól wojskowych (rekordy historyczne)', () => {
@@ -290,6 +310,16 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(user.data.activePilgrimage).toBe('p1')
     expect(user.data.consentMarketing).toBe(true)
     expect(user.data.lastLoginAt).toBe('2026-03-01T08:00:00Z')
+
+    const guardian = toUser({
+      id: 'usr9',
+      email: 'opiekun@example.com',
+      role: 'opiekun',
+      guardian_group: 'g1',
+    })
+    expect(guardian.ok).toBe(true)
+    if (!guardian.ok) return
+    expect(guardian.data.role).toBe('opiekun')
 
     const favorite = toFavorite({
       id: 'f1',
@@ -521,6 +551,47 @@ describe('mapowanie camelCase -> snake_case (zapis)', () => {
       status: 'confirmed',
       group: '',
       notes: 'Zgłoszenie telefoniczne',
+    })
+  })
+
+  it('buduje PATCH organizatora z polami formularza zapisu (snake_case)', () => {
+    const raw = toRawParticipantAdminEdit({
+      firstName: 'Jan',
+      lastName: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '600100200',
+      birthDate: '1990-05-12',
+      militaryUnit: '1 Brygada',
+      rank: 'kapral',
+      position: 'dowódca',
+    })
+
+    expect(raw).toEqual({
+      first_name: 'Jan',
+      last_name: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '600100200',
+      birth_date: '1990-05-12',
+      military_unit: '1 Brygada',
+      rank: 'kapral',
+      position: 'dowódca',
+    })
+  })
+
+  it('mapuje opiekuna grupy z relacji leader_participant i z powrotem', () => {
+    const group = toGroup({
+      id: 'g1',
+      pilgrimage: 'p1',
+      name: 'Biało-czerwona',
+      leader_participant: 'u-9',
+      leader_name: 'Jan Kowalski',
+    })
+    expect(group.ok && group.data.leaderParticipantId).toBe('u-9')
+    expect(group.ok && group.data.leaderName).toBe('Jan Kowalski')
+    expect(toRawGroup({ pilgrimage: 'p1', name: 'G', leaderParticipantId: 'u-9' })).toEqual({
+      pilgrimage: 'p1',
+      name: 'G',
+      leader_participant: 'u-9',
     })
   })
 

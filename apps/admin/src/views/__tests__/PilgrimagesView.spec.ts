@@ -67,7 +67,7 @@ const { repos, contextState, gridState } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({ isSuperadmin: true }),
+  useAdminSessionStore: () => ({ isSuperadmin: true, canEdit: true, isStaff: true }),
   adminRepos: repos,
 }))
 
@@ -207,6 +207,21 @@ describe('PilgrimagesView - multi-select jak w Uczestnikach', () => {
 })
 
 describe('PilgrimagesView - zbiorcze usuwanie (BulkActionsBar, tylko delete)', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await mountPilgrimages()
+    wrapper.findComponent(QTable).vm.$emit('update:selected', [...contextState.available])
+    await flushPromises()
+    const table = wrapper.find('[data-testid="admin-pilgrimages-table"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const scope = wrapper.find('[data-testid="admin-pilgrimages-bulk"]')
+    expect(scope.exists()).toBe(true)
+    expect(scope.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(scope.find('[data-testid="bulk-bar"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
   beforeEach(() => {
     setActivePinia(createPinia())
     resetMocks()

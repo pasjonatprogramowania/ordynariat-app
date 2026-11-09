@@ -60,7 +60,7 @@ useRefreshOnResume(() => context.load())
       <ContextBar v-if="session.isAuthenticated" />
       <q-list tag="nav" role="navigation" :aria-label="t('common.menu')">
         <q-item
-          v-if="session.isAuthenticated && session.isAdmin"
+          v-if="session.isAuthenticated && session.isStaff"
           clickable
           :to="{ name: 'admin-pilgrimages' }"
           data-testid="admin-nav-pielgrzymki"
@@ -152,7 +152,7 @@ useRefreshOnResume(() => context.load())
           <q-item-section>{{ t('nav.documents') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
-        <template v-if="session.isAuthenticated && session.isAdmin">
+        <template v-if="session.isAuthenticated && session.isStaff">
           <q-separator class="q-my-sm" />
 
           <q-item clickable :to="{ name: 'admin-users' }" data-testid="admin-nav-uzytkownicy">

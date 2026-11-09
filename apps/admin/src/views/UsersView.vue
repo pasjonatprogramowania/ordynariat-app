@@ -108,12 +108,16 @@ const fetchPage = async (): Promise<void> => {
   selected.value = []
   try {
     const q = search.value.trim()
+    // Panel pokazuje TYLKO konta adminów i opiekunów (ADR-0042) - serwer i tak
+    // odcina role `user` regułą, ale UI ma nie prosić o ukryte.
+    const filters = ['role != "user"']
+    if (q) filters.push(`email ~ "${esc(q)}"`)
     const load = () =>
       adminRepos.users.listPage({
         page: pagination.value.page,
         perPage: pagination.value.rowsPerPage,
         sort: `${pagination.value.descending ? '-' : ''}${USER_SORT_FIELD[pagination.value.sortBy] ?? pagination.value.sortBy ?? 'email'}`,
-        ...(q ? { filter: `email ~ "${esc(q)}"` } : {}),
+        filter: filters.join(' && '),
       })
     let result = await load()
     if (!result.ok) {
@@ -262,6 +266,19 @@ useRefreshOnResume(() => fetchPage())
         show-assign
         @assign="moveOpen = true"
         @delete="askBulkDelete"
+      />
+    </div>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        color="primary"
+        no-caps
+        icon="mdi-account-plus"
+        label="Dodaj użytkownika"
+        class="utd-admin-bar__button"
+        data-testid="admin-users-add"
+        style="min-height: 44px"
+        @click="createOpen = true"
       />
     </div>
 
@@ -425,19 +442,6 @@ useRefreshOnResume(() => fetchPage())
         </ResponsiveTableCard>
       </template>
     </q-table>
-
-    <div class="utd-admin-bar">
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-account-plus"
-        label="Dodaj użytkownika"
-        class="utd-admin-bar__button"
-        data-testid="admin-users-add"
-        style="min-height: 44px"
-        @click="createOpen = true"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <UserPilgrimageDialog
@@ -473,6 +477,7 @@ useRefreshOnResume(() => fetchPage())
     <UserCreateDialog
       v-model="createOpen"
       :pilgrimages="context.available"
+      :pilgrimage-id="context.activeId || undefined"
       :can-grant-admin="session.isSuperadmin"
       @saved="afterSaved"
     />

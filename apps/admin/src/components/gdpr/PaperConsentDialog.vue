@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import type { ConsentType, Participant } from '@ordynariat/shared'
+import { normalizeCustomConsentType } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
@@ -28,6 +29,7 @@ const error = ref('')
 
 const participantId = ref('')
 const consentType = ref<ConsentType>('processing')
+const customType = ref('')
 const signedAt = ref(new Date().toISOString().slice(0, 10))
 const textVersion = ref('')
 
@@ -40,13 +42,18 @@ const typeOptions = computed(() => [
   { value: 'processing', label: t('consents.types.processing') },
   { value: 'health_data', label: t('consents.types.health_data') },
   { value: 'photo', label: t('consents.types.photo') },
+  { value: 'other', label: t('consents.types.other') },
 ])
+
+/** Własny typ wymaga nazwy; stałe typy jej nie mają. */
+const isOther = computed((): boolean => consentType.value === 'other')
 
 const canSave = computed(
   (): boolean =>
     participantId.value.length > 0 &&
     signedAt.value.length > 0 &&
     textVersion.value.trim().length > 0 &&
+    (!isOther.value || normalizeCustomConsentType(customType.value).length > 0) &&
     !busy.value,
 )
 
@@ -85,6 +92,7 @@ watch(
       error.value = ''
       participantId.value = ''
       consentType.value = 'processing'
+      customType.value = ''
       signedAt.value = new Date().toISOString().slice(0, 10)
       textVersion.value = ''
       void loadParticipants()
@@ -100,6 +108,7 @@ const save = async (): Promise<void> => {
     const result = await adminRepos.consents.recordPaper({
       participantId: participantId.value,
       type: consentType.value,
+      customType: isOther.value ? normalizeCustomConsentType(customType.value) : undefined,
       acceptedAt: new Date(signedAt.value).toISOString(),
       textVersion: textVersion.value.trim(),
       expectedUpdatedAt: participants.value.find((p) => p.id === participantId.value)?.updatedAt,
@@ -151,6 +160,17 @@ const save = async (): Promise<void> => {
           :label="t('consents.type')"
           outlined
           dense
+          data-testid="admin-consent-type"
+        />
+        <q-input
+          v-if="isOther"
+          v-model="customType"
+          :label="t('consents.types.other')"
+          outlined
+          dense
+          maxlength="120"
+          counter
+          data-testid="admin-consent-custom-type"
         />
         <q-input v-model="signedAt" :label="t('consents.paperDate')" type="date" outlined dense />
         <q-input v-model="textVersion" :label="t('consents.paperVersion')" outlined dense />
@@ -164,6 +184,7 @@ const save = async (): Promise<void> => {
           :label="t('common.save')"
           :loading="busy"
           :disable="!canSave"
+          data-testid="admin-consent-save"
           @click="save"
         />
       </q-card-actions>

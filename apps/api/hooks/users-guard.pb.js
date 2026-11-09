@@ -2,7 +2,9 @@
 // - zwykły użytkownik nie zmienia roli, e-maila, flagi verified, przypisania
 //   do pielgrzymki ani flagi superadministratora,
 // - administrator pielgrzymki może przypisać konto tylko do swojej pielgrzymki
-//   i nie może zmieniać ról ani flagi superadministratora,
+//   i nie może zmieniać ról ani flagi superadministratora — Z WYJĄTKIEM
+//   zakładania/promowania opiekuna WYŁĄCZNIE w swojej pielgrzymce, z grupą
+//   z tej pielgrzymki (rola słabsza od jego własnej; ADR-0042a),
 // - superadministrator może wszystko, ale w systemie może istnieć tylko jedno
 //   takie konto.
 // JSVM: wszystkie deklaracje pomocnicze muszą być wewnątrz callbacków.
@@ -61,15 +63,95 @@ onRecordCreateRequest((e) => {
     if (other) throw new ApiError(403, 'Może istnieć tylko jedno konto superadministratora.')
   }
 
-  if (!isSU && !isAppSuper) {
-    // Samodzielna rejestracja i admin bez uprawnień superadministratora nie
-    // mogą nadać roli ani przypisać pielgrzymki.
+  // Rola i przypisanie zgłaszającego (do scoped tworzenia opiekuna niżej).
+  let requesterRole = ''
+  let requesterPilgrimage = ''
+  try {
+    const rinfo = e.requestInfo()
+    const rauth = e.auth || (rinfo && rinfo.auth) || null
+    if (rauth) {
+      try {
+        requesterRole = String(rauth.get('role') || '')
+      } catch (err) {}
+      try {
+        requesterPilgrimage = String(rauth.get('assigned_pilgrimage') || '')
+      } catch (err) {}
+    }
+  } catch (err) {}
+
+  const getReq = (name) => {
     try {
-      e.record.set('role', 'user')
-      e.record.set('assigned_pilgrimage', '')
-      e.record.set('is_superadmin', false)
-      e.record.set('demo_all_pilgrimages', false)
-    } catch (err) {}
+      return e.record.get(name)
+    } catch (err) {
+      return null
+    }
+  }
+  const strReq = (v) => (v === null || v === undefined ? '' : String(v))
+
+  // Losowe, nieudostępniane nikomu hasło dla kont zakładanych bez hasła
+  // (panel nie zbiera haseł; logowanie odbywa się kodem OTP, a hasło
+  // nigdy nie wraca w odpowiedziach API). Bez tego PocketBase odrzuca
+  // utworzenie rekordu walidacją `password` (ADR-0042a).
+  const ensurePassword = () => {
+    try {
+      const current = e.record.get('password')
+      if (current) return
+      const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+      let out = ''
+      for (let i = 0; i < 40; i += 1) {
+        out += alphabet.charAt(Math.floor(Math.random() * alphabet.length))
+      }
+      e.record.set('password', out)
+      e.record.set('passwordConfirm', out)
+    } catch (err) {
+      // Brak miejsca w storage albo inny błąd JSVM - rekord i tak nie
+      // przejdzie walidacji; nie ma sensu przerywać z niejasnym błędem.
+    }
+  }
+
+  if (!isSU && !isAppSuper) {
+    // Konta zakładane bez hasła (panel nie zbiera haseł; logowanie odbywa się kodem OTP) dostają losowe, nieudostępniane hasło.
+    ensurePassword()
+    // Samodzielna rejestracja i admin bez uprawnień superadministratora nie
+    // mogą nadać roli ani przypisać pielgrzymki i grupy opiekuna.
+    // WYJĄTEK (ADR-0042a): administrator pielgrzymki P może założyć konto
+    // opiekuna WYŁĄCZNIE ze swojej pielgrzymki (assigned_pilgrimage = P)
+    // i z grupą z tej pielgrzymki. Rola opiekuna jest ściśle słabsza od
+    // administratora (nie rusza kont admin, nie zmienia ról), więc to nie
+    // jest eskalacja uprawnień — tylko delegowanie w dół.
+    let guardianOk = false
+    if (requesterRole === 'admin' && requesterPilgrimage && strReq(getReq('role')) === 'opiekun') {
+      const wantPg = strReq(getReq('assigned_pilgrimage'))
+      const wantGroup = strReq(getReq('guardian_group'))
+      let groupPg = ''
+      if (wantGroup) {
+        try {
+          groupPg = String($app.findRecordById('groups', wantGroup).get('pilgrimage') || '')
+        } catch (err) {
+          groupPg = ''
+        }
+      }
+      if (wantPg === requesterPilgrimage && wantGroup && groupPg === requesterPilgrimage) {
+        guardianOk = true
+      } else {
+        throw new ApiError(400, 'Opiekun musi być przypisany do grupy Twojej pielgrzymki.')
+      }
+    }
+    if (guardianOk) {
+      // Przy scoped tworzeniu flagi nadal ustawia wyłącznie serwer.
+      try {
+        e.record.set('is_superadmin', false)
+        e.record.set('demo_all_pilgrimages', false)
+      } catch (err) {}
+    } else {
+      try {
+        e.record.set('role', 'user')
+        e.record.set('assigned_pilgrimage', '')
+        e.record.set('guardian_group', '')
+        e.record.set('is_superadmin', false)
+        e.record.set('demo_all_pilgrimages', false)
+      } catch (err) {}
+    }
   }
   if (!isSU) {
     // Weryfikację adresu ustawia wyłącznie zaufany kod OTP albo superuser
@@ -77,6 +159,11 @@ onRecordCreateRequest((e) => {
     try {
       e.record.set('verified', false)
     } catch (err) {}
+  }
+  if (isSU || isAppSuper) {
+    // Superadministrator (i jego odpowiednik aplikacyjny) też może założyć
+    // konto bez hasła z panelu - losowe, nieudostępniane (logowanie kodem OTP).
+    ensurePassword()
   }
   e.next()
 }, 'users')
@@ -154,7 +241,34 @@ onRecordUpdateRequest((e) => {
     // Cudze konto administratora (w tym superadministratora) jest poza zasięgiem.
     if (!isSelf && get(stored, 'role') === 'admin') fail()
     if (get(stored, 'is_superadmin') === 'true') fail()
-    if (get(rec, 'role') !== get(stored, 'role')) fail()
+    // Zmiana roli: administrator pielgrzymki może wyłącznie user -> opiekun
+    // w swojej pielgrzymce, z grupą z tej pielgrzymki (ADR-0042a). Reszta
+    // (w tym każda zmiana Z roli admin i NA rolę admin) jest zabroniona.
+    if (get(rec, 'role') !== get(stored, 'role')) {
+      let promotionOk = false
+      if (!isSelf && get(stored, 'role') === 'user' && get(rec, 'role') === 'opiekun') {
+        const targetPg = get(stored, 'assigned_pilgrimage')
+        const newPg = get(rec, 'assigned_pilgrimage')
+        const newGroup = get(rec, 'guardian_group')
+        let newGroupPg = ''
+        if (newGroup) {
+          try {
+            newGroupPg = String($app.findRecordById('groups', newGroup).get('pilgrimage') || '')
+          } catch (err) {
+            newGroupPg = ''
+          }
+        }
+        if (
+          (targetPg === '' || targetPg === ownPilgrimage) &&
+          newPg === ownPilgrimage &&
+          newGroup &&
+          newGroupPg === ownPilgrimage
+        ) {
+          promotionOk = true
+        }
+      }
+      if (!promotionOk) fail()
+    }
     if (get(rec, 'is_superadmin') !== get(stored, 'is_superadmin')) fail()
     // Flaga demo należy wyłącznie do hooka demo-login (ADR-0029).
     if (get(rec, 'demo_all_pilgrimages') !== get(stored, 'demo_all_pilgrimages')) fail()
@@ -171,16 +285,36 @@ onRecordUpdateRequest((e) => {
       if (!(oldPilgrimage === '' && newPilgrimage === ownPilgrimage)) fail()
     }
     if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
+    // Zmiana grupy opiekuna: tylko na rekordzie roli opiekun (obecnej albo
+    // nadawanej w tym samym żądaniu) i tylko na grupę z własnej pielgrzymki.
+    // Zapobiega podpięciu opiekuna pod obcą grupę oraz dokładaniu grupy
+    // kontom innych ról (ADR-0042a).
+    const oldGroup = get(stored, 'guardian_group')
+    const newGroup = get(rec, 'guardian_group')
+    if (newGroup !== oldGroup) {
+      let effGroupPg = ''
+      if (newGroup) {
+        try {
+          effGroupPg = String($app.findRecordById('groups', newGroup).get('pilgrimage') || '')
+        } catch (err) {
+          effGroupPg = ''
+        }
+      }
+      if (get(rec, 'role') !== 'opiekun' || !newGroup || effGroupPg !== ownPilgrimage) fail()
+      if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
+    }
     e.next()
     return
   }
 
-  // Zwykły użytkownik: własny profil, ale bez zmian uprawnień i przypisania.
+  // Zwykły użytkownik i opiekun: własny profil, ale bez zmian uprawnień,
+  // przypisania i grupy opiekuna (te ustawia admin/superadministrator).
   for (const name of [
     'role',
     'email',
     'verified',
     'assigned_pilgrimage',
+    'guardian_group',
     'is_superadmin',
     'demo_all_pilgrimages',
   ]) {

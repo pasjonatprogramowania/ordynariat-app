@@ -10,7 +10,13 @@
  * - paginacja jest ustawiana per kolekcja (`DEFAULT_PER_PAGE`),
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
-import { COLLECTIONS, DEFAULT_PER_PAGE, maskEmail, normalizeSearchText } from '@ordynariat/shared'
+import {
+  COLLECTIONS,
+  DEFAULT_PER_PAGE,
+  maskEmail,
+  normalizeCustomConsentType,
+  normalizeSearchText,
+} from '@ordynariat/shared'
 import {
   toAccessLog,
   toEmailMessage,
@@ -1321,14 +1327,17 @@ export class UsersRepository extends BaseRepository {
 
   /**
    * Utworzenie konta przez organizatora. Konto aktywuje się pierwszym
-   * logowaniem OTP (hook users-guard wymusza role=user i verified=false
-   * dla nie-superadministratora).
+   * logowaniem kodem OTP (hook users-guard wymusza role=user i verified=false
+   * dla nie-superadministratora). Hasła nie wysyłamy - serwer losuje
+   * nieudostępniane (ADR-0042); wyjątek: opiekun z grupą (hook weryfikuje
+   * zakres pielgrzymki organizatora).
    */
   async create(input: {
     email: string
     name?: string
-    role?: 'user' | 'admin'
+    role?: 'user' | 'admin' | 'opiekun'
     assignedPilgrimage?: string
+    guardianGroup?: string
   }): Promise<Result<AdminUser>> {
     const body: Record<string, unknown> = {
       email: input.email,
@@ -1336,6 +1345,7 @@ export class UsersRepository extends BaseRepository {
       assigned_pilgrimage: input.assignedPilgrimage ?? '',
     }
     if (input.name !== undefined && input.name.trim() !== '') body.name = input.name.trim()
+    if (input.guardianGroup) body.guardian_group = input.guardianGroup
     return this.createRecord(COLLECTIONS.users, body, toAdminUser)
   }
 
@@ -1396,11 +1406,19 @@ export class ConsentsAdminRepository extends BaseRepository {
     pilgrimageId: string
     type?: ConsentType
     version?: string
+    participantId?: string
+    search?: string
     page: number
     perPage: number
   }): Promise<Result<Paginated<ConsentEntry>>> {
-    const filter = [pilgrimageFilter(query.pilgrimageId)]
-    if (query.version) filter.push(`consent_version = "${query.version.replace(/"/g, '\\"')}"`)
+    const filter = [escapedPilgrimageFilter(query.pilgrimageId)]
+    if (query.version) filter.push(`consent_version = "${escapeFilterValue(query.version)}"`)
+    if (query.participantId) filter.push(`id = "${escapeFilterValue(query.participantId)}"`)
+    const search = (query.search ?? '').trim()
+    if (search) {
+      const value = escapeFilterValue(search)
+      filter.push(`(first_name ~ "${value}" || last_name ~ "${value}" || email ~ "${value}")`)
+    }
     const result = await this.listPageRecords(COLLECTIONS.participants, toParticipant, {
       page: query.page,
       perPage: query.perPage,
@@ -1410,15 +1428,33 @@ export class ConsentsAdminRepository extends BaseRepository {
     if (!result.ok) return result
     const items: ConsentEntry[] = []
     for (const participant of result.data.items) {
-      const types: ConsentType[] = query.type ? [query.type] : ['processing', 'health_data', 'photo']
+      const types: ConsentType[] = query.type ? [query.type] : ['processing', 'health_data', 'photo', 'other']
       for (const type of types) {
-        if (type === 'other') continue
+        const customType = normalizeCustomConsentType(participant.consentCustomType)
+        if (type === 'other') {
+          if (!customType) continue
+          items.push({
+            id: `${participant.id}:${type}`,
+            participantId: participant.id,
+            participantName: `${participant.lastName} ${participant.firstName}`,
+            userId: participant.user ?? null,
+            type,
+            customType,
+            textVersion: participant.consentVersion ?? '',
+            acceptedAt: participant.consentAt ?? '',
+            source: participant.consentSource ?? 'web',
+            acceptedByEmailMasked: maskEmail(participant.email),
+          })
+          continue
+        }
         if (participant[CONSENT_FIELDS[type]] !== true) continue
         items.push({
           id: `${participant.id}:${type}`,
           participantId: participant.id,
           participantName: `${participant.lastName} ${participant.firstName}`,
+          userId: participant.user ?? null,
           type,
+          customType: null,
           textVersion: participant.consentVersion ?? '',
           acceptedAt: participant.consentAt ?? '',
           source: participant.consentSource ?? 'web',
@@ -1433,6 +1469,7 @@ export class ConsentsAdminRepository extends BaseRepository {
   async recordPaper(input: {
     participantId: string
     type: ConsentType
+    customType?: string
     acceptedAt: string
     textVersion: string
     expectedUpdatedAt?: string
@@ -1444,6 +1481,10 @@ export class ConsentsAdminRepository extends BaseRepository {
     if (input.type === 'processing') patch.consentProcessing = true
     if (input.type === 'health_data') patch.consentHealth = true
     if (input.type === 'photo') patch.consentImage = true
+    if (input.type === 'other') {
+      const customType = normalizeCustomConsentType(input.customType)
+      if (customType) patch.consentCustomType = customType
+    }
     return this.updateRecord(
       COLLECTIONS.participants,
       input.participantId,

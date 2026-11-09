@@ -63,7 +63,7 @@ const { repos, contextState, gridState } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => ({}),
+  useAdminSessionStore: () => ({ canEdit: true, isStaff: true, user: null }),
   adminRepos: repos,
 }))
 
@@ -318,6 +318,32 @@ describe('MapPointsView - multi-select jak w Uczestnikach', () => {
 })
 
 describe('MapPointsView - akcje zbiorcze (BulkActionsBar)', () => {
+  it('paski akcji są w DOM powyżej własnych tabel (desktop)', async () => {
+    const wrapper = await mountPoints()
+    await selectPoints(wrapper)
+    routesTableOf(wrapper).vm.$emit('update:selected', [routeRow('r1', 'Trasa A')])
+    await flushPromises()
+    const pointsTable = wrapper.find('[data-testid="admin-mappoints-table"]')
+    const routesTable = wrapper.find('[data-testid="admin-maproutes-table"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(pointsTable.exists()).toBe(true)
+    expect(routesTable.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(pointsTable.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const pointsBulk = wrapper.find('[data-testid="admin-mappoints-bulk"]')
+    expect(pointsBulk.exists()).toBe(true)
+    expect(pointsBulk.element.compareDocumentPosition(pointsTable.element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(pointsBulk.find('[data-testid="bulk-bar"]').exists()).toBe(true)
+    const routesBulk = wrapper.find('[data-testid="admin-maproutes-bulk"]')
+    expect(routesBulk.exists()).toBe(true)
+    expect(routesBulk.element.compareDocumentPosition(routesTable.element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(routesBulk.find('[data-testid="bulk-bar"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
   beforeEach(() => {
     setActivePinia(createPinia())
     gridState.value = false

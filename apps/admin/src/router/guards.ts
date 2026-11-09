@@ -7,6 +7,8 @@
 export interface GuardState {
   authenticated: boolean
   isAdmin: boolean
+  /** Personel panelu (admin lub opiekun, ADR-0042). Brak = fallback do `isAdmin`. */
+  isStaff?: boolean
   hasContext: boolean
   requiresAdmin: boolean
   requiresContext: boolean
@@ -27,15 +29,17 @@ export interface GuardRedirect {
 }
 
 export const decideGuard = (state: GuardState, fullPath: string): GuardRedirect | null => {
+  /** Opiekun przechodzi bramkę admina (read-only w UI), gość bez sesji dalej na logowanie. */
+  const staff = state.isStaff ?? state.isAdmin
   if (state.guestOnly && state.authenticated) {
-    return { name: state.isAdmin ? 'admin-pilgrimages' : 'admin-no-access' }
+    return { name: staff ? 'admin-pilgrimages' : 'admin-no-access' }
   }
   if (state.requiresPendingOtp && !state.hasPendingOtp) {
     return { name: 'admin-login', query: { expired: '1' } }
   }
   if (!state.requiresAdmin) return null
   if (!state.authenticated) return { name: 'admin-login', redirect: fullPath }
-  if (!state.isAdmin) return { name: 'admin-no-access' }
+  if (!staff) return { name: 'admin-no-access' }
   if (state.requiresContext && !state.hasContext) return { name: 'admin-pilgrimages' }
   return null
 }

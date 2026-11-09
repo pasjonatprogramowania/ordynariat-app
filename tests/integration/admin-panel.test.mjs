@@ -98,18 +98,30 @@ async function setup() {
   assert.ok(group?.id && otherGroup?.id && participant?.id, 'setup: rekordy muszą powstać')
 }
 
-test('E3-11: admin widzi listę użytkowników, zwykły user nie', async () => {
+test('E3-11 (ADR-0042): admin widzi konta admin/opiekun, nie widzi zwykłych kont', async () => {
   await setup()
   const token = await superToken(base)
   const regular = await loginAs(base, `panel-usr-${uid()}@example.com`)
+  const secondAdmin = await post(token, 'users', {
+    email: `panel-adm2-${uid()}@example.com`,
+    role: 'admin',
+    assigned_pilgrimage: pilgrimage.id,
+    password: 'Testowe-haslo-12345',
+    passwordConfirm: 'Testowe-haslo-12345',
+  })
+  assert.equal(secondAdmin.status, 200)
   const asAdmin = await fetch(`${base}/api/collections/users/records?perPage=50`, {
     headers: { Authorization: admin.token },
   })
   assert.equal(asAdmin.status, 200)
   const listed = await asAdmin.json()
   assert.ok(
-    listed.items.some((item) => item.id === regular.user.id),
-    'admin widzi inne konto',
+    listed.items.some((item) => item.id === secondAdmin.body.id),
+    'admin widzi inne konto admina',
+  )
+  assert.ok(
+    !listed.items.some((item) => item.id === regular.user.id),
+    'admin NIE widzi zwykłego konta (ADR-0042)',
   )
 
   const asUser = await fetch(`${base}/api/collections/users/records?perPage=50`, {

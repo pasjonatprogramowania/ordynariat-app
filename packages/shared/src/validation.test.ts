@@ -157,6 +157,28 @@ describe('participantAdminEditSchema', () => {
     if (!result.success) return
     expect(result.data).not.toHaveProperty('pesel')
   })
+
+  it('przyjmuje pola z formularza zapisu (imię, nazwisko, e-mail, telefon, data urodzenia, wojsko)', () => {
+    const result = participantAdminEditSchema.safeParse({
+      status: 'confirmed',
+      firstName: 'Jan',
+      lastName: 'Kowalski',
+      email: 'jan@example.com',
+      phone: '600100200',
+      birthDate: '1990-05-12',
+      militaryUnit: '1 Brygada Pancerna',
+      rank: 'kapral',
+      position: 'dowódca drużyny',
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('odrzuca zły e-mail i złą datę urodzenia w edycji organizatora', () => {
+    expect(participantAdminEditSchema.safeParse({ status: 'pending', email: 'nie-mail' }).success).toBe(false)
+    expect(participantAdminEditSchema.safeParse({ status: 'pending', birthDate: '12-05-1990' }).success).toBe(
+      false,
+    )
+  })
 })
 
 describe('userSchema (sesja)', () => {
@@ -173,6 +195,16 @@ describe('userSchema (sesja)', () => {
   it('odrzuca rekord bez zgody marketingowej', () => {
     const result = userSchema.safeParse({ id: 'usr1', email: 'jan@example.com', role: 'user' })
     expect(result.success).toBe(false)
+  })
+
+  it('przyjmuje rolę opiekuna grupy (ADR-0042)', () => {
+    const result = userSchema.safeParse({
+      id: 'usr9',
+      email: 'opiekun@example.com',
+      role: 'opiekun',
+      consentMarketing: false,
+    })
+    expect(result.success).toBe(true)
   })
 })
 
@@ -193,6 +225,29 @@ describe('formularze organizatora', () => {
     expect(pilgrimageFormSchema.safeParse(pilgrimage).success).toBe(true)
   })
 
+  it('uzupełnia brakujące collectPesel/retentionMonths defaultami (false/12)', () => {
+    const bezPolityki: Record<string, unknown> = { ...pilgrimage }
+    delete bezPolityki.collectPesel
+    delete bezPolityki.retentionMonths
+    const result = pilgrimageFormSchema.safeParse(bezPolityki)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data.collectPesel).toBe(false)
+    expect(result.data.retentionMonths).toBe(12)
+  })
+
+  it('przepuszcza jawne wartości collectPesel/retentionMonths', () => {
+    const result = pilgrimageFormSchema.safeParse({
+      ...pilgrimage,
+      collectPesel: true,
+      retentionMonths: 24,
+    })
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.data.collectPesel).toBe(true)
+    expect(result.data.retentionMonths).toBe(24)
+  })
+
   it('odrzuca pielgrzymkę bez adresu slug', () => {
     const bezSlug: Record<string, unknown> = { ...pilgrimage }
     delete bezSlug.slug
@@ -202,6 +257,15 @@ describe('formularze organizatora', () => {
   it('odrzuca grupę bez pielgrzymki', () => {
     expect(groupFormSchema.safeParse({ name: 'Grupa 1' }).success).toBe(false)
     expect(groupFormSchema.safeParse({ pilgrimage: 'p-1', name: 'Grupa 1' }).success).toBe(true)
+  })
+
+  it('przyjmuje grupę z opiekunem-linkiem do uczestnika', () => {
+    expect(
+      groupFormSchema.safeParse({ pilgrimage: 'p-1', name: 'Grupa 1', leaderParticipantId: 'u-1' }).success,
+    ).toBe(true)
+    expect(
+      groupFormSchema.safeParse({ pilgrimage: 'p-1', name: 'Grupa 1', leaderParticipantId: '' }).success,
+    ).toBe(false)
   })
 
   it('przyjmuje pieśń z liniami', () => {

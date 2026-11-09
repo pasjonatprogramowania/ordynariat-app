@@ -156,7 +156,8 @@ test('#1 anonim nie tworzy konta przez publiczny POST', async () => {
     role: 'admin',
     verified: true,
   })
-  assert.ok([403, 404].includes(created.status), `publiczny POST: ${created.status}`)
+  // Odmowa reguły create (wyrażenie): PB zwraca 400 z pustym data, nie 403.
+  assert.ok([400, 403, 404].includes(created.status), `publiczny POST: ${created.status}`)
   const stored = await api(
     'GET',
     `/api/collections/users/records?filter=${encodeURIComponent(`email='${email}'`)}`,

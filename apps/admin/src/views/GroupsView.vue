@@ -11,10 +11,11 @@ import { Notify } from 'quasar'
 import type { Group } from '@ordynariat/shared'
 import { groupFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
+import GroupAddParticipantsDialog from '@/components/groups/GroupAddParticipantsDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
@@ -23,6 +24,10 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only, widzi tylko własną grupę. */
+const canEdit = computed(() => session.canEdit)
+const guardianGroupId = computed(() => session.user?.guardianGroup ?? null)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -38,6 +43,8 @@ const pagination = ref({
 const groups = ref<Group[]>([])
 const total = ref(0)
 const memberCount = ref<Record<string, number>>({})
+/** Uczestnicy z jednego pobrania (do liczników i etykiet opiekunów). */
+const participantsById = ref<Record<string, { firstName: string; lastName: string; phone: string }>>({})
 const loading = ref(false)
 const error = ref('')
 const selected = ref<Group[]>([])
@@ -58,6 +65,16 @@ const toggleRow = (row: Group, value: boolean): void => {
 
 const formOpen = ref(false)
 const formGroup = ref<Group | null>(null)
+
+/* ------------------------- dopisywanie członków ------------------------- */
+
+const membersOpen = ref(false)
+const membersTarget = ref<Group | null>(null)
+
+const openMembers = (row: Group): void => {
+  membersTarget.value = row
+  membersOpen.value = true
+}
 
 const deleteOpen = ref(false)
 const deleteTarget = ref<Group | null>(null)
@@ -90,7 +107,22 @@ const columns = computed(() => [
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
-const sortedGroups = computed(() => [...groups.value].sort((a, b) => a.name.localeCompare(b.name, 'pl')))
+const sortedGroups = computed(() => {
+  const all = [...groups.value].sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  // Opiekun widzi tylko swoją grupę (mało danych - filtr po stronie klienta).
+  if (guardianGroupId.value) return all.filter((g) => g.id === guardianGroupId.value)
+  return all
+})
+
+/**
+ * Opiekun grupy: linkowany uczestnik (imię + telefon) albo fallback
+ * do starego tekstu, gdy brak linku (ADR-0041).
+ */
+const leaderLabel = (row: Group): string => {
+  const linked = row.leaderParticipantId ? participantsById.value[row.leaderParticipantId] : undefined
+  if (linked) return `${linked.firstName} ${linked.lastName} — ${linked.phone}`
+  return row.leaderName || '—'
+}
 
 const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
 
@@ -125,12 +157,15 @@ const fetchAll = async (): Promise<void> => {
     // Jedno pobranie uczestników i zliczenie po grupie (bez N zapytań).
     const page = await adminRepos.participants.listPage(pilgrimageId.value, { perPage: 500 })
     const counts: Record<string, number> = {}
+    const byId: Record<string, { firstName: string; lastName: string; phone: string }> = {}
     if (page.ok) {
       for (const p of page.data.items) {
         if (p.group) counts[p.group] = (counts[p.group] ?? 0) + 1
+        byId[p.id] = { firstName: p.firstName, lastName: p.lastName, phone: p.phone }
       }
     }
     memberCount.value = counts
+    participantsById.value = byId
   } finally {
     loading.value = false
   }
@@ -349,7 +384,42 @@ useRefreshOnResume(() => {
         data-testid="admin-groups-select-all"
         style="min-height: 44px"
       />
-      <BulkActionsBar :count="selected.length" @delete="askBulkDelete" />
+      <BulkActionsBar v-if="canEdit" :count="selected.length" @delete="askBulkDelete" />
+    </div>
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-groups-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-groups-export"
+        style="min-height: 44px"
+        @click="exportGroups"
+      />
+      <q-btn
+        v-if="canEdit"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('groups.create')"
+        class="utd-admin-bar__button"
+        @click="openCreate"
+      />
     </div>
 
     <q-table
@@ -368,6 +438,9 @@ useRefreshOnResume(() => {
       data-testid="admin-groups-list"
       @request="onRequest"
     >
+      <template #body-cell-leader="props">
+        <q-td :props="props">{{ leaderLabel(props.row) }}</q-td>
+      </template>
       <template #body-cell-color="props">
         <q-td :props="props">
           <span
@@ -385,6 +458,18 @@ useRefreshOnResume(() => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
+            flat
+            no-caps
+            color="primary"
+            icon="mdi-account-plus"
+            :label="t('participants.assignGroup')"
+            style="min-height: 44px"
+            :data-testid="`admin-group-members-${props.row.id}`"
+            @click="openMembers(props.row)"
+          />
+          <q-btn
+            v-if="canEdit"
             flat
             no-caps
             color="primary"
@@ -394,6 +479,7 @@ useRefreshOnResume(() => {
             @click="openEdit(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             color="negative"
@@ -416,7 +502,7 @@ useRefreshOnResume(() => {
           </template>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('groups.leaderName') }}</span>
-            <span class="rtc-value">{{ props.row.leaderName || '—' }}</span>
+            <span class="rtc-value">{{ leaderLabel(props.row) }}</span>
           </div>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('groups.color') }}</span>
@@ -440,6 +526,17 @@ useRefreshOnResume(() => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-account-plus"
+              :label="t('participants.assignGroup')"
+              :data-testid="`admin-group-members-${props.row.id}`"
+              @click="openMembers(props.row)"
+            />
+            <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -448,6 +545,7 @@ useRefreshOnResume(() => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -462,44 +560,27 @@ useRefreshOnResume(() => {
         <div class="full-width text-center q-pa-md">{{ t('groups.empty') }}</div>
       </template>
     </q-table>
-
-    <div class="utd-admin-bar">
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-groups-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-groups-export"
-        style="min-height: 44px"
-        @click="exportGroups"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('groups.create')"
-        class="utd-admin-bar__button"
-        @click="openCreate"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
-    <GroupFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :group="formGroup" @saved="fetchAll" />
+    <GroupFormDialog
+      v-if="canEdit"
+      v-model="formOpen"
+      :pilgrimage-id="pilgrimageId"
+      :group="formGroup"
+      @saved="fetchAll"
+    />
+
+    <GroupAddParticipantsDialog
+      v-if="membersTarget && canEdit"
+      v-model="membersOpen"
+      :pilgrimage-id="pilgrimageId"
+      :group-id="membersTarget.id"
+      :group-name="membersTarget.name"
+      @saved="fetchAll"
+    />
 
     <ImportDialog
+      v-if="canEdit"
       v-model="importOpen"
       :title="t('groups.title')"
       template-filename="grupy-wzor.csv"

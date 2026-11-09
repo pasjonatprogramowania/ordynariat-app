@@ -1,6 +1,10 @@
 /**
- * NewsFormDialog — `publishedAt` w formacie RRRR-MM-DD (jak `isoDate` w shared):
- * zła data blokuje zapis z błędem przy polu, dobra przechodzi do `create`.
+ * NewsFormDialog - uproszczony formularz ogłoszeń:
+ * - brak inputów daty publikacji, flagi Opublikowane, zajawki, URL-i,
+ *   kolejności i sekcji autora (pozostają pickery plików z dysku);
+ * - przy TWORZENIU dialog ustawia `publishedAt` na teraz i `isPublished: true`,
+ *   a autora pobiera z zalogowanego administratora;
+ * - przy EDYCJI autor, data i flaga nie są nadpisywane.
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -15,14 +19,13 @@ import {
   QFile,
   QIcon,
   QInput,
-  QSelect,
   Quasar,
-  QToggle,
 } from 'quasar'
 import { createI18n } from 'vue-i18n'
+import type { NewsItem } from '@ordynariat/shared'
 import NewsFormDialog from '../NewsFormDialog.vue'
 
-const { createNews } = vi.hoisted(() => ({ createNews: vi.fn() }))
+const { createNews, updateNews } = vi.hoisted(() => ({ createNews: vi.fn(), updateNews: vi.fn() }))
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -33,26 +36,18 @@ vi.mock('@/stores/adminSession', () => {
   const repos = {
     news: {
       create: createNews,
-      update: vi.fn(),
+      update: updateNews,
       createWithFiles: vi.fn(),
       updateWithFiles: vi.fn(),
     },
-    people: {
-      list: async () => ({ ok: true as const, data: [] }),
-    },
   }
   return {
-    useAdminSessionStore: () => ({ repos }),
+    useAdminSessionStore: () => ({
+      user: { id: 'a1', email: 'admin@example.com', name: 'Anna Admin', role: 'admin' },
+    }),
     adminRepos: repos,
   }
 })
-
-vi.mock('@/stores/adminContext', () => ({
-  useAdminContextStore: () => ({
-    available: [{ id: 'p1', name: 'Pielgrzymka' }],
-    activeId: 'p1',
-  }),
-}))
 
 const i18n = createI18n({
   legacy: false,
@@ -64,13 +59,6 @@ const i18n = createI18n({
         edit: 'Edytuj',
         titleField: 'Tytuł',
         body: 'Treść',
-        excerpt: 'Zajawka',
-        published: 'Opublikowane',
-        publishedAt: 'Data',
-        author: 'Autor',
-        authorName: 'Imię',
-        authorRole: 'Rola',
-        authorPhone: 'Telefon',
         saved: 'Zapisano',
         imagePick: 'Wybierz zdjęcie',
         filePick: 'Wybierz plik',
@@ -80,11 +68,6 @@ const i18n = createI18n({
         imageBadType: 'Zły typ zdjęcia',
         fileBadType: 'Zły typ pliku',
         fileClear: 'Usuń',
-      },
-      validation: {
-        date: 'Podaj datę.',
-        title: 'Podaj tytuł.',
-        body: 'Treść nie może być pusta.',
       },
       common: { cancel: 'Anuluj', save: 'Zapisz', error: 'Błąd' },
     },
@@ -101,33 +84,36 @@ const quasarComponents = {
   QFile,
   QIcon,
   QInput,
-  QSelect,
-  QToggle,
 }
 
-const mountDialog = () =>
+const mountDialog = (news: NewsItem | null = null) =>
   mount(NewsFormDialog, {
-    props: { modelValue: true, pilgrimageId: 'p1', news: null },
+    props: { modelValue: false, pilgrimageId: 'p1', news },
     global: { plugins: [Quasar, i18n], components: quasarComponents },
     attachTo: document.body,
   })
 
-const inputByLabel = (wrapper: ReturnType<typeof mount>, label: string) => {
+const openDialog = async (wrapper: ReturnType<typeof mountDialog>): Promise<void> => {
+  await wrapper.setProps({ modelValue: true })
+  await flushPromises()
+}
+
+const inputByLabel = (wrapper: ReturnType<typeof mountDialog>, label: string) => {
   const found = wrapper.findAllComponents(QInput).find((input) => input.props('label') === label)
   if (!found) throw new Error(`brak pola "${label}" w formularzu`)
   return found
 }
 
-const fillTitleAndBody = async (wrapper: ReturnType<typeof mount>) => {
+const fillTitleAndBody = async (wrapper: ReturnType<typeof mountDialog>) => {
   await inputByLabel(wrapper, 'Tytuł').setValue('Zbiórka')
   await inputByLabel(wrapper, 'Treść').setValue('Zbiórka o 8:00 przed kościołem.')
 }
 
-const saveButton = (wrapper: ReturnType<typeof mount>) => {
-  const buttons = wrapper.findAllComponents(QBtn)
-  const save = buttons.find((button) => button.text().includes('Zapisz'))
+const saveButton = (): HTMLElement => {
+  const buttons = Array.from(document.body.querySelectorAll('button'))
+  const save = buttons.find((button) => button.textContent?.includes('Zapisz'))
   if (!save) throw new Error('brak przycisku Zapisz')
-  return save
+  return save as HTMLElement
 }
 
 afterEach(() => {
@@ -135,40 +121,64 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('NewsFormDialog — publishedAt', () => {
-  it('zły format daty blokuje zapis i pokazuje błąd przy polu', async () => {
+describe('NewsFormDialog - uproszczony formularz', () => {
+  it('nie pokazuje usuniętych pól (data, publikacja, zajawka, sortowanie, autor)', async () => {
+    createNews.mockResolvedValue({ ok: true as const, data: { id: 'n1' } })
     const wrapper = mountDialog()
-    await flushPromises()
-    await fillTitleAndBody(wrapper)
+    await openDialog(wrapper)
 
-    await inputByLabel(wrapper, 'Data').setValue('12-05-2026')
-    await flushPromises()
-
-    await saveButton(wrapper).trigger('click')
-    await flushPromises()
-
-    expect(createNews).not.toHaveBeenCalled()
-    expect(document.body.textContent).toContain('Podaj datę.')
+    const labels = wrapper.findAllComponents(QInput).map((input) => String(input.props('label')))
+    expect(labels).toEqual(['Tytuł', 'Treść'])
+    expect(document.body.textContent).not.toContain('Opublikowane')
+    expect(document.body.textContent).not.toContain('Kolejność')
+    expect(document.body.textContent).not.toContain('Zajawka')
     wrapper.unmount()
   })
 
-  it('data RRRR-MM-DD przechodzi i woła create', async () => {
+  it('tworzenie ustawia publishedAt=now, isPublished=true i autora z sesji', async () => {
     createNews.mockResolvedValue({
       ok: true as const,
-      data: { id: 'n1', pilgrimage: 'p1', title: 'Zbiórka', body: 'Treść', isPublished: false },
+      data: { id: 'n1', pilgrimage: 'p1', title: 'Zbiórka', body: 'Treść', isPublished: true },
     })
     const wrapper = mountDialog()
-    await flushPromises()
+    await openDialog(wrapper)
     await fillTitleAndBody(wrapper)
 
-    await inputByLabel(wrapper, 'Data').setValue('2026-05-12')
-    await flushPromises()
-
-    await saveButton(wrapper).trigger('click')
+    saveButton().click()
     await flushPromises()
 
     expect(createNews).toHaveBeenCalledTimes(1)
-    expect(createNews.mock.calls[0]?.[0]).toMatchObject({ publishedAt: '2026-05-12' })
+    const payload = createNews.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(payload).toMatchObject({
+      title: 'Zbiórka',
+      body: 'Zbiórka o 8:00 przed kościołem.',
+      isPublished: true,
+      authorName: 'Anna Admin',
+    })
+    expect(typeof payload.publishedAt).toBe('string')
+    expect(Number.isNaN(Date.parse(String(payload.publishedAt)))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('edycja nie nadpisuje autora ani flagi publikacji', async () => {
+    updateNews.mockResolvedValue({ ok: true as const, data: { id: 'n1' } })
+    const wrapper = mountDialog({
+      id: 'n1',
+      pilgrimage: 'p1',
+      title: 'Stary',
+      body: 'Stara treść ogłoszenia.',
+      isPublished: false,
+      authorName: 'Poprzedni Autor',
+    })
+    await openDialog(wrapper)
+    await inputByLabel(wrapper, 'Tytuł').setValue('Nowy')
+
+    saveButton().click()
+    await flushPromises()
+
+    expect(updateNews).toHaveBeenCalledTimes(1)
+    const payload = updateNews.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(payload).toEqual({ title: 'Nowy', body: 'Stara treść ogłoszenia.' })
     wrapper.unmount()
   })
 })

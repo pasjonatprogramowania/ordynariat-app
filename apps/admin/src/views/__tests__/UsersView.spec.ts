@@ -89,6 +89,26 @@ async function mountUsers() {
 }
 
 describe('UsersView - multi-select', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await mountUsers()
+    await wrapper
+      .findComponent('[data-testid="admin-users-select-all"]')
+      .findComponent(QCheckbox)
+      .setValue(true)
+    await flushPromises()
+    const table = wrapper.find('[data-testid="admin-users-table"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const selectAll = wrapper.find('[data-testid="admin-users-select-all"]')
+    expect(selectAll.exists()).toBe(true)
+    expect(selectAll.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const bulk = wrapper.find('[data-testid="bulk-bar"]')
+    expect(bulk.exists()).toBe(true)
+    expect(bulk.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    wrapper.unmount()
+  })
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''

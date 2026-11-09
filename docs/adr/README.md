@@ -84,6 +84,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0038](0038-zalaczniki-file-upload.md) | Załączniki jako pliki PocketBase (file picker w panelu) | Zatwierdzony | 2026-11-07 |
 | [0039](0039-macierz-wsparcia-przegladarek.md) | Macierz wsparcia przeglądarek (floor Quasara 2.35.2) | Zatwierdzony | 2026-11-07 |
 | [0040](0040-push-fcm-cordova.md) | Push natywny w APK Cordova przez FCM | Proponowany | 2026-11-08 |
+| [0041](0041-opiekun-grupy-jako-relacja.md) | Opiekun grupy jako relacja do uczestnika | Zatwierdzony | 2026-11-08 |
+| [0042](0042-rola-opiekuna-grupy.md) | Rola opiekuna grupy (read-only + aktualności) | Zatwierdzony | 2026-11-08 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

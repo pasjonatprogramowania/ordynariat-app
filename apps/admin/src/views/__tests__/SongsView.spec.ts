@@ -27,7 +27,7 @@ import ImportDialog from '@/components/ImportDialog.vue'
 import SongsView from '../SongsView.vue'
 
 const { sessionState, contextState, repos, gridFlag } = vi.hoisted(() => ({
-  sessionState: { repos: null as unknown },
+  sessionState: { repos: null as unknown, canEdit: true, isStaff: true },
   contextState: {
     available: [{ id: 'p1', name: 'Pielgrzymka A' }],
     activeId: 'p1',
@@ -284,6 +284,18 @@ describe('SongsView - multi-select jak w Uczestnikach + podpisy desktop', () => 
 })
 
 describe('SongsView - akcje zbiorcze z potwierdzeniem', () => {
+  it('paski akcji są w DOM powyżej tabeli (desktop)', async () => {
+    const wrapper = await selectAllSongs()
+    const table = wrapper.find('[data-testid="admin-songs-list"]')
+    const bar = wrapper.find('.utd-admin-bar')
+    expect(table.exists()).toBe(true)
+    expect(bar.exists()).toBe(true)
+    expect(bar.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const bulk = wrapper.find('[data-testid="bulk-bar"]')
+    expect(bulk.exists()).toBe(true)
+    expect(bulk.element.compareDocumentPosition(table.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    wrapper.unmount()
+  })
   afterEach(() => {
     document.body.innerHTML = ''
   })

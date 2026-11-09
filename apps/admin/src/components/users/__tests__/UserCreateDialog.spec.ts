@@ -1,6 +1,7 @@
 /**
  * UserCreateDialog: walidacja e-maila blokuje zapis, poprawny zapis woła
  * `users.create` i emituje `saved`, a opcja roli admin zależy od uprawnień.
+ * Od ADR-0042 role to admin/opiekun (bez user); opiekun wymaga grupy.
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -10,10 +11,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Pilgrimage } from '@ordynariat/shared'
 import UserCreateDialog from '../UserCreateDialog.vue'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn() }))
+const mocks = vi.hoisted(() => ({ create: vi.fn(), groupsList: vi.fn() }))
 
 vi.mock('@/stores/adminSession', () => {
-  const repos = { users: { create: mocks.create } }
+  const repos = { users: { create: mocks.create }, groups: { list: mocks.groupsList } }
   return {
     useAdminSessionStore: () => ({ repos }),
     adminRepos: repos,
@@ -46,7 +47,7 @@ const pilgrimages = [{ id: 'p1', name: 'Pielgrzymka A' }] as unknown as Pilgrima
 
 const mountDialog = (canGrantAdmin = false) =>
   mount(UserCreateDialog, {
-    props: { modelValue: true, pilgrimages, canGrantAdmin },
+    props: { modelValue: true, pilgrimages, pilgrimageId: 'p1', canGrantAdmin },
     global: {
       plugins: [Quasar, i18n],
       components: { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect },
@@ -66,6 +67,7 @@ const saveButton = (wrapper: Wrapper) =>
 afterEach(() => {
   document.body.innerHTML = ''
   mocks.create.mockReset()
+  mocks.groupsList.mockReset()
 })
 
 describe('UserCreateDialog', () => {
@@ -89,22 +91,36 @@ describe('UserCreateDialog', () => {
     wrapper.unmount()
   })
 
-  it('poprawny adres woła create z rolą user i emituje saved', async () => {
+  it('poprawny adres woła jedno create opiekuna z grupą i emituje saved', async () => {
+    mocks.groupsList.mockResolvedValue({ ok: true, data: [{ id: 'g1', name: 'Grupa 1' }] })
     mocks.create.mockResolvedValue({ ok: true, data: { id: 'u9' } })
     const wrapper = mountDialog()
+    // Otwarcie po montażu - watcher ładuje grupy (jak w realnym użyciu).
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
     await flushPromises()
 
     await inputs(wrapper)[0]?.setValue('n@example.com')
     await inputs(wrapper)[1]?.setValue('Nowa Osoba')
     await flushPromises()
+    const groupSelect = selects(wrapper).find((select) =>
+      ((select.props('options') as Array<{ value: string }>) ?? []).some((option) =>
+        String(option.value).startsWith('g'),
+      ),
+    )
+    await groupSelect?.setValue('g1')
+    await flushPromises()
 
     await saveButton(wrapper)?.trigger('click')
     await flushPromises()
 
+    expect(mocks.create).toHaveBeenCalledTimes(1)
     expect(mocks.create).toHaveBeenCalledWith({
       email: 'n@example.com',
       name: 'Nowa Osoba',
-      role: 'user',
+      role: 'opiekun',
+      assignedPilgrimage: 'p1',
+      guardianGroup: 'g1',
     })
     expect(wrapper.emitted('saved')).toHaveLength(1)
 

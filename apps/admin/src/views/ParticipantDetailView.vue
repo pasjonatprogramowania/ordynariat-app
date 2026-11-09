@@ -14,13 +14,16 @@ import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { participantStatusColor, participantStatusKey, showsPesel } from '@/utils/participants'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): odczyt rekordu, bez edycji i bez wniosku o usunięcie. */
+const canEdit = computed(() => session.canEdit)
 
 const participantId = computed(() => String(route.params.id ?? route.params.participantId ?? ''))
 /** Pielgrzymka pochodzi z rekordu uczestnika, nie z adresu (trasa E3-01). */
@@ -130,7 +133,7 @@ useRefreshOnResume(() => {
       />
       <q-space />
       <q-btn
-        v-if="participant"
+        v-if="participant && canEdit"
         color="primary"
         no-caps
         icon="mdi-pencil"
@@ -257,7 +260,13 @@ useRefreshOnResume(() => {
             </q-card-section>
           </q-card>
 
-          <q-card flat bordered class="q-mb-md" data-testid="admin-participant-request-deletion">
+          <q-card
+            v-if="canEdit"
+            flat
+            bordered
+            class="q-mb-md"
+            data-testid="admin-participant-request-deletion"
+          >
             <q-card-section>
               <div class="text-subtitle1 q-mb-sm">{{ t('participants.requestDeletion') }}</div>
               <q-banner v-if="participant.deletionRequestedAt" dense class="bg-warning text-black q-mb-sm">
@@ -309,6 +318,7 @@ useRefreshOnResume(() => {
       </div>
 
       <ParticipantEditDialog
+        v-if="canEdit"
         v-model="editOpen"
         :participant="participant"
         :groups="groups"

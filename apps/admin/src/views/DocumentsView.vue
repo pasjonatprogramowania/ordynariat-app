@@ -12,7 +12,7 @@ import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import { COLLECTIONS } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
@@ -25,6 +25,9 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -325,6 +328,54 @@ useRefreshOnResume(() => {
       />
     </div>
 
+    <BulkActionsBar
+      v-if="canEdit"
+      :count="selected.length"
+      show-assign
+      :assign-label="t('bulk.assign')"
+      show-publish
+      :publish-label="t('bulk.publish')"
+      @delete="askBulkDelete"
+      @assign="moveOpen = true"
+      @publish="askBulkPublish"
+    />
+
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-upload"
+        :label="t('common.import')"
+        class="utd-admin-bar__button"
+        data-testid="admin-documents-import-open"
+        style="min-height: 44px"
+        @click="importOpen = true"
+      />
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-download"
+        :label="t('common.export')"
+        class="utd-admin-bar__button"
+        data-testid="admin-documents-export"
+        style="min-height: 44px"
+        @click="exportDocuments"
+      />
+      <q-btn
+        v-if="canEdit"
+        color="primary"
+        no-caps
+        icon="mdi-plus"
+        :label="t('documents.create')"
+        class="utd-admin-bar__button"
+        data-testid="admin-documents-create"
+        @click="openCreate"
+      />
+    </div>
+
     <q-table
       v-model:pagination="pagination"
       v-model:selected="selected"
@@ -361,6 +412,7 @@ useRefreshOnResume(() => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-pencil"
@@ -369,6 +421,7 @@ useRefreshOnResume(() => {
             @click="openEdit(props.row)"
           />
           <q-btn
+            v-if="canEdit"
             flat
             no-caps
             icon="mdi-delete"
@@ -408,6 +461,7 @@ useRefreshOnResume(() => {
           </div>
           <template #actions>
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="primary"
@@ -416,6 +470,7 @@ useRefreshOnResume(() => {
               @click="openEdit(props.row)"
             />
             <q-btn
+              v-if="canEdit"
               flat
               no-caps
               color="negative"
@@ -428,18 +483,7 @@ useRefreshOnResume(() => {
       </template>
     </q-table>
 
-    <BulkActionsBar
-      :count="selected.length"
-      show-assign
-      :assign-label="t('bulk.assign')"
-      show-publish
-      :publish-label="t('bulk.publish')"
-      @delete="askBulkDelete"
-      @assign="moveOpen = true"
-      @publish="askBulkPublish"
-    />
-
-    <MoveDialog v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
+    <MoveDialog v-if="canEdit" v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
 
     <q-dialog v-model="bulkDeleteOpen" persistent data-testid="admin-documents-bulk-delete">
       <q-card style="min-width: 360px; max-width: 480px">
@@ -485,42 +529,10 @@ useRefreshOnResume(() => {
       </q-card>
     </q-dialog>
 
-    <div class="utd-admin-bar">
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-export"
-        style="min-height: 44px"
-        @click="exportDocuments"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('documents.create')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-create"
-        @click="openCreate"
-      />
-    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <DocumentFormDialog
+      v-if="canEdit"
       v-model="formOpen"
       :pilgrimage-id="pilgrimageId"
       :document="editTarget"
@@ -528,6 +540,7 @@ useRefreshOnResume(() => {
     />
 
     <ImportDialog
+      v-if="canEdit"
       v-model="importOpen"
       :title="t('documents.title')"
       template-filename="dokumenty-wzor.csv"

@@ -148,6 +148,105 @@ describe('decideGuard - przekierowania', () => {
   })
 })
 
+describe('decideGuard - rola opiekuna (ADR-0042)', () => {
+  it('opiekun przechodzi bramkę admina na liście pielgrzymek', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          isStaff: true,
+          hasContext: false,
+          requiresAdmin: true,
+          requiresContext: false,
+        },
+        '/pielgrzymki',
+      ),
+    ).toBeNull()
+  })
+
+  it('opiekun z kontekstem wchodzi na trasę kontekstową', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          isStaff: true,
+          hasContext: true,
+          requiresAdmin: true,
+          requiresContext: true,
+        },
+        '/pielgrzymki/x/uczestnicy',
+      ),
+    ).toBeNull()
+  })
+
+  it('opiekun bez kontekstu na trasie kontekstowej → lista pielgrzymek', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          isStaff: true,
+          hasContext: false,
+          requiresAdmin: true,
+          requiresContext: true,
+        },
+        '/pielgrzymki/x/uczestnicy',
+      ),
+    ).toEqual({ name: 'admin-pilgrimages' })
+  })
+
+  it('opiekun na ekranie logowania nie zostaje (jak admin)', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          isStaff: true,
+          hasContext: false,
+          requiresAdmin: false,
+          requiresContext: false,
+          guestOnly: true,
+        },
+        '/logowanie',
+      ),
+    ).toEqual({ name: 'admin-pilgrimages' })
+  })
+
+  it('negatywny: gość bez sesji dalej na logowanie z redirect', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: false,
+          isAdmin: false,
+          isStaff: false,
+          hasContext: false,
+          requiresAdmin: true,
+          requiresContext: false,
+        },
+        '/pielgrzymki',
+      ),
+    ).toEqual({ name: 'admin-login', redirect: '/pielgrzymki' })
+  })
+
+  it('negatywny: zalogowany bez roli personelu dalej na brak dostępu', () => {
+    expect(
+      decideGuard(
+        {
+          authenticated: true,
+          isAdmin: false,
+          isStaff: false,
+          hasContext: false,
+          requiresAdmin: true,
+          requiresContext: false,
+        },
+        '/pielgrzymki',
+      ),
+    ).toEqual({ name: 'admin-no-access' })
+  })
+})
+
 describe('tabela tras - kompletność', () => {
   const titleOf = (key: string): unknown =>
     key.split('.').reduce<unknown>((acc, part) => {

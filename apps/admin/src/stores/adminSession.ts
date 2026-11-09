@@ -87,6 +87,12 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
   )
   const isAdmin = computed(() => user.value?.role === 'admin')
+  /** Opiekun grupy (ADR-0042): personel panelu z dostępem do odczytu. */
+  const isGuardian = computed(() => user.value?.role === 'opiekun')
+  /** Personel panelu: organizator lub opiekun (bramki routera, nawigacja). */
+  const isStaff = computed(() => isAdmin.value || isGuardian.value)
+  /** Pełny zapis w panelu: tylko organizator; opiekun jest read-only. */
+  const canEdit = computed(() => isAdmin.value)
   const isSuperadmin = computed(() => user.value?.isSuperadmin === true)
   const userId = computed(() => user.value?.id ?? null)
 
@@ -213,6 +219,9 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     isAuthenticated,
     isDemoPending,
     isAdmin,
+    isGuardian,
+    isStaff,
+    canEdit,
     isSuperadmin,
     userId,
     restore,

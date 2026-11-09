@@ -32,6 +32,7 @@ router.beforeEach((to) => {
     {
       authenticated: session.isAuthenticated,
       isAdmin: session.isAdmin,
+      isStaff: session.isStaff,
       hasContext: context.hasContext || fromParams,
       requiresAdmin: to.meta.requiresAdmin === true,
       requiresContext: to.meta.requiresAdminContext === true,

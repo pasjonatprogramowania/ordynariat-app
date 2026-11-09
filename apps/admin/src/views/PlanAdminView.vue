@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
@@ -18,6 +18,9 @@ import EventFormDialog from '@/components/content/EventFormDialog.vue'
 const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
+const session = useAdminSessionStore()
+/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -233,7 +236,7 @@ useRefreshOnResume(() => {
 
 <template>
   <div class="q-layout-padding">
-    <div class="row items-center q-gutter-sm q-mb-md">
+    <div v-if="canEdit" class="row items-center q-gutter-sm q-mb-md">
       <q-btn
         v-if="allPublished"
         outline
@@ -297,7 +300,7 @@ useRefreshOnResume(() => {
               {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
             </q-badge>
           </div>
-          <div class="row justify-end q-gutter-xs q-mt-sm">
+          <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
             <q-btn
               flat
               round
@@ -330,7 +333,7 @@ useRefreshOnResume(() => {
                 }}<span v-if="event.endsAt"> – {{ formatDateTime(event.endsAt) }}</span>
               </q-item-label>
               <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
-              <div class="row justify-end q-gutter-xs q-mt-sm">
+              <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
                 <q-btn
                   flat
                   round
@@ -352,7 +355,7 @@ useRefreshOnResume(() => {
             </q-item-section>
           </q-item>
         </q-list>
-        <q-card-section class="q-pt-none">
+        <q-card-section v-if="canEdit" class="q-pt-none">
           <q-btn
             outline
             no-caps
@@ -370,11 +373,12 @@ useRefreshOnResume(() => {
 
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
-    <div class="gt-sm row justify-end q-mt-md">
+    <div v-if="canEdit" class="gt-sm row justify-end q-mt-md">
       <q-btn color="primary" no-caps icon="mdi-plus" :label="t('plan.addDay')" @click="openCreateDay" />
     </div>
 
     <div
+      v-if="canEdit"
       class="lt-md fixed-bottom bg-white q-pa-md shadow-up-3"
       style="padding-bottom: calc(16px + env(safe-area-inset-bottom))"
     >
@@ -389,8 +393,15 @@ useRefreshOnResume(() => {
       />
     </div>
 
-    <DayFormDialog v-model="dayOpen" :pilgrimage-id="pilgrimageId" :day="dayTarget" @saved="onSaved" />
+    <DayFormDialog
+      v-if="canEdit"
+      v-model="dayOpen"
+      :pilgrimage-id="pilgrimageId"
+      :day="dayTarget"
+      @saved="onSaved"
+    />
     <EventFormDialog
+      v-if="canEdit"
       v-model="eventOpen"
       :pilgrimage-id="pilgrimageId"
       :day-id="eventDay?.id ?? ''"

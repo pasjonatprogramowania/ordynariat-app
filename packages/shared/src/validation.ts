@@ -73,7 +73,7 @@ const isoDate = (message: string) =>
 
 const shirtSize = z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'])
 const participantStatus = z.enum(['pending', 'confirmed', 'waitlist', 'cancelled'])
-const userRole = z.enum(['user', 'admin'])
+const userRole = z.enum(['user', 'admin', 'opiekun'])
 const pilgrimageStatus = z.enum(['draft', 'published', 'archived'])
 const eventType = z.enum(['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other'])
 
@@ -89,6 +89,7 @@ export const userSchema = z.object({
   role: userRole,
   activePilgrimage: z.string().optional(),
   assignedPilgrimage: z.string().optional(),
+  guardianGroup: z.string().optional(),
   isSuperadmin: z.boolean().optional(),
   consentMarketing: z.boolean(),
   lastLoginAt: z.string().optional(),
@@ -157,6 +158,26 @@ export const participantAdminEditSchema = participantEditSchema.extend({
   status: participantStatus,
   groupId: z.string().nullable().optional(),
   notes: optionalText(1000, 'validation.notes'),
+  // Pola z formularza zapisu (edytowalne przez organizatora):
+  // imię, nazwisko, e-mail, telefon, data urodzenia, jednostka, stopień, stanowisko.
+  firstName: z.string().trim().min(1, 'validation.firstName').max(80, 'validation.firstName').optional(),
+  lastName: z.string().trim().min(1, 'validation.lastName').max(80, 'validation.lastName').optional(),
+  email: emailSchema.optional(),
+  birthDate: z.union([isoDate('validation.date'), z.literal('')]).optional(),
+  // Pola wojskowe: pusty string to brak wartości (rekordy historyczne),
+  // nie błąd - patch traktuje go jak brak zmiany.
+  militaryUnit: z
+    .union([
+      z.string().trim().min(1, 'validation.militaryUnit').max(120, 'validation.militaryUnit'),
+      z.literal(''),
+    ])
+    .optional(),
+  rank: z
+    .union([z.string().trim().min(1, 'validation.rank').max(80, 'validation.rank'), z.literal('')])
+    .optional(),
+  position: z
+    .union([z.string().trim().min(1, 'validation.position').max(120, 'validation.position'), z.literal('')])
+    .optional(),
 })
 export type ParticipantAdminEditInput = z.infer<typeof participantAdminEditSchema>
 
@@ -182,8 +203,8 @@ export const pilgrimageFormSchema = z.object({
   contactPhone: optionalText(40, 'validation.phone'),
   contactEmail: emailSchema.optional(),
   privacyPolicyUrl: httpUrl('validation.sourceUrl'),
-  collectPesel: z.boolean(),
-  retentionMonths: z.number({ error: 'validation.retentionMonths' }),
+  collectPesel: z.boolean().default(false),
+  retentionMonths: z.number({ error: 'validation.retentionMonths' }).default(12),
   icalToken: z.string().optional(),
 })
 export type PilgrimageFormInput = z.infer<typeof pilgrimageFormSchema>
@@ -193,6 +214,8 @@ export const groupFormSchema = z.object({
   name: z.string().trim().min(1, 'validation.name').max(120, 'validation.name'),
   leaderName: optionalText(120, 'validation.leaderName'),
   leaderPhone: optionalText(40, 'validation.leaderPhone'),
+  /** Opiekun jako link do uczestnika tej pielgrzymki (ADR-0041). */
+  leaderParticipantId: z.string().trim().min(1, 'validation.required').max(32).optional(),
   color: optionalText(32, 'validation.color'),
   capacity: z.number().optional(),
   sortOrder: z.number().optional(),

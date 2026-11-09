@@ -118,23 +118,27 @@ export const SHIRT_SIZES: readonly ShirtSize[] = ['XS', 'S', 'M', 'L', 'XL', 'XX
 export interface ParticipantAdminForm {
   status: ParticipantStatus
   groupId: string | null
+  firstName: string
+  lastName: string
+  email: string
   phone: string
-  shirtSize: ShirtSize | null
-  healthNotes: string
-  emergencyContactName: string
-  emergencyContactPhone: string
-  notes: string
+  birthDate: string
+  militaryUnit: string
+  rank: string
+  position: string
 }
 
 export const toParticipantForm = (participant: Participant): ParticipantAdminForm => ({
   status: participant.status,
   groupId: participant.group ?? null,
+  firstName: participant.firstName,
+  lastName: participant.lastName,
+  email: participant.email,
   phone: participant.phone,
-  shirtSize: participant.shirtSize ?? null,
-  healthNotes: participant.healthNotes ?? '',
-  emergencyContactName: participant.emergencyContactName ?? '',
-  emergencyContactPhone: participant.emergencyContactPhone ?? '',
-  notes: participant.notes ?? '',
+  birthDate: participant.birthDate ?? '',
+  militaryUnit: participant.militaryUnit ?? '',
+  rank: participant.rank ?? '',
+  position: participant.position ?? '',
 })
 
 const normalizeText = (value: string): string | null => {
@@ -153,18 +157,22 @@ export const buildParticipantAdminPatch = (
   const patch: ParticipantAdminEdit = {}
   if (form.status !== original.status) patch.status = form.status
   if ((form.groupId ?? null) !== (original.group ?? null)) patch.groupId = form.groupId ?? null
+  const firstName = form.firstName.trim()
+  if (firstName !== original.firstName) patch.firstName = firstName
+  const lastName = form.lastName.trim()
+  if (lastName !== original.lastName) patch.lastName = lastName
+  const email = form.email.trim()
+  if (email !== original.email) patch.email = email
   const phone = form.phone.trim()
   if (phone !== original.phone) patch.phone = phone
-  if ((form.shirtSize ?? null) !== (original.shirtSize ?? null)) patch.shirtSize = form.shirtSize ?? null
-  const healthNotes = normalizeText(form.healthNotes)
-  if (healthNotes !== (original.healthNotes ?? null)) patch.healthNotes = healthNotes
-  const emergencyName = normalizeText(form.emergencyContactName)
-  if (emergencyName !== (original.emergencyContactName ?? null)) patch.emergencyContactName = emergencyName
-  const emergencyPhone = normalizeText(form.emergencyContactPhone)
-  if (emergencyPhone !== (original.emergencyContactPhone ?? null))
-    patch.emergencyContactPhone = emergencyPhone
-  const notes = normalizeText(form.notes)
-  if (notes !== (original.notes ?? null)) patch.notes = notes
+  const birthDate = normalizeText(form.birthDate)
+  if (birthDate !== (original.birthDate ?? null)) patch.birthDate = birthDate
+  const militaryUnit = form.militaryUnit.trim()
+  if (militaryUnit !== (original.militaryUnit ?? '')) patch.militaryUnit = militaryUnit
+  const rank = form.rank.trim()
+  if (rank !== (original.rank ?? '')) patch.rank = rank
+  const position = form.position.trim()
+  if (position !== (original.position ?? '')) patch.position = position
   return patch
 }
 
@@ -172,12 +180,14 @@ export const buildParticipantAdminPatch = (
 const SERVER_FIELD_BY_FORM: Record<string, keyof ParticipantAdminForm> = {
   status: 'status',
   group: 'groupId',
+  first_name: 'firstName',
+  last_name: 'lastName',
+  email: 'email',
   phone: 'phone',
-  shirt_size: 'shirtSize',
-  health_notes: 'healthNotes',
-  emergency_contact_name: 'emergencyContactName',
-  emergency_contact_phone: 'emergencyContactPhone',
-  notes: 'notes',
+  birth_date: 'birthDate',
+  military_unit: 'militaryUnit',
+  rank: 'rank',
+  position: 'position',
 }
 
 /** Mapuje pole z odpowiedzi 422 na pole formularza; nieznane pole -> `null`. */
