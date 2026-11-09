@@ -179,6 +179,12 @@ const afterSaved = async (): Promise<void> => {
   await fetchPage()
 }
 
+/** Po utworzeniu konta pokaż je od razu: strona 1, sortowanie od najnowszych. */
+const afterCreated = async (): Promise<void> => {
+  pagination.value = { ...pagination.value, page: 1, sortBy: 'createdAt', descending: true }
+  await fetchPage()
+}
+
 const askBulkDelete = (): void => {
   bulkOpen.value = true
 }
@@ -480,7 +486,7 @@ useRefreshOnResume(() => fetchPage())
       :pilgrimage-id="context.activeId || undefined"
       :can-grant-admin="session.isSuperadmin"
       :assigned-pilgrimage="session.user?.assignedPilgrimage"
-      @saved="afterSaved"
+      @saved="afterCreated"
     />
     <UserRoleDialog
       v-model="roleOpen"

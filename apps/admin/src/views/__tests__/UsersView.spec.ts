@@ -273,4 +273,16 @@ describe('UsersView - przycisk dodawania w dolnym pasku', () => {
     expect(adds[0]?.element.closest('.utd-admin-bar')).not.toBeNull()
     wrapper.unmount()
   })
+
+  it('po utworzeniu konta lista wraca na stronę 1 sortowaną od najnowszych', async () => {
+    const wrapper = await mountUsers()
+    const { default: UserCreateDialog } = await import('@/components/users/UserCreateDialog.vue')
+    repos.users.listPage.mockClear()
+
+    wrapper.findComponent(UserCreateDialog).vm.$emit('saved')
+    await flushPromises()
+
+    expect(repos.users.listPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, sort: '-created' }))
+    wrapper.unmount()
+  })
 })
