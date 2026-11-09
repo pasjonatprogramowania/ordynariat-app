@@ -245,7 +245,8 @@
       "opiekun": "opiekun"
     },
     "groupRequiredForGuardian": "Opiekun musi mieć grupę.",
-    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję."
+    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję.",
+    "invalidField": "Popraw to pole."
   },
   "groups": {
     "title": "Grupy",

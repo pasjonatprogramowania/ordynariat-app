@@ -35,7 +35,7 @@ const email = ref('')
 const phone = ref('')
 const groupId = ref<string | null>(null)
 const functionRole = ref<'user' | 'opiekun'>('user')
-const error = ref('')
+const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
 const functionOptions = computed(() => [
@@ -58,7 +58,7 @@ watch(
       phone.value = ''
       groupId.value = null
       functionRole.value = 'user'
-      error.value = ''
+      errors.value = {}
       busy.value = false
     }
   },
@@ -71,27 +71,15 @@ const save = async (): Promise<void> => {
   const last = lastName.value.trim()
   const mail = email.value.trim()
   const tel = phone.value.trim()
-  if (!first) {
-    error.value = t('validation.firstName')
-    return
-  }
-  if (!last) {
-    error.value = t('validation.lastName')
-    return
-  }
-  if (!emailSchema.safeParse(mail).success) {
-    error.value = t('validation.email')
-    return
-  }
-  if (!phoneSchema.safeParse(tel).success) {
-    error.value = t('validation.phone')
-    return
-  }
-  if (functionRole.value === 'opiekun' && !groupId.value) {
-    error.value = t('participants.groupRequiredForGuardian')
-    return
-  }
-  error.value = ''
+  const next: Record<string, string> = {}
+  if (!first) next.firstName = t('validation.firstName')
+  if (!last) next.lastName = t('validation.lastName')
+  if (!emailSchema.safeParse(mail).success) next.email = t('validation.email')
+  if (!phoneSchema.safeParse(tel).success) next.phone = t('validation.phone')
+  if (functionRole.value === 'opiekun' && !groupId.value)
+    next.groupId = t('participants.groupRequiredForGuardian')
+  errors.value = next
+  if (Object.keys(next).length > 0) return
   busy.value = true
   try {
     // 1. Konto z funkcją (ADR-0044): istniejące linkujemy, nowe zakładamy.
@@ -104,14 +92,14 @@ const save = async (): Promise<void> => {
     const existing = found.ok ? found.data.items[0] : undefined
     if (existing) {
       if (existing.role !== functionRole.value) {
-        error.value = t('participants.functionMismatch')
+        errors.value = { function: t('participants.functionMismatch') }
         return
       }
       account = existing
       if (functionRole.value === 'opiekun' && groupId.value && existing.guardianGroup !== groupId.value) {
         const attached = await adminRepos.users.setGuardianGroup(existing.id, groupId.value)
         if (!attached.ok) {
-          error.value = attached.error.message || t('common.error')
+          errors.value = { form: attached.error.message || t('common.error') }
           return
         }
       }
@@ -124,7 +112,7 @@ const save = async (): Promise<void> => {
         ...(functionRole.value === 'opiekun' && groupId.value ? { guardianGroup: groupId.value } : {}),
       })
       if (!createdAccount.ok) {
-        error.value = createdAccount.error.message || t('common.error')
+        errors.value = { form: createdAccount.error.message || t('common.error') }
         return
       }
       account = createdAccount.data
@@ -190,12 +178,12 @@ const save = async (): Promise<void> => {
           {{ t('participants.createHint') }}
         </p>
         <q-banner
-          v-if="error"
+          v-if="errors && Object.keys(errors).length > 0"
           dense
           class="bg-negative text-white"
           data-testid="admin-participant-create-error"
         >
-          {{ error }}
+          {{ errors.form ?? t('participants.invalidField') }}
         </q-banner>
         <q-input
           v-model="firstName"
@@ -203,6 +191,8 @@ const save = async (): Promise<void> => {
           outlined
           dense
           autocomplete="given-name"
+          :error="Boolean(errors.firstName)"
+          :error-message="errors.firstName"
           data-testid="admin-participant-create-first-name"
         />
         <q-input
@@ -211,6 +201,8 @@ const save = async (): Promise<void> => {
           outlined
           dense
           autocomplete="family-name"
+          :error="Boolean(errors.lastName)"
+          :error-message="errors.lastName"
           data-testid="admin-participant-create-last-name"
         />
         <q-input
@@ -220,6 +212,8 @@ const save = async (): Promise<void> => {
           dense
           type="email"
           autocomplete="email"
+          :error="Boolean(errors.email)"
+          :error-message="errors.email"
           data-testid="admin-participant-create-email"
         />
         <q-input
@@ -230,6 +224,8 @@ const save = async (): Promise<void> => {
           type="tel"
           inputmode="tel"
           autocomplete="tel"
+          :error="Boolean(errors.phone)"
+          :error-message="errors.phone"
           data-testid="admin-participant-create-phone"
         />
         <q-select
@@ -240,6 +236,8 @@ const save = async (): Promise<void> => {
           :label="t('participants.function')"
           outlined
           dense
+          :error="Boolean(errors.functionRole)"
+          :error-message="errors.functionRole"
           data-testid="admin-participant-create-function"
         />
         <q-select
@@ -250,6 +248,8 @@ const save = async (): Promise<void> => {
           :label="t('participants.group')"
           outlined
           dense
+          :error="Boolean(errors.groupId)"
+          :error-message="errors.groupId"
           data-testid="admin-participant-create-group"
         />
       </q-card-section>
