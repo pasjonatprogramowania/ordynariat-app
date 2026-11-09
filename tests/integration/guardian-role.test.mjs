@@ -151,7 +151,7 @@ test('ADR-0042: opiekun tworzy news (200), ale go NIE edytuje (403/404)', async 
   assert.ok([400, 403, 404].includes(foreign.status), `POST news obcej: ${foreign.status}`)
 })
 
-test('ADR-0042: opiekun widzi tylko własne konto; admin nie listuje zwykłych kont', async () => {
+test('ADR-0044: opiekun widzi tylko własne konto; admin widzi też uczestników', async () => {
   const s = await setup()
   const own = await api('GET', '/api/collections/users/records?perPage=50', s.guardian.token)
   assert.equal(own.status, 200)
@@ -176,7 +176,32 @@ test('ADR-0042: opiekun widzi tylko własne konto; admin nie listuje zwykłych k
     listed.body.items.some((i) => i.id === s.guardian.user.id),
     'admin widzi opiekuna',
   )
-  assert.ok(!listed.body.items.some((i) => i.id === s.plain.user.id), 'admin NIE widzi zwykłego konta')
+  assert.ok(
+    listed.body.items.some((i) => i.id === s.plain.user.id),
+    'admin widzi konto uczestnika (ADR-0044)',
+  )
+})
+
+test('ADR-0044: admin zakłada uczestnika (role=user) w swojej pielgrzymce', async () => {
+  const s = await setup()
+  const adminEmail = `guard-adm3-${uid()}@example.com`
+  await api('POST', '/api/collections/users/records', su, {
+    email: adminEmail,
+    role: 'admin',
+    assigned_pilgrimage: s.pgA.id,
+    password: 'Testowe-haslo-12345',
+    passwordConfirm: 'Testowe-haslo-12345',
+  })
+  const admin = await loginAs(base, adminEmail)
+  const email = `uczestnik-${uid()}@example.com`
+  const created = await api('POST', '/api/collections/users/records', admin.token, {
+    email,
+    role: 'user',
+    assigned_pilgrimage: s.pgA.id,
+  })
+  assert.equal(created.status, 200, JSON.stringify(created.body))
+  assert.equal(created.body.role, 'user')
+  assert.equal(created.body.assigned_pilgrimage, s.pgA.id)
 })
 
 test('ADR-0042: opiekun nie zmienia własnej grupy (hook→403), admin tak', async () => {

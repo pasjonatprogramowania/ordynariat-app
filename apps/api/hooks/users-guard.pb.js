@@ -137,9 +137,24 @@ onRecordCreateRequest((e) => {
         throw new ApiError(400, 'Opiekun musi być przypisany do grupy Twojej pielgrzymki.')
       }
     }
+    // ADR-0044: administrator pielgrzymki P może założyć konto UCZESTNIKA
+    // (role=user) w swojej pielgrzymce — funkcja jest nadawana na koncie,
+    // a uczestnik ma się czym zalogować (OTP). Zakres nadal wymusza P.
+    let participantOk = false
+    if (requesterRole === 'admin' && requesterPilgrimage && strReq(getReq('role')) === 'user') {
+      participantOk = true
+    }
     if (guardianOk) {
       // Przy scoped tworzeniu flagi nadal ustawia wyłącznie serwer.
       try {
+        e.record.set('is_superadmin', false)
+        e.record.set('demo_all_pilgrimages', false)
+      } catch (err) {}
+    } else if (participantOk) {
+      try {
+        e.record.set('role', 'user')
+        e.record.set('assigned_pilgrimage', requesterPilgrimage)
+        e.record.set('guardian_group', '')
         e.record.set('is_superadmin', false)
         e.record.set('demo_all_pilgrimages', false)
       } catch (err) {}
@@ -292,15 +307,18 @@ onRecordUpdateRequest((e) => {
     const oldGroup = get(stored, 'guardian_group')
     const newGroup = get(rec, 'guardian_group')
     if (newGroup !== oldGroup) {
-      let effGroupPg = ''
+      // ADR-0044: przypisać grupę może tylko konto roli `opiekun` i tylko
+      // grupę z pielgrzymki administratora; odpięcie (puste) jest dozwolone,
+      // żeby zmiana opiekuna w formularzu grupy mogła wyczyścić poprzedniego.
       if (newGroup) {
+        let effGroupPg = ''
         try {
           effGroupPg = String($app.findRecordById('groups', newGroup).get('pilgrimage') || '')
         } catch (err) {
           effGroupPg = ''
         }
+        if (get(rec, 'role') !== 'opiekun' || effGroupPg !== ownPilgrimage) fail()
       }
-      if (get(rec, 'role') !== 'opiekun' || !newGroup || effGroupPg !== ownPilgrimage) fail()
       if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
     }
     e.next()
