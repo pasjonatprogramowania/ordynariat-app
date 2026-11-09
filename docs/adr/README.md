@@ -86,6 +86,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0040](0040-push-fcm-cordova.md) | Push natywny w APK Cordova przez FCM | Proponowany | 2026-11-08 |
 | [0041](0041-opiekun-grupy-jako-relacja.md) | Opiekun grupy jako relacja do uczestnika | Zatwierdzony | 2026-11-08 |
 | [0042](0042-rola-opiekuna-grupy.md) | Rola opiekuna grupy (read-only + aktualności) | Zatwierdzony | 2026-11-08 |
+| [0043](0043-latka-brotli-w-obrazie-nginx.md) | Łatka bezpieczeństwa `brotli-libs` w obrazie nginx | Zatwierdzony | 2026-11-09 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
