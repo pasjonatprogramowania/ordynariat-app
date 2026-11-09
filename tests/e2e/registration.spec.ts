@@ -1,8 +1,9 @@
 /**
  * Zapis na pielgrzymkę ze zgodami (T-10, PR-01).
  *
- * Wariant bez zgody na dane o zdrowiu: przycisk nieaktywny, gdy wpisano
- * uwagi zdrowotne bez zaznaczenia zgody (walidacja `signupSchema`, F-10).
+ * Zapis wymaga pól wojskowych (jednostka, stopień, stanowisko) oraz OBU zgód:
+ * na przetwarzanie danych i na wizerunek. Przycisk jest nieaktywny, dopóki
+ * obie zgody nie są zaznaczone; serwer odrzuca obejście (400).
  * Gość widzi publiczną listę pielgrzymek, a zalogowany zapis jest powiązany
  * z kontem i widoczny w „Moim koncie”.
  */
@@ -10,15 +11,24 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { findPilgrimageId, loginAs, uniqueEmail } from './helpers/auth'
 
-/** Wypełnia pola wymagane przez `signupSchema` (telefon jest obowiązkowy). */
-const fillRequired = async (page: import('@playwright/test').Page, email: string): Promise<void> => {
+/** Wypełnia wszystkie pola tekstowe wymagane przez `signupSchema`, bez zgód. */
+const fillFields = async (page: Page, email: string): Promise<void> => {
   await page.getByTestId('registration-form').waitFor({ state: 'visible' })
   await page.getByTestId('signup-first-name').fill('Jan')
   await page.getByTestId('signup-last-name').fill('Przykładowy')
   await page.getByTestId('signup-email').fill(email)
   await page.locator('input[name="phone"]').fill('600100200')
+  await page.getByTestId('signup-military-unit').fill('1 Batalion Łączności')
+  await page.getByTestId('signup-rank').fill('porucznik')
+  await page.getByTestId('signup-position').fill('dowódca plutonu')
+}
+
+/** Pola + obie zgody — dopiero wtedy submit jest aktywny. */
+const fillRequired = async (page: Page, email: string): Promise<void> => {
+  await fillFields(page, email)
   // `data-testid` siedzi na kontenerze zgody — klikamy wewnętrzny checkbox Quasara.
   await page.getByTestId('consent-processing').locator('.q-checkbox').click()
+  await page.getByTestId('consent-image').locator('.q-checkbox').click()
 }
 
 const openSignup = async (page: Page, request: APIRequestContext): Promise<void> => {
@@ -56,16 +66,15 @@ test.describe('zapis na pielgrzymkę', () => {
     await expect(page.getByTestId('signup-done').or(page.getByTestId('signup-queued'))).toBeVisible()
   })
 
-  test('uwagi zdrowotne bez zgody blokują wysyłkę', async ({ page, request }) => {
+  test('przycisk zapisu jest nieaktywny dopóki obie zgody nie są zaznaczone', async ({ page, request }) => {
     await openSignup(page, request)
-    await fillRequired(page, uniqueEmail('e2e-signup-health'))
-    await page.getByTestId('signup-health-notes').fill('Alergia na orzechy')
-    await expect(page.getByTestId('consent-health')).toBeVisible()
-    await page.getByTestId('registration-submit').click()
-    // Walidacja zatrzymuje formularz — brak potwierdzenia, brak kolejki.
-    await expect(page.getByTestId('signup-done')).toBeHidden()
-    await expect(page.getByTestId('signup-queued')).toBeHidden()
-    await expect(page).toHaveURL(/zapis/)
+    await fillFields(page, uniqueEmail('e2e-signup-consents'))
+    const submit = page.getByTestId('registration-submit')
+    await expect(submit).toBeDisabled()
+    await page.getByTestId('consent-processing').locator('.q-checkbox').click()
+    await expect(submit).toBeDisabled()
+    await page.getByTestId('consent-image').locator('.q-checkbox').click()
+    await expect(submit).toBeEnabled()
   })
 
   test('zalogowany zapis jest powiązany z kontem i widoczny w Moim koncie', async ({ page, request }) => {

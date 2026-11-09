@@ -92,10 +92,12 @@ jobs:
         # apps/api (alpine), web/admin (node build + nginx runtime).
         # Nowy obraz bazowy = nowy wpis w tej macierzy w tym samym PR.
         # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
+        # nginx ma osobny job `nginx-runtime`: upstream nie przebudował obrazu
+        # po CVE-2026-111497, więc skanujemy nasz etap `nginx-base` z łatką
+        # (ADR-0043), a nie surowy obraz z krytyczną podatnością.
         image:
           - alpine:3.22
           - node:22-alpine
-          - nginxinc/nginx-unprivileged:1.31.7-alpine
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -125,6 +127,47 @@ jobs:
         with:
           name: trivy-${{ strategy.job-index }}
           path: trivy-${{ strategy.job-index }}.json
+          if-no-files-found: ignore
+
+  nginx-runtime:
+    name: Trivy (baza nginx po łatce)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Skanujemy dokładnie tę warstwę, którą dostają obrazy web/admin:
+      # upstream nie przebudował obrazu po CVE-2026-111497, więc etap
+      # `nginx-base` podnosi brotli-libs jawnie (ADR-0043).
+      - name: Zbuduj bazę nginx (stage nginx-base)
+        run: >-
+          docker build --target nginx-base
+          -f infra/docker/web.Dockerfile
+          -t ordynariat-nginx-base:ci .
+
+      - name: Skan Trivy (JSON, high+critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ordynariat-nginx-base:ci
+          format: json
+          output: trivy-nginx.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: '0'
+
+      - name: Blokuj przy CRITICAL
+        run: |
+          jq -e '([.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length) == 0' \
+            "trivy-nginx.json"
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-nginx
+          path: trivy-nginx.json
           if-no-files-found: ignore
 
   codeql:

@@ -116,7 +116,12 @@ test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   const images = securityConfig.jobs.images.strategy.matrix.image
   assert.ok(images.includes('alpine:3.22'))
   assert.ok(images.includes('node:22-alpine'))
-  assert.ok(images.includes('nginxinc/nginx-unprivileged:1.31.7-alpine'))
+  // nginx jest łatany lokalnie po CVE-2026-111497 i skanowany jako stage
+  // `nginx-base` (ADR-0043), a nie jako surowy obraz upstream.
+  const nginx = securityConfig.jobs['nginx-runtime']
+  assert.ok(nginx, 'brak joba nginx-runtime w security.yml')
+  assert.match(stepText(nginx), /--target nginx-base/)
+  assert.match(stepText(nginx), /ordynariat-nginx-base:ci/)
 })
 
 test('smoke.sh: domyślnie read-only, OTP tylko za flagą (PR-14)', () => {

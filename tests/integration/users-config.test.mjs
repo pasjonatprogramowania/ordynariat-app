@@ -24,7 +24,7 @@ test('users — kolekcja istnieje i ma pola z modelu (B-02)', { skip: !UP && 'br
   }
   const role = body.fields.find((f) => f.name === 'role')
   assert.equal(role.type, 'select')
-  assert.deepEqual([...role.values].sort(), ['admin', 'user'])
+  assert.deepEqual([...role.values].sort(), ['admin', 'opiekun', 'user'])
 })
 
 test(

@@ -53,7 +53,11 @@ test.describe('offline', () => {
     await page.getByTestId('signup-last-name').fill('Przykładowy')
     await page.getByTestId('signup-email').fill(email)
     await page.locator('input[name="phone"]').fill('600100200')
+    await page.getByTestId('signup-military-unit').fill('1 Batalion Łączności')
+    await page.getByTestId('signup-rank').fill('porucznik')
+    await page.getByTestId('signup-position').fill('dowódca plutonu')
     await page.getByTestId('consent-processing').locator('.q-checkbox').click()
+    await page.getByTestId('consent-image').locator('.q-checkbox').click()
     await page.getByTestId('registration-submit').click()
     await expect(page.getByTestId('signup-queued')).toBeVisible()
 

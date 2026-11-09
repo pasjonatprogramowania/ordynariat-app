@@ -5,6 +5,16 @@
 # Kontekst budowania: katalog główny repozytorium (npm workspaces).
 #   docker build -f infra/docker/admin.Dockerfile -t ordynariat-admin .
 
+# --- baza serwowania (łatka bezpieczeństwa) -------------------------------
+# Obraz upstream z 19.10.2026 zawiera brotli-libs 1.2.0-r1 (CVE-2026-111497,
+# CRITICAL). Poprawka 1.2.1-r0 jest w repo Alpine v3.24, ale upstream nie
+# przebudował obrazu - podnosimy pakiet jawnie (ADR-0043). Ten sam etap
+# buduje i skanuje security.yml (`--target nginx-base`).
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS nginx-base
+USER root
+RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
+USER 101
+
 # --- etap budowania -------------------------------------------------------
 FROM node:22-alpine AS build
 
@@ -38,7 +48,7 @@ ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 RUN npm run build -w @ordynariat/admin
 
 # --- etap serwowania ------------------------------------------------------
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS runtime
+FROM nginx-base AS runtime
 
 COPY infra/docker/nginx.admin.conf /etc/nginx/conf.d/default.conf
 # Panel jest serwowany pod /admin/, a Vite buduje assety z prefiksem
