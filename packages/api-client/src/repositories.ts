@@ -1325,6 +1325,15 @@ export class UsersRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.users, id, { email }, toAdminUser, options)
   }
 
+  /** Przypisanie/odpięcie grupy opiekuna (ADR-0044; `null` = odpięcie). */
+  async setGuardianGroup(
+    id: string,
+    groupId: string | null,
+    options: RequestOptions = {},
+  ): Promise<Result<AdminUser>> {
+    return this.updateRecord(COLLECTIONS.users, id, { guardian_group: groupId ?? '' }, toAdminUser, options)
+  }
+
   /**
    * Utworzenie konta przez organizatora. Konto aktywuje się pierwszym
    * logowaniem kodem OTP (hook users-guard wymusza role=user i verified=false

@@ -515,6 +515,8 @@ export interface ParticipantAdminEdit extends ParticipantEdit {
   status?: ParticipantStatus
   groupId?: string | null
   notes?: string | null
+  /** Powiązanie z kontem użytkownika (funkcja uczestnika, ADR-0044). */
+  userId?: string | null
   // Pola z formularza zapisu (edycja organizatora):
   firstName?: string
   lastName?: string
