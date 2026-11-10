@@ -59,6 +59,13 @@ const pagination = ref({
   descending: false,
 })
 const search = ref('')
+/** Panel Użytkownicy pokazuje wyłącznie personel (ADR-0046); filtr zawęża funkcję. */
+const roleFilter = ref<'' | 'admin' | 'opiekun'>('')
+const roleFilterOptions = computed(() => [
+  { label: t('users.allRoles'), value: '' },
+  { label: t('users.roles.admin'), value: 'admin' },
+  { label: t('users.roles.opiekun'), value: 'opiekun' },
+])
 
 const createOpen = ref(false)
 const roleOpen = ref(false)
@@ -108,9 +115,15 @@ const fetchPage = async (): Promise<void> => {
   selected.value = []
   try {
     const q = search.value.trim()
-    // ADR-0044: funkcja osoby to users.role — panel pokazuje też konta
-    // uczestników (role `user`) w zakresie pielgrzymki administratora.
-    const filters: string[] = []
+    // ADR-0046: panel Użytkownicy = personel; uczestnicy są w panelu Uczestnicy.
+    // Zakres widoku: aktywna pielgrzymka albo brak przypisania (superadmin
+    // przeglądający pielgrzymkę A nie widzi personelu pielgrzymki B).
+    const filters: string[] = ['role != "user"']
+    // Bez wybranej pielgrzymki panel nie ma kontekstu do zawężenia.
+    if (context.activeId) {
+      filters.push(`(assigned_pilgrimage = "${esc(context.activeId)}" || assigned_pilgrimage = "")`)
+    }
+    if (roleFilter.value) filters.push(`role = "${roleFilter.value}"`)
     if (q) filters.push(`email ~ "${esc(q)}"`)
     const load = () =>
       adminRepos.users.listPage({
@@ -159,6 +172,11 @@ watch(search, () => {
   }, 300)
 })
 
+watch(roleFilter, () => {
+  pagination.value.page = 1
+  void fetchPage()
+})
+
 const openRole = (row: AdminUser): void => {
   roleTarget.value = row
   roleOpen.value = true
@@ -176,6 +194,12 @@ const openPilgrimage = (row: AdminUser): void => {
 
 /** Po operacji odśwież listę; błędy pokazuje dialog przez Notify. */
 const afterSaved = async (): Promise<void> => {
+  await fetchPage()
+}
+
+/** Po utworzeniu konta pokaż je od razu: strona 1, sortowanie od najnowszych. */
+const afterCreated = async (): Promise<void> => {
+  pagination.value = { ...pagination.value, page: 1, sortBy: 'createdAt', descending: true }
   await fetchPage()
 }
 
@@ -240,10 +264,22 @@ useRefreshOnResume(() => fetchPage())
 <template>
   <div class="q-layout-padding">
     <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-md-6">
+      <div class="col-12 col-md-5">
         <q-input v-model="search" :label="t('users.search')" outlined dense clearable>
           <template #prepend><q-icon name="mdi-magnify" /></template>
         </q-input>
+      </div>
+      <div class="col-12 col-md-4">
+        <q-select
+          v-model="roleFilter"
+          :options="roleFilterOptions"
+          emit-value
+          map-options
+          :label="t('users.roleFilter')"
+          outlined
+          dense
+          data-testid="admin-users-role-filter"
+        />
       </div>
     </div>
 
@@ -480,7 +516,7 @@ useRefreshOnResume(() => fetchPage())
       :pilgrimage-id="context.activeId || undefined"
       :can-grant-admin="session.isSuperadmin"
       :assigned-pilgrimage="session.user?.assignedPilgrimage"
-      @saved="afterSaved"
+      @saved="afterCreated"
     />
     <UserRoleDialog
       v-model="roleOpen"

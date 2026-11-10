@@ -4,9 +4,10 @@
  * Tworzy konto jednym żądaniem (e-mail + opcjonalna nazwa, funkcja, grupa
  * opiekuna); konto aktywuje się pierwszym logowaniem kodem OTP.
  *
- * ADR-0044: funkcja to `users.role` — uczestnik (`user`), opiekun i admin
- * (admin tylko dla superadministratora). Opiekun wymaga grupy w kontekście
- * pielgrzymki; uczestnik dziedziczy pielgrzymkę administratora.
+ * ADR-0044: funkcja to `users.role` — opiekun i admin (admin tylko dla
+ * superadministratora). Opiekun wymaga grupy w kontekście pielgrzymki.
+ * ADR-0046: panel Użytkownicy zakłada wyłącznie konta personelu; uczestnicy
+ * powstają w panelu Uczestnicy.
  * Konto administratora bez przypisanej pielgrzymki nie może zakładać kont
  * (reguła serwera) — dialog mówi o tym wprost zamiast pokazywać 400.
  */
@@ -31,16 +32,16 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
-type CreateRole = 'user' | 'opiekun' | 'admin'
+type CreateRole = 'opiekun' | 'admin'
 
 const email = ref('')
 const name = ref('')
-const role = ref<CreateRole>('user')
+const role = ref<CreateRole>('opiekun')
 const pilgrimage = ref<string | null>(null)
 const guardianGroup = ref<string | null>(null)
 const groups = ref<Group[]>([])
 const groupsLoading = ref(false)
-const error = ref('')
+const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
 /** Administrator bez pielgrzymki nie przejdzie reguły create serwera. */
@@ -48,7 +49,6 @@ const blockedByAssignment = computed(() => !props.canGrantAdmin && !props.assign
 
 const roleOptions = computed<{ label: string; value: CreateRole }[]>(() => {
   const options: { label: string; value: CreateRole }[] = [
-    { label: t('users.roles.user'), value: 'user' },
     { label: t('users.roles.opiekun'), value: 'opiekun' },
   ]
   if (props.canGrantAdmin) {
@@ -82,10 +82,10 @@ const loadGroups = async (): Promise<void> => {
 const reset = (): void => {
   email.value = ''
   name.value = ''
-  role.value = 'user'
+  role.value = 'opiekun'
   pilgrimage.value = props.pilgrimageId ?? null
   guardianGroup.value = null
-  error.value = ''
+  errors.value = {}
   busy.value = false
   groups.value = []
 }
@@ -93,8 +93,13 @@ const reset = (): void => {
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) reset()
+    if (open) {
+      reset()
+      // Domyślnie zakładamy opiekuna — grupy trzeba pobrać od razu.
+      if (role.value === 'opiekun') void loadGroups()
+    }
   },
+  { immediate: true },
 )
 
 watch(role, (next) => {
@@ -111,19 +116,19 @@ const close = (): void => emit('update:modelValue', false)
 
 const save = async (): Promise<void> => {
   if (blockedByAssignment.value) {
-    error.value = t('users.assignmentRequired')
+    errors.value = { form: t('users.assignmentRequired') }
     return
   }
   const parsed = emailSchema.safeParse(normalizeEmail(email.value))
   if (!parsed.success) {
-    error.value = t(parsed.error.issues[0]?.message ?? 'validation.email')
+    errors.value = { email: t(parsed.error.issues[0]?.message ?? 'validation.email') }
     return
   }
   if (role.value === 'opiekun' && !guardianGroup.value) {
-    error.value = t('users.guardianGroupRequired')
+    errors.value = { guardianGroup: t('users.guardianGroupRequired') }
     return
   }
-  error.value = ''
+  errors.value = {}
   busy.value = true
   try {
     // Opiekun zawsze w kontekście bieżącej pielgrzymki (serwer wymaga
@@ -140,7 +145,18 @@ const save = async (): Promise<void> => {
       ...(role.value === 'opiekun' && guardianGroup.value ? { guardianGroup: guardianGroup.value } : {}),
     })
     if (!created.ok) {
-      Notify.create({ type: 'negative', message: created.error.message || t('common.error') })
+      const field = created.error.details?.[0]?.path
+      const target =
+        field === 'email'
+          ? 'email'
+          : field === 'role'
+            ? 'role'
+            : field === 'guardian_group'
+              ? 'guardianGroup'
+              : field === 'assigned_pilgrimage'
+                ? 'pilgrimage'
+                : 'form'
+      errors.value = { [target]: created.error.serverMessage || created.error.message }
       return
     }
     Notify.create({ type: 'positive', message: t('users.created') })
@@ -170,8 +186,8 @@ const save = async (): Promise<void> => {
         >
           {{ t('users.assignmentRequired') }}
         </q-banner>
-        <q-banner v-if="error" dense class="bg-negative text-white">
-          {{ error }}
+        <q-banner v-if="errors && Object.keys(errors).length > 0" dense class="bg-negative text-white">
+          {{ errors.form ?? t('users.invalidField') }}
         </q-banner>
         <q-input
           v-model="email"
@@ -180,8 +196,8 @@ const save = async (): Promise<void> => {
           dense
           type="email"
           autocomplete="email"
-          :error="Boolean(error)"
-          :error-message="error"
+          :error="Boolean(errors.email)"
+          :error-message="errors.email"
           data-testid="admin-user-create-email"
         />
         <q-input
@@ -200,6 +216,8 @@ const save = async (): Promise<void> => {
           :label="t('users.role')"
           outlined
           dense
+          :error="Boolean(errors.role)"
+          :error-message="errors.role"
           data-testid="admin-user-create-role"
         />
         <q-select
@@ -225,6 +243,8 @@ const save = async (): Promise<void> => {
           :label="t('users.guardianGroup')"
           outlined
           dense
+          :error="Boolean(errors.guardianGroup)"
+          :error-message="errors.guardianGroup"
           data-testid="admin-user-create-group"
         />
       </q-card-section>

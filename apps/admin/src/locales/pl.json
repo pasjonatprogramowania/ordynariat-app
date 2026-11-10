@@ -245,7 +245,8 @@
       "opiekun": "opiekun"
     },
     "groupRequiredForGuardian": "Opiekun musi mieć grupę.",
-    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję."
+    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję.",
+    "invalidField": "Popraw to pole."
   },
   "groups": {
     "title": "Grupy",
@@ -483,6 +484,8 @@
     "lastLoginAt": "Ostatnie logowanie",
     "registrations": "Zapisy",
     "search": "Szukaj po adresie e-mail",
+    "roleFilter": "Funkcja",
+    "allRoles": "Wszystkie funkcje",
     "empty": "Brak użytkowników.",
     "grant": "Nadaj rolę organizatora",
     "revoke": "Odbierz rolę organizatora",
@@ -507,11 +510,12 @@
     "unassigned": "Oczekuje na przypisanie",
     "createTitle": "Dodaj użytkownika",
     "createNameLabel": "Imię i nazwisko (opcjonalnie)",
-    "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres. Funkcja decyduje o dostępie: uczestnik, opiekun grupy albo organizator.",
+    "createHint": "Konto aktywuje się pierwszym logowaniem kodem OTP na ten adres. Funkcja decyduje o dostępie: opiekun grupy albo organizator.",
     "created": "Konto użytkownika utworzone.",
     "guardianGroup": "Grupa",
     "guardianGroupRequired": "Wybierz grupę opiekuna.",
-    "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta."
+    "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta.",
+    "invalidField": "Popraw to pole."
   },
   "consents": {
     "title": "Zgody RODO",

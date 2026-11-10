@@ -29,6 +29,9 @@ const session = useAdminSessionStore()
 const canEdit = computed(() => session.canEdit)
 const guardianGroupId = computed(() => session.user?.guardianGroup ?? null)
 
+/** Escapowanie cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/"/g, '\\"')
+
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
@@ -164,10 +167,11 @@ const fetchAll = async (): Promise<void> => {
     }
     memberCount.value = counts
     // Opiekunowie (role=opiekun) — etykieta kolumny "Opiekun" (ADR-0044).
+    // Zakres widoku: aktywna pielgrzymka albo brak przypisania.
     const usersPage = await adminRepos.users.listPage({
       page: 1,
       perPage: 200,
-      filter: 'role = "opiekun"',
+      filter: `role = "opiekun" && (assigned_pilgrimage = "${esc(pilgrimageId.value)}" || assigned_pilgrimage = "")`,
     })
     const byGroup: Record<string, { name: string; phone: string; email: string }> = {}
     if (usersPage.ok) {

@@ -92,6 +92,27 @@ describe('PocketBaseClient', () => {
     expect(error.message).toBe('Niektóre dane są nieprawidłowe. Popraw zaznaczone pola.')
   })
 
+  it('błąd pola: serverMessage z kodu walidacji PocketBase po polsku', async () => {
+    installFetch(() =>
+      pbError(400, { email: { code: 'validation_not_unique', message: 'Value must be unique.' } }),
+    )
+
+    const error = await apiError(client().create('users', { email: 'zajety@example.com' }))
+
+    expect(error.field).toBe('email')
+    expect(error.serverMessage).toBe('Ten adres e-mail jest już używany.')
+  })
+
+  it('błąd pola: niepoprawny e-mail ma czytelny komunikat', async () => {
+    installFetch(() =>
+      pbError(400, { email: { code: 'validation_is_email', message: 'Must be a valid email address.' } }),
+    )
+
+    const error = await apiError(client().create('users', { email: 'zly' }))
+
+    expect(error.serverMessage).toBe('Podaj poprawny adres e-mail.')
+  })
+
   it('mapuje błąd 403 na zabroniony dostęp', async () => {
     installFetch(() => pbError(403))
 

@@ -1,13 +1,13 @@
 /**
  * UserCreateDialog: walidacja e-maila blokuje zapis, poprawny zapis woła
  * `users.create` i emituje `saved`, a opcje funkcji zależą od uprawnień.
- * ADR-0044: funkcje to uczestnik (user), opiekun i admin (dla superadmina).
+ * ADR-0046: panel zakłada wyłącznie personel (opiekun, admin dla superadmina).
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, QSelect, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Pilgrimage } from '@ordynariat/shared'
 import UserCreateDialog from '../UserCreateDialog.vue'
 
@@ -77,6 +77,10 @@ const saveButton = (wrapper: Wrapper) =>
     .findAllComponents(QBtn)
     .find((button) => button.attributes('data-testid') === 'admin-user-create-save')
 
+beforeEach(() => {
+  mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
+})
+
 afterEach(() => {
   document.body.innerHTML = ''
   mocks.create.mockReset()
@@ -141,17 +145,17 @@ describe('UserCreateDialog', () => {
     wrapper.unmount()
   })
 
-  it('funkcje: uczestnik i opiekun zawsze, admin tylko dla superadmina', async () => {
+  it('funkcje: opiekun zawsze, admin tylko dla superadmina', async () => {
     const plain = mountDialog(false)
     await flushPromises()
     const plainOptions = roleSelect(plain)?.props('options') as Array<{ value: string }>
-    expect(plainOptions.map((option) => option.value)).toEqual(['user', 'opiekun'])
+    expect(plainOptions.map((option) => option.value)).toEqual(['opiekun'])
     plain.unmount()
 
     const superadmin = mountDialog(true)
     await flushPromises()
     const superOptions = roleSelect(superadmin)?.props('options') as Array<{ value: string }>
-    expect(superOptions.map((option) => option.value)).toEqual(['user', 'opiekun', 'admin'])
+    expect(superOptions.map((option) => option.value)).toEqual(['opiekun', 'admin'])
     superadmin.unmount()
   })
 })

@@ -562,6 +562,8 @@ export interface AppError {
   kind: AppErrorKind
   /** Komunikat gotowy do pokazania użytkownikowi (po polsku). */
   message: string
+  /** Oryginalny komunikat z serwera (np. PocketBase), jeśli dostępny. */
+  serverMessage?: string
   status?: number
   retryable: boolean
   details?: ReadonlyArray<AppErrorDetail>

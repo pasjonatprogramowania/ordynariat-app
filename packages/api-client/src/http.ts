@@ -66,6 +66,18 @@ interface PbErrorBody {
   message: string
 }
 
+/** Komunikaty walidacji PocketBase (`data.<pole>.code`) po polsku. */
+const fieldErrorMessage = (code: string, field: string): string => {
+  if (code === 'validation_not_unique') {
+    return field === 'email' ? 'Ten adres e-mail jest już używany.' : 'Ta wartość jest już używana.'
+  }
+  if (code === 'validation_is_email' || code === 'validation_invalid_email') {
+    return 'Podaj poprawny adres e-mail.'
+  }
+  if (code === 'validation_required') return 'To pole jest wymagane.'
+  return ''
+}
+
 const isRecord = (value: unknown): value is RawRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -74,14 +86,19 @@ export const readErrorBody = (body: unknown): PbErrorBody => {
   if (!isRecord(body)) return { code: 0, field: '', message: '' }
   const data = isRecord(body.data) ? body.data : {}
   const code = typeof body.code === 'number' ? body.code : typeof data.code === 'number' ? data.code : 0
-  const message =
-    typeof data.message === 'string' ? data.message : typeof body.message === 'string' ? body.message : ''
   const field =
     typeof data.field === 'string'
       ? data.field
       : typeof body.field === 'string'
         ? body.field
         : (Object.keys(data).find((key) => key !== 'code' && key !== 'field' && key !== 'message') ?? '')
+  const fieldData = field !== '' && isRecord(data[field]) ? data[field] : null
+  const fieldCode = fieldData && typeof fieldData.code === 'string' ? fieldData.code : ''
+  const fieldMessage = fieldData && typeof fieldData.message === 'string' ? fieldData.message : ''
+  const message =
+    fieldErrorMessage(fieldCode, field) ||
+    fieldMessage ||
+    (typeof data.message === 'string' ? data.message : typeof body.message === 'string' ? body.message : '')
   return { code, field, message }
 }
 

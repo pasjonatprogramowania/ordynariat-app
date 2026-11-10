@@ -46,6 +46,9 @@ const guardianOptions = computed(() =>
 )
 const selectedGuardian = computed(() => guardians.value.find((user) => user.id === guardianId.value) ?? null)
 
+/** Escapowanie cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/"/g, '\\"')
+
 const loadGuardians = async (): Promise<void> => {
   if (!props.pilgrimageId) {
     guardians.value = []
@@ -54,11 +57,12 @@ const loadGuardians = async (): Promise<void> => {
   guardiansLoading.value = true
   try {
     // Lista serwerowa jest już ograniczona do pielgrzymki administratora;
-    // filtr zawęża do funkcji opiekuna (ADR-0044).
+    // filtr zawęża do funkcji opiekuna (ADR-0044) i pielgrzymki grupy
+    // (przypisani do niej albo bez przypisania).
     const result = await adminRepos.users.listPage({
       page: 1,
       perPage: 200,
-      filter: 'role = "opiekun"',
+      filter: `role = "opiekun" && (assigned_pilgrimage = "${esc(props.pilgrimageId)}" || assigned_pilgrimage = "")`,
     })
     guardians.value = result.ok ? result.data.items : []
   } finally {

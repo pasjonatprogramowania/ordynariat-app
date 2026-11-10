@@ -58,6 +58,7 @@ const i18n = createI18n({
         group: 'Grupa',
         noGroup: 'Bez grupy',
         createdOk: 'Uczestnik dodany.',
+        invalidField: 'Popraw to pole.',
       },
       validation: {
         firstName: 'Podaj imię.',
@@ -97,7 +98,7 @@ afterEach(() => {
 })
 
 describe('ParticipantCreateDialog - ręczne dodawanie', () => {
-  it('pusty formularz blokuje zapis i pokazuje błąd', async () => {
+  it('pusty formularz blokuje zapis i pokazuje błędy na polach', async () => {
     const wrapper = mountDialog()
     await flushPromises()
 
@@ -106,6 +107,25 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
 
     expect(mocks.create).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('Podaj imię.')
+    expect(document.body.textContent).toContain('Podaj nazwisko.')
+    expect(document.body.textContent).toContain('Podaj poprawny adres e-mail.')
+    expect(document.body.textContent).toContain('Podaj poprawny numer telefonu.')
+
+    wrapper.unmount()
+  })
+
+  it('puste pola mają ustawione :error i :error-message', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await saveButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    const qInputs = wrapper.findAllComponents(QInput)
+    expect(qInputs[0]!.props('error')).toBe(true)
+    expect(qInputs[2]!.props('error')).toBe(true)
+    expect(document.body.textContent).toContain('Podaj imię.')
+    expect(document.body.textContent).toContain('Podaj poprawny adres e-mail.')
 
     wrapper.unmount()
   })
@@ -176,7 +196,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     wrapper.unmount()
   })
 
-  it('opiekun bez grupy nie woła API', async () => {
+  it('opiekun bez grupy nie woła API i pokazuje błąd na polu grupy', async () => {
     const wrapper = mountDialog()
     await flushPromises()
 
