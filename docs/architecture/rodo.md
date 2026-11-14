@@ -41,6 +41,8 @@
 
 | 12 | Nawigacja do punktu („Nawiguj", [ADR-0031](../adr/0031-nawigacja-natywne-aplikacje-map.md)) | pielgrzymi korzystający z mapy | współrzędne celu (`lat`, `lng`) i nazwa punktu — wyłącznie po kliknięciu; brak transferu w tle, geolokalizacja użytkownika nie opuszcza urządzenia | działanie użytkownika na jego żądanie (wywołanie zewnętrznej aplikacji map, jak eksport iCal w wierszu 8) | aplikacja map użytkownika; po kliknięciu Apple / Google (USA, poza EOG) — ocena dopuszczalności po stronie administratora danych | nie dotyczy — brak zapisu; transfer jednorazowy po kliknięciu |
 
+| 13 | Czat pielgrzymki (pokoje grup/pielgrzymki, prywatne 1-na-1, przypięcia, wyciszenia, powiadomienia) ([ADR-0048](../adr/0048-czat-pielgrzymki.md), [ADR-0049](../adr/0049-komunikacja-admin-i-rozszerzenia-czatu.md)) | uczestnicy pielgrzymki, opiekunowie, organizatorzy | `chat_rooms`: `pilgrimage`, `group`, `room_type`, `dm_participants`, `dm_labels`, `name`, `description`; `chat_messages`: `room`, `author`, `author_name`, `body`, `type`, `reply_to`, `mentions`, `attachments`, `link_urls`, `poll`, `pilgrimage`, `group`; `chat_reactions`, `chat_polls`, `chat_poll_votes`; `chat_pins`: `kind`, `title`, `body`, `expires_at`, `author_name`; `chat_room_prefs`: `room`, `user`, `muted`; `chat_push_outbox`; katalog DM zwraca wyłącznie `Imię N.` bez e-maila i prywatnego telefonu | zgoda i/lub prawnie uzasadniony interes (art. 6 ust. 1 lit. a, f) – komunikacja organizacyjna uczestników | uczestnicy pokoju (w `direct` wyłącznie para rozmówców, bez dostępu organizatora); dostawca hostingu (UE); usługi push dostawców przeglądarek | zgodnie z retencją pielgrzymki; wygasłe `chat_pins` wg terminu (`24h`/`7d`/`30d`); `chat_push_outbox` 24 h; cache lokalny TTL 7 dni / czyszczenie przy wylogowaniu i usunięciu konta |
+
 ## 3. Minimalizacja — czego NIE zbieramy
 
 | Nie zbieramy | Dlaczego |
@@ -89,6 +91,9 @@ dokumentach jest opisowa i nie zmienia tego ustalenia.
 | Logi uwierzytelniania | 12 mies. | zadanie cykliczne |
 | Kody OTP (`_otps`) | automatycznie po wygaśnięciu (15 min) | cron PocketBase |
 | Kolejka e-maili | 90 dni | zadanie cykliczne |
+| Wiadomości i metadane czatu | zgodnie z retencją pielgrzymki (maks. 12 mies. od `end_date`) | eksport/usunięcie konta + retencja pielgrzymki |
+| `chat_push_outbox` | 24 h | zadanie cykliczne (retention) |
+| Cache czatu (IndexedDB, urządzenie) | TTL 7 dni, max 50/pokój | klient; czyszczenie przy wylogowaniu/usunięciu konta |
 | Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` (`D-15`-`D-17`) |
 | Raporty retencyjne (`retention_reports`) | 24 mies. | raport jest nieodwracalnym dowodem procesu; usuwany zadaniem cyklicznym po 24 mies. |
 | Wnioski osób (rejestr) | 24 mies. | rejestr w panelu organizatora; wpis usuwany po 24 mies. od zamknięcia wniosku |

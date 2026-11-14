@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import type { ConsentEntry, ConsentType } from '@ordynariat/shared'
+import { parseTimestamp, type ConsentEntry, type ConsentType } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
@@ -70,8 +70,8 @@ const columns = computed(() => [
 /** Data akceptacji w lokalnej strefie czasowej przeglądarki. */
 const formatLocal = (iso: string): string => {
   if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
+  const date = parseTimestamp(iso)
+  if (!date) return iso
   return date.toLocaleString(locale.value)
 }
 

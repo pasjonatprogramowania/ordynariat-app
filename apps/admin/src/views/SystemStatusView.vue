@@ -9,7 +9,7 @@
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SystemStatus } from '@ordynariat/shared'
+import { parseTimestamp, type SystemStatus } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { apiSeverity, backupSeverity, diskFreeSeverity, type StatusSeverity } from '@/utils/status'
 
@@ -77,8 +77,8 @@ const metrics = computed<StatusMetric[]>(() => {
   const s = status.value
   if (!s) return []
 
-  const backupAt = s.lastBackupAt ? new Date(s.lastBackupAt) : null
-  const backupDate = backupAt && !Number.isNaN(backupAt.getTime()) ? backupAt.toLocaleString() : null
+  const backupAt = parseTimestamp(s.lastBackupAt)
+  const backupDate = backupAt ? backupAt.toLocaleString() : null
   const backupLevel = backupSeverity(s.lastBackupAt)
   const diskLevel = diskFreeSeverity(s.diskFreePercent)
   const migrationMissing = migrationUnavailable.value

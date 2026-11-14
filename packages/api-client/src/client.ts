@@ -256,4 +256,5 @@ export const buildFileUrl = (
   collection: string,
   recordId: string,
   filename: string,
-): string => `${baseUrl.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${filename}`
+): string =>
+  `${baseUrl.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${encodeURIComponent(filename)}`

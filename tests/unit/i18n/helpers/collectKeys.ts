@@ -24,7 +24,7 @@ export interface CollectedKeys {
   dynamic: string[]
 }
 
-const SCAN_ROOTS = ['apps/web/src', 'apps/admin/src']
+const SCAN_ROOTS = ['apps/web/src', 'apps/admin/src', 'packages/ui/src']
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules', 'legacy', 'dist'])
 
 /** Literał o kształcie prefiksu klucza: `plan.eventTypes.` (z kropką na końcu). */

@@ -61,6 +61,7 @@
     "verifiedBy": "Podaj osobę weryfikującą.",
     "verificationNote": "Dodaj notatkę z weryfikacji (maksymalnie 4000 znaków).",
     "provenanceRequired": "Publikacja wymaga źródła, licencji, daty weryfikacji i osoby weryfikującej.",
-    "icon": "Nieprawidłowa ikona"
+    "icon": "Nieprawidłowa ikona",
+    "room": "Wybierz pokój rozmowy."
   }
 }

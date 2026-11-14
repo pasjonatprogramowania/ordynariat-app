@@ -23,6 +23,7 @@ const PUBLIC_COLLECTIONS = [
   'songs',
   'prayers',
   'map_points',
+  'map_routes',
   'groups',
   'news',
   'pilgrimage_documents',

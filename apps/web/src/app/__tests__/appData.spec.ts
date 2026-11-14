@@ -1,5 +1,5 @@
-import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 
 const state = vi.hoisted(() => {
   const order: string[] = []
@@ -29,9 +29,11 @@ const state = vi.hoisted(() => {
       load: vi.fn().mockResolvedValue(undefined),
     },
     favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
-    userPoints: { load: vi.fn().mockResolvedValue(undefined) },
+    userPoints: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
+    chat: { stopRealtime: vi.fn(), resetState: vi.fn() },
     queue: {
+      list: vi.fn().mockResolvedValue([]),
       resetBackoff: vi.fn().mockResolvedValue(undefined),
       flush: vi.fn(async () => {
         order.push('flush')
@@ -81,6 +83,11 @@ vi.mock('@/stores/feedback', async () => {
   return { useFeedbackStore: () => reactive(state.feedback) }
 })
 
+vi.mock('@/stores/chat', async () => {
+  const { reactive } = await import('vue')
+  return { useChatStore: () => reactive(state.chat) }
+})
+
 vi.mock('@/app/queue', () => ({
   writeQueue: state.queue,
   markSessionReady: state.markSessionReady,
@@ -102,6 +109,7 @@ describe('initAppData', () => {
     state.library.load.mockClear()
     state.favorites.load.mockClear()
     state.userPoints.load.mockClear()
+    state.chat.stopRealtime.mockClear()
     state.session.restore.mockClear()
     state.queue.resetBackoff.mockClear()
     state.queue.flush.mockClear()
@@ -184,6 +192,74 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(state.queue.resetBackoff).toHaveBeenCalled()
+    expect(state.queue.flush).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('zimny start nie blokuje loadAll oczekiwaniem na refreshUser', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.activeId = 'p1'
+    let resolveUser!: (value: { ok: true }) => void
+    state.session.refreshUser.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUser = resolve
+        }),
+    )
+
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.library.load).toHaveBeenCalledWith('p1')
+    resolveUser({ ok: true })
+    await flushPromises()
+    dispose()
+  })
+
+  it('wylogowanie czyści także punkty własne i stan czatu w pamięci', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.userPoints.clear.mockClear()
+    state.chat.resetState.mockClear()
+
+    proxies.session.isAuthenticated = false
+    await flushPromises()
+
+    expect(state.userPoints.clear).toHaveBeenCalled()
+    expect(state.chat.resetState).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('wybudzenie karty ma 5-sekundowy cooldown dla ponownego odświeżania', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    state.session.isAuthenticated = true
+    state.pilgrimage.activeId = 'p1'
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.pilgrimage.load.mockClear()
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+
+    expect(state.pilgrimage.load).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
+    dispose()
+  })
+
+  it('gość z zapisem registration.submit w kolejce wysyła go po przywróceniu połączenia', async () => {
+    state.session.isAuthenticated = false
+    state.queue.list.mockResolvedValue([{ id: 'r1', kind: 'registration.submit', state: 'queued' }])
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.queue.flush.mockClear()
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+
     expect(state.queue.flush).toHaveBeenCalled()
     dispose()
   })

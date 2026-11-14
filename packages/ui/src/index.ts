@@ -29,3 +29,12 @@ export {
  * jako `quasar({ sassVariables: quasarSassVariables })`.
  */
 export const quasarSassVariables = 'src/quasar-variables.sass'
+export { default as ChatListPanel } from './components/chat/ChatListPanel.vue'
+export { default as ChatRoomPanel } from './components/chat/ChatRoomPanel.vue'
+export { default as ChatPinBanner } from './components/chat/ChatPinBanner.vue'
+export { default as ChatPollCard } from './components/chat/ChatPollCard.vue'
+export { default as ChatNewDirectDialog } from './components/chat/ChatNewDirectDialog.vue'
+export { default as ChatRoomInfoDialog } from './components/chat/ChatRoomInfoDialog.vue'
+export { default as ChatAnnouncementDialog } from './components/chat/ChatAnnouncementDialog.vue'
+export { default as ChatAttachmentList } from './components/chat/ChatAttachmentList.vue'
+export * from './utils/chat.js'

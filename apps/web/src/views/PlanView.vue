@@ -2,6 +2,7 @@
 /** Plan pielgrzymki - dni i wydarzenia z API (store `library`). */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { parseTimestamp } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import CalendarFeedCard from '@/features/plan/components/CalendarFeedCard.vue'
@@ -15,8 +16,10 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
 const days = computed(() => [...library.planDays].sort((a, b) => a.dayNumber - b.dayNumber))
-const timeOf = (value: string): string =>
-  new Date(value).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+const timeOf = (value: string): string => {
+  const parsed = parseTimestamp(value)
+  return parsed ? parsed.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
+}
 
 /** Ponawia to, co zawiodło: listę pielgrzymek i/lub treści aktywnej pielgrzymki. */
 const retry = async (): Promise<void> => {

@@ -6,7 +6,13 @@
  */
 import type { Result } from '@ordynariat/shared'
 
-export type WriteKind = 'registration.submit' | 'participant.update'
+export type WriteKind =
+  | 'registration.submit'
+  | 'participant.update'
+  | 'chat.message.send'
+  | 'chat.reaction.toggle'
+  | 'chat.poll.vote'
+  | 'chat.poll.create'
 
 /** `failed` wymaga decyzji użytkownika - nie ponawiamy w tle. */
 export type WriteState = 'queued' | 'failed'

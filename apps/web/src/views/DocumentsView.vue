@@ -41,12 +41,36 @@ let requestId = 0
 
 const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
 
-/** Podgląd i druk działają tylko dla PDF (reszta to linki do pobrania). */
-const isPdf = (url?: string): boolean => {
-  if (!url) return false
-  const clean = url.split(/[?#]/)[0]?.toLowerCase() ?? ''
-  return clean.endsWith('.pdf')
+const cleanExt = (url?: string): string => {
+  if (!url) return ''
+  const path = url.split(/[?#]/)[0]?.toLowerCase() ?? ''
+  const lastSegment = path.split('/').pop() ?? ''
+  return lastSegment.includes('.') ? (lastSegment.split('.').pop() ?? '') : ''
 }
+
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif'])
+const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'])
+const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v'])
+const DOWNLOADABLE_EXTS = new Set([
+  'pdf',
+  'doc',
+  'docx',
+  'odt',
+  'rtf',
+  'txt',
+  'csv',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'zip',
+  ...IMAGE_EXTS,
+  ...AUDIO_EXTS,
+  ...VIDEO_EXTS,
+])
+
+/** Podgląd i druk działają tylko dla PDF (reszta to multimedia, linki albo pliki do pobrania). */
+const isPdf = (url?: string): boolean => cleanExt(url) === 'pdf'
 
 /** Ścieżka lokalna (public/) - tylko tu atrybut `download` ma sens. */
 const isLocalPath = (url: string): boolean => !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)
@@ -60,6 +84,17 @@ const storedUrl = (doc: PilgrimageDocument): string => {
 
 /** Efektywny adres dokumentu: storage albo fallback `fileUrl`. */
 const docUrl = (doc: PilgrimageDocument): string | undefined => storedUrl(doc) || doc.fileUrl
+
+const isImageDoc = (doc: PilgrimageDocument): boolean => IMAGE_EXTS.has(cleanExt(doc.file || docUrl(doc)))
+const isAudioDoc = (doc: PilgrimageDocument): boolean => AUDIO_EXTS.has(cleanExt(doc.file || docUrl(doc)))
+const isVideoDoc = (doc: PilgrimageDocument): boolean => VIDEO_EXTS.has(cleanExt(doc.file || docUrl(doc)))
+const isExternalWebLink = (doc: PilgrimageDocument): boolean =>
+  Boolean(
+    !doc.file &&
+    doc.fileUrl &&
+    /^https?:\/\//i.test(doc.fileUrl) &&
+    !DOWNLOADABLE_EXTS.has(cleanExt(doc.fileUrl)),
+  )
 
 const fileName = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl?.split('/').pop() ?? doc.name
 
@@ -215,6 +250,33 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
             <q-item-section>
               <q-item-label>{{ doc.name }}</q-item-label>
               <q-item-label v-if="doc.description" caption>{{ doc.description }}</q-item-label>
+              <div v-if="docUrl(doc) && isImageDoc(doc)" class="q-mt-sm">
+                <img
+                  :src="docUrl(doc)"
+                  :alt="doc.name"
+                  class="utd-doc-image-thumb"
+                  data-testid="document-image-thumb"
+                />
+              </div>
+              <div v-else-if="docUrl(doc) && isAudioDoc(doc)" class="q-mt-sm">
+                <audio
+                  :src="docUrl(doc)"
+                  controls
+                  preload="metadata"
+                  class="utd-doc-audio"
+                  data-testid="document-audio-player"
+                />
+              </div>
+              <div v-else-if="docUrl(doc) && isVideoDoc(doc)" class="q-mt-sm">
+                <video
+                  :src="docUrl(doc)"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  class="utd-doc-video"
+                  data-testid="document-video-player"
+                />
+              </div>
               <div
                 v-if="docUrl(doc)"
                 class="row items-center q-gutter-xs q-mt-sm"
@@ -245,26 +307,40 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
                   target="_blank"
                   rel="noopener noreferrer"
                 />
-                <q-btn
-                  v-if="cordova"
-                  flat
-                  no-caps
-                  icon="mdi-download"
-                  :label="t('documents.download')"
-                  :loading="busyDocId === doc.id"
-                  :aria-label="`${t('documents.download')}: ${doc.name}`"
-                  @click="downloadDocument(doc)"
-                />
                 <a
-                  v-else
+                  v-if="isExternalWebLink(doc)"
                   class="utd-doc-download"
                   :href="docUrl(doc)"
-                  :download="docUrl(doc) && isLocalPath(docUrl(doc) as string) ? fileName(doc) : undefined"
-                  :aria-label="`${t('documents.download')}: ${doc.name}`"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="document-open-link"
+                  :aria-label="`Otwórz link: ${doc.name}`"
                 >
-                  <q-icon name="mdi-download" size="20px" />
-                  <span>{{ t('documents.download') }}</span>
+                  <q-icon name="mdi-open-in-new" size="20px" />
+                  <span>Otwórz link</span>
                 </a>
+                <template v-else>
+                  <q-btn
+                    v-if="cordova"
+                    flat
+                    no-caps
+                    icon="mdi-download"
+                    :label="t('documents.download')"
+                    :loading="busyDocId === doc.id"
+                    :aria-label="`${t('documents.download')}: ${doc.name}`"
+                    @click="downloadDocument(doc)"
+                  />
+                  <a
+                    v-else
+                    class="utd-doc-download"
+                    :href="docUrl(doc)"
+                    :download="docUrl(doc) && isLocalPath(docUrl(doc) as string) ? fileName(doc) : undefined"
+                    :aria-label="`${t('documents.download')}: ${doc.name}`"
+                  >
+                    <q-icon name="mdi-download" size="20px" />
+                    <span>{{ t('documents.download') }}</span>
+                  </a>
+                </template>
               </div>
               <q-item-label v-else caption>{{ t('documents.preparing') }}</q-item-label>
             </q-item-section>
@@ -349,6 +425,24 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
   width: 100%;
   height: 70vh;
   border: 0;
+}
+.utd-doc-image-thumb {
+  display: block;
+  max-width: min(360px, 100%);
+  max-height: 220px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.utd-doc-audio {
+  display: block;
+  width: min(360px, 100%);
+  min-height: 44px;
+}
+.utd-doc-video {
+  display: block;
+  max-width: min(420px, 100%);
+  max-height: 240px;
+  border-radius: 12px;
 }
 .utd-doc-download {
   display: inline-flex;

@@ -1,0 +1,192 @@
+<script setup lang="ts">
+// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
+import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
+import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
+import { fileToWebP } from '@/features/chat/media'
+import { useChatStore } from '@/stores/chat'
+import { useLibraryStore } from '@/stores/library'
+import { sessionClient, useSessionStore } from '@/stores/session'
+
+const route = useRoute()
+const router = useRouter()
+const chat = useChatStore()
+const session = useSessionStore()
+const library = useLibraryStore()
+const { isOnline } = useNetworkStatus()
+
+const sending = ref(false)
+const sendError = ref('')
+const roomId = computed(() => String(route.params.roomId || ''))
+const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
+const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
+const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
+const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
+const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
+const isStaff = computed(() => {
+  const u = session.user
+  return u?.role === 'admin' || u?.role === 'opiekun' || Boolean(u?.isSuperadmin)
+})
+
+const mapPointItems = computed(() => (library.mapPoints || []).map((mp) => ({ id: mp.id, name: mp.name })))
+
+const officialPhone = computed(() => (chat.officialPhoneForRoom ? chat.officialPhoneForRoom(room.value) : ''))
+
+const loadExtra = () => {
+  for (const m of messages.value) {
+    if (m.type === 'poll' && m.poll) void chat.loadPoll?.(m.poll)
+    if (m.id && !String(m.id).startsWith('tmp_')) void chat.loadReactions?.(m.id)
+  }
+}
+
+const load = async () => {
+  if (!chat.rooms.length) await chat.loadRooms()
+  await chat.loadMessages(roomId.value)
+  chat.ensureRealtime()
+  void chat.loadPins?.(roomId.value)
+  void chat.loadDirectory?.()
+  void chat.loadRoomPrefs?.()
+  loadExtra()
+  chat.markRead?.(roomId.value)
+}
+
+onMounted(() => {
+  void load()
+})
+
+watch(roomId, () => {
+  sendError.value = ''
+  void load()
+})
+
+watch(
+  () => chat.activePilgrimageId,
+  (nextId) => {
+    if (nextId && !chat.rooms.length) {
+      void load()
+    }
+  },
+)
+
+const fileUrlResolver = (msg: ChatMessage, name: string): string => {
+  try {
+    return sessionClient.fileUrl('chat_messages', msg.id, name)
+  } catch {
+    return ''
+  }
+}
+
+const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
+  if (sending.value) return
+  sending.value = true
+  sendError.value = ''
+  try {
+    const res = await chat.sendText(roomId.value, payload.body, {
+      replyTo: payload.replyTo,
+      mentions: payload.mentions,
+    })
+    if (res && !res.ok) {
+      sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
+    }
+  } finally {
+    sending.value = false
+  }
+}
+
+const handleSendFiles = async (payload: {
+  files: File[]
+  kind: 'image' | 'video' | 'audio' | 'file'
+  body: string
+  replyTo?: string
+  mentions: string[]
+}) => {
+  if (sending.value || !payload.files.length) return
+  sending.value = true
+  sendError.value = ''
+  try {
+    const processedFiles: File[] = []
+    for (const file of payload.files) {
+      if (file.type.startsWith('image/') && !file.type.includes('svg') && !file.type.includes('gif')) {
+        try {
+          processedFiles.push(await fileToWebP(file))
+        } catch {
+          processedFiles.push(file)
+        }
+      } else {
+        processedFiles.push(file)
+      }
+    }
+    const res = await chat.sendFiles(roomId.value, processedFiles, payload.kind, payload.body, {
+      replyTo: payload.replyTo,
+      mentions: payload.mentions,
+    })
+    if (res && !res.ok) {
+      sendError.value = res.error?.message || 'Nie udało się przesłać załącznika.'
+    }
+  } finally {
+    sending.value = false
+  }
+}
+
+const handleCreatePoll = async (payload: { question: string; options: string[]; multi: boolean }) => {
+  await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+}
+
+const handleCreatePin = async (payload: {
+  kind: ChatPinKind
+  title: string
+  body: string
+  expiresPreset: ChatPinExpiryPreset
+  eventAt?: string
+  mapPoint?: string
+  message?: string
+}) => {
+  await chat.createPin?.(roomId.value, payload)
+}
+
+const handleOpenDirect = async (userId: string) => {
+  const dm = await chat.openDirectRoom?.(userId)
+  if (dm) {
+    void router.push({ name: 'chat-room', params: { roomId: dm.id } })
+  }
+}
+</script>
+
+<template>
+  <ChatRoomPanel
+    :room="room"
+    :room-id="roomId"
+    :messages="messages"
+    :reactions-by-message="chat.reactionsByMessage || {}"
+    :polls="chat.polls || {}"
+    :votes-by-poll="chat.votesByPoll || {}"
+    :pins="pins"
+    :current-user-id="session.userId || ''"
+    :is-staff="isStaff"
+    :directory-items="chat.directory || []"
+    :map-points="mapPointItems"
+    :muted="muted"
+    :official-phone="officialPhone"
+    :offline="!isOnline"
+    :realtime-connected="chat.realtimeConnected ?? true"
+    :loading="loading"
+    :sending="sending"
+    :send-error="sendError"
+    :file-url-resolver="fileUrlResolver"
+    @back="router.push({ name: 'chat' })"
+    @clear-error="sendError = ''"
+    @send-text="handleSendText"
+    @send-files="handleSendFiles"
+    @toggle-reaction="(msgId, emoji) => chat.toggleReaction(msgId, emoji)"
+    @vote-poll="(pollId, optId) => chat.votePoll(pollId, optId)"
+    @create-poll="handleCreatePoll"
+    @create-pin="handleCreatePin"
+    @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
+    @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
+    @share-history="(name) => chat.shareHistory?.(roomId, name)"
+    @open-map-point="(id) => router.push({ name: 'mapa', query: { point: id } })"
+    @open-direct="handleOpenDirect"
+  />
+</template>

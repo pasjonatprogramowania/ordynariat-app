@@ -28,6 +28,14 @@ export const COLLECTIONS = {
   securityEvents: 'security_events',
   dataRequests: 'data_requests',
   deletionTokens: 'deletion_tokens',
+  chatRooms: 'chat_rooms',
+  chatMessages: 'chat_messages',
+  chatReactions: 'chat_reactions',
+  chatPolls: 'chat_polls',
+  chatPollVotes: 'chat_poll_votes',
+  chatPushOutbox: 'chat_push_outbox',
+  chatPins: 'chat_pins',
+  chatRoomPrefs: 'chat_room_prefs',
 } as const
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
@@ -123,3 +131,12 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
   data_requests: 100,
   deletion_tokens: 20,
 }
+
+/** Limit czasu na przesyłanie plików (wideo, audio, PDF, załączniki czatu). */
+export const API_UPLOAD_TIMEOUT_MS = 60_000
+
+/** Maksymalna liczba załączników w jednej wiadomości czatu. */
+export const CHAT_MAX_ATTACHMENTS = 10
+
+/** Maksymalny rozmiar pojedynczego załącznika czatu (50 MB). */
+export const CHAT_MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024

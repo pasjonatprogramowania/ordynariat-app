@@ -72,4 +72,19 @@ describe('buildGoogleCalendarUrl', () => {
     expect(visible).not.toContain('Jan Przykładowy')
     expect(visible).not.toMatch(/\d{9}/)
   })
+
+  it('obsługuje format PocketBase ze spacją (Safari-safe) oraz zwraca pusty string przy błędnej dacie', () => {
+    const url = new URL(
+      buildGoogleCalendarUrl(
+        {
+          ...baseEvent,
+          startsAt: '2027-08-15 04:00:00.000Z',
+          endsAt: '2027-08-15 05:30:00.000Z',
+        },
+        'Pielgrzymka',
+      ),
+    )
+    expect(url.searchParams.get('dates')).toBe('20270815T040000Z/20270815T053000Z')
+    expect(buildGoogleCalendarUrl({ ...baseEvent, startsAt: 'invalid-date' }, 'Pielgrzymka')).toBe('')
+  })
 })

@@ -3,21 +3,30 @@
  * Korzeń panelu: szkielet, nawigacja boczna, przełącznik pielgrzymki
  * widoczny w nagłówku NA KAŻDYM ekranie (E3-03 - nigdy edycja bez kontekstu).
  */
-import { computed, watch, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import {
+  closeTopQuasarOverlay,
+  exitCordovaApp,
+  installCordovaBackButton,
+} from '@ordynariat/shared/cordova/backButton'
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import ContextBar from '@/features/context/components/ContextBar.vue'
 import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminChatStore } from '@/stores/chat'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
+const chat = useAdminChatStore()
+const drawerOpen = ref(false)
+let disposeBackButton: (() => void) | null = null
 
 const title = computed(() => {
   const key = route.meta.titleKey
@@ -39,6 +48,8 @@ const participantsTarget = computed(() =>
 const logout = () => {
   session.logout()
   context.clear()
+  chat.stopRealtime()
+  chat.resetState()
   void router.push({ name: 'admin-login' })
 }
 
@@ -52,10 +63,29 @@ watch(
 
 // Powrót do panelu po pracy na innym urządzeniu - lista pielgrzymek bez reloadu strony.
 useRefreshOnResume(() => context.load())
+
+onMounted(() => {
+  disposeBackButton = installCordovaBackButton({
+    closeTopOverlay: () => {
+      if (drawerOpen.value) {
+        drawerOpen.value = false
+        return true
+      }
+      return closeTopQuasarOverlay()
+    },
+    canGoBack: () => Boolean(router.options.history.state.back),
+    goBack: () => router.back(),
+    exitApp: exitCordovaApp,
+  })
+})
+
+onUnmounted(() => {
+  disposeBackButton?.()
+})
 </script>
 
 <template>
-  <AppShell :title="title" data-testid="admin-shell">
+  <AppShell v-model:drawer-open="drawerOpen" :title="title" data-testid="admin-shell">
     <template #drawer>
       <ContextBar v-if="session.isAuthenticated" />
       <q-list tag="nav" role="navigation" :aria-label="t('common.menu')">
@@ -86,6 +116,16 @@ useRefreshOnResume(() => context.load())
         >
           <q-item-section avatar><q-icon name="mdi-account-multiple-outline" /></q-item-section>
           <q-item-section>{{ t('nav.groups') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-chat' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-chat"
+        >
+          <q-item-section avatar><q-icon name="mdi-chat-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.chat') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
 

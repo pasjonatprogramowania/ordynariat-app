@@ -93,4 +93,20 @@ describe('OfflineQueueBanner — gość', () => {
 
     expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
   })
+
+  it('gość z samym registration.submit widzi przycisk wysyłki i może opróżnić kolejkę', async () => {
+    sessionState.isAuthenticated = false
+    queueState.entries = [
+      { id: 'reg-1', state: 'queued', kind: 'registration.submit' } as {
+        id: string
+        state: string
+        kind?: string
+      },
+    ]
+    mountBanner()
+    await flushPromises()
+
+    expect(document.body.querySelector('[data-testid="offline-queue-send"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="offline-queue-login"]')).toBeNull()
+  })
 })

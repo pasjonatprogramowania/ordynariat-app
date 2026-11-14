@@ -90,6 +90,10 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0044](0044-funkcja-uczestnika-i-opiekun-grupy.md) | Funkcja uczestnika i opiekun grupy jako rola konta | Zatwierdzony | 2026-11-09 |
 | [0045](0045-wylaczenie-bramki-rodo-w-ci.md) | Wyłączenie bramki RODO z GitHub Actions | Zatwierdzony | 2026-11-09 |
 | [0046](0046-panel-uzytkownicy-personel.md) | Panel Użytkownicy: personel, filtr funkcji i widoczność e-maili | Zatwierdzony | 2026-11-09 |
+| [0047](0047-konta-demo-w-produkcji.md) | Konta demo w produkcji i w wydaniu publicznym | Zatwierdzony | 2026-11-11 |
+| [0048](0048-czat-pielgrzymki.md) | Czat pielgrzymki (pokoje, realtime, załączniki, ankiety, reakcje) | Zatwierdzony | 2026-11-12 |
+| [0049](0049-komunikacja-admin-i-rozszerzenia-czatu.md) | Panel komunikacji organizatora oraz rozszerzenia czatu pielgrzymów | Zatwierdzony | 2026-11-12 |
+| [0050](0050-webchat-legacy.md) | Webchat jako funkcja legacy — zamrożony i możliwy do usunięcia | Zatwierdzony | 2026-11-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

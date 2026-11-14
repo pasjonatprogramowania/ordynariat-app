@@ -5,8 +5,11 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { NewsItem } from '@ordynariat/shared'
-import { COLLECTIONS } from '@ordynariat/shared'
+import { COLLECTIONS, parseTimestamp } from '@ordynariat/shared'
+import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import { buildFileUrl } from '@ordynariat/api-client'
+import { notifyLater } from '@/app/notifyLater'
+import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
@@ -19,6 +22,8 @@ const loading = ref(false)
 const error = ref('')
 const lightboxOpen = ref(false)
 const lightboxUrl = ref('')
+const cordova = isCordovaApp()
+const busyNewsId = ref('')
 
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
@@ -26,12 +31,8 @@ let requestId = 0
 const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
 
 const dateLabel = (item: NewsItem): string => {
-  const value = item.publishedAt || item.createdAt
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
+  const date = parseTimestamp(item.publishedAt || item.createdAt)
+  return date ? date.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 }
 
 const openImage = (url?: string): void => {
@@ -51,6 +52,44 @@ const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
 /** Efektywny adres zdjęcia / pliku: storage albo fallback URL. */
 const imageSrc = (item: NewsItem): string | undefined => storedUrl(item, 'image') || item.imageUrl
 const fileHref = (item: NewsItem): string | undefined => storedUrl(item, 'file') || item.fileUrl
+const attachmentName = (item: NewsItem): string =>
+  item.file ?? item.fileUrl?.split('/').pop()?.split(/[?#]/)[0] ?? item.title
+
+type CordovaWindow = Window & {
+  cordova?: { InAppBrowser?: { open?: (url: string, target?: string) => unknown } }
+}
+
+const downloadAttachment = async (item: NewsItem): Promise<void> => {
+  const url = fileHref(item)
+  if (!url || !cordova || busyNewsId.value) return
+  busyNewsId.value = item.id
+  try {
+    let result: Awaited<ReturnType<typeof shareFile>> = 'failed'
+    try {
+      const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(3000) : undefined
+      const response = await fetch(url, { signal })
+      if (response.ok) result = await shareFile(attachmentName(item), await response.blob())
+    } catch {
+      result = 'failed'
+    }
+    if (result === 'shared') {
+      notifyLater({ type: 'positive', message: t('documents.shared') })
+      return
+    }
+    if (result === 'cancelled') return
+
+    const external = resolveRedistributableUrl(url)
+    const open = (window as CordovaWindow).cordova?.InAppBrowser?.open
+    if (external && typeof open === 'function') {
+      open(external, '_system')
+      notifyLater({ type: 'info', message: t('documents.downloadHint') })
+      return
+    }
+    notifyLater({ type: 'warning', message: t('documents.downloadUnavailable') })
+  } finally {
+    busyNewsId.value = ''
+  }
+}
 
 const fetchNews = async (): Promise<void> => {
   const id = pilgrimageId.value
@@ -143,17 +182,31 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           <q-icon name="mdi-open-in-new" size="18px" />
         </a>
 
-        <a
-          v-if="fileHref(item)"
-          class="news-resource q-mt-sm"
-          :href="fileHref(item)"
-          target="_blank"
-          rel="noopener noreferrer"
-          download
-        >
-          <q-icon name="mdi-download" size="20px" />
-          <span>{{ t('news.file') }}</span>
-        </a>
+        <template v-if="fileHref(item)">
+          <q-btn
+            v-if="cordova"
+            flat
+            no-caps
+            color="primary"
+            icon="mdi-download"
+            class="news-resource q-mt-sm q-px-none"
+            data-testid="news-download-file"
+            :label="t('news.file')"
+            :loading="busyNewsId === item.id"
+            @click="downloadAttachment(item)"
+          />
+          <a
+            v-else
+            class="news-resource q-mt-sm"
+            :href="fileHref(item)"
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+          >
+            <q-icon name="mdi-download" size="20px" />
+            <span>{{ t('news.file') }}</span>
+          </a>
+        </template>
       </q-card>
     </div>
 

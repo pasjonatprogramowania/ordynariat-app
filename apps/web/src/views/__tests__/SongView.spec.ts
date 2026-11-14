@@ -23,6 +23,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useLibraryStore } from '@/stores/library'
 import { useOfflineStore } from '@/stores/offline'
 import SongView from '../SongView.vue'
 
@@ -66,9 +67,10 @@ vi.mock('@/stores/favorites', () => ({
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
-async function mountSongView(slug = song.slug) {
+async function mountSongView(slug = song.slug, setup?: () => void) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  setup?.()
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -382,5 +384,18 @@ describe('SongView', () => {
 
     expect(repos.songs.bySlug).toHaveBeenLastCalledWith('pil-1', 'inna-piesn')
     expect(wrapper.text()).toContain('Inna pieśń')
+  })
+
+  it('offline: pokazuje pieśń wczytaną wcześniej na liście śpiewnika bez przypinania offline', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountSongView(song.slug, () => {
+      useLibraryStore().songs.items = [song]
+    })
+
+    expect(wrapper.text()).toContain('Testowa pieśń')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
 })

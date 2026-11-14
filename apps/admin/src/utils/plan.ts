@@ -2,6 +2,8 @@
  * Czas w planie (E3-09): w modelu wyłącznie ISO/UTC, w formularzu
  * data + godzina lokalna. Konwersja w jednym miejscu, testowana.
  */
+import { parseTimestamp } from '@ordynariat/shared'
+
 const pad = (value: number): string => String(value).padStart(2, '0')
 
 /** `date` (RRRR-MM-DD) + `time` (HH:MM) -> ISO UTC. */
@@ -17,17 +19,15 @@ export const combineDateAndTime = (date: string, time: string): string => {
 
 /** ISO UTC -> godzina lokalna `HH:MM` do pola formularza. */
 export const localTimeFromIso = (iso: string | undefined): string => {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
+  const date = parseTimestamp(iso)
+  if (!date) return ''
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 /** ISO UTC -> data lokalna `RRRR-MM-DD`. */
 export const localDateFromIso = (iso: string | undefined): string => {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
+  const date = parseTimestamp(iso)
+  if (!date) return ''
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 

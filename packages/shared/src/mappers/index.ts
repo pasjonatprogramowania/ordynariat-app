@@ -12,12 +12,24 @@
  */
 import { z } from 'zod'
 import { fail, ok } from '../result.js'
-import { maskEmail } from '../utils.js'
+import { maskEmail, normalizeTimestamp } from '../utils.js'
 import { LICENSE_STATUSES } from '../provenance.js'
 import type { ContentProvenance, LicenseStatus } from '../provenance.js'
 import type { AppError, Result } from '../types.js'
 import type {
   AccessLog,
+  ChatDirectoryResponse,
+  ChatMessage,
+  ChatPin,
+  ChatPinExpiryPreset,
+  ChatPoll,
+  ChatPollVote,
+  ChatReaction,
+  ChatRoom,
+  ChatRoomPref,
+  ChatRoomType,
+  ChatSystemKind,
+  ChatSystemMeta,
   EmailMessage,
   Favorite,
   Feedback,
@@ -45,6 +57,14 @@ import type {
 } from '../types.js'
 import {
   accessLogRecordSchema,
+  chatDirectoryResponseSchema,
+  chatMessageRecordSchema,
+  chatPinRecordSchema,
+  chatPollRecordSchema,
+  chatPollVoteRecordSchema,
+  chatReactionRecordSchema,
+  chatRoomPrefRecordSchema,
+  chatRoomRecordSchema,
   emailMessageRecordSchema,
   eventRecordSchema,
   favoriteRecordSchema,
@@ -92,6 +112,12 @@ const number = (value: number | null | undefined): number | undefined =>
 const date = (value: string | null | undefined): string | undefined => {
   const raw = text(value)
   return raw ? raw.slice(0, 10) : undefined
+}
+
+/** Znacznik czasu z PocketBase (`YYYY-MM-DD HH:mm:ss...`) znormalizowany do ISO (`T`) dla Safari/WebKit. */
+const timestamp = (value: string | null | undefined): string | undefined => {
+  const raw = text(value)
+  return raw ? normalizeTimestamp(raw) : undefined
 }
 
 const bool = (value: boolean | null | undefined, fallback: boolean): boolean =>
@@ -981,3 +1007,259 @@ export const toFeedbackSettings = (record: unknown): Result<FeedbackSettings> =>
   if (!parsed.success) return fail(validationError(parsed.error))
   return ok({ anonymousEnabled: bool(parsed.data.anonymous_enabled, false) })
 }
+
+/* ------------------------------------------------------------------ */
+/* chat - pokoje, wiadomości, reakcje, ankiety (ADR-0048)             */
+/* ------------------------------------------------------------------ */
+
+const parseStringList = (raw: unknown): string[] => {
+  if (Array.isArray(raw)) {
+    return raw.filter((x): x is string => typeof x === 'string' && x.length > 0)
+  }
+  if (typeof raw === 'string') {
+    const t = raw.trim()
+    if (!t) return []
+    if (t.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(t)
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x): x is string => typeof x === 'string' && x.length > 0)
+        }
+      } catch {
+        return []
+      }
+    }
+    return t
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+  }
+  return []
+}
+
+const parseRecordObject = (raw: unknown): Record<string, unknown> | undefined => {
+  if (!raw) return undefined
+  let obj: unknown = raw
+  if (typeof raw === 'string') {
+    const t = raw.trim()
+    if (!t || !t.startsWith('{')) return undefined
+    try {
+      obj = JSON.parse(t)
+    } catch {
+      return undefined
+    }
+  }
+  if (typeof obj === 'object' && obj !== null && !Array.isArray(obj)) {
+    return Object.fromEntries(Object.entries(obj))
+  }
+  return undefined
+}
+
+const toStringMap = (raw: unknown): Record<string, string> | undefined => {
+  const rec = parseRecordObject(raw)
+  if (!rec) return undefined
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(rec)) {
+    if (typeof v === 'string' && v.length > 0) out[k] = v
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+const toRoomType = (raw: string | null | undefined, hasGroup: boolean): ChatRoomType => {
+  if (raw === 'pilgrimage' || raw === 'group' || raw === 'direct') return raw
+  return hasGroup ? 'group' : 'pilgrimage'
+}
+
+const toSystemKind = (raw: string | null | undefined): ChatSystemKind | undefined => {
+  if (raw === 'history_shared' || raw === 'room_info' || raw === 'pin_added') return raw
+  return undefined
+}
+
+export const buildPinExpiresAt = (preset: ChatPinExpiryPreset, now = new Date()): string => {
+  if (preset === 'never') return ''
+  const hours = preset === '24h' ? 24 : preset === '7d' ? 24 * 7 : 24 * 30
+  return new Date(now.getTime() + hours * 3600 * 1000).toISOString()
+}
+
+export const toChatRoom = (record: unknown): Result<ChatRoom> => {
+  const parsed = chatRoomRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  const group = text(raw.group)
+  const roomType = toRoomType(raw.room_type, !!group)
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    group,
+    roomType,
+    dmParticipants: parseStringList(raw.dm_participants),
+    dmPairKey: text(raw.dm_pair_key),
+    dmLabels: toStringMap(raw.dm_labels),
+    name: raw.name,
+    description: text(raw.description),
+    lastMessageAt: timestamp(raw.last_message_at),
+    created: timestamp(raw.created),
+    updated: timestamp(raw.updated),
+  })
+}
+
+export const toChatMessage = (record: unknown): Result<ChatMessage> => {
+  const parsed = chatMessageRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  const attachments = Array.isArray(raw.attachments)
+    ? raw.attachments.filter((x): x is string => typeof x === 'string')
+    : []
+  const linkUrls = Array.isArray(raw.link_urls)
+    ? raw.link_urls.filter((x): x is string => typeof x === 'string')
+    : []
+  const group = text(raw.group)
+  const metaObj = parseRecordObject(raw.system_meta)
+  const systemMeta: ChatSystemMeta | undefined = metaObj ? metaObj : undefined
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    author: raw.author,
+    authorName: raw.author_name,
+    body: text(raw.body) ?? '',
+    type: raw.type,
+    attachments,
+    linkUrls,
+    poll: text(raw.poll),
+    pilgrimage: raw.pilgrimage,
+    group,
+    roomType: raw.room_type ? toRoomType(raw.room_type, !!group) : undefined,
+    dmParticipants: parseStringList(raw.dm_participants),
+    replyTo: text(raw.reply_to),
+    replyPreview: text(raw.reply_preview),
+    replyAuthorName: text(raw.reply_author_name),
+    mentions: parseStringList(raw.mentions),
+    systemKind: toSystemKind(raw.system_kind),
+    systemMeta,
+    created: timestamp(raw.created),
+    updated: timestamp(raw.updated),
+  })
+}
+
+export const toChatPin = (record: unknown): Result<ChatPin> => {
+  const parsed = chatPinRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  const group = text(raw.group)
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    message: text(raw.message),
+    pilgrimage: raw.pilgrimage,
+    group,
+    roomType: raw.room_type ? toRoomType(raw.room_type, !!group) : undefined,
+    dmParticipants: parseStringList(raw.dm_participants),
+    kind: raw.kind,
+    title: text(raw.title),
+    body: raw.body,
+    mapPoint: text(raw.map_point),
+    author: raw.author,
+    authorName: raw.author_name,
+    expiresAt: timestamp(raw.expires_at),
+    eventAt: timestamp(raw.event_at),
+    created: timestamp(raw.created),
+    updated: timestamp(raw.updated),
+  })
+}
+
+export const toChatRoomPref = (record: unknown): Result<ChatRoomPref> => {
+  const parsed = chatRoomPrefRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    user: raw.user,
+    muted: bool(raw.muted, false),
+    lastSharedAt: timestamp(raw.last_shared_at),
+    created: timestamp(raw.created),
+    updated: timestamp(raw.updated),
+  })
+}
+
+export const toChatDirectoryResponse = (record: unknown): Result<ChatDirectoryResponse> => {
+  const parsed = chatDirectoryResponseSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    items: raw.items.map((item) => ({
+      userId: item.userId,
+      displayName: item.displayName,
+      roleLabel: item.roleLabel,
+      groupId: text(item.groupId),
+      groupName: text(item.groupName),
+      isStaff: item.isStaff,
+      contactPhone: text(item.contactPhone),
+    })),
+    pilgrimagePhone: text(raw.pilgrimagePhone),
+    groupPhones: raw.groupPhones,
+  })
+}
+
+export const toChatReaction = (record: unknown): Result<ChatReaction> => {
+  const parsed = chatReactionRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    message: raw.message,
+    user: raw.user,
+    emoji: raw.emoji,
+    created: timestamp(raw.created),
+  })
+}
+
+export const toChatPoll = (record: unknown): Result<ChatPoll> => {
+  const parsed = chatPollRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    author: raw.author,
+    question: raw.question,
+    options: raw.options.map((o) => ({ id: String(o.id), label: String(o.label) })),
+    multi: bool(raw.multi, false),
+    closesAt: timestamp(raw.closes_at),
+    created: timestamp(raw.created),
+  })
+}
+
+export const toChatPollVote = (record: unknown): Result<ChatPollVote> => {
+  const parsed = chatPollVoteRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    poll: raw.poll,
+    user: raw.user,
+    optionId: raw.option_id,
+    created: timestamp(raw.created),
+  })
+}
+
+export const toRawChatMessage = (msg: {
+  room: string
+  body?: string
+  type?: string
+  poll?: string
+  pilgrimage: string
+  group?: string
+  replyTo?: string
+  mentions?: string[]
+}): RawRecord =>
+  compact({
+    room: msg.room,
+    body: msg.body,
+    type: msg.type ?? 'text',
+    poll: msg.poll,
+    pilgrimage: msg.pilgrimage,
+    group: msg.group || undefined,
+    reply_to: msg.replyTo || undefined,
+    mentions: msg.mentions && msg.mentions.length > 0 ? msg.mentions : undefined,
+  })

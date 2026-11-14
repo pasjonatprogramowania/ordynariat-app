@@ -82,4 +82,20 @@ describe('runtimeCaching', () => {
       expect(CACHEABLE_COLLECTIONS).not.toContain(collection)
     }
   })
+
+  it('map_routes ma regułę cache, a wszystkie kolekcje czatu są NetworkOnly', () => {
+    expect(CACHEABLE_COLLECTIONS).toContain('map_routes')
+    for (const chatCol of [
+      'chat_rooms',
+      'chat_messages',
+      'chat_reactions',
+      'chat_polls',
+      'chat_poll_votes',
+      'chat_pins',
+      'chat_room_prefs',
+      'chat_push_outbox',
+    ]) {
+      expect(PERSONAL_COLLECTIONS).toContain(chatCol)
+    }
+  })
 })

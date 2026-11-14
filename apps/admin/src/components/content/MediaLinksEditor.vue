@@ -10,50 +10,116 @@ export interface MediaLinks {
 /** Rodzaj załącznika - zdjęcie albo dokument. */
 export type AttachmentKind = 'image' | 'document'
 
-/** Filtr `accept` dla QFile - ten sam zestaw co w migracji (ADR-0038). */
+/** Filtr `accept` dla QFile - ten sam zestaw co w migracji (ADR-0038 / E11-12, bez SVG). */
 export const ATTACHMENT_ACCEPT: Record<AttachmentKind, string> = {
   image: 'image/jpeg,image/png,image/webp,image/gif',
+  document:
+    '.pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.m4v,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,audio/*,video/*',
+}
+
+/** Ograniczony filtr `accept` dla aktualności (`news.file` w PocketBase). */
+export const NEWS_ATTACHMENT_ACCEPT: Record<AttachmentKind, string> = {
+  image: ATTACHMENT_ACCEPT.image,
   document:
     '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 }
 
-/** Limit rozmiaru: zdjęcie 5 MB, dokument 20 MB (jak `maxSize` w migracji). */
+/** Limit rozmiaru: zdjęcie 5 MB, dokumenty 50 MB, załącznik aktualności 20 MB. */
 export const ATTACHMENT_MAX_BYTES: Record<AttachmentKind, number> = {
   image: 5 * 1024 * 1024,
-  document: 20 * 1024 * 1024,
+  document: 50 * 1024 * 1024,
 }
+const NEWS_FILE_MAX_BYTES = 20 * 1024 * 1024
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif']
-const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx']
-const DOCUMENT_TYPES = [
+const NEWS_DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx']
+const NEWS_DOCUMENT_TYPES = [
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]
+const DOCUMENT_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'odt',
+  'rtf',
+  'txt',
+  'csv',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
+  'avif',
+  'heic',
+  'heif',
+  'mp3',
+  'wav',
+  'ogg',
+  'm4a',
+  'aac',
+  'flac',
+  'mp4',
+  'webm',
+  'mov',
+  'm4v',
+]
+const DOCUMENT_TYPES = [
+  ...NEWS_DOCUMENT_TYPES,
+  'application/vnd.oasis.opendocument.text',
+  'application/rtf',
+  'text/plain',
+  'text/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]
 
 const extensionOf = (name: string): string => name.split('.').pop()?.toLowerCase() ?? ''
+const isSvgFile = (file: File): boolean =>
+  file.type.toLowerCase() === 'image/svg+xml' || extensionOf(file.name) === 'svg'
 
 /**
  * Walidacja pliku przed wysyłką. Zwraca klucz i18n błędu
  * (`news.*` albo `documents.*`) albo `null`, gdy plik jest poprawny.
- * QFile filtruje po `accept`, ale atrybut da się obejść - serwer
- * (migracja) i tak odrzuci.
+ * Odrzuca SVG (XSS) oraz pilnuje mniejszych limitów kolekcji `news`.
  */
 export const attachmentError = (
   file: File,
   kind: AttachmentKind,
   scope: 'news' | 'documents' = 'news',
 ): string | null => {
-  if (file.size > ATTACHMENT_MAX_BYTES[kind]) {
+  const maxBytes = kind === 'document' && scope === 'news' ? NEWS_FILE_MAX_BYTES : ATTACHMENT_MAX_BYTES[kind]
+  if (file.size > maxBytes) {
     return kind === 'image' ? `${scope}.imageTooBig` : `${scope}.fileTooBig`
   }
-  // Niektóre WebView oddają pliki z pustym `file.type` - wtedy zdjęcie
-  // rozpoznajemy po rozszerzeniu, tak jak dokumenty.
-  const typeOk =
-    kind === 'image'
-      ? IMAGE_TYPES.includes(file.type) || IMAGE_EXTENSIONS.includes(extensionOf(file.name))
-      : DOCUMENT_TYPES.includes(file.type) || DOCUMENT_EXTENSIONS.includes(extensionOf(file.name))
+  if (isSvgFile(file)) {
+    return kind === 'image' ? `${scope}.imageBadType` : `${scope}.fileBadType`
+  }
+  const ext = extensionOf(file.name)
+  // Niektóre WebView oddają pliki z pustym `file.type` - wtedy typ
+  // rozpoznajemy po rozszerzeniu.
+  let typeOk = false
+  if (kind === 'image') {
+    typeOk = IMAGE_TYPES.includes(file.type) || IMAGE_EXTENSIONS.includes(ext)
+  } else if (scope === 'news') {
+    typeOk = NEWS_DOCUMENT_TYPES.includes(file.type) || NEWS_DOCUMENT_EXTENSIONS.includes(ext)
+  } else {
+    typeOk =
+      DOCUMENT_TYPES.includes(file.type) ||
+      file.type.startsWith('image/') ||
+      file.type.startsWith('audio/') ||
+      file.type.startsWith('video/') ||
+      DOCUMENT_EXTENSIONS.includes(ext)
+  }
   if (!typeOk) return kind === 'image' ? `${scope}.imageBadType` : `${scope}.fileBadType`
   return null
 }
@@ -81,20 +147,25 @@ import RichLink from './RichLink.vue'
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  modelValue: MediaLinks
-  existingImage?: string | null
-  existingFile?: string | null
-  /** Ukryj inputy URL (zostają pickery z dysku) - np. formularz ogłoszeń. */
-  hideUrls?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: MediaLinks
+    existingImage?: string | null
+    existingFile?: string | null
+    /** Ukryj inputy URL (zostają pickery z dysku) - np. formularz ogłoszeń. */
+    hideUrls?: boolean
+    /** Zakres walidacji (`news` ma limit 20 MB i PDF/DOC/DOCX; `documents` 50 MB). */
+    scope?: 'news' | 'documents'
+  }>(),
+  { scope: 'news', existingImage: null, existingFile: null },
+)
 const emit = defineEmits<{ 'update:modelValue': [value: MediaLinks] }>()
 
 const imageFile = defineModel<File | File[] | null>('imageFile', { default: null })
 const attachmentFile = defineModel<File | File[] | null>('attachmentFile', { default: null })
 
 /** Alias dla szablonu - szablon widzi tylko wiązania `setup` (ADR-0014: jawność). */
-const accept = ATTACHMENT_ACCEPT
+const accept = computed(() => (props.scope === 'documents' ? ATTACHMENT_ACCEPT : NEWS_ATTACHMENT_ACCEPT))
 
 const imageError = ref('')
 const fileError = ref('')
@@ -135,13 +206,13 @@ const patch = (field: MediaField, value: string | number | null): void => {
 
 const onImagePicked = (value: File | File[] | null): void => {
   const single = firstFile(value)
-  imageError.value = single ? (attachmentError(single, 'image') ?? '') : ''
+  imageError.value = single ? (attachmentError(single, 'image', props.scope) ?? '') : ''
   if (imageError.value) imageFile.value = null
 }
 
 const onFilePicked = (value: File | File[] | null): void => {
   const single = firstFile(value)
-  fileError.value = single ? (attachmentError(single, 'document') ?? '') : ''
+  fileError.value = single ? (attachmentError(single, 'document', props.scope) ?? '') : ''
   if (fileError.value) attachmentFile.value = null
 }
 </script>

@@ -35,6 +35,18 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/chat',
+    name: 'chat',
+    component: () => import('@/views/ChatListView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/chat/:roomId',
+    name: 'chat-room',
+    component: () => import('@/views/ChatRoomView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/kontakt',
     name: 'kontakt',
     component: () => import('@/views/ContactView.vue'),

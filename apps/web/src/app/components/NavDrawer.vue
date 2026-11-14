@@ -76,6 +76,10 @@ const logout = (): void => {
       <q-item-section avatar><q-icon name="mdi-map-outline" /></q-item-section>
       <q-item-section>{{ t('nav.map') }}</q-item-section>
     </q-item>
+    <q-item clickable :to="{ name: 'chat' }" data-testid="nav-chat">
+      <q-item-section avatar><q-icon name="mdi-chat-outline" /></q-item-section>
+      <q-item-section>{{ t('nav.chat') }}</q-item-section>
+    </q-item>
     <q-separator class="q-my-sm" />
     <q-item clickable :to="{ name: 'ustawienia' }">
       <q-item-section avatar><q-icon name="mdi-cog" /></q-item-section>

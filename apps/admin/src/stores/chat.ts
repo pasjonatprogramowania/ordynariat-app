@@ -1,0 +1,546 @@
+// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
+import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'
+import {
+  buildPinExpiresAt,
+  toChatMessage,
+  type ChatDirectoryEntry,
+  type ChatMessage,
+  type ChatPin,
+  type ChatPinExpiryPreset,
+  type ChatPinKind,
+  type ChatPoll,
+  type ChatPollVote,
+  type ChatReaction,
+  type ChatRoom,
+  type ChatRoomPref,
+} from '@ordynariat/shared'
+import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { useAdminContextStore } from './adminContext'
+import { adminClient, useAdminSessionStore } from './adminSession'
+
+export const useAdminChatStore = defineStore('adminChat', () => {
+  const session = useAdminSessionStore()
+  const context = useAdminContextStore()
+
+  const rooms = ref<ChatRoom[]>([])
+  const messagesByRoom = ref<Record<string, ChatMessage[]>>({})
+  const reactionsByMessage = ref<Record<string, ChatReaction[]>>({})
+  const polls = ref<Record<string, ChatPoll>>({})
+  const votesByPoll = ref<Record<string, ChatPollVote[]>>({})
+  const pinsByRoom = ref<Record<string, ChatPin[]>>({})
+  const prefsByRoom = ref<Record<string, ChatRoomPref>>({})
+  const directory = ref<ChatDirectoryEntry[]>([])
+  const pilgrimagePhone = ref('')
+  const groupPhones = ref<Record<string, string>>({})
+  const unread = ref<Record<string, string>>({})
+  const loadingRooms = ref(false)
+  const loadingMessages = ref<Record<string, boolean>>({})
+  const loadingDirectory = ref(false)
+  const realtimeConnected = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+  const error = ref<string | null>(null)
+
+  let loadedForPilgrimageId = ''
+  let realtime: RealtimeClient | null = null
+  let repos: ReturnType<typeof createChatRepositories> | null = null
+
+  const getRepos = () => {
+    if (!repos) repos = createChatRepositories(adminClient)
+    return repos
+  }
+
+  const resetState = () => {
+    rooms.value = []
+    messagesByRoom.value = {}
+    reactionsByMessage.value = {}
+    polls.value = {}
+    votesByPoll.value = {}
+    pinsByRoom.value = {}
+    prefsByRoom.value = {}
+    directory.value = []
+    pilgrimagePhone.value = ''
+    groupPhones.value = {}
+    unread.value = {}
+  }
+
+  const sortedRooms = computed(() =>
+    [...rooms.value].sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || '')),
+  )
+
+  const loadRooms = async () => {
+    const pid = context.activeId
+    if (loadedForPilgrimageId && loadedForPilgrimageId !== pid) {
+      resetState()
+    }
+    loadedForPilgrimageId = pid
+    if (!pid) {
+      rooms.value = []
+      return
+    }
+    loadingRooms.value = true
+    error.value = null
+    try {
+      const res = await getRepos().rooms.listByPilgrimage(pid)
+      if (res.ok) rooms.value = res.data
+      else error.value = res.error.message
+    } finally {
+      loadingRooms.value = false
+    }
+  }
+
+  const loadMessages = async (roomId: string) => {
+    if (!roomId) return
+    loadingMessages.value[roomId] = true
+    try {
+      const res = await getRepos().messages.list(roomId, { perPage: 30 })
+      if (res.ok) {
+        messagesByRoom.value = {
+          ...messagesByRoom.value,
+          [roomId]: [...res.data.items].reverse(),
+        }
+      }
+    } finally {
+      loadingMessages.value[roomId] = false
+    }
+  }
+
+  const ensureRoom = async (roomId: string): Promise<ChatRoom | null> => {
+    const existing = rooms.value.find((r) => r.id === roomId)
+    if (existing) return existing
+    if (!rooms.value.length && context.activeId) {
+      await loadRooms()
+      const afterLoad = rooms.value.find((r) => r.id === roomId)
+      if (afterLoad) return afterLoad
+    }
+    const roomsRepo = getRepos().rooms as {
+      get?: (id: string) => Promise<{ ok: boolean; data?: ChatRoom }>
+    }
+    if (typeof roomsRepo.get === 'function') {
+      const res = await roomsRepo.get(roomId)
+      if (res.ok && res.data) {
+        if (!rooms.value.some((r) => r.id === res.data!.id)) {
+          rooms.value = [...rooms.value, res.data]
+        }
+        return res.data
+      }
+    }
+    return null
+  }
+
+  const sendText = async (roomId: string, body: string, opts?: { replyTo?: string; mentions?: string[] }) => {
+    const room = await ensureRoom(roomId)
+    if (!room) {
+      return {
+        ok: false as const,
+        error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
+      }
+    }
+    const res = await getRepos().messages.sendText({
+      room: roomId,
+      body,
+      pilgrimage: room.pilgrimage,
+      group: room.group,
+      replyTo: opts?.replyTo,
+      mentions: opts?.mentions,
+    })
+    if (res.ok) {
+      const list = messagesByRoom.value[roomId] || []
+      if (!list.some((m) => m.id === res.data.id)) {
+        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, res.data] }
+      }
+      room.lastMessageAt = res.data.created || new Date().toISOString()
+    }
+    return res
+  }
+
+  const sendFiles = async (
+    roomId: string,
+    files: File[],
+    type: 'image' | 'video' | 'audio' | 'file',
+    body = '',
+    opts?: { replyTo?: string; mentions?: string[] },
+  ) => {
+    const room = await ensureRoom(roomId)
+    if (!room) {
+      return {
+        ok: false as const,
+        error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
+      }
+    }
+    const res = await getRepos().messages.sendWithFiles({
+      room: roomId,
+      body,
+      type,
+      pilgrimage: room.pilgrimage,
+      group: room.group,
+      replyTo: opts?.replyTo,
+      mentions: opts?.mentions,
+      files,
+    })
+    if (res.ok) {
+      const list = messagesByRoom.value[roomId] || []
+      if (!list.some((m) => m.id === res.data.id)) {
+        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, res.data] }
+      }
+      room.lastMessageAt = res.data.created || new Date().toISOString()
+    }
+    return res
+  }
+
+  const loadReactions = async (messageId: string) => {
+    const res = await getRepos().reactions.listByMessage(messageId)
+    if (res.ok) {
+      reactionsByMessage.value = { ...reactionsByMessage.value, [messageId]: res.data }
+    }
+  }
+
+  const toggleReaction = async (messageId: string, emoji: string) => {
+    const uid = session.userId || ''
+    if (!uid) return
+    const res = await getRepos().reactions.toggle(messageId, emoji, uid)
+    if (res.ok) {
+      await loadReactions(messageId)
+    }
+  }
+
+  const loadPoll = async (pollId: string) => {
+    const [pRes, vRes] = await Promise.all([getRepos().polls.get(pollId), getRepos().polls.votes(pollId)])
+    if (pRes.ok) polls.value = { ...polls.value, [pollId]: pRes.data }
+    if (vRes.ok) votesByPoll.value = { ...votesByPoll.value, [pollId]: vRes.data }
+  }
+
+  const votePoll = async (pollId: string, optionId: string) => {
+    const uid = session.userId || ''
+    if (!uid) return
+    const existing = (votesByPoll.value[pollId] || []).find((v) => v.user === uid && v.optionId === optionId)
+    const res = existing
+      ? await getRepos().polls.unvote(pollId, optionId, uid)
+      : await getRepos().polls.vote(pollId, optionId, uid)
+    if (res.ok) await loadPoll(pollId)
+    return res
+  }
+
+  const createPoll = async (roomId: string, question: string, options: string[], multi = false) => {
+    const room = rooms.value.find((r) => r.id === roomId)
+    if (!room) return
+    const opts = options.map((label, i) => ({ id: `o${i + 1}`, label }))
+    const pollRes = await getRepos().polls.create({
+      room: roomId,
+      question,
+      options: opts,
+      multi,
+    })
+    if (!pollRes.ok) return pollRes
+    const msgRes = await getRepos().messages.sendPollMessage({
+      room: roomId,
+      body: question,
+      pollId: pollRes.data.id,
+      pilgrimage: room.pilgrimage,
+      group: room.group || '',
+    })
+    if (msgRes.ok) {
+      const list = messagesByRoom.value[roomId] || []
+      messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, msgRes.data] }
+    }
+    return msgRes
+  }
+
+  const loadPins = async (roomId: string) => {
+    if (!roomId) return
+    const res = await getRepos().pins.listByRoom(roomId)
+    if (res.ok) {
+      pinsByRoom.value = { ...pinsByRoom.value, [roomId]: res.data }
+    }
+  }
+
+  const createPin = async (
+    roomId: string,
+    opts: {
+      kind: ChatPinKind
+      title?: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+      message?: string
+    },
+  ) => {
+    const expiresAt = buildPinExpiresAt(opts.expiresPreset)
+    const res = await getRepos().pins.create({
+      room: roomId,
+      kind: opts.kind,
+      title: opts.title,
+      body: opts.body,
+      mapPoint: opts.mapPoint,
+      message: opts.message,
+      expiresAt: expiresAt || undefined,
+      eventAt: opts.eventAt,
+    })
+    if (res.ok) {
+      const cur = pinsByRoom.value[roomId] || []
+      pinsByRoom.value = { ...pinsByRoom.value, [roomId]: [res.data, ...cur] }
+    }
+    return res
+  }
+
+  const deletePin = async (roomId: string, pinId: string) => {
+    const res = await getRepos().pins.remove(pinId)
+    if (res.ok) {
+      pinsByRoom.value = {
+        ...pinsByRoom.value,
+        [roomId]: (pinsByRoom.value[roomId] || []).filter((p) => p.id !== pinId),
+      }
+    }
+    return res
+  }
+
+  const loadRoomPrefs = async () => {
+    const uid = session.userId
+    if (!uid) return
+    const res = await getRepos().prefs.listByUser(uid)
+    if (res.ok) {
+      const map: Record<string, ChatRoomPref> = {}
+      for (const pref of res.data) {
+        map[pref.room] = pref
+      }
+      prefsByRoom.value = map
+    }
+  }
+
+  const toggleMute = async (roomId: string, muted: boolean) => {
+    const uid = session.userId
+    if (!uid) return
+    const res = await getRepos().prefs.setMuted(roomId, uid, muted)
+    if (res.ok) {
+      prefsByRoom.value = { ...prefsByRoom.value, [roomId]: res.data }
+    }
+    return res
+  }
+
+  const loadDirectory = async () => {
+    const pid = context.activeId
+    if (!pid) return
+    loadingDirectory.value = true
+    try {
+      const res = await getRepos().directory.list(pid)
+      if (res.ok) {
+        directory.value = res.data.items
+        pilgrimagePhone.value = res.data.pilgrimagePhone || ''
+        groupPhones.value = res.data.groupPhones || {}
+      }
+    } finally {
+      loadingDirectory.value = false
+    }
+  }
+
+  const openDirectRoom = async (recipientUserId: string): Promise<ChatRoom | null> => {
+    const pid = context.activeId
+    if (!pid) return null
+    const res = await getRepos().directory.openDirect(pid, recipientUserId)
+    if (!res.ok) return null
+    if (!rooms.value.some((r) => r.id === res.data.id)) {
+      rooms.value = [res.data, ...rooms.value]
+    }
+    return res.data
+  }
+
+  const shareHistory = async (roomId: string, recipientName?: string) => {
+    const res = await getRepos().directory.shareHistory(roomId, recipientName ? { recipientName } : {})
+    if (res.ok) {
+      await loadMessages(roomId)
+    }
+    return res
+  }
+
+  const markRead = (roomId: string) => {
+    const list = messagesByRoom.value[roomId] || []
+    const last = list[list.length - 1]
+    if (last?.created) {
+      unread.value = { ...unread.value, [roomId]: last.created }
+    }
+  }
+
+  const ensureRealtime = () => {
+    if (realtime) return
+    realtime = new RealtimeClient({
+      baseUrl: adminClient.url,
+      getToken: () => adminClient.authToken,
+      onUnauthorized: () => session.logout(),
+      onStatusChange: (connected) => {
+        realtimeConnected.value = connected
+      },
+    })
+    realtime.subscribe('chat_messages', (ev) => {
+      const decoded = toChatMessage(ev.record)
+      if (ev.action === 'delete') {
+        const recObj = typeof ev.record === 'object' && ev.record !== null ? ev.record : null
+        const id = decoded.ok
+          ? decoded.data.id
+          : recObj && 'id' in recObj && typeof recObj.id === 'string'
+            ? recObj.id
+            : ''
+        const roomId = decoded.ok
+          ? decoded.data.room
+          : recObj && 'room' in recObj && typeof recObj.room === 'string'
+            ? recObj.room
+            : ''
+        if (!roomId || !id) return
+        const cur = messagesByRoom.value[roomId] || []
+        messagesByRoom.value = {
+          ...messagesByRoom.value,
+          [roomId]: cur.filter((m) => m.id !== id),
+        }
+        return
+      }
+      if (!decoded.ok || !decoded.data.room) return
+      const msg = decoded.data
+      const cur = messagesByRoom.value[msg.room] || []
+      const idx = cur.findIndex((m) => m.id === msg.id)
+      const next = idx >= 0 ? cur.map((m, i) => (i === idx ? msg : m)) : [...cur, msg]
+      messagesByRoom.value = { ...messagesByRoom.value, [msg.room]: next }
+      const room = rooms.value.find((r) => r.id === msg.room)
+      if (room) room.lastMessageAt = msg.created || room.lastMessageAt
+      if (msg.type === 'poll' && msg.poll) void loadPoll(msg.poll)
+    })
+    realtime.subscribe('chat_rooms', () => {
+      void loadRooms()
+    })
+    realtime.subscribe('chat_reactions', (ev) => {
+      const rec = ev.record as { message?: string }
+      if (rec?.message) void loadReactions(String(rec.message))
+    })
+    realtime.subscribe('chat_polls', (ev) => {
+      const rec = ev.record as { id?: string }
+      if (rec?.id) void loadPoll(String(rec.id))
+    })
+    realtime.subscribe('chat_poll_votes', (ev) => {
+      const rec = ev.record as { poll?: string }
+      if (rec?.poll) void loadPoll(String(rec.poll))
+    })
+    realtime.subscribe('chat_pins', (ev) => {
+      const rec = ev.record as { room?: string }
+      if (rec?.room) void loadPins(String(rec.room))
+    })
+    realtime.subscribe('chat_room_prefs', () => {
+      void loadRoomPrefs()
+    })
+  }
+
+  const stopRealtime = () => {
+    realtime?.stop()
+    realtime = null
+    realtimeConnected.value = false
+  }
+
+  const mutedRoomIds = computed(() => {
+    const out: Record<string, boolean> = {}
+    for (const [roomId, pref] of Object.entries(prefsByRoom.value)) {
+      if (pref?.muted) out[roomId] = true
+    }
+    return out
+  })
+
+  const unreadCounts = computed(() => {
+    const out: Record<string, number> = {}
+    for (const r of rooms.value) {
+      const seen = unread.value[r.id] || ''
+      const msgs = messagesByRoom.value[r.id] || []
+      const count = msgs.filter(
+        (m) => m.author !== session.userId && (!seen || (m.created || '') > seen),
+      ).length
+      if (count > 0) out[r.id] = count
+    }
+    return out
+  })
+
+  const mentionsByRoom = computed(() => {
+    const out: Record<string, number> = {}
+    for (const r of rooms.value) {
+      const seen = unread.value[r.id] || ''
+      const msgs = messagesByRoom.value[r.id] || []
+      const count = msgs.filter(
+        (m) =>
+          m.author !== session.userId &&
+          (!seen || (m.created || '') > seen) &&
+          messageMentionsUser(m, session.userId || undefined),
+      ).length
+      if (count > 0) out[r.id] = count
+    }
+    return out
+  })
+
+  const totalUnreadMentions = computed(() =>
+    Object.values(mentionsByRoom.value).reduce((sum, n) => sum + n, 0),
+  )
+
+  const lastBodies = computed(() => {
+    const out: Record<string, string> = {}
+    for (const r of rooms.value) {
+      const list = messagesByRoom.value[r.id] || []
+      const last = list[list.length - 1]
+      if (last?.body) out[r.id] = last.body
+    }
+    return out
+  })
+
+  const officialPhoneForRoom = (room?: ChatRoom | null): string => {
+    if (!room) return pilgrimagePhone.value
+    if (room.roomType === 'group' && room.group) {
+      return groupPhones.value[room.group] || pilgrimagePhone.value
+    }
+    if (room.roomType === 'direct') {
+      const otherId = room.dmParticipants.find((id) => id !== session.userId)
+      if (!otherId) return ''
+      return directory.value.find((e) => e.userId === otherId)?.contactPhone || ''
+    }
+    return pilgrimagePhone.value
+  }
+
+  return {
+    rooms,
+    sortedRooms,
+    messagesByRoom,
+    reactionsByMessage,
+    polls,
+    votesByPoll,
+    pinsByRoom,
+    prefsByRoom,
+    mutedRoomIds,
+    directory,
+    pilgrimagePhone,
+    groupPhones,
+    unread,
+    unreadCounts,
+    mentionsByRoom,
+    totalUnreadMentions,
+    lastBodies,
+    loadingRooms,
+    loadingMessages,
+    loadingDirectory,
+    realtimeConnected,
+    error,
+    loadRooms,
+    loadMessages,
+    sendText,
+    sendFiles,
+    loadReactions,
+    toggleReaction,
+    loadPoll,
+    votePoll,
+    createPoll,
+    loadPins,
+    createPin,
+    deletePin,
+    loadRoomPrefs,
+    toggleMute,
+    loadDirectory,
+    openDirectRoom,
+    shareHistory,
+    officialPhoneForRoom,
+    markRead,
+    ensureRealtime,
+    stopRealtime,
+    resetState,
+  }
+})

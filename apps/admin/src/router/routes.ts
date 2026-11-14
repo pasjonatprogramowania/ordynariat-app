@@ -104,6 +104,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'documents.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
+    path: '/komunikacja',
+    name: 'admin-chat',
+    component: () => import('@/views/AdminChatListView.vue'),
+    meta: { titleKey: 'chat.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/komunikacja/:roomId',
+    name: 'admin-chat-room',
+    component: () => import('@/views/AdminChatRoomView.vue'),
+    meta: { titleKey: 'chat.roomTitle', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
     path: '/uzytkownicy',
     name: 'admin-users',
     component: () => import('@/views/UsersView.vue'),

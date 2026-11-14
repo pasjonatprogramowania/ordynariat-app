@@ -21,6 +21,7 @@ interface PilgrimageState {
 const harness = vi.hoisted(() => ({
   favoritesRepo: { list: vi.fn(), add: vi.fn(), remove: vi.fn() },
   userPointsLoad: vi.fn(),
+  userPointsClear: vi.fn(),
   queueClear: vi.fn(),
   session: null as unknown as SessionState,
   pilgrimage: null as unknown as PilgrimageState,
@@ -72,7 +73,7 @@ vi.mock('@/stores/library', () => ({
 }))
 
 vi.mock('@/stores/userPoints', () => ({
-  useUserPointsStore: () => ({ load: harness.userPointsLoad }),
+  useUserPointsStore: () => ({ load: harness.userPointsLoad, clear: harness.userPointsClear }),
 }))
 
 const favorite = (overrides: Partial<Favorite> = {}): Favorite => ({

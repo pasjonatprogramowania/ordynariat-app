@@ -36,7 +36,10 @@ const TTL_MS: Record<string, number> = {
   [COLLECTIONS.events]: 6 * HOUR,
   [COLLECTIONS.pilgrimageDocuments]: 6 * HOUR,
   [COLLECTIONS.mapPoints]: 7 * DAY,
+  [COLLECTIONS.mapRoutes]: 7 * DAY,
 }
+
+export const ttlFor = (collection: string): number => TTL_MS[collection] ?? CACHE_TTL_MS
 
 export interface CacheEntry<T> {
   data: T

@@ -105,4 +105,62 @@ test.describe('Dokumenty', () => {
 
     expect(color).toBe('rgb(242, 242, 245)')
   })
+
+  test('renderuje pliki wieloformatowe (DOCX, PNG, MP3, MP4) oraz linki zewnętrzne', async ({ page }) => {
+    await mockDocumentsApi(page)
+    await page.route('**/api/collections/pilgrimage_documents/records**', async (route) => {
+      return route.fulfill(
+        list([
+          DOC,
+          {
+            id: 'doc-docx',
+            pilgrimage: 'p1',
+            name: 'Informator DOCX',
+            file_url: 'https://example.com/informator.docx',
+            sort_order: 1,
+            is_published: true,
+          },
+          {
+            id: 'doc-png',
+            pilgrimage: 'p1',
+            name: 'Plan obozu PNG',
+            file_url: 'https://example.com/plan-obozu.png',
+            sort_order: 2,
+            is_published: true,
+          },
+          {
+            id: 'doc-mp3',
+            pilgrimage: 'p1',
+            name: 'Nagranie konferencji MP3',
+            file_url: 'https://example.com/konferencja.mp3',
+            sort_order: 3,
+            is_published: true,
+          },
+          {
+            id: 'doc-mp4',
+            pilgrimage: 'p1',
+            name: 'Nagranie wideo MP4',
+            file_url: 'https://example.com/instrukcja.mp4',
+            sort_order: 4,
+            is_published: true,
+          },
+          {
+            id: 'doc-link',
+            pilgrimage: 'p1',
+            name: 'Rejestracja online',
+            file_url: 'https://example.org/zapisy',
+            sort_order: 5,
+            is_published: true,
+          },
+        ]),
+      )
+    })
+
+    await page.goto('/dokumenty')
+    await expect(page.getByTestId('document-image-thumb')).toBeVisible()
+    await expect(page.getByTestId('document-audio-player')).toBeVisible()
+    await expect(page.getByTestId('document-video-player')).toBeVisible()
+    await expect(page.getByTestId('document-open-link')).toHaveAttribute('href', 'https://example.org/zapisy')
+    await expect(page.locator('a[href="https://example.com/informator.docx"]')).toBeVisible()
+  })
 })

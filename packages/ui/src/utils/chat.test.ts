@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import {
+  attachmentExtension,
+  buildPinIcs,
+  classifyAttachmentKind,
+  determineMessageTypeForFiles,
+  displayAttachmentName,
+  extractMentionsFromBody,
+  formatFileSize,
+  getRoomDisplayName,
+  isPinActive,
+  messageMentionsUser,
+  parseBodySegments,
+} from './chat.js'
+
+describe('chat UI utils', () => {
+  it('klasyfikuje załączniki dowolnego typu i mieszane listy plików', () => {
+    expect(classifyAttachmentKind('regulamin_abc12def34.pdf')).toBe('pdf')
+    expect(classifyAttachmentKind('zdjecie.PNG')).toBe('image')
+    expect(classifyAttachmentKind('film.mp4')).toBe('video')
+    expect(classifyAttachmentKind('nagranie.mp3')).toBe('audio')
+    expect(classifyAttachmentKind('glos.webm', '', 'audio')).toBe('audio')
+    expect(classifyAttachmentKind('nagranie.webm', 'video/webm')).toBe('video')
+    expect(classifyAttachmentKind('trasa.gpx')).toBe('file')
+    expect(classifyAttachmentKind('archiwum.zip')).toBe('file')
+    expect(classifyAttachmentKind('bez_rozszerzenia')).toBe('file')
+
+    expect(determineMessageTypeForFiles([{ name: 'a.jpg' }, { name: 'b.webp' }])).toBe('image')
+    expect(determineMessageTypeForFiles([{ name: 'a.mp4' }])).toBe('video')
+    expect(determineMessageTypeForFiles([{ name: 'a.mp3', type: 'audio/mpeg' }])).toBe('audio')
+    expect(determineMessageTypeForFiles([{ name: 'a.pdf' }])).toBe('file')
+    expect(determineMessageTypeForFiles([{ name: 'a.png' }, { name: 'b.pdf' }])).toBe('file')
+    expect(determineMessageTypeForFiles([{ name: 'trasa.gpx' }])).toBe('file')
+  })
+
+  it('czyści sufiks PocketBase z nazwy pliku i formatuje rozszerzenie oraz rozmiar', () => {
+    expect(displayAttachmentName('regulamin_a1b2c3d4e5.pdf')).toBe('regulamin.pdf')
+    expect(displayAttachmentName('plan_2026.pdf')).toBe('plan_2026.pdf')
+    expect(attachmentExtension('regulamin_a1b2c3d4e5.pdf')).toBe('PDF')
+    expect(attachmentExtension('trasa.gpx')).toBe('GPX')
+    expect(attachmentExtension('plik')).toBe('PLIK')
+    expect(formatFileSize(512)).toBe('512 B')
+    expect(formatFileSize(2048)).toBe('2 KB')
+    expect(formatFileSize(1572864)).toBe('1.5 MB')
+  })
+
+  it('parsuje linki i wzmianki bez v-html', () => {
+    const segs = parseBodySegments('Hej @JanK sprawdź https://ordynariat.pl/plan zaraz!')
+    expect(segs.some((s) => s.type === 'mention' && s.value === '@JanK')).toBe(true)
+    expect(segs.some((s) => s.type === 'link' && s.href === 'https://ordynariat.pl/plan')).toBe(true)
+  })
+
+  it('wyodrębnia wzmianki @all i dopasowania użytkowników', () => {
+    const ids = extractMentionsFromBody('@all oraz @Anna N. uwaga', [
+      { userId: 'u2', displayName: 'Anna N.' },
+      { userId: 'u3', displayName: 'Jan K.' },
+    ])
+    expect(ids).toContain('all')
+    expect(ids).toContain('u2')
+    expect(ids).not.toContain('u3')
+  })
+
+  it('wylicza etykietę pokoju DM dla bieżącego użytkownika', () => {
+    const dmRoom = {
+      id: 'dm1',
+      pilgrimage: 'pg1',
+      roomType: 'direct' as const,
+      dmParticipants: ['u1', 'u2'],
+      dmLabels: { u1: 'Jan K.', u2: 'Anna N.' },
+      name: 'Jan K. / Anna N.',
+    }
+    expect(getRoomDisplayName(dmRoom, 'u1')).toBe('Anna N.')
+    expect(getRoomDisplayName(dmRoom, 'u2')).toBe('Jan K.')
+  })
+
+  it('sprawdza ważność przypięcia po expiresAt', () => {
+    const now = Date.parse('2026-08-15T12:00:00Z')
+    expect(
+      isPinActive(
+        {
+          id: 'p1',
+          room: 'r1',
+          pilgrimage: 'pg1',
+          dmParticipants: [],
+          kind: 'pin',
+          body: 'ok',
+          author: 'u1',
+          authorName: 'Jan',
+        },
+        now,
+      ),
+    ).toBe(true)
+    expect(
+      isPinActive(
+        {
+          id: 'p2',
+          room: 'r1',
+          pilgrimage: 'pg1',
+          dmParticipants: [],
+          kind: 'pin',
+          body: 'old',
+          author: 'u1',
+          authorName: 'Jan',
+          expiresAt: '2026-08-15T11:00:00Z',
+        },
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      isPinActive(
+        {
+          id: 'p3',
+          room: 'r1',
+          pilgrimage: 'pg1',
+          dmParticipants: [],
+          kind: 'pin',
+          body: 'new',
+          author: 'u1',
+          authorName: 'Jan',
+          expiresAt: '2026-08-15T14:00:00Z',
+        },
+        now,
+      ),
+    ).toBe(true)
+  })
+
+  it('buduje poprawny plik .ics dla przypomnienia', () => {
+    const ics = buildPinIcs(
+      {
+        id: 'pin1',
+        room: 'r1',
+        pilgrimage: 'pg1',
+        dmParticipants: [],
+        kind: 'reminder',
+        title: 'Msza polowa',
+        body: 'Zbiórka przy ołtarzu',
+        author: 'u1',
+        authorName: 'Ks. Marek',
+        eventAt: '2026-08-15T07:00:00Z',
+      },
+      'Grupa 1',
+    )
+    expect(ics).toContain('BEGIN:VCALENDAR')
+    expect(ics).toContain('SUMMARY:Msza polowa')
+    expect(ics).toContain('END:VCALENDAR')
+  })
+
+  it('wykrywa czy wiadomość wzmiankuje użytkownika', () => {
+    expect(
+      messageMentionsUser(
+        {
+          author: 'u2',
+          body: '@all Uwaga',
+          mentions: ['all'],
+        },
+        'u1',
+      ),
+    ).toBe(true)
+  })
+})

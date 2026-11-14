@@ -348,4 +348,49 @@ function runRetention(options) {
   return out
 }
 
-module.exports = { runRetention }
+function cleanupChatPushOutbox(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now()
+  var cutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString()
+  var deleted = 0
+  try {
+    var rows = $app.findRecordsByFilter('chat_push_outbox', 'created < {:cutoff}', 'created', 500, 0, {
+      cutoff: cutoff,
+    })
+    for (var i = 0; i < (rows || []).length; i++) {
+      try {
+        $app.delete(rows[i])
+        deleted++
+      } catch (_e) {}
+    }
+  } catch (_e) {
+    // kolekcja może nie istnieć w starszych bazach
+  }
+  return deleted
+}
+
+function cleanupExpiredChatPins(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now()
+  var nowIso = new Date(now).toISOString()
+  var deleted = 0
+  try {
+    var rows = $app.findRecordsByFilter(
+      'chat_pins',
+      'expires_at != "" && expires_at < {:now}',
+      'expires_at',
+      500,
+      0,
+      { now: nowIso },
+    )
+    for (var i = 0; i < (rows || []).length; i++) {
+      try {
+        $app.delete(rows[i])
+        deleted++
+      } catch (_e) {}
+    }
+  } catch (_e) {
+    // kolekcja może nie istnieć w starszych bazach
+  }
+  return deleted
+}
+
+module.exports = { runRetention, cleanupChatPushOutbox, cleanupExpiredChatPins }

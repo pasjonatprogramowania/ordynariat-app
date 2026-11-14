@@ -18,22 +18,29 @@ import { subscribeNetworkStatus } from '@/app/networkEvents'
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
+const entries = ref<QueuedWrite[]>([])
 const pending = ref(0)
 const failed = ref<QueuedWrite[]>([])
 const storageKind = ref(writeQueue.storageKind())
 const cacheFailed = ref(isCacheStorageFailed())
 const authenticated = computed(() => session.isAuthenticated)
+const canFlushAsGuest = computed(
+  () => entries.value.length > 0 && entries.value.every((entry) => entry.kind === 'registration.submit'),
+)
+const canSend = computed(() => authenticated.value || canFlushAsGuest.value)
 const storageWarning = computed(() => storageKind.value === 'memory' || cacheFailed.value)
 let unsubscribe: (() => void) | null = null
 let unsubscribeNetwork: (() => void) | null = null
 
 const refresh = async (): Promise<void> => {
   try {
-    const entries = await writeQueue.list()
-    pending.value = entries.length
-    failed.value = entries.filter((entry) => entry.state === 'failed')
+    const list = await writeQueue.list()
+    entries.value = list
+    pending.value = list.length
+    failed.value = list.filter((entry) => entry.state === 'failed')
   } catch {
     // Magazyn niedostępny - baner magazynu mówi o tym wprost, nie pokazujemy „0”.
+    entries.value = []
     pending.value = 0
     failed.value = []
   }
@@ -43,7 +50,7 @@ const refresh = async (): Promise<void> => {
 }
 
 const flush = (): void => {
-  if (!isSessionReady() || !authenticated.value) return
+  if (!isSessionReady() || !canSend.value) return
   // Ręczne „Wyślij teraz" ma pominąć backoff - użytkownik właśnie wrócił do sieci.
   void writeQueue
     .resetBackoff()
@@ -92,12 +99,10 @@ onUnmounted(() => {
     <template #avatar>
       <QIcon name="mdi-cloud-upload-outline" />
     </template>
-    {{
-      authenticated ? t('pwa.queuePending', { count: pending }) : t('pwa.queueNeedsLogin', { count: pending })
-    }}
+    {{ canSend ? t('pwa.queuePending', { count: pending }) : t('pwa.queueNeedsLogin', { count: pending }) }}
     <template #action>
       <QBtn
-        v-if="authenticated"
+        v-if="canSend"
         flat
         dense
         no-caps

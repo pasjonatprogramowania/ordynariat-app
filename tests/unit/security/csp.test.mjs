@@ -4,10 +4,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CSP_MARKER, apiOrigin, assertCspMeta, buildCsp, renderCspMeta } from '../../../scripts/csp.mjs'
 
-test('CSP: connect-src dopuszcza API, reszta bez unsafe-eval', () => {
+test('CSP: connect-src, img-src i media-src dopuszczają API/blob, reszta bez unsafe-eval', () => {
   const csp = buildCsp('https://api.example.org:8443/base')
 
   assert.match(csp, /connect-src 'self' https:\/\/api\.example\.org:8443/)
+  assert.match(csp, /img-src [^;]*blob: [^;]*https:\/\/api\.example\.org:8443/)
+  assert.match(csp, /media-src 'self' blob: https:\/\/api\.example\.org:8443/)
+  assert.match(csp, /frame-src 'self'/)
   assert.match(csp, /https:\/\/\*\.tile\.openstreetmap\.org/)
   assert.doesNotMatch(csp, /unsafe-eval/)
 

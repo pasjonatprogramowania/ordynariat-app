@@ -53,7 +53,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <QLayout view="hHh Lpr lFf" style="height: 100dvh; overflow: hidden">
+  <QLayout view="hHh Lpr lFf" style="height: 100vh; height: 100dvh; overflow: hidden">
     <QHeader bordered>
       <QToolbar>
         <QBtn
@@ -76,7 +76,7 @@ const emit = defineEmits<{
       <slot name="drawer" />
     </QDrawer>
 
-    <QPageContainer style="height: 100dvh; overflow-y: auto">
+    <QPageContainer style="height: 100vh; height: 100dvh; overflow-y: auto">
       <slot name="status" />
 
       <QBanner v-if="offline" dense class="bg-warning text-black">

@@ -6,7 +6,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { AccessLog, AccessLogAction } from '@ordynariat/shared'
+import { parseTimestamp, type AccessLog, type AccessLogAction } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
@@ -119,9 +119,8 @@ const columns = computed(() => [
 
 /** Czas lokalny - pusty, gdy brak danych. */
 const formatTime = (value: string | undefined): string => {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+  const date = parseTimestamp(value)
+  return date ? date.toLocaleString() : '—'
 }
 
 const fetchPage = async (): Promise<void> => {

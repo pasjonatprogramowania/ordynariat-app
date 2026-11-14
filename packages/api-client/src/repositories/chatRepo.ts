@@ -1,0 +1,473 @@
+// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
+/**
+ * Repozytorium czatu (ADR-0048) - pokoje, wiadomości, reakcje, ankiety.
+ * Operacje zwracają Result<T>, bez wyjątków do UI.
+ */
+import {
+  API_UPLOAD_TIMEOUT_MS,
+  COLLECTIONS,
+  toChatDirectoryResponse,
+  toChatMessage,
+  toChatPin,
+  toChatPoll,
+  toChatPollVote,
+  toChatReaction,
+  toChatRoom,
+  toChatRoomPref,
+} from '@ordynariat/shared'
+import type {
+  ChatDirectoryResponse,
+  ChatMessage,
+  ChatPin,
+  ChatPinKind,
+  ChatPoll,
+  ChatPollVote,
+  ChatReaction,
+  ChatRoom,
+  ChatRoomPref,
+  Paginated,
+  Result,
+} from '@ordynariat/shared'
+import type { PocketBaseClient } from '../client.js'
+import { fail, ok, toAppError } from '../result.js'
+
+const esc = (v: string): string => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+const decodeOne = <T>(map: (r: unknown) => Result<T>, r: unknown): T | null => {
+  const res = map(r)
+  return res.ok ? res.data : null
+}
+
+export class ChatRoomsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async listByPilgrimage(pilgrimageId: string): Promise<Result<ChatRoom[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatRooms, {
+        query: {
+          filter: `pilgrimage = "${esc(pilgrimageId)}"`,
+          sort: '-last_message_at,-updated',
+          perPage: '50',
+        },
+      })
+      const items = res.items.map((r) => decodeOne(toChatRoom, r)).filter((x): x is ChatRoom => x !== null)
+      return ok(items)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async get(roomId: string): Promise<Result<ChatRoom>> {
+    try {
+      const raw = await this.client.view<unknown>(COLLECTIONS.chatRooms, roomId)
+      const res = toChatRoom(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatMessagesRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async list(
+    roomId: string,
+    options: { page?: number; perPage?: number; before?: string } = {},
+  ): Promise<Result<Paginated<ChatMessage>>> {
+    try {
+      const page = options.page ?? 1
+      const perPage = options.perPage ?? 30
+      let filter = `room = "${esc(roomId)}"`
+      if (options.before) filter += ` && created < "${esc(options.before)}"`
+      const res = await this.client.list<unknown>(COLLECTIONS.chatMessages, {
+        query: {
+          filter,
+          sort: '-created',
+          page: String(page),
+          perPage: String(perPage),
+        },
+      })
+      const items = res.items
+        .map((r) => decodeOne(toChatMessage, r))
+        .filter((x): x is ChatMessage => x !== null)
+      return ok({
+        page: res.page,
+        perPage: res.perPage,
+        totalItems: res.totalItems,
+        totalPages: res.totalPages,
+        items,
+      })
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async sendText(input: {
+    room: string
+    body: string
+    pilgrimage: string
+    group?: string
+    replyTo?: string
+    mentions?: string[]
+  }): Promise<Result<ChatMessage>> {
+    try {
+      const payload: Record<string, unknown> = {
+        room: input.room,
+        body: input.body,
+        type: 'text',
+        pilgrimage: input.pilgrimage,
+        group: input.group || '',
+        author_name: '', // hook nadpisze
+      }
+      if (input.replyTo) payload.reply_to = input.replyTo
+      if (input.mentions && input.mentions.length > 0) payload.mentions = input.mentions
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatMessages, payload)
+      const res = toChatMessage(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async sendWithFiles(input: {
+    room: string
+    body: string
+    type: 'image' | 'video' | 'audio' | 'file'
+    pilgrimage: string
+    group?: string
+    files: File[]
+    replyTo?: string
+    mentions?: string[]
+  }): Promise<Result<ChatMessage>> {
+    try {
+      const form = new FormData()
+      form.append('room', input.room)
+      form.append('body', input.body || '')
+      form.append('type', input.type)
+      form.append('pilgrimage', input.pilgrimage)
+      form.append('group', input.group || '')
+      form.append('author_name', '')
+      if (input.replyTo) form.append('reply_to', input.replyTo)
+      if (input.mentions && input.mentions.length > 0) {
+        form.append('mentions', JSON.stringify(input.mentions))
+      }
+      for (const f of input.files) form.append('attachments', f, f.name)
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatMessages, form, {
+        timeout: API_UPLOAD_TIMEOUT_MS,
+      })
+      const res = toChatMessage(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async sendPollMessage(input: {
+    room: string
+    body: string
+    pollId: string
+    pilgrimage: string
+    group?: string
+  }): Promise<Result<ChatMessage>> {
+    try {
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatMessages, {
+        room: input.room,
+        body: input.body,
+        type: 'poll',
+        poll: input.pollId,
+        pilgrimage: input.pilgrimage,
+        group: input.group || '',
+      })
+      const res = toChatMessage(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async remove(messageId: string): Promise<Result<void>> {
+    try {
+      await this.client.remove(COLLECTIONS.chatMessages, messageId)
+      return ok(undefined)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatReactionsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async listByMessage(messageId: string): Promise<Result<ChatReaction[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatReactions, {
+        query: { filter: `message = "${esc(messageId)}"`, perPage: '200' },
+      })
+      const items = res.items
+        .map((r) => decodeOne(toChatReaction, r))
+        .filter((x): x is ChatReaction => x !== null)
+      return ok(items)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async toggle(messageId: string, emoji: string, userId: string): Promise<Result<{ added: boolean }>> {
+    try {
+      // sprawdź czy istnieje
+      const existing = await this.client.list<unknown>(COLLECTIONS.chatReactions, {
+        query: {
+          filter: `message = "${esc(messageId)}" && user = "${esc(userId)}" && emoji = "${esc(emoji)}"`,
+          perPage: '1',
+        },
+      })
+      if (existing.items.length > 0) {
+        const id = (existing.items[0] as { id?: string }).id
+        if (id) await this.client.remove(COLLECTIONS.chatReactions, id)
+        return ok({ added: false })
+      }
+      await this.client.create(COLLECTIONS.chatReactions, { message: messageId, user: userId, emoji })
+      return ok({ added: true })
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatPollsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async get(pollId: string): Promise<Result<ChatPoll>> {
+    try {
+      const raw = await this.client.view<unknown>(COLLECTIONS.chatPolls, pollId)
+      const res = toChatPoll(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async create(input: {
+    room: string
+    question: string
+    options: { id: string; label: string }[]
+    multi?: boolean
+  }): Promise<Result<ChatPoll>> {
+    try {
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatPolls, {
+        room: input.room,
+        question: input.question,
+        options: input.options,
+        multi: !!input.multi,
+      })
+      const res = toChatPoll(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async votes(pollId: string): Promise<Result<ChatPollVote[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatPollVotes, {
+        query: { filter: `poll = "${esc(pollId)}"`, perPage: '500' },
+      })
+      const items = res.items
+        .map((r) => decodeOne(toChatPollVote, r))
+        .filter((x): x is ChatPollVote => x !== null)
+      return ok(items)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async vote(pollId: string, optionId: string, userId: string): Promise<Result<void>> {
+    try {
+      await this.client.create(COLLECTIONS.chatPollVotes, { poll: pollId, option_id: optionId, user: userId })
+      return ok(undefined)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async unvote(pollId: string, optionId: string, userId: string): Promise<Result<void>> {
+    try {
+      const existing = await this.client.list<unknown>(COLLECTIONS.chatPollVotes, {
+        query: {
+          filter: `poll = "${esc(pollId)}" && user = "${esc(userId)}" && option_id = "${esc(optionId)}"`,
+          perPage: '1',
+        },
+      })
+      if (existing.items.length > 0) {
+        const id = (existing.items[0] as { id?: string }).id
+        if (id) await this.client.remove(COLLECTIONS.chatPollVotes, id)
+      }
+      return ok(undefined)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatPinsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async listByRoom(roomId: string): Promise<Result<ChatPin[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatPins, {
+        query: {
+          filter: `room = "${esc(roomId)}"`,
+          sort: '-created',
+          perPage: '50',
+        },
+      })
+      const items = res.items.map((r) => decodeOne(toChatPin, r)).filter((x): x is ChatPin => x !== null)
+      return ok(items)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async create(input: {
+    room: string
+    message?: string
+    kind: ChatPinKind
+    title?: string
+    body: string
+    mapPoint?: string
+    expiresAt?: string
+    eventAt?: string
+  }): Promise<Result<ChatPin>> {
+    try {
+      const payload: Record<string, unknown> = {
+        room: input.room,
+        kind: input.kind,
+        body: input.body,
+      }
+      if (input.message) payload.message = input.message
+      if (input.title) payload.title = input.title
+      if (input.mapPoint) payload.map_point = input.mapPoint
+      if (input.expiresAt) payload.expires_at = input.expiresAt
+      if (input.eventAt) payload.event_at = input.eventAt
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatPins, payload)
+      const res = toChatPin(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async remove(pinId: string): Promise<Result<void>> {
+    try {
+      await this.client.remove(COLLECTIONS.chatPins, pinId)
+      return ok(undefined)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatRoomPrefsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async listByUser(userId: string): Promise<Result<ChatRoomPref[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatRoomPrefs, {
+        query: {
+          filter: `user = "${esc(userId)}"`,
+          perPage: '200',
+        },
+      })
+      const items = res.items
+        .map((r) => decodeOne(toChatRoomPref, r))
+        .filter((x): x is ChatRoomPref => x !== null)
+      return ok(items)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async setMuted(roomId: string, userId: string, muted: boolean): Promise<Result<ChatRoomPref>> {
+    try {
+      const existing = await this.client.list<unknown>(COLLECTIONS.chatRoomPrefs, {
+        query: {
+          filter: `room = "${esc(roomId)}" && user = "${esc(userId)}"`,
+          perPage: '1',
+        },
+      })
+      const firstId = existing.items.length > 0 ? (existing.items[0] as { id?: string }).id : undefined
+      const raw = firstId
+        ? await this.client.update<unknown>(COLLECTIONS.chatRoomPrefs, firstId, { muted })
+        : await this.client.create<unknown>(COLLECTIONS.chatRoomPrefs, { room: roomId, user: userId, muted })
+      const res = toChatRoomPref(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatDirectoryRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async list(pilgrimageId: string): Promise<Result<ChatDirectoryResponse>> {
+    try {
+      const raw = await this.client.get<unknown>(
+        `/api/ordynariat/chat/directory?pilgrimage=${encodeURIComponent(pilgrimageId)}`,
+      )
+      const res = toChatDirectoryResponse(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async openDirect(pilgrimageId: string, recipientUserId: string): Promise<Result<ChatRoom>> {
+    try {
+      const raw = await this.client.post<unknown>('/api/ordynariat/chat/direct', {
+        pilgrimageId,
+        recipientUserId,
+      })
+      const res = toChatRoom(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async shareHistory(
+    roomId: string,
+    input: { recipientName?: string; limit?: number } = {},
+  ): Promise<Result<{ ok: boolean; messageId: string; count: number }>> {
+    try {
+      const res = await this.client.post<{ ok: boolean; messageId: string; count: number }>(
+        `/api/ordynariat/chat/rooms/${encodeURIComponent(roomId)}/share-history`,
+        input,
+      )
+      return ok(res)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export interface ChatRepositories {
+  rooms: ChatRoomsRepository
+  messages: ChatMessagesRepository
+  reactions: ChatReactionsRepository
+  polls: ChatPollsRepository
+  pins: ChatPinsRepository
+  prefs: ChatRoomPrefsRepository
+  directory: ChatDirectoryRepository
+}
+
+export const createChatRepositories = (client: PocketBaseClient): ChatRepositories => ({
+  rooms: new ChatRoomsRepository(client),
+  messages: new ChatMessagesRepository(client),
+  reactions: new ChatReactionsRepository(client),
+  polls: new ChatPollsRepository(client),
+  pins: new ChatPinsRepository(client),
+  prefs: new ChatRoomPrefsRepository(client),
+  directory: new ChatDirectoryRepository(client),
+})

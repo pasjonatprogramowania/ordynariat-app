@@ -75,5 +75,11 @@ export const useUserPointsStore = defineStore('userPoints', () => {
     return true
   }
 
-  return { points, loading, error, load, add, remove }
+  /** Czyszczenie własnych punktów w pamięci po wylogowaniu. */
+  const clear = (): void => {
+    points.value = []
+    error.value = null
+  }
+
+  return { points, loading, error, load, add, remove, clear }
 })

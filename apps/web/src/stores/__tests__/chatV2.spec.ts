@@ -1,0 +1,357 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useChatStore } from '../chat'
+
+const mocks = vi.hoisted(() => ({
+  enqueue: vi.fn(async () => ({ id: 'q1' })),
+  flush: vi.fn(async () => undefined),
+  roomsList: vi.fn(async () => ({
+    ok: true,
+    data: [
+      {
+        id: 'r-g1',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        roomType: 'group',
+        dmParticipants: [],
+        name: 'Grupa Biała',
+        lastMessageAt: '2026-08-15T10:00:00Z',
+      },
+      {
+        id: 'r-dm1',
+        pilgrimage: 'pg1',
+        roomType: 'direct',
+        dmParticipants: ['u1', 'u2'],
+        dmLabels: { u1: 'Jan K.', u2: 'Anna N.' },
+        name: 'Jan K. / Anna N.',
+        lastMessageAt: '2026-08-15T11:00:00Z',
+      },
+    ],
+  })),
+  messagesList: vi.fn(async () => ({
+    ok: true,
+    data: {
+      page: 1,
+      perPage: 30,
+      totalItems: 1,
+      totalPages: 1,
+      items: [
+        {
+          id: 'm1',
+          room: 'r-g1',
+          author: 'u2',
+          authorName: 'Anna N.',
+          body: '@all Uwaga!',
+          type: 'text',
+          attachments: [],
+          linkUrls: [],
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dmParticipants: [],
+          mentions: ['all'],
+          created: '2026-08-15T12:00:00Z',
+        },
+      ],
+    },
+  })),
+  sendText: vi.fn(async (p: Record<string, unknown>) => ({
+    ok: true,
+    data: {
+      id: 'm2',
+      room: String(p.room),
+      author: 'u1',
+      authorName: 'Jan K.',
+      body: String(p.body),
+      type: 'text',
+      attachments: [],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      replyTo: p.replyTo,
+      mentions: p.mentions || [],
+      created: '2026-08-15T12:05:00Z',
+    },
+  })),
+  pinsList: vi.fn(async () => ({
+    ok: true,
+    data: [
+      {
+        id: 'pin1',
+        room: 'r-g1',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dmParticipants: [],
+        kind: 'announcement',
+        title: 'Zbiórka',
+        body: 'O 7:00 na placu',
+        author: 'u2',
+        authorName: 'Anna N.',
+        expiresAt: '2099-01-01T00:00:00Z',
+      },
+    ],
+  })),
+  pinsCreate: vi.fn(async () => ({
+    ok: true,
+    data: {
+      id: 'pin2',
+      room: 'r-g1',
+      pilgrimage: 'pg1',
+      dmParticipants: [],
+      kind: 'reminder',
+      body: 'Modlitwa wieczorna',
+      author: 'u1',
+      authorName: 'Jan K.',
+    },
+  })),
+  pinsRemove: vi.fn(async () => ({ ok: true, data: undefined })),
+  prefsList: vi.fn(async () => ({
+    ok: true,
+    data: [{ id: 'pref1', room: 'r-g1', user: 'u1', muted: true }],
+  })),
+  prefsSetMuted: vi.fn(async (roomId: string, userId: string, muted: boolean) => ({
+    ok: true,
+    data: { id: 'pref1', room: roomId, user: userId, muted },
+  })),
+  dirList: vi.fn(async () => ({
+    ok: true,
+    data: {
+      items: [
+        {
+          userId: 'u2',
+          displayName: 'Anna N.',
+          roleLabel: 'Przewodnik',
+          groupId: 'g1',
+          groupName: 'Grupa Biała',
+          isStaff: true,
+          contactPhone: '+48500111222',
+        },
+      ],
+      pilgrimagePhone: '+48500999888',
+      groupPhones: { g1: '+48500777666' },
+    },
+  })),
+  openDirect: vi.fn(async () => ({
+    ok: true,
+    data: {
+      id: 'r-dm1',
+      pilgrimage: 'pg1',
+      roomType: 'direct',
+      dmParticipants: ['u1', 'u2'],
+      dmLabels: { u1: 'Jan K.', u2: 'Anna N.' },
+      name: 'Jan K. / Anna N.',
+    },
+  })),
+  shareHistory: vi.fn(async () => ({
+    ok: true,
+    data: { ok: true, messageId: 'm-sys', count: 1 },
+  })),
+  roomGet: vi.fn(async (id: string) => ({
+    ok: true,
+    data: {
+      id,
+      pilgrimage: 'pg1',
+      group: 'g1',
+      roomType: 'group',
+      dmParticipants: [],
+      name: 'Grupa Biała',
+      lastMessageAt: '2026-08-15T10:00:00Z',
+    },
+  })),
+  sendWithFiles: vi.fn(async (p: Record<string, unknown>) => ({
+    ok: true,
+    data: {
+      id: 'm3',
+      room: String(p.room),
+      author: 'u1',
+      authorName: 'Jan K.',
+      body: String(p.body || ''),
+      type: String(p.type || 'file'),
+      attachments: ['regulamin_1234567890.pdf'],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      mentions: p.mentions || [],
+      created: '2026-08-15T12:10:00Z',
+    },
+  })),
+}))
+
+vi.mock('@ordynariat/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
+  return {
+    ...actual,
+    createChatRepositories: () => ({
+      rooms: { listByPilgrimage: mocks.roomsList, get: mocks.roomGet },
+      messages: {
+        list: mocks.messagesList,
+        sendText: mocks.sendText,
+        sendWithFiles: mocks.sendWithFiles,
+      },
+      reactions: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
+      polls: { getById: vi.fn(), listVotes: vi.fn(), create: vi.fn(), toggleVote: vi.fn() },
+      pins: { listByRoom: mocks.pinsList, create: mocks.pinsCreate, remove: mocks.pinsRemove },
+      prefs: { listByUser: mocks.prefsList, setMuted: mocks.prefsSetMuted },
+      directory: {
+        list: mocks.dirList,
+        openDirect: mocks.openDirect,
+        shareHistory: mocks.shareHistory,
+      },
+    }),
+  }
+})
+
+vi.mock('@/app/queue', () => ({
+  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush },
+}))
+
+vi.mock('@/features/chat/cache', () => ({
+  loadRoomCache: vi.fn(async () => []),
+  saveRoomCache: vi.fn(async () => undefined),
+  loadReactionsCache: vi.fn(async () => []),
+  saveReactionsCache: vi.fn(async () => undefined),
+  clearAllChatCache: vi.fn(async () => undefined),
+}))
+
+vi.mock('@/stores/session', () => ({
+  sessionClient: { fileUrl: () => '' },
+  useSessionStore: () => ({
+    token: 'tok-1',
+    userId: 'u1',
+    user: { id: 'u1', role: 'admin', name: 'Jan Kowalski' },
+    isAuthenticated: true,
+    isAdmin: true,
+    clearSession: vi.fn(),
+  }),
+}))
+
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: { id: 'pg1', title: 'Pielgrzymka 2026' } }),
+}))
+
+describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  it('ładuje i tworzy piny, wycisza pokój, otwiera rozmowę DM i wysyła replyTo + mentions', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    await store.loadDirectory()
+    await store.loadPins('r-g1')
+    await store.loadRoomPrefs()
+
+    expect(store.pinsByRoom['r-g1']).toHaveLength(1)
+    expect(store.mutedRoomIds['r-g1']).toBe(true)
+    expect(store.officialPhoneForRoom(store.rooms[0])).toBe('+48500777666')
+    expect(store.officialPhoneForRoom(store.rooms[1])).toBe('+48500111222')
+
+    await store.toggleMute('r-g1', false)
+    expect(mocks.prefsSetMuted).toHaveBeenCalledWith('r-g1', 'u1', false)
+    expect(Boolean(store.mutedRoomIds['r-g1'])).toBe(false)
+
+    await store.createPin('r-g1', {
+      kind: 'reminder',
+      title: 'Wieczór',
+      body: 'Modlitwa wieczorna',
+      expiresPreset: '7d',
+    })
+    expect(mocks.pinsCreate).toHaveBeenCalled()
+    expect((store.pinsByRoom['r-g1'] || []).length).toBeGreaterThanOrEqual(2)
+
+    await store.loadMessages('r-g1')
+    expect(store.mentionsByRoom['r-g1']).toBe(1)
+
+    await store.sendText('r-g1', 'Zgoda @all', { replyTo: 'm1', mentions: ['all'] })
+    expect(mocks.sendText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        room: 'r-g1',
+        body: 'Zgoda @all',
+        replyTo: 'm1',
+        mentions: ['all'],
+      }),
+    )
+
+    const dmRoom = await store.openDirectRoom('u2')
+    expect(mocks.openDirect).toHaveBeenCalledWith('pg1', 'u2')
+    expect(dmRoom?.id).toBe('r-dm1')
+
+    await store.shareHistory('r-g1', 'Ks. Piotr')
+    expect(mocks.shareHistory).toHaveBeenCalledWith('r-g1', { recipientName: 'Ks. Piotr' })
+  })
+
+  it('resolves room on-demand when sending text or files after direct /chat/:roomId reload', async () => {
+    mocks.roomsList.mockResolvedValueOnce({ ok: true, data: [] })
+    const store = useChatStore()
+    expect(store.rooms).toHaveLength(0)
+
+    const textRes = await store.sendText('r-g1', 'Wiadomość po F5')
+    expect(mocks.roomGet).toHaveBeenCalledWith('r-g1')
+    expect(textRes.ok).toBe(true)
+    expect(mocks.sendText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        room: 'r-g1',
+        pilgrimage: 'pg1',
+        body: 'Wiadomość po F5',
+      }),
+    )
+
+    const pdfFile = new File(['%PDF-1.4'], 'regulamin.pdf', { type: 'application/pdf' })
+    const fileRes = await store.sendFiles('r-g1', [pdfFile], 'file', 'Załącznik PDF')
+    expect(fileRes?.ok).toBe(true)
+    expect(mocks.sendWithFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        room: 'r-g1',
+        pilgrimage: 'pg1',
+        type: 'file',
+        body: 'Załącznik PDF',
+        files: [pdfFile],
+      }),
+    )
+  })
+
+  it('dekoduje zdarzenia SSE chat_messages przez toChatMessage i czyści pamięć oraz ordynariat:chat:read w resetState', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => void> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+
+    localStorage.setItem('ordynariat:chat:read:r-g1', '2026-08-15T10:00:00Z')
+    const store = useChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+
+    handlers.chat_messages?.({
+      action: 'create',
+      record: {
+        id: 'm-sse',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna Nowak',
+        body: 'Nowa wiadomość',
+        type: 'text',
+        pilgrimage: 'pg1',
+        dm_participants: ['u1', 'u2'],
+        created: '2026-08-15 12:30:00.000Z',
+      },
+    })
+
+    const msg = store.messagesByRoom['r-g1']?.find((m) => m.id === 'm-sse')
+    expect(msg?.authorName).toBe('Anna Nowak')
+    expect(msg?.created).toBe('2026-08-15T12:30:00.000Z')
+
+    store.markRead('r-g1')
+    expect(typeof (store as { resetState?: () => void }).resetState).toBe('function')
+    ;(store as { resetState: () => void }).resetState()
+
+    expect(store.rooms).toEqual([])
+    expect(store.messagesByRoom).toEqual({})
+    expect(localStorage.getItem('ordynariat:chat:read:r-g1')).toBeNull()
+    subSpy.mockRestore()
+  })
+})

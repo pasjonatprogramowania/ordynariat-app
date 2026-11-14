@@ -11,12 +11,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EXCLUDED_DIRS = new Set([
   'node_modules',
   'dist',
+  'dist-mobile',
   'coverage',
   '.git',
   'legacy',
   'docs',
   'pb_data',
   '.vite-tmp',
+  '.tmp-tests',
   '.serena',
   'src-cordova',
 ])

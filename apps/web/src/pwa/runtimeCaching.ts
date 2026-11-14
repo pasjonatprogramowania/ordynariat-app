@@ -18,6 +18,7 @@ export const CACHEABLE_COLLECTIONS = [
   'songs',
   'prayers',
   'map_points',
+  'map_routes',
   'groups',
   'news',
   'pilgrimage_documents',
@@ -35,6 +36,14 @@ export const PERSONAL_COLLECTIONS = [
   'email_messages',
   'access_logs',
   'data_requests',
+  'chat_rooms',
+  'chat_messages',
+  'chat_reactions',
+  'chat_polls',
+  'chat_poll_votes',
+  'chat_pins',
+  'chat_room_prefs',
+  'chat_push_outbox',
 ] as const
 
 /** Prefiks cache API - wylogowanie usuwa wszystkie wersje, nie tylko bieżącą. */

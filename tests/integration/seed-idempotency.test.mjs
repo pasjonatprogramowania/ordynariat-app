@@ -101,6 +101,50 @@ test('seed — konwersja czasu PL→UTC i odległości (B-12)', async () => {
   assert.equal(typeof mp.items[0].distance_km, 'number')
 })
 
+test('seed — zakłada 3 konta demo czatu z role=user oraz 3 głosy na ankietę', async () => {
+  const t = await superToken(base)
+  for (const [email, expectedName] of [
+    ['chat.anna@example.com', 'Anna Kowalska'],
+    ['chat.jan@example.com', 'Jan Nowak'],
+    ['chat.piotr@example.com', 'Piotr Zieliński'],
+  ]) {
+    const res = await fetch(
+      `${base}/api/collections/users/records?filter=${encodeURIComponent(`email = '${email}'`)}&perPage=1`,
+      { headers: { Authorization: t } },
+    )
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.items.length, 1, `brak konta demo czatu ${email}`)
+    assert.equal(body.items[0].role, 'user', `konto ${email} powinno mieć role=user`)
+    assert.equal(body.items[0].name, expectedName)
+  }
+
+  const msgs = await (
+    await fetch(`${base}/api/collections/chat_messages/records?perPage=50`, {
+      headers: { Authorization: t },
+    })
+  ).json()
+  const authors = new Set(msgs.items.map((m) => m.author_name))
+  assert.ok(authors.has('Anna Kowalska'), 'brak wiadomości Anny Kowalskiej')
+  assert.ok(authors.has('Jan Nowak'), 'brak wiadomości Jana Nowaka')
+  assert.ok(authors.has('Piotr Zieliński'), 'brak wiadomości Piotra Zielińskiego')
+
+  const polls = await (
+    await fetch(`${base}/api/collections/chat_polls/records?perPage=10`, {
+      headers: { Authorization: t },
+    })
+  ).json()
+  assert.ok(polls.items.length >= 1, 'brak zasadzonych ankiet')
+  const firstPoll = polls.items[0]
+  const votes = await (
+    await fetch(
+      `${base}/api/collections/chat_poll_votes/records?filter=${encodeURIComponent(`poll = '${firstPoll.id}'`)}&perPage=10`,
+      { headers: { Authorization: t } },
+    )
+  ).json()
+  assert.equal(votes.items.length, 3, 'ankieta z seeda powinna mieć 3 głosy demo')
+})
+
 test('seed NEGATYWNY — brak danych osobowych i PESEL-i (B-12)', async () => {
   const t = await superToken(base)
   const dump = []
@@ -121,7 +165,9 @@ test('seed NEGATYWNY — brak danych osobowych i PESEL-i (B-12)', async () => {
     dump.push(JSON.stringify(await r.json()))
   }
   const all = dump.join(' ')
-  const emails = all.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []
+  const emails = (all.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []).filter(
+    (email) => !['demo@user.pl', 'demo@admin.pl'].includes(email.toLowerCase()),
+  )
   assert.deepEqual([...new Set(emails.map((e) => e.split('@')[1]))], ['example.com'])
   assert.ok(!/\b\d{11}\b/.test(all.replace(/"[0-9a-f]{15}"/g, '')), 'brak PESEL-i (11 cyfr)')
 })

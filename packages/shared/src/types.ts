@@ -659,3 +659,144 @@ export interface GdprExport {
   accessLogs: Record<string, unknown>[]
   thirdPartyNotice: string
 }
+/* ------------------------------------------------------------------ */
+/* Czat (ADR-0048)                                                      */
+/* ------------------------------------------------------------------ */
+
+export type ChatRoomType = 'pilgrimage' | 'group' | 'direct'
+export type ChatMessageType = 'text' | 'image' | 'video' | 'audio' | 'file' | 'poll' | 'system'
+export type ChatPinKind = 'pin' | 'announcement' | 'reminder'
+export type ChatPinExpiryPreset = '24h' | '7d' | '30d' | 'never'
+export type ChatSystemKind = 'history_shared' | 'room_info' | 'pin_added'
+
+export interface ChatSystemSnippet {
+  id: string
+  authorName: string
+  preview: string
+  created?: string
+}
+
+export interface ChatSystemMeta {
+  sharedBy?: string
+  recipientName?: string
+  count?: number
+  snippets?: ChatSystemSnippet[]
+  [k: string]: unknown
+}
+
+export interface ChatRoom {
+  id: string
+  pilgrimage: string
+  group?: string
+  roomType: ChatRoomType
+  dmParticipants: string[]
+  dmPairKey?: string
+  dmLabels?: Record<string, string>
+  name: string
+  description?: string
+  lastMessageAt?: string
+  created?: string
+  updated?: string
+}
+
+export interface ChatMessage {
+  id: string
+  room: string
+  author: string
+  authorName: string
+  body: string
+  type: ChatMessageType
+  attachments: string[]
+  linkUrls: string[]
+  poll?: string
+  roomType?: ChatRoomType
+  dmParticipants: string[]
+  replyTo?: string
+  replyPreview?: string
+  replyAuthorName?: string
+  mentions: string[]
+  systemKind?: ChatSystemKind
+  systemMeta?: ChatSystemMeta
+  pilgrimage: string
+  group?: string
+  created?: string
+  updated?: string
+}
+
+export interface ChatPin {
+  id: string
+  room: string
+  message?: string
+  pilgrimage: string
+  group?: string
+  roomType?: ChatRoomType
+  dmParticipants: string[]
+  kind: ChatPinKind
+  title?: string
+  body: string
+  mapPoint?: string
+  author: string
+  authorName: string
+  expiresAt?: string
+  eventAt?: string
+  created?: string
+  updated?: string
+}
+
+export interface ChatRoomPref {
+  id: string
+  room: string
+  user: string
+  muted: boolean
+  lastSharedAt?: string
+  created?: string
+  updated?: string
+}
+
+export interface ChatDirectoryEntry {
+  userId: string
+  displayName: string
+  roleLabel: string
+  groupId?: string
+  groupName?: string
+  isStaff: boolean
+  contactPhone?: string
+}
+
+export interface ChatDirectoryResponse {
+  items: ChatDirectoryEntry[]
+  pilgrimagePhone?: string
+  groupPhones: Record<string, string>
+}
+
+export interface ChatReaction {
+  id: string
+  message: string
+  user: string
+  emoji: string
+  created?: string
+}
+
+export interface ChatPollOption {
+  id: string
+  label: string
+}
+
+export interface ChatPoll {
+  id: string
+  room: string
+  author: string
+  question: string
+  options: ChatPollOption[]
+  multi: boolean
+  closesAt?: string
+  created?: string
+}
+
+export interface ChatPollVote {
+  id: string
+  poll: string
+  user: string
+  optionId: string
+  created?: string
+}
