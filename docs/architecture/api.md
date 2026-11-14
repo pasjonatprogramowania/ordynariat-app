@@ -728,6 +728,88 @@ curl -sS "$BASE/api/collections/security_events/records?sort=-occurred_at&perPag
   --oauth2-bearer "$TOKEN"
 ```
 
+
+### chat_rooms
+
+```bash
+# api-example: chat-rooms-list
+# expected: 200
+# Lista pokojów czatu przypisanej pielgrzymki (wymaga członkostwa/reguł).
+curl -sS "$BASE/api/collections/chat_rooms/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_messages
+
+```bash
+# api-example: chat-messages-list
+# expected: 200
+# Wiadomości pokoju (najnowsze pierwsze), tylko dla członków pokoju.
+curl -sS "$BASE/api/collections/chat_messages/records?filter=room%3D%22$ROOM_ID%22&sort=-created&perPage=30" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_reactions
+
+```bash
+# api-example: chat-reactions-list
+# expected: 200
+# Reakcje wiadomości w pokoju dostępnym dla użytkownika.
+curl -sS "$BASE/api/collections/chat_reactions/records?filter=message%3D%22$MESSAGE_ID%22&perPage=100" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_polls
+
+```bash
+# api-example: chat-polls-list
+# expected: 200
+# Ankiety pokoju (dostęp zgodny z regułami członkostwa pokoju).
+curl -sS "$BASE/api/collections/chat_polls/records?filter=room%3D%22$ROOM_ID%22&perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_poll_votes
+
+```bash
+# api-example: chat-poll-votes-list
+# expected: 200
+# Głosy ankiety (dostęp zgodny z regułami pokoju/ankiety).
+curl -sS "$BASE/api/collections/chat_poll_votes/records?filter=poll%3D%22$POLL_ID%22&perPage=200" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_pins
+
+```bash
+# api-example: chat-pins-list
+# expected: 200
+# Przypięte wiadomości, ogłoszenia i przypomnienia pokoju (ADR-0049).
+curl -sS "$BASE/api/collections/chat_pins/records?filter=room%3D%22$ROOM_ID%22&perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_room_prefs
+
+```bash
+# api-example: chat-room-prefs-list
+# expected: 200
+# Preferencje wyciszenia powiadomień zalogowanego użytkownika (ADR-0049).
+curl -sS "$BASE/api/collections/chat_room_prefs/records?perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_push_outbox
+
+```bash
+# api-example: chat-push-outbox-list
+# expected: 403
+# Kolejka push czatu — tylko backend/worker (brak dostępu przez API klienta).
+curl -sS "$BASE/api/collections/chat_push_outbox/records?perPage=30" \
+  -H "Authorization: $TOKEN"
+```
+
+
 ## 8. Operacje panelu: lista uczestników i eksport
 
 Lista uczestników to zwykły `GET` z filtrem po pielgrzymce (przykład
@@ -773,3 +855,15 @@ curl -sS "$BASE/api/collections/participants/records/000000000000000" \
 
 Pełna składnia: reguły i operatory PocketBase 0.40 (ten dokument), testy reguł:
 `tests/integration/access-rules.test.mjs`.
+
+
+## 10. Czat (ADR-0048, ADR-0049)
+
+Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_poll_votes`, `chat_pins`, `chat_room_prefs` (klient), `chat_push_outbox` (tylko backend/worker). Standardowe endpointy PocketBase `/api/collections/<nazwa>/records` z regułami dostępu opisanymi w `reguly-dostepu.md`.
+
+- **Katalog RODO i prywatne 1-na-1 (`ADR-0049`):** `GET /api/ordynariat/chat/directory?pilgrimage=<id>` zwraca bezpieczną listę adresatów (`Imię N.`, grupa, rola, oficjalny telefon służbowy grupy/pielgrzymki — bez e-maili ani prywatnych telefonów). `POST /api/ordynariat/chat/direct` idempotentnie otwiera pokój `direct` w obrębie pielgrzymki. `POST /api/ordynariat/chat/rooms/<id>/share-history` wysyła wpis systemowy z ostatnimi wiadomościami.
+- **Realtime (SSE):** klient używa `GET/POST /api/realtime` z nagłówkiem `Authorization` (fetch+parser, nie `EventSource`) i subskrybuje tematy `chat_messages`, `chat_rooms`, `chat_reactions`, `chat_polls`, `chat_poll_votes`, `chat_pins`, `chat_room_prefs`.
+- **Wysyłka wiadomości:** `POST /api/collections/chat_messages/records` (JSON dla tekstu, `multipart/form-data` dla załączników w polu `attachments`). Pola `author`, `author_name`, `link_urls`, `pilgrimage`, `group`, `room_type`, `dm_participants`, `reply_preview`, `reply_author_name`, `mentions` są ustawiane/walidowane hookami serwera.
+- **Push:** worker wysyła wpisy z `chat_push_outbox` (per odbiorca, treść skrócona, retencja 24 h); odbiorcy z `chat_room_prefs.muted = true` są pomijani.
+
+Uwagi: reguły izolacji pokojów `direct` oraz dostępu do grup podlegają weryfikacji integracyjnej w `tests/integration/chat.test.mjs`.

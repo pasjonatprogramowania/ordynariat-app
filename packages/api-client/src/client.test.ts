@@ -229,4 +229,11 @@ describe('PocketBaseClient', () => {
     expect(error.retryable).toBe(false)
     expect(calls).toHaveLength(0)
   })
+
+  it('koduje znaki specjalne w nazwie pliku w buildFileUrl', async () => {
+    const { buildFileUrl } = await import('./client.js')
+    expect(
+      buildFileUrl('https://api.example.org/', 'pilgrimage_documents', 'doc1', 'plan marszu #1.pdf'),
+    ).toBe('https://api.example.org/api/files/pilgrimage_documents/doc1/plan%20marszu%20%231.pdf')
+  })
 })

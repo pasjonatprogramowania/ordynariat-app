@@ -1,0 +1,739 @@
+// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'
+import { writeQueue } from '@/app/queue'
+import {
+  buildPinExpiresAt,
+  toChatMessage,
+  type ChatDirectoryEntry,
+  type ChatMessage,
+  type ChatPin,
+  type ChatPinExpiryPreset,
+  type ChatPinKind,
+  type ChatPoll,
+  type ChatPollVote,
+  type ChatReaction,
+  type ChatRoom,
+  type ChatRoomPref,
+} from '@ordynariat/shared'
+import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
+import { sessionClient, useSessionStore } from './session'
+import { usePilgrimageStore } from './pilgrimage'
+import { loadRoomCache, saveRoomCache, clearAllChatCache } from '@/features/chat/cache'
+
+type MsgState = 'sending' | 'sent' | 'failed' | 'queued'
+export interface UiMessage extends ChatMessage {
+  _state?: MsgState
+  _tempId?: string
+}
+
+export const useChatStore = defineStore('chat', () => {
+  const session = useSessionStore()
+  const pilgrimageStore = usePilgrimageStore()
+
+  const rooms = ref<ChatRoom[]>([])
+  const messagesByRoom = ref<Record<string, UiMessage[]>>({})
+  const reactionsByMessage = ref<Record<string, ChatReaction[]>>({})
+  const polls = ref<Record<string, ChatPoll>>({})
+  const votesByPoll = ref<Record<string, ChatPollVote[]>>({})
+  const pinsByRoom = ref<Record<string, ChatPin[]>>({})
+  const prefsByRoom = ref<Record<string, ChatRoomPref>>({})
+  const directory = ref<ChatDirectoryEntry[]>([])
+  const pilgrimagePhone = ref('')
+  const groupPhones = ref<Record<string, string>>({})
+  const loadingDirectory = ref(false)
+  const loadingRooms = ref(false)
+  const loadingMessages = ref<Record<string, boolean>>({})
+  const error = ref<string | null>(null)
+  const unread = ref<Record<string, string>>({}) // roomId -> lastSeen created
+  const realtimeConnected = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+
+  let realtime: RealtimeClient | null = null
+  let chatRepos: ReturnType<typeof createChatRepositories> | null = null
+
+  const getRepos = () => {
+    if (!chatRepos) chatRepos = createChatRepositories(sessionClient)
+    return chatRepos
+  }
+
+  const activePilgrimageId = computed(() => pilgrimageStore.active?.id || pilgrimageStore.activeId || '')
+
+  const sortedRooms = computed(() =>
+    [...rooms.value].sort((a, b) =>
+      String(b.lastMessageAt || b.updated || '').localeCompare(String(a.lastMessageAt || a.updated || '')),
+    ),
+  )
+
+  const loadRooms = async () => {
+    const pid = activePilgrimageId.value
+    if (!pid) {
+      rooms.value = []
+      return
+    }
+    loadingRooms.value = true
+    error.value = null
+    try {
+      const res = await getRepos().rooms.listByPilgrimage(pid)
+      if (res.ok) rooms.value = res.data
+      else error.value = res.error.message
+    } finally {
+      loadingRooms.value = false
+    }
+  }
+
+  const mergeOptimistic = (roomId: string, incoming: UiMessage[]) => {
+    const existing = messagesByRoom.value[roomId] || []
+    const optimistic = existing.filter(
+      (m) => m._state === 'sending' || m._state === 'queued' || m._state === 'failed',
+    )
+    const ids = new Set(incoming.map((m) => m.id))
+    return [...incoming, ...optimistic.filter((m) => !ids.has(m.id) && !ids.has(m._tempId || ''))]
+  }
+
+  const loadMessages = async (roomId: string, opts: { before?: string } = {}) => {
+    loadingMessages.value[roomId] = true
+    try {
+      if (!opts.before) {
+        const cached = await loadRoomCache(roomId)
+        if (cached && !messagesByRoom.value[roomId]?.length) {
+          messagesByRoom.value[roomId] = cached.map((m) => ({ ...m, _state: 'sent' as MsgState }))
+        }
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      const res = await getRepos().messages.list(roomId, { perPage: 30, before: opts.before })
+      if (res.ok) {
+        const existing = messagesByRoom.value[roomId] || []
+        const incoming = (res.data.items as UiMessage[]).reverse() // API returns desc
+        if (opts.before) {
+          const ids = new Set(existing.map((m) => m.id))
+          messagesByRoom.value[roomId] = [...incoming.filter((m) => !ids.has(m.id)), ...existing]
+        } else {
+          messagesByRoom.value[roomId] = mergeOptimistic(roomId, incoming)
+          void saveRoomCache(roomId, messagesByRoom.value[roomId])
+        }
+      }
+    } finally {
+      loadingMessages.value[roomId] = false
+    }
+  }
+
+  const ensureRoom = async (roomId: string): Promise<ChatRoom | null> => {
+    const existing = rooms.value.find((r) => r.id === roomId)
+    if (existing) return existing
+    if (!rooms.value.length && activePilgrimageId.value) {
+      await loadRooms()
+      const afterLoad = rooms.value.find((r) => r.id === roomId)
+      if (afterLoad) return afterLoad
+    }
+    const roomsRepo = getRepos().rooms as {
+      get?: (id: string) => Promise<{ ok: boolean; data?: ChatRoom }>
+    }
+    if (typeof roomsRepo.get === 'function') {
+      const res = await roomsRepo.get(roomId)
+      if (res.ok && res.data) {
+        if (!rooms.value.some((r) => r.id === res.data!.id)) {
+          rooms.value.push(res.data)
+        }
+        return res.data
+      }
+    }
+    return null
+  }
+
+  const sendText = async (roomId: string, body: string, opts?: { replyTo?: string; mentions?: string[] }) => {
+    const room = await ensureRoom(roomId)
+    if (!room) {
+      return {
+        ok: false as const,
+        error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
+      }
+    }
+    const tempId = `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`
+    const replyMsg = opts?.replyTo
+      ? (messagesByRoom.value[roomId] || []).find((m) => m.id === opts.replyTo)
+      : undefined
+    const msg: UiMessage = {
+      id: tempId,
+      _tempId: tempId,
+      _state: navigator.onLine ? 'sending' : 'queued',
+      room: roomId,
+      author: session.userId || '',
+      authorName: session.user?.name || 'Ja',
+      body,
+      type: 'text',
+      attachments: [],
+      linkUrls: [],
+      pilgrimage: room.pilgrimage,
+      group: room.group,
+      dmParticipants: room.dmParticipants,
+      replyTo: opts?.replyTo,
+      replyAuthorName: replyMsg?.authorName,
+      replyPreview: replyMsg?.body?.slice(0, 120),
+      mentions: opts?.mentions || [],
+      created: new Date().toISOString(),
+    }
+    if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
+    messagesByRoom.value[roomId].push(msg)
+
+    const payload = {
+      room: roomId,
+      body,
+      type: 'text',
+      pilgrimage: room.pilgrimage,
+      group: room.group || '',
+      reply_to: opts?.replyTo || '',
+      mentions: opts?.mentions || [],
+    }
+
+    if (!navigator.onLine) {
+      const list = messagesByRoom.value[roomId] || []
+      const idx = list.findIndex((m) => m._tempId === tempId)
+      const item = list[idx]
+      try {
+        await writeQueue.enqueue({ kind: 'chat.message.send', payload })
+        if (item) item._state = 'queued'
+      } catch {
+        if (item) item._state = 'failed'
+      }
+      return { ok: true as const, data: msg }
+    }
+
+    const res = await getRepos().messages.sendText({
+      room: roomId,
+      body,
+      pilgrimage: room.pilgrimage,
+      group: room.group,
+      replyTo: opts?.replyTo,
+      mentions: opts?.mentions,
+    })
+    const list = messagesByRoom.value[roomId] || []
+    const idx = list.findIndex((m) => m._tempId === tempId)
+    const item = list[idx]
+    if (res.ok) {
+      if (item) list[idx] = { ...res.data, _state: 'sent' }
+      room.lastMessageAt = res.data.created || new Date().toISOString()
+      void saveRoomCache(roomId, messagesByRoom.value[roomId])
+    } else if (res.error.retryable) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.message.send', payload })
+        if (item) item._state = 'queued'
+      } catch {
+        if (item) item._state = 'failed'
+      }
+    } else if (item) {
+      item._state = 'failed'
+    }
+    return res
+  }
+
+  const sendFiles = async (
+    roomId: string,
+    files: File[],
+    type: 'image' | 'video' | 'audio' | 'file',
+    body = '',
+    opts?: { replyTo?: string; mentions?: string[] },
+  ) => {
+    const room = await ensureRoom(roomId)
+    if (!room) {
+      return {
+        ok: false as const,
+        error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
+      }
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { ok: false as const, error: { kind: 'network', message: 'Brak połączenia', retryable: true } }
+    }
+    const res = await getRepos().messages.sendWithFiles({
+      room: roomId,
+      body,
+      type,
+      pilgrimage: room.pilgrimage,
+      group: room.group,
+      replyTo: opts?.replyTo,
+      mentions: opts?.mentions,
+      files,
+    })
+    if (res.ok) {
+      if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
+      const exists = messagesByRoom.value[roomId].some((m) => m.id === res.data.id)
+      if (!exists) messagesByRoom.value[roomId].push({ ...res.data, _state: 'sent' })
+      room.lastMessageAt = res.data.created || new Date().toISOString()
+      void saveRoomCache(roomId, messagesByRoom.value[roomId])
+    }
+    return res
+  }
+
+  const ensureRealtime = () => {
+    if (realtime) return
+    realtime = new RealtimeClient({
+      baseUrl: sessionClient.url,
+      getToken: () => sessionClient.authToken,
+      onUnauthorized: () => session.logout(),
+      onStatusChange: (connected) => {
+        realtimeConnected.value = connected
+      },
+    })
+    realtime.subscribe('chat_messages', (ev) => {
+      const decoded = toChatMessage(ev.record)
+      if (ev.action === 'create' || ev.action === 'update') {
+        if (!decoded.ok || !decoded.data.room) return
+        const msg = decoded.data
+        if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
+        const list = messagesByRoom.value[msg.room]!
+        const i = list.findIndex((m) => m.id === msg.id)
+        if (i >= 0) list[i] = { ...msg, _state: 'sent' }
+        else list.push({ ...msg, _state: 'sent' })
+        const room = rooms.value.find((r) => r.id === msg.room)
+        if (room) room.lastMessageAt = msg.created || room.lastMessageAt
+        if (msg.type === 'poll' && msg.poll) void loadPoll(msg.poll)
+        void saveRoomCache(msg.room, messagesByRoom.value[msg.room] || [])
+      }
+      if (ev.action === 'delete') {
+        const recObj = typeof ev.record === 'object' && ev.record !== null ? ev.record : null
+        const id = decoded.ok
+          ? decoded.data.id
+          : recObj && 'id' in recObj && typeof recObj.id === 'string'
+            ? recObj.id
+            : ''
+        const roomId = decoded.ok
+          ? decoded.data.room
+          : recObj && 'room' in recObj && typeof recObj.room === 'string'
+            ? recObj.room
+            : ''
+        if (!roomId || !id) return
+        const list = messagesByRoom.value[roomId] || []
+        messagesByRoom.value[roomId] = list.filter((m) => m.id !== id)
+        void saveRoomCache(roomId, messagesByRoom.value[roomId] || [])
+      }
+    })
+    realtime.subscribe('chat_rooms', (_ev) => {
+      void loadRooms()
+    })
+    realtime.subscribe('chat_reactions', (ev) => {
+      const rec = ev.record as { message?: string }
+      if (rec?.message) void loadReactions(String(rec.message))
+    })
+    realtime.subscribe('chat_polls', (ev) => {
+      const rec = ev.record as { id?: string }
+      if (rec?.id) void loadPoll(String(rec.id))
+    })
+    realtime.subscribe('chat_poll_votes', (ev) => {
+      const rec = ev.record as { poll?: string }
+      if (rec?.poll) void loadPoll(String(rec.poll))
+    })
+    realtime.subscribe('chat_pins', (ev) => {
+      const rec = ev.record as { room?: string }
+      if (rec?.room) void loadPins(String(rec.room))
+    })
+    realtime.subscribe('chat_room_prefs', (_ev) => {
+      void loadRoomPrefs()
+    })
+  }
+
+  const stopRealtime = () => {
+    realtime?.stop()
+    realtime = null
+    realtimeConnected.value = false
+  }
+
+  const markRead = (roomId: string) => {
+    const list = messagesByRoom.value[roomId] || []
+    const last = list[list.length - 1]
+    if (last?.created) unread.value[roomId] = last.created
+    try {
+      localStorage.setItem(`ordynariat:chat:read:${roomId}`, last?.created || new Date().toISOString())
+    } catch {
+      // brak localStorage
+    }
+  }
+
+  const loadReactions = async (messageId: string) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return
+    const res = await getRepos().reactions.listByMessage(messageId)
+    if (res.ok) reactionsByMessage.value[messageId] = res.data
+  }
+
+  const toggleReaction = async (messageId: string, emoji: string) => {
+    const uid = session.userId || ''
+    if (!uid) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.reaction.toggle', payload: { message: messageId, emoji } })
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+    const res = await getRepos().reactions.toggle(messageId, emoji, uid)
+    if (res.ok) await loadReactions(messageId)
+    else if (res.error?.retryable) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.reaction.toggle', payload: { message: messageId, emoji } })
+      } catch {
+        /* ignore */
+      }
+    }
+    return res
+  }
+
+  const loadPoll = async (pollId: string) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return
+    const [pollRes, votesRes] = await Promise.all([
+      getRepos().polls.get(pollId),
+      getRepos().polls.votes(pollId),
+    ])
+    if (pollRes.ok) polls.value[pollId] = pollRes.data
+    if (votesRes.ok) votesByPoll.value[pollId] = votesRes.data
+  }
+
+  const votePoll = async (pollId: string, optionId: string) => {
+    const uid = session.userId || ''
+    if (!uid) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.poll.vote', payload: { poll: pollId, optionId } })
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+    const existing = (votesByPoll.value[pollId] || []).find((v) => v.user === uid && v.optionId === optionId)
+    const res = existing
+      ? await getRepos().polls.unvote(pollId, optionId, uid)
+      : await getRepos().polls.vote(pollId, optionId, uid)
+    if (!res.ok && res.error?.retryable) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.poll.vote', payload: { poll: pollId, optionId } })
+      } catch {
+        /* ignore */
+      }
+      return res
+    }
+    await loadPoll(pollId)
+    return res
+  }
+
+  const createPoll = async (roomId: string, question: string, options: string[], multi = false) => {
+    const room = rooms.value.find((r) => r.id === roomId)
+    if (!room) return { ok: false as const, error: { kind: 'validation', message: 'Brak pokoju' } }
+    const payload = {
+      room: roomId,
+      question,
+      options: options.map((label, i) => ({ id: 'o' + (i + 1), label })),
+      multi,
+      pilgrimage: room.pilgrimage,
+      group: room.group || '',
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+      } catch {
+        /* ignore */
+      }
+      return { ok: false as const, error: { kind: 'network', message: 'Brak połączenia', retryable: true } }
+    }
+    const pollRes = await getRepos().polls.create({
+      room: roomId,
+      question,
+      options: payload.options,
+      multi,
+    })
+    if (!pollRes.ok) {
+      if (pollRes.error?.retryable) {
+        try {
+          await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+        } catch {
+          /* ignore */
+        }
+      }
+      return pollRes
+    }
+    try {
+      const msgRes = await getRepos().messages.sendPollMessage({
+        room: roomId,
+        body: question,
+        pollId: pollRes.data.id,
+        pilgrimage: room.pilgrimage,
+        group: room.group || '',
+      })
+      if (msgRes.ok) {
+        const roomIdKey = roomId
+        const list = messagesByRoom.value[roomIdKey] ? [...messagesByRoom.value[roomIdKey]] : []
+        messagesByRoom.value = { ...messagesByRoom.value, [roomIdKey]: [...list, msgRes.data as UiMessage] }
+        try {
+          await saveRoomCache(roomIdKey, messagesByRoom.value[roomIdKey] || [])
+        } catch {
+          /* ignore */
+        }
+      } else if (msgRes.error?.retryable) {
+        try {
+          await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+        } catch {
+          /* ignore */
+        }
+      }
+      return msgRes
+    } catch (e) {
+      return { ok: false as const, error: { kind: 'unknown', message: String(e) } }
+    }
+  }
+
+  const loadPins = async (roomId: string) => {
+    if (!roomId || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    const res = await getRepos().pins.listByRoom(roomId)
+    if (res.ok) {
+      pinsByRoom.value = { ...pinsByRoom.value, [roomId]: res.data }
+    }
+  }
+
+  const createPin = async (
+    roomId: string,
+    opts: {
+      kind: ChatPinKind
+      title?: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+      message?: string
+    },
+  ) => {
+    const expiresAt = buildPinExpiresAt(opts.expiresPreset)
+    const res = await getRepos().pins.create({
+      room: roomId,
+      kind: opts.kind,
+      title: opts.title,
+      body: opts.body,
+      mapPoint: opts.mapPoint,
+      message: opts.message,
+      expiresAt: expiresAt || undefined,
+      eventAt: opts.eventAt,
+    })
+    if (res.ok) {
+      const cur = pinsByRoom.value[roomId] || []
+      pinsByRoom.value = { ...pinsByRoom.value, [roomId]: [res.data, ...cur] }
+    }
+    return res
+  }
+
+  const deletePin = async (roomId: string, pinId: string) => {
+    const res = await getRepos().pins.remove(pinId)
+    if (res.ok) {
+      pinsByRoom.value = {
+        ...pinsByRoom.value,
+        [roomId]: (pinsByRoom.value[roomId] || []).filter((p) => p.id !== pinId),
+      }
+    }
+    return res
+  }
+
+  const loadRoomPrefs = async () => {
+    const uid = session.userId
+    if (!uid || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    const res = await getRepos().prefs.listByUser(uid)
+    if (res.ok) {
+      const map: Record<string, ChatRoomPref> = {}
+      for (const pref of res.data) {
+        map[pref.room] = pref
+      }
+      prefsByRoom.value = map
+    }
+  }
+
+  const toggleMute = async (roomId: string, muted: boolean) => {
+    const uid = session.userId
+    if (!uid) return
+    const prev = prefsByRoom.value[roomId]
+    prefsByRoom.value = {
+      ...prefsByRoom.value,
+      [roomId]: { id: prev?.id || 'tmp', room: roomId, user: uid, muted },
+    }
+    const res = await getRepos().prefs.setMuted(roomId, uid, muted)
+    if (res.ok) {
+      prefsByRoom.value = { ...prefsByRoom.value, [roomId]: res.data }
+    } else if (prev) {
+      prefsByRoom.value = { ...prefsByRoom.value, [roomId]: prev }
+    }
+    return res
+  }
+
+  const loadDirectory = async () => {
+    const pid = activePilgrimageId.value
+    if (!pid || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    loadingDirectory.value = true
+    try {
+      const res = await getRepos().directory.list(pid)
+      if (res.ok) {
+        directory.value = res.data.items
+        pilgrimagePhone.value = res.data.pilgrimagePhone || ''
+        groupPhones.value = res.data.groupPhones || {}
+      }
+    } finally {
+      loadingDirectory.value = false
+    }
+  }
+
+  const openDirectRoom = async (recipientUserId: string): Promise<ChatRoom | null> => {
+    const pid = activePilgrimageId.value
+    if (!pid) return null
+    const res = await getRepos().directory.openDirect(pid, recipientUserId)
+    if (!res.ok) return null
+    const exists = rooms.value.some((r) => r.id === res.data.id)
+    if (!exists) {
+      rooms.value = [res.data, ...rooms.value]
+    }
+    return res.data
+  }
+
+  const shareHistory = async (roomId: string, recipientName?: string) => {
+    const res = await getRepos().directory.shareHistory(roomId, recipientName ? { recipientName } : {})
+    if (res.ok) {
+      await loadMessages(roomId)
+    }
+    return res
+  }
+
+  const mutedRoomIds = computed(() => {
+    const out: Record<string, boolean> = {}
+    for (const [roomId, pref] of Object.entries(prefsByRoom.value)) {
+      if (pref?.muted) out[roomId] = true
+    }
+    return out
+  })
+
+  const unreadCounts = computed(() => {
+    const out: Record<string, number> = {}
+    for (const r of rooms.value) {
+      const seen = unread.value[r.id] || ''
+      const msgs = messagesByRoom.value[r.id] || []
+      const count = msgs.filter(
+        (m) => m.author !== session.userId && (!seen || (m.created || '') > seen),
+      ).length
+      if (count > 0) out[r.id] = count
+    }
+    return out
+  })
+
+  const mentionsByRoom = computed(() => {
+    const out: Record<string, number> = {}
+    for (const r of rooms.value) {
+      const seen = unread.value[r.id] || ''
+      const msgs = messagesByRoom.value[r.id] || []
+      const count = msgs.filter(
+        (m) =>
+          m.author !== session.userId &&
+          (!seen || (m.created || '') > seen) &&
+          messageMentionsUser(m, session.userId || undefined),
+      ).length
+      if (count > 0) out[r.id] = count
+    }
+    return out
+  })
+
+  const totalUnreadMentions = computed(() =>
+    Object.values(mentionsByRoom.value).reduce((sum, n) => sum + n, 0),
+  )
+
+  const lastBodies = computed(() => {
+    const out: Record<string, string> = {}
+    for (const r of rooms.value) {
+      const list = messagesByRoom.value[r.id] || []
+      const last = list[list.length - 1]
+      if (last?.body) out[r.id] = last.body
+    }
+    return out
+  })
+
+  const officialPhoneForRoom = (room?: ChatRoom | null): string => {
+    if (!room) return pilgrimagePhone.value
+    if (room.roomType === 'group' && room.group) {
+      return groupPhones.value[room.group] || pilgrimagePhone.value
+    }
+    if (room.roomType === 'direct') {
+      const otherId = room.dmParticipants.find((id) => id !== session.userId)
+      if (!otherId) return ''
+      return directory.value.find((e) => e.userId === otherId)?.contactPhone || ''
+    }
+    return pilgrimagePhone.value
+  }
+
+  const clearCache = async () => {
+    await clearAllChatCache()
+  }
+
+  const resetState = () => {
+    stopRealtime()
+    rooms.value = []
+    messagesByRoom.value = {}
+    reactionsByMessage.value = {}
+    polls.value = {}
+    votesByPoll.value = {}
+    pinsByRoom.value = {}
+    prefsByRoom.value = {}
+    directory.value = []
+    pilgrimagePhone.value = ''
+    groupPhones.value = {}
+    unread.value = {}
+    loadingDirectory.value = false
+    loadingRooms.value = false
+    loadingMessages.value = {}
+    error.value = null
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('ordynariat:chat:read:')) localStorage.removeItem(key)
+      }
+    } catch {
+      /* brak localStorage */
+    }
+  }
+
+  return {
+    rooms,
+    messagesByRoom,
+    reactionsByMessage,
+    polls,
+    votesByPoll,
+    pinsByRoom,
+    prefsByRoom,
+    mutedRoomIds,
+    directory,
+    pilgrimagePhone,
+    groupPhones,
+    loadingDirectory,
+    loadingRooms,
+    loadingMessages,
+    error,
+    unread,
+    unreadCounts,
+    mentionsByRoom,
+    totalUnreadMentions,
+    lastBodies,
+    realtimeConnected,
+    activePilgrimageId,
+    sortedRooms,
+    loadRooms,
+    loadMessages,
+    sendText,
+    sendFiles,
+    loadReactions,
+    toggleReaction,
+    loadPoll,
+    votePoll,
+    createPoll,
+    loadPins,
+    createPin,
+    deletePin,
+    loadRoomPrefs,
+    toggleMute,
+    loadDirectory,
+    openDirectRoom,
+    shareHistory,
+    officialPhoneForRoom,
+    ensureRealtime,
+    stopRealtime,
+    markRead,
+    clearCache,
+    resetState,
+  }
+})

@@ -14,6 +14,7 @@ import ShareSheet from '@/components/ShareSheet.vue'
 import { notifyLater } from '@/app/notifyLater'
 import { buildPublicAppUrl } from '@/utils/publicLinks'
 import { useFavoritesStore } from '@/stores/favorites'
+import { useLibraryStore } from '@/stores/library'
 import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -29,6 +30,7 @@ const $q = useQuasar()
 
 /** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
 const offline = getActivePinia() ? useOfflineStore() : null
+const library = getActivePinia() ? useLibraryStore() : null
 
 const prayer = ref<Prayer | null>(null)
 const loading = ref(false)
@@ -53,9 +55,10 @@ const loadPrayer = async (): Promise<void> => {
   if (result.ok) {
     prayer.value = result.data
   } else {
-    // Offline: zamiast pustego ekranu pokaż migawkę zapisaną przez użytkownika.
-    const saved = offline?.savedPrayers.find((entry) => entry.prayer.slug === slug.value)?.prayer ?? null
-    prayer.value = saved
+    // Offline: pokaż migawkę przypiętą przez użytkownika albo pozycję wczytaną na liście modlitw.
+    const saved = offline?.savedPrayers.find((entry) => entry.prayer.slug === slug.value)?.prayer
+    const fromLibrary = library?.prayers.items.find((entry) => entry.slug === slug.value)
+    prayer.value = saved ?? fromLibrary ?? null
   }
   loading.value = false
 }

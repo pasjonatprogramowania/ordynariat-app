@@ -459,3 +459,62 @@ export const feedbackFormSchema = z
     path: ['universityOther'],
   }) satisfies z.ZodType<FeedbackInput>
 export type FeedbackFormInput = z.infer<typeof feedbackFormSchema>
+
+/* ------------------------------------------------------------------ */
+/* Czat (ADR-0048)                                                      */
+/* ------------------------------------------------------------------ */
+
+export const chatMessageBodySchema = z.string().trim().max(4000, 'validation.body')
+export const chatMessageTypeSchema = z.enum(['text', 'image', 'video', 'audio', 'file', 'poll'])
+
+export const chatSendSchema = z.object({
+  room: z.string().min(1, 'validation.room'),
+  body: chatMessageBodySchema.optional().default(''),
+  type: chatMessageTypeSchema.default('text'),
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  group: z.string().optional(),
+  poll: z.string().optional(),
+  replyTo: z.string().optional(),
+  mentions: z.array(z.string()).optional(),
+})
+export type ChatSendInput = z.infer<typeof chatSendSchema>
+
+export const chatPinKindSchema = z.enum(['pin', 'announcement', 'reminder'])
+export const chatPinExpiryPresetSchema = z.enum(['24h', '7d', '30d', 'never'])
+
+export const chatPinCreateSchema = z.object({
+  room: z.string().min(1, 'validation.room'),
+  message: z.string().optional(),
+  kind: chatPinKindSchema.default('announcement'),
+  title: optionalText(160, 'validation.title'),
+  body: z.string().trim().min(1, 'validation.body').max(1200, 'validation.body'),
+  mapPoint: z.string().optional(),
+  expiresPreset: chatPinExpiryPresetSchema.optional().default('7d'),
+  eventAt: z.string().optional(),
+})
+export type ChatPinCreateInput = z.infer<typeof chatPinCreateSchema>
+// ADR-0049 pin schema above
+// (ChatSendInput już wyeksportowane wyżej)
+
+export const chatReactionSchema = z.object({
+  message: z.string().min(1),
+  emoji: z.string().min(1).max(32),
+})
+export type ChatReactionInput = z.infer<typeof chatReactionSchema>
+
+export const chatPollVoteSchema = z.object({
+  poll: z.string().min(1),
+  optionId: z.string().min(1).max(64),
+})
+export type ChatPollVoteInput = z.infer<typeof chatPollVoteSchema>
+
+export const chatPollSchema = z.object({
+  room: z.string().min(1),
+  question: z.string().trim().min(1).max(300),
+  options: z
+    .array(z.object({ id: z.string().min(1), label: z.string().trim().min(1).max(120) }))
+    .min(2)
+    .max(10),
+  multi: z.boolean().optional().default(false),
+})
+export type ChatPollInput = z.infer<typeof chatPollSchema>

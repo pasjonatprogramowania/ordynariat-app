@@ -11,6 +11,7 @@ import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
+import { useChatStore } from '@/stores/chat'
 import { markSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
@@ -24,6 +25,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   const favorites = useFavoritesStore()
   const userPoints = useUserPointsStore()
   const feedback = useFeedbackStore()
+  const chat = useChatStore()
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
@@ -62,10 +64,21 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     }
   }
 
+  const RESUME_COOLDOWN_MS = 5000
+  let lastResumeRefreshAt = 0
+
   const retryPendingWrites = (force = false): void => {
-    // Bez sesji zapis nie ma `Authorization` - czekamy na logowanie.
-    if (!session.isAuthenticated) return
     if (!force && !navigator.onLine) return
+    if (!session.isAuthenticated) {
+      void writeQueue
+        .list?.()
+        .then((entries) => {
+          if (!entries.some((entry) => entry.kind === 'registration.submit')) return
+          return writeQueue.resetBackoff().then(() => writeQueue.flush())
+        })
+        .catch(() => undefined)
+      return
+    }
     void writeQueue
       .resetBackoff()
       .then(() => writeQueue.flush())
@@ -81,6 +94,9 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   /** Cordova: aplikacja wraca z tła - odczytaj sieć i dokończ zaległe zapisy. */
   const onResume = (): void => {
     if (typeof navigator === 'undefined' || navigator.onLine) retryPendingWrites(true)
+    const now = Date.now()
+    if (now - lastResumeRefreshAt < RESUME_COOLDOWN_MS) return
+    lastResumeRefreshAt = now
     void loadAll(true)
   }
   /** Cordova: przed przejściem w tło spróbuj wysłać, co się da. */
@@ -108,7 +124,17 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         return
       }
       // 401/wylogowanie NIE kasuje kolejki - wpisy czekają na logowanie (A-04).
+      try {
+        chat.stopRealtime()
+      } catch {
+        /* ignore */
+      }
+      void import('@/features/chat/cache').then((m) => m.clearAllChatCache()).catch(() => {})
       favorites.clear()
+      userPoints.clear()
+      if ('resetState' in chat && typeof chat.resetState === 'function') {
+        chat.resetState()
+      }
       try {
         sessionStorage.removeItem('ordynariat:signup:draft')
       } catch {
@@ -129,19 +155,22 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   document.addEventListener('visibilitychange', onVisibility)
   document.addEventListener('pause', onPause)
   document.addEventListener('resume', onResume)
-  // Przypisanie do pielgrzymki zmienia organizator; odśwież rekord konta,
-  // zanim zdecydujemy, czy pokazać plan (ADR-0026). Offline zostaje cache.
+  // Zimny start pokazuje dane z cache natychmiast, a przypisanie pielgrzymki
+  // weryfikuje w tle (jeśli się zmieniło, przeładuje ze świeżymi danymi).
   void (async () => {
-    if (session.isAuthenticated) {
-      // Token wygasa po 30 dniach. Odświeżamy go zawczasu (ostatnie 7 dni),
-      // żeby użytkownik nie został wylogowany bez wyraźnego powodu.
-      const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
-      if (Number.isFinite(expiresAt) && expiresAt > Date.now() && expiresAt - Date.now() < 7 * 86_400_000) {
-        await session.refresh()
-      }
-      await session.refreshUser()
-    }
+    const beforeAssigned = session.user?.assignedPilgrimage ?? ''
     await loadAll()
+    if (!session.isAuthenticated) return
+    // Token wygasa po 30 dniach. Odświeżamy go zawczasu (ostatnie 7 dni),
+    // żeby użytkownik nie został wylogowany bez wyraźnego powodu.
+    const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
+    if (Number.isFinite(expiresAt) && expiresAt > Date.now() && expiresAt - Date.now() < 7 * 86_400_000) {
+      await session.refresh()
+    }
+    await session.refreshUser()
+    if ((session.user?.assignedPilgrimage ?? '') !== beforeAssigned) {
+      await loadAll(true)
+    }
   })()
   retryPendingWrites()
   void requestPersistentStorage()

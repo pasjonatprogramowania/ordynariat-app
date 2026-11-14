@@ -36,6 +36,7 @@ const title = computed(() => {
   if (name === 'modlitwy' || name === 'modlitwa') return t('prayer.title')
   if (name === 'spiewnik' || name === 'utwor') return t('songbook.title')
   if (name === 'mapa' || name === 'mapa-punkty') return t('map.title')
+  if (name === 'chat' || name === 'chat-room') return t('chat.title')
   if (name === 'kontakt') return t('contact.title')
   if (name === 'aktualnosci') return t('news.title')
   if (name === 'dokumenty') return t('documents.title')

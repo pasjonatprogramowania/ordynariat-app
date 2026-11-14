@@ -75,7 +75,8 @@
     "logout": "Wyloguj",
     "login": "Logowanie",
     "settings": "Ustawienia",
-    "documents": "Dokumenty"
+    "documents": "Dokumenty",
+    "chat": "Komunikacja"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -743,5 +744,121 @@
     "removed": "Dokument usunięty.",
     "deleteTitle": "Usunąć dokument?",
     "deleteConfirm": "Dokument zniknie z aplikacji pielgrzyma."
+  },
+  "chat": {
+    "title": "Komunikacja",
+    "roomTitle": "Rozmowa",
+    "searchPlaceholder": "Szukaj rozmowy lub osoby…",
+    "filterAll": "Wszystkie",
+    "filterGroups": "Grupy",
+    "filterPilgrimage": "Pielgrzymka",
+    "filterDirect": "Prywatne",
+    "filterMentions": "Wzmianki i odpowiedzi",
+    "emptySearch": "Brak rozmów pasujących do wyszukiwania.",
+    "emptyMentions": "Brak nowych wzmianek i odpowiedzi.",
+    "emptyRooms": "Brak dostępnych pokoi czatu.",
+    "offlineBanner": "Jesteś offline — wiadomości wyślesz po powrocie sieci.",
+    "roomMenu": "Opcje pokoju",
+    "attach": "Załącz plik",
+    "send": "Wyślij",
+    "composerPlaceholder": "Napisz wiadomość… ({'@'} wzmiń osobę)",
+    "attachmentCaptionPlaceholder": "Dodaj opis do załącznika (opcjonalnie)…",
+    "tabMessages": "Wiadomości",
+    "tabMedia": "Media",
+    "tabFiles": "Pliki",
+    "tabLinks": "Linki",
+    "emptyMedia": "Brak zdjęć i filmów w tym pokoju.",
+    "emptyFiles": "Brak plików i nagrań audio w tym pokoju.",
+    "emptyLinks": "Brak udostępnionych linków.",
+    "roomKindPilgrimage": "Kanał całej pielgrzymki",
+    "roomKindDirect": "Prywatna rozmowa",
+    "roomKindGroup": "Czat grupowy",
+    "status": {
+      "online": "Na żywo",
+      "offline": "Tryb offline"
+    },
+    "type": {
+      "direct": "Rozmowa 1-na-1",
+      "pilgrimage": "Kanał pielgrzymki",
+      "group": "Grupa pielgrzymkowa"
+    },
+    "subtitle": {
+      "direct": "Rozmowa 1-na-1 · szczegóły",
+      "pilgrimage": "Kanał ogólny · szczegóły",
+      "group": "Grupa · dotknij po informacje"
+    },
+    "direct": {
+      "newButton": "Nowa rozmowa 1-na-1",
+      "newTitle": "Nowa rozmowa 1-na-1",
+      "search": "Szukaj uczestnika lub opiekuna…",
+      "empty": "Brak dostępnych osób w tej pielgrzymce.",
+      "rodoNote": "Widoczne wyłącznie imię, rola i grupa (bez danych kontaktowych).",
+      "staffBadge": "Kadra",
+      "startWith": "Napisz 1-na-1"
+    },
+    "pin": {
+      "dialogTitle": "Przypnij lub dodaj ogłoszenie",
+      "kindAnnouncement": "Ogłoszenie",
+      "kindReminder": "Przypomnienie",
+      "kindPin": "Przypięcie",
+      "pinMessage": "Przypnij",
+      "newAnnouncement": "Dodaj ogłoszenie",
+      "titleLabel": "Nagłówek (opcjonalnie)",
+      "bodyLabel": "Treść komunikatu",
+      "expiresLabel": "Czas widoczności",
+      "exp24h": "24 godziny",
+      "exp7d": "7 dni",
+      "exp30d": "30 dni",
+      "expNever": "Bezterminowo",
+      "eventAtLabel": "Data wydarzenia (przypomnienie)",
+      "mapPointLabel": "Punkt na mapie (opcjonalnie)",
+      "noMapPoint": "Brak powiązania z mapą",
+      "expiresAt": "Wygasa",
+      "jump": "Zobacz w czacie",
+      "openMap": "Pokaż na mapie",
+      "downloadIcs": "Dodaj do kalendarza (.ics)",
+      "more": "Czytaj więcej",
+      "less": "Zwiń",
+      "next": "Następne",
+      "unpin": "Odepnij",
+      "publish": "Opublikuj"
+    },
+    "reply": {
+      "action": "Odpowiedz",
+      "to": "Odpowiadasz",
+      "original": "Wiadomość",
+      "attachment": "Załącznik"
+    },
+    "mentions": {
+      "allLabel": "Powiadom wszystkich w pokoju"
+    },
+    "info": {
+      "title": "Informacje o pokoju",
+      "mute": "Wycisz powiadomienia",
+      "unmute": "Włącz powiadomienia",
+      "callOfficial": "Zadzwoń (telefon dyżurny)",
+      "staffActions": "Narzędzia opiekuna / sztabu",
+      "shareHistory": "Udostępnij historię",
+      "shareRecipientPlaceholder": "Dla kogo (opcjonalnie)…",
+      "shareConfirm": "Wyślij",
+      "pinsTitle": "Przypięte i ogłoszenia",
+      "members": "Uczestnicy i opiekunowie"
+    },
+    "system": {
+      "showHistory": "Pokaż udostępnione wiadomości"
+    },
+    "poll": {
+      "new": "Ankieta",
+      "newTitle": "Nowa ankieta",
+      "question": "Pytanie ankiety",
+      "option": "Opcja",
+      "addOption": "Dodaj opcję",
+      "multi": "Zezwól na wielokrotny wybór",
+      "create": "Utwórz ankietę",
+      "viewVotes": "Zobacz głosy",
+      "votesTitle": "Głosy w ankiecie",
+      "totalVotes": "Łącznie głosów: {count}",
+      "noVotes": "Brak głosów"
+    }
   }
 }

@@ -239,4 +239,88 @@ describe('DocumentsView', () => {
     )
     wrapper.unmount()
   })
+
+  it('renderuje obrazy (png/jpg), nagrania audio/wideo, pliki docx/doc oraz linki zewnętrzne', async () => {
+    repos.documents.list.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'd-docx',
+          pilgrimage: 'p1',
+          name: 'Lista rzeczy DOCX',
+          fileUrl: 'https://example.com/lista.docx',
+          isPublished: true,
+        },
+        {
+          id: 'd-img',
+          pilgrimage: 'p1',
+          name: 'Mapa obozowiska PNG',
+          fileUrl: 'https://example.com/oboz.png',
+          isPublished: true,
+        },
+        {
+          id: 'd-audio',
+          pilgrimage: 'p1',
+          name: 'Konferencja MP3',
+          fileUrl: 'https://example.com/konferencja.mp3',
+          isPublished: true,
+        },
+        {
+          id: 'd-video',
+          pilgrimage: 'p1',
+          name: 'Instruktaż MP4',
+          fileUrl: 'https://example.com/instruktaz.mp4',
+          isPublished: true,
+        },
+        {
+          id: 'd-link',
+          pilgrimage: 'p1',
+          name: 'Strona organizatora',
+          fileUrl: 'https://example.org/informacje',
+          isPublished: true,
+        },
+      ],
+    })
+
+    const wrapper = await mountDocumentsView()
+    expect(wrapper.find('[data-testid="document-image-thumb"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="document-audio-player"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="document-video-player"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="document-open-link"]').attributes('href')).toBe(
+      'https://example.org/informacje',
+    )
+    expect(wrapper.find('a[href="https://example.com/lista.docx"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('nie renderuje SVG jako podglądu obrazu (XSS) ani nie dubluje pobierania dla linków WWW', async () => {
+    repos.documents.list.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'd-svg',
+          pilgrimage: 'p1',
+          name: 'Ikona wektorowa SVG',
+          fileUrl: 'https://example.com/ikona.svg',
+          isPublished: true,
+        },
+        {
+          id: 'd-ext',
+          pilgrimage: 'p1',
+          name: 'Portal pielgrzymki',
+          fileUrl: 'https://example.org/portal',
+          isPublished: true,
+        },
+      ],
+    })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.find('[data-testid="document-image-thumb"]').exists()).toBe(false)
+    expect(
+      wrapper.find('a[href="https://example.org/portal"][data-testid="document-open-link"]').exists(),
+    ).toBe(true)
+    expect(wrapper.findAll('a[href="https://example.org/portal"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
 })

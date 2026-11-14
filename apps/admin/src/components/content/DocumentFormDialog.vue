@@ -39,6 +39,7 @@ const targetOptions = computed(() => context.available.map((p) => ({ label: p.na
 const targets = ref<string[]>([])
 const name = ref('')
 const description = ref('')
+const fileUrl = ref('')
 const pickedFile = ref<File | File[] | null>(null)
 const fileError = ref('')
 const isPublished = ref(false)
@@ -64,6 +65,7 @@ watch(
     const doc = props.document
     name.value = doc?.name ?? ''
     description.value = doc?.description ?? ''
+    fileUrl.value = doc?.fileUrl ?? ''
     pickedFile.value = null
     fileError.value = ''
     isPublished.value = doc?.isPublished ?? false
@@ -79,6 +81,7 @@ const save = async (): Promise<void> => {
   const base = {
     name: name.value.trim(),
     description: description.value.trim() || undefined,
+    fileUrl: fileUrl.value.trim() || undefined,
     isPublished: isPublished.value,
   }
   const resolved = resolveTargets(targets.value, props.pilgrimageId)
@@ -185,6 +188,18 @@ const save = async (): Promise<void> => {
           stack-label
           :error="Boolean(errors.description)"
           :error-message="errors.description"
+        />
+        <q-input
+          v-model="fileUrl"
+          :label="t('documents.fileUrl')"
+          outlined
+          stack-label
+          clearable
+          type="url"
+          inputmode="url"
+          :error="Boolean(errors.fileUrl)"
+          :error-message="errors.fileUrl"
+          data-testid="admin-document-file-url"
         />
         <q-file
           v-model="pickedFile"

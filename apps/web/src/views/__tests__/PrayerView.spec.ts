@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useLibraryStore } from '@/stores/library'
 import { useOfflineStore } from '@/stores/offline'
 import PrayerView from '../PrayerView.vue'
 
@@ -38,9 +39,10 @@ vi.mock('@/stores/favorites', () => ({
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
-async function mountPrayerView(slug = prayer.slug) {
+async function mountPrayerView(slug = prayer.slug, setup?: () => void) {
   const pinia = createPinia()
   setActivePinia(pinia)
+  setup?.()
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -148,5 +150,18 @@ describe('PrayerView', () => {
 
     expect(repos.prayers.bySlug).toHaveBeenLastCalledWith('pil-1', 'aniol-panski')
     expect(wrapper.text()).toContain('Anioł Pański')
+  })
+
+  it('offline: pokazuje modlitwę wczytaną wcześniej na liście bez przypinania offline', async () => {
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountPrayerView(prayer.slug, () => {
+      useLibraryStore().prayers.items = [prayer]
+    })
+
+    expect(wrapper.text()).toContain('Ojcze nasz')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
 })

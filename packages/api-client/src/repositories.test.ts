@@ -960,4 +960,59 @@ describe('użytkownicy (akcje zbiorcze)', () => {
 
     expect(result.ok).toBe(false)
   })
+
+  it('publicSignupOptions cacheuje publiczną listę pielgrzymek i działa offline po pierwszym pobraniu', async () => {
+    const repo = new PilgrimagesRepository(client())
+    installFetch(() =>
+      jsonResponse({
+        items: [
+          {
+            id: 'p1',
+            name: 'Pielgrzymka 2027',
+            slug: '2027',
+            start_date: '2027-08-05',
+            end_date: '2027-08-14',
+            enrollment_open: true,
+          },
+        ],
+      }),
+    )
+
+    const online = await repo.publicSignupOptions()
+    expect(online.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('offline')
+    })
+
+    const offline = await repo.publicSignupOptions()
+    expect(offline.ok).toBe(true)
+    if (offline.ok) {
+      expect(offline.data[0]?.id).toBe('p1')
+    }
+  })
+
+  it('wyszukiwanie w śpiewniku offline filtruje lokalnie z wczytanego wcześniej cache strony', async () => {
+    const repo = new SongsRepository(client())
+    installFetch(() =>
+      listBody([
+        songRecord({ id: 's1', slug: 'barka', title: 'Barka' }),
+        songRecord({ id: 's2', slug: 'chwalmy', title: 'Chwalmy Pana' }),
+      ]),
+    )
+
+    const first = await repo.page('p1', { page: 1, perPage: 30 })
+    expect(first.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('offline')
+    })
+
+    const searched = await repo.page('p1', { page: 1, perPage: 30, search: 'barka' })
+    expect(searched.ok).toBe(true)
+    if (searched.ok) {
+      expect(searched.data.items).toHaveLength(1)
+      expect(searched.data.items[0]?.slug).toBe('barka')
+    }
+  })
 })

@@ -3,6 +3,7 @@
 import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { parseTimestamp } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import AddToCalendarButton from '@/features/plan/components/AddToCalendarButton.vue'
@@ -20,8 +21,10 @@ const session = useSessionStore()
 const calendar = useCalendarFeed()
 
 const event = computed(() => library.eventBySlug(String(route.params.slug)))
-const time = (value?: string): string =>
-  value ? new Date(value).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
+const time = (value?: string): string => {
+  const parsed = parseTimestamp(value)
+  return parsed ? parsed.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
+}
 const navigationUrl = computed(() =>
   event.value?.lat != null && event.value.lng != null
     ? buildNavigationUrl(event.value.lat, event.value.lng, { label: event.value.placeName ?? '' })

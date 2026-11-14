@@ -176,23 +176,75 @@ const saveButton = (wrapper: {
 }
 
 describe('attachmentError', () => {
-  it('przepuszcza PDF/DOC i zdjęcia w limitach', () => {
+  it('przepuszcza PDF/DOC/DOCX, obrazy (PNG/JPG/WEBP/GIF) i nagrania (MP3/WAV/MP4/WEBM) w dokumentach', () => {
     expect(attachmentError(pdfFile(), 'document')).toBeNull()
+    expect(
+      attachmentError(
+        new File(['x'], 'instrukcja.docx', {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        }),
+        'document',
+        'documents',
+      ),
+    ).toBeNull()
+    expect(
+      attachmentError(
+        new File(['x'], 'instrukcja.doc', { type: 'application/msword' }),
+        'document',
+        'documents',
+      ),
+    ).toBeNull()
+    expect(attachmentError(jpgFile('mapa.jpg'), 'document', 'documents')).toBeNull()
+    expect(
+      attachmentError(new File(['x'], 'schemat.png', { type: 'image/png' }), 'document', 'documents'),
+    ).toBeNull()
+    expect(
+      attachmentError(new File(['x'], 'plakat.webp', { type: 'image/webp' }), 'document', 'documents'),
+    ).toBeNull()
+    expect(
+      attachmentError(new File(['x'], 'konferencja.mp3', { type: 'audio/mpeg' }), 'document', 'documents'),
+    ).toBeNull()
+    expect(
+      attachmentError(new File(['x'], 'nagranie.wav', { type: 'audio/wav' }), 'document', 'documents'),
+    ).toBeNull()
+    expect(
+      attachmentError(new File(['x'], 'instrukcja.mp4', { type: 'video/mp4' }), 'document', 'documents'),
+    ).toBeNull()
     expect(attachmentError(jpgFile(), 'image')).toBeNull()
   })
 
-  it('odrzuca zły typ z kluczem i18n zakresu', () => {
+  it('odrzuca pliki SVG (ochrona przed Stored XSS) w obrazach, aktualnościach i dokumentach', () => {
+    const svgMime = new File(['<svg><script>alert(1)</script></svg>'], 'wektor.svg', {
+      type: 'image/svg+xml',
+    })
+    const svgEmptyType = new File(['<svg/>'], 'ikona.svg', { type: '' })
+    expect(attachmentError(svgMime, 'document', 'documents')).toBe('documents.fileBadType')
+    expect(attachmentError(svgEmptyType, 'document', 'documents')).toBe('documents.fileBadType')
+    expect(attachmentError(svgMime, 'document', 'news')).toBe('news.fileBadType')
+    expect(attachmentError(svgMime, 'image', 'news')).toBe('news.imageBadType')
+  })
+
+  it('odrzuca zły typ z kluczem i18n zakresu i pilnuje limitu news (20 MB, PDF/DOC/DOCX) vs documents (50 MB)', () => {
     const exe = new File(['x'], 'program.exe', { type: 'application/x-msdownload' })
     expect(attachmentError(exe, 'document')).toBe('news.fileBadType')
     expect(attachmentError(exe, 'document', 'documents')).toBe('documents.fileBadType')
     expect(attachmentError(pdfFile(), 'image')).toBe('news.imageBadType')
+
+    const audio = new File(['x'], 'nagranie.mp3', { type: 'audio/mpeg' })
+    expect(attachmentError(audio, 'document', 'news')).toBe('news.fileBadType')
+
+    const overNewsLimit = new File(['x'], 'ogloszenie.pdf', { type: 'application/pdf' })
+    Object.defineProperty(overNewsLimit, 'size', { value: 21 * 1024 * 1024 })
+    expect(attachmentError(overNewsLimit, 'document', 'news')).toBe('news.fileTooBig')
+    expect(attachmentError(overNewsLimit, 'document', 'documents')).toBeNull()
   })
 
   it('odrzuca za duży plik', () => {
-    const big = new File([new Uint8Array(21 * 1024 * 1024)], 'duzy.pdf', {
+    const big = new File([new Uint8Array(51 * 1024 * 1024)], 'duzy.pdf', {
       type: 'application/pdf',
     })
     expect(attachmentError(big, 'document')).toBe('news.fileTooBig')
+    expect(attachmentError(big, 'document', 'documents')).toBe('documents.fileTooBig')
   })
 
   it('zdjęcie z pustym file.type przechodzi po rozszerzeniu (WebView)', () => {
@@ -293,19 +345,27 @@ describe('DocumentFormDialog', () => {
     wrapper.unmount()
   })
 
-  it('odchudzony: brak pola fileUrl, hintu zewnętrznego i kolejności w DOM', async () => {
+  it('obsługuje pole linku (fileUrl) obok wyboru pliku (docx, png, jpg, nagrania)', async () => {
+    createDoc.mockResolvedValue(okDoc({ fileUrl: 'https://example.org/materialy' }))
     const wrapper = mountDialog()
     await flushPromises()
 
-    const text = document.body.textContent ?? ''
-    expect(text, 'hint zewnętrzny nadal w DOM').not.toContain('…albo link')
-    expect(text, 'etykieta Adres pliku nadal w DOM').not.toContain('Adres pliku')
     const labels = wrapper.findAllComponents(QInput).map((i) => String(i.props('label') ?? ''))
-    expect(labels, `nieoczekiwane inputy: ${labels.join(', ')}`).toEqual(['Nazwa', 'Opis'])
+    expect(labels).toEqual(['Nazwa', 'Opis', 'Adres pliku'])
+
+    await wrapper.findAllComponents(QInput)[0]?.setValue('Materiały zewnętrzne')
+    await wrapper.findAllComponents(QInput)[2]?.setValue('https://example.org/materialy')
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(createDoc).toHaveBeenCalledTimes(1)
+    const payload = createDoc.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(payload.name).toBe('Materiały zewnętrzne')
+    expect(payload.fileUrl).toBe('https://example.org/materialy')
     wrapper.unmount()
   })
 
-  it('odchudzony: payload bez fileUrl i sortOrder', async () => {
+  it('odchudzony: pusty link nie wysyła fileUrl ani sortOrder', async () => {
     createDoc.mockResolvedValue(okDoc())
     const wrapper = mountDialog()
     await flushPromises()

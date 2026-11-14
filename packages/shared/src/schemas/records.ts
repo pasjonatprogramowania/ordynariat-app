@@ -467,3 +467,140 @@ export const pilgrimageDocumentRecordSchema = z.object({
 export type PersonRecord = z.infer<typeof personRecordSchema>
 export type NewsRecord = z.infer<typeof newsRecordSchema>
 export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSchema>
+
+/* ------------------------------------------------------------------ */
+/* Czat (ADR-0048)                                                      */
+/* ------------------------------------------------------------------ */
+
+const chatRoomType = z.enum(['pilgrimage', 'group', 'direct'])
+const chatMessageType = z.enum(['text', 'image', 'video', 'audio', 'file', 'poll', 'system'])
+const chatPinKind = z.enum(['pin', 'announcement', 'reminder'])
+const chatSystemKind = z.enum(['history_shared', 'room_info', 'pin_added'])
+const jsonStringArray = z.union([z.array(z.string()), z.string(), z.null()]).optional()
+const jsonRecordField = z.union([z.record(z.string(), z.unknown()), z.string(), z.null()]).optional()
+
+export const chatRoomRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  group: optionalRelation,
+  room_type: z.union([chatRoomType, z.literal(''), z.null()]).optional(),
+  dm_participants: jsonStringArray,
+  dm_pair_key: optionalText(160),
+  dm_labels: jsonRecordField,
+  name: text(200),
+  description: optionalText(500),
+  last_message_at: optionalText(64),
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export const chatMessageRecordSchema = z.object({
+  id,
+  room: text(32),
+  author: text(32),
+  author_name: text(120),
+  body: optionalText(4000),
+  type: chatMessageType,
+  attachments: z.array(z.string()).optional().nullable(),
+  link_urls: z.array(z.string()).optional().nullable(),
+  poll: optionalRelation,
+  pilgrimage: text(32),
+  group: optionalRelation,
+  room_type: z.union([chatRoomType, z.literal(''), z.null()]).optional(),
+  dm_participants: jsonStringArray,
+  reply_to: optionalRelation,
+  reply_preview: optionalText(180),
+  reply_author_name: optionalText(120),
+  mentions: jsonStringArray,
+  system_kind: z.union([chatSystemKind, z.literal(''), z.null()]).optional(),
+  system_meta: jsonRecordField,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export const chatPinRecordSchema = z.object({
+  id,
+  room: text(32),
+  message: optionalRelation,
+  pilgrimage: text(32),
+  group: optionalRelation,
+  room_type: z.union([chatRoomType, z.literal(''), z.null()]).optional(),
+  dm_participants: jsonStringArray,
+  kind: chatPinKind,
+  title: optionalText(160),
+  body: text(1200),
+  map_point: optionalRelation,
+  author: text(32),
+  author_name: text(120),
+  expires_at: optionalText(64),
+  event_at: optionalText(64),
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export const chatRoomPrefRecordSchema = z.object({
+  id,
+  room: text(32),
+  user: text(32),
+  muted: optionalBool,
+  last_shared_at: optionalText(64),
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export const chatDirectoryEntrySchema = z.object({
+  userId: text(32),
+  displayName: text(120),
+  roleLabel: text(80),
+  groupId: optionalText(32),
+  groupName: optionalText(120),
+  isStaff: z.boolean().optional().default(false),
+  contactPhone: optionalText(40),
+})
+
+export const chatDirectoryResponseSchema = z.object({
+  items: z.array(chatDirectoryEntrySchema),
+  pilgrimagePhone: optionalText(40),
+  groupPhones: z.record(z.string(), z.string()).optional().default({}),
+})
+
+export const chatReactionRecordSchema = z.object({
+  id,
+  message: text(32),
+  user: text(32),
+  emoji: text(32),
+  created: optionalText(64),
+})
+
+export const chatPollOptionRecordSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+})
+
+export const chatPollRecordSchema = z.object({
+  id,
+  room: text(32),
+  author: text(32),
+  question: text(300),
+  options: z.array(chatPollOptionRecordSchema),
+  multi: optionalBool,
+  closes_at: optionalText(64),
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export const chatPollVoteRecordSchema = z.object({
+  id,
+  poll: text(32),
+  user: text(32),
+  option_id: text(64),
+  created: optionalText(64),
+})
+
+export type ChatRoomRecord = z.infer<typeof chatRoomRecordSchema>
+export type ChatMessageRecord = z.infer<typeof chatMessageRecordSchema>
+export type ChatPinRecord = z.infer<typeof chatPinRecordSchema>
+export type ChatRoomPrefRecord = z.infer<typeof chatRoomPrefRecordSchema>
+export type ChatReactionRecord = z.infer<typeof chatReactionRecordSchema>
+export type ChatPollRecord = z.infer<typeof chatPollRecordSchema>
+export type ChatPollVoteRecord = z.infer<typeof chatPollVoteRecordSchema>

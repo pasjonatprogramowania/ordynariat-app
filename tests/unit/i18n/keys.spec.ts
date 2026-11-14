@@ -60,13 +60,18 @@ const prefixesFor = (app: string): string[] =>
     .map((entry) => entry.split('  ← ')[0])
     .filter(
       (prefix) =>
-        prefix.endsWith('.') && dynamic.some((entry) => entry.startsWith(prefix) && entry.includes(app)),
+        prefix.endsWith('.') &&
+        dynamic.some(
+          (entry) => entry.startsWith(prefix) && (entry.includes(app) || entry.includes('packages/ui/src')),
+        ),
     )
 
 const usedInApp = (app: string): Set<string> => {
   const keys = new Set<string>()
   for (const [key, locs] of used) {
-    if (locs.some((loc) => loc.startsWith(`${app}/`))) keys.add(key)
+    if (locs.some((loc) => loc.startsWith(`${app}/`) || loc.startsWith('packages/ui/src/'))) {
+      keys.add(key)
+    }
   }
   return keys
 }
@@ -171,6 +176,11 @@ describe('i18n — spójność kluczy (T-13)', () => {
     for (const [key, locs] of used) {
       if (key.startsWith('__')) continue
       for (const loc of locs) {
+        if (loc.startsWith('packages/ui/src/')) {
+          if (!webKeys.has(key)) missing.push(`${key} (web) ← ${loc}`)
+          if (!adminKeys.has(key)) missing.push(`${key} (admin) ← ${loc}`)
+          continue
+        }
         const keys = loc.startsWith('apps/web/') ? webKeys : loc.startsWith('apps/admin/') ? adminKeys : null
         if (keys && !keys.has(key)) missing.push(`${key} ← ${loc}`)
       }

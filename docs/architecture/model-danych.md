@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji dee7ebb 2026-11-09 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji ff62e02 2026-11-12 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -580,6 +580,99 @@ erDiagram
         number record_count
         autodate updated
         relation user "-> users"
+    }
+    chat_messages {
+        file attachments
+        relation author "-> users"
+        text author_name "wymagane"
+        text body
+        autodate created
+        relation dm_participants "-> users"
+        relation group "-> groups"
+        json link_urls
+        json mentions
+        relation pilgrimage "-> pilgrimages"
+        relation poll "-> chat_polls"
+        text reply_author_name
+        text reply_preview
+        relation reply_to "-> chat_messages"
+        relation room "-> chat_rooms"
+        text room_type
+        text system_kind
+        json system_meta
+        select type "wymagane"
+        autodate updated
+    }
+    chat_pins {
+        relation author "-> users"
+        text author_name "wymagane"
+        text body "wymagane"
+        relation dm_participants "-> users"
+        date event_at
+        date expires_at
+        relation group "-> groups"
+        select kind "wymagane"
+        relation map_point "-> map_points"
+        relation message "-> chat_messages"
+        relation pilgrimage "-> pilgrimages"
+        relation room "-> chat_rooms"
+        text room_type
+        text title
+    }
+    chat_poll_votes {
+        autodate created
+        text option_id "wymagane"
+        relation poll "-> chat_polls"
+        autodate updated
+        relation user "-> users"
+    }
+    chat_polls {
+        relation author "-> users"
+        date closes_at
+        autodate created
+        bool multi
+        json options "wymagane"
+        text question "wymagane"
+        relation room "-> chat_rooms"
+        autodate updated
+    }
+    chat_push_outbox {
+        number attempts
+        text body "wymagane"
+        autodate created
+        text last_error
+        relation room "-> chat_rooms"
+        date sent_at
+        text title "wymagane"
+        autodate updated
+        text url "wymagane"
+        relation user "-> users"
+    }
+    chat_reactions {
+        autodate created
+        text emoji "wymagane"
+        relation message "-> chat_messages"
+        autodate updated
+        relation user "-> users"
+    }
+    chat_room_prefs {
+        date last_shared_at
+        bool muted
+        relation room "-> chat_rooms"
+        relation user "-> users"
+    }
+    chat_rooms {
+        autodate created
+        text description
+        json dm_labels
+        text dm_pair_key
+        relation dm_participants "-> users"
+        relation group "-> groups"
+        date last_message_at
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        select room_type
+        autodate updated
     }
     content_imports {
         autodate created
@@ -906,14 +999,31 @@ erDiagram
         text phone
         select role "wymagane"
     }
+    chat_messages ||--o{ chat_messages : reply_to
+    chat_messages ||--o{ chat_pins : message
+    chat_messages ||--o{ chat_reactions : message
+    chat_polls ||--o{ chat_messages : poll
+    chat_polls ||--o{ chat_poll_votes : poll
+    chat_rooms ||--o{ chat_messages : room
+    chat_rooms ||--o{ chat_pins : room
+    chat_rooms ||--o{ chat_polls : room
+    chat_rooms ||--o{ chat_push_outbox : room
+    chat_rooms ||--o{ chat_room_prefs : room
     events ||--o{ push_outbox : event
+    groups ||--o{ chat_messages : group
+    groups ||--o{ chat_pins : group
+    groups ||--o{ chat_rooms : group
     groups ||--o{ participants : group
     groups ||--o{ users : guardian_group
     groups }o--o{ events : groups
+    map_points ||--o{ chat_pins : map_point
     map_points ||--o{ map_routes : from
     map_points ||--o{ map_routes : to
     participants ||--o{ groups : leader_participant
     pilgrimages ||--o{ access_logs : pilgrimage
+    pilgrimages ||--o{ chat_messages : pilgrimage
+    pilgrimages ||--o{ chat_pins : pilgrimage
+    pilgrimages ||--o{ chat_rooms : pilgrimage
     pilgrimages ||--o{ content_imports : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
     pilgrimages ||--o{ events : pilgrimage
@@ -935,12 +1045,22 @@ erDiagram
     pilgrimages ||--o{ users : assigned_pilgrimage
     plan_days ||--o{ events : day
     users ||--o{ access_logs : user
+    users ||--o{ chat_messages : author
+    users ||--o{ chat_pins : author
+    users ||--o{ chat_poll_votes : user
+    users ||--o{ chat_polls : author
+    users ||--o{ chat_push_outbox : user
+    users ||--o{ chat_reactions : user
+    users ||--o{ chat_room_prefs : user
     users ||--o{ data_requests : user
     users ||--o{ deletion_tokens : user
     users ||--o{ favorites : user
     users ||--o{ participants : user
     users ||--o{ push_subscriptions : user
     users ||--o{ user_points : user
+    users }o--o{ chat_messages : dm_participants
+    users }o--o{ chat_pins : dm_participants
+    users }o--o{ chat_rooms : dm_participants
 ```
 
 ### Tabela: pole → dane osobowe → retencja
@@ -956,6 +1076,83 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| chat_messages.attachments | file | nie | brak danych osobowych |
+| chat_messages.author | relation | nie | brak danych osobowych |
+| chat_messages.author_name | text | nie | brak danych osobowych |
+| chat_messages.body | text | nie | brak danych osobowych |
+| chat_messages.created | autodate | nie | brak danych osobowych |
+| chat_messages.dm_participants | relation | nie | brak danych osobowych |
+| chat_messages.group | relation | nie | brak danych osobowych |
+| chat_messages.link_urls | json | nie | brak danych osobowych |
+| chat_messages.mentions | json | nie | brak danych osobowych |
+| chat_messages.pilgrimage | relation | nie | brak danych osobowych |
+| chat_messages.poll | relation | nie | brak danych osobowych |
+| chat_messages.reply_author_name | text | nie | brak danych osobowych |
+| chat_messages.reply_preview | text | nie | brak danych osobowych |
+| chat_messages.reply_to | relation | nie | brak danych osobowych |
+| chat_messages.room | relation | nie | brak danych osobowych |
+| chat_messages.room_type | text | nie | brak danych osobowych |
+| chat_messages.system_kind | text | nie | brak danych osobowych |
+| chat_messages.system_meta | json | nie | brak danych osobowych |
+| chat_messages.type | select | nie | brak danych osobowych |
+| chat_messages.updated | autodate | nie | brak danych osobowych |
+| chat_pins.author | relation | nie | brak danych osobowych |
+| chat_pins.author_name | text | nie | brak danych osobowych |
+| chat_pins.body | text | nie | brak danych osobowych |
+| chat_pins.dm_participants | relation | nie | brak danych osobowych |
+| chat_pins.event_at | date | nie | brak danych osobowych |
+| chat_pins.expires_at | date | nie | brak danych osobowych |
+| chat_pins.group | relation | nie | brak danych osobowych |
+| chat_pins.kind | select | nie | brak danych osobowych |
+| chat_pins.map_point | relation | nie | brak danych osobowych |
+| chat_pins.message | relation | nie | brak danych osobowych |
+| chat_pins.pilgrimage | relation | nie | brak danych osobowych |
+| chat_pins.room | relation | nie | brak danych osobowych |
+| chat_pins.room_type | text | nie | brak danych osobowych |
+| chat_pins.title | text | nie | brak danych osobowych |
+| chat_poll_votes.created | autodate | nie | brak danych osobowych |
+| chat_poll_votes.option_id | text | nie | brak danych osobowych |
+| chat_poll_votes.poll | relation | nie | brak danych osobowych |
+| chat_poll_votes.updated | autodate | nie | brak danych osobowych |
+| chat_poll_votes.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_polls.author | relation | nie | brak danych osobowych |
+| chat_polls.closes_at | date | nie | brak danych osobowych |
+| chat_polls.created | autodate | nie | brak danych osobowych |
+| chat_polls.multi | bool | nie | brak danych osobowych |
+| chat_polls.options | json | nie | brak danych osobowych |
+| chat_polls.question | text | nie | brak danych osobowych |
+| chat_polls.room | relation | nie | brak danych osobowych |
+| chat_polls.updated | autodate | nie | brak danych osobowych |
+| chat_push_outbox.attempts | number | nie | brak danych osobowych |
+| chat_push_outbox.body | text | nie | brak danych osobowych |
+| chat_push_outbox.created | autodate | nie | brak danych osobowych |
+| chat_push_outbox.last_error | text | nie | brak danych osobowych |
+| chat_push_outbox.room | relation | nie | brak danych osobowych |
+| chat_push_outbox.sent_at | date | nie | brak danych osobowych |
+| chat_push_outbox.title | text | nie | brak danych osobowych |
+| chat_push_outbox.updated | autodate | nie | brak danych osobowych |
+| chat_push_outbox.url | text | nie | brak danych osobowych |
+| chat_push_outbox.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_reactions.created | autodate | nie | brak danych osobowych |
+| chat_reactions.emoji | text | nie | brak danych osobowych |
+| chat_reactions.message | relation | nie | brak danych osobowych |
+| chat_reactions.updated | autodate | nie | brak danych osobowych |
+| chat_reactions.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_prefs.last_shared_at | date | nie | brak danych osobowych |
+| chat_room_prefs.muted | bool | nie | brak danych osobowych |
+| chat_room_prefs.room | relation | nie | brak danych osobowych |
+| chat_room_prefs.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_rooms.created | autodate | nie | brak danych osobowych |
+| chat_rooms.description | text | nie | brak danych osobowych |
+| chat_rooms.dm_labels | json | nie | brak danych osobowych |
+| chat_rooms.dm_pair_key | text | nie | brak danych osobowych |
+| chat_rooms.dm_participants | relation | nie | brak danych osobowych |
+| chat_rooms.group | relation | nie | brak danych osobowych |
+| chat_rooms.last_message_at | date | nie | brak danych osobowych |
+| chat_rooms.name | text | tak | okres pielgrzymki + 12 mies. |
+| chat_rooms.pilgrimage | relation | nie | brak danych osobowych |
+| chat_rooms.room_type | select | nie | brak danych osobowych |
+| chat_rooms.updated | autodate | nie | brak danych osobowych |
 | content_imports.created | autodate | nie | brak danych osobowych |
 | content_imports.imported_at | date | nie | brak danych osobowych |
 | content_imports.items | number | nie | brak danych osobowych |
@@ -1240,6 +1437,23 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 - `(systemowa)` — kolekcja wbudowana PocketBase (`_otps`, `_superusers`), nie pochodzi z migracji.
 - Kolumna „Dane osobowe" wynika ze stałej `PERSONAL_FIELDS` w `scripts/gen-erd.mjs`; „Retencja" — z mapy retencji w tym samym skrypcie.
 <!-- ERD:END -->
+
+
+### 3.20 Kolekcje czatu (ADR-0048, ADR-0049)
+
+| Kolekcja | Kluczowe pola | Uwagi |
+| --- | --- | --- |
+| `chat_rooms` | `pilgrimage`, `group`, `room_type`, `dm_participants`, `dm_pair_key`, `dm_labels`, `name`, `description`, `last_message_at` | Pokoje: pielgrzymka, grupa oraz prywatne 1-na-1 (`direct` wyłącznie dla `dm_participants`). |
+| `chat_messages` | `room`, `author`, `author_name`, `body`, `type`, `reply_to`, `reply_preview`, `reply_author_name`, `mentions`, `system_kind`, `system_meta`, `attachments`, `link_urls`, `poll`, `pilgrimage`, `group`, `room_type`, `dm_participants` | Treść, odpowiedzi, wzmianki, wpisy systemowe i załączniki. Pola kontekstowe walidowane/kopiowane hookiem. |
+| `chat_reactions` | `message`, `user`, `emoji` | Reakcje emoji; unikalność `(message,user,emoji)`. |
+| `chat_polls` | `room`, `author`, `question`, `options`, `multi`, `closes_at` | Ankieta powiązana z wiadomością typu `poll`. |
+| `chat_poll_votes` | `poll`, `user`, `option_id` | Głosy użytkowników. |
+| `chat_pins` | `room`, `message`, `kind`, `title`, `body`, `map_point`, `author`, `author_name`, `expires_at`, `event_at` | Przypięcia wiadomości, ogłoszenia i przypomnienia z terminem wygasania. |
+| `chat_room_prefs` | `room`, `user`, `muted`, `last_shared_at` | Preferencje użytkownika per pokój (wyciszenie powiadomień push). |
+| `chat_push_outbox` | `user`, `room`, `title`, `body`, `url`, `attempts`, `last_error`, `sent_at` | Kolejka powiadomień per odbiorca; retencja 24 h (pomija wyciszone pokoje). |
+
+Reguły dostępu i uwagi bezpieczeństwa: patrz `reguly-dostepu.md`, [ADR-0048](../adr/0048-czat-pielgrzymki.md) oraz [ADR-0049](../adr/0049-komunikacja-admin-i-rozszerzenia-czatu.md). Dostęp do pokojów pielgrzymkowych i grupowych obejmuje uczestników, opiekunów oraz organizatorów danej pielgrzymki, natomiast rozmowy `direct` są ściśle izolowane dla dwójki `dm_participants`.
+
 
 ## 6. Migracja z prototypu
 

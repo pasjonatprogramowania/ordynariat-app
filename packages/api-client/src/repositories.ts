@@ -106,7 +106,7 @@ import type {
   User,
   UserPoint,
 } from '@ordynariat/shared'
-import { cachedResult, cachedResultOnce, clearCache } from './cache.js'
+import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor } from './cache.js'
 import type { PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
@@ -346,22 +346,32 @@ export class PilgrimagesRepository extends BaseRepository {
    * Osobny endpoint zwraca wyłącznie pola formularza - bez kontaktów
    * organizatora i tokenu ICS, których nie wolno pokazywać anonimowym.
    */
-  async publicSignupOptions(): Promise<Result<PublicPilgrimage[]>> {
-    try {
-      const response = await this.client.get<{ items?: unknown }>('/api/ordynariat/pilgrimages/public', {
-        token: '',
-      })
-      const items = Array.isArray(response?.items) ? response.items : []
-      const decoded: PublicPilgrimage[] = []
-      for (const item of items) {
-        const result = toPublicPilgrimage(item)
-        if (!result.ok) return result
-        decoded.push(result.data)
-      }
-      return ok(decoded)
-    } catch (error) {
-      return fail(toAppError(error))
-    }
+  async publicSignupOptions(
+    options: RequestOptions & { fresh?: boolean } = {},
+  ): Promise<Result<PublicPilgrimage[]>> {
+    return cachedResult(
+      COLLECTIONS.pilgrimages,
+      'public-signup',
+      async () => {
+        try {
+          const response = await this.client.get<{ items?: unknown }>('/api/ordynariat/pilgrimages/public', {
+            token: '',
+          })
+          const items = Array.isArray(response?.items) ? response.items : []
+          const decoded: PublicPilgrimage[] = []
+          for (const item of items) {
+            const result = toPublicPilgrimage(item)
+            if (!result.ok) return result
+            decoded.push(result.data)
+          }
+          return ok(decoded)
+        } catch (error) {
+          return fail(toAppError(error))
+        }
+      },
+      this.cacheNamespace,
+      { fresh: options.fresh === true },
+    )
   }
 
   async create(input: Partial<Pilgrimage>): Promise<Result<Pilgrimage>> {
@@ -474,6 +484,37 @@ export class GroupsRepository extends BaseRepository {
 /* Treści pielgrzymki - wspólna baza (dzień, wydarzenie, pieśń, ...)   */
 /* ------------------------------------------------------------------ */
 
+const OFFLINE_SEARCH_FIELDS = new Set([
+  'title',
+  'subtitle',
+  'body',
+  'category',
+  'searchText',
+  'lines',
+  'tags',
+  'slug',
+])
+
+const matchesOfflineSearch = (item: unknown, normalizedQuery: string): boolean => {
+  if (!normalizedQuery || typeof item !== 'object' || item === null) return false
+  for (const [key, value] of Object.entries(item)) {
+    if (!OFFLINE_SEARCH_FIELDS.has(key)) continue
+    if (typeof value === 'string' && normalizeSearchText(value).includes(normalizedQuery)) return true
+    if (
+      Array.isArray(value) &&
+      value.some((entry) => typeof entry === 'string' && normalizeSearchText(entry).includes(normalizedQuery))
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+const recordIdOf = (item: unknown): string | undefined =>
+  typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string'
+    ? item.id
+    : undefined
+
 abstract class PilgrimageContentRepository<T, TInput extends object> extends BaseRepository {
   protected abstract readonly collection: string
   protected abstract readonly decoder: Decoder<T>
@@ -502,10 +543,56 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     })
   }
 
+  private readCachedSearchMatches(
+    pilgrimageId: string,
+    perPage: number,
+    sort: string,
+    category: string,
+    filterScope: string,
+    search: string,
+  ): T[] | null {
+    const ttl = ttlFor(this.collection)
+    const normalized = normalizeSearchText(search)
+    const seen = new Set<string>()
+    const matched: T[] = []
+    let foundAnyPage = false
+    const scan = (catScope: string, enforceCategory: boolean): void => {
+      for (let p = 1; p <= 5; p += 1) {
+        const key = cacheKey(
+          this.collection,
+          `${pilgrimageId}:p${p}:n${perPage}:s${sort || 'default'}:c${catScope}${filterScope}`,
+          this.cacheNamespace,
+        )
+        const cached = readCache<Paginated<T>>(key, ttl, true)
+        if (!cached?.data?.items) continue
+        foundAnyPage = true
+        for (const item of cached.data.items) {
+          const id = recordIdOf(item)
+          if (id && seen.has(id)) continue
+          if (
+            enforceCategory &&
+            category &&
+            typeof item === 'object' &&
+            item !== null &&
+            'category' in item &&
+            item.category !== category
+          ) {
+            continue
+          }
+          if (!matchesOfflineSearch(item, normalized)) continue
+          if (id) seen.add(id)
+          matched.push(item)
+        }
+      }
+    }
+    scan(category || 'all', false)
+    if (!foundAnyPage && category) scan('all', true)
+    return foundAnyPage ? matched : null
+  }
+
   /**
    * Strona treści z filtrem pielgrzymki i opcjonalnym wyszukiwaniem serwerowym
-   * (`title ~ q || <pole> ~ q`). Wynik wyszukiwania nie jest cache'owany - cache
-   * obejmuje wyłącznie pełne strony treści (F-04).
+   * (`title ~ q || <pole> ~ q`). Offline przeszukuje zapisane w cache strony.
    */
   protected async searchPage(pilgrimageId: string, options: ListOptions): Promise<Result<Paginated<T>>> {
     const page = options.page ?? 1
@@ -527,9 +614,18 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     if (category) conditions.push(`category = "${escapeFilterValue(category)}"`)
     const filter = conditions.join(' && ')
     const query = { page, perPage, filter, ...(sort ? { sort } : {}) }
-    // Wynik wyszukiwania nie jest cache'owany; strony z kategorią i sortowaniem tak.
-    if (search) return this.listPageRecords(this.collection, this.decoder, query)
     const filterScope = options.filter ? `:f${options.filter}` : ''
+    if (search) {
+      const live = await this.listPageRecords(this.collection, this.decoder, query)
+      if (live.ok || !live.error.retryable) return live
+      const matched = this.readCachedSearchMatches(pilgrimageId, perPage, sort, category, filterScope, search)
+      if (!matched) return live
+      return {
+        ok: true,
+        stale: true,
+        data: { page: 1, perPage, totalItems: matched.length, totalPages: 1, items: matched },
+      }
+    }
     return cachedResultOnce(
       this.collection,
       `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}${filterScope}`,

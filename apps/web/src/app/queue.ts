@@ -34,20 +34,119 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
       )
     }
 
+    if (write.kind === 'chat.message.send') {
+      if (!isRecord(write.payload) || typeof write.payload.room !== 'string') {
+        return invalid('Nieprawidłowe dane wiadomości w kolejce.')
+      }
+      return ok(
+        await client.create(
+          'chat_messages',
+          {
+            room: write.payload.room,
+            body: typeof write.payload.body === 'string' ? write.payload.body : '',
+            type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
+            pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
+            group: typeof write.payload.group === 'string' ? write.payload.group : '',
+            ...(typeof write.payload.reply_to === 'string' && write.payload.reply_to
+              ? { reply_to: write.payload.reply_to }
+              : {}),
+            ...(Array.isArray(write.payload.mentions) ? { mentions: write.payload.mentions } : {}),
+            author_name: '',
+          },
+          { headers },
+        ),
+      )
+    }
+
+    if (write.kind === 'chat.reaction.toggle') {
+      if (
+        !isRecord(write.payload) ||
+        typeof write.payload.message !== 'string' ||
+        typeof write.payload.emoji !== 'string'
+      ) {
+        return invalid('Nieprawidłowe dane reakcji w kolejce.')
+      }
+      return ok(
+        await client.create(
+          'chat_reactions',
+          { message: write.payload.message, user: userId ?? '', emoji: write.payload.emoji },
+          { headers },
+        ),
+      )
+    }
+
+    if (write.kind === 'chat.poll.vote') {
+      if (
+        !isRecord(write.payload) ||
+        typeof write.payload.poll !== 'string' ||
+        typeof write.payload.optionId !== 'string'
+      ) {
+        return invalid('Nieprawidłowe dane głosu w kolejce.')
+      }
+      return ok(
+        await client.create(
+          'chat_poll_votes',
+          { poll: write.payload.poll, option_id: write.payload.optionId, user: userId ?? '' },
+          { headers },
+        ),
+      )
+    }
+
+    if (write.kind === 'chat.poll.create') {
+      if (
+        !isRecord(write.payload) ||
+        typeof write.payload.room !== 'string' ||
+        typeof write.payload.question !== 'string' ||
+        !Array.isArray(write.payload.options)
+      ) {
+        return invalid('Nieprawidłowe dane ankiety w kolejce.')
+      }
+      const poll = (await client.create(
+        'chat_polls',
+        {
+          room: write.payload.room,
+          question: write.payload.question,
+          options: write.payload.options,
+          multi: !!write.payload.multi,
+          author: userId ?? '',
+        },
+        { headers },
+      )) as { id?: string }
+      if (poll && typeof poll.id === 'string') {
+        await client.create(
+          'chat_messages',
+          {
+            room: write.payload.room,
+            body: write.payload.question,
+            type: 'poll',
+            poll: poll.id,
+            pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
+            group: typeof write.payload.group === 'string' ? write.payload.group : '',
+            author_name: '',
+          },
+          { headers },
+        )
+      }
+      return ok(poll)
+    }
+
     const registration = registrationFormSchema.safeParse(write.payload)
     if (!registration.success) return invalid('Nieprawidłowe dane zapisu na pielgrzymkę.')
-    // Wersja zgód nie jest częścią formularza, ale musi przetrwać kolejkę.
     const consentVersion =
       isRecord(write.payload) && typeof write.payload.consentVersion === 'string'
         ? write.payload.consentVersion
         : undefined
+    const payloadUserId =
+      isRecord(write.payload) && typeof write.payload.userId === 'string' ? write.payload.userId : undefined
     return ok(
       await client.create(
         'participants',
-        toRawParticipant({ ...registration.data, consentVersion, userId: userId ?? undefined }),
-        {
-          headers,
-        },
+        toRawParticipant({
+          ...registration.data,
+          consentVersion,
+          userId: payloadUserId ?? userId ?? undefined,
+        }),
+        { headers },
       ),
     )
   } catch (error) {

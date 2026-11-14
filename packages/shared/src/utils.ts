@@ -43,3 +43,26 @@ export const formatPhonePl = (value?: string | null): string => {
   if (digits.length !== 9) return raw
   return `+48 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)}`
 }
+
+const PB_SPACE_DATETIME_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)$/
+
+/**
+ * Zamienia separator spacji PocketBase (`YYYY-MM-DD HH:mm:ss...`) na `T`
+ * wymagane przez parser `Date` w Safari / iOS WebKit.
+ */
+export const normalizeTimestamp = (value?: string | null): string => {
+  const raw = (value ?? '').trim()
+  if (!raw) return ''
+  return raw.replace(PB_SPACE_DATETIME_RE, '$1T$2')
+}
+
+/**
+ * Bezpieczne parsowanie znacznika czasu ISO lub PocketBase — zwraca `null`
+ * zamiast `Invalid Date`, bezpieczne w Safari/WebKit.
+ */
+export const parseTimestamp = (value?: string | null): Date | null => {
+  const normalized = normalizeTimestamp(value)
+  if (!normalized) return null
+  const ms = Date.parse(normalized)
+  return Number.isNaN(ms) ? null : new Date(ms)
+}

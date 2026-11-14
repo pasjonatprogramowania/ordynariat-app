@@ -1,0 +1,571 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import {
+  QAvatar,
+  QBadge,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QDialog,
+  QIcon,
+  QImg,
+  QSlider,
+  QSpace,
+  QToolbar,
+  QToolbarTitle,
+} from 'quasar'
+import type { ChatMessage } from '@ordynariat/shared'
+import {
+  attachmentExtension,
+  classifyAttachmentKind,
+  displayAttachmentName,
+  type ChatAttachmentKind,
+} from '../../utils/chat.js'
+
+export interface ChatResolvedAttachmentItem {
+  key: string
+  message: ChatMessage
+  file: string
+  url: string
+  kind: ChatAttachmentKind
+  cleanName: string
+  ext: string
+}
+
+const props = defineProps<{
+  message?: ChatMessage
+  fileUrlResolver?: (msg: ChatMessage, filename: string) => string
+  items?: Array<{
+    message: ChatMessage
+    file: string
+    url: string
+    kind?: ChatAttachmentKind
+  }>
+}>()
+
+const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
+  if (props.items && props.items.length > 0) {
+    return props.items
+      .filter((entry) => Boolean(entry.url))
+      .map((entry, idx) => {
+        const kind = entry.kind || classifyAttachmentKind(entry.file, '', entry.message.type)
+        return {
+          key: `${entry.message.id}:${entry.file}:${idx}`,
+          message: entry.message,
+          file: entry.file,
+          url: entry.url,
+          kind,
+          cleanName: displayAttachmentName(entry.file),
+          ext: attachmentExtension(entry.file),
+        }
+      })
+  }
+  if (!props.message || !props.message.attachments?.length) return []
+  return props.message.attachments
+    .map((file, idx) => {
+      const url = props.fileUrlResolver ? props.fileUrlResolver(props.message!, file) : file
+      const kind = classifyAttachmentKind(file, '', props.message!.type)
+      return {
+        key: `${props.message!.id}:${file}:${idx}`,
+        message: props.message!,
+        file,
+        url,
+        kind,
+        cleanName: displayAttachmentName(file),
+        ext: attachmentExtension(file),
+      }
+    })
+    .filter((entry) => Boolean(entry.url))
+})
+
+const pdfDialogOpen = ref(false)
+const activePdf = ref<{ url: string; name: string } | null>(null)
+
+const imageDialogOpen = ref(false)
+const activeImage = ref<{ url: string; name: string } | null>(null)
+
+const videoDialogOpen = ref(false)
+const activeVideo = ref<{ url: string; name: string } | null>(null)
+
+function openPdf(item: ChatResolvedAttachmentItem): void {
+  activePdf.value = { url: item.url, name: item.cleanName }
+  pdfDialogOpen.value = true
+}
+
+function openImage(item: ChatResolvedAttachmentItem): void {
+  activeImage.value = { url: item.url, name: item.cleanName }
+  imageDialogOpen.value = true
+}
+
+const isCordova = computed(() => typeof window !== 'undefined' && Boolean(Reflect.get(window, 'cordova')))
+
+function openVideo(item: ChatResolvedAttachmentItem): void {
+  activeVideo.value = { url: item.url, name: item.cleanName }
+  videoDialogOpen.value = true
+}
+
+interface AudioPlaybackState {
+  playing: boolean
+  currentTime: number
+  duration: number
+}
+
+const audioElements = new Map<string, HTMLAudioElement>()
+const audioStates = reactive<Record<string, AudioPlaybackState>>({})
+
+function ensureAudioState(key: string): AudioPlaybackState {
+  if (!audioStates[key]) {
+    audioStates[key] = { playing: false, currentTime: 0, duration: 0 }
+  }
+  return audioStates[key]!
+}
+
+function setAudioRef(key: string, el: unknown): void {
+  if (el instanceof HTMLAudioElement) {
+    audioElements.set(key, el)
+    ensureAudioState(key)
+  } else {
+    audioElements.delete(key)
+  }
+}
+
+function onAudioMeta(key: string): void {
+  const el = audioElements.get(key)
+  const st = ensureAudioState(key)
+  if (el && Number.isFinite(el.duration) && el.duration > 0) {
+    st.duration = el.duration
+  }
+}
+
+function onAudioTime(key: string): void {
+  const el = audioElements.get(key)
+  const st = ensureAudioState(key)
+  if (el) {
+    st.currentTime = el.currentTime || 0
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      st.duration = el.duration
+    }
+  }
+}
+
+function onAudioPlay(key: string): void {
+  ensureAudioState(key).playing = true
+}
+
+function onAudioPause(key: string): void {
+  ensureAudioState(key).playing = false
+}
+
+function onAudioEnded(key: string): void {
+  const st = ensureAudioState(key)
+  st.playing = false
+  st.currentTime = 0
+}
+
+async function toggleAudio(key: string): Promise<void> {
+  const el = audioElements.get(key)
+  const st = ensureAudioState(key)
+  if (!el) return
+  if (st.playing) {
+    el.pause()
+    st.playing = false
+    return
+  }
+  for (const [otherKey, otherEl] of audioElements.entries()) {
+    if (otherKey !== key && !otherEl.paused) {
+      otherEl.pause()
+      ensureAudioState(otherKey).playing = false
+    }
+  }
+  try {
+    await el.play()
+    st.playing = true
+  } catch {
+    st.playing = false
+  }
+}
+
+function seekAudio(key: string, val: number | null): void {
+  if (val === null || !Number.isFinite(val)) return
+  const el = audioElements.get(key)
+  const st = ensureAudioState(key)
+  st.currentTime = val
+  if (el) {
+    try {
+      el.currentTime = val
+    } catch {
+      // Ignoruj w środowisku JSDOM bez załadowanego strumienia
+    }
+  }
+}
+
+function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
+  const total = Math.floor(seconds)
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`
+}
+
+onBeforeUnmount(() => {
+  for (const el of audioElements.values()) {
+    try {
+      el.pause()
+    } catch {
+      // Ignoruj
+    }
+  }
+  audioElements.clear()
+})
+</script>
+
+<template>
+  <div v-if="resolvedItems.length > 0" class="chat-attachments-list column q-gutter-y-xs q-my-xs">
+    <template v-for="item in resolvedItems" :key="item.key">
+      <!-- PDF -->
+      <QCard
+        v-if="item.kind === 'pdf'"
+        flat
+        bordered
+        class="chat-att-card chat-att-pdf"
+        data-testid="chat-att-pdf"
+      >
+        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
+          <QAvatar icon="mdi-file-pdf-box" color="negative" text-color="white" size="36px" rounded />
+          <div class="col ellipsis">
+            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+              {{ item.cleanName }}
+            </div>
+            <div class="row items-center q-gutter-x-xs">
+              <QBadge color="negative" outline label="PDF" />
+              <span class="text-caption">Dokument PDF</span>
+            </div>
+          </div>
+          <QBtn
+            flat
+            dense
+            no-caps
+            color="primary"
+            icon="mdi-eye-outline"
+            label="Podgląd"
+            data-testid="chat-pdf-preview-btn"
+            @click.stop="openPdf(item)"
+          />
+          <QBtn
+            flat
+            dense
+            round
+            icon="mdi-download"
+            :href="item.url"
+            :download="item.cleanName"
+            target="_blank"
+            rel="noopener"
+            aria-label="Pobierz PDF"
+          />
+        </QCardSection>
+      </QCard>
+
+      <!-- IMAGE (Quasar QImg + Lightbox QDialog) -->
+      <QCard
+        v-else-if="item.kind === 'image'"
+        flat
+        bordered
+        class="chat-att-card chat-att-image cursor-pointer overflow-hidden"
+        data-testid="chat-att-image"
+        @click.stop="openImage(item)"
+      >
+        <QImg
+          :src="item.url"
+          :alt="item.cleanName"
+          fit="cover"
+          class="chat-att-image-thumb"
+          style="max-height: 220px; min-height: 110px; min-width: 180px"
+        >
+          <div class="absolute-bottom text-caption row items-center justify-between no-wrap q-px-sm q-py-xs">
+            <span class="ellipsis">{{ item.cleanName }}</span>
+            <QIcon name="mdi-fullscreen" size="16px" />
+          </div>
+        </QImg>
+      </QCard>
+
+      <!-- VIDEO (Quasar QCard + natywny odtwarzacz + pełny ekran QDialog) -->
+      <QCard
+        v-else-if="item.kind === 'video'"
+        flat
+        bordered
+        class="chat-att-card chat-att-video overflow-hidden"
+        data-testid="chat-att-video"
+      >
+        <video
+          :src="item.url"
+          controls
+          playsinline
+          preload="metadata"
+          class="chat-video-el full-width block"
+        />
+        <QCardActions align="between" class="q-px-sm q-py-xs no-wrap">
+          <div class="row items-center no-wrap col ellipsis q-gutter-x-xs">
+            <QIcon name="mdi-video-outline" size="18px" />
+            <span class="text-caption ellipsis" :title="item.cleanName">{{ item.cleanName }}</span>
+          </div>
+          <div class="row items-center no-wrap">
+            <QBtn
+              flat
+              dense
+              round
+              size="sm"
+              icon="mdi-fullscreen"
+              data-testid="chat-video-preview-btn"
+              aria-label="Powiększ wideo"
+              @click.stop="openVideo(item)"
+            />
+            <QBtn
+              flat
+              dense
+              round
+              size="sm"
+              icon="mdi-download"
+              :href="item.url"
+              :download="item.cleanName"
+              target="_blank"
+              rel="noopener"
+              aria-label="Pobierz wideo"
+            />
+          </div>
+        </QCardActions>
+      </QCard>
+
+      <!-- AUDIO (Quasar QCard + QBtn play/pause + QSlider + czas) -->
+      <QCard
+        v-else-if="item.kind === 'audio'"
+        flat
+        bordered
+        class="chat-att-card chat-att-audio"
+        data-testid="chat-att-audio"
+      >
+        <audio
+          :ref="(el) => setAudioRef(item.key, el)"
+          :src="item.url"
+          preload="metadata"
+          @loadedmetadata="onAudioMeta(item.key)"
+          @timeupdate="onAudioTime(item.key)"
+          @play="onAudioPlay(item.key)"
+          @pause="onAudioPause(item.key)"
+          @ended="onAudioEnded(item.key)"
+        />
+        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
+          <QBtn
+            round
+            unelevated
+            color="primary"
+            size="md"
+            :icon="ensureAudioState(item.key).playing ? 'mdi-pause' : 'mdi-play'"
+            :aria-label="ensureAudioState(item.key).playing ? 'Wstrzymaj nagranie' : 'Odtwórz nagranie'"
+            data-testid="chat-audio-toggle"
+            @click.stop="toggleAudio(item.key)"
+          />
+          <div class="col chat-att-audio-main">
+            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+              {{ item.cleanName }}
+            </div>
+            <div class="row items-center no-wrap">
+              <QSlider
+                class="col"
+                :model-value="ensureAudioState(item.key).currentTime"
+                :min="0"
+                :max="Math.max(ensureAudioState(item.key).duration, 1)"
+                :step="0.1"
+                color="primary"
+                thumb-size="20px"
+                aria-label="Postęp nagrania audio"
+                @update:model-value="(v) => seekAudio(item.key, v)"
+              />
+              <span class="chat-att-audio-time text-caption q-ml-sm">
+                {{ formatAudioTime(ensureAudioState(item.key).currentTime) }} /
+                {{ formatAudioTime(ensureAudioState(item.key).duration) }}
+              </span>
+            </div>
+          </div>
+          <QBtn
+            flat
+            round
+            size="md"
+            icon="mdi-download"
+            :href="item.url"
+            :download="item.cleanName"
+            target="_blank"
+            rel="noopener"
+            aria-label="Pobierz nagranie audio"
+          />
+        </QCardSection>
+      </QCard>
+
+      <!-- POZOSTAŁE PLIKI (DOCX, XLSX, GPX, ZIP, TXT, dowolny format) -->
+      <QCard v-else flat bordered class="chat-att-card chat-att-file" data-testid="chat-att-file">
+        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
+          <QAvatar icon="mdi-file-document-outline" color="primary" text-color="white" size="36px" rounded />
+          <div class="col ellipsis">
+            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+              {{ item.cleanName }}
+            </div>
+            <QBadge outline color="primary" :label="item.ext" />
+          </div>
+          <QBtn
+            flat
+            dense
+            no-caps
+            color="primary"
+            icon="mdi-download"
+            label="Pobierz"
+            :href="item.url"
+            :download="item.cleanName"
+            target="_blank"
+            rel="noopener"
+            data-testid="chat-file-download-btn"
+          />
+        </QCardSection>
+      </QCard>
+    </template>
+
+    <!-- Dialog podglądu PDF (Quasar QDialog + iframe) -->
+    <QDialog v-model="pdfDialogOpen" full-width full-height>
+      <QCard v-if="activePdf" class="column full-height" data-testid="chat-pdf-dialog">
+        <QToolbar class="bg-primary text-white">
+          <QIcon name="mdi-file-pdf-box" size="22px" class="q-mr-sm" />
+          <QToolbarTitle class="text-subtitle1 ellipsis">{{ activePdf.name }}</QToolbarTitle>
+          <QBtn
+            flat
+            dense
+            no-caps
+            icon="mdi-open-in-new"
+            label="Otwórz"
+            :href="activePdf.url"
+            target="_blank"
+            rel="noopener"
+          />
+          <QBtn
+            flat
+            dense
+            no-caps
+            icon="mdi-download"
+            label="Pobierz"
+            :href="activePdf.url"
+            :download="activePdf.name"
+            target="_blank"
+            rel="noopener"
+          />
+          <QBtn
+            flat
+            round
+            dense
+            icon="mdi-close"
+            aria-label="Zamknij podgląd PDF"
+            @click="pdfDialogOpen = false"
+          />
+        </QToolbar>
+        <QCardSection class="col q-pa-none">
+          <iframe
+            v-if="!isCordova"
+            :src="activePdf.url"
+            :title="activePdf.name"
+            class="chat-pdf-frame full-width full-height"
+          />
+          <div v-else class="column items-center justify-center full-height q-pa-lg text-center q-gutter-md">
+            <QIcon name="mdi-file-pdf-box" size="64px" color="negative" />
+            <div class="text-body1">
+              Podgląd PDF otwiera się w przeglądarce systemowej telefonu. Użyj przycisków „Otwórz” lub
+              „Pobierz” na górze.
+            </div>
+          </div>
+        </QCardSection>
+      </QCard>
+    </QDialog>
+
+    <!-- Dialog Lightbox zdjęcia (Quasar QDialog + QImg) -->
+    <QDialog v-model="imageDialogOpen">
+      <QCard
+        v-if="activeImage"
+        style="width: min(92vw, 960px); max-width: 96vw"
+        data-testid="chat-image-dialog"
+      >
+        <QToolbar class="bg-primary text-white">
+          <QIcon name="mdi-image-outline" size="20px" class="q-mr-sm" />
+          <QToolbarTitle class="text-subtitle2 ellipsis">{{ activeImage.name }}</QToolbarTitle>
+          <QSpace />
+          <QBtn
+            flat
+            dense
+            no-caps
+            icon="mdi-download"
+            label="Pobierz"
+            :href="activeImage.url"
+            :download="activeImage.name"
+            target="_blank"
+            rel="noopener"
+          />
+          <QBtn
+            flat
+            round
+            dense
+            icon="mdi-close"
+            aria-label="Zamknij podgląd zdjęcia"
+            @click="imageDialogOpen = false"
+          />
+        </QToolbar>
+        <QCardSection class="q-pa-sm flex flex-center">
+          <QImg
+            :src="activeImage.url"
+            :alt="activeImage.name"
+            fit="contain"
+            style="max-height: 78vh; width: 100%"
+          />
+        </QCardSection>
+      </QCard>
+    </QDialog>
+
+    <!-- Dialog pełnoekranowego wideo (Quasar QDialog + video) -->
+    <QDialog v-model="videoDialogOpen">
+      <QCard
+        v-if="activeVideo"
+        style="width: min(92vw, 960px); max-width: 96vw"
+        data-testid="chat-video-dialog"
+      >
+        <QToolbar class="bg-primary text-white">
+          <QIcon name="mdi-video-outline" size="20px" class="q-mr-sm" />
+          <QToolbarTitle class="text-subtitle2 ellipsis">{{ activeVideo.name }}</QToolbarTitle>
+          <QSpace />
+          <QBtn
+            flat
+            dense
+            no-caps
+            icon="mdi-download"
+            label="Pobierz"
+            :href="activeVideo.url"
+            :download="activeVideo.name"
+            target="_blank"
+            rel="noopener"
+          />
+          <QBtn
+            flat
+            round
+            dense
+            icon="mdi-close"
+            aria-label="Zamknij podgląd wideo"
+            @click="videoDialogOpen = false"
+          />
+        </QToolbar>
+        <QCardSection class="q-pa-sm">
+          <video
+            :src="activeVideo.url"
+            controls
+            autoplay
+            playsinline
+            class="full-width block"
+            style="max-height: 78vh"
+          />
+        </QCardSection>
+      </QCard>
+    </QDialog>
+  </div>
+</template>

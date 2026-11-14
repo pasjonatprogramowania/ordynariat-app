@@ -1,0 +1,1238 @@
+<script setup lang="ts">
+// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
+import {
+  CHAT_MAX_ATTACHMENT_BYTES,
+  CHAT_MAX_ATTACHMENTS,
+  type ChatDirectoryEntry,
+  type ChatMessage,
+  type ChatPin,
+  type ChatPinExpiryPreset,
+  type ChatPinKind,
+  type ChatPoll,
+  type ChatPollVote,
+  type ChatReaction,
+  type ChatRoom,
+} from '@ordynariat/shared'
+import {
+  QBanner,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QCheckbox,
+  QChip,
+  QDialog,
+  QIcon,
+  QInput,
+  QItem,
+  QItemLabel,
+  QItemSection,
+  QList,
+  QMenu,
+  QPage,
+  QSpinner,
+  QTab,
+  QTabs,
+} from 'quasar'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  classifyAttachmentKind,
+  determineMessageTypeForFiles,
+  extractMentionsFromBody,
+  formatChatTime,
+  formatFileSize,
+  getRoomDisplayName,
+  isPinActive,
+  messageMentionsUser,
+  parseBodySegments,
+  type ChatAttachmentKind,
+} from '../../utils/chat.js'
+import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
+import ChatAttachmentList from './ChatAttachmentList.vue'
+import ChatPinBanner from './ChatPinBanner.vue'
+import ChatPollCard from './ChatPollCard.vue'
+import ChatRoomInfoDialog from './ChatRoomInfoDialog.vue'
+import { useChatText } from './useChatText.js'
+
+const quickEmoji = ['👍', '❤️', '😂', '🙏', '🔥'] as const
+const LONG_PRESS_MS = 450
+const MOVE_CANCEL_PX = 10
+
+const props = withDefaults(
+  defineProps<{
+    room?: ChatRoom | null
+    roomId: string
+    messages: ChatMessage[]
+    reactionsByMessage: Record<string, ChatReaction[]>
+    polls: Record<string, ChatPoll>
+    votesByPoll: Record<string, ChatPollVote[]>
+    pins?: ChatPin[]
+    currentUserId: string
+    isStaff?: boolean
+    directoryItems?: ChatDirectoryEntry[]
+    mapPoints?: Array<{ id: string; name: string }>
+    muted?: boolean
+    officialPhone?: string
+    offline?: boolean
+    realtimeConnected?: boolean
+    loading?: boolean
+    sending?: boolean
+    sendError?: string
+    showBackButton?: boolean
+    fileUrlResolver: (msg: ChatMessage, filename: string) => string
+  }>(),
+  {
+    room: null,
+    pins: () => [],
+    isStaff: false,
+    directoryItems: () => [],
+    mapPoints: () => [],
+    muted: false,
+    officialPhone: '',
+    offline: false,
+    realtimeConnected: true,
+    loading: false,
+    sending: false,
+    sendError: '',
+    showBackButton: true,
+  },
+)
+
+const emit = defineEmits<{
+  (e: 'back'): void
+  (e: 'clearError'): void
+  (e: 'sendText', payload: { body: string; replyTo?: string; mentions: string[] }): void
+  (
+    e: 'sendFiles',
+    payload: {
+      files: File[]
+      kind: 'image' | 'video' | 'audio' | 'file'
+      body: string
+      replyTo?: string
+      mentions: string[]
+    },
+  ): void
+  (e: 'toggleReaction', messageId: string, emoji: string): void
+  (e: 'votePoll', pollId: string, optionId: string): void
+  (e: 'createPoll', payload: { question: string; options: string[]; multi: boolean }): void
+  (
+    e: 'createPin',
+    payload: {
+      kind: ChatPinKind
+      title: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+      message?: string
+    },
+  ): void
+  (e: 'deletePin', pinId: string): void
+  (e: 'toggleMute', muted: boolean): void
+  (e: 'shareHistory', recipientName?: string): void
+  (e: 'openMapPoint', mapPointId: string): void
+  (e: 'openDirect', userId: string): void
+}>()
+
+const { t } = useChatText()
+const tab = ref<'messages' | 'media' | 'files' | 'links'>('messages')
+const draft = ref('')
+const pendingFiles = ref<File[]>([])
+const localError = ref('')
+const dragActive = ref(false)
+const explicitMentionIds = ref<string[]>([])
+const replyTarget = ref<ChatMessage | null>(null)
+const activePickerId = ref<string | null>(null)
+const highlightedMessageId = ref<string | null>(null)
+const expandedSystemIds = ref<Record<string, boolean>>({})
+const showInfo = ref(false)
+const showPollDialog = ref(false)
+const showAnnouncementDialog = ref(false)
+const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: string }>({
+  kind: 'announcement',
+  messageId: '',
+  body: '',
+})
+const scrollContainer = ref<HTMLElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+// Formularz ankiety
+let nextPollOptionId = 1
+const createPollOption = (text = '') => ({ id: nextPollOptionId++, text })
+const pollQuestion = ref('')
+const pollOptions = ref([createPollOption(), createPollOption()])
+const pollMulti = ref(false)
+
+// Long-press i swipe-right (obsługuje dotyk i wskaźnik)
+const SWIPE_REPLY_THRESHOLD_PX = 48
+const SWIPE_MAX_VERTICAL_PX = 36
+
+let pressTimer: ReturnType<typeof setTimeout> | null = null
+let pressStartX = 0
+let pressStartY = 0
+let suppressClickMessageId: string | null = null
+let activePressMessageId: string | null = null
+const swipeMsgId = ref<string | null>(null)
+const swipeOffsetPx = ref(0)
+let swipeRejected = false
+
+const cancelLongPress = () => {
+  if (pressTimer !== null) {
+    clearTimeout(pressTimer)
+    pressTimer = null
+  }
+  activePressMessageId = null
+}
+
+const resetSwipe = () => {
+  swipeMsgId.value = null
+  swipeOffsetPx.value = 0
+  swipeRejected = false
+}
+
+onBeforeUnmount(() => {
+  cancelLongPress()
+  resetSwipe()
+})
+
+const startLongPress = (msgId: string, x: number, y: number) => {
+  cancelLongPress()
+  activePressMessageId = msgId
+  pressStartX = x
+  pressStartY = y
+  swipeMsgId.value = msgId
+  swipeOffsetPx.value = 0
+  swipeRejected = false
+  pressTimer = setTimeout(() => {
+    pressTimer = null
+    activePressMessageId = null
+    suppressClickMessageId = msgId
+    resetSwipe()
+    activePickerId.value = msgId
+  }, LONG_PRESS_MS)
+}
+
+const updateGestureMove = (x: number, y: number) => {
+  const dx = x - pressStartX
+  const dy = y - pressStartY
+  if (pressTimer !== null && Math.hypot(dx, dy) > MOVE_CANCEL_PX) {
+    cancelLongPress()
+  }
+  if (!swipeMsgId.value || swipeRejected) return
+  if (Math.abs(dy) > SWIPE_MAX_VERTICAL_PX || dx < -12) {
+    swipeRejected = true
+    swipeOffsetPx.value = 0
+    return
+  }
+  if (dx > 6) {
+    swipeOffsetPx.value = Math.min(64, dx)
+  }
+}
+
+const finishGesture = (m: ChatMessage) => {
+  cancelLongPress()
+  if (swipeMsgId.value === m.id && !swipeRejected && swipeOffsetPx.value >= SWIPE_REPLY_THRESHOLD_PX) {
+    suppressClickMessageId = m.id
+    startReply(m)
+  }
+  resetSwipe()
+}
+
+const cancelGesture = () => {
+  cancelLongPress()
+  resetSwipe()
+}
+
+const onPointerDown = (m: ChatMessage, ev: PointerEvent) => {
+  startLongPress(m.id, ev.clientX, ev.clientY)
+}
+const onPointerMove = (ev: PointerEvent) => {
+  updateGestureMove(ev.clientX, ev.clientY)
+}
+const onPointerUp = (m: ChatMessage) => {
+  finishGesture(m)
+}
+const onTouchStart = (m: ChatMessage, ev: TouchEvent) => {
+  const touch = ev.touches[0]
+  if (!touch) return
+  startLongPress(m.id, touch.clientX, touch.clientY)
+}
+const onTouchMove = (ev: TouchEvent) => {
+  const touch = ev.touches[0]
+  if (!touch) return
+  updateGestureMove(touch.clientX, touch.clientY)
+}
+const onTouchEnd = (m: ChatMessage) => {
+  finishGesture(m)
+}
+
+const togglePicker = (msgId: string) => {
+  activePickerId.value = activePickerId.value === msgId ? null : msgId
+}
+
+const onBubbleClick = (msgId: string, ev?: Event) => {
+  if (suppressClickMessageId === msgId) {
+    suppressClickMessageId = null
+    return
+  }
+  if (activePressMessageId === msgId) {
+    cancelLongPress()
+  }
+  const target = ev?.target
+  // Kliknięcie w link, przycisk lub odtwarzacz wewnątrz bąbelka musi dotrzeć do dokumentu (m.in. obsługa linków w Cordovie).
+  if (target instanceof Element && target.closest('a, button, audio, video, input, textarea')) {
+    return
+  }
+  ev?.stopPropagation()
+  togglePicker(msgId)
+}
+
+const onPickReaction = (msgId: string, emoji: string) => {
+  emit('toggleReaction', msgId, emoji)
+  activePickerId.value = null
+}
+
+const displayRoomName = computed(() =>
+  props.room
+    ? getRoomDisplayName(props.room, props.currentUserId, t('chat.title', 'Czat'))
+    : t('chat.title', 'Czat'),
+)
+
+const roomSubtitle = computed(() => {
+  if (props.room?.roomType === 'direct') return t('chat.subtitle.direct', 'Rozmowa 1-na-1 · szczegóły')
+  if (props.room?.roomType === 'pilgrimage') return t('chat.subtitle.pilgrimage', 'Kanał ogólny · szczegóły')
+  return t('chat.subtitle.group', 'Grupa · dotknij po informacje')
+})
+
+const isOnline = computed(() => props.realtimeConnected && !props.offline)
+const activePins = computed(() => props.pins.filter((p) => isPinActive(p)))
+const isMine = (m: ChatMessage) => m.author === props.currentUserId
+
+const showAuthor = (m: ChatMessage, idx: number): boolean => {
+  if (isMine(m) || m.type === 'system') return false
+  if (props.room?.roomType === 'direct') return false
+  if (idx === 0) return true
+  const prev = props.messages[idx - 1]
+  return !prev || prev.type === 'system' || prev.author !== m.author
+}
+
+const canUnpin = (pin: ChatPin) => props.isStaff || pin.author === props.currentUserId
+
+const messageMap = computed(() => {
+  const map = new Map<string, ChatMessage>()
+  for (const m of props.messages) {
+    map.set(m.id, m)
+  }
+  return map
+})
+
+const pollEntry = (m: ChatMessage): ChatPoll[] => {
+  if (m.type !== 'poll' || !m.poll) return []
+  const p = props.polls[m.poll]
+  return p ? [p] : []
+}
+
+const groupedReactions = (msgId: string) => {
+  const list = props.reactionsByMessage[msgId] || []
+  const counts = new Map<string, { emoji: string; count: number; mine: boolean }>()
+  for (const r of list) {
+    const entry = counts.get(r.emoji) || { emoji: r.emoji, count: 0, mine: false }
+    entry.count += 1
+    if (r.user === props.currentUserId) entry.mine = true
+    counts.set(r.emoji, entry)
+  }
+  return Array.from(counts.values())
+}
+
+const allResolvedAttachments = computed(() => {
+  const list: Array<{
+    message: ChatMessage
+    file: string
+    url: string
+    kind: ChatAttachmentKind
+  }> = []
+  for (const m of props.messages) {
+    for (const att of m.attachments || []) {
+      const url = props.fileUrlResolver(m, att)
+      if (!url) continue
+      list.push({
+        message: m,
+        file: att,
+        url,
+        kind: classifyAttachmentKind(att, '', m.type),
+      })
+    }
+  }
+  return list
+})
+
+const mediaAttachments = computed(() =>
+  allResolvedAttachments.value.filter((item) => item.kind === 'image' || item.kind === 'video'),
+)
+const fileAttachments = computed(() =>
+  allResolvedAttachments.value.filter(
+    (item) => item.kind === 'pdf' || item.kind === 'audio' || item.kind === 'file',
+  ),
+)
+const linkItems = computed(() => {
+  const items: Array<{ id: string; url: string; author: string; time: string }> = []
+  for (const m of props.messages) {
+    for (const url of m.linkUrls || []) {
+      items.push({
+        id: `${m.id}-${url}`,
+        url,
+        author: m.authorName,
+        time: formatChatTime(m.created, true),
+      })
+    }
+  }
+  return items
+})
+
+const scrollToBottom = async () => {
+  await nextTick()
+  const el = scrollContainer.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+
+watch(
+  () => [props.roomId, props.messages.length],
+  () => {
+    if (tab.value === 'messages') {
+      void scrollToBottom()
+    }
+  },
+  { immediate: true },
+)
+
+const scrollToMessage = (messageId: string) => {
+  tab.value = 'messages'
+  activePickerId.value = null
+  highlightedMessageId.value = messageId
+  void nextTick(() => {
+    const root = scrollContainer.value
+    const target = root?.querySelector(`[data-testid="chat-msg-${messageId}"]`)
+    if (target instanceof HTMLElement && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  })
+  setTimeout(() => {
+    if (highlightedMessageId.value === messageId) {
+      highlightedMessageId.value = null
+    }
+  }, 1800)
+}
+
+const startReply = (m: ChatMessage) => {
+  replyTarget.value = m
+  activePickerId.value = null
+}
+
+const openAnnouncementDialog = () => {
+  pinDialogDefaults.value = { kind: 'announcement', messageId: '', body: '' }
+  showAnnouncementDialog.value = true
+}
+
+const openPinForMessage = (m: ChatMessage) => {
+  activePickerId.value = null
+  pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.body }
+  showAnnouncementDialog.value = true
+}
+
+// Autocomplete @wzmianek
+const mentionMatch = computed(() => /(?:^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(draft.value))
+const mentionQuery = computed(() => (mentionMatch.value ? (mentionMatch.value[1] ?? '').toLowerCase() : null))
+
+const mentionCandidates = computed(() => {
+  if (mentionQuery.value === null) return []
+  const q = mentionQuery.value
+  const list: Array<{ userId: string; displayName: string; roleLabel: string }> = []
+  const allMatch = 'all'.startsWith(q) || 'wszyscy'.startsWith(q) || !q
+  if (allMatch) {
+    list.push({
+      userId: 'all',
+      displayName: 'all',
+      roleLabel: t('chat.mentions.allLabel', 'Powiadom wszystkich w pokoju'),
+    })
+  }
+  for (const entry of props.directoryItems) {
+    if (entry.userId === props.currentUserId) continue
+    if (!q || entry.displayName.toLowerCase().includes(q)) {
+      list.push({
+        userId: entry.userId,
+        displayName: entry.displayName,
+        roleLabel: entry.roleLabel,
+      })
+    }
+    if (list.length >= 6) break
+  }
+  return list
+})
+
+const insertMention = (candidate: { userId: string; displayName: string }) => {
+  const token = `@${candidate.displayName} `
+  draft.value = draft.value.replace(/@([\p{L}\p{N}_.-]*)$/u, token)
+  if (!explicitMentionIds.value.includes(candidate.userId)) {
+    explicitMentionIds.value.push(candidate.userId)
+  }
+}
+
+const activeComposerError = computed(() => localError.value || props.sendError)
+
+const clearComposerError = () => {
+  localError.value = ''
+  emit('clearError')
+}
+
+const pendingFileIcon = (file: File): string => {
+  const kind = classifyAttachmentKind(file.name, file.type)
+  if (kind === 'pdf') return 'mdi-file-pdf-box'
+  if (kind === 'image') return 'mdi-image-outline'
+  if (kind === 'video') return 'mdi-video-outline'
+  if (kind === 'audio') return 'mdi-music-note'
+  return 'mdi-file-document-outline'
+}
+
+const stageFiles = (incoming: File[]) => {
+  if (!incoming.length) return
+  clearComposerError()
+  const valid: File[] = []
+  for (const file of incoming) {
+    if (file.size > CHAT_MAX_ATTACHMENT_BYTES) {
+      localError.value = `Plik „${file.name}” przekracza limit 50 MB.`
+      continue
+    }
+    valid.push(file)
+  }
+  if (!valid.length) return
+  const combined = [...pendingFiles.value, ...valid]
+  if (combined.length > CHAT_MAX_ATTACHMENTS) {
+    localError.value = `Można dodać maksymalnie ${CHAT_MAX_ATTACHMENTS} załączników w jednej wiadomości.`
+    pendingFiles.value = combined.slice(0, CHAT_MAX_ATTACHMENTS)
+    return
+  }
+  pendingFiles.value = combined
+}
+
+const removePendingFile = (idx: number) => {
+  pendingFiles.value = pendingFiles.value.filter((_, i) => i !== idx)
+}
+
+const handleSend = () => {
+  if (props.sending) return
+  const body = draft.value.trim()
+  const files = [...pendingFiles.value]
+  if (!body && files.length === 0) return
+
+  clearComposerError()
+  const mentions = extractMentionsFromBody(body, props.directoryItems, explicitMentionIds.value)
+  const replyTo = replyTarget.value?.id || undefined
+
+  if (files.length > 0) {
+    const kind = determineMessageTypeForFiles(files)
+    emit('sendFiles', {
+      files,
+      kind,
+      body,
+      replyTo,
+      mentions,
+    })
+    pendingFiles.value = []
+    draft.value = ''
+    replyTarget.value = null
+    explicitMentionIds.value = []
+    return
+  }
+
+  emit('sendText', {
+    body,
+    replyTo,
+    mentions,
+  })
+  draft.value = ''
+  replyTarget.value = null
+  explicitMentionIds.value = []
+}
+
+let shiftEnterActive = false
+
+const onComposerKeydown = (ev: KeyboardEvent) => {
+  shiftEnterActive = Boolean(ev.shiftKey)
+  if ((ev.key === 'Enter' || ev.keyCode === 13) && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault()
+    handleSend()
+  }
+}
+
+const onComposerBeforeInput = (ev: Event) => {
+  const ie = ev as InputEvent
+  if ((ie.inputType === 'insertLineBreak' || ie.inputType === 'insertParagraph') && !shiftEnterActive) {
+    ev.preventDefault()
+    handleSend()
+  }
+  shiftEnterActive = false
+}
+
+const openFilePicker = () => {
+  fileInput.value?.click()
+}
+
+const onFilesPicked = (ev: Event) => {
+  const input = ev.target instanceof HTMLInputElement ? ev.target : null
+  const list = input?.files ? Array.from(input.files) : []
+  if (list.length) {
+    stageFiles(list)
+  }
+  if (input) input.value = ''
+}
+
+const onDropFiles = (ev: DragEvent) => {
+  dragActive.value = false
+  const list = ev.dataTransfer?.files ? Array.from(ev.dataTransfer.files) : []
+  if (list.length) {
+    stageFiles(list)
+  }
+}
+
+const onPasteFiles = (ev: ClipboardEvent) => {
+  const files = ev.clipboardData?.files ? Array.from(ev.clipboardData.files) : []
+  if (files.length > 0) {
+    ev.preventDefault()
+    stageFiles(files)
+  }
+}
+
+const submitPoll = () => {
+  const q = pollQuestion.value.trim()
+  const opts = pollOptions.value.map((o) => o.text.trim()).filter(Boolean)
+  if (!q || opts.length < 2) return
+  emit('createPoll', { question: q, options: opts, multi: pollMulti.value })
+  pollQuestion.value = ''
+  pollOptions.value = [createPollOption(), createPollOption()]
+  pollMulti.value = false
+  showPollDialog.value = false
+}
+
+const addPollOption = () => {
+  if (pollOptions.value.length < 8) {
+    pollOptions.value.push(createPollOption())
+  }
+}
+
+const toggleSystemDetails = (id: string) => {
+  expandedSystemIds.value = {
+    ...expandedSystemIds.value,
+    [id]: !expandedSystemIds.value[id],
+  }
+}
+</script>
+
+<template>
+  <QPage
+    class="chat-room-page"
+    :class="{ 'chat-drop-active': dragActive }"
+    @click="activePickerId = null"
+    @dragover.prevent="dragActive = true"
+    @dragleave.self="dragActive = false"
+    @drop.prevent="onDropFiles"
+  >
+    <div class="chat-room-header">
+      <QBtn
+        v-if="showBackButton"
+        flat
+        round
+        icon="mdi-arrow-left"
+        data-testid="chat-back-btn"
+        :aria-label="t('common.back', 'Wróć')"
+        style="min-width: 44px; min-height: 44px"
+        @click.stop="emit('back')"
+      />
+
+      <button
+        type="button"
+        class="chat-header-info-btn col"
+        data-testid="chat-room-info-trigger"
+        @click.stop="showInfo = true"
+      >
+        <div class="row items-center no-wrap q-gutter-x-xs">
+          <span
+            class="chat-status-dot"
+            :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
+          />
+          <span class="chat-room-header-title ellipsis">{{ displayRoomName }}</span>
+          <QIcon v-if="muted" name="mdi-bell-off-outline" size="15px" class="chat-muted-text" />
+        </div>
+        <div class="chat-room-header-sub ellipsis">{{ roomSubtitle }}</div>
+      </button>
+
+      <QBtn
+        flat
+        round
+        icon="mdi-dots-vertical"
+        data-testid="chat-room-actions-btn"
+        :aria-label="t('chat.roomMenu', 'Opcje pokoju')"
+        style="min-width: 44px; min-height: 44px"
+        @click.stop
+      >
+        <QMenu auto-close>
+          <QList style="min-width: 220px">
+            <QItem clickable @click="showInfo = true">
+              <QItemSection avatar><QIcon name="mdi-information-outline" /></QItemSection>
+              <QItemSection>{{ t('chat.info.title', 'Informacje o pokoju') }}</QItemSection>
+            </QItem>
+            <QItem clickable @click="emit('toggleMute', !muted)">
+              <QItemSection avatar>
+                <QIcon :name="muted ? 'mdi-bell-ring-outline' : 'mdi-bell-off-outline'" />
+              </QItemSection>
+              <QItemSection>
+                {{
+                  muted
+                    ? t('chat.info.unmute', 'Włącz powiadomienia')
+                    : t('chat.info.mute', 'Wycisz powiadomienia')
+                }}
+              </QItemSection>
+            </QItem>
+            <QItem clickable @click="showPollDialog = true">
+              <QItemSection avatar><QIcon name="mdi-poll" /></QItemSection>
+              <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
+            </QItem>
+            <QItem v-if="isStaff" clickable @click="openAnnouncementDialog">
+              <QItemSection avatar><QIcon name="mdi-bullhorn-outline" /></QItemSection>
+              <QItemSection>{{ t('chat.pin.newAnnouncement', 'Nowe ogłoszenie') }}</QItemSection>
+            </QItem>
+            <QItem v-if="isStaff" clickable @click="emit('shareHistory')">
+              <QItemSection avatar><QIcon name="mdi-history" /></QItemSection>
+              <QItemSection>{{ t('chat.info.shareHistory', 'Udostępnij historię') }}</QItemSection>
+            </QItem>
+          </QList>
+        </QMenu>
+      </QBtn>
+    </div>
+
+    <div class="chat-tabs-bar">
+      <QTabs
+        v-model="tab"
+        dense
+        no-caps
+        align="justify"
+        active-class="chat-tab-active"
+        indicator-color="primary"
+      >
+        <QTab name="messages" :label="t('chat.tabMessages', 'Wiadomości')" />
+        <QTab name="media" :label="t('chat.tabMedia', 'Media')" />
+        <QTab name="files" :label="t('chat.tabFiles', 'Pliki')" />
+        <QTab name="links" :label="t('chat.tabLinks', 'Linki')" />
+      </QTabs>
+    </div>
+
+    <ChatPinBanner
+      v-if="tab === 'messages' && activePins.length"
+      :pins="activePins"
+      :room-name="displayRoomName"
+      :can-unpin="canUnpin"
+      @jump-to-message="scrollToMessage"
+      @open-map-point="(id) => emit('openMapPoint', id)"
+      @unpin="(id) => emit('deletePin', id)"
+    />
+
+    <QBanner v-if="offline" dense class="bg-warning text-dark q-ma-sm rounded-borders" style="flex-shrink: 0">
+      <template #avatar>
+        <QIcon name="mdi-wifi-off" />
+      </template>
+      {{ t('chat.offlineBanner', 'Tryb offline — wiadomość zostanie wysłana po odzyskaniu sieci.') }}
+    </QBanner>
+
+    <div v-if="tab === 'messages'" ref="scrollContainer" class="chat-room-messages">
+      <div v-if="loading && !messages.length" class="row justify-center q-pa-lg">
+        <QSpinner color="primary" size="36px" />
+      </div>
+
+      <template v-else>
+        <div
+          v-for="(m, idx) in messages"
+          :key="m.id"
+          class="chat-msg-row"
+          :class="{
+            'chat-msg-row--mine': isMine(m) && m.type !== 'system',
+            'chat-msg-row--other': !isMine(m) && m.type !== 'system',
+            'chat-msg-row--system': m.type === 'system',
+            'chat-msg-row--highlight': highlightedMessageId === m.id,
+          }"
+        >
+          <div v-if="m.type === 'system'" class="chat-system-pill" :data-testid="`chat-msg-${m.id}`">
+            <div>{{ m.body }}</div>
+            <template v-if="m.systemMeta?.snippets?.length">
+              <button type="button" class="chat-system-toggle" @click.stop="toggleSystemDetails(m.id)">
+                {{
+                  expandedSystemIds[m.id]
+                    ? t('chat.pin.less', 'Zwiń')
+                    : t('chat.system.showHistory', 'Pokaż udostępnione wiadomości')
+                }}
+              </button>
+              <div v-if="expandedSystemIds[m.id]" class="chat-system-snippets">
+                <div v-for="sn in m.systemMeta.snippets" :key="sn.id" class="chat-system-snippet-item">
+                  <span class="text-weight-bold">{{ sn.authorName }}:</span> {{ sn.preview }}
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div
+            v-else
+            class="chat-msg-wrap"
+            :class="{
+              'chat-msg-wrap--mention': messageMentionsUser(m, currentUserId),
+            }"
+          >
+            <div v-if="showAuthor(m, idx)" class="chat-msg-author">
+              {{ m.authorName }}
+            </div>
+
+            <div class="chat-msg-bubble-line" :class="{ 'chat-msg-bubble-line--mine': isMine(m) }">
+              <div
+                class="chat-msg-bubble"
+                :class="[
+                  isMine(m) ? 'chat-msg-bubble--mine' : 'chat-msg-bubble--other',
+                  groupedReactions(m.id).length ? 'chat-msg-bubble--with-reactions' : '',
+                ]"
+                :style="
+                  swipeMsgId === m.id && swipeOffsetPx > 0
+                    ? { transform: `translateX(${swipeOffsetPx}px)` }
+                    : undefined
+                "
+                :data-testid="`chat-msg-${m.id}`"
+                @click="onBubbleClick(m.id, $event)"
+                @pointerdown="(e) => onPointerDown(m, e)"
+                @pointermove="onPointerMove"
+                @pointerup="() => onPointerUp(m)"
+                @pointercancel="cancelGesture"
+                @touchstart="(e) => onTouchStart(m, e)"
+                @touchmove="onTouchMove"
+                @touchend="() => onTouchEnd(m)"
+                @touchcancel="cancelGesture"
+              >
+                <div
+                  v-if="activePickerId === m.id"
+                  class="chat-reaction-picker"
+                  data-testid="reaction-picker"
+                  @click.stop
+                >
+                  <button
+                    v-for="emoji in quickEmoji"
+                    :key="emoji"
+                    type="button"
+                    class="chat-reaction-pick-btn"
+                    @click.stop="onPickReaction(m.id, emoji)"
+                  >
+                    {{ emoji }}
+                  </button>
+                  <span class="chat-reaction-sep" />
+                  <button
+                    type="button"
+                    class="chat-reaction-action-btn chat-reaction-reply-pill"
+                    data-testid="reaction-reply-btn"
+                    :aria-label="t('chat.reply.action', 'Odpowiedz')"
+                    @click.stop="startReply(m)"
+                  >
+                    <QIcon name="mdi-reply" size="18px" />
+                    <span class="chat-reaction-reply-label">{{ t('chat.reply.action', 'Odpowiedz') }}</span>
+                  </button>
+                  <button
+                    v-if="isStaff"
+                    type="button"
+                    class="chat-reaction-action-btn"
+                    data-testid="reaction-pin-btn"
+                    :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
+                    @click.stop="openPinForMessage(m)"
+                  >
+                    <QIcon name="mdi-pin" size="18px" />
+                  </button>
+                </div>
+
+                <button
+                  v-if="m.replyTo || m.replyPreview"
+                  type="button"
+                  class="chat-reply-quote"
+                  :data-testid="`chat-msg-reply-${m.id}`"
+                  @click.stop="m.replyTo && scrollToMessage(m.replyTo)"
+                >
+                  <span class="chat-reply-quote-author">
+                    {{
+                      m.replyAuthorName ||
+                      messageMap.get(m.replyTo || '')?.authorName ||
+                      t('chat.reply.original', 'Wiadomość')
+                    }}
+                  </span>
+                  <span class="chat-reply-quote-text ellipsis">
+                    {{ m.replyPreview || messageMap.get(m.replyTo || '')?.body || '…' }}
+                  </span>
+                </button>
+
+                <ChatAttachmentList
+                  v-if="m.attachments.length"
+                  :message="m"
+                  :file-url-resolver="fileUrlResolver"
+                />
+
+                <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
+                  <ChatPollCard
+                    :poll="pollItem"
+                    :votes="votesByPoll[pollItem.id] || []"
+                    :current-user-id="currentUserId"
+                    :mine="isMine(m)"
+                    @vote="(optId) => emit('votePoll', pollItem.id, optId)"
+                  />
+                </template>
+
+                <div v-if="m.body" class="chat-msg-text">
+                  <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
+                    <a
+                      v-if="seg.type === 'link'"
+                      :href="seg.href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="chat-msg-link"
+                    >
+                      {{ seg.value }}
+                    </a>
+                    <span v-else-if="seg.type === 'mention'" class="chat-mention-pill">
+                      {{ seg.value }}
+                    </span>
+                    <template v-else>{{ seg.value }}</template>
+                  </template>
+                </div>
+
+                <div class="chat-msg-footer">
+                  <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
+                </div>
+
+                <div v-if="groupedReactions(m.id).length" class="chat-reactions-overlay">
+                  <button
+                    v-for="rx in groupedReactions(m.id)"
+                    :key="rx.emoji"
+                    type="button"
+                    class="chat-reaction-badge"
+                    :class="{ 'chat-reaction-badge--mine': rx.mine }"
+                    data-testid="reaction-pill"
+                    @click.stop="emit('toggleReaction', m.id, rx.emoji)"
+                  >
+                    <span>{{ rx.emoji }}</span>
+                    <span>{{ rx.count }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <QBtn
+                flat
+                round
+                dense
+                size="sm"
+                icon="mdi-dots-vertical"
+                class="chat-msg-more-btn"
+                :class="{ 'chat-msg-more-btn--active': activePickerId === m.id }"
+                data-testid="chat-msg-more-btn"
+                :data-msg-id="m.id"
+                :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
+                style="min-width: 34px; min-height: 34px"
+                @click.stop="togglePicker(m.id)"
+              />
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div v-else-if="tab === 'media'" class="chat-room-messages">
+      <div v-if="!mediaAttachments.length" class="chat-list-empty">
+        {{ t('chat.emptyMedia', 'Brak zdjęć i filmów w tym pokoju.') }}
+      </div>
+      <div v-else class="q-pa-sm">
+        <ChatAttachmentList :items="mediaAttachments" />
+      </div>
+    </div>
+
+    <div v-else-if="tab === 'files'" class="chat-room-messages">
+      <div v-if="!fileAttachments.length" class="chat-list-empty">
+        {{ t('chat.emptyFiles', 'Brak plików i nagrań audio w tym pokoju.') }}
+      </div>
+      <div v-else class="q-pa-sm">
+        <ChatAttachmentList :items="fileAttachments" />
+      </div>
+    </div>
+
+    <div v-else class="chat-room-messages">
+      <div v-if="!linkItems.length" class="chat-list-empty">
+        {{ t('chat.emptyLinks', 'Brak udostępnionych linków.') }}
+      </div>
+      <QList v-else separator>
+        <QItem
+          v-for="item in linkItems"
+          :key="item.id"
+          tag="a"
+          :href="item.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          clickable
+        >
+          <QItemSection avatar>
+            <QIcon name="mdi-link-variant" />
+          </QItemSection>
+          <QItemSection>
+            <QItemLabel class="ellipsis">{{ item.url }}</QItemLabel>
+            <QItemLabel caption>{{ item.author }} · {{ item.time }}</QItemLabel>
+          </QItemSection>
+        </QItem>
+      </QList>
+    </div>
+
+    <div v-if="tab === 'messages'" class="chat-composer-wrap" @click.stop @paste="onPasteFiles">
+      <QBanner
+        v-if="activeComposerError"
+        dense
+        class="bg-negative text-white q-px-sm q-py-xs"
+        data-testid="chat-composer-error"
+      >
+        <template #avatar>
+          <QIcon name="mdi-alert-circle-outline" size="18px" />
+        </template>
+        <span class="text-caption">{{ activeComposerError }}</span>
+        <template #action>
+          <QBtn
+            flat
+            dense
+            round
+            icon="mdi-close"
+            color="white"
+            aria-label="Zamknij komunikat błędu"
+            @click="clearComposerError"
+          />
+        </template>
+      </QBanner>
+
+      <div
+        v-if="mentionQuery !== null && mentionCandidates.length"
+        class="chat-mention-menu"
+        data-testid="chat-mention-menu"
+      >
+        <button
+          v-for="cand in mentionCandidates"
+          :key="cand.userId"
+          type="button"
+          class="chat-mention-menu-item"
+          @click="insertMention(cand)"
+        >
+          <span class="text-weight-medium">@{{ cand.displayName }}</span>
+          <span class="text-caption chat-muted-text">{{ cand.roleLabel }}</span>
+        </button>
+      </div>
+
+      <div v-if="replyTarget" class="chat-reply-bar" data-testid="chat-reply-bar">
+        <div class="col" style="min-width: 0">
+          <div class="text-caption text-weight-bold">
+            {{ t('chat.reply.to', 'Odpowiadasz') }}: {{ replyTarget.authorName }}
+          </div>
+          <div class="text-caption ellipsis chat-muted-text">
+            {{ replyTarget.body || t('chat.reply.attachment', 'Załącznik') }}
+          </div>
+        </div>
+        <QBtn
+          flat
+          round
+          dense
+          icon="mdi-close"
+          data-testid="chat-reply-cancel"
+          :aria-label="t('common.cancel', 'Anuluj')"
+          style="min-width: 44px; min-height: 44px"
+          @click="replyTarget = null"
+        />
+      </div>
+
+      <div
+        v-if="pendingFiles.length > 0"
+        class="chat-pending-attachments row items-center q-gutter-xs q-px-sm q-py-xs"
+        data-testid="chat-pending-attachments"
+      >
+        <div
+          v-for="(pf, pfIdx) in pendingFiles"
+          :key="`${pf.name}-${pf.size}-${pfIdx}`"
+          class="row items-center no-wrap"
+        >
+          <QChip
+            dense
+            square
+            color="primary"
+            text-color="white"
+            :icon="pendingFileIcon(pf)"
+            class="q-ma-none"
+          >
+            <span class="ellipsis" style="max-width: 170px">{{ pf.name }}</span>
+            <span class="text-caption q-ml-xs">({{ formatFileSize(pf.size) }})</span>
+          </QChip>
+          <QBtn
+            flat
+            dense
+            round
+            size="sm"
+            icon="mdi-close"
+            data-testid="chat-pending-remove"
+            :aria-label="`Usuń załącznik ${pf.name}`"
+            @click="removePendingFile(pfIdx)"
+          />
+        </div>
+      </div>
+
+      <form
+        class="chat-composer row items-center no-wrap"
+        data-testid="chat-composer-form"
+        @submit.prevent="handleSend"
+        @beforeinput="onComposerBeforeInput"
+      >
+        <input ref="fileInput" type="file" multiple hidden @change="onFilesPicked" />
+        <QBtn
+          flat
+          round
+          icon="mdi-paperclip"
+          data-testid="chat-attach-btn"
+          :aria-label="t('chat.attach', 'Załącz plik')"
+          style="min-width: 44px; min-height: 44px"
+          @click="openFilePicker"
+        />
+        <QBtn
+          flat
+          round
+          icon="mdi-poll"
+          data-testid="chat-poll-btn"
+          :aria-label="t('chat.poll.new', 'Utwórz ankietę')"
+          style="min-width: 44px; min-height: 44px"
+          @click="showPollDialog = true"
+        />
+        <QInput
+          v-model="draft"
+          dense
+          outlined
+          rounded
+          autogrow
+          enterkeyhint="send"
+          :input-attrs="{ enterkeyhint: 'send' }"
+          class="col chat-composer-input"
+          :placeholder="
+            pendingFiles.length > 0
+              ? t('chat.attachmentCaptionPlaceholder', 'Dodaj opis do załącznika (opcjonalnie)…')
+              : t('chat.composerPlaceholder', 'Napisz wiadomość… (@ wzmiń osobę)')
+          "
+          input-style="font-size:16px;"
+          data-testid="chat-composer-input"
+          @keydown="onComposerKeydown"
+          @beforeinput="onComposerBeforeInput"
+        />
+        <QBtn
+          color="primary"
+          round
+          unelevated
+          icon="mdi-send"
+          data-testid="chat-send-btn"
+          :loading="sending"
+          :disable="(!draft.trim() && pendingFiles.length === 0) || sending"
+          :aria-label="t('chat.send', 'Wyślij')"
+          style="min-width: 44px; min-height: 44px"
+          @click="handleSend"
+        />
+      </form>
+    </div>
+
+    <ChatRoomInfoDialog
+      v-model="showInfo"
+      :room="room"
+      :current-user-id="currentUserId"
+      :muted="muted"
+      :is-staff="isStaff"
+      :official-phone="officialPhone"
+      :pins="activePins"
+      :directory-items="directoryItems"
+      :room-name="displayRoomName"
+      @toggle-mute="(v) => emit('toggleMute', v)"
+      @unpin="(id) => emit('deletePin', id)"
+      @jump-to-message="scrollToMessage"
+      @open-map-point="(id) => emit('openMapPoint', id)"
+      @share-history="(name) => emit('shareHistory', name)"
+      @open-announcement="openAnnouncementDialog"
+      @start-direct="(userId) => emit('openDirect', userId)"
+    />
+
+    <ChatAnnouncementDialog
+      v-model="showAnnouncementDialog"
+      :map-points="mapPoints"
+      :initial-kind="pinDialogDefaults.kind"
+      :initial-message-id="pinDialogDefaults.messageId"
+      :initial-body="pinDialogDefaults.body"
+      @submit="(payload) => emit('createPin', payload)"
+    />
+
+    <QDialog v-model="showPollDialog">
+      <QCard style="min-width: 320px; max-width: 94vw; width: 420px; border-radius: 16px">
+        <QCardSection class="row items-center q-pb-xs">
+          <div class="text-subtitle1 text-weight-bold col">
+            {{ t('chat.poll.newTitle', 'Nowa ankieta') }}
+          </div>
+          <QBtn
+            flat
+            round
+            icon="mdi-close"
+            :aria-label="t('common.close', 'Zamknij')"
+            style="min-width: 44px; min-height: 44px"
+            @click="showPollDialog = false"
+          />
+        </QCardSection>
+
+        <QCardSection class="q-gutter-sm">
+          <QInput
+            v-model="pollQuestion"
+            outlined
+            dense
+            :label="t('chat.poll.question', 'Pytanie ankiety')"
+            input-style="font-size:16px;"
+          />
+          <QInput
+            v-for="(opt, idx) in pollOptions"
+            :key="opt.id"
+            v-model="opt.text"
+            outlined
+            dense
+            :label="`${t('chat.poll.option', 'Opcja')} ${idx + 1}`"
+            input-style="font-size:16px;"
+          />
+          <QBtn
+            v-if="pollOptions.length < 8"
+            flat
+            no-caps
+            icon="mdi-plus"
+            :label="t('chat.poll.addOption', 'Dodaj opcję')"
+            style="min-height: 44px"
+            @click="addPollOption"
+          />
+          <QCheckbox v-model="pollMulti" :label="t('chat.poll.multi', 'Zezwól na wielokrotny wybór')" />
+        </QCardSection>
+
+        <QCardActions align="right" class="q-pa-md q-pt-none">
+          <QBtn
+            flat
+            no-caps
+            :label="t('common.cancel', 'Anuluj')"
+            style="min-height: 44px"
+            @click="showPollDialog = false"
+          />
+          <QBtn
+            color="primary"
+            unelevated
+            no-caps
+            rounded
+            :disable="!pollQuestion.trim() || pollOptions.filter((o) => o.text.trim()).length < 2"
+            :label="t('chat.poll.create', 'Utwórz ankietę')"
+            style="min-height: 44px"
+            @click="submitPoll"
+          />
+        </QCardActions>
+      </QCard>
+    </QDialog>
+  </QPage>
+</template>

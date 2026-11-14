@@ -1,9 +1,11 @@
 /** Terminy RODO (E3-14) - czysta logika licznika 30 dni. */
+import { parseTimestamp } from '@ordynariat/shared'
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Dni do terminu; wartość ujemna = po terminie. Zły format = 0 dni (po terminie). */
 export const daysLeft = (requestedAt: string, now = Date.now()): number => {
-  const requested = Date.parse(requestedAt)
+  const requested = parseTimestamp(requestedAt)?.getTime() ?? Number.NaN
   if (Number.isNaN(requested)) return 0
   return 30 - Math.floor((now - requested) / DAY_MS)
 }
