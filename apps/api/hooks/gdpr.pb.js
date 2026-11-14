@@ -36,8 +36,13 @@ routerAdd('GET', '/api/ordynariat/gdpr/export', (e) => {
       userPoints: data.userPoints,
       pushSubscriptions: data.pushSubscriptions,
       accessLogs: data.accessLogs,
+      chatMessages: data.chatMessages || [],
+      chatReactions: data.chatReactions || [],
+      chatPolls: data.chatPolls || [],
+      chatPollVotes: data.chatPollVotes || [],
+      chatPushOutbox: data.chatPushOutbox || [],
       thirdPartyNotice:
-        'Pola emergency_contact_name i emergency_contact_phone zawierają dane osoby trzeciej wskazanej przez Ciebie.',
+        'Pola emergency_contact_name i emergency_contact_phone zawierają dane osoby trzeciej wskazanej przez Ciebie. Wiadomości czatu mogą zawierać treści udostępnione innym uczestnikom.',
     }
     const count =
       1 +
@@ -45,7 +50,12 @@ routerAdd('GET', '/api/ordynariat/gdpr/export', (e) => {
       data.favorites.length +
       data.userPoints.length +
       data.pushSubscriptions.length +
-      data.accessLogs.length
+      data.accessLogs.length +
+      (data.chatMessages || []).length +
+      (data.chatReactions || []).length +
+      (data.chatPolls || []).length +
+      (data.chatPollVotes || []).length +
+      (data.chatPushOutbox || []).length
     gdpr.logAccess('export_own_data', userId, count, '')
     gdpr.createRequest('export', userId, 'Eksport własnych danych')
     return e.json(200, payload)
@@ -234,6 +244,48 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
       'push_subscriptions',
       collected.pushSubscriptions.map((item) => item.id),
     )
+    removeAll(
+      'chat_reactions',
+      (collected.chatReactions || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_poll_votes',
+      (collected.chatPollVotes || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_messages',
+      (collected.chatMessages || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_polls',
+      (collected.chatPolls || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_pins',
+      (collected.chatPins || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_room_prefs',
+      (collected.chatRoomPrefs || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_push_outbox',
+      (collected.chatPushOutbox || []).map((item) => item.id),
+    )
+    for (let d = 0; d < (collected.chatDirectRooms || []).length; d++) {
+      try {
+        const roomRec = $app.findRecordById('chat_rooms', String(collected.chatDirectRooms[d].id))
+        const helpers = require(__hooks + '/lib/chatHelpers.js')
+        const members = helpers.readStringArrayField(roomRec, 'dm_participants').filter((id) => id !== userId)
+        if (members.length === 0) {
+          $app.delete(roomRec)
+          deleted += 1
+        } else {
+          roomRec.set('dm_participants', members)
+          $app.save(roomRec)
+        }
+      } catch (err) {}
+    }
     try {
       const tokens = $app.findRecordsByFilter('deletion_tokens', 'user = {:user}', '', 50, 0, {
         user: userId,

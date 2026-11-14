@@ -90,6 +90,184 @@ async function login() {
   throw new Error('logowanie nieudane')
 }
 
+async function ensureChatDemoUsers(token) {
+  const specs = [
+    { email: 'chat.anna@example.com', name: 'Anna Kowalska' },
+    { email: 'chat.jan@example.com', name: 'Jan Nowak' },
+    { email: 'chat.piotr@example.com', name: 'Piotr Zieliński' },
+  ]
+  const ids = []
+  for (const u of specs) {
+    let rec = await findFirst('users', `email = ${quote(u.email)}`, token)
+    if (!rec) {
+      try {
+        await api('/api/collections/users/records', 'POST', token, {
+          email: u.email,
+          emailVisibility: true,
+          verified: true,
+          role: 'user',
+          is_superadmin: false,
+          demo_all_pilgrimages: false,
+          assigned_pilgrimage: '',
+          name: u.name,
+          password: 'DemoChat!12345',
+          passwordConfirm: 'DemoChat!12345',
+        })
+      } catch {
+        // może istnieć lub wymagać innych pól — spróbuj znaleźć ponownie
+      }
+      rec = await findFirst('users', `email = ${quote(u.email)}`, token)
+    }
+    if (!rec) {
+      try {
+        const any = await api('/api/collections/users/records?perPage=1', 'GET', token)
+        rec = any.items && any.items[0] ? any.items[0] : null
+      } catch {
+        rec = null
+      }
+    }
+    if (rec) ids.push({ id: rec.id, name: rec.name || u.name })
+  }
+  const seen = new Set()
+  return ids.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)))
+}
+
+async function seedChatForPilgrimage(token, pilgrimageRecord) {
+  try {
+    const pgId = pilgrimageRecord.id
+    const roomsRes = await api(
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage = ${quote(pgId)}`)}&perPage=100`,
+      'GET',
+      token,
+    )
+    const rooms = roomsRes.items || []
+    if (!rooms.length) return
+    const authors = await ensureChatDemoUsers(token)
+    if (!authors.length) return
+    for (const room of rooms) {
+      const roomId = room.id
+      const group = room.group || ''
+      const isGroup = !!group
+
+      const existingMessages = await api(
+        `/api/collections/chat_messages/records?filter=${encodeURIComponent(`room = ${quote(roomId)} && type != 'poll'`)}&perPage=1`,
+        'GET',
+        token,
+      )
+      if (!existingMessages.items || existingMessages.items.length === 0) {
+        const msgs = isGroup
+          ? [
+              { a: 0, body: 'Dzień dobry! Tutaj ustalamy szczegóły naszej grupy.' },
+              { a: 1, body: 'Super, będę na zbiórce o wyznaczonej godzinie.' },
+              { a: 2, body: 'Czy ktoś wie, gdzie jest punkt spotkania?' },
+            ]
+          : [
+              { a: 0, body: 'Szczęść Boże! Witamy na czacie pielgrzymki.' },
+              { a: 1, body: 'Dziękuję za organizację — nie mogę się doczekać wyjazdu.' },
+              { a: 2, body: 'Proszę o informację, o której godzinie jest zbiórka pierwszego dnia.' },
+            ]
+        for (let i = 0; i < msgs.length; i++) {
+          const au = authors[msgs[i].a % authors.length]
+          try {
+            await api('/api/collections/chat_messages/records', 'POST', token, {
+              room: roomId,
+              author: au.id,
+              author_name: au.name,
+              body: msgs[i].body,
+              type: 'text',
+              attachments: [],
+              link_urls: [],
+              poll: '',
+              pilgrimage: pgId,
+              group,
+            })
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+
+      const existingPolls = await api(
+        `/api/collections/chat_polls/records?filter=${encodeURIComponent(`room = ${quote(roomId)}`)}&perPage=1`,
+        'GET',
+        token,
+      )
+      if (!existingPolls.items || existingPolls.items.length === 0) {
+        try {
+          const au = authors[0]
+          const question = isGroup
+            ? 'O której godzinie zbieramy się w naszej grupie?'
+            : 'O której godzinie wolisz wspólną modlitwę?'
+          const options = isGroup
+            ? [
+                { id: 'o1', label: '7:00' },
+                { id: 'o2', label: '8:00' },
+                { id: 'o3', label: '21:00' },
+              ]
+            : [
+                { id: 'o1', label: '7:00' },
+                { id: 'o2', label: '8:00' },
+                { id: 'o3', label: '21:00' },
+              ]
+          const poll = await api('/api/collections/chat_polls/records', 'POST', token, {
+            room: roomId,
+            author: au.id,
+            question,
+            options,
+            multi: false,
+          })
+          await api('/api/collections/chat_messages/records', 'POST', token, {
+            room: roomId,
+            author: au.id,
+            author_name: au.name,
+            body: question,
+            type: 'poll',
+            attachments: [],
+            link_urls: [],
+            poll: poll.id,
+            pilgrimage: pgId,
+            group,
+          })
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const pollsForVotes = await api(
+        `/api/collections/chat_polls/records?filter=${encodeURIComponent(`room = ${quote(roomId)}`)}&perPage=1`,
+        'GET',
+        token,
+      )
+      const activePoll = pollsForVotes.items && pollsForVotes.items[0]
+      if (activePoll) {
+        const existingVotes = await api(
+          `/api/collections/chat_poll_votes/records?filter=${encodeURIComponent(`poll = ${quote(activePoll.id)}`)}&perPage=1`,
+          'GET',
+          token,
+        )
+        if (!existingVotes.items || existingVotes.items.length === 0) {
+          const voteChoices = ['o1', 'o2', 'o1']
+          for (let i = 0; i < authors.length; i++) {
+            try {
+              await api('/api/collections/chat_poll_votes/records', 'POST', token, {
+                poll: activePoll.id,
+                user: authors[i].id,
+                option_id: voteChoices[i % voteChoices.length],
+              })
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.error(
+      `[chat-seed] ${pilgrimageRecord.slug || pilgrimageRecord.id}: ${err && err.message ? err.message : err}`,
+    )
+  }
+}
+
 async function seedPilgrimage(token, data) {
   const pilgrimage = {
     name: data.name,
@@ -197,6 +375,8 @@ async function seedPilgrimage(token, data) {
       tally('created', 'map_points')
     }
   }
+
+  await seedChatForPilgrimage(token, record)
 }
 
 async function main() {

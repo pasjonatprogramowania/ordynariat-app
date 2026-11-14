@@ -73,6 +73,14 @@ function collect(userId) {
   const userPoints = load('user_points', 'user = {:user}')
   const push = load('push_subscriptions', 'user = {:user}')
   const access = load('access_logs', 'user = {:user}')
+  const chatMessages = load('chat_messages', 'author = {:user}')
+  const chatReactions = load('chat_reactions', 'user = {:user}')
+  const chatPolls = load('chat_polls', 'author = {:user}')
+  const chatPollVotes = load('chat_poll_votes', 'user = {:user}')
+  const chatPushOutbox = load('chat_push_outbox', 'user = {:user}')
+  const chatPins = load('chat_pins', 'author = {:user}')
+  const chatRoomPrefs = load('chat_room_prefs', 'user = {:user}')
+  const chatDirectRooms = load('chat_rooms', 'room_type = "direct" && dm_participants.id ?= {:user}')
   return {
     participants: map(participants),
     favorites: map(favorites),
@@ -85,6 +93,22 @@ function collect(userId) {
       created: item.created || '',
     })),
     accessLogs: map(access),
+    chatMessages: map(chatMessages),
+    chatReactions: map(chatReactions),
+    chatPolls: map(chatPolls),
+    chatPollVotes: map(chatPollVotes),
+    chatPins: map(chatPins),
+    chatRoomPrefs: map(chatRoomPrefs),
+    chatDirectRooms: map(chatDirectRooms),
+    chatPushOutbox: map(chatPushOutbox).map((item) => ({
+      id: item.id,
+      room: item.room || '',
+      title: item.title || '',
+      body: item.body || '',
+      url: item.url || '',
+      attempts: item.attempts || 0,
+      created: item.created || '',
+    })),
   }
 }
 

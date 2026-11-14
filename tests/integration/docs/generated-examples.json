@@ -66,6 +66,86 @@
     "expectedStatus": 401
   },
   {
+    "name": "chat-messages-list",
+    "method": "GET",
+    "path": "/api/collections/chat_messages/records?filter=room%3D%22$ROOM_ID%22&sort=-created&perPage=30",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-pins-list",
+    "method": "GET",
+    "path": "/api/collections/chat_pins/records?filter=room%3D%22$ROOM_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-poll-votes-list",
+    "method": "GET",
+    "path": "/api/collections/chat_poll_votes/records?filter=poll%3D%22$POLL_ID%22&perPage=200",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-polls-list",
+    "method": "GET",
+    "path": "/api/collections/chat_polls/records?filter=room%3D%22$ROOM_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-push-outbox-list",
+    "method": "GET",
+    "path": "/api/collections/chat_push_outbox/records?perPage=30",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 403
+  },
+  {
+    "name": "chat-reactions-list",
+    "method": "GET",
+    "path": "/api/collections/chat_reactions/records?filter=message%3D%22$MESSAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-room-prefs-list",
+    "method": "GET",
+    "path": "/api/collections/chat_room_prefs/records?perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-rooms-list",
+    "method": "GET",
+    "path": "/api/collections/chat_rooms/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "content-imports-list",
     "method": "GET",
     "path": "/api/collections/content_imports/records?perPage=10",

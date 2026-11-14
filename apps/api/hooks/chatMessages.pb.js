@@ -1,0 +1,283 @@
+// ADR-0048 / ADR-0049: walidacja wiadomości czatu, DM, cytowania, wzmianek, linków, last_message_at, push (z wyciszeniem).
+console.log('HOOKLOAD chatMessages.pb.js')
+
+onRecordCreateRequest((e) => {
+  var helpers = require(__hooks + '/lib/chatHelpers.js')
+  var fail = function (msg) {
+    throw new BadRequestError(msg)
+  }
+  var info = null
+  try {
+    info = e.requestInfo()
+  } catch (_e) {
+    /* ignore */
+  }
+  var auth = e.auth || (info && info.auth) || null
+  var isSU = (function () {
+    try {
+      if (typeof e.hasSuperuserAuth === 'function') return !!e.hasSuperuserAuth()
+    } catch (_e) {
+      /* ignore */
+    }
+    try {
+      if (info && typeof info.hasSuperuserAuth === 'function') return !!info.hasSuperuserAuth()
+    } catch (_e) {
+      /* ignore */
+    }
+    return false
+  })()
+  if (isSU) {
+    e.next()
+    return
+  }
+
+  var authId = auth ? String(auth.id || '') : ''
+  var role = (function () {
+    try {
+      return auth ? String(auth.get('role') || '') : ''
+    } catch (_e) {
+      return ''
+    }
+  })()
+  if (!authId) fail('Wymagane logowanie.')
+
+  var rec = e.record
+  var roomId = String(rec.get('room') || '')
+  if (!roomId) fail('Wybierz pokój.')
+  var room = null
+  try {
+    room = $app.findRecordById('chat_rooms', roomId)
+  } catch (_e) {
+    /* ignore */
+  }
+  if (!room) fail('Pokój nie istnieje.')
+
+  if (!helpers.isRoomMember($app, room, authId, role)) fail('Brak dostępu do tego pokoju.')
+
+  var roomType = helpers.getRoomType(room)
+  var dmMembers = helpers.readStringArrayField(room, 'dm_participants')
+
+  rec.set('author', authId)
+  rec.set('author_name', helpers.findAuthorName($app, room, authId))
+  rec.set('pilgrimage', String(room.get('pilgrimage') || ''))
+  rec.set('group', String(room.get('group') || ''))
+  rec.set('room_type', roomType)
+  rec.set('dm_participants', dmMembers)
+
+  var body = helpers.sanitizeText(rec.get('body'))
+  var type = String(rec.get('type') || 'text')
+  var allowedTypes = ['text', 'image', 'video', 'audio', 'file', 'poll']
+  if (type === 'system') fail('Wiadomość systemowa jest tworzona wyłącznie przez serwer.')
+  if (allowedTypes.indexOf(type) === -1) fail('Nieprawidłowy typ wiadomości.')
+
+  if (type === 'text' || type === 'poll') {
+    if (!body && type === 'text') fail('Wiadomość nie może być pusta.')
+  }
+  var cleanBody = body.length > helpers.MAX_BODY ? body.slice(0, helpers.MAX_BODY) : body
+  rec.set('body', cleanBody)
+
+  var links = helpers.extractLinks(cleanBody)
+  rec.set('link_urls', links.length ? links : [])
+
+  // Cytowanie / odpowiedź na wiadomość z tego samego pokoju
+  var replyToId = String(rec.get('reply_to') || '').trim()
+  if (replyToId) {
+    var parentMsg = null
+    try {
+      parentMsg = $app.findRecordById('chat_messages', replyToId)
+    } catch (_e) {
+      parentMsg = null
+    }
+    if (!parentMsg || String(parentMsg.get('room') || '') !== roomId) {
+      fail('Nie znaleziono wiadomości źródłowej w tym pokoju.')
+    }
+    var pBody = String(parentMsg.get('body') || '').trim()
+    var pType = String(parentMsg.get('type') || 'text')
+    var pFallback = pType === 'poll' ? 'Ankieta' : pType === 'system' ? 'Informacja systemowa' : 'Załącznik'
+    rec.set('reply_author_name', String(parentMsg.get('author_name') || 'Uczestnik'))
+    rec.set('reply_preview', helpers.formatShortPreview(pBody || pFallback, 160))
+  } else {
+    rec.set('reply_author_name', '')
+    rec.set('reply_preview', '')
+  }
+
+  // Wzmianki (@all / @Imię)
+  var rawMentions = null
+  try {
+    rawMentions = rec.get('mentions')
+    if (!rawMentions && typeof rec.getString === 'function') {
+      rawMentions = rec.getString('mentions')
+    }
+  } catch (_e) {
+    rawMentions = null
+  }
+  rec.set('mentions', helpers.normalizeMentions(rawMentions, cleanBody))
+
+  var files
+  try {
+    files = rec.get('attachments')
+  } catch (_e) {
+    files = null
+  }
+  if (Array.isArray(files) && files.length > helpers.MAX_ATTACHMENTS) {
+    fail('Zbyt wiele załączników.')
+  }
+
+  e.next()
+}, 'chat_messages')
+
+onRecordAfterCreateSuccess((e) => {
+  // last_message_at + push outbox - best effort, nie blokuje
+  try {
+    var helpers = require(__hooks + '/lib/chatHelpers.js')
+    var rec = e.record
+    var roomId = String(rec.get('room') || '')
+    var authorId = String(rec.get('author') || '')
+    if (!roomId) return
+    var room = null
+    try {
+      room = $app.findRecordById('chat_rooms', roomId)
+    } catch (_e) {
+      return
+    }
+    if (!room) return
+
+    try {
+      room.set('last_message_at', new Date().toISOString())
+      $app.save(room)
+    } catch (_e) {
+      /* ignore */
+    }
+
+    try {
+      var pgId = String(room.get('pilgrimage') || '')
+      var gId = String(room.get('group') || '')
+      var roomType = helpers.getRoomType(room)
+      var roomName =
+        roomType === 'direct'
+          ? String(rec.get('author_name') || 'Wiadomość prywatna')
+          : String(room.get('name') || 'Czat')
+      var body = String(rec.get('body') || '')
+      var authorName = String(rec.get('author_name') || '')
+      var preview =
+        roomType === 'direct'
+          ? body || 'Nowa wiadomość prywatna'
+          : (authorName ? authorName + ': ' : '') + (body || 'Nowa wiadomość')
+      var shortBody = preview.length > 120 ? preview.slice(0, 117) + '...' : preview
+      var url = '/chat/' + roomId
+
+      var mutedMap = {}
+      try {
+        var prefs = $app.findRecordsByFilter(
+          'chat_room_prefs',
+          'room = {:room} && muted = true',
+          '',
+          500,
+          0,
+          { room: roomId },
+        )
+        for (var m = 0; m < (prefs || []).length; m++) {
+          var mutedUid = String(prefs[m].get('user') || '')
+          if (mutedUid) mutedMap[mutedUid] = true
+        }
+      } catch (_e) {
+        /* ignore */
+      }
+
+      var recipientIds = []
+      var addRecipient = function (uid) {
+        if (!uid || uid === authorId) return
+        if (mutedMap[uid]) return
+        if (recipientIds.indexOf(uid) === -1) recipientIds.push(uid)
+      }
+
+      if (roomType === 'direct') {
+        var dmMembers = helpers.readStringArrayField(room, 'dm_participants')
+        for (var d = 0; d < dmMembers.length; d++) {
+          addRecipient(dmMembers[d])
+        }
+      } else {
+        try {
+          var filter = gId
+            ? 'group = {:grp} && status != "cancelled" && user != ""'
+            : 'pilgrimage = {:pg} && status != "cancelled" && user != ""'
+          var params = gId ? { grp: gId } : { pg: pgId }
+          var parts = $app.findRecordsByFilter('participants', filter, '', 0, 0, params)
+          for (var i = 0; i < (parts || []).length; i++) {
+            try {
+              addRecipient(String(parts[i].get('user') || ''))
+            } catch (_e) {
+              /* ignore */
+            }
+          }
+        } catch (_e) {
+          /* ignore */
+        }
+
+        try {
+          var admins = $app.findRecordsByFilter(
+            'users',
+            '(role = "admin" && assigned_pilgrimage = {:pg}) || is_superadmin = true',
+            '',
+            0,
+            0,
+            { pg: pgId },
+          )
+          for (var j = 0; j < (admins || []).length; j++) {
+            try {
+              addRecipient(String(admins[j].id || ''))
+            } catch (_e) {
+              /* ignore */
+            }
+          }
+        } catch (_e) {
+          /* ignore */
+        }
+
+        try {
+          var q = gId
+            ? 'role = "opiekun" && guardian_group = {:grp}'
+            : 'role = "opiekun" && assigned_pilgrimage = {:pg}'
+          var gParams = gId ? { grp: gId } : { pg: pgId }
+          var guardians = $app.findRecordsByFilter('users', q, '', 0, 0, gParams)
+          for (var k = 0; k < (guardians || []).length; k++) {
+            try {
+              addRecipient(String(guardians[k].id || ''))
+            } catch (_e) {
+              /* ignore */
+            }
+          }
+        } catch (_e) {
+          /* ignore */
+        }
+      }
+
+      if (recipientIds.length > 0) {
+        var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
+        for (var r = 0; r < recipientIds.length; r++) {
+          try {
+            var row = new Record(outboxCol, {
+              user: recipientIds[r],
+              room: roomId,
+              title: roomName,
+              body: shortBody,
+              url: url,
+              attempts: 0,
+            })
+            $app.save(row)
+          } catch (_e) {
+            /* ignore */
+          }
+        }
+      }
+    } catch (_e) {
+      try {
+        $app.logger().error('chat_push_enqueue_failed')
+      } catch (_e2) {
+        /* ignore */
+      }
+    }
+  } catch (_e) {
+    /* ignore */
+  }
+}, 'chat_messages')

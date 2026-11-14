@@ -1,0 +1,258 @@
+'use strict'
+
+// ADR-0048 / ADR-0049: helpery czatu dla hooków JSVM PocketBase.
+// Wymagane przez hooki wewnątrz callbacków: require(__hooks + '/lib/chatHelpers.js')
+
+var URL_RE = /\bhttps?:\/\/[^\s<>"')\]]+/gi
+var MAX_BODY = 4000
+var MAX_ATTACHMENTS = 10
+
+function sanitizeText(text) {
+  try {
+    var raw = String(text || '')
+    // eslint-disable-next-line no-control-regex -- celowo usuwamy znaki sterujące
+    var cleaned = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    return cleaned.trim()
+  } catch (_e) {
+    return ''
+  }
+}
+
+function formatShortPreview(text, maxLen) {
+  var limit = typeof maxLen === 'number' && maxLen > 10 ? maxLen : 160
+  var cleaned = sanitizeText(text).replace(/\s+/g, ' ')
+  if (cleaned.length <= limit) return cleaned
+  return cleaned.slice(0, limit - 3) + '...'
+}
+
+function extractLinks(text) {
+  try {
+    var m = String(text || '').match(URL_RE)
+    if (!m) return []
+    var out = []
+    for (var i = 0; i < m.length; i++) {
+      var clean = String(m[i]).replace(/[),.;!?]+$/g, '')
+      if (out.indexOf(clean) === -1) out.push(clean)
+      if (out.length >= 20) break
+    }
+    return out
+  } catch (_e) {
+    return []
+  }
+}
+
+function parseStringArray(raw) {
+  if (!raw) return []
+  var list = []
+  if (Array.isArray(raw)) {
+    list = raw
+  } else if (typeof raw === 'string') {
+    var trimmed = raw.trim()
+    if (!trimmed) return []
+    if (trimmed.charAt(0) === '[') {
+      try {
+        var parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) list = parsed
+      } catch (_e) {
+        list = []
+      }
+    } else {
+      list = trimmed.split(',')
+    }
+  }
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var item = String(list[i] === null || list[i] === undefined ? '' : list[i]).trim()
+    if (!item) continue
+    if (out.indexOf(item) === -1) out.push(item)
+    if (out.length >= 50) break
+  }
+  return out
+}
+
+function readStringArrayField(rec, field) {
+  if (!rec) return []
+  try {
+    var raw = rec.get(field)
+    var parsed = parseStringArray(raw)
+    if (parsed.length > 0) return parsed
+  } catch (_e) {
+    /* ignore */
+  }
+  try {
+    if (typeof rec.getString === 'function') {
+      return parseStringArray(rec.getString(field))
+    }
+  } catch (_e2) {
+    /* ignore */
+  }
+  return []
+}
+
+function formatDisplayName(firstName, lastName, fallbackLabel) {
+  var fb = sanitizeText(fallbackLabel || 'Uczestnik') || 'Uczestnik'
+  var first = sanitizeText(firstName || '')
+  var last = sanitizeText(lastName || '')
+  if (first.indexOf('@') !== -1) first = ''
+  if (last.indexOf('@') !== -1) last = ''
+  if (!first) return fb
+  var initial = last ? last.charAt(0).toUpperCase() + '.' : ''
+  return (first + (initial ? ' ' + initial : '')).trim()
+}
+
+function buildDmPairKey(pilgrimageId, uidA, uidB) {
+  var pg = String(pilgrimageId || '').trim()
+  var a = String(uidA || '').trim()
+  var b = String(uidB || '').trim()
+  if (!pg || !a || !b || a === b) return ''
+  var pair = a < b ? [a, b] : [b, a]
+  return pg + ':' + pair[0] + ':' + pair[1]
+}
+
+function normalizeMentions(raw, body) {
+  var list = Array.isArray(raw) ? parseStringArray(raw) : typeof raw === 'string' ? parseStringArray(raw) : []
+  var text = String(body || '')
+  if (/(^|[\s(])@(all|wszyscy)(?=[\s.,!?;:)]|$)/i.test(text) && list.indexOf('all') === -1) {
+    list.push('all')
+  }
+  return list
+}
+
+function computeExpiresAt(preset, nowMs) {
+  var base = typeof nowMs === 'number' && !isNaN(nowMs) ? nowMs : Date.now()
+  var p = String(preset || '')
+    .trim()
+    .toLowerCase()
+  if (!p || p === 'never' || p === 'bezterminowo') return ''
+  var hours = 0
+  if (p === '24h') hours = 24
+  else if (p === '7d') hours = 24 * 7
+  else if (p === '30d') hours = 24 * 30
+  if (!hours) return ''
+  return new Date(base + hours * 60 * 60 * 1000).toISOString()
+}
+
+function findAuthorName($app, room, authId) {
+  try {
+    if (!room || !authId) return 'Uczestnik'
+    var pgId = String(room.get('pilgrimage') || '')
+    try {
+      var parts = $app.findRecordsByFilter(
+        'participants',
+        'user = {:user} && pilgrimage = {:pg} && status != "cancelled"',
+        '-created',
+        1,
+        0,
+        { user: authId, pg: pgId },
+      )
+      if (parts && parts.length > 0) {
+        var p = parts[0]
+        var name = formatDisplayName(p.get('first_name'), p.get('last_name'), '')
+        if (name) return name
+      }
+    } catch (_e) {
+      /* ignore */
+    }
+    try {
+      var u = $app.findRecordById('users', authId)
+      var uname = sanitizeText(u.get('name') || '')
+      if (uname && uname.indexOf('@') === -1) return uname
+      var role = String(u.get('role') || '')
+      if (u.get('is_superadmin') === true || role === 'admin') return 'Organizator'
+      if (role === 'opiekun') return 'Opiekun'
+    } catch (_e) {
+      /* ignore */
+    }
+  } catch (_e) {
+    /* ignore */
+  }
+  return 'Uczestnik'
+}
+
+function getRoomType(room) {
+  if (!room) return 'pilgrimage'
+  var explicit = ''
+  try {
+    explicit = String(room.get('room_type') || '').trim()
+  } catch (_e) {
+    explicit = ''
+  }
+  if (explicit === 'pilgrimage' || explicit === 'group' || explicit === 'direct') return explicit
+  try {
+    if (String(room.get('group') || '').trim()) return 'group'
+  } catch (_e2) {}
+  return 'pilgrimage'
+}
+
+function isRoomMember($app, room, authId, role) {
+  try {
+    if (!room || !authId) return false
+    var roomType = getRoomType(room)
+    if (roomType === 'direct') {
+      var dmMembers = readStringArrayField(room, 'dm_participants')
+      return dmMembers.indexOf(String(authId)) !== -1
+    }
+
+    var pgId = String(room.get('pilgrimage') || '')
+    var gId = String(room.get('group') || '')
+
+    try {
+      var u = $app.findRecordById('users', authId)
+      if (u) {
+        if (u.get('is_superadmin') === true) return true
+        var userRole = String(u.get('role') || role || '')
+        var assigned = String(u.get('assigned_pilgrimage') || '')
+        if (userRole === 'admin' && assigned && assigned === pgId) return true
+        if (userRole === 'opiekun' && assigned === pgId) {
+          if (!gId) return true
+          if (String(u.get('guardian_group') || '') === gId) return true
+        }
+      }
+    } catch (_e) {
+      if (role === 'admin') {
+        return false
+      }
+    }
+
+    if (gId) {
+      var partsG = $app.findRecordsByFilter(
+        'participants',
+        'user = {:user} && group = {:grp} && status != "cancelled"',
+        '',
+        1,
+        0,
+        { user: authId, grp: gId },
+      )
+      return !!(partsG && partsG.length > 0)
+    }
+    var partsP = $app.findRecordsByFilter(
+      'participants',
+      'user = {:user} && pilgrimage = {:pg} && status != "cancelled"',
+      '',
+      1,
+      0,
+      { user: authId, pg: pgId },
+    )
+    return !!(partsP && partsP.length > 0)
+  } catch (_e) {
+    return false
+  }
+}
+
+module.exports = {
+  URL_RE: URL_RE,
+  MAX_BODY: MAX_BODY,
+  MAX_ATTACHMENTS: MAX_ATTACHMENTS,
+  sanitizeText: sanitizeText,
+  formatShortPreview: formatShortPreview,
+  extractLinks: extractLinks,
+  parseStringArray: parseStringArray,
+  readStringArrayField: readStringArrayField,
+  formatDisplayName: formatDisplayName,
+  buildDmPairKey: buildDmPairKey,
+  normalizeMentions: normalizeMentions,
+  computeExpiresAt: computeExpiresAt,
+  findAuthorName: findAuthorName,
+  getRoomType: getRoomType,
+  isRoomMember: isRoomMember,
+}

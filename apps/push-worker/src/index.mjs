@@ -1,5 +1,5 @@
-// Usługa wysyłki powiadomień push (ADR-0012 pkt 10).
-// PocketBase tylko zapisuje kolejkę `push_outbox`, cała wysyłka dzieje się tutaj,
+// Usługa wysyłki powiadomień push (ADR-0012 pkt 10, ADR-0048).
+// PocketBase tylko zapisuje kolejki `push_outbox`/`chat_push_outbox`, cała wysyłka dzieje się tutaj,
 // bo JSVM nie liczy szyfrowania Web Push (ECDH + AES128GCM + ES256).
 // Logika jest czysta i testowalna: runOnce przyjmuje wszystkie zależności
 // przez wstrzykiwanie, zero importów sieciowych w tej funkcji.
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const THROTTLE_MS = 15 * 60 * 1000
 const SEND_TTL_SECONDS = 43200
 const MAX_ATTEMPTS = 5
+const CHAT_MAX_ATTEMPTS = 5
 
 // Cache procesu: ostatnia wysyłka na pielgrzymkę (limit anty-lawinowy).
 const lastSentAt = new Map()
@@ -45,7 +46,96 @@ function isGoneError(err) {
   return code === 404 || code === 410
 }
 
-// Jeden przebieg kolejki. Zwraca { outbox, sent, subscriptions, failed }.
+// Przebieg kolejki czatu (chat_push_outbox) — per odbiorca, bez throttlingu grupowego.
+export async function runChatOnce({ client, sender, logger = console, now = Date.now() }) {
+  if (typeof client.listChatOutbox !== 'function') return { chat: 0, chatSent: 0, chatFailed: 0 }
+  const currentIso = toIso(now)
+  let outbox = []
+  try {
+    outbox = await client.listChatOutbox()
+  } catch {
+    return { chat: 0, chatSent: 0, chatFailed: 0 }
+  }
+  let chatSent = 0
+  let chatFailed = 0
+
+  for (const entry of outbox) {
+    try {
+      if ((entry.attempts || 0) >= CHAT_MAX_ATTEMPTS) continue
+      const userId = entry.user
+      let subs = []
+      try {
+        subs = await client.listSubscriptionsByUser(userId)
+      } catch {
+        subs = []
+      }
+      if (!subs || subs.length === 0) {
+        try {
+          await client.deleteChatOutbox(entry.id)
+        } catch {
+          try {
+            await client.markChatSent(entry.id, currentIso)
+          } catch {
+            /* ignore */
+          }
+        }
+        continue
+      }
+      const payload = JSON.stringify({
+        title: entry.title || 'Nowa wiadomość',
+        body: entry.body || '',
+        url: entry.url || '/chat',
+        tag: `chat-${entry.room || 'room'}`,
+      })
+      let okCount = 0
+      let lastError = ''
+      for (const sub of subs) {
+        try {
+          await sender.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload,
+            { TTL: SEND_TTL_SECONDS },
+          )
+          okCount += 1
+        } catch (err) {
+          if (isGoneError(err)) {
+            try {
+              await client.deleteSubscription(sub.id)
+            } catch {
+              /* ignore */
+            }
+          } else {
+            chatFailed += 1
+            lastError = err?.message ?? String(err)
+          }
+        }
+      }
+      if (okCount > 0) {
+        chatSent += 1
+        try {
+          await client.deleteChatOutbox(entry.id)
+        } catch {
+          try {
+            await client.markChatSent(entry.id, currentIso)
+          } catch {
+            /* ignore */
+          }
+        }
+      } else {
+        try {
+          await client.updateChatFailure(entry.id, (entry.attempts || 0) + 1, lastError)
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch (err) {
+      logger.error?.(`push-worker: chat ${entry?.id}: ${err?.message ?? err}`)
+    }
+  }
+  return { chat: outbox.length, chatSent, chatFailed }
+}
+
+// Jeden przebieg kolejki planu (push_outbox). Zachowuje kontrakt z ADR-0012 pkt 10 i C-03.
 export async function runOnce({ client, sender, logger = console, now = Date.now() }) {
   const currentIso = toIso(now)
   const currentMs = nowMs(now)
@@ -54,10 +144,10 @@ export async function runOnce({ client, sender, logger = console, now = Date.now
   let subscriptions = 0
   let failed = 0
 
-  // Grupowanie po pielgrzymce, kolejność po `created`.
+  // Grupowanie per pielgrzymka - tylko oczekujące i poniżej limitu prób.
   const groups = new Map()
   for (const entry of outbox) {
-    if (entry.attempts >= MAX_ATTEMPTS) continue // porzucone po 5 próbach
+    if (entry.attempts >= MAX_ATTEMPTS) continue
     const key = entry.pilgrimage
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(entry)
@@ -66,7 +156,7 @@ export async function runOnce({ client, sender, logger = console, now = Date.now
   for (const [pilgrimageId, entries] of groups) {
     try {
       const last = lastSentAt.get(pilgrimageId)
-      if (last !== undefined && currentMs - last < THROTTLE_MS) continue // limit 15 min
+      if (last !== undefined && currentMs - last < THROTTLE_MS) continue
       const subs = await client.listSubscriptions(pilgrimageId)
       subscriptions += subs.length
       const newest = entries[entries.length - 1]
@@ -89,23 +179,24 @@ export async function runOnce({ client, sender, logger = console, now = Date.now
           ok += 1
         } catch (err) {
           if (isGoneError(err)) {
-            await client.deleteSubscription(sub.id) // martwa subskrypcja
+            // 404/410 = subskrypcja wygasła; kasujemy ją bez retry.
+            await client.deleteSubscription(sub.id)
           } else {
+            // Błąd przejściowy - wpis zostaje w kolejce z inkrementem attempts.
             failed += 1
             liveFailed += 1
             lastError = err?.message ?? String(err)
           }
         }
       }
-      // `sent` = liczba powiadomień (grup), nie liczba subskrypcji.
       if (ok > 0) sent += 1
       if (ok > 0 || (subs.length > 0 && liveFailed === 0)) {
         // Dostarczono do co najmniej jednej subskrypcji albo nie ma żywych
-        // subskrypcji (pusto / wszystkie martwe) — zamykamy wpisy.
+        // subskrypcji (pusto / wszystkie martwe) - zamykamy wpisy.
         for (const entry of entries) await client.markSent(entry.id, currentIso)
         if (ok > 0) lastSentAt.set(pilgrimageId, currentMs) // limit 15 min liczy się od realnej wysyłki
       } else {
-        // Żadne wysłanie się nie powiodło — retry w następnym przebiegu.
+        // Żadne wysłanie się nie powiodło - retry w następnym przebiegu.
         for (const entry of entries) {
           await client.updateFailure(entry.id, entry.attempts + 1, lastError)
         }
@@ -135,6 +226,11 @@ function createPocketBaseClient(pb) {
         filter: `pilgrimage = "${escapeFilterValue(pilgrimageId)}"`,
       })
     },
+    async listSubscriptionsByUser(userId) {
+      return pb.collection('push_subscriptions').getFullList({
+        filter: `user = "${escapeFilterValue(userId)}"`,
+      })
+    },
     async markSent(id, sentAt) {
       await pb.collection('push_outbox').update(id, { sent_at: sentAt })
     },
@@ -143,6 +239,24 @@ function createPocketBaseClient(pb) {
     },
     async deleteSubscription(id) {
       await pb.collection('push_subscriptions').delete(id)
+    },
+    async listChatOutbox() {
+      try {
+        return await pb
+          .collection('chat_push_outbox')
+          .getFullList({ filter: 'sent_at = ""', sort: 'created' })
+      } catch {
+        return []
+      }
+    },
+    async markChatSent(id, sentAt) {
+      await pb.collection('chat_push_outbox').update(id, { sent_at: sentAt })
+    },
+    async updateChatFailure(id, attempts, lastError) {
+      await pb.collection('chat_push_outbox').update(id, { attempts, last_error: lastError })
+    },
+    async deleteChatOutbox(id) {
+      await pb.collection('chat_push_outbox').delete(id)
     },
   }
 }
@@ -154,14 +268,13 @@ async function main() {
   const PB_URL = process.env.PB_URL ?? 'http://127.0.0.1:8090'
 
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) {
-    console.warn('push-worker: brak kluczy VAPID — funkcja wyłączona (kontener pozostaje bezczynny).')
-    // Tryb usługi: nie kończ procesu, żeby Docker nie restartował go w pętli.
-    // `--once` kończy się od razu (kod 0) — używane w diagnostyce.
+    console.warn('push-worker: brak kluczy VAPID - funkcja wyłączona (kontener pozostaje bezczynny).')
+    // Tryb usługi: nie kończ procesu, żeby Docker nie restartował kontenera w pętli.
+    // `--once` kończy się od razu, żeby test/CI nie wisiał.
     if (!once) setInterval(() => {}, 60 * 60 * 1000)
     return
   }
 
-  // Importy dynamiczne tylko w CLI — runOnce ich nie potrzebuje (testy bez sieci).
   const { default: PocketBase } = await import('pocketbase')
   const { default: webPush } = await import('web-push')
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
@@ -173,14 +286,11 @@ async function main() {
   }
 
   if (!PB_WORKER_EMAIL || !PB_WORKER_PASSWORD) {
-    console.error('push-worker: brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD — funkcja wyłączona.')
+    console.error('push-worker: brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD - funkcja wyłączona.')
     if (!once) setInterval(() => {}, 60 * 60 * 1000)
     return
   }
 
-  // PocketBase nie odnawia tokenu sam. Każdy przebieg sprawdza ważność,
-  // a odpowiedź 401/403 wymusza ponowne logowanie i jedną powtórkę.
-  // Konto techniczne w dedykowanej kolekcji `push_worker` (S-09), nie superuser.
   const authenticate = async (force = false) => {
     if (!force && pb.authStore.isValid) return
     await pb.collection('push_worker').authWithPassword(PB_WORKER_EMAIL, PB_WORKER_PASSWORD)
@@ -191,15 +301,16 @@ async function main() {
       await authenticate()
       try {
         await runOnce({ client, sender, now: Date.now() })
+        await runChatOnce({ client, sender, now: Date.now() })
       } catch (err) {
         const status = err?.status ?? err?.statusCode
         if (status !== 401 && status !== 403) throw err
         await authenticate(true)
         await runOnce({ client, sender, now: Date.now() })
+        await runChatOnce({ client, sender, now: Date.now() })
       }
       return true
     } catch (err) {
-      // Błąd logowania nie może zabić procesu i wywołać pętli restartów.
       console.error(`push-worker: ${err?.message ?? err}`)
       return false
     }
@@ -213,7 +324,6 @@ async function main() {
   setInterval(run, 60 * 1000)
 }
 
-// Pętla tylko przy bezpośrednim wywołaniu (nie przy imporcie w testach).
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main()
 }
