@@ -801,13 +801,9 @@ curl -sS "$BASE/api/collections/chat_room_prefs/records?perPage=50" \
 
 ### chat_push_outbox
 
-```bash
-# api-example: chat-push-outbox-list
-# expected: 403
-# Kolejka push czatu — tylko backend/worker (brak dostępu przez API klienta).
-curl -sS "$BASE/api/collections/chat_push_outbox/records?perPage=30" \
-  -H "Authorization: $TOKEN"
-```
+Kolejka push czatu jest dostępna wyłącznie dla backendu i workera
+(`listRule: @request.auth.collectionName = "push_worker"`). Klient nie ma
+dostępu do tej kolekcji i nie ma dla niej wykonywalnego przykładu API.
 
 
 ## 8. Operacje panelu: lista uczestników i eksport

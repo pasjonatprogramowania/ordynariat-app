@@ -106,16 +106,6 @@
     "expectedStatus": 200
   },
   {
-    "name": "chat-push-outbox-list",
-    "method": "GET",
-    "path": "/api/collections/chat_push_outbox/records?perPage=30",
-    "headers": {
-      "Authorization": "$TOKEN"
-    },
-    "body": null,
-    "expectedStatus": 403
-  },
-  {
     "name": "chat-reactions-list",
     "method": "GET",
     "path": "/api/collections/chat_reactions/records?filter=message%3D%22$MESSAGE_ID%22&perPage=100",

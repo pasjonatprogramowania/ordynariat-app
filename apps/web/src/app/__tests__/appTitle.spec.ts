@@ -31,6 +31,9 @@ vi.mock('@/app/backButton', () => ({
 
 vi.mock('@/app/notifyLater', () => ({ notifyLater: vi.fn() }))
 
+// Test sprawdza tylko tytuł; warstwa danych wymaga Pinii i sieci, więc ją odcinamy.
+vi.mock('@/app/appData', () => ({ initAppData: () => () => undefined }))
+
 vi.mock('@/app/components/NetworkStatusBar.vue', () => ({
   default: () => h('div'),
 }))
