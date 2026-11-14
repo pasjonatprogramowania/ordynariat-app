@@ -5,7 +5,7 @@
 // Wymaga binarki PocketBase 0.40.5 (domyślnie szuka PB_BIN albo ./pocketbase.exe).
 // Kod wyjścia: 0 przy zgodności, 1 przy błędzie migracji albo różnicy schematu.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,6 +79,14 @@ function normalize(collections) {
     'deletion_tokens',
     'push_outbox',
     'push_worker',
+    'chat_rooms',
+    'chat_polls',
+    'chat_messages',
+    'chat_reactions',
+    'chat_poll_votes',
+    'chat_push_outbox',
+    'chat_pins',
+    'chat_room_prefs',
   ]
   const out = {}
   for (const c of collections) {
@@ -128,7 +136,19 @@ function diffSchemas(expected, actual) {
   return diffs
 }
 
-const dataDir = mkdtempSync(join(tmpdir(), 'ordynariat-check-'))
+let tempBase = tmpdir()
+if (process.platform === 'win32') {
+  const local = join(ROOT, '.vite-tmp')
+  try {
+    mkdirSync(local, { recursive: true })
+    process.env.TMP = local
+    process.env.TEMP = local
+    tempBase = local
+  } catch {
+    /* fallback do tmpdir() */
+  }
+}
+const dataDir = mkdtempSync(join(tempBase, 'ordynariat-check-'))
 console.log(`Katalog danych: ${dataDir}`)
 let server = null
 try {
@@ -141,7 +161,7 @@ try {
   server = spawn(
     PB_BIN,
     ['serve', `--http=127.0.0.1:${PORT}`, `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`],
-    { stdio: 'pipe' },
+    { stdio: 'pipe', env: process.env },
   )
   await waitForHealth(server)
   console.log('   serwer healthy')
