@@ -20,7 +20,7 @@ import {
 } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import NewsView from '../NewsView.vue'
 
@@ -131,6 +131,7 @@ async function mountView() {
 
 describe('NewsView - podglad i publikacja na czacie', () => {
   beforeEach(() => {
+    vi.useFakeTimers()
     setActivePinia(createPinia())
     document.body.innerHTML = ''
     sessionState.canEdit = false
@@ -144,6 +145,13 @@ describe('NewsView - podglad i publikacja na czacie', () => {
     chatState.loadRooms.mockClear()
     chatState.sendText.mockClear()
     chatState.createPin.mockClear()
+  })
+
+  afterEach(() => {
+    // Quasar planuje przejścia dialogów timerami; bez wyczyszczenia odpalają się
+    // po zamknięciu środowiska testu (ReferenceError: document is not defined).
+    vi.clearAllTimers()
+    vi.useRealTimers()
   })
 
   it('opiekun widzi podglad tresci bez prawa edycji', async () => {
