@@ -708,6 +708,8 @@ export interface ChatAttendanceCheck {
   deadline: string
   status: ChatAttendanceCheckStatus
   message?: string
+  /** Token kodu QR — tylko dla sztabu; służy do wydrukowania jednego kodu na sprawdzenie. */
+  qrToken?: string
   entries: ChatAttendanceEntry[]
 }
 

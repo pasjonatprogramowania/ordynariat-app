@@ -618,8 +618,8 @@ export const useChatStore = defineStore('chat', () => {
     return res
   }
 
-  const confirmAttendance = async (checkId: string) => {
-    const res = await getRepos().attendance.confirm(checkId)
+  const confirmAttendance = async (checkId: string, code: string) => {
+    const res = await getRepos().attendance.confirm(checkId, code)
     if (res.ok) {
       const prev = attendanceChecks.value[checkId]
       if (prev) {

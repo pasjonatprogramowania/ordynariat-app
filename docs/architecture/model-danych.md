@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 2073cab 2026-11-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji d0baebf 2026-11-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -586,6 +586,7 @@ erDiagram
         date deadline "wymagane"
         text message
         relation pilgrimage "-> pilgrimages"
+        text qr_token
         relation room "-> chat_rooms"
         select status "wymagane"
         text title "wymagane"
@@ -1101,6 +1102,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_checks.deadline | date | nie | brak danych osobowych |
 | chat_attendance_checks.message | text | nie | brak danych osobowych |
 | chat_attendance_checks.pilgrimage | relation | nie | brak danych osobowych |
+| chat_attendance_checks.qr_token | text | nie | brak danych osobowych |
 | chat_attendance_checks.room | relation | nie | brak danych osobowych |
 | chat_attendance_checks.status | select | nie | brak danych osobowych |
 | chat_attendance_checks.title | text | nie | brak danych osobowych |

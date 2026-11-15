@@ -58,7 +58,7 @@ Android `10.0.2.2` oznacza hosta; dla telefonu użyj adresu LAN komputera albo
 publicznego HTTPS. Bez tej zmiennej build kończy się błędem.
 
 Profil dev domyślnie ustawia `VITE_DEMO_ACCOUNTS=true`, więc APK zawiera konta
-demo (`demo@user.pl` / `demo@admin.pl`, kod `12345`). Po stronie API muszą być
+demo (`demo@user.pl` / `demo@admin.pl` / `demo@opiekun.pl`, kod `12345`). Po stronie API muszą być
 włączone `APP_ENV=development`, `OTP_TEST_ENDPOINT_ENABLED=true` i
 `DEMO_LOGIN_ENABLED=true`. Aby zbudować dev bez kont demo, ustaw
 `VITE_DEMO_ACCOUNTS=false`. Release wymusza `false` i odrzuca `http://`, brak

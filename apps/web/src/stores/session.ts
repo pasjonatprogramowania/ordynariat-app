@@ -30,7 +30,7 @@ const apiUrl = (): string => {
 /** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
 const DEMO_OTP_ID = 'demo'
 const DEMO_CODE = '12345'
-const DEMO_EMAILS = ['demo@user.pl', 'demo@admin.pl'] as const
+const DEMO_EMAILS = ['demo@user.pl', 'demo@admin.pl', 'demo@opiekun.pl'] as const
 
 const isDemoAccountEmail = (email: string): boolean =>
   import.meta.env.VITE_DEMO_ACCOUNTS === 'true' &&

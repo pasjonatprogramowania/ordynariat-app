@@ -4,15 +4,18 @@ import type { ChatAttendanceCheck } from '@ordynariat/shared'
 import { QBtn, QIcon, QLinearProgress } from 'quasar'
 import { computed, ref } from 'vue'
 import { parseChatDate } from '../../utils/chat.js'
+import ChatAttendanceQrDialog from './ChatAttendanceQrDialog.vue'
 import ChatQrScannerDialog from './ChatQrScannerDialog.vue'
 
-const props = withDefaults(defineProps<{ check?: ChatAttendanceCheck | null; currentUserId: string }>(), {
-  check: null,
-})
+const props = withDefaults(
+  defineProps<{ check?: ChatAttendanceCheck | null; currentUserId: string; isStaff?: boolean }>(),
+  { check: null, isStaff: false },
+)
 
-const emit = defineEmits<{ (e: 'confirm', checkId: string): void }>()
+const emit = defineEmits<{ (e: 'confirm', payload: { checkId: string; code: string }): void }>()
 
 const scannerOpen = ref(false)
+const qrOpen = ref(false)
 
 const deadlineLabel = computed(() => {
   const d = props.check ? parseChatDate(props.check.deadline) : null
@@ -32,8 +35,9 @@ const canConfirm = computed(
 )
 
 const onScanned = (value: string): void => {
-  if (!value || !props.check) return
-  emit('confirm', props.check.id)
+  const code = value.trim()
+  if (!code || !props.check) return
+  emit('confirm', { checkId: props.check.id, code })
 }
 
 const statusLabel = (status: string): string => {
@@ -89,6 +93,18 @@ const statusLabel = (status: string): string => {
       style="min-height: 44px"
       @click.stop="scannerOpen = true"
     />
+    <QBtn
+      v-if="isStaff && check.qrToken"
+      class="full-width q-mt-sm"
+      flat
+      no-caps
+      icon="mdi-qrcode"
+      label="Kod QR do wydruku"
+      data-testid="attendance-qr-btn"
+      style="min-height: 44px"
+      @click.stop="qrOpen = true"
+    />
+    <ChatAttendanceQrDialog v-model="qrOpen" :title="check.title" :token="check.qrToken || ''" />
     <ChatQrScannerDialog v-model="scannerOpen" @scanned="onScanned" />
   </div>
 </template>

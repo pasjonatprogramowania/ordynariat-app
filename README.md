@@ -293,10 +293,11 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
 
 3. Na ekranie logowania wpisz jeden z adresów:
 
-   - `demo@user.pl` — zwykły użytkownik (aplikacja pielgrzyma),
-   - `demo@admin.pl` — organizator (rola `admin`); po zalogowaniu w aplikacji pielgrzyma następuje automatyczne przejście do panelu `/admin/`.
+   - `demo@user.pl` - zwykły użytkownik (aplikacja pielgrzyma),
+   - `demo@admin.pl` - organizator (rola `admin`); po zalogowaniu w aplikacji pielgrzyma następuje automatyczne przejście do panelu `/admin/`,
+   - `demo@opiekun.pl` - opiekun grupy (rola `opiekun`); przy logowaniu dostaje pierwszą grupę pierwszej opublikowanej pielgrzymki, więc widzi jej uczestników i czat.
 
-4. Kod dla obu kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
+4. Kod dla wszystkich kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
    Żądanie kodu nie wysyła wiadomości.
 
 > **UWAGA:** to mechanizm wyłącznie deweloperski. **Przed buildem produkcyjnym
@@ -330,6 +331,15 @@ npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysy
 
 Oczekiwany wynik: `backlog:validate` kończy się bez błędów.
 Wysyłka (`npm run issues:sync`) wymaga zgody człowieka — AGENTS.md § 3.
+
+### Sprawdzanie obecności kodem QR
+
+Sztab (organizator albo opiekun grupy) tworzy w czacie sprawdzenie obecności:
+menu „+” → **Sprawdzenie obecności** → osoby, tytuł, termin.
+
+- W wiadomości sprawdzenia jest przycisk **„Kod QR do wydruku”**: **jeden kod dla wszystkich osób** w tym sprawdzeniu. Przycisk **Drukuj** otwiera widok do wydruku — kod można powiesić przy wejściu.
+- Pielgrzym skanuje kod w aplikacji (w PWA kamerą na żywo, w APK zdjęciem kodu zrobionym wbudowanym aparatem) — jego status zmienia się na **„Obecny”**.
+- Kod zawiera tajny token sprawdzenia. API porównuje zeskanowaną wartość z tokenem i odrzuca potwierdzenie bez zgodnego kodu (`400 invalid_qr`), więc samo kliknięcie „Odznacz obecność” nie wystarcza. Token widzi tylko sztab.
 
 ---
 

@@ -90,7 +90,7 @@ const submit = async (): Promise<void> => {
 
       <p v-if="demoEnabled" class="text-caption text-grey-7 q-mt-md" data-testid="login-demo-hint">
         Konta demo: demo@user.pl (użytkownik), demo@admin.pl (organizator - po zalogowaniu przejście do panelu
-        /admin/). Kod: 12345.
+        /admin/), demo@opiekun.pl (opiekun grupy). Kod: 12345.
       </p>
     </div>
   </div>

@@ -19,8 +19,8 @@ test('normalizeEmail: trim i małe litery', () => {
   assert.equal(normalizeEmail(undefined), '')
 })
 
-test('isDemoEmail: tylko demo@user.pl i demo@admin.pl (case-insensitive)', () => {
-  for (const email of ['demo@user.pl', 'DEMO@USER.PL', ' demo@admin.pl ']) {
+test('isDemoEmail: demo@user.pl, demo@admin.pl i demo@opiekun.pl (case-insensitive)', () => {
+  for (const email of ['demo@user.pl', 'DEMO@USER.PL', ' demo@admin.pl ', 'Demo@Opiekun.PL']) {
     assert.equal(isDemoEmail(email), true, email)
   }
   for (const email of ['demo@example.com', 'user@demo.pl', 'demo@user.pl.evil', '', null, undefined]) {
@@ -28,9 +28,10 @@ test('isDemoEmail: tylko demo@user.pl i demo@admin.pl (case-insensitive)', () =>
   }
 })
 
-test('roleForDemoEmail: user dla demo@user.pl, admin dla demo@admin.pl', () => {
+test('roleForDemoEmail: user, admin i opiekun według adresu', () => {
   assert.equal(roleForDemoEmail('demo@user.pl'), 'user')
   assert.equal(roleForDemoEmail(' Demo@Admin.PL '), 'admin')
+  assert.equal(roleForDemoEmail('demo@opiekun.pl'), 'opiekun')
   assert.equal(roleForDemoEmail('inny@example.com'), null)
 })
 

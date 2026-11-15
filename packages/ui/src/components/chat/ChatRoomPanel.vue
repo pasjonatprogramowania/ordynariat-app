@@ -135,7 +135,7 @@ const emit = defineEmits<{
   (e: 'toggleMute', muted: boolean): void
   (e: 'shareHistory', recipientName?: string): void
   (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
-  (e: 'confirmAttendance', checkId: string): void
+  (e: 'confirmAttendance', payload: { checkId: string; code: string }): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
 }>()
@@ -988,7 +988,8 @@ const toggleSystemDetails = (id: string) => {
                     v-if="m.systemKind === 'attendance' && m.systemMeta?.checkId"
                     :check="attendanceChecks[String(m.systemMeta.checkId)]"
                     :current-user-id="currentUserId"
-                    @confirm="(checkId) => emit('confirmAttendance', checkId)"
+                    :is-staff="isStaff"
+                    @confirm="(payload) => emit('confirmAttendance', payload)"
                   />
 
                   <div class="chat-msg-footer">

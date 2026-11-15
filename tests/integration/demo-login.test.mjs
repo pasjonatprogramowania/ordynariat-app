@@ -32,6 +32,15 @@ test('demo-login: poprawny kod zwraca token i konto demo', async () => {
   assert.ok(body.token.length > 20)
 })
 
+test('demo-login: konto opiekuna ma role opiekun i nie jest superadminem', async () => {
+  const response = await postDemo({ email: 'demo@opiekun.pl', code: '12345' })
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.record.email, 'demo@opiekun.pl')
+  assert.equal(body.record.role, 'opiekun')
+  assert.equal(body.record.is_superadmin, false)
+})
+
 test('demo-login: błędny kod nie zwraca tokenu', async () => {
   const response = await postDemo({ email: 'demo@user.pl', code: '00000' })
   assert.equal(response.status, 400)

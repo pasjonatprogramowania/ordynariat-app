@@ -54,7 +54,7 @@ function entriesFor($app, checkId) {
   }
 }
 
-function checkJson($app, check, names) {
+function checkJson($app, check, names, includeToken) {
   var entries = entriesFor($app, String(check.id))
   var out = []
   for (var i = 0; i < entries.length; i++) {
@@ -85,6 +85,9 @@ function checkJson($app, check, names) {
   }
   var message = String(check.get('message') || '')
   if (message) payload.message = message
+  // Token kodu QR widzi tylko sztab - inaczej każdy członek pokoju mógłby
+  // potwierdzić obecność bez skanowania wydrukowanego kodu.
+  if (includeToken) payload.qrToken = String(check.get('qr_token') || '')
   return payload
 }
 

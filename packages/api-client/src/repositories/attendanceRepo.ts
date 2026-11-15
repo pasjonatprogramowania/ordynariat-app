@@ -31,11 +31,11 @@ export class ChatAttendanceRepository {
     }
   }
 
-  async confirm(checkId: string): Promise<Result<ChatAttendanceEntry>> {
+  async confirm(checkId: string, code: string): Promise<Result<ChatAttendanceEntry>> {
     try {
       const raw = await this.client.post<ChatAttendanceEntry>(
         `/api/ordynariat/chat/attendance/${encodeURIComponent(checkId)}/confirm`,
-        {},
+        { code },
       )
       return ok(raw)
     } catch (e) {
