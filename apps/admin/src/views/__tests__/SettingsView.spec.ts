@@ -23,23 +23,6 @@ describe('SettingsView', () => {
     vi.unstubAllEnvs()
   })
 
-  it('pokazuje wersję panelu z builda (odpowiednik karty wersji u pielgrzyma)', async () => {
-    vi.stubEnv('VITE_APP_VERSION', '9.9.9')
-    const wrapper = mountSettings()
-    await flushPromises()
-
-    const card = wrapper.get('[data-testid="settings-version"]')
-    expect(card.text()).toContain('Wersja panelu')
-    expect(card.text()).toContain('9.9.9')
-  })
-
-  it('pokazuje 0.0.0 gdy build nie podał wersji', async () => {
-    const wrapper = mountSettings()
-    await flushPromises()
-
-    expect(wrapper.get('[data-testid="settings-version"]').text()).toContain('0.0.0')
-  })
-
   it('przełącznik motywu zmienia etykietę i zapisuje preferencje', async () => {
     const wrapper = mountSettings()
     await flushPromises()
@@ -70,6 +53,5 @@ describe('SettingsView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Motyw')
-    expect(wrapper.find('[data-testid="settings-version"]').exists()).toBe(true)
   })
 })

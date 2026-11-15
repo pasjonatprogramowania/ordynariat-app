@@ -185,21 +185,6 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           </div>
         </div>
       </div>
-
-      <div class="row items-center justify-between q-mt-xs q-px-xs">
-        <div class="row items-center q-gutter-x-xs text-caption chat-muted-text">
-          <span
-            class="chat-status-dot"
-            :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
-          />
-          <span>
-            {{ isOnline ? t('chat.status.online', 'Na żywo') : t('chat.status.offline', 'Tryb offline') }}
-          </span>
-        </div>
-        <span v-if="pilgrimageTitle" class="text-caption text-weight-medium ellipsis">
-          {{ pilgrimageTitle }}
-        </span>
-      </div>
     </div>
 
     <div class="chat-list-body">

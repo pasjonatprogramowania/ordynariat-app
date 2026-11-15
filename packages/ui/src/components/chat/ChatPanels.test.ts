@@ -216,8 +216,8 @@ describe('ChatRoomPanel', () => {
 
     await wrapper.get('[data-testid="chat-room-info-trigger"]').trigger('click')
     await flushPromises()
-    const infoCallBtn = document.body.querySelector('[data-testid="chat-info-call-btn"]')
-    expect(infoCallBtn?.getAttribute('href')).toBe('tel:+48500600700')
+    const muteToggle = document.body.querySelector('[data-testid="chat-mute-toggle"]')
+    expect(muteToggle).not.toBeNull()
     wrapper.unmount()
   })
 

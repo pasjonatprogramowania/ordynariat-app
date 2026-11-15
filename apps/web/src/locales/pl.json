@@ -136,8 +136,10 @@
   "map": {
     "title": "Mapa pielgrzymki",
     "route": "Trasa",
+    "filters": "Filtry mapy",
+    "other": "Inne",
+    "pointsOnMap": "Punkty na mapie",
     "saved": "Zapisane ({count})",
-    "attractions": "Atrakcje w okolicy",
     "myLocation": "Moja lokalizacja",
     "locationShort": "Lokalizacja",
     "savedPoints": "Lista dodanych punktów",
@@ -266,16 +268,11 @@
   },
   "settings": {
     "title": "Ustawienia",
-    "status": "Stan aplikacji",
-    "firstRenderMedian": "Mediana pierwszego renderu (FCP)",
     "theme": "Motyw",
     "themeLight": "jasny",
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
-    "language": "Język",
-    "version": "Wersja aplikacji",
-    "checkUpdates": "Sprawdź aktualizacje",
     "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%)."
   },
   "auth": {
@@ -403,19 +400,10 @@
     "roomKindPilgrimage": "Kanał całej pielgrzymki",
     "roomKindDirect": "Prywatna rozmowa",
     "roomKindGroup": "Czat grupowy",
-    "status": {
-      "online": "Na żywo",
-      "offline": "Tryb offline"
-    },
     "type": {
       "direct": "Rozmowa 1-na-1",
       "pilgrimage": "Kanał pielgrzymki",
       "group": "Grupa pielgrzymkowa"
-    },
-    "subtitle": {
-      "direct": "Rozmowa 1-na-1 · szczegóły",
-      "pilgrimage": "Kanał ogólny · szczegóły",
-      "group": "Grupa · dotknij po informacje"
     },
     "direct": {
       "newButton": "Nowa rozmowa 1-na-1",
@@ -467,7 +455,6 @@
       "title": "Informacje o pokoju",
       "mute": "Wycisz powiadomienia",
       "unmute": "Włącz powiadomienia",
-      "callOfficial": "Zadzwoń (telefon dyżurny)",
       "staffActions": "Narzędzia opiekuna / sztabu",
       "shareHistory": "Udostępnij historię",
       "shareRecipientPlaceholder": "Dla kogo (opcjonalnie)…",

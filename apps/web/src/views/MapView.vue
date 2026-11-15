@@ -78,7 +78,9 @@ const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
 const eventIcon = (): L.DivIcon => divIcon('mdi-cross', '#516169')
 
 const mapElement = ref<HTMLElement | null>(null)
-const tab = ref<'route' | 'saved'>('route')
+const showRoutes = ref(true)
+const showSaved = ref(true)
+const filtersOpen = ref(false)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
 
@@ -230,10 +232,62 @@ const visiblePoints = computed(() =>
   library.mapPoints.filter((point) => !hiddenCategories.value.includes(point.category || 'inne')),
 )
 
+const activeFiltersCount = computed(
+  () => hiddenCategories.value.length + (showRoutes.value ? 0 : 1) + (showSaved.value ? 0 : 1),
+)
+
+const listEntries = computed(() => {
+  const entries: Array<{
+    id: string
+    name: string
+    description?: string
+    lat: number
+    lng: number
+    kind: 'event' | 'point' | 'user'
+  }> = []
+  if (showRoutes.value) {
+    for (const event of library.events) {
+      if (event.lat == null || event.lng == null) continue
+      entries.push({
+        id: `event-${event.id}`,
+        name: event.title,
+        description: event.placeName ?? '',
+        lat: event.lat,
+        lng: event.lng,
+        kind: 'event',
+      })
+    }
+  }
+  if (showSaved.value) {
+    for (const point of visiblePoints.value) {
+      entries.push({
+        id: `point-${point.id}`,
+        name: point.name,
+        description: point.description ?? '',
+        lat: point.lat,
+        lng: point.lng,
+        kind: 'point',
+      })
+    }
+    for (const point of userPoints.points) {
+      entries.push({
+        id: `user-${point.id}`,
+        name: point.name,
+        description: point.note ?? '',
+        lat: point.lat,
+        lng: point.lng,
+        kind: 'user',
+      })
+    }
+  }
+  return entries
+})
+
 const toggleCategory = (key: string): void => {
   hiddenCategories.value = hiddenCategories.value.includes(key)
     ? hiddenCategories.value.filter((item) => item !== key)
     : [...hiddenCategories.value, key]
+  draw()
 }
 
 const fitPoints = (points: { lat: number; lng: number }[]): void => {
@@ -415,8 +469,11 @@ const draw = (): void => {
 
   map.removeLayer(routeLayer)
   map.removeLayer(savedLayer)
-  map.addLayer(tab.value === 'route' ? routeLayer : savedLayer)
+  if (showRoutes.value) map.addLayer(routeLayer)
+  if (showSaved.value) map.addLayer(savedLayer)
   drawMapRoutes()
+  if (showRoutes.value) mapRoutesLayer.addTo(map)
+  else map.removeLayer(mapRoutesLayer)
 }
 
 /** Bieżąca lokalizacja użytkownika - tylko do liczenia dystansu na ekranie. */
@@ -525,7 +582,7 @@ watch(
   },
 )
 
-watch(tab, draw)
+watch([showRoutes, showSaved], () => draw())
 watch(
   () => userPoints.points,
   () => draw(),
@@ -613,63 +670,80 @@ onBeforeUnmount(() => map?.remove())
       </div>
 
       <template v-if="!panelHidden">
-        <div class="row q-gutter-sm q-mb-sm">
-          <q-chip
-            color="primary"
-            :outline="tab !== 'route'"
-            :text-color="tab === 'route' ? 'white' : undefined"
-            clickable
-            @click="tab = 'route'"
-          >
-            {{ t('map.route') }}
-          </q-chip>
-          <q-chip
-            color="primary"
-            :outline="tab !== 'saved'"
-            :text-color="tab === 'saved' ? 'white' : undefined"
-            clickable
-            @click="tab = 'saved'"
-          >
-            {{ t('map.saved', { count: library.mapPoints.length + userPoints.points.length }) }}
-          </q-chip>
+        <div class="row q-mb-sm">
+          <div class="map-filter-wrap">
+            <q-btn
+              outline
+              color="primary"
+              no-caps
+              icon="mdi-filter-variant"
+              data-testid="map-filters-btn"
+              :aria-label="t('map.categoriesLabel')"
+              :aria-expanded="filtersOpen"
+              :label="`${t('map.filters', 'Filtry mapy')}${activeFiltersCount ? ` (${activeFiltersCount})` : ''}`"
+              @click="filtersOpen = !filtersOpen"
+            />
+            <div v-if="filtersOpen" class="map-filter-menu" role="menu">
+              <label class="map-filter-item">
+                <input type="checkbox" v-model="showRoutes" data-testid="map-filter-route" @change="draw" />
+                <span>{{ t('map.route') }}</span>
+              </label>
+              <label class="map-filter-item">
+                <input type="checkbox" v-model="showSaved" data-testid="map-filter-saved" @change="draw" />
+                <span>{{
+                  t('map.saved', { count: library.mapPoints.length + userPoints.points.length })
+                }}</span>
+              </label>
+              <div class="map-filter-sub">{{ t('map.other', 'Inne') }}</div>
+              <label
+                v-for="category in categories"
+                :key="category.key"
+                class="map-filter-item"
+                :class="{ 'map-filter-item--disabled': !showSaved }"
+              >
+                <input
+                  type="checkbox"
+                  :checked="!hiddenCategories.includes(category.key)"
+                  :disabled="!showSaved"
+                  @change="toggleCategory(category.key)"
+                />
+                <span>{{ category.label }} {{ category.count }}</span>
+              </label>
+            </div>
+          </div>
         </div>
 
-        <q-scroll-area class="q-mb-sm" style="height: 56px" :aria-label="t('map.categoriesLabel')">
-          <div class="row no-wrap items-center q-gutter-xs q-px-md">
-            <q-chip
-              v-for="category in categories"
-              :key="category.key"
-              clickable
-              :outline="hiddenCategories.includes(category.key)"
-              :color="hiddenCategories.includes(category.key) ? undefined : 'primary'"
-              :text-color="hiddenCategories.includes(category.key) ? undefined : 'white'"
-              :aria-pressed="!hiddenCategories.includes(category.key)"
-              @click="toggleCategory(category.key)"
-            >
-              {{ category.label }} {{ category.count }}
-            </q-chip>
-          </div>
-        </q-scroll-area>
-
-        <h2 class="text-subtitle1 q-mb-sm">{{ t('map.attractions') }}</h2>
+        <h2 class="text-subtitle1 q-mb-sm">{{ t('map.pointsOnMap', 'Punkty na mapie') }}</h2>
         <q-list bordered separator class="q-mb-md" role="none">
-          <q-item v-for="point in visiblePoints" :key="point.id" clickable @click="focusPoint(point)">
+          <q-item v-for="entry in listEntries" :key="entry.id" clickable @click="focusPoint(entry)">
+            <q-item-section avatar>
+              <q-icon
+                :name="
+                  entry.kind === 'event'
+                    ? 'mdi-calendar-month'
+                    : entry.kind === 'user'
+                      ? 'mdi-bookmark'
+                      : 'mdi-map-marker'
+                "
+                color="primary"
+              />
+            </q-item-section>
             <q-item-section>
-              <q-item-label>{{ point.name }}</q-item-label>
-              <q-item-label caption>{{ point.description }}</q-item-label>
+              <q-item-label>{{ entry.name }}</q-item-label>
+              <q-item-label caption>{{ entry.description }}</q-item-label>
             </q-item-section>
             <q-item-section side>
               <div class="row items-center q-gutter-xs">
-                <q-chip v-if="distanceLabel(point)" size="sm" outline>
-                  {{ distanceLabel(point) }}
+                <q-chip v-if="distanceLabel(entry)" size="sm" outline>
+                  {{ distanceLabel(entry) }}
                 </q-chip>
                 <q-btn
                   flat
                   dense
                   round
                   icon="mdi-navigation"
-                  :href="navUrl(point.lat, point.lng, point.name)"
-                  :target="navigationTarget(navUrl(point.lat, point.lng, point.name))"
+                  :href="navUrl(entry.lat, entry.lng, entry.name)"
+                  :target="navigationTarget(navUrl(entry.lat, entry.lng, entry.name))"
                   rel="noopener"
                   :aria-label="t('plan.navigate')"
                   @click.stop
@@ -680,7 +754,7 @@ onBeforeUnmount(() => map?.remove())
                   round
                   icon="mdi-chevron-right"
                   :aria-label="t('map.showOnMap')"
-                  @click.stop="focusPoint(point)"
+                  @click.stop="focusPoint(entry)"
                 />
               </div>
             </q-item-section>
@@ -712,5 +786,45 @@ onBeforeUnmount(() => map?.remove())
   background: var(--q-background);
   padding-top: 4px;
   margin-bottom: 8px;
+}
+
+.map-filter-wrap {
+  position: relative;
+}
+
+.map-filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 230px;
+  padding: 4px;
+  border: 1px solid var(--q-border, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  background: var(--q-surface, var(--q-background));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.map-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.map-filter-item--disabled {
+  opacity: 0.5;
+}
+
+.map-filter-sub {
+  padding: 8px 10px 4px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--q-chat-meta, #666);
 }
 </style>

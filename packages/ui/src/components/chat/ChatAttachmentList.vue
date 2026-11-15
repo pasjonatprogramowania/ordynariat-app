@@ -79,6 +79,8 @@ const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
     .filter((entry) => Boolean(entry.url))
 })
 
+const imageItems = computed(() => resolvedItems.value.filter((item) => item.kind === 'image'))
+
 const pdfDialogOpen = ref(false)
 const openActionsKey = ref<string | null>(null)
 const closeAndOpenPdf = (item: Parameters<typeof openPdf>[0]): void => {
@@ -227,6 +229,23 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="resolvedItems.length > 0" class="chat-attachments-list column q-gutter-y-xs q-my-xs">
+    <div
+      v-if="imageItems.length > 1"
+      class="chat-att-album"
+      :class="`chat-att-album--${Math.min(imageItems.length, 4)}`"
+      data-testid="chat-att-album"
+    >
+      <button
+        v-for="img in imageItems"
+        :key="img.key"
+        type="button"
+        class="chat-att-album-cell"
+        :aria-label="img.cleanName"
+        @click.stop="openImage(img)"
+      >
+        <img :src="img.url" :alt="img.cleanName" loading="lazy" />
+      </button>
+    </div>
     <template v-for="item in resolvedItems" :key="item.key">
       <!-- PDF -->
       <QCard
@@ -285,7 +304,7 @@ onBeforeUnmount(() => {
 
       <!-- IMAGE (Quasar QImg + Lightbox QDialog) -->
       <QCard
-        v-else-if="item.kind === 'image'"
+        v-else-if="item.kind === 'image' && imageItems.length === 1"
         flat
         bordered
         class="chat-att-card chat-att-image cursor-pointer overflow-hidden"

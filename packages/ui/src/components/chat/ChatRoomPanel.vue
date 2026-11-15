@@ -73,7 +73,6 @@ const props = withDefaults(
     directoryItems?: ChatDirectoryEntry[]
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
-    officialPhone?: string
     offline?: boolean
     realtimeConnected?: boolean
     loading?: boolean
@@ -89,7 +88,6 @@ const props = withDefaults(
     directoryItems: () => [],
     mapPoints: () => [],
     muted: false,
-    officialPhone: '',
     offline: false,
     realtimeConnected: true,
     loading: false,
@@ -298,12 +296,6 @@ const displayRoomName = computed(() =>
     ? getRoomDisplayName(props.room, props.currentUserId, t('chat.title', 'Czat'))
     : t('chat.title', 'Czat'),
 )
-
-const roomSubtitle = computed(() => {
-  if (props.room?.roomType === 'direct') return t('chat.subtitle.direct', 'Rozmowa 1-na-1 · szczegóły')
-  if (props.room?.roomType === 'pilgrimage') return t('chat.subtitle.pilgrimage', 'Kanał ogólny · szczegóły')
-  return t('chat.subtitle.group', 'Grupa · dotknij po informacje')
-})
 
 const isOnline = computed(() => props.realtimeConnected && !props.offline)
 
@@ -726,7 +718,6 @@ const toggleSystemDetails = (id: string) => {
             :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
           />
           <span class="chat-room-header-title ellipsis">{{ displayRoomName }}</span>
-          <span v-if="roomSubtitle" class="chat-room-header-sub ellipsis">· {{ roomSubtitle }}</span>
           <QIcon v-if="muted" name="mdi-bell-off-outline" size="15px" class="chat-muted-text" />
         </div>
       </button>
@@ -867,6 +858,9 @@ const toggleSystemDetails = (id: string) => {
                   :class="[
                     isMine(m) ? 'chat-msg-bubble--mine' : 'chat-msg-bubble--other',
                     groupedReactions(m.id).length ? 'chat-msg-bubble--with-reactions' : '',
+                    m.attachments.length && !m.body && !m.replyTo && m.type !== 'poll'
+                      ? 'chat-msg-bubble--media'
+                      : '',
                   ]"
                   :style="
                     swipeMsgId === m.id && swipeOffsetPx > 0
@@ -902,13 +896,13 @@ const toggleSystemDetails = (id: string) => {
                     <span class="chat-reaction-sep" />
                     <button
                       type="button"
-                      class="chat-reaction-action-btn chat-reaction-reply-pill"
+                      class="chat-reaction-action-btn"
                       data-testid="reaction-reply-btn"
                       :aria-label="t('chat.reply.action', 'Odpowiedz')"
+                      :title="t('chat.reply.action', 'Odpowiedz')"
                       @click.stop="startReply(m)"
                     >
                       <QIcon name="mdi-reply" size="18px" />
-                      <span class="chat-reaction-reply-label">{{ t('chat.reply.action', 'Odpowiedz') }}</span>
                     </button>
                     <button
                       v-if="isStaff"
@@ -1167,17 +1161,18 @@ const toggleSystemDetails = (id: string) => {
           flat
           round
           icon="mdi-plus"
+          content-class="chat-composer-menu"
           data-testid="chat-composer-add"
           :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
           style="min-width: 34px; min-height: 34px"
         >
-          <QList>
-            <QItem clickable data-testid="chat-attach-btn" @click="openFilePicker">
-              <QItemSection avatar><QIcon name="mdi-paperclip" /></QItemSection>
+          <QList dense>
+            <QItem clickable dense data-testid="chat-attach-btn" @click="openFilePicker">
+              <QItemSection avatar><QIcon name="mdi-paperclip" size="18px" /></QItemSection>
               <QItemSection>{{ t('chat.attach', 'Załącz plik') }}</QItemSection>
             </QItem>
-            <QItem clickable data-testid="chat-poll-btn" @click="showPollDialog = true">
-              <QItemSection avatar><QIcon name="mdi-poll" /></QItemSection>
+            <QItem clickable dense data-testid="chat-poll-btn" @click="showPollDialog = true">
+              <QItemSection avatar><QIcon name="mdi-poll" size="18px" /></QItemSection>
               <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
             </QItem>
           </QList>
@@ -1222,7 +1217,6 @@ const toggleSystemDetails = (id: string) => {
       :current-user-id="currentUserId"
       :muted="muted"
       :is-staff="isStaff"
-      :official-phone="officialPhone"
       :pins="activePins"
       :directory-items="directoryItems"
       :room-name="displayRoomName"
