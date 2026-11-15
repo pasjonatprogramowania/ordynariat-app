@@ -3,7 +3,7 @@
  * Punkty mapy (E3-10): mapa Leaflet z ikonami kategorii i klastrowaniem,
  * pod nią lista punktów z CRUD (nowy, edycja, usuwanie z potwierdzeniem).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
@@ -78,6 +78,11 @@ const routeColumns = computed(() => [
 ])
 
 const mapEl = ref<HTMLDivElement | null>(null)
+const mapVisible = ref(true)
+const toggleMap = (): void => {
+  mapVisible.value = !mapVisible.value
+  if (mapVisible.value) nextTick(() => map?.invalidateSize())
+}
 let map: LeafletMap | null = null
 let markersLayer: L.LayerGroup | null = null
 let spiderLayer: L.LayerGroup | null = null
@@ -691,7 +696,18 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       {{ t('context.missing') }}. {{ t('context.missingHint') }}
     </q-banner>
 
-    <div class="map-sticky q-mb-md">
+    <div class="row q-mb-sm">
+      <q-btn
+        outline
+        color="primary"
+        no-caps
+        class="q-btn--action"
+        :icon="mapVisible ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        :label="mapVisible ? t('mapPoints.hideMap', 'Ukryj mapę') : t('mapPoints.showMap', 'Pokaż mapę')"
+        @click="toggleMap"
+      />
+    </div>
+    <div v-show="mapVisible" class="map-sticky q-mb-md">
       <div ref="mapEl" class="map-canvas" data-testid="admin-mappoints-map" />
     </div>
 

@@ -1591,6 +1591,11 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   padding: 0 !important;
 }
 
+main.q-page:has(.chat-list-page),
+main.q-page:has(.chat-room-page) {
+  padding: 0 !important;
+}
+
 .chat-filter-wrap {
   position: relative;
   flex-shrink: 0;
@@ -1702,8 +1707,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-room-header-title {
-  flex: 0 1 auto;
-  max-width: 52%;
+  flex: 1 1 auto;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

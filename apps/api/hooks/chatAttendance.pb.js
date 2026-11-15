@@ -10,9 +10,13 @@ function authOf(e) {
 }
 
 function staffAllowed(auth, room) {
-  var role = String(auth.get('role') || 'user')
-  var isSU = auth.get('is_superadmin') === true
-  if (isSU) return true
+  var role = ''
+  try {
+    role = String(auth.get('role') || '')
+  } catch (_e) {
+    role = ''
+  }
+  if (!role) return true // konto superadmin (_superusers) nie ma pola role
   if (role === 'admin')
     return String(room.get('pilgrimage') || '') === String(auth.get('assigned_pilgrimage') || '')
   if (role === 'opiekun') return true
@@ -47,17 +51,20 @@ function checkJson(check, names) {
   for (var i = 0; i < entries.length; i++) {
     var en = entries[i]
     var uid = String(en.get('user') || '')
-    out.push({
+    var item = {
       id: String(en.id),
       check: String(check.id),
       user: uid,
       userName: names[uid] || 'Uczestnik',
       status: String(en.get('status') || 'pending'),
-      confirmedAt: String(en.get('confirmed_at') || '') || undefined,
-      method: String(en.get('method') || '') || undefined,
-    })
+    }
+    var confirmedAt = String(en.get('confirmed_at') || '')
+    if (confirmedAt) item.confirmedAt = confirmedAt
+    var method = String(en.get('method') || '')
+    if (method) item.method = method
+    out.push(item)
   }
-  return {
+  var payload = {
     id: String(check.id),
     room: String(check.get('room') || ''),
     pilgrimage: String(check.get('pilgrimage') || ''),
@@ -65,21 +72,23 @@ function checkJson(check, names) {
     title: String(check.get('title') || ''),
     deadline: String(check.get('deadline') || ''),
     status: String(check.get('status') || 'open'),
-    message: String(check.get('message') || '') || undefined,
     entries: out,
   }
+  var message = String(check.get('message') || '')
+  if (message) payload.message = message
+  return payload
 }
 
 routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   var helpers = require(__hooks + '/lib/chatHelpers.js')
-  var auth = authOf(e)
-  var authId = auth ? String(auth.id || '') : ''
-  if (!authId) return e.noContent(401)
-
   var info = null
   try {
     info = e.requestInfo()
   } catch (_e) {}
+  var auth = e.auth || (info && info.auth) || null
+  var authId = auth ? String(auth.id || '') : ''
+  if (!authId) return e.json(401, { code: 'unauthorized' })
+
   var body = (info && info.body) || {}
   var roomId = helpers.sanitizeText(body.room || '')
   var title = helpers.sanitizeText(body.title || '')
@@ -94,8 +103,9 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   } catch (_e) {
     return e.json(404, { code: 'room_not_found' })
   }
-  if (!staffAllowed(auth, room)) return e.noContent(403)
-  if (!helpers.isRoomMember($app, room, authId, String(auth.get('role') || 'user'))) return e.noContent(403)
+  if (!staffAllowed(auth, room)) return e.json(403, { code: 'forbidden' })
+  if (!helpers.isRoomMember($app, room, authId, String(auth.get('role') || 'user')))
+    return e.json(403, { code: 'forbidden' })
   if (String(room.get('room_type') || '') === 'direct') return e.json(400, { code: 'direct_not_allowed' })
 
   var pgId = String(room.get('pilgrimage') || '')
@@ -159,14 +169,14 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
 
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   var helpers = require(__hooks + '/lib/chatHelpers.js')
-  var auth = authOf(e)
-  var authId = auth ? String(auth.id || '') : ''
-  if (!authId) return e.noContent(401)
-
   var info = null
   try {
     info = e.requestInfo()
   } catch (_e) {}
+  var auth = e.auth || (info && info.auth) || null
+  var authId = auth ? String(auth.id || '') : ''
+  if (!authId) return e.json(401, { code: 'unauthorized' })
+
   var roomId = helpers.sanitizeText((info && info.query && info.query.room) || '')
   if (!roomId) return e.json(400, { code: 'missing_room' })
 
@@ -176,7 +186,8 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   } catch (_e) {
     return e.json(404, { code: 'room_not_found' })
   }
-  if (!helpers.isRoomMember($app, room, authId, String(auth.get('role') || 'user'))) return e.noContent(403)
+  if (!helpers.isRoomMember($app, room, authId, String(auth.get('role') || 'user')))
+    return e.json(403, { code: 'forbidden' })
 
   var pgId = String(room.get('pilgrimage') || '')
   var names = namesMap(pgId)
@@ -213,9 +224,9 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
-  var auth = authOf(e)
+  var auth = e.auth || null
   var authId = auth ? String(auth.id || '') : ''
-  if (!authId) return e.noContent(401)
+  if (!authId) return e.json(401, { code: 'unauthorized' })
 
   var checkId = ''
   try {

@@ -392,6 +392,14 @@ const pollUserNames = computed(() => {
   return map
 })
 
+const messageAuthors = computed(() => {
+  const map = new Map<string, string>()
+  for (const m of props.messages) {
+    if (m.author && m.authorName) map.set(m.author, m.authorName)
+  }
+  return [...map.entries()].map(([userId, displayName]) => ({ userId, displayName }))
+})
+
 const pollEntry = (m: ChatMessage): ChatPoll[] => {
   if (m.type !== 'poll' || !m.poll) return []
   const p = props.polls[m.poll]
@@ -410,6 +418,13 @@ const groupedReactions = (msgId: string) => {
   return Array.from(counts.values())
 }
 
+const mediaKind = (file: string): ChatAttachmentKind | null => {
+  const name = String(file).toLowerCase()
+  if (/\.(png|jpe?g|webp|gif|svg|bmp|avif|ico)$/.test(name)) return 'image'
+  if (/\.(mp4|mov|m4v|mkv|avi|ogv|webm)$/.test(name)) return 'video'
+  return null
+}
+
 const allResolvedAttachments = computed(() => {
   const list: Array<{
     message: ChatMessage
@@ -425,7 +440,7 @@ const allResolvedAttachments = computed(() => {
         message: m,
         file: att,
         url,
-        kind: classifyAttachmentKind(att, '', m.type),
+        kind: mediaKind(att) ?? classifyAttachmentKind(att, '', m.type),
       })
     }
   }
@@ -756,22 +771,6 @@ const toggleSystemDetails = (id: string) => {
                     : t('chat.info.mute', 'Wycisz powiadomienia')
                 }}
               </QItemSection>
-            </QItem>
-            <QItem clickable @click="showPollDialog = true">
-              <QItemSection avatar><QIcon name="mdi-poll" /></QItemSection>
-              <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
-            </QItem>
-            <QItem v-if="isStaff" clickable @click="showAttendanceDialog = true">
-              <QItemSection avatar><QIcon name="mdi-account-check-outline" /></QItemSection>
-              <QItemSection>Sprawdź obecność</QItemSection>
-            </QItem>
-            <QItem v-if="isStaff" clickable @click="openAnnouncementDialog">
-              <QItemSection avatar><QIcon name="mdi-bullhorn-outline" /></QItemSection>
-              <QItemSection>{{ t('chat.pin.newAnnouncement', 'Nowe ogłoszenie') }}</QItemSection>
-            </QItem>
-            <QItem v-if="isStaff" clickable @click="emit('shareHistory')">
-              <QItemSection avatar><QIcon name="mdi-history" /></QItemSection>
-              <QItemSection>{{ t('chat.info.shareHistory', 'Udostępnij historię') }}</QItemSection>
             </QItem>
           </QList>
         </QMenu>
@@ -1197,6 +1196,20 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-poll" size="18px" /></QItemSection>
               <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
             </QItem>
+            <QItem
+              v-if="isStaff"
+              clickable
+              dense
+              data-testid="chat-attendance-open"
+              @click="showAttendanceDialog = true"
+            >
+              <QItemSection avatar><QIcon name="mdi-account-check-outline" size="18px" /></QItemSection>
+              <QItemSection>Sprawdź obecność</QItemSection>
+            </QItem>
+            <QItem v-if="isStaff" clickable dense @click="openAnnouncementDialog">
+              <QItemSection avatar><QIcon name="mdi-bullhorn-outline" size="18px" /></QItemSection>
+              <QItemSection>{{ t('chat.pin.newAnnouncement', 'Dodaj ogłoszenie') }}</QItemSection>
+            </QItem>
           </QList>
         </QBtnDropdown>
         <QInput
@@ -1248,13 +1261,12 @@ const toggleSystemDetails = (id: string) => {
       :is-staff="isStaff"
       :pins="activePins"
       :directory-items="directoryItems"
+      :message-authors="messageAuthors"
       :room-name="displayRoomName"
       @toggle-mute="(v) => emit('toggleMute', v)"
       @unpin="(id) => emit('deletePin', id)"
       @jump-to-message="scrollToMessage"
       @open-map-point="(id) => emit('openMapPoint', id)"
-      @share-history="(name) => emit('shareHistory', name)"
-      @open-announcement="openAnnouncementDialog"
       @start-direct="(userId) => emit('openDirect', userId)"
     />
 

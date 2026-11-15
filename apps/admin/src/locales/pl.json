@@ -69,9 +69,7 @@
     "mapPoints": "Punkty mapy",
     "news": "Aktualności",
     "users": "Użytkownicy",
-    "consents": "Zgody RODO",
     "accessLog": "Log dostępu",
-    "status": "Status systemu",
     "logout": "Wyloguj",
     "login": "Logowanie",
     "settings": "Ustawienia",
@@ -374,6 +372,8 @@
   },
   "mapPoints": {
     "title": "Punkty mapy",
+    "hideMap": "Ukryj mapę",
+    "showMap": "Pokaż mapę",
     "name": "Nazwa punktu",
     "description": "Opis",
     "category": "Typ",
@@ -519,7 +519,6 @@
     "invalidField": "Popraw to pole."
   },
   "consents": {
-    "title": "Zgody RODO",
     "participant": "Uczestnik",
     "type": "Typ zgody",
     "types": {
@@ -831,10 +830,6 @@
       "title": "Informacje o pokoju",
       "mute": "Wycisz powiadomienia",
       "unmute": "Włącz powiadomienia",
-      "staffActions": "Narzędzia opiekuna / sztabu",
-      "shareHistory": "Udostępnij historię",
-      "shareRecipientPlaceholder": "Dla kogo (opcjonalnie)…",
-      "shareConfirm": "Wyślij",
       "pinsTitle": "Przypięte i ogłoszenia",
       "members": "Uczestnicy i opiekunowie"
     },

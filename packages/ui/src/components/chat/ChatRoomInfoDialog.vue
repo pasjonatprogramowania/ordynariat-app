@@ -7,7 +7,6 @@ import {
   QCardSection,
   QDialog,
   QIcon,
-  QInput,
   QItem,
   QItemLabel,
   QItemSection,
@@ -15,7 +14,7 @@ import {
   QSeparator,
   QToggle,
 } from 'quasar'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { downloadPinIcs, getRoomDisplayName, isPinActive, roomInitials } from '../../utils/chat.js'
 import { useChatText } from './useChatText.js'
 
@@ -28,6 +27,7 @@ const props = withDefaults(
     isStaff?: boolean
     pins?: ChatPin[]
     directoryItems?: ChatDirectoryEntry[]
+    messageAuthors?: Array<{ userId: string; displayName: string }>
     roomName?: string
   }>(),
   {
@@ -36,6 +36,7 @@ const props = withDefaults(
     isStaff: false,
     pins: () => [],
     directoryItems: () => [],
+    messageAuthors: () => [],
     roomName: '',
   },
 )
@@ -46,14 +47,10 @@ const emit = defineEmits<{
   (e: 'unpin', pinId: string): void
   (e: 'jumpToMessage', messageId: string): void
   (e: 'openMapPoint', mapPointId: string): void
-  (e: 'shareHistory', recipientName?: string): void
-  (e: 'openAnnouncement'): void
   (e: 'startDirect', userId: string): void
 }>()
 
 const { t } = useChatText()
-const shareRecipient = ref('')
-const showShareInput = ref(false)
 
 const displayName = computed(
   () =>
@@ -70,15 +67,29 @@ const roomTypeLabel = computed(() => {
 const activePins = computed(() => props.pins.filter((p) => isPinActive(p)))
 
 const members = computed(() => {
-  if (!props.room) return props.directoryItems
-  if (props.room.roomType === 'direct') {
-    const ids = new Set(props.room.dmParticipants)
-    return props.directoryItems.filter((e) => ids.has(e.userId))
+  const base = (() => {
+    if (!props.room) return [...props.directoryItems]
+    if (props.room.roomType === 'direct') {
+      const ids = new Set(props.room.dmParticipants)
+      return props.directoryItems.filter((e) => ids.has(e.userId))
+    }
+    if (props.room.roomType === 'group' && props.room.group) {
+      return props.directoryItems.filter((e) => e.groupId === props.room?.group || e.isStaff)
+    }
+    return [...props.directoryItems]
+  })()
+  const seen = new Set(base.map((entry) => entry.userId))
+  for (const author of props.messageAuthors) {
+    if (!author.userId || seen.has(author.userId)) continue
+    seen.add(author.userId)
+    base.push({
+      userId: author.userId,
+      displayName: author.displayName,
+      roleLabel: 'Uczestnik',
+      isStaff: false,
+    } as ChatDirectoryEntry)
   }
-  if (props.room.roomType === 'group' && props.room.group) {
-    return props.directoryItems.filter((e) => e.groupId === props.room?.group || e.isStaff)
-  }
-  return props.directoryItems
+  return base
 })
 
 const memberGroups = computed(() => {
@@ -104,13 +115,6 @@ const memberGroups = computed(() => {
 })
 
 const canUnpin = (pin: ChatPin) => props.isStaff || pin.author === props.currentUserId
-
-const submitShareHistory = () => {
-  const name = shareRecipient.value.trim()
-  emit('shareHistory', name || undefined)
-  shareRecipient.value = ''
-  showShareInput.value = false
-}
 
 const pickMemberForDirect = (userId: string) => {
   emit('startDirect', userId)
@@ -157,59 +161,6 @@ const pickMemberForDirect = (userId: string) => {
             :aria-label="t('chat.info.mute', 'Wycisz powiadomienia')"
             @update:model-value="(v) => emit('toggleMute', Boolean(v))"
           />
-        </div>
-
-        <div v-if="isStaff" class="column q-gutter-xs">
-          <div class="text-caption text-weight-bold chat-muted-text">
-            {{ t('chat.info.staffActions', 'Narzędzia opiekuna / sztabu') }}
-          </div>
-          <div class="row q-gutter-xs">
-            <QBtn
-              outline
-              no-caps
-              rounded
-              icon="mdi-bullhorn-outline"
-              :label="t('chat.pin.newAnnouncement', 'Dodaj ogłoszenie')"
-              style="min-height: 44px"
-              @click="
-                () => {
-                  emit('openAnnouncement')
-                  emit('update:modelValue', false)
-                }
-              "
-            />
-            <QBtn
-              outline
-              no-caps
-              rounded
-              icon="mdi-history"
-              data-testid="chat-share-history-toggle"
-              :label="t('chat.info.shareHistory', 'Udostępnij historię')"
-              style="min-height: 44px"
-              @click="showShareInput = !showShareInput"
-            />
-          </div>
-          <div v-if="showShareInput" class="row items-center q-gutter-xs q-pt-xs">
-            <QInput
-              v-model="shareRecipient"
-              dense
-              outlined
-              rounded
-              class="col"
-              :placeholder="t('chat.info.shareRecipientPlaceholder', 'Dla kogo (opcjonalnie)…')"
-              input-style="font-size:16px;"
-            />
-            <QBtn
-              color="primary"
-              unelevated
-              rounded
-              no-caps
-              data-testid="chat-share-history-confirm"
-              :label="t('chat.info.shareConfirm', 'Wyślij')"
-              style="min-height: 44px"
-              @click="submitShareHistory"
-            />
-          </div>
         </div>
 
         <div v-if="activePins.length" class="column q-gutter-xs">
