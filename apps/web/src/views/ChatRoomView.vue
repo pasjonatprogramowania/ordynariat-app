@@ -26,7 +26,7 @@ const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
 const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
 const isStaff = computed(() => {
   const u = session.user
-  return u?.role === 'admin' || u?.role === 'opiekun' || Boolean(u?.isSuperadmin)
+  return u?.role === 'admin' || u?.role === 'opiekun' || Boolean(u?.guardianGroup) || Boolean(u?.isSuperadmin)
 })
 
 const mapPointItems = computed(() => (library.mapPoints || []).map((mp) => ({ id: mp.id, name: mp.name })))

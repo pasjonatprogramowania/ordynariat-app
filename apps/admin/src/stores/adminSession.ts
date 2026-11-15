@@ -88,7 +88,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
   )
   const isAdmin = computed(() => user.value?.role === 'admin')
   /** Opiekun grupy (ADR-0042): personel panelu z dostępem do odczytu. */
-  const isGuardian = computed(() => user.value?.role === 'opiekun')
+  const isGuardian = computed(() => user.value?.role === 'opiekun' || Boolean(user.value?.guardianGroup))
   /** Personel panelu: organizator lub opiekun (bramki routera, nawigacja). */
   const isStaff = computed(() => isAdmin.value || isGuardian.value)
   /** Pełny zapis w panelu: tylko organizator; opiekun jest read-only. */
