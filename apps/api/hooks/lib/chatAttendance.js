@@ -1,0 +1,100 @@
+// Z-24: helpery sprawdzania obecności (funkcje muszą być w lib, nie w pliku hooka).
+var helpers = require(__hooks + '/lib/chatHelpers.js')
+
+function isSuperuser(auth) {
+  if (!auth) return false
+  try {
+    return String(auth.getString('role') || '') === ''
+  } catch (_e) {
+    return false
+  }
+}
+
+function staffAllowed(auth, room) {
+  if (!auth) return false
+  try {
+    if (auth.getBool('is_superadmin')) return true
+  } catch (_e) {}
+  var role = ''
+  try {
+    role = String(auth.getString('role') || '')
+  } catch (_e) {
+    role = ''
+  }
+  if (!role) return true
+  var pg = ''
+  try {
+    pg = String(room.getString('pilgrimage') || '')
+  } catch (_e) {
+    pg = ''
+  }
+  if (role === 'admin') return pg !== '' && pg === String(auth.getString('assigned_pilgrimage') || '')
+  if (role === 'opiekun') return true
+  return false
+}
+
+function namesMap($app, pgId) {
+  var map = {}
+  try {
+    var dirLib = require(__hooks + '/lib/chatDirectory.js')
+    var dir = dirLib.buildDirectory($app, pgId)
+    var items = (dir && dir.items) || []
+    for (var i = 0; i < items.length; i++)
+      map[String(items[i].userId)] = String(items[i].displayName || 'Uczestnik')
+  } catch (_e) {}
+  return map
+}
+
+function entriesFor($app, checkId) {
+  try {
+    var filter = 'check = "' + String(checkId).replace(/"/g, '') + '"'
+    return $app.findRecordsByFilter('chat_attendance_entries', filter, '', 500, 0)
+  } catch (_e) {
+    return []
+  }
+}
+
+function checkJson($app, check, names) {
+  var entries = entriesFor($app, String(check.id))
+  var out = []
+  for (var i = 0; i < entries.length; i++) {
+    var en = entries[i]
+    var uid = String(en.get('user') || '')
+    var item = {
+      id: String(en.id),
+      check: String(check.id),
+      user: uid,
+      userName: names[uid] || 'Uczestnik',
+      status: String(en.get('status') || 'pending'),
+    }
+    var confirmedAt = String(en.get('confirmed_at') || '')
+    if (confirmedAt) item.confirmedAt = confirmedAt
+    var method = String(en.get('method') || '')
+    if (method) item.method = method
+    out.push(item)
+  }
+  var payload = {
+    id: String(check.id),
+    room: String(check.get('room') || ''),
+    pilgrimage: String(check.get('pilgrimage') || ''),
+    createdBy: String(check.get('created_by') || ''),
+    title: String(check.get('title') || ''),
+    deadline: String(check.get('deadline') || ''),
+    status: String(check.get('status') || 'open'),
+    entries: out,
+  }
+  var message = String(check.get('message') || '')
+  if (message) payload.message = message
+  return payload
+}
+
+module.exports = {
+  isSuperuser: isSuperuser,
+  staffAllowed: staffAllowed,
+  namesMap: namesMap,
+  entriesFor: entriesFor,
+  checkJson: checkJson,
+  sanitizeText: helpers.sanitizeText,
+  readStringArrayField: helpers.readStringArrayField,
+  isRoomMember: helpers.isRoomMember,
+}
