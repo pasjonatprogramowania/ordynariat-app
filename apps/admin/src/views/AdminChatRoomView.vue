@@ -177,7 +177,7 @@ const handleOpenDirect = async (userId: string) => {
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
     @create-attendance="(payload) => chat.createAttendance?.({ room: roomId, ...payload })"
-    @confirm-attendance="(checkId) => chat.confirmAttendance?.(checkId)"
+    @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"
   />

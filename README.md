@@ -332,6 +332,15 @@ npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysy
 Oczekiwany wynik: `backlog:validate` kończy się bez błędów.
 Wysyłka (`npm run issues:sync`) wymaga zgody człowieka — AGENTS.md § 3.
 
+### Sprawdzanie obecności kodem QR
+
+Sztab (organizator albo opiekun grupy) tworzy w czacie sprawdzenie obecności:
+menu „+” → **Sprawdzenie obecności** → osoby, tytuł, termin.
+
+- W wiadomości sprawdzenia jest przycisk **„Kod QR do wydruku”**: **jeden kod dla wszystkich osób** w tym sprawdzeniu. Przycisk **Drukuj** otwiera widok do wydruku — kod można powiesić przy wejściu.
+- Pielgrzym skanuje kod w aplikacji (w PWA kamerą na żywo, w APK zdjęciem kodu zrobionym wbudowanym aparatem) — jego status zmienia się na **„Obecny”**.
+- Kod zawiera tajny token sprawdzenia. API porównuje zeskanowaną wartość z tokenem i odrzuca potwierdzenie bez zgodnego kodu (`400 invalid_qr`), więc samo kliknięcie „Odznacz obecność” nie wystarcza. Token widzi tylko sztab.
+
 ---
 
 ## 6. Co dalej

@@ -29,6 +29,7 @@
         "deadline": "date",
         "message": "text",
         "pilgrimage": "relation",
+        "qr_token": "text",
         "room": "relation",
         "status": "select",
         "title": "text"

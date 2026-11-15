@@ -51,6 +51,8 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
       title: title,
       deadline: deadline.replace('T', ' '),
       status: 'open',
+      // Jeden kod QR na sprawdzenie; token jest dowodem poprawnego skanowania.
+      qr_token: $security.randomString(24),
     })
     $app.save(check)
   } catch (_e) {
@@ -90,7 +92,7 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     /* wiadomość nie jest krytyczna */
   }
 
-  return e.json(200, att.checkJson($app, check, names))
+  return e.json(200, att.checkJson($app, check, names, true))
 })
 
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
@@ -130,6 +132,12 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   }
 
   var now = Date.now()
+  var staffView = false
+  try {
+    staffView = att.staffAllowed(auth, room)
+  } catch (_e) {
+    staffView = false
+  }
   var out = []
   for (var i = 0; i < checks.length; i++) {
     var ch = checks[i]
@@ -147,14 +155,19 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
         }
       } catch (_e) {}
     }
-    out.push(att.checkJson($app, ch, names))
+    out.push(att.checkJson($app, ch, names, staffView))
   }
   return e.json(200, { items: out })
 })
 
 routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
   var att = require(__hooks + '/lib/chatAttendance.js')
-  var auth = e.auth || null
+  var qr = require(__hooks + '/lib/attendanceQr.js')
+  var info = null
+  try {
+    info = e.requestInfo()
+  } catch (_e) {}
+  var auth = e.auth || (info && info.auth) || null
   var authId = auth ? String(auth.id || '') : ''
   if (!authId) return e.json(401, { code: 'unauthorized' })
 
@@ -173,6 +186,10 @@ routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
   if (String(check.get('status') || 'open') !== 'open') return e.json(409, { code: 'check_closed' })
   if (Date.parse(String(check.get('deadline') || '')) < Date.now())
     return e.json(409, { code: 'deadline_passed' })
+
+  // Wartość zeskanowanego kodu QR musi zgadzać się z tokenem tego sprawdzenia.
+  var body = (info && info.body) || {}
+  if (!qr.tokenMatches(check.get('qr_token'), body.code)) return e.json(400, { code: 'invalid_qr' })
 
   var entry = null
   try {
