@@ -244,8 +244,6 @@ const fitPoints = (points: { lat: number; lng: number }[]): void => {
   })
 }
 
-const fitAll = (): void => fitPoints(visiblePoints.value)
-
 /** Zwijanie panelu pod mapą - CSS transition + przeliczenie rozmiaru Leafleta. */
 const togglePanel = (): void => {
   panelHidden.value = !panelHidden.value
@@ -607,10 +605,9 @@ onBeforeUnmount(() => map?.remove())
             color="primary"
             no-caps
             class="q-btn--action"
-            icon="mdi-fit-to-page-outline"
-            :label="t('map.fit')"
-            :disable="!visiblePoints.length"
-            @click="fitAll"
+            icon="mdi-crosshairs-gps"
+            :label="t('map.locationShort')"
+            @click="locate"
           />
         </div>
       </div>
@@ -634,9 +631,6 @@ onBeforeUnmount(() => map?.remove())
             @click="tab = 'saved'"
           >
             {{ t('map.saved', { count: library.mapPoints.length + userPoints.points.length }) }}
-          </q-chip>
-          <q-chip color="primary" outline clickable icon="mdi-crosshairs-gps" @click="locate">
-            {{ t('map.myLocation') }}
           </q-chip>
         </div>
 
@@ -692,15 +686,6 @@ onBeforeUnmount(() => map?.remove())
             </q-item-section>
           </q-item>
         </q-list>
-
-        <q-btn
-          flat
-          color="primary"
-          no-caps
-          icon-right="mdi-arrow-right"
-          :label="t('map.savedPoints')"
-          :to="{ name: 'mapa-punkty' }"
-        />
       </template>
     </template>
   </div>

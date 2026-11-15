@@ -1,49 +1,21 @@
 <script setup lang="ts">
 /** Szczegóły wydarzenia z planu - dane z API, nawigacja przez natywną aplikację map. */
-import { computed, watchEffect } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { parseTimestamp } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
-import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
-import AddToCalendarButton from '@/features/plan/components/AddToCalendarButton.vue'
-import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
-import { buildGoogleCalendarUrl } from '@/features/plan/utils/googleCalendarLink'
 import { useLibraryStore } from '@/stores/library'
-import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const route = useRoute()
 const library = useLibraryStore()
-const pilgrimage = usePilgrimageStore()
-const session = useSessionStore()
-const calendar = useCalendarFeed()
 
 const event = computed(() => library.eventBySlug(String(route.params.slug)))
 const time = (value?: string): string => {
   const parsed = parseTimestamp(value)
   return parsed ? parsed.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
 }
-const navigationUrl = computed(() =>
-  event.value?.lat != null && event.value.lng != null
-    ? buildNavigationUrl(event.value.lat, event.value.lng, { label: event.value.placeName ?? '' })
-    : '',
-)
-/** Adres Google Calendar (czysty link, bez żądań) i pliku `.ics` wydarzenia. */
-const googleUrl = computed(() =>
-  event.value ? buildGoogleCalendarUrl(event.value, pilgrimage.active?.name ?? '') : '',
-)
-const icsUrl = computed(() => (event.value ? calendar.eventIcsUrl(event.value.id) : null))
-
-// Dane pielgrzymki i wydarzeń ładują się asynchronicznie w App.vue - deep link
-// do wydarzenia montuje ten widok wcześniej, więc czekamy na oba źródła.
-watchEffect(() => {
-  const pilgrimageId = pilgrimage.active?.id
-  if (event.value && pilgrimageId && session.isAuthenticated) {
-    void calendar.ensureFeedUrl(pilgrimageId)
-  }
-})
 </script>
 
 <template>
@@ -56,7 +28,7 @@ watchEffect(() => {
         icon="mdi-arrow-left"
         :label="t('common.back')"
         :to="{ name: 'plan' }"
-        class="q-mb-sm"
+        class="q-mb-sm utd-back-flush"
       />
       <p class="text-body2 text-grey-7">{{ event.placeName }}</p>
       <h2 class="text-h5 q-mb-md">{{ event.title }}</h2>
@@ -96,20 +68,6 @@ watchEffect(() => {
           {{ event.contactPhone }}
         </a>
       </q-card>
-
-      <div class="row q-gutter-sm">
-        <q-btn
-          v-if="navigationUrl"
-          color="primary"
-          no-caps
-          icon="mdi-navigation"
-          :label="t('plan.navigate')"
-          :href="navigationUrl"
-          :target="navigationTarget(navigationUrl)"
-          rel="noopener"
-        />
-        <AddToCalendarButton v-if="event" :event="event" :ics-url="icsUrl" :google-url="googleUrl" />
-      </div>
     </template>
 
     <EmptyState v-else icon="mdi-calendar-remove" :title="t('common.empty')" />

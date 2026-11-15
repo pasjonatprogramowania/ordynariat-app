@@ -65,7 +65,7 @@ const confirmRemove = async (): Promise<void> => {
       icon="mdi-arrow-left"
       :label="t('common.back')"
       :to="{ name: 'mapa' }"
-      class="q-mb-sm"
+      class="q-mb-sm utd-back-flush"
     />
     <h2 class="text-h5 q-mb-md">{{ t('map.savedPoints') }}</h2>
 

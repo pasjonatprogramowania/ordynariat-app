@@ -243,7 +243,7 @@ const submitReport = async (): Promise<void> => {
       icon="mdi-arrow-left"
       :label="t('common.back')"
       :to="{ name: 'spiewnik' }"
-      class="q-mb-sm"
+      class="q-mb-sm utd-back-flush"
     />
 
     <ListSkeleton v-if="loading" :rows="5" />
@@ -314,7 +314,7 @@ const submitReport = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
-          :label="offlinePinned ? t('offline.saved') : t('offline.save')"
+          :aria-label="offlinePinned ? t('offline.saved') : t('offline.save')"
           class="utd-offline-btn"
           data-testid="song-offline-toggle"
           @click="toggleOffline"
@@ -328,14 +328,15 @@ const submitReport = async (): Promise<void> => {
           :href="youtubeHref"
           target="_blank"
           rel="noopener noreferrer"
-          :label="youtubeLabel"
+          :aria-label="youtubeLabel"
+          :label="t('songbook.youtube', 'YouTube')"
         />
         <q-btn
           outline
           :color="actionColor"
           no-caps
           icon="mdi-content-copy"
-          :label="copied ? t('prayer.copied') : t('songbook.copy')"
+          :aria-label="copied ? t('prayer.copied') : t('songbook.copy')"
           @click="copy"
         />
         <q-btn
@@ -343,7 +344,7 @@ const submitReport = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           icon="mdi-share-variant"
-          :label="t('prayer.share')"
+          :aria-label="t('prayer.share')"
           @click="openShare"
         />
         <q-btn
@@ -352,7 +353,7 @@ const submitReport = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
-          :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
+          :aria-label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
           @click="toggleFavorite"
         />
         <q-btn

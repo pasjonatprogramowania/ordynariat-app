@@ -1698,3 +1698,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 .chat-composer-input .q-field__native {
   font-size: 13px;
 }
+
+/* Wyrównanie przycisku Wroc do lewej krawedzi (bez wciecia q-layout-padding). */
+.utd-back-flush {
+  margin-left: -16px;
+}

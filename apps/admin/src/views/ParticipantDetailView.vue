@@ -129,6 +129,7 @@ useRefreshOnResume(() => {
         no-caps
         icon="mdi-arrow-left"
         color="primary"
+        class="utd-back-flush"
         :label="t('participants.backToList')"
         :to="{ name: 'admin-participants', params: { id: pilgrimageId } }"
       />
