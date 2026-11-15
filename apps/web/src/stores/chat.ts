@@ -1,4 +1,3 @@
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'

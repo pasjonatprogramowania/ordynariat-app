@@ -347,6 +347,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     await expect(page.getByTestId('chat-att-file').last()).toBeVisible({ timeout: 10_000 })
 
     // Otwarcie wizualnego podglądu PDF w Quasar QDialog
+    await page.getByTestId('chat-pdf-actions-btn').last().click()
     await page.getByTestId('chat-pdf-preview-btn').last().click()
     await expect(page.getByTestId('chat-pdf-dialog')).toBeVisible({ timeout: 10_000 })
     await page.keyboard.press('Escape')

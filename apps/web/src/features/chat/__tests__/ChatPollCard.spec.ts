@@ -6,7 +6,7 @@ import { QBtn, QCard, QCardActions, QCardSection, QDialog, QIcon, QSeparator, Qu
 import { createI18n } from 'vue-i18n'
 import { afterEach, describe, expect, it } from 'vitest'
 import pl from '@/locales/pl.json'
-import ChatPollCard from '../components/ChatPollCard.vue'
+import ChatPollCard from '@ordynariat/ui/ChatPollCard.vue'
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
@@ -33,6 +33,7 @@ const mountPoll = () =>
       ],
       currentUserId: 'u-jan',
       mine: false,
+      userNames: { 'u-anna': 'Anna N.', 'u-jan': 'Jan K.', 'u-piotr': 'Piotr Z.' },
     },
     global: {
       plugins: [Quasar, i18n],
@@ -82,5 +83,7 @@ describe('ChatPollCard: ankieta w stylu WhatsAppa', () => {
     expect(dialogText).toContain('Łącznie głosów: 3')
     expect(dialogText).toContain('7:00')
     expect(dialogText).toContain('67%')
+    expect(dialogText).toContain('Anna N.')
+    expect(dialogText).toContain('Jan K.')
   })
 })

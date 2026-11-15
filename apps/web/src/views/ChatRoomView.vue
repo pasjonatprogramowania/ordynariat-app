@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { computed, onMounted, ref, watch } from 'vue'

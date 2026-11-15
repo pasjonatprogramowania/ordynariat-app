@@ -279,7 +279,8 @@ describe('ChatRoomPanel', () => {
     expect(wrapper.text()).toContain('regulamin.pdf')
     expect(wrapper.text()).toContain('szlak.gpx')
 
-    // Podgląd PDF w QDialog
+    // Podgląd PDF w menu akcji
+    await wrapper.get('[data-testid="chat-pdf-actions-btn"]').trigger('click')
     await wrapper.get('[data-testid="chat-pdf-preview-btn"]').trigger('click')
     await flushPromises()
     const pdfDialog = document.body.querySelector('[data-testid="chat-pdf-dialog"]')
@@ -498,6 +499,7 @@ describe('ChatNewDirectDialog', () => {
     await fileBtn.trigger('click')
     expect(outerClicks).toHaveBeenCalledTimes(1)
 
+    await wrapper.get('[data-testid="chat-pdf-actions-btn"]').trigger('click')
     await wrapper.get('[data-testid="chat-pdf-preview-btn"]').trigger('click')
     await flushPromises()
     const pdfDialog = document.body.querySelector('[data-testid="chat-pdf-dialog"]')

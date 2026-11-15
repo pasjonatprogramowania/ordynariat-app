@@ -80,6 +80,11 @@ const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
 })
 
 const pdfDialogOpen = ref(false)
+const openActionsKey = ref<string | null>(null)
+const closeAndOpenPdf = (item: Parameters<typeof openPdf>[0]): void => {
+  openActionsKey.value = null
+  openPdf(item)
+}
 const activePdf = ref<{ url: string; name: string } | null>(null)
 
 const imageDialogOpen = ref(false)
@@ -242,27 +247,39 @@ onBeforeUnmount(() => {
               <span class="text-caption">Dokument PDF</span>
             </div>
           </div>
-          <QBtn
-            flat
-            dense
-            no-caps
-            color="primary"
-            icon="mdi-eye-outline"
-            label="Podgląd"
-            data-testid="chat-pdf-preview-btn"
-            @click.stop="openPdf(item)"
-          />
-          <QBtn
-            flat
-            dense
-            round
-            icon="mdi-download"
-            :href="item.url"
-            :download="item.cleanName"
-            target="_blank"
-            rel="noopener"
-            aria-label="Pobierz PDF"
-          />
+          <div class="chat-att-actions" @click.stop>
+            <QBtn
+              flat
+              dense
+              round
+              icon="mdi-dots-vertical"
+              data-testid="chat-pdf-actions-btn"
+              aria-label="Opcje załącznika PDF"
+              @click="openActionsKey = openActionsKey === item.key ? null : item.key"
+            />
+            <div v-if="openActionsKey === item.key" class="chat-att-menu" role="menu">
+              <button
+                type="button"
+                class="chat-att-menu-item"
+                data-testid="chat-pdf-preview-btn"
+                @click="closeAndOpenPdf(item)"
+              >
+                <QIcon name="mdi-eye-outline" size="18px" />
+                <span>Podgląd</span>
+              </button>
+              <a
+                class="chat-att-menu-item"
+                :href="item.url"
+                :download="item.cleanName"
+                target="_blank"
+                rel="noopener"
+                data-testid="chat-pdf-download-btn"
+              >
+                <QIcon name="mdi-download" size="18px" />
+                <span>Pobierz</span>
+              </a>
+            </div>
+          </div>
         </QCardSection>
       </QCard>
 
@@ -300,9 +317,12 @@ onBeforeUnmount(() => {
         <video
           :src="item.url"
           controls
+          controlslist="nofullscreen"
+          disablepictureinpicture
           playsinline
           preload="metadata"
           class="chat-video-el full-width block"
+          @dblclick.prevent
         />
         <QCardActions align="between" class="q-px-sm q-py-xs no-wrap">
           <div class="row items-center no-wrap col ellipsis q-gutter-x-xs">
@@ -343,6 +363,14 @@ onBeforeUnmount(() => {
         bordered
         class="chat-att-card chat-att-audio"
         data-testid="chat-att-audio"
+        @pointerdown.stop
+        @pointermove.stop
+        @pointerup.stop
+        @pointercancel.stop
+        @touchstart.stop
+        @touchmove.stop
+        @touchend.stop
+        @touchcancel.stop
       >
         <audio
           :ref="(el) => setAudioRef(item.key, el)"
@@ -414,14 +442,13 @@ onBeforeUnmount(() => {
           <QBtn
             flat
             dense
-            no-caps
-            color="primary"
+            round
             icon="mdi-download"
-            label="Pobierz"
             :href="item.url"
             :download="item.cleanName"
             target="_blank"
             rel="noopener"
+            aria-label="Pobierz plik"
             data-testid="chat-file-download-btn"
           />
         </QCardSection>

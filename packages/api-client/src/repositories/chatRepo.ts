@@ -1,4 +1,3 @@
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 /**
  * Repozytorium czatu (ADR-0048) - pokoje, wiadomości, reakcje, ankiety.
  * Operacje zwracają Result<T>, bez wyjątków do UI.

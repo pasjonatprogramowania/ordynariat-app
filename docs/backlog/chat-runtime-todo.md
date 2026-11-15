@@ -1,7 +1,5 @@
 # TODO: czat (ADR-0048) - poprawki runtime/do wprowadzenia
 
-> **Status: LEGACY (ADR-0050)** — czat jest funkcją testową; nie rozwijać, możliwy do usunięcia. Pozycje poniżej traktować jako historyczne.
-
 Źródło: analiza runtime na PocketBase 0.40.5 (tymczasowa baza w `.tmp-tests`, bez zmian w śledzonych plikach repo podczas próby) + testy jednostkowe/docs.
 
 ## Krytyczne (blokujące)

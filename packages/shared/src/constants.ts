@@ -138,5 +138,5 @@ export const API_UPLOAD_TIMEOUT_MS = 60_000
 /** Maksymalna liczba załączników w jednej wiadomości czatu. */
 export const CHAT_MAX_ATTACHMENTS = 10
 
-/** Maksymalny rozmiar pojedynczego załącznika czatu (50 MB). */
-export const CHAT_MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
+/** Maksymalny rozmiar pojedynczego załącznika czatu (200 MB, dowolny format). */
+export const CHAT_MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 import {
   CHAT_MAX_ATTACHMENT_BYTES,
   CHAT_MAX_ATTACHMENTS,
@@ -383,6 +382,13 @@ const messageMap = computed(() => {
   for (const m of props.messages) {
     map.set(m.id, m)
   }
+  return map
+})
+
+const pollUserNames = computed(() => {
+  const map: Record<string, string> = {}
+  for (const entry of props.directoryItems) map[entry.userId] = entry.displayName
+  for (const m of props.messages) map[m.author] = m.authorName
   return map
 })
 
@@ -946,12 +952,13 @@ const toggleSystemDetails = (id: string) => {
                       :poll="pollItem"
                       :votes="votesByPoll[pollItem.id] || []"
                       :current-user-id="currentUserId"
+                      :user-names="pollUserNames"
                       :mine="isMine(m)"
                       @vote="(optId) => emit('votePoll', pollItem.id, optId)"
                     />
                   </template>
 
-                  <div v-if="m.body" class="chat-msg-text">
+                  <div v-if="m.body && m.type !== 'poll'" class="chat-msg-text">
                     <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
                       <a
                         v-if="seg.type === 'link'"
@@ -1162,7 +1169,7 @@ const toggleSystemDetails = (id: string) => {
           icon="mdi-plus"
           data-testid="chat-composer-add"
           :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
-          style="min-width: 44px; min-height: 44px"
+          style="min-width: 34px; min-height: 34px"
         >
           <QList>
             <QItem clickable data-testid="chat-attach-btn" @click="openFilePicker">
@@ -1189,7 +1196,7 @@ const toggleSystemDetails = (id: string) => {
               ? t('chat.attachmentCaptionPlaceholder', 'Dodaj opis do załącznika (opcjonalnie)…')
               : t('chat.composerPlaceholder', 'Napisz wiadomość… (@ wzmiń osobę)')
           "
-          input-style="font-size:16px;"
+          input-style="font-size:13px;"
           data-testid="chat-composer-input"
           @keydown="onComposerKeydown"
           @beforeinput="onComposerBeforeInput"
@@ -1203,7 +1210,7 @@ const toggleSystemDetails = (id: string) => {
           :loading="sending"
           :disable="(!draft.trim() && pendingFiles.length === 0) || sending"
           :aria-label="t('chat.send', 'Wyślij')"
-          style="min-width: 44px; min-height: 44px"
+          style="min-width: 34px; min-height: 34px"
           @click="handleSend"
         />
       </form>
