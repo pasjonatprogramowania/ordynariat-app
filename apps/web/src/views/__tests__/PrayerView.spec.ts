@@ -82,7 +82,9 @@ describe('PrayerView', () => {
     const { wrapper } = await mountPrayerView()
 
     expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(false)
-    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').text()).toContain('Zapisz offline')
+    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').attributes('aria-label')).toContain(
+      'Zapisz offline',
+    )
   })
 
   it('kliknięcie przycisku zapisuje modlitwę offline', async () => {
@@ -91,7 +93,9 @@ describe('PrayerView', () => {
     await wrapper.get('[data-testid="prayer-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(true)
-    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').text()).toContain('Zapisane offline')
+    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').attributes('aria-label')).toContain(
+      'Zapisane offline',
+    )
   })
 
   it('offline: pokazuje zapisaną modlitwę, gdy API zawiedzie', async () => {

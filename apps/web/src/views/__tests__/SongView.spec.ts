@@ -138,7 +138,9 @@ describe('SongView', () => {
     const { wrapper } = await mountSongView()
 
     expect(useOfflineStore().isSongPinned(song.slug)).toBe(false)
-    expect(wrapper.get('[data-testid="song-offline-toggle"]').text()).toContain('Zapisz offline')
+    expect(wrapper.get('[data-testid="song-offline-toggle"]').attributes('aria-label')).toContain(
+      'Zapisz offline',
+    )
   })
 
   it('kliknięcie przycisku zapisuje pieśń offline', async () => {
@@ -147,7 +149,9 @@ describe('SongView', () => {
     await wrapper.get('[data-testid="song-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isSongPinned(song.slug)).toBe(true)
-    expect(wrapper.get('[data-testid="song-offline-toggle"]').text()).toContain('Zapisane offline')
+    expect(wrapper.get('[data-testid="song-offline-toggle"]').attributes('aria-label')).toContain(
+      'Zapisane offline',
+    )
   })
 
   it('offline: pokazuje zapisaną pieśń, gdy API zawiedzie', async () => {
@@ -343,7 +347,8 @@ describe('SongView', () => {
 
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
-    expect(link.text()).toContain('Szukaj na YouTube')
+    expect(link.text()).toContain('YouTube')
+    expect(link.attributes('aria-label')).toContain('Szukaj na YouTube')
   })
 
   it('ze zapisanym nagraniem prowadzi wprost do niego', async () => {
@@ -357,7 +362,8 @@ describe('SongView', () => {
 
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
-    expect(link.text()).toContain('Obejrzyj na YouTube')
+    expect(link.text()).toContain('YouTube')
+    expect(link.attributes('aria-label')).toContain('Obejrzyj na YouTube')
   })
 
   it('pokazuje pusty stan, gdy API nie zna slugu', async () => {

@@ -814,6 +814,26 @@ curl -sS "$BASE/api/collections/chat_push_outbox/records?perPage=30" \
 ```
 
 
+### chat_attendance_checks
+
+```bash
+# api-example: chat-attendance-checks-list
+# expected: 200
+# Sprawdzenia obecności (Z-24); odczyt tylko dla członków pokoju/pielgrzymki.
+curl -sS "$BASE/api/collections/chat_attendance_checks/records?perPage=10" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_attendance_entries
+
+```bash
+# api-example: chat-attendance-entries-list
+# expected: 200
+# Wpisy obecności; użytkownik widzi własny wpis, sztab wpisy swojego sprawdzenia.
+curl -sS "$BASE/api/collections/chat_attendance_entries/records?perPage=10" \
+  -H "Authorization: $TOKEN"
+```
+
 ## 8. Operacje panelu: lista uczestników i eksport
 
 Lista uczestników to zwykły `GET` z filtrem po pielgrzymce (przykład

@@ -91,14 +91,17 @@ describe('ChatListView: wyszukiwanie i filtry pokoi', () => {
 
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(2)
 
+    await wrapper.get('[data-testid="chat-filter-menu"]').trigger('click')
     await wrapper.get('[data-testid="chat-filter-groups"]').trigger('click')
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('Grupa św. Krzysztofa')
 
+    await wrapper.get('[data-testid="chat-filter-menu"]').trigger('click')
     await wrapper.get('[data-testid="chat-filter-mentions"]').trigger('click')
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(1)
     expect(wrapper.get('[data-testid="chat-mentions-total-badge"]').text()).toBe('1')
 
+    await wrapper.get('[data-testid="chat-filter-menu"]').trigger('click')
     await wrapper.get('[data-testid="chat-filter-all"]').trigger('click')
     const input = wrapper.get('[data-testid="chat-search-input"]')
     await input.setValue('Wojskowa')

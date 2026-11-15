@@ -7,7 +7,6 @@ import {
   QCardSection,
   QDialog,
   QIcon,
-  QInput,
   QItem,
   QItemLabel,
   QItemSection,
@@ -15,7 +14,7 @@ import {
   QSeparator,
   QToggle,
 } from 'quasar'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { downloadPinIcs, getRoomDisplayName, isPinActive, roomInitials } from '../../utils/chat.js'
 import { useChatText } from './useChatText.js'
 
@@ -26,18 +25,18 @@ const props = withDefaults(
     currentUserId: string
     muted?: boolean
     isStaff?: boolean
-    officialPhone?: string
     pins?: ChatPin[]
     directoryItems?: ChatDirectoryEntry[]
+    messageAuthors?: Array<{ userId: string; displayName: string }>
     roomName?: string
   }>(),
   {
     room: null,
     muted: false,
     isStaff: false,
-    officialPhone: '',
     pins: () => [],
     directoryItems: () => [],
+    messageAuthors: () => [],
     roomName: '',
   },
 )
@@ -48,14 +47,10 @@ const emit = defineEmits<{
   (e: 'unpin', pinId: string): void
   (e: 'jumpToMessage', messageId: string): void
   (e: 'openMapPoint', mapPointId: string): void
-  (e: 'shareHistory', recipientName?: string): void
-  (e: 'openAnnouncement'): void
   (e: 'startDirect', userId: string): void
 }>()
 
 const { t } = useChatText()
-const shareRecipient = ref('')
-const showShareInput = ref(false)
 
 const displayName = computed(
   () =>
@@ -69,29 +64,57 @@ const roomTypeLabel = computed(() => {
   return t('chat.type.group', 'Grupa pielgrzymkowa')
 })
 
-const cleanPhone = computed(() => props.officialPhone.replace(/[^+\d]/g, ''))
 const activePins = computed(() => props.pins.filter((p) => isPinActive(p)))
 
 const members = computed(() => {
-  if (!props.room) return props.directoryItems
-  if (props.room.roomType === 'direct') {
-    const ids = new Set(props.room.dmParticipants)
-    return props.directoryItems.filter((e) => ids.has(e.userId))
+  const base = (() => {
+    if (!props.room) return [...props.directoryItems]
+    if (props.room.roomType === 'direct') {
+      const ids = new Set(props.room.dmParticipants)
+      return props.directoryItems.filter((e) => ids.has(e.userId))
+    }
+    if (props.room.roomType === 'group' && props.room.group) {
+      return props.directoryItems.filter((e) => e.groupId === props.room?.group || e.isStaff)
+    }
+    return [...props.directoryItems]
+  })()
+  const seen = new Set(base.map((entry) => entry.userId))
+  for (const author of props.messageAuthors) {
+    if (!author.userId || seen.has(author.userId)) continue
+    seen.add(author.userId)
+    base.push({
+      userId: author.userId,
+      displayName: author.displayName,
+      roleLabel: 'Uczestnik',
+      isStaff: false,
+    } as ChatDirectoryEntry)
   }
-  if (props.room.roomType === 'group' && props.room.group) {
-    return props.directoryItems.filter((e) => e.groupId === props.room?.group || e.isStaff)
+  return base
+})
+
+const memberGroups = computed(() => {
+  const groups = new Map<string, typeof members.value>()
+  for (const member of members.value) {
+    const label = member.isStaff ? member.roleLabel || 'Organizator' : 'Uczestnicy'
+    const list = groups.get(label) ?? []
+    list.push(member)
+    groups.set(label, list)
   }
-  return props.directoryItems
+  const rank = (label: string): number => {
+    if (label === 'Organizator') return 0
+    if (label.startsWith('Opiekun')) return 1
+    if (label === 'Uczestnicy') return 99
+    return 50
+  }
+  return [...groups.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0], 'pl'))
+    .map(([label, entries]) => ({
+      label,
+      entries: [...entries].sort((a, b) => a.displayName.localeCompare(b.displayName, 'pl')),
+    }))
 })
 
 const canUnpin = (pin: ChatPin) => props.isStaff || pin.author === props.currentUserId
-
-const submitShareHistory = () => {
-  const name = shareRecipient.value.trim()
-  emit('shareHistory', name || undefined)
-  shareRecipient.value = ''
-  showShareInput.value = false
-}
 
 const pickMemberForDirect = (userId: string) => {
   emit('startDirect', userId)
@@ -138,69 +161,6 @@ const pickMemberForDirect = (userId: string) => {
             :aria-label="t('chat.info.mute', 'Wycisz powiadomienia')"
             @update:model-value="(v) => emit('toggleMute', Boolean(v))"
           />
-        </div>
-
-        <a
-          v-if="cleanPhone"
-          :href="`tel:${cleanPhone}`"
-          class="chat-info-phone-link"
-          data-testid="chat-info-call-btn"
-        >
-          <QIcon name="mdi-phone" size="20px" />
-          <span>{{ t('chat.info.callOfficial', 'Zadzwoń (telefon dyżurny)') }}: {{ officialPhone }}</span>
-        </a>
-
-        <div v-if="isStaff" class="column q-gutter-xs">
-          <div class="text-caption text-weight-bold chat-muted-text">
-            {{ t('chat.info.staffActions', 'Narzędzia opiekuna / sztabu') }}
-          </div>
-          <div class="row q-gutter-xs">
-            <QBtn
-              outline
-              no-caps
-              rounded
-              icon="mdi-bullhorn-outline"
-              :label="t('chat.pin.newAnnouncement', 'Dodaj ogłoszenie')"
-              style="min-height: 44px"
-              @click="
-                () => {
-                  emit('openAnnouncement')
-                  emit('update:modelValue', false)
-                }
-              "
-            />
-            <QBtn
-              outline
-              no-caps
-              rounded
-              icon="mdi-history"
-              data-testid="chat-share-history-toggle"
-              :label="t('chat.info.shareHistory', 'Udostępnij historię')"
-              style="min-height: 44px"
-              @click="showShareInput = !showShareInput"
-            />
-          </div>
-          <div v-if="showShareInput" class="row items-center q-gutter-xs q-pt-xs">
-            <QInput
-              v-model="shareRecipient"
-              dense
-              outlined
-              rounded
-              class="col"
-              :placeholder="t('chat.info.shareRecipientPlaceholder', 'Dla kogo (opcjonalnie)…')"
-              input-style="font-size:16px;"
-            />
-            <QBtn
-              color="primary"
-              unelevated
-              rounded
-              no-caps
-              data-testid="chat-share-history-confirm"
-              :label="t('chat.info.shareConfirm', 'Wyślij')"
-              style="min-height: 44px"
-              @click="submitShareHistory"
-            />
-          </div>
         </div>
 
         <div v-if="activePins.length" class="column q-gutter-xs">
@@ -272,32 +232,37 @@ const pickMemberForDirect = (userId: string) => {
             {{ t('chat.info.members', 'Uczestnicy i opiekunowie') }} ({{ members.length }})
           </div>
           <QList separator>
-            <QItem v-for="entry in members" :key="entry.userId" class="q-px-none">
-              <QItemSection avatar>
-                <div class="chat-room-avatar chat-room-avatar--small">
-                  {{ roomInitials(entry.displayName) }}
-                </div>
-              </QItemSection>
-              <QItemSection>
-                <QItemLabel class="text-weight-medium">{{ entry.displayName }}</QItemLabel>
-                <QItemLabel caption>
-                  {{ entry.roleLabel }}
-                  <template v-if="entry.groupName"> · {{ entry.groupName }}</template>
-                </QItemLabel>
-              </QItemSection>
-              <QItemSection v-if="entry.userId !== currentUserId" side>
-                <QBtn
-                  flat
-                  round
-                  dense
-                  icon="mdi-chat-outline"
-                  :data-testid="`chat-info-dm-${entry.userId}`"
-                  :aria-label="t('chat.direct.startWith', 'Napisz 1-na-1')"
-                  style="min-width: 44px; min-height: 44px"
-                  @click="pickMemberForDirect(entry.userId)"
-                />
-              </QItemSection>
-            </QItem>
+            <template v-for="group in memberGroups" :key="group.label">
+              <div class="text-caption text-weight-bold chat-muted-text q-mt-sm q-px-sm">
+                {{ group.label }} ({{ group.entries.length }})
+              </div>
+              <QItem v-for="entry in group.entries" :key="entry.userId" class="q-px-none">
+                <QItemSection avatar>
+                  <div class="chat-room-avatar chat-room-avatar--small">
+                    {{ roomInitials(entry.displayName) }}
+                  </div>
+                </QItemSection>
+                <QItemSection>
+                  <QItemLabel class="text-weight-medium">{{ entry.displayName }}</QItemLabel>
+                  <QItemLabel caption>
+                    {{ entry.roleLabel }}
+                    <template v-if="entry.groupName"> · {{ entry.groupName }}</template>
+                  </QItemLabel>
+                </QItemSection>
+                <QItemSection v-if="entry.userId !== currentUserId" side>
+                  <QBtn
+                    flat
+                    round
+                    dense
+                    icon="mdi-chat-outline"
+                    :data-testid="`chat-info-dm-${entry.userId}`"
+                    :aria-label="t('chat.direct.startWith', 'Napisz 1-na-1')"
+                    style="min-width: 44px; min-height: 44px"
+                    @click="pickMemberForDirect(entry.userId)"
+                  />
+                </QItemSection>
+              </QItem>
+            </template>
           </QList>
         </div>
       </QCardSection>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 import ChatListPanel from '@ordynariat/ui/ChatListPanel.vue'
 import ChatNewDirectDialog from '@ordynariat/ui/ChatNewDirectDialog.vue'
 import { onMounted, ref, watch } from 'vue'

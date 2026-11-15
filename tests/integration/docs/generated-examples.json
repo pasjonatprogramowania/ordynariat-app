@@ -66,6 +66,26 @@
     "expectedStatus": 401
   },
   {
+    "name": "chat-attendance-checks-list",
+    "method": "GET",
+    "path": "/api/collections/chat_attendance_checks/records?perPage=10",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-attendance-entries-list",
+    "method": "GET",
+    "path": "/api/collections/chat_attendance_entries/records?perPage=10",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-messages-list",
     "method": "GET",
     "path": "/api/collections/chat_messages/records?filter=room%3D%22$ROOM_ID%22&sort=-created&perPage=30",

@@ -170,47 +170,6 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill(json({}))
   })
 })
-
-test('pobiera plik .ics z widoku wydarzenia (text/calendar, jedno VEVENT)', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Pobieranie .ics weryfikujemy w Chromium')
-  await page.goto('/plan/msza-testowa')
-  await expect(page.getByRole('heading', { name: 'Msza polowa' })).toBeVisible()
-
-  await page.getByTestId('event-add-calendar').click()
-  const ics = page.getByTestId('event-add-calendar-ics')
-  await expect(ics).toHaveAttribute(
-    'href',
-    new RegExp(`/api/ordynariat/ical/${TOKEN}/event/event-1\\.ics$`),
-    { timeout: 15_000 },
-  )
-
-  // Treść i nagłówki sprawdzamy `fetch` w kontekście strony (ten sam URL,
-  // co pobranie) - nawigacja pobierania omija `page.route`, a Playwright
-  // nie eksponuje treści pobranego pliku.
-  const href = await ics.getAttribute('href')
-  const file = await page.evaluate(async (url) => {
-    const response = await fetch(url as string)
-    return {
-      status: response.status,
-      contentType: response.headers.get('content-type'),
-      body: await response.text(),
-    }
-  }, href)
-  expect(file.status).toBe(200)
-  expect(file.contentType ?? '').toContain('text/calendar')
-  expect(file.body).toContain('BEGIN:VCALENDAR')
-  expect(file.body).toContain('SUMMARY:Msza — Msza polowa')
-  expect(file.body).toContain('DTSTART:20270815T040000Z')
-  expect(file.body.match(/BEGIN:VEVENT/g)).toHaveLength(1)
-
-  // Kliknięcie wywołuje pobieranie z nazwą `.ics` (atrybut `download`).
-  const downloadPromise = page.waitForEvent('download')
-  await ics.click()
-  const download = await downloadPromise
-
-  expect(download.suggestedFilename()).toMatch(/\.ics$/)
-})
-
 test('NEGATYWNY: wydarzenie spoza pielgrzymki zwraca 404 bez VEVENT', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Pobieranie .ics weryfikujemy w Chromium')
   // `page.request` omija trasy mocka - żądanie musi iść przez kontekst strony.

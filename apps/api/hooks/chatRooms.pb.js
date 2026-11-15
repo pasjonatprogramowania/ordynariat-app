@@ -1,4 +1,3 @@
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 // ADR-0048: automatyczne pokoje czatu
 console.log('HOOKLOAD chatRooms.pb.js')
 

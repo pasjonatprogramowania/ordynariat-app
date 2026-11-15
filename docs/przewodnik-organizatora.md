@@ -102,7 +102,7 @@ Jeśli coś się nie zgadza — zadzwoń do osoby prowadzącej system albo napis
 
 Zgoda na dane o zdrowiu to osobne pole.
 Bez tej zgody nie wpisuj informacji o zdrowiu.
-Otwórz zakładkę „Zgody RODO" (ekran: „Panel" → przycisk „Zgody RODO").
+Zgody są zbierane przy zapisie na pielgrzymkę; stan zgód uczestnika sprawdzisz w jego karcie w zakładce "Uczestnicy".
 Gdy uczestnik wycofa zgodę, odznacz ją w karcie.
 
 Wniosek o usunięcie danych obsługuje administrator systemu poza aplikacją.

@@ -40,13 +40,6 @@ const setFontScale = (value: number): void => {
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
 const themeLabel = computed(() => (dark.value ? t('settings.themeDark') : t('settings.themeLight')))
 
-/**
- * Wersja panelu z builda (ten sam wzorzec co SystemStatusView) - tylko do odczytu.
- * Odpowiednik karty wersji z aplikacji pielgrzyma; bez przycisku aktualizacji,
- * bo admin nie ma mechanizmu PWA update-prompt.
- */
-const adminVersion = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '0.0.0'
-
 applyTheme()
 applyTextScale()
 </script>
@@ -87,16 +80,6 @@ applyTextScale()
           :aria-label="t('settings.fontSize')"
           @update:model-value="setFontScale"
         />
-      </div>
-    </q-card>
-
-    <q-card flat bordered class="q-pa-md q-mt-md" data-testid="settings-version">
-      <div class="row items-center q-gutter-md">
-        <q-icon name="mdi-information-outline" color="primary" size="28px" />
-        <div class="col">
-          <p class="text-body1 text-weight-bold">{{ t('status.adminVersion') }}</p>
-          <p class="text-body2 text-grey-7">{{ adminVersion }}</p>
-        </div>
       </div>
     </q-card>
   </div>

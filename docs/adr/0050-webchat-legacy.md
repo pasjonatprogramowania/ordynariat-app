@@ -1,6 +1,6 @@
 # ADR-0050: Webchat jako funkcja legacy — zamrożony i możliwy do usunięcia
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez [ADR-0051](0051-czat-funkcja-testowa.md)
 - **Data:** 2026-11-14
 - **Decydenci:** właściciel produktu
 - **Dotyczy:** [ADR-0048](0048-czat-pielgrzymki.md), [ADR-0049](0049-komunikacja-admin-i-rozszerzenia-czatu.md), `apps/web` (czat pielgrzyma), `apps/admin` (panel komunikacji), `apps/api/hooks/chat*`, `apps/api/migrations/1751006*`, `packages/ui` (komponenty czatu), `packages/api-client` (chatRepo, realtime), `apps/push-worker` (powiadomienia czatu), `tests/e2e/chat-v2.spec.ts`

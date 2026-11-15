@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -48,6 +47,7 @@ const load = async () => {
   void chat.loadPins?.(roomId.value)
   void chat.loadDirectory?.()
   void chat.loadRoomPrefs?.()
+  void chat.loadAttendance?.(roomId.value)
   void loadMapPoints()
   loadExtra()
   chat.markRead?.(roomId.value)
@@ -155,6 +155,7 @@ const handleOpenDirect = async (userId: string) => {
     :current-user-id="session.userId || ''"
     :is-staff="Boolean(session.isStaff)"
     :directory-items="chat.directory || []"
+    :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPoints"
     :muted="muted"
     :official-phone="officialPhone"
@@ -175,6 +176,8 @@ const handleOpenDirect = async (userId: string) => {
     @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
+    @create-attendance="(payload) => chat.createAttendance?.({ room: roomId, ...payload })"
+    @confirm-attendance="(checkId) => chat.confirmAttendance?.(checkId)"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"
   />

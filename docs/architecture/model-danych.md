@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji ff62e02 2026-11-12 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 2073cab 2026-11-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -579,6 +579,22 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         number record_count
         autodate updated
+        relation user "-> users"
+    }
+    chat_attendance_checks {
+        relation created_by "-> users"
+        date deadline "wymagane"
+        text message
+        relation pilgrimage "-> pilgrimages"
+        relation room "-> chat_rooms"
+        select status "wymagane"
+        text title "wymagane"
+    }
+    chat_attendance_entries {
+        relation check "-> chat_attendance_checks"
+        date confirmed_at
+        select method
+        select status "wymagane"
         relation user "-> users"
     }
     chat_messages {
@@ -999,11 +1015,13 @@ erDiagram
         text phone
         select role "wymagane"
     }
+    chat_attendance_checks ||--o{ chat_attendance_entries : check
     chat_messages ||--o{ chat_messages : reply_to
     chat_messages ||--o{ chat_pins : message
     chat_messages ||--o{ chat_reactions : message
     chat_polls ||--o{ chat_messages : poll
     chat_polls ||--o{ chat_poll_votes : poll
+    chat_rooms ||--o{ chat_attendance_checks : room
     chat_rooms ||--o{ chat_messages : room
     chat_rooms ||--o{ chat_pins : room
     chat_rooms ||--o{ chat_polls : room
@@ -1021,6 +1039,7 @@ erDiagram
     map_points ||--o{ map_routes : to
     participants ||--o{ groups : leader_participant
     pilgrimages ||--o{ access_logs : pilgrimage
+    pilgrimages ||--o{ chat_attendance_checks : pilgrimage
     pilgrimages ||--o{ chat_messages : pilgrimage
     pilgrimages ||--o{ chat_pins : pilgrimage
     pilgrimages ||--o{ chat_rooms : pilgrimage
@@ -1045,6 +1064,8 @@ erDiagram
     pilgrimages ||--o{ users : assigned_pilgrimage
     plan_days ||--o{ events : day
     users ||--o{ access_logs : user
+    users ||--o{ chat_attendance_checks : created_by
+    users ||--o{ chat_attendance_entries : user
     users ||--o{ chat_messages : author
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
@@ -1076,6 +1097,18 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| chat_attendance_checks.created_by | relation | nie | brak danych osobowych |
+| chat_attendance_checks.deadline | date | nie | brak danych osobowych |
+| chat_attendance_checks.message | text | nie | brak danych osobowych |
+| chat_attendance_checks.pilgrimage | relation | nie | brak danych osobowych |
+| chat_attendance_checks.room | relation | nie | brak danych osobowych |
+| chat_attendance_checks.status | select | nie | brak danych osobowych |
+| chat_attendance_checks.title | text | nie | brak danych osobowych |
+| chat_attendance_entries.check | relation | nie | brak danych osobowych |
+| chat_attendance_entries.confirmed_at | date | nie | brak danych osobowych |
+| chat_attendance_entries.method | select | nie | brak danych osobowych |
+| chat_attendance_entries.status | select | nie | brak danych osobowych |
+| chat_attendance_entries.user | relation | tak | okres pielgrzymki + 12 mies. |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |

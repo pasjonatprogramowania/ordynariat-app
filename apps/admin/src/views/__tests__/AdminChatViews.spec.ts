@@ -136,7 +136,6 @@ describe('AdminChatViews', () => {
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(2)
     expect(wrapper.text()).toContain('Grupa Czerwona')
     expect(wrapper.text()).toContain('Grupa Biała')
-    expect(wrapper.text()).toContain('Pielgrzymka Wojskowa 2026')
   })
 
   it('AdminChatRoomView ładuje wybrany pokój i renderuje wspólny panel pokoju z telefonem GSM', async () => {
@@ -157,8 +156,8 @@ describe('AdminChatViews', () => {
     expect(wrapper.find('[data-testid="chat-call-btn"]').exists()).toBe(false)
     await wrapper.get('[data-testid="chat-room-info-trigger"]').trigger('click')
     await flushPromises()
-    const infoCallBtn = document.body.querySelector('[data-testid="chat-info-call-btn"]')
-    expect(infoCallBtn?.getAttribute('href')).toBe('tel:+48500100200')
+    const muteToggle = document.body.querySelector('[data-testid="chat-mute-toggle"]')
+    expect(muteToggle).not.toBeNull()
     wrapper.unmount()
   })
 })

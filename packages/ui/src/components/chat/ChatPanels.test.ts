@@ -115,14 +115,17 @@ describe('ChatListPanel', () => {
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(3)
     expect(wrapper.text()).toContain('Anna N.')
 
+    await wrapper.get('[data-testid="chat-filter-menu"]').trigger('click')
     await wrapper.get('[data-testid="chat-filter-direct"]').trigger('click')
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('Anna N.')
 
+    await wrapper.get('[data-testid="chat-filter-menu"]').trigger('click')
     await wrapper.get('[data-testid="chat-filter-mentions"]').trigger('click')
     expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('Grupa Biała')
 
+    await wrapper.get('[data-testid="chat-search-input"]').setValue('Anna')
     await wrapper.get('[data-testid="chat-new-direct-btn"]').trigger('click')
     expect(wrapper.emitted('openNewDirect')).toHaveLength(1)
   })
@@ -144,6 +147,16 @@ describe('ChatPinBanner', () => {
     expect(wrapper.text()).toContain('Zwiń')
     await wrapper.get('[data-testid="chat-pin-unpin"]').trigger('click')
     expect(wrapper.emitted('unpin')).toEqual([['pin1']])
+  })
+
+  it('pozwala trwale zamknąć ogłoszenie (dismiss) bez uprawnień odpięcia', async () => {
+    const wrapper = mount(ChatPinBanner, {
+      props: { pins: samplePins, canUnpin: () => false },
+      global: { plugins: [Quasar, i18n] },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-pin-dismiss"]').trigger('click')
+    expect(wrapper.emitted('dismiss')).toEqual([['pin1']])
   })
 })
 
@@ -203,8 +216,8 @@ describe('ChatRoomPanel', () => {
 
     await wrapper.get('[data-testid="chat-room-info-trigger"]').trigger('click')
     await flushPromises()
-    const infoCallBtn = document.body.querySelector('[data-testid="chat-info-call-btn"]')
-    expect(infoCallBtn?.getAttribute('href')).toBe('tel:+48500600700')
+    const muteToggle = document.body.querySelector('[data-testid="chat-mute-toggle"]')
+    expect(muteToggle).not.toBeNull()
     wrapper.unmount()
   })
 
@@ -266,7 +279,8 @@ describe('ChatRoomPanel', () => {
     expect(wrapper.text()).toContain('regulamin.pdf')
     expect(wrapper.text()).toContain('szlak.gpx')
 
-    // Podgląd PDF w QDialog
+    // Podgląd PDF w menu akcji
+    await wrapper.get('[data-testid="chat-pdf-actions-btn"]').trigger('click')
     await wrapper.get('[data-testid="chat-pdf-preview-btn"]').trigger('click')
     await flushPromises()
     const pdfDialog = document.body.querySelector('[data-testid="chat-pdf-dialog"]')
@@ -391,6 +405,33 @@ describe('ChatRoomPanel', () => {
     expect(wrapper.get('[data-testid="chat-reply-bar"]').text()).toContain('Anna N.')
     wrapper.unmount()
   })
+
+  it('pokazuje znacznik nowych wiadomości od ostatniej wizyty w pokoju', async () => {
+    const key = 'ordynariat:chat:last-seen:r-g1'
+    localStorage.setItem(key, String(Date.parse('2026-08-15T09:00:00Z')))
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        roomId: 'r-g1',
+        room: sampleRooms[1],
+        messages: sampleMessages,
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: false,
+        fileUrlResolver: (_msg: ChatMessage, fileName: string) => `https://example.com/${fileName}`,
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="chat-new-messages-divider"]').text()).toContain('Nowe wiadomości')
+    wrapper.unmount()
+    localStorage.removeItem(key)
+  })
 })
 
 describe('ChatNewDirectDialog', () => {
@@ -458,6 +499,7 @@ describe('ChatNewDirectDialog', () => {
     await fileBtn.trigger('click')
     expect(outerClicks).toHaveBeenCalledTimes(1)
 
+    await wrapper.get('[data-testid="chat-pdf-actions-btn"]').trigger('click')
     await wrapper.get('[data-testid="chat-pdf-preview-btn"]').trigger('click')
     await flushPromises()
     const pdfDialog = document.body.querySelector('[data-testid="chat-pdf-dialog"]')

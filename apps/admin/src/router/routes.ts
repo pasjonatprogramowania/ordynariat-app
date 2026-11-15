@@ -128,23 +128,10 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'settings.title' },
   },
   {
-    path: '/zgody',
-    name: 'admin-consents',
-    component: () => import('@/views/ConsentsView.vue'),
-    meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
-  },
-
-  {
     path: '/log-dostepu',
     name: 'admin-access-log',
     component: () => import('@/views/AccessLogView.vue'),
     meta: { titleKey: 'accessLog.title', requiresAdmin: true },
-  },
-  {
-    path: '/statystyki',
-    name: 'admin-statistics',
-    component: () => import('@/views/SystemStatusView.vue'),
-    meta: { titleKey: 'status.title', requiresAdmin: true },
   },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {

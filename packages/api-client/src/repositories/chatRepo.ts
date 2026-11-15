@@ -1,4 +1,3 @@
-// LEGACY (ADR-0050): czat testowy — nie rozwijać, możliwy do usunięcia.
 /**
  * Repozytorium czatu (ADR-0048) - pokoje, wiadomości, reakcje, ankiety.
  * Operacje zwracają Result<T>, bez wyjątków do UI.
@@ -30,6 +29,7 @@ import type {
 } from '@ordynariat/shared'
 import type { PocketBaseClient } from '../client.js'
 import { fail, ok, toAppError } from '../result.js'
+import { ChatAttendanceRepository } from './attendanceRepo.js'
 
 const esc = (v: string): string => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
@@ -460,6 +460,7 @@ export interface ChatRepositories {
   pins: ChatPinsRepository
   prefs: ChatRoomPrefsRepository
   directory: ChatDirectoryRepository
+  attendance: ChatAttendanceRepository
 }
 
 export const createChatRepositories = (client: PocketBaseClient): ChatRepositories => ({
@@ -470,4 +471,5 @@ export const createChatRepositories = (client: PocketBaseClient): ChatRepositori
   pins: new ChatPinsRepository(client),
   prefs: new ChatRoomPrefsRepository(client),
   directory: new ChatDirectoryRepository(client),
+  attendance: new ChatAttendanceRepository(client),
 })

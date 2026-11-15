@@ -1,7 +1,5 @@
 # E11 - Panel komunikacji organizatora oraz rozszerzenia czatu pielgrzymów
 
-> **Status: LEGACY (ADR-0050)** — funkcja testowa, zamrożona; nie rozwijać, możliwa do usunięcia w całości.
-
 - **Cel epiku:** dostarczyć organizatorowi identyczny interfejs komunikacji jak pielgrzymowi w obrębie aktywnej pielgrzymki (z automatycznym dostępem do wszystkich grup) oraz wyposażyć czat w funkcje terenowe przydatne pielgrzymom (rozmowy 1-na-1 RODO bez profili i zdjęć, wzmianki i odpowiedzi, przypięcia/ogłoszenia/przypomnienia z terminem wygaśnięcia, udostępnianie historii, panel grupy z wyciszeniem, status dot i szybkie połączenie telefoniczne GSM) oraz ustawić Modlitewnik bezpośrednio obok Śpiewnika w dolnej nawigacji.
 - **Wartość dla użytkownika:** organizator na jednym ekranie rozmawia ze wszystkimi grupami pielgrzymki na równi z uczestnikami; pielgrzym w trasie ma przypięte komunikaty z czasem ważności, kontakt do konkretnej osoby bez ujawniania wrażliwych danych, powiadomienia o wzmiankach, tryb cichy per pokój i awaryjny telefon GSM bez internetu.
 - **Zależne epiki:** wymaga E1 (PocketBase i reguły dostępu), E2 (`apps/web`), E3 (`apps/admin`), E5 (push outbox), E6 (testy), E8 (RODO).

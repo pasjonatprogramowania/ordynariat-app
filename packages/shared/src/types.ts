@@ -667,7 +667,7 @@ export type ChatRoomType = 'pilgrimage' | 'group' | 'direct'
 export type ChatMessageType = 'text' | 'image' | 'video' | 'audio' | 'file' | 'poll' | 'system'
 export type ChatPinKind = 'pin' | 'announcement' | 'reminder'
 export type ChatPinExpiryPreset = '24h' | '7d' | '30d' | 'never'
-export type ChatSystemKind = 'history_shared' | 'room_info' | 'pin_added'
+export type ChatSystemKind = 'history_shared' | 'room_info' | 'pin_added' | 'attendance'
 
 export interface ChatSystemSnippet {
   id: string
@@ -681,7 +681,34 @@ export interface ChatSystemMeta {
   recipientName?: string
   count?: number
   snippets?: ChatSystemSnippet[]
+  checkId?: string
+  deadline?: string
   [k: string]: unknown
+}
+
+export type ChatAttendanceStatus = 'pending' | 'present' | 'absent'
+export type ChatAttendanceCheckStatus = 'open' | 'closed'
+
+export interface ChatAttendanceEntry {
+  id: string
+  check: string
+  user: string
+  userName: string
+  status: ChatAttendanceStatus
+  confirmedAt?: string
+  method?: 'qr' | 'manual'
+}
+
+export interface ChatAttendanceCheck {
+  id: string
+  room: string
+  pilgrimage: string
+  createdBy: string
+  title: string
+  deadline: string
+  status: ChatAttendanceCheckStatus
+  message?: string
+  entries: ChatAttendanceEntry[]
 }
 
 export interface ChatRoom {

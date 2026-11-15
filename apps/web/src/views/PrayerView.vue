@@ -112,7 +112,7 @@ const toggleFavorite = async (): Promise<void> => {
       icon="mdi-arrow-left"
       :label="t('common.back')"
       :to="{ name: 'modlitwy' }"
-      class="q-mb-sm"
+      class="q-mb-sm utd-back-flush"
     />
 
     <ListSkeleton v-if="loading" :rows="4" />
@@ -136,7 +136,7 @@ const toggleFavorite = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
-          :label="offlinePinned ? t('offline.saved') : t('offline.save')"
+          :aria-label="offlinePinned ? t('offline.saved') : t('offline.save')"
           class="utd-offline-btn"
           data-testid="prayer-offline-toggle"
           @click="toggleOffline"
@@ -146,7 +146,7 @@ const toggleFavorite = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           icon="mdi-share-variant"
-          :label="t('prayer.share')"
+          :aria-label="t('prayer.share')"
           @click="openShare"
         />
         <q-btn
@@ -155,7 +155,7 @@ const toggleFavorite = async (): Promise<void> => {
           :color="actionColor"
           no-caps
           :icon="isFavorite ? 'mdi-heart' : 'mdi-heart-outline'"
-          :label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
+          :aria-label="isFavorite ? t('prayer.unfavorite') : t('prayer.favorite')"
           @click="toggleFavorite"
         />
       </div>

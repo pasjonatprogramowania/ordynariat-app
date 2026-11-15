@@ -10,8 +10,9 @@ const props = withDefaults(
     votes: ChatPollVote[]
     currentUserId: string
     mine?: boolean
+    userNames?: Record<string, string>
   }>(),
-  { mine: false },
+  { mine: false, userNames: () => ({}) },
 )
 
 const emit = defineEmits<{
@@ -40,6 +41,19 @@ const myVotedIds = computed(() => {
 })
 
 const totalVotes = computed(() => props.votes.length)
+
+const votersByOption = computed(() => {
+  const map = new Map<string, string[]>()
+  for (const v of props.votes) {
+    const name = props.userNames[v.user] || 'Uczestnik'
+    const list = map.get(v.optionId) ?? []
+    list.push(name)
+    map.set(v.optionId, list)
+  }
+  return map
+})
+
+const votersFor = (optionId: string): string[] => votersByOption.value.get(optionId) ?? []
 
 const maxVotes = computed(() => {
   let max = 0
@@ -92,7 +106,10 @@ const sharePct = (optionId: string): number =>
     <QSeparator class="chat-poll-sep" />
 
     <QBtn
-      flat
+      unelevated
+      color="primary"
+      text-color="white"
+      rounded
       no-caps
       dense
       class="full-width chat-poll-votes-btn"
@@ -125,6 +142,13 @@ const sharePct = (optionId: string): number =>
             <div class="chat-poll-bar-track chat-poll-bar-track--dialog q-mt-xs">
               <div class="chat-poll-bar-fill" :style="{ width: `${sharePct(opt.id)}%` }" />
             </div>
+            <div class="chat-poll-voters" data-testid="poll-voters">
+              {{
+                votersFor(opt.id).length
+                  ? votersFor(opt.id).join(', ')
+                  : t('chat.poll.noVotes', 'Brak głosów')
+              }}
+            </div>
           </div>
         </QCardSection>
 
@@ -143,11 +167,23 @@ const sharePct = (optionId: string): number =>
   padding-top: 2px;
 }
 
+.chat-poll-voters {
+  margin-top: 4px;
+  font-size: 0.76rem;
+  color: var(--q-chat-meta);
+  line-height: 1.35;
+}
+
+.chat-poll-votes-btn {
+  font-weight: 600;
+  min-height: 34px;
+}
+
 .chat-poll-question {
   font-weight: 600;
-  font-size: 0.96rem;
+  font-size: 0.88rem;
   line-height: 1.3;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .chat-poll-options {
@@ -203,13 +239,13 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-label {
   flex: 1 1 auto;
-  font-size: 0.92rem;
+  font-size: 0.84rem;
   line-height: 1.3;
   word-break: break-word;
 }
 
 .chat-poll-count {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
   opacity: 0.9;
   flex-shrink: 0;

@@ -21,6 +21,7 @@ const emit = defineEmits<{
   (e: 'jumpToMessage', messageId: string): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'unpin', pinId: string): void
+  (e: 'dismiss', pinId: string): void
 }>()
 
 const { t } = useChatText()
@@ -168,11 +169,22 @@ const formatDateLabel = (iso?: string) => {
       </div>
 
       <QBtn
-        v-if="canUnpin(current)"
         flat
         round
         dense
         icon="mdi-close"
+        data-testid="chat-pin-dismiss"
+        :aria-label="t('chat.pin.dismiss', 'Nie pokazuj ponownie')"
+        style="min-width: 36px; min-height: 36px"
+        @click="emit('dismiss', current.id)"
+      />
+
+      <QBtn
+        v-if="canUnpin(current)"
+        flat
+        round
+        dense
+        icon="mdi-pin-off"
         data-testid="chat-pin-unpin"
         :aria-label="t('chat.pin.unpin', 'Odepnij')"
         style="min-width: 44px; min-height: 44px"

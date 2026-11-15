@@ -69,9 +69,7 @@
     "mapPoints": "Punkty mapy",
     "news": "Aktualności",
     "users": "Użytkownicy",
-    "consents": "Zgody RODO",
     "accessLog": "Log dostępu",
-    "status": "Status systemu",
     "logout": "Wyloguj",
     "login": "Logowanie",
     "settings": "Ustawienia",
@@ -374,6 +372,8 @@
   },
   "mapPoints": {
     "title": "Punkty mapy",
+    "hideMap": "Ukryj mapę",
+    "showMap": "Pokaż mapę",
     "name": "Nazwa punktu",
     "description": "Opis",
     "category": "Typ",
@@ -519,7 +519,6 @@
     "invalidField": "Popraw to pole."
   },
   "consents": {
-    "title": "Zgody RODO",
     "participant": "Uczestnik",
     "type": "Typ zgody",
     "types": {
@@ -749,6 +748,9 @@
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
+    "filters": "Filtry rozmów",
+    "composerAdd": "Dodaj załącznik lub ankietę",
+    "newMessagesSince": "Nowe wiadomości od Twojej ostatniej wizyty",
     "filterAll": "Wszystkie",
     "filterGroups": "Grupy",
     "filterPilgrimage": "Pielgrzymka",
@@ -773,19 +775,10 @@
     "roomKindPilgrimage": "Kanał całej pielgrzymki",
     "roomKindDirect": "Prywatna rozmowa",
     "roomKindGroup": "Czat grupowy",
-    "status": {
-      "online": "Na żywo",
-      "offline": "Tryb offline"
-    },
     "type": {
       "direct": "Rozmowa 1-na-1",
       "pilgrimage": "Kanał pielgrzymki",
       "group": "Grupa pielgrzymkowa"
-    },
-    "subtitle": {
-      "direct": "Rozmowa 1-na-1 · szczegóły",
-      "pilgrimage": "Kanał ogólny · szczegóły",
-      "group": "Grupa · dotknij po informacje"
     },
     "direct": {
       "newButton": "Nowa rozmowa 1-na-1",
@@ -803,6 +796,7 @@
       "kindPin": "Przypięcie",
       "pinMessage": "Przypnij",
       "newAnnouncement": "Dodaj ogłoszenie",
+      "dismiss": "Nie pokazuj ponownie",
       "titleLabel": "Nagłówek (opcjonalnie)",
       "bodyLabel": "Treść komunikatu",
       "expiresLabel": "Czas widoczności",
@@ -836,11 +830,6 @@
       "title": "Informacje o pokoju",
       "mute": "Wycisz powiadomienia",
       "unmute": "Włącz powiadomienia",
-      "callOfficial": "Zadzwoń (telefon dyżurny)",
-      "staffActions": "Narzędzia opiekuna / sztabu",
-      "shareHistory": "Udostępnij historię",
-      "shareRecipientPlaceholder": "Dla kogo (opcjonalnie)…",
-      "shareConfirm": "Wyślij",
       "pinsTitle": "Przypięte i ogłoszenia",
       "members": "Uczestnicy i opiekunowie"
     },

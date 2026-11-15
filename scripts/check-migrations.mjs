@@ -87,6 +87,8 @@ function normalize(collections) {
     'chat_push_outbox',
     'chat_pins',
     'chat_room_prefs',
+    'chat_attendance_checks',
+    'chat_attendance_entries',
   ]
   const out = {}
   for (const c of collections) {
