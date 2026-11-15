@@ -3,6 +3,7 @@ import {
   buildPinExpiresAt,
   toChatMessage,
   type ChatDirectoryEntry,
+  type ChatAttendanceCheck,
   type ChatMessage,
   type ChatPin,
   type ChatPinExpiryPreset,
@@ -31,6 +32,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   const pinsByRoom = ref<Record<string, ChatPin[]>>({})
   const prefsByRoom = ref<Record<string, ChatRoomPref>>({})
   const directory = ref<ChatDirectoryEntry[]>([])
+  const attendanceChecks = ref<Record<string, ChatAttendanceCheck>>({})
   const pilgrimagePhone = ref('')
   const groupPhones = ref<Record<string, string>>({})
   const unread = ref<Record<string, string>>({})
@@ -352,6 +354,48 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return res
   }
 
+  const loadAttendance = async (roomId: string) => {
+    if (!roomId) return
+    const res = await getRepos().attendance.list(roomId)
+    if (!res.ok) return
+    const next = { ...attendanceChecks.value }
+    for (const check of res.data) next[check.id] = check
+    attendanceChecks.value = next
+  }
+
+  const createAttendance = async (payload: {
+    room: string
+    title: string
+    deadline: string
+    userIds: string[]
+  }) => {
+    const res = await getRepos().attendance.create(payload)
+    if (res.ok) {
+      attendanceChecks.value = { ...attendanceChecks.value, [res.data.id]: res.data }
+      await loadMessages(payload.room)
+    }
+    return res
+  }
+
+  const confirmAttendance = async (checkId: string) => {
+    const res = await getRepos().attendance.confirm(checkId)
+    if (res.ok) {
+      const prev = attendanceChecks.value[checkId]
+      if (prev) {
+        attendanceChecks.value = {
+          ...attendanceChecks.value,
+          [checkId]: {
+            ...prev,
+            entries: prev.entries.map((entry) =>
+              entry.id === res.data.id ? { ...entry, ...res.data } : entry,
+            ),
+          },
+        }
+      }
+    }
+    return res
+  }
+
   const markRead = (roomId: string) => {
     const list = messagesByRoom.value[roomId] || []
     const last = list[list.length - 1]
@@ -507,6 +551,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     prefsByRoom,
     mutedRoomIds,
     directory,
+    attendanceChecks,
     pilgrimagePhone,
     groupPhones,
     unread,
@@ -536,6 +581,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     loadDirectory,
     openDirectRoom,
     shareHistory,
+    loadAttendance,
+    createAttendance,
+    confirmAttendance,
     officialPhoneForRoom,
     markRead,
     ensureRealtime,

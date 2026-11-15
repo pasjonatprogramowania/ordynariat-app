@@ -44,6 +44,8 @@ export const PERSONAL_COLLECTIONS = [
   'chat_pins',
   'chat_room_prefs',
   'chat_push_outbox',
+  'chat_attendance_checks',
+  'chat_attendance_entries',
 ] as const
 
 /** Prefiks cache API - wylogowanie usuwa wszystkie wersje, nie tylko bieżącą. */

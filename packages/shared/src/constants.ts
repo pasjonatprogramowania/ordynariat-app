@@ -36,6 +36,8 @@ export const COLLECTIONS = {
   chatPushOutbox: 'chat_push_outbox',
   chatPins: 'chat_pins',
   chatRoomPrefs: 'chat_room_prefs',
+  chatAttendanceChecks: 'chat_attendance_checks',
+  chatAttendanceEntries: 'chat_attendance_entries',
 } as const
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]

@@ -11,6 +11,7 @@ import {
   type ChatPollVote,
   type ChatReaction,
   type ChatRoom,
+  type ChatAttendanceCheck,
 } from '@ordynariat/shared'
 import {
   QBanner,
@@ -49,6 +50,8 @@ import {
   type ChatAttachmentKind,
 } from '../../utils/chat.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
+import ChatAttendanceCard from './ChatAttendanceCard.vue'
+import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
 import ChatPollCard from './ChatPollCard.vue'
@@ -71,6 +74,7 @@ const props = withDefaults(
     currentUserId: string
     isStaff?: boolean
     directoryItems?: ChatDirectoryEntry[]
+    attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
     offline?: boolean
@@ -86,6 +90,7 @@ const props = withDefaults(
     pins: () => [],
     isStaff: false,
     directoryItems: () => [],
+    attendanceChecks: () => ({}),
     mapPoints: () => [],
     muted: false,
     offline: false,
@@ -129,6 +134,8 @@ const emit = defineEmits<{
   (e: 'deletePin', pinId: string): void
   (e: 'toggleMute', muted: boolean): void
   (e: 'shareHistory', recipientName?: string): void
+  (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
+  (e: 'confirmAttendance', checkId: string): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
 }>()
@@ -146,6 +153,7 @@ const highlightedMessageId = ref<string | null>(null)
 const expandedSystemIds = ref<Record<string, boolean>>({})
 const showInfo = ref(false)
 const showPollDialog = ref(false)
+const showAttendanceDialog = ref(false)
 const showAnnouncementDialog = ref(false)
 const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: string }>({
   kind: 'announcement',
@@ -753,6 +761,10 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-poll" /></QItemSection>
               <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
             </QItem>
+            <QItem v-if="isStaff" clickable @click="showAttendanceDialog = true">
+              <QItemSection avatar><QIcon name="mdi-account-check-outline" /></QItemSection>
+              <QItemSection>Sprawdź obecność</QItemSection>
+            </QItem>
             <QItem v-if="isStaff" clickable @click="openAnnouncementDialog">
               <QItemSection avatar><QIcon name="mdi-bullhorn-outline" /></QItemSection>
               <QItemSection>{{ t('chat.pin.newAnnouncement', 'Nowe ogłoszenie') }}</QItemSection>
@@ -952,7 +964,10 @@ const toggleSystemDetails = (id: string) => {
                     />
                   </template>
 
-                  <div v-if="m.body && m.type !== 'poll'" class="chat-msg-text">
+                  <div
+                    v-if="m.body && m.type !== 'poll' && m.systemKind !== 'attendance'"
+                    class="chat-msg-text"
+                  >
                     <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
                       <a
                         v-if="seg.type === 'link'"
@@ -969,6 +984,13 @@ const toggleSystemDetails = (id: string) => {
                       <template v-else>{{ seg.value }}</template>
                     </template>
                   </div>
+
+                  <ChatAttendanceCard
+                    v-if="m.systemKind === 'attendance' && m.systemMeta?.checkId"
+                    :check="attendanceChecks[String(m.systemMeta.checkId)]"
+                    :current-user-id="currentUserId"
+                    @confirm="(checkId) => emit('confirmAttendance', checkId)"
+                  />
 
                   <div class="chat-msg-footer">
                     <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
@@ -1210,6 +1232,13 @@ const toggleSystemDetails = (id: string) => {
         />
       </form>
     </div>
+
+    <ChatAttendanceDialog
+      v-model="showAttendanceDialog"
+      :directory-items="directoryItems"
+      :current-user-id="currentUserId"
+      @create="(payload) => emit('createAttendance', payload)"
+    />
 
     <ChatRoomInfoDialog
       v-model="showInfo"

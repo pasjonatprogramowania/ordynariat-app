@@ -6,6 +6,7 @@ import {
   buildPinExpiresAt,
   toChatMessage,
   type ChatDirectoryEntry,
+  type ChatAttendanceCheck,
   type ChatMessage,
   type ChatPin,
   type ChatPinExpiryPreset,
@@ -39,6 +40,7 @@ export const useChatStore = defineStore('chat', () => {
   const pinsByRoom = ref<Record<string, ChatPin[]>>({})
   const prefsByRoom = ref<Record<string, ChatRoomPref>>({})
   const directory = ref<ChatDirectoryEntry[]>([])
+  const attendanceChecks = ref<Record<string, ChatAttendanceCheck>>({})
   const pilgrimagePhone = ref('')
   const groupPhones = ref<Record<string, string>>({})
   const loadingDirectory = ref(false)
@@ -593,6 +595,48 @@ export const useChatStore = defineStore('chat', () => {
     return res
   }
 
+  const loadAttendance = async (roomId: string) => {
+    if (!roomId || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    const res = await getRepos().attendance.list(roomId)
+    if (!res.ok) return
+    const next = { ...attendanceChecks.value }
+    for (const check of res.data) next[check.id] = check
+    attendanceChecks.value = next
+  }
+
+  const createAttendance = async (payload: {
+    room: string
+    title: string
+    deadline: string
+    userIds: string[]
+  }) => {
+    const res = await getRepos().attendance.create(payload)
+    if (res.ok) {
+      attendanceChecks.value = { ...attendanceChecks.value, [res.data.id]: res.data }
+      await loadMessages(payload.room)
+    }
+    return res
+  }
+
+  const confirmAttendance = async (checkId: string) => {
+    const res = await getRepos().attendance.confirm(checkId)
+    if (res.ok) {
+      const prev = attendanceChecks.value[checkId]
+      if (prev) {
+        attendanceChecks.value = {
+          ...attendanceChecks.value,
+          [checkId]: {
+            ...prev,
+            entries: prev.entries.map((entry) =>
+              entry.id === res.data.id ? { ...entry, ...res.data } : entry,
+            ),
+          },
+        }
+      }
+    }
+    return res
+  }
+
   const mutedRoomIds = computed(() => {
     const out: Record<string, boolean> = {}
     for (const [roomId, pref] of Object.entries(prefsByRoom.value)) {
@@ -671,6 +715,7 @@ export const useChatStore = defineStore('chat', () => {
     pinsByRoom.value = {}
     prefsByRoom.value = {}
     directory.value = []
+    attendanceChecks.value = {}
     pilgrimagePhone.value = ''
     groupPhones.value = {}
     unread.value = {}
@@ -697,6 +742,7 @@ export const useChatStore = defineStore('chat', () => {
     prefsByRoom,
     mutedRoomIds,
     directory,
+    attendanceChecks,
     pilgrimagePhone,
     groupPhones,
     loadingDirectory,
@@ -728,6 +774,9 @@ export const useChatStore = defineStore('chat', () => {
     loadDirectory,
     openDirectRoom,
     shareHistory,
+    loadAttendance,
+    createAttendance,
+    confirmAttendance,
     officialPhoneForRoom,
     ensureRealtime,
     stopRealtime,
