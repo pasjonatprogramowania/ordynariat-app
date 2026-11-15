@@ -745,6 +745,7 @@
     "deleteConfirm": "Dokument zniknie z aplikacji pielgrzyma."
   },
   "chat": {
+    "copy": "Kopiuj tekst",
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",

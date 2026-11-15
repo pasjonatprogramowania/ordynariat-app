@@ -49,6 +49,7 @@ import {
   parseChatDate,
   type ChatAttachmentKind,
 } from '../../utils/chat.js'
+import { copyText } from '../../utils/clipboard.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
@@ -149,6 +150,7 @@ const dragActive = ref(false)
 const explicitMentionIds = ref<string[]>([])
 const replyTarget = ref<ChatMessage | null>(null)
 const activePickerId = ref<string | null>(null)
+const copiedId = ref<string | null>(null)
 const highlightedMessageId = ref<string | null>(null)
 const expandedSystemIds = ref<Record<string, boolean>>({})
 const showInfo = ref(false)
@@ -502,6 +504,16 @@ const scrollToMessage = (messageId: string) => {
       highlightedMessageId.value = null
     }
   }, 1800)
+}
+
+const copyMessage = async (m: ChatMessage): Promise<void> => {
+  activePickerId.value = null
+  const ok = await copyText(m.body)
+  if (!ok) return
+  copiedId.value = m.id
+  window.setTimeout(() => {
+    if (copiedId.value === m.id) copiedId.value = null
+  }, 1500)
 }
 
 const startReply = (m: ChatMessage) => {
@@ -916,6 +928,17 @@ const toggleSystemDetails = (id: string) => {
                       <QIcon name="mdi-reply" size="18px" />
                     </button>
                     <button
+                      v-if="m.body"
+                      type="button"
+                      class="chat-reaction-action-btn"
+                      data-testid="reaction-copy-btn"
+                      :aria-label="t('chat.copy', 'Kopiuj tekst')"
+                      :title="t('chat.copy', 'Kopiuj tekst')"
+                      @click.stop="copyMessage(m)"
+                    >
+                      <QIcon :name="copiedId === m.id ? 'mdi-check' : 'mdi-content-copy'" size="18px" />
+                    </button>
+                    <button
                       v-if="isStaff"
                       type="button"
                       class="chat-reaction-action-btn"
@@ -1184,6 +1207,8 @@ const toggleSystemDetails = (id: string) => {
           round
           icon="mdi-plus"
           content-class="chat-composer-menu"
+          menu-anchor="top start"
+          menu-self="bottom start"
           data-testid="chat-composer-add"
           :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
           style="min-width: 34px; min-height: 34px"
@@ -1251,7 +1276,12 @@ const toggleSystemDetails = (id: string) => {
       v-model="showAttendanceDialog"
       :directory-items="directoryItems"
       :current-user-id="currentUserId"
-      @create="(payload) => emit('createAttendance', payload)"
+      @create="
+        (payload) => {
+          showAttendanceDialog = false
+          emit('createAttendance', payload)
+        }
+      "
     />
 
     <ChatRoomInfoDialog

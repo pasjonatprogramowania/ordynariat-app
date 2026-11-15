@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import { Notify } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -76,6 +77,17 @@ const fileUrlResolver = (msg: ChatMessage, name: string): string => {
     return adminClient.fileUrl('chat_messages', msg.id, name)
   } catch {
     return ''
+  }
+}
+
+const handleCreateAttendance = async (payload: {
+  title: string
+  deadline: string
+  userIds: string[]
+}): Promise<void> => {
+  const res = await chat.createAttendance?.({ room: roomId.value, ...payload })
+  if (res && !res.ok) {
+    Notify.create({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' })
   }
 }
 
@@ -176,7 +188,7 @@ const handleOpenDirect = async (userId: string) => {
     @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
-    @create-attendance="(payload) => chat.createAttendance?.({ room: roomId, ...payload })"
+    @create-attendance="handleCreateAttendance"
     @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"

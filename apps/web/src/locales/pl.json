@@ -371,6 +371,7 @@
     "failed": "Nie udało się udostępnić. Skopiuj link ręcznie."
   },
   "chat": {
+    "copy": "Kopiuj tekst",
     "title": "Czat",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
