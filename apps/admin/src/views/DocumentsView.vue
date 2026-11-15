@@ -26,8 +26,9 @@ const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
-/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
+/** Opiekun (ADR-0042): dodaje dokumenty swojej pielgrzymki; edycja i usuwanie tylko organizator. */
 const canEdit = computed(() => session.canEdit)
+const canCreate = computed(() => session.isStaff)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -365,7 +366,7 @@ useRefreshOnResume(() => {
         @click="exportDocuments"
       />
       <q-btn
-        v-if="canEdit"
+        v-if="canCreate"
         color="primary"
         no-caps
         icon="mdi-plus"
