@@ -11,7 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { NewsItem } from '@ordynariat/shared'
-import { newsFormSchema } from '@ordynariat/shared'
+import { COLLECTIONS, newsFormSchema } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
@@ -36,6 +37,18 @@ const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const chat = useAdminChatStore()
 const announcing = ref<string | null>(null)
+const preview = ref<NewsItem | null>(null)
+
+/** Podgląd aktualności: zdjęcie i załącznik ze storage albo z URL. */
+const storedUrl = (item: NewsItem | null, field: 'image' | 'file'): string => {
+  if (!item) return ''
+  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  const filename = field === 'image' ? item.image : item.file
+  if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename)
+  return (field === 'image' ? item.imageUrl : item.fileUrl) || ''
+}
+const previewImage = computed(() => storedUrl(preview.value, 'image'))
+const previewFile = computed(() => storedUrl(preview.value, 'file'))
 
 /**
  * Integracja Aktualności ↔ czat (Z-24/A): przypina ogłoszenie w pokoju
@@ -450,6 +463,15 @@ useRefreshOnResume(() => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            flat
+            no-caps
+            icon="mdi-eye-outline"
+            :label="t('news.preview')"
+            style="min-height: 44px"
+            data-testid="admin-news-preview"
+            @click="preview = props.row"
+          />
+          <q-btn
             v-if="canCreate"
             flat
             no-caps
@@ -502,6 +524,14 @@ useRefreshOnResume(() => {
             </span>
           </div>
           <template #actions>
+            <q-btn
+              flat
+              no-caps
+              icon="mdi-eye-outline"
+              :label="t('news.preview')"
+              data-testid="admin-news-preview"
+              @click="preview = props.row"
+            />
             <q-btn
               v-if="canCreate"
               flat
@@ -581,6 +611,45 @@ useRefreshOnResume(() => {
     </q-dialog>
 
     <div class="lt-md q-py-xl" aria-hidden="true" />
+
+    <q-dialog
+      :model-value="Boolean(preview)"
+      data-testid="admin-news-preview-dialog"
+      @update:model-value="
+        (v) => {
+          if (!v) preview = null
+        }
+      "
+    >
+      <q-card style="width: min(94vw, 640px); max-height: 90vh">
+        <q-card-section class="row items-center justify-between">
+          <div class="text-h6">{{ preview?.title }}</div>
+          <q-btn flat round dense icon="mdi-close" aria-label="Zamknij" @click="preview = null" />
+        </q-card-section>
+        <q-separator />
+        <q-card-section class="q-gutter-y-sm" style="overflow: auto">
+          <div class="text-caption text-grey-7">
+            {{ preview?.isPublished ? t('news.published') : t('news.draft') }} ·
+            {{ formatDate(preview?.publishedAt ?? '') }} · {{ preview?.authorName || '—' }}
+          </div>
+          <img v-if="previewImage" :src="previewImage" alt="" style="max-width: 100%; border-radius: 12px" />
+          <p v-if="preview?.excerpt" class="text-body2 q-my-none">{{ preview.excerpt }}</p>
+          <p class="text-body2 q-my-none" style="white-space: pre-wrap">{{ preview?.body }}</p>
+          <a
+            v-if="previewFile"
+            :href="previewFile"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary"
+          >
+            {{ t('news.storedFile') }}
+          </a>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="t('common.close')" @click="preview = null" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
 
     <NewsFormDialog v-model="formOpen" :pilgrimage-id="pilgrimageId" :news="editTarget" @saved="fetchList" />
 

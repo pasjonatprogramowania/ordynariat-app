@@ -458,6 +458,7 @@
     "imageBadType": "Dopuszczalne są tylko zdjęcia JPG, PNG, WEBP i GIF.",
     "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX.",
     "announceOnChat": "Ogłoś na czacie",
+    "preview": "Podgląd",
     "announceSent": "Ogłoszenie wysłane na czat pielgrzymki.",
     "announceFailed": "Nie udało się wysłać ogłoszenia na czat.",
     "announceNoRoom": "Ten czat pielgrzymki nie istnieje."
