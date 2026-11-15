@@ -90,7 +90,7 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
     authorName: session.user?.name?.trim() || session.user?.email,
   })
   if (result.ok) {
-    Notify.create({ type: 'positive', message: 'Szkic aktualności zapisany.' })
+    Notify.create({ type: 'positive', message: 'Aktualność opublikowana.' })
   } else {
     Notify.create({ type: 'negative', message: 'Nie udało się zapisać aktualności.' })
   }
