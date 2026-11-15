@@ -17,11 +17,10 @@ export const ATTACHMENT_ACCEPT: Record<AttachmentKind, string> = {
     '.pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.heic,.heif,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.m4v,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif,audio/*,video/*',
 }
 
-/** Ograniczony filtr `accept` dla aktualności (`news.file` w PocketBase). */
+/** Filtr `accept` dla aktualności: zdjęcia webowe, załącznik w dowolnym formacie. */
 export const NEWS_ATTACHMENT_ACCEPT: Record<AttachmentKind, string> = {
   image: ATTACHMENT_ACCEPT.image,
-  document:
-    '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  document: '',
 }
 
 /** Limit rozmiaru: zdjęcie 5 MB, dokumenty 50 MB, załącznik aktualności 20 MB. */
@@ -33,7 +32,6 @@ const NEWS_FILE_MAX_BYTES = 20 * 1024 * 1024
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif']
-const NEWS_DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx']
 const NEWS_DOCUMENT_TYPES = [
   'application/pdf',
   'application/msword',
@@ -111,7 +109,8 @@ export const attachmentError = (
   if (kind === 'image') {
     typeOk = IMAGE_TYPES.includes(file.type) || IMAGE_EXTENSIONS.includes(ext)
   } else if (scope === 'news') {
-    typeOk = NEWS_DOCUMENT_TYPES.includes(file.type) || NEWS_DOCUMENT_EXTENSIONS.includes(ext)
+    // Załącznik aktualności: dowolny format (SVG odrzucony wyżej).
+    typeOk = true
   } else {
     typeOk =
       DOCUMENT_TYPES.includes(file.type) ||

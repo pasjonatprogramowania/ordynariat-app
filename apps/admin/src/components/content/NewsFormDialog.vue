@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { newsFormSchema } from '@ordynariat/shared'
 import type { NewsItem } from '@ordynariat/shared'
+import { toWebpFile } from '@ordynariat/ui/utils/image'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import MediaLinksEditor, { type MediaLinks, attachmentError, firstFile } from './MediaLinksEditor.vue'
 
@@ -86,7 +87,9 @@ const save = async (): Promise<void> => {
   }
   busy.value = true
   try {
-    const image = firstFile(imageFile.value)
+    const imagePicked = firstFile(imageFile.value)
+    // Zdjęcie idzie do storage jako WebP (mniejszy plik, jeden format webowy).
+    const image = imagePicked ? await toWebpFile(imagePicked) : null
     const file = firstFile(attachmentFile.value)
     const invalidKey =
       (image ? attachmentError(image, 'image', 'news') : null) ??

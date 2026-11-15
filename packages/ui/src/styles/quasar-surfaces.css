@@ -739,12 +739,19 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   padding: 3px 5px;
   margin-bottom: 4px;
   border-radius: 18px;
-  right: -44px;
+  right: 0;
   left: auto;
   background: var(--q-chat-bar);
   border: 1px solid var(--q-border);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
   z-index: 10;
+}
+
+/* Wiadomości rozmówcy: picker rośnie w prawo od lewej krawędzi bąbelka,
+   żeby nie wychodził poza ekran przy wąskim telefonie. */
+.chat-msg-bubble--other .chat-reaction-picker {
+  right: auto;
+  left: 0;
 }
 
 .chat-msg-bubble-line--mine .chat-reaction-picker {
