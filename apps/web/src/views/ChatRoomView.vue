@@ -79,6 +79,33 @@ const fileUrlResolver = (msg: ChatMessage, name: string): string => {
   }
 }
 
+/** Integracja czat → Aktualności: opiekun/organizator zapisuje wiadomość jako szkic. */
+const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
+  const pilgrimage = room.value?.pilgrimage
+  if (!pilgrimage) {
+    notifyLater({ type: 'warning', message: 'Brak aktywnej pielgrzymki.' })
+    return
+  }
+  try {
+    const repos = await session.loadRepos()
+    const result = await repos.news.create({
+      pilgrimage,
+      title: payload.title,
+      body: payload.body,
+      isPublished: true,
+      publishedAt: new Date().toISOString(),
+      authorName: session.user?.name?.trim() || session.user?.email,
+    })
+    notifyLater(
+      result.ok
+        ? { type: 'positive', message: 'Szkic aktualności zapisany.' }
+        : { type: 'negative', message: 'Nie udało się zapisać aktualności.' },
+    )
+  } catch {
+    notifyLater({ type: 'negative', message: 'Nie udało się zapisać aktualności.' })
+  }
+}
+
 const handleCreateAttendance = async (payload: {
   title: string
   deadline: string
@@ -177,6 +204,7 @@ const handleOpenDirect = async (userId: string) => {
     :pins="pins"
     :current-user-id="session.userId || ''"
     :is-staff="isStaff"
+    :can-publish-news="isStaff"
     :directory-items="chat.directory || []"
     :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPointItems"
@@ -201,6 +229,7 @@ const handleOpenDirect = async (userId: string) => {
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
     @create-attendance="handleCreateAttendance"
     @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
+    @publish-news="handlePublishNews"
     @open-map-point="(id) => router.push({ name: 'mapa', query: { point: id } })"
     @open-direct="handleOpenDirect"
   />
