@@ -80,6 +80,20 @@ const fileUrlResolver = (msg: ChatMessage, name: string): string => {
   }
 }
 
+const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
+  const result = await adminRepos.news.create({
+    pilgrimage: context.activeId,
+    title: payload.title,
+    body: payload.body,
+    isPublished: false,
+  })
+  if (result.ok) {
+    Notify.create({ type: 'positive', message: 'Szkic aktualności zapisany.' })
+  } else {
+    Notify.create({ type: 'negative', message: 'Nie udało się zapisać aktualności.' })
+  }
+}
+
 const handleCreateAttendance = async (payload: {
   title: string
   deadline: string
@@ -166,6 +180,7 @@ const handleOpenDirect = async (userId: string) => {
     :pins="pins"
     :current-user-id="session.userId || ''"
     :is-staff="Boolean(session.isStaff)"
+    :can-publish-news="Boolean(session.isStaff)"
     :directory-items="chat.directory || []"
     :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPoints"
@@ -190,6 +205,7 @@ const handleOpenDirect = async (userId: string) => {
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
     @create-attendance="handleCreateAttendance"
     @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
+    @publish-news="handlePublishNews"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"
   />

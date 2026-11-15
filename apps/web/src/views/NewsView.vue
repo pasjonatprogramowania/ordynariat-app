@@ -14,6 +14,10 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+/** Link z czatu (`?news=<id>`) podświetla konkretną aktualność. */
+const highlightId = computed(() =>
+  typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('news') || '',
+)
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
@@ -133,7 +137,15 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
     />
 
     <div v-else class="news-list">
-      <q-card v-for="item in items" :key="item.id" flat bordered class="q-pa-md q-mb-md">
+      <q-card
+        v-for="item in items"
+        :key="item.id"
+        flat
+        bordered
+        class="q-pa-md q-mb-md"
+        :class="{ 'news-card--highlight': item.id === highlightId }"
+        :data-news-id="item.id"
+      >
         <div class="row items-baseline justify-between q-gutter-x-sm">
           <h2 class="text-subtitle1 text-weight-bold q-my-none">{{ item.title }}</h2>
           <span v-if="dateLabel(item)" class="text-caption text-grey-7">
@@ -227,6 +239,11 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
 </template>
 
 <style scoped>
+.news-card--highlight {
+  outline: 2px solid var(--q-primary);
+  outline-offset: 2px;
+}
+
 .news-text {
   white-space: pre-wrap;
 }

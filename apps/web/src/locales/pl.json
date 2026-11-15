@@ -372,6 +372,7 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "publishAsNews": "Opublikuj jako aktualność",
     "title": "Czat",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",

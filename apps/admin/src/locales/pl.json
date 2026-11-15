@@ -244,8 +244,7 @@
       "opiekun": "opiekun"
     },
     "groupRequiredForGuardian": "Opiekun musi mieć grupę.",
-    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję.",
-    "invalidField": "Popraw to pole."
+    "functionMismatch": "Konto z tym adresem ma inną funkcję — zmień adres lub funkcję."
   },
   "groups": {
     "title": "Grupy",
@@ -457,7 +456,11 @@
     "imageTooBig": "Zdjęcie jest za duże (maks. 5 MB).",
     "fileTooBig": "Plik jest za duży (maks. 20 MB).",
     "imageBadType": "Dopuszczalne są tylko zdjęcia JPG, PNG, WEBP i GIF.",
-    "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX."
+    "fileBadType": "Dopuszczalne są tylko pliki PDF, DOC i DOCX.",
+    "announceOnChat": "Ogłoś na czacie",
+    "announceSent": "Ogłoszenie wysłane na czat pielgrzymki.",
+    "announceFailed": "Nie udało się wysłać ogłoszenia na czat.",
+    "announceNoRoom": "Ten czat pielgrzymki nie istnieje."
   },
   "people": {
     "title": "Osoby",
@@ -746,6 +749,7 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "publishAsNews": "Opublikuj jako aktualność",
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",

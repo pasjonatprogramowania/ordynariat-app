@@ -14,6 +14,7 @@ import type { NewsItem } from '@ordynariat/shared'
 import { newsFormSchema } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminChatStore } from '@/stores/chat'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import NewsFormDialog from '@/components/content/NewsFormDialog.vue'
@@ -31,8 +32,42 @@ const session = useAdminSessionStore()
 /** Opiekun (ADR-0042): czyta listę i może dodawać aktualności; edycja/usuwanie tylko organizator. */
 const canEdit = computed(() => session.canEdit)
 const canCreate = computed(() => session.isStaff)
-
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
+
+const chat = useAdminChatStore()
+const announcing = ref<string | null>(null)
+
+/**
+ * Integracja Aktualności ↔ czat (Z-24/A): przypina ogłoszenie w pokoju
+ * pielgrzymki i wysyła wiadomość z linkiem do listy aktualności.
+ */
+const announceOnChat = async (row: NewsItem): Promise<void> => {
+  announcing.value = row.id
+  try {
+    if (!chat.rooms.length) await chat.loadRooms()
+    const room = chat.rooms.find((r) => r.roomType === 'pilgrimage')
+    if (!room) {
+      Notify.create({ type: 'warning', message: t('news.announceNoRoom') })
+      return
+    }
+    const link = `${window.location.origin}/aktualnosci?news=${row.id}`
+    const text = [row.title, row.excerpt || row.body.slice(0, 140), link].join('\n')
+    const message = await chat.sendText(room.id, text)
+    if (!message.ok) throw new Error(message.error?.message)
+    await chat.createPin(room.id, {
+      kind: 'announcement',
+      title: row.title,
+      body: row.excerpt || row.body.slice(0, 200),
+      expiresPreset: '7d',
+      message: message.data.id,
+    })
+    Notify.create({ type: 'positive', message: t('news.announceSent') })
+  } catch {
+    Notify.create({ type: 'negative', message: t('news.announceFailed') })
+  } finally {
+    announcing.value = null
+  }
+}
 
 const { rowsPerPage, rowsPerPageOptions, isGrid } = useResponsiveTable()
 const pagination = ref({
@@ -415,6 +450,16 @@ useRefreshOnResume(() => {
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
           <q-btn
+            v-if="canCreate"
+            flat
+            no-caps
+            icon="mdi-bullhorn-outline"
+            :label="t('news.announceOnChat')"
+            style="min-height: 44px"
+            :loading="announcing === props.row.id"
+            @click="announceOnChat(props.row)"
+          />
+          <q-btn
             v-if="canEdit"
             flat
             no-caps
@@ -457,6 +502,15 @@ useRefreshOnResume(() => {
             </span>
           </div>
           <template #actions>
+            <q-btn
+              v-if="canCreate"
+              flat
+              no-caps
+              icon="mdi-bullhorn-outline"
+              :label="t('news.announceOnChat')"
+              :loading="announcing === props.row.id"
+              @click="announceOnChat(props.row)"
+            />
             <q-btn
               v-if="canEdit"
               flat

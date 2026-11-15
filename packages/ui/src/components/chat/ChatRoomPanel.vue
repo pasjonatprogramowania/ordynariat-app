@@ -74,6 +74,8 @@ const props = withDefaults(
     pins?: ChatPin[]
     currentUserId: string
     isStaff?: boolean
+    /** Sztab może zapisać wiadomość jako szkic aktualności (integracja czat → Aktualności). */
+    canPublishNews?: boolean
     directoryItems?: ChatDirectoryEntry[]
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
@@ -90,6 +92,7 @@ const props = withDefaults(
     room: null,
     pins: () => [],
     isStaff: false,
+    canPublishNews: false,
     directoryItems: () => [],
     attendanceChecks: () => ({}),
     mapPoints: () => [],
@@ -137,6 +140,7 @@ const emit = defineEmits<{
   (e: 'shareHistory', recipientName?: string): void
   (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
   (e: 'confirmAttendance', payload: { checkId: string; code: string }): void
+  (e: 'publishNews', payload: { title: string; body: string }): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
 }>()
@@ -504,6 +508,15 @@ const scrollToMessage = (messageId: string) => {
       highlightedMessageId.value = null
     }
   }, 1800)
+}
+
+/** Pierwsza linia wiadomości jako tytuł szkicu aktualności. */
+const publishAsNews = (m: ChatMessage): void => {
+  activePickerId.value = null
+  const body = m.body.trim()
+  if (!body) return
+  const firstLine = body.split('\n')[0]?.trim() || body
+  emit('publishNews', { title: firstLine.slice(0, 200), body })
 }
 
 const copyMessage = async (m: ChatMessage): Promise<void> => {
@@ -939,6 +952,17 @@ const toggleSystemDetails = (id: string) => {
                       <QIcon :name="copiedId === m.id ? 'mdi-check' : 'mdi-content-copy'" size="18px" />
                     </button>
                     <button
+                      v-if="canPublishNews && m.body"
+                      type="button"
+                      class="chat-reaction-action-btn"
+                      data-testid="reaction-publish-news-btn"
+                      :aria-label="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
+                      :title="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
+                      @click.stop="publishAsNews(m)"
+                    >
+                      <QIcon name="mdi-newspaper-plus" size="18px" />
+                    </button>
+                    <button
                       v-if="isStaff"
                       type="button"
                       class="chat-reaction-action-btn"
@@ -1209,6 +1233,7 @@ const toggleSystemDetails = (id: string) => {
           content-class="chat-composer-menu"
           menu-anchor="top start"
           menu-self="bottom start"
+          :menu-offset="[0, 6]"
           data-testid="chat-composer-add"
           :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
           style="min-width: 34px; min-height: 34px"
