@@ -451,7 +451,7 @@
     "status": "Status",
     "actions": "Akcje",
     "imagePick": "Wybierz zdjęcie z dysku (JPG, PNG, WEBP, GIF, maks. 5 MB)",
-    "filePick": "Wybierz plik z dysku (PDF, DOC, DOCX, maks. 20 MB)",
+    "filePick": "Wybierz plik z dysku (dowolny format, maks. 20 MB)",
     "storedFile": "Zapisany plik",
     "imageTooBig": "Zdjęcie jest za duże (maks. 5 MB).",
     "fileTooBig": "Plik jest za duży (maks. 20 MB).",

@@ -25,6 +25,7 @@
     "./ChatAnnouncementDialog.vue": "./src/components/chat/ChatAnnouncementDialog.vue",
     "./ChatAttachmentList.vue": "./src/components/chat/ChatAttachmentList.vue",
     "./utils/chat": "./src/utils/chat.ts",
+    "./utils/image": "./src/utils/image.ts",
     "./quasar-brand": "./src/quasar-brand.ts",
     "./quasar-variables.sass": "./src/quasar-variables.sass",
     "./styles/quasar-surfaces.css": "./src/styles/quasar-surfaces.css",

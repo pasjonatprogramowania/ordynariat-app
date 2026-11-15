@@ -85,7 +85,9 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
     pilgrimage: context.activeId,
     title: payload.title,
     body: payload.body,
-    isPublished: false,
+    isPublished: true,
+    publishedAt: new Date().toISOString(),
+    authorName: session.user?.name?.trim() || session.user?.email,
   })
   if (result.ok) {
     Notify.create({ type: 'positive', message: 'Szkic aktualności zapisany.' })

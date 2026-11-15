@@ -49,6 +49,7 @@ const storedUrl = (item: NewsItem | null, field: 'image' | 'file'): string => {
 }
 const previewImage = computed(() => storedUrl(preview.value, 'image'))
 const previewFile = computed(() => storedUrl(preview.value, 'file'))
+const isPreviewImage = (url: string): boolean => /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(url)
 
 /**
  * Integracja Aktualności ↔ czat (Z-24/A): przypina ogłoszenie w pokoju
@@ -635,15 +636,23 @@ useRefreshOnResume(() => {
           <img v-if="previewImage" :src="previewImage" alt="" style="max-width: 100%; border-radius: 12px" />
           <p v-if="preview?.excerpt" class="text-body2 q-my-none">{{ preview.excerpt }}</p>
           <p class="text-body2 q-my-none" style="white-space: pre-wrap">{{ preview?.body }}</p>
-          <a
-            v-if="previewFile"
-            :href="previewFile"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-primary"
-          >
-            {{ t('news.storedFile') }}
-          </a>
+          <template v-if="previewFile">
+            <img
+              v-if="isPreviewImage(previewFile)"
+              :src="previewFile"
+              alt="Załącznik"
+              style="max-width: 100%; border-radius: 12px"
+            />
+            <iframe
+              v-else-if="/\.pdf$/i.test(previewFile)"
+              :src="previewFile"
+              title="Podgląd załącznika PDF"
+              style="width: 100%; height: 60vh; border: 0; border-radius: 12px"
+            />
+            <a v-else :href="previewFile" target="_blank" rel="noopener noreferrer" class="text-primary">
+              {{ t('news.storedFile') }}
+            </a>
+          </template>
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat no-caps :label="t('common.close')" @click="preview = null" />

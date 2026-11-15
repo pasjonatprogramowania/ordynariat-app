@@ -224,14 +224,14 @@ describe('attachmentError', () => {
     expect(attachmentError(svgMime, 'image', 'news')).toBe('news.imageBadType')
   })
 
-  it('odrzuca zły typ z kluczem i18n zakresu i pilnuje limitu news (20 MB, PDF/DOC/DOCX) vs documents (50 MB)', () => {
+  it('aktualności przyjmują dowolny format (poza SVG) i pilnują limitu 20 MB vs documents 50 MB', () => {
     const exe = new File(['x'], 'program.exe', { type: 'application/x-msdownload' })
-    expect(attachmentError(exe, 'document')).toBe('news.fileBadType')
+    expect(attachmentError(exe, 'document')).toBeNull()
     expect(attachmentError(exe, 'document', 'documents')).toBe('documents.fileBadType')
     expect(attachmentError(pdfFile(), 'image')).toBe('news.imageBadType')
 
     const audio = new File(['x'], 'nagranie.mp3', { type: 'audio/mpeg' })
-    expect(attachmentError(audio, 'document', 'news')).toBe('news.fileBadType')
+    expect(attachmentError(audio, 'document', 'news')).toBeNull()
 
     const overNewsLimit = new File(['x'], 'ogloszenie.pdf', { type: 'application/pdf' })
     Object.defineProperty(overNewsLimit, 'size', { value: 21 * 1024 * 1024 })
