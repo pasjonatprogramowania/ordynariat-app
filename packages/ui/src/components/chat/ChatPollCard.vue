@@ -145,9 +145,9 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-question {
   font-weight: 600;
-  font-size: 0.96rem;
+  font-size: 0.88rem;
   line-height: 1.3;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .chat-poll-options {
@@ -203,13 +203,13 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-label {
   flex: 1 1 auto;
-  font-size: 0.92rem;
+  font-size: 0.84rem;
   line-height: 1.3;
   word-break: break-word;
 }
 
 .chat-poll-count {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
   opacity: 0.9;
   flex-shrink: 0;

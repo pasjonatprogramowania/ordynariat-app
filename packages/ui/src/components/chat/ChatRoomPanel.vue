@@ -16,6 +16,7 @@ import {
 import {
   QBanner,
   QBtn,
+  QBtnDropdown,
   QCard,
   QCardActions,
   QCardSection,
@@ -45,6 +46,7 @@ import {
   isPinActive,
   messageMentionsUser,
   parseBodySegments,
+  parseChatDate,
   type ChatAttachmentKind,
 } from '../../utils/chat.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
@@ -305,7 +307,65 @@ const roomSubtitle = computed(() => {
 })
 
 const isOnline = computed(() => props.realtimeConnected && !props.offline)
-const activePins = computed(() => props.pins.filter((p) => isPinActive(p)))
+
+const DISMISSED_PINS_KEY = 'ordynariat:chat:dismissed-pins'
+const LAST_SEEN_PREFIX = 'ordynariat:chat:last-seen:'
+
+const readDismissedPins = (): string[] => {
+  try {
+    const raw = localStorage.getItem(DISMISSED_PINS_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+const dismissedPinIds = ref<string[]>(readDismissedPins())
+
+const activePins = computed(() =>
+  props.pins.filter((p) => isPinActive(p) && !dismissedPinIds.value.includes(p.id)),
+)
+
+const dismissPin = (pinId: string): void => {
+  if (!pinId || dismissedPinIds.value.includes(pinId)) return
+  dismissedPinIds.value = [...dismissedPinIds.value, pinId]
+  try {
+    localStorage.setItem(DISMISSED_PINS_KEY, JSON.stringify(dismissedPinIds.value))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Znacznik "nowe wiadomości" od ostatniej wizyty w pokoju. */
+const lastSeenAt = ref(0)
+watch(
+  () => props.roomId,
+  (id) => {
+    try {
+      lastSeenAt.value = Number(localStorage.getItem(LAST_SEEN_PREFIX + id)) || 0
+    } catch {
+      lastSeenAt.value = 0
+    }
+  },
+  { immediate: true },
+)
+
+const firstUnreadIndex = computed(() => {
+  if (!lastSeenAt.value) return -1
+  return props.messages.findIndex((m) => {
+    if (m.type === 'system' || !m.created) return false
+    const parsed = parseChatDate(m.created)
+    return parsed ? parsed.getTime() > lastSeenAt.value : false
+  })
+})
+
+onBeforeUnmount(() => {
+  try {
+    localStorage.setItem(LAST_SEEN_PREFIX + props.roomId, String(Date.now()))
+  } catch {
+    /* ignore */
+  }
+})
+
 const isMine = (m: ChatMessage) => m.author === props.currentUserId
 
 const showAuthor = (m: ChatMessage, idx: number): boolean => {
@@ -654,15 +714,15 @@ const toggleSystemDetails = (id: string) => {
         data-testid="chat-room-info-trigger"
         @click.stop="showInfo = true"
       >
-        <div class="row items-center no-wrap q-gutter-x-xs">
+        <div class="row items-center no-wrap chat-header-line">
           <span
             class="chat-status-dot"
             :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
           />
           <span class="chat-room-header-title ellipsis">{{ displayRoomName }}</span>
+          <span v-if="roomSubtitle" class="chat-room-header-sub ellipsis">· {{ roomSubtitle }}</span>
           <QIcon v-if="muted" name="mdi-bell-off-outline" size="15px" class="chat-muted-text" />
         </div>
-        <div class="chat-room-header-sub ellipsis">{{ roomSubtitle }}</div>
       </button>
 
       <QBtn
@@ -733,6 +793,7 @@ const toggleSystemDetails = (id: string) => {
       @jump-to-message="scrollToMessage"
       @open-map-point="(id) => emit('openMapPoint', id)"
       @unpin="(id) => emit('deletePin', id)"
+      @dismiss="dismissPin"
     />
 
     <QBanner v-if="offline" dense class="bg-warning text-dark q-ma-sm rounded-borders" style="flex-shrink: 0">
@@ -748,197 +809,204 @@ const toggleSystemDetails = (id: string) => {
       </div>
 
       <template v-else>
-        <div
-          v-for="(m, idx) in messages"
-          :key="m.id"
-          class="chat-msg-row"
-          :class="{
-            'chat-msg-row--mine': isMine(m) && m.type !== 'system',
-            'chat-msg-row--other': !isMine(m) && m.type !== 'system',
-            'chat-msg-row--system': m.type === 'system',
-            'chat-msg-row--highlight': highlightedMessageId === m.id,
-          }"
-        >
-          <div v-if="m.type === 'system'" class="chat-system-pill" :data-testid="`chat-msg-${m.id}`">
-            <div>{{ m.body }}</div>
-            <template v-if="m.systemMeta?.snippets?.length">
-              <button type="button" class="chat-system-toggle" @click.stop="toggleSystemDetails(m.id)">
-                {{
-                  expandedSystemIds[m.id]
-                    ? t('chat.pin.less', 'Zwiń')
-                    : t('chat.system.showHistory', 'Pokaż udostępnione wiadomości')
-                }}
-              </button>
-              <div v-if="expandedSystemIds[m.id]" class="chat-system-snippets">
-                <div v-for="sn in m.systemMeta.snippets" :key="sn.id" class="chat-system-snippet-item">
-                  <span class="text-weight-bold">{{ sn.authorName }}:</span> {{ sn.preview }}
-                </div>
-              </div>
-            </template>
-          </div>
-
+        <template v-for="(m, idx) in messages" :key="m.id">
           <div
-            v-else
-            class="chat-msg-wrap"
+            v-if="idx === firstUnreadIndex"
+            class="chat-new-divider"
+            data-testid="chat-new-messages-divider"
+          >
+            <span>{{ t('chat.newMessagesSince', 'Nowe wiadomości od Twojej ostatniej wizyty') }}</span>
+          </div>
+          <div
+            class="chat-msg-row"
             :class="{
-              'chat-msg-wrap--mention': messageMentionsUser(m, currentUserId),
+              'chat-msg-row--mine': isMine(m) && m.type !== 'system',
+              'chat-msg-row--other': !isMine(m) && m.type !== 'system',
+              'chat-msg-row--system': m.type === 'system',
+              'chat-msg-row--highlight': highlightedMessageId === m.id,
             }"
           >
-            <div v-if="showAuthor(m, idx)" class="chat-msg-author">
-              {{ m.authorName }}
+            <div v-if="m.type === 'system'" class="chat-system-pill" :data-testid="`chat-msg-${m.id}`">
+              <div>{{ m.body }}</div>
+              <template v-if="m.systemMeta?.snippets?.length">
+                <button type="button" class="chat-system-toggle" @click.stop="toggleSystemDetails(m.id)">
+                  {{
+                    expandedSystemIds[m.id]
+                      ? t('chat.pin.less', 'Zwiń')
+                      : t('chat.system.showHistory', 'Pokaż udostępnione wiadomości')
+                  }}
+                </button>
+                <div v-if="expandedSystemIds[m.id]" class="chat-system-snippets">
+                  <div v-for="sn in m.systemMeta.snippets" :key="sn.id" class="chat-system-snippet-item">
+                    <span class="text-weight-bold">{{ sn.authorName }}:</span> {{ sn.preview }}
+                  </div>
+                </div>
+              </template>
             </div>
 
-            <div class="chat-msg-bubble-line" :class="{ 'chat-msg-bubble-line--mine': isMine(m) }">
-              <div
-                class="chat-msg-bubble"
-                :class="[
-                  isMine(m) ? 'chat-msg-bubble--mine' : 'chat-msg-bubble--other',
-                  groupedReactions(m.id).length ? 'chat-msg-bubble--with-reactions' : '',
-                ]"
-                :style="
-                  swipeMsgId === m.id && swipeOffsetPx > 0
-                    ? { transform: `translateX(${swipeOffsetPx}px)` }
-                    : undefined
-                "
-                :data-testid="`chat-msg-${m.id}`"
-                @click="onBubbleClick(m.id, $event)"
-                @pointerdown="(e) => onPointerDown(m, e)"
-                @pointermove="onPointerMove"
-                @pointerup="() => onPointerUp(m)"
-                @pointercancel="cancelGesture"
-                @touchstart="(e) => onTouchStart(m, e)"
-                @touchmove="onTouchMove"
-                @touchend="() => onTouchEnd(m)"
-                @touchcancel="cancelGesture"
-              >
-                <div
-                  v-if="activePickerId === m.id"
-                  class="chat-reaction-picker"
-                  data-testid="reaction-picker"
-                  @click.stop
-                >
-                  <button
-                    v-for="emoji in quickEmoji"
-                    :key="emoji"
-                    type="button"
-                    class="chat-reaction-pick-btn"
-                    @click.stop="onPickReaction(m.id, emoji)"
-                  >
-                    {{ emoji }}
-                  </button>
-                  <span class="chat-reaction-sep" />
-                  <button
-                    type="button"
-                    class="chat-reaction-action-btn chat-reaction-reply-pill"
-                    data-testid="reaction-reply-btn"
-                    :aria-label="t('chat.reply.action', 'Odpowiedz')"
-                    @click.stop="startReply(m)"
-                  >
-                    <QIcon name="mdi-reply" size="18px" />
-                    <span class="chat-reaction-reply-label">{{ t('chat.reply.action', 'Odpowiedz') }}</span>
-                  </button>
-                  <button
-                    v-if="isStaff"
-                    type="button"
-                    class="chat-reaction-action-btn"
-                    data-testid="reaction-pin-btn"
-                    :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
-                    @click.stop="openPinForMessage(m)"
-                  >
-                    <QIcon name="mdi-pin" size="18px" />
-                  </button>
-                </div>
-
-                <button
-                  v-if="m.replyTo || m.replyPreview"
-                  type="button"
-                  class="chat-reply-quote"
-                  :data-testid="`chat-msg-reply-${m.id}`"
-                  @click.stop="m.replyTo && scrollToMessage(m.replyTo)"
-                >
-                  <span class="chat-reply-quote-author">
-                    {{
-                      m.replyAuthorName ||
-                      messageMap.get(m.replyTo || '')?.authorName ||
-                      t('chat.reply.original', 'Wiadomość')
-                    }}
-                  </span>
-                  <span class="chat-reply-quote-text ellipsis">
-                    {{ m.replyPreview || messageMap.get(m.replyTo || '')?.body || '…' }}
-                  </span>
-                </button>
-
-                <ChatAttachmentList
-                  v-if="m.attachments.length"
-                  :message="m"
-                  :file-url-resolver="fileUrlResolver"
-                />
-
-                <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
-                  <ChatPollCard
-                    :poll="pollItem"
-                    :votes="votesByPoll[pollItem.id] || []"
-                    :current-user-id="currentUserId"
-                    :mine="isMine(m)"
-                    @vote="(optId) => emit('votePoll', pollItem.id, optId)"
-                  />
-                </template>
-
-                <div v-if="m.body" class="chat-msg-text">
-                  <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
-                    <a
-                      v-if="seg.type === 'link'"
-                      :href="seg.href"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="chat-msg-link"
-                    >
-                      {{ seg.value }}
-                    </a>
-                    <span v-else-if="seg.type === 'mention'" class="chat-mention-pill">
-                      {{ seg.value }}
-                    </span>
-                    <template v-else>{{ seg.value }}</template>
-                  </template>
-                </div>
-
-                <div class="chat-msg-footer">
-                  <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
-                </div>
-
-                <div v-if="groupedReactions(m.id).length" class="chat-reactions-overlay">
-                  <button
-                    v-for="rx in groupedReactions(m.id)"
-                    :key="rx.emoji"
-                    type="button"
-                    class="chat-reaction-badge"
-                    :class="{ 'chat-reaction-badge--mine': rx.mine }"
-                    data-testid="reaction-pill"
-                    @click.stop="emit('toggleReaction', m.id, rx.emoji)"
-                  >
-                    <span>{{ rx.emoji }}</span>
-                    <span>{{ rx.count }}</span>
-                  </button>
-                </div>
+            <div
+              v-else
+              class="chat-msg-wrap"
+              :class="{
+                'chat-msg-wrap--mention': messageMentionsUser(m, currentUserId),
+              }"
+            >
+              <div v-if="showAuthor(m, idx)" class="chat-msg-author">
+                {{ m.authorName }}
               </div>
 
-              <QBtn
-                flat
-                round
-                dense
-                size="sm"
-                icon="mdi-dots-vertical"
-                class="chat-msg-more-btn"
-                :class="{ 'chat-msg-more-btn--active': activePickerId === m.id }"
-                data-testid="chat-msg-more-btn"
-                :data-msg-id="m.id"
-                :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
-                style="min-width: 34px; min-height: 34px"
-                @click.stop="togglePicker(m.id)"
-              />
+              <div class="chat-msg-bubble-line" :class="{ 'chat-msg-bubble-line--mine': isMine(m) }">
+                <div
+                  class="chat-msg-bubble"
+                  :class="[
+                    isMine(m) ? 'chat-msg-bubble--mine' : 'chat-msg-bubble--other',
+                    groupedReactions(m.id).length ? 'chat-msg-bubble--with-reactions' : '',
+                  ]"
+                  :style="
+                    swipeMsgId === m.id && swipeOffsetPx > 0
+                      ? { transform: `translateX(${swipeOffsetPx}px)` }
+                      : undefined
+                  "
+                  :data-testid="`chat-msg-${m.id}`"
+                  @click="onBubbleClick(m.id, $event)"
+                  @pointerdown="(e) => onPointerDown(m, e)"
+                  @pointermove="onPointerMove"
+                  @pointerup="() => onPointerUp(m)"
+                  @pointercancel="cancelGesture"
+                  @touchstart="(e) => onTouchStart(m, e)"
+                  @touchmove="onTouchMove"
+                  @touchend="() => onTouchEnd(m)"
+                  @touchcancel="cancelGesture"
+                >
+                  <div
+                    v-if="activePickerId === m.id"
+                    class="chat-reaction-picker"
+                    data-testid="reaction-picker"
+                    @click.stop
+                  >
+                    <button
+                      v-for="emoji in quickEmoji"
+                      :key="emoji"
+                      type="button"
+                      class="chat-reaction-pick-btn"
+                      @click.stop="onPickReaction(m.id, emoji)"
+                    >
+                      {{ emoji }}
+                    </button>
+                    <span class="chat-reaction-sep" />
+                    <button
+                      type="button"
+                      class="chat-reaction-action-btn chat-reaction-reply-pill"
+                      data-testid="reaction-reply-btn"
+                      :aria-label="t('chat.reply.action', 'Odpowiedz')"
+                      @click.stop="startReply(m)"
+                    >
+                      <QIcon name="mdi-reply" size="18px" />
+                      <span class="chat-reaction-reply-label">{{ t('chat.reply.action', 'Odpowiedz') }}</span>
+                    </button>
+                    <button
+                      v-if="isStaff"
+                      type="button"
+                      class="chat-reaction-action-btn"
+                      data-testid="reaction-pin-btn"
+                      :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
+                      @click.stop="openPinForMessage(m)"
+                    >
+                      <QIcon name="mdi-pin" size="18px" />
+                    </button>
+                  </div>
+
+                  <button
+                    v-if="m.replyTo || m.replyPreview"
+                    type="button"
+                    class="chat-reply-quote"
+                    :data-testid="`chat-msg-reply-${m.id}`"
+                    @click.stop="m.replyTo && scrollToMessage(m.replyTo)"
+                  >
+                    <span class="chat-reply-quote-author">
+                      {{
+                        m.replyAuthorName ||
+                        messageMap.get(m.replyTo || '')?.authorName ||
+                        t('chat.reply.original', 'Wiadomość')
+                      }}
+                    </span>
+                    <span class="chat-reply-quote-text ellipsis">
+                      {{ m.replyPreview || messageMap.get(m.replyTo || '')?.body || '…' }}
+                    </span>
+                  </button>
+
+                  <ChatAttachmentList
+                    v-if="m.attachments.length"
+                    :message="m"
+                    :file-url-resolver="fileUrlResolver"
+                  />
+
+                  <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
+                    <ChatPollCard
+                      :poll="pollItem"
+                      :votes="votesByPoll[pollItem.id] || []"
+                      :current-user-id="currentUserId"
+                      :mine="isMine(m)"
+                      @vote="(optId) => emit('votePoll', pollItem.id, optId)"
+                    />
+                  </template>
+
+                  <div v-if="m.body" class="chat-msg-text">
+                    <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
+                      <a
+                        v-if="seg.type === 'link'"
+                        :href="seg.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="chat-msg-link"
+                      >
+                        {{ seg.value }}
+                      </a>
+                      <span v-else-if="seg.type === 'mention'" class="chat-mention-pill">
+                        {{ seg.value }}
+                      </span>
+                      <template v-else>{{ seg.value }}</template>
+                    </template>
+                  </div>
+
+                  <div class="chat-msg-footer">
+                    <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
+                  </div>
+
+                  <div v-if="groupedReactions(m.id).length" class="chat-reactions-overlay">
+                    <button
+                      v-for="rx in groupedReactions(m.id)"
+                      :key="rx.emoji"
+                      type="button"
+                      class="chat-reaction-badge"
+                      :class="{ 'chat-reaction-badge--mine': rx.mine }"
+                      data-testid="reaction-pill"
+                      @click.stop="emit('toggleReaction', m.id, rx.emoji)"
+                    >
+                      <span>{{ rx.emoji }}</span>
+                      <span>{{ rx.count }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <QBtn
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="mdi-dots-vertical"
+                  class="chat-msg-more-btn"
+                  :class="{ 'chat-msg-more-btn--active': activePickerId === m.id }"
+                  data-testid="chat-msg-more-btn"
+                  :data-msg-id="m.id"
+                  :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
+                  style="min-width: 34px; min-height: 34px"
+                  @click.stop="togglePicker(m.id)"
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </template>
     </div>
 
@@ -1088,24 +1156,25 @@ const toggleSystemDetails = (id: string) => {
         @beforeinput="onComposerBeforeInput"
       >
         <input ref="fileInput" type="file" multiple hidden @change="onFilesPicked" />
-        <QBtn
+        <QBtnDropdown
           flat
           round
-          icon="mdi-paperclip"
-          data-testid="chat-attach-btn"
-          :aria-label="t('chat.attach', 'Załącz plik')"
+          icon="mdi-plus"
+          data-testid="chat-composer-add"
+          :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
           style="min-width: 44px; min-height: 44px"
-          @click="openFilePicker"
-        />
-        <QBtn
-          flat
-          round
-          icon="mdi-poll"
-          data-testid="chat-poll-btn"
-          :aria-label="t('chat.poll.new', 'Utwórz ankietę')"
-          style="min-width: 44px; min-height: 44px"
-          @click="showPollDialog = true"
-        />
+        >
+          <QList>
+            <QItem clickable data-testid="chat-attach-btn" @click="openFilePicker">
+              <QItemSection avatar><QIcon name="mdi-paperclip" /></QItemSection>
+              <QItemSection>{{ t('chat.attach', 'Załącz plik') }}</QItemSection>
+            </QItem>
+            <QItem clickable data-testid="chat-poll-btn" @click="showPollDialog = true">
+              <QItemSection avatar><QIcon name="mdi-poll" /></QItemSection>
+              <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
+            </QItem>
+          </QList>
+        </QBtnDropdown>
         <QInput
           v-model="draft"
           dense

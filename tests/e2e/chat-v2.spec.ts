@@ -136,16 +136,21 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
 
     await expect(page.locator('.chat-status-dot').first()).toBeVisible()
 
-    // Filtry na liście pokojów
+    // Filtry na liście pokojów (dropdown przy wyszukiwarce)
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-groups').click()
     expect(await roomRows.count()).toBeGreaterThanOrEqual(1)
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-pilgrimage').click()
     await expect(roomRows).toHaveCount(1)
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-mentions').click()
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-all').click()
     await expect(roomRows).toHaveCount(initialCount)
 
     // Katalog RODO i rozmowa 1-na-1
+    await page.getByTestId('chat-search-input').locator('input').fill('Anna')
     await page.getByTestId('chat-new-direct-btn').click()
     await expect(page.getByTestId('chat-directory-search')).toBeVisible()
     const directoryItems = page.locator(
@@ -162,8 +167,10 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     await expect(page).toHaveURL(/\/chat$/)
 
     // Filtr Prywatne po otwarciu rozmowy 1-na-1
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-direct').click()
     expect(await roomRows.count()).toBeGreaterThanOrEqual(1)
+    await page.getByTestId('chat-filter-menu').click()
     await page.getByTestId('chat-filter-all').click()
 
     // Wejście do pokoju grupy

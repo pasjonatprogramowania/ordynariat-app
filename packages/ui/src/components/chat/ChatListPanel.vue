@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChatRoom } from '@ordynariat/shared'
-import { QBanner, QBtn, QChip, QIcon, QInput, QPage, QSpinner } from 'quasar'
+import { QBanner, QBtn, QIcon, QInput, QPage, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
 import { formatChatTime, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
 import { useChatText } from './useChatText.js'
@@ -38,12 +38,46 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'selectRoom', roomId: string): void
-  (e: 'openNewDirect'): void
+  (e: 'openNewDirect', query?: string): void
 }>()
 
 const { t } = useChatText()
 const search = ref('')
 const filter = ref<FilterKind>('all')
+const filterMenuOpen = ref(false)
+
+const selectFilter = (value: FilterKind): void => {
+  filter.value = value
+  filterMenuOpen.value = false
+}
+
+const filterOptions = computed(() => [
+  { value: 'all' as const, key: 'all', icon: 'mdi-forum-outline', label: t('chat.filterAll', 'Wszystkie') },
+  {
+    value: 'group' as const,
+    key: 'groups',
+    icon: 'mdi-account-group-outline',
+    label: t('chat.filterGroups', 'Grupy'),
+  },
+  {
+    value: 'pilgrimage' as const,
+    key: 'pilgrimage',
+    icon: 'mdi-flag-outline',
+    label: t('chat.filterPilgrimage', 'Pielgrzymka'),
+  },
+  {
+    value: 'direct' as const,
+    key: 'direct',
+    icon: 'mdi-account-outline',
+    label: t('chat.filterDirect', 'Prywatne'),
+  },
+  {
+    value: 'mentions' as const,
+    key: 'mentions',
+    icon: 'mdi-at',
+    label: t('chat.filterMentions', 'Wzmianki i odpowiedzi'),
+  },
+])
 
 const totalMentions = computed(() =>
   Object.values(props.mentionRoomIds).reduce((sum, n) => sum + (Number(n) || 0), 0),
@@ -94,20 +128,63 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
     </QBanner>
 
     <div class="chat-list-top">
-      <QInput
-        v-model="search"
-        dense
-        outlined
-        rounded
-        clearable
-        :placeholder="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
-        input-style="font-size:16px;"
-        data-testid="chat-search-input"
-      >
-        <template #prepend>
-          <QIcon name="mdi-magnify" />
-        </template>
-      </QInput>
+      <div class="chat-search-row">
+        <QInput
+          v-model="search"
+          dense
+          outlined
+          rounded
+          clearable
+          class="col"
+          :placeholder="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
+          input-style="font-size:16px;"
+          data-testid="chat-search-input"
+        >
+          <template #prepend>
+            <QIcon name="mdi-magnify" />
+          </template>
+        </QInput>
+
+        <div class="chat-filter-wrap">
+          <QBtn
+            flat
+            round
+            dense
+            icon="mdi-filter-variant"
+            :color="filter !== 'all' ? 'primary' : undefined"
+            class="chat-filter-toggle"
+            data-testid="chat-filter-menu"
+            :aria-label="t('chat.filters', 'Filtry rozmów')"
+            :aria-expanded="filterMenuOpen"
+            style="min-width: 44px; min-height: 44px"
+            @click.stop="filterMenuOpen = !filterMenuOpen"
+          >
+            <span
+              v-if="totalMentions > 0"
+              class="chat-mentions-badge"
+              data-testid="chat-mentions-total-badge"
+            >
+              {{ totalMentions }}
+            </span>
+          </QBtn>
+          <div v-if="filterMenuOpen" class="chat-filter-menu" role="menu">
+            <button
+              v-for="opt in filterOptions"
+              :key="opt.value"
+              type="button"
+              role="menuitem"
+              class="chat-filter-menu-item"
+              :class="{ 'chat-filter-menu-item--active': filter === opt.value }"
+              :data-testid="`chat-filter-${opt.key}`"
+              @click="selectFilter(opt.value)"
+            >
+              <QIcon :name="opt.icon" size="18px" />
+              <span class="ellipsis">{{ opt.label }}</span>
+              <QIcon v-if="filter === opt.value" name="mdi-check" size="16px" class="q-ml-auto" />
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div class="row items-center justify-between q-mt-xs q-px-xs">
         <div class="row items-center q-gutter-x-xs text-caption chat-muted-text">
@@ -123,75 +200,31 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           {{ pilgrimageTitle }}
         </span>
       </div>
-
-      <div class="chat-filters-row" role="tablist">
-        <QChip
-          clickable
-          :outline="filter !== 'all'"
-          :color="filter === 'all' ? 'primary' : undefined"
-          :text-color="filter === 'all' ? 'white' : undefined"
-          class="chat-filter-chip"
-          data-testid="chat-filter-all"
-          @click="filter = 'all'"
-        >
-          {{ t('chat.filterAll', 'Wszystkie') }}
-        </QChip>
-        <QChip
-          clickable
-          :outline="filter !== 'group'"
-          :color="filter === 'group' ? 'primary' : undefined"
-          :text-color="filter === 'group' ? 'white' : undefined"
-          class="chat-filter-chip"
-          data-testid="chat-filter-groups"
-          @click="filter = 'group'"
-        >
-          {{ t('chat.filterGroups', 'Grupy') }}
-        </QChip>
-        <QChip
-          clickable
-          :outline="filter !== 'pilgrimage'"
-          :color="filter === 'pilgrimage' ? 'primary' : undefined"
-          :text-color="filter === 'pilgrimage' ? 'white' : undefined"
-          class="chat-filter-chip"
-          data-testid="chat-filter-pilgrimage"
-          @click="filter = 'pilgrimage'"
-        >
-          {{ t('chat.filterPilgrimage', 'Pielgrzymka') }}
-        </QChip>
-        <QChip
-          clickable
-          :outline="filter !== 'direct'"
-          :color="filter === 'direct' ? 'primary' : undefined"
-          :text-color="filter === 'direct' ? 'white' : undefined"
-          class="chat-filter-chip"
-          data-testid="chat-filter-direct"
-          @click="filter = 'direct'"
-        >
-          {{ t('chat.filterDirect', 'Prywatne') }}
-        </QChip>
-        <QChip
-          clickable
-          :outline="filter !== 'mentions'"
-          :color="filter === 'mentions' ? 'primary' : undefined"
-          :text-color="filter === 'mentions' ? 'white' : undefined"
-          class="chat-filter-chip"
-          data-testid="chat-filter-mentions"
-          @click="filter = 'mentions'"
-        >
-          <QIcon name="mdi-at" size="16px" class="q-mr-xs" />
-          <span>{{ t('chat.filterMentions', 'Wzmianki i odpowiedzi') }}</span>
-          <span
-            v-if="totalMentions > 0"
-            class="chat-chip-counter q-ml-xs"
-            data-testid="chat-mentions-total-badge"
-          >
-            {{ totalMentions }}
-          </span>
-        </QChip>
-      </div>
     </div>
 
     <div class="chat-list-body">
+      <button
+        v-if="search.trim() && showNewDirectButton"
+        type="button"
+        class="chat-room-row chat-new-direct-row"
+        data-testid="chat-new-direct-btn"
+        @click="emit('openNewDirect', search.trim())"
+      >
+        <div class="chat-room-avatar-wrap">
+          <div class="chat-room-avatar"><QIcon name="mdi-account-plus-outline" size="20px" /></div>
+        </div>
+        <div class="chat-room-main">
+          <div class="chat-room-top">
+            <span class="chat-room-name">{{ t('chat.direct.newButton', 'Nowa rozmowa 1-na-1') }}</span>
+          </div>
+          <div class="chat-room-bottom">
+            <span class="chat-room-preview">
+              {{ t('chat.direct.startWith', 'Zacznij rozmowę') }}: „{{ search.trim() }}”
+            </span>
+          </div>
+        </div>
+      </button>
+
       <div v-if="loading && !rooms.length" class="row justify-center q-pa-lg">
         <QSpinner color="primary" size="36px" />
       </div>
@@ -277,21 +310,6 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           </div>
         </button>
       </div>
-    </div>
-
-    <div v-if="showNewDirectButton" class="chat-list-bottom-cta">
-      <QBtn
-        color="primary"
-        unelevated
-        rounded
-        no-caps
-        icon="mdi-plus"
-        class="full-width"
-        style="min-height: 44px"
-        data-testid="chat-new-direct-btn"
-        :label="t('chat.direct.newButton', 'Nowa rozmowa 1-na-1')"
-        @click="emit('openNewDirect')"
-      />
     </div>
   </QPage>
 </template>
