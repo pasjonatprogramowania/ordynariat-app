@@ -479,6 +479,7 @@ useRefreshOnResume(() => {
             icon="mdi-bullhorn-outline"
             :label="t('news.announceOnChat')"
             style="min-height: 44px"
+            data-testid="admin-news-announce"
             :loading="announcing === props.row.id"
             @click="announceOnChat(props.row)"
           />
@@ -539,6 +540,7 @@ useRefreshOnResume(() => {
               no-caps
               icon="mdi-bullhorn-outline"
               :label="t('news.announceOnChat')"
+              data-testid="admin-news-announce"
               :loading="announcing === props.row.id"
               @click="announceOnChat(props.row)"
             />

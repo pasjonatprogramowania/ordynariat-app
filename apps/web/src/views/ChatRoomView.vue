@@ -98,7 +98,7 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
     })
     notifyLater(
       result.ok
-        ? { type: 'positive', message: 'Szkic aktualności zapisany.' }
+        ? { type: 'positive', message: 'Aktualność opublikowana.' }
         : { type: 'negative', message: 'Nie udało się zapisać aktualności.' },
     )
   } catch {

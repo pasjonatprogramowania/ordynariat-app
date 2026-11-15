@@ -1,0 +1,179 @@
+/**
+ * ChatRoomView: mostki między czatem a treścią pielgrzymki.
+ * - „Opublikuj jako aktualność” z menu wiadomości tworzy opublikowaną aktualność,
+ * - „Sprawdź obecność” przekazuje pokój i osoby do store'u, a błąd pokazuje komunikat.
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import { Quasar } from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive, ref } from 'vue'
+import pl from '@/locales/pl.json'
+import ChatRoomView from '@/views/ChatRoomView.vue'
+
+const notifyLaterMock = vi.fn()
+vi.mock('@/app/notifyLater', () => ({ notifyLater: (...args: unknown[]) => notifyLaterMock(...args) }))
+
+const newsCreate = vi.fn()
+const createAttendance = vi.fn()
+const confirmAttendance = vi.fn()
+
+const chatState = reactive({
+  rooms: [{ id: 'room-1', name: 'Pielgrzymka', pilgrimage: 'pg-1', roomType: 'pilgrimage' }],
+  messagesByRoom: {
+    'room-1': [
+      {
+        id: 'msg-1',
+        room: 'room-1',
+        author: 'u-anna',
+        authorName: 'Anna Kowalska',
+        body: 'Zbiórka o 8:00',
+        type: 'text',
+        attachments: [],
+        linkUrls: [],
+        poll: '',
+        pilgrimage: 'pg-1',
+        group: '',
+        dmParticipants: [],
+        mentions: [],
+        created: '2026-08-15 09:00:00.000Z',
+      },
+    ],
+  },
+  loadingMessages: {},
+  mutedRoomIds: {},
+  pinsByRoom: {},
+  reactionsByMessage: {},
+  polls: {},
+  votesByPoll: {},
+  directory: [],
+  attendanceChecks: {},
+  loadingRooms: false,
+  realtimeConnected: true,
+  loadRooms: vi.fn(async () => undefined),
+  loadMessages: vi.fn(async () => undefined),
+  loadReactions: vi.fn(async () => undefined),
+  loadPolls: vi.fn(async () => undefined),
+  loadPins: vi.fn(async () => undefined),
+  loadDirectory: vi.fn(async () => undefined),
+  loadAttendance: vi.fn(async () => undefined),
+  loadRoomPrefs: vi.fn(async () => undefined),
+  ensureRealtime: vi.fn(),
+  markRead: vi.fn(),
+  sendText: vi.fn(async () => ({ ok: true })),
+  sendFiles: vi.fn(async () => ({ ok: true })),
+  toggleReaction: vi.fn(async () => undefined),
+  votePoll: vi.fn(async () => undefined),
+  createPoll: vi.fn(async () => ({ ok: true })),
+  createPin: vi.fn(async () => ({ ok: true })),
+  deletePin: vi.fn(async () => ({ ok: true })),
+  createAttendance,
+  confirmAttendance,
+  toggleMute: vi.fn(async () => undefined),
+  shareHistory: vi.fn(async () => undefined),
+  openDirectRoom: vi.fn(async () => null),
+})
+
+const sessionState = {
+  userId: 'u-me',
+  user: { id: 'u-me', name: 'Ola Opiekun', role: 'opiekun' },
+  loadRepos: async () => ({ news: { create: newsCreate } }),
+}
+
+vi.mock('@/stores/chat', () => ({ useChatStore: () => chatState }))
+vi.mock('@/stores/session', () => ({
+  useSessionStore: () => sessionState,
+  sessionClient: { fileUrl: () => '' },
+}))
+vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
+vi.mock('@/app/composables/useNetworkStatus', () => ({
+  useNetworkStatus: () => ({ isOnline: ref(true) }),
+}))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: { roomId: 'room-1' } }),
+  useRouter: () => ({ push: vi.fn() }),
+}))
+
+const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
+
+const mountView = () =>
+  mount(ChatRoomView, {
+    global: {
+      plugins: [Quasar, i18n],
+      stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+    },
+  })
+
+describe('ChatRoomView - aktualności i obecność', () => {
+  beforeEach(() => {
+    notifyLaterMock.mockClear()
+    newsCreate.mockReset()
+    newsCreate.mockResolvedValue({ ok: true, data: { id: 'n-new' } })
+    createAttendance.mockReset()
+    createAttendance.mockResolvedValue({ ok: true, data: { id: 'c-new' } })
+  })
+
+  it('publikuje wiadomosc jako opublikowana aktualnosc', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper
+      .findComponent(ChatRoomPanel)
+      .vm.$emit('publishNews', { title: 'Zbiórka o 8:00', body: 'Zbiórka o 8:00 przed kościołem' })
+    await flushPromises()
+
+    expect(newsCreate).toHaveBeenCalledTimes(1)
+    expect(newsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'pg-1',
+        title: 'Zbiórka o 8:00',
+        body: 'Zbiórka o 8:00 przed kościołem',
+        isPublished: true,
+        authorName: 'Ola Opiekun',
+      }),
+    )
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Aktualność opublikowana.' }),
+    )
+    wrapper.unmount()
+  })
+
+  it('tworzy sprawdzenie obecności w bieżącym pokoju', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('createAttendance', {
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    await flushPromises()
+
+    expect(createAttendance).toHaveBeenCalledWith({
+      room: 'room-1',
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    wrapper.unmount()
+  })
+
+  it('błąd tworzenia obecności pokazuje powiadomienie zamiast ciszy', async () => {
+    createAttendance.mockResolvedValue({ ok: false, error: { message: 'x' } })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('createAttendance', {
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' }),
+    )
+    wrapper.unmount()
+  })
+})
