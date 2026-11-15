@@ -60,6 +60,32 @@ if (demoEnabled()) {
     const isSuperadmin = email === 'demo@admin.pl'
     // Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki (ADR-0029).
     const demoAllPilgrimages = email === 'demo@user.pl'
+    // Opiekun demo musi miec przypisana grupe i pielgrzymke - bez nich reguly
+    // dostepu nie pokaza mu zadnych danych. Bierzemy pierwsza opublikowana
+    // pielgrzymke i jej pierwsza grupe, wiec dziala na kazdej seedowanej bazie.
+    const guardianScope = (() => {
+      if (email !== 'demo@opiekun.pl') return null
+      try {
+        let pilgrimage = null
+        try {
+          pilgrimage = $app.findFirstRecordByFilter('pilgrimages', 'status = "published"')
+        } catch (err) {
+          pilgrimage = null
+        }
+        if (!pilgrimage) return null
+        const groups = $app.findRecordsByFilter(
+          'groups',
+          'pilgrimage = "' + pilgrimage.id + '"',
+          'sort_order,created',
+          1,
+          0,
+        )
+        if (!groups.length) return null
+        return { group: groups[0].id, pilgrimage: pilgrimage.id }
+      } catch (err) {
+        return null
+      }
+    })()
     let record = null
     try {
       record = $app.findAuthRecordByEmail('users', email)
@@ -77,7 +103,8 @@ if (demoEnabled()) {
           role: role,
           is_superadmin: isSuperadmin,
           demo_all_pilgrimages: demoAllPilgrimages,
-          assigned_pilgrimage: '',
+          assigned_pilgrimage: guardianScope ? guardianScope.pilgrimage : '',
+          guardian_group: guardianScope ? guardianScope.group : '',
           consent_marketing: false,
           // ADR-0046: e-mail widoczny w panelach dla uprawnionych reguł.
           emailVisibility: true,
@@ -105,6 +132,21 @@ if (demoEnabled()) {
       }
     }
 
+    // Konto opiekuna moglo powstac wczesniej bez grupy - uzupelniamy przy logowaniu.
+    if (
+      guardianScope &&
+      (String(record.get('guardian_group') || '') !== guardianScope.group ||
+        String(record.get('assigned_pilgrimage') || '') !== guardianScope.pilgrimage)
+    ) {
+      try {
+        record.set('guardian_group', guardianScope.group)
+        record.set('assigned_pilgrimage', guardianScope.pilgrimage)
+        $app.save(record)
+      } catch (err) {
+        console.log('Demo login: przypisanie grupy opiekuna nieudane')
+      }
+    }
+
     // Bez kodu i tokenu w logach — odpowiedź zawiera je tylko klientowi.
     // Standardowa odpowiedź auth zwraca e-mail mimo ukrycia go w publicznym
     // eksporcie rekordu; `e.json({ record })` zwracałoby puste `email`.
@@ -121,7 +163,7 @@ onBootstrap((e) => {
       .trim()
       .toLowerCase()
     if (env !== 'production') return
-    for (const email of ['demo@admin.pl', 'demo@user.pl']) {
+    for (const email of ['demo@admin.pl', 'demo@user.pl', 'demo@opiekun.pl']) {
       let record = null
       try {
         record = $app.findAuthRecordByEmail('users', email)

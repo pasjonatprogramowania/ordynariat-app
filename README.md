@@ -293,10 +293,11 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
 
 3. Na ekranie logowania wpisz jeden z adresów:
 
-   - `demo@user.pl` — zwykły użytkownik (aplikacja pielgrzyma),
-   - `demo@admin.pl` — organizator (rola `admin`); po zalogowaniu w aplikacji pielgrzyma następuje automatyczne przejście do panelu `/admin/`.
+   - `demo@user.pl` - zwykły użytkownik (aplikacja pielgrzyma),
+   - `demo@admin.pl` - organizator (rola `admin`); po zalogowaniu w aplikacji pielgrzyma następuje automatyczne przejście do panelu `/admin/`,
+   - `demo@opiekun.pl` - opiekun grupy (rola `opiekun`); przy logowaniu dostaje pierwszą grupę pierwszej opublikowanej pielgrzymki, więc widzi jej uczestników i czat.
 
-4. Kod dla obu kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
+4. Kod dla wszystkich kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
    Żądanie kodu nie wysyła wiadomości.
 
 > **UWAGA:** to mechanizm wyłącznie deweloperski. **Przed buildem produkcyjnym

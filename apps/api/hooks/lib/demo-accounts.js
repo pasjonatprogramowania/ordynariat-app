@@ -6,6 +6,7 @@
 var DEMO_ACCOUNTS = {
   'demo@user.pl': 'user',
   'demo@admin.pl': 'admin',
+  'demo@opiekun.pl': 'opiekun',
 }
 
 var DEMO_CODE = '12345'

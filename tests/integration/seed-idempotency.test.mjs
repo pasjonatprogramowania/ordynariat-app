@@ -166,7 +166,7 @@ test('seed NEGATYWNY — brak danych osobowych i PESEL-i (B-12)', async () => {
   }
   const all = dump.join(' ')
   const emails = (all.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []).filter(
-    (email) => !['demo@user.pl', 'demo@admin.pl'].includes(email.toLowerCase()),
+    (email) => !['demo@user.pl', 'demo@admin.pl', 'demo@opiekun.pl'].includes(email.toLowerCase()),
   )
   assert.deepEqual([...new Set(emails.map((e) => e.split('@')[1]))], ['example.com'])
   assert.ok(!/\b\d{11}\b/.test(all.replace(/"[0-9a-f]{15}"/g, '')), 'brak PESEL-i (11 cyfr)')
