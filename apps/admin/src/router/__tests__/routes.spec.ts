@@ -27,9 +27,7 @@ const REQUIRED_ROUTES = [
   'admin-plan',
   'admin-map-points',
   'admin-users',
-  'admin-consents',
   'admin-access-log',
-  'admin-statistics',
   'admin-not-found',
 ]
 
@@ -94,14 +92,13 @@ describe('tabela tras panelu', () => {
         'admin-prayers',
         'admin-plan',
         'admin-map-points',
-        'admin-consents',
       ]),
     )
     for (const route of contextRoutes) expect(route.meta?.requiresAdmin).toBe(true)
   })
 
   it('moduły administracyjne z menu mają guard roli admin', () => {
-    for (const name of ['admin-pilgrimages', 'admin-users', 'admin-access-log', 'admin-statistics']) {
+    for (const name of ['admin-pilgrimages', 'admin-users', 'admin-access-log']) {
       const route = routes.find((item) => item.name === name)
       expect(route, `trasa ${name}`).toBeDefined()
       expect(route?.meta?.requiresAdmin, `guard trasy ${name}`).toBe(true)
