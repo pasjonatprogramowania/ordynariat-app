@@ -35,4 +35,6 @@ regexes = [
   '''Authorization:\s*"?nie-prawdziwy-token"?''',
   '''(?i)testowe-haslo-12345''',
   '''sekret-tajny-123''',
+  # Atrapy tokenów w teście porównania kodu QR (apps/api/tests/attendance-qr.test.mjs).
+  '''abc123def45[67]''',
 ]
