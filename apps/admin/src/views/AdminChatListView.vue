@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ChatListPanel from '@ordynariat/ui/ChatListPanel.vue'
 import ChatNewDirectDialog from '@ordynariat/ui/ChatNewDirectDialog.vue'
+import ChatNewGroupDialog from '@/components/chat/ChatNewGroupDialog.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -13,6 +14,7 @@ const context = useAdminContextStore()
 const session = useAdminSessionStore()
 
 const showNewDirect = ref(false)
+const showNewGroup = ref(false)
 
 const load = async () => {
   await chat.loadRooms()
@@ -71,5 +73,19 @@ const startDirectChat = async (userId: string) => {
     :current-user-id="session.userId || ''"
     :loading="chat.loadingDirectory ?? false"
     @select="startDirectChat"
+  />
+
+  <ChatNewGroupDialog v-model="showNewGroup" @open-room="openRoom" />
+
+  <q-btn
+    v-if="session.isStaff"
+    class="q-ma-sm"
+    color="primary"
+    unelevated
+    no-caps
+    icon="mdi-account-group-outline"
+    :label="$t('chat.group.newButton', 'Nowy czat grupy')"
+    data-testid="admin-chat-new-group-btn"
+    @click="showNewGroup = true"
   />
 </template>

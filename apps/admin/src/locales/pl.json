@@ -750,6 +750,9 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "actions": {
+      "close": "Zamknij"
+    },
     "publishAsNews": "Opublikuj jako aktualność",
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
@@ -854,6 +857,13 @@
       "votesTitle": "Głosy w ankiecie",
       "totalVotes": "Łącznie głosów: {count}",
       "noVotes": "Brak głosów"
+    },
+    "group": {
+      "newButton": "Nowy czat grupy",
+      "newTitle": "Nowy czat grupy",
+      "newHint": "Wybierz grupę - czat zostanie utworzony lub otwarty, a grupa zobaczy go w aplikacji.",
+      "none": "Brak grup w tej pielgrzymce.",
+      "createFailed": "Nie udało się utworzyć czatu grupy."
     }
   }
 }

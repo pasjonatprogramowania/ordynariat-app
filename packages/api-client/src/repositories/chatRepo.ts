@@ -436,6 +436,17 @@ export class ChatDirectoryRepository {
     }
   }
 
+  /** Zaklada (lub odnajduje) czat grupy - dla sztabu i opiekuna grupy. */
+  async openGroupRoom(groupId: string): Promise<Result<ChatRoom>> {
+    try {
+      const raw = await this.client.post<unknown>('/api/ordynariat/chat/rooms', { group: groupId })
+      const res = toChatRoom(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
   async shareHistory(
     roomId: string,
     input: { recipientName?: string; limit?: number } = {},
