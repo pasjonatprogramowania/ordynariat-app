@@ -54,6 +54,26 @@ function entriesFor($app, checkId) {
   }
 }
 
+/**
+ * Token kodu QR trzymany w osobnej kolekcji `chat_attendance_tokens` -
+ * czytaja go tylko sztab (tworca sprawdzenia, admin, opiekun grupy).
+ * W `chat_attendance_checks` tokenu nie ma, bo pole czytaja wszyscy
+ * uczestnicy pielgrzymki, a token jest dowodem skanowania.
+ */
+function tokenFor($app, checkId) {
+  try {
+    var records = $app.findRecordsByFilter(
+      'chat_attendance_tokens',
+      'check = "' + String(checkId).replace(/"/g, '') + '"',
+      '',
+      1,
+      0,
+    )
+    if (records && records.length) return String(records[0].get('token') || '')
+  } catch (_e) {}
+  return ''
+}
+
 function checkJson($app, check, names, includeToken) {
   var entries = entriesFor($app, String(check.id))
   var out = []
@@ -86,8 +106,9 @@ function checkJson($app, check, names, includeToken) {
   var message = String(check.get('message') || '')
   if (message) payload.message = message
   // Token kodu QR widzi tylko sztab - inaczej każdy członek pokoju mógłby
-  // potwierdzić obecność bez skanowania wydrukowanego kodu.
-  if (includeToken) payload.qrToken = String(check.get('qr_token') || '')
+  // potwierdzić obecność bez skanowania wydrukowanego kodu. Token leży
+  // w `chat_attendance_tokens`, nie w rekordzie sprawdzenia.
+  if (includeToken) payload.qrToken = tokenFor($app, String(check.id))
   return payload
 }
 
@@ -96,6 +117,7 @@ module.exports = {
   staffAllowed: staffAllowed,
   namesMap: namesMap,
   entriesFor: entriesFor,
+  tokenFor: tokenFor,
   checkJson: checkJson,
   sanitizeText: helpers.sanitizeText,
   readStringArrayField: helpers.readStringArrayField,

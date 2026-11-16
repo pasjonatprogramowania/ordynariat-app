@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji d0baebf 2026-11-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 5466c5f 2026-11-16 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -596,6 +596,20 @@ erDiagram
         date confirmed_at
         select method
         select status "wymagane"
+        relation user "-> users"
+    }
+    chat_attendance_tokens {
+        number attempts
+        relation check "-> chat_attendance_checks"
+        text code_hash "wymagane"
+        bool confirmed
+        autodate created
+        relation created_by "-> users"
+        date expires_at "wymagane"
+        relation room "-> chat_rooms"
+        text token "wymagane"
+        text token_hash "wymagane"
+        autodate updated
         relation user "-> users"
     }
     chat_messages {
@@ -711,14 +725,6 @@ erDiagram
         relation user "-> users"
     }
     deletion_tokens {
-        number attempts
-        text code_hash "wymagane"
-        bool confirmed
-        autodate created
-        date expires_at "wymagane"
-        text token_hash "wymagane"
-        autodate updated
-        relation user "-> users"
     }
     email_messages {
         number attempts
@@ -1017,12 +1023,14 @@ erDiagram
         select role "wymagane"
     }
     chat_attendance_checks ||--o{ chat_attendance_entries : check
+    chat_attendance_checks ||--o{ chat_attendance_tokens : check
     chat_messages ||--o{ chat_messages : reply_to
     chat_messages ||--o{ chat_pins : message
     chat_messages ||--o{ chat_reactions : message
     chat_polls ||--o{ chat_messages : poll
     chat_polls ||--o{ chat_poll_votes : poll
     chat_rooms ||--o{ chat_attendance_checks : room
+    chat_rooms ||--o{ chat_attendance_tokens : room
     chat_rooms ||--o{ chat_messages : room
     chat_rooms ||--o{ chat_pins : room
     chat_rooms ||--o{ chat_polls : room
@@ -1067,6 +1075,8 @@ erDiagram
     users ||--o{ access_logs : user
     users ||--o{ chat_attendance_checks : created_by
     users ||--o{ chat_attendance_entries : user
+    users ||--o{ chat_attendance_tokens : created_by
+    users ||--o{ chat_attendance_tokens : user
     users ||--o{ chat_messages : author
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
@@ -1075,7 +1085,6 @@ erDiagram
     users ||--o{ chat_reactions : user
     users ||--o{ chat_room_prefs : user
     users ||--o{ data_requests : user
-    users ||--o{ deletion_tokens : user
     users ||--o{ favorites : user
     users ||--o{ participants : user
     users ||--o{ push_subscriptions : user
@@ -1111,6 +1120,18 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_entries.method | select | nie | brak danych osobowych |
 | chat_attendance_entries.status | select | nie | brak danych osobowych |
 | chat_attendance_entries.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_attendance_tokens.attempts | number | nie | brak danych osobowych |
+| chat_attendance_tokens.check | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.code_hash | text | nie | brak danych osobowych |
+| chat_attendance_tokens.confirmed | bool | nie | brak danych osobowych |
+| chat_attendance_tokens.created | autodate | nie | brak danych osobowych |
+| chat_attendance_tokens.created_by | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.expires_at | date | nie | brak danych osobowych |
+| chat_attendance_tokens.room | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.token | text | nie | brak danych osobowych |
+| chat_attendance_tokens.token_hash | text | nie | brak danych osobowych |
+| chat_attendance_tokens.updated | autodate | nie | brak danych osobowych |
+| chat_attendance_tokens.user | relation | tak | okres pielgrzymki + 12 mies. |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |
@@ -1203,14 +1224,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | data_requests.status | select | nie | brak danych osobowych |
 | data_requests.updated | autodate | nie | brak danych osobowych |
 | data_requests.user | relation | tak | okres pielgrzymki + 12 mies. |
-| deletion_tokens.attempts | number | nie | brak danych osobowych |
-| deletion_tokens.code_hash | text | nie | brak danych osobowych |
-| deletion_tokens.confirmed | bool | nie | brak danych osobowych |
-| deletion_tokens.created | autodate | nie | brak danych osobowych |
-| deletion_tokens.expires_at | date | nie | brak danych osobowych |
-| deletion_tokens.token_hash | text | nie | brak danych osobowych |
-| deletion_tokens.updated | autodate | nie | brak danych osobowych |
-| deletion_tokens.user | relation | tak | okres pielgrzymki + 12 mies. |
 | email_messages.attempts | number | nie | brak danych osobowych |
 | email_messages.created | autodate | nie | brak danych osobowych |
 | email_messages.error | text | nie | brak danych osobowych |

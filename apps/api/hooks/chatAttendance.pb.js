@@ -51,12 +51,27 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
       title: title,
       deadline: deadline.replace('T', ' '),
       status: 'open',
-      // Jeden kod QR na sprawdzenie; token jest dowodem poprawnego skanowania.
-      qr_token: $security.randomString(24),
     })
     $app.save(check)
   } catch (_e) {
     return e.json(500, { code: 'check_create_failed' })
+  }
+
+  // Token QR trzymamy osobno (`chat_attendance_tokens`) - pole w rekordzie
+  // sprawdzenia czytaja wszyscy uczestnicy pielgrzymki, a token jest dowodem.
+  var qrToken = ''
+  try {
+    var tokenCol = $app.findCollectionByNameOrId('chat_attendance_tokens')
+    var tokenRec = new Record(tokenCol, {
+      check: String(check.id),
+      room: roomId,
+      created_by: authId,
+      token: $security.randomString(24),
+    })
+    $app.save(tokenRec)
+    qrToken = String(tokenRec.get('token') || '')
+  } catch (_e) {
+    return e.json(500, { code: 'token_create_failed' })
   }
 
   try {
@@ -92,7 +107,9 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     /* wiadomość nie jest krytyczna */
   }
 
-  return e.json(200, att.checkJson($app, check, names, true))
+  var json = att.checkJson($app, check, names, true)
+  if (qrToken) json.qrToken = qrToken
+  return e.json(200, json)
 })
 
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
@@ -189,7 +206,8 @@ routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
 
   // Wartość zeskanowanego kodu QR musi zgadzać się z tokenem tego sprawdzenia.
   var body = (info && info.body) || {}
-  if (!qr.tokenMatches(check.get('qr_token'), body.code)) return e.json(400, { code: 'invalid_qr' })
+  if (!qr.tokenMatches(att.tokenFor($app, String(check.id)), body.code))
+    return e.json(400, { code: 'invalid_qr' })
 
   var entry = null
   try {
