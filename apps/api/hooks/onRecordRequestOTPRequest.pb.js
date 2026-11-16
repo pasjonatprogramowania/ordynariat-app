@@ -326,6 +326,7 @@ if (
     // Druga bramka w handlerze: nawet gdyby route powstał, poza allowlistą 404.
     const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
     if (!otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))) {
+      e.header('Cache-Control', 'no-store')
       return e.noContent(404)
     }
     const normEmail = (raw) => {
@@ -337,11 +338,16 @@ if (
       const ri = e.requestInfo()
       email = normEmail(ri && ri.query ? ri.query.email : '')
     } catch (err) {
+      e.header('Cache-Control', 'no-store')
       return e.noContent(404)
     }
     const box = globalThis.__otpMailbox
     const entry = box ? box.last(email) : null
-    if (!entry) return e.noContent(404)
+    if (!entry) {
+      e.header('Cache-Control', 'no-store')
+      return e.noContent(404)
+    }
+    e.header('Cache-Control', 'no-store')
     return e.json(200, { code: entry.code, otpId: entry.otpId })
   })
 }

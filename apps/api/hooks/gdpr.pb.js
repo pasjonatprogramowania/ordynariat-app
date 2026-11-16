@@ -368,6 +368,7 @@ if (
     if (
       !testEndpoint.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))
     ) {
+      e.header('Cache-Control', 'no-store')
       return e.noContent(404)
     }
     let token = ''
@@ -378,7 +379,11 @@ if (
       token = ''
     }
     const code = gdpr.getDeletionCode(token)
-    if (!code) return e.noContent(404)
+    if (!code) {
+      e.header('Cache-Control', 'no-store')
+      return e.noContent(404)
+    }
+    e.header('Cache-Control', 'no-store')
     return e.json(200, { code: code })
   })
 }
