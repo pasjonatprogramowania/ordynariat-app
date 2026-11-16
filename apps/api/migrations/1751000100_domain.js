@@ -54,10 +54,12 @@ migrate(
     // pole jest opcjonalne, więc pusta wartość przechodzi, a każda niepusta
     // musi mieć co najmniej 32 znaki.
     // Pusty ical_token jest losowany przez bazę (unikalny indeks nie przyjmie dwóch pustych wartości).
+    // `hidden: true` — pole nie jest zwracane w publicznych listingach (bezpieczeństwo C-02).
     pilgrimages.fields.add(
       new TextField({
         name: 'ical_token',
         required: false,
+        hidden: true,
         min: 32,
         max: 128,
         autogeneratePattern: '[a-z0-9]{32}',
