@@ -95,6 +95,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0049](0049-komunikacja-admin-i-rozszerzenia-czatu.md) | Panel komunikacji organizatora oraz rozszerzenia czatu pielgrzymów | Zatwierdzony | 2026-11-12 |
 | [0050](0050-webchat-legacy.md) | Webchat jako funkcja legacy — zamrożony i możliwy do usunięcia | Zastąpiony przez ADR-0051 | 2026-11-14 |
 | [0051](0051-czat-funkcja-testowa.md) | Czat pielgrzymki pozostaje funkcją testową (bez statusu legacy) | Zatwierdzony | 2026-11-15 |
+| [0052](0052-obecnosc-qr-token-kolekcja.md) | Token kodu QR obecności w osobnej kolekcji (czytany tylko przez sztab) | Zatwierdzony | 2026-11-16 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -19,6 +19,8 @@ const props = withDefaults(
     realtimeConnected?: boolean
     showOfflineBanner?: boolean
     showNewDirectButton?: boolean
+    /** Sztab moze zalozyc czat grupy - widoczny przycisk przy wyszukiwarce. */
+    canCreateGroupChat?: boolean
     loading?: boolean
     pilgrimageTitle?: string
   }>(),
@@ -31,6 +33,7 @@ const props = withDefaults(
     realtimeConnected: true,
     showOfflineBanner: true,
     showNewDirectButton: true,
+    canCreateGroupChat: false,
     loading: false,
     pilgrimageTitle: '',
   },
@@ -39,6 +42,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'selectRoom', roomId: string): void
   (e: 'openNewDirect', query?: string): void
+  (e: 'openNewGroupChat'): void
 }>()
 
 const { t } = useChatText()
@@ -146,6 +150,18 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
         </QInput>
 
         <div class="chat-filter-wrap">
+          <QBtn
+            v-if="canCreateGroupChat"
+            flat
+            round
+            dense
+            icon="mdi-account-group-outline"
+            class="chat-filter-toggle"
+            data-testid="chat-new-group-btn"
+            :aria-label="t('chat.group.newButton', 'Nowy czat grupy')"
+            :title="t('chat.group.newButton', 'Nowy czat grupy')"
+            @click.stop="emit('openNewGroupChat')"
+          />
           <QBtn
             flat
             round

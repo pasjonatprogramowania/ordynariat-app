@@ -834,6 +834,50 @@ curl -sS "$BASE/api/collections/chat_attendance_entries/records?perPage=10" \
   -H "Authorization: $TOKEN"
 ```
 
+### chat_attendance_tokens
+
+```bash
+# api-example: chat-attendance-tokens-list
+# expected: 200
+# Tokeny kodów QR obecności (ADR-0052); odczyt TYLKO dla sztabu (twórca
+# sprawdzenia, admin pielgrzymki, opiekun grupy). Uczestnik dostaje 403/404.
+curl -sS "$BASE/api/collections/chat_attendance_tokens/records?perPage=10" \
+  -H "Authorization: $TOKEN"
+```
+
+### Endpointy hooków czatu (Z-24, ADR-0048/0049)
+
+```bash
+# api-example: chat-rooms-create-group
+# expected: 200
+# Zakłada (lub odnajduje) czat grupy; sztab: admin pielgrzymki albo opiekun
+# tej grupy. Uczestnik dostaje 403.
+curl -sS -X POST "$BASE/api/ordynariat/chat/rooms" \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"group": "$GROUP_ID"}'
+```
+
+```bash
+# api-example: chat-attendance-create
+# expected: 200
+# Tworzy sprawdzenie obecności z tokenem QR (jeden kod na sprawdzenie,
+# ADR-0052). Wymaga pokoju, tytułu, deadline w przyszłości i ≤200 osób
+# z tej samej pielgrzymki/pokoju.
+curl -sS -X POST "$BASE/api/ordynariat/chat/attendance" \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"room": "$ROOM_ID", "title": "Zbiórka", "deadline": "2030-08-15T08:00:00.000Z", "userIds": ["$USER_ID"]}'
+```
+
+```bash
+# api-example: chat-attendance-confirm
+# expected: 200
+# Potwierdza obecność SKANEM kodu - `code` musi zgadzać się z tokenem
+# sprawdzenia (bez kodu lub ze złym: 400 invalid_qr).
+curl -sS -X POST "$BASE/api/ordynariat/chat/attendance/$CHECK_ID/confirm" \
+  -H "Authorization: $USER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"code": "$QR_TOKEN"}'
+```
+
 ## 8. Operacje panelu: lista uczestników i eksport
 
 Lista uczestników to zwykły `GET` z filtrem po pielgrzymce (przykład

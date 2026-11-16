@@ -38,8 +38,8 @@
         "CREATE INDEX `idx_chat_attendance_checks_pilgrimage` ON `chat_attendance_checks` (`pilgrimage`)",
         "CREATE INDEX `idx_chat_attendance_checks_room` ON `chat_attendance_checks` (`room`)"
       ],
-      "listRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || created_by = @request.auth.id || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id))",
-      "viewRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || created_by = @request.auth.id || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id))",
+      "listRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || created_by = @request.auth.id || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id)) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && pilgrimage = @request.auth.assigned_pilgrimage && (room.group = @request.auth.guardian_group || room.group = \"\"))",
+      "viewRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || created_by = @request.auth.id || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id)) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && pilgrimage = @request.auth.assigned_pilgrimage && (room.group = @request.auth.guardian_group || room.group = \"\"))",
       "createRule": null,
       "updateRule": null,
       "deleteRule": null
@@ -50,6 +50,7 @@
         "check": "relation",
         "confirmed_at": "date",
         "method": "select",
+        "room": "relation",
         "status": "select",
         "user": "relation"
       },
@@ -57,8 +58,27 @@
         "CREATE INDEX `idx_chat_attendance_entries_user` ON `chat_attendance_entries` (`user`)",
         "CREATE UNIQUE INDEX `idx_chat_attendance_entries_check_user` ON `chat_attendance_entries` (`check`, `user`)"
       ],
-      "listRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || user = @request.auth.id || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage))",
-      "viewRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || user = @request.auth.id || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage))",
+      "listRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || user = @request.auth.id || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage)) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && room.group = @request.auth.guardian_group)",
+      "viewRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || user = @request.auth.id || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage)) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && room.group = @request.auth.guardian_group)",
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
+    "chat_attendance_tokens": {
+      "type": "base",
+      "fields": {
+        "check": "relation",
+        "created": "autodate",
+        "created_by": "relation",
+        "room": "relation",
+        "token": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_chat_attendance_tokens_check` ON `chat_attendance_tokens` (`check`)"
+      ],
+      "listRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && room.group = @request.auth.guardian_group))",
+      "viewRule": "@request.auth.id != \"\" && (@request.auth.is_superadmin = true || check.created_by = @request.auth.id || (@request.auth.role = \"admin\" && check.pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && room.group = @request.auth.guardian_group))",
       "createRule": null,
       "updateRule": null,
       "deleteRule": null

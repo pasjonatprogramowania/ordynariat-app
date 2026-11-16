@@ -751,9 +751,18 @@
   "chat": {
     "copy": "Kopiuj tekst",
     "actions": {
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "label": "Akcje wiadomości"
     },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishNews": {
+      "title": "Opublikuj jako aktualność",
+      "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",
+      "titleField": "Tytuł",
+      "bodyField": "Treść",
+      "cancel": "Anuluj",
+      "confirm": "Opublikuj"
+    },
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",

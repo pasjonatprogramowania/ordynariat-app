@@ -45,6 +45,7 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
       :to="{ name: 'chat' }"
       icon="mdi-chat-outline"
       :label="t('nav.chat')"
+      :aria-label="unread > 0 ? `${t('nav.chat')}: ${unread}` : t('nav.chat')"
       style="min-height: 44px"
       data-testid="bottom-nav-chat"
     >

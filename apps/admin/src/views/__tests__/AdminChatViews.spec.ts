@@ -16,6 +16,11 @@ const mocks = vi.hoisted(() => ({
   ensureRealtime: vi.fn(),
   markRead: vi.fn(),
   shareHistory: vi.fn(async () => ({ ok: true })),
+  openGroupRoom: vi.fn(async () => ({ id: 'r-new', name: 'Grupa Biała' })),
+  adminReposGroupsListPage: vi.fn(async (_pgId: string, _opts?: { perPage?: number }) => ({
+    ok: true,
+    data: { items: [{ id: 'g1', name: 'Grupa Biała' }], totalItems: 1, page: 1 },
+  })),
 }))
 
 vi.mock('@/stores/chat', () => ({
@@ -83,6 +88,7 @@ vi.mock('@/stores/chat', () => ({
     ensureRealtime: mocks.ensureRealtime,
     markRead: mocks.markRead,
     shareHistory: mocks.shareHistory,
+    openGroupRoom: mocks.openGroupRoom,
   }),
 }))
 
@@ -95,7 +101,13 @@ vi.mock('@/stores/adminContext', () => ({
 
 vi.mock('@/stores/adminSession', () => ({
   adminClient: { fileUrl: () => '' },
-  adminRepos: { mapPoints: { list: vi.fn(async () => ({ ok: true, data: [] })) } },
+  adminRepos: {
+    mapPoints: { list: vi.fn(async () => ({ ok: true, data: [] })) },
+    groups: {
+      listPage: (pilgrimageId: string, options?: { perPage?: number }) =>
+        mocks.adminReposGroupsListPage(pilgrimageId, options ?? { perPage: 200 }),
+    },
+  },
   useAdminSessionStore: () => ({
     userId: 'u-adm',
     user: { id: 'u-adm', role: 'admin', name: 'Organizator' },
@@ -158,6 +170,66 @@ describe('AdminChatViews', () => {
     await flushPromises()
     const muteToggle = document.body.querySelector('[data-testid="chat-mute-toggle"]')
     expect(muteToggle).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('sztab otwiera dialog nowego czatu grupy i zaklada pokoj dla wybranej grupy', async () => {
+    const router = makeRouter()
+    await router.push('/komunikacja')
+    await router.isReady()
+
+    const wrapper = mount(AdminChatListView, {
+      global: {
+        plugins: [Quasar, i18n, router],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    const btn = wrapper.find('[data-testid="chat-new-group-btn"]')
+    expect(btn.exists()).toBe(true)
+    await btn.trigger('click')
+    await flushPromises()
+
+    // Dialog pokazuje grupy z panelu (listPage), nie tylko pusty stan.
+    expect(mocks.adminReposGroupsListPage).toHaveBeenCalledWith('pg1', { perPage: 200 })
+    const dialog = document.body.querySelector('[data-testid="admin-chat-new-group"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Grupa Biała')
+
+    // Kliknięcie grupy zakłada (lub odnajduje) pokój i przechodzi do niego.
+    const groupItem = dialog?.querySelector('[data-testid="admin-chat-group-g1"]')
+    expect(groupItem).not.toBeNull()
+    ;(groupItem as HTMLElement).click()
+    await flushPromises()
+
+    expect(mocks.openGroupRoom).toHaveBeenCalledWith('g1')
+    expect(router.currentRoute.value.name).toBe('admin-chat-room')
+    expect(router.currentRoute.value.params.roomId).toBe('r-new')
+    wrapper.unmount()
+  })
+
+  it('dialog nowego czatu grupy pokazuje pusty stan przy braku grup', async () => {
+    mocks.adminReposGroupsListPage.mockResolvedValueOnce({
+      ok: true,
+      data: { items: [], totalItems: 0, page: 1 },
+    })
+    const router = makeRouter()
+    await router.push('/komunikacja')
+    await router.isReady()
+
+    const wrapper = mount(AdminChatListView, {
+      global: {
+        plugins: [Quasar, i18n, router],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="chat-new-group-btn"]').trigger('click')
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="admin-chat-new-group"]')
+    expect(dialog?.textContent).toContain('Brak grup w tej pielgrzymce')
     wrapper.unmount()
   })
 })

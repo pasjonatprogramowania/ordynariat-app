@@ -178,6 +178,7 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           color="primary"
           icon="mdi-eye-outline"
           class="q-mt-xs q-px-none"
+          style="min-height: 44px"
           data-testid="news-open-detail"
           :label="t('news.openDetail', 'Zobacz w całości')"
           @click="openDetail(item)"
@@ -278,6 +279,7 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
             dense
             icon="mdi-close"
             :aria-label="t('common.close')"
+            style="min-width: 44px; min-height: 44px"
             @click="detailOpen = false"
           />
         </q-card-section>

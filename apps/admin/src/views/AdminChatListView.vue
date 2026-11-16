@@ -63,8 +63,10 @@ const startDirectChat = async (userId: string) => {
     :show-offline-banner="false"
     :loading="chat.loadingRooms"
     :pilgrimage-title="context.active?.name || ''"
+    :can-create-group-chat="Boolean(session.isStaff)"
     @select-room="openRoom"
     @open-new-direct="openNewDirectModal"
+    @open-new-group-chat="showNewGroup = true"
   />
 
   <ChatNewDirectDialog
@@ -76,16 +78,4 @@ const startDirectChat = async (userId: string) => {
   />
 
   <ChatNewGroupDialog v-model="showNewGroup" @open-room="openRoom" />
-
-  <q-btn
-    v-if="session.isStaff"
-    class="q-ma-sm"
-    color="primary"
-    unelevated
-    no-caps
-    icon="mdi-account-group-outline"
-    :label="$t('chat.group.newButton', 'Nowy czat grupy')"
-    data-testid="admin-chat-new-group-btn"
-    @click="showNewGroup = true"
-  />
 </template>

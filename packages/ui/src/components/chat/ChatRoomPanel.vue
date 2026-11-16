@@ -1074,7 +1074,7 @@ const toggleSystemDetails = (id: string) => {
                   data-testid="chat-msg-more-btn"
                   :data-msg-id="m.id"
                   :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
-                  style="min-width: 34px; min-height: 34px"
+                  style="min-width: 44px; min-height: 44px"
                   @click.stop="toggleMessageActions(m.id)"
                 />
               </div>

@@ -125,4 +125,50 @@ describe('NewsView', () => {
 
     expect(share).toHaveBeenCalledTimes(1)
   })
+
+  it('popup "Zobacz w całości" pokazuje pełną treść, autora i załącznik', async () => {
+    repos.news.list.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'news-detail',
+          pilgrimage: 'pil-1',
+          title: 'Zbiórka poranna',
+          body: 'Pierwsza linia treści.\nDruga linia, która jest ukryta na liście.',
+          excerpt: 'Skrót',
+          authorName: 'Jan Przykładowy',
+          authorRole: 'Organizator',
+          publishedAt: '2026-08-12 08:00:00.000Z',
+          isPublished: true,
+          file: 'informacja.pdf',
+        },
+      ],
+    })
+
+    const wrapper = await mountNewsView()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="news-open-detail"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="news-open-detail"]').trigger('click')
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="news-detail-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Zbiórka poranna')
+    // Pełna treść - także linia ukryta clamped na liście.
+    expect(dialog?.textContent).toContain('Druga linia, która jest ukryta na liście.')
+    expect(dialog?.textContent).toContain('Jan Przykładowy')
+    // Załącznik ze storage ma link do API.
+    const link = dialog?.querySelector('a[download]')
+    expect(link?.getAttribute('href')).toContain('/api/files/news/news-detail/informacja.pdf')
+
+    // Zamknięcie dialogu (X) - Quasar usuwa portal po animacji.
+    const close = dialog?.querySelector('[aria-label="Zamknij"]')
+    expect(close).not.toBeNull()
+    ;(close as HTMLElement).click()
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[data-testid="news-detail-dialog"]')).toBeNull()
+    })
+    wrapper.unmount()
+  })
 })

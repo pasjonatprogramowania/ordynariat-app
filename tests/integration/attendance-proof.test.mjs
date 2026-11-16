@@ -81,6 +81,27 @@ test('obecnosc: uczestnik nie ustawi statusu i nie utworzy sprawdzenia', async (
   const pilgrimRec = await makeUser('pielgrzym')
   const pilgrim = await authUser(pilgrimRec.id)
 
+  // Uczestnicy pielgrzymki - endpoint sprawdzania obecności przyjmuje
+  // wyłącznie osoby z `participants` tej pielgrzymki/grupy (ADR-0052 pkt 1).
+  const addParticipant = async (user) => {
+    const r = await api('POST', '/api/collections/participants/records', su, {
+      pilgrimage: pilgrimage.body.id,
+      group: group.body.id,
+      user: user.id,
+      status: 'confirmed',
+      first_name: 'Jan',
+      last_name: 'Testowy',
+      email: `ucz-${uid()}@example.com`,
+      phone: '600100200',
+      consent_processing: true,
+      consent_version: '2026-10-11-v1',
+      consent_marketing: false,
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+  }
+  await addParticipant(pilgrimRec)
+  await addParticipant(guardianRec)
+
   const room = await api(
     'GET',
     '/api/collections/chat_rooms/records?perPage=1&filter=' + encodeURIComponent(`group="${group.body.id}"`),

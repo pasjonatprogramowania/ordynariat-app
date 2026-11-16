@@ -374,9 +374,18 @@
   "chat": {
     "copy": "Kopiuj tekst",
     "actions": {
-      "close": "Zamknij"
+      "close": "Zamknij",
+      "label": "Akcje wiadomości"
     },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishNews": {
+      "title": "Opublikuj jako aktualność",
+      "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",
+      "titleField": "Tytuł",
+      "bodyField": "Treść",
+      "cancel": "Anuluj",
+      "confirm": "Opublikuj"
+    },
     "title": "Czat",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
@@ -419,6 +428,9 @@
       "rodoNote": "Widoczne wyłącznie imię, rola i grupa (bez danych kontaktowych).",
       "staffBadge": "Kadra",
       "startWith": "Napisz 1-na-1"
+    },
+    "group": {
+      "newButton": "Nowy czat grupy"
     },
     "pin": {
       "dialogTitle": "Przypnij lub dodaj ogłoszenie",

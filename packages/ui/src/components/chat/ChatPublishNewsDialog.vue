@@ -6,6 +6,7 @@
  */
 import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar'
 import { computed, ref, watch } from 'vue'
+import { useChatText } from './useChatText.js'
 
 const props = defineProps<{
   modelValue: boolean
@@ -17,6 +18,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'confirm', payload: { title: string; body: string }): void
 }>()
+
+const { t } = useChatText()
 
 const draftTitle = ref(props.title)
 const draftBody = ref(props.body)
@@ -53,30 +56,40 @@ const confirm = (): void => {
   >
     <QCard class="chat-publish-news-dialog">
       <QCardSection>
-        <div class="text-h6">Opublikuj jako aktualność</div>
+        <div class="text-h6">{{ t('chat.publishNews.title', 'Opublikuj jako aktualność') }}</div>
         <div class="text-caption text-grey-7">
-          Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze
-          poprawić.
+          {{
+            t(
+              'chat.publishNews.hint',
+              'Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.',
+            )
+          }}
         </div>
       </QCardSection>
       <QCardSection class="q-gutter-sm">
-        <QInput v-model="draftTitle" outlined dense label="Tytuł" data-testid="chat-publish-news-title" />
+        <QInput
+          v-model="draftTitle"
+          outlined
+          dense
+          :label="t('chat.publishNews.titleField', 'Tytuł')"
+          data-testid="chat-publish-news-title"
+        />
         <QInput
           v-model="draftBody"
           outlined
           type="textarea"
           :rows="6"
-          label="Treść"
+          :label="t('chat.publishNews.bodyField', 'Treść')"
           data-testid="chat-publish-news-body"
         />
       </QCardSection>
       <QCardActions align="right">
-        <QBtn flat no-caps label="Anuluj" @click="close" />
+        <QBtn flat no-caps :label="t('chat.publishNews.cancel', 'Anuluj')" @click="close" />
         <QBtn
           color="primary"
           unelevated
           no-caps
-          label="Opublikuj"
+          :label="t('chat.publishNews.confirm', 'Opublikuj')"
           :disable="!canConfirm"
           data-testid="chat-publish-news-confirm"
           @click="confirm"

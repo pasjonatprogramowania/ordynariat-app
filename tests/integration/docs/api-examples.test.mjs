@@ -129,6 +129,7 @@ try {
 
   const participant = (await api('POST', '/api/collections/participants/records', token, {
     pilgrimage: pg.id,
+    group: group.id,
     user: user.id,
     first_name: 'Jan',
     last_name: 'Kowalski',
@@ -138,6 +139,24 @@ try {
     status: 'pending',
   })).body
   sub.$PARTICIPANT_ID = participant.id
+
+  // Pokój czatu grupy + sprawdzenie obecności z tokenem QR (ADR-0052).
+  // Przykłady w `api.md` używają $ROOM_ID / $CHECK_ID / $QR_TOKEN.
+  const chatRoom = (await api('POST', '/api/ordynariat/chat/rooms', token, {
+    group: group.id,
+  })).body
+  assert.ok(chatRoom?.id, `brak pokoju czatu grupy: ${JSON.stringify(chatRoom)}`)
+  sub.$ROOM_ID = chatRoom.id
+
+  const check = (await api('POST', '/api/ordynariat/chat/attendance', token, {
+    room: chatRoom.id,
+    title: 'Zbiórka API',
+    deadline: '2030-08-15T08:00:00.000Z',
+    userIds: [user.id],
+  })).body
+  assert.ok(check?.id && check?.qrToken, `brak sprawdzenia obecności: ${JSON.stringify(check)}`)
+  sub.$CHECK_ID = check.id
+  sub.$QR_TOKEN = check.qrToken
 
   const favDel = (await api('POST', '/api/collections/favorites/records', token, {
     user: user.id,

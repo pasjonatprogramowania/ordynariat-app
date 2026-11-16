@@ -43,7 +43,13 @@ routerAdd('POST', '/api/ordynariat/chat/rooms', (e) => {
     allowed = true
   } else if (role === 'admin' && assigned && assigned === pgId) {
     allowed = true
-  } else if (role === 'opiekun' && guardianGroup && guardianGroup === groupId) {
+  } else if (
+    role === 'opiekun' &&
+    guardianGroup &&
+    guardianGroup === groupId &&
+    assigned &&
+    assigned === pgId
+  ) {
     allowed = true
   }
   if (!allowed) return e.json(403, { code: 'forbidden' })

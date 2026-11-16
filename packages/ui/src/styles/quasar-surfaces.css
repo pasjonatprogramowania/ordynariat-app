@@ -1616,6 +1616,8 @@ main.q-page:has(.chat-room-page) {
 
 .chat-filter-toggle {
   position: relative;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .chat-mentions-badge {
