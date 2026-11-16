@@ -553,6 +553,7 @@ const confirmPublishNews = (payload: { title: string; body: string }): void => {
 
 const copyMessage = async (m: ChatMessage): Promise<void> => {
   activePickerId.value = null
+  actionsForId.value = null
   const ok = await copyText(m.body)
   if (!ok) return
   copiedId.value = m.id
@@ -564,6 +565,7 @@ const copyMessage = async (m: ChatMessage): Promise<void> => {
 const startReply = (m: ChatMessage) => {
   replyTarget.value = m
   activePickerId.value = null
+  actionsForId.value = null
 }
 
 const openAnnouncementDialog = () => {
@@ -573,6 +575,7 @@ const openAnnouncementDialog = () => {
 
 const openPinForMessage = (m: ChatMessage) => {
   activePickerId.value = null
+  actionsForId.value = null
   pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.body }
   showAnnouncementDialog.value = true
 }
