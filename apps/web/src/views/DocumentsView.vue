@@ -110,7 +110,9 @@ const fetchDocuments = async (): Promise<void> => {
   documents.value = []
   try {
     const repos = await session.loadRepos()
-    const result = await repos.documents.list(id)
+    // `fresh: true` - dokumenty moga byc dodane w trakcie pielgrzymki;
+    // przy braku sieci repo zwraca ostatnia wersje (stale) zamiast bledu.
+    const result = await repos.documents.list(id, { fresh: true })
     if (current !== requestId) return
     if (!result.ok) {
       const saved = readOfflineDocuments().filter((doc) => doc.isPublished)

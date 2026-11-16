@@ -25,6 +25,7 @@ import { isQuotaExceededError } from './storage.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
+const MINUTE = 60 * 1000
 
 /** Czas życia wpisu per kolekcja (F-06 § 4). */
 const TTL_MS: Record<string, number> = {
@@ -34,7 +35,10 @@ const TTL_MS: Record<string, number> = {
   [COLLECTIONS.prayers]: 24 * HOUR,
   [COLLECTIONS.planDays]: 6 * HOUR,
   [COLLECTIONS.events]: 6 * HOUR,
-  [COLLECTIONS.pilgrimageDocuments]: 6 * HOUR,
+  // Aktualnosci i dokumenty zmieniaja sie w trakcie pielgrzymki (zmiana
+  // zbiórki, regulamin) - 10 minut, inaczej pielgrzym widzi wczorajsza wersje.
+  [COLLECTIONS.news]: 10 * MINUTE,
+  [COLLECTIONS.pilgrimageDocuments]: 10 * MINUTE,
   [COLLECTIONS.mapPoints]: 7 * DAY,
   [COLLECTIONS.mapRoutes]: 7 * DAY,
 }

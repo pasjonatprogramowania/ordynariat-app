@@ -111,7 +111,7 @@ describe('DocumentsView', () => {
 
     const wrapper = await mountDocumentsView()
 
-    expect(repos.documents.list).toHaveBeenCalledWith('p1')
+    expect(repos.documents.list).toHaveBeenCalledWith('p1', { fresh: true })
     expect(wrapper.text()).toContain('Regulamin')
     expect(wrapper.text()).toContain('Zasady marszu.')
     expect(wrapper.text()).toContain('Podgląd')
@@ -147,7 +147,7 @@ describe('DocumentsView', () => {
 
     const wrapper = await mountDocumentsView()
 
-    expect(repos.documents.list).toHaveBeenCalledWith('p1')
+    expect(repos.documents.list).toHaveBeenCalledWith('p1', { fresh: true })
     expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
     expect(wrapper.text()).toContain('Brak dokumentów dla tej pielgrzymki.')
   })

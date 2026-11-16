@@ -50,7 +50,7 @@ describe('NewsView', () => {
 
     const wrapper = await mountNewsView()
 
-    expect(repos.news.list).toHaveBeenCalledWith('pil-1', { sort: '-published_at' })
+    expect(repos.news.list).toHaveBeenCalledWith('pil-1', { sort: '-published_at', fresh: true })
     expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
     expect(wrapper.text()).toContain('Brak aktualności')
   })

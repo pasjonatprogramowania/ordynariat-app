@@ -1113,6 +1113,12 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   transition: background 0.25s ease;
 }
 
+/* Aktywna wiadomosc (popup emoji / pasek akcji) - lekkie powiekszenie. */
+.chat-msg-row--active .chat-msg-bubble {
+  transform: scale(1.02);
+  transition: transform 0.18s ease;
+}
+
 .chat-msg-row--mine {
   justify-content: flex-end;
 }

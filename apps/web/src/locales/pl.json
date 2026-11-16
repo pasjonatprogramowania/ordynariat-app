@@ -243,6 +243,7 @@
     }
   },
   "news": {
+    "openDetail": "Zobacz w całości",
     "title": "Aktualności",
     "empty": "Brak aktualności.",
     "file": "Pobierz plik",
@@ -372,6 +373,9 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "actions": {
+      "close": "Zamknij"
+    },
     "publishAsNews": "Opublikuj jako aktualność",
     "title": "Czat",
     "emptyRooms": "Brak dostępnych pokoi czatu.",

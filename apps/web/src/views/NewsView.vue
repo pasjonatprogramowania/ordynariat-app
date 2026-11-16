@@ -45,6 +45,18 @@ const openImage = (url?: string): void => {
   lightboxOpen.value = true
 }
 
+/**
+ * Szczegóły aktualności w popupie - pełna treść, zdjęcie i załączniki.
+ * Karta na liście zostaje skrócona (tytuł + skrót), a reszta w oknie.
+ */
+const detailItem = ref<NewsItem | null>(null)
+const detailOpen = ref(false)
+
+const openDetail = (item: NewsItem): void => {
+  detailItem.value = item
+  detailOpen.value = true
+}
+
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
   const filename = field === 'image' ? item.image : item.file
@@ -104,7 +116,11 @@ const fetchNews = async (): Promise<void> => {
   items.value = []
   try {
     const repos = await session.loadRepos()
-    const result = await repos.news.list(id, { sort: '-published_at' })
+    // `fresh: true` - aktualnosci zmieniaja sie w trakcie pielgrzymki
+    // (zmiana zbiórki, odwolanie). Bez tego pielgrzym widzi wersje sprzed
+    // 10 minut, bo lista jest z cache; przy braku sieci repo zwraca wersje
+    // ostatnia (stale) zamiast bledu.
+    const result = await repos.news.list(id, { sort: '-published_at', fresh: true })
     if (current !== requestId) return
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
@@ -154,7 +170,18 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         </div>
 
         <p v-if="item.excerpt" class="text-body2 q-mt-sm news-text">{{ item.excerpt }}</p>
-        <p class="text-body2 q-mt-sm news-text">{{ item.body }}</p>
+        <p class="text-body2 q-mt-sm news-text ellipsis-3">{{ item.body }}</p>
+
+        <q-btn
+          flat
+          no-caps
+          color="primary"
+          icon="mdi-eye-outline"
+          class="q-mt-xs q-px-none"
+          data-testid="news-open-detail"
+          :label="t('news.openDetail', 'Zobacz w całości')"
+          @click="openDetail(item)"
+        />
 
         <button
           v-if="imageSrc(item)"
@@ -235,6 +262,66 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         <q-img :src="lightboxUrl" fit="contain" class="news-lightbox__image" />
       </q-card>
     </q-dialog>
+
+    <q-dialog v-model="detailOpen" data-testid="news-detail-dialog">
+      <q-card v-if="detailItem" style="width: min(94vw, 640px); max-height: 90vh">
+        <q-card-section class="row items-start justify-between q-gutter-x-sm">
+          <div>
+            <div class="text-h6">{{ detailItem.title }}</div>
+            <div v-if="dateLabel(detailItem)" class="text-caption text-grey-7">
+              {{ t('news.publishedAt') }}: {{ dateLabel(detailItem) }}
+            </div>
+          </div>
+          <q-btn
+            flat
+            round
+            dense
+            icon="mdi-close"
+            :aria-label="t('common.close')"
+            @click="detailOpen = false"
+          />
+        </q-card-section>
+        <q-separator />
+        <q-card-section style="overflow: auto">
+          <q-img
+            v-if="imageSrc(detailItem)"
+            :src="imageSrc(detailItem)"
+            :alt="detailItem.title"
+            fit="contain"
+            class="q-mb-md"
+            style="max-height: 320px"
+          />
+          <p v-if="detailItem.excerpt" class="text-body2 q-mt-none news-text">
+            {{ detailItem.excerpt }}
+          </p>
+          <p class="text-body2 news-text">{{ detailItem.body }}</p>
+          <div v-if="detailItem.authorName" class="text-caption text-grey-7 q-mt-md">
+            {{ t('news.author') }}: <strong>{{ detailItem.authorName }}</strong>
+          </div>
+          <a
+            v-if="fileHref(detailItem)"
+            class="news-resource q-mt-sm"
+            :href="fileHref(detailItem)"
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+          >
+            <q-icon name="mdi-download" size="20px" />
+            <span>{{ attachmentName(detailItem) }}</span>
+          </a>
+          <a
+            v-if="detailItem.linkUrl"
+            class="news-resource q-mt-sm"
+            :href="detailItem.linkUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <q-icon name="mdi-link-variant" size="20px" />
+            <span class="ellipsis">{{ detailItem.linkTitle || t('news.link') }}</span>
+          </a>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 
@@ -246,6 +333,14 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
 
 .news-text {
   white-space: pre-wrap;
+}
+
+/* Skrot tresci na liscie - pelna wersja w popupie "Zobacz w calosci". */
+.ellipsis-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .news-image-button {

@@ -4,8 +4,15 @@
  * QTab/QRouteTab (z TouchPan) nie jest potrzebny do pierwszego malowania.
  */
 import { useI18n } from 'vue-i18n'
+import { computed } from 'vue'
+import { useChatStore } from '@/stores/chat'
 
 const { t } = useI18n()
+const chat = useChatStore()
+
+/** Liczba nieprzeczytanych wiadomości - plomba przy ikonie czatu. */
+const unread = computed(() => chat.totalUnread)
+const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 </script>
 
 <template>
@@ -39,6 +46,17 @@ const { t } = useI18n()
       icon="mdi-chat-outline"
       :label="t('nav.chat')"
       style="min-height: 44px"
-    />
+      data-testid="bottom-nav-chat"
+    >
+      <q-badge
+        v-if="unread > 0"
+        color="negative"
+        floating
+        rounded
+        :label="badge"
+        data-testid="bottom-nav-chat-badge"
+        style="top: 2px; right: 4px"
+      />
+    </q-route-tab>
   </q-tabs>
 </template>

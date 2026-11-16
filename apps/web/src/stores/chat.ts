@@ -311,6 +311,18 @@ export const useChatStore = defineStore('chat', () => {
     realtime.subscribe('chat_rooms', (_ev) => {
       void loadRooms()
     })
+    // Zmiana wpisu obecnosci (potwierdzenie skanem) ma byc widoczna od razu
+    // u sztabu, bez przeladowania pokoju. Subskrybujemy TYLKO wpisy - nie
+    // sprawdzenia: rekord sprawdzenia zawiera token QR, a czytac go moga
+    // wszyscy uczestnicy pielgrzymki, wiec realtime ujawnilby im token.
+    realtime.subscribe('chat_attendance_entries', (ev) => {
+      const rec = ev.record as { check?: string }
+      const checkId = String(rec?.check || '')
+      if (!checkId) return
+      for (const check of Object.values(attendanceChecks.value)) {
+        if (check.id === checkId) void loadAttendance(check.room)
+      }
+    })
     realtime.subscribe('chat_reactions', (ev) => {
       const rec = ev.record as { message?: string }
       if (rec?.message) void loadReactions(String(rec.message))
@@ -678,6 +690,12 @@ export const useChatStore = defineStore('chat', () => {
     Object.values(mentionsByRoom.value).reduce((sum, n) => sum + n, 0),
   )
 
+  /**
+   * Liczba nieprzeczytanych wiadomości w czacie (suma po pokojach).
+   * Znak przy ikonie czatu na dolnym pasku; 0 = brak plomby.
+   */
+  const totalUnread = computed(() => Object.values(unreadCounts.value).reduce((sum, n) => sum + n, 0))
+
   const lastBodies = computed(() => {
     const out: Record<string, string> = {}
     for (const r of rooms.value) {
@@ -753,6 +771,7 @@ export const useChatStore = defineStore('chat', () => {
     unreadCounts,
     mentionsByRoom,
     totalUnreadMentions,
+    totalUnread,
     lastBodies,
     realtimeConnected,
     activePilgrimageId,

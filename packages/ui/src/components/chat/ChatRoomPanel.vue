@@ -54,8 +54,10 @@ import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
+import ChatMessageActionsBar from './ChatMessageActionsBar.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
 import ChatPollCard from './ChatPollCard.vue'
+import ChatPublishNewsDialog from './ChatPublishNewsDialog.vue'
 import ChatRoomInfoDialog from './ChatRoomInfoDialog.vue'
 import { useChatText } from './useChatText.js'
 
@@ -154,6 +156,8 @@ const dragActive = ref(false)
 const explicitMentionIds = ref<string[]>([])
 const replyTarget = ref<ChatMessage | null>(null)
 const activePickerId = ref<string | null>(null)
+/** Wiadomość, dla której otwarty jest pasek akcji na dole czatu. */
+const actionsForId = ref<string | null>(null)
 const copiedId = ref<string | null>(null)
 const highlightedMessageId = ref<string | null>(null)
 const expandedSystemIds = ref<Record<string, boolean>>({})
@@ -222,6 +226,9 @@ const startLongPress = (msgId: string, x: number, y: number) => {
     suppressClickMessageId = msgId
     resetSwipe()
     activePickerId.value = msgId
+    // Dłuższe przytrzymanie na telefonie = 3 kropki: emoji nad wiadomością
+    // i pasek akcji na dole czatu.
+    actionsForId.value = msgId
   }, LONG_PRESS_MS)
 }
 
@@ -282,6 +289,19 @@ const onTouchEnd = (m: ChatMessage) => {
 const togglePicker = (msgId: string) => {
   activePickerId.value = activePickerId.value === msgId ? null : msgId
 }
+
+/** Pasek akcji na dole czatu - otwierany 3 kropkami lub dłuższym przytrzymaniem. */
+const toggleActions = (msgId: string): void => {
+  actionsForId.value = actionsForId.value === msgId ? null : msgId
+}
+
+/** 3 kropki: emoji nad wiadomością + pasek akcji na dole czatu. */
+const toggleMessageActions = (msgId: string): void => {
+  togglePicker(msgId)
+  toggleActions(msgId)
+}
+
+const actionsMessage = computed(() => props.messages.find((m) => m.id === actionsForId.value) ?? null)
 
 const onBubbleClick = (msgId: string, ev?: Event) => {
   if (suppressClickMessageId === msgId) {
@@ -510,13 +530,25 @@ const scrollToMessage = (messageId: string) => {
   }, 1800)
 }
 
-/** Pierwsza linia wiadomości jako tytuł szkicu aktualności. */
-const publishAsNews = (m: ChatMessage): void => {
-  activePickerId.value = null
+/**
+ * Publikacja wiadomosci jako aktualnosci idzie przez potwierdzenie:
+ * sztab widzi tresc, moze ja poprawic i dopiero potem potwierdza.
+ */
+const publishDialogOpen = ref(false)
+const publishDraft = ref({ title: '', body: '' })
+
+const openPublishNews = (m: ChatMessage): void => {
   const body = m.body.trim()
   if (!body) return
+  activePickerId.value = null
+  actionsForId.value = null
   const firstLine = body.split('\n')[0]?.trim() || body
-  emit('publishNews', { title: firstLine.slice(0, 200), body })
+  publishDraft.value = { title: firstLine.slice(0, 200), body }
+  publishDialogOpen.value = true
+}
+
+const confirmPublishNews = (payload: { title: string; body: string }): void => {
+  emit('publishNews', payload)
 }
 
 const copyMessage = async (m: ChatMessage): Promise<void> => {
@@ -857,6 +889,7 @@ const toggleSystemDetails = (id: string) => {
               'chat-msg-row--other': !isMine(m) && m.type !== 'system',
               'chat-msg-row--system': m.type === 'system',
               'chat-msg-row--highlight': highlightedMessageId === m.id,
+              'chat-msg-row--active': activePickerId === m.id || actionsForId === m.id,
             }"
           >
             <div v-if="m.type === 'system'" class="chat-system-pill" :data-testid="`chat-msg-${m.id}`">
@@ -939,38 +972,6 @@ const toggleSystemDetails = (id: string) => {
                       @click.stop="startReply(m)"
                     >
                       <QIcon name="mdi-reply" size="18px" />
-                    </button>
-                    <button
-                      v-if="m.body"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-copy-btn"
-                      :aria-label="t('chat.copy', 'Kopiuj tekst')"
-                      :title="t('chat.copy', 'Kopiuj tekst')"
-                      @click.stop="copyMessage(m)"
-                    >
-                      <QIcon :name="copiedId === m.id ? 'mdi-check' : 'mdi-content-copy'" size="18px" />
-                    </button>
-                    <button
-                      v-if="canPublishNews && m.body"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-publish-news-btn"
-                      :aria-label="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
-                      :title="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
-                      @click.stop="publishAsNews(m)"
-                    >
-                      <QIcon name="mdi-newspaper-plus" size="18px" />
-                    </button>
-                    <button
-                      v-if="isStaff"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-pin-btn"
-                      :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
-                      @click.stop="openPinForMessage(m)"
-                    >
-                      <QIcon name="mdi-pin" size="18px" />
                     </button>
                   </div>
 
@@ -1071,7 +1072,7 @@ const toggleSystemDetails = (id: string) => {
                   :data-msg-id="m.id"
                   :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
                   style="min-width: 34px; min-height: 34px"
-                  @click.stop="togglePicker(m.id)"
+                  @click.stop="toggleMessageActions(m.id)"
                 />
               </div>
             </div>
@@ -1124,6 +1125,17 @@ const toggleSystemDetails = (id: string) => {
     </div>
 
     <div v-if="tab === 'messages'" class="chat-composer-wrap" @click.stop @paste="onPasteFiles">
+      <ChatMessageActionsBar
+        :message="actionsMessage"
+        :can-pin="isStaff"
+        :can-publish-news="canPublishNews"
+        @reply="actionsMessage && startReply(actionsMessage)"
+        @copy="actionsMessage && copyMessage(actionsMessage)"
+        @pin="actionsMessage && openPinForMessage(actionsMessage)"
+        @publish-news="actionsMessage && openPublishNews(actionsMessage)"
+        @close="actionsForId = null"
+      />
+
       <QBanner
         v-if="activeComposerError"
         dense
@@ -1296,6 +1308,13 @@ const toggleSystemDetails = (id: string) => {
         />
       </form>
     </div>
+
+    <ChatPublishNewsDialog
+      v-model="publishDialogOpen"
+      :title="publishDraft.title"
+      :body="publishDraft.body"
+      @confirm="confirmPublishNews"
+    />
 
     <ChatAttendanceDialog
       v-model="showAttendanceDialog"

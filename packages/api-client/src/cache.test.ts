@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLLECTIONS } from '@ordynariat/shared'
 import {
   cacheKey,
   cachedResult,
@@ -6,6 +7,7 @@ import {
   clearCache,
   readCache,
   staleWhileRevalidate,
+  ttlFor,
   writeCache,
 } from './cache.js'
 import { fail, ok } from './result.js'
@@ -130,6 +132,13 @@ describe('cache', () => {
     clearCache()
 
     expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+
+  it('aktualnosci i dokumenty maja krotki TTL - zmieniaja sie w trakcie pielgrzymki', () => {
+    expect(ttlFor(COLLECTIONS.news)).toBeLessThanOrEqual(15 * 60 * 1000)
+    expect(ttlFor(COLLECTIONS.pilgrimageDocuments)).toBeLessThanOrEqual(15 * 60 * 1000)
+    // Tresc statyczna (plan, pieśni) moze leżec w cache dlużej.
+    expect(ttlFor(COLLECTIONS.songs)).toBeGreaterThan(ttlFor(COLLECTIONS.news))
   })
 
   it('clearCache panelu nie usuwa cache pielgrzyma', () => {
