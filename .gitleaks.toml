@@ -22,7 +22,9 @@ regexTarget = "match"
 paths = [
   '''tests/fixtures/.*''',
   '''tests/factories/.*''',
-  '''docs/.*\.md''',
+  '''tests/integration/.*''',
+  '''docs/adr/.*\.md''',
+  '''docs/architecture/.*\.md''',
   '''apps/api/seed/.*''',
   '''\.gitleaks\.toml$''',
   # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
@@ -37,4 +39,6 @@ regexes = [
   '''sekret-tajny-123''',
   # Atrapy tokenów w teście porównania kodu QR (apps/api/tests/attendance-qr.test.mjs).
   '''abc123def45[67]''',
+  # Kod fikcyjny w testach integracyjnych (gdpr.test.mjs).
+  '''000000''',
 ]
