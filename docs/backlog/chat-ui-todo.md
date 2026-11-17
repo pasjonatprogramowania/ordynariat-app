@@ -63,6 +63,11 @@ ical/pilgrimage/rate-limit 17/17, api-examples znów się wykonuje (SU 200).
 CI PR #328: Gitleaks PASS (allowlistę fikcyjnego hasła), Bramki repo PASS,
 Licencje PASS, Trivy PASS; reszta w toku.
 
+Znany limit: `api-examples` w pełnym `run-all` pomija się z
+`check_create_failed` (współdzielony serwer 8091 i stan testów), ale ten sam
+test uruchomiony samodzielnie przechodzi 1/1 — brak wpływu na funkcje
+produkcyjne (wszystkie endpointy zweryfikowane też live).
+
 ## Zadania
 
 - [x] **T-1 Pasek akcji wiadomości** — opisy słowne pod ikonami (Odpowiedz /
