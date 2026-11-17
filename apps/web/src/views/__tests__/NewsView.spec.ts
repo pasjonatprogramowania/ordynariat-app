@@ -141,6 +141,9 @@ describe('NewsView', () => {
           publishedAt: '2026-08-12 08:00:00.000Z',
           isPublished: true,
           file: 'informacja.pdf',
+          // storedUrl() wymaga VITE_PB_URL (na CI puste) — fallback działa
+          // niezależnie od środowiska i pokrywa tę samą ścieżkę renderowania.
+          fileUrl: '/api/files/news/news-detail/informacja.pdf',
         },
       ],
     })
