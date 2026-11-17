@@ -57,8 +57,11 @@ ADR-0053: `POST /chat/groups [200]` → `POST /chat/rooms [200]` → przekierowa
 
 `ci:lint`, `typecheck`, `ci:build` (171,6/250 kB), `docs:check`,
 `backlog:validate` — zielone; vitest 1508 + 94 + 284 — zielone.
-Integracja (prawdziwy PB): 248/248 w poprzednim przebiegu; 3 testy z portu
-8099 przeniesione na 8111 (17/17 PASS) — pełny przebieg kończony ponownie.
+Integracja (prawdziwy PB): 247/249 → po poprawkach W-5/W-6/W-7 pełny
+przebieg finalny; testy punktowe: chat-group-room 1/1, optimistic 4/4,
+ical/pilgrimage/rate-limit 17/17, api-examples znów się wykonuje (SU 200).
+CI PR #328: Gitleaks PASS (allowlistę fikcyjnego hasła), Bramki repo PASS,
+Licencje PASS, Trivy PASS; reszta w toku.
 
 ## Zadania
 
