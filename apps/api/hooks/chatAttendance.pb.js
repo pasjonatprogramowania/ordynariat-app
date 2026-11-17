@@ -19,6 +19,10 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   var userIds = Array.isArray(body.userIds) ? body.userIds.map(String).filter(Boolean) : []
   if (!roomId || !title || !deadline || !userIds.length) return e.json(400, { code: 'missing_fields' })
   if (isNaN(Date.parse(deadline))) return e.json(400, { code: 'invalid_deadline' })
+  // Deadline w przeszlosci - sztab nie moze zalozyc sprawdzenia po terminie.
+  if (Date.parse(deadline) <= Date.now()) return e.json(400, { code: 'deadline_in_past' })
+  // Limit osob na sprawdzenie - bez niego jeden request tworzy dowolna liczbe wpisow.
+  if (userIds.length > 200) return e.json(400, { code: 'too_many_users' })
 
   var room = null
   try {
@@ -39,7 +43,17 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   if (String(room.getString('room_type') || '') === 'direct')
     return e.json(400, { code: 'direct_not_allowed' })
 
+  // Tylko uczestnicy tej pielgrzymki/pokoju moga byc zaproszeni - inaczej
+  // wpis osoby z innej pielgrzymki wycieklby przez liste wpisow.
   var pgId = String(room.getString('pilgrimage') || '')
+  var groupId = String(room.getString('group') || '')
+  var allowedIds = att.membersOf($app, pgId, groupId)
+  var filteredIds = []
+  for (var u = 0; u < userIds.length; u++) {
+    if (allowedIds.indexOf(userIds[u]) !== -1) filteredIds.push(userIds[u])
+  }
+  if (!filteredIds.length) return e.json(400, { code: 'no_valid_users' })
+
   var names = att.namesMap($app, pgId)
   var check = null
   try {
@@ -51,21 +65,52 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
       title: title,
       deadline: deadline.replace('T', ' '),
       status: 'open',
-      // Jeden kod QR na sprawdzenie; token jest dowodem poprawnego skanowania.
-      qr_token: $security.randomString(24),
     })
     $app.save(check)
   } catch (_e) {
     return e.json(500, { code: 'check_create_failed' })
   }
 
+  // Token QR trzymamy osobno (`chat_attendance_tokens`) - pole w rekordzie
+  // sprawdzenia czytaja wszyscy uczestnicy pielgrzymki, a token jest dowodem.
+  var qrToken = ''
+  try {
+    var tokenCol = $app.findCollectionByNameOrId('chat_attendance_tokens')
+    var tokenRec = new Record(tokenCol, {
+      check: String(check.id),
+      room: roomId,
+      created_by: authId,
+      token: $security.randomString(24),
+    })
+    $app.save(tokenRec)
+    qrToken = String(tokenRec.get('token') || '')
+  } catch (_e) {
+    try {
+      $app.delete(check)
+    } catch (_e2) {}
+    return e.json(500, { code: 'token_create_failed' })
+  }
+
   try {
     var entryCol = $app.findCollectionByNameOrId('chat_attendance_entries')
-    for (var i = 0; i < userIds.length; i++) {
-      var rec = new Record(entryCol, { check: check.id, user: userIds[i], status: 'pending' })
+    for (var i = 0; i < filteredIds.length; i++) {
+      var rec = new Record(entryCol, {
+        check: check.id,
+        user: filteredIds[i],
+        status: 'pending',
+        room: roomId,
+      })
       $app.save(rec)
     }
   } catch (_e) {
+    // Brak orphanow: check i token nie maja zadnych wpisow - kasujemy calkowicie.
+    try {
+      $app.delete(check)
+      var tokenRows = $app.findRecordsByFilter('chat_attendance_tokens', 'check = {:cid}', '', 5, 0, {
+        cid: String(check.id),
+      })
+      for (var t = 0; tokenRows && t < tokenRows.length; t++) $app.delete(tokenRows[t])
+    } catch (_e2) {}
     return e.json(500, { code: 'entries_create_failed' })
   }
 
@@ -81,7 +126,7 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
       group: String(room.getString('group') || ''),
       room_type: String(room.getString('room_type') || 'group'),
       dm_participants: helpers.readStringArrayField(room, 'dm_participants'),
-      mentions: userIds.slice(),
+      mentions: filteredIds.slice(),
       system_kind: 'attendance',
       system_meta: { checkId: String(check.id), title: title, deadline: deadline },
     })
@@ -92,7 +137,9 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     /* wiadomość nie jest krytyczna */
   }
 
-  return e.json(200, att.checkJson($app, check, names, true))
+  var json = att.checkJson($app, check, names, true)
+  if (qrToken) json.qrToken = qrToken
+  return e.json(200, json)
 })
 
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
@@ -188,8 +235,10 @@ routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
     return e.json(409, { code: 'deadline_passed' })
 
   // Wartość zeskanowanego kodu QR musi zgadzać się z tokenem tego sprawdzenia.
+  // Porównanie w constant time, żeby długość tokenu nie wyciekała przez czas odpowiedzi.
   var body = (info && info.body) || {}
-  if (!qr.tokenMatches(check.get('qr_token'), body.code)) return e.json(400, { code: 'invalid_qr' })
+  if (!qr.tokenMatches(att.tokenFor($app, String(check.id)), body.code))
+    return e.json(400, { code: 'invalid_qr' })
 
   var entry = null
   try {

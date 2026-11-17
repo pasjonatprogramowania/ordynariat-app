@@ -685,11 +685,11 @@ onBeforeUnmount(() => map?.remove())
             />
             <div v-if="filtersOpen" class="map-filter-menu" role="menu">
               <label class="map-filter-item">
-                <input type="checkbox" v-model="showRoutes" data-testid="map-filter-route" @change="draw" />
+                <input v-model="showRoutes" type="checkbox" data-testid="map-filter-route" @change="draw" />
                 <span>{{ t('map.route') }}</span>
               </label>
               <label class="map-filter-item">
-                <input type="checkbox" v-model="showSaved" data-testid="map-filter-saved" @change="draw" />
+                <input v-model="showSaved" type="checkbox" data-testid="map-filter-saved" @change="draw" />
                 <span>{{
                   t('map.saved', { count: library.mapPoints.length + userPoints.points.length })
                 }}</span>

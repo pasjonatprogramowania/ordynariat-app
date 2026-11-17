@@ -29,8 +29,42 @@ function staffAllowed(auth, room) {
     pg = ''
   }
   if (role === 'admin') return pg !== '' && pg === String(auth.getString('assigned_pilgrimage') || '')
-  if (role === 'opiekun') return true
+  // Opiekun: tylko wlasna pielgrzymka i (dla pokoju grupowego) wlasna grupa
+  // albo grupa, ktora sam zalozyl z czatu (ADR-0053, `groups.created_by`).
+  if (role === 'opiekun') {
+    if (pg !== String(auth.getString('assigned_pilgrimage') || '')) return false
+    var g = ''
+    try {
+      g = String(room.getString('group') || '')
+    } catch (_e) {
+      g = ''
+    }
+    if (g === '') return true
+    if (g === String(auth.getString('guardian_group') || '')) return true
+    return helpers.groupCreatedBy($app, g) === String(auth.id || '')
+  }
   return false
+}
+
+/**
+ * Uczestnicy pielgrzymki (lub pokoju grupowego) - id użytkowników.
+ * Używane przy tworzeniu sprawdzenia obecności, żeby zaprosić można było
+ * wyłącznie osoby z tej samej pielgrzymki/pokoju.
+ */
+function membersOf($app, pgId, groupId) {
+  var out = []
+  try {
+    var filter = groupId
+      ? 'pilgrimage = {:pg} && group = {:grp} && status != "cancelled"'
+      : 'pilgrimage = {:pg} && status != "cancelled"'
+    var params = groupId ? { pg: pgId, grp: groupId } : { pg: pgId }
+    var rows = $app.findRecordsByFilter('participants', filter, '', 5000, 0, params)
+    for (var i = 0; rows && i < rows.length; i++) {
+      var uid = String(rows[i].get('user') || '')
+      if (uid && out.indexOf(uid) === -1) out.push(uid)
+    }
+  } catch (_e) {}
+  return out
 }
 
 function namesMap($app, pgId) {
@@ -52,6 +86,26 @@ function entriesFor($app, checkId) {
   } catch (_e) {
     return []
   }
+}
+
+/**
+ * Token kodu QR trzymany w osobnej kolekcji `chat_attendance_tokens` -
+ * czytaja go tylko sztab (tworca sprawdzenia, admin, opiekun grupy).
+ * W `chat_attendance_checks` tokenu nie ma, bo pole czytaja wszyscy
+ * uczestnicy pielgrzymki, a token jest dowodem skanowania.
+ */
+function tokenFor($app, checkId) {
+  try {
+    var records = $app.findRecordsByFilter(
+      'chat_attendance_tokens',
+      'check = "' + String(checkId).replace(/"/g, '') + '"',
+      '',
+      1,
+      0,
+    )
+    if (records && records.length) return String(records[0].get('token') || '')
+  } catch (_e) {}
+  return ''
 }
 
 function checkJson($app, check, names, includeToken) {
@@ -86,16 +140,19 @@ function checkJson($app, check, names, includeToken) {
   var message = String(check.get('message') || '')
   if (message) payload.message = message
   // Token kodu QR widzi tylko sztab - inaczej każdy członek pokoju mógłby
-  // potwierdzić obecność bez skanowania wydrukowanego kodu.
-  if (includeToken) payload.qrToken = String(check.get('qr_token') || '')
+  // potwierdzić obecność bez skanowania wydrukowanego kodu. Token leży
+  // w `chat_attendance_tokens`, nie w rekordzie sprawdzenia.
+  if (includeToken) payload.qrToken = tokenFor($app, String(check.id))
   return payload
 }
 
 module.exports = {
   isSuperuser: isSuperuser,
   staffAllowed: staffAllowed,
+  membersOf: membersOf,
   namesMap: namesMap,
   entriesFor: entriesFor,
+  tokenFor: tokenFor,
   checkJson: checkJson,
   sanitizeText: helpers.sanitizeText,
   readStringArrayField: helpers.readStringArrayField,

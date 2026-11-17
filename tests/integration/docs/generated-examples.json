@@ -76,6 +76,37 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-attendance-confirm",
+    "method": "POST",
+    "path": "/api/ordynariat/chat/attendance/$CHECK_ID/confirm",
+    "headers": {
+      "Authorization": "$USER_TOKEN",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "code": "$QR_TOKEN"
+    },
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-attendance-create",
+    "method": "POST",
+    "path": "/api/ordynariat/chat/attendance",
+    "headers": {
+      "Authorization": "$TOKEN",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "room": "$ROOM_ID",
+      "title": "Zbiórka",
+      "deadline": "2030-08-15T08:00:00.000Z",
+      "userIds": [
+        "$USER_ID"
+      ]
+    },
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-attendance-entries-list",
     "method": "GET",
     "path": "/api/collections/chat_attendance_entries/records?perPage=10",
@@ -83,6 +114,30 @@
       "Authorization": "$TOKEN"
     },
     "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-attendance-tokens-list",
+    "method": "GET",
+    "path": "/api/collections/chat_attendance_tokens/records?perPage=10",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-groups-create",
+    "method": "POST",
+    "path": "/api/ordynariat/chat/groups",
+    "headers": {
+      "Authorization": "$TOKEN",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "pilgrimage": "$PILGRIMAGE_ID",
+      "name": "Służba liturgiczna"
+    },
     "expectedStatus": 200
   },
   {
@@ -146,6 +201,21 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-room-members-add",
+    "method": "POST",
+    "path": "/api/ordynariat/chat/rooms/$ROOM_ID/members",
+    "headers": {
+      "Authorization": "$TOKEN",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "userIds": [
+        "$USER_ID"
+      ]
+    },
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-room-prefs-list",
     "method": "GET",
     "path": "/api/collections/chat_room_prefs/records?perPage=50",
@@ -153,6 +223,19 @@
       "Authorization": "$TOKEN"
     },
     "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-rooms-create-group",
+    "method": "POST",
+    "path": "/api/ordynariat/chat/rooms",
+    "headers": {
+      "Authorization": "$TOKEN",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "group": "$GROUP_ID"
+    },
     "expectedStatus": 200
   },
   {

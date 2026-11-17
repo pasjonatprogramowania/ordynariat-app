@@ -159,12 +159,6 @@ export function parseMigrations(migrationsDir = DEFAULT_MIGRATIONS_DIR) {
   const files = readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.js'))
     .sort((a, b) => cmp(a, b))
-  const texts = files.map((f) => {
-    const raw = readFileSync(join(migrationsDir, f), 'utf8')
-    return { file: f, text: migrateBodies(raw, f).join('\n') }
-  })
-
-  const varToCollection = new Map()
   const collections = new Map()
   const ensure = (name) => {
     if (!collections.has(name)) collections.set(name, { name, system: false, fields: new Map() })
@@ -174,38 +168,122 @@ export function parseMigrations(migrationsDir = DEFAULT_MIGRATIONS_DIR) {
     ensure(collName).fields.set(field.name, field)
   }
 
-  // Przebieg 1: mapowanie zmienna → nazwa kolekcji.
-  for (const { text } of texts) {
-    for (const m of text.matchAll(/\bnew\s+Collection\s*\(/g)) {
-      const before = text.slice(0, m.index)
-      const vm = before.match(/(?:const|let|var)\s+(\w+)\s*=\s*$/)
-      const nm = text.slice(m.index, m.index + 800).match(/name\s*:\s*['"]([^'"]+)['"]/)
-      if (vm && nm) {
-        varToCollection.set(vm[1], nm[1])
-        ensure(nm[1])
-      }
-    }
-    for (const m of text.matchAll(
-      /(?:const|let|var)\s+(\w+)\s*=\s*app\.findCollectionByNameOrId\(\s*['"]([^'"]+)['"]\s*\)/g,
-    )) {
-      varToCollection.set(m[1], m[2])
-      ensure(m[2])
-    }
-  }
+  // Przebieg 1: mapowanie zmienna → nazwy kolekcji, LOKALNE per plik migracji.
+  // Ta sama nazwa zmiennej (`tokens`, `checks`, `collection`) może oznaczać
+  // inne kolekcje w różnych plikach - mapa globalna nadpisuje wcześniejsze
+  // mapowania i przypisuje pola do złej kolekcji (regresja ERD, audyt 2026-11:
+  // `content_length` z songs/prayers wylądowało przy security_events).
+  const texts = files
+    .map((f) => {
+      const raw = readFileSync(join(migrationsDir, f), 'utf8')
+      const body = migrateBodies(raw, f).join('\n')
+      const vars = new Map()
 
-  // Przebieg 2: pola i withTimestamps.
-  for (const { file, text } of texts) {
+      // Klucze pierwszego poziomu obiektu (do Object.keys(<obj>)).
+      const topLevelKeys = (objBody) => {
+        const keys = []
+        let depth = 0
+        let current = ''
+        for (let i = 0; i < objBody.length; i++) {
+          const ch = objBody[i]
+          if (ch === '{' || ch === '[') depth++
+          else if (ch === '}' || ch === ']') depth--
+          else if (ch === ':' && depth === 0) {
+            keys.push(current.trim().replace(/^['"]|['"]$/g, ''))
+            current = ''
+            let j = i + 1
+            let d2 = 0
+            while (j < objBody.length) {
+              const c2 = objBody[j]
+              if (c2 === '{' || c2 === '[') d2++
+              else if (c2 === '}' || c2 === ']') d2--
+              else if (c2 === ',' && d2 === 0) break
+              j++
+            }
+            i = j
+            continue
+          } else if (ch === ',' && depth === 0) {
+            current = ''
+          } else if (ch !== '\n' && ch !== '\r' && ch !== ' ') {
+            current += ch
+          }
+        }
+        return keys.filter(Boolean)
+      }
+
+      // Wartości, po których iteruje pętla/definicja zmiennej (rozwiązanie
+      // statyczne). Null = dynamiczne (np. rule.collection) - nie mapujemy.
+      const resolveVar = (varName) => {
+        for (const m of body.matchAll(/for\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s*\[([^\]]*)\]/g)) {
+          if (m[1] === varName) {
+            const names = [...m[2].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1])
+            if (names.length) return names
+          }
+        }
+        for (const m of body.matchAll(/for\s*\(\s*(?:const|let|var)\s+(\w+)\s+of\s*Object\.keys\((\w+)\)/g)) {
+          if (m[1] === varName) {
+            const objDef = body.match(new RegExp(`(?:const|let|var)\\s+${m[2]}\\s*=\\s*\\{`))
+            if (objDef) {
+              const inner = extractBraced(body, objDef.index + objDef[0].length - 1)
+              const keys = topLevelKeys(inner)
+              if (keys.length) return keys
+            }
+          }
+        }
+        const arrDef = body.match(new RegExp(`(?:const|let|var)\\s+${varName}\\s*=\\s*\\[([^\\]]*)\\]`))
+        if (arrDef) {
+          const names = [...arrDef[1].matchAll(/['"]([^'"]+)['"]/g)].map((x) => x[1])
+          if (names.length) return names
+        }
+        return null
+      }
+
+      for (const m of body.matchAll(/\bnew\s+Collection\s*\(/g)) {
+        const before = body.slice(0, m.index)
+        const vm = before.match(/(?:const|let|var)\s+(\w+)\s*=\s*$/)
+        const nm = body.slice(m.index, m.index + 800).match(/name\s*:\s*['"]([^'"]+)['"]/)
+        if (vm && nm) {
+          vars.set(vm[1], [nm[1]])
+          ensure(nm[1])
+        }
+      }
+      for (const m of body.matchAll(
+        /(?:const|let|var)\s+(\w+)\s*=\s*app\.findCollectionByNameOrId\(\s*([^)]+?)\s*\)/g,
+      )) {
+        const arg = m[2].trim()
+        let names = null
+        const strMatch = arg.match(/^['"]([^'"]+)['"]$/)
+        if (strMatch) {
+          names = [strMatch[1]]
+        } else {
+          names = resolveVar(arg)
+        }
+        if (names) {
+          vars.set(m[1], names)
+          for (const n of names) ensure(n)
+        }
+      }
+      return { file: f, text: body, vars }
+    })
+    .filter((t) => t.text)
+
+  // Przebieg 2: pola i withTimestamps. Używa mapy Z TEGO SAMEGO pliku -
+  // nazwa zmiennej z innego pliku migracji jest nieistotna. Zmienna może
+  // oznaczać wiele kolekcji (pętla `for (const name of ['songs', ...])`).
+  for (const { file, text, vars } of texts) {
     for (const m of text.matchAll(/withTimestamps\(\s*(\w+)\s*\)/g)) {
-      const coll = varToCollection.get(m[1])
-      if (!coll) throw new Error(`gen-erd: ${file}: withTimestamps(${m[1]}) — nieznana zmienna`)
-      addField(coll, { name: 'created', type: 'autodate', required: false })
-      addField(coll, { name: 'updated', type: 'autodate', required: false })
+      const colls = vars.get(m[1])
+      if (!colls) throw new Error(`gen-erd: ${file}: withTimestamps(${m[1]}) — nieznana zmienna`)
+      for (const coll of colls) {
+        addField(coll, { name: 'created', type: 'autodate', required: false })
+        addField(coll, { name: 'updated', type: 'autodate', required: false })
+      }
     }
     const re = /(\w+)\.fields\.add\(\s*new\s+(\w+)\s*\(/g
     let m
     while ((m = re.exec(text)) !== null) {
-      const coll = varToCollection.get(m[1])
-      if (!coll) throw new Error(`gen-erd: ${file}: ${m[1]}.fields.add — nieznana zmienna`)
+      const colls = vars.get(m[1])
+      if (!colls) throw new Error(`gen-erd: ${file}: ${m[1]}.fields.add — nieznana zmienna`)
       const braceIdx = text.indexOf('{', m.index + m[0].length - 1)
       if (braceIdx === -1) throw new Error(`gen-erd: ${file}: pole bez ciała {…}`)
       const inner = extractBraced(text, braceIdx)
@@ -216,17 +294,20 @@ export function parseMigrations(migrationsDir = DEFAULT_MIGRATIONS_DIR) {
       const field = { name: nameMatch[1], type, required: /required\s*:\s*true/.test(inner) }
       const cid = inner.match(/collectionId\s*:\s*(\w+)\.id/)
       if (cid) {
-        const target = varToCollection.get(cid[1])
-        if (!target) {
+        const targets = vars.get(cid[1])
+        if (!targets) {
           throw new Error(
             `gen-erd: ${file}: pole ${field.name} wskazuje nieznaną kolekcję (zmienna ${cid[1]})`,
           )
         }
-        field.relationTo = target
+        if (targets.length > 1) {
+          throw new Error(`gen-erd: ${file}: pole ${field.name} — zmienna ${cid[1]} mapuje do wielu kolekcji`)
+        }
+        field.relationTo = targets[0]
         const ms = inner.match(/maxSelect\s*:\s*(\d+)/)
         field.multi = ms ? Number(ms[1]) > 1 : false
       }
-      addField(coll, field)
+      for (const coll of colls) addField(coll, field)
     }
   }
 

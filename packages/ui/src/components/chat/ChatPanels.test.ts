@@ -432,6 +432,172 @@ describe('ChatRoomPanel', () => {
     wrapper.unmount()
     localStorage.removeItem(key)
   })
+
+  it('sprawdzenie obecności pokazuje tylko uczestników grupy pokoju (bez sztabu i obcych grup)', async () => {
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        roomId: 'r-g1',
+        room: sampleRooms[1],
+        messages: [],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: true,
+        directoryItems: [
+          ...directory,
+          {
+            userId: 'u-pielgrzym',
+            displayName: 'Pielgrzym Jan',
+            roleLabel: 'Uczestnik',
+            groupId: 'g1',
+            groupName: 'Grupa Biała',
+            isStaff: false,
+          },
+          {
+            userId: 'u-obcy',
+            displayName: 'Obcy Uczestnik',
+            roleLabel: 'Uczestnik',
+            groupId: 'g2',
+            groupName: 'Grupa Zielona',
+            isStaff: false,
+          },
+        ],
+        fileUrlResolver: () => '',
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-composer-add"]').trigger('click')
+    await flushPromises()
+    const openAttendance = document.body.querySelector('[data-testid="chat-attendance-open"]')
+    expect(openAttendance).not.toBeNull()
+    ;(openAttendance as HTMLElement).click()
+    await flushPromises()
+
+    const dialog = document.body.querySelector('.chat-attendance-dialog')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Pielgrzym Jan')
+    // Anna (sztab) i u-obcy (inna grupa) nie mają prawa do wpisu obecności.
+    expect(dialog?.textContent).not.toContain('Anna N.')
+    expect(dialog?.textContent).not.toContain('Obcy Uczestnik')
+    wrapper.unmount()
+  })
+
+  it('sztab dopisuje osoby z całej pielgrzymki do grupy pokoju (ADR-0053)', async () => {
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        roomId: 'r-g1',
+        room: sampleRooms[1],
+        messages: [],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: true,
+        canManageGroup: true,
+        directoryItems: [
+          ...directory,
+          {
+            userId: 'u-obcy',
+            displayName: 'Obcy Uczestnik',
+            roleLabel: 'Uczestnik',
+            groupId: 'g2',
+            groupName: 'Grupa Zielona',
+            isStaff: false,
+          },
+        ],
+        fileUrlResolver: () => '',
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-room-info-trigger"]').trigger('click')
+    await flushPromises()
+    const manage = document.body.querySelector('[data-testid="chat-manage-group"]')
+    expect(manage).not.toBeNull()
+    ;(manage as HTMLElement).click()
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="chat-group-members-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Obcy Uczestnik')
+    expect(dialog?.textContent).not.toContain('Anna N.')
+
+    const checkbox = document.body.querySelector('[data-testid="chat-group-member-u-obcy"]')
+    expect(checkbox).not.toBeNull()
+    ;(checkbox as HTMLElement).click()
+    await flushPromises()
+
+    const add = document.body.querySelector('[data-testid="chat-group-members-add"]')
+    expect(add).not.toBeNull()
+    ;(add as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.emitted('addGroupMembers')?.[0]?.[0]).toEqual(['u-obcy'])
+    wrapper.unmount()
+  })
+
+  it('zakładka Media renderuje kwadratowe kafelki z lazy loadingiem', async () => {
+    const mediaMessage: ChatMessage = {
+      id: 'm-media',
+      room: 'r-g1',
+      author: 'u-anna',
+      authorName: 'Anna N.',
+      body: '',
+      type: 'image',
+      attachments: ['foto_a1b2c3d4e5.webp', 'drugie_b1c2d3e4f5.jpg'],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      mentions: [],
+      created: '2026-08-15T10:05:00Z',
+    }
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        roomId: 'r-g1',
+        room: sampleRooms[1],
+        messages: [mediaMessage],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: false,
+        fileUrlResolver: (m, f) => `/api/files/chat_messages/${m.id}/${f}`,
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    const mediaTab = wrapper.findAll('.q-tab').find((tab) => tab.text().includes('Media'))
+    expect(mediaTab).toBeTruthy()
+    await mediaTab!.trigger('click')
+    await flushPromises()
+
+    const grid = wrapper.get('[data-testid="chat-media-grid"]')
+    const tiles = grid.findAll('[data-testid="chat-media-tile-image"]')
+    expect(tiles).toHaveLength(2)
+    const imgs = grid.findAll('img')
+    expect(imgs).toHaveLength(2)
+    expect(imgs[0]?.attributes('loading')).toBe('lazy')
+    expect(imgs[0]?.attributes('decoding')).toBe('async')
+    wrapper.unmount()
+  })
 })
 
 describe('ChatNewDirectDialog', () => {

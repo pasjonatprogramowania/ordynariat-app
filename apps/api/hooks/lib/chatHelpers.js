@@ -184,6 +184,20 @@ function getRoomType(room) {
   return 'pilgrimage'
 }
 
+/**
+ * Id konta, które założyło grupę z czatu (ADR-0053) - pusty string, gdy brak.
+ * Używane przy sprawdzaniu sztabu pokoju grupowego.
+ */
+function groupCreatedBy($app, groupId) {
+  if (!groupId) return ''
+  try {
+    var g = $app.findRecordById('groups', groupId)
+    return String(g.get('created_by') || '')
+  } catch (_e) {
+    return ''
+  }
+}
+
 function isRoomMember($app, room, authId, role) {
   try {
     if (!room || !authId) return false
@@ -206,6 +220,8 @@ function isRoomMember($app, room, authId, role) {
         if (userRole === 'opiekun' && assigned === pgId) {
           if (!gId) return true
           if (String(u.get('guardian_group') || '') === gId) return true
+          // ADR-0053: twórca podgrupy jest sztabem jej czatu.
+          if (groupCreatedBy($app, gId) === String(authId)) return true
         }
       }
     } catch (_e) {
@@ -255,4 +271,5 @@ module.exports = {
   findAuthorName: findAuthorName,
   getRoomType: getRoomType,
   isRoomMember: isRoomMember,
+  groupCreatedBy: groupCreatedBy,
 }

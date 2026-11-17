@@ -25,3 +25,32 @@ export async function toWebpFile(file: File, maxSide = 1600, quality = 0.85): Pr
     return file
   }
 }
+
+/**
+ * Pobranie zdjęcia: przechowywane WebP jest lokalnie konwertowane do PNG.
+ * Zwykłe pliki (PNG/JPG) pobieramy bez konwersji.
+ */
+export async function downloadImageAsPng(url: string, filename: string): Promise<void> {
+  const res = await fetch(url)
+  const blob = await res.blob()
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('Brak canvas')
+  }
+  context.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!png) throw new Error('Konwersja nie powiodła się')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(png)
+  a.download = filename.replace(/\.webp$/i, '.png')
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

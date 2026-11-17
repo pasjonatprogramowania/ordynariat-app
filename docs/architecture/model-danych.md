@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji d0baebf 2026-11-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 98b575f 2026-11-16 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -595,8 +595,17 @@ erDiagram
         relation check "-> chat_attendance_checks"
         date confirmed_at
         select method
+        relation room "-> chat_rooms"
         select status "wymagane"
         relation user "-> users"
+    }
+    chat_attendance_tokens {
+        relation check "-> chat_attendance_checks"
+        autodate created
+        relation created_by "-> users"
+        relation room "-> chat_rooms"
+        text token "wymagane"
+        autodate updated
     }
     chat_messages {
         file attachments
@@ -735,18 +744,13 @@ erDiagram
         text contact_name
         text contact_phone
         text contact_role
-        number count
         autodate created
         relation day "-> plan_days"
         text description
-        text details
-        text email_masked
         date ends_at
         relation groups "-> groups"
-        text ip_hash
         number lat
         number lng
-        date occurred_at "wymagane"
         relation pilgrimage "-> pilgrimages"
         text place_name
         text slug "wymagane"
@@ -756,7 +760,6 @@ erDiagram
         text title "wymagane"
         select type "wymagane"
         autodate updated
-        number window_seconds
     }
     favorites {
         autodate created
@@ -788,6 +791,7 @@ erDiagram
         number capacity
         text color
         autodate created
+        text created_by
         text leader_name
         relation leader_participant "-> participants"
         text leader_phone
@@ -930,6 +934,7 @@ erDiagram
     prayers {
         editor body "wymagane"
         text category
+        number content_length
         autodate created
         bool is_published
         relation pilgrimage "-> pilgrimages"
@@ -977,12 +982,21 @@ erDiagram
         autodate updated
     }
     security_events {
-        number content_length
+        number count
+        autodate created
+        text details
         text email_hash
+        text email_masked
+        text ip_hash
+        date occurred_at "wymagane"
+        select type "wymagane"
+        autodate updated
+        number window_seconds
     }
     songs {
         text author
         text category
+        number content_length
         autodate created
         bool is_published
         json lines "wymagane"
@@ -1017,12 +1031,15 @@ erDiagram
         select role "wymagane"
     }
     chat_attendance_checks ||--o{ chat_attendance_entries : check
+    chat_attendance_checks ||--o{ chat_attendance_tokens : check
     chat_messages ||--o{ chat_messages : reply_to
     chat_messages ||--o{ chat_pins : message
     chat_messages ||--o{ chat_reactions : message
     chat_polls ||--o{ chat_messages : poll
     chat_polls ||--o{ chat_poll_votes : poll
     chat_rooms ||--o{ chat_attendance_checks : room
+    chat_rooms ||--o{ chat_attendance_entries : room
+    chat_rooms ||--o{ chat_attendance_tokens : room
     chat_rooms ||--o{ chat_messages : room
     chat_rooms ||--o{ chat_pins : room
     chat_rooms ||--o{ chat_polls : room
@@ -1067,6 +1084,7 @@ erDiagram
     users ||--o{ access_logs : user
     users ||--o{ chat_attendance_checks : created_by
     users ||--o{ chat_attendance_entries : user
+    users ||--o{ chat_attendance_tokens : created_by
     users ||--o{ chat_messages : author
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
@@ -1109,8 +1127,15 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_entries.check | relation | nie | brak danych osobowych |
 | chat_attendance_entries.confirmed_at | date | nie | brak danych osobowych |
 | chat_attendance_entries.method | select | nie | brak danych osobowych |
+| chat_attendance_entries.room | relation | nie | brak danych osobowych |
 | chat_attendance_entries.status | select | nie | brak danych osobowych |
 | chat_attendance_entries.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_attendance_tokens.check | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.created | autodate | nie | brak danych osobowych |
+| chat_attendance_tokens.created_by | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.room | relation | nie | brak danych osobowych |
+| chat_attendance_tokens.token | text | nie | brak danych osobowych |
+| chat_attendance_tokens.updated | autodate | nie | brak danych osobowych |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |
@@ -1223,18 +1248,13 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
 | events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
 | events.contact_role | text | nie | brak danych osobowych |
-| events.count | number | nie | brak danych osobowych |
 | events.created | autodate | nie | brak danych osobowych |
 | events.day | relation | nie | brak danych osobowych |
 | events.description | text | nie | brak danych osobowych |
-| events.details | text | nie | brak danych osobowych |
-| events.email_masked | text | nie | brak danych osobowych |
 | events.ends_at | date | nie | brak danych osobowych |
 | events.groups | relation | nie | brak danych osobowych |
-| events.ip_hash | text | nie | brak danych osobowych |
 | events.lat | number | nie | brak danych osobowych |
 | events.lng | number | nie | brak danych osobowych |
-| events.occurred_at | date | nie | brak danych osobowych |
 | events.pilgrimage | relation | nie | brak danych osobowych |
 | events.place_name | text | nie | brak danych osobowych |
 | events.slug | text | nie | brak danych osobowych |
@@ -1244,7 +1264,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | events.title | text | nie | brak danych osobowych |
 | events.type | select | nie | brak danych osobowych |
 | events.updated | autodate | nie | brak danych osobowych |
-| events.window_seconds | number | nie | brak danych osobowych |
 | favorites.created | autodate | nie | brak danych osobowych |
 | favorites.item_id | text | nie | brak danych osobowych |
 | favorites.item_type | select | nie | brak danych osobowych |
@@ -1268,6 +1287,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.capacity | number | nie | brak danych osobowych |
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
+| groups.created_by | text | nie | brak danych osobowych |
 | groups.leader_name | text | tak | okres pielgrzymki + 12 mies. |
 | groups.leader_participant | relation | nie | brak danych osobowych |
 | groups.leader_phone | text | tak | okres pielgrzymki + 12 mies. |
@@ -1392,6 +1412,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | plan_days.updated | autodate | nie | brak danych osobowych |
 | prayers.body | editor | nie | brak danych osobowych |
 | prayers.category | text | nie | brak danych osobowych |
+| prayers.content_length | number | nie | brak danych osobowych |
 | prayers.created | autodate | nie | brak danych osobowych |
 | prayers.is_published | bool | nie | brak danych osobowych |
 | prayers.pilgrimage | relation | nie | brak danych osobowych |
@@ -1431,10 +1452,19 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | retention_reports.scope_json | json | nie | brak danych osobowych |
 | retention_reports.status | select | nie | brak danych osobowych |
 | retention_reports.updated | autodate | nie | brak danych osobowych |
-| security_events.content_length | number | nie | brak danych osobowych |
+| security_events.count | number | nie | brak danych osobowych |
+| security_events.created | autodate | nie | brak danych osobowych |
+| security_events.details | text | nie | brak danych osobowych |
 | security_events.email_hash | text | nie | brak danych osobowych |
+| security_events.email_masked | text | nie | brak danych osobowych |
+| security_events.ip_hash | text | nie | brak danych osobowych |
+| security_events.occurred_at | date | nie | brak danych osobowych |
+| security_events.type | select | nie | brak danych osobowych |
+| security_events.updated | autodate | nie | brak danych osobowych |
+| security_events.window_seconds | number | nie | brak danych osobowych |
 | songs.author | text | nie | brak danych osobowych |
 | songs.category | text | nie | brak danych osobowych |
+| songs.content_length | number | nie | brak danych osobowych |
 | songs.created | autodate | nie | brak danych osobowych |
 | songs.is_published | bool | nie | brak danych osobowych |
 | songs.lines | json | nie | brak danych osobowych |

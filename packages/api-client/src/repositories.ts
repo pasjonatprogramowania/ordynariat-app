@@ -872,6 +872,7 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
           filter: options.filter ?? pilgrimageFilter(pilgrimageId),
         }),
       this.cacheNamespace,
+      { fresh: options.fresh === true },
     )
   }
 

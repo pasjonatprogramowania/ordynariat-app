@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ChatListPanel from '@ordynariat/ui/ChatListPanel.vue'
 import ChatNewDirectDialog from '@ordynariat/ui/ChatNewDirectDialog.vue'
+import ChatNewGroupDialog from '@/components/chat/ChatNewGroupDialog.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -13,6 +14,7 @@ const context = useAdminContextStore()
 const session = useAdminSessionStore()
 
 const showNewDirect = ref(false)
+const showNewGroup = ref(false)
 
 const load = async () => {
   await chat.loadRooms()
@@ -61,8 +63,10 @@ const startDirectChat = async (userId: string) => {
     :show-offline-banner="false"
     :loading="chat.loadingRooms"
     :pilgrimage-title="context.active?.name || ''"
+    :can-create-group-chat="Boolean(session.isStaff)"
     @select-room="openRoom"
     @open-new-direct="openNewDirectModal"
+    @open-new-group-chat="showNewGroup = true"
   />
 
   <ChatNewDirectDialog
@@ -72,4 +76,6 @@ const startDirectChat = async (userId: string) => {
     :loading="chat.loadingDirectory ?? false"
     @select="startDirectChat"
   />
+
+  <ChatNewGroupDialog v-model="showNewGroup" @open-room="openRoom" />
 </template>

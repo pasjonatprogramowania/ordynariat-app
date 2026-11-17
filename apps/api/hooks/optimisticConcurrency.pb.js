@@ -5,6 +5,13 @@
 // w bazie PRZED zapisem; niezgodność kończy się 409 i nie zmienia danych.
 // Żądania bez nagłówka zachowują dotychczasowe zachowanie (aplikacja pielgrzyma).
 //
+// ponytail: okno TOCTOU — `e.next()` oddaje sterę do PocketBase (Go), a commit
+// jest asynchroniczny, więc idealnie równoległe PATCH-e z tą samą wersją mogą
+// oba przejść (lost update). Atomowy CAS wymaga warunkowego UPDATE w SQLite,
+// którego JSVM hooków PB 0.40 nie udostępnia — decyzja i zakres:
+// docs/backlog/zadania/Z-26.md. Test integracyjny aseruert spójność stanu
+// końcowego, sekwencyjny stale-write → 409 jest osobnym testem wyżej.
+//
 // Wszystko wewnątrz callbacku - JSVM 0.40 nie widzi deklaracji z góry pliku
 // i nie utrzymuje domknięć fabryk handlerów (patrz participantsValidate.pb.js).
 onRecordUpdateRequest(

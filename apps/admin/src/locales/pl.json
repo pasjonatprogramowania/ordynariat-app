@@ -750,7 +750,23 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "actions": {
+      "close": "Zamknij",
+      "label": "Akcje wiadomości"
+    },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishNews": {
+      "title": "Opublikuj jako aktualność",
+      "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",
+      "titleField": "Tytuł",
+      "bodyField": "Treść",
+      "cancel": "Anuluj",
+      "confirm": "Opublikuj"
+    },
+    "announcement": {
+      "title": "Dodaj ogłoszenie",
+      "hint": "Treść pojawi się w Aktualnościach i jako wiadomość na czacie. Możesz ją jeszcze poprawić."
+    },
     "title": "Komunikacja",
     "roomTitle": "Rozmowa",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
@@ -837,7 +853,8 @@
       "mute": "Wycisz powiadomienia",
       "unmute": "Włącz powiadomienia",
       "pinsTitle": "Przypięte i ogłoszenia",
-      "members": "Uczestnicy i opiekunowie"
+      "members": "Uczestnicy i opiekunowie",
+      "manageGroup": "Dodaj osoby do grupy"
     },
     "system": {
       "showHistory": "Pokaż udostępnione wiadomości"
@@ -854,6 +871,23 @@
       "votesTitle": "Głosy w ankiecie",
       "totalVotes": "Łącznie głosów: {count}",
       "noVotes": "Brak głosów"
+    },
+    "group": {
+      "newButton": "Nowy czat grupy",
+      "newTitle": "Nowy czat grupy",
+      "newHint": "Wybierz grupę - czat zostanie utworzony lub otwarty, a grupa zobaczy go w aplikacji.",
+      "newName": "Nazwa nowej podgrupy",
+      "create": "Utwórz",
+      "nameRequired": "Podaj nazwę podgrupy.",
+      "none": "Brak grup w tej pielgrzymce.",
+      "createFailed": "Nie udało się utworzyć czatu grupy."
+    },
+    "groupMembers": {
+      "title": "Dodaj osoby do grupy",
+      "hint": "Wybierz osoby z pielgrzymki — dopisanie do grupy daje im dostęp do tego czatu.",
+      "search": "Szukaj osoby",
+      "empty": "Brak osób do dodania — wszyscy są już w tej grupie.",
+      "add": "Dodaj"
     }
   }
 }

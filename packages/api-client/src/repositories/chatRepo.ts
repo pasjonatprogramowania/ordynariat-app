@@ -436,6 +436,17 @@ export class ChatDirectoryRepository {
     }
   }
 
+  /** Zaklada (lub odnajduje) czat grupy - dla sztabu i opiekuna grupy. */
+  async openGroupRoom(groupId: string): Promise<Result<ChatRoom>> {
+    try {
+      const raw = await this.client.post<unknown>('/api/ordynariat/chat/rooms', { group: groupId })
+      const res = toChatRoom(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
   async shareHistory(
     roomId: string,
     input: { recipientName?: string; limit?: number } = {},
@@ -444,6 +455,48 @@ export class ChatDirectoryRepository {
       const res = await this.client.post<{ ok: boolean; messageId: string; count: number }>(
         `/api/ordynariat/chat/rooms/${encodeURIComponent(roomId)}/share-history`,
         input,
+      )
+      return ok(res)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatGroupsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  /**
+   * Nowa podgrupa pielgrzymki (ADR-0053) - admin lub opiekun pielgrzymki.
+   * Pokój czatu tworzy serwerowy hook po zapisie grupy.
+   */
+  async create(
+    pilgrimageId: string,
+    name: string,
+  ): Promise<Result<{ id: string; name: string; pilgrimage: string; color?: string }>> {
+    try {
+      const res = await this.client.post<{
+        id: string
+        name: string
+        pilgrimage: string
+        color?: string
+      }>('/api/ordynariat/chat/groups', { pilgrimage: pilgrimageId, name })
+      return ok(res)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatRoomMembersRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  async add(roomId: string, userIds: string[]): Promise<Result<{ updated: number }>> {
+    try {
+      const res = await this.client.post<{ updated: number }>(
+        `/api/ordynariat/chat/rooms/${encodeURIComponent(roomId)}/members`,
+        { userIds },
       )
       return ok(res)
     } catch (e) {
@@ -461,6 +514,8 @@ export interface ChatRepositories {
   prefs: ChatRoomPrefsRepository
   directory: ChatDirectoryRepository
   attendance: ChatAttendanceRepository
+  groups: ChatGroupsRepository
+  members: ChatRoomMembersRepository
 }
 
 export const createChatRepositories = (client: PocketBaseClient): ChatRepositories => ({
@@ -472,4 +527,6 @@ export const createChatRepositories = (client: PocketBaseClient): ChatRepositori
   prefs: new ChatRoomPrefsRepository(client),
   directory: new ChatDirectoryRepository(client),
   attendance: new ChatAttendanceRepository(client),
+  groups: new ChatGroupsRepository(client),
+  members: new ChatRoomMembersRepository(client),
 })

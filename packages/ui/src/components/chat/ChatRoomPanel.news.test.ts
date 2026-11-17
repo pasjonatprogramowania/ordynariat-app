@@ -55,16 +55,104 @@ const mountPanel = (canPublishNews: boolean) =>
     },
   })
 
-describe('ChatRoomPanel - integracja z aktualnościami', () => {
-  it('sztab widzi kopiowanie i publikację jako aktualność', async () => {
+describe('ChatRoomPanel - pasek akcji wiadomosci', () => {
+  it('3 kropki otwieraja pasek akcji na dole czatu', async () => {
     const wrapper = mountPanel(true)
     await flushPromises()
+
+    expect(wrapper.find('[data-testid="chat-actions-bar"]').exists()).toBe(false)
+
     await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
+    await flushPromises()
 
-    expect(wrapper.find('[data-testid="reaction-copy-btn"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="reaction-publish-news-btn"]').exists()).toBe(true)
+    const bar = wrapper.get('[data-testid="chat-actions-bar"]')
+    // Pasek nie powtarza treści wiadomości — aktywna wiadomość jest wyróżniona w liście.
+    expect(bar.text()).not.toContain('Zbiórka o 8:00 przed kościołem')
+    expect(bar.text()).toContain('Odpowiedz')
+    expect(bar.text()).toContain('Kopiuj')
+    expect(bar.text()).toContain('Przypnij')
+    expect(wrapper.find('[data-testid="chat-action-copy"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="chat-action-reply"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="chat-action-pin"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 
-    await wrapper.get('[data-testid="reaction-publish-news-btn"]').trigger('click')
+  it('dodaje ogłoszenie tym samym formularzem co aktualność (tytuł + treść)', async () => {
+    const wrapper = mountPanel(true)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-composer-add"]').trigger('click')
+    await flushPromises()
+    const openAnnouncement = document.body.querySelector('[data-testid="chat-announcement-open"]')
+    expect(openAnnouncement).not.toBeNull()
+    ;(openAnnouncement as HTMLElement).click()
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="chat-publish-news-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Dodaj ogłoszenie')
+
+    const titleInput = dialog?.querySelector('input')
+    const bodyInput = dialog?.querySelector('textarea')
+    expect(titleInput).not.toBeNull()
+    expect(bodyInput).not.toBeNull()
+    if (titleInput) {
+      ;(titleInput as HTMLInputElement).value = 'Apel poranny'
+      titleInput.dispatchEvent(new Event('input'))
+    }
+    if (bodyInput) {
+      ;(bodyInput as HTMLTextAreaElement).value = 'Zbiórka o 6:30'
+      bodyInput.dispatchEvent(new Event('input'))
+    }
+    await flushPromises()
+
+    const confirm = dialog?.querySelector('[data-testid="chat-publish-news-confirm"]')
+    expect(confirm).not.toBeNull()
+    ;(confirm as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.emitted('createAnnouncement')?.[0]?.[0]).toEqual({
+      title: 'Apel poranny',
+      body: 'Zbiórka o 6:30',
+    })
+    wrapper.unmount()
+  })
+
+  it('popup emoji zostaje nad wiadomoscia', async () => {
+    const wrapper = mountPanel(true)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="reaction-picker"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('publikacja jako aktualnosc wymaga potwierdzenia i pozwala poprawic tresc', async () => {
+    const wrapper = mountPanel(true)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-action-publish-news"]').trigger('click')
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="chat-publish-news-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Opublikuj jako aktualność')
+
+    const titleInput = dialog?.querySelector('input')
+    expect(titleInput).not.toBeNull()
+    const bodyInput = dialog?.querySelector('textarea')
+    expect(bodyInput).not.toBeNull()
+    expect(bodyInput?.value).toContain('Zbiórka o 8:00')
+
+    const confirm = dialog?.querySelector('[data-testid="chat-publish-news-confirm"]')
+    expect(confirm).not.toBeNull()
+    ;(confirm as HTMLElement).click()
+    await flushPromises()
+
     const events = wrapper.emitted('publishNews')
     expect(events).toBeTruthy()
     expect(events?.[0]?.[0]).toEqual({
@@ -74,13 +162,15 @@ describe('ChatRoomPanel - integracja z aktualnościami', () => {
     wrapper.unmount()
   })
 
-  it('bez uprawnienia nie ma publikacji jako aktualność, kopiowanie zostaje', async () => {
+  it('bez uprawnienia nie ma publikacji jako aktualnosc', async () => {
     const wrapper = mountPanel(false)
     await flushPromises()
-    await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
 
-    expect(wrapper.find('[data-testid="reaction-publish-news-btn"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="reaction-copy-btn"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="chat-action-copy"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="chat-action-publish-news"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

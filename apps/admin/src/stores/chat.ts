@@ -346,10 +346,41 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return res.data
   }
 
+  /** Czat grupy: zaklada pokoj (jesli nie istnieje) i zwraca go. */
+  const openGroupRoom = async (groupId: string): Promise<ChatRoom | null> => {
+    if (!groupId) return null
+    const res = await getRepos().directory.openGroupRoom(groupId)
+    if (!res.ok) return null
+    if (!rooms.value.some((r) => r.id === res.data.id)) {
+      rooms.value = [res.data, ...rooms.value]
+    }
+    return res.data
+  }
+
   const shareHistory = async (roomId: string, recipientName?: string) => {
     const res = await getRepos().directory.shareHistory(roomId, recipientName ? { recipientName } : {})
     if (res.ok) {
       await loadMessages(roomId)
+    }
+    return res
+  }
+
+  /** Nowa podgrupa pielgrzymki (ADR-0053) - admin lub opiekun. */
+  const createGroup = async (pilgrimageId: string, name: string) => {
+    const res = await getRepos().groups.create(pilgrimageId, name)
+    return res
+  }
+
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  const addGroupMembers = async (roomId: string, userIds: string[]) => {
+    const res = await getRepos().members.add(roomId, userIds)
+    if (res.ok) {
+      await loadRooms()
+      await loadMessages(roomId)
+      // Katalog niesie `groupId` — bez odświeżenia dodana osoba nadal widnieje
+      // jako kandydat przy następnym otwarciu dialogu.
+      await loadDirectory()
+      await loadAttendance(roomId)
     }
     return res
   }
@@ -448,6 +479,17 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     })
     realtime.subscribe('chat_rooms', () => {
       void loadRooms()
+    })
+    // Zmiana wpisu obecnosci (potwierdzenie skanem) ma byc widoczna u sztabu
+    // od razu. Subskrybujemy TYLKO wpisy - rekord sprawdzenia zawiera token QR,
+    // a czytac go moga wszyscy uczestnicy pielgrzymki.
+    realtime.subscribe('chat_attendance_entries', (ev) => {
+      const rec = ev.record as { check?: string }
+      const checkId = String(rec?.check || '')
+      if (!checkId) return
+      for (const check of Object.values(attendanceChecks.value)) {
+        if (check.id === checkId) void loadAttendance(check.room)
+      }
     })
     realtime.subscribe('chat_reactions', (ev) => {
       const rec = ev.record as { message?: string }
@@ -580,7 +622,10 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     toggleMute,
     loadDirectory,
     openDirectRoom,
+    openGroupRoom,
     shareHistory,
+    createGroup,
+    addGroupMembers,
     loadAttendance,
     createAttendance,
     confirmAttendance,

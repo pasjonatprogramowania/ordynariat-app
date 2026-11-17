@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
 import { superToken, makePilgrimageApi, uid } from './_auth.mjs'
 
-const { base, cleanup } = await ensureTestServer({ port: 8099, env: { APP_ENV: 'test' } })
+const { base, cleanup } = await ensureTestServer({ port: 8111, env: { APP_ENV: 'test' } })
 after(() => cleanup())
 
 const token = await superToken(base)

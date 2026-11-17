@@ -53,9 +53,12 @@ import { copyText } from '../../utils/clipboard.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
+import ChatGroupMembersDialog from './ChatGroupMembersDialog.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
+import ChatMessageActionsBar from './ChatMessageActionsBar.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
 import ChatPollCard from './ChatPollCard.vue'
+import ChatPublishNewsDialog from './ChatPublishNewsDialog.vue'
 import ChatRoomInfoDialog from './ChatRoomInfoDialog.vue'
 import { useChatText } from './useChatText.js'
 
@@ -76,6 +79,8 @@ const props = withDefaults(
     isStaff?: boolean
     /** Sztab może zapisać wiadomość jako szkic aktualności (integracja czat → Aktualności). */
     canPublishNews?: boolean
+    /** Admin może ręcznie dopisywać osoby do grupy pokoju (ADR-0042: opiekun read-only). */
+    canManageGroup?: boolean
     directoryItems?: ChatDirectoryEntry[]
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
@@ -93,6 +98,7 @@ const props = withDefaults(
     pins: () => [],
     isStaff: false,
     canPublishNews: false,
+    canManageGroup: false,
     directoryItems: () => [],
     attendanceChecks: () => ({}),
     mapPoints: () => [],
@@ -141,6 +147,10 @@ const emit = defineEmits<{
   (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
   (e: 'confirmAttendance', payload: { checkId: string; code: string }): void
   (e: 'publishNews', payload: { title: string; body: string }): void
+  /** Ogłoszenie w czacie: ta sama treść trafia do Aktualności i jako wiadomość. */
+  (e: 'createAnnouncement', payload: { title: string; body: string }): void
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  (e: 'addGroupMembers', userIds: string[]): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
 }>()
@@ -154,6 +164,8 @@ const dragActive = ref(false)
 const explicitMentionIds = ref<string[]>([])
 const replyTarget = ref<ChatMessage | null>(null)
 const activePickerId = ref<string | null>(null)
+/** Wiadomość, dla której otwarty jest pasek akcji na dole czatu. */
+const actionsForId = ref<string | null>(null)
 const copiedId = ref<string | null>(null)
 const highlightedMessageId = ref<string | null>(null)
 const expandedSystemIds = ref<Record<string, boolean>>({})
@@ -161,6 +173,8 @@ const showInfo = ref(false)
 const showPollDialog = ref(false)
 const showAttendanceDialog = ref(false)
 const showAnnouncementDialog = ref(false)
+const announcementNewsOpen = ref(false)
+const groupMembersOpen = ref(false)
 const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: string }>({
   kind: 'announcement',
   messageId: '',
@@ -222,6 +236,9 @@ const startLongPress = (msgId: string, x: number, y: number) => {
     suppressClickMessageId = msgId
     resetSwipe()
     activePickerId.value = msgId
+    // Dłuższe przytrzymanie na telefonie = 3 kropki: emoji nad wiadomością
+    // i pasek akcji na dole czatu.
+    actionsForId.value = msgId
   }, LONG_PRESS_MS)
 }
 
@@ -282,6 +299,19 @@ const onTouchEnd = (m: ChatMessage) => {
 const togglePicker = (msgId: string) => {
   activePickerId.value = activePickerId.value === msgId ? null : msgId
 }
+
+/** Pasek akcji na dole czatu - otwierany 3 kropkami lub dłuższym przytrzymaniem. */
+const toggleActions = (msgId: string): void => {
+  actionsForId.value = actionsForId.value === msgId ? null : msgId
+}
+
+/** 3 kropki: emoji nad wiadomością + pasek akcji na dole czatu. */
+const toggleMessageActions = (msgId: string): void => {
+  togglePicker(msgId)
+  toggleActions(msgId)
+}
+
+const actionsMessage = computed(() => props.messages.find((m) => m.id === actionsForId.value) ?? null)
 
 const onBubbleClick = (msgId: string, ev?: Event) => {
   if (suppressClickMessageId === msgId) {
@@ -458,7 +488,7 @@ const mediaAttachments = computed(() =>
 )
 const fileAttachments = computed(() =>
   allResolvedAttachments.value.filter(
-    (item) => item.kind === 'pdf' || item.kind === 'audio' || item.kind === 'file',
+    (item) => item.kind === 'image' || item.kind === 'pdf' || item.kind === 'audio' || item.kind === 'file',
   ),
 )
 const linkItems = computed(() => {
@@ -510,17 +540,30 @@ const scrollToMessage = (messageId: string) => {
   }, 1800)
 }
 
-/** Pierwsza linia wiadomości jako tytuł szkicu aktualności. */
-const publishAsNews = (m: ChatMessage): void => {
-  activePickerId.value = null
+/**
+ * Publikacja wiadomosci jako aktualnosci idzie przez potwierdzenie:
+ * sztab widzi tresc, moze ja poprawic i dopiero potem potwierdza.
+ */
+const publishDialogOpen = ref(false)
+const publishDraft = ref({ title: '', body: '' })
+
+const openPublishNews = (m: ChatMessage): void => {
   const body = m.body.trim()
   if (!body) return
+  activePickerId.value = null
+  actionsForId.value = null
   const firstLine = body.split('\n')[0]?.trim() || body
-  emit('publishNews', { title: firstLine.slice(0, 200), body })
+  publishDraft.value = { title: firstLine.slice(0, 200), body }
+  publishDialogOpen.value = true
+}
+
+const confirmPublishNews = (payload: { title: string; body: string }): void => {
+  emit('publishNews', payload)
 }
 
 const copyMessage = async (m: ChatMessage): Promise<void> => {
   activePickerId.value = null
+  actionsForId.value = null
   const ok = await copyText(m.body)
   if (!ok) return
   copiedId.value = m.id
@@ -532,15 +575,39 @@ const copyMessage = async (m: ChatMessage): Promise<void> => {
 const startReply = (m: ChatMessage) => {
   replyTarget.value = m
   activePickerId.value = null
+  actionsForId.value = null
+}
+
+/**
+ * Osoby do sprawdzenia obecności: tylko członkowie grupy pokoju.
+ * Backend odrzuca osoby spoza grupy (`no_valid_users`) i wymaga rekordu
+ * `participants`. Katalog zawiera też sztab (opiekunów) bez tego rekordu —
+ * pokazywanie go prowadzi do nieudanego zapisu przy zaznaczeniu samej kadry.
+ */
+const attendancePeople = computed(() => {
+  const groupId = props.room?.group || ''
+  return props.directoryItems.filter((entry) => (!groupId || entry.groupId === groupId) && !entry.isStaff)
+})
+
+/** userId osób już będących w grupie pokoju — pre-markowanie przy dopisywaniu. */
+const groupMemberIds = computed(() => {
+  const groupId = props.room?.group || ''
+  if (!groupId) return []
+  return props.directoryItems.filter((entry) => entry.groupId === groupId).map((entry) => entry.userId)
+})
+
+const onGroupMembersSave = (userIds: string[]): void => {
+  groupMembersOpen.value = false
+  emit('addGroupMembers', userIds)
 }
 
 const openAnnouncementDialog = () => {
-  pinDialogDefaults.value = { kind: 'announcement', messageId: '', body: '' }
-  showAnnouncementDialog.value = true
+  announcementNewsOpen.value = true
 }
 
 const openPinForMessage = (m: ChatMessage) => {
   activePickerId.value = null
+  actionsForId.value = null
   pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.body }
   showAnnouncementDialog.value = true
 }
@@ -857,6 +924,7 @@ const toggleSystemDetails = (id: string) => {
               'chat-msg-row--other': !isMine(m) && m.type !== 'system',
               'chat-msg-row--system': m.type === 'system',
               'chat-msg-row--highlight': highlightedMessageId === m.id,
+              'chat-msg-row--active': activePickerId === m.id || actionsForId === m.id,
             }"
           >
             <div v-if="m.type === 'system'" class="chat-system-pill" :data-testid="`chat-msg-${m.id}`">
@@ -939,38 +1007,6 @@ const toggleSystemDetails = (id: string) => {
                       @click.stop="startReply(m)"
                     >
                       <QIcon name="mdi-reply" size="18px" />
-                    </button>
-                    <button
-                      v-if="m.body"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-copy-btn"
-                      :aria-label="t('chat.copy', 'Kopiuj tekst')"
-                      :title="t('chat.copy', 'Kopiuj tekst')"
-                      @click.stop="copyMessage(m)"
-                    >
-                      <QIcon :name="copiedId === m.id ? 'mdi-check' : 'mdi-content-copy'" size="18px" />
-                    </button>
-                    <button
-                      v-if="canPublishNews && m.body"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-publish-news-btn"
-                      :aria-label="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
-                      :title="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
-                      @click.stop="publishAsNews(m)"
-                    >
-                      <QIcon name="mdi-newspaper-plus" size="18px" />
-                    </button>
-                    <button
-                      v-if="isStaff"
-                      type="button"
-                      class="chat-reaction-action-btn"
-                      data-testid="reaction-pin-btn"
-                      :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
-                      @click.stop="openPinForMessage(m)"
-                    >
-                      <QIcon name="mdi-pin" size="18px" />
                     </button>
                   </div>
 
@@ -1070,8 +1106,8 @@ const toggleSystemDetails = (id: string) => {
                   data-testid="chat-msg-more-btn"
                   :data-msg-id="m.id"
                   :aria-label="t('chat.reply.action', 'Odpowiedz i opcje wiadomości')"
-                  style="min-width: 34px; min-height: 34px"
-                  @click.stop="togglePicker(m.id)"
+                  style="min-width: 44px; min-height: 44px"
+                  @click.stop="toggleMessageActions(m.id)"
                 />
               </div>
             </div>
@@ -1085,7 +1121,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyMedia', 'Brak zdjęć i filmów w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="mediaAttachments" />
+        <ChatAttachmentList :items="mediaAttachments" layout="grid" />
       </div>
     </div>
 
@@ -1124,6 +1160,17 @@ const toggleSystemDetails = (id: string) => {
     </div>
 
     <div v-if="tab === 'messages'" class="chat-composer-wrap" @click.stop @paste="onPasteFiles">
+      <ChatMessageActionsBar
+        :message="actionsMessage"
+        :can-pin="isStaff"
+        :can-publish-news="canPublishNews"
+        @reply="actionsMessage && startReply(actionsMessage)"
+        @copy="actionsMessage && copyMessage(actionsMessage)"
+        @pin="actionsMessage && openPinForMessage(actionsMessage)"
+        @publish-news="actionsMessage && openPublishNews(actionsMessage)"
+        @close="actionsForId = null"
+      />
+
       <QBanner
         v-if="activeComposerError"
         dense
@@ -1257,7 +1304,13 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-account-check-outline" size="18px" /></QItemSection>
               <QItemSection>Sprawdź obecność</QItemSection>
             </QItem>
-            <QItem v-if="isStaff" clickable dense @click="openAnnouncementDialog">
+            <QItem
+              v-if="isStaff"
+              clickable
+              dense
+              data-testid="chat-announcement-open"
+              @click="openAnnouncementDialog"
+            >
               <QItemSection avatar><QIcon name="mdi-bullhorn-outline" size="18px" /></QItemSection>
               <QItemSection>{{ t('chat.pin.newAnnouncement', 'Dodaj ogłoszenie') }}</QItemSection>
             </QItem>
@@ -1297,9 +1350,31 @@ const toggleSystemDetails = (id: string) => {
       </form>
     </div>
 
+    <ChatPublishNewsDialog
+      v-model="publishDialogOpen"
+      :title="publishDraft.title"
+      :body="publishDraft.body"
+      @confirm="confirmPublishNews"
+    />
+
+    <ChatPublishNewsDialog
+      v-model="announcementNewsOpen"
+      mode="announcement"
+      :title="''"
+      :body="''"
+      @confirm="(payload) => emit('createAnnouncement', payload)"
+    />
+
+    <ChatGroupMembersDialog
+      v-model="groupMembersOpen"
+      :candidates="directoryItems"
+      :member-ids="groupMemberIds"
+      @save="onGroupMembersSave"
+    />
+
     <ChatAttendanceDialog
       v-model="showAttendanceDialog"
-      :directory-items="directoryItems"
+      :directory-items="attendancePeople"
       :current-user-id="currentUserId"
       @create="
         (payload) => {
@@ -1315,6 +1390,7 @@ const toggleSystemDetails = (id: string) => {
       :current-user-id="currentUserId"
       :muted="muted"
       :is-staff="isStaff"
+      :can-manage-group="canManageGroup"
       :pins="activePins"
       :directory-items="directoryItems"
       :message-authors="messageAuthors"
@@ -1324,6 +1400,7 @@ const toggleSystemDetails = (id: string) => {
       @jump-to-message="scrollToMessage"
       @open-map-point="(id) => emit('openMapPoint', id)"
       @start-direct="(userId) => emit('openDirect', userId)"
+      @manage-group="groupMembersOpen = true"
     />
 
     <ChatAnnouncementDialog

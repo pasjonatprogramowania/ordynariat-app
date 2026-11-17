@@ -79,12 +79,12 @@ const fileUrlResolver = (msg: ChatMessage, name: string): string => {
   }
 }
 
-/** Integracja czat → Aktualności: opiekun/organizator zapisuje wiadomość jako szkic. */
-const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
+/** Wspólne tworzenie wpisu w Aktualnościach (czat → Aktualności). */
+const createNewsItem = async (payload: { title: string; body: string }): Promise<boolean> => {
   const pilgrimage = room.value?.pilgrimage
   if (!pilgrimage) {
     notifyLater({ type: 'warning', message: 'Brak aktywnej pielgrzymki.' })
-    return
+    return false
   }
   try {
     const repos = await session.loadRepos()
@@ -96,14 +96,39 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
       publishedAt: new Date().toISOString(),
       authorName: session.user?.name?.trim() || session.user?.email,
     })
-    notifyLater(
-      result.ok
-        ? { type: 'positive', message: 'Aktualność opublikowana.' }
-        : { type: 'negative', message: 'Nie udało się zapisać aktualności.' },
-    )
+    return result.ok
   } catch {
-    notifyLater({ type: 'negative', message: 'Nie udało się zapisać aktualności.' })
+    return false
   }
+}
+
+/** Integracja czat → Aktualności: opiekun/organizator zapisuje wiadomość jako szkic. */
+const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
+  const ok = await createNewsItem(payload)
+  notifyLater(
+    ok
+      ? { type: 'positive', message: 'Aktualność opublikowana.' }
+      : { type: 'negative', message: 'Nie udało się zapisać aktualności.' },
+  )
+}
+
+/**
+ * Ogłoszenie dodawane z czatu: ta sama treść trafia do Aktualności
+ * i jako automatyczna wiadomość w pokoju.
+ */
+const handleCreateAnnouncement = async (payload: { title: string; body: string }): Promise<void> => {
+  const ok = await createNewsItem(payload)
+  if (!ok) {
+    notifyLater({ type: 'negative', message: 'Nie udało się dodać ogłoszenia.' })
+    return
+  }
+  const text = payload.title ? `${payload.title}\n${payload.body}` : payload.body
+  const sent = await chat.sendText(roomId.value, text)
+  notifyLater(
+    sent && !sent.ok
+      ? { type: 'warning', message: 'Ogłoszenie dodane, ale wiadomość na czacie nie została wysłana.' }
+      : { type: 'positive', message: 'Ogłoszenie dodane.' },
+  )
 }
 
 const handleCreateAttendance = async (payload: {
@@ -230,6 +255,7 @@ const handleOpenDirect = async (userId: string) => {
     @create-attendance="handleCreateAttendance"
     @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
     @publish-news="handlePublishNews"
+    @create-announcement="handleCreateAnnouncement"
     @open-map-point="(id) => router.push({ name: 'mapa', query: { point: id } })"
     @open-direct="handleOpenDirect"
   />
