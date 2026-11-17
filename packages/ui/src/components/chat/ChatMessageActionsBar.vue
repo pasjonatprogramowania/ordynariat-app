@@ -2,8 +2,9 @@
 /**
  * Pasek akcji wiadomości na dole czatu (poza popupem reakcji nad wiadomością).
  * Pokazuje się po kliknięciu "3 kropki" albo po dłuższym przytrzymaniu
- * wiadomości na telefonie; wariant mobilny używa tego samego wzorca co pasek
- * akcji w panelu organizatora (`utd-admin-bar`).
+ * wiadomości na telefonie. Każda opcja to kolumna: ikona nad opisem słownym;
+ * aktywna wiadomość jest wyróżniona w miejscu na liście (podświetlenie),
+ * więc pasek nie powtarza jej treści.
  */
 import type { ChatMessage } from '@ordynariat/shared'
 import { QBtn } from 'quasar'
@@ -35,76 +36,81 @@ const { t } = useChatText()
     aria-live="polite"
     data-testid="chat-actions-bar"
   >
-    <div class="chat-actions-bar__label ellipsis">
-      {{ message.authorName }}: {{ (message.body || '').slice(0, 80) }}
-    </div>
-    <div class="row items-center no-wrap q-gutter-x-xs">
-      <QBtn
-        flat
-        round
-        icon="mdi-reply"
-        data-testid="chat-action-reply"
-        :aria-label="t('chat.reply.action', 'Odpowiedz')"
-        style="min-width: 44px; min-height: 44px"
-        @click="emit('reply')"
-      />
-      <QBtn
-        v-if="message.body"
-        flat
-        round
-        icon="mdi-content-copy"
-        data-testid="chat-action-copy"
-        :aria-label="t('chat.copy', 'Kopiuj tekst')"
-        style="min-width: 44px; min-height: 44px"
-        @click="emit('copy')"
-      />
-      <QBtn
-        v-if="canPin"
-        flat
-        round
-        icon="mdi-pin"
-        data-testid="chat-action-pin"
-        :aria-label="t('chat.pin.pinMessage', 'Przypnij')"
-        style="min-width: 44px; min-height: 44px"
-        @click="emit('pin')"
-      />
-      <QBtn
-        v-if="canPublishNews && message.body"
-        flat
-        round
-        icon="mdi-newspaper-plus"
-        data-testid="chat-action-publish-news"
-        :aria-label="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
-        style="min-width: 44px; min-height: 44px"
-        @click="emit('publishNews')"
-      />
-      <QBtn
-        flat
-        round
-        icon="mdi-close"
-        data-testid="chat-action-close"
-        :aria-label="t('chat.actions.close', 'Zamknij')"
-        style="min-width: 44px; min-height: 44px"
-        @click="emit('close')"
-      />
-    </div>
+    <QBtn
+      flat
+      no-caps
+      stack
+      icon="mdi-reply"
+      class="chat-action-btn"
+      :label="t('chat.reply.action', 'Odpowiedz')"
+      data-testid="chat-action-reply"
+      @click="emit('reply')"
+    />
+    <QBtn
+      v-if="message.body"
+      flat
+      no-caps
+      stack
+      icon="mdi-content-copy"
+      class="chat-action-btn"
+      :label="t('chat.copy', 'Kopiuj')"
+      data-testid="chat-action-copy"
+      @click="emit('copy')"
+    />
+    <QBtn
+      v-if="canPin"
+      flat
+      no-caps
+      stack
+      icon="mdi-pin"
+      class="chat-action-btn"
+      :label="t('chat.pin.pinMessage', 'Przypnij')"
+      data-testid="chat-action-pin"
+      @click="emit('pin')"
+    />
+    <QBtn
+      v-if="canPublishNews && message.body"
+      flat
+      no-caps
+      stack
+      icon="mdi-newspaper-plus"
+      class="chat-action-btn"
+      :label="t('chat.publishAsNews', 'Opublikuj')"
+      data-testid="chat-action-publish-news"
+      @click="emit('publishNews')"
+    />
+    <QBtn
+      flat
+      no-caps
+      stack
+      icon="mdi-close"
+      class="chat-action-btn"
+      :label="t('chat.actions.close', 'Zamknij')"
+      data-testid="chat-action-close"
+      @click="emit('close')"
+    />
   </div>
 </template>
 
 <style scoped>
 .chat-actions-bar {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
   border-top: 1px solid var(--q-border);
   background: var(--q-chat-bar);
 }
 
-.chat-actions-bar__label {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 0.8125rem;
-  color: var(--q-chat-meta);
+/* Każda opcja to kolumna: ikona nad opisem słownym. */
+.chat-action-btn {
+  min-width: 64px;
+  min-height: 56px;
+}
+
+.chat-action-btn :deep(.block) {
+  font-size: 0.7rem;
+  line-height: 1.1;
 }
 </style>

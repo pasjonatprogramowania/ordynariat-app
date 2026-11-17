@@ -16,6 +16,7 @@ import {
   QToolbarTitle,
 } from 'quasar'
 import type { ChatMessage } from '@ordynariat/shared'
+import { downloadImageAsPng } from '../../utils/image.js'
 import {
   attachmentExtension,
   classifyAttachmentKind,
@@ -33,16 +34,21 @@ export interface ChatResolvedAttachmentItem {
   ext: string
 }
 
-const props = defineProps<{
-  message?: ChatMessage
-  fileUrlResolver?: (msg: ChatMessage, filename: string) => string
-  items?: Array<{
-    message: ChatMessage
-    file: string
-    url: string
-    kind?: ChatAttachmentKind
-  }>
-}>()
+const props = withDefaults(
+  defineProps<{
+    message?: ChatMessage
+    fileUrlResolver?: (msg: ChatMessage, filename: string) => string
+    /** `grid` — kwadratowe kafelki (zakładka Media); `list` — karty przy wiadomości. */
+    layout?: 'list' | 'grid'
+    items?: Array<{
+      message: ChatMessage
+      file: string
+      url: string
+      kind?: ChatAttachmentKind
+    }>
+  }>(),
+  { layout: 'list', message: undefined, fileUrlResolver: undefined, items: () => [] },
+)
 
 const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
   if (props.items && props.items.length > 0) {
@@ -103,6 +109,22 @@ function openPdf(item: ChatResolvedAttachmentItem): void {
 function openImage(item: ChatResolvedAttachmentItem): void {
   activeImage.value = { url: item.url, name: item.cleanName }
   imageDialogOpen.value = true
+}
+
+/** Pobranie zdjęcia: WebP konwertujemy do PNG, pozostałe formaty pobieramy bez zmian. */
+const downloadActiveImage = async (): Promise<void> => {
+  const img = activeImage.value
+  if (!img) return
+  if (/\.webp$/i.test(img.name)) {
+    await downloadImageAsPng(img.url, img.name)
+    return
+  }
+  const a = document.createElement('a')
+  a.href = img.url
+  a.download = img.name
+  a.target = '_blank'
+  a.rel = 'noopener'
+  a.click()
 }
 
 const isCordova = computed(() => typeof window !== 'undefined' && Boolean(Reflect.get(window, 'cordova')))
@@ -229,249 +251,286 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="resolvedItems.length > 0" class="chat-attachments-list column q-gutter-y-xs q-my-xs">
-    <div
-      v-if="imageItems.length > 1"
-      class="chat-att-album"
-      :class="`chat-att-album--${Math.min(imageItems.length, 4)}`"
-      data-testid="chat-att-album"
-    >
+    <!-- Media: kwadratowe kafelki 1:1, niezależne od szerokości ekranu -->
+    <div v-if="layout === 'grid'" class="chat-media-grid" data-testid="chat-media-grid">
       <button
-        v-for="img in imageItems"
-        :key="img.key"
+        v-for="item in resolvedItems"
+        :key="item.key"
         type="button"
-        class="chat-att-album-cell"
-        :aria-label="img.cleanName"
-        @click.stop="openImage(img)"
+        class="chat-media-tile"
+        :data-testid="item.kind === 'video' ? 'chat-media-tile-video' : 'chat-media-tile-image'"
+        :aria-label="item.cleanName"
+        @click.stop="item.kind === 'video' ? openVideo(item) : openImage(item)"
       >
-        <img :src="img.url" :alt="img.cleanName" loading="lazy" />
+        <img
+          v-if="item.kind === 'image'"
+          :src="item.url"
+          :alt="item.cleanName"
+          class="chat-media-thumb"
+          loading="lazy"
+          decoding="async"
+        />
+        <template v-else>
+          <video :src="item.url" preload="metadata" muted playsinline class="chat-media-thumb" />
+          <span class="chat-media-play"><QIcon name="mdi-play-circle" size="32px" /></span>
+        </template>
       </button>
     </div>
-    <template v-for="item in resolvedItems" :key="item.key">
-      <!-- PDF -->
-      <QCard
-        v-if="item.kind === 'pdf'"
-        flat
-        bordered
-        class="chat-att-card chat-att-pdf"
-        data-testid="chat-att-pdf"
+
+    <template v-else>
+      <div
+        v-if="imageItems.length > 1 && !items"
+        class="chat-att-album"
+        :class="`chat-att-album--${Math.min(imageItems.length, 4)}`"
+        data-testid="chat-att-album"
       >
-        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
-          <QAvatar icon="mdi-file-pdf-box" color="negative" text-color="white" size="36px" rounded />
-          <div class="col ellipsis">
-            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
-              {{ item.cleanName }}
+        <button
+          v-for="img in imageItems"
+          :key="img.key"
+          type="button"
+          class="chat-att-album-cell"
+          :aria-label="img.cleanName"
+          @click.stop="openImage(img)"
+        >
+          <img :src="img.url" :alt="img.cleanName" loading="lazy" decoding="async" />
+        </button>
+      </div>
+      <template v-for="item in resolvedItems" :key="item.key">
+        <!-- PDF -->
+        <QCard
+          v-if="item.kind === 'pdf'"
+          flat
+          bordered
+          class="chat-att-card chat-att-pdf"
+          data-testid="chat-att-pdf"
+        >
+          <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
+            <QAvatar icon="mdi-file-pdf-box" color="negative" text-color="white" size="36px" rounded />
+            <div class="col ellipsis">
+              <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+                {{ item.cleanName }}
+              </div>
+              <div class="row items-center q-gutter-x-xs">
+                <QBadge color="negative" outline label="PDF" />
+                <span class="text-caption">Dokument PDF</span>
+              </div>
             </div>
-            <div class="row items-center q-gutter-x-xs">
-              <QBadge color="negative" outline label="PDF" />
-              <span class="text-caption">Dokument PDF</span>
+            <div class="chat-att-actions" @click.stop>
+              <QBtn
+                flat
+                dense
+                round
+                icon="mdi-dots-vertical"
+                data-testid="chat-pdf-actions-btn"
+                aria-label="Opcje załącznika PDF"
+                @click="openActionsKey = openActionsKey === item.key ? null : item.key"
+              />
+              <div v-if="openActionsKey === item.key" class="chat-att-menu" role="menu">
+                <button
+                  type="button"
+                  class="chat-att-menu-item"
+                  data-testid="chat-pdf-preview-btn"
+                  @click="closeAndOpenPdf(item)"
+                >
+                  <QIcon name="mdi-eye-outline" size="18px" />
+                  <span>Podgląd</span>
+                </button>
+                <a
+                  class="chat-att-menu-item"
+                  :href="item.url"
+                  :download="item.cleanName"
+                  target="_blank"
+                  rel="noopener"
+                  data-testid="chat-pdf-download-btn"
+                >
+                  <QIcon name="mdi-download" size="18px" />
+                  <span>Pobierz</span>
+                </a>
+              </div>
+            </div>
+          </QCardSection>
+        </QCard>
+
+        <!-- IMAGE (podgląd + Lightbox QDialog); w liście plików każdy obraz osobno -->
+        <QCard
+          v-else-if="item.kind === 'image' && (items || imageItems.length === 1)"
+          flat
+          bordered
+          class="chat-att-card chat-att-image cursor-pointer overflow-hidden"
+          data-testid="chat-att-image"
+          @click.stop="openImage(item)"
+        >
+          <div class="relative-position">
+            <img
+              :src="item.url"
+              :alt="item.cleanName"
+              class="chat-att-image-thumb"
+              loading="lazy"
+              decoding="async"
+            />
+            <div
+              class="absolute-bottom text-caption row items-center justify-between no-wrap q-px-sm q-py-xs"
+            >
+              <span class="ellipsis">{{ item.cleanName }}</span>
+              <QIcon name="mdi-fullscreen" size="16px" />
             </div>
           </div>
-          <div class="chat-att-actions" @click.stop>
-            <QBtn
-              flat
-              dense
-              round
-              icon="mdi-dots-vertical"
-              data-testid="chat-pdf-actions-btn"
-              aria-label="Opcje załącznika PDF"
-              @click="openActionsKey = openActionsKey === item.key ? null : item.key"
-            />
-            <div v-if="openActionsKey === item.key" class="chat-att-menu" role="menu">
-              <button
-                type="button"
-                class="chat-att-menu-item"
-                data-testid="chat-pdf-preview-btn"
-                @click="closeAndOpenPdf(item)"
-              >
-                <QIcon name="mdi-eye-outline" size="18px" />
-                <span>Podgląd</span>
-              </button>
-              <a
-                class="chat-att-menu-item"
+        </QCard>
+
+        <!-- VIDEO (Quasar QCard + natywny odtwarzacz + pełny ekran QDialog) -->
+        <QCard
+          v-else-if="item.kind === 'video'"
+          flat
+          bordered
+          class="chat-att-card chat-att-video overflow-hidden"
+          data-testid="chat-att-video"
+        >
+          <video
+            :src="item.url"
+            controls
+            controlslist="nofullscreen"
+            disablepictureinpicture
+            playsinline
+            preload="metadata"
+            class="chat-video-el full-width block"
+            @dblclick.prevent
+          />
+          <QCardActions align="between" class="q-px-sm q-py-xs no-wrap">
+            <div class="row items-center no-wrap col ellipsis q-gutter-x-xs">
+              <QIcon name="mdi-video-outline" size="18px" />
+              <span class="text-caption ellipsis" :title="item.cleanName">{{ item.cleanName }}</span>
+            </div>
+            <div class="row items-center no-wrap">
+              <QBtn
+                flat
+                dense
+                round
+                size="sm"
+                icon="mdi-fullscreen"
+                data-testid="chat-video-preview-btn"
+                aria-label="Powiększ wideo"
+                @click.stop="openVideo(item)"
+              />
+              <QBtn
+                flat
+                dense
+                round
+                size="sm"
+                icon="mdi-download"
                 :href="item.url"
                 :download="item.cleanName"
                 target="_blank"
                 rel="noopener"
-                data-testid="chat-pdf-download-btn"
-              >
-                <QIcon name="mdi-download" size="18px" />
-                <span>Pobierz</span>
-              </a>
+                aria-label="Pobierz wideo"
+              />
             </div>
-          </div>
-        </QCardSection>
-      </QCard>
+          </QCardActions>
+        </QCard>
 
-      <!-- IMAGE (Quasar QImg + Lightbox QDialog) -->
-      <QCard
-        v-else-if="item.kind === 'image' && imageItems.length === 1"
-        flat
-        bordered
-        class="chat-att-card chat-att-image cursor-pointer overflow-hidden"
-        data-testid="chat-att-image"
-        @click.stop="openImage(item)"
-      >
-        <QImg
-          :src="item.url"
-          :alt="item.cleanName"
-          fit="cover"
-          class="chat-att-image-thumb"
-          style="max-height: 220px; min-height: 110px; min-width: 180px"
+        <!-- AUDIO (Quasar QCard + QBtn play/pause + QSlider + czas) -->
+        <QCard
+          v-else-if="item.kind === 'audio'"
+          flat
+          bordered
+          class="chat-att-card chat-att-audio"
+          data-testid="chat-att-audio"
+          @pointerdown.stop
+          @pointermove.stop
+          @pointerup.stop
+          @pointercancel.stop
+          @touchstart.stop
+          @touchmove.stop
+          @touchend.stop
+          @touchcancel.stop
         >
-          <div class="absolute-bottom text-caption row items-center justify-between no-wrap q-px-sm q-py-xs">
-            <span class="ellipsis">{{ item.cleanName }}</span>
-            <QIcon name="mdi-fullscreen" size="16px" />
-          </div>
-        </QImg>
-      </QCard>
-
-      <!-- VIDEO (Quasar QCard + natywny odtwarzacz + pełny ekran QDialog) -->
-      <QCard
-        v-else-if="item.kind === 'video'"
-        flat
-        bordered
-        class="chat-att-card chat-att-video overflow-hidden"
-        data-testid="chat-att-video"
-      >
-        <video
-          :src="item.url"
-          controls
-          controlslist="nofullscreen"
-          disablepictureinpicture
-          playsinline
-          preload="metadata"
-          class="chat-video-el full-width block"
-          @dblclick.prevent
-        />
-        <QCardActions align="between" class="q-px-sm q-py-xs no-wrap">
-          <div class="row items-center no-wrap col ellipsis q-gutter-x-xs">
-            <QIcon name="mdi-video-outline" size="18px" />
-            <span class="text-caption ellipsis" :title="item.cleanName">{{ item.cleanName }}</span>
-          </div>
-          <div class="row items-center no-wrap">
+          <audio
+            :ref="(el) => setAudioRef(item.key, el)"
+            :src="item.url"
+            preload="metadata"
+            @loadedmetadata="onAudioMeta(item.key)"
+            @timeupdate="onAudioTime(item.key)"
+            @play="onAudioPlay(item.key)"
+            @pause="onAudioPause(item.key)"
+            @ended="onAudioEnded(item.key)"
+          />
+          <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
             <QBtn
-              flat
-              dense
               round
-              size="sm"
-              icon="mdi-fullscreen"
-              data-testid="chat-video-preview-btn"
-              aria-label="Powiększ wideo"
-              @click.stop="openVideo(item)"
+              unelevated
+              color="primary"
+              size="md"
+              :icon="ensureAudioState(item.key).playing ? 'mdi-pause' : 'mdi-play'"
+              :aria-label="ensureAudioState(item.key).playing ? 'Wstrzymaj nagranie' : 'Odtwórz nagranie'"
+              data-testid="chat-audio-toggle"
+              @click.stop="toggleAudio(item.key)"
             />
+            <div class="col chat-att-audio-main">
+              <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+                {{ item.cleanName }}
+              </div>
+              <div class="row items-center no-wrap">
+                <QSlider
+                  class="col"
+                  :model-value="ensureAudioState(item.key).currentTime"
+                  :min="0"
+                  :max="Math.max(ensureAudioState(item.key).duration, 1)"
+                  :step="0.1"
+                  color="primary"
+                  thumb-size="20px"
+                  aria-label="Postęp nagrania audio"
+                  @update:model-value="(v) => seekAudio(item.key, v)"
+                />
+                <span class="chat-att-audio-time text-caption q-ml-sm">
+                  {{ formatAudioTime(ensureAudioState(item.key).currentTime) }} /
+                  {{ formatAudioTime(ensureAudioState(item.key).duration) }}
+                </span>
+              </div>
+            </div>
             <QBtn
               flat
-              dense
               round
-              size="sm"
+              size="md"
               icon="mdi-download"
               :href="item.url"
               :download="item.cleanName"
               target="_blank"
               rel="noopener"
-              aria-label="Pobierz wideo"
+              aria-label="Pobierz nagranie audio"
             />
-          </div>
-        </QCardActions>
-      </QCard>
+          </QCardSection>
+        </QCard>
 
-      <!-- AUDIO (Quasar QCard + QBtn play/pause + QSlider + czas) -->
-      <QCard
-        v-else-if="item.kind === 'audio'"
-        flat
-        bordered
-        class="chat-att-card chat-att-audio"
-        data-testid="chat-att-audio"
-        @pointerdown.stop
-        @pointermove.stop
-        @pointerup.stop
-        @pointercancel.stop
-        @touchstart.stop
-        @touchmove.stop
-        @touchend.stop
-        @touchcancel.stop
-      >
-        <audio
-          :ref="(el) => setAudioRef(item.key, el)"
-          :src="item.url"
-          preload="metadata"
-          @loadedmetadata="onAudioMeta(item.key)"
-          @timeupdate="onAudioTime(item.key)"
-          @play="onAudioPlay(item.key)"
-          @pause="onAudioPause(item.key)"
-          @ended="onAudioEnded(item.key)"
-        />
-        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
-          <QBtn
-            round
-            unelevated
-            color="primary"
-            size="md"
-            :icon="ensureAudioState(item.key).playing ? 'mdi-pause' : 'mdi-play'"
-            :aria-label="ensureAudioState(item.key).playing ? 'Wstrzymaj nagranie' : 'Odtwórz nagranie'"
-            data-testid="chat-audio-toggle"
-            @click.stop="toggleAudio(item.key)"
-          />
-          <div class="col chat-att-audio-main">
-            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
-              {{ item.cleanName }}
+        <!-- POZOSTAŁE PLIKI (DOCX, XLSX, GPX, ZIP, TXT, dowolny format) -->
+        <QCard v-else flat bordered class="chat-att-card chat-att-file" data-testid="chat-att-file">
+          <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
+            <QAvatar
+              icon="mdi-file-document-outline"
+              color="primary"
+              text-color="white"
+              size="36px"
+              rounded
+            />
+            <div class="col ellipsis">
+              <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
+                {{ item.cleanName }}
+              </div>
+              <QBadge outline color="primary" :label="item.ext" />
             </div>
-            <div class="row items-center no-wrap">
-              <QSlider
-                class="col"
-                :model-value="ensureAudioState(item.key).currentTime"
-                :min="0"
-                :max="Math.max(ensureAudioState(item.key).duration, 1)"
-                :step="0.1"
-                color="primary"
-                thumb-size="20px"
-                aria-label="Postęp nagrania audio"
-                @update:model-value="(v) => seekAudio(item.key, v)"
-              />
-              <span class="chat-att-audio-time text-caption q-ml-sm">
-                {{ formatAudioTime(ensureAudioState(item.key).currentTime) }} /
-                {{ formatAudioTime(ensureAudioState(item.key).duration) }}
-              </span>
-            </div>
-          </div>
-          <QBtn
-            flat
-            round
-            size="md"
-            icon="mdi-download"
-            :href="item.url"
-            :download="item.cleanName"
-            target="_blank"
-            rel="noopener"
-            aria-label="Pobierz nagranie audio"
-          />
-        </QCardSection>
-      </QCard>
-
-      <!-- POZOSTAŁE PLIKI (DOCX, XLSX, GPX, ZIP, TXT, dowolny format) -->
-      <QCard v-else flat bordered class="chat-att-card chat-att-file" data-testid="chat-att-file">
-        <QCardSection class="row items-center no-wrap q-pa-sm q-gutter-x-sm">
-          <QAvatar icon="mdi-file-document-outline" color="primary" text-color="white" size="36px" rounded />
-          <div class="col ellipsis">
-            <div class="text-body2 text-weight-medium ellipsis" :title="item.cleanName">
-              {{ item.cleanName }}
-            </div>
-            <QBadge outline color="primary" :label="item.ext" />
-          </div>
-          <QBtn
-            flat
-            dense
-            round
-            icon="mdi-download"
-            :href="item.url"
-            :download="item.cleanName"
-            target="_blank"
-            rel="noopener"
-            aria-label="Pobierz plik"
-            data-testid="chat-file-download-btn"
-          />
-        </QCardSection>
-      </QCard>
+            <QBtn
+              flat
+              dense
+              round
+              icon="mdi-download"
+              :href="item.url"
+              :download="item.cleanName"
+              target="_blank"
+              rel="noopener"
+              aria-label="Pobierz plik"
+              data-testid="chat-file-download-btn"
+            />
+          </QCardSection>
+        </QCard>
+      </template>
     </template>
 
     <!-- Dialog podglądu PDF (Quasar QDialog + iframe) -->
@@ -545,10 +604,8 @@ onBeforeUnmount(() => {
             no-caps
             icon="mdi-download"
             label="Pobierz"
-            :href="activeImage.url"
-            :download="activeImage.name"
-            target="_blank"
-            rel="noopener"
+            data-testid="chat-image-download-btn"
+            @click="downloadActiveImage"
           />
           <QBtn
             flat

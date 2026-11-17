@@ -112,6 +112,7 @@ describe('ChatRoomView - aktualności i obecność', () => {
     newsCreate.mockResolvedValue({ ok: true, data: { id: 'n-new' } })
     createAttendance.mockReset()
     createAttendance.mockResolvedValue({ ok: true, data: { id: 'c-new' } })
+    vi.mocked(chatState.sendText).mockClear()
   })
 
   it('publikuje wiadomosc jako opublikowana aktualnosc', async () => {
@@ -135,6 +136,31 @@ describe('ChatRoomView - aktualności i obecność', () => {
     )
     expect(notifyLaterMock).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Aktualność opublikowana.' }),
+    )
+    wrapper.unmount()
+  })
+
+  it('ogłoszenie z czatu trafia do Aktualności i jako wiadomość w pokoju', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper
+      .findComponent(ChatRoomPanel)
+      .vm.$emit('createAnnouncement', { title: 'Apel poranny', body: 'Zbiórka o 6:30' })
+    await flushPromises()
+
+    expect(newsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'pg-1',
+        title: 'Apel poranny',
+        body: 'Zbiórka o 6:30',
+        isPublished: true,
+        authorName: 'Ola Opiekun',
+      }),
+    )
+    expect(chatState.sendText).toHaveBeenCalledWith('room-1', 'Apel poranny\nZbiórka o 6:30')
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'positive', message: 'Ogłoszenie dodane.' }),
     )
     wrapper.unmount()
   })

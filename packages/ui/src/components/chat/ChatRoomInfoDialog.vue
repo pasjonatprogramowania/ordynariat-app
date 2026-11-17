@@ -25,6 +25,8 @@ const props = withDefaults(
     currentUserId: string
     muted?: boolean
     isStaff?: boolean
+    /** Admin może ręcznie dopisywać osoby do grupy pokoju (ADR-0042: opiekun read-only). */
+    canManageGroup?: boolean
     pins?: ChatPin[]
     directoryItems?: ChatDirectoryEntry[]
     messageAuthors?: Array<{ userId: string; displayName: string }>
@@ -34,6 +36,7 @@ const props = withDefaults(
     room: null,
     muted: false,
     isStaff: false,
+    canManageGroup: false,
     pins: () => [],
     directoryItems: () => [],
     messageAuthors: () => [],
@@ -48,6 +51,7 @@ const emit = defineEmits<{
   (e: 'jumpToMessage', messageId: string): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'startDirect', userId: string): void
+  (e: 'manageGroup'): void
 }>()
 
 const { t } = useChatText()
@@ -118,6 +122,11 @@ const canUnpin = (pin: ChatPin) => props.isStaff || pin.author === props.current
 
 const pickMemberForDirect = (userId: string) => {
   emit('startDirect', userId)
+  emit('update:modelValue', false)
+}
+
+const manageGroup = () => {
+  emit('manageGroup')
   emit('update:modelValue', false)
 }
 </script>
@@ -264,6 +273,18 @@ const pickMemberForDirect = (userId: string) => {
               </QItem>
             </template>
           </QList>
+        </div>
+
+        <div v-if="canManageGroup && room?.group">
+          <QBtn
+            flat
+            no-caps
+            icon="mdi-account-plus"
+            :label="t('chat.info.manageGroup', 'Dodaj osoby do grupy')"
+            data-testid="chat-manage-group"
+            style="min-height: 44px"
+            @click="manageGroup"
+          />
         </div>
       </QCardSection>
 

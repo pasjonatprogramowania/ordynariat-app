@@ -460,6 +460,7 @@
         "capacity": "number",
         "color": "text",
         "created": "autodate",
+        "created_by": "text",
         "leader_name": "text",
         "leader_participant": "relation",
         "leader_phone": "text",

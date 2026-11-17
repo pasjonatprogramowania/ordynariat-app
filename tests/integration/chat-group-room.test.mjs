@@ -110,4 +110,143 @@ test('czat grupy: tworzenie przez sztabu', async () => {
     group: groupA.body.id,
   })
   assert.equal(denied.status, 403, JSON.stringify(denied.body))
+
+  // Sprawdzenie obecności: tylko uczestnicy grupy pokoju (T-4).
+  const participantPayload = (userId, groupId) => ({
+    user: userId,
+    pilgrimage: pilgrimage.body.id,
+    group: groupId,
+    first_name: 'Jan',
+    last_name: 'Kowalski',
+    email: `p-${uid()}@example.com`,
+    phone: '600100200',
+    military_unit: '1 Brygada Pancerna',
+    rank: 'kapral',
+    position: 'dowódca drużyny',
+    consent_processing: true,
+    consent_image: true,
+    status: 'confirmed',
+  })
+  const groupMember = await makeUser('czlon')
+  const memberPart = await api(
+    'POST',
+    '/api/collections/participants/records',
+    su,
+    participantPayload(groupMember.id, groupA.body.id),
+  )
+  assert.equal(memberPart.status, 200, JSON.stringify(memberPart.body))
+
+  const outsider = await makeUser('obcy')
+  const outsiderPart = await api(
+    'POST',
+    '/api/collections/participants/records',
+    su,
+    participantPayload(outsider.id, groupB.body.id),
+  )
+  assert.equal(outsiderPart.status, 200, JSON.stringify(outsiderPart.body))
+
+  const deadline = new Date(Date.now() + 3600 * 1000).toISOString()
+  const okCheck = await api('POST', '/api/ordynariat/chat/attendance', adminToken, {
+    room: created.body.id,
+    title: 'Zbiórka poranna',
+    deadline,
+    userIds: [groupMember.id],
+  })
+  assert.equal(okCheck.status, 200, JSON.stringify(okCheck.body))
+  assert.equal(okCheck.body.entries.length, 1)
+  assert.equal(okCheck.body.entries[0].user, groupMember.id)
+
+  const rejected = await api('POST', '/api/ordynariat/chat/attendance', adminToken, {
+    room: created.body.id,
+    title: 'Zbiórka poranna 2',
+    deadline,
+    userIds: [outsider.id],
+  })
+  assert.equal(rejected.status, 400, JSON.stringify(rejected.body))
+  assert.equal(rejected.body.code, 'no_valid_users')
+
+  // ADR-0053: sztab dopisuje osoby z całej pielgrzymki do grupy pokoju.
+  const adminAdd = await api('POST', `/api/ordynariat/chat/rooms/${created.body.id}/members`, adminToken, {
+    userIds: [outsider.id],
+  })
+  assert.equal(adminAdd.status, 200, JSON.stringify(adminAdd.body))
+  assert.equal(adminAdd.body.updated, 1)
+  const outsiderAfter = await api('GET', '/api/collections/participants/records/' + outsiderPart.body.id, su)
+  assert.equal(outsiderAfter.body.group, groupA.body.id)
+
+  // Opiekun cudzej grupy nie dopisze do pokoju grupy A.
+  const guardianB = await makeUser('opiekunb')
+  await api('PATCH', '/api/collections/users/records/' + guardianB.id, su, {
+    role: 'opiekun',
+    assigned_pilgrimage: pilgrimage.body.id,
+    guardian_group: groupB.body.id,
+  })
+  const guardianBToken = await tokenOf(guardianB.id)
+  const deniedAdd = await api(
+    'POST',
+    `/api/ordynariat/chat/rooms/${created.body.id}/members`,
+    guardianBToken,
+    { userIds: [groupMember.id] },
+  )
+  assert.equal(deniedAdd.status, 403, JSON.stringify(deniedAdd.body))
+
+  // Opiekun grupy A dopisuje osobę spoza swojej grupy (cała pielgrzymka).
+  const extra = await makeUser('extra')
+  const extraPart = await api(
+    'POST',
+    '/api/collections/participants/records',
+    su,
+    participantPayload(extra.id, groupB.body.id),
+  )
+  assert.equal(extraPart.status, 200, JSON.stringify(extraPart.body))
+  const guardianAdd = await api(
+    'POST',
+    `/api/ordynariat/chat/rooms/${created.body.id}/members`,
+    guardianToken,
+    { userIds: [extra.id] },
+  )
+  assert.equal(guardianAdd.status, 200, JSON.stringify(guardianAdd.body))
+  assert.equal(guardianAdd.body.updated, 1)
+
+  // ADR-0053: opiekun zakłada nową podgrupę i od razu zarządza jej czatem.
+  const newGroup = await api('POST', '/api/ordynariat/chat/groups', guardianToken, {
+    pilgrimage: pilgrimage.body.id,
+    name: 'Służba liturgiczna',
+  })
+  assert.equal(newGroup.status, 200, JSON.stringify(newGroup.body))
+  assert.ok(newGroup.body.id)
+
+  const duplicate = await api('POST', '/api/ordynariat/chat/groups', guardianToken, {
+    pilgrimage: pilgrimage.body.id,
+    name: 'Służba liturgiczna',
+  })
+  assert.equal(duplicate.status, 409, JSON.stringify(duplicate.body))
+  assert.equal(duplicate.body.code, 'group_exists')
+
+  const newRoom = await api('POST', '/api/ordynariat/chat/rooms', guardianToken, {
+    group: newGroup.body.id,
+  })
+  assert.equal(newRoom.status, 200, JSON.stringify(newRoom.body))
+
+  const newRoomMembers = await api(
+    'POST',
+    `/api/ordynariat/chat/rooms/${newRoom.body.id}/members`,
+    guardianToken,
+    { userIds: [groupMember.id] },
+  )
+  assert.equal(newRoomMembers.status, 200, JSON.stringify(newRoomMembers.body))
+  assert.equal(newRoomMembers.body.updated, 1)
+
+  // Uczestnik nie zakłada podgrupy.
+  const pilgrimGroup = await api('POST', '/api/ordynariat/chat/groups', pilgrimToken, {
+    pilgrimage: pilgrimage.body.id,
+    name: 'Grupa uczestnika',
+  })
+  assert.equal(pilgrimGroup.status, 403, JSON.stringify(pilgrimGroup.body))
+
+  // Superadministrator PocketBase (bez roli/assigned) też otwiera czat grupy
+  // (`e.hasSuperuserAuth()` w JSVM — regresja ADR-0053 wyłączająca api-examples).
+  const suRoom = await api('POST', '/api/ordynariat/chat/rooms', su, { group: groupB.body.id })
+  assert.equal(suRoom.status, 200, JSON.stringify(suRoom.body))
+  assert.equal(suRoom.body.group, groupB.body.id)
 })

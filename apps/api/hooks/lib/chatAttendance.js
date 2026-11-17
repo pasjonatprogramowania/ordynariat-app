@@ -29,7 +29,8 @@ function staffAllowed(auth, room) {
     pg = ''
   }
   if (role === 'admin') return pg !== '' && pg === String(auth.getString('assigned_pilgrimage') || '')
-  // Opiekun: tylko wlasna pielgrzymka i (dla pokoju grupowego) wlasna grupa.
+  // Opiekun: tylko wlasna pielgrzymka i (dla pokoju grupowego) wlasna grupa
+  // albo grupa, ktora sam zalozyl z czatu (ADR-0053, `groups.created_by`).
   if (role === 'opiekun') {
     if (pg !== String(auth.getString('assigned_pilgrimage') || '')) return false
     var g = ''
@@ -39,7 +40,8 @@ function staffAllowed(auth, room) {
       g = ''
     }
     if (g === '') return true
-    return g === String(auth.getString('guardian_group') || '')
+    if (g === String(auth.getString('guardian_group') || '')) return true
+    return helpers.groupCreatedBy($app, g) === String(auth.id || '')
   }
   return false
 }

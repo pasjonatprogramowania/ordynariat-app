@@ -172,18 +172,6 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
         <p v-if="item.excerpt" class="text-body2 q-mt-sm news-text">{{ item.excerpt }}</p>
         <p class="text-body2 q-mt-sm news-text ellipsis-3">{{ item.body }}</p>
 
-        <q-btn
-          flat
-          no-caps
-          color="primary"
-          icon="mdi-eye-outline"
-          class="q-mt-xs q-px-none"
-          style="min-height: 44px"
-          data-testid="news-open-detail"
-          :label="t('news.openDetail', 'Zobacz w całości')"
-          @click="openDetail(item)"
-        />
-
         <button
           v-if="imageSrc(item)"
           type="button"
@@ -247,6 +235,19 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
             <span>{{ t('news.file') }}</span>
           </a>
         </template>
+
+        <div class="row justify-end">
+          <q-btn
+            flat
+            round
+            color="primary"
+            icon="mdi-eye-outline"
+            style="min-width: 44px; min-height: 44px"
+            data-testid="news-open-detail"
+            :aria-label="t('news.openDetail', 'Zobacz w całości')"
+            @click="openDetail(item)"
+          />
+        </div>
       </q-card>
     </div>
 

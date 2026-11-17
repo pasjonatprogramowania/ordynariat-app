@@ -463,6 +463,48 @@ export class ChatDirectoryRepository {
   }
 }
 
+export class ChatGroupsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  /**
+   * Nowa podgrupa pielgrzymki (ADR-0053) - admin lub opiekun pielgrzymki.
+   * Pokój czatu tworzy serwerowy hook po zapisie grupy.
+   */
+  async create(
+    pilgrimageId: string,
+    name: string,
+  ): Promise<Result<{ id: string; name: string; pilgrimage: string; color?: string }>> {
+    try {
+      const res = await this.client.post<{
+        id: string
+        name: string
+        pilgrimage: string
+        color?: string
+      }>('/api/ordynariat/chat/groups', { pilgrimage: pilgrimageId, name })
+      return ok(res)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
+export class ChatRoomMembersRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  async add(roomId: string, userIds: string[]): Promise<Result<{ updated: number }>> {
+    try {
+      const res = await this.client.post<{ updated: number }>(
+        `/api/ordynariat/chat/rooms/${encodeURIComponent(roomId)}/members`,
+        { userIds },
+      )
+      return ok(res)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
 export interface ChatRepositories {
   rooms: ChatRoomsRepository
   messages: ChatMessagesRepository
@@ -472,6 +514,8 @@ export interface ChatRepositories {
   prefs: ChatRoomPrefsRepository
   directory: ChatDirectoryRepository
   attendance: ChatAttendanceRepository
+  groups: ChatGroupsRepository
+  members: ChatRoomMembersRepository
 }
 
 export const createChatRepositories = (client: PocketBaseClient): ChatRepositories => ({
@@ -483,4 +527,6 @@ export const createChatRepositories = (client: PocketBaseClient): ChatRepositori
   prefs: new ChatRoomPrefsRepository(client),
   directory: new ChatDirectoryRepository(client),
   attendance: new ChatAttendanceRepository(client),
+  groups: new ChatGroupsRepository(client),
+  members: new ChatRoomMembersRepository(client),
 })

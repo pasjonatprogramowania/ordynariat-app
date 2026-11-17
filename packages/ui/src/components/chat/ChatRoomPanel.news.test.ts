@@ -66,10 +66,55 @@ describe('ChatRoomPanel - pasek akcji wiadomosci', () => {
     await flushPromises()
 
     const bar = wrapper.get('[data-testid="chat-actions-bar"]')
-    expect(bar.text()).toContain('Zbiórka o 8:00 przed kościołem')
+    // Pasek nie powtarza treści wiadomości — aktywna wiadomość jest wyróżniona w liście.
+    expect(bar.text()).not.toContain('Zbiórka o 8:00 przed kościołem')
+    expect(bar.text()).toContain('Odpowiedz')
+    expect(bar.text()).toContain('Kopiuj')
+    expect(bar.text()).toContain('Przypnij')
     expect(wrapper.find('[data-testid="chat-action-copy"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="chat-action-reply"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="chat-action-pin"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('dodaje ogłoszenie tym samym formularzem co aktualność (tytuł + treść)', async () => {
+    const wrapper = mountPanel(true)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-composer-add"]').trigger('click')
+    await flushPromises()
+    const openAnnouncement = document.body.querySelector('[data-testid="chat-announcement-open"]')
+    expect(openAnnouncement).not.toBeNull()
+    ;(openAnnouncement as HTMLElement).click()
+    await flushPromises()
+
+    const dialog = document.body.querySelector('[data-testid="chat-publish-news-dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('Dodaj ogłoszenie')
+
+    const titleInput = dialog?.querySelector('input')
+    const bodyInput = dialog?.querySelector('textarea')
+    expect(titleInput).not.toBeNull()
+    expect(bodyInput).not.toBeNull()
+    if (titleInput) {
+      ;(titleInput as HTMLInputElement).value = 'Apel poranny'
+      titleInput.dispatchEvent(new Event('input'))
+    }
+    if (bodyInput) {
+      ;(bodyInput as HTMLTextAreaElement).value = 'Zbiórka o 6:30'
+      bodyInput.dispatchEvent(new Event('input'))
+    }
+    await flushPromises()
+
+    const confirm = dialog?.querySelector('[data-testid="chat-publish-news-confirm"]')
+    expect(confirm).not.toBeNull()
+    ;(confirm as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.emitted('createAnnouncement')?.[0]?.[0]).toEqual({
+      title: 'Apel poranny',
+      body: 'Zbiórka o 6:30',
+    })
     wrapper.unmount()
   })
 

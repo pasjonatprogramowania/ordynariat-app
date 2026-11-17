@@ -1113,10 +1113,17 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   transition: background 0.25s ease;
 }
 
-/* Aktywna wiadomosc (popup emoji / pasek akcji) - lekkie powiekszenie. */
+/* Aktywna wiadomość (popup emoji / pasek akcji) — powiększenie + podjaśnienie tła. */
 .chat-msg-row--active .chat-msg-bubble {
-  transform: scale(1.02);
-  transition: transform 0.18s ease;
+  transform: scale(1.06);
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 2px var(--q-chat-author);
+  transition:
+    transform 0.18s ease,
+    filter 0.18s ease,
+    box-shadow 0.18s ease;
+  position: relative;
+  z-index: 1;
 }
 
 .chat-msg-row--mine {
@@ -1188,8 +1195,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-msg-bubble {
   position: relative;
-  max-width: min(82vw, 440px);
-  padding: 8px 12px 6px;
+  max-width: min(72vw, 310px);
+  padding: 4px 8px 3px;
   border-radius: 14px;
   touch-action: pan-y;
   cursor: pointer;
@@ -1264,7 +1271,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   width: 100%;
   border: 0;
   border-left: 3px solid var(--q-chat-author);
-  border-radius: 8px;
+  /* Ten sam promień co dymek wiadomości — końce paska nie wystają. */
+  border-radius: 14px;
   background: rgba(0, 0, 0, 0.08);
   color: inherit;
   padding: 4px 8px;
@@ -1447,15 +1455,43 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-media-tile {
   display: block;
+  position: relative;
+  width: 100%;
   aspect-ratio: 1;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   border-radius: 10px;
+  background: var(--q-sidebar);
+  cursor: pointer;
 }
 
 .chat-media-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+
+.chat-media-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Miniatura zdjęcia w liście: stały rozmiar, niezależny od szerokości ekranu. */
+.chat-att-image {
+  width: 160px;
+  max-width: 100%;
+}
+
+.chat-att-image-thumb {
+  width: 160px;
+  height: 160px;
 }
 
 .chat-att-card {
@@ -1506,7 +1542,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
-  max-width: 320px;
+  max-width: 224px;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -1533,6 +1569,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-att-audio .q-slider {
   touch-action: none;
+  /* Kropka suwaka nie wychodzi poza pasek na krańcach. */
+  padding: 0 6px;
 }
 
 .chat-composer-menu .q-item {
@@ -1740,7 +1778,7 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-msg-bubble {
-  padding: 6px 10px 4px;
+  padding: 4px 8px 3px;
 }
 
 .chat-msg-text {

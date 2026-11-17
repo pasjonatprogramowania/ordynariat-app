@@ -8,11 +8,16 @@ import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar
 import { computed, ref, watch } from 'vue'
 import { useChatText } from './useChatText.js'
 
-const props = defineProps<{
-  modelValue: boolean
-  title: string
-  body: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    title: string
+    body: string
+    /** `announcement` — ten sam formularz, ale dodaje ogłoszenie (Aktualności + wiadomość). */
+    mode?: 'news' | 'announcement'
+  }>(),
+  { mode: 'news' },
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
@@ -56,13 +61,24 @@ const confirm = (): void => {
   >
     <QCard class="chat-publish-news-dialog">
       <QCardSection>
-        <div class="text-h6">{{ t('chat.publishNews.title', 'Opublikuj jako aktualność') }}</div>
+        <div class="text-h6">
+          {{
+            props.mode === 'announcement'
+              ? t('chat.announcement.title', 'Dodaj ogłoszenie')
+              : t('chat.publishNews.title', 'Opublikuj jako aktualność')
+          }}
+        </div>
         <div class="text-caption text-grey-7">
           {{
-            t(
-              'chat.publishNews.hint',
-              'Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.',
-            )
+            props.mode === 'announcement'
+              ? t(
+                  'chat.announcement.hint',
+                  'Treść pojawi się w Aktualnościach i jako wiadomość na czacie. Możesz ją jeszcze poprawić.',
+                )
+              : t(
+                  'chat.publishNews.hint',
+                  'Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.',
+                )
           }}
         </div>
       </QCardSection>

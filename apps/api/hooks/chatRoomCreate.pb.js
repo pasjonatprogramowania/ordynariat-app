@@ -34,7 +34,15 @@ routerAdd('POST', '/api/ordynariat/chat/rooms', (e) => {
 
   var pgId = String(group.get('pilgrimage') || '')
   var role = String(auth.get('role') || 'user')
-  var isSU = auth.get('is_superadmin') === true
+  var isSU = (function () {
+    try {
+      if (typeof e.hasSuperuserAuth === 'function' && e.hasSuperuserAuth()) return true
+    } catch (_e) {}
+    try {
+      if (typeof auth.getBool === 'function' && auth.getBool('is_superadmin')) return true
+    } catch (_e2) {}
+    return auth.get('is_superadmin') === true || String(auth.get('is_superadmin') || '') === 'true'
+  })()
   var assigned = String(auth.get('assigned_pilgrimage') || '')
   var guardianGroup = String(auth.get('guardian_group') || '')
 
@@ -43,14 +51,15 @@ routerAdd('POST', '/api/ordynariat/chat/rooms', (e) => {
     allowed = true
   } else if (role === 'admin' && assigned && assigned === pgId) {
     allowed = true
-  } else if (
-    role === 'opiekun' &&
-    guardianGroup &&
-    guardianGroup === groupId &&
-    assigned &&
-    assigned === pgId
-  ) {
-    allowed = true
+  } else if (role === 'opiekun' && assigned && assigned === pgId) {
+    // ADR-0053: wlasna grupa (guardian_group) albo grupa zalozona z czatu.
+    if (guardianGroup && guardianGroup === groupId) {
+      allowed = true
+    } else {
+      try {
+        if (String(group.get('created_by') || '') === authId) allowed = true
+      } catch (_e) {}
+    }
   }
   if (!allowed) return e.json(403, { code: 'forbidden' })
 

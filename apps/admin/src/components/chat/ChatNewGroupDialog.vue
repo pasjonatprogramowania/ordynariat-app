@@ -7,7 +7,18 @@
 import { adminRepos } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QIcon, QList, QSpinner } from 'quasar'
+import {
+  QBanner,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QDialog,
+  QIcon,
+  QInput,
+  QList,
+  QSpinner,
+} from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { ref, watch } from 'vue'
 
@@ -27,6 +38,9 @@ const groups = ref<GroupRow[]>([])
 const loading = ref(false)
 const busyId = ref('')
 const error = ref('')
+/** Nowa podgrupa (ADR-0053) — admin i opiekun pielgrzymki. */
+const newName = ref('')
+const creating = ref(false)
 
 const load = async (): Promise<void> => {
   const pid = context.activeId
@@ -64,6 +78,32 @@ const create = async (group: GroupRow): Promise<void> => {
     busyId.value = ''
   }
 }
+
+/** Zakłada nową podgrupę w pielgrzymce i od razu otwiera jej czat. */
+const createNewGroup = async (): Promise<void> => {
+  const name = newName.value.trim()
+  const pid = context.activeId
+  if (name.length < 2 || !pid || creating.value) {
+    if (name.length < 2) error.value = t('chat.group.nameRequired', 'Podaj nazwę podgrupy.')
+    return
+  }
+  creating.value = true
+  error.value = ''
+  try {
+    const res = await chat.createGroup?.(pid, name)
+    if (!res || !res.ok) {
+      error.value =
+        res && !res.ok && res.error?.message
+          ? res.error.message
+          : t('chat.group.createFailed', 'Nie udało się utworzyć czatu grupy.')
+      return
+    }
+    newName.value = ''
+    await create({ id: res.data.id, name: res.data.name })
+  } finally {
+    creating.value = false
+  }
+}
 </script>
 
 <template>
@@ -83,6 +123,28 @@ const create = async (group: GroupRow): Promise<void> => {
 
       <q-card-section>
         <q-banner v-if="error" dense class="bg-negative text-white q-mb-sm">{{ error }}</q-banner>
+        <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
+          <QInput
+            v-model="newName"
+            outlined
+            dense
+            class="col"
+            :label="t('chat.group.newName', 'Nazwa nowej podgrupy')"
+            input-style="font-size:16px;"
+            data-testid="admin-chat-group-new-name"
+          />
+          <QBtn
+            color="primary"
+            unelevated
+            no-caps
+            rounded
+            :label="t('chat.group.create', 'Utwórz')"
+            :loading="creating"
+            :disable="newName.trim().length < 2"
+            data-testid="admin-chat-group-create"
+            @click="createNewGroup"
+          />
+        </div>
         <div v-if="loading" class="row justify-center q-pa-lg">
           <q-spinner color="primary" size="32px" />
         </div>

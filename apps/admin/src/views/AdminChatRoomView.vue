@@ -96,6 +96,29 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
   }
 }
 
+/** Ogłoszenie z czatu: ten sam wpis w Aktualnościach + wiadomość w pokoju. */
+const handleCreateAnnouncement = async (payload: { title: string; body: string }): Promise<void> => {
+  const result = await adminRepos.news.create({
+    pilgrimage: context.activeId,
+    title: payload.title,
+    body: payload.body,
+    isPublished: true,
+    publishedAt: new Date().toISOString(),
+    authorName: session.user?.name?.trim() || session.user?.email,
+  })
+  if (!result.ok) {
+    Notify.create({ type: 'negative', message: 'Nie udało się dodać ogłoszenia.' })
+    return
+  }
+  const text = payload.title ? `${payload.title}\n${payload.body}` : payload.body
+  const sent = await chat.sendText(roomId.value, text)
+  Notify.create(
+    sent && !sent.ok
+      ? { type: 'warning', message: 'Ogłoszenie dodane, ale wiadomość na czacie nie została wysłana.' }
+      : { type: 'positive', message: 'Ogłoszenie dodane.' },
+  )
+}
+
 const handleCreateAttendance = async (payload: {
   title: string
   deadline: string
@@ -105,6 +128,28 @@ const handleCreateAttendance = async (payload: {
   if (res && !res.ok) {
     Notify.create({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' })
   }
+}
+
+/** Ręczne dopisywanie osób do grupy pokoju (ADR-0053) — admin i opiekun grupy. */
+const handleAddGroupMembers = async (userIds: string[]): Promise<void> => {
+  const res = await chat.addGroupMembers?.(roomId.value, userIds)
+  if (!res || !res.ok) {
+    Notify.create({ type: 'negative', message: 'Nie udało się dodać osób do grupy.' })
+    return
+  }
+  if (res.data.updated === 0) {
+    Notify.create({
+      type: 'warning',
+      message: 'Nie dodano nikogo — wybrane osoby nie mają rekordu uczestnika w tej pielgrzymce.',
+    })
+    return
+  }
+  Notify.create({ type: 'positive', message: `Dodano do grupy: ${res.data.updated}.` })
+  void adminRepos.accessLogs.logClientEvent({
+    action: 'assign_group',
+    pilgrimageId: context.activeId,
+    count: res.data.updated,
+  })
 }
 
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
@@ -183,6 +228,7 @@ const handleOpenDirect = async (userId: string) => {
     :current-user-id="session.userId || ''"
     :is-staff="Boolean(session.isStaff)"
     :can-publish-news="Boolean(session.isStaff)"
+    :can-manage-group="Boolean(session.isStaff)"
     :directory-items="chat.directory || []"
     :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPoints"
@@ -208,6 +254,8 @@ const handleOpenDirect = async (userId: string) => {
     @create-attendance="handleCreateAttendance"
     @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
     @publish-news="handlePublishNews"
+    @create-announcement="handleCreateAnnouncement"
+    @add-group-members="handleAddGroupMembers"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"
   />

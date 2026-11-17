@@ -1,6 +1,6 @@
 # ADR-0042: Rola opiekuna grupy (read-only + aktualności)
 
-- **Status:** Zatwierdzony
+- **Status:** Zatwierdzony (uzupełniony przez ADR-0053: opiekun dopisuje osoby do własnej grupy z czatu)
 - **Data:** 2026-11-08
 - **Decydenci:** zespół panelu organizatora
 - **Dotyczy:** `users.role`, `users.guardian_group`, `apps/api/migrations/1751002900_*`, `apps/api/hooks/users-guard.pb.js`, `packages/shared` (UserRole, schematy, mapery), `tests/integration/guardian-role.test.mjs`

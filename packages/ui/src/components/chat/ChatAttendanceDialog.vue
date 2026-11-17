@@ -77,7 +77,11 @@ const submit = (): void => {
           input-style="font-size:16px;"
         />
         <div class="text-caption text-weight-bold chat-muted-text q-mt-sm">Osoby ({{ selected.length }})</div>
-        <div class="column" style="max-height: 40vh; overflow-y: auto">
+        <div v-if="!people.length" class="text-caption chat-muted-text" data-testid="attendance-no-people">
+          Brak uczestników z kontem w tej grupie — sprawdzenie obecności można utworzyć dopiero po dołączeniu
+          ich do grupy.
+        </div>
+        <div v-else class="column" style="max-height: 40vh; overflow-y: auto">
           <QCheckbox
             v-for="person in people"
             :key="person.userId"

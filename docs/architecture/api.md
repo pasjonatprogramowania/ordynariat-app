@@ -850,11 +850,32 @@ curl -sS "$BASE/api/collections/chat_attendance_tokens/records?perPage=10" \
 ```bash
 # api-example: chat-rooms-create-group
 # expected: 200
-# Zakłada (lub odnajduje) czat grupy; sztab: admin pielgrzymki albo opiekun
-# tej grupy. Uczestnik dostaje 403.
+# Zakłada (lub odnajduje) czat grupy; sztab: admin pielgrzymki, opiekun
+# tej grupy albo opiekun, który tę grupę założył (ADR-0053). Uczestnik: 403.
 curl -sS -X POST "$BASE/api/ordynariat/chat/rooms" \
   -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
   -d '{"group": "$GROUP_ID"}'
+```
+
+```bash
+# api-example: chat-groups-create
+# expected: 200
+# Nowa podgrupa pielgrzymki z czatu (ADR-0053). Może: admin pielgrzymki
+# i opiekun przypisany do pielgrzymki; duplikat nazwy daje 409 group_exists.
+curl -sS -X POST "$BASE/api/ordynariat/chat/groups" \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Służba liturgiczna"}'
+```
+
+```bash
+# api-example: chat-room-members-add
+# expected: 200
+# Dopisuje osoby z całej pielgrzymki do grupy pokoju (ADR-0053); osoby
+# już w grupie są pomijane. Może: admin pielgrzymki, opiekun grupy
+# i opiekun-tworca grupy; uczestnik dostaje 403.
+curl -sS -X POST "$BASE/api/ordynariat/chat/rooms/$ROOM_ID/members" \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"userIds": ["$USER_ID"]}'
 ```
 
 ```bash
@@ -930,6 +951,7 @@ Pełna składnia: reguły i operatory PocketBase 0.40 (ten dokument), testy regu
 Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_poll_votes`, `chat_pins`, `chat_room_prefs` (klient), `chat_push_outbox` (tylko backend/worker). Standardowe endpointy PocketBase `/api/collections/<nazwa>/records` z regułami dostępu opisanymi w `reguly-dostepu.md`.
 
 - **Katalog RODO i prywatne 1-na-1 (`ADR-0049`):** `GET /api/ordynariat/chat/directory?pilgrimage=<id>` zwraca bezpieczną listę adresatów (`Imię N.`, grupa, rola, oficjalny telefon służbowy grupy/pielgrzymki — bez e-maili ani prywatnych telefonów). `POST /api/ordynariat/chat/direct` idempotentnie otwiera pokój `direct` w obrębie pielgrzymki. `POST /api/ordynariat/chat/rooms/<id>/share-history` wysyła wpis systemowy z ostatnimi wiadomościami.
+- **Podgrupy z czatu (`ADR-0053`):** `POST /api/ordynariat/chat/groups` zakłada nową podgrupę pielgrzymki (admin lub opiekun przypisany do pielgrzymki; duplikat nazwy → `409 group_exists`), pokój czatu tworzy hook przy zapisie grupy. `POST /api/ordynariat/chat/rooms/<id>/members` dopisuje osoby z całej pielgrzymki do grupy pokoju (`participants.group`); sztab: admin pielgrzymki, opiekun grupy i opiekun, który grupę założył (`groups.created_by`).
 - **Realtime (SSE):** klient używa `GET/POST /api/realtime` z nagłówkiem `Authorization` (fetch+parser, nie `EventSource`) i subskrybuje tematy `chat_messages`, `chat_rooms`, `chat_reactions`, `chat_polls`, `chat_poll_votes`, `chat_pins`, `chat_room_prefs`.
 - **Wysyłka wiadomości:** `POST /api/collections/chat_messages/records` (JSON dla tekstu, `multipart/form-data` dla załączników w polu `attachments`). Pola `author`, `author_name`, `link_urls`, `pilgrimage`, `group`, `room_type`, `dm_participants`, `reply_preview`, `reply_author_name`, `mentions` są ustawiane/walidowane hookami serwera.
 - **Push:** worker wysyła wpisy z `chat_push_outbox` (per odbiorca, treść skrócona, retencja 24 h); odbiorcy z `chat_room_prefs.muted = true` są pomijani.

@@ -53,6 +53,7 @@ import { copyText } from '../../utils/clipboard.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
+import ChatGroupMembersDialog from './ChatGroupMembersDialog.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
 import ChatMessageActionsBar from './ChatMessageActionsBar.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
@@ -78,6 +79,8 @@ const props = withDefaults(
     isStaff?: boolean
     /** Sztab może zapisać wiadomość jako szkic aktualności (integracja czat → Aktualności). */
     canPublishNews?: boolean
+    /** Admin może ręcznie dopisywać osoby do grupy pokoju (ADR-0042: opiekun read-only). */
+    canManageGroup?: boolean
     directoryItems?: ChatDirectoryEntry[]
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
@@ -95,6 +98,7 @@ const props = withDefaults(
     pins: () => [],
     isStaff: false,
     canPublishNews: false,
+    canManageGroup: false,
     directoryItems: () => [],
     attendanceChecks: () => ({}),
     mapPoints: () => [],
@@ -143,6 +147,10 @@ const emit = defineEmits<{
   (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
   (e: 'confirmAttendance', payload: { checkId: string; code: string }): void
   (e: 'publishNews', payload: { title: string; body: string }): void
+  /** Ogłoszenie w czacie: ta sama treść trafia do Aktualności i jako wiadomość. */
+  (e: 'createAnnouncement', payload: { title: string; body: string }): void
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  (e: 'addGroupMembers', userIds: string[]): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
 }>()
@@ -165,6 +173,8 @@ const showInfo = ref(false)
 const showPollDialog = ref(false)
 const showAttendanceDialog = ref(false)
 const showAnnouncementDialog = ref(false)
+const announcementNewsOpen = ref(false)
+const groupMembersOpen = ref(false)
 const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: string }>({
   kind: 'announcement',
   messageId: '',
@@ -478,7 +488,7 @@ const mediaAttachments = computed(() =>
 )
 const fileAttachments = computed(() =>
   allResolvedAttachments.value.filter(
-    (item) => item.kind === 'pdf' || item.kind === 'audio' || item.kind === 'file',
+    (item) => item.kind === 'image' || item.kind === 'pdf' || item.kind === 'audio' || item.kind === 'file',
   ),
 )
 const linkItems = computed(() => {
@@ -568,9 +578,31 @@ const startReply = (m: ChatMessage) => {
   actionsForId.value = null
 }
 
+/**
+ * Osoby do sprawdzenia obecności: tylko członkowie grupy pokoju.
+ * Backend odrzuca osoby spoza grupy (`no_valid_users`) i wymaga rekordu
+ * `participants`. Katalog zawiera też sztab (opiekunów) bez tego rekordu —
+ * pokazywanie go prowadzi do nieudanego zapisu przy zaznaczeniu samej kadry.
+ */
+const attendancePeople = computed(() => {
+  const groupId = props.room?.group || ''
+  return props.directoryItems.filter((entry) => (!groupId || entry.groupId === groupId) && !entry.isStaff)
+})
+
+/** userId osób już będących w grupie pokoju — pre-markowanie przy dopisywaniu. */
+const groupMemberIds = computed(() => {
+  const groupId = props.room?.group || ''
+  if (!groupId) return []
+  return props.directoryItems.filter((entry) => entry.groupId === groupId).map((entry) => entry.userId)
+})
+
+const onGroupMembersSave = (userIds: string[]): void => {
+  groupMembersOpen.value = false
+  emit('addGroupMembers', userIds)
+}
+
 const openAnnouncementDialog = () => {
-  pinDialogDefaults.value = { kind: 'announcement', messageId: '', body: '' }
-  showAnnouncementDialog.value = true
+  announcementNewsOpen.value = true
 }
 
 const openPinForMessage = (m: ChatMessage) => {
@@ -1089,7 +1121,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyMedia', 'Brak zdjęć i filmów w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="mediaAttachments" />
+        <ChatAttachmentList :items="mediaAttachments" layout="grid" />
       </div>
     </div>
 
@@ -1272,7 +1304,13 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-account-check-outline" size="18px" /></QItemSection>
               <QItemSection>Sprawdź obecność</QItemSection>
             </QItem>
-            <QItem v-if="isStaff" clickable dense @click="openAnnouncementDialog">
+            <QItem
+              v-if="isStaff"
+              clickable
+              dense
+              data-testid="chat-announcement-open"
+              @click="openAnnouncementDialog"
+            >
               <QItemSection avatar><QIcon name="mdi-bullhorn-outline" size="18px" /></QItemSection>
               <QItemSection>{{ t('chat.pin.newAnnouncement', 'Dodaj ogłoszenie') }}</QItemSection>
             </QItem>
@@ -1319,9 +1357,24 @@ const toggleSystemDetails = (id: string) => {
       @confirm="confirmPublishNews"
     />
 
+    <ChatPublishNewsDialog
+      v-model="announcementNewsOpen"
+      mode="announcement"
+      :title="''"
+      :body="''"
+      @confirm="(payload) => emit('createAnnouncement', payload)"
+    />
+
+    <ChatGroupMembersDialog
+      v-model="groupMembersOpen"
+      :candidates="directoryItems"
+      :member-ids="groupMemberIds"
+      @save="onGroupMembersSave"
+    />
+
     <ChatAttendanceDialog
       v-model="showAttendanceDialog"
-      :directory-items="directoryItems"
+      :directory-items="attendancePeople"
       :current-user-id="currentUserId"
       @create="
         (payload) => {
@@ -1337,6 +1390,7 @@ const toggleSystemDetails = (id: string) => {
       :current-user-id="currentUserId"
       :muted="muted"
       :is-staff="isStaff"
+      :can-manage-group="canManageGroup"
       :pins="activePins"
       :directory-items="directoryItems"
       :message-authors="messageAuthors"
@@ -1346,6 +1400,7 @@ const toggleSystemDetails = (id: string) => {
       @jump-to-message="scrollToMessage"
       @open-map-point="(id) => emit('openMapPoint', id)"
       @start-direct="(userId) => emit('openDirect', userId)"
+      @manage-group="groupMembersOpen = true"
     />
 
     <ChatAnnouncementDialog

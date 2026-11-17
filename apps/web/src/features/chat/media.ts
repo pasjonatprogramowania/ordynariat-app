@@ -1,4 +1,4 @@
-/** Konwersja mediów po stronie klienta (ADR-0048): obrazy→WebP, audio/wideo→WebM (best-effort), pobranie WebP→PNG lokalnie. */
+/** Konwersja mediów po stronie klienta (ADR-0048): obrazy→WebP, audio/wideo→WebM (best-effort). */
 
 export async function fileToWebP(file: File, quality = 0.82): Promise<File> {
   if (!file.type.startsWith('image/')) return file
@@ -81,28 +81,6 @@ export async function fileToWebM(file: File): Promise<File> {
   } catch {
     return file
   }
-}
-
-export async function downloadAsPng(url: string, filename = 'image.png'): Promise<void> {
-  const res = await fetch(url)
-  const blob = await res.blob()
-  const bitmap = await createImageBitmap(blob)
-  const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Brak canvas')
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  const png: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!png) throw new Error('Konwersja nie powiodła się')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(png)
-  a.download = filename.replace(/\.webp$/i, '.png')
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 export function isWebpName(name: string): boolean {

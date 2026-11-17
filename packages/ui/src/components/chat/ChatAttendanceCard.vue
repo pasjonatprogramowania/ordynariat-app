@@ -50,7 +50,7 @@ const statusLabel = (status: string): string => {
 <template>
   <div v-if="check" class="chat-attendance-card" data-testid="chat-attendance-card">
     <div class="row items-center q-gutter-x-xs">
-      <QIcon name="mdi-account-check-outline" size="18px" />
+      <QIcon name="mdi-account-check-outline" size="18px" style="color: var(--q-text)" />
       <span class="text-weight-bold ellipsis">{{ check.title }}</span>
     </div>
     <div class="text-caption chat-muted-text q-mt-xs">

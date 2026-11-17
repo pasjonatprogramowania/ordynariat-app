@@ -386,6 +386,10 @@
       "cancel": "Anuluj",
       "confirm": "Opublikuj"
     },
+    "announcement": {
+      "title": "Dodaj ogłoszenie",
+      "hint": "Treść pojawi się w Aktualnościach i jako wiadomość na czacie. Możesz ją jeszcze poprawić."
+    },
     "title": "Czat",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
@@ -432,6 +436,13 @@
     "group": {
       "newButton": "Nowy czat grupy"
     },
+    "groupMembers": {
+      "title": "Dodaj osoby do grupy",
+      "hint": "Wybierz osoby z pielgrzymki — dopisanie do grupy daje im dostęp do tego czatu.",
+      "search": "Szukaj osoby",
+      "empty": "Brak osób do dodania — wszyscy są już w tej grupie.",
+      "add": "Dodaj"
+    },
     "pin": {
       "dialogTitle": "Przypnij lub dodaj ogłoszenie",
       "kindAnnouncement": "Ogłoszenie",
@@ -474,7 +485,8 @@
       "mute": "Wycisz powiadomienia",
       "unmute": "Włącz powiadomienia",
       "pinsTitle": "Przypięte i ogłoszenia",
-      "members": "Uczestnicy i opiekunowie"
+      "members": "Uczestnicy i opiekunowie",
+      "manageGroup": "Dodaj osoby do grupy"
     },
     "system": {
       "showHistory": "Pokaż udostępnione wiadomości"

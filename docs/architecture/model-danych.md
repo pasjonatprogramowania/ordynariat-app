@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji d4614c9 2026-11-16 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 98b575f 2026-11-16 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -791,6 +791,7 @@ erDiagram
         number capacity
         text color
         autodate created
+        text created_by
         text leader_name
         relation leader_participant "-> participants"
         text leader_phone
@@ -1286,6 +1287,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.capacity | number | nie | brak danych osobowych |
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
+| groups.created_by | text | nie | brak danych osobowych |
 | groups.leader_name | text | tak | okres pielgrzymki + 12 mies. |
 | groups.leader_participant | relation | nie | brak danych osobowych |
 | groups.leader_phone | text | tak | okres pielgrzymki + 12 mies. |

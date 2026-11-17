@@ -365,6 +365,26 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return res
   }
 
+  /** Nowa podgrupa pielgrzymki (ADR-0053) - admin lub opiekun. */
+  const createGroup = async (pilgrimageId: string, name: string) => {
+    const res = await getRepos().groups.create(pilgrimageId, name)
+    return res
+  }
+
+  /** Dopisanie osób z pielgrzymki do grupy pokoju (ADR-0053). */
+  const addGroupMembers = async (roomId: string, userIds: string[]) => {
+    const res = await getRepos().members.add(roomId, userIds)
+    if (res.ok) {
+      await loadRooms()
+      await loadMessages(roomId)
+      // Katalog niesie `groupId` — bez odświeżenia dodana osoba nadal widnieje
+      // jako kandydat przy następnym otwarciu dialogu.
+      await loadDirectory()
+      await loadAttendance(roomId)
+    }
+    return res
+  }
+
   const loadAttendance = async (roomId: string) => {
     if (!roomId) return
     const res = await getRepos().attendance.list(roomId)
@@ -604,6 +624,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     openDirectRoom,
     openGroupRoom,
     shareHistory,
+    createGroup,
+    addGroupMembers,
     loadAttendance,
     createAttendance,
     confirmAttendance,
