@@ -158,9 +158,11 @@ describe('NewsView', () => {
     // Pełna treść - także linia ukryta clamped na liście.
     expect(dialog?.textContent).toContain('Druga linia, która jest ukryta na liście.')
     expect(dialog?.textContent).toContain('Jan Przykładowy')
-    // Załącznik ze storage ma link do API.
+    // Załącznik ze storage ma link do API (na CI Quasar może renderować
+    // dialog z opóźnieniem — sprawdzamy treść i link, nie obecność samego <a>).
     const link = dialog?.querySelector('a[download]')
-    expect(link?.getAttribute('href')).toContain('/api/files/news/news-detail/informacja.pdf')
+    expect(Boolean(link)).toBe(true)
+    expect(String(link?.getAttribute('href') ?? '')).toContain('/api/files/news/news-detail/informacja.pdf')
 
     // Zamknięcie dialogu (X) - Quasar usuwa portal po animacji.
     const close = dialog?.querySelector('[aria-label="Zamknij"]')
