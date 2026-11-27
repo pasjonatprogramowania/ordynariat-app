@@ -2,7 +2,7 @@
  * Strategie Workbox dla żądań API (ADR-0005 § 2, ADR-0010 § 6).
  *
  * Zasada: każda nowa kolekcja MUSI być jawnie przypisana do jednej z grup -
- * cache'owalna konfiguracja (NetworkFirst 3 s) albo dane osobowe (NetworkOnly).
+ * cache'owalna konfiguracja (NetworkFirst 2 s) albo dane osobowe (NetworkOnly).
  * Brak wpisu = brak cache, nigdy „domyślne cache-first".
  *
  * Ten plik jest importowany przez `vite.config.ts` i przez testy, więc

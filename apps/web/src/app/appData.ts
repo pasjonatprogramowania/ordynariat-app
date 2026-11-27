@@ -85,13 +85,15 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
       .catch(() => undefined)
   }
 
+  const isAuthRejection = (kind: string): boolean => kind === 'unauthorized' || kind === 'forbidden'
+
   const verifySessionIfOnline = async (): Promise<boolean> => {
     if (!session.isAuthenticated) return false
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
     const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
     if (Number.isFinite(expiresAt) && expiresAt - Date.now() < 7 * 86_400_000) {
       const refreshed = await session.refresh()
-      if (!refreshed.ok && !refreshed.error.retryable) {
+      if (!refreshed.ok && isAuthRejection(refreshed.error.kind)) {
         session.logout()
         return false
       }
@@ -99,7 +101,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     const userResult = await session.refreshUser()
     if (!userResult.ok && !userResult.error.retryable) {
       const recheck = await session.refresh()
-      if (!recheck.ok && !recheck.error.retryable) {
+      if (!recheck.ok && isAuthRejection(recheck.error.kind)) {
         session.logout()
         return false
       }

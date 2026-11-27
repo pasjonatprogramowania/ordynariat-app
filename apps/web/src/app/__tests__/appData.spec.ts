@@ -323,4 +323,19 @@ describe('initAppData', () => {
     expect(state.session.logout).not.toHaveBeenCalled()
     dispose()
   })
+
+  it('NEGATYWNY: błąd inny niż unauthorized/forbidden (np. validation) podczas refresh() NIE wylogowuje', async () => {
+    state.session.isAuthenticated = true
+    state.session.expiresAt = new Date(Date.now() - 86_400_000).toISOString()
+    state.session.refresh.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'validation', message: 'Bad payload', retryable: false },
+    })
+
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.session.logout).not.toHaveBeenCalled()
+    dispose()
+  })
 })

@@ -2,6 +2,7 @@
  * Wylogowanie z szuflady: czyści sesję i ląduje na publicznym ekranie logowania,
  * nie na trasie wymagającej auth (strażnik nie musi odbijać z `?redirect=`).
  */
+import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBtn,
@@ -23,32 +24,45 @@ import pl from '@/locales/pl.json'
 import NavDrawer from '../NavDrawer.vue'
 
 const logoutMock = vi.fn()
+const stopRealtimeMock = vi.fn()
+const resetStateMock = vi.fn()
 const pushMock = vi.fn()
+const replaceMock = vi.fn()
 
 const sessionState = reactive({ isAuthenticated: true, logout: logoutMock })
 
+vi.mock('@/stores/chat', () => ({
+  useChatStore: () => ({ stopRealtime: stopRealtimeMock, resetState: resetStateMock }),
+}))
 vi.mock('@/stores/session', () => ({ useSessionStore: () => sessionState }))
 vi.mock('@/stores/feedback', () => ({ useFeedbackStore: () => ({ anonymousEnabled: false }) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock, replace: replaceMock }) }))
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
 const byText = (selector: string, text: string): Element | undefined =>
   Array.from(document.body.querySelectorAll(selector)).find((el) => (el.textContent ?? '').includes(text))
 
+let wrapper: VueWrapper | null = null
+
 beforeEach(() => {
   sessionState.isAuthenticated = true
   logoutMock.mockClear()
+  stopRealtimeMock.mockClear()
+  resetStateMock.mockClear()
   pushMock.mockClear()
+  replaceMock.mockClear()
 })
 
 afterEach(() => {
+  wrapper?.unmount()
+  wrapper = null
   document.body.innerHTML = ''
 })
 
 describe('NavDrawer: wylogowanie', () => {
   it('czyści sesję i prowadzi na publiczne logowanie', async () => {
-    mount(NavDrawer, {
+    wrapper = mount(NavDrawer, {
       attachTo: document.body,
       global: {
         plugins: [Quasar, i18n],
@@ -78,8 +92,10 @@ describe('NavDrawer: wylogowanie', () => {
     await nextTick()
     await flushPromises()
 
+    expect(stopRealtimeMock).toHaveBeenCalledTimes(1)
+    expect(resetStateMock).toHaveBeenCalledTimes(1)
     expect(logoutMock).toHaveBeenCalledTimes(1)
-    expect(pushMock).toHaveBeenCalledTimes(1)
-    expect(pushMock).toHaveBeenCalledWith({ name: 'logowanie' })
+    expect(replaceMock).toHaveBeenCalledTimes(1)
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'logowanie' })
   })
 })

@@ -20,11 +20,11 @@ const regexPatterns = runtimeCachingOptions
   .filter((pattern): pattern is RegExp => pattern instanceof RegExp)
 
 describe('runtimeCaching', () => {
-  it('dane konfiguracyjne idą przez NetworkFirst z limitem 3 s', () => {
+  it('dane konfiguracyjne idą przez NetworkFirst z limitem 2 s', () => {
     const rule = runtimeCachingOptions.find((entry) => entry.urlPattern === CACHEABLE_API_PATTERN)
 
     expect(rule?.handler).toBe('NetworkFirst')
-    expect(rule?.options?.networkTimeoutSeconds).toBe(3)
+    expect(rule?.options?.networkTimeoutSeconds).toBe(2)
     expect(rule?.options?.cacheName).toBe(CACHE_NAMES.api)
     expect(rule?.options?.cacheableResponse).toEqual({ statuses: [200] })
     expect(matches(CACHEABLE_API_PATTERN, `${API_BASE}/api/collections/songs/records`)).toBe(true)
