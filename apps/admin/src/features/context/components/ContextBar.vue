@@ -66,6 +66,7 @@ const choose = (id: string): void => {
       icon="mdi-swap-horizontal"
       :label="context.hasContext ? t('context.change') : t('context.choose')"
       class="full-width q-mt-sm"
+      style="min-height: 44px"
       data-testid="admin-context-change"
       @click="pickerOpen = true"
     />

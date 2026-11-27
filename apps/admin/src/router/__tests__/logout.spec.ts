@@ -123,4 +123,22 @@ describe('ekran logowania panelu', () => {
     const link = wrapper.get('[data-testid="admin-login-as-user"]')
     expect(link.attributes('href')).toBe('/logowanie?switch=1')
   })
+
+  it('nie pokazuje komunikatu Sesja wygasła przy zwykłym ?redirect= bez reason=expired', async () => {
+    const router = await testRouter('/logowanie?redirect=%2Fpielgrzymki')
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [Quasar, i18n, router, createPinia()],
+        components: { QBanner, QBtn, QInput },
+      },
+    })
+    liveWrappers.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain(String(i18n.global.t('auth.sessionExpired')))
+
+    await router.replace('/logowanie?redirect=%2Fpielgrzymki&reason=expired')
+    await flushPromises()
+    expect(wrapper.text()).toContain(String(i18n.global.t('auth.sessionExpired')))
+  })
 })

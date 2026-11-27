@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { NewsItem } from '@ordynariat/shared'
-import { COLLECTIONS, newsFormSchema } from '@ordynariat/shared'
+import { COLLECTIONS, apiBaseForPage, newsFormSchema } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
@@ -42,7 +42,7 @@ const preview = ref<NewsItem | null>(null)
 /** Podgląd aktualności: zdjęcie i załącznik ze storage albo z URL. */
 const storedUrl = (item: NewsItem | null, field: 'image' | 'file'): string => {
   if (!item) return ''
-  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   const filename = field === 'image' ? item.image : item.file
   if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename)
   return (field === 'image' ? item.imageUrl : item.fileUrl) || ''

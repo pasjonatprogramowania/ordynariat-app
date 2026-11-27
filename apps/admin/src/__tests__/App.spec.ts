@@ -25,6 +25,7 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ name: 'admin-plan', meta: { titleKey: 'nav.plan' } }),
   useRouter: () => ({
     push: pushRouter,
+    replace: pushRouter,
     back: vi.fn(),
     options: { history: { state: { back: null } } },
   }),
@@ -41,6 +42,7 @@ vi.mock('@/composables/useRefreshOnResume', () => ({
 }))
 
 vi.mock('@/stores/adminSession', () => ({
+  adminRepos: { auth: { refresh: vi.fn().mockResolvedValue({ ok: true }) } },
   useAdminSessionStore: () => ({
     isAuthenticated: true,
     isStaff: true,

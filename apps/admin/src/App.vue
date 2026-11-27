@@ -16,7 +16,7 @@ import ContextBar from '@/features/context/components/ContextBar.vue'
 import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { useAdminSessionStore } from '@/stores/adminSession'
+import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 
 const { t } = useI18n()
@@ -46,23 +46,49 @@ const participantsTarget = computed(() =>
 )
 
 const logout = () => {
+  drawerOpen.value = false
   session.logout()
   context.clear()
   chat.stopRealtime()
   chat.resetState()
-  void router.push({ name: 'admin-login' })
+  void router.replace({ name: 'admin-login' })
+}
+
+const verifySessionIfExpired = () => {
+  if (!session.isAuthenticated) return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const exp = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
+  if (Number.isFinite(exp) && exp <= Date.now()) {
+    void adminRepos.auth.refresh()
+  }
 }
 
 watch(
   () => session.isAuthenticated,
-  (authenticated) => {
-    if (authenticated) void context.load()
+  (authenticated, prev) => {
+    if (authenticated) {
+      verifySessionIfExpired()
+      void context.load()
+      return
+    }
+    if (prev) {
+      drawerOpen.value = false
+      context.clear()
+      chat.stopRealtime()
+      chat.resetState()
+      if (route.meta.requiresAuth !== false && route.name !== 'admin-login' && route.name !== 'admin-otp') {
+        void router.replace({ name: 'admin-login' })
+      }
+    }
   },
   { immediate: true },
 )
 
 // Powrót do panelu po pracy na innym urządzeniu - lista pielgrzymek bez reloadu strony.
-useRefreshOnResume(() => context.load())
+useRefreshOnResume(() => {
+  verifySessionIfExpired()
+  return context.load()
+})
 
 onMounted(() => {
   disposeBackButton = installCordovaBackButton({

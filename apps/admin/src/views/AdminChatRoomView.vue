@@ -87,7 +87,7 @@ const handlePublishNews = async (payload: { title: string; body: string }): Prom
     body: payload.body,
     isPublished: true,
     publishedAt: new Date().toISOString(),
-    authorName: session.user?.name?.trim() || session.user?.email,
+    authorName: session.user?.name?.trim() || 'Organizator',
   })
   if (result.ok) {
     Notify.create({ type: 'positive', message: 'Aktualność opublikowana.' })
@@ -104,7 +104,7 @@ const handleCreateAnnouncement = async (payload: { title: string; body: string }
     body: payload.body,
     isPublished: true,
     publishedAt: new Date().toISOString(),
-    authorName: session.user?.name?.trim() || session.user?.email,
+    authorName: session.user?.name?.trim() || 'Organizator',
   })
   if (!result.ok) {
     Notify.create({ type: 'negative', message: 'Nie udało się dodać ogłoszenia.' })
