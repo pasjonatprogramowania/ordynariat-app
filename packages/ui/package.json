@@ -22,6 +22,8 @@
     "./ChatPollCard.vue": "./src/components/chat/ChatPollCard.vue",
     "./ChatNewDirectDialog.vue": "./src/components/chat/ChatNewDirectDialog.vue",
     "./ChatRoomInfoDialog.vue": "./src/components/chat/ChatRoomInfoDialog.vue",
+    "./ChatRoomPrefsDialog.vue": "./src/components/chat/ChatRoomPrefsDialog.vue",
+    "./ChatPinsManageDialog.vue": "./src/components/chat/ChatPinsManageDialog.vue",
     "./ChatAnnouncementDialog.vue": "./src/components/chat/ChatAnnouncementDialog.vue",
     "./ChatAttachmentList.vue": "./src/components/chat/ChatAttachmentList.vue",
     "./utils/chat": "./src/utils/chat.ts",

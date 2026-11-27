@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'
 import { writeQueue } from '@/app/queue'
+import { notifyLater } from '@/app/notifyLater'
 import {
   buildPinExpiresAt,
   toChatMessage,
@@ -15,11 +16,13 @@ import {
   type ChatPollVote,
   type ChatReaction,
   type ChatRoom,
+  type ChatRoomColor,
   type ChatRoomPref,
 } from '@ordynariat/shared'
 import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
 import { sessionClient, useSessionStore } from './session'
 import { usePilgrimageStore } from './pilgrimage'
+import { chatUnreadTotal } from './chatUnread'
 import { loadRoomCache, saveRoomCache, clearAllChatCache } from '@/features/chat/cache'
 
 type MsgState = 'sending' | 'sent' | 'failed' | 'queued'
@@ -288,6 +291,24 @@ export const useChatStore = defineStore('chat', () => {
         const room = rooms.value.find((r) => r.id === msg.room)
         if (room) room.lastMessageAt = msg.created || room.lastMessageAt
         if (msg.type === 'poll' && msg.poll) void loadPoll(msg.poll)
+        if (msg.systemKind === 'attendance') {
+          void loadAttendance(msg.room)
+          if (ev.action === 'create' && msg.author !== session.userId) {
+            const title = String(msg.systemMeta?.title || msg.body || 'Sprawdź obecność')
+            notifyLater({
+              type: 'info',
+              message: `Rozpoczęto sprawdzanie obecności: ${title}`,
+              timeout: 6000,
+            })
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              try {
+                new Notification('Sprawdzanie obecności', { body: title })
+              } catch {
+                /* powiadomienie systemowe opcjonalne */
+              }
+            }
+          }
+        }
         void saveRoomCache(msg.room, messagesByRoom.value[msg.room] || [])
       }
       if (ev.action === 'delete') {
@@ -530,6 +551,36 @@ export const useChatStore = defineStore('chat', () => {
     return res
   }
 
+  const updatePin = async (
+    roomId: string,
+    pinId: string,
+    opts: {
+      kind: ChatPinKind
+      title?: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+    },
+  ) => {
+    const expiresAt = buildPinExpiresAt(opts.expiresPreset)
+    const res = await getRepos().pins.update(pinId, {
+      kind: opts.kind,
+      title: opts.title ?? '',
+      body: opts.body,
+      mapPoint: opts.mapPoint ?? null,
+      expiresAt: expiresAt || null,
+      eventAt: opts.eventAt ?? null,
+    })
+    if (res.ok) {
+      pinsByRoom.value = {
+        ...pinsByRoom.value,
+        [roomId]: (pinsByRoom.value[roomId] || []).map((p) => (p.id === pinId ? res.data : p)),
+      }
+    }
+    return res
+  }
+
   const deletePin = async (roomId: string, pinId: string) => {
     const res = await getRepos().pins.remove(pinId)
     if (res.ok) {
@@ -560,9 +611,30 @@ export const useChatStore = defineStore('chat', () => {
     const prev = prefsByRoom.value[roomId]
     prefsByRoom.value = {
       ...prefsByRoom.value,
-      [roomId]: { id: prev?.id || 'tmp', room: roomId, user: uid, muted },
+      [roomId]: { ...(prev || { id: 'tmp', room: roomId, user: uid }), muted },
     }
     const res = await getRepos().prefs.setMuted(roomId, uid, muted)
+    if (res.ok) {
+      prefsByRoom.value = { ...prefsByRoom.value, [roomId]: res.data }
+    } else if (prev) {
+      prefsByRoom.value = { ...prefsByRoom.value, [roomId]: prev }
+    }
+    return res
+  }
+
+  const updateRoomPref = async (roomId: string, patch: { folder: string; color: ChatRoomColor | '' }) => {
+    const uid = session.userId
+    if (!uid) return
+    const prev = prefsByRoom.value[roomId]
+    prefsByRoom.value = {
+      ...prefsByRoom.value,
+      [roomId]: {
+        ...(prev || { id: 'tmp', room: roomId, user: uid, muted: false }),
+        folder: patch.folder,
+        color: patch.color,
+      },
+    }
+    const res = await getRepos().prefs.upsertPrefs(roomId, uid, patch)
     if (res.ok) {
       prefsByRoom.value = { ...prefsByRoom.value, [roomId]: res.data }
     } else if (prev) {
@@ -695,6 +767,14 @@ export const useChatStore = defineStore('chat', () => {
    * Znak przy ikonie czatu na dolnym pasku; 0 = brak plomby.
    */
   const totalUnread = computed(() => Object.values(unreadCounts.value).reduce((sum, n) => sum + n, 0))
+  // Dolna nawigacja czyta lekki licznik bez importu całego store'a (P-09).
+  watch(
+    totalUnread,
+    (value) => {
+      chatUnreadTotal.value = value
+    },
+    { immediate: true },
+  )
 
   const lastBodies = computed(() => {
     const out: Record<string, string> = {}
@@ -787,9 +867,11 @@ export const useChatStore = defineStore('chat', () => {
     createPoll,
     loadPins,
     createPin,
+    updatePin,
     deletePin,
     loadRoomPrefs,
     toggleMute,
+    updateRoomPref,
     loadDirectory,
     openDirectRoom,
     shareHistory,

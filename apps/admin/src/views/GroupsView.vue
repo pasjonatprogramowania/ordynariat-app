@@ -19,6 +19,7 @@ import GroupAddParticipantsDialog from '@/components/groups/GroupAddParticipants
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t } = useI18n()
@@ -111,11 +112,24 @@ const columns = computed(() => [
 ])
 
 const sortedGroups = computed(() => {
-  const all = [...groups.value].sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  const dir = pagination.value.descending ? -1 : 1
+  const sortBy = pagination.value.sortBy
+  const all = [...groups.value].sort((a, b) => {
+    if (sortBy === 'count') {
+      const ca = memberCount.value[a.id] ?? 0
+      const cb = memberCount.value[b.id] ?? 0
+      if (ca !== cb) return (ca - cb) * dir
+    }
+    return a.name.localeCompare(b.name, 'pl') * (sortBy === 'name' ? dir : 1)
+  })
   // Opiekun widzi tylko swoją grupę (mało danych - filtr po stronie klienta).
   if (guardianGroupId.value) return all.filter((g) => g.id === guardianGroupId.value)
   return all
 })
+
+const onMobileSort = (s: { sortBy: string; descending: boolean }): void => {
+  pagination.value = { ...pagination.value, page: 1, sortBy: s.sortBy, descending: s.descending }
+}
 
 /**
  * Opiekun grupy: konto z rolą `opiekun` przypisane przez `guardian_group`
@@ -388,7 +402,7 @@ useRefreshOnResume(() => {
 
 <template>
   <div class="q-layout-padding">
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+    <p class="text-body2 text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
@@ -397,40 +411,24 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
-    <div class="row items-center q-gutter-sm q-mb-md">
+    <div class="row items-center justify-between q-gutter-sm q-mb-md">
       <q-checkbox
         v-model="allSelected"
         :label="t('common.selectAll')"
         data-testid="admin-groups-select-all"
         style="min-height: 44px"
       />
+      <AdminMobileSort
+        v-if="isGrid"
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="onMobileSort"
+      />
       <BulkActionsBar v-if="canEdit" :count="selected.length" @delete="askBulkDelete" />
     </div>
 
     <div class="utd-admin-bar">
-      <q-btn
-        v-if="canEdit"
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-groups-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-groups-export"
-        style="min-height: 44px"
-        @click="exportGroups"
-      />
       <q-btn
         v-if="canEdit"
         color="primary"
@@ -440,6 +438,31 @@ useRefreshOnResume(() => {
         class="utd-admin-bar__button"
         @click="openCreate"
       />
+      <div class="utd-admin-bar__io">
+        <q-btn
+          v-if="canEdit"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-upload"
+          :label="t('common.import')"
+          class="utd-admin-bar__button"
+          data-testid="admin-groups-import-open"
+          style="min-height: 44px"
+          @click="importOpen = true"
+        />
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('common.export')"
+          class="utd-admin-bar__button"
+          data-testid="admin-groups-export"
+          style="min-height: 44px"
+          @click="exportGroups"
+        />
+      </div>
     </div>
 
     <q-table

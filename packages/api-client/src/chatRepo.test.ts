@@ -295,6 +295,56 @@ describe('ChatPinsRepository, ChatRoomPrefsRepository i ChatDirectoryRepository'
     if (res.ok) expect(res.data.muted).toBe(true)
   })
 
+  it('aktualizuje przypięcie (update) i zapisuje folder oraz kolor pokoju (upsertPrefs)', async () => {
+    let prefStep = 0
+    const { calls } = installFetch((url, init) => {
+      if (url.includes('/api/collections/chat_pins/records/pin1') && init?.method === 'PATCH') {
+        return jsonResponse({
+          id: 'pin1',
+          room: 'r1',
+          pilgrimage: 'p1',
+          kind: 'announcement',
+          title: 'Nowy tytuł',
+          body: 'Nowa treść',
+          author: 'u1',
+          author_name: 'Jan K.',
+        })
+      }
+      if (url.includes('/api/collections/chat_room_prefs/records')) {
+        prefStep++
+        if (prefStep === 1)
+          return jsonResponse({ page: 1, perPage: 1, totalItems: 0, totalPages: 0, items: [] })
+        return jsonResponse({
+          id: 'pref1',
+          room: 'r1',
+          user: 'u1',
+          muted: false,
+          folder: 'Grupa Y',
+          color: 'amber',
+        })
+      }
+      return jsonResponse({})
+    })
+
+    const pins = new ChatPinsRepository(client())
+    const updated = await pins.update('pin1', {
+      kind: 'announcement',
+      title: 'Nowy tytuł',
+      body: 'Nowa treść',
+    })
+    expect(updated.ok).toBe(true)
+    if (updated.ok) expect(updated.data.title).toBe('Nowy tytuł')
+
+    const prefs = new ChatRoomPrefsRepository(client())
+    const saved = await prefs.upsertPrefs('r1', 'u1', { folder: 'Grupa Y', color: 'amber' })
+    expect(saved.ok).toBe(true)
+    if (saved.ok) {
+      expect(saved.data.folder).toBe('Grupa Y')
+      expect(saved.data.color).toBe('amber')
+    }
+    expect(calls[0]?.init?.method).toBe('PATCH')
+  })
+
   it('pobiera katalog RODO, otwiera DM i udostępnia historię', async () => {
     const { calls } = installFetch((url) => {
       if (url.includes('/api/ordynariat/chat/directory')) {

@@ -13,6 +13,7 @@ import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import UserCreateDialog from '@/components/users/UserCreateDialog.vue'
 import UserEmailDialog from '@/components/users/UserEmailDialog.vue'
@@ -290,12 +291,22 @@ useRefreshOnResume(() => fetchPage())
       </template>
     </q-banner>
 
-    <div class="row items-center q-gutter-sm q-mb-md">
+    <div class="row items-center justify-between q-gutter-sm q-mb-md">
       <q-checkbox
         v-model="allSelected"
         :label="t('common.selectAll')"
         data-testid="admin-users-select-all"
         style="min-height: 44px"
+      />
+      <AdminMobileSort
+        v-if="isGrid"
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="
+          (s) =>
+            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
+        "
       />
       <BulkActionsBar
         :count="selected.length"

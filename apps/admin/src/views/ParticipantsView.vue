@@ -17,6 +17,7 @@ import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
 import ParticipantCreateDialog from '@/components/participants/ParticipantCreateDialog.vue'
 import AssignParticipantsDialog from '@/components/groups/AssignParticipantsDialog.vue'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { formatIsoDate as formatDate } from '@/utils/dates'
 import ExportDialog from '@/components/participants/ExportDialog.vue'
@@ -460,7 +461,7 @@ useRefreshOnResume(async () => {
 
 <template>
   <div class="q-layout-padding">
-    <p class="text-caption text-grey-7 q-mb-md" data-testid="admin-context-name">
+    <p class="text-body2 text-grey-7 q-mb-md" data-testid="admin-context-name">
       {{ t('context.label') }}: {{ activeName }}
     </p>
 
@@ -515,12 +516,22 @@ useRefreshOnResume(async () => {
       </div>
     </div>
 
-    <div class="row items-center q-gutter-sm q-mb-md">
+    <div class="row items-center justify-between q-gutter-sm q-mb-md">
       <q-checkbox
         v-model="allSelected"
         :label="t('common.selectAll')"
         data-testid="admin-participants-select-all"
         style="min-height: 44px"
+      />
+      <AdminMobileSort
+        v-if="isGrid"
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="
+          (s) =>
+            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
+        "
       />
       <BulkActionsBar
         v-if="canEdit"
@@ -560,27 +571,29 @@ useRefreshOnResume(async () => {
         style="min-height: 44px"
         @click="createOpen = true"
       />
-      <q-btn
-        v-if="canEdit"
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-participants-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-export-open"
-        @click="exportOpen = true"
-      />
+      <div class="utd-admin-bar__io">
+        <q-btn
+          v-if="canEdit"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-upload"
+          :label="t('common.import')"
+          class="utd-admin-bar__button"
+          data-testid="admin-participants-import-open"
+          style="min-height: 44px"
+          @click="importOpen = true"
+        />
+        <q-btn
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('common.export')"
+          class="utd-admin-bar__button"
+          data-testid="admin-export-open"
+          @click="exportOpen = true"
+        />
+      </div>
     </div>
 
     <q-table

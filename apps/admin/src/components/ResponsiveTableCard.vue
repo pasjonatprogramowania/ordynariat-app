@@ -48,6 +48,7 @@ defineProps<{
 }
 
 .rtc-title {
+  font-size: 1rem;
   font-weight: 600;
   flex: 1;
   min-width: 0;
@@ -61,9 +62,11 @@ defineProps<{
 
 .rtc-field {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 4px 0;
+  font-size: 0.9375rem;
 }
 
 .rtc-label {

@@ -7,7 +7,7 @@ import { sessionTokenKey, sessionUserKey } from '@ordynariat/api-client'
 import { pendingOtpKey } from '@ordynariat/shared'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSessionStore } from '../session'
+import { useSessionStore, sessionClient } from '../session'
 
 const TOKEN_KEY = sessionTokenKey('web')
 const USER_KEY = sessionUserKey('web')
@@ -45,6 +45,7 @@ const seedLoggedIn = (): void => {
 
 beforeEach(() => {
   localStorage.clear()
+  sessionClient.setToken('')
   setActivePinia(createPinia())
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
@@ -55,6 +56,12 @@ afterEach(() => {
 })
 
 describe('session: wylogowanie jest trwałe', () => {
+  it('store przekazuje token z localStorage do klienta HTTP przed pierwszym żądaniem', () => {
+    seedLoggedIn()
+    useSessionStore()
+    expect(sessionClient.authToken).toBe('token-old')
+  })
+
   it('logout → restart (nowa Pinia + restore) → niezalogowany, klucze puste', async () => {
     seedLoggedIn()
     const session = useSessionStore()

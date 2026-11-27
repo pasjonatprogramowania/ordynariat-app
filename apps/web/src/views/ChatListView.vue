@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ChatListPanel from '@ordynariat/ui/ChatListPanel.vue'
 import ChatNewDirectDialog from '@ordynariat/ui/ChatNewDirectDialog.vue'
+import type { ChatRoomColor } from '@ordynariat/shared'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -82,6 +83,7 @@ const startDirectChat = async (userId: string) => {
     :unread-counts="chat.unreadCounts || {}"
     :mention-room-ids="chat.mentionsByRoom || {}"
     :muted-room-ids="chat.mutedRoomIds || {}"
+    :room-prefs="chat.prefsByRoom || {}"
     :last-bodies="mergedLastBodies"
     :offline="!isOnline"
     :realtime-connected="chat.realtimeConnected ?? true"
@@ -90,6 +92,10 @@ const startDirectChat = async (userId: string) => {
     :pilgrimage-title="pilgrimage.active?.name || ''"
     @select-room="openRoom"
     @open-new-direct="openNewDirectModal"
+    @update-room-pref="
+      (p: { roomId: string; folder: string; color: ChatRoomColor | '' }) =>
+        chat.updateRoomPref?.(p.roomId, { folder: p.folder, color: p.color })
+    "
   />
 
   <ChatNewDirectDialog

@@ -772,11 +772,16 @@ export interface ChatPin {
   updated?: string
 }
 
+export const CHAT_ROOM_COLORS = ['teal', 'green', 'amber', 'blue', 'purple', 'rose', 'slate'] as const
+export type ChatRoomColor = (typeof CHAT_ROOM_COLORS)[number]
+
 export interface ChatRoomPref {
   id: string
   room: string
   user: string
   muted: boolean
+  folder?: string
+  color?: ChatRoomColor | ''
   lastSharedAt?: string
   created?: string
   updated?: string

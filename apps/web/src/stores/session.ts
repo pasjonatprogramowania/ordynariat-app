@@ -51,6 +51,9 @@ export const useSessionStore = defineStore('session', () => {
 
   // Sesję trzymamy poza stanem Pinia - instancje klas nie serializują się.
   const session = markRaw(new SessionStore(sessionClient))
+  // Token z localStorage musi trafić do klienta HTTP zanim pierwszy widok
+  // wykona żądanie; inaczej request bez Authorization kończy się 401 i logout.
+  session.restore()
 
   /**
    * Repozytoria ładują się dynamicznie (osobny chunk), żeby nie wydłużać

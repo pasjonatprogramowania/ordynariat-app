@@ -142,6 +142,23 @@ describe('chat mappers', () => {
     expect(sys.data.type).toBe('system')
     expect(sys.data.systemKind).toBe('history_shared')
     expect(sys.data.systemMeta).toEqual({ sharedBy: 'Organizator', count: 3 })
+
+    const att = toChatMessage({
+      id: 'm_att',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'Organizator',
+      body: 'Sprawdzenie obecności: Zbiórka',
+      type: 'text',
+      pilgrimage: 'p1',
+      link_urls: null,
+      system_kind: 'attendance',
+      system_meta: { checkId: 'c1', title: 'Zbiórka', deadline: '2026-11-27T18:00:00.000Z' },
+    })
+    expect(att.ok).toBe(true)
+    if (!att.ok) return
+    expect(att.data.systemKind).toBe('attendance')
+    expect(att.data.systemMeta?.checkId).toBe('c1')
   })
 
   it('mapuje przypięcie / ogłoszenie / przypomnienie (chat_pins)', () => {
@@ -170,17 +187,31 @@ describe('chat mappers', () => {
     expect(res.data.eventAt).toBe('2026-08-15T19:00:00.000Z')
   })
 
-  it('mapuje preferencje pokoju i katalog RODO DM', () => {
+  it('mapuje preferencje pokoju (w tym folder i kolor) oraz katalog RODO DM', () => {
     const pref = toChatRoomPref({
       id: 'pref1',
       room: 'r1',
       user: 'u1',
       muted: true,
+      folder: 'Grupa X',
+      color: 'teal',
       last_shared_at: '2026-08-15T10:00:00Z',
     })
     expect(pref.ok).toBe(true)
     if (!pref.ok) return
     expect(pref.data.muted).toBe(true)
+    expect(pref.data.folder).toBe('Grupa X')
+    expect(pref.data.color).toBe('teal')
+
+    const unknownColor = toChatRoomPref({
+      id: 'pref2',
+      room: 'r1',
+      user: 'u1',
+      muted: false,
+      color: 'rainbow',
+    })
+    expect(unknownColor.ok).toBe(true)
+    if (unknownColor.ok) expect(unknownColor.data.color).toBe('')
 
     const dir = toChatDirectoryResponse({
       items: [

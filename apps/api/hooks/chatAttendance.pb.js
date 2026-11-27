@@ -17,31 +17,52 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   var title = helpers.sanitizeText(body.title || '')
   var deadline = String(body.deadline || '')
   var userIds = Array.isArray(body.userIds) ? body.userIds.map(String).filter(Boolean) : []
-  if (!roomId || !title || !deadline || !userIds.length) return e.json(400, { code: 'missing_fields' })
-  if (isNaN(Date.parse(deadline))) return e.json(400, { code: 'invalid_deadline' })
+  if (!roomId || !title || !deadline || !userIds.length) {
+    return e.json(400, {
+      code: 'missing_fields',
+      message: 'Uzupełnij tytuł, godzinę terminu i zaznacz przynajmniej jedną osobę.',
+    })
+  }
+  if (isNaN(Date.parse(deadline))) {
+    return e.json(400, { code: 'invalid_deadline', message: 'Nieprawidłowy format daty terminu.' })
+  }
   // Deadline w przeszlosci - sztab nie moze zalozyc sprawdzenia po terminie.
-  if (Date.parse(deadline) <= Date.now()) return e.json(400, { code: 'deadline_in_past' })
+  if (Date.parse(deadline) <= Date.now()) {
+    return e.json(400, {
+      code: 'deadline_in_past',
+      message: 'Godzina terminu musi być późniejsza niż obecna.',
+    })
+  }
   // Limit osob na sprawdzenie - bez niego jeden request tworzy dowolna liczbe wpisow.
-  if (userIds.length > 200) return e.json(400, { code: 'too_many_users' })
+  if (userIds.length > 200) {
+    return e.json(400, { code: 'too_many_users', message: 'Maksymalnie 200 osób na jedno sprawdzenie.' })
+  }
 
   var room = null
   try {
     room = $app.findRecordById('chat_rooms', roomId)
   } catch (_e) {
-    return e.json(404, { code: 'room_not_found' })
+    return e.json(404, { code: 'room_not_found', message: 'Nie znaleziono pokoju czatu.' })
   }
   try {
-    if (!att.staffAllowed(auth, room)) return e.json(403, { code: 'forbidden' })
+    if (!att.staffAllowed(auth, room)) {
+      return e.json(403, { code: 'forbidden', message: 'Brak uprawnień do sprawdzania obecności.' })
+    }
     if (
       !att.isSuperuser(auth) &&
       !helpers.isRoomMember($app, room, authId, String(auth.getString('role') || 'user'))
-    )
-      return e.json(403, { code: 'forbidden' })
+    ) {
+      return e.json(403, { code: 'forbidden', message: 'Nie jesteś członkiem tego pokoju.' })
+    }
   } catch (err) {
     return e.json(500, { code: 'attendance_guard_failed', message: String(err) })
   }
-  if (String(room.getString('room_type') || '') === 'direct')
-    return e.json(400, { code: 'direct_not_allowed' })
+  if (String(room.getString('room_type') || '') === 'direct') {
+    return e.json(400, {
+      code: 'direct_not_allowed',
+      message: 'Sprawdzanie obecności nie działa w rozmowach 1-na-1.',
+    })
+  }
 
   // Tylko uczestnicy tej pielgrzymki/pokoju moga byc zaproszeni - inaczej
   // wpis osoby z innej pielgrzymki wycieklby przez liste wpisow.
@@ -52,7 +73,12 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   for (var u = 0; u < userIds.length; u++) {
     if (allowedIds.indexOf(userIds[u]) !== -1) filteredIds.push(userIds[u])
   }
-  if (!filteredIds.length) return e.json(400, { code: 'no_valid_users' })
+  if (!filteredIds.length) {
+    return e.json(400, {
+      code: 'no_valid_users',
+      message: 'Wybrane osoby nie mają aktywnego przypisania jako uczestnicy tego pokoju.',
+    })
+  }
 
   var names = att.namesMap($app, pgId)
   var check = null
@@ -133,6 +159,31 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     $app.save(msg)
     check.set('message', String(msg.id))
     $app.save(check)
+    try {
+      room.set('last_message_at', new Date().toISOString())
+      $app.save(room)
+    } catch (_e2) {
+      /* ignore */
+    }
+    // Powiadomienie push do wyznaczonych uczestników o starcie sprawdzania obecności.
+    try {
+      var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
+      for (var n = 0; n < filteredIds.length; n++) {
+        var uid = String(filteredIds[n] || '')
+        if (!uid || uid === authId) continue
+        var outRow = new Record(outboxCol, {
+          user: uid,
+          room: roomId,
+          title: 'Sprawdzenie obecności: ' + title,
+          body: 'Zaznacz obecność w pokoju ' + String(room.getString('name') || 'Czat'),
+          url: '/chat/' + roomId,
+          attempts: 0,
+        })
+        $app.save(outRow)
+      }
+    } catch (_e3) {
+      /* outbox opcjonalny */
+    }
   } catch (_e) {
     /* wiadomość nie jest krytyczna */
   }
@@ -173,7 +224,7 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   var checks = []
   try {
     var roomFilter = 'room = "' + String(roomId).replace(/"/g, '') + '"'
-    checks = $app.findRecordsByFilter('chat_attendance_checks', roomFilter, '', 20, 0)
+    checks = $app.findRecordsByFilter('chat_attendance_checks', roomFilter, '-deadline', 100, 0)
   } catch (_e) {
     checks = []
   }
@@ -234,11 +285,15 @@ routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
   if (Date.parse(String(check.get('deadline') || '')) < Date.now())
     return e.json(409, { code: 'deadline_passed' })
 
-  // Wartość zeskanowanego kodu QR musi zgadzać się z tokenem tego sprawdzenia.
+  // Wartość zeskanowanego kodu QR musi zgadzać się z tokenem tego sprawdzenia lub z symbolem ".".
   // Porównanie w constant time, żeby długość tokenu nie wyciekała przez czas odpowiedzi.
   var body = (info && info.body) || {}
-  if (!qr.tokenMatches(att.tokenFor($app, String(check.id)), body.code))
-    return e.json(400, { code: 'invalid_qr' })
+  if (!qr.tokenMatches(att.tokenFor($app, String(check.id)), body.code)) {
+    return e.json(400, {
+      code: 'invalid_qr',
+      message: 'Nieprawidłowy kod QR. Zeskanuj kod z kropką (.) lub wydrukowany kod obecności.',
+    })
+  }
 
   var entry = null
   try {

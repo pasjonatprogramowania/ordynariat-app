@@ -339,12 +339,14 @@ jobs:
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do
-            if curl -fsS http://localhost:8080/healthz; then
+            # /healthz odpowiada sam Caddy; seed idzie bezpośrednio na 8090,
+            # więc czekamy na zdrowie PocketBase, nie tylko frontowego proxy.
+            if curl -fsS http://localhost:8090/api/health; then
               exit 0
             fi
             sleep 5
           done
-          echo "Backend nie odpowiada na http://localhost:8080/healthz"
+          echo "Backend nie odpowiada na http://localhost:8090/api/health"
           exit 1
       - name: Seed danych demonstracyjnych
         run: node apps/api/seed/seed.mjs

@@ -52,6 +52,8 @@ const emit = defineEmits<{
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'startDirect', userId: string): void
   (e: 'manageGroup'): void
+  (e: 'managePins'): void
+  (e: 'openPrefs'): void
 }>()
 
 const { t } = useChatText()
@@ -169,6 +171,39 @@ const manageGroup = () => {
             data-testid="chat-mute-toggle"
             :aria-label="t('chat.info.mute', 'Wycisz powiadomienia')"
             @update:model-value="(v) => emit('toggleMute', Boolean(v))"
+          />
+        </div>
+
+        <div class="row wrap q-gutter-xs">
+          <QBtn
+            flat
+            no-caps
+            color="primary"
+            icon="mdi-folder-outline"
+            label="Folder i kolor czatu"
+            data-testid="chat-info-prefs-btn"
+            style="min-height: 44px"
+            @click="
+              () => {
+                emit('openPrefs')
+                emit('update:modelValue', false)
+              }
+            "
+          />
+          <QBtn
+            flat
+            no-caps
+            color="primary"
+            icon="mdi-pin"
+            label="Zarządzaj przypiętymi"
+            data-testid="chat-info-pins-btn"
+            style="min-height: 44px"
+            @click="
+              () => {
+                emit('managePins')
+                emit('update:modelValue', false)
+              }
+            "
           />
         </div>
 

@@ -11,4 +11,10 @@ describe('quasar-styles.sass', () => {
 
     expect(sass).toContain('quasar/src/css/core/mouse.sass')
   })
+
+  it('importuje QLinearProgress, bo karta obecności na czacie używa paska postępu', () => {
+    const sass = readFileSync(STYLES, 'utf8')
+
+    expect(sass).toContain('quasar/src/components/linear-progress/QLinearProgress.sass')
+  })
 })

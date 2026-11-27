@@ -136,18 +136,19 @@ export const bootstrap = async (): Promise<void> => {
   // czytają token od razu po reloadzie. Import dynamiczny trzyma api-client
   // poza grafem startowym (P-09, issue #168).
   const { useSessionStore } = await import('./stores/session')
-  const { useChatStore } = await import('./stores/chat')
   const session = useSessionStore()
-  const chat = useChatStore()
   watch(
     () => session.isAuthenticated,
-    (authenticated, prev) => {
-      if (prev && !authenticated) {
-        chat.stopRealtime()
-        chat.resetState()
-        if (router.currentRoute.value.meta.requiresAuth) {
-          void router.replace({ name: 'logowanie' })
-        }
+    async (authenticated, prev) => {
+      if (!prev || authenticated) return
+      // Store czatu ładuje się dopiero przy wylogowaniu - poza grafem startowym
+      // (P-09, budżet initial JS); realtime i tak startuje leniwie z appData.
+      const { useChatStore } = await import('./stores/chat')
+      const chat = useChatStore()
+      chat.stopRealtime()
+      chat.resetState()
+      if (router.currentRoute.value.meta.requiresAuth) {
+        void router.replace({ name: 'logowanie' })
       }
     },
   )

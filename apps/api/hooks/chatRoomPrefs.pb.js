@@ -1,4 +1,4 @@
-// ADR-0049: preferencje pokoju użytkownika (wyciszenie powiadomień push i historia).
+// ADR-0049 / ADR-0055: preferencje pokoju użytkownika (wyciszenie, historia, folder, kolor).
 console.log('HOOKLOAD chatRoomPrefs.pb.js')
 
 onRecordCreateRequest((e) => {
@@ -18,6 +18,8 @@ onRecordCreateRequest((e) => {
     return false
   })()
   if (isSU) {
+    var suErr = helpers.normalizeRoomPrefFields(e.record)
+    if (suErr) throw new BadRequestError(suErr)
     e.next()
     return
   }
@@ -38,11 +40,14 @@ onRecordCreateRequest((e) => {
     fail('Brak dostępu do tego pokoju.')
   }
 
+  var err = helpers.normalizeRoomPrefFields(e.record)
+  if (err) fail(err)
   e.record.set('user', authId)
   e.next()
 }, 'chat_room_prefs')
 
 onRecordUpdateRequest((e) => {
+  var helpers = require(__hooks + '/lib/chatHelpers.js')
   var isSU = (function () {
     try {
       if (typeof e.hasSuperuserAuth === 'function') return !!e.hasSuperuserAuth()
@@ -50,6 +55,8 @@ onRecordUpdateRequest((e) => {
     return false
   })()
   if (isSU) {
+    var suErr = helpers.normalizeRoomPrefFields(e.record)
+    if (suErr) throw new BadRequestError(suErr)
     e.next()
     return
   }
@@ -62,5 +69,7 @@ onRecordUpdateRequest((e) => {
   if (!authId || String(e.record.get('user') || '') !== authId) {
     throw new BadRequestError('Brak dostępu.')
   }
+  var err = helpers.normalizeRoomPrefFields(e.record)
+  if (err) throw new BadRequestError(err)
   e.next()
 }, 'chat_room_prefs')

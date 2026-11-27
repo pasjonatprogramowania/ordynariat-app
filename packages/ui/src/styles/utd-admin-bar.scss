@@ -5,15 +5,26 @@
 // `<div class="lt-md q-py-xl" aria-hidden="true" />` pod paskiem,
 // żeby fixed bar nie przykrywał treści na telefonie.
 .utd-admin-bar {
-  // Desktop: zwykły wiersz w layoucie — nigdy nie unosi się nad treścią.
+  // Desktop: zwykły wiersz w layoucie — Dodaj po lewej, akcje dodatkowe pośrodku,
+  // Import/Eksport przypięte po prawej stronie.
   position: static;
   padding: 8px 0;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   gap: 8px;
 
   &__button {
     min-height: 44px;
+    white-space: nowrap;
+  }
+
+  &__io {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
   }
 
   @media (max-width: 599px) {
@@ -24,17 +35,32 @@
     z-index: 5;
     flex-wrap: wrap;
     background: var(--q-surface);
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-    justify-content: stretch;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
     box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
 
     .utd-admin-bar__button {
-      flex: 1 1 0;
+      flex: 0 1 auto;
       width: auto;
       min-width: 0;
-      min-height: 48px;
-      padding-left: 8px;
-      padding-right: 8px;
+      min-height: 44px;
+      padding: 0 12px;
+      white-space: nowrap;
+
+      .q-btn__content {
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+    }
+
+    .utd-admin-bar__io {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-left: auto;
     }
   }
 }

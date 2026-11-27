@@ -97,6 +97,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0051](0051-czat-funkcja-testowa.md) | Czat pielgrzymki pozostaje funkcją testową (bez statusu legacy) | Zatwierdzony | 2026-11-15 |
 | [0052](0052-obecnosc-qr-token-kolekcja.md) | Token kodu QR obecności w osobnej kolekcji (czytany tylko przez sztab) | Zatwierdzony | 2026-11-16 |
 | [0053](0053-opiekun-dopisuje-do-grupy.md) | Opiekun grupy dopisuje osoby do swojej grupy z czatu | Zatwierdzony | 2026-11-16 |
+| [0054](0054-obecnosc-qr-kropka-i-kamera.md) | Kod QR obecności („.”) oraz uprawnienie `camera=(self)` | Zatwierdzony | 2026-11-27 |
+| [0055](0055-foldery-i-kolory-czatow-per-uzytkownik.md) | Foldery i kolory pokojów czatu per użytkownik oraz edycja przypięć | Zatwierdzony | 2026-11-27 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

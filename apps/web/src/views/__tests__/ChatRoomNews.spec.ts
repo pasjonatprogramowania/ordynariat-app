@@ -185,8 +185,29 @@ describe('ChatRoomView - aktualności i obecność', () => {
     wrapper.unmount()
   })
 
-  it('błąd tworzenia obecności pokazuje powiadomienie zamiast ciszy', async () => {
-    createAttendance.mockResolvedValue({ ok: false, error: { message: 'x' } })
+  it('błąd tworzenia obecności pokazuje komunikat API zamiast ciszy', async () => {
+    createAttendance.mockResolvedValue({
+      ok: false,
+      error: { message: 'Godzina terminu musi być późniejsza.' },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('createAttendance', {
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'negative', message: 'Godzina terminu musi być późniejsza.' }),
+    )
+    wrapper.unmount()
+  })
+
+  it('błąd tworzenia obecności bez komunikatu API pokazuje komunikat zapasowy', async () => {
+    createAttendance.mockResolvedValue({ ok: false, error: { message: '' } })
     const wrapper = mountView()
     await flushPromises()
 

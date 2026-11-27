@@ -17,6 +17,7 @@ import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
@@ -391,7 +392,7 @@ useRefreshOnResume(() => {
 
 <template>
   <div class="q-layout-padding">
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+    <p class="text-body2 text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md items-center">
       <div class="col-12 col-md-6">
@@ -437,15 +438,24 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
-    <q-checkbox
-      v-if="isGrid"
-      :model-value="allSelected"
-      :label="t('common.selectAll')"
-      data-testid="admin-prayers-select-all"
-      style="min-height: 44px"
-      class="q-mb-sm"
-      @update:model-value="toggleSelectAll"
-    />
+    <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
+      <q-checkbox
+        :model-value="allSelected"
+        :label="t('common.selectAll')"
+        data-testid="admin-prayers-select-all"
+        style="min-height: 44px"
+        @update:model-value="toggleSelectAll"
+      />
+      <AdminMobileSort
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="
+          (s) =>
+            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
+        "
+      />
+    </div>
 
     <BulkActionsBar
       v-if="canEdit"
@@ -461,29 +471,6 @@ useRefreshOnResume(() => {
     <div class="utd-admin-bar">
       <q-btn
         v-if="canEdit"
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-prayers-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-prayers-export"
-        style="min-height: 44px"
-        @click="exportPrayers"
-      />
-      <q-btn
-        v-if="canEdit"
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -491,6 +478,31 @@ useRefreshOnResume(() => {
         class="utd-admin-bar__button"
         @click="openCreate"
       />
+      <div class="utd-admin-bar__io">
+        <q-btn
+          v-if="canEdit"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-upload"
+          :label="t('common.import')"
+          class="utd-admin-bar__button"
+          data-testid="admin-prayers-import-open"
+          style="min-height: 44px"
+          @click="importOpen = true"
+        />
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('common.export')"
+          class="utd-admin-bar__button"
+          data-testid="admin-prayers-export"
+          style="min-height: 44px"
+          @click="exportPrayers"
+        />
+      </div>
     </div>
 
     <q-table

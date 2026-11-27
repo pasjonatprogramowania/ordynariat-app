@@ -182,10 +182,10 @@ onMounted(async () => {
 
 <template>
   <div class="q-layout-padding">
-    <p class="text-caption text-grey-7 q-mb-md">
+    <p class="text-body2 text-grey-7 q-mb-md">
       {{ t('context.label') }}: {{ context.active?.name ?? pilgrimageId }}
     </p>
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('consents.retentionInfo') }}</p>
+    <p class="text-body2 text-grey-7 q-mb-md">{{ t('consents.retentionInfo') }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-3">

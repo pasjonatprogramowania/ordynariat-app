@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
+import type { ChatPin, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
 import { QBtn, QCard, QCardActions, QCardSection, QChip, QDialog, QInput, QSelect } from 'quasar'
 import { computed, ref, watch } from 'vue'
 import { useChatText } from './useChatText.js'
@@ -11,12 +11,14 @@ const props = withDefaults(
     initialKind?: ChatPinKind
     initialMessageId?: string
     initialBody?: string
+    editPin?: ChatPin | null
   }>(),
   {
     mapPoints: () => [],
     initialKind: 'announcement',
     initialMessageId: '',
     initialBody: '',
+    editPin: null,
   },
 )
 
@@ -34,6 +36,18 @@ const emit = defineEmits<{
       message?: string
     },
   ): void
+  (
+    e: 'update',
+    payload: {
+      pinId: string
+      kind: ChatPinKind
+      title: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+    },
+  ): void
 }>()
 
 const { t } = useChatText()
@@ -44,17 +58,33 @@ const expiresPreset = ref<ChatPinExpiryPreset>('7d')
 const eventAt = ref('')
 const mapPoint = ref<string>('')
 
+const toLocalDatetimeInput = (iso?: string): string => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) {
-      kind.value = props.initialKind
-      title.value = ''
-      body.value = props.initialBody || ''
-      expiresPreset.value = '7d'
-      eventAt.value = ''
-      mapPoint.value = ''
+    if (!open) return
+    if (props.editPin) {
+      kind.value = props.editPin.kind
+      title.value = props.editPin.title || ''
+      body.value = props.editPin.body || ''
+      expiresPreset.value = props.editPin.expiresAt ? '7d' : 'never'
+      eventAt.value = toLocalDatetimeInput(props.editPin.eventAt)
+      mapPoint.value = props.editPin.mapPoint || ''
+      return
     }
+    kind.value = props.initialKind
+    title.value = ''
+    body.value = props.initialBody || ''
+    expiresPreset.value = '7d'
+    eventAt.value = ''
+    mapPoint.value = ''
   },
 )
 
@@ -76,19 +106,32 @@ const mapPointOptions = computed(() => [
   ...props.mapPoints.map((mp) => ({ value: mp.id, label: mp.name })),
 ])
 
+const isEditing = computed(() => Boolean(props.editPin))
 const canSubmit = computed(() => body.value.trim().length > 0)
 
 const submit = () => {
   if (!canSubmit.value) return
-  emit('submit', {
-    kind: kind.value,
-    title: title.value.trim(),
-    body: body.value.trim(),
-    expiresPreset: expiresPreset.value,
-    eventAt: eventAt.value ? new Date(eventAt.value).toISOString() : undefined,
-    mapPoint: mapPoint.value || undefined,
-    message: props.initialMessageId || undefined,
-  })
+  if (props.editPin) {
+    emit('update', {
+      pinId: props.editPin.id,
+      kind: kind.value,
+      title: title.value.trim(),
+      body: body.value.trim(),
+      expiresPreset: expiresPreset.value,
+      eventAt: eventAt.value ? new Date(eventAt.value).toISOString() : undefined,
+      mapPoint: mapPoint.value || undefined,
+    })
+  } else {
+    emit('submit', {
+      kind: kind.value,
+      title: title.value.trim(),
+      body: body.value.trim(),
+      expiresPreset: expiresPreset.value,
+      eventAt: eventAt.value ? new Date(eventAt.value).toISOString() : undefined,
+      mapPoint: mapPoint.value || undefined,
+      message: props.initialMessageId || undefined,
+    })
+  }
   emit('update:modelValue', false)
 }
 </script>
@@ -97,7 +140,11 @@ const submit = () => {
   <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
     <QCard style="min-width: 320px; max-width: 94vw; width: 440px; border-radius: 16px">
       <QCardSection class="text-subtitle1 text-weight-bold q-pb-xs">
-        {{ t('chat.pin.dialogTitle', 'Nowe ogłoszenie lub przypomnienie') }}
+        {{
+          isEditing
+            ? t('chat.pin.editTitle', 'Edytuj przypięcie')
+            : t('chat.pin.dialogTitle', 'Nowe ogłoszenie lub przypomnienie')
+        }}
       </QCardSection>
 
       <QCardSection class="q-gutter-sm">
@@ -173,13 +220,20 @@ const submit = () => {
       </QCardSection>
 
       <QCardActions align="right">
-        <QBtn flat no-caps :label="t('common.cancel', 'Anuluj')" @click="emit('update:modelValue', false)" />
+        <QBtn
+          flat
+          no-caps
+          :label="t('common.cancel', 'Anuluj')"
+          style="min-height: 44px"
+          @click="emit('update:modelValue', false)"
+        />
         <QBtn
           color="primary"
           no-caps
           :disable="!canSubmit"
-          :label="t('chat.pin.publish', 'Opublikuj')"
+          :label="isEditing ? t('common.save', 'Zapisz zmiany') : t('chat.pin.publish', 'Opublikuj')"
           data-testid="chat-pin-submit"
+          style="min-height: 44px"
           @click="submit"
         />
       </QCardActions>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { ChatRoom } from '@ordynariat/shared'
+import type { ChatRoom, ChatRoomColor, ChatRoomPref } from '@ordynariat/shared'
 import { QBanner, QBtn, QIcon, QInput, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
 import { formatChatTime, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
+import ChatRoomPrefsDialog from './ChatRoomPrefsDialog.vue'
 import { useChatText } from './useChatText.js'
 
 type FilterKind = 'all' | 'group' | 'pilgrimage' | 'direct' | 'mentions'
@@ -14,6 +15,7 @@ const props = withDefaults(
     unreadCounts?: Record<string, number>
     mentionRoomIds?: Record<string, number>
     mutedRoomIds?: Record<string, boolean>
+    roomPrefs?: Record<string, ChatRoomPref>
     lastBodies?: Record<string, string>
     offline?: boolean
     realtimeConnected?: boolean
@@ -28,6 +30,7 @@ const props = withDefaults(
     unreadCounts: () => ({}),
     mentionRoomIds: () => ({}),
     mutedRoomIds: () => ({}),
+    roomPrefs: () => ({}),
     lastBodies: () => ({}),
     offline: false,
     realtimeConnected: true,
@@ -43,12 +46,37 @@ const emit = defineEmits<{
   (e: 'selectRoom', roomId: string): void
   (e: 'openNewDirect', query?: string): void
   (e: 'openNewGroupChat'): void
+  (e: 'updateRoomPref', payload: { roomId: string; folder: string; color: ChatRoomColor | '' }): void
 }>()
 
 const { t } = useChatText()
 const search = ref('')
 const filter = ref<FilterKind>('all')
+const activeFolder = ref<string>('')
 const filterMenuOpen = ref(false)
+const prefsDialogRoom = ref<ChatRoom | null>(null)
+
+const distinctFolders = computed(() => {
+  const seen = new Set<string>()
+  for (const pref of Object.values(props.roomPrefs)) {
+    const f = pref.folder?.trim()
+    if (f) seen.add(f)
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, 'pl'))
+})
+
+const openPrefsForRoom = (room: ChatRoom): void => {
+  prefsDialogRoom.value = room
+}
+
+const savePrefsForRoom = (payload: { folder: string; color: ChatRoomColor | '' }): void => {
+  const room = prefsDialogRoom.value
+  if (!room) return
+  emit('updateRoomPref', { roomId: room.id, ...payload })
+  if (activeFolder.value && payload.folder !== activeFolder.value) {
+    activeFolder.value = ''
+  }
+}
 
 const selectFilter = (value: FilterKind): void => {
   filter.value = value
@@ -105,6 +133,9 @@ const filteredRooms = computed(() => {
       if (filter.value === 'pilgrimage' && kind !== 'pilgrimage') return false
       if (filter.value === 'direct' && kind !== 'direct') return false
       if (filter.value === 'mentions' && (props.mentionRoomIds[r.id] ?? 0) <= 0) return false
+      if (activeFolder.value && (props.roomPrefs[r.id]?.folder || '').trim() !== activeFolder.value) {
+        return false
+      }
       if (!q) return true
       const name = getRoomDisplayName(r, props.currentUserId).toLowerCase()
       const desc = (r.description || '').toLowerCase()
@@ -201,6 +232,29 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           </div>
         </div>
       </div>
+
+      <div v-if="distinctFolders.length" class="chat-folder-bar" data-testid="chat-folder-bar">
+        <button
+          type="button"
+          class="chat-folder-pill"
+          :class="{ 'chat-folder-pill--active': activeFolder === '' }"
+          data-testid="chat-folder-chip-all"
+          @click="activeFolder = ''"
+        >
+          {{ t('chat.filterAll', 'Wszystkie') }}
+        </button>
+        <button
+          v-for="folderName in distinctFolders"
+          :key="folderName"
+          type="button"
+          class="chat-folder-pill"
+          :class="{ 'chat-folder-pill--active': activeFolder === folderName }"
+          :data-testid="`chat-folder-chip-${folderName}`"
+          @click="activeFolder = activeFolder === folderName ? '' : folderName"
+        >
+          {{ folderName }}
+        </button>
+      </div>
     </div>
 
     <div class="chat-list-body">
@@ -244,73 +298,109 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
       </div>
 
       <div v-else class="chat-list-rows">
-        <button
+        <div
           v-for="room in filteredRooms"
           :key="room.id"
-          type="button"
-          class="chat-room-row"
-          :data-testid="`chat-room-${room.id}`"
-          @click="emit('selectRoom', room.id)"
+          class="chat-room-row-wrap"
+          :class="roomPrefs[room.id]?.color ? `chat-room-row--color-${roomPrefs[room.id]?.color}` : ''"
         >
-          <div class="chat-room-avatar-wrap">
-            <div class="chat-room-avatar">
-              {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
-            </div>
-            <span
-              class="chat-room-avatar-dot chat-status-dot"
-              :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
-            />
-          </div>
-
-          <div class="chat-room-main">
-            <div class="chat-room-top">
-              <span class="chat-room-name row items-center no-wrap q-gutter-x-xs">
-                <span class="ellipsis">{{ getRoomDisplayName(room, currentUserId) }}</span>
-                <QIcon
-                  v-if="mutedRoomIds[room.id]"
-                  name="mdi-bell-off-outline"
-                  size="15px"
-                  class="chat-muted-text"
-                  :data-testid="`chat-badge-muted-${room.id}`"
-                />
-              </span>
-              <span class="chat-room-time">{{ formatChatTime(room.lastMessageAt, true) }}</span>
+          <button
+            type="button"
+            class="chat-room-row"
+            :data-testid="`chat-room-${room.id}`"
+            @click="emit('selectRoom', room.id)"
+          >
+            <div class="chat-room-avatar-wrap">
+              <div class="chat-room-avatar">
+                {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
+              </div>
+              <span
+                class="chat-room-avatar-dot chat-status-dot"
+                :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
+              />
             </div>
 
-            <div class="chat-room-bottom">
-              <span class="chat-room-preview">
-                <span v-if="room.roomType === 'direct'" class="chat-direct-tag">1-na-1</span>
-                {{
-                  lastBodies[room.id] ||
-                  room.description ||
-                  (room.roomType === 'pilgrimage'
-                    ? t('chat.roomKindPilgrimage', 'Kanał całej pielgrzymki')
-                    : room.roomType === 'direct'
-                      ? t('chat.roomKindDirect', 'Prywatna rozmowa')
-                      : t('chat.roomKindGroup', 'Czat grupowy'))
-                }}
-              </span>
-
-              <span class="row items-center no-wrap q-gutter-x-xs">
-                <span
-                  v-if="(mentionRoomIds[room.id] ?? 0) > 0"
-                  class="chat-mention-badge"
-                  :data-testid="`chat-badge-mention-${room.id}`"
-                >
-                  @{{ (mentionRoomIds[room.id] ?? 0) > 1 ? mentionRoomIds[room.id] : '' }}
+            <div class="chat-room-main">
+              <div class="chat-room-top">
+                <span class="chat-room-name row items-center no-wrap q-gutter-x-xs">
+                  <span
+                    v-if="roomPrefs[room.id]?.color"
+                    class="chat-color-dot"
+                    :class="`chat-color-dot--${roomPrefs[room.id]?.color}`"
+                  />
+                  <span class="ellipsis">{{ getRoomDisplayName(room, currentUserId) }}</span>
+                  <QIcon
+                    v-if="mutedRoomIds[room.id]"
+                    name="mdi-bell-off-outline"
+                    size="15px"
+                    class="chat-muted-text"
+                    :data-testid="`chat-badge-muted-${room.id}`"
+                  />
                 </span>
-                <span
-                  v-if="(unreadCounts[room.id] ?? 0) > 0"
-                  class="chat-unread-badge"
-                  :data-testid="`chat-badge-unread-${room.id}`"
-                >
-                  {{ unreadCounts[room.id] }}
+                <span class="chat-room-time">{{ formatChatTime(room.lastMessageAt, true) }}</span>
+              </div>
+
+              <div class="chat-room-bottom">
+                <span class="chat-room-preview">
+                  <span v-if="room.roomType === 'direct'" class="chat-direct-tag">1-na-1</span>
+                  <span v-if="roomPrefs[room.id]?.folder" class="chat-room-folder-badge q-mr-xs">
+                    {{ roomPrefs[room.id]?.folder }}
+                  </span>
+                  {{
+                    lastBodies[room.id] ||
+                    room.description ||
+                    (room.roomType === 'pilgrimage'
+                      ? t('chat.roomKindPilgrimage', 'Kanał całej pielgrzymki')
+                      : room.roomType === 'direct'
+                        ? t('chat.roomKindDirect', 'Prywatna rozmowa')
+                        : t('chat.roomKindGroup', 'Czat grupowy'))
+                  }}
                 </span>
-              </span>
+
+                <span class="row items-center no-wrap q-gutter-x-xs">
+                  <span
+                    v-if="(mentionRoomIds[room.id] ?? 0) > 0"
+                    class="chat-mention-badge"
+                    :data-testid="`chat-badge-mention-${room.id}`"
+                  >
+                    @{{ (mentionRoomIds[room.id] ?? 0) > 1 ? mentionRoomIds[room.id] : '' }}
+                  </span>
+                  <span
+                    v-if="(unreadCounts[room.id] ?? 0) > 0"
+                    class="chat-unread-badge"
+                    :data-testid="`chat-badge-unread-${room.id}`"
+                  >
+                    {{ unreadCounts[room.id] }}
+                  </span>
+                </span>
+              </div>
             </div>
-          </div>
-        </button>
+          </button>
+          <QBtn
+            flat
+            round
+            icon="mdi-folder-outline"
+            class="chat-room-organize-btn"
+            :aria-label="`Folder i kolor: ${getRoomDisplayName(room, currentUserId)}`"
+            :data-testid="`chat-organize-room-${room.id}`"
+            @click.stop="openPrefsForRoom(room)"
+          />
+        </div>
       </div>
     </div>
+
+    <ChatRoomPrefsDialog
+      :model-value="Boolean(prefsDialogRoom)"
+      :room-name="prefsDialogRoom ? getRoomDisplayName(prefsDialogRoom, currentUserId) : ''"
+      :initial-folder="prefsDialogRoom ? roomPrefs[prefsDialogRoom.id]?.folder || '' : ''"
+      :initial-color="prefsDialogRoom ? roomPrefs[prefsDialogRoom.id]?.color || '' : ''"
+      :existing-folders="distinctFolders"
+      @update:model-value="
+        (v) => {
+          if (!v) prefsDialogRoom = null
+        }
+      "
+      @save="savePrefsForRoom"
+    />
   </div>
 </template>

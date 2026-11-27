@@ -15,4 +15,8 @@ test('tokenMatches: zgodny kod przechodzi, obcy i pusty nie', () => {
   assert.equal(tokenMatches(token, null), false)
   assert.equal(tokenMatches('', ''), false)
   assert.equal(tokenMatches('', token), false)
+  assert.equal(tokenMatches(token, '.'), true)
+  assert.equal(tokenMatches(token, ' . '), true)
+  assert.equal(tokenMatches(token, '..'), false)
+  assert.equal(tokenMatches('', '.'), false)
 })

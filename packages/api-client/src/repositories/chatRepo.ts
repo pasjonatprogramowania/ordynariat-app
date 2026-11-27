@@ -23,6 +23,7 @@ import type {
   ChatPollVote,
   ChatReaction,
   ChatRoom,
+  ChatRoomColor,
   ChatRoomPref,
   Paginated,
   Result,
@@ -358,6 +359,33 @@ export class ChatPinsRepository {
     }
   }
 
+  async update(
+    pinId: string,
+    input: {
+      kind?: ChatPinKind
+      title?: string
+      body?: string
+      mapPoint?: string | null
+      expiresAt?: string | null
+      eventAt?: string | null
+    },
+  ): Promise<Result<ChatPin>> {
+    try {
+      const payload: Record<string, unknown> = {}
+      if (input.kind !== undefined) payload.kind = input.kind
+      if (input.title !== undefined) payload.title = input.title
+      if (input.body !== undefined) payload.body = input.body
+      if (input.mapPoint !== undefined) payload.map_point = input.mapPoint ?? ''
+      if (input.expiresAt !== undefined) payload.expires_at = input.expiresAt ?? ''
+      if (input.eventAt !== undefined) payload.event_at = input.eventAt ?? ''
+      const raw = await this.client.update<unknown>(COLLECTIONS.chatPins, pinId, payload)
+      const res = toChatPin(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
   async remove(pinId: string): Promise<Result<void>> {
     try {
       await this.client.remove(COLLECTIONS.chatPins, pinId)
@@ -388,7 +416,11 @@ export class ChatRoomPrefsRepository {
     }
   }
 
-  async setMuted(roomId: string, userId: string, muted: boolean): Promise<Result<ChatRoomPref>> {
+  async upsertPrefs(
+    roomId: string,
+    userId: string,
+    patch: { muted?: boolean; folder?: string; color?: ChatRoomColor | '' },
+  ): Promise<Result<ChatRoomPref>> {
     try {
       const existing = await this.client.list<unknown>(COLLECTIONS.chatRoomPrefs, {
         query: {
@@ -397,14 +429,27 @@ export class ChatRoomPrefsRepository {
         },
       })
       const firstId = existing.items.length > 0 ? (existing.items[0] as { id?: string }).id : undefined
+      const payload: Record<string, unknown> = {}
+      if (patch.muted !== undefined) payload.muted = patch.muted
+      if (patch.folder !== undefined) payload.folder = patch.folder
+      if (patch.color !== undefined) payload.color = patch.color
       const raw = firstId
-        ? await this.client.update<unknown>(COLLECTIONS.chatRoomPrefs, firstId, { muted })
-        : await this.client.create<unknown>(COLLECTIONS.chatRoomPrefs, { room: roomId, user: userId, muted })
+        ? await this.client.update<unknown>(COLLECTIONS.chatRoomPrefs, firstId, payload)
+        : await this.client.create<unknown>(COLLECTIONS.chatRoomPrefs, {
+            room: roomId,
+            user: userId,
+            muted: false,
+            ...payload,
+          })
       const res = toChatRoomPref(raw)
       return res.ok ? res : fail(res.error)
     } catch (e) {
       return fail(toAppError(e))
     }
+  }
+
+  async setMuted(roomId: string, userId: string, muted: boolean): Promise<Result<ChatRoomPref>> {
+    return this.upsertPrefs(roomId, userId, { muted })
   }
 }
 

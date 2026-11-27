@@ -2,17 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { QBadge, QRouteTab, QTabs, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import pl from '@/locales/pl.json'
+import { chatUnreadTotal } from '@/stores/chatUnread'
 import BottomNav from '../components/BottomNav.vue'
-
-const { chatState } = vi.hoisted(() => ({
-  chatState: { totalUnread: 0 },
-}))
-
-vi.mock('@/stores/chat', () => ({
-  useChatStore: () => chatState,
-}))
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
@@ -42,7 +35,7 @@ const mountNav = async () => {
 
 describe('BottomNav', () => {
   beforeEach(() => {
-    chatState.totalUnread = 0
+    chatUnreadTotal.value = 0
   })
 
   it('umieszcza Modlitwy bezpośrednio obok Śpiewnika z zachowaniem 44px pola dotykowego', async () => {
@@ -68,14 +61,14 @@ describe('BottomNav', () => {
   })
 
   it('pokazuje licznik nieprzeczytanych przy ikonie czatu', async () => {
-    chatState.totalUnread = 7
+    chatUnreadTotal.value = 7
     const wrapper = await mountNav()
     const badge = wrapper.get('[data-testid="bottom-nav-chat-badge"]')
     expect(badge.text()).toBe('7')
   })
 
   it('obcina licznik do 99+ przy bardzo dużej liczbie', async () => {
-    chatState.totalUnread = 250
+    chatUnreadTotal.value = 250
     const wrapper = await mountNav()
     expect(wrapper.get('[data-testid="bottom-nav-chat-badge"]').text()).toBe('99+')
   })
