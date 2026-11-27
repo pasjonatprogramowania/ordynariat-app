@@ -146,7 +146,7 @@
       "listRule": "(@request.auth.is_superadmin = true && room_type != \"direct\") || (room_type != \"direct\" && group = \"\" && @collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && group != \"\" && @collection.participants.group ?= group && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group != \"\" && @request.auth.guardian_group = group && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && group = \"\" && (@request.auth.role = \"opiekun\" && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)) || (room_type = \"direct\" && dm_participants.id ?= @request.auth.id)",
       "viewRule": "(@request.auth.is_superadmin = true && room_type != \"direct\") || (room_type != \"direct\" && group = \"\" && @collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && group != \"\" && @collection.participants.group ?= group && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group != \"\" && @request.auth.guardian_group = group && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && group = \"\" && (@request.auth.role = \"opiekun\" && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)) || (room_type = \"direct\" && dm_participants.id ?= @request.auth.id)",
       "createRule": "@request.auth.id != \"\"",
-      "updateRule": "author = @request.auth.id || (room_type != \"direct\" && @request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (room_type != \"direct\" && @request.auth.is_superadmin = true)",
+      "updateRule": "author = @request.auth.id || (room_type != \"direct\" && @request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (room_type != \"direct\" && @request.auth.is_superadmin = true) || (room_type != \"direct\" && @request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && @request.auth.assigned_pilgrimage = pilgrimage)",
       "deleteRule": "author = @request.auth.id || (room_type != \"direct\" && @request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (room_type != \"direct\" && @request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && @request.auth.assigned_pilgrimage = pilgrimage) || (room_type != \"direct\" && @request.auth.is_superadmin = true)"
     },
     "chat_poll_votes": {
@@ -233,7 +233,9 @@
     "chat_room_prefs": {
       "type": "base",
       "fields": {
+        "color": "text",
         "created": "autodate",
+        "folder": "text",
         "last_shared_at": "date",
         "muted": "bool",
         "room": "relation",
