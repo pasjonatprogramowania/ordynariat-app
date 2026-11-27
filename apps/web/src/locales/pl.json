@@ -447,11 +447,13 @@
     },
     "pin": {
       "dialogTitle": "Przypnij lub dodaj ogłoszenie",
+      "editTitle": "Edytuj przypięcie",
       "kindAnnouncement": "Ogłoszenie",
       "kindReminder": "Przypomnienie",
       "kindPin": "Przypięcie",
       "pinMessage": "Przypnij",
       "newAnnouncement": "Dodaj ogłoszenie",
+      "manage": "Zarządzaj przypiętymi",
       "dismiss": "Nie pokazuj ponownie",
       "titleLabel": "Nagłówek (opcjonalnie)",
       "bodyLabel": "Treść komunikatu",
@@ -472,6 +474,9 @@
       "next": "Następne",
       "unpin": "Odepnij",
       "publish": "Opublikuj"
+    },
+    "prefs": {
+      "menu": "Folder i kolor czatu"
     },
     "reply": {
       "action": "Odpowiedz",
