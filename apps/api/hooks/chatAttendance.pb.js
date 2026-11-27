@@ -224,7 +224,7 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   var checks = []
   try {
     var roomFilter = 'room = "' + String(roomId).replace(/"/g, '') + '"'
-    checks = $app.findRecordsByFilter('chat_attendance_checks', roomFilter, '', 20, 0)
+    checks = $app.findRecordsByFilter('chat_attendance_checks', roomFilter, '-deadline', 100, 0)
   } catch (_e) {
     checks = []
   }

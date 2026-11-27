@@ -255,6 +255,22 @@ function isRoomMember($app, room, authId, role) {
   }
 }
 
+function normalizeRoomPrefFields(record) {
+  var allowedColors = ['', 'teal', 'green', 'amber', 'blue', 'purple', 'rose', 'slate']
+  var folder = sanitizeText(record.get('folder') || '')
+  if (folder.length > 60) folder = folder.slice(0, 60)
+  record.set('folder', folder)
+
+  var color = String(record.get('color') || '')
+    .trim()
+    .toLowerCase()
+  if (allowedColors.indexOf(color) === -1) {
+    return 'Nieprawidłowy kolor pokoju.'
+  }
+  record.set('color', color)
+  return null
+}
+
 module.exports = {
   URL_RE: URL_RE,
   MAX_BODY: MAX_BODY,
@@ -272,4 +288,5 @@ module.exports = {
   getRoomType: getRoomType,
   isRoomMember: isRoomMember,
   groupCreatedBy: groupCreatedBy,
+  normalizeRoomPrefFields: normalizeRoomPrefFields,
 }

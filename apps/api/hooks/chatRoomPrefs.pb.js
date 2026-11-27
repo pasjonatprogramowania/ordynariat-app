@@ -1,21 +1,6 @@
 // ADR-0049 / ADR-0055: preferencje pokoju użytkownika (wyciszenie, historia, folder, kolor).
 console.log('HOOKLOAD chatRoomPrefs.pb.js')
 
-function normalizePrefFields(record, helpers) {
-  var allowedColors = ['', 'teal', 'green', 'amber', 'blue', 'purple', 'rose', 'slate']
-  var folder = helpers.sanitizeText(record.get('folder') || '')
-  if (folder.length > 60) folder = folder.slice(0, 60)
-  record.set('folder', folder)
-
-  var color = String(record.get('color') || '')
-    .trim()
-    .toLowerCase()
-  if (allowedColors.indexOf(color) === -1) {
-    throw new BadRequestError('Nieprawidłowy kolor pokoju.')
-  }
-  record.set('color', color)
-}
-
 onRecordCreateRequest((e) => {
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var fail = function (msg) {
@@ -33,7 +18,8 @@ onRecordCreateRequest((e) => {
     return false
   })()
   if (isSU) {
-    normalizePrefFields(e.record, helpers)
+    var suErr = helpers.normalizeRoomPrefFields(e.record)
+    if (suErr) throw new BadRequestError(suErr)
     e.next()
     return
   }
@@ -54,7 +40,8 @@ onRecordCreateRequest((e) => {
     fail('Brak dostępu do tego pokoju.')
   }
 
-  normalizePrefFields(e.record, helpers)
+  var err = helpers.normalizeRoomPrefFields(e.record)
+  if (err) fail(err)
   e.record.set('user', authId)
   e.next()
 }, 'chat_room_prefs')
@@ -68,7 +55,8 @@ onRecordUpdateRequest((e) => {
     return false
   })()
   if (isSU) {
-    normalizePrefFields(e.record, helpers)
+    var suErr = helpers.normalizeRoomPrefFields(e.record)
+    if (suErr) throw new BadRequestError(suErr)
     e.next()
     return
   }
@@ -81,6 +69,7 @@ onRecordUpdateRequest((e) => {
   if (!authId || String(e.record.get('user') || '') !== authId) {
     throw new BadRequestError('Brak dostępu.')
   }
-  normalizePrefFields(e.record, helpers)
+  var err = helpers.normalizeRoomPrefFields(e.record)
+  if (err) throw new BadRequestError(err)
   e.next()
 }, 'chat_room_prefs')
