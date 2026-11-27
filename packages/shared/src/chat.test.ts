@@ -142,6 +142,23 @@ describe('chat mappers', () => {
     expect(sys.data.type).toBe('system')
     expect(sys.data.systemKind).toBe('history_shared')
     expect(sys.data.systemMeta).toEqual({ sharedBy: 'Organizator', count: 3 })
+
+    const att = toChatMessage({
+      id: 'm_att',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'Organizator',
+      body: 'Sprawdzenie obecności: Zbiórka',
+      type: 'text',
+      pilgrimage: 'p1',
+      link_urls: null,
+      system_kind: 'attendance',
+      system_meta: { checkId: 'c1', title: 'Zbiórka', deadline: '2026-11-27T18:00:00.000Z' },
+    })
+    expect(att.ok).toBe(true)
+    if (!att.ok) return
+    expect(att.data.systemKind).toBe('attendance')
+    expect(att.data.systemMeta?.checkId).toBe('c1')
   })
 
   it('mapuje przypięcie / ogłoszenie / przypomnienie (chat_pins)', () => {

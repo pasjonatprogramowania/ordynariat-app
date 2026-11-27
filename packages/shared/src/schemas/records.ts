@@ -475,7 +475,7 @@ export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSc
 const chatRoomType = z.enum(['pilgrimage', 'group', 'direct'])
 const chatMessageType = z.enum(['text', 'image', 'video', 'audio', 'file', 'poll', 'system'])
 const chatPinKind = z.enum(['pin', 'announcement', 'reminder'])
-const chatSystemKind = z.enum(['history_shared', 'room_info', 'pin_added'])
+const chatSystemKind = z.enum(['history_shared', 'room_info', 'pin_added', 'attendance'])
 const jsonStringArray = z.union([z.array(z.string()), z.string(), z.null()]).optional()
 const jsonRecordField = z.union([z.record(z.string(), z.unknown()), z.string(), z.null()]).optional()
 

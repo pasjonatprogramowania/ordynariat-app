@@ -1072,7 +1072,9 @@ const toRoomType = (raw: string | null | undefined, hasGroup: boolean): ChatRoom
 }
 
 const toSystemKind = (raw: string | null | undefined): ChatSystemKind | undefined => {
-  if (raw === 'history_shared' || raw === 'room_info' || raw === 'pin_added') return raw
+  if (raw === 'history_shared' || raw === 'room_info' || raw === 'pin_added' || raw === 'attendance') {
+    return raw
+  }
   return undefined
 }
 
