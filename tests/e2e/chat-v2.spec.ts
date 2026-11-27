@@ -257,9 +257,8 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
       clientX: msgBox!.x + 20,
       clientY: msgBox!.y + 10,
     })
-    await page.waitForTimeout(520)
+    await expect(page.getByTestId('reaction-picker')).toBeVisible({ timeout: 3000 })
     await firstMsg.dispatchEvent('pointerup', { pointerType: 'touch' })
-    await expect(page.getByTestId('reaction-picker')).toBeVisible()
     await page.getByTestId('reaction-picker').locator('button').first().click()
     await expect(page.getByTestId('reaction-pill').first()).toBeVisible({ timeout: 10_000 })
 
@@ -419,9 +418,9 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
       expect(scrollDims.scrollHeight).toBeGreaterThan(scrollDims.clientHeight)
       await msgPane.hover()
       await page.mouse.wheel(0, -300)
-      await page.waitForTimeout(150)
-      const scrollAfter = await msgPane.evaluate((el) => el.scrollTop)
-      expect(scrollAfter).toBeLessThan(scrollDims.before)
+      await expect
+        .poll(async () => msgPane.evaluate((el) => el.scrollTop), { timeout: 5_000 })
+        .toBeLessThan(scrollDims.before)
 
       await page.getByTestId('chat-back-btn').click()
       await expect(page).toHaveURL(/\/admin\/komunikacja$/)

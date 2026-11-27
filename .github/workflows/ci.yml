@@ -352,6 +352,36 @@ jobs:
           PB_URL: http://localhost:8090
           PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
           PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
+      - name: Utwórz konto organizatora dla E2E panelu
+        run: |
+          node -e "
+            const { randomBytes } = require('node:crypto');
+            const base = process.env.PB_URL;
+            (async () => {
+              const auth = await fetch(base + '/api/collections/_superusers/auth-with-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identity: process.env.PB_ADMIN_EMAIL, password: process.env.PB_ADMIN_PASSWORD }),
+              }).then((r) => r.json());
+              const headers = { 'Content-Type': 'application/json', Authorization: auth.token };
+              const email = 'e2e-admin@example.com';
+              const found = await fetch(base + '/api/collections/users/records?filter=' + encodeURIComponent('email = \"' + email + '\"'), { headers }).then((r) => r.json());
+              if (!found.items?.length) {
+                const secret = randomBytes(16).toString('hex') + 'A1!';
+                const res = await fetch(base + '/api/collections/users/records', {
+                  method: 'POST',
+                  headers,
+                  body: JSON.stringify({ email, password: secret, passwordConfirm: secret, name: 'Organizator E2E', role: 'admin', is_superadmin: true, verified: true, emailVisibility: true }),
+                });
+                if (!res.ok) throw new Error('create e2e admin failed: ' + res.status + ' ' + await res.text());
+              }
+            })();
+          "
+          echo "E2E_ADMIN_EMAIL=e2e-admin@example.com" >> "$GITHUB_ENV"
+        env:
+          PB_URL: http://localhost:8090
+          PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
       - name: Testy E2E (Playwright, Chromium)
         run: npx playwright test --project=chromium
       - name: Testy E2E (Playwright, Pixel 7)

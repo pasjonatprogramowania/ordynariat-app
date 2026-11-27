@@ -17,9 +17,9 @@ test.describe('logowanie OTP', () => {
       page
         .getByTestId('plan-awaiting-assignment')
         .or(page.getByTestId('plan-empty'))
-        .or(page.getByTestId('plan-error'))
         .or(page.locator('section').first()),
     ).toBeVisible()
+    await expect(page.getByTestId('plan-error')).toBeHidden()
   })
 
   test('odświeżenie na ekranie kodu nie gubi odliczania', async ({ page }) => {
@@ -55,5 +55,38 @@ test.describe('logowanie OTP', () => {
     // Uwaga: wariant „VITE_APP_ENV=production → 404” wymaga buildu
     // produkcyjnego (D-01); tutaj dowodzimy, że endpoint nie zdradza kodu
     // dla adresu bez wysłanego kodu.
+  })
+
+  test('przycisk Anuluj na /logowanie?redirect=/plan kieruje do /modlitwy bez aktywnego taba', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/logowanie?redirect=/plan')
+    await expect(page.locator('[data-testid="bottom-nav"] .q-tab--active')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Anuluj' }).click()
+    await expect(page).toHaveURL(/\/modlitwy/)
+  })
+
+  test('wygasły token JWT po powrocie online automatycznie czyści sesję i kieruje na /logowanie', async ({
+    page,
+  }) => {
+    await loginAs(page, uniqueEmail('e2e-expired-jwt'))
+    await page.evaluate(() => {
+      const b64u = (obj: unknown) =>
+        btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      const rawUser = JSON.parse(localStorage.getItem('ordynariat:web:user') || '{}') as { id?: string }
+      const expired = `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({
+        id: rawUser.id || 'expired-user',
+        role: 'user',
+        exp: Math.floor((Date.now() - 7 * 86_400_000) / 1000),
+      })}.expiredsig`
+      localStorage.setItem('ordynariat:web:token', expired)
+    })
+
+    await page.goto('/plan')
+    await expect(page).toHaveURL(/\/logowanie/, { timeout: 15_000 })
+    await expect(page.getByTestId('login-email-input')).toBeVisible()
+    const tokenAfter = await page.evaluate(() => localStorage.getItem('ordynariat:web:token'))
+    expect(tokenAfter).toBeNull()
   })
 })

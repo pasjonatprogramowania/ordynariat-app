@@ -13,10 +13,12 @@ const ROUTES = [
   '/logowanie',
   '/logowanie/kod',
   '/plan',
+  '/modlitwy',
   '/spiewnik',
   '/mapa',
   '/zapis',
   '/dokumenty',
+  '/zapisane-offline',
   '/moje-konto',
   '/ustawienia',
 ] as const
