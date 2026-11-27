@@ -62,7 +62,7 @@ const loadSong = async (): Promise<void> => {
     loading.value = false
     return
   }
-  const pilgrimageId = pilgrimage.active?.id
+  const pilgrimageId = pilgrimage.active?.id || pilgrimage.activeId
   const current = ++requestId
   loading.value = true
   const repos = await session.loadRepos()
@@ -81,7 +81,7 @@ const loadSong = async (): Promise<void> => {
   loading.value = false
 }
 
-watch([slug, () => pilgrimage.active?.id], loadSong, { immediate: true })
+watch([slug, () => pilgrimage.active?.id || pilgrimage.activeId], loadSong, { immediate: true })
 
 const isFavorite = computed(() => (song.value ? favorites.isFavorite('song', song.value.id) : false))
 

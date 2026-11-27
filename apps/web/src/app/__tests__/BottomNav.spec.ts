@@ -25,6 +25,7 @@ const makeRouter = () =>
       { path: '/spiewnik', name: 'spiewnik', component: { template: '<div />' } },
       { path: '/mapa', name: 'mapa', component: { template: '<div />' } },
       { path: '/chat', name: 'chat', component: { template: '<div />' } },
+      { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
     ],
   })
 
@@ -77,5 +78,16 @@ describe('BottomNav', () => {
     chatState.totalUnread = 250
     const wrapper = await mountNav()
     expect(wrapper.get('[data-testid="bottom-nav-chat-badge"]').text()).toBe('99+')
+  })
+
+  it('nie zostawia aktywnego taba po przejściu na trasę spoza dolnego paska (np. logowanie)', async () => {
+    const wrapper = await mountNav()
+    await wrapper.vm.$router.push('/mapa')
+    await flushPromises()
+    expect(wrapper.find('.q-tab--active').exists()).toBe(true)
+
+    await wrapper.vm.$router.push('/logowanie')
+    await flushPromises()
+    expect(wrapper.find('.q-tab--active').exists()).toBe(false)
   })
 })

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { NewsItem } from '@ordynariat/shared'
-import { COLLECTIONS, parseTimestamp } from '@ordynariat/shared'
+import { COLLECTIONS, apiBaseForPage, parseTimestamp } from '@ordynariat/shared'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
@@ -32,11 +32,17 @@ const busyNewsId = ref('')
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
 
-const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
+const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId)
 
 const dateLabel = (item: NewsItem): string => {
   const date = parseTimestamp(item.publishedAt || item.createdAt)
   return date ? date.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+}
+
+const visibleAuthorName = (item: NewsItem): string => {
+  const raw = item.authorName?.trim()
+  if (!raw) return ''
+  return raw.includes('@') ? item.authorRole?.trim() || t('news.defaultAuthor') : raw
 }
 
 const openImage = (url?: string): void => {
@@ -61,7 +67,7 @@ const openDetail = (item: NewsItem): void => {
 const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
   const filename = field === 'image' ? item.image : item.file
   if (!filename) return ''
-  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename) : ''
 }
 
@@ -182,12 +188,14 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           <q-img :src="imageSrc(item)" :alt="item.title" height="240px" fit="cover" class="news-image" />
         </button>
 
-        <div v-if="item.authorName" class="row items-center q-gutter-x-sm q-mt-md text-body2">
+        <div v-if="visibleAuthorName(item)" class="row items-center q-gutter-x-sm q-mt-md text-body2">
           <q-icon name="mdi-account-outline" size="20px" />
           <span>
             {{ t('news.author') }}:
-            <strong>{{ item.authorName }}</strong>
-            <template v-if="item.authorRole"> — {{ item.authorRole }}</template>
+            <strong>{{ visibleAuthorName(item) }}</strong>
+            <template v-if="item.authorRole && visibleAuthorName(item) !== item.authorRole">
+              — {{ item.authorRole }}
+            </template>
           </span>
           <a
             v-if="item.authorPhone"
@@ -298,8 +306,8 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
             {{ detailItem.excerpt }}
           </p>
           <p class="text-body2 news-text">{{ detailItem.body }}</p>
-          <div v-if="detailItem.authorName" class="text-caption text-grey-7 q-mt-md">
-            {{ t('news.author') }}: <strong>{{ detailItem.authorName }}</strong>
+          <div v-if="visibleAuthorName(detailItem)" class="text-caption text-grey-7 q-mt-md">
+            {{ t('news.author') }}: <strong>{{ visibleAuthorName(detailItem) }}</strong>
           </div>
           <a
             v-if="fileHref(detailItem)"

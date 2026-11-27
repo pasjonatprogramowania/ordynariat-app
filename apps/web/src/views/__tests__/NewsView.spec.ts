@@ -176,4 +176,34 @@ describe('NewsView', () => {
     })
     wrapper.unmount()
   })
+
+  it('nie ujawnia surowego adresu e-mail jako nazwy autora na liście ani w szczegółach', async () => {
+    repos.news.list.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          id: 'news-email',
+          pilgrimage: 'pil-1',
+          title: 'Komunikat',
+          body: 'Treść komunikatu.',
+          authorName: 'demo@opiekun.pl',
+          authorRole: 'Opiekun',
+          publishedAt: '2026-08-12 08:00:00.000Z',
+          isPublished: true,
+        },
+      ],
+    })
+
+    const wrapper = await mountNewsView()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('demo@opiekun.pl')
+    expect(wrapper.text()).toContain('Opiekun')
+
+    await wrapper.get('[data-testid="news-open-detail"]').trigger('click')
+    await flushPromises()
+    const dialog = document.body.querySelector('[data-testid="news-detail-dialog"]')
+    expect(dialog?.textContent).not.toContain('demo@opiekun.pl')
+    wrapper.unmount()
+  })
 })

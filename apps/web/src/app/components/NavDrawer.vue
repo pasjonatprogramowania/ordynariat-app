@@ -6,11 +6,13 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useChatStore } from '@/stores/chat'
 import { useFeedbackStore } from '@/stores/feedback'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const router = useRouter()
+const chat = useChatStore()
 const session = useSessionStore()
 const feedback = useFeedbackStore()
 
@@ -18,10 +20,12 @@ const confirmLogout = ref(false)
 
 const logout = (): void => {
   confirmLogout.value = false
+  chat.stopRealtime()
+  chat.resetState()
   session.logout()
   // Ekran publiczny: po wylogowaniu nie wracamy na trasę wymagającą auth
   // (strażnik i tak odbiłby do logowania z mylącym `?redirect=`).
-  void router.push({ name: 'logowanie' })
+  void router.replace({ name: 'logowanie' })
 }
 </script>
 

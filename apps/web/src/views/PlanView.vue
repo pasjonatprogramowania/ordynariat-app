@@ -24,7 +24,7 @@ const timeOf = (value: string): string => {
 /** Ponawia to, co zawiodło: listę pielgrzymek i/lub treści aktywnej pielgrzymki. */
 const retry = async (): Promise<void> => {
   if (!pilgrimage.active) await pilgrimage.load()
-  const id = pilgrimage.active?.id
+  const id = pilgrimage.active?.id || pilgrimage.activeId
   if (id) await library.load(id)
 }
 </script>
@@ -55,7 +55,7 @@ const retry = async (): Promise<void> => {
         </template>
       </q-banner>
       <q-banner
-        v-else-if="!pilgrimage.loading && !pilgrimage.active && !days.length"
+        v-else-if="!pilgrimage.loading && !pilgrimage.active && !pilgrimage.activeId && !days.length"
         dense
         class="bg-warning text-black q-mb-md"
         data-testid="plan-awaiting-assignment"
@@ -70,7 +70,7 @@ const retry = async (): Promise<void> => {
 
       <template v-else>
         <q-banner
-          v-if="library.error && pilgrimage.active"
+          v-if="library.error && (pilgrimage.active || pilgrimage.activeId) && !days.length"
           dense
           class="bg-negative text-white q-mb-md"
           data-testid="plan-error"

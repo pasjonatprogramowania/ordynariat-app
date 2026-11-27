@@ -9,7 +9,7 @@ import OfflineSavedView from '../OfflineSavedView.vue'
 
 const okList = (data: unknown[] = []) => ({ ok: true as const, data })
 
-const { repos } = vi.hoisted(() => ({
+const { repos, sessionState, pilgrimageState } = vi.hoisted(() => ({
   repos: {
     planDays: { list: vi.fn() },
     events: { list: vi.fn() },
@@ -18,14 +18,27 @@ const { repos } = vi.hoisted(() => ({
     people: { list: vi.fn() },
     documents: { list: vi.fn() },
   },
+  sessionState: {
+    isAuthenticated: true,
+    loadRepos: async () => repos,
+  },
+  pilgrimageState: {
+    active: { id: 'pil-1' } as { id: string } | null,
+    activeId: 'pil-1',
+  },
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
-  usePilgrimageStore: () => ({ active: { id: 'pil-1' } }),
+  usePilgrimageStore: () => pilgrimageState,
 }))
 
 vi.mock('@/stores/session', () => ({
-  useSessionStore: () => ({ loadRepos: async () => repos }),
+  useSessionStore: () => ({
+    get isAuthenticated() {
+      return sessionState.isAuthenticated
+    },
+    loadRepos: sessionState.loadRepos,
+  }),
 }))
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
@@ -39,6 +52,7 @@ async function mountSavedView() {
       { path: '/zapisane-offline', name: 'zapisane-offline', component: OfflineSavedView },
       { path: '/spiewnik/:slug', name: 'utwor', component: { template: '<div />' } },
       { path: '/modlitwy/:slug', name: 'modlitwa', component: { template: '<div />' } },
+      { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
     ],
   })
   await router.push('/zapisane-offline')
@@ -120,7 +134,12 @@ describe('OfflineSavedView', () => {
     await wrapper.get('[data-testid="offline-sync-all"]').trigger('click')
     await flushPromises()
 
-    for (const repo of Object.values(repos)) expect(repo.list).toHaveBeenCalledWith('pil-1')
+    expect(repos.planDays.list).toHaveBeenCalledWith('pil-1', { fresh: true })
+    expect(repos.events.list).toHaveBeenCalledWith('pil-1', { fresh: true })
+    expect(repos.mapPoints.list).toHaveBeenCalledWith('pil-1', { fresh: true })
+    expect(repos.news.list).toHaveBeenCalledWith('pil-1', { fresh: true })
+    expect(repos.documents.list).toHaveBeenCalledWith('pil-1', { fresh: true })
+    expect(repos.people.list).toHaveBeenCalledWith('pil-1')
     const offline = useOfflineStore()
     expect(offline.lastSyncAt).not.toBeNull()
     expect(wrapper.find('[data-testid="offline-sync-status"]').exists()).toBe(true)
@@ -163,5 +182,29 @@ describe('OfflineSavedView', () => {
 
     expect(useOfflineStore().lastSyncAt).toBeNull()
     expect(wrapper.find('[data-testid="offline-sync-status"]').exists()).toBe(false)
+  })
+
+  it('nie renderuje zduplikowanego nagłówka <h1> i ukrywa przycisk synchronizacji przed gościem', async () => {
+    sessionState.isAuthenticated = false
+    const wrapper = await mountSavedView()
+
+    expect(wrapper.findAll('h1')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="offline-sync-all"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="offline-login-cta"]').exists()).toBe(true)
+    sessionState.isAuthenticated = true
+  })
+
+  it('syncAll działa także z pilgrimage.activeId gdy active nie zostało jeszcze wczytane', async () => {
+    pilgrimageState.active = null
+    pilgrimageState.activeId = 'pil-fallback'
+    const wrapper = await mountSavedView()
+
+    await wrapper.get('[data-testid="offline-sync-all"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.planDays.list).toHaveBeenCalledWith('pil-fallback', { fresh: true })
+    expect(useOfflineStore().lastSyncAt).not.toBeNull()
+    pilgrimageState.active = { id: 'pil-1' }
+    pilgrimageState.activeId = 'pil-1'
   })
 })

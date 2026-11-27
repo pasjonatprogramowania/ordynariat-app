@@ -60,14 +60,16 @@ const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
   const path =
     mapPilgrimIcon(trimmed)?.icon ??
     (trimmed.startsWith('mdi-') ? (mapPilgrimIcon('mdi-map-marker')?.icon ?? '') : '')
-  const html = path
+  const glyph = path
     ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`
     : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(trimmed)}</span>`
+  const touchSize = Math.max(44, size)
+  const html = `<span style="display:flex;width:${touchSize}px;height:${touchSize}px;align-items:flex-end;justify-content:center">${glyph}</span>`
   return L.divIcon({
     className: '',
     html,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size],
+    iconSize: [touchSize, touchSize],
+    iconAnchor: [touchSize / 2, touchSize],
     popupAnchor: [0, -size + 4],
   })
 }
@@ -324,9 +326,9 @@ const CLUSTER_GRID_PX = 44
 const clusterIcon = (count: number): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<span style="display:flex;width:34px;height:34px;border-radius:50%;background:#35444C;color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span>`,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
+    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:#35444C;color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
   })
 
 interface MapMarker {
@@ -656,16 +658,27 @@ onBeforeUnmount(() => map?.remove())
             :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
             @click="togglePanel"
           />
-          <q-btn
-            v-if="!panelHidden"
-            outline
-            color="primary"
-            no-caps
-            class="q-btn--action"
-            icon="mdi-crosshairs-gps"
-            :label="t('map.locationShort')"
-            @click="locate"
-          />
+          <div v-if="!panelHidden" class="row items-center q-gutter-sm">
+            <q-btn
+              outline
+              color="primary"
+              no-caps
+              class="q-btn--action"
+              icon="mdi-bookmark-outline"
+              :label="t('map.savedPoints')"
+              :to="{ name: 'mapa-punkty' }"
+              data-testid="map-saved-points-btn"
+            />
+            <q-btn
+              outline
+              color="primary"
+              no-caps
+              class="q-btn--action"
+              icon="mdi-crosshairs-gps"
+              :label="t('map.locationShort')"
+              @click="locate"
+            />
+          </div>
         </div>
       </div>
 

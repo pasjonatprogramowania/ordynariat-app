@@ -82,11 +82,10 @@ const formatDateLabel = (iso?: string) => {
       <QBtn
         flat
         round
-        dense
         :icon="kindIcon"
         :aria-label="kindLabel"
         class="chat-pin-icon-btn"
-        style="min-width: 36px; min-height: 36px"
+        style="min-width: 44px; min-height: 44px"
         @click="current.message ? emit('jumpToMessage', current.message) : cycleNext()"
       />
       <div class="col" style="min-width: 0">
@@ -171,11 +170,10 @@ const formatDateLabel = (iso?: string) => {
       <QBtn
         flat
         round
-        dense
         icon="mdi-close"
         data-testid="chat-pin-dismiss"
         :aria-label="t('chat.pin.dismiss', 'Nie pokazuj ponownie')"
-        style="min-width: 36px; min-height: 36px"
+        style="min-width: 44px; min-height: 44px"
         @click="emit('dismiss', current.id)"
       />
 
@@ -183,7 +181,6 @@ const formatDateLabel = (iso?: string) => {
         v-if="canUnpin(current)"
         flat
         round
-        dense
         icon="mdi-pin-off"
         data-testid="chat-pin-unpin"
         :aria-label="t('chat.pin.unpin', 'Odepnij')"
@@ -241,7 +238,7 @@ const formatDateLabel = (iso?: string) => {
   border: 0;
   background: transparent;
   padding: 2px 4px;
-  min-height: 32px;
+  min-height: 44px;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--q-chat-author);

@@ -94,7 +94,7 @@ const createNewsItem = async (payload: { title: string; body: string }): Promise
       body: payload.body,
       isPublished: true,
       publishedAt: new Date().toISOString(),
-      authorName: session.user?.name?.trim() || session.user?.email,
+      authorName: session.user?.name?.trim() || 'Opiekun',
     })
     return result.ok
   } catch {

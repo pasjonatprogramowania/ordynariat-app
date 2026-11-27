@@ -137,4 +137,29 @@ describe('ContactView', () => {
     expect(wrapper.text()).toContain('Brak sieci')
     expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
   })
+
+  it('udane pobranie automatycznie zapisuje kontakty lokalnie i działa offline bez klikania Zapisz offline', async () => {
+    sessionState.isAuthenticated = true
+    repos.people.list.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          id: 'c2',
+          pilgrimage: 'p1',
+          name: 'Anna Kowalska',
+          role: 'Służba zdrowia',
+          phone: '+48 000 000 002',
+        },
+      ],
+    })
+
+    const first = await mountContactView()
+    expect(first.text()).toContain('Anna Kowalska')
+    first.unmount()
+
+    repos.people.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci' } })
+    const offline = await mountContactView()
+    expect(offline.text()).toContain('Anna Kowalska')
+    expect(offline.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
+  })
 })

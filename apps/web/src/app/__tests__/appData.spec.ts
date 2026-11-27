@@ -14,6 +14,7 @@ const state = vi.hoisted(() => {
       }),
       refresh: vi.fn().mockResolvedValue({ ok: true }),
       refreshUser: vi.fn().mockResolvedValue({ ok: true }),
+      logout: vi.fn(),
       handoffToAdmin: vi.fn(),
     },
     pilgrimage: {
@@ -99,6 +100,10 @@ describe('initAppData', () => {
   beforeEach(() => {
     state.session.isAuthenticated = false
     state.session.user = null
+    state.session.expiresAt = null
+    state.session.refresh.mockReset().mockResolvedValue({ ok: true })
+    state.session.refreshUser.mockReset().mockResolvedValue({ ok: true })
+    state.session.logout.mockReset()
     state.pilgrimage.active = null
     state.pilgrimage.activeId = ''
     state.pilgrimage.pilgrimages = []
@@ -261,6 +266,61 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(state.queue.flush).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('wygasły token po dniach/tygodniach uruchamia refresh() i przy trwałym błędzie wylogowuje', async () => {
+    state.session.isAuthenticated = true
+    state.session.expiresAt = new Date(Date.now() - 3 * 86_400_000).toISOString()
+    state.session.refresh.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'unauthorized', message: 'Expired', retryable: false },
+    })
+
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.session.refresh).toHaveBeenCalled()
+    expect(state.session.logout).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('trwały błąd refreshUser() (403/404) weryfikuje sesję przez refresh() i wylogowuje przy błędzie', async () => {
+    state.session.isAuthenticated = true
+    state.session.expiresAt = new Date(Date.now() + 20 * 86_400_000).toISOString()
+    state.session.refreshUser.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Not found', retryable: false },
+    })
+    state.session.refresh.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Forbidden', retryable: false },
+    })
+
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.session.refresh).toHaveBeenCalled()
+    expect(state.session.logout).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('NEGATYWNY: błąd sieci (retryable: true) podczas odświeżania NIE wylogowuje użytkownika', async () => {
+    state.session.isAuthenticated = true
+    state.session.expiresAt = new Date(Date.now() - 86_400_000).toISOString()
+    state.session.refresh.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    state.session.refreshUser.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.session.logout).not.toHaveBeenCalled()
     dispose()
   })
 })

@@ -323,4 +323,17 @@ describe('DocumentsView', () => {
     expect(wrapper.findAll('a[href="https://example.org/portal"]')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  it('udane pobranie automatycznie zapisuje dokumenty lokalnie i działa offline po błędzie sieci', async () => {
+    repos.documents.list.mockResolvedValueOnce({ ok: true, data: [pdf] })
+    const first = await mountDocumentsView()
+    expect(first.text()).toContain('Regulamin')
+    first.unmount()
+
+    repos.documents.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci' } })
+    const offline = await mountDocumentsView()
+    expect(offline.text()).toContain('Regulamin')
+    expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
+    offline.unmount()
+  })
 })

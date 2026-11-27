@@ -85,10 +85,44 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
       .catch(() => undefined)
   }
 
+  const verifySessionIfOnline = async (): Promise<boolean> => {
+    if (!session.isAuthenticated) return false
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+    const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
+    if (Number.isFinite(expiresAt) && expiresAt - Date.now() < 7 * 86_400_000) {
+      const refreshed = await session.refresh()
+      if (!refreshed.ok && !refreshed.error.retryable) {
+        session.logout()
+        return false
+      }
+    }
+    const userResult = await session.refreshUser()
+    if (!userResult.ok && !userResult.error.retryable) {
+      const recheck = await session.refresh()
+      if (!recheck.ok && !recheck.error.retryable) {
+        session.logout()
+        return false
+      }
+    }
+    return true
+  }
+
   const onReconnect = (status: 'online' | 'offline'): void => {
     if (status !== 'online') return
     retryPendingWrites(true)
-    void loadAll(true)
+    void (async () => {
+      await verifySessionIfOnline()
+      await loadAll(true)
+      const activeId = pilgrimage.active?.id ?? pilgrimage.activeId
+      if (activeId) {
+        if (library.songs?.items?.length > 0) {
+          void library.songs.load(activeId, { reset: true, fresh: true })
+        }
+        if (library.prayers?.items?.length > 0) {
+          void library.prayers.load(activeId, { reset: true, fresh: true })
+        }
+      }
+    })()
   }
 
   /** Cordova: aplikacja wraca z tła - odczytaj sieć i dokończ zaległe zapisy. */
@@ -97,7 +131,10 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     const now = Date.now()
     if (now - lastResumeRefreshAt < RESUME_COOLDOWN_MS) return
     lastResumeRefreshAt = now
-    void loadAll(true)
+    void (async () => {
+      await verifySessionIfOnline()
+      await loadAll(true)
+    })()
   }
   /** Cordova: przed przejściem w tło spróbuj wysłać, co się da. */
   const onPause = (): void => retryPendingWrites()
@@ -160,14 +197,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   void (async () => {
     const beforeAssigned = session.user?.assignedPilgrimage ?? ''
     await loadAll()
-    if (!session.isAuthenticated) return
-    // Token wygasa po 30 dniach. Odświeżamy go zawczasu (ostatnie 7 dni),
-    // żeby użytkownik nie został wylogowany bez wyraźnego powodu.
-    const expiresAt = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
-    if (Number.isFinite(expiresAt) && expiresAt > Date.now() && expiresAt - Date.now() < 7 * 86_400_000) {
-      await session.refresh()
-    }
-    await session.refreshUser()
+    if (!(await verifySessionIfOnline())) return
     if ((session.user?.assignedPilgrimage ?? '') !== beforeAssigned) {
       await loadAll(true)
     }

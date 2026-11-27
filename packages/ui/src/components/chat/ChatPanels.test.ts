@@ -676,3 +676,57 @@ describe('ChatNewDirectDialog', () => {
     wrapper.unmount()
   })
 })
+
+describe('czat: a11y i mobilne cele dotykowe >= 44px', () => {
+  it('ChatListPanel nie używa zagnieżdżonego QPage, daje aria-label i >= 44px dla Nowy czat grupy', async () => {
+    const wrapper = mount(ChatListPanel, {
+      props: {
+        rooms: sampleRooms,
+        currentUserId: 'u-me',
+        canCreateGroupChat: true,
+      },
+      global: { plugins: [Quasar, i18n] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('main, .q-page').exists()).toBe(false)
+    expect(wrapper.find('.chat-list-page').exists()).toBe(true)
+    const searchInput = wrapper.get('[data-testid="chat-search-input"]')
+    expect(searchInput.attributes('aria-label')).toBeTruthy()
+
+    const groupBtn = wrapper.get('[data-testid="chat-new-group-btn"]')
+    const style = groupBtn.attributes('style') || ''
+    expect(style).toContain('44px')
+    wrapper.unmount()
+  })
+
+  it('ChatRoomPanel nie używa QPage, composer ma >= 16px, aria-label i przyciski >= 44px', async () => {
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        room: sampleRooms[0]!,
+        roomId: 'r-pg',
+        messages: [],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: false,
+        fileUrlResolver: () => '',
+      },
+      global: { plugins: [Quasar, i18n] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('main, .q-page').exists()).toBe(false)
+    expect(wrapper.find('.chat-room-page').exists()).toBe(true)
+    const input = wrapper.get('[data-testid="chat-composer-input"]')
+    expect(input.attributes('aria-label')).toBeTruthy()
+    expect(input.attributes('style') || '').not.toContain('13px')
+
+    for (const sel of ['chat-composer-add', 'chat-send-btn']) {
+      expect(wrapper.get(`[data-testid="${sel}"]`).attributes('style') || '').toContain('44px')
+    }
+    wrapper.unmount()
+  })
+})

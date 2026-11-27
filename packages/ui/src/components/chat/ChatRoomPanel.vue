@@ -30,7 +30,6 @@ import {
   QItemSection,
   QList,
   QMenu,
-  QPage,
   QSpinner,
   QTab,
   QTabs,
@@ -801,7 +800,7 @@ const toggleSystemDetails = (id: string) => {
 </script>
 
 <template>
-  <QPage
+  <div
     class="chat-room-page"
     :class="{ 'chat-drop-active': dragActive }"
     @click="activePickerId = null"
@@ -870,14 +869,7 @@ const toggleSystemDetails = (id: string) => {
     </div>
 
     <div class="chat-tabs-bar">
-      <QTabs
-        v-model="tab"
-        dense
-        no-caps
-        align="justify"
-        active-class="chat-tab-active"
-        indicator-color="primary"
-      >
+      <QTabs v-model="tab" no-caps align="justify" active-class="chat-tab-active" indicator-color="primary">
         <QTab name="messages" :label="t('chat.tabMessages', 'Wiadomości')" />
         <QTab name="media" :label="t('chat.tabMedia', 'Media')" />
         <QTab name="files" :label="t('chat.tabFiles', 'Pliki')" />
@@ -1283,7 +1275,7 @@ const toggleSystemDetails = (id: string) => {
           :menu-offset="[0, 6]"
           data-testid="chat-composer-add"
           :aria-label="t('chat.composerAdd', 'Dodaj załącznik lub ankietę')"
-          style="min-width: 34px; min-height: 34px"
+          style="min-width: 44px; min-height: 44px"
         >
           <QList dense>
             <QItem clickable dense data-testid="chat-attach-btn" @click="openFilePicker">
@@ -1323,14 +1315,14 @@ const toggleSystemDetails = (id: string) => {
           rounded
           autogrow
           enterkeyhint="send"
-          :input-attrs="{ enterkeyhint: 'send' }"
+          :aria-label="t('chat.composerPlaceholder', 'Napisz wiadomość… (@ wzmiń osobę)')"
           class="col chat-composer-input"
           :placeholder="
             pendingFiles.length > 0
               ? t('chat.attachmentCaptionPlaceholder', 'Dodaj opis do załącznika (opcjonalnie)…')
               : t('chat.composerPlaceholder', 'Napisz wiadomość… (@ wzmiń osobę)')
           "
-          input-style="font-size:13px;"
+          input-style="font-size:16px;"
           data-testid="chat-composer-input"
           @keydown="onComposerKeydown"
           @beforeinput="onComposerBeforeInput"
@@ -1344,7 +1336,7 @@ const toggleSystemDetails = (id: string) => {
           :loading="sending"
           :disable="(!draft.trim() && pendingFiles.length === 0) || sending"
           :aria-label="t('chat.send', 'Wyślij')"
-          style="min-width: 34px; min-height: 34px"
+          style="min-width: 44px; min-height: 44px"
           @click="handleSend"
         />
       </form>
@@ -1478,5 +1470,5 @@ const toggleSystemDetails = (id: string) => {
         </QCardActions>
       </QCard>
     </QDialog>
-  </QPage>
+  </div>
 </template>

@@ -102,12 +102,12 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
   },
   // 3. Zapis nigdy nie jest cache'owany - jawne reguły dokumentują decyzję.
   ...writeRules,
-  // 4. Konfiguracja pielgrzymki: sieć do 3 s, potem odpowiedź z cache.
+  // 4. Konfiguracja pielgrzymki: sieć do 2 s, potem odpowiedź z cache.
   {
     urlPattern: CACHEABLE_API_PATTERN,
     handler: 'NetworkFirst',
     options: {
-      networkTimeoutSeconds: 3,
+      networkTimeoutSeconds: 2,
       cacheName: CACHE_NAMES.api,
       expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
       cacheableResponse: { statuses: [200] },
