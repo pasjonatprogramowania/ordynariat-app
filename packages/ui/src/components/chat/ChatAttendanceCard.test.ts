@@ -29,10 +29,26 @@ describe('ChatAttendanceCard', () => {
     wrapper.unmount()
   })
 
-  it('uczestnik nie widzi kodu QR sztabu', () => {
+  it('uczestnik nie widzi kodu QR sztabu, widzi jawny status i przycisk Zaznacz obecność', () => {
     const wrapper = mountCard(false)
     expect(wrapper.find('[data-testid="attendance-qr-btn"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="attendance-confirm-btn"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="attendance-confirm-btn"]').text()).toContain('Zaznacz obecność')
+    expect(wrapper.find('[data-testid="attendance-my-status"]').text()).toContain('Nie odhaczono')
+    wrapper.unmount()
+  })
+
+  it('po potwierdzeniu pokazuje jawny podpis Obecny i status w autobusie', () => {
+    const confirmed: ChatAttendanceCheck = {
+      ...check,
+      entries: [{ id: 'e1', check: 'c1', user: 'u-me', userName: 'Jan Testowy', status: 'present' }],
+    }
+    const wrapper = mount(ChatAttendanceCard, {
+      props: { check: confirmed, currentUserId: 'u-me', isStaff: false },
+      global: { plugins: [Quasar] },
+    })
+    expect(wrapper.find('[data-testid="attendance-my-status"]').text()).toContain('Obecny')
+    expect(wrapper.find('[data-testid="attendance-entry-status"]').text()).toBe('Obecny')
+    expect(wrapper.find('[data-testid="attendance-confirm-btn"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

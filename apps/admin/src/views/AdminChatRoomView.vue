@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind } from '@ordynariat/shared'
+import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { Notify } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -24,6 +24,15 @@ const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
 const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
 const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
+const roomPref = computed(() => chat.prefsByRoom?.[roomId.value] ?? null)
+const existingFolders = computed(() => {
+  const seen = new Set<string>()
+  for (const p of Object.values(chat.prefsByRoom || {})) {
+    const f = p.folder?.trim()
+    if (f) seen.add(f)
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, 'pl'))
+})
 const officialPhone = computed(() => (chat.officialPhoneForRoom ? chat.officialPhoneForRoom(room.value) : ''))
 
 const loadMapPoints = async () => {
@@ -126,7 +135,24 @@ const handleCreateAttendance = async (payload: {
 }): Promise<void> => {
   const res = await chat.createAttendance?.({ room: roomId.value, ...payload })
   if (res && !res.ok) {
-    Notify.create({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' })
+    Notify.create({
+      type: 'negative',
+      message: res.error?.message || 'Nie udało się utworzyć sprawdzenia obecności.',
+    })
+  } else if (res?.ok) {
+    Notify.create({ type: 'positive', message: 'Utworzono sprawdzenie obecności.' })
+  }
+}
+
+const handleConfirmAttendance = async (payload: { checkId: string; code: string }): Promise<void> => {
+  const res = await chat.confirmAttendance?.(payload.checkId, payload.code)
+  if (res && !res.ok) {
+    Notify.create({
+      type: 'negative',
+      message: res.error?.message || 'Nie udało się potwierdzić obecności.',
+    })
+  } else if (res?.ok) {
+    Notify.create({ type: 'positive', message: 'Obecność potwierdzona — oznaczono jako obecny.' })
   }
 }
 
@@ -208,6 +234,18 @@ const handleCreatePin = async (payload: {
   await chat.createPin?.(roomId.value, payload)
 }
 
+const handleUpdatePin = async (payload: {
+  pinId: string
+  kind: ChatPinKind
+  title: string
+  body: string
+  expiresPreset: ChatPinExpiryPreset
+  eventAt?: string
+  mapPoint?: string
+}) => {
+  await chat.updatePin?.(roomId.value, payload.pinId, payload)
+}
+
 const handleOpenDirect = async (userId: string) => {
   const dm = await chat.openDirectRoom?.(userId)
   if (dm) {
@@ -233,6 +271,8 @@ const handleOpenDirect = async (userId: string) => {
     :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPoints"
     :muted="muted"
+    :room-pref="roomPref"
+    :existing-folders="existingFolders"
     :official-phone="officialPhone"
     :offline="false"
     :realtime-connected="chat.realtimeConnected ?? true"
@@ -248,11 +288,13 @@ const handleOpenDirect = async (userId: string) => {
     @vote-poll="(pollId, optId) => chat.votePoll(pollId, optId)"
     @create-poll="handleCreatePoll"
     @create-pin="handleCreatePin"
+    @update-pin="handleUpdatePin"
     @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
+    @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"
     @create-attendance="handleCreateAttendance"
-    @confirm-attendance="(payload) => chat.confirmAttendance?.(payload.checkId, payload.code)"
+    @confirm-attendance="handleConfirmAttendance"
     @publish-news="handlePublishNews"
     @create-announcement="handleCreateAnnouncement"
     @add-group-members="handleAddGroupMembers"

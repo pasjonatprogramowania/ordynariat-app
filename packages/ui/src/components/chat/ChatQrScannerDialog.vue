@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Skaner QR (Z-24): kamera na żywo (`getUserMedia` + `BarcodeDetector`) albo zdjęcie kodu.
- * Zdjęcie to jedyna droga w Cordovie: WebView nie ma `BarcodeDetector`, a aparat otwiera
- * natywny wybór pliku (`capture`), więc nie potrzeba pluginu kamery ani uprawnienia CAMERA.
+ * Skaner QR (Z-24 / ADR-0054): po otwarciu prosi o uprawnienie kamery (`getUserMedia`)
+ * i dekoduje obraz przez natywny `BarcodeDetector` lub fallback `@zxing/library` na canvas.
+ * Zdjęcie kodu pozostaje niezawodnym fallbackiem bez kamery na żywo.
  */
 import { QBtn, QDialog, QIcon, useFilePicker } from 'quasar'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -20,8 +20,8 @@ const error = ref('')
 let stream: MediaStream | null = null
 let timer: number | null = null
 
-const canScanLive = (): boolean =>
-  typeof navigator !== 'undefined' && 'mediaDevices' in navigator && 'BarcodeDetector' in window
+const hasCameraApi = (): boolean =>
+  typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function'
 
 const stop = (): void => {
   if (timer != null) {
@@ -36,6 +36,7 @@ const stop = (): void => {
 const accept = (value: string): void => {
   const code = value.trim()
   if (!code) return
+  stop()
   emit('scanned', code)
   emit('update:modelValue', false)
 }
@@ -80,38 +81,73 @@ const { openFilePicker } = useFilePicker({
   },
 })
 
+const startZxingLoop = async (): Promise<void> => {
+  const { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } = await import('@zxing/library')
+  const reader = new QRCodeReader()
+  const canvas = document.createElement('canvas')
+  timer = window.setInterval(() => {
+    const el = video.value
+    if (!el || el.readyState < 2 || !el.videoWidth || !el.videoHeight) return
+    const scale = Math.min(1, 640 / Math.max(el.videoWidth, el.videoHeight))
+    const width = Math.round(el.videoWidth * scale)
+    const height = Math.round(el.videoHeight * scale)
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.drawImage(el, 0, 0, width, height)
+    const pixels = ctx.getImageData(0, 0, width, height).data
+    const luminance = new Uint8ClampedArray(width * height)
+    for (let i = 0, p = 0; i < luminance.length; i++, p += 4) {
+      luminance[i] = ((pixels[p] ?? 0) * 299 + (pixels[p + 1] ?? 0) * 587 + (pixels[p + 2] ?? 0) * 114) / 1000
+    }
+    try {
+      const bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(luminance, width, height)))
+      const value = reader.decode(bitmap).getText()
+      if (value.trim()) accept(value)
+    } catch {
+      /* kolejna klatka */
+    }
+  }, 350)
+}
+
 const start = async (): Promise<void> => {
   error.value = ''
   stop()
-  if (!canScanLive()) return
+  if (!hasCameraApi()) return
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    live.value = true
     await nextTick()
     if (video.value) {
       video.value.srcObject = stream
-      await video.value.play()
+      await video.value.play().catch(() => undefined)
     }
-    live.value = true
-    const Detector = (
-      window as unknown as {
-        BarcodeDetector: new (o: { formats: string[] }) => {
-          detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
+    if ('BarcodeDetector' in window) {
+      const Detector = (
+        window as unknown as {
+          BarcodeDetector: new (o: { formats: string[] }) => {
+            detect: (v: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>
+          }
         }
-      }
-    ).BarcodeDetector
-    const detector = new Detector({ formats: ['qr_code'] })
-    timer = window.setInterval(async () => {
-      if (!video.value) return
-      try {
-        const codes = await detector.detect(video.value)
-        const value = codes[0]?.rawValue ?? ''
-        if (value.trim()) accept(value)
-      } catch {
-        /* kolejna klatka */
-      }
-    }, 400)
+      ).BarcodeDetector
+      const detector = new Detector({ formats: ['qr_code'] })
+      timer = window.setInterval(async () => {
+        if (!video.value) return
+        try {
+          const codes = await detector.detect(video.value)
+          const value = codes[0]?.rawValue ?? ''
+          if (value.trim()) accept(value)
+        } catch {
+          /* kolejna klatka */
+        }
+      }, 350)
+    } else {
+      await startZxingLoop()
+    }
   } catch {
-    // Kamera zablokowana albo jej brak — zostaje zdjęcie kodu.
+    // Brak uprawnień kamery lub urządzenia — zostaje zdjęcie kodu.
+    error.value = 'Brak dostępu do kamery — zezwól przeglądarce albo zrób zdjęcie kodu.'
     stop()
   }
 }
@@ -122,6 +158,7 @@ watch(
     if (open) void start()
     else stop()
   },
+  { immediate: true },
 )
 
 onBeforeUnmount(stop)
@@ -129,18 +166,18 @@ onBeforeUnmount(stop)
 
 <template>
   <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', v)">
-    <div class="bg-dark text-white q-pa-md" style="width: min(92vw, 380px); border-radius: 12px">
+    <div class="bg-dark text-white q-pa-md" style="width: min(92vw, 380px); border-radius: 16px">
       <div class="row items-center justify-between q-mb-sm">
         <div class="row items-center q-gutter-x-xs">
           <QIcon name="mdi-qrcode-scan" size="22px" />
-          <span class="text-subtitle1">Skanuj kod QR</span>
+          <span class="text-subtitle1 text-weight-bold">Skanuj kod QR</span>
         </div>
         <QBtn
           flat
           round
-          dense
           icon="mdi-close"
           aria-label="Zamknij"
+          style="min-width: 44px; min-height: 44px"
           @click="emit('update:modelValue', false)"
         />
       </div>
@@ -149,7 +186,8 @@ onBeforeUnmount(stop)
         ref="video"
         playsinline
         muted
-        class="full-width"
+        class="full-width q-mb-sm"
+        data-testid="qr-scanner-video"
         style="border-radius: 8px; min-height: 200px"
       />
       <QBtn
@@ -160,13 +198,16 @@ onBeforeUnmount(stop)
         :label="live ? 'Nie widzę kodu — zrób zdjęcie' : 'Zrób zdjęcie kodu'"
         :loading="decoding"
         data-testid="qr-photo-btn"
+        style="min-height: 44px"
         @click="openFilePicker()"
       />
-      <div v-if="error" class="text-caption text-warning q-mt-sm">{{ error }}</div>
-      <div v-else class="text-caption q-mt-sm">
+      <div v-if="error" class="text-body2 text-warning q-mt-sm" data-testid="qr-scanner-error">
+        {{ error }}
+      </div>
+      <div v-else class="text-body2 q-mt-sm">
         {{
           live
-            ? 'Skieruj kamerę na kod QR, aby potwierdzić obecność.'
+            ? 'Skieruj kamerę na kod QR (z symbolem „.” w autobusie), aby potwierdzić obecność.'
             : 'Zdjęcie kodu zrobi wbudowany aparat telefonu.'
         }}
       </div>

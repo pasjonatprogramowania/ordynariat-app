@@ -1,5 +1,9 @@
 <script setup lang="ts">
-/** Karta sprawdzania obecności w czacie (Z-24). */
+/**
+ * Karta sprawdzania obecności w czacie (Z-24 / ADR-0054).
+ * Wyświetlana na czacie jak ankieta, z jawnym statusem zalogowanego użytkownika,
+ * podpisem „Obecny / Nieobecny / Oczekuje” przy każdej osobie oraz skanerem QR.
+ */
 import type { ChatAttendanceCheck } from '@ordynariat/shared'
 import { QBtn, QIcon, QLinearProgress } from 'quasar'
 import { computed, ref } from 'vue'
@@ -34,6 +38,29 @@ const canConfirm = computed(
     (parseChatDate(props.check?.deadline ?? '')?.getTime() ?? 0) > Date.now(),
 )
 
+const myStatusMeta = computed(() => {
+  if (!myEntry.value) return null
+  if (myEntry.value.status === 'present') {
+    return {
+      cls: 'chat-attendance-status-banner--present',
+      icon: 'mdi-check-circle',
+      label: 'Obecny — potwierdzono obecność (w autobusie)',
+    }
+  }
+  if (myEntry.value.status === 'pending' && canConfirm.value) {
+    return {
+      cls: 'chat-attendance-status-banner--pending',
+      icon: 'mdi-clock-outline',
+      label: 'Nie odhaczono jeszcze obecności',
+    }
+  }
+  return {
+    cls: 'chat-attendance-status-banner--absent',
+    icon: 'mdi-close-circle-outline',
+    label: 'Nieobecny — brak potwierdzenia obecności',
+  }
+})
+
 const onScanned = (value: string): void => {
   const code = value.trim()
   if (!code || !props.check) return
@@ -53,16 +80,27 @@ const statusLabel = (status: string): string => {
       <QIcon name="mdi-account-check-outline" size="18px" style="color: var(--q-text)" />
       <span class="text-weight-bold ellipsis">{{ check.title }}</span>
     </div>
-    <div class="text-caption chat-muted-text q-mt-xs">
+    <div class="text-body2 chat-muted-text q-mt-xs">
       Obecni: {{ presentCount }}/{{ total }} · termin: {{ deadlineLabel }}
     </div>
     <QLinearProgress
       class="q-mt-xs"
-      :value="total ? (presentCount / total) * 100 : 0"
-      size="4px"
+      :value="total ? presentCount / total : 0"
+      size="6px"
       color="primary"
       track-color="grey-7"
     />
+
+    <div
+      v-if="myStatusMeta"
+      class="row items-center q-gutter-x-xs q-mt-sm chat-attendance-status-banner"
+      :class="myStatusMeta.cls"
+      data-testid="attendance-my-status"
+    >
+      <QIcon :name="myStatusMeta.icon" size="18px" />
+      <span>{{ myStatusMeta.label }}</span>
+    </div>
+
     <div class="q-mt-sm column q-gutter-y-xs">
       <div v-for="entry in check.entries" :key="entry.id" class="row items-center q-gutter-x-xs">
         <QIcon
@@ -76,8 +114,10 @@ const statusLabel = (status: string): string => {
           :color="entry.status === 'present' ? 'positive' : entry.status === 'absent' ? 'negative' : 'grey'"
           size="16px"
         />
-        <span class="text-caption ellipsis">{{ entry.userName }}</span>
-        <span class="text-caption chat-muted-text q-ml-auto">{{ statusLabel(entry.status) }}</span>
+        <span class="text-body2 ellipsis">{{ entry.userName }}</span>
+        <span class="text-body2 chat-muted-text q-ml-auto" data-testid="attendance-entry-status">
+          {{ statusLabel(entry.status) }}
+        </span>
       </div>
     </div>
     <QBtn
@@ -88,13 +128,13 @@ const statusLabel = (status: string): string => {
       rounded
       no-caps
       icon="mdi-camera"
-      label="Odznacz obecność"
+      label="Zaznacz obecność"
       data-testid="attendance-confirm-btn"
       style="min-height: 44px"
       @click.stop="scannerOpen = true"
     />
     <QBtn
-      v-if="isStaff && check.qrToken"
+      v-if="isStaff"
       class="full-width q-mt-sm"
       flat
       no-caps
@@ -104,17 +144,17 @@ const statusLabel = (status: string): string => {
       style="min-height: 44px"
       @click.stop="qrOpen = true"
     />
-    <ChatAttendanceQrDialog v-model="qrOpen" :title="check.title" :token="check.qrToken || ''" />
+    <ChatAttendanceQrDialog v-model="qrOpen" :title="check.title" :token="check.qrToken || '.'" />
     <ChatQrScannerDialog v-model="scannerOpen" @scanned="onScanned" />
   </div>
 </template>
 
 <style scoped>
 .chat-attendance-card {
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 12px;
   background: var(--q-chat-bar);
   border: 1px solid var(--q-border);
-  min-width: 240px;
+  min-width: 250px;
 }
 </style>

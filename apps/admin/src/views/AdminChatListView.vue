@@ -2,6 +2,7 @@
 import ChatListPanel from '@ordynariat/ui/ChatListPanel.vue'
 import ChatNewDirectDialog from '@ordynariat/ui/ChatNewDirectDialog.vue'
 import ChatNewGroupDialog from '@/components/chat/ChatNewGroupDialog.vue'
+import type { ChatRoomColor } from '@ordynariat/shared'
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -58,6 +59,7 @@ const startDirectChat = async (userId: string) => {
     :unread-counts="chat.unreadCounts || {}"
     :mention-room-ids="chat.mentionsByRoom || {}"
     :muted-room-ids="chat.mutedRoomIds || {}"
+    :room-prefs="chat.prefsByRoom || {}"
     :last-bodies="chat.lastBodies || {}"
     :realtime-connected="chat.realtimeConnected ?? true"
     :show-offline-banner="false"
@@ -67,6 +69,10 @@ const startDirectChat = async (userId: string) => {
     @select-room="openRoom"
     @open-new-direct="openNewDirectModal"
     @open-new-group-chat="showNewGroup = true"
+    @update-room-pref="
+      (p: { roomId: string; folder: string; color: ChatRoomColor | '' }) =>
+        chat.updateRoomPref?.(p.roomId, { folder: p.folder, color: p.color })
+    "
   />
 
   <ChatNewDirectDialog

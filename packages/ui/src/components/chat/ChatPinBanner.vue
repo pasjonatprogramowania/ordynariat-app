@@ -22,6 +22,7 @@ const emit = defineEmits<{
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'unpin', pinId: string): void
   (e: 'dismiss', pinId: string): void
+  (e: 'manage'): void
 }>()
 
 const { t } = useChatText()
@@ -186,6 +187,16 @@ const formatDateLabel = (iso?: string) => {
         :aria-label="t('chat.pin.unpin', 'Odepnij')"
         style="min-width: 44px; min-height: 44px"
         @click="emit('unpin', current.id)"
+      />
+
+      <QBtn
+        flat
+        round
+        icon="mdi-cog-outline"
+        data-testid="chat-pins-manage-btn"
+        :aria-label="t('chat.pin.manage', 'Zarządzaj przypiętymi')"
+        style="min-width: 44px; min-height: 44px"
+        @click="emit('manage')"
       />
     </div>
   </div>

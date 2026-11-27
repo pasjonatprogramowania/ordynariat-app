@@ -11,6 +11,8 @@ import {
   type ChatPollVote,
   type ChatReaction,
   type ChatRoom,
+  type ChatRoomColor,
+  type ChatRoomPref,
   type ChatAttendanceCheck,
 } from '@ordynariat/shared'
 import {
@@ -56,9 +58,11 @@ import ChatGroupMembersDialog from './ChatGroupMembersDialog.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
 import ChatMessageActionsBar from './ChatMessageActionsBar.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
+import ChatPinsManageDialog from './ChatPinsManageDialog.vue'
 import ChatPollCard from './ChatPollCard.vue'
 import ChatPublishNewsDialog from './ChatPublishNewsDialog.vue'
 import ChatRoomInfoDialog from './ChatRoomInfoDialog.vue'
+import ChatRoomPrefsDialog from './ChatRoomPrefsDialog.vue'
 import { useChatText } from './useChatText.js'
 
 const quickEmoji = ['👍', '❤️', '😂', '🙏', '🔥'] as const
@@ -84,6 +88,8 @@ const props = withDefaults(
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
+    roomPref?: ChatRoomPref | null
+    existingFolders?: string[]
     offline?: boolean
     realtimeConnected?: boolean
     loading?: boolean
@@ -102,6 +108,8 @@ const props = withDefaults(
     attendanceChecks: () => ({}),
     mapPoints: () => [],
     muted: false,
+    roomPref: null,
+    existingFolders: () => [],
     offline: false,
     realtimeConnected: true,
     loading: false,
@@ -140,8 +148,21 @@ const emit = defineEmits<{
       message?: string
     },
   ): void
+  (
+    e: 'updatePin',
+    payload: {
+      pinId: string
+      kind: ChatPinKind
+      title: string
+      body: string
+      expiresPreset: ChatPinExpiryPreset
+      eventAt?: string
+      mapPoint?: string
+    },
+  ): void
   (e: 'deletePin', pinId: string): void
   (e: 'toggleMute', muted: boolean): void
+  (e: 'updateRoomPref', payload: { folder: string; color: ChatRoomColor | '' }): void
   (e: 'shareHistory', recipientName?: string): void
   (e: 'createAttendance', payload: { title: string; deadline: string; userIds: string[] }): void
   (e: 'confirmAttendance', payload: { checkId: string; code: string }): void
@@ -172,6 +193,9 @@ const showInfo = ref(false)
 const showPollDialog = ref(false)
 const showAttendanceDialog = ref(false)
 const showAnnouncementDialog = ref(false)
+const showPinsManage = ref(false)
+const showPrefsDialog = ref(false)
+const editingPin = ref<ChatPin | null>(null)
 const announcementNewsOpen = ref(false)
 const groupMembersOpen = ref(false)
 const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: string }>({
@@ -607,7 +631,21 @@ const openAnnouncementDialog = () => {
 const openPinForMessage = (m: ChatMessage) => {
   activePickerId.value = null
   actionsForId.value = null
+  editingPin.value = null
   pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.body }
+  showAnnouncementDialog.value = true
+}
+
+const openCreatePinFromManager = () => {
+  showPinsManage.value = false
+  editingPin.value = null
+  pinDialogDefaults.value = { kind: 'announcement', messageId: '', body: '' }
+  showAnnouncementDialog.value = true
+}
+
+const openEditPinFromManager = (pin: ChatPin) => {
+  showPinsManage.value = false
+  editingPin.value = pin
   showAnnouncementDialog.value = true
 }
 
@@ -851,6 +889,14 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-information-outline" /></QItemSection>
               <QItemSection>{{ t('chat.info.title', 'Informacje o pokoju') }}</QItemSection>
             </QItem>
+            <QItem clickable data-testid="chat-room-manage-pins" @click="showPinsManage = true">
+              <QItemSection avatar><QIcon name="mdi-pin" /></QItemSection>
+              <QItemSection>{{ t('chat.pin.manage', 'Zarządzaj przypiętymi') }}</QItemSection>
+            </QItem>
+            <QItem clickable data-testid="chat-room-prefs-menu" @click="showPrefsDialog = true">
+              <QItemSection avatar><QIcon name="mdi-folder-outline" /></QItemSection>
+              <QItemSection>{{ t('chat.prefs.menu', 'Folder i kolor czatu') }}</QItemSection>
+            </QItem>
             <QItem clickable @click="emit('toggleMute', !muted)">
               <QItemSection avatar>
                 <QIcon :name="muted ? 'mdi-bell-ring-outline' : 'mdi-bell-off-outline'" />
@@ -886,6 +932,7 @@ const toggleSystemDetails = (id: string) => {
       @open-map-point="(id) => emit('openMapPoint', id)"
       @unpin="(id) => emit('deletePin', id)"
       @dismiss="dismissPin"
+      @manage="showPinsManage = true"
     />
 
     <QBanner v-if="offline" dense class="bg-warning text-dark q-ma-sm rounded-borders" style="flex-shrink: 0">
@@ -1287,7 +1334,7 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection>{{ t('chat.poll.new', 'Utwórz ankietę') }}</QItemSection>
             </QItem>
             <QItem
-              v-if="isStaff"
+              v-if="isStaff && room?.roomType !== 'direct'"
               clickable
               dense
               data-testid="chat-attendance-open"
@@ -1393,6 +1440,28 @@ const toggleSystemDetails = (id: string) => {
       @open-map-point="(id) => emit('openMapPoint', id)"
       @start-direct="(userId) => emit('openDirect', userId)"
       @manage-group="groupMembersOpen = true"
+      @manage-pins="showPinsManage = true"
+      @open-prefs="showPrefsDialog = true"
+    />
+
+    <ChatPinsManageDialog
+      v-model="showPinsManage"
+      :pins="pins"
+      :can-manage="canUnpin"
+      :can-create="isStaff"
+      @create="openCreatePinFromManager"
+      @edit="openEditPinFromManager"
+      @delete="(id) => emit('deletePin', id)"
+      @jump-to-message="scrollToMessage"
+    />
+
+    <ChatRoomPrefsDialog
+      v-model="showPrefsDialog"
+      :room-name="displayRoomName"
+      :initial-folder="roomPref?.folder || ''"
+      :initial-color="roomPref?.color || ''"
+      :existing-folders="existingFolders"
+      @save="(payload) => emit('updateRoomPref', payload)"
     />
 
     <ChatAnnouncementDialog
@@ -1401,7 +1470,14 @@ const toggleSystemDetails = (id: string) => {
       :initial-kind="pinDialogDefaults.kind"
       :initial-message-id="pinDialogDefaults.messageId"
       :initial-body="pinDialogDefaults.body"
+      :edit-pin="editingPin"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v) editingPin = null
+        }
+      "
       @submit="(payload) => emit('createPin', payload)"
+      @update="(payload) => emit('updatePin', payload)"
     />
 
     <QDialog v-model="showPollDialog">
