@@ -58,7 +58,6 @@ const onSelect = (value: string | null): void => {
     emit-value
     map-options
     outlined
-    dense
     label="Sortuj według"
     class="admin-mobile-sort"
     data-testid="admin-mobile-sort"
