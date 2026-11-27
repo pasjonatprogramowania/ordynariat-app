@@ -56,12 +56,21 @@ function recordToExport(record) {
 }
 
 function collect(userId) {
-  const load = (collection, filter) => {
-    try {
-      return $app.findRecordsByFilter(collection, filter, '-created', 500, 0, { user: userId })
-    } catch (err) {
-      return []
+  const load = (collection, filter, params = { user: userId }) => {
+    const all = []
+    let offset = 0
+    for (let guard = 0; guard < 200; guard++) {
+      let batch = []
+      try {
+        batch = $app.findRecordsByFilter(collection, filter, '-created', 500, offset, params) || []
+      } catch (err) {
+        batch = []
+      }
+      for (let i = 0; i < batch.length; i++) all.push(batch[i])
+      if (batch.length < 500) break
+      offset += 500
     }
+    return all
   }
   const map = (rows) => {
     const out = []
@@ -81,6 +90,8 @@ function collect(userId) {
   const chatPins = load('chat_pins', 'author = {:user}')
   const chatRoomPrefs = load('chat_room_prefs', 'user = {:user}')
   const chatDirectRooms = load('chat_rooms', 'room_type = "direct" && dm_participants.id ?= {:user}')
+  const chatAttendanceEntries = load('chat_attendance_entries', 'user = {:user}')
+  const chatAttendanceChecks = load('chat_attendance_checks', 'created_by = {:user}')
   return {
     participants: map(participants),
     favorites: map(favorites),
@@ -100,6 +111,8 @@ function collect(userId) {
     chatPins: map(chatPins),
     chatRoomPrefs: map(chatRoomPrefs),
     chatDirectRooms: map(chatDirectRooms),
+    chatAttendanceEntries: map(chatAttendanceEntries),
+    chatAttendanceChecks: map(chatAttendanceChecks),
     chatPushOutbox: map(chatPushOutbox).map((item) => ({
       id: item.id,
       room: item.room || '',

@@ -13,7 +13,7 @@ import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { useOfflineStore } from '@/stores/offline'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -79,7 +79,9 @@ const isLocalPath = (url: string): boolean => !/^[a-z][a-z0-9+.-]*:\/\//i.test(u
 const storedUrl = (doc: PilgrimageDocument): string => {
   if (!doc.file) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
-  return base ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file) : ''
+  return base
+    ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, sessionClient.authToken)
+    : ''
 }
 
 /** Efektywny adres dokumentu: storage albo fallback `fileUrl`. */

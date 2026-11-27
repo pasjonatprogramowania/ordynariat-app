@@ -200,6 +200,18 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     return result
   }
 
+  /** Odświeżenie tokenu i zapis nowej sesji (nie tylko odpowiedź z API). */
+  const refresh = async (): Promise<Result<AuthSession>> => {
+    const result = await adminRepos.auth.refresh()
+    if (result.ok) {
+      session.setSession(result.data.token, result.data.user)
+      token.value = result.data.token
+      user.value = result.data.user
+      expiresAt.value = result.data.expiresAt
+    }
+    return result
+  }
+
   /** Wylogowanie - token znika, cache panelu też (cache pielgrzyma zostaje). */
   const logout = (): void => {
     session.clear()
@@ -233,6 +245,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     restore,
     requestOtp,
     verifyOtp,
+    refresh,
     logout,
     handleUnauthorized,
   }

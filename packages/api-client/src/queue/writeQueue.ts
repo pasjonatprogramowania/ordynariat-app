@@ -192,7 +192,7 @@ const defaultStorage = (): WriteQueueStorage => {
 
 export interface WriteQueue {
   enqueue(input: EnqueueInput): Promise<string>
-  flush(): Promise<FlushReport>
+  flush(ownerId?: string): Promise<FlushReport>
   list(): Promise<QueuedWrite[]>
   pendingCount(): Promise<number>
   subscribe(listener: (count: number) => void): () => void
@@ -256,6 +256,7 @@ export const createWriteQueue = (
       id: randomId(),
       kind: input.kind,
       payload: input.payload,
+      ownerId: input.ownerId,
       idempotencyKey: input.idempotencyKey ?? randomId(),
       createdAt: new Date(nowMs).toISOString(),
       attempts: 0,
@@ -275,9 +276,11 @@ export const createWriteQueue = (
     return write.id
   }
 
-  const runFlush = async (): Promise<FlushReport> => {
+  const runFlush = async (ownerId?: string): Promise<FlushReport> => {
     const nowMs = now()
-    const all = await purgeExpired(nowMs)
+    const all = (await purgeExpired(nowMs)).filter((write) =>
+      ownerId === undefined ? true : write.ownerId === ownerId,
+    )
     all.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 
     let sent = 0
@@ -343,9 +346,9 @@ export const createWriteQueue = (
     return { sent, remaining, failed }
   }
 
-  const flush = (): Promise<FlushReport> => {
+  const flush = (ownerId?: string): Promise<FlushReport> => {
     if (inFlight) return inFlight
-    const promise = runFlush().finally(() => {
+    const promise = runFlush(ownerId).finally(() => {
       if (inFlight === promise) inFlight = null
     })
     inFlight = promise

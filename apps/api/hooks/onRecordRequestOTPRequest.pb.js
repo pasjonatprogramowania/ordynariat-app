@@ -260,7 +260,13 @@ onRecordRequestOTPRequest((e) => {
   // 3b. Monitoring nadużycia (R-08): 15 żądań kodu dla jednego adresu w godzinie
   // to sygnał nadużycia. Zdarzenie nie zawiera kodu ani pełnego adresu (R-05).
   const requestCount = (hourly ? hourly.length : 0) + 1
-  if (requestCount >= 15) {
+  // Próg musi być osiągalny przy domyślnym limicie 5/h; wcześniej 15 nigdy
+  // nie występowało, bo szóste żądanie było już blokowane.
+  const abuseThreshold = (() => {
+    const raw = parseInt($os.getenv('OTP_ABUSE_THRESHOLD') || '', 10)
+    return isNaN(raw) || raw < 1 ? Math.min(5, maxPerHour()) : raw
+  })()
+  if (requestCount >= abuseThreshold) {
     try {
       let ip = ''
       try {

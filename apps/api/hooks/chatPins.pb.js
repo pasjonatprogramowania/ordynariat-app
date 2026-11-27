@@ -50,6 +50,13 @@ onRecordCreateRequest((e) => {
 
   var msgId = String(rec.get('message') || '').trim()
   var body = helpers.sanitizeText(rec.get('body'))
+  if (kind !== 'pin' && role !== 'admin' && role !== 'opiekun') {
+    var isSuperPin = false
+    try {
+      isSuperPin = auth && auth.get('is_superadmin') === true
+    } catch (superErr) {}
+    if (!isSuperPin) fail('Tylko sztab może tworzyć ogłoszenia i przypomnienia.')
+  }
   if (msgId) {
     var msg = null
     try {

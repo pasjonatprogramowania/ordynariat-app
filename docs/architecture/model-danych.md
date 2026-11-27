@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji d911ef1 2026-11-27 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji ae1d916 2026-11-27 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -801,6 +801,13 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         number sort_order
         autodate updated
+    }
+    idempotency_keys {
+        text collection "wymagane"
+        autodate created
+        text key "wymagane"
+        text owner "wymagane"
+        text record_id
     }
     map_points {
         text category
@@ -1299,6 +1306,11 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.pilgrimage | relation | nie | brak danych osobowych |
 | groups.sort_order | number | nie | brak danych osobowych |
 | groups.updated | autodate | nie | brak danych osobowych |
+| idempotency_keys.collection | text | nie | brak danych osobowych |
+| idempotency_keys.created | autodate | nie | brak danych osobowych |
+| idempotency_keys.key | text | nie | brak danych osobowych |
+| idempotency_keys.owner | text | nie | brak danych osobowych |
+| idempotency_keys.record_id | text | nie | brak danych osobowych |
 | map_points.category | text | nie | brak danych osobowych |
 | map_points.created | autodate | nie | brak danych osobowych |
 | map_points.description | text | nie | brak danych osobowych |

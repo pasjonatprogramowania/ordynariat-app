@@ -14,7 +14,13 @@ const library = useLibraryStore()
 const event = computed(() => library.eventBySlug(String(route.params.slug)))
 const time = (value?: string): string => {
   const parsed = parseTimestamp(value)
-  return parsed ? parsed.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
+  return parsed
+    ? parsed.toLocaleTimeString('pl-PL', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Warsaw',
+      })
+    : ''
 }
 </script>
 

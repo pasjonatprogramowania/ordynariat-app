@@ -70,6 +70,8 @@
     "news": "Aktualności",
     "users": "Użytkownicy",
     "accessLog": "Log dostępu",
+    "consents": "Zgody",
+    "status": "Status",
     "logout": "Wyloguj",
     "login": "Logowanie",
     "settings": "Ustawienia",
@@ -523,6 +525,7 @@
     "invalidField": "Popraw to pole."
   },
   "consents": {
+    "title": "Rejestr zgód",
     "participant": "Uczestnik",
     "type": "Typ zgody",
     "types": {

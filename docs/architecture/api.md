@@ -75,8 +75,12 @@ a nie błąd). `fields=id,title,slug` ogranicza odpowiedź do wybranych pól
 ### 1.5 Uwierzytelnianie
 
 Nagłówek `Authorization: <token>` (token z `auth-with-otp` albo `auth-refresh`).
-**Nigdy nie wysyłamy tokenu w parametrze zapytania** (trafia do logów serwera
-i historii przeglądarki — R-05). Token użytkownika żyje 30 dni
+**Nigdy nie wysyłamy tokenu w parametrze zapytania** dla wywołań API (trafia do
+historii przeglądarki - R-05). Jedyny wyjątek to pliki pól `protected: true`
+(czat, dokumenty, aktualności): `<img>`/PDF nie potrafią wysłać nagłówka
+`Authorization`, więc `buildFileUrl` dokłada `?token=`. Caddy usuwa query
+string z logów, a `Referrer-Policy: strict-origin-when-cross-origin` ogranicza
+wyciek do obcych originów. Token użytkownika żyje 30 dni
 (`authToken.duration`), kod OTP 15 minut.
 
 ### 1.6 Limity (`429` + `Retry-After`)
@@ -665,6 +669,16 @@ curl -sS "$BASE/api/collections/push_outbox/records?sent_at=&sort=created&perPag
 # Konto techniczne workera (S-09). Rekord zakłada entrypoint API z PB_WORKER_*;
 # lista wymaga superusera, a sam worker loguje się auth-with-password.
 curl -sS "$BASE/api/collections/push_worker/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### idempotency_keys
+
+```bash
+# api-example: idempotency-keys-list
+# expected: 200
+# Wewnętrzna kolekcja kluczy X-Idempotency-Key; lista tylko dla superusera.
+curl -sS "$BASE/api/collections/idempotency_keys/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
 ```
 

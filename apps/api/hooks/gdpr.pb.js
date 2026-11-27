@@ -40,6 +40,11 @@ routerAdd('GET', '/api/ordynariat/gdpr/export', (e) => {
       chatReactions: data.chatReactions || [],
       chatPolls: data.chatPolls || [],
       chatPollVotes: data.chatPollVotes || [],
+      chatPins: data.chatPins || [],
+      chatRoomPrefs: data.chatRoomPrefs || [],
+      chatDirectRooms: data.chatDirectRooms || [],
+      chatAttendanceEntries: data.chatAttendanceEntries || [],
+      chatAttendanceChecks: data.chatAttendanceChecks || [],
       chatPushOutbox: data.chatPushOutbox || [],
       thirdPartyNotice:
         'Pola emergency_contact_name i emergency_contact_phone zawierają dane osoby trzeciej wskazanej przez Ciebie. Wiadomości czatu mogą zawierać treści udostępnione innym uczestnikom.',
@@ -55,6 +60,11 @@ routerAdd('GET', '/api/ordynariat/gdpr/export', (e) => {
       (data.chatReactions || []).length +
       (data.chatPolls || []).length +
       (data.chatPollVotes || []).length +
+      (data.chatPins || []).length +
+      (data.chatRoomPrefs || []).length +
+      (data.chatDirectRooms || []).length +
+      (data.chatAttendanceEntries || []).length +
+      (data.chatAttendanceChecks || []).length +
       (data.chatPushOutbox || []).length
     gdpr.logAccess('export_own_data', userId, count, '')
     gdpr.createRequest('export', userId, 'Eksport własnych danych')
@@ -208,6 +218,9 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
   } catch (err) {
     return e.json(404, { code: 'account_not_found' })
   }
+  const accountEmail = String(account.get('email') || '')
+    .trim()
+    .toLowerCase()
 
   try {
     row.set('confirmed', true)
@@ -272,6 +285,44 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
       'chat_push_outbox',
       (collected.chatPushOutbox || []).map((item) => item.id),
     )
+    removeAll(
+      'chat_attendance_entries',
+      (collected.chatAttendanceEntries || []).map((item) => item.id),
+    )
+    removeAll(
+      'chat_attendance_checks',
+      (collected.chatAttendanceChecks || []).map((item) => item.id),
+    )
+    // E-maile wysłane na adres są danymi osobowymi — usuwamy je przed kontem.
+    try {
+      for (let guard = 0; guard < 200; guard++) {
+        const emailRows = $app.findRecordsByFilter('email_messages', 'to = {:email}', '-created', 500, 0, {
+          email: accountEmail,
+        })
+        if (!emailRows || emailRows.length === 0) break
+        for (let e = 0; e < emailRows.length; e++) {
+          try {
+            $app.delete(emailRows[e])
+            deleted += 1
+          } catch (err) {}
+        }
+        if (emailRows.length < 500) break
+      }
+    } catch (err) {}
+    // Logi dostępu zachowujemy jako dowód, ale bez identyfikatora osoby.
+    try {
+      for (let guard = 0; guard < 200; guard++) {
+        const logs = $app.findRecordsByFilter('access_logs', 'user = {:user}', '', 500, 0, {
+          user: userId,
+        })
+        if (!logs || logs.length === 0) break
+        for (let l = 0; l < logs.length; l++) {
+          logs[l].set('user', '')
+          $app.save(logs[l])
+        }
+        if (logs.length < 500) break
+      }
+    } catch (err) {}
     for (let d = 0; d < (collected.chatDirectRooms || []).length; d++) {
       try {
         const roomRec = $app.findRecordById('chat_rooms', String(collected.chatDirectRooms[d].id))
@@ -282,6 +333,14 @@ routerAdd('POST', '/api/ordynariat/gdpr/deletion-confirm', (e) => {
           deleted += 1
         } else {
           roomRec.set('dm_participants', members)
+          try {
+            let labels = roomRec.get('dm_labels')
+            if (typeof labels === 'string') labels = JSON.parse(labels || '{}')
+            if (labels && typeof labels === 'object') {
+              delete labels[userId]
+              roomRec.set('dm_labels', labels)
+            }
+          } catch (labelErr) {}
           $app.save(roomRec)
         }
       } catch (err) {}

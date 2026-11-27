@@ -7,7 +7,8 @@
  * pielgrzyma i organizatora. Stare klucze `ordynariat:token`/`ordynariat:user`
  * są jednorazowo migrowane na podstawie roli z JWT.
  */
-import { appStoragePrefix, type AppNamespace, type Result, type User } from '@ordynariat/shared'
+import { appStoragePrefix } from '@ordynariat/shared/runtime'
+import type { AppNamespace, Result, User } from '@ordynariat/shared'
 import type { PocketBaseClient } from './client.js'
 
 /** Stare, wspólne klucze sprzed A-05 - tylko do migracji. */
@@ -31,7 +32,8 @@ const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isStoredRole = (value: unknown): value is User['role'] => value === 'user' || value === 'admin'
+const isStoredRole = (value: unknown): value is User['role'] =>
+  value === 'user' || value === 'admin' || value === 'opiekun'
 
 const optionalString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
@@ -54,6 +56,7 @@ const toStoredUser = (value: unknown): User | null => {
     phone: optionalString(value.phone),
     activePilgrimage: optionalString(value.activePilgrimage),
     assignedPilgrimage: optionalString(value.assignedPilgrimage),
+    guardianGroup: optionalString(value.guardianGroup),
     isSuperadmin: value.isSuperadmin === true,
     consentMarketing: typeof value.consentMarketing === 'boolean' ? value.consentMarketing : false,
     lastLoginAt: optionalString(value.lastLoginAt),

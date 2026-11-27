@@ -36,6 +36,23 @@ describe('writeQueue', () => {
     expect(await queue.pendingCount()).toBe(0)
   })
 
+  it('nie wysyła wpisów innego użytkownika przy flushu', async () => {
+    const sent: QueuedWrite[] = []
+    const queue = createWriteQueue(async (write) => {
+      sent.push(write)
+      return ok({})
+    }, createMemoryStorage())
+    await queue.enqueue({ kind: 'registration.submit', payload: {}, ownerId: 'user-a' })
+    await queue.enqueue({ kind: 'registration.submit', payload: {}, ownerId: 'user-b' })
+
+    const report = await queue.flush('user-b')
+
+    expect(report.sent).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.ownerId).toBe('user-b')
+    expect(await queue.pendingCount()).toBe(1)
+  })
+
   it('zachowuje klucz idempotencji między ponowieniami', async () => {
     vi.useFakeTimers()
     try {

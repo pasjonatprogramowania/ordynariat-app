@@ -6,7 +6,8 @@
  */
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
-import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordynariat/api-client'
+import { createPocketBaseClient } from '@ordynariat/api-client/client'
+import { expiresAtFromToken, SessionStore } from '@ordynariat/api-client/session'
 import type { AuthSession, PendingOtp, Result, User } from '@ordynariat/shared'
 import {
   API_TIMEOUT_MS,
@@ -15,7 +16,7 @@ import {
   pendingOtpExpiresAt,
   readPendingOtp,
   writePendingOtp,
-} from '@ordynariat/shared'
+} from '@ordynariat/shared/runtime'
 
 /** Repozytoria bez statycznego importu - typ znika w kompilacji (issue #168). */
 type Repositories = ReturnType<(typeof import('@ordynariat/api-client'))['createRepositories']>

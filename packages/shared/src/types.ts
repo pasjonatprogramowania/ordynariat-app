@@ -22,6 +22,9 @@ export type AccessLogAction =
   | 'export_participants'
   | 'export_own_data'
   | 'delete_data'
+  | 'delete_user'
+  | 'create_participant'
+  | 'create_user'
   | 'create_pilgrimage'
   | 'update_pilgrimage'
   | 'archive_pilgrimage'
@@ -657,6 +660,16 @@ export interface GdprExport {
   userPoints: Record<string, unknown>[]
   pushSubscriptions: Record<string, unknown>[]
   accessLogs: Record<string, unknown>[]
+  chatMessages?: Record<string, unknown>[]
+  chatReactions?: Record<string, unknown>[]
+  chatPolls?: Record<string, unknown>[]
+  chatPollVotes?: Record<string, unknown>[]
+  chatPins?: Record<string, unknown>[]
+  chatRoomPrefs?: Record<string, unknown>[]
+  chatDirectRooms?: Record<string, unknown>[]
+  chatAttendanceEntries?: Record<string, unknown>[]
+  chatAttendanceChecks?: Record<string, unknown>[]
+  chatPushOutbox?: Record<string, unknown>[]
   thirdPartyNotice: string
 }
 /* ------------------------------------------------------------------ */

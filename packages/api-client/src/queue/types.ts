@@ -22,6 +22,8 @@ export interface QueuedWrite {
   kind: WriteKind
   payload: unknown
   idempotencyKey: string
+  /** Konto, do którego wpis należy; `anon` dla zapisu bez logowania. */
+  ownerId?: string
   createdAt: string
   attempts: number
   lastError: string | null
@@ -33,6 +35,7 @@ export interface QueuedWrite {
 export interface EnqueueInput {
   kind: WriteKind
   payload: unknown
+  ownerId?: string
   /** Klucz można podać z góry, gdy bezpośrednia próba już poszła do serwera. */
   idempotencyKey?: string
 }

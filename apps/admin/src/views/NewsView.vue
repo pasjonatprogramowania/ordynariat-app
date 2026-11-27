@@ -14,7 +14,7 @@ import type { NewsItem } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage, newsFormSchema } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
@@ -45,7 +45,7 @@ const storedUrl = (item: NewsItem | null, field: 'image' | 'file'): string => {
   if (!item) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   const filename = field === 'image' ? item.image : item.file
-  if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename)
+  if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename, adminClient.authToken)
   return (field === 'image' ? item.imageUrl : item.fileUrl) || ''
 }
 const previewImage = computed(() => storedUrl(preview.value, 'image'))

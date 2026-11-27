@@ -135,6 +135,21 @@ function runRetention(options) {
     }
   }
 
+  // Czat pielgrzymki: pokoje, przypięcia i sprawdzenia obecności należą do
+  // pielgrzymki, więc retencja musi objąć je razem z uczestnikami.
+  const chatRoomIds = []
+  const chatPinIds = []
+  const chatAttendanceCheckIds = []
+  const collectByPilgrimage = (collection, target) => {
+    const rows = loadAll(collection, '', 'created')
+    for (let i = 0; i < rows.length; i++) {
+      if (duePilgrimages[getStr(rows[i], 'pilgrimage')]) target.push(getStr(rows[i], 'id'))
+    }
+  }
+  collectByPilgrimage('chat_rooms', chatRoomIds)
+  collectByPilgrimage('chat_pins', chatPinIds)
+  collectByPilgrimage('chat_attendance_checks', chatAttendanceCheckIds)
+
   const accessCutoff = addMonths(new Date(nowMs), -12).getTime()
   const accessLogIds = []
   const accessLogs = loadAll('access_logs', '', 'created')
@@ -156,9 +171,15 @@ function runRetention(options) {
     participantIds: participantIds.sort(),
     accessLogIds: accessLogIds.sort(),
     emailMessageIds: emailMessageIds.sort(),
+    chatRoomIds: chatRoomIds.sort(),
+    chatPinIds: chatPinIds.sort(),
+    chatAttendanceCheckIds: chatAttendanceCheckIds.sort(),
     participantCount: participantIds.length,
     accessLogCount: accessLogIds.length,
     emailMessageCount: emailMessageIds.length,
+    chatRoomCount: chatRoomIds.length,
+    chatPinCount: chatPinIds.length,
+    chatAttendanceCheckCount: chatAttendanceCheckIds.length,
     oldestRecordAt: oldest === null ? null : iso(oldest),
     newestRecordAt: newest === null ? null : iso(newest),
     warnings: warnings,
@@ -168,16 +189,33 @@ function runRetention(options) {
     a: scope.accessLogIds,
     e: scope.emailMessageIds,
     g: scope.pilgrimageIds,
+    cr: scope.chatRoomIds,
+    cp: scope.chatPinIds,
+    ca: scope.chatAttendanceCheckIds,
   })
   const scopeHash = $security.sha256(hashInput)
-  const recordCount = scope.participantCount + scope.accessLogCount + scope.emailMessageCount
+  const recordCount =
+    scope.participantCount +
+    scope.accessLogCount +
+    scope.emailMessageCount +
+    scope.chatRoomCount +
+    scope.chatPinCount +
+    scope.chatAttendanceCheckCount
 
   const out = {
     created: false,
     reportId: null,
     plannedFor: null,
     recordCount: recordCount,
-    executed: { participants: 0, accessLogs: 0, emailMessages: 0, total: 0 },
+    executed: {
+      participants: 0,
+      accessLogs: 0,
+      emailMessages: 0,
+      chatRooms: 0,
+      chatPins: 0,
+      chatAttendanceChecks: 0,
+      total: 0,
+    },
     warnings: warnings,
   }
 
@@ -309,7 +347,21 @@ function runRetention(options) {
       deletedParticipants = deleteIds('participants', candidateScope.participantIds, 'p')
       deletedAccessLogs = deleteIds('access_logs', candidateScope.accessLogIds, 'a')
       deletedEmails = deleteIds('email_messages', candidateScope.emailMessageIds, 'e')
-      deleted = deletedParticipants + deletedAccessLogs + deletedEmails
+      const deletedChatPins = deleteIds('chat_pins', candidateScope.chatPinIds, 'pins')
+      const deletedChatChecks = deleteIds(
+        'chat_attendance_checks',
+        candidateScope.chatAttendanceCheckIds,
+        'checks',
+      )
+      // Pokój czatu usuwa kaskadowo wiadomości, reakcje, ankiety i wpisy obecności.
+      const deletedChatRooms = deleteIds('chat_rooms', candidateScope.chatRoomIds, 'rooms')
+      deleted =
+        deletedParticipants +
+        deletedAccessLogs +
+        deletedEmails +
+        deletedChatPins +
+        deletedChatChecks +
+        deletedChatRooms
 
       try {
         candidate.set('status', 'executed')
@@ -337,6 +389,9 @@ function runRetention(options) {
       out.executed.participants += deletedParticipants
       out.executed.accessLogs += deletedAccessLogs
       out.executed.emailMessages += deletedEmails
+      out.executed.chatRooms += deletedChatRooms
+      out.executed.chatPins += deletedChatPins
+      out.executed.chatAttendanceChecks += deletedChatChecks
       out.executed.total += deleted
     }
   } else if (execute && !executeEnabled) {
@@ -365,12 +420,29 @@ function cleanupChatPushOutbox(nowMs) {
   } catch (_e) {
     // kolekcja może nie istnieć w starszych bazach
   }
+  // Klucze idempotencji są potrzebne tylko przez okno retry kolejki.
+  try {
+    const keysCutoff = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const keys = $app.findRecordsByFilter('idempotency_keys', 'created < {:cutoff}', 'created', 500, 0, {
+      cutoff: keysCutoff,
+    })
+    for (var k = 0; k < (keys || []).length; k++) {
+      try {
+        $app.delete(keys[k])
+        deleted++
+      } catch (_e) {}
+    }
+  } catch (_e) {
+    // kolekcja może nie istnieć w starszych bazach
+  }
   return deleted
 }
 
 function cleanupExpiredChatPins(nowMs) {
   var now = typeof nowMs === 'number' ? nowMs : Date.now()
-  var nowIso = new Date(now).toISOString()
+  // PocketBase zapisuje daty ze spacją; ISO z `T` porównuje się leksykalnie
+  // błędnie i usuwał przypięcia wygasające tego samego dnia.
+  var nowIso = new Date(now).toISOString().replace('T', ' ')
   var deleted = 0
   try {
     var rows = $app.findRecordsByFilter(

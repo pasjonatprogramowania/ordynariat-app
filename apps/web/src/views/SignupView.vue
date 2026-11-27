@@ -210,7 +210,12 @@ const submit = async (): Promise<void> => {
   try {
     // Bez sieci nie ma po co czekać na timeout - od razu do kolejki.
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      await writeQueue.enqueue({
+        kind: 'registration.submit',
+        payload: input,
+        idempotencyKey,
+        ownerId: session.userId ?? 'anon',
+      })
       queued.value = true
       clearDraft()
       return
@@ -226,7 +231,12 @@ const submit = async (): Promise<void> => {
       return
     }
     if (result.error.retryable) {
-      await writeQueue.enqueue({ kind: 'registration.submit', payload: input, idempotencyKey })
+      await writeQueue.enqueue({
+        kind: 'registration.submit',
+        payload: input,
+        idempotencyKey,
+        ownerId: session.userId ?? 'anon',
+      })
       queued.value = true
       clearDraft()
       return

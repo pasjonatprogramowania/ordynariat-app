@@ -150,6 +150,9 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
       ),
     )
   } catch (error) {
+    // 409 z hooka idempotencji = pierwszy request dotarł, tylko odpowiedź
+    // zginęła. Traktujemy ponowienie jako sukces, żeby nie duplikować rekordu.
+    if (isRecord(error) && error.status === 409) return ok({ deduplicated: true })
     return fail(toAppError(error))
   }
 }

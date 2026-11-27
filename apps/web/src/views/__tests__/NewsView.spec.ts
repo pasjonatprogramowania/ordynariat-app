@@ -14,6 +14,7 @@ vi.mock('@/stores/pilgrimage', () => ({
 }))
 
 vi.mock('@/stores/session', () => ({
+  sessionClient: { authToken: '' },
   useSessionStore: () => ({ loadRepos: async () => repos }),
 }))
 
