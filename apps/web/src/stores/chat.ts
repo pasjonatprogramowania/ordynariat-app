@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'
 import { writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
@@ -22,6 +22,7 @@ import {
 import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
 import { sessionClient, useSessionStore } from './session'
 import { usePilgrimageStore } from './pilgrimage'
+import { chatUnreadTotal } from './chatUnread'
 import { loadRoomCache, saveRoomCache, clearAllChatCache } from '@/features/chat/cache'
 
 type MsgState = 'sending' | 'sent' | 'failed' | 'queued'
@@ -766,6 +767,14 @@ export const useChatStore = defineStore('chat', () => {
    * Znak przy ikonie czatu na dolnym pasku; 0 = brak plomby.
    */
   const totalUnread = computed(() => Object.values(unreadCounts.value).reduce((sum, n) => sum + n, 0))
+  // Dolna nawigacja czyta lekki licznik bez importu całego store'a (P-09).
+  watch(
+    totalUnread,
+    (value) => {
+      chatUnreadTotal.value = value
+    },
+    { immediate: true },
+  )
 
   const lastBodies = computed(() => {
     const out: Record<string, string> = {}

@@ -6,11 +6,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { useChatStore } from '@/stores/chat'
+import { chatUnreadTotal } from '@/stores/chatUnread'
 
 const { t } = useI18n()
 const route = useRoute()
-const chat = useChatStore()
 
 const activeTab = computed(() => {
   const name = route.name as string | undefined
@@ -23,7 +22,7 @@ const activeTab = computed(() => {
 })
 
 /** Liczba nieprzeczytanych wiadomości - plomba przy ikonie czatu. */
-const unread = computed(() => chat.totalUnread)
+const unread = computed(() => chatUnreadTotal.value)
 const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 </script>
 
