@@ -77,7 +77,6 @@ const save = (): void => {
           <QInput
             v-model="folder"
             outlined
-            dense
             clearable
             maxlength="60"
             label="Nazwa folderu (np. Grupa X, Autobus)"
@@ -152,3 +151,10 @@ const save = (): void => {
     </QCard>
   </QDialog>
 </template>
+
+<style scoped>
+/* Dotyk: każdy chip wyboru folderu/koloru ma min. 44 px wysokości (AGENTS § 14). */
+:deep(.q-chip) {
+  min-height: 44px;
+}
+</style>

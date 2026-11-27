@@ -137,7 +137,6 @@ const submit = (): void => {
         <QInput
           v-model="title"
           outlined
-          dense
           label="Tytuł (np. Zbiórka przy autobusie)"
           input-style="font-size:16px;"
           data-testid="attendance-title-input"
@@ -148,7 +147,6 @@ const submit = (): void => {
             <QInput
               :model-value="dateStr"
               outlined
-              dense
               readonly
               label="Data (dziś)"
               input-style="font-size:16px;"
