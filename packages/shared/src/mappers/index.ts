@@ -15,7 +15,8 @@ import { fail, ok } from '../result.js'
 import { maskEmail, normalizeTimestamp } from '../utils.js'
 import { LICENSE_STATUSES } from '../provenance.js'
 import type { ContentProvenance, LicenseStatus } from '../provenance.js'
-import type { AppError, Result } from '../types.js'
+import { CHAT_ROOM_COLORS } from '../types.js'
+import type { AppError, ChatRoomColor, Result } from '../types.js'
 import type {
   AccessLog,
   ChatDirectoryResponse,
@@ -1167,15 +1168,22 @@ export const toChatPin = (record: unknown): Result<ChatPin> => {
   })
 }
 
+const isChatRoomColor = (value: string): value is ChatRoomColor =>
+  (CHAT_ROOM_COLORS as readonly string[]).includes(value)
+
 export const toChatRoomPref = (record: unknown): Result<ChatRoomPref> => {
   const parsed = chatRoomPrefRecordSchema.safeParse(record)
   if (!parsed.success) return fail(validationError(parsed.error))
   const raw = parsed.data
+  const rawColor = text(raw.color) ?? ''
+  const color: ChatRoomColor | '' = isChatRoomColor(rawColor) ? rawColor : ''
   return ok({
     id: raw.id,
     room: raw.room,
     user: raw.user,
     muted: bool(raw.muted, false),
+    folder: text(raw.folder),
+    color,
     lastSharedAt: timestamp(raw.last_shared_at),
     created: timestamp(raw.created),
     updated: timestamp(raw.updated),

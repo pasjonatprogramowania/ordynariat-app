@@ -543,6 +543,8 @@ export const chatRoomPrefRecordSchema = z.object({
   room: text(32),
   user: text(32),
   muted: optionalBool,
+  folder: optionalText(60),
+  color: optionalText(24),
   last_shared_at: optionalText(64),
   created: optionalText(64),
   updated: optionalText(64),

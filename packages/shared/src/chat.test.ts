@@ -170,17 +170,31 @@ describe('chat mappers', () => {
     expect(res.data.eventAt).toBe('2026-08-15T19:00:00.000Z')
   })
 
-  it('mapuje preferencje pokoju i katalog RODO DM', () => {
+  it('mapuje preferencje pokoju (w tym folder i kolor) oraz katalog RODO DM', () => {
     const pref = toChatRoomPref({
       id: 'pref1',
       room: 'r1',
       user: 'u1',
       muted: true,
+      folder: 'Grupa X',
+      color: 'teal',
       last_shared_at: '2026-08-15T10:00:00Z',
     })
     expect(pref.ok).toBe(true)
     if (!pref.ok) return
     expect(pref.data.muted).toBe(true)
+    expect(pref.data.folder).toBe('Grupa X')
+    expect(pref.data.color).toBe('teal')
+
+    const unknownColor = toChatRoomPref({
+      id: 'pref2',
+      room: 'r1',
+      user: 'u1',
+      muted: false,
+      color: 'rainbow',
+    })
+    expect(unknownColor.ok).toBe(true)
+    if (unknownColor.ok) expect(unknownColor.data.color).toBe('')
 
     const dir = toChatDirectoryResponse({
       items: [
