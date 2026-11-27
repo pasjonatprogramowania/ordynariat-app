@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLLECTIONS } from '@ordynariat/shared'
 import {
   cacheKey,
@@ -15,6 +15,11 @@ import { fail, ok } from './result.js'
 describe('cache', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('buduje klucz z wersją schematu i aplikacją', () => {
@@ -149,5 +154,107 @@ describe('cache', () => {
 
     expect(readCache<string[]>(cacheKey('plan_days', 'p1', 'web'))?.data).toEqual(['plan'])
     expect(readCache<string[]>(cacheKey('plan_days', 'p1', 'admin'))).toBeNull()
+  })
+
+  it('writeCache przy QuotaExceededError usuwa najstarsze wpisy w tym samym namespace i ponawia zapis', () => {
+    const oldestKey = cacheKey('songs', 'old')
+    const newerKey = cacheKey('songs', 'newer')
+    const store = new Map<string, string>([
+      [oldestKey, JSON.stringify({ data: ['old'], updatedAt: 100 })],
+      [newerKey, JSON.stringify({ data: ['newer'], updatedAt: 200 })],
+      ['ordynariat:web:token', 'keep-me'],
+    ])
+    let failedOnce = false
+    const mockStorage = new Proxy(
+      {
+        get length() {
+          return store.size
+        },
+        clear: () => store.clear(),
+        getItem: (k: string) => store.get(k) ?? null,
+        key: (i: number) => [...store.keys()][i] ?? null,
+        removeItem: (k: string) => {
+          store.delete(k)
+        },
+        setItem: (k: string, v: string) => {
+          if (!failedOnce && k === cacheKey('events', 'p1')) {
+            failedOnce = true
+            throw new DOMException('Quota exceeded', 'QuotaExceededError')
+          }
+          store.set(k, v)
+        },
+      } as Storage,
+      {
+        ownKeys: () => [...store.keys()],
+        getOwnPropertyDescriptor: (_t, prop) =>
+          typeof prop === 'string' && store.has(prop)
+            ? { enumerable: true, configurable: true, value: store.get(prop) }
+            : undefined,
+      },
+    )
+    vi.stubGlobal('localStorage', mockStorage)
+
+    writeCache(cacheKey('events', 'p1'), ['ev'])
+
+    expect(failedOnce).toBe(true)
+    expect(readCache<string[]>(cacheKey('events', 'p1'))?.data).toEqual(['ev'])
+    expect(localStorage.getItem(oldestKey)).toBeNull()
+    expect(localStorage.getItem(newerKey)).not.toBeNull()
+    expect(localStorage.getItem('ordynariat:web:token')).toBe('keep-me')
+  })
+
+  it('cachedResult z { fresh: true } przy offline natychmiast zwraca zapisany wpis jako stale bez sieci', async () => {
+    const key = cacheKey('plan_days', 'p1')
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: ['zapisany plan'], updatedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }),
+    )
+    vi.stubGlobal('navigator', { onLine: false })
+    const fetcher = vi.fn()
+
+    const result = await cachedResult('plan_days', 'p1', fetcher, 'web', { fresh: true })
+
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(result).toEqual({ ok: true, data: ['zapisany plan'], stale: true })
+  })
+
+  it('cachedResultOnce offline zwraca wygasły wpis bez sieci, a online + fresh pobiera świeży', async () => {
+    const key = cacheKey('songs', 'p1:p1')
+    localStorage.setItem(
+      key,
+      JSON.stringify({ data: ['cached'], updatedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 }),
+    )
+    vi.stubGlobal('navigator', { onLine: false })
+    const offlineFetcher = vi.fn()
+
+    const offRes = await (
+      cachedResultOnce as unknown as (
+        c: string,
+        s: string,
+        f: () => Promise<unknown>,
+        n?: 'web' | 'admin',
+        o?: { fresh?: boolean },
+      ) => Promise<unknown>
+    )('songs', 'p1:p1', offlineFetcher, 'web', { fresh: false })
+
+    expect(offlineFetcher).not.toHaveBeenCalled()
+    expect(offRes).toEqual({ ok: true, data: ['cached'], stale: true })
+
+    vi.stubGlobal('navigator', { onLine: true })
+    writeCache(key, ['cached'])
+    const freshFetcher = vi.fn().mockResolvedValue(ok(['fresh']))
+
+    const freshRes = await (
+      cachedResultOnce as unknown as (
+        c: string,
+        s: string,
+        f: () => Promise<unknown>,
+        n?: 'web' | 'admin',
+        o?: { fresh?: boolean },
+      ) => Promise<unknown>
+    )('songs', 'p1:p1', freshFetcher, 'web', { fresh: true })
+
+    expect(freshFetcher).toHaveBeenCalledTimes(1)
+    expect(freshRes).toEqual(ok(['fresh']))
   })
 })

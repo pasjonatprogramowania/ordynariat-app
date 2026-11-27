@@ -48,7 +48,7 @@ export class RealtimeClient {
   }
 
   start(): void {
-    if (!this.stopped && this.abort) return
+    if (!this.stopped && (this.abort || this.onlineListener)) return
     this.stopped = false
     if (
       !this.onlineListener &&
@@ -106,6 +106,10 @@ export class RealtimeClient {
 
   private async connect(): Promise<void> {
     if (this.stopped) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.opts.onStatusChange?.(false)
+      return
+    }
     if (this.abort) this.abort.abort()
     const controller = new AbortController()
     this.abort = controller
@@ -114,6 +118,7 @@ export class RealtimeClient {
         headers: this.opts.getToken() ? { Authorization: this.opts.getToken() } : {},
         signal: controller.signal,
       })
+      if (controller.signal.aborted || this.stopped) return
       if (res.status === 401 || res.status === 403) {
         this.opts.onUnauthorized?.()
         this.stop()
@@ -141,7 +146,7 @@ export class RealtimeClient {
     } catch {
       // abort lub sieć - reconnect poniżej
     }
-    if (!this.stopped) this.scheduleReconnect()
+    if (!controller.signal.aborted && !this.stopped) this.scheduleReconnect()
   }
 
   private handleChunk(chunk: string): void {

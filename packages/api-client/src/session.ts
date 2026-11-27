@@ -103,6 +103,12 @@ export const expiresAtFromToken = (token: string): string | null => {
   return typeof exp === 'number' ? new Date(exp * 1000).toISOString() : null
 }
 
+/** Czy token JWT ma przeterminowane pole `exp` (brak `exp` = nie wygasa po dacie). */
+export const isTokenExpired = (token: string, nowMs = Date.now()): boolean => {
+  const exp = decodeJwtPayload(token)?.exp
+  return typeof exp === 'number' && exp * 1000 <= nowMs
+}
+
 const safeStorage = (): Storage | null => {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage

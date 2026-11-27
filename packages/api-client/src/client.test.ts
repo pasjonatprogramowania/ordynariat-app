@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPocketBaseClient } from './client.js'
 import { ApiError } from './http.js'
-import { installFetch, jsonResponse, pbError } from './testing.js'
+import { fakeJwt, installFetch, jsonResponse, pbError } from './testing.js'
 
 const BASE = 'http://pb.test'
 
@@ -235,5 +235,36 @@ describe('PocketBaseClient', () => {
     expect(
       buildFileUrl('https://api.example.org/', 'pilgrimage_documents', 'doc1', 'plan marszu #1.pdf'),
     ).toBe('https://api.example.org/api/files/pilgrimage_documents/doc1/plan%20marszu%20%231.pdf')
+  })
+
+  it('przekazuje token Authorization przy logClientEvent', async () => {
+    const { calls } = installFetch(() => jsonResponse({ logged: true }))
+    const api = client()
+    api.setToken('tok-admin-1')
+
+    await api.logClientEvent({ action: 'access_log.view', pilgrimageId: 'p1', count: 5 })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.url).toContain('/api/ordynariat/log-export')
+    expect(calls[0]?.headers.Authorization).toBe('tok-admin-1')
+  })
+
+  it('wywołuje onUnauthorized po 403/404 gdy token JWT wygasł, a nie dla ważnego tokenu', async () => {
+    const onUnauthorized = vi.fn()
+    const expiredToken = fakeJwt({ id: 'u1', exp: Math.floor(Date.now() / 1000) - 120 })
+    const validToken = fakeJwt({ id: 'u1', exp: Math.floor(Date.now() / 1000) + 3600 })
+
+    installFetch(() => pbError(404))
+    const expiredApi = client({ onUnauthorized })
+    expiredApi.setToken(expiredToken)
+    await expect(expiredApi.view('users', 'u1')).rejects.toThrow()
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+
+    onUnauthorized.mockClear()
+    installFetch(() => pbError(403))
+    const validApi = client({ onUnauthorized })
+    validApi.setToken(validToken)
+    await expect(validApi.view('users', 'u1')).rejects.toThrow()
+    expect(onUnauthorized).not.toHaveBeenCalled()
   })
 })

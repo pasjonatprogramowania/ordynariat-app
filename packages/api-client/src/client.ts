@@ -7,6 +7,7 @@
  */
 import type { RawRecord } from '@ordynariat/shared'
 import { ApiError, request, type RequestOptions } from './http.js'
+import { isTokenExpired } from './session.js'
 
 export interface ListResult<T> {
   page: number
@@ -82,7 +83,15 @@ export class PocketBaseClient {
     try {
       return await request<T>(this.baseUrl, path, merged)
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) this.onUnauthorized?.()
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 ||
+          ((error.status === 403 || error.status === 404) &&
+            Boolean(this.token) &&
+            isTokenExpired(this.token)))
+      ) {
+        this.onUnauthorized?.()
+      }
       throw error
     }
   }
@@ -211,6 +220,7 @@ export class PocketBaseClient {
   }): Promise<void> {
     await this.send<{ logged?: boolean }>('/api/ordynariat/log-export', {
       method: 'GET',
+      token: this.token,
       query: {
         action: input.action,
         pilgrimage: input.pilgrimageId ?? '',

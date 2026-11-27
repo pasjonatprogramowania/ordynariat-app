@@ -470,6 +470,24 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     expect(new URL(calls[0]?.url ?? '').searchParams.get('fields')).toBe('category')
   })
 
+  it('categories() współdzieli zapytanie równoległe i pobiera strony 2..N', async () => {
+    const { calls } = installFetch((call) => {
+      const page = Number(new URL(call.url).searchParams.get('page') ?? '1')
+      if (page === 1) return pageBody([{ category: 'B' }], 1, 500, 600)
+      return pageBody([{ category: 'A' }], 2, 500, 600)
+    })
+    const repo = new SongsRepository(client())
+
+    const [r1, r2] = await Promise.all([repo.categories('p1'), repo.categories('p1')])
+
+    expect(r1.ok && r2.ok).toBe(true)
+    if (r1.ok && r2.ok) {
+      expect(r1.data).toEqual(['A', 'B'])
+      expect(r2.data).toEqual(['A', 'B'])
+    }
+    expect(calls).toHaveLength(2)
+  })
+
   it('pagePublic nie wysyla filtra pielgrzymki', async () => {
     const { calls } = installFetch(() => pageBody([songRecord()]))
 
@@ -501,6 +519,27 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
 
     expect(calls).toHaveLength(2)
     expect(Object.keys(localStorage)).toHaveLength(0)
+  })
+
+  it('bySlug w trybie offline znajduje rekord z zapisanych w cache stron listy (stale)', async () => {
+    installFetch(() =>
+      pageBody([songRecord({ id: 's-cache', slug: 'barka-offline', title: 'Barka Offline' })]),
+    )
+    const songs = new SongsRepository(client())
+    const pageResult = await songs.page('p1', { page: 1, perPage: 30 })
+    expect(pageResult.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    const bySlugResult = await songs.bySlug('p1', 'barka-offline')
+
+    expect(bySlugResult.ok).toBe(true)
+    if (bySlugResult.ok) {
+      expect(bySlugResult.stale).toBe(true)
+      expect(bySlugResult.data.title).toBe('Barka Offline')
+    }
   })
 })
 
