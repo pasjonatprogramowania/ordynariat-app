@@ -1,7 +1,7 @@
 // R-07/RODO: pliki prywatnych kolekcji nie mogą być serwowane bez tokenu.
 // PocketBase `FileField.protected = false` (domyślnie) udostępnia plik po samym
 // URL, mimo reguły `viewRule`. Ustawiamy `protected` dla czatu, dokumentów
-// pielgrzymki i plików aktualności; klient dokłada `?token=` (patrz buildFileUrl).
+// pielgrzymki i plików aktualności; klient dokłada parametr `token` (patrz buildFileUrl).
 const PRIVATE_FILES = {
   chat_messages: ['attachments'],
   pilgrimage_documents: ['file'],
