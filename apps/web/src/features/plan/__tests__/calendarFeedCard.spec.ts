@@ -87,6 +87,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   delete (window as Window & { cordova?: unknown }).cordova
   document.body.innerHTML = ''
 })
@@ -132,6 +133,22 @@ describe('CalendarFeedCard', () => {
       type: 'positive',
       message: 'Skopiowano adres kalendarza',
     })
+    wrapper.unmount()
+  })
+
+  it('przepisuje loopbackowy VITE_PB_URL na origin strony z sieci lokalnej', async () => {
+    vi.stubEnv('VITE_PB_URL', 'http://localhost:8080')
+    vi.stubEnv('VITE_PUBLIC_FEED_ORIGIN', '')
+    vi.stubGlobal('location', { origin: 'http://192.168.1.50:8080' })
+    feedUrlMock.mockResolvedValue(ok('http://localhost:8080/api/ordynariat/ical/tok123/feed.ics'))
+
+    const wrapper = mountCard()
+    await flushPromises()
+
+    const root = wrapper.find('[data-testid="calendar-feed-url"]')
+    expect((root.element as HTMLInputElement).value).toBe(
+      'http://192.168.1.50:8080/api/ordynariat/ical/tok123/feed.ics',
+    )
     wrapper.unmount()
   })
 

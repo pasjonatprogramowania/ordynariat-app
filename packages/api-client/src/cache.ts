@@ -88,13 +88,59 @@ export function readCache<T>(
   }
 }
 
-export function writeCache<T>(key: string, data: T): void {
+const isBrowserOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false
+
+const evictOldestCacheEntry = (key: string, store: Storage): boolean => {
+  const prefix = `${key.split(':v')[0] ?? CACHE_KEY_PREFIX}:`
+  let oldestKey: string | null = null
+  let oldestTs = Infinity
+  for (const k of Object.keys(store)) {
+    if (k === key || !k.startsWith(prefix)) continue
+    let ts = 0
+    try {
+      const parsed = JSON.parse(store.getItem(k) ?? '') as Partial<CacheEntry<unknown>>
+      if (typeof parsed?.updatedAt === 'number') ts = parsed.updatedAt
+    } catch {
+      ts = 0
+    }
+    if (ts < oldestTs) {
+      oldestTs = ts
+      oldestKey = k
+    }
+  }
+  if (!oldestKey) return false
   try {
-    storage()?.setItem(key, JSON.stringify({ data, updatedAt: Date.now() }))
-    cacheStorageFailed = false
-  } catch (error) {
-    if (isQuotaExceededError(error)) cacheStorageFailed = true
-    /* brak miejsca w storage - działa dalej bez cache */
+    store.removeItem(oldestKey)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function writeCache<T>(key: string, data: T): void {
+  const store = storage()
+  if (!store) return
+  let serialized: string
+  try {
+    serialized = JSON.stringify({ data, updatedAt: Date.now() })
+  } catch {
+    return
+  }
+  while (true) {
+    try {
+      store.setItem(key, serialized)
+      cacheStorageFailed = false
+      return
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        if (!evictOldestCacheEntry(key, store)) {
+          cacheStorageFailed = true
+          return
+        }
+        continue
+      }
+      return
+    }
   }
 }
 
@@ -155,23 +201,45 @@ export async function staleWhileRevalidate<T>(
  * żeby przeglądanie nie pobierało w kółko tych samych rekordów.
  * Gdy sieć zawiedzie, wygasły wpis wraca jako `stale` zamiast błędu (PR-07).
  */
+const inFlightOnce = new Map<string, Promise<Result<unknown>>>()
+
 export async function cachedResultOnce<T>(
   collection: string,
   scope: string,
   fetcher: () => Promise<Result<T>>,
   namespace: AppNamespace = 'web',
+  options: CachedResultOptions = {},
 ): Promise<Result<T>> {
   const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
-  const cached = readCache<T>(key, ttl)
-  if (cached) return ok(cached.data)
-  const result = await fetcher()
-  if (result.ok) writeCache(key, result.data)
-  else if (result.error.retryable) {
-    const expired = readCache<T>(key, ttl, true)
-    if (expired) return { ok: true, data: expired.data, stale: true }
+  if (isBrowserOffline()) {
+    const offlineCached = readCache<T>(key, ttl, true)
+    if (offlineCached) {
+      return Date.now() - offlineCached.updatedAt > ttl
+        ? { ok: true, data: offlineCached.data, stale: true }
+        : ok(offlineCached.data)
+    }
   }
-  return result
+  const cached = options.fresh ? null : readCache<T>(key, ttl)
+  if (cached) return ok(cached.data)
+  const flightKey = options.fresh ? `${key}:fresh` : key
+  const existing = inFlightOnce.get(flightKey)
+  if (existing) return existing as Promise<Result<T>>
+  const pending = (async (): Promise<Result<T>> => {
+    const result = await fetcher()
+    if (result.ok) writeCache(key, result.data)
+    else if (result.error.retryable) {
+      const expired = readCache<T>(key, ttl, true)
+      if (expired) return { ok: true, data: expired.data, stale: true }
+    }
+    return result
+  })()
+  inFlightOnce.set(flightKey, pending as Promise<Result<unknown>>)
+  try {
+    return await pending
+  } finally {
+    inFlightOnce.delete(flightKey)
+  }
 }
 
 export interface CachedResultOptions {
@@ -195,6 +263,14 @@ export async function cachedResult<T>(
 ): Promise<Result<T>> {
   const key = cacheKey(collection, scope, namespace)
   const ttl = TTL_MS[collection] ?? CACHE_TTL_MS
+  if (isBrowserOffline()) {
+    const offlineCached = readCache<T>(key, ttl, true)
+    if (offlineCached) {
+      return Date.now() - offlineCached.updatedAt > ttl
+        ? { ok: true, data: offlineCached.data, stale: true }
+        : ok(offlineCached.data)
+    }
+  }
   const cached = options.fresh ? null : readCache<T>(key, ttl)
   if (cached) {
     void fetcher()

@@ -1,0 +1,13 @@
+# Reliability Checklist
+
+Czytaj diff i uruchamiaj wyłącznie pasujące wiersze (typowo 3–10).
+
+| Trigger (in diff)                                                                            | Check                                                                                                                                                            | Incident / PR                   |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `apps/api/migrations/` lub `apps/api/hooks/`                                                 | Testy reguł dostępu obejmują przypadek negatywny („A nie widzi danych B"), tokeny QR/OTP są poza rękami uczestnika, `npm run check:migration-compat` przechodzi? | `02262cd`, `0675b28`, `98b575f` |
+| Widoki lub fixture testowe używające `VITE_PB_URL`                                           | Testy przechodzą w czystym CI bez lokalnego `.env`?                                                                                                              | `3949ccd`, `43dd4a8`            |
+| `infra/caddy/` lub obsługa załączników/mediów                                                | CSP dopuszcza media załączników bez zbędnego poszerzania `script-src`?                                                                                           | `e9253d8`                       |
+| UI czatu, dialogów lub paska akcji (`apps/web`, `apps/admin`)                                | Pasek akcji/dialog zamyka się po akcji, dotyk ≥ 44×44 px, brak poziomego scrolla na 360×640?                                                                     | `d4614c9`, `10a87d1`, `49dcb79` |
+| Logowanie, OTP lub `packages/shared/src/logging/`                                            | Brak pełnych e-maili, kodów OTP i prawdziwych haseł w logach i fixture'ach (`maskEmail`/`redact`, domeny `example.com`)?                                         | `31301d2`                       |
+| Schematy rekordów lub cache offline (`packages/shared/src/schemas/`, `CACHE_SCHEMA_VERSION`) | Starsze rekordy z cache ładują się poprawnie przy brakujących nowych polach?                                                                                     | ADR-0005                        |
+| Dokumentacja lub przykłady API (`docs/`, `AGENTS.md`)                                        | `npm run docs:check` przechodzi bez błędów linków, komend i przykładów?                                                                                          | `43dd4a8`, `303625d`            |

@@ -38,21 +38,37 @@ const json = (data: unknown) => ({
 const list = (items: unknown[]) =>
   json({ page: 1, perPage: 50, totalItems: items.length, totalPages: 1, items })
 
+const MOCK_USER_RECORD = {
+  id: 'u1',
+  email: 'test@example.com',
+  role: 'user',
+  verified: true,
+  consent_marketing: false,
+}
+
 /** Sesja + API pod widok dokumentów (bez zależności od seeda). */
 const mockDocumentsApi = async (page: Page): Promise<void> => {
-  await page.addInitScript(() => {
-    const payload = btoa(
-      JSON.stringify({ id: 'u1', role: 'user', exp: Math.floor(Date.now() / 1000) + 3600 }),
-    )
-    localStorage.setItem('ordynariat:web:token', `x.${payload}.y`)
+  const payload = Buffer.from(
+    JSON.stringify({ id: 'u1', role: 'user', exp: Math.floor(Date.now() / 1000) + 30 * 86_400 }),
+  ).toString('base64')
+  const token = `x.${payload}.y`
+
+  await page.addInitScript((authToken: string) => {
+    localStorage.setItem('ordynariat:web:token', authToken)
     localStorage.setItem(
       'ordynariat:web:user',
       JSON.stringify({ id: 'u1', email: 'test@example.com', role: 'user', consentMarketing: false }),
     )
-  })
+  }, token)
 
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === '/api/collections/users/auth-refresh') {
+      return route.fulfill(json({ token, record: MOCK_USER_RECORD }))
+    }
+    if (path === '/api/collections/users/records/u1') {
+      return route.fulfill(json(MOCK_USER_RECORD))
+    }
     if (path === '/api/collections/pilgrimages/records') {
       return route.fulfill(list([PILGRIMAGE]))
     }

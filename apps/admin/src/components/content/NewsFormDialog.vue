@@ -64,9 +64,8 @@ watch(
 
 const messageOf = (key: string): string => (key.startsWith('validation.') ? t(key) : key)
 
-/** Autor ogłoszenia - zalogowany admin (imię albo e-mail jako fallback). */
-const currentAuthorName = (): string | undefined =>
-  session.user?.name?.trim() || session.user?.email?.trim() || undefined
+/** Autor ogłoszenia - nazwa wyświetlana (bez ujawniania surowego e-maila). */
+const currentAuthorName = (): string => session.user?.name?.trim() || 'Organizator'
 
 const save = async (): Promise<void> => {
   const cleaned = {

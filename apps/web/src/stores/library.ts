@@ -79,6 +79,7 @@ interface PageOptions {
   search?: string
   sort?: string
   category?: string
+  fresh?: boolean
 }
 
 type PageLoader<T> = (pilgrimageId: string, options: PageOptions) => Promise<Result<Paginated<T>>>
@@ -108,7 +109,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
    * Wczytuje następną stronę albo stronę pierwszą (`reset`). Wywołanie `reset`
    * trwa nawet w trakcie innego żądania — wynik starszego jest odrzucany.
    */
-  const load = async (id: string, options: { reset?: boolean } = {}): Promise<void> => {
+  const load = async (id: string, options: { reset?: boolean; fresh?: boolean } = {}): Promise<void> => {
     pilgrimageId = id
     started = true
     if (!options.reset && loading.value) return
@@ -126,6 +127,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       ...(search ? { search } : {}),
       ...(order ? { sort: order } : {}),
       ...(selectedCategory ? { category: selectedCategory } : {}),
+      ...(options.fresh ? { fresh: true } : {}),
     })
     if (current !== requestId) return
     loading.value = false

@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageDocument } from '@ordynariat/shared'
 import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
-import { COLLECTIONS } from '@ordynariat/shared'
+import { COLLECTIONS, apiBaseForPage } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
@@ -69,7 +69,7 @@ const moveTitle = computed(
 
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const docHref = (doc: PilgrimageDocument): string | undefined => {
-  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   if (doc.file && base) return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file)
   return doc.fileUrl
 }
@@ -404,10 +404,13 @@ useRefreshOnResume(() => {
       </template>
       <template #body-cell-published="props">
         <q-td :props="props">
-          <q-icon
-            :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
-            :color="props.row.isPublished ? 'positive' : 'grey'"
-          />
+          <div class="row items-center no-wrap q-gutter-x-xs">
+            <q-icon
+              :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
+              :color="props.row.isPublished ? 'positive' : 'grey'"
+            />
+            <span>{{ props.row.isPublished ? t('common.yes') : t('common.no') }}</span>
+          </div>
         </q-td>
       </template>
       <template #body-cell-actions="props">
@@ -453,11 +456,12 @@ useRefreshOnResume(() => {
           </div>
           <div class="rtc-field">
             <span class="rtc-label">{{ t('documents.published') }}</span>
-            <span class="rtc-value">
+            <span class="rtc-value row items-center no-wrap q-gutter-x-xs">
               <q-icon
                 :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
                 :color="props.row.isPublished ? 'positive' : 'grey'"
               />
+              <span>{{ props.row.isPublished ? t('common.yes') : t('common.no') }}</span>
             </span>
           </div>
           <template #actions>

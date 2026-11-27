@@ -447,4 +447,24 @@ describe('DocumentsView - eksport CSV', () => {
     expect(downloadCsv).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('pokazuje czytelną etykietę Tak / Nie w kolumnie Widoczny dla pielgrzymów', async () => {
+    await setGrid(false)
+    repos.documents.listPage.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        items: [
+          { ...docItem('d1', 'Opublikowany'), isPublished: true },
+          { ...docItem('d2', 'Szkic'), isPublished: false },
+        ],
+        totalItems: 2,
+        page: 1,
+      },
+    })
+    const wrapper = await mountDocuments()
+
+    expect(wrapper.text()).toContain(String(i18n.global.t('common.yes')))
+    expect(wrapper.text()).toContain(String(i18n.global.t('common.no')))
+    wrapper.unmount()
+  })
 })

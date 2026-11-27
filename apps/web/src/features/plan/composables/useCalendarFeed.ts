@@ -5,7 +5,7 @@
  * nigdy w `localStorage` ani w cache IndexedDB.
  */
 import { ref, type Ref } from 'vue'
-import { fail, ok } from '@ordynariat/shared'
+import { apiBaseForPage, fail, ok } from '@ordynariat/shared'
 import type { AppError, Result } from '@ordynariat/shared'
 import type { Repositories } from '@ordynariat/api-client'
 import { resolveFeedOrigin } from '@/features/plan/utils/calendarSubscription'
@@ -46,7 +46,8 @@ export const useCalendarFeed = (): {
         const pageOrigin = globalThis.location?.origin ?? ''
         let apiOrigin = pageOrigin
         try {
-          apiOrigin = new URL(import.meta.env.VITE_PB_URL ?? pageOrigin, pageOrigin).origin
+          const configured = apiBaseForPage(import.meta.env.VITE_PB_URL ?? pageOrigin, pageOrigin)
+          apiOrigin = new URL(configured || pageOrigin, pageOrigin).origin
         } catch {
           apiOrigin = pageOrigin
         }

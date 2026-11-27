@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildPublicAppUrl, isDeviceReachableHttpUrl, resolveRedistributableUrl } from '../publicLinks'
 
 type MutableWindow = Window & { cordova?: unknown }
 
 afterEach(() => {
   delete (window as MutableWindow).cordova
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe('isDeviceReachableHttpUrl', () => {
@@ -60,6 +62,14 @@ describe('resolveRedistributableUrl', () => {
   it('ścieżkę /api/ może oprzeć na VITE_PB_URL (emulator)', () => {
     expect(resolveRedistributableUrl('/api/files/d1/a.pdf', '', 'http://10.0.2.2:8080')).toBe(
       'http://10.0.2.2:8080/api/files/d1/a.pdf',
+    )
+  })
+
+  it('przepisuje loopbackowy VITE_PB_URL na origin strony z sieci lokalnej', () => {
+    vi.stubEnv('VITE_PB_URL', 'http://localhost:8080')
+    vi.stubGlobal('location', { origin: 'http://192.168.1.50:8080' })
+    expect(resolveRedistributableUrl('/api/files/d1/a.pdf', '')).toBe(
+      'http://192.168.1.50:8080/api/files/d1/a.pdf',
     )
   })
 })

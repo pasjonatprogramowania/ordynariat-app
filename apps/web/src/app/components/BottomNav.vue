@@ -3,12 +3,24 @@
  * Dolna nawigacja mobilna - ładowana po pierwszym renderze (P-09).
  * QTab/QRouteTab (z TouchPan) nie jest potrzebny do pierwszego malowania.
  */
-import { useI18n } from 'vue-i18n'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useChatStore } from '@/stores/chat'
 
 const { t } = useI18n()
+const route = useRoute()
 const chat = useChatStore()
+
+const activeTab = computed(() => {
+  const name = route.name as string | undefined
+  if (name === 'plan' || name === 'plan-event') return 'plan'
+  if (name === 'modlitwy' || name === 'modlitwa') return 'modlitwy'
+  if (name === 'spiewnik' || name === 'utwor') return 'spiewnik'
+  if (name === 'mapa' || name === 'mapa-punkty') return 'mapa'
+  if (name === 'chat' || name === 'chat-room') return 'chat'
+  return ''
+})
 
 /** Liczba nieprzeczytanych wiadomości - plomba przy ikonie czatu. */
 const unread = computed(() => chat.totalUnread)
@@ -16,32 +28,37 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 </script>
 
 <template>
-  <q-tabs align="justify" no-caps style="min-height: 48px" data-testid="bottom-nav">
+  <q-tabs :model-value="activeTab" align="justify" no-caps style="min-height: 48px" data-testid="bottom-nav">
     <q-route-tab
+      name="plan"
       :to="{ name: 'plan' }"
       icon="mdi-calendar-month"
       :label="t('nav.plan')"
       style="min-height: 44px"
     />
     <q-route-tab
+      name="modlitwy"
       :to="{ name: 'modlitwy' }"
       icon="mdi-book-open-variant"
       :label="t('nav.prayers')"
       style="min-height: 44px"
     />
     <q-route-tab
+      name="spiewnik"
       :to="{ name: 'spiewnik' }"
       icon="mdi-music-note"
       :label="t('nav.songbook')"
       style="min-height: 44px"
     />
     <q-route-tab
+      name="mapa"
       :to="{ name: 'mapa' }"
       icon="mdi-map-outline"
       :label="t('nav.map')"
       style="min-height: 44px"
     />
     <q-route-tab
+      name="chat"
       :to="{ name: 'chat' }"
       icon="mdi-chat-outline"
       :label="t('nav.chat')"

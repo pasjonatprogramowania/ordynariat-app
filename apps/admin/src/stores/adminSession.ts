@@ -17,6 +17,7 @@ import {
 import type { AuthSession, PendingOtp, Result, User } from '@ordynariat/shared'
 import {
   API_TIMEOUT_MS,
+  apiBaseForPage,
   browserLocalStorage,
   fail,
   ok,
@@ -29,7 +30,12 @@ import {
   writePendingOtp,
 } from '@ordynariat/shared'
 
-const apiUrl = (): string => import.meta.env.VITE_PB_URL ?? 'http://localhost:8090'
+// Na telefonie w sieci lokalnej `localhost` z builda oznacza sam telefon,
+// a API jest pod tym samym originem co strona (Caddy proxuje `/api/*`).
+const apiUrl = (): string =>
+  import.meta.env.VITE_PB_URL
+    ? apiBaseForPage(import.meta.env.VITE_PB_URL, globalThis.location?.origin ?? '')
+    : 'http://localhost:8090'
 
 /** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
 const DEMO_OTP_ID = 'demo'

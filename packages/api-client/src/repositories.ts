@@ -631,7 +631,39 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
       `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}${filterScope}`,
       () => this.listPageRecords(this.collection, this.decoder, query),
       this.cacheNamespace,
+      { fresh: options.fresh === true },
     )
+  }
+
+  private findCachedItemBySlug(pilgrimageId: string, slug: string): T | null {
+    let store: Storage | null = null
+    try {
+      store = typeof localStorage === 'undefined' ? null : localStorage
+    } catch {
+      return null
+    }
+    if (!store) return null
+    const basePrefix = `${cacheKey(this.collection, '', this.cacheNamespace)}:`
+    const ttl = ttlFor(this.collection)
+    for (const k of Object.keys(store)) {
+      if (!k.startsWith(basePrefix)) continue
+      const suffix = k.slice(basePrefix.length)
+      if (pilgrimageId && !suffix.startsWith(`${pilgrimageId}:`) && !suffix.startsWith('public:')) {
+        continue
+      }
+      const entry = readCache<Paginated<T>>(k, ttl, true)
+      const items = entry?.data?.items
+      if (!Array.isArray(items)) continue
+      const match = items.find(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          'slug' in item &&
+          (item as { slug?: unknown }).slug === slug,
+      )
+      if (match) return match
+    }
+    return null
   }
 
   /** Kategorie treści pielgrzymki (bez duplikatów, alfabetycznie) - do filtra UI. */
@@ -642,10 +674,15 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
       async () => {
         try {
           const values = new Set<string>()
-          let page = 1
-          let totalPages = 1
-          do {
-            const response = await this.client.list<{ category?: string }>(this.collection, {
+          const collect = (items: ReadonlyArray<{ category?: string }>): void => {
+            for (const item of items) {
+              if (typeof item.category === 'string' && item.category.trim()) {
+                values.add(item.category.trim())
+              }
+            }
+          }
+          const fetchPage = (page: number) =>
+            this.client.list<{ category?: string }>(this.collection, {
               query: {
                 page,
                 perPage: 500,
@@ -653,14 +690,17 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
                 ...(pilgrimageId ? { filter: escapedPilgrimageFilter(pilgrimageId) } : {}),
               },
             })
-            for (const item of response.items) {
-              if (typeof item.category === 'string' && item.category.trim()) {
-                values.add(item.category.trim())
-              }
+          const first = await fetchPage(1)
+          collect(first.items)
+          const concurrency = 4
+          for (let start = 2; start <= first.totalPages; start += concurrency) {
+            const pages: Promise<{ items: { category?: string }[] }>[] = []
+            for (let p = start; p < start + concurrency && p <= first.totalPages; p++) {
+              pages.push(fetchPage(p))
             }
-            totalPages = response.totalPages
-            page += 1
-          } while (page <= totalPages)
+            const results = await Promise.all(pages)
+            for (const res of results) collect(res.items)
+          }
           return ok([...values].sort((a, b) => a.localeCompare(b, 'pl')))
         } catch (error) {
           return fail(toAppError(error))
@@ -681,23 +721,28 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     slug: string,
     notFoundMessage: string,
   ): Promise<Result<T>> {
-    return cachedResultOnce(
+    const result = await cachedResultOnce(
       this.collection,
       `${pilgrimageId || 'public'}:item:${slug}`,
       async () => {
-        const result = await this.listPageRecords(this.collection, this.decoder, {
+        const response = await this.listPageRecords(this.collection, this.decoder, {
           page: 1,
           perPage: 1,
           filter: `${pilgrimageId ? escapedPilgrimageFilter(pilgrimageId) + ' && ' : ''}slug = "${escapeFilterValue(slug)}"`,
         })
-        if (!result.ok) return result
-        const found = result.data.items[0]
+        if (!response.ok) return response
+        const found = response.data.items[0]
         return found
           ? ok(found)
           : fail({ kind: 'server', message: notFoundMessage, status: 404, retryable: false })
       },
       this.cacheNamespace,
     )
+    if (!result.ok && result.error.retryable) {
+      const fromPages = this.findCachedItemBySlug(pilgrimageId, slug)
+      if (fromPages) return { ok: true, data: fromPages, stale: true }
+    }
+    return result
   }
 
   async getById(id: string): Promise<Result<T>> {

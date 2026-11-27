@@ -43,7 +43,7 @@ const submit = async (): Promise<void> => {
       <q-banner v-if="route.query.expired" dense class="bg-warning text-white q-mb-md">
         {{ t('auth.codeExpired') }}
       </q-banner>
-      <q-banner v-if="route.query.redirect" dense class="bg-warning text-white q-mb-md">
+      <q-banner v-if="route.query.reason === 'expired'" dense class="bg-warning text-white q-mb-md">
         {{ t('auth.sessionExpired') }}
       </q-banner>
 

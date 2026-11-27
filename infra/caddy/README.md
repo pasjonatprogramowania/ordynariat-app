@@ -54,6 +54,29 @@ Na produkcji pierwszy start Caddy wymaga otwartych portow 80 i 443
 (weryfikacja ACME). Nie testuj konfiguracji na domenie produkcyjnej —
 uzyj staging (D-13).
 
+## Dostep z sieci lokalnej (dev)
+
+Stos dev publikuje Caddy na wszystkich interfejsach (`8080:80`), wiec strona
+jest osiagalna z telefonu w tej samej sieci pod `http://<IP-komputera>:8080`
+(panel: `http://<IP-komputera>:8080/admin/`). IP sprawdzisz przez `ipconfig`.
+
+Build dev ma `VITE_PB_URL=http://localhost:8080`, ale aplikacja podmienia
+loopback na origin strony (`apiBaseForPage` w `packages/shared`), wiec nie
+trzeba znac IP przed budowaniem — wystarczy `npm run docker:up`.
+`npm run dev -- --host` (Vite bez Caddy) nadal wymaga
+`VITE_PB_URL=http://<IP>:8090`, bo Vite nie proxuje `/api`.
+
+Jesli inne urzadzenie nie laczy, sprawdz profil sieci i regule zapory:
+
+```powershell
+Get-NetConnectionProfile   # siec musi byc w profilu Private
+New-NetFirewallRule -DisplayName "Ordynariat dev 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+```
+
+Ograniczenie: `http://<IP>` nie jest secure context, wiec service worker
+(offline) i push nie zarejestruja sie. Pelne PWA wymaga HTTPS — domena albo
+Caddy z `tls internal` i zaakceptowanym certyfikatem na urzadzeniu.
+
 ## Staging: Basic Auth
 
 Na stagingu katalog `/etc/caddy/extra/` zawiera `staging.caddy` (montuje go

@@ -24,6 +24,7 @@ async function mountView() {
       { path: '/logowanie', name: 'logowanie', component: LoginView },
       { path: '/logowanie-kod', name: 'logowanie-kod', component: { template: '<div />' } },
       { path: '/plan', name: 'plan', component: { template: '<div />' } },
+      { path: '/modlitwy', name: 'modlitwy', component: { template: '<div />' } },
     ],
   })
   await router.push('/logowanie')
@@ -71,5 +72,13 @@ describe('LoginView', () => {
 
     expect(sessionState.requestOtp).toHaveBeenCalledWith('jan@example.com')
     expect(router.currentRoute.value.name).toBe('logowanie-kod')
+  })
+
+  it('przycisk Anuluj kieruje do publicznego widoku Modlitwy (bez pętli redirect na /plan)', async () => {
+    const { wrapper } = await mountView()
+    const links = wrapper.findAll('a')
+    const cancel = links.find((a) => a.text().includes('Anuluj'))
+    expect(cancel).toBeDefined()
+    expect(cancel?.attributes('href')).toBe('/modlitwy')
   })
 })

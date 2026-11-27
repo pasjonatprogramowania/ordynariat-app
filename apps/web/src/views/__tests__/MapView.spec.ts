@@ -63,6 +63,7 @@ const { state, leaflet, proxies } = vi.hoisted(() => {
       maps,
       makeLayer,
       makeMap,
+      divIcon: vi.fn(() => ({})),
       map: vi.fn(() => makeMap()),
       layerGroup: vi.fn(() => {
         const layer = makeLayer()
@@ -108,7 +109,7 @@ vi.mock('leaflet', () => {
       layerGroup: leaflet.layerGroup,
       control: { zoom: () => ({ addTo: vi.fn() }) },
       tileLayer: () => ({ addTo: vi.fn() }),
-      divIcon: vi.fn(() => ({})),
+      divIcon: leaflet.divIcon,
       marker,
       polyline: marker,
       circleMarker: marker,
@@ -121,7 +122,10 @@ vi.mock('leaflet', () => {
 async function mountMap() {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/mapa', name: 'mapa', component: MapView }],
+    routes: [
+      { path: '/mapa', name: 'mapa', component: MapView },
+      { path: '/mapa/punkty', name: 'mapa-punkty', component: { template: '<div />' } },
+    ],
   })
   await router.push('/mapa')
   await router.isReady()
@@ -233,6 +237,32 @@ describe('MapView - focusPoint przez kontener AppShell', () => {
     expect(scrollToElementMock).toHaveBeenCalledTimes(1)
     expect(scrollToElementMock.mock.calls[0]![0]).toBeInstanceOf(Element)
     expect(spy).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('udostępnia przycisk prowadzący do moich punktów mapy (/mapa/punkty)', async () => {
+    proxies.session.isAuthenticated = true
+    const wrapper = await mountMap()
+
+    const link = wrapper.find('[data-testid="map-saved-points-btn"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('/mapa/punkty')
+    wrapper.unmount()
+  })
+
+  it('markery pinezek i klastrów mają co najmniej 44x44px strefy dotyku', async () => {
+    proxies.session.isAuthenticated = true
+    state.library.mapPoints = [{ id: 'p1', name: 'Punkt A', lat: 52.2, lng: 21.1, category: 'inne' }]
+    const wrapper = await mountMap()
+
+    expect(leaflet.divIcon).toHaveBeenCalled()
+    for (const call of leaflet.divIcon.mock.calls as unknown as Array<[{ iconSize?: [number, number] }]>) {
+      const size = call[0]?.iconSize
+      if (size) {
+        expect(size[0]).toBeGreaterThanOrEqual(44)
+        expect(size[1]).toBeGreaterThanOrEqual(44)
+      }
+    }
     wrapper.unmount()
   })
 })

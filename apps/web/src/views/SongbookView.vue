@@ -62,20 +62,20 @@ const onCategory = async (value: string): Promise<void> => {
 
 /** Pierwsza strona przy wejściu i przy zmianie pielgrzymki. */
 const start = async (id?: string): Promise<void> => {
-  const source = id ?? pilgrimage.active?.id ?? ''
+  const source = id ?? (pilgrimage.active?.id || pilgrimage.activeId || '')
   await Promise.all([library.songs.load(source, { reset: true }), library.loadSongCategories(source)])
   scroller.value?.reset()
 }
-watch(() => pilgrimage.active?.id, start, { immediate: true })
+watch(() => pilgrimage.active?.id || pilgrimage.activeId, start, { immediate: true })
 
 const onLoad = async (_index: number, done?: (stop?: boolean) => void): Promise<void> => {
-  const source = pilgrimage.active?.id ?? ''
+  const source = pilgrimage.active?.id || pilgrimage.activeId || ''
   await library.songs.load(source)
   done?.(!library.songs.hasMore)
 }
 
 const retry = (): void => {
-  const source = pilgrimage.active?.id ?? ''
+  const source = pilgrimage.active?.id || pilgrimage.activeId || ''
   void library.songs.load(source)
 }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPocketBaseClient } from './client.js'
 import {
   decodeJwtPayload,
+  isTokenExpired,
   SessionStore,
   sessionTokenKey,
   sessionUserKey,
@@ -176,5 +177,16 @@ describe('SessionStore', () => {
     if (!result.ok) {
       expect(result.error.kind).toBe('unauthorized')
     }
+  })
+
+  it('isTokenExpired wykrywa przeterminowany token JWT i przepuszcza ważny lub bez exp', () => {
+    const now = 1_700_000_000_000
+    const expired = fakeJwt({ id: 'u1', exp: Math.floor(now / 1000) - 60 })
+    const valid = fakeJwt({ id: 'u1', exp: Math.floor(now / 1000) + 3600 })
+    const noExp = fakeJwt({ id: 'u1' })
+
+    expect(isTokenExpired(expired, now)).toBe(true)
+    expect(isTokenExpired(valid, now)).toBe(false)
+    expect(isTokenExpired(noExp, now)).toBe(false)
   })
 })

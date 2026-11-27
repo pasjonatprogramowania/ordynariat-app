@@ -33,7 +33,7 @@ const readOfflineContacts = (): Person[] => {
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
 
-const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
+const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId)
 
 const telHref = (phone: string): string => `tel:${phone.replace(/\s/g, '')}`
 
@@ -62,6 +62,11 @@ const fetchPeople = async (): Promise<void> => {
       return
     }
     people.value = result.data
+    try {
+      useOfflineStore().saveContacts(result.data)
+    } catch {
+      /* brak aktywnej Pinii w lekkim teście */
+    }
   } finally {
     if (current === requestId) loading.value = false
   }

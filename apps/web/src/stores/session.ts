@@ -10,6 +10,7 @@ import { createPocketBaseClient, expiresAtFromToken, SessionStore } from '@ordyn
 import type { AuthSession, PendingOtp, Result, User } from '@ordynariat/shared'
 import {
   API_TIMEOUT_MS,
+  apiBaseForPage,
   browserLocalStorage,
   pendingOtpExpiresAt,
   readPendingOtp,
@@ -21,7 +22,9 @@ type Repositories = ReturnType<(typeof import('@ordynariat/api-client'))['create
 
 const apiUrl = (): string => {
   const configured = import.meta.env.VITE_PB_URL
-  if (configured) return configured
+  // Na telefonie w sieci lokalnej `localhost` z builda oznacza sam telefon,
+  // a API jest pod tym samym originem co strona (Caddy proxuje `/api/*`).
+  if (configured) return apiBaseForPage(configured, globalThis.location?.origin ?? '')
   // Dev korzysta z lokalnego API; build produkcyjny bez VITE_PB_URL jest błędem.
   if (import.meta.env.DEV) return 'http://localhost:8090'
   throw new Error('Brak VITE_PB_URL w buildzie produkcyjnym')
@@ -54,7 +57,12 @@ export const useSessionStore = defineStore('session', () => {
    * krytycznej ścieżki startu (issue #168). Obietnica jest współdzielona.
    */
   const loadRepos = (): Promise<Repositories> =>
-    (reposPromise ??= import('@ordynariat/api-client').then((m) => m.createRepositories(sessionClient)))
+    (reposPromise ??= import('@ordynariat/api-client')
+      .then((m) => m.createRepositories(sessionClient))
+      .catch((error) => {
+        reposPromise = null
+        throw error
+      }))
 
   const user = ref<User | null>(session.user)
   /** Token musi być reaktywny - inaczej isAuthenticated nie odświeża się po OTP. */

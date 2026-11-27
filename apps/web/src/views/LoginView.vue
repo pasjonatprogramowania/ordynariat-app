@@ -85,7 +85,7 @@ const submit = async (): Promise<void> => {
         no-caps
         class="full-width q-mt-sm"
         :label="t('common.cancel')"
-        :to="{ name: 'plan' }"
+        :to="{ name: 'modlitwy' }"
       />
 
       <p v-if="demoEnabled" class="text-caption text-grey-7 q-mt-md" data-testid="login-demo-hint">

@@ -5,15 +5,24 @@ import { test, expect } from '@playwright/test'
 test.describe('Widoki mobilne (Pixel 7)', () => {
   test.skip(({ isMobile }) => !isMobile, 'tylko projekt mobilny')
 
-  for (const path of ['/plan', '/spiewnik', '/dokumenty']) {
-    test(`${path} renderuje się bez poziomego przewijania`, async ({ page }) => {
+  for (const path of ['/logowanie', '/spiewnik', '/modlitwy', '/zapisane-offline']) {
+    test(`${path} renderuje się bez poziomego przewijania i z polami >= 16px`, async ({ page }) => {
       await page.goto(path)
 
       await expect(page.locator('#app')).toBeVisible()
       await expect(page.locator('.q-page').first()).toBeVisible()
 
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-      expect(overflow).toBeLessThanOrEqual(1)
+      const metrics = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        inputsUnder16: [...document.querySelectorAll('input, textarea')]
+          .filter((el) => {
+            const rect = el.getBoundingClientRect()
+            return rect.width > 0 && rect.height > 0 && parseFloat(getComputedStyle(el).fontSize) < 16
+          })
+          .map((el) => ({ tag: el.tagName, fs: getComputedStyle(el).fontSize })),
+      }))
+      expect(metrics.overflow).toBeLessThanOrEqual(1)
+      expect(metrics.inputsUnder16).toEqual([])
     })
   }
 

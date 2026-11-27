@@ -63,6 +63,7 @@ const time = (value?: string): string => {
         <a
           v-if="event.contactPhone"
           class="text-body2 text-accent"
+          style="display: inline-flex; align-items: center; min-height: 44px"
           :href="`tel:${event.contactPhone.replace(/\s/g, '')}`"
         >
           {{ event.contactPhone }}

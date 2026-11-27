@@ -9,6 +9,31 @@
  */
 export { maskEmail } from './logging/maskEmail.js'
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+const isHttpUrl = (url: URL): boolean => url.protocol === 'http:' || url.protocol === 'https:'
+
+/**
+ * Bazowy adres API widziany z bieżącego urządzenia.
+ *
+ * Build dev wskazuje `localhost`, co na telefonie w sieci lokalnej oznacza sam
+ * telefon. Gdy strona działa z innego hosta, API jest pod tym samym originem
+ * co strona (Caddy proxuje `/api/*`), więc podmieniamy tylko adres loopback.
+ */
+export const apiBaseForPage = (configured: string, pageOrigin: string): string => {
+  try {
+    const api = new URL(configured)
+    const page = new URL(pageOrigin)
+    return isHttpUrl(api) &&
+      isHttpUrl(page) &&
+      LOOPBACK_HOSTS.has(api.hostname) &&
+      !LOOPBACK_HOSTS.has(page.hostname)
+      ? page.origin
+      : configured
+  } catch {
+    return configured
+  }
+}
+
 /** Normalizuje tekst do wyszukiwania: bez wielkości liter i polskich znaków. */
 export const normalizeSearchText = (value: string): string =>
   value

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChatRoom } from '@ordynariat/shared'
-import { QBanner, QBtn, QIcon, QInput, QPage, QSpinner } from 'quasar'
+import { QBanner, QBtn, QIcon, QInput, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
 import { formatChatTime, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
 import { useChatText } from './useChatText.js'
@@ -118,7 +118,7 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
 </script>
 
 <template>
-  <QPage class="chat-list-page">
+  <div class="chat-list-page">
     <QBanner
       v-if="offline && showOfflineBanner"
       dense
@@ -141,6 +141,7 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           clearable
           class="col"
           :placeholder="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
+          :aria-label="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
           input-style="font-size:16px;"
           data-testid="chat-search-input"
         >
@@ -154,18 +155,17 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
             v-if="canCreateGroupChat"
             flat
             round
-            dense
             icon="mdi-account-group-outline"
             class="chat-filter-toggle"
             data-testid="chat-new-group-btn"
             :aria-label="t('chat.group.newButton', 'Nowy czat grupy')"
             :title="t('chat.group.newButton', 'Nowy czat grupy')"
+            style="min-width: 44px; min-height: 44px"
             @click.stop="emit('openNewGroupChat')"
           />
           <QBtn
             flat
             round
-            dense
             icon="mdi-filter-variant"
             :color="filter !== 'all' ? 'primary' : undefined"
             class="chat-filter-toggle"
@@ -312,5 +312,5 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
         </button>
       </div>
     </div>
-  </QPage>
+  </div>
 </template>

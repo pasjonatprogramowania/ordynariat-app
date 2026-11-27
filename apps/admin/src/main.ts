@@ -59,3 +59,18 @@ adminClient.onUnauthorized = createUnauthorizedHandler({
 })
 
 app.mount('#app')
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', () => {
+    try {
+      const key = 'ordynariat:chunk-reload-ts'
+      const last = Number(sessionStorage.getItem(key) || '0')
+      if (Date.now() - last > 15_000) {
+        sessionStorage.setItem(key, String(Date.now()))
+        window.location.reload()
+      }
+    } catch {
+      window.location.reload()
+    }
+  })
+}

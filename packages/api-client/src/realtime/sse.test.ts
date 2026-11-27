@@ -94,4 +94,55 @@ describe('RealtimeClient', () => {
     expect(b.length).toBe(1)
     client.stop()
   })
+
+  it('nie planuje kolejnego reconnectu dla przerwanego połączenia po ponownym starcie', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        calls++
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+        })
+      }),
+    )
+
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    client.subscribe('chat_messages', () => {})
+    client.subscribe('chat_messages', () => {}) // lub ponowne connect przez unsub/sub
+    client.stop()
+    const unsub1 = client.subscribe('room_a', () => {})
+    unsub1()
+    client.subscribe('room_b', () => {})
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const callsBeforeTimer = calls
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(calls).toBe(callsBeforeTimer)
+    client.stop()
+    vi.useRealTimers()
+  })
+
+  it('nie wywołuje fetch gdy navigator.onLine === false i wznawia po zdarzeniu online', async () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    const fetchMock = vi.fn(async () => streamResponse([]))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    client.subscribe('chat_messages', () => {})
+    await Promise.resolve()
+
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+
+    vi.stubGlobal('navigator', { onLine: true })
+    window.dispatchEvent(new Event('online'))
+    await Promise.resolve()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    client.stop()
+  })
 })

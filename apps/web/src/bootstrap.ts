@@ -5,7 +5,7 @@
  * dzięki czemu pierwszy render nie czeka na parsowanie i wykonanie
  * ~180 kB gzip JS (P-09/P-10, ADR-0005 § 1).
  */
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Quasar } from 'quasar'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
@@ -136,7 +136,21 @@ export const bootstrap = async (): Promise<void> => {
   // czytają token od razu po reloadzie. Import dynamiczny trzyma api-client
   // poza grafem startowym (P-09, issue #168).
   const { useSessionStore } = await import('./stores/session')
+  const { useChatStore } = await import('./stores/chat')
   const session = useSessionStore()
+  const chat = useChatStore()
+  watch(
+    () => session.isAuthenticated,
+    (authenticated, prev) => {
+      if (prev && !authenticated) {
+        chat.stopRealtime()
+        chat.resetState()
+        if (router.currentRoute.value.meta.requiresAuth) {
+          void router.replace({ name: 'logowanie' })
+        }
+      }
+    },
+  )
   installAuthGuard(router, () => session)
   app.use(router)
   app.use(i18n)
@@ -160,6 +174,22 @@ export const bootstrap = async (): Promise<void> => {
   await yieldToMain()
 
   app.mount('#app')
+
+  // Po wdrożeniu nowej wersji PWA stare karty mogą mieć przestarzałe nazwy chunków.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('vite:preloadError', () => {
+      try {
+        const key = 'ordynariat:chunk-reload-ts'
+        const last = Number(sessionStorage.getItem(key) || '0')
+        if (Date.now() - last > 15_000) {
+          sessionStorage.setItem(key, String(Date.now()))
+          window.location.reload()
+        }
+      } catch {
+        window.location.reload()
+      }
+    })
+  }
 
   // Wariant C (ADR-0039, issue #307): stary WebView dostaje komunikat, nie cichą awarię.
   maybeShowUnsupportedWebViewBanner()

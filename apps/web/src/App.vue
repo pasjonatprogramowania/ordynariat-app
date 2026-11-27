@@ -10,12 +10,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { notifyLater } from '@/app/notifyLater'
 import { closeTopQuasarOverlay, installCordovaBackButton } from '@/app/backButton'
 import AppShell from '@ordynariat/ui/AppShell.vue'
+import NavDrawer from '@/app/components/NavDrawer.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 
 /** Nawigacja i wybór pielgrzymki poza krytyczną ścieżką startu (P-09). */
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
-const NavDrawer = defineAsyncComponent(() => import('@/app/components/NavDrawer.vue'))
 const BottomNav = defineAsyncComponent(() => import('@/app/components/BottomNav.vue'))
 const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/OfflineQueueBanner.vue'))
 
@@ -45,6 +45,7 @@ const title = computed(() => {
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')
   if (name === 'zapis') return t('signup.title')
   if (name === 'moje-konto') return t('account.title')
+  if (name === 'zapisane-offline') return t('offline.title')
   if (name === 'nie-znaleziono') return t('notFound.title')
   return t('common.appTitle')
 })

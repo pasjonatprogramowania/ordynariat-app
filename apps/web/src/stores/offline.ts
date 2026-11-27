@@ -215,6 +215,20 @@ export const useOfflineStore = defineStore('offline', () => {
     persist()
   }
 
+  const saveContacts = (items: Person[]): void => {
+    ensureLoaded()
+    contacts.value = items.map((person) => ({ ...person }))
+    personalSavedAt.value = new Date().toISOString()
+    persist()
+  }
+
+  const saveDocuments = (items: PilgrimageDocument[]): void => {
+    ensureLoaded()
+    documents.value = items.map((doc) => ({ ...doc }))
+    personalSavedAt.value = new Date().toISOString()
+    persist()
+  }
+
   /** Czyści wyłącznie dane osobowe - przypięte pieśni i modlitwy zostają. */
   const clearPersonal = (): void => {
     ensureLoaded()
@@ -271,6 +285,8 @@ export const useOfflineStore = defineStore('offline', () => {
     pinPrayer,
     unpinPrayer,
     savePilgrimageData,
+    saveContacts,
+    saveDocuments,
     clearPersonal,
     setLastSyncAt,
     clear,

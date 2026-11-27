@@ -28,6 +28,27 @@ test.describe('offline', () => {
     await goOnline(page)
   })
 
+  test('przeglądany śpiewnik i nieotwierany wcześniej detal pieśni działają offline po reloadzie', async ({
+    page,
+  }) => {
+    await page.goto('/spiewnik')
+    const firstSong = page.locator('.q-page .q-list a.q-item[href^="/spiewnik/"]').first()
+    await expect(firstSong).toBeVisible({ timeout: 15_000 })
+    const songTitle = ((await firstSong.locator('.q-item__label').first().textContent()) ?? '').trim()
+    expect(songTitle.length).toBeGreaterThan(0)
+    await waitForServiceWorker(page)
+
+    await goOffline(page)
+    await page.reload()
+    await expect(page.getByTestId('network-offline-text')).toBeVisible()
+    const offlineSong = page.locator('.q-page .q-list a.q-item[href^="/spiewnik/"]').first()
+    await expect(offlineSong).toBeVisible({ timeout: 15_000 })
+    await offlineSong.click()
+    await expect(page).toHaveURL(/\/spiewnik\/.+/)
+    await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 })
+    await goOnline(page)
+  })
+
   // Wolny test z natury: login OTP + offline + flush z 30 s oknem na zniknięcie
   // bannera. test.slow() potraja budżet (30 s → 90 s) zamiast spać.
   test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page, request }) => {

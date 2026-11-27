@@ -37,7 +37,8 @@
     "data": "Dane pielgrzymki",
     "syncAll": "Zapisz dane pielgrzymki offline",
     "syncDone": "Dane pielgrzymki zapisane.",
-    "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie."
+    "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie.",
+    "loginRequired": "Zaloguj się, aby zapisać dane pielgrzymki offline."
   },
   "nav": {
     "plan": "Plan",
@@ -249,6 +250,7 @@
     "file": "Pobierz plik",
     "link": "Otwórz link",
     "author": "Autor",
+    "defaultAuthor": "Organizator",
     "publishedAt": "Opublikowano"
   },
   "documents": {

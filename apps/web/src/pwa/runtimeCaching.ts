@@ -2,7 +2,7 @@
  * Strategie Workbox dla żądań API (ADR-0005 § 2, ADR-0010 § 6).
  *
  * Zasada: każda nowa kolekcja MUSI być jawnie przypisana do jednej z grup -
- * cache'owalna konfiguracja (NetworkFirst 3 s) albo dane osobowe (NetworkOnly).
+ * cache'owalna konfiguracja (NetworkFirst 2 s) albo dane osobowe (NetworkOnly).
  * Brak wpisu = brak cache, nigdy „domyślne cache-first".
  *
  * Ten plik jest importowany przez `vite.config.ts` i przez testy, więc
@@ -102,12 +102,12 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
   },
   // 3. Zapis nigdy nie jest cache'owany - jawne reguły dokumentują decyzję.
   ...writeRules,
-  // 4. Konfiguracja pielgrzymki: sieć do 3 s, potem odpowiedź z cache.
+  // 4. Konfiguracja pielgrzymki: sieć do 2 s, potem odpowiedź z cache.
   {
     urlPattern: CACHEABLE_API_PATTERN,
     handler: 'NetworkFirst',
     options: {
-      networkTimeoutSeconds: 3,
+      networkTimeoutSeconds: 2,
       cacheName: CACHE_NAMES.api,
       expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
       cacheableResponse: { statuses: [200] },

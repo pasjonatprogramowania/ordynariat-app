@@ -237,17 +237,21 @@ body.body--dark .bg-warning {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* iOS Safari robi auto-zoom, gdy pole ma mniej niż 16 px. */
-@media (max-width: 600px) {
-  .q-field__native,
-  .q-field__input {
-    font-size: max(16px, 0.875rem);
-  }
+/* iOS Safari auto-zoom oraz minimalna czytelność pól formularza na wszystkich ekranach. */
+.q-field__native,
+.q-field__input {
+  font-size: max(16px, 0.875rem);
 }
 
-/* Filtry mapy i inne kontrolki dotykowe: minimum 44 px. */
+/* Filtry mapy, checkboxy tabel i inne kontrolki dotykowe: minimum 44 px. */
 .q-chip--clickable {
   min-height: 44px;
+}
+
+.q-table .q-checkbox {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
 }
 
 /* Miękka geometria: karty, pola i przyciski nie są już ostre jak papier. */
@@ -561,7 +565,8 @@ body.body--dark .q-btn--outline:before {
 }
 
 .q-page-container > .q-page:has(.chat-room-page),
-.q-page.chat-room-page {
+.q-page.chat-room-page,
+.chat-room-page {
   flex: 1 1 0 !important;
   height: 100% !important;
   max-height: 100% !important;
@@ -1638,7 +1643,9 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 /* Czat ma wypełniać całą szerokość — bez paddingu q-page (mobile 8/16 px). */
 .q-page.chat-list-page,
-.q-page.chat-room-page {
+.q-page.chat-room-page,
+.chat-list-page,
+.chat-room-page {
   padding: 0 !important;
 }
 
@@ -1806,8 +1813,8 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-composer .q-btn {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .chat-composer .q-icon {
@@ -1815,11 +1822,11 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-composer-input .q-field__control {
-  min-height: 30px;
+  min-height: 44px;
 }
 
 .chat-composer-input .q-field__native {
-  font-size: 13px;
+  font-size: 16px;
 }
 
 /* Wyrównanie przycisku Wroc do lewej krawedzi (bez wciecia q-layout-padding). */

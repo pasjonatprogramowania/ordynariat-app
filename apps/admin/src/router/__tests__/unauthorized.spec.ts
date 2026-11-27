@@ -28,7 +28,7 @@ describe('createUnauthorizedHandler', () => {
     expect(replace).toHaveBeenCalledTimes(1)
     expect(replace).toHaveBeenCalledWith({
       name: 'admin-login',
-      query: { redirect: '/pielgrzymki/1/uczestnicy' },
+      query: { redirect: '/pielgrzymki/1/uczestnicy', reason: 'expired' },
     })
 
     pending.resolve()

@@ -299,7 +299,7 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
         role: normStr(a.get('role')),
         id: normStr(a.id),
         pilgrimage: normStr(a.get('assigned_pilgrimage')),
-        superadmin: a.get('is_superadmin') === true,
+        superadmin: Boolean(a.get('is_superadmin')),
       }
     }
     if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()

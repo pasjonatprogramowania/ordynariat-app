@@ -29,7 +29,10 @@ export const createUnauthorizedHandler = (deps: UnauthorizedDeps): (() => void) 
 
     try {
       void Promise.resolve(
-        deps.replace({ name: 'admin-login', query: { redirect: deps.currentPath() } }),
+        deps.replace({
+          name: 'admin-login',
+          query: { redirect: deps.currentPath(), reason: 'expired' },
+        }),
       ).then(reset, reset)
     } catch {
       reset()

@@ -1,0 +1,14 @@
+{
+  "mode": "observe",
+  "maxBlocksPerSession": 2,
+  "checkTimeoutSeconds": 45,
+  "protectedPatterns": [
+    "REVIEW.md",
+    ".agents/hooks",
+    ".claude/hooks",
+    ".verify-gate.json",
+    ".agents/skills/verify/SKILL.md",
+    ".agents/reliability-checklist.md"
+  ],
+  "checks": ["npm run lint", "npm run test:unit"]
+}

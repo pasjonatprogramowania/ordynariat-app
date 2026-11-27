@@ -205,7 +205,8 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
  */
 export async function request<T>(base: string, path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
-  const retries = options.retries ?? (method === 'GET' ? 2 : 0)
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  const retries = offline ? 0 : (options.retries ?? (method === 'GET' ? 2 : 0))
   const delays = options.retryDelaysMs ?? RETRY_DELAYS_MS
   let lastError: ApiError | null = null
 

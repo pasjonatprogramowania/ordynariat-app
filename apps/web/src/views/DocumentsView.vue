@@ -7,7 +7,7 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import type { PilgrimageDocument } from '@ordynariat/shared'
-import { COLLECTIONS } from '@ordynariat/shared'
+import { COLLECTIONS, apiBaseForPage } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
@@ -39,7 +39,7 @@ const readOfflineDocuments = (): PilgrimageDocument[] => {
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
 
-const pilgrimageId = computed(() => pilgrimage.active?.id ?? '')
+const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId)
 
 const cleanExt = (url?: string): string => {
   if (!url) return ''
@@ -78,7 +78,7 @@ const isLocalPath = (url: string): boolean => !/^[a-z][a-z0-9+.-]*:\/\//i.test(u
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const storedUrl = (doc: PilgrimageDocument): string => {
   if (!doc.file) return ''
-  const base = (import.meta.env.VITE_PB_URL as string | undefined) ?? ''
+  const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   return base ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file) : ''
 }
 
@@ -125,6 +125,11 @@ const fetchDocuments = async (): Promise<void> => {
       return
     }
     documents.value = result.data.filter((doc) => doc.isPublished)
+    try {
+      useOfflineStore().saveDocuments(documents.value)
+    } catch {
+      /* brak aktywnej Pinii w lekkim teście */
+    }
   } finally {
     if (current === requestId) loading.value = false
   }

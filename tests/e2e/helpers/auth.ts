@@ -9,6 +9,9 @@
  * dlatego scenariusze używają unikalnych adresów (`uniqueEmail`), a panel
  * organizatora loguje się raz przez API (`apiLogin`) zamiast w każdym teście.
  */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
@@ -83,7 +86,26 @@ const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<
  * Scenariusze panelu potrzebują konta z rolą `admin`; logowanie przez UI
  * w każdym teście blokowałoby limit 60 s na adres.
  */
+const sessionCachePath = (email: string): string =>
+  join(tmpdir(), `ordynariat-e2e-session-${Buffer.from(email).toString('base64url')}.json`)
+
+const readCachedSession = async (request: APIRequestContext, email: string): Promise<TestSession | null> => {
+  try {
+    const cached = JSON.parse(readFileSync(sessionCachePath(email), 'utf8')) as Partial<TestSession>
+    if (!cached.token || !cached.user?.id) return null
+    const probe = await request.get(`/api/collections/users/records/${encodeURIComponent(cached.user.id)}`, {
+      headers: { Authorization: cached.token },
+    })
+    return probe.ok() ? (cached as TestSession) : null
+  } catch {
+    return null
+  }
+}
+
 export const apiLogin = async (request: APIRequestContext, email: string): Promise<TestSession> => {
+  const cached = await readCachedSession(request, email)
+  if (cached) return cached
+
   const otpResponse = await requestOtp(request, email)
   const { otpId } = (await otpResponse.json()) as { otpId: string }
   const code = await fetchLastOtp(request, email)
@@ -96,7 +118,13 @@ export const apiLogin = async (request: APIRequestContext, email: string): Promi
     token: string
     record: { id: string; email: string; role: string }
   }
-  return { token, user: { id: record.id, email: record.email, role: record.role } }
+  const session: TestSession = { token, user: { id: record.id, email: record.email, role: record.role } }
+  try {
+    writeFileSync(sessionCachePath(email), JSON.stringify(session), 'utf8')
+  } catch {
+    /* brak zapisu w tmp nie blokuje testu */
+  }
+  return session
 }
 
 /**

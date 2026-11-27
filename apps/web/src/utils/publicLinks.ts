@@ -5,6 +5,7 @@
  * ani tego adresu, ani względnych ścieżek `/documents/...` nie wolno wysyłać
  * do systemowej przeglądarki. Publiczny origin pochodzi z `VITE_PUBLIC_APP_URL`.
  */
+import { apiBaseForPage } from '@ordynariat/shared'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
@@ -45,7 +46,7 @@ export const buildPublicAppUrl = (path: string, base = publicAppBase()): string 
 
 /** Bazowy adres API widziany z urządzenia (kolejność: publiczna aplikacja, potem API). */
 const apiBase = (): string => {
-  const raw = import.meta.env.VITE_PB_URL
+  const raw = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   if (!raw) return ''
   try {
     const url = new URL(raw)
