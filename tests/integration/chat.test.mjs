@@ -620,6 +620,40 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
     })
     assert.equal(pinCreated.status, 200)
 
+    // (f1) chat_pins.updateRule: opiekun edytuje przypięcie własnej grupy,
+    // ale nie obcej; zwykły członek nie edytuje cudzego wpisu.
+    const guardianOwnPin = await api(
+      'PATCH',
+      `/api/collections/chat_pins/records/${pinCreated.body.id}`,
+      guardian.token,
+      { body: 'Przy bramie nr 4' },
+    )
+    assert.equal(guardianOwnPin.status, 200, 'opiekun własnej grupy może edytować przypięcie')
+
+    const p2PatchPin = await api(
+      'PATCH',
+      `/api/collections/chat_pins/records/${pinCreated.body.id}`,
+      p2.token,
+      { body: 'Nieautoryzowana zmiana' },
+    )
+    assert.ok(![200, 204].includes(p2PatchPin.status), 'zwykły członek nie edytuje cudzego przypięcia')
+
+    const g2Room = roomsAfter.body.items.find((r) => r.group === g2.body.id)
+    const g2Pin = await api('POST', '/api/collections/chat_pins/records', adminUser.token, {
+      room: g2Room.id,
+      pilgrimage: pilgrimage.id,
+      kind: 'announcement',
+      body: 'Ogłoszenie Grupy Drugiej',
+    })
+    assert.equal(g2Pin.status, 200)
+    const guardianForeignPin = await api(
+      'PATCH',
+      `/api/collections/chat_pins/records/${g2Pin.body.id}`,
+      guardian.token,
+      { body: 'Niedozwolona zmiana' },
+    )
+    assert.ok(![200, 204].includes(guardianForeignPin.status), 'opiekun nie edytuje przypięcia obcej grupy')
+
     const p2DeletePin = await api(
       'DELETE',
       `/api/collections/chat_pins/records/${pinCreated.body.id}`,
