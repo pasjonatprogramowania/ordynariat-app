@@ -393,12 +393,48 @@ body.body--dark .admin-dialog-actions {
 }
 
 /*
- * Tabele: zaokrąglone narożniki nagłówka i stopki. Wewnętrzna warstwa
+ * Tabele: zaokrąglone narożniki nagłówka i stopki, równe wyrównanie nagłówków i komórek,
+ * brak łamania strzałki sortowania pod tekst kolumny. Wewnętrzna warstwa
  * `.q-table__middle` nadal przewija się poziomo na telefonie.
  */
 .q-table__container,
 .q-table__card {
   border-radius: 16px;
+}
+
+.q-table thead th {
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.q-table thead th .q-table__sort-icon {
+  vertical-align: middle;
+}
+
+.q-table tbody td {
+  vertical-align: middle !important;
+  font-size: 0.9375rem;
+}
+
+.q-table tbody td.text-right {
+  white-space: nowrap;
+}
+
+.q-btn .q-btn__content {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1.2;
+}
+
+.q-btn .q-icon.on-left {
+  margin-right: 0;
+}
+
+.q-btn .q-icon.on-right {
+  margin-left: 0;
 }
 
 .q-table__container {

@@ -711,7 +711,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
       <div ref="mapEl" class="map-canvas" data-testid="admin-mappoints-map" />
     </div>
 
-    <p class="text-caption text-grey-7 q-mb-sm">{{ t('mapPoints.eventHint') }}</p>
+    <p class="text-body2 text-grey-7 q-mb-sm">{{ t('mapPoints.eventHint') }}</p>
 
     <div v-if="isGrid" class="row items-center q-mb-sm">
       <q-checkbox
@@ -737,29 +737,6 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
     <div class="utd-admin-bar">
       <q-btn
         v-if="canEdit"
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-mappoints-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-mappoints-export"
-        style="min-height: 44px"
-        @click="exportMapPoints"
-      />
-      <q-btn
-        v-if="canEdit"
         color="primary"
         no-caps
         icon="mdi-plus"
@@ -778,6 +755,31 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         :disable="points.length < 2"
         @click="openCreateRoute"
       />
+      <div class="utd-admin-bar__io">
+        <q-btn
+          v-if="canEdit"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-upload"
+          :label="t('common.import')"
+          class="utd-admin-bar__button"
+          data-testid="admin-mappoints-import-open"
+          style="min-height: 44px"
+          @click="importOpen = true"
+        />
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('common.export')"
+          class="utd-admin-bar__button"
+          data-testid="admin-mappoints-export"
+          style="min-height: 44px"
+          @click="exportMapPoints"
+        />
+      </div>
     </div>
 
     <q-table

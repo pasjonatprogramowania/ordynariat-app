@@ -19,6 +19,7 @@ import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
@@ -311,7 +312,7 @@ useRefreshOnResume(() => {
 
 <template>
   <div class="q-layout-padding">
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
+    <p class="text-body2 text-grey-7 q-mb-md">{{ t('context.label') }}: {{ activeName }}</p>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md" role="alert">
       {{ error }}
@@ -320,12 +321,21 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
-    <div v-if="isGrid" class="row items-center q-mb-sm">
+    <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
       <q-checkbox
         v-model="allSelected"
         :label="t('common.selectAll')"
         data-testid="admin-documents-select-all"
         style="min-width: 44px; min-height: 44px"
+      />
+      <AdminMobileSort
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="
+          (s) =>
+            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
+        "
       />
     </div>
 
@@ -343,29 +353,6 @@ useRefreshOnResume(() => {
 
     <div class="utd-admin-bar">
       <q-btn
-        v-if="canEdit"
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-upload"
-        :label="t('common.import')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-import-open"
-        style="min-height: 44px"
-        @click="importOpen = true"
-      />
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        icon="mdi-download"
-        :label="t('common.export')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-export"
-        style="min-height: 44px"
-        @click="exportDocuments"
-      />
-      <q-btn
         v-if="canCreate"
         color="primary"
         no-caps
@@ -375,6 +362,31 @@ useRefreshOnResume(() => {
         data-testid="admin-documents-create"
         @click="openCreate"
       />
+      <div class="utd-admin-bar__io">
+        <q-btn
+          v-if="canEdit"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-upload"
+          :label="t('common.import')"
+          class="utd-admin-bar__button"
+          data-testid="admin-documents-import-open"
+          style="min-height: 44px"
+          @click="importOpen = true"
+        />
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('common.export')"
+          class="utd-admin-bar__button"
+          data-testid="admin-documents-export"
+          style="min-height: 44px"
+          @click="exportDocuments"
+        />
+      </div>
     </div>
 
     <q-table

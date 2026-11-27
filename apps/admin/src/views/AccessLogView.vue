@@ -10,6 +10,7 @@ import { parseTimestamp, type AccessLog, type AccessLogAction } from '@ordynaria
 import { adminRepos } from '@/stores/adminSession'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 
 const { t, te } = useI18n()
@@ -194,7 +195,7 @@ onMounted(() => {
 <template>
   <div class="q-layout-padding">
     <!-- Retencja logów: 12 miesięcy (ADR-0010). -->
-    <p class="text-caption text-grey-7 q-mb-md">{{ t('accessLog.retention') }}</p>
+    <p class="text-body2 text-grey-7 q-mb-md">{{ t('accessLog.retention') }}</p>
 
     <div class="row q-col-gutter-sm q-mb-md">
       <div class="col-12 col-md-4">
@@ -228,12 +229,21 @@ onMounted(() => {
       </template>
     </q-banner>
 
-    <div v-if="isGrid" class="row items-center q-mb-sm">
+    <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
       <q-checkbox
         v-model="allSelected"
         :label="t('common.selectAll')"
         data-testid="admin-access-log-select-all"
         style="min-width: 44px; min-height: 44px"
+      />
+      <AdminMobileSort
+        :columns="columns"
+        :sort-by="pagination.sortBy"
+        :descending="pagination.descending"
+        @change="
+          (s) =>
+            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
+        "
       />
     </div>
 

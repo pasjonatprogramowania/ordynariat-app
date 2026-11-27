@@ -53,11 +53,11 @@ const choose = (id: string): void => {
 
 <template>
   <div class="q-pa-md" data-testid="admin-context-bar">
-    <span class="text-caption text-grey-7">{{ t('context.label') }}</span>
-    <p class="text-body2 text-weight-medium q-mt-xs q-mb-none" data-testid="admin-context-name">
+    <span class="text-body2 text-grey-7">{{ t('context.label') }}</span>
+    <p class="text-body1 text-weight-medium q-mt-xs q-mb-none" data-testid="admin-context-name">
       {{ context.active?.name ?? t('context.missing') }}
     </p>
-    <p v-if="dates" class="text-caption text-grey-7 q-mt-xs q-mb-sm">{{ dates }}</p>
+    <p v-if="dates" class="text-body2 text-grey-7 q-mt-xs q-mb-sm">{{ dates }}</p>
 
     <q-btn
       outline
