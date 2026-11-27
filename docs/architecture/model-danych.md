@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 98b575f 2026-11-16 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji d911ef1 2026-11-27 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -682,6 +682,8 @@ erDiagram
         relation user "-> users"
     }
     chat_room_prefs {
+        text color
+        text folder
         date last_shared_at
         bool muted
         relation room "-> chat_rooms"
@@ -1198,6 +1200,8 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_reactions.message | relation | nie | brak danych osobowych |
 | chat_reactions.updated | autodate | nie | brak danych osobowych |
 | chat_reactions.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_prefs.color | text | nie | brak danych osobowych |
+| chat_room_prefs.folder | text | nie | brak danych osobowych |
 | chat_room_prefs.last_shared_at | date | nie | brak danych osobowych |
 | chat_room_prefs.muted | bool | nie | brak danych osobowych |
 | chat_room_prefs.room | relation | nie | brak danych osobowych |
