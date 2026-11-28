@@ -6,11 +6,6 @@
       "value": "jan.kowalski@gmail.com",
       "scope": "docs/",
       "reason": "Fikcyjny przykład w opisie zadania T-14 (docs/backlog/epiki/E6-jakosc-testow.md), nie prawdziwy adres. Jan Kowalski to polski odpowiednik Johna Doe."
-    },
-    {
-      "value": "demo@user.pl",
-      "scope": "tests/e2e/",
-      "reason": "Udokumentowane konto demo z README (development); nie jest prawdziwym adresem użytkownika."
     }
   ],
   "allowedPhonePatterns": ["^\\+?48[\\s-]*0{3}[\\s-]*0{3}[\\s-]*0{3}$"],
