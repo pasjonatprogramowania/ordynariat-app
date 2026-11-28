@@ -74,14 +74,14 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         .list?.()
         .then((entries) => {
           if (!entries.some((entry) => entry.kind === 'registration.submit')) return
-          return writeQueue.resetBackoff().then(() => writeQueue.flush())
+          return writeQueue.resetBackoff().then(() => writeQueue.flush('anon'))
         })
         .catch(() => undefined)
       return
     }
     void writeQueue
       .resetBackoff()
-      .then(() => writeQueue.flush())
+      .then(() => writeQueue.flush(session.userId ?? 'anon'))
       .catch(() => undefined)
   }
 

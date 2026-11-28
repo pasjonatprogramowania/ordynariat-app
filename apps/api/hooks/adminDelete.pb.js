@@ -80,6 +80,7 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
     return e.json(500, { message: 'Nie udalo sie usunac uczestnika.' })
   }
 
+  let accountDeleteFailed = false
   if (userId && targetUser) {
     try {
       // Konto bez innych zapisow: usuwamy je razem z danymi uzytkownika.
@@ -102,7 +103,15 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
         }
         $app.delete(targetUser)
       }
-    } catch (err) {}
+    } catch (err) {
+      accountDeleteFailed = true
+    }
+  }
+  if (accountDeleteFailed) {
+    return e.json(500, {
+      deleted: false,
+      message: 'Uczestnik usunięty, ale konta nie udało się usunąć. Zgłoś to administratorowi.',
+    })
   }
 
   try {

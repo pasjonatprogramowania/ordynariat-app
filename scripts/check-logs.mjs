@@ -38,9 +38,15 @@ const CONSOLE_ALLOWED = [
 
 const SOURCE_EXT = /\.(?:js|mjs|cjs|ts|mts|vue)$/
 
+// Pliki `protected` PocketBase wymagają tokenu w query stringu, bo <img>/<iframe>
+// nie wyślą nagłówka Authorization. Świadomy wyjątek R-05/R-07 tylko tutaj —
+// każdy inny plik z tokenem w query stringu nadal failuje bramkę.
+const TOKEN_QUERY_ALLOWED = [/^packages\/api-client\/src\/client\.ts$/]
+
 const normalize = (path) => path.replace(/\\/g, '/')
 
 const consoleAllowed = (path) => CONSOLE_ALLOWED.some((pattern) => pattern.test(normalize(path)))
+const tokenQueryAllowed = (path) => TOKEN_QUERY_ALLOWED.some((pattern) => pattern.test(normalize(path)))
 
 export function scanLogs(files) {
   const violations = []
@@ -72,7 +78,7 @@ export function scanLogs(files) {
       if (/(?:otp|otpId|code)\s*[:=]\s*['"]?\d{6}/i.test(line)) {
         violations.push(`${at}: literał 6-cyfrowego kodu w kodzie`)
       }
-      if (/[?&]token=/.test(line)) {
+      if (/[?&]token=/.test(line) && !tokenQueryAllowed(path)) {
         violations.push(`${at}: token w parametrze zapytania`)
       }
     }

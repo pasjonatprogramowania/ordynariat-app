@@ -20,9 +20,13 @@ export const unwrapOr = <T>(result: Result<T>, fallback: T): T => (result.ok ? r
 export const toAppError = (error: unknown): AppError => {
   if (error instanceof ApiError) {
     const details = error.field ? [{ path: error.field, messageKey: 'validation.record' }] : undefined
+    // Dla walidacji biznesowej komunikat serwera jest konkretny i użyteczny
+    // (np. „Zapisy są zamknięte”); ogólny tekst statusu zostaje fallbackiem.
+    const specific =
+      (error.status === 400 || error.status === 422) && error.serverMessage ? error.serverMessage : ''
     return {
       kind: error.kind,
-      message: error.message,
+      message: specific || error.message,
       ...(error.serverMessage ? { serverMessage: error.serverMessage } : {}),
       status: error.status || undefined,
       retryable: error.retryable,

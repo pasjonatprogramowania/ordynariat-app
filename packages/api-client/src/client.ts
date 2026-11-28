@@ -66,7 +66,7 @@ export class PocketBaseClient {
    * kolekcji decydują o dostępie - helper tylko buduje adres.
    */
   fileUrl(collection: string, recordId: string, filename: string): string {
-    return buildFileUrl(this.baseUrl, collection, recordId, filename)
+    return buildFileUrl(this.baseUrl, collection, recordId, filename, this.token)
   }
 
   private async send<T>(path: string, options: RequestOptions): Promise<T> {
@@ -266,5 +266,11 @@ export const buildFileUrl = (
   collection: string,
   recordId: string,
   filename: string,
-): string =>
-  `${baseUrl.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${encodeURIComponent(filename)}`
+  token?: string,
+): string => {
+  const url = `${baseUrl.replace(/\/$/, '')}/api/files/${collection}/${recordId}/${encodeURIComponent(filename)}`
+  // PocketBase wymaga tokenu w zapytaniu dla pól `protected`; obraz/PDF/iframe
+  // nie potrafią wysłać nagłówka Authorization. Token nie trafia do logów
+  // Caddy (filtr usuwa query string), a Referrer-Policy ogranicza wyciek.
+  return token ? `${url}?token=${encodeURIComponent(token)}` : url
+}

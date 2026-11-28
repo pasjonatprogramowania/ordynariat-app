@@ -20,6 +20,16 @@ test('check-logs: token w query failuje', () => {
   assert.match(violations.join('\n'), /token w parametrze/)
 })
 
+test('check-logs: buildFileUrl może użyć tokenu w query (pliki protected)', () => {
+  const violations = scanLogs([
+    {
+      path: 'packages/api-client/src/client.ts',
+      content: 'return token ? `${url}?token=${token}` : url\n',
+    },
+  ])
+  assert.deepEqual(violations, [])
+})
+
 test('check-logs: testy nie są skanowane', () => {
   const violations = scanLogs([{ path: 'packages/shared/src/x.test.ts', content: "console.log('123456')\n" }])
   assert.deepEqual(violations, [])

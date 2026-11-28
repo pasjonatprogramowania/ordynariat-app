@@ -5,7 +5,7 @@
  * Błędy PocketBase (`data.code`, `data.field`, `data.message`) są zamieniane
  * na czytelne komunikaty po polsku; warstwa UI dostaje `AppError`, nigdy surowy błąd.
  */
-import { API_TIMEOUT_MS } from '@ordynariat/shared'
+import { API_TIMEOUT_MS } from '@ordynariat/shared/runtime'
 import type { AppErrorKind, RawRecord } from '@ordynariat/shared'
 
 export const REQUEST_TIMEOUT = API_TIMEOUT_MS

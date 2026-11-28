@@ -67,6 +67,22 @@ describe('SessionStore', () => {
     expect(restored.user?.role).toBe('user')
   })
 
+  it('odtwarza sesję opiekuna grupy (rola opiekun)', () => {
+    const session = new SessionStore(client())
+    session.setSession('token-guardian', {
+      ...user,
+      role: 'opiekun',
+      guardianGroup: 'grp-1',
+      assignedPilgrimage: 'pg-1',
+    })
+
+    const restored = new SessionStore(client()).restore()
+
+    expect(restored.token).toBe('token-guardian')
+    expect(restored.user?.role).toBe('opiekun')
+    expect(restored.user?.guardianGroup).toBe('grp-1')
+  })
+
   it('odrzuca uszkodzony wpis użytkownika zamiast wywalać aplikację', () => {
     localStorage.setItem(sessionTokenKey('web'), 'token-123')
     localStorage.setItem(sessionUserKey('web'), '{"id":"usr1"}')

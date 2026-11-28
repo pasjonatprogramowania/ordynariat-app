@@ -39,7 +39,7 @@ onRecordsListRequest((e) => {
     const cname = String((e.collection && (e.collection.name || e.collection)) || '')
     if (cname !== 'participants') return
     const who = requester()
-    if (who.role !== 'admin') return
+    if (who.role !== 'admin' && who.role !== 'opiekun') return
     const recs = e.records || e.result || []
     const n = recs && typeof recs.length === 'number' ? recs.length : 0
     let pg = ''
@@ -82,7 +82,7 @@ onRecordViewRequest((e) => {
       role = String(a.get('role') || '')
       id = String(a.id || '')
     } catch (err) {}
-    if (role !== 'admin') return
+    if (role !== 'admin' && role !== 'opiekun') return
     const rec = e.record
     if (!rec) return
     let owner = ''
@@ -169,6 +169,8 @@ onRecordCreateRequest((e) => {
       plan_days: 'create_day',
       events: 'create_event',
       map_points: 'create_map_point',
+      participants: 'create_participant',
+      users: 'create_user',
     }
     const action = ACTIONS[cname]
     if (!action) return

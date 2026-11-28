@@ -27,6 +27,7 @@ const { repos } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/session', () => ({
+  sessionClient: { authToken: '' },
   useSessionStore: () => ({ isAuthenticated: true, loadRepos: async () => repos }),
 }))
 

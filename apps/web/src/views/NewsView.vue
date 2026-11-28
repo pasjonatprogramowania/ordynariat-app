@@ -11,7 +11,7 @@ import { buildFileUrl } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
-import { useSessionStore } from '@/stores/session'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 /** Link z czatu (`?news=<id>`) podświetla konkretną aktualność. */
@@ -68,7 +68,7 @@ const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
   const filename = field === 'image' ? item.image : item.file
   if (!filename) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
-  return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename) : ''
+  return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename, sessionClient.authToken) : ''
 }
 
 /** Efektywny adres zdjęcia / pliku: storage albo fallback URL. */

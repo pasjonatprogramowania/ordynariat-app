@@ -195,7 +195,7 @@ export const useChatStore = defineStore('chat', () => {
       const idx = list.findIndex((m) => m._tempId === tempId)
       const item = list[idx]
       try {
-        await writeQueue.enqueue({ kind: 'chat.message.send', payload })
+        await writeQueue.enqueue({ kind: 'chat.message.send', payload, ownerId: session.userId ?? 'anon' })
         if (item) item._state = 'queued'
       } catch {
         if (item) item._state = 'failed'
@@ -220,7 +220,7 @@ export const useChatStore = defineStore('chat', () => {
       void saveRoomCache(roomId, messagesByRoom.value[roomId])
     } else if (res.error.retryable) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.message.send', payload })
+        await writeQueue.enqueue({ kind: 'chat.message.send', payload, ownerId: session.userId ?? 'anon' })
         if (item) item._state = 'queued'
       } catch {
         if (item) item._state = 'failed'
@@ -393,7 +393,11 @@ export const useChatStore = defineStore('chat', () => {
     if (!uid) return
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.reaction.toggle', payload: { message: messageId, emoji } })
+        await writeQueue.enqueue({
+          kind: 'chat.reaction.toggle',
+          payload: { message: messageId, emoji },
+          ownerId: session.userId ?? 'anon',
+        })
       } catch {
         /* ignore */
       }
@@ -403,7 +407,11 @@ export const useChatStore = defineStore('chat', () => {
     if (res.ok) await loadReactions(messageId)
     else if (res.error?.retryable) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.reaction.toggle', payload: { message: messageId, emoji } })
+        await writeQueue.enqueue({
+          kind: 'chat.reaction.toggle',
+          payload: { message: messageId, emoji },
+          ownerId: session.userId ?? 'anon',
+        })
       } catch {
         /* ignore */
       }
@@ -426,7 +434,11 @@ export const useChatStore = defineStore('chat', () => {
     if (!uid) return
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.poll.vote', payload: { poll: pollId, optionId } })
+        await writeQueue.enqueue({
+          kind: 'chat.poll.vote',
+          payload: { poll: pollId, optionId },
+          ownerId: session.userId ?? 'anon',
+        })
       } catch {
         /* ignore */
       }
@@ -438,7 +450,11 @@ export const useChatStore = defineStore('chat', () => {
       : await getRepos().polls.vote(pollId, optionId, uid)
     if (!res.ok && res.error?.retryable) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.poll.vote', payload: { poll: pollId, optionId } })
+        await writeQueue.enqueue({
+          kind: 'chat.poll.vote',
+          payload: { poll: pollId, optionId },
+          ownerId: session.userId ?? 'anon',
+        })
       } catch {
         /* ignore */
       }
@@ -461,7 +477,7 @@ export const useChatStore = defineStore('chat', () => {
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+        await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
       } catch {
         /* ignore */
       }
@@ -476,7 +492,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!pollRes.ok) {
       if (pollRes.error?.retryable) {
         try {
-          await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+          await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
         } catch {
           /* ignore */
         }
@@ -502,7 +518,7 @@ export const useChatStore = defineStore('chat', () => {
         }
       } else if (msgRes.error?.retryable) {
         try {
-          await writeQueue.enqueue({ kind: 'chat.poll.create', payload })
+          await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
         } catch {
           /* ignore */
         }

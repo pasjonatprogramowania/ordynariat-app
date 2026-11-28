@@ -12,6 +12,7 @@ const { base, cleanup } = await ensureTestServer({
     SMTP_TLS: 'false',
     OTP_COOLDOWN_SECONDS: '0',
     OTP_MAX_PER_HOUR: '1000',
+    OTP_ABUSE_THRESHOLD: '15',
     PB_RATE_OTP_PER_HOUR: '1000',
     PB_RATE_AUTH_OTP_PER_HOUR: '1000',
   },

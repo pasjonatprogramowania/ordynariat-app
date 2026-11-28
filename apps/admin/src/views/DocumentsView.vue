@@ -12,7 +12,7 @@ import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
@@ -71,7 +71,8 @@ const moveTitle = computed(
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const docHref = (doc: PilgrimageDocument): string | undefined => {
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
-  if (doc.file && base) return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file)
+  if (doc.file && base)
+    return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, adminClient.authToken)
   return doc.fileUrl
 }
 

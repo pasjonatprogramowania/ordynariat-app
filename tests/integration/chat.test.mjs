@@ -610,7 +610,16 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
 
     // (f) chat_pins + delete rules (zwykły p2 nie usuwa cudzego, admin usuwa)
     const futureIso = new Date(Date.now() + 24 * 3600 * 1000).toISOString().replace('T', ' ')
-    const pinCreated = await api('POST', '/api/collections/chat_pins/records', p1.token, {
+    const forbiddenAnnouncement = await api('POST', '/api/collections/chat_pins/records', p1.token, {
+      room: g1Room.id,
+      pilgrimage: pilgrimage.id,
+      kind: 'announcement',
+      title: 'Fałszywe ogłoszenie',
+      body: 'Nie powinno powstać',
+    })
+    assert.notEqual(forbiddenAnnouncement.status, 200)
+
+    const pinCreated = await api('POST', '/api/collections/chat_pins/records', adminUser.token, {
       room: g1Room.id,
       pilgrimage: pilgrimage.id,
       kind: 'announcement',

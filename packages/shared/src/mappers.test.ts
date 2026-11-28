@@ -367,6 +367,12 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(log.ok && log.data.action).toBe('list_participants')
     expect(log.ok && log.data.recordCount).toBe(12)
 
+    for (const action of ['export_own_data', 'delete_user'] as const) {
+      const mapped = toAccessLog({ id: `al-${action}`, action, record_count: 1 })
+      expect(mapped.ok, action).toBe(true)
+      if (mapped.ok) expect(mapped.data.action).toBe(action)
+    }
+
     const email = toEmailMessage({
       id: 'em1',
       to: 'jan@example.com',

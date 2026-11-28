@@ -24,6 +24,12 @@ describe('buildFileUrl', () => {
     )
   })
 
+  it('dodaje token do URL pliku chronionego', () => {
+    expect(buildFileUrl('http://pb.test', 'chat_messages', 'm1', 'plik.pdf', 'tok en')).toBe(
+      'http://pb.test/api/files/chat_messages/m1/plik.pdf?token=tok%20en',
+    )
+  })
+
   it('metoda klienta używa skonfigurowanego adresu', () => {
     const client = createPocketBaseClient({ baseUrl: BASE, retries: 0 })
     expect(client.fileUrl('pilgrimage_documents', 'd1', 'regulamin.pdf')).toBe(

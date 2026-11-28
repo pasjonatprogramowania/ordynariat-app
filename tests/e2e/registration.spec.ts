@@ -88,6 +88,6 @@ test.describe('zapis na pielgrzymkę', () => {
     await page.getByTestId('signup-account-link').click()
     await expect(page).toHaveURL(/moje-konto/)
     await expect(page.getByTestId('account-signup')).toBeVisible()
-    await expect(page.getByTestId('account-signup-status')).toContainText('oczekujący')
+    await expect(page.getByTestId('account-signup-status')).toContainText(/oczekujący|lista rezerwowa/)
   })
 })

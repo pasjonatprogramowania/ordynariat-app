@@ -66,6 +66,7 @@ function normalize(collections) {
     'people',
     'pilgrimage_documents',
     'content_imports',
+    'idempotency_keys',
     'user_points',
     'favorites',
     'push_subscriptions',

@@ -16,7 +16,7 @@ import ContextBar from '@/features/context/components/ContextBar.vue'
 import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 
 const { t } = useI18n()
@@ -59,7 +59,7 @@ const verifySessionIfExpired = () => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
   const exp = session.expiresAt ? Date.parse(session.expiresAt) : Number.NaN
   if (Number.isFinite(exp) && exp <= Date.now()) {
-    void adminRepos.auth.refresh()
+    void session.refresh()
   }
 }
 
@@ -228,6 +228,15 @@ onUnmounted(() => {
           <q-item clickable :to="{ name: 'admin-access-log' }" data-testid="admin-nav-log-dostepu">
             <q-item-section avatar><q-icon name="mdi-file-document-multiple-outline" /></q-item-section>
             <q-item-section>{{ t('nav.accessLog') }}</q-item-section>
+          </q-item>
+          <q-item clickable :to="{ name: 'admin-consents' }" data-testid="admin-nav-zgody">
+            <q-item-section avatar><q-icon name="mdi-check-decagram-outline" /></q-item-section>
+            <q-item-section>{{ t('nav.consents') }}</q-item-section>
+            <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+          </q-item>
+          <q-item clickable :to="{ name: 'admin-statistics' }" data-testid="admin-nav-status">
+            <q-item-section avatar><q-icon name="mdi-server-network" /></q-item-section>
+            <q-item-section>{{ t('nav.status') }}</q-item-section>
           </q-item>
         </template>
 

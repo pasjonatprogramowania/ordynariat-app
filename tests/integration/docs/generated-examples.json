@@ -405,6 +405,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "idempotency-keys-list",
+    "method": "GET",
+    "path": "/api/collections/idempotency_keys/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "map-points-create",
     "method": "POST",
     "path": "/api/collections/map_points/records",

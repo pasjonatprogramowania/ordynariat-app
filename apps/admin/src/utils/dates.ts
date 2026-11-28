@@ -39,5 +39,9 @@ export const formatDayMonthYear = (value?: string | null): string => {
 export const formatDateTime = (value?: string | null): string => {
   const parsed = parseTimestamp(value)
   if (!parsed) return '—'
-  return new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed)
+  return new Intl.DateTimeFormat('pl-PL', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Warsaw',
+  }).format(parsed)
 }

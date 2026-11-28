@@ -246,7 +246,9 @@ onRecordUpdateRequest((e) => {
 
   const isAppSuper = authRec ? get(authRec, 'is_superadmin') === 'true' : false
   if (isSU || isAppSuper) {
-    if (get(rec, 'is_superadmin') === 'true' && (!stored || get(stored, 'is_superadmin') !== 'true')) {
+    const wasSuper = stored && get(stored, 'is_superadmin') === 'true'
+    const nowSuper = get(rec, 'is_superadmin') === 'true'
+    if (nowSuper && !wasSuper) {
       let other = null
       try {
         const rows = $app.findRecordsByFilter('users', 'is_superadmin = true', '', 1, 0)
@@ -255,6 +257,18 @@ onRecordUpdateRequest((e) => {
         other = null
       }
       if (other) throw new ApiError(403, 'Może istnieć tylko jedno konto superadministratora.')
+    }
+    // Nie można zdegradować ostatniego superadministratora aplikacji.
+    if (wasSuper && !nowSuper) {
+      let supers = []
+      try {
+        supers = $app.findRecordsByFilter('users', 'is_superadmin = true', '', 2, 0)
+      } catch (err) {
+        supers = []
+      }
+      if (!supers || supers.length <= 1) {
+        throw new ApiError(403, 'Nie można zdegradować ostatniego superadministratora.')
+      }
     }
     syncEmailVisibility()
     e.next()

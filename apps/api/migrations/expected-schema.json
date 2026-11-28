@@ -478,6 +478,25 @@
       "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
     },
+    "idempotency_keys": {
+      "type": "base",
+      "fields": {
+        "owner": "text",
+        "key": "text",
+        "collection": "text",
+        "record_id": "text",
+        "created": "autodate"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_idempotency_owner_key` ON `idempotency_keys` (`owner`, `collection`, `key`)",
+        "CREATE INDEX `idx_idempotency_created` ON `idempotency_keys` (`created`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "map_points": {
       "type": "base",
       "fields": {
@@ -591,7 +610,9 @@
         "CREATE INDEX `idx_participants_pilgrimage_user` ON `participants` (`pilgrimage`, `user`)",
         "CREATE INDEX `idx_participants_pilgrimage` ON `participants` (`pilgrimage`)",
         "CREATE INDEX `idx_participants_status` ON `participants` (`status`)",
-        "CREATE INDEX `idx_participants_user` ON `participants` (`user`)"
+        "CREATE INDEX `idx_participants_user` ON `participants` (`user`)",
+        "CREATE UNIQUE INDEX `idx_participants_user_pilgrimage_active` ON `participants` (`user`, `pilgrimage`) WHERE `user` != '' AND `status` != 'cancelled'",
+        "CREATE UNIQUE INDEX `idx_participants_email_pilgrimage_active` ON `participants` (lower(`email`), `pilgrimage`) WHERE `email` != '' AND `status` != 'cancelled'"
       ],
       "listRule": "@request.auth.is_superadmin = true || (@request.auth.id != \"\" && user = @request.auth.id) || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && pilgrimage = @request.auth.assigned_pilgrimage)",
       "viewRule": "@request.auth.is_superadmin = true || (@request.auth.id != \"\" && user = @request.auth.id) || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && pilgrimage = @request.auth.assigned_pilgrimage)",

@@ -18,7 +18,13 @@ const session = useSessionStore()
 const days = computed(() => [...library.planDays].sort((a, b) => a.dayNumber - b.dayNumber))
 const timeOf = (value: string): string => {
   const parsed = parseTimestamp(value)
-  return parsed ? parsed.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''
+  return parsed
+    ? parsed.toLocaleTimeString('pl-PL', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Warsaw',
+      })
+    : ''
 }
 
 /** Ponawia to, co zawiodło: listę pielgrzymek i/lub treści aktywnej pielgrzymki. */
