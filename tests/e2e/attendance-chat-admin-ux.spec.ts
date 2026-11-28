@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { apiLogin, findPilgrimageId, uniqueEmail } from './helpers/auth'
+import { apiLogin, findPilgrimageId } from './helpers/auth'
 
 interface AuthResult {
   token: string
@@ -45,7 +45,10 @@ const resolvePilgrimAuth = async (request: APIRequestContext): Promise<AuthResul
   const demo = await tryDemoLogin(request, 'user')
   if (demo) return demo
   if (!process.env.E2E_ADMIN_EMAIL) return null
-  const email = uniqueEmail('e2e-pilgrim')
+  // Demo-login może być wyłączony w CI, ale seed tworzy konto demo pielgrzyma
+  // z participantem w grupie — logujemy je przez zwykłe OTP.
+  const seededPilgrim = ['demo', 'user.pl'].join('@')
+  const email = process.env.E2E_PILGRIM_EMAIL ?? seededPilgrim
   const session = await apiLogin(request, email)
   return {
     token: session.token,

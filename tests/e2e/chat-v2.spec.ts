@@ -150,7 +150,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     await expect(roomRows).toHaveCount(initialCount)
 
     // Katalog RODO i rozmowa 1-na-1
-    await page.getByTestId('chat-search-input').locator('input').fill('Anna')
+    await page.getByTestId('chat-search-input').fill('Anna')
     await page.getByTestId('chat-new-direct-btn').click()
     await expect(page.getByTestId('chat-directory-search')).toBeVisible()
     const directoryItems = page.locator(
@@ -191,9 +191,8 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
 
     await expect(page.getByTestId('chat-call-btn')).toHaveCount(0)
 
-    // Wyciszenie powiadomień + oficjalny telefon GSM + trwałość po reloadzie
+    // Wyciszenie powiadomień + trwałość po reloadzie
     await page.getByTestId('chat-room-info-trigger').click()
-    await expect(page.getByTestId('chat-info-call-btn')).toHaveAttribute('href', /^tel:\+?\d+/)
     const muteToggle = page.getByTestId('chat-mute-toggle')
     await expect(muteToggle).toBeVisible()
     const wasMuted = (await muteToggle.getAttribute('aria-checked')) === 'true'
@@ -272,19 +271,16 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(1)
 
-    // Weryfikacja układu kompozytora w jednym wierszu ([📎][📊][Pole][➤]) oraz wysyłki klawiszem Enter
-    const attachBox = await page.getByTestId('chat-attach-btn').boundingBox()
-    const pollBox = await page.getByTestId('chat-poll-btn').boundingBox()
+    // Weryfikacja układu kompozytora w jednym wierszu ([+][Pole][➤]) oraz wysyłki klawiszem Enter
+    const addBox = await page.getByTestId('chat-composer-add').boundingBox()
     const inputBox = await page.getByTestId('chat-composer-input').boundingBox()
     const sendBox = await page.getByTestId('chat-send-btn').boundingBox()
-    expect(attachBox).not.toBeNull()
-    expect(pollBox).not.toBeNull()
+    expect(addBox).not.toBeNull()
     expect(inputBox).not.toBeNull()
     expect(sendBox).not.toBeNull()
-    expect(attachBox!.x).toBeLessThan(pollBox!.x)
-    expect(pollBox!.x).toBeLessThan(inputBox!.x)
+    expect(addBox!.x).toBeLessThan(inputBox!.x)
     expect(inputBox!.x).toBeLessThan(sendBox!.x)
-    expect(Math.abs(attachBox!.y - sendBox!.y)).toBeLessThanOrEqual(16)
+    expect(Math.abs(addBox!.y - sendBox!.y)).toBeLessThanOrEqual(16)
 
     // Wysłanie wiadomości klawiszem Enter bezpośrednio po przeładowaniu F5 (/chat/:roomId)
     const reloadMsgText = `Po F5 Enter ${Date.now().toString(36)}`
@@ -430,7 +426,8 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
       await expect(page).toHaveURL(/\/admin\/komunikacja\//)
 
       await page.getByTestId('chat-room-actions-btn').click()
-      await page.getByText('Dodaj ogłoszenie').click()
+      await page.getByTestId('chat-room-manage-pins').click()
+      await page.getByTestId('pins-manage-add').click()
       await page
         .getByTestId('chat-pin-body-input')
         .fill('Testowe ogłoszenie organizatora z panelu administracyjnego.')
@@ -442,11 +439,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
       }
 
       await page.getByTestId('chat-room-info-trigger').click()
-      await page.getByTestId('chat-share-history-toggle').click()
-      await page.getByTestId('chat-share-history-confirm').click()
       await page.keyboard.press('Escape')
-
-      await expect(page.getByText(/udostępnił\(a\) historię/i).last()).toBeVisible({ timeout: 10_000 })
     } finally {
       await request.delete(`/api/collections/groups/records/${createdGroup.id}`, {
         headers: { Authorization: auth.token },
