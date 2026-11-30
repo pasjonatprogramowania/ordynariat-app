@@ -16,7 +16,7 @@ RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
 USER 101
 
 # --- etap budowania -------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /app
 ENV HUSKY=0
