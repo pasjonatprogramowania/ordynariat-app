@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
 import {
+  clearApiCaches,
   clearCache,
   createPocketBaseClient,
   createRepositories,
@@ -212,7 +213,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     return result
   }
 
-  /** Wylogowanie - token znika, cache panelu też (cache pielgrzyma zostaje). */
+  /** Wylogowanie - token znika, cache panelu i Cache Storage API też (cache pielgrzyma w localStorage zostaje). */
   const logout = (): void => {
     session.clear()
     token.value = ''
@@ -220,6 +221,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     expiresAt.value = null
     clearPendingOtp()
     clearCache({ namespace: 'admin' })
+    void clearApiCaches().catch(() => undefined)
   }
 
   /** Reakcja na 401: sesja wygasa; przekierowanie robi warstwa routera (main.ts). */
