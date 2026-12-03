@@ -15,8 +15,15 @@ USER root
 RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
 USER 101
 
+# --- baza etapu budowania (łatka bezpieczeństwa) --------------------------
+# node:22-alpine dołącza w npm 10 cross-spawn 7.0.6 (CVE-2026-137199, CRITICAL).
+# npm 11 go nie dołącza - podnosimy npm jawnie (ADR-0057). Ten sam etap
+# buduje i skanuje security.yml (`--target node-base`).
+FROM node:22-alpine AS node-base
+RUN npm install -g npm@11.21.3
+
 # --- etap budowania -------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node-base AS build
 
 WORKDIR /app
 ENV HUSKY=0
