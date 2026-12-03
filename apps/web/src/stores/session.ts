@@ -45,7 +45,13 @@ const isDemoAccountEmail = (email: string): boolean =>
  * nie serializują się, więc store ich nie zwraca (issue #306).
  * Widoki importują go wprost z tego modułu zamiast ze store'a.
  */
-export const sessionClient = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
+export const sessionClient = markRaw(
+  createPocketBaseClient({
+    baseUrl: apiUrl(),
+    timeoutMs: API_TIMEOUT_MS,
+    tokenHeader: import.meta.env.VITE_PB_TOKEN_HEADER || undefined,
+  }),
+)
 
 export const useSessionStore = defineStore('session', () => {
   let reposPromise: Promise<Repositories> | null = null

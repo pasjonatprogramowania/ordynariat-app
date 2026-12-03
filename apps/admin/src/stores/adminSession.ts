@@ -52,7 +52,13 @@ const isDemoAccountEmail = (email: string): boolean =>
  * klas nie serializują się, więc store ich nie zwraca (issue #306).
  * Widoki importują je wprost z tego modułu zamiast ze store'a.
  */
-export const adminClient = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
+export const adminClient = markRaw(
+  createPocketBaseClient({
+    baseUrl: apiUrl(),
+    timeoutMs: API_TIMEOUT_MS,
+    tokenHeader: import.meta.env.VITE_PB_TOKEN_HEADER || undefined,
+  }),
+)
 // Panel ma własne klucze sesji i cache - wspólny origin APK nie może
 // wylogować pielgrzyma ani skasować jego danych offline (A-05).
 export const adminRepos = markRaw(createRepositories(adminClient, 'admin'))
