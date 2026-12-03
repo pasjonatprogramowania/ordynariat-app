@@ -33,7 +33,7 @@ export const apiOrigin = (rawUrl) => {
   return url.origin
 }
 
-/** Pełna polityka CSP; bez JS `unsafe-eval` i bez `unsafe-inline` w script-src (ADR-0058: dopuszczone wyłącznie `wasm-unsafe-eval` oraz pobranie wag z HF na żądanie). */
+/** Pełna polityka CSP; bez JS `unsafe-eval` i bez `unsafe-inline` w script-src (ADR-0059: dopuszczone wyłącznie `wasm-unsafe-eval` oraz pobranie wag z HF na żądanie). */
 export const buildCsp = (rawApiUrl) => {
   const origin = apiOrigin(rawApiUrl)
   return [

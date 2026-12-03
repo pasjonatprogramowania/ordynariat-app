@@ -58,7 +58,7 @@ export const CACHE_NAMES = {
   onnxRuntime: 'ordynariat-onnx-runtime-v1',
 } as const
 
-/** Same-origin chunki workera i runtime WASM tłumacza offline (ADR-0058). */
+/** Same-origin chunki workera i runtime WASM tłumacza offline (ADR-0059). */
 export const ONNX_RUNTIME_ASSET_PATTERN =
   /\/assets\/(?:vendor-onnx|localTranslator\.worker|ort-wasm|liteparse_wasm)[^/]*\.(?:js|mjs|wasm)$/
 
@@ -117,7 +117,7 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
       cacheableResponse: { statuses: [200] },
     },
   },
-  // 6. Leniwy worker i runtime WASM tłumacza offline (ADR-0058): poza precache
+  // 6. Leniwy worker i runtime WASM tłumacza offline (ADR-0059): poza precache
   // startowym, ale zapisywane w CacheFirst przy pierwszym odwiedzeniu /tlumacz.
   {
     urlPattern: ({ url, sameOrigin }) => sameOrigin && ONNX_RUNTIME_ASSET_PATTERN.test(url.pathname),

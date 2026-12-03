@@ -59,7 +59,7 @@ export default defineConfig({
   base: '/',
   devtools: { apply: 'serve' },
   // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
-  // @llamaindex/liteparse-wasm ładuje sąsiedni plik .wasm przez import.meta.url (ADR-0058).
+  // @llamaindex/liteparse-wasm ładuje sąsiedni plik .wasm przez import.meta.url (ADR-0059).
   optimizeDeps: {
     include: ['safe-stable-stringify'],
     exclude: ['@llamaindex/liteparse-wasm'],
@@ -97,7 +97,7 @@ export default defineConfig({
       manifest: manifestOptions,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
-        // Chunki i WASM tłumacza offline (ADR-0058) ładują się wyłącznie po kliknięciu użytkownika.
+        // Chunki i WASM tłumacza offline (ADR-0059) ładują się wyłącznie po kliknięciu użytkownika.
         globIgnores: ['**/vendor-onnx*', '**/localTranslator*', '**/*.wasm'],
       },
       devOptions: { enabled: false },

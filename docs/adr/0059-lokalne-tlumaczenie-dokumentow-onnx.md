@@ -1,4 +1,4 @@
-# ADR-0058: Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline)
+# ADR-0059: Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline)
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-03

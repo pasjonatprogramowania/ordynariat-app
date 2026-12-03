@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Tłumacz offline dokumentów i zdjęć (ADR-0058).
+ * Tłumacz offline dokumentów i zdjęć (ADR-0059).
  *
  * Widok publiczny: działa bez logowania i bez sieci po pobraniu modeli.
  * Modele pobierane są wyłącznie po kliknięciu użytkownika — montaż widoku

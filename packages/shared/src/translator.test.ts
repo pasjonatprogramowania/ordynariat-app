@@ -1,5 +1,5 @@
 /**
- * Testy czystej logiki lokalnego tłumacza ONNX (ADR-0058).
+ * Testy czystej logiki lokalnego tłumacza ONNX (ADR-0059).
  * Bez DOM i bez sieci — wyłącznie funkcje oraz stałe z `translator.ts`.
  */
 import { describe, expect, it } from 'vitest'
@@ -40,7 +40,7 @@ const meta = {
 }
 
 describe('stałe tłumacza', () => {
-  it('definiuje języki, modele i nazwy cache zgodnie z ADR-0058', () => {
+  it('definiuje języki, modele i nazwy cache zgodnie z ADR-0059', () => {
     expect(TRANSLATOR_LANGUAGES).toEqual(['fr', 'pl', 'en', 'de', 'it', 'es', 'uk'])
     expect(OCR_MODEL_ID).toBe('llamaindex/OCRia-nano-1')
     expect(TRANSLATION_MODEL_ID).toBe('Xenova/m2m100_418M')
