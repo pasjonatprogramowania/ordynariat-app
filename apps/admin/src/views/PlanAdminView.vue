@@ -4,7 +4,7 @@
  * usuwanie dnia (kaskada albo przeniesienie wydarzeń do innego dnia).
  */
 import { getActivePinia } from 'pinia'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
@@ -13,6 +13,7 @@ import PilgrimPlanPreview from '@ordynariat/ui/PilgrimPlanPreview.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
@@ -30,6 +31,7 @@ const canEdit = computed(() => session.canEdit && !isPreview.value)
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const days = ref<PlanDay[]>([])
+const { visibleItems: visibleDays, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(days)
 /** Podgląd pielgrzyma: tylko dni opublikowane. */
 const publishedDays = computed(() => days.value.filter((day) => day.isPublished))
 const events = ref<PilgrimageEvent[]>([])
@@ -58,6 +60,7 @@ const fetchAll = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   try {
+    resetProgressive()
     const daysResult = await adminRepos.planDays.list(pilgrimageId.value, { sort: 'day_number' })
     if (!daysResult.ok) {
       error.value = daysResult.error.message
@@ -235,6 +238,8 @@ onMounted(async () => {
   await fetchAll()
 })
 
+watch(pilgrimageId, () => resetProgressive())
+
 useRefreshOnResume(() => {
   if (dayOpen.value || eventOpen.value || publishOpen.value) return
   return fetchAll()
@@ -292,7 +297,7 @@ useRefreshOnResume(() => {
 
       <template v-else-if="days.length > 0">
         <q-card
-          v-for="day in days"
+          v-for="day in visibleDays"
           :key="day.id"
           class="q-mb-md"
           :data-testid="`admin-plan-day-${day.dayNumber}`"
@@ -379,6 +384,9 @@ useRefreshOnResume(() => {
             />
           </q-card-section>
         </q-card>
+        <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+          <q-skeleton type="rect" height="56px" />
+        </div>
       </template>
 
       <div class="lt-md q-py-xl" aria-hidden="true" />

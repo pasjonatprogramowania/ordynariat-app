@@ -6,7 +6,7 @@
  * dlatego `listPage` (bez cache) zamiast publicznego `list`.
  * Tworzenie i edycja w `NewsFormDialog`.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
@@ -18,6 +18,7 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import NewsFormDialog from '@/components/content/NewsFormDialog.vue'
@@ -98,6 +99,7 @@ const pagination = ref({
 })
 
 const items = ref<NewsItem[]>([])
+const { visibleItems, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(items)
 /** Podgląd pielgrzyma: tylko treści opublikowane. */
 const publishedNews = computed(() => items.value.filter((item) => item.isPublished))
 const total = ref(0)
@@ -152,6 +154,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
   selected.value = []
+  resetProgressive()
   try {
     const load = () =>
       adminRepos.news.listPage(pilgrimageId.value, {
@@ -360,6 +363,8 @@ const exportNews = async (): Promise<void> => {
   })
 }
 
+watch(pilgrimageId, () => resetProgressive())
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -457,7 +462,7 @@ useRefreshOnResume(() => {
         v-model:pagination="pagination"
         v-model:selected="selected"
         separator="horizontal"
-        :rows="items"
+        :rows="visibleItems"
         :columns="columns"
         row-key="id"
         selection="multiple"
@@ -588,6 +593,10 @@ useRefreshOnResume(() => {
           </ResponsiveTableCard>
         </template>
       </q-table>
+
+      <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+        <q-skeleton type="rect" height="56px" />
+      </div>
 
       <MoveDialog v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
 

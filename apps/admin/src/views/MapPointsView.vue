@@ -18,6 +18,7 @@ import { MAP_COLORS } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
@@ -63,6 +64,12 @@ const allSelectedRoutes = computed({
 })
 
 const points = ref<MapPoint[]>([])
+const {
+  visibleItems: visiblePoints,
+  setSentinel,
+  hasMore,
+  reset: resetProgressive,
+} = useProgressiveList(points)
 const pointsTotal = ref(0)
 const loading = ref(false)
 const error = ref('')
@@ -256,6 +263,8 @@ const syncMarkers = (): void => {
 /** Przełączenie Edycja/Podgląd natychmiast przerysowuje mapę i trasy. */
 watch(isPreview, () => syncMarkers())
 
+watch(pilgrimageId, () => resetProgressive())
+
 /** Klik w wiersz listy: wyśrodkuj punkt i pokaż pojedyncze ikony. */
 const focusPoint = (point: MapPoint): void => {
   map?.setView([point.lat, point.lng], CLUSTER_MAX_ZOOM)
@@ -294,6 +303,7 @@ const fetchAll = async (): Promise<void> => {
     pointsTotal.value = result.data.totalItems
     pagination.value.rowsNumber = result.data.totalItems
     selectedPoints.value = []
+    resetProgressive()
     syncMarkers()
     await fetchRoutes()
   } finally {
@@ -802,7 +812,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         v-model:pagination="pagination"
         v-model:selected="selectedPoints"
         separator="horizontal"
-        :rows="points"
+        :rows="visiblePoints"
         :columns="columns"
         row-key="id"
         selection="multiple"
@@ -899,6 +909,9 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
           </ResponsiveTableCard>
         </template>
       </q-table>
+      <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+        <q-skeleton type="rect" height="56px" />
+      </div>
 
       <h2 class="text-subtitle1 q-mt-lg q-mb-sm">{{ t('mapRoutes.title') }}</h2>
 

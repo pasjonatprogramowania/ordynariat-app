@@ -3,7 +3,7 @@
  * Dokumenty aktywnej pielgrzymki - CRUD dokumentów wielokrotnego użytku.
  * Tworzenie i edycja w `DocumentFormDialog` (ADR-0028: zapis do wielu pielgrzymek).
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
@@ -15,6 +15,7 @@ import PilgrimDocumentsPreview from '@ordynariat/ui/PilgrimDocumentsPreview.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
@@ -47,6 +48,7 @@ const pagination = ref({
 })
 
 const items = ref<PilgrimageDocument[]>([])
+const { visibleItems, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(items)
 /** Podgląd pielgrzyma: tylko treści opublikowane. */
 const publishedDocuments = computed(() => items.value.filter((doc) => doc.isPublished))
 const total = ref(0)
@@ -102,6 +104,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
   selected.value = []
+  resetProgressive()
   try {
     const load = () =>
       adminRepos.documents.listPage(pilgrimageId.value, {
@@ -306,6 +309,8 @@ const exportDocuments = async (): Promise<void> => {
   })
 }
 
+watch(pilgrimageId, () => resetProgressive())
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
@@ -403,7 +408,7 @@ useRefreshOnResume(() => {
         v-model:pagination="pagination"
         v-model:selected="selected"
         separator="horizontal"
-        :rows="items"
+        :rows="visibleItems"
         :columns="columns"
         row-key="id"
         selection="multiple"
@@ -509,6 +514,10 @@ useRefreshOnResume(() => {
           </ResponsiveTableCard>
         </template>
       </q-table>
+
+      <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+        <q-skeleton type="rect" height="56px" />
+      </div>
 
       <MoveDialog v-if="canEdit" v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
 

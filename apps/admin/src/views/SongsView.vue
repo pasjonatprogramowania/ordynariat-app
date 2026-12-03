@@ -15,6 +15,7 @@ import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import SongFormDialog from '@/components/content/SongFormDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
@@ -44,6 +45,7 @@ const pagination = ref({
 })
 
 const items = ref<Song[]>([])
+const { visibleItems, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(items)
 /** Podgląd pielgrzyma: tylko treści opublikowane. */
 const publishedSongs = computed(() => items.value.filter((song) => song.isPublished))
 const total = ref(0)
@@ -123,6 +125,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
   selected.value = []
+  resetProgressive()
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
     const load = () =>
@@ -172,6 +175,8 @@ const onRequest = (props: {
   pagination.value = { ...pagination.value, ...props.pagination }
   void fetchList()
 }
+
+watch(pilgrimageId, () => resetProgressive())
 
 let searchTimer = 0
 watch([categoryFilter, statusFilter], () => {
@@ -531,7 +536,7 @@ useRefreshOnResume(() => {
         v-model:selected="selected"
         selection="multiple"
         separator="horizontal"
-        :rows="items"
+        :rows="visibleItems"
         :columns="columns"
         row-key="id"
         :grid="isGrid"
@@ -660,6 +665,9 @@ useRefreshOnResume(() => {
           </ResponsiveTableCard>
         </template>
       </q-table>
+      <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+        <q-skeleton type="rect" height="56px" />
+      </div>
       <div class="lt-md q-py-xl" aria-hidden="true" />
 
       <SongFormDialog
