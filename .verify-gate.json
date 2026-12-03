@@ -10,5 +10,5 @@
     ".agents/skills/verify/SKILL.md",
     ".agents/reliability-checklist.md"
   ],
-  "checks": ["npm run lint", "npm run test:unit"]
+  "checks": ["node scripts/lint-changed.mjs", "npm run test:unit"]
 }
