@@ -505,14 +505,7 @@ useRefreshOnResume(async () => {
         />
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
-        <q-btn
-          flat
-          dense
-          no-caps
-          color="primary"
-          :label="t('participants.clearFilters')"
-          @click="clearFilters"
-        />
+        <q-btn flat no-caps color="primary" :label="t('participants.clearFilters')" @click="clearFilters" />
       </div>
     </div>
 
@@ -546,7 +539,7 @@ useRefreshOnResume(async () => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }} {{ keptPrevious ? t('participants.keptPrevious') : '' }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchPage" />
       </template>
     </q-banner>
 

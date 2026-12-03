@@ -125,7 +125,6 @@ useRefreshOnResume(() => {
     <div class="row items-center q-gutter-sm q-mb-md">
       <q-btn
         flat
-        dense
         no-caps
         icon="mdi-arrow-left"
         color="primary"
@@ -147,7 +146,7 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="load" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="load" />
       </template>
     </q-banner>
 

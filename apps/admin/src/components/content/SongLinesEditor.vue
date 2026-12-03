@@ -76,7 +76,6 @@ const hasError = (errorLines: readonly number[] | undefined, index: number): boo
       <div class="col-12 row q-gutter-xs">
         <q-btn
           flat
-          dense
           no-caps
           size="sm"
           color="primary"
@@ -87,7 +86,6 @@ const hasError = (errorLines: readonly number[] | undefined, index: number): boo
         />
         <q-btn
           flat
-          dense
           no-caps
           size="sm"
           color="primary"
@@ -98,7 +96,6 @@ const hasError = (errorLines: readonly number[] | undefined, index: number): boo
         />
         <q-btn
           flat
-          dense
           no-caps
           size="sm"
           color="negative"
@@ -108,15 +105,7 @@ const hasError = (errorLines: readonly number[] | undefined, index: number): boo
         />
       </div>
     </div>
-    <q-btn
-      outline
-      dense
-      no-caps
-      color="primary"
-      icon="mdi-plus"
-      :label="t('songs.addLine')"
-      @click="addLine"
-    />
+    <q-btn outline no-caps color="primary" icon="mdi-plus" :label="t('songs.addLine')" @click="addLine" />
     <!-- Podgląd tylko na szerokim ekranie - obok edycji, bez własnego CSS. -->
     <div class="q-mt-md gt-sm">
       <div class="text-caption text-grey-7">{{ t('songs.preview') }}</div>

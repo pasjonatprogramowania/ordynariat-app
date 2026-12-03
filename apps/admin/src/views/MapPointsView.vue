@@ -13,6 +13,7 @@ import 'leaflet/dist/leaflet.css'
 import { escapeHtml } from '@ordynariat/ui'
 import type { MapPoint } from '@ordynariat/shared'
 import { mapPointFormSchema } from '@ordynariat/shared'
+import { MAP_COLORS } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -111,7 +112,7 @@ const markIcon = (icon: string | undefined, category: string | undefined): L.Div
 const clusterIcon = (count: number): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<span style="display:flex;width:34px;height:34px;border-radius:50%;background:#516169;color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span>`,
+    html: `<span style="display:flex;width:34px;height:34px;border-radius:50%;background:${MAP_COLORS.accent};color:${MAP_COLORS.halo};align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid ${MAP_COLORS.halo};box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span>`,
     iconSize: [34, 34],
     iconAnchor: [17, 17],
   })
@@ -150,7 +151,7 @@ const spiderfy = (currentMap: L.Map, clustered: MapPoint[], lat: number, lng: nu
           [lat, lng],
           [latlng.lat, latlng.lng],
         ],
-        { color: '#516169', weight: 1, opacity: 0.7 },
+        { color: MAP_COLORS.accent, weight: 1, opacity: 0.7 },
       ),
     )
   })
@@ -198,7 +199,7 @@ const syncRoutes = (): void => {
           [from.lat, from.lng],
           [to.lat, to.lng],
         ],
-        { color: '#35444C', weight: 3, opacity: 0.8, dashArray: '8 6' },
+        { color: MAP_COLORS.ink, weight: 3, opacity: 0.8, dashArray: '8 6' },
       ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
     )
   }
@@ -688,7 +689,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchAll" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchAll" />
       </template>
     </q-banner>
 

@@ -285,7 +285,6 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           <q-btn
             flat
             round
-            dense
             icon="mdi-close"
             :aria-label="t('common.close')"
             style="min-width: 44px; min-height: 44px"
@@ -423,7 +422,7 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
   right: 8px;
   z-index: 1;
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: white;
 }
 
 body.body--dark .news-resource {

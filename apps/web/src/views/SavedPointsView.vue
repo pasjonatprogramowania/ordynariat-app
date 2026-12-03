@@ -81,7 +81,6 @@ const confirmRemove = async (): Promise<void> => {
           <div class="row">
             <q-btn
               flat
-              dense
               round
               icon="mdi-navigation"
               :href="navigationUrl(point.lat, point.lng, point.name)"
@@ -91,7 +90,6 @@ const confirmRemove = async (): Promise<void> => {
             />
             <q-btn
               flat
-              dense
               round
               icon="mdi-delete-outline"
               color="negative"

@@ -42,6 +42,14 @@ export const COLLECTIONS = {
 
 export type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS]
 
+/** Kolory znaczników i tras mapy (Leaflet nie czyta zmiennych CSS w atrybutach SVG). */
+export const MAP_COLORS = {
+  ink: '#35444C',
+  accent: '#516169',
+  warning: '#8A6D1F',
+  halo: '#FFFFFF',
+} as const
+
 /**
  * Paleta kolorów grup (E3-07) - wspólna dla panelu i aplikacji pielgrzyma.
  * Kolory mają kontrast >= 4,5:1 na białym tle i są rozróżnialne bez koloru

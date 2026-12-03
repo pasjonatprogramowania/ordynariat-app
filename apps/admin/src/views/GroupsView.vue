@@ -407,7 +407,7 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchAll" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchAll" />
       </template>
     </q-banner>
 
@@ -653,7 +653,6 @@ useRefreshOnResume(() => {
           />
           <q-btn
             flat
-            dense
             no-caps
             color="primary"
             :label="t('groups.leaveWithoutGroup')"

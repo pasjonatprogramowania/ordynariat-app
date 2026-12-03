@@ -504,19 +504,27 @@ body.body--dark .admin-dialog-actions {
 }
 /* Większe, wygodniejsze przyciski na telefonie. */
 @media (max-width: 600px) {
-  .q-page .q-btn:not(.q-btn--round) {
+  .q-page .q-btn:not(.q-btn--round),
+  .q-dialog .q-btn:not(.q-btn--round) {
     min-height: 44px;
     padding: 8px 18px;
   }
 
   /* Ikony akcji (round) też muszą mieć pełny obszar dotyku 44x44 px. */
-  .q-page .q-btn--round {
+  .q-page .q-btn--round,
+  .q-dialog .q-btn--round {
     min-width: 44px;
     min-height: 44px;
   }
 
   .q-page .q-btn--dense:not(.q-btn--round) {
     padding: 6px 14px;
+  }
+
+  /* Pola `dense` (filtry, formularze admina) też mają pełny obszar dotyku. */
+  .q-field--dense .q-field__control,
+  .q-field--dense .q-field__marginal {
+    min-height: 44px;
   }
 }
 /* Menu i popupy w dark mode - Quasar domyślnie zostawia białe tło. */
@@ -2013,4 +2021,29 @@ main.q-page:has(.chat-room-page) {
 .chat-attendance-status-banner--absent {
   background: color-mix(in srgb, var(--q-negative) 18%, transparent);
   color: var(--q-text);
+}
+
+/*
+ * Ruch ograniczony: zostawiamy zmiany koloru i przezroczystości (informują
+ * o stanie), usuwamy ruch przestrzenny, ripple i pulsujące szkielety.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .q-btn,
+  .q-item,
+  .q-chip,
+  .q-card,
+  .q-tab__indicator,
+  .q-drawer,
+  .q-menu,
+  .q-dialog__inner > div {
+    transition-property: opacity, background-color, color, border-color, box-shadow;
+  }
+
+  .q-ripple {
+    display: none;
+  }
+
+  [class*='q-skeleton--anim'] {
+    animation: none;
+  }
 }
