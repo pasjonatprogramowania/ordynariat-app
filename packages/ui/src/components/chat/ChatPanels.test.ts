@@ -598,6 +598,45 @@ describe('ChatRoomPanel', () => {
     expect(imgs[0]?.attributes('decoding')).toBe('async')
     wrapper.unmount()
   })
+
+  it('tryb readOnly ukrywa composer i akcje oraz ignoruje reakcje i kliknięcia bąbelka', async () => {
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        room: sampleRooms[1],
+        roomId: 'r-g1',
+        messages: sampleMessages,
+        reactionsByMessage: {
+          m1: [{ id: 'rx1', message: 'm1', user: 'u-anna', emoji: '👍' }],
+        },
+        polls: {},
+        votesByPoll: {},
+        pins: samplePins,
+        currentUserId: 'u-me',
+        isStaff: false,
+        canPublishNews: false,
+        canManageGroup: false,
+        readOnly: true,
+        fileUrlResolver: () => '',
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="chat-composer-form"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="chat-send-btn"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="chat-msg-more-btn"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="chat-attendance-open"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="chat-announcement-open"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="reaction-pill"]').trigger('click')
+    await wrapper.get('[data-testid="chat-msg-m1"]').trigger('click')
+    expect(wrapper.emitted('toggleReaction')).toBeUndefined()
+    expect(wrapper.find('[data-testid="reaction-picker"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })
 
 describe('ChatNewDirectDialog', () => {

@@ -115,7 +115,13 @@ test('release.yml: Trivy w tej samej wersji SHA co security.yml', () => {
 test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   const images = securityConfig.jobs.images.strategy.matrix.image
   assert.ok(images.includes('alpine:3.22'))
-  assert.ok(images.includes('node:22-alpine'))
+  // node:22-alpine (npm 10 z cross-spawn 7.0.6, CVE-2026-137199) skanujemy jako
+  // stage `node-base` z npm 11 (ADR-0058), a nie jako surowy obraz upstream.
+  assert.ok(!images.includes('node:22-alpine'))
+  const node = securityConfig.jobs['node-build']
+  assert.ok(node, 'brak joba node-build w security.yml')
+  assert.match(stepText(node), /--target node-base/)
+  assert.match(stepText(node), /ordynariat-node-base:ci/)
   // nginx jest łatany lokalnie po CVE-2026-111497 i skanowany jako stage
   // `nginx-base` (ADR-0043), a nie jako surowy obraz upstream.
   const nginx = securityConfig.jobs['nginx-runtime']

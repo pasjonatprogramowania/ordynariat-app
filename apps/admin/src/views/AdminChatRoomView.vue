@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import { getActivePinia } from 'pinia'
 import { Notify } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useAdminChatStore } from '@/stores/chat'
 
 const route = useRoute()
@@ -13,6 +15,8 @@ const router = useRouter()
 const chat = useAdminChatStore()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
+/** Widok montowany bez Pinii (testy) zostaje w trybie edycji. */
+const viewMode = getActivePinia() ? useAdminViewModeStore() : { isPreview: false }
 
 const sending = ref(false)
 const sendError = ref('')
@@ -264,9 +268,10 @@ const handleOpenDirect = async (userId: string) => {
     :votes-by-poll="chat.votesByPoll || {}"
     :pins="pins"
     :current-user-id="session.userId || ''"
-    :is-staff="Boolean(session.isStaff)"
-    :can-publish-news="Boolean(session.isStaff)"
-    :can-manage-group="Boolean(session.isStaff)"
+    :is-staff="Boolean(session.isStaff) && !viewMode.isPreview"
+    :can-publish-news="Boolean(session.isStaff) && !viewMode.isPreview"
+    :can-manage-group="Boolean(session.isStaff) && !viewMode.isPreview"
+    :read-only="viewMode.isPreview"
     :directory-items="chat.directory || []"
     :attendance-checks="chat.attendanceChecks || {}"
     :map-points="mapPoints"

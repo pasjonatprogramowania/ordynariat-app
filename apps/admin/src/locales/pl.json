@@ -369,7 +369,10 @@
       "prayer": "Modlitwa",
       "transport": "Transport",
       "other": "Inne"
-    }
+    },
+    "time": "Godzina",
+    "contact": "Osoba kontaktowa",
+    "day": "Dzień {number}"
   },
   "mapPoints": {
     "title": "Punkty mapy",
@@ -463,7 +466,11 @@
     "preview": "Podgląd",
     "announceSent": "Ogłoszenie wysłane na czat pielgrzymki.",
     "announceFailed": "Nie udało się wysłać ogłoszenia na czat.",
-    "announceNoRoom": "Ten czat pielgrzymki nie istnieje."
+    "announceNoRoom": "Ten czat pielgrzymki nie istnieje.",
+    "defaultAuthor": "Organizator",
+    "link": "Otwórz link",
+    "file": "Pobierz plik",
+    "openDetail": "Zobacz w całości"
   },
   "people": {
     "title": "Osoby",
@@ -749,7 +756,11 @@
     "saved": "Dokument zapisany.",
     "removed": "Dokument usunięty.",
     "deleteTitle": "Usunąć dokument?",
-    "deleteConfirm": "Dokument zniknie z aplikacji pielgrzyma."
+    "deleteConfirm": "Dokument zniknie z aplikacji pielgrzyma.",
+    "preview": "Podgląd",
+    "print": "Drukuj",
+    "download": "Pobierz dokument",
+    "preparing": "Dokument w przygotowaniu"
   },
   "chat": {
     "copy": "Kopiuj tekst",
@@ -897,5 +908,11 @@
       "empty": "Brak osób do dodania — wszyscy są już w tej grupie.",
       "add": "Dodaj"
     }
+  },
+  "viewMode": {
+    "label": "Tryb widoku panelu",
+    "edit": "Edycja",
+    "preview": "Podgląd",
+    "hint": "Przełącz między edycją a podglądem uczestnika"
   }
 }

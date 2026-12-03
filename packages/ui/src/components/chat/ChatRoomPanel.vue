@@ -96,6 +96,8 @@ const props = withDefaults(
     sending?: boolean
     sendError?: string
     showBackButton?: boolean
+    /** Tryb tylko do odczytu (np. opiekun): brak reakcji, odpowiedzi i wysyłania. */
+    readOnly?: boolean
     fileUrlResolver: (msg: ChatMessage, filename: string) => string
   }>(),
   {
@@ -116,6 +118,7 @@ const props = withDefaults(
     sending: false,
     sendError: '',
     showBackButton: true,
+    readOnly: false,
   },
 )
 
@@ -246,6 +249,7 @@ onBeforeUnmount(() => {
 })
 
 const startLongPress = (msgId: string, x: number, y: number) => {
+  if (props.readOnly) return
   cancelLongPress()
   activePressMessageId = msgId
   pressStartX = x
@@ -320,6 +324,7 @@ const onTouchEnd = (m: ChatMessage) => {
 }
 
 const togglePicker = (msgId: string) => {
+  if (props.readOnly) return
   activePickerId.value = activePickerId.value === msgId ? null : msgId
 }
 
@@ -330,6 +335,7 @@ const toggleActions = (msgId: string): void => {
 
 /** 3 kropki: emoji nad wiadomością + pasek akcji na dole czatu. */
 const toggleMessageActions = (msgId: string): void => {
+  if (props.readOnly) return
   togglePicker(msgId)
   toggleActions(msgId)
 }
@@ -349,13 +355,25 @@ const onBubbleClick = (msgId: string, ev?: Event) => {
   if (target instanceof Element && target.closest('a, button, audio, video, input, textarea')) {
     return
   }
+  if (props.readOnly) return
   ev?.stopPropagation()
   togglePicker(msgId)
 }
 
 const onPickReaction = (msgId: string, emoji: string) => {
+  if (props.readOnly) return
   emit('toggleReaction', msgId, emoji)
   activePickerId.value = null
+}
+
+const handleVotePoll = (pollId: string, optionId: string) => {
+  if (!props.readOnly) emit('votePoll', pollId, optionId)
+}
+const handleConfirmAttendance = (payload: { checkId: string; code: string }) => {
+  if (!props.readOnly) emit('confirmAttendance', payload)
+}
+const handleToggleReaction = (msgId: string, emoji: string) => {
+  if (!props.readOnly) emit('toggleReaction', msgId, emoji)
 }
 
 const displayRoomName = computed(() =>
@@ -596,6 +614,7 @@ const copyMessage = async (m: ChatMessage): Promise<void> => {
 }
 
 const startReply = (m: ChatMessage) => {
+  if (props.readOnly) return
   replyTarget.value = m
   activePickerId.value = null
   actionsForId.value = null
@@ -729,6 +748,7 @@ const removePendingFile = (idx: number) => {
 }
 
 const handleSend = () => {
+  if (props.readOnly) return
   if (props.sending) return
   const body = draft.value.trim()
   const files = [...pendingFiles.value]
@@ -1081,7 +1101,7 @@ const toggleSystemDetails = (id: string) => {
                       :current-user-id="currentUserId"
                       :user-names="pollUserNames"
                       :mine="isMine(m)"
-                      @vote="(optId) => emit('votePoll', pollItem.id, optId)"
+                      @vote="(optId) => handleVotePoll(pollItem.id, optId)"
                     />
                   </template>
 
@@ -1111,7 +1131,7 @@ const toggleSystemDetails = (id: string) => {
                     :check="attendanceChecks[String(m.systemMeta.checkId)]"
                     :current-user-id="currentUserId"
                     :is-staff="isStaff"
-                    @confirm="(payload) => emit('confirmAttendance', payload)"
+                    @confirm="handleConfirmAttendance"
                   />
 
                   <div class="chat-msg-footer">
@@ -1126,7 +1146,7 @@ const toggleSystemDetails = (id: string) => {
                       class="chat-reaction-badge"
                       :class="{ 'chat-reaction-badge--mine': rx.mine }"
                       data-testid="reaction-pill"
-                      @click.stop="emit('toggleReaction', m.id, rx.emoji)"
+                      @click.stop="handleToggleReaction(m.id, rx.emoji)"
                     >
                       <span>{{ rx.emoji }}</span>
                       <span>{{ rx.count }}</span>
@@ -1135,6 +1155,7 @@ const toggleSystemDetails = (id: string) => {
                 </div>
 
                 <QBtn
+                  v-if="!readOnly"
                   flat
                   round
                   dense
@@ -1198,7 +1219,7 @@ const toggleSystemDetails = (id: string) => {
       </QList>
     </div>
 
-    <div v-if="tab === 'messages'" class="chat-composer-wrap" @click.stop @paste="onPasteFiles">
+    <div v-if="tab === 'messages' && !readOnly" class="chat-composer-wrap" @click.stop @paste="onPasteFiles">
       <ChatMessageActionsBar
         :message="actionsMessage"
         :can-pin="isStaff"

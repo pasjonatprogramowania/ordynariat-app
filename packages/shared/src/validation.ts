@@ -518,3 +518,7 @@ export const chatPollSchema = z.object({
   multi: z.boolean().optional().default(false),
 })
 export type ChatPollInput = z.infer<typeof chatPollSchema>
+
+// Tryb widoku panelu organizatora (issue #337): edycja albo podgląd.
+export const adminViewModeSchema = z.enum(['edit', 'preview'])
+export type AdminViewMode = z.infer<typeof adminViewModeSchema>

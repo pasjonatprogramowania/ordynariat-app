@@ -2047,3 +2047,12 @@ main.q-page:has(.chat-room-page) {
     animation: none;
   }
 }
+
+/*
+ * Jasny motyw: domyślny `caption` Quasara (czarny 54%) daje na powierzchni
+ * `--q-list` kontrast poniżej 4,5:1 (token tekstu drugorzędnego też: 4,46:1).
+ * Używamy tokenu tekstu głównego.
+ */
+body:not(.body--dark) .q-item__label--caption {
+  color: var(--q-text);
+}
