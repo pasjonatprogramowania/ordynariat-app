@@ -1,11 +1,13 @@
-# Nocny/manualny test APK na emulatorze (A-16). Nie blokuje PR — job
-# `android-build` w ci.yml sprawdza sam artefakt bez Gradle i emulatora.
+# [LEGACY] Manualny test APK na emulatorze Android (A-16).
+# Cały tor Android/Cordova został oznaczony jako LEGACY (kod zachowany bez
+# usuwania — nie modyfikujemy src-cordova/ ani scripts/build-mobile.mjs).
+# Harmonogram nocny (cron) został wyłączony po awariach na obrazie runnera
+# ubuntu-latest (Ubuntu 26.04, brak `sdkmanager` na PATH — exit 127).
+# Workflow nie blokuje PR i można go nadal uruchomić ręcznie (workflow_dispatch).
 # Sekrety: brak; stos używa wyłącznie testowego seeda i lokalnych haseł CI.
-name: Android emulator (nightly)
+name: '[LEGACY] Android emulator (manual)'
 
 on:
-  schedule:
-    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +35,7 @@ env:
 
 jobs:
   android-emulator:
-    name: Emulator Android (nightly)
+    name: '[LEGACY] Emulator Android (manualny)'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:

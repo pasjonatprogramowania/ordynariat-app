@@ -175,10 +175,12 @@ jobs:
           path: apps/admin/dist
           retention-days: 7
 
-  # APK, aapt i apksigner są weryfikowane w android-emulator.yml (nightly):
-  # ten job celowo nie uruchamia Gradle ani Android SDK na każdym PR.
+  # [LEGACY] Tor Android/Cordova oznaczony jako legacy (kod zachowany bez usuwania).
+  # APK, aapt i apksigner pozostają w manualnym android-emulator.yml ([LEGACY]):
+  # ten job sprawdza sam artefakt www bez Gradle i Android SDK, a jego ID zostaje
+  # niezmienione dla zgodności z ochroną gałęzi (branch-protection.test.mjs).
   android-build:
-    name: Android www + artefakt (bez Gradle)
+    name: '[LEGACY] Android www + artefakt (bez Gradle)'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -138,10 +138,11 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Podpisany APK z profilu release (A-08/A-09). Bez sekretów podpisu job
-  # kończy się warningiem i pomija build — obrazy nadal mogą się wydać.
+  # [LEGACY] Podpisany APK z profilu release (A-08/A-09). Tor Android/Cordova
+  # oznaczony jako legacy bez usuwania kodu. Bez sekretów podpisu job kończy się
+  # warningiem i pomija build — obrazy nadal mogą się wydać.
   android-release:
-    name: Android APK (release)
+    name: '[LEGACY] Android APK (release)'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
