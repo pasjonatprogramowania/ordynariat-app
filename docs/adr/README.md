@@ -99,6 +99,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0053](0053-opiekun-dopisuje-do-grupy.md) | Opiekun grupy dopisuje osoby do swojej grupy z czatu | Zatwierdzony | 2026-11-16 |
 | [0054](0054-obecnosc-qr-kropka-i-kamera.md) | Kod QR obecności („.”) oraz uprawnienie `camera=(self)` | Zatwierdzony | 2026-11-27 |
 | [0055](0055-foldery-i-kolory-czatow-per-uzytkownik.md) | Foldery i kolory pokojów czatu per użytkownik oraz edycja przypięć | Zatwierdzony | 2026-11-27 |
+| [0056](0056-limity-otp-i-czas-oczekiwania.md) | Limity OTP (progi) i komunikaty z czasem oczekiwania | Zatwierdzony | 2026-12-03 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
