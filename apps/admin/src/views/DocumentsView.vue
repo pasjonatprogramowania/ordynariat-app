@@ -11,8 +11,10 @@ import type { PilgrimageDocument } from '@ordynariat/shared'
 import { pilgrimageDocumentFormSchema } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
+import PilgrimDocumentsPreview from '@ordynariat/ui/PilgrimDocumentsPreview.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import DocumentFormDialog from '@/components/content/DocumentFormDialog.vue'
@@ -27,9 +29,11 @@ const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
-/** Opiekun (ADR-0042): dodaje dokumenty swojej pielgrzymki; edycja i usuwanie tylko organizator. */
-const canEdit = computed(() => session.canEdit)
-const canCreate = computed(() => session.isStaff)
+const viewMode = useAdminViewModeStore()
+const isPreview = computed(() => viewMode.isPreview)
+/** Opiekun (ADR-0042) + podgląd pielgrzyma: read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit && !isPreview.value)
+const canCreate = computed(() => session.isStaff && !isPreview.value)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -43,6 +47,8 @@ const pagination = ref({
 })
 
 const items = ref<PilgrimageDocument[]>([])
+/** Podgląd pielgrzyma: tylko treści opublikowane. */
+const publishedDocuments = computed(() => items.value.filter((doc) => doc.isPublished))
 const total = ref(0)
 const selected = ref<PilgrimageDocument[]>([])
 /** „Zaznacz wszystkie" — tylko załadowane wiersze (jak w Uczestnikach). */
@@ -322,272 +328,285 @@ useRefreshOnResume(() => {
       </template>
     </q-banner>
 
-    <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
-      <q-checkbox
-        v-model="allSelected"
-        :label="t('common.selectAll')"
-        data-testid="admin-documents-select-all"
-        style="min-width: 44px; min-height: 44px"
-      />
-      <AdminMobileSort
-        :columns="columns"
-        :sort-by="pagination.sortBy"
-        :descending="pagination.descending"
-        @change="
-          (s) =>
-            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
-        "
-      />
-    </div>
-
-    <BulkActionsBar
-      v-if="canEdit"
-      :count="selected.length"
-      show-assign
-      :assign-label="t('bulk.assign')"
-      show-publish
-      :publish-label="t('bulk.publish')"
-      @delete="askBulkDelete"
-      @assign="moveOpen = true"
-      @publish="askBulkPublish"
-    />
-
-    <div class="utd-admin-bar">
-      <q-btn
-        v-if="canCreate"
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('documents.create')"
-        class="utd-admin-bar__button"
-        data-testid="admin-documents-create"
-        @click="openCreate"
-      />
-      <div class="utd-admin-bar__io">
-        <q-btn
-          v-if="canEdit"
-          outline
-          color="primary"
-          no-caps
-          icon="mdi-upload"
-          :label="t('common.import')"
-          class="utd-admin-bar__button"
-          data-testid="admin-documents-import-open"
-          style="min-height: 44px"
-          @click="importOpen = true"
+    <template v-if="!isPreview">
+      <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
+        <q-checkbox
+          v-model="allSelected"
+          :label="t('common.selectAll')"
+          data-testid="admin-documents-select-all"
+          style="min-width: 44px; min-height: 44px"
         />
-        <q-btn
-          outline
-          color="primary"
-          no-caps
-          icon="mdi-download"
-          :label="t('common.export')"
-          class="utd-admin-bar__button"
-          data-testid="admin-documents-export"
-          style="min-height: 44px"
-          @click="exportDocuments"
+        <AdminMobileSort
+          :columns="columns"
+          :sort-by="pagination.sortBy"
+          :descending="pagination.descending"
+          @change="
+            (s) =>
+              onRequest({
+                pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending },
+              })
+          "
         />
       </div>
-    </div>
 
-    <q-table
-      v-model:pagination="pagination"
-      v-model:selected="selected"
-      separator="horizontal"
-      :rows="items"
-      :columns="columns"
-      row-key="id"
-      selection="multiple"
-      :grid="isGrid"
-      :rows-per-page-options="rowsPerPageOptions"
-      :rows-number="total"
-      :loading="loading"
-      binary-state-sort
-      data-testid="admin-documents-list"
-      :no-data-label="t('documents.empty')"
-      @request="onRequest"
-    >
-      <template #body-cell-file="props">
-        <q-td :props="props">
-          <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
-            {{ docLabel(props.row) }}
-          </a>
-          <span v-else>—</span>
-        </q-td>
-      </template>
-      <template #body-cell-published="props">
-        <q-td :props="props">
-          <div class="row items-center no-wrap q-gutter-x-xs">
-            <q-icon
-              :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
-              :color="props.row.isPublished ? 'positive' : 'grey'"
-            />
-            <span>{{ props.row.isPublished ? t('common.yes') : t('common.no') }}</span>
-          </div>
-        </q-td>
-      </template>
-      <template #body-cell-actions="props">
-        <q-td :props="props" class="text-right">
+      <BulkActionsBar
+        v-if="canEdit"
+        :count="selected.length"
+        show-assign
+        :assign-label="t('bulk.assign')"
+        show-publish
+        :publish-label="t('bulk.publish')"
+        @delete="askBulkDelete"
+        @assign="moveOpen = true"
+        @publish="askBulkPublish"
+      />
+
+      <div class="utd-admin-bar">
+        <q-btn
+          v-if="canCreate"
+          color="primary"
+          no-caps
+          icon="mdi-plus"
+          :label="t('documents.create')"
+          class="utd-admin-bar__button"
+          data-testid="admin-documents-create"
+          @click="openCreate"
+        />
+        <div class="utd-admin-bar__io">
           <q-btn
             v-if="canEdit"
-            flat
+            outline
+            color="primary"
             no-caps
-            icon="mdi-pencil"
-            :label="t('common.edit')"
+            icon="mdi-upload"
+            :label="t('common.import')"
+            class="utd-admin-bar__button"
+            data-testid="admin-documents-import-open"
             style="min-height: 44px"
-            @click="openEdit(props.row)"
+            @click="importOpen = true"
           />
           <q-btn
-            v-if="canEdit"
-            flat
+            outline
+            color="primary"
             no-caps
-            icon="mdi-delete"
-            color="negative"
-            :label="t('common.delete')"
+            icon="mdi-download"
+            :label="t('common.export')"
+            class="utd-admin-bar__button"
+            data-testid="admin-documents-export"
             style="min-height: 44px"
-            @click="askDelete(props.row)"
+            @click="exportDocuments"
           />
-        </q-td>
-      </template>
-      <template #item="props">
-        <ResponsiveTableCard :title="props.row.name">
-          <template #select>
-            <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
-          </template>
-          <div class="rtc-field">
-            <span class="rtc-label">{{ t('documents.description') }}</span>
-            <span class="rtc-value">{{ props.row.description || '—' }}</span>
-          </div>
-          <div class="rtc-field">
-            <span class="rtc-label">{{ t('documents.fileUrl') }}</span>
-            <span class="rtc-value">
-              <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
-                {{ docLabel(props.row) }}
-              </a>
-              <span v-else>—</span>
-            </span>
-          </div>
-          <div class="rtc-field">
-            <span class="rtc-label">{{ t('documents.published') }}</span>
-            <span class="rtc-value row items-center no-wrap q-gutter-x-xs">
+        </div>
+      </div>
+
+      <q-table
+        v-model:pagination="pagination"
+        v-model:selected="selected"
+        separator="horizontal"
+        :rows="items"
+        :columns="columns"
+        row-key="id"
+        selection="multiple"
+        :grid="isGrid"
+        :rows-per-page-options="rowsPerPageOptions"
+        :rows-number="total"
+        :loading="loading"
+        binary-state-sort
+        data-testid="admin-documents-list"
+        :no-data-label="t('documents.empty')"
+        @request="onRequest"
+      >
+        <template #body-cell-file="props">
+          <q-td :props="props">
+            <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
+              {{ docLabel(props.row) }}
+            </a>
+            <span v-else>—</span>
+          </q-td>
+        </template>
+        <template #body-cell-published="props">
+          <q-td :props="props">
+            <div class="row items-center no-wrap q-gutter-x-xs">
               <q-icon
                 :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
                 :color="props.row.isPublished ? 'positive' : 'grey'"
               />
               <span>{{ props.row.isPublished ? t('common.yes') : t('common.no') }}</span>
-            </span>
-          </div>
-          <template #actions>
+            </div>
+          </q-td>
+        </template>
+        <template #body-cell-actions="props">
+          <q-td :props="props" class="text-right">
             <q-btn
               v-if="canEdit"
               flat
               no-caps
-              color="primary"
               icon="mdi-pencil"
               :label="t('common.edit')"
+              style="min-height: 44px"
               @click="openEdit(props.row)"
             />
             <q-btn
               v-if="canEdit"
               flat
               no-caps
-              color="negative"
               icon="mdi-delete"
+              color="negative"
               :label="t('common.delete')"
+              style="min-height: 44px"
               @click="askDelete(props.row)"
             />
-          </template>
-        </ResponsiveTableCard>
-      </template>
-    </q-table>
+          </q-td>
+        </template>
+        <template #item="props">
+          <ResponsiveTableCard :title="props.row.name">
+            <template #select>
+              <q-checkbox v-model="props.selected" dense style="min-width: 44px; min-height: 44px" />
+            </template>
+            <div class="rtc-field">
+              <span class="rtc-label">{{ t('documents.description') }}</span>
+              <span class="rtc-value">{{ props.row.description || '—' }}</span>
+            </div>
+            <div class="rtc-field">
+              <span class="rtc-label">{{ t('documents.fileUrl') }}</span>
+              <span class="rtc-value">
+                <a v-if="docHref(props.row)" :href="docHref(props.row)" target="_blank" rel="noopener">
+                  {{ docLabel(props.row) }}
+                </a>
+                <span v-else>—</span>
+              </span>
+            </div>
+            <div class="rtc-field">
+              <span class="rtc-label">{{ t('documents.published') }}</span>
+              <span class="rtc-value row items-center no-wrap q-gutter-x-xs">
+                <q-icon
+                  :name="props.row.isPublished ? 'mdi-check' : 'mdi-minus'"
+                  :color="props.row.isPublished ? 'positive' : 'grey'"
+                />
+                <span>{{ props.row.isPublished ? t('common.yes') : t('common.no') }}</span>
+              </span>
+            </div>
+            <template #actions>
+              <q-btn
+                v-if="canEdit"
+                flat
+                no-caps
+                color="primary"
+                icon="mdi-pencil"
+                :label="t('common.edit')"
+                @click="openEdit(props.row)"
+              />
+              <q-btn
+                v-if="canEdit"
+                flat
+                no-caps
+                color="negative"
+                icon="mdi-delete"
+                :label="t('common.delete')"
+                @click="askDelete(props.row)"
+              />
+            </template>
+          </ResponsiveTableCard>
+        </template>
+      </q-table>
 
-    <MoveDialog v-if="canEdit" v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
+      <MoveDialog v-if="canEdit" v-model="moveOpen" :title="moveTitle" @save="onMoveSave" />
 
-    <q-dialog v-model="bulkDeleteOpen" persistent data-testid="admin-documents-bulk-delete">
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
-        </q-card-section>
-        <q-card-section>
-          {{ t('bulk.deleteConfirm', { count: selected.length }) }}
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkDeleteOpen = false" />
-          <q-btn
-            color="negative"
-            no-caps
-            :label="t('common.delete')"
-            :loading="bulkBusy"
-            data-testid="admin-documents-bulk-delete-confirm"
-            @click="confirmBulkDelete"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="bulkDeleteOpen" persistent data-testid="admin-documents-bulk-delete">
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+          </q-card-section>
+          <q-card-section>
+            {{ t('bulk.deleteConfirm', { count: selected.length }) }}
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="bulkDeleteOpen = false" />
+            <q-btn
+              color="negative"
+              no-caps
+              :label="t('common.delete')"
+              :loading="bulkBusy"
+              data-testid="admin-documents-bulk-delete-confirm"
+              @click="confirmBulkDelete"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
-    <q-dialog v-model="bulkPublishOpen" persistent data-testid="admin-documents-bulk-publish">
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('bulk.publish') }}</div>
-        </q-card-section>
-        <q-card-section>
-          {{ t('bulk.selected', { count: selected.length }) }}
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="bulkPublishOpen = false" />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="t('bulk.publish')"
-            :loading="bulkBusy"
-            data-testid="admin-documents-bulk-publish-confirm"
-            @click="confirmBulkPublish"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="bulkPublishOpen" persistent data-testid="admin-documents-bulk-publish">
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('bulk.publish') }}</div>
+          </q-card-section>
+          <q-card-section>
+            {{ t('bulk.selected', { count: selected.length }) }}
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="bulkPublishOpen = false" />
+            <q-btn
+              color="primary"
+              no-caps
+              :label="t('bulk.publish')"
+              :loading="bulkBusy"
+              data-testid="admin-documents-bulk-publish-confirm"
+              @click="confirmBulkPublish"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
-    <div class="lt-md q-py-xl" aria-hidden="true" />
+      <div class="lt-md q-py-xl" aria-hidden="true" />
 
-    <DocumentFormDialog
-      v-if="canEdit"
-      v-model="formOpen"
-      :pilgrimage-id="pilgrimageId"
-      :document="editTarget"
-      @saved="fetchList"
-    />
+      <DocumentFormDialog
+        v-if="canEdit"
+        v-model="formOpen"
+        :pilgrimage-id="pilgrimageId"
+        :document="editTarget"
+        @saved="fetchList"
+      />
 
-    <ImportDialog
-      v-if="canEdit"
-      v-model="importOpen"
-      :title="t('documents.title')"
-      template-filename="dokumenty-wzor.csv"
-      :columns="importColumns"
-      :example-row="importExampleRow"
-      :validate-row="validateImportRow"
-      :import-row="importImportRow"
-      @imported="onImported"
-    />
+      <ImportDialog
+        v-if="canEdit"
+        v-model="importOpen"
+        :title="t('documents.title')"
+        template-filename="dokumenty-wzor.csv"
+        :columns="importColumns"
+        :example-row="importExampleRow"
+        :validate-row="validateImportRow"
+        :import-row="importImportRow"
+        @imported="onImported"
+      />
 
-    <q-dialog v-model="deleteOpen" persistent data-testid="admin-documents-delete">
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('documents.deleteTitle') }}</div>
-        </q-card-section>
-        <q-card-section>
-          {{ t('documents.deleteConfirm') }}
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
-          <q-btn
-            color="negative"
-            no-caps
-            :label="t('common.delete')"
-            :loading="busy"
-            @click="confirmDelete"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="deleteOpen" persistent data-testid="admin-documents-delete">
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('documents.deleteTitle') }}</div>
+          </q-card-section>
+          <q-card-section>
+            {{ t('documents.deleteConfirm') }}
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+            <q-btn
+              color="negative"
+              no-caps
+              :label="t('common.delete')"
+              :loading="busy"
+              @click="confirmDelete"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+    </template>
+
+    <template v-else>
+      <PilgrimDocumentsPreview
+        :documents="publishedDocuments"
+        :resolve-doc-url="docHref"
+        :loading="loading"
+        :empty-title="t('documents.empty')"
+      />
+    </template>
   </div>
 </template>

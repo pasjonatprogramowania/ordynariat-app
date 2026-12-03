@@ -3,13 +3,16 @@
  * Plan pielgrzymki (E3-09): dni z zagnieżdżonymi wydarzeniami, publikacja planu,
  * usuwanie dnia (kaskada albo przeniesienie wydarzeń do innego dnia).
  */
+import { getActivePinia } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import PilgrimPlanPreview from '@ordynariat/ui/PilgrimPlanPreview.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
@@ -19,12 +22,16 @@ const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
-/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
-const canEdit = computed(() => session.canEdit)
+const viewMode = getActivePinia() ? useAdminViewModeStore() : { isPreview: false }
+const isPreview = computed(() => viewMode.isPreview)
+/** Opiekun (ADR-0042) + podgląd pielgrzyma: read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit && !isPreview.value)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const days = ref<PlanDay[]>([])
+/** Podgląd pielgrzyma: tylko dni opublikowane. */
+const publishedDays = computed(() => days.value.filter((day) => day.isPublished))
 const events = ref<PilgrimageEvent[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -236,25 +243,27 @@ useRefreshOnResume(() => {
 
 <template>
   <div class="q-layout-padding">
-    <div v-if="canEdit" class="row items-center q-gutter-sm q-mb-md">
-      <q-btn
-        v-if="allPublished"
-        outline
-        no-caps
-        color="primary"
-        :label="t('plan.unpublish')"
-        data-testid="admin-plan-publish"
-        @click="askPublish(false)"
-      />
-      <q-btn
-        v-else
-        color="primary"
-        no-caps
-        :label="t('plan.publish')"
-        data-testid="admin-plan-publish"
-        @click="askPublish(true)"
-      />
-    </div>
+    <template v-if="!isPreview">
+      <div v-if="canEdit" class="row items-center q-gutter-sm q-mb-md">
+        <q-btn
+          v-if="allPublished"
+          outline
+          no-caps
+          color="primary"
+          :label="t('plan.unpublish')"
+          data-testid="admin-plan-publish"
+          @click="askPublish(false)"
+        />
+        <q-btn
+          v-else
+          color="primary"
+          no-caps
+          :label="t('plan.publish')"
+          data-testid="admin-plan-publish"
+          @click="askPublish(true)"
+        />
+      </div>
+    </template>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
@@ -267,241 +276,253 @@ useRefreshOnResume(() => {
       {{ t('context.missing') }}. {{ t('context.missingHint') }}
     </q-banner>
 
-    <q-banner v-else-if="allPublished" dense class="bg-positive text-white q-mb-md">
-      {{ t('plan.published') }}
-    </q-banner>
-    <q-banner v-else dense class="bg-info text-white q-mb-md">
-      {{ t('plan.notPublished') }}
-    </q-banner>
+    <template v-if="!isPreview">
+      <q-banner v-if="context.hasContext && allPublished" dense class="bg-positive text-white q-mb-md">
+        {{ t('plan.published') }}
+      </q-banner>
+      <q-banner v-else-if="context.hasContext" dense class="bg-info text-white q-mb-md">
+        {{ t('plan.notPublished') }}
+      </q-banner>
 
-    <div v-if="loading">{{ t('common.loading') }}</div>
+      <div v-if="loading">{{ t('common.loading') }}</div>
 
-    <q-banner v-else-if="days.length === 0" dense class="bg-info text-white">
-      {{ t('plan.empty') }}
-    </q-banner>
+      <q-banner v-else-if="days.length === 0" dense class="bg-info text-white">
+        {{ t('plan.empty') }}
+      </q-banner>
 
-    <template v-else-if="days.length > 0">
-      <q-card
-        v-for="day in days"
-        :key="day.id"
-        class="q-mb-md"
-        :data-testid="`admin-plan-day-${day.dayNumber}`"
-      >
-        <q-card-section>
-          <div class="row items-start no-wrap q-gutter-sm">
-            <div class="col">
-              <div class="text-subtitle1">
-                {{ formatDayMonthYear(day.date) }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}
+      <template v-else-if="days.length > 0">
+        <q-card
+          v-for="day in days"
+          :key="day.id"
+          class="q-mb-md"
+          :data-testid="`admin-plan-day-${day.dayNumber}`"
+        >
+          <q-card-section>
+            <div class="row items-start no-wrap q-gutter-sm">
+              <div class="col">
+                <div class="text-subtitle1">
+                  {{ formatDayMonthYear(day.date) }} · {{ t('plan.dayNumber') }} {{ day.dayNumber }}
+                </div>
+                <div v-if="day.title" class="text-body2">{{ day.title }}</div>
+                <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
               </div>
-              <div v-if="day.title" class="text-body2">{{ day.title }}</div>
-              <div v-if="day.route" class="text-caption text-grey-7">{{ day.route }}</div>
+              <q-badge :color="day.isPublished ? 'positive' : 'grey-6'">
+                {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
+              </q-badge>
             </div>
-            <q-badge :color="day.isPublished ? 'positive' : 'grey-6'">
-              {{ day.isPublished ? t('plan.published') : t('plan.notPublished') }}
-            </q-badge>
-          </div>
-          <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
+            <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
+              <q-btn
+                flat
+                round
+                icon="mdi-pencil"
+                style="min-width: 44px; min-height: 44px"
+                :aria-label="t('common.edit')"
+                @click="openEditDay(day)"
+              />
+              <q-btn
+                flat
+                round
+                icon="mdi-delete"
+                color="negative"
+                style="min-width: 44px; min-height: 44px"
+                :aria-label="t('plan.remove')"
+                @click="askDeleteDay(day)"
+              />
+            </div>
+          </q-card-section>
+          <q-list separator>
+            <q-item
+              v-for="event in eventsOf(day.id)"
+              :key="event.id"
+              :data-testid="`admin-plan-event-${event.id}`"
+            >
+              <q-item-section>
+                <q-item-label>{{ event.title }}</q-item-label>
+                <q-item-label caption>
+                  {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatDateTime(event.startsAt)
+                  }}<span v-if="event.endsAt"> – {{ formatDateTime(event.endsAt) }}</span>
+                </q-item-label>
+                <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
+                <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
+                  <q-btn
+                    flat
+                    round
+                    icon="mdi-pencil"
+                    style="min-width: 44px; min-height: 44px"
+                    :aria-label="t('common.edit')"
+                    @click="openEditEvent(day, event)"
+                  />
+                  <q-btn
+                    flat
+                    round
+                    icon="mdi-delete"
+                    color="negative"
+                    style="min-width: 44px; min-height: 44px"
+                    :aria-label="t('plan.removeEvent')"
+                    @click="askDeleteEvent(event)"
+                  />
+                </div>
+              </q-item-section>
+            </q-item>
+          </q-list>
+          <q-card-section v-if="canEdit" class="q-pt-none">
             <q-btn
-              flat
-              round
-              icon="mdi-pencil"
-              style="min-width: 44px; min-height: 44px"
-              :aria-label="t('common.edit')"
-              @click="openEditDay(day)"
+              outline
+              no-caps
+              color="primary"
+              icon="mdi-plus"
+              :label="t('plan.addEvent')"
+              class="full-width"
+              style="min-height: 44px"
+              data-testid="admin-plan-add-event"
+              @click="openCreateEvent(day)"
             />
+          </q-card-section>
+        </q-card>
+      </template>
+
+      <div class="lt-md q-py-xl" aria-hidden="true" />
+
+      <div v-if="canEdit" class="gt-sm row justify-end q-mt-md">
+        <q-btn color="primary" no-caps icon="mdi-plus" :label="t('plan.addDay')" @click="openCreateDay" />
+      </div>
+
+      <div
+        v-if="canEdit"
+        class="lt-md fixed-bottom bg-white q-pa-md shadow-up-3"
+        style="padding-bottom: calc(16px + env(safe-area-inset-bottom))"
+      >
+        <q-btn
+          color="primary"
+          no-caps
+          icon="mdi-plus"
+          :label="t('plan.addDay')"
+          class="full-width"
+          style="min-height: 48px"
+          @click="openCreateDay"
+        />
+      </div>
+
+      <DayFormDialog
+        v-if="canEdit"
+        v-model="dayOpen"
+        :pilgrimage-id="pilgrimageId"
+        :day="dayTarget"
+        @saved="onSaved"
+      />
+      <EventFormDialog
+        v-if="canEdit"
+        v-model="eventOpen"
+        :pilgrimage-id="pilgrimageId"
+        :day-id="eventDay?.id ?? ''"
+        :day-date="eventDay?.date.slice(0, 10) ?? ''"
+        :event="eventTarget"
+        @saved="onSaved"
+      />
+
+      <q-dialog v-model="publishOpen" persistent>
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">
+              {{ publishTarget ? t('plan.publish') : t('plan.unpublish') }}
+            </div>
+          </q-card-section>
+          <q-card-section>
+            {{ t('plan.publishConfirm', { days: days.length, events: eventsCount }) }}
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="publishOpen = false" />
             <q-btn
-              flat
-              round
-              icon="mdi-delete"
+              color="primary"
+              no-caps
+              :label="t('common.confirm')"
+              :loading="busy"
+              @click="confirmPublish"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+
+      <q-dialog v-model="deleteOpen" persistent>
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('plan.deleteDayTitle') }}</div>
+          </q-card-section>
+          <q-card-section class="q-gutter-sm">
+            <p>
+              {{
+                t('plan.deleteDayConfirm', {
+                  number: deleteTarget?.dayNumber,
+                  count: deleteTarget ? eventsOf(deleteTarget.id).length : 0,
+                })
+              }}
+            </p>
+            <q-option-group
+              v-model="deleteMode"
+              :options="[
+                { label: t('plan.cascade'), value: 'cascade' },
+                { label: t('plan.moveTo'), value: 'move' },
+              ]"
+            />
+            <q-select
+              v-if="deleteMode === 'move'"
+              v-model="moveTargetId"
+              :options="
+                days
+                  .filter((d) => d.id !== deleteTarget?.id)
+                  .map((d) => ({ label: `${formatDayMonthYear(d.date)} · ${d.dayNumber}`, value: d.id }))
+              "
+              emit-value
+              map-options
+              :label="t('plan.moveTo')"
+              outlined
+              dense
+            />
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+            <q-btn
               color="negative"
-              style="min-width: 44px; min-height: 44px"
-              :aria-label="t('plan.remove')"
-              @click="askDeleteDay(day)"
+              no-caps
+              :label="t('plan.remove')"
+              :loading="busy"
+              :disable="deleteMode === 'move' && !moveTargetId"
+              @click="confirmDeleteDay"
             />
-          </div>
-        </q-card-section>
-        <q-list separator>
-          <q-item
-            v-for="event in eventsOf(day.id)"
-            :key="event.id"
-            :data-testid="`admin-plan-event-${event.id}`"
-          >
-            <q-item-section>
-              <q-item-label>{{ event.title }}</q-item-label>
-              <q-item-label caption>
-                {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatDateTime(event.startsAt)
-                }}<span v-if="event.endsAt"> – {{ formatDateTime(event.endsAt) }}</span>
-              </q-item-label>
-              <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
-              <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
-                <q-btn
-                  flat
-                  round
-                  icon="mdi-pencil"
-                  style="min-width: 44px; min-height: 44px"
-                  :aria-label="t('common.edit')"
-                  @click="openEditEvent(day, event)"
-                />
-                <q-btn
-                  flat
-                  round
-                  icon="mdi-delete"
-                  color="negative"
-                  style="min-width: 44px; min-height: 44px"
-                  :aria-label="t('plan.removeEvent')"
-                  @click="askDeleteEvent(event)"
-                />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
-        <q-card-section v-if="canEdit" class="q-pt-none">
-          <q-btn
-            outline
-            no-caps
-            color="primary"
-            icon="mdi-plus"
-            :label="t('plan.addEvent')"
-            class="full-width"
-            style="min-height: 44px"
-            data-testid="admin-plan-add-event"
-            @click="openCreateEvent(day)"
-          />
-        </q-card-section>
-      </q-card>
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+      <q-dialog v-model="eventDeleteOpen" persistent>
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('plan.deleteEventTitle') }}</div>
+          </q-card-section>
+          <q-card-section>
+            {{ t('plan.deleteEventConfirm', { title: eventDeleteTarget?.title ?? '' }) }}
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="eventDeleteOpen = false" />
+            <q-btn
+              color="negative"
+              no-caps
+              data-testid="admin-plan-delete-event-confirm"
+              :label="t('common.delete')"
+              :loading="busy"
+              @click="deleteEvent"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
     </template>
 
-    <div class="lt-md q-py-xl" aria-hidden="true" />
-
-    <div v-if="canEdit" class="gt-sm row justify-end q-mt-md">
-      <q-btn color="primary" no-caps icon="mdi-plus" :label="t('plan.addDay')" @click="openCreateDay" />
-    </div>
-
-    <div
-      v-if="canEdit"
-      class="lt-md fixed-bottom bg-white q-pa-md shadow-up-3"
-      style="padding-bottom: calc(16px + env(safe-area-inset-bottom))"
-    >
-      <q-btn
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('plan.addDay')"
-        class="full-width"
-        style="min-height: 48px"
-        @click="openCreateDay"
+    <template v-else>
+      <PilgrimPlanPreview
+        :days="publishedDays"
+        :events-by-day="eventsByDay"
+        :pilgrimage-name="context.active?.name || ''"
+        :loading="loading"
+        :empty-title="t('plan.empty')"
       />
-    </div>
-
-    <DayFormDialog
-      v-if="canEdit"
-      v-model="dayOpen"
-      :pilgrimage-id="pilgrimageId"
-      :day="dayTarget"
-      @saved="onSaved"
-    />
-    <EventFormDialog
-      v-if="canEdit"
-      v-model="eventOpen"
-      :pilgrimage-id="pilgrimageId"
-      :day-id="eventDay?.id ?? ''"
-      :day-date="eventDay?.date.slice(0, 10) ?? ''"
-      :event="eventTarget"
-      @saved="onSaved"
-    />
-
-    <q-dialog v-model="publishOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">
-            {{ publishTarget ? t('plan.publish') : t('plan.unpublish') }}
-          </div>
-        </q-card-section>
-        <q-card-section>
-          {{ t('plan.publishConfirm', { days: days.length, events: eventsCount }) }}
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="publishOpen = false" />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="t('common.confirm')"
-            :loading="busy"
-            @click="confirmPublish"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-
-    <q-dialog v-model="deleteOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('plan.deleteDayTitle') }}</div>
-        </q-card-section>
-        <q-card-section class="q-gutter-sm">
-          <p>
-            {{
-              t('plan.deleteDayConfirm', {
-                number: deleteTarget?.dayNumber,
-                count: deleteTarget ? eventsOf(deleteTarget.id).length : 0,
-              })
-            }}
-          </p>
-          <q-option-group
-            v-model="deleteMode"
-            :options="[
-              { label: t('plan.cascade'), value: 'cascade' },
-              { label: t('plan.moveTo'), value: 'move' },
-            ]"
-          />
-          <q-select
-            v-if="deleteMode === 'move'"
-            v-model="moveTargetId"
-            :options="
-              days
-                .filter((d) => d.id !== deleteTarget?.id)
-                .map((d) => ({ label: `${formatDayMonthYear(d.date)} · ${d.dayNumber}`, value: d.id }))
-            "
-            emit-value
-            map-options
-            :label="t('plan.moveTo')"
-            outlined
-            dense
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
-          <q-btn
-            color="negative"
-            no-caps
-            :label="t('plan.remove')"
-            :loading="busy"
-            :disable="deleteMode === 'move' && !moveTargetId"
-            @click="confirmDeleteDay"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-    <q-dialog v-model="eventDeleteOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('plan.deleteEventTitle') }}</div>
-        </q-card-section>
-        <q-card-section>
-          {{ t('plan.deleteEventConfirm', { title: eventDeleteTarget?.title ?? '' }) }}
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="eventDeleteOpen = false" />
-          <q-btn
-            color="negative"
-            no-caps
-            data-testid="admin-plan-delete-event-confirm"
-            :label="t('common.delete')"
-            :loading="busy"
-            @click="deleteEvent"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    </template>
   </div>
 </template>
