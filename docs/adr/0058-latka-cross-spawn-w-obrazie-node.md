@@ -1,4 +1,4 @@
-# ADR-0059: Łatka `cross-spawn` w obrazie node (etap budowania)
+# ADR-0058: Łatka `cross-spawn` w obrazie node (etap budowania)
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-03

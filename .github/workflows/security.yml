@@ -90,7 +90,7 @@ jobs:
       matrix:
         # Obrazy bazowe faktycznie używane przez Dockerfile w repo:
         # apps/api (alpine). Etap node (build web/admin) ma osobny job `node-build`
-        # (łatka cross-spawn, ADR-0059), nginx - `nginx-runtime`.
+        # (łatka cross-spawn, ADR-0058), nginx - `nginx-runtime`.
         # Nowy obraz bazowy = nowy wpis w tej macierzy w tym samym PR.
         # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
         # nginx ma osobny job `nginx-runtime`: upstream nie przebudował obrazu
@@ -178,7 +178,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # Skanujemy etap `node-base` (npm 11 bez podatnego cross-spawn, ADR-0059),
+      # Skanujemy etap `node-base` (npm 11 bez podatnego cross-spawn, ADR-0058),
       # a nie surowy node:22-alpine z CVE-2026-137199.
       - name: Zbuduj bazę node (stage node-base)
         run: >-
