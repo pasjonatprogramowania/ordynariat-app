@@ -220,6 +220,17 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
 
 <template>
   <div class="q-layout-padding">
+    <q-btn
+      outline
+      color="primary"
+      no-caps
+      icon="mdi-translate"
+      :label="t('documents.openTranslator')"
+      :to="{ path: '/tlumacz' }"
+      class="q-mb-md"
+      data-testid="documents-open-translator"
+    />
+
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"

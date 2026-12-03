@@ -1,0 +1,238 @@
+/**
+ * Kontrakt lokalnego tłumaczenia dokumentów ONNX (ADR-0056).
+ *
+ * Czysta logika współdzielona przez Web Worker i UI: stałe modeli, protokół
+ * wiadomości, normalizacja tekstu OCR, dzielenie na fragmenty oraz bezpieczna
+ * walidacja plików i adresów wag. Zero zależności od Vue i DOM.
+ */
+import { z } from 'zod'
+
+export const TRANSLATOR_LANGUAGES = ['fr', 'pl', 'en', 'de', 'it', 'es', 'uk'] as const
+export type TranslatorLangCode = (typeof TRANSLATOR_LANGUAGES)[number]
+
+export const OCR_MODEL_ID = 'llamaindex/OCRia-nano-1'
+export const TRANSLATION_MODEL_ID = 'Xenova/m2m100_418M'
+export const OCR_CACHE_NAME = 'ordynariat-onnx-ocr-v1'
+export const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
+export const TRANSLATOR_STORAGE_KEY = 'ordynariat:local-translator:models-v1'
+export const ESTIMATED_MODELS_SIZE_MB = 605
+export const MAX_TRANSLATOR_FILE_BYTES = 25 * 1024 * 1024
+
+export type TranslatorFileKind = 'image' | 'pdf' | 'text'
+
+export interface StoredModelsMeta {
+  ocrModel: string
+  mtModel: string
+  downloadedAt: string
+}
+
+export type TranslatorWorkerRequest =
+  | { type: 'check-cache' }
+  | { type: 'download-models' }
+  | { type: 'clear-models' }
+  | {
+      type: 'ocr-and-translate'
+      bytes: ArrayBuffer
+      kind: 'image' | 'pdf'
+      sourceLang: TranslatorLangCode
+      targetLang: TranslatorLangCode
+    }
+  | {
+      type: 'translate-text'
+      text: string
+      sourceLang: TranslatorLangCode
+      targetLang: TranslatorLangCode
+    }
+
+export type TranslatorWorkerResponse =
+  | { type: 'cache-status'; ocrCached: boolean; mtCached: boolean; ready: boolean }
+  | {
+      type: 'download-progress'
+      stage: 'ocr' | 'mt'
+      file: string
+      fileProgress: number
+      overallProgress: number
+    }
+  | { type: 'models-ready'; downloadedAt: string }
+  | { type: 'models-cleared' }
+  | { type: 'ocr-started' }
+  | { type: 'ocr-result'; text: string; pageCount: number }
+  | {
+      type: 'translate-progress'
+      currentChunk: number
+      totalChunks: number
+      partialText: string
+    }
+  | { type: 'translate-result'; translatedText: string }
+  | {
+      type: 'error'
+      message: string
+      code?: 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'RUNTIME_ERROR'
+    }
+
+/**
+ * Porządkuje surowy wynik OCR: ujednolica końce linii, usuwa końcowe spacje,
+ * zwija nadmiar pustych linii do jednej przerwy akapitu i przycina całość.
+ */
+export function normalizeOcrText(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * Dzieli tekst na fragmenty mieszczące się w limicie znaków silnika
+ * tłumaczenia, zachowując akapity, a w razie potrzeby granice zdań i słów.
+ */
+export function splitTextIntoChunks(text: string, maxChars = 420): string[] {
+  const normalized = normalizeOcrText(text)
+  if (!normalized) return []
+
+  const chunks: string[] = []
+  for (const paragraph of normalized.split('\n\n')) {
+    if (paragraph.length <= maxChars) {
+      chunks.push(paragraph)
+    } else {
+      chunks.push(...splitParagraph(paragraph, maxChars))
+    }
+  }
+  return chunks
+}
+
+/** Pakuje zdania w limicie, a zbyt długie zdania dzieli po słowach. */
+function splitParagraph(paragraph: string, maxChars: number): string[] {
+  const sentences = paragraph
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 0)
+
+  const chunks: string[] = []
+  let current = ''
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxChars) {
+      if (current) chunks.push(current)
+      current = ''
+      chunks.push(...splitSentence(sentence, maxChars))
+      continue
+    }
+
+    if (!current) {
+      current = sentence
+    } else if (current.length + 1 + sentence.length <= maxChars) {
+      current += ` ${sentence}`
+    } else {
+      chunks.push(current)
+      current = sentence
+    }
+  }
+
+  if (current) chunks.push(current)
+  return chunks
+}
+
+/** Dzieli pojedyncze zdanie po spacjach; słowo dłuższe od limitu tnie ostro. */
+function splitSentence(sentence: string, maxChars: number): string[] {
+  const chunks: string[] = []
+  let current = ''
+
+  for (const word of sentence.split(/\s+/).filter((token) => token.length > 0)) {
+    if (word.length > maxChars) {
+      if (current) chunks.push(current)
+      current = ''
+      for (let index = 0; index < word.length; index += maxChars) {
+        chunks.push(word.slice(index, index + maxChars))
+      }
+      continue
+    }
+
+    if (!current) {
+      current = word
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current += ` ${word}`
+    } else {
+      chunks.push(current)
+      current = word
+    }
+  }
+
+  if (current) chunks.push(current)
+  return chunks
+}
+
+const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/bmp', 'image/gif'])
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif']
+const TEXT_MIME_TYPES = new Set(['text/plain', 'text/markdown'])
+const TEXT_EXTENSIONS = ['.txt', '.md']
+
+/**
+ * Sprawdza rozmiar i rozpoznaje typ pliku po MIME lub rozszerzeniu.
+ * Kolejność: obraz, PDF, tekst.
+ */
+export function validateTranslatorFile(file: {
+  name: string
+  type: string
+  size: number
+}): { ok: true; kind: TranslatorFileKind } | { ok: false; reason: 'empty' | 'tooLarge' | 'unsupported' } {
+  if (file.size <= 0) return { ok: false, reason: 'empty' }
+  if (file.size > MAX_TRANSLATOR_FILE_BYTES) return { ok: false, reason: 'tooLarge' }
+
+  const kind = detectFileKind(file)
+  return kind ? { ok: true, kind } : { ok: false, reason: 'unsupported' }
+}
+
+function detectFileKind(file: { name: string; type: string }): TranslatorFileKind | null {
+  const mime = file.type.toLowerCase()
+  const name = file.name.toLowerCase()
+
+  if (IMAGE_MIME_TYPES.has(mime) || IMAGE_EXTENSIONS.some((ext) => name.endsWith(ext))) {
+    return 'image'
+  }
+  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'pdf'
+  if (TEXT_MIME_TYPES.has(mime) || TEXT_EXTENSIONS.some((ext) => name.endsWith(ext))) return 'text'
+  return null
+}
+
+/**
+ * Przepuszcza wyłącznie HTTPS z huggingface.co lub subdomen hf.co —
+ * zapobiega pobraniu wag z obcej domeny (np. `huggingface.co.evil.com`).
+ */
+export function isAllowedModelUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl)
+    if (url.protocol !== 'https:') return false
+    const hostname = url.hostname.toLowerCase()
+    return hostname === 'huggingface.co' || hostname.endsWith('.hf.co')
+  } catch {
+    return false
+  }
+}
+
+/** Bezpieczny procent postępu: liczba całkowita 0..100, 0 dla złych danych. */
+export function formatPercent(loaded: number, total: number): number {
+  if (!Number.isFinite(total) || total <= 0) return 0
+  const percent = Math.min(100, Math.max(0, Math.round((loaded / total) * 100)))
+  return Number.isInteger(percent) ? percent : 0
+}
+
+export const storedModelsMetaSchema = z.object({
+  ocrModel: z.string(),
+  mtModel: z.string(),
+  downloadedAt: z.string(),
+})
+
+/** Parsuje metadane z localStorage; null zamiast wyjątku przy złych danych. */
+export function parseStoredModelsMeta(raw: string | null): StoredModelsMeta | null {
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    const result = storedModelsMetaSchema.safeParse(parsed)
+    return result.success ? result.data : null
+  } catch {
+    return null
+  }
+}

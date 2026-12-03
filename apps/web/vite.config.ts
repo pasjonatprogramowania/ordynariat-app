@@ -59,7 +59,14 @@ export default defineConfig({
   base: '/',
   devtools: { apply: 'serve' },
   // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
-  optimizeDeps: { include: ['safe-stable-stringify'] },
+  // @llamaindex/liteparse-wasm ładuje sąsiedni plik .wasm przez import.meta.url (ADR-0056).
+  optimizeDeps: {
+    include: ['safe-stable-stringify'],
+    exclude: ['@llamaindex/liteparse-wasm'],
+  },
+  worker: {
+    format: 'es',
+  },
   plugins: [
     cspPlugin(),
     demoAccountsGuard(),
@@ -90,6 +97,8 @@ export default defineConfig({
       manifest: manifestOptions,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+        // Chunki i WASM tłumacza offline (ADR-0056) ładują się wyłącznie po kliknięciu użytkownika.
+        globIgnores: ['**/vendor-onnx*', '**/localTranslator*', '**/*.wasm'],
       },
       devOptions: { enabled: false },
     }),
@@ -115,6 +124,12 @@ export default defineConfig({
           if (/[\\/](vue|vue-router|pinia|vue-i18n|@intlify|quasar)[\\/]/.test(id)) return 'vendor-vue'
           if (id.includes('leaflet')) return 'vendor-leaflet'
           if (id.includes('svguitar')) return 'vendor-svguitar'
+          if (
+            id.includes('@huggingface/transformers') ||
+            id.includes('onnxruntime-web') ||
+            id.includes('@llamaindex/liteparse-wasm')
+          )
+            return 'vendor-onnx'
         },
       },
     },

@@ -65,6 +65,11 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/tlumacz',
+    name: 'tlumacz',
+    component: () => import('@/views/TranslatorView.vue'),
+  },
+  {
     path: '/zapisane-offline',
     name: 'zapisane-offline',
     component: () => import('@/views/OfflineSavedView.vue'),
