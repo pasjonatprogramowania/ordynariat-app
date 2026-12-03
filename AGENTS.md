@@ -6,16 +6,16 @@
 
 ## 0. TL;DR
 
-| #   | Zasada                                                                                               | Konsekwencja złamania                      |
-| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 1   | **Push, PR i issues na GitHubie wolno bez pytania o zgodę (stałe zezwolenie właściciela, 2026-12-03); granice w § 3.** | Naruszenie granic z § 3: stop i raport.    |
-| 2   | Nie commitujesz na `master` — gałąź + Pull Request.                                                  | Cofnięcie commita i raport.                |
-| 3   | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem. | Cofnięcie zmiany.                          |
-| 4   | Każda zmiana zachowania ma test, który **najpierw failuje**.                                         | Zmiana nieuznana za wykonaną.              |
-| 5   | Zero danych osobowych, sekretów, kluczy i haseł w repo.                                              | Usunięcie i rotacja sekretów.              |
-| 6   | Nie usypiasz problemu `// TODO` — zakładasz issue.                                                   | Zadanie wraca.                             |
-| 7   | Nie dodajesz zależności bez sprawdzenia, czy da się bez niej.                                        | Cofnięcie zmiany.                          |
-| 8   | Nie twierdzisz, że działa, jeśli nie uruchomiłeś i nie widziałeś wyniku.                             | Raport nieważny.                           |
+| #   | Zasada                                                                                                                 | Konsekwencja złamania                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 1   | **Push, PR i issues na GitHubie wolno bez pytania o zgodę (stałe zezwolenie właściciela, 2026-12-03); granice w § 3.** | Naruszenie granic z § 3: stop i raport. |
+| 2   | Nie commitujesz na `master` — gałąź + Pull Request.                                                                    | Cofnięcie commita i raport.             |
+| 3   | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem.                   | Cofnięcie zmiany.                       |
+| 4   | Każda zmiana zachowania ma test, który **najpierw failuje**.                                                           | Zmiana nieuznana za wykonaną.           |
+| 5   | Zero danych osobowych, sekretów, kluczy i haseł w repo.                                                                | Usunięcie i rotacja sekretów.           |
+| 6   | Nie usypiasz problemu `// TODO` — zakładasz issue.                                                                     | Zadanie wraca.                          |
+| 7   | Nie dodajesz zależności bez sprawdzenia, czy da się bez niej.                                                          | Cofnięcie zmiany.                       |
+| 8   | Nie twierdzisz, że działa, jeśli nie uruchomiłeś i nie widziałeś wyniku.                                               | Raport nieważny.                        |
 
 ## 1. Projekt
 
