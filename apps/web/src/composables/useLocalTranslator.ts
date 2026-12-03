@@ -46,7 +46,7 @@ const resolveDefaultStorage = (): Pick<Storage, 'getItem' | 'setItem' | 'removeI
   typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : null
 
 /**
- * Steruje lokalnym tłumaczeniem dokumentów ONNX (ADR-0056).
+ * Steruje lokalnym tłumaczeniem dokumentów ONNX (ADR-0058).
  *
  * Worker powstaje dopiero przy pierwszej akcji użytkownika — kompozycja nie
  * pobiera modeli ani nie sprawdza cache przy starcie aplikacji.

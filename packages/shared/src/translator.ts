@@ -1,5 +1,5 @@
 /**
- * Kontrakt lokalnego tłumaczenia dokumentów ONNX (ADR-0056).
+ * Kontrakt lokalnego tłumaczenia dokumentów ONNX (ADR-0058).
  *
  * Czysta logika współdzielona przez Web Worker i UI: stałe modeli, protokół
  * wiadomości, normalizacja tekstu OCR, dzielenie na fragmenty oraz bezpieczna

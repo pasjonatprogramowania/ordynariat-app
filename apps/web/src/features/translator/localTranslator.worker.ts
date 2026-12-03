@@ -1,5 +1,5 @@
 /**
- * Dedykowany Web Worker lokalnego OCR i tłumaczenia ONNX w przeglądarce (ADR-0056).
+ * Dedykowany Web Worker lokalnego OCR i tłumaczenia ONNX w przeglądarce (ADR-0058).
  *
  * - OCR: `llamaindex/OCRia-nano-1` (latin, ~1,5 MB) przez `@llamaindex/liteparse-wasm`,
  *   odizolowany za interfejsem `LocalOcrEngine`.
@@ -57,7 +57,7 @@ if (env.backends?.onnx?.wasm) {
   }
 }
 
-/** Cienki interfejs silnika OCR (ADR-0056) ułatwiający ewentualną podmianę wag. */
+/** Cienki interfejs silnika OCR (ADR-0058) ułatwiający ewentualną podmianę wag. */
 interface LocalOcrEngine {
   recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }>
   dispose(): void
