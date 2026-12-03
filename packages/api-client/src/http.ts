@@ -23,7 +23,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   404: 'Nie znaleziono żądanego rekordu.',
   409: 'Rekord zmienił się na innym urządzeniu. Odśwież dane i spróbuj ponownie.',
   422: 'Niektóre dane są nieprawidłowe. Popraw zaznaczone pola.',
-  429: 'Zbyt wiele żądań. Spróbuj ponownie za chwilę.',
+  429: 'Zbyt wiele prób. Odczekaj do 1 minuty i spróbuj ponownie.',
 }
 
 export class ApiError extends Error {
@@ -121,15 +121,9 @@ const kindForStatus = (status: number): AppErrorKind => {
 /** Buduje `ApiError` z odpowiedzi HTTP. */
 export const errorFromResponse = (status: number, body: unknown): ApiError => {
   const { code, field, message } = readErrorBody(body)
-  return new ApiError(
-    humanMessage(status),
-    status,
-    kindForStatus(status),
-    code,
-    field,
-    message,
-    RETRYABLE_STATUS.has(status),
-  )
+  // Hook OTP (ADR-0056) podaje dokładny czas („Odczekaj 42 s…") - pokazujemy go zamiast ogólnika.
+  const text = status === 429 && message.startsWith('Odczekaj ') ? message : humanMessage(status)
+  return new ApiError(text, status, kindForStatus(status), code, field, message, RETRYABLE_STATUS.has(status))
 }
 
 const buildUrl = (base: string, path: string, query?: RequestOptions['query']): string => {

@@ -1,11 +1,17 @@
 # Kontrakt uwierzytelniania OTP (uzupełnienie ADR-0003, realizacja B-07–B-09)
 
+> **Nie zmieniaj progów bez nowego ADR.** Zasada: żadna blokada logowania nie
+> trwa dłużej niż 1 minuta, a limity są hojne (wspólne Wi-Fi grupy). Uzasadnienie:
+> [ADR-0056](../adr/0056-limity-otp-i-czas-oczekiwania.md). Test
+> `tests/unit/security/otp-limits-contract.spec.ts` failuje przy rozjeździe
+> stałych, hooków, migracji i tego dokumentu.
+
 ## Limity per e-mail (egzekwuje hook, nie UI)
 
 | Okno | Limit | Odpowiedź po przekroczeniu |
 | --- | --- | --- |
-| 60 s (konfigurowalne `OTP_COOLDOWN_SECONDS`) | 1 wysyłka kodu | `429` „Zbyt wiele żądań o kod. Użyj kodu z poprzedniej wiadomości." |
-| 3600 s (konfigurowalne `OTP_MAX_PER_HOUR`) | 5 wysyłek kodu | `429` „Wykorzystano limit kodów na tę godzinę. Spróbuj później." |
+| 60 s (konfigurowalne `OTP_COOLDOWN_SECONDS`) | 1 wysyłka kodu | `429` „Odczekaj N s i poproś o nowy kod…” (dokładny czas) |
+| 3600 s (konfigurowalne `OTP_MAX_PER_HOUR`) | 60 wysyłek kodu (nieosiągalne przy cooldownie 60 s) | `429` „Odczekaj N s i poproś o nowy kod.” |
 
 - Licznikiem są wiersze `email_messages` (`template = "otp"`); wiersz powstaje
   PRZED wysyłką, więc awaria SMTP też jest zliczana.
@@ -29,17 +35,17 @@ testowe) muszą przy 429 czekać na koniec okna i ponawiać (`_auth.mjs`,
 
 | Zakres | Próg | Zmienna | Odpowiedź po przekroczeniu |
 | --- | --- | --- | --- |
-| IP / 3600 s | 20 żądań `request-otp` i 30 żądań `auth-with-otp` | `PB_RATE_OTP_PER_HOUR` (20) / `PB_RATE_AUTH_OTP_PER_HOUR` (30) | `429` `{"message":"Too Many Requests."}` |
+| IP / 60 s | 100 żądań `request-otp` i 200 żądań `auth-with-otp` | `PB_RATE_OTP_PER_HOUR` (100) / `PB_RATE_AUTH_OTP_PER_HOUR` (200), nazwy historyczne, okno 60 s | `429` `{"message":"Too Many Requests."}` |
 
 - Limiter jest domyślnie WYŁĄCZONY (`rateLimits.enabled = false`); włącza go
   hook `apps/api/hooks/settings.pb.js`, który dokłada reguły `*:requestOTP`
-  i `*:authWithOTP` (`duration 3600`, `maxRequests = PB_RATE_OTP_PER_HOUR` / `PB_RATE_AUTH_OTP_PER_HOUR`; domyślnie 20 i 30).
+  i `*:authWithOTP` (`duration 60`, `maxRequests = PB_RATE_OTP_PER_HOUR` / `PB_RATE_AUTH_OTP_PER_HOUR`; domyślnie 100 i 200).
 - Wariant: `onBootstrap` w `apps/api/hooks/settings.pb.js`, ALE z `e.next()`
   NA POCZĄTKU handlera (dostęp do bazy przed `e.next()` jest nielegalny —
   panikuje na poziomie Go, try/catch tego nie łapie, serwer ginie; po `e.next()`
   DAO jest gotowe). `onServe` nie istnieje w JSVM 0.40.5, a `routerUse` odpada
   (globalny middleware psuł wysyłkę maili OTP).
-- Próg hojny celowo (wspólne WiFi); ochrona przed spamem to limity per e-mail powyżej.
+- Próg hojny celowo (wspólne WiFi, ADR-0056); ochrona przed spamem to cooldown per e-mail i limit 5 prób kodu.
 - Off-by-one implementacji: limiter przepuszcza `maxRequests + 1` żądań.
 - Weryfikacja: `node --test tests/integration/rate-limit-ip.test.mjs`
   (serwer z `PB_RATE_OTP_PER_HOUR=2`, `OTP_COOLDOWN_SECONDS=0`: 4 żądania
@@ -63,6 +69,6 @@ testowe) muszą przy 429 czekać na koniec okna i ponawiać (`_auth.mjs`,
 sinków testowych `false`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`,
 `MAIL_FROM_NAME`, `PB_ENCRYPTION_KEY` (szyfrowanie ustawień w bazie;
 utrata = utrata konfiguracji SMTP), `OTP_COOLDOWN_SECONDS` (60),
-`OTP_MAX_PER_HOUR` (5), `PB_RATE_OTP_PER_HOUR` (20, limiter per IP), `PB_RATE_AUTH_OTP_PER_HOUR` (30),
+`OTP_MAX_PER_HOUR` (60), `PB_RATE_OTP_PER_HOUR` (100, limiter per IP, okno 60 s), `PB_RATE_AUTH_OTP_PER_HOUR` (200),
 `OTP_IP_SALT` (sól skrótu IP), `CONSENT_VERSION`
 (domyślnie `2026-01` — wersja treści klauzuli, nie aplikacji).

@@ -64,8 +64,16 @@ export type GroupColor = (typeof GROUP_COLORS)[number]
 export const OTP_TTL_MINUTES = 15
 /** Twardy cooldown między żądaniami kodu w sekundach (ADR-0011 § 4). */
 export const OTP_RESEND_SECONDS = 60
-/** Limit żądań kodu na godzinę dla jednego adresu (ADR-0003). */
-export const OTP_MAX_PER_HOUR = 5
+/** Limit kodów na godzinę dla jednego adresu (ADR-0056; przy cooldownie 60 s nieosiągalny). */
+export const OTP_MAX_PER_HOUR = 60
+/** Żadna blokada logowania nie trwa dłużej niż tyle sekund (ADR-0056). */
+export const OTP_MAX_WAIT_SECONDS = 60
+/** Okno limitera IP dla OTP w sekundach (ADR-0056). */
+export const OTP_IP_WINDOW_SECONDS = 60
+/** Żądania `request-otp` z jednego IP w oknie (ADR-0056). */
+export const OTP_IP_REQUESTS_PER_WINDOW = 100
+/** Żądania `auth-with-otp` z jednego IP w oknie (ADR-0056). */
+export const OTP_IP_VERIFY_PER_WINDOW = 200
 /** Limit prób wpisania kodu (ADR-0011 § 4). */
 export const OTP_MAX_ATTEMPTS = 5
 

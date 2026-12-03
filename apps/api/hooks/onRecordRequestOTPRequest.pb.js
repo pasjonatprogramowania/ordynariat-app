@@ -36,8 +36,15 @@ onRecordRequestOTPRequest((e) => {
     return isNaN(v) || v < 0 ? 60 : v
   }
   const maxPerHour = () => {
-    const v = parseInt(($os.getenv('OTP_MAX_PER_HOUR') || '5').trim(), 10)
-    return isNaN(v) || v < 1 ? 5 : v
+    const v = parseInt(($os.getenv('OTP_MAX_PER_HOUR') || '60').trim(), 10)
+    return isNaN(v) || v < 1 ? 60 : v
+  }
+  // ADR-0056: użytkownik zawsze widzi, ile czekać (blokada maks. 1 minuta).
+  // NIE zmieniaj progów bez nowego ADR (test otp-limits-contract.spec.ts).
+  const createdMs = (rec) => new Date(String(rec.get('created')).replace(' ', 'T')).getTime()
+  const waitText = (seconds) => {
+    const s = Math.max(1, Math.ceil(seconds))
+    return s < 90 ? s + ' s' : Math.ceil(s / 60) + ' min'
   }
   void mailbox
 
@@ -223,7 +230,13 @@ onRecordRequestOTPRequest((e) => {
     recent = []
   }
   if (recent && recent.length > 0) {
-    throw new ApiError(429, 'Zbyt wiele żądań o kod. Użyj kodu z poprzedniej wiadomości.')
+    const leftSec = cooldownSeconds() - (nowMs - createdMs(recent[0])) / 1000
+    throw new ApiError(
+      429,
+      'Odczekaj ' +
+        waitText(leftSec) +
+        ' i poproś o nowy kod. Możesz też użyć kodu z poprzedniej wiadomości.',
+    )
   }
   const sinceHour = pbDate(nowMs - 3600 * 1000)
   let hourly = []
@@ -231,7 +244,7 @@ onRecordRequestOTPRequest((e) => {
     hourly = $app.findRecordsByFilter(
       'email_messages',
       "to = {:email} && created > {:since} && template = 'otp'",
-      '',
+      'created',
       maxPerHour() + 1,
       0,
       { email: email, since: sinceHour },
@@ -240,7 +253,8 @@ onRecordRequestOTPRequest((e) => {
     hourly = []
   }
   if (hourly && hourly.length >= maxPerHour()) {
-    throw new ApiError(429, 'Wykorzystano limit kodów na tę godzinę. Spróbuj później.')
+    const freeAt = createdMs(hourly[hourly.length - maxPerHour()]) + 3600 * 1000
+    throw new ApiError(429, 'Odczekaj ' + waitText((freeAt - nowMs) / 1000) + ' i poproś o nowy kod.')
   }
 
   // 3. Wiersz licznika PRZED wysyłką (liczy się nawet awaria SMTP).
