@@ -27,6 +27,7 @@ FROM node-base AS build
 
 WORKDIR /app
 ENV HUSKY=0
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/

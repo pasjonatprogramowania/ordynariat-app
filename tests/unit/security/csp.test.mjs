@@ -4,18 +4,22 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CSP_MARKER, apiOrigin, assertCspMeta, buildCsp, renderCspMeta } from '../../../scripts/csp.mjs'
 
-test('CSP: connect-src, img-src i media-src dopuszczają API/blob, reszta bez unsafe-eval', () => {
+test('CSP: connect-src, img-src i media-src dopuszczają API/blob/HF, script-src tylko wasm-unsafe-eval bez unsafe-eval', () => {
   const csp = buildCsp('https://api.example.org:8443/base')
 
-  assert.match(csp, /connect-src 'self' https:\/\/api\.example\.org:8443/)
+  assert.match(
+    csp,
+    /connect-src 'self' https:\/\/api\.example\.org:8443 https:\/\/huggingface\.co https:\/\/\*\.hf\.co/,
+  )
   assert.match(csp, /img-src [^;]*blob: [^;]*https:\/\/api\.example\.org:8443/)
   assert.match(csp, /media-src 'self' blob: https:\/\/api\.example\.org:8443/)
   assert.match(csp, /frame-src 'self'/)
+  assert.match(csp, /worker-src 'self' blob:/)
   assert.match(csp, /https:\/\/\*\.tile\.openstreetmap\.org/)
-  assert.doesNotMatch(csp, /unsafe-eval/)
+  assert.doesNotMatch(csp, /(?<!wasm-)unsafe-eval/)
 
   const scriptSrc = csp.split('; ').find((part) => part.startsWith('script-src'))
-  assert.equal(scriptSrc, "script-src 'self'")
+  assert.equal(scriptSrc, "script-src 'self' 'wasm-unsafe-eval'")
 })
 
 test('CSP: domyślnie dopuszcza lokalne API dev-servera', () => {

@@ -33,22 +33,22 @@ export const apiOrigin = (rawUrl) => {
   return url.origin
 }
 
-/** Pełna polityka CSP; bez `unsafe-eval` i bez `unsafe-inline` w script-src. */
+/** Pełna polityka CSP; bez JS `unsafe-eval` i bez `unsafe-inline` w script-src (ADR-0059: dopuszczone wyłącznie `wasm-unsafe-eval` oraz pobranie wag z HF na żądanie). */
 export const buildCsp = (rawApiUrl) => {
   const origin = apiOrigin(rawApiUrl)
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${origin} https://*.tile.openstreetmap.org https://tile.openstreetmap.org`,
     `media-src 'self' blob: ${origin}`,
     "frame-src 'self'",
     "font-src 'self'",
-    `connect-src 'self' ${origin}`,
+    `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "worker-src 'self'",
+    "worker-src 'self' blob:",
   ].join('; ')
 }
 
@@ -67,7 +67,7 @@ export const assertCspMeta = (html, rawApiUrl) => {
   if (!/http-equiv="Content-Security-Policy"/i.test(html)) {
     throw new Error('Brak meta CSP w index.html.')
   }
-  if (/unsafe-eval/i.test(html)) {
+  if (/(?<!wasm-)unsafe-eval/i.test(html)) {
     throw new Error('CSP zawiera unsafe-eval.')
   }
   const scriptSrc = html.match(/script-src[^;"]*/i)?.[0] ?? ''

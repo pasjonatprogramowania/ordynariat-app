@@ -27,6 +27,9 @@ FROM node-base AS build
 
 WORKDIR /app
 ENV HUSKY=0
+# Aplikacja przeglądarkowa używa onnxruntime-web; pomijamy pobieranie ciężkich
+# binarek CUDA dla onnxruntime-node podczas `npm ci` (ADR-0059).
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 # Manifesty najpierw - warstwa `npm ci` jest cache'owana do zmiany zależności.
 COPY package.json package-lock.json ./
