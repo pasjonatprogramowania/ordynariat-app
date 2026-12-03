@@ -9,6 +9,10 @@
  * konfiguracja jest sprawdzana bez budowania aplikacji.
  */
 import type { RuntimeCaching } from 'workbox-build'
+// Osobne wejście pakietu: Service Worker nie wciąga klienta PocketBase (issue #251).
+import { API_CACHE_PREFIX, clearApiCaches } from '@ordynariat/api-client/api-caches'
+
+export { API_CACHE_PREFIX, clearApiCaches }
 
 /** Kolekcje treści publicznych - wolno pokazać je z cache bez sieci. */
 export const CACHEABLE_COLLECTIONS = [
@@ -48,9 +52,6 @@ export const PERSONAL_COLLECTIONS = [
   'chat_attendance_entries',
 ] as const
 
-/** Prefiks cache API - wylogowanie usuwa wszystkie wersje, nie tylko bieżącą. */
-export const API_CACHE_PREFIX = 'ordynariat-api-'
-
 export const CACHE_NAMES = {
   api: `${API_CACHE_PREFIX}v1`,
   fonts: 'ordynariat-fonts-v1',
@@ -58,18 +59,6 @@ export const CACHE_NAMES = {
 
 /* Zmiana nazwy cache przy zmianie kontraktu API unieważnia stare odpowiedzi. */
 export const API_CACHE_NAME = CACHE_NAMES.api
-
-/**
- * Usuwa z Cache Storage wyłącznie cache API (issue #186). Precache aplikacji
- * i fonty zostają, więc offline-first działa dalej po wylogowaniu.
- */
-export async function clearApiCaches(): Promise<void> {
-  if (typeof caches === 'undefined') return
-  const names = await caches.keys()
-  await Promise.all(
-    names.filter((name) => name.startsWith(API_CACHE_PREFIX)).map((name) => caches.delete(name)),
-  )
-}
 
 const collectionPattern = (collections: readonly string[]): RegExp =>
   new RegExp(`/api/collections/(?:${collections.join('|')})(?:/|$)`)

@@ -9,6 +9,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./api-caches": "./src/apiCaches.ts",
     "./client": "./src/client.ts",
     "./session": "./src/session.ts"
   },
