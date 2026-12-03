@@ -160,6 +160,11 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       case 'error':
         error.value = msg.message
         errorCode.value = msg.code ?? 'RUNTIME_ERROR'
+        if (msg.code === 'OFFLINE_NO_MODELS') {
+          modelsReady.value = false
+          ocrCached.value = false
+          mtCached.value = false
+        }
         status.value = 'error'
         break
     }

@@ -3,7 +3,7 @@
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-03
 - **Decydenci:** właściciel repozytorium
-- **Dotyczy:** `apps/web/src/views/TranslatorView.vue`, `apps/web/src/composables/useLocalTranslator.ts`, `apps/web/src/workers/localTranslator.worker.ts`, `scripts/csp.mjs`, `infra/caddy/Caddyfile`, [ADR-0005](0005-pwa-offline-first.md), [ADR-0008](0008-wielojezycznosc.md), [ADR-0028](0028-kontakty-i-dokumenty-pielgrzymki.md)
+- **Dotyczy:** `apps/web/src/views/TranslatorView.vue`, `apps/web/src/composables/useLocalTranslator.ts`, `apps/web/src/features/translator/localTranslator.worker.ts`, `scripts/csp.mjs`, `infra/caddy/Caddyfile`, [ADR-0005](0005-pwa-offline-first.md), [ADR-0008](0008-wielojezycznosc.md), [ADR-0028](0028-kontakty-i-dokumenty-pielgrzymki.md)
 
 ## Kontekst
 

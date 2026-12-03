@@ -221,10 +221,13 @@ describe('useLocalTranslator', () => {
     expect(storage.getItem(TRANSLATOR_STORAGE_KEY)).toBeNull()
   })
 
-  it('błąd OFFLINE_NO_MODELS trafia do error i errorCode', () => {
+  it('błąd OFFLINE_NO_MODELS trafia do error, errorCode i resetuje stan gotowości modeli', () => {
     const { worker, translator } = createHarness()
 
     translator.checkModels()
+    worker.emit({ type: 'cache-status', ocrCached: true, mtCached: true, ready: true })
+    expect(translator.modelsReady.value).toBe(true)
+
     worker.emit({
       type: 'error',
       message: 'Pobierz modele, aby tłumaczyć offline.',
@@ -234,5 +237,8 @@ describe('useLocalTranslator', () => {
     expect(translator.status.value).toBe('error')
     expect(translator.error.value).toBe('Pobierz modele, aby tłumaczyć offline.')
     expect(translator.errorCode.value).toBe('OFFLINE_NO_MODELS')
+    expect(translator.modelsReady.value).toBe(false)
+    expect(translator.ocrCached.value).toBe(false)
+    expect(translator.mtCached.value).toBe(false)
   })
 })

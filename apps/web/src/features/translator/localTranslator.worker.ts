@@ -1,9 +1,10 @@
 /**
  * Dedykowany Web Worker lokalnego OCR i tłumaczenia ONNX w przeglądarce (ADR-0056).
  *
- * - OCR: `llamaindex/OCRia-nano-1` (latin, ~1,5 MB) przez `@llamaindex/liteparse-wasm`.
+ * - OCR: `llamaindex/OCRia-nano-1` (latin, ~1,5 MB) przez `@llamaindex/liteparse-wasm`,
+ *   odizolowany za interfejsem `LocalOcrEngine`.
  * - Tłumaczenie: `Xenova/m2m100_418M` (ONNX `q8`, MIT, 100 języków w tym FR/ES/EN <-> PL)
- *   przez `@huggingface/transformers` (onnxruntime-web).
+ *   przez `@huggingface/transformers` (self-hosted `onnxruntime-web`).
  * - Modele NIGDY nie są pobierane przy starcie aplikacji — wyłącznie na jawne
  *   żądanie `download-models`, z trwałym zapisem w Cache Storage do pracy offline.
  */
@@ -56,11 +57,21 @@ if (env.backends?.onnx?.wasm) {
   }
 }
 
+/** Cienki interfejs silnika OCR (ADR-0056) ułatwiający ewentualną podmianę wag. */
+interface LocalOcrEngine {
+  recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }>
+  dispose(): void
+}
+
 type TranslationItem = { translation_text?: unknown }
-type TranslatorFn = (
-  text: string,
-  options: { src_lang: string; tgt_lang: string },
-) => Promise<TranslationItem | TranslationItem[]>
+
+interface TranslatorPipelineLike {
+  (
+    text: string,
+    options: { src_lang: string; tgt_lang: string },
+  ): Promise<TranslationItem | TranslationItem[]>
+  dispose?: () => Promise<void>
+}
 
 interface ProgressEventData {
   status?: string
@@ -71,8 +82,8 @@ interface ProgressEventData {
 }
 
 let wasmInitialized = false
-let ocriaInstance: OcriaNano | null = null
-let translatorPipeline: TranslatorFn | null = null
+let ocrEngine: LocalOcrEngine | null = null
+let translatorPipeline: TranslatorPipelineLike | null = null
 
 const post = (message: TranslatorWorkerResponse): void => {
   workerScope.postMessage(message)
@@ -84,14 +95,29 @@ const extractRequestUrl = (input: RequestInfo | URL): string => {
   return resolveAbsoluteUrl(input.url)
 }
 
+async function matchFromModelCaches(url: string): Promise<Response | undefined> {
+  if (typeof caches === 'undefined') return undefined
+  const [ocrCache, mtCache] = await Promise.all([
+    caches.open(OCR_CACHE_NAME),
+    caches.open(TRANSFORMERS_CACHE_NAME),
+  ])
+  const cachedOcr = await ocrCache.match(url)
+  if (cachedOcr) return cachedOcr.clone()
+  const cachedMt = await mtCache.match(url)
+  if (cachedMt) return cachedMt.clone()
+  return undefined
+}
+
 /**
- * Przechwytuje pobieranie plików WASM i wag ONNX, zapisując je w `Cache Storage`.
- * W trybie `offlineOnly = true` najpierw szuka w obu cache'ach (`OCR_CACHE_NAME`
- * i `TRANSFORMERS_CACHE_NAME`) i nigdy nie wychodzi do sieci.
+ * Przechwytuje pobieranie plików WASM i wag `OCRia-nano-1`, zapisując je
+ * w `OCR_CACHE_NAME`. W trybie `offlineOnly = true` blokuje każde wyjście
+ * do sieci zarówno dla `globalThis.fetch`, jak i `env.fetch` Transformers.js.
  */
 async function withOcrCacheFetch<T>(offlineOnly: boolean, fn: () => Promise<T>): Promise<T> {
   const originalFetch = globalThis.fetch.bind(globalThis)
-  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const originalEnvFetch = env.fetch
+
+  const interceptedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = extractRequestUrl(input)
     const isRuntimeAsset = LOCAL_RUNTIME_URLS.has(url)
     const isModelAsset = isAllowedModelUrl(url)
@@ -99,13 +125,8 @@ async function withOcrCacheFetch<T>(offlineOnly: boolean, fn: () => Promise<T>):
       return originalFetch(input, init)
     }
 
-    const ocrCache = await caches.open(OCR_CACHE_NAME)
-    const cachedOcr = await ocrCache.match(url)
-    if (cachedOcr) return cachedOcr.clone()
-
-    const mtCache = await caches.open(TRANSFORMERS_CACHE_NAME)
-    const cachedMt = await mtCache.match(url)
-    if (cachedMt) return cachedMt.clone()
+    const cached = await matchFromModelCaches(url)
+    if (cached) return cached
 
     if (offlineOnly) {
       throw new Error('OFFLINE_NO_MODELS')
@@ -113,15 +134,24 @@ async function withOcrCacheFetch<T>(offlineOnly: boolean, fn: () => Promise<T>):
 
     const response = await originalFetch(input, init)
     if (response.ok) {
+      const ocrCache = await caches.open(OCR_CACHE_NAME)
       await ocrCache.put(url, response.clone())
     }
     return response
+  }
+
+  globalThis.fetch = interceptedFetch
+  // `env.fetch` przechwytujemy wyłącznie w trybie offline — przy jawnym pobieraniu
+  // Transformers.js zapisuje wagi bezpośrednio do `transformers-cache` bez duplikacji.
+  if (offlineOnly) {
+    env.fetch = (input: string | URL, init?: RequestInit) => interceptedFetch(input, init)
   }
 
   try {
     return await fn()
   } finally {
     globalThis.fetch = originalFetch
+    env.fetch = originalEnvFetch
   }
 }
 
@@ -154,26 +184,47 @@ async function inspectCacheStatus(): Promise<{ ocrCached: boolean; mtCached: boo
   return { ocrCached, mtCached, ready: ocrCached && mtCached }
 }
 
-async function ensureOcrLoaded(offlineOnly: boolean): Promise<OcriaNano> {
-  if (ocriaInstance) return ocriaInstance
+function createLiteParseOcrEngine(ocria: OcriaNano): LocalOcrEngine {
+  return {
+    async recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }> {
+      const parser = LiteParse.withOcriaNano({ ocrEnabled: true, outputFormat: 'text' }, ocria)
+      try {
+        const result = await parser.parse(bytes)
+        return {
+          text: result.text ?? '',
+          pageCount: result.pages?.length || 1,
+        }
+      } finally {
+        parser.free()
+      }
+    },
+    dispose(): void {
+      ocria.free()
+    },
+  }
+}
+
+async function ensureOcrLoaded(offlineOnly: boolean): Promise<LocalOcrEngine> {
+  if (ocrEngine) return ocrEngine
   return withOcrCacheFetch(offlineOnly, async () => {
     if (!wasmInitialized) {
       await initLiteParse({ module_or_path: wasmUrl })
       wasmInitialized = true
     }
-    ocriaInstance = await OcriaNano.fromUrl({
+    const ocria = await OcriaNano.fromUrl({
       scripts: ['latin'],
       layout: false,
       verify: true,
     })
-    return ocriaInstance
+    ocrEngine = createLiteParseOcrEngine(ocria)
+    return ocrEngine
   })
 }
 
 async function loadTranslatorPipeline(
   allowDownload: boolean,
   onProgress?: (event: ProgressEventData) => void,
-): Promise<TranslatorFn> {
+): Promise<TranslatorPipelineLike> {
   if (translatorPipeline) return translatorPipeline
   if (!allowDownload) {
     const status = await inspectCacheStatus()
@@ -184,18 +235,20 @@ async function loadTranslatorPipeline(
     await cacheLocalRuntimeAssets()
   }
 
-  // `env.allowRemoteModels` musi pozostać `true`, bo Transformers.js v4
+  // `env.allowRemoteModels` pozostaje `true`, ponieważ Transformers.js v4
   // rozwiązuje wpisy w `transformers-cache` po kluczach URL z Hugging Face.
-  // W trybie offline (`!allowDownload`) nasza osłona `withOcrCacheFetch(true)`
-  // blokuje każde wyjście do sieci i serwuje pliki wyłącznie z Cache Storage.
+  // Gdy `!allowDownload`, `withOcrCacheFetch(true)` przechwytuje również
+  // `env.fetch`, gwarantując zero wyjść do sieci i brak cichego pobierania.
   env.allowRemoteModels = true
-  const rawPipeline = await withOcrCacheFetch(!allowDownload, async () =>
-    pipeline('translation', TRANSLATION_MODEL_ID, {
+  const load = async (): Promise<TranslatorPipelineLike> => {
+    const instance = await pipeline('translation', TRANSLATION_MODEL_ID, {
       dtype: 'q8',
-      progress_callback: onProgress as unknown as ((data: unknown) => void) | undefined,
-    }),
-  )
-  translatorPipeline = rawPipeline as unknown as TranslatorFn
+      progress_callback: onProgress as ((data: unknown) => void) | undefined,
+    })
+    return instance as unknown as TranslatorPipelineLike
+  }
+
+  translatorPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
   return translatorPipeline
 }
 
@@ -267,11 +320,14 @@ async function handleDownloadModels(): Promise<void> {
 }
 
 async function handleClearModels(): Promise<void> {
-  if (ocriaInstance) {
-    ocriaInstance.free()
-    ocriaInstance = null
+  if (ocrEngine) {
+    ocrEngine.dispose()
+    ocrEngine = null
   }
-  translatorPipeline = null
+  if (translatorPipeline) {
+    await translatorPipeline.dispose?.()
+    translatorPipeline = null
+  }
   if (typeof caches !== 'undefined') {
     await Promise.all([caches.delete(OCR_CACHE_NAME), caches.delete(TRANSFORMERS_CACHE_NAME)])
   }
@@ -293,14 +349,14 @@ async function translateChunks(
     return
   }
 
-  let translator: TranslatorFn
+  let translator: TranslatorPipelineLike
   try {
     translator = await loadTranslatorPipeline(false)
   } catch {
     post({
       type: 'error',
       code: 'OFFLINE_NO_MODELS',
-      message: 'Modele offline nie są jeszcze pobrane na tym urządzeniu. Kliknij „Pobierz modele offline”.',
+      message: 'Modele offline nie są jeszcze pobrane na tym urządzeniu. Kliknij „Pobierz modele”.',
     })
     return
   }
@@ -333,29 +389,20 @@ async function handleOcrAndTranslate(
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
 ): Promise<void> {
-  let ocria: OcriaNano
+  let engine: LocalOcrEngine
   try {
-    ocria = await ensureOcrLoaded(true)
+    engine = await ensureOcrLoaded(true)
   } catch {
     post({
       type: 'error',
       code: 'OFFLINE_NO_MODELS',
-      message: 'Model OCR nie jest jeszcze zapisany na urządzeniu. Kliknij „Pobierz modele offline”.',
+      message: 'Model OCR nie jest jeszcze zapisany na urządzeniu. Kliknij „Pobierz modele”.',
     })
     return
   }
 
   post({ type: 'ocr-started' })
-  const parser = LiteParse.withOcriaNano({ ocrEnabled: true, outputFormat: 'text' }, ocria)
-  let rawText = ''
-  let pageCount = 1
-  try {
-    const result = await parser.parse(new Uint8Array(bytes))
-    rawText = result.text ?? ''
-    pageCount = result.pages?.length || 1
-  } finally {
-    parser.free()
-  }
+  const { text: rawText, pageCount } = await engine.recognize(new Uint8Array(bytes))
 
   const normalized = normalizeOcrText(rawText)
   post({ type: 'ocr-result', text: normalized, pageCount })
