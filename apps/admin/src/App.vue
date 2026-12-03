@@ -14,10 +14,12 @@ import {
 import AppShell from '@ordynariat/ui/AppShell.vue'
 import ContextBar from '@/features/context/components/ContextBar.vue'
 import ContextGuardBanner from '@/features/context/components/ContextGuardBanner.vue'
+import ViewModeToggle from '@/components/ViewModeToggle.vue'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -25,8 +27,10 @@ const router = useRouter()
 const session = useAdminSessionStore()
 const context = useAdminContextStore()
 const chat = useAdminChatStore()
+const viewMode = useAdminViewModeStore()
 const drawerOpen = ref(false)
 let disposeBackButton: (() => void) | null = null
+let disposeStorageSync: (() => void) | null = null
 
 const title = computed(() => {
   const key = route.meta.titleKey
@@ -38,6 +42,11 @@ watchEffect(() => {
 })
 
 const onLoginScreen = computed(() => route.name === 'admin-login' || route.name === 'admin-otp')
+
+const showViewModeToggle = computed(
+  () =>
+    session.isAuthenticated && session.isStaff && !onLoginScreen.value && route.name !== 'admin-no-access',
+)
 
 const participantsTarget = computed(() =>
   context.activeId
@@ -91,6 +100,7 @@ useRefreshOnResume(() => {
 })
 
 onMounted(() => {
+  disposeStorageSync = viewMode.installStorageSync()
   disposeBackButton = installCordovaBackButton({
     closeTopOverlay: () => {
       if (drawerOpen.value) {
@@ -107,11 +117,19 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposeBackButton?.()
+  disposeStorageSync?.()
 })
 </script>
 
 <template>
   <AppShell v-model:drawer-open="drawerOpen" :title="title" data-testid="admin-shell">
+    <template #actions>
+      <ViewModeToggle
+        v-if="showViewModeToggle"
+        :model-value="viewMode.mode"
+        @update:model-value="viewMode.setMode"
+      />
+    </template>
     <template #drawer>
       <ContextBar v-if="session.isAuthenticated" />
       <q-list tag="nav" role="navigation" :aria-label="t('common.menu')">

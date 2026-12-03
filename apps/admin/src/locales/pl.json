@@ -897,5 +897,11 @@
       "empty": "Brak osób do dodania — wszyscy są już w tej grupie.",
       "add": "Dodaj"
     }
+  },
+  "viewMode": {
+    "label": "Tryb widoku panelu",
+    "edit": "Edycja",
+    "preview": "Podgląd",
+    "hint": "Przełącz między edycją a podglądem uczestnika"
   }
 }
