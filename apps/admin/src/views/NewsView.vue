@@ -372,7 +372,7 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md" role="alert">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchList" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchList" />
       </template>
     </q-banner>
 
@@ -639,7 +639,7 @@ useRefreshOnResume(() => {
       <q-card style="width: min(94vw, 640px); max-height: 90vh">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6">{{ preview?.title }}</div>
-          <q-btn flat round dense icon="mdi-close" aria-label="Zamknij" @click="preview = null" />
+          <q-btn flat round icon="mdi-close" aria-label="Zamknij" @click="preview = null" />
         </q-card-section>
         <q-separator />
         <q-card-section class="q-gutter-y-sm" style="overflow: auto">

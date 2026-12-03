@@ -185,7 +185,7 @@ const confirmBulkDelete = async (): Promise<void> => {
     <q-banner v-if="context.error" dense class="bg-negative text-white q-mb-md">
       {{ context.error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="reload" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="reload" />
       </template>
     </q-banner>
 

@@ -80,7 +80,7 @@ const pick = (value: string): void => {
     @update:model-value="emit('update:modelValue', String($event ?? ''))"
   >
     <template #append>
-      <q-btn flat round dense icon="mdi-emoticon-outline" :aria-label="t('mapPoints.icon')">
+      <q-btn flat round icon="mdi-emoticon-outline" :aria-label="t('mapPoints.icon')">
         <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
           <div class="q-pa-sm" style="width: 300px; max-height: 320px; overflow-y: auto">
             <q-input
@@ -97,7 +97,6 @@ const pick = (value: string): void => {
                 v-for="name in filteredIcons"
                 :key="name"
                 flat
-                dense
                 :icon="name"
                 :color="props.modelValue === name ? 'primary' : undefined"
                 class="utd-touch"
@@ -111,7 +110,6 @@ const pick = (value: string): void => {
                 v-for="emoji in MAP_EMOJIS"
                 :key="emoji"
                 flat
-                dense
                 :label="emoji"
                 :color="props.modelValue === emoji ? 'primary' : undefined"
                 class="utd-touch"

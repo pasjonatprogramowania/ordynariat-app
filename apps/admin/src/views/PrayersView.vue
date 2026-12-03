@@ -434,7 +434,7 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchList" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchList" />
       </template>
     </q-banner>
 
