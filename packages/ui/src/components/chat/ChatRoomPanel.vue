@@ -841,7 +841,7 @@ const toggleSystemDetails = (id: string) => {
   <div
     class="chat-room-page"
     :class="{ 'chat-drop-active': dragActive }"
-    @click="activePickerId = null"
+    @click="activePickerId = actionsForId = null"
     @dragover.prevent="dragActive = true"
     @dragleave.self="dragActive = false"
     @drop.prevent="onDropFiles"

@@ -1286,6 +1286,18 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   outline: none;
 }
 
+/* Aktywny załącznik: zielony kontur przylega do zaokrąglonych krawędzi karty/zdjęcia.
+   Kwadratowy box-shadow obejmował też marginesy i godzinę, a bąbelek media ma radius 0. */
+.chat-msg-row--active .chat-msg-bubble--media {
+  box-shadow: none;
+}
+
+.chat-msg-row--active .chat-msg-bubble--media .chat-attachments-list {
+  /* Trzy ciasne warstwy dają ~2 px linię jak ring zwykłej wiadomości i ankiety, ale po obrysie kształtu. */
+  filter: drop-shadow(0 0 0.6px var(--q-chat-author)) drop-shadow(0 0 0.6px var(--q-chat-author))
+    drop-shadow(0 0 0.6px var(--q-chat-author));
+}
+
 .chat-msg-bubble--mine .chat-poll-votes-btn,
 .chat-msg-bubble--mine .chat-poll-votes-btn .q-btn__content {
   color: var(--q-chat-bubble-out-text) !important;

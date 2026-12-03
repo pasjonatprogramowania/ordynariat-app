@@ -506,7 +506,7 @@ useRefreshOnResume(() => {
             no-caps
             color="primary"
             icon="mdi-account-plus"
-            :label="t('participants.assignGroup')"
+            :label="t('groups.assign')"
             style="min-height: 44px"
             :data-testid="`admin-group-members-${props.row.id}`"
             @click="openMembers(props.row)"
@@ -574,7 +574,7 @@ useRefreshOnResume(() => {
               no-caps
               color="primary"
               icon="mdi-account-plus"
-              :label="t('participants.assignGroup')"
+              :label="t('groups.assign')"
               :data-testid="`admin-group-members-${props.row.id}`"
               @click="openMembers(props.row)"
             />

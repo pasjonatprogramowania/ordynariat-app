@@ -379,8 +379,12 @@ useRefreshOnResume(() => {
 
     <div
       v-if="canEdit"
-      class="lt-md fixed-bottom bg-white q-pa-md shadow-up-3"
-      style="padding-bottom: calc(16px + env(safe-area-inset-bottom))"
+      class="lt-md fixed-bottom q-pa-md"
+      style="
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+        background: var(--q-surface);
+        box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
+      "
     >
       <q-btn
         color="primary"

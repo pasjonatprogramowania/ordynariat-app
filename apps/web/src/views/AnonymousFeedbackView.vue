@@ -122,11 +122,11 @@ const submit = async (): Promise<void> => {
         <template v-else>
           <q-card flat bordered class="q-mb-md">
             <q-card-section>
-              <div class="row items-start no-wrap q-gutter-sm">
-                <q-icon name="mdi-information-outline" color="primary" size="28px" />
-                <p class="col text-body2 q-ma-none">
-                  {{ t('feedback.anonymousInfo') }}
-                </p>
+              <div class="info-note">
+                <span class="info-note__icon"
+                  ><q-icon name="mdi-information-outline" color="primary" size="26px"
+                /></span>
+                <p class="info-note__text">{{ t('feedback.anonymousInfo') }}</p>
               </div>
             </q-card-section>
           </q-card>
@@ -228,3 +228,27 @@ const submit = async (): Promise<void> => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.info-note {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.info-note__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--q-primary) 16%, transparent);
+}
+.info-note__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+</style>
