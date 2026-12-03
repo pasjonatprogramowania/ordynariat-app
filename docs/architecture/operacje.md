@@ -872,16 +872,19 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `test`
 - `quality`
 - `build`
-- `android-build`
+- `android-build` — [LEGACY] (kod Android/Cordova zachowany, weryfikacja samego artefaktu www)
 - `docker`
 - `integration`
 - `e2e`
 - `lighthouse`
 - `commits`
 
-Joby nocne i manualne (nie blokują PR): workflow android-emulator.yml
-uruchamia emulator, instaluje APK i zbiera logcat/screenshot/API health.
-Wymaga runnera z KVM; nie jest wpisany na listę wymaganych checków.
+Joby manualne i [LEGACY] (nie blokują PR): workflow android-emulator.yml jest
+oznaczony jako [LEGACY] z wyłączonym harmonogramem nocnym (cron usunięty po
+awarii brakującego sdkmanager na ubuntu-26.04; uruchamiany wyłącznie ręcznie
+przez workflow_dispatch, kod emulatora zachowany bez usuwania). Wymaga runnera
+z KVM; nie jest wpisany na listę wymaganych checków. Podobnie job
+android-release w release.yml pozostaje jako [LEGACY].
 
 Do włączenia w GitHubie: Require a pull request before merging, Require status
 checks to pass (lista powyżej), Require branches to be up to date, zakaz force

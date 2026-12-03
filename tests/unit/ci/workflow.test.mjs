@@ -121,21 +121,33 @@ test('job build uruchamia npm run build', () => {
   assert.match(tekstKrokow(ci.jobs.build), /npm run build/)
 })
 
-test('android-build buduje www bez Gradle i sprawdza artefakt (A-16)', () => {
+test('android-build buduje www bez Gradle, sprawdza artefakt i jest oznaczony [LEGACY] (A-16)', () => {
   const { ci } = wczytajCi()
-  const tekst = tekstKrokow(ci.jobs['android-build'])
+  const job = ci.jobs['android-build']
+  assert.match(String(job?.name ?? ''), /\[LEGACY\]/, 'job android-build musi być oznaczony jako [LEGACY]')
+  const tekst = tekstKrokow(job)
   assert.match(tekst, /mobile:artifact/)
   assert.match(tekst, /check-mobile-artifact\.mjs/)
   assert.match(tekst, /check-ports\.mjs/)
   assert.doesNotMatch(tekst, /mobile:build|gradle|build:android/i)
 })
 
-test('android-emulator jest nocny/manualny, nie blokuje PR (A-16)', () => {
+test('android-emulator jest oznaczony [LEGACY], manualny bez nightly i zachowuje kod emulatora (A-16)', () => {
   const emulator = YAML.parse(
     readFileSync(join(ROOT, '.github', 'workflows', 'android-emulator.yml'), 'utf8'),
   )
+  assert.match(
+    String(emulator.name ?? ''),
+    /\[LEGACY\]/,
+    'workflow android-emulator musi być oznaczony jako [LEGACY]',
+  )
+  assert.match(
+    String(emulator.jobs?.['android-emulator']?.name ?? ''),
+    /\[LEGACY\]/,
+    'job android-emulator musi być oznaczony jako [LEGACY]',
+  )
   const on = emulator.true ?? emulator.on
-  assert.ok(on.schedule, 'brak harmonogramu nightly')
+  assert.ok(!on.schedule, 'workflow [LEGACY] nie może mieć aktywnego harmonogramu nightly')
   assert.ok('workflow_dispatch' in on, 'brak uruchomienia manualnego')
   assert.ok(!on.pull_request, 'emulator nie może blokować PR')
 
@@ -147,6 +159,13 @@ test('android-emulator jest nocny/manualny, nie blokuje PR (A-16)', () => {
     /^reactivecircus\/android-emulator-runner@[0-9a-f]{40}$/,
     'akcja emulatora musi być przypięta do SHA',
   )
+})
+
+test('android-release w release.yml jest oznaczony [LEGACY] przy zachowaniu joba', () => {
+  const release = YAML.parse(readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'))
+  const job = release.jobs?.['android-release']
+  assert.ok(job, 'brak joba android-release (kod legacy ma pozostać zachowany)')
+  assert.match(String(job.name ?? ''), /\[LEGACY\]/, 'job android-release musi być oznaczony jako [LEGACY]')
 })
 
 test('publikowane są artefakty dist-web i dist-admin', () => {
