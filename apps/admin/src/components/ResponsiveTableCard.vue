@@ -90,4 +90,12 @@ defineProps<{
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Quasar dokłada margin-left: 8px każdemu kolejnemu przyciskowi (quasar.css, .q-card__actions--horiz),
+   a my mamy już gap: 8px: odstęp 16 px i wcięcie przycisku, który zawinął się do drugiego wiersza.
+   Zerujemy margines, a przyciski dzielą wiersz po równo, więc lewa i prawa krawędź są równe. */
+.rtc-card .rtc-actions.q-card__actions--horiz > .q-btn-item {
+  margin: 0;
+  flex: 1 1 auto;
+}
 </style>

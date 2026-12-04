@@ -574,7 +574,10 @@ const scrollToMessage = (messageId: string) => {
     const root = scrollContainer.value
     const target = root?.querySelector(`[data-testid="chat-msg-${messageId}"]`)
     if (target instanceof HTMLElement && typeof target.scrollIntoView === 'function') {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const reduce =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
     }
   })
   setTimeout(() => {
@@ -865,7 +868,7 @@ const toggleSystemDetails = (id: string) => {
   <div
     class="chat-room-page"
     :class="{ 'chat-drop-active': dragActive }"
-    @click="activePickerId = null"
+    @click="activePickerId = actionsForId = null"
     @dragover.prevent="dragActive = true"
     @dragleave.self="dragActive = false"
     @drop.prevent="onDropFiles"
@@ -1430,7 +1433,7 @@ const toggleSystemDetails = (id: string) => {
           :placeholder="
             pendingFiles.length > 0
               ? t('chat.attachmentCaptionPlaceholder', 'Dodaj opis do załącznika (opcjonalnie)…')
-              : t('chat.composerPlaceholder', 'Napisz wiadomość… (@ wzmiń osobę)')
+              : t('chat.composerPlaceholderShort', 'Napisz wiadomość…')
           "
           input-style="font-size:16px;"
           data-testid="chat-composer-input"

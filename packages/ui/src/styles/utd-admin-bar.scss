@@ -33,18 +33,20 @@
     right: 0;
     bottom: 0;
     z-index: 5;
-    flex-wrap: wrap;
+    // Siatka 2 kolumn: akcje główne na całą szerokość, Importuj/Eksportuj po połowie.
+    // Wcześniej flex + margin-left:auto zawijał przyciski w nierówne wiersze.
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     background: var(--q-surface);
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-    justify-content: flex-start;
     box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.25);
 
     .utd-admin-bar__button {
-      flex: 0 1 auto;
-      width: auto;
+      grid-column: 1 / -1;
+      width: 100%;
       min-width: 0;
       min-height: 44px;
-      padding: 0 12px;
+      padding: 0 8px;
       white-space: nowrap;
 
       .q-btn__content {
@@ -55,12 +57,13 @@
       }
     }
 
+    // Grupa Import/Eksport rozpływa się w siatce: jej przyciski zajmują po jednej kolumnie.
     .utd-admin-bar__io {
-      display: inline-flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-left: auto;
+      display: contents;
+    }
+
+    .utd-admin-bar__io .utd-admin-bar__button {
+      grid-column: auto;
     }
   }
 }

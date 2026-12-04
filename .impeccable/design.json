@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T08:02:05.551Z",
+  "title": "Design System: Ordynariat App",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Granat Ordynariatu",
+        "canonical": "#34474D",
+        "tonalRamp": ["#151C1F", "#1F2B2E", "#2A393E", "#34474D", "#5D6C71", "#859194", "#AEB5B8", "#D6DADB"]
+      },
+      "secondary": {
+        "role": "secondary",
+        "displayName": "Oliwkowa czerń",
+        "canonical": "#1A1A00",
+        "tonalRamp": ["#0A0A00", "#101000", "#151500", "#1A1A00", "#484833", "#767666", "#A3A399", "#D1D1CC"]
+      },
+      "accent": {
+        "role": "tertiary",
+        "displayName": "Stalowy akcent",
+        "canonical": "#516169",
+        "tonalRamp": ["#20272A", "#313A3F", "#414E54", "#516169", "#748187", "#97A0A5", "#B9C0C3", "#DCDFE1"]
+      },
+      "positive": {
+        "role": "semantic",
+        "displayName": "Zieleń sukcesu",
+        "canonical": "#2E6B4F",
+        "tonalRamp": ["#122B20", "#1C402F", "#25563F", "#2E6B4F", "#588972", "#82A695", "#ABC4B9", "#D5E1DC"]
+      },
+      "negative": {
+        "role": "semantic",
+        "displayName": "Czerwień błędu",
+        "canonical": "#BA1A1A",
+        "tonalRamp": ["#4A0A0A", "#701010", "#951515", "#BA1A1A", "#C84848", "#D67676", "#E3A3A3", "#F1D1D1"]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Papier tła",
+        "canonical": "#D2D1CB",
+        "tonalRamp": ["#545451", "#7E7D7A", "#A8A7A2", "#D2D1CB", "#DBDAD5", "#E4E3E0", "#EDEDEA", "#F6F6F5"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Papier karty",
+        "canonical": "#D9D8D2",
+        "tonalRamp": ["#575654", "#82827E", "#AEADA8", "#D9D8D2", "#E1E0DB", "#E8E8E4", "#F0EFED", "#F7F7F6"]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Tusz",
+        "canonical": "#171A1B",
+        "tonalRamp": ["#090A0B", "#0E1010", "#121516", "#171A1B", "#454849", "#747676", "#A2A3A4", "#D1D1D1"]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Stal ciemna",
+        "canonical": "#1D2328",
+        "tonalRamp": ["#0C0E10", "#111518", "#171C20", "#1D2328", "#4A4F53", "#777B7E", "#A5A7A9", "#D2D3D4"]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Body",
+        "purpose": "Treść, pola formularza; min. 16 px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Tytuły kart i okien dialogowych."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Przyciski, chipy, nagłówki tabel; bez wersalików."
+      }
+    },
+    "shadows": [
+      {
+        "name": "bubble",
+        "value": "0 1px 2px rgba(0,0,0,0.08)",
+        "purpose": "Dymki czatu."
+      },
+      {
+        "name": "lifted-small",
+        "value": "0 1px 3px rgba(0,0,0,0.14)",
+        "purpose": "Małe akcje pływające."
+      },
+      {
+        "name": "layer",
+        "value": "0 8px 24px rgba(0,0,0,0.22)",
+        "purpose": "Menu, panele nad mapą, okna."
+      },
+      {
+        "name": "field-focus",
+        "value": "0 0 0 2px color-mix(in srgb, #516169 55%, transparent)",
+        "purpose": "Fokus pola outlined."
+      }
+    ],
+    "motion": [
+      {
+        "name": "quick",
+        "value": "0.15s ease",
+        "purpose": "Hover, pojawianie przycisków."
+      },
+      {
+        "name": "surface",
+        "value": "0.25s ease",
+        "purpose": "Zmiana tła wiersza czatu."
+      },
+      {
+        "name": "reduced",
+        "value": "none",
+        "purpose": "Przy prefers-reduced-motion: reduce znika animacja, zostaje stan."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "600px"
+      },
+      {
+        "name": "md",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Jedna akcja główna na ekran.",
+      "html": "<button class=\"ds-btn\">Zapisz zmiany</button>",
+      "css": ".ds-btn{background:#34474D;color:#fff;border:0;border-radius:12px;min-height:44px;padding:0 16px;font:600 .875rem Poppins,sans-serif;cursor:pointer;transition:background .15s}.ds-btn:hover{background:#2a3a3f}.ds-btn:focus-visible{outline:2px solid #516169;outline-offset:2px}"
+    },
+    {
+      "name": "Outlined Field",
+      "kind": "input",
+      "refersTo": "input-outlined",
+      "description": "Pole tekstowe 12 px, min. 16 px tekstu.",
+      "html": "<input class=\"ds-input\" placeholder=\"E-mail\" />",
+      "css": ".ds-input{background:#D9D8D2;color:#171A1B;border:1px solid #B6B8B5;border-radius:12px;min-height:44px;padding:0 12px;font:400 16px Poppins,sans-serif}.ds-input:focus-visible{outline:2px solid #516169;outline-offset:2px;box-shadow:0 0 0 2px rgba(81,97,105,.55)}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Powierzchnia 16 px na tle papieru.",
+      "html": "<div class=\"ds-card\"><strong>Dzień 1</strong><p>Wyjście o 6:30, Msza w sanktuarium.</p></div>",
+      "css": ".ds-card{background:#D9D8D2;color:#171A1B;border-radius:16px;padding:16px;font:400 16px Poppins,sans-serif}.ds-card p{margin:4px 0 0;color:#555957}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filtr kategorii; min. 44 px gdy klikalny.",
+      "html": "<button class=\"ds-chip\">Parking</button>",
+      "css": ".ds-chip{background:#CECDC7;color:#171A1B;border:1px solid #858985;border-radius:22px;min-height:44px;padding:0 16px;font:600 .875rem Poppins,sans-serif}.ds-chip:focus-visible{outline:2px solid #516169;outline-offset:2px}"
+    },
+    {
+      "name": "Chat Bubble",
+      "kind": "custom",
+      "refersTo": "chat-bubble-out",
+      "description": "Wiadomość wychodząca czatu, 14 px z ogonkiem 4 px.",
+      "html": "<div class=\"ds-bubble\">Spotkanie przy autokarze o 6:15.</div>",
+      "css": ".ds-bubble{background:#34474D;color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:320px;box-shadow:0 1px 2px rgba(0,0,0,.08);font:400 16px Poppins,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Polowy brewiarz",
+    "overview": "Aplikacja ma być jak dobrze wydany, podręczny brewiarz używany w terenie: spokojna, czytelna na słońcu i w zmęczeniu, bez ozdób, które trzeba odgadywać. Przygaszone powierzchnie, jeden stonowany akcent, dotyk min. 44 px.",
+    "keyCharacteristics": [
+      "Przygaszone, ciepłe tło i powierzchnie, nigdy czysta biel.",
+      "Jeden chłodny akcent (granat-szary), kolor semantyczny tylko do stanu.",
+      "Poppins wszędzie, 16 px jako minimum.",
+      "Miękkie formy: 12 px kontrolki, 16 px karty.",
+      "Płaskość z tonalnym rozwarstwieniem; cień tylko dla elementów nad innymi.",
+      "Offline-first: skeleton i komunikat zamiast pustki."
+    ],
+    "rules": [
+      {
+        "name": "The 10/20/70 Rule",
+        "body": "Około 70% ekranu to powierzchnie neutralne, 20% tekst i obrysy, 10% akcent.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Pure-White Rule",
+        "body": "Karty i szuflada biorą --q-surface, nie #fff.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic-Only Rule",
+        "body": "Zielony, czerwony i bursztyn znaczą stan, nie dekorację.",
+        "section": "colors"
+      },
+      {
+        "name": "The 16px Floor Rule",
+        "body": "Żadne pole ani treść nie schodzą poniżej 16 px.",
+        "section": "typography"
+      },
+      {
+        "name": "The Literal Label Rule",
+        "body": "Etykieta mówi, co się stanie, nie „OK”.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-Until-Lifted Rule",
+        "body": "Powierzchnie w spoczynku są płaskie; cień oznacza element nad innym.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do używać tokenów (--q-*, brand z quasar-brand.ts); zero heksów w komponentach.",
+      "Do utrzymać 44×44 px dla każdego elementu dotykowego i 16 px dla pól.",
+      "Do dawać stan ładowania (skeleton) i pusty stan po załadowaniu.",
+      "Do respektować prefers-reduced-motion."
+    ],
+    "donts": [
+      "Don't używać czystej bieli ani gradientów i dekoracyjnych kolorowych kart.",
+      "Don't przywracać border-radius: 0 z portalu instytucjonalnego.",
+      "Don't używać dense ani size=\"sm\" na kontrolkach dotykowych.",
+      "Don't dodawać haseł ani rejestracji z hasłem; logowanie to OTP."
+    ]
+  }
+}
