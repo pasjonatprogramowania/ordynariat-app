@@ -18,7 +18,11 @@ import {
   QToolbarTitle,
 } from 'quasar'
 import type { ChatMessage, EncryptedFileMeta } from '@ordynariat/shared'
-import type { ChatFileDecryptor, ChatFileState } from '../../composables/useChatFileDecryptor.js'
+import {
+  isPreviewImage,
+  type ChatFileDecryptor,
+  type ChatFileState,
+} from '../../composables/useChatFileDecryptor.js'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import { downloadImageAsPng } from '../../utils/image.js'
 import {
@@ -92,7 +96,7 @@ const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
   // Zdjęcie E2E w wiadomości: najpierw miniatura, pełny plik przy otwarciu.
   const preview = decryptor && {
     url: (m: ChatMessage, meta: EncryptedFileMeta) =>
-      meta.type.startsWith('image/') ? decryptor.thumbUrl(m, meta) : decryptor.url(m, meta),
+      isPreviewImage(meta) ? decryptor.thumbUrl(m, meta) : decryptor.url(m, meta),
   }
   return attachmentEntries(msg, props.fileUrlResolver, preview || undefined)
     .map((entry, idx) => ({
@@ -116,7 +120,7 @@ const pendingItems = computed(() => {
   return msg.encryptedFiles
     .map((meta) => {
       const ready = decryptor
-        ? meta.type.startsWith('image/')
+        ? isPreviewImage(meta)
           ? decryptor.thumbUrl(msg, meta)
           : decryptor.url(msg, meta)
         : ''

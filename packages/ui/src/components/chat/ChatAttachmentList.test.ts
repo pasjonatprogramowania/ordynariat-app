@@ -182,4 +182,22 @@ describe('ChatAttachmentList — załączniki E2E', () => {
     expect(fetchImpl.mock.calls.map((c) => String(c[0]).split('/').at(-1))).toContain('file0_abcdefghij.bin')
     wrapper.unmount()
   })
+
+  it('HEIC z miniaturą: karta pliku nie pobiera miniatury jako oryginału', async () => {
+    const thumb = new Blob(['TH'], { type: 'image/webp' })
+    const { meta, stored, fetchImpl, fileDecryptor } = await encrypted(
+      'HEIC',
+      'image/heic',
+      'IMG_1234.HEIC',
+      thumb,
+    )
+    const wrapper = mount(ChatAttachmentList, {
+      props: { message: message(stored, [meta]), fileDecryptor },
+      global: { plugins: [Quasar] },
+    })
+    await settle()
+    expect(fetchImpl.mock.calls.map((c) => String(c[0]).split('/').at(-1))).toEqual(['file0_abcdefghij.bin'])
+    expect(wrapper.find('[data-testid="chat-att-file"]').text()).toContain('IMG_1234.HEIC')
+    wrapper.unmount()
+  })
 })

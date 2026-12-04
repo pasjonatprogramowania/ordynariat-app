@@ -200,4 +200,14 @@ describe('createChatFileDecryptor', () => {
     expect(created.every((u) => revoked.includes(u))).toBe(true)
     expect(decryptor.url(msg, meta)).toBe('')
   })
+
+  it('typ image/* spoza bezpiecznych (HEIC) z miniaturą: pełny plik pobiera się sam, miniatura nie udaje oryginału', async () => {
+    const { meta, msg, fetchImpl, decryptor } = await setup(new Blob(['HEIC'], { type: 'image/heic' }), {
+      name: 'IMG_1234.HEIC',
+      thumb: new Blob(['TH'], { type: 'image/webp' }),
+    })
+    decryptor.url(msg, meta)
+    await flush()
+    expect(fetched(fetchImpl)).toContain('file0_abcdefghij.bin')
+  })
 })

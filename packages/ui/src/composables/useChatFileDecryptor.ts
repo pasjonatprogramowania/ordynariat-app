@@ -14,12 +14,20 @@ import { reactive } from 'vue'
 import {
   FILE_CHUNK_BYTES,
   FILE_TAG_BYTES,
+  safeFileType,
   storedFileFor,
   type ChatMessage,
   type EncryptedFileMeta,
 } from '@ordynariat/shared'
 
 export const AUTO_DECRYPT_MAX_BYTES = 25 * 1024 * 1024
+
+/**
+ * Zdjęcie pokazywane z miniatury: typ z listy bezpiecznych, jak w `attachmentEntryKind`.
+ * Inne `image/*` (HEIC, SVG) są zwykłym plikiem i pobierają się w całości.
+ */
+export const isPreviewImage = (meta: EncryptedFileMeta): boolean =>
+  safeFileType(meta.type).startsWith('image/')
 /** Miniatura WebP ≤ 320 px waży kilkadziesiąt kB; limit chroni przed „miniaturą” 200 MB. */
 const THUMB_MAX_BYTES = 2 * 1024 * 1024
 
@@ -157,7 +165,7 @@ export function createChatFileDecryptor(options: ChatFileDecryptorOptions): Chat
     if (states.has(key) || meta.size > AUTO_DECRYPT_MAX_BYTES) return
     // Zdjęcie z miniaturą pokazujemy z miniatury; pełny plik tylko na żądanie (dane komórkowe).
     const thumbFailed = thumbStates.get(key) === 'error'
-    if (meta.type.startsWith('image/') && meta.thumb && !thumbFailed) return
+    if (isPreviewImage(meta) && meta.thumb && !thumbFailed) return
     later(() => request(msg, meta))
   }
 

@@ -8,6 +8,7 @@ import AdminChatListView from '../AdminChatListView.vue'
 import AdminChatRoomView from '../AdminChatRoomView.vue'
 
 const mocks = vi.hoisted(() => ({
+  ensureFileToken: vi.fn(async (): Promise<string> => ''),
   loadRooms: vi.fn(async () => undefined),
   loadMessages: vi.fn(async () => undefined),
   loadPins: vi.fn(async () => undefined),
@@ -108,7 +109,7 @@ vi.mock('@/stores/adminContext', () => ({
 }))
 
 vi.mock('@/stores/adminSession', () => ({
-  adminClient: { fileUrl: () => '', ensureFileToken: async () => '' },
+  adminClient: { fileUrl: () => '', ensureFileToken: () => mocks.ensureFileToken() },
   adminRepos: {
     mapPoints: { list: vi.fn(async () => ({ ok: true, data: [] })) },
     groups: {
@@ -182,6 +183,30 @@ describe('AdminChatViews', () => {
     // ADR-0053: sztab (admin i opiekun) widzi ręczne dopisywanie do grupy.
     expect(document.body.querySelector('[data-testid="chat-manage-group"]')).not.toBeNull()
     wrapper.unmount()
+  })
+
+  it('AdminChatRoomView: token plików odświeża się co 150 s, póki pokój jest otwarty', async () => {
+    const router = makeRouter()
+    await router.push('/komunikacja/r-g1')
+    await router.isReady()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const wrapper = mount(AdminChatRoomView, {
+        global: {
+          plugins: [Quasar, i18n, router],
+          stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+        },
+      })
+      await flushPromises()
+      mocks.ensureFileToken.mockClear()
+      vi.advanceTimersByTime(150_000)
+      expect(mocks.ensureFileToken).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+      vi.advanceTimersByTime(300_000)
+      expect(mocks.ensureFileToken).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ogłoszenie z czatu zapisuje aktualność i wysyła wiadomość na czacie', async () => {

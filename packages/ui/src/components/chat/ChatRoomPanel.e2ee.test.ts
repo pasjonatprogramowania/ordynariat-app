@@ -1,8 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { decryptAttachment, encryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatRoom } from '@ordynariat/shared'
+import { createChatFileDecryptor, type ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
 import ChatRoomPanel from './ChatRoomPanel.vue'
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl: {} } })
@@ -33,6 +35,7 @@ const base = {
 const mountPanel = (
   messages: ChatMessage[],
   e2eeState?: 'ready' | 'waiting' | 'offline_no_key' | 'no_access',
+  fileDecryptor?: ChatFileDecryptor,
 ) =>
   mount(ChatRoomPanel, {
     props: {
@@ -45,6 +48,7 @@ const mountPanel = (
       pins: [],
       currentUserId: 'u-me',
       e2eeState,
+      fileDecryptor,
       fileUrlResolver: (m, f) => `/api/files/chat_messages/${m.id}/${f}`,
     },
     global: {
@@ -139,6 +143,49 @@ describe('ChatRoomPanel - przypięcie zaszyfrowanej wiadomości (ADR-0060)', () 
     const input = document.body.querySelector<HTMLTextAreaElement>('[data-testid="chat-pin-body-input"]')
     expect(input).not.toBeNull()
     expect(input!.value).not.toContain('TEST-E2E-PIN')
+    wrapper.unmount()
+  })
+
+  it('zakładka Media: otwarcie zdjęcia E2E pobiera pełny plik (dekoder przekazany do zakładki)', async () => {
+    const { meta, blobs } = await encryptAttachment(new Blob(['IMG'], { type: 'image/png' }), {
+      index: 0,
+      name: 'foto.png',
+      thumb: new Blob(['TH'], { type: 'image/webp' }),
+    })
+    const stored = blobs.map((b) => `${b.name.replace('.bin', '')}_abcdefghij.bin`)
+    const byName = new Map(stored.map((n, i) => [n, blobs[i]!.blob]))
+    const fetchImpl = vi.fn(async (url: string) => new Response(byName.get(url.split('/').at(-1)!)!))
+    const fileDecryptor = createChatFileDecryptor({
+      fileUrl: (_m, f) => `/api/files/chat_messages/m-img/${f}`,
+      decrypt: decryptAttachment,
+      fetchImpl,
+    })
+    let n = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:test/${++n}`)
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const msg: ChatMessage = {
+      ...base,
+      id: 'm-img',
+      body: '',
+      type: 'file',
+      attachments: stored,
+      encryptedFiles: [meta],
+    }
+    const wrapper = mountPanel([msg], 'ready', fileDecryptor)
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) {
+        await flushPromises()
+        await new Promise((r) => setTimeout(r, 0))
+      }
+    }
+    await settle()
+    const mediaTab = wrapper.findAll('.q-tab').find((t) => t.text().includes('Media'))
+    await mediaTab!.trigger('click')
+    await settle()
+    await wrapper.get('[data-testid="chat-media-tile-image"]').trigger('click')
+    await settle()
+    expect(fetchImpl.mock.calls.map((c) => String(c[0]).split('/').at(-1))).toContain('file0_abcdefghij.bin')
+    vi.restoreAllMocks()
     wrapper.unmount()
   })
 })

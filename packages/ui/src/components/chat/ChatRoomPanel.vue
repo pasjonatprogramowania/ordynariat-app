@@ -38,7 +38,7 @@ import {
   QTabs,
 } from 'quasar'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
+import { isPreviewImage, type ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
 import {
   attachmentEntries,
   attachmentEntryKind,
@@ -525,7 +525,7 @@ const allResolvedAttachments = computed(() => {
     // Zakładka Media: zdjęcia E2E z miniatury (kafelki), reszta z pełnego pliku.
     const preview = decryptor && {
       url: (msg: ChatMessage, meta: EncryptedFileMeta) =>
-        meta.type.startsWith('image/') ? decryptor.thumbUrl(msg, meta) : decryptor.url(msg, meta),
+        isPreviewImage(meta) ? decryptor.thumbUrl(msg, meta) : decryptor.url(msg, meta),
     }
     for (const entry of attachmentEntries(m, props.fileUrlResolver, preview || undefined)) {
       if (!entry.url) continue
@@ -1243,7 +1243,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyMedia', 'Brak zdjęć i filmów w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="mediaAttachments" layout="grid" />
+        <ChatAttachmentList :items="mediaAttachments" layout="grid" :file-decryptor="fileDecryptor" />
       </div>
     </div>
 
@@ -1252,7 +1252,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyFiles', 'Brak plików i nagrań audio w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="fileAttachments" />
+        <ChatAttachmentList :items="fileAttachments" :file-decryptor="fileDecryptor" />
       </div>
     </div>
 
