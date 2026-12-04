@@ -1433,7 +1433,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-reaction-badge::after {
   /* Wizualnie 22 px, pole dotyku 44 px (AGENTS.md §14.1). */
-  content: "";
+  content: '';
   position: absolute;
   inset: -11px -4px;
 }
@@ -1970,7 +1970,7 @@ main.q-page:has(.chat-room-page) {
 }
 
 /* Kolor grupy jako pełna ramka (nie pasek z boku); nazwa grupy zostaje w wierszu. */
-.chat-room-row-wrap[class*="chat-room-row--color-"] {
+.chat-room-row-wrap[class*='chat-room-row--color-'] {
   box-shadow: inset 0 0 0 2px var(--chat-row-tag);
 }
 
