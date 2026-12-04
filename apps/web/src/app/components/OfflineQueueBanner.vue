@@ -104,7 +104,6 @@ onUnmounted(() => {
       <QBtn
         v-if="canSend"
         flat
-        dense
         no-caps
         :label="t('pwa.queueSendNow')"
         data-testid="offline-queue-send"
@@ -113,7 +112,6 @@ onUnmounted(() => {
       <QBtn
         v-else
         flat
-        dense
         no-caps
         :label="t('pwa.queueLogin')"
         data-testid="offline-queue-login"
@@ -149,7 +147,6 @@ onUnmounted(() => {
       {{ entry.lastError ?? t('pwa.queueFailed') }}
       <QBtn
         flat
-        dense
         no-caps
         :label="t('pwa.queueRetry')"
         data-testid="offline-queue-retry"
@@ -157,7 +154,6 @@ onUnmounted(() => {
       />
       <QBtn
         flat
-        dense
         no-caps
         :label="t('pwa.queueDiscard')"
         data-testid="offline-queue-discard"

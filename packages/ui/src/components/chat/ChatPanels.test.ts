@@ -221,6 +221,57 @@ describe('ChatRoomPanel', () => {
     wrapper.unmount()
   })
 
+  it('zaznaczenie załącznika (sama karta PDF) znika po kliknięciu poza wiadomością', async () => {
+    const msg: ChatMessage = {
+      id: 'm-pdf',
+      room: 'r-g1',
+      author: 'u-anna',
+      authorName: 'Anna N.',
+      body: '',
+      type: 'file',
+      attachments: ['regulamin_a1b2c3d4e5.pdf'],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      mentions: [],
+      created: '2026-08-15T10:05:00Z',
+    }
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        room: sampleRooms[1],
+        roomId: 'r-g1',
+        messages: [msg],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: false,
+        fileUrlResolver: (m, f) => `/api/files/chat_messages/${m.id}/${f}`,
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    await wrapper.get('.chat-att-pdf .q-card__section').trigger('click')
+    expect(wrapper.find('.chat-msg-row--active').exists()).toBe(true)
+
+    await wrapper.get('.chat-room-page').trigger('click')
+    expect(wrapper.find('.chat-msg-row--active').exists()).toBe(false)
+
+    // 3 kropki otwierają też pasek akcji: kliknięcie poza wiadomością zamyka oba.
+    await wrapper.get('.chat-msg-more-btn').trigger('click')
+    expect(wrapper.find('.chat-msg-row--active').exists()).toBe(true)
+    await wrapper.get('.chat-room-page').trigger('click')
+    expect(wrapper.find('.chat-msg-row--active').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('renderuje wizualne podglądy PDF, zdjęć (QImg+lightbox), wideo, audio i plików dowolnego typu oraz wspiera etapowe załączanie', async () => {
     const mediaMsgs: ChatMessage[] = [
       {

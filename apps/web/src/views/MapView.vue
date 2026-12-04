@@ -748,7 +748,7 @@ onBeforeUnmount(() => map?.remove())
             </q-item-section>
             <q-item-section side>
               <div class="row items-center q-gutter-xs">
-                <q-chip v-if="distanceLabel(entry)" size="sm" outline>
+                <q-chip v-if="distanceLabel(entry)" size="md" outline>
                   {{ distanceLabel(entry) }}
                 </q-chip>
                 <q-btn
@@ -809,7 +809,7 @@ onBeforeUnmount(() => map?.remove())
   top: calc(100% + 4px);
   left: 0;
   z-index: 30;
-  min-width: 230px;
+  min-width: min(230px, 90vw);
   padding: 4px;
   border: 1px solid var(--q-border, rgba(0, 0, 0, 0.12));
   border-radius: 12px;

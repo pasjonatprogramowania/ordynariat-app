@@ -83,11 +83,12 @@ describe('AnonymousFeedbackView', () => {
 
     const card = wrapper.findComponent(QCard)
     expect(card.exists()).toBe(true)
-    const row = card.find('.row')
-    expect(row.classes()).toContain('items-start')
-    expect(row.classes()).toContain('no-wrap')
-    expect(row.classes()).toContain('q-gutter-sm')
-    expect(row.find('.q-mt-xs').exists()).toBe(false)
+    const row = card.find('.info-note')
+    expect(row.exists()).toBe(true)
+    // q-gutter-* dawał ikonie margines, którego tekst (q-ma-none) nie miał: ikona uciekała w dół i dotykała tekstu.
+    expect(row.classes()).not.toContain('q-gutter-sm')
+    expect(row.find('.info-note__icon').exists()).toBe(true)
+    expect(row.find('.info-note__text').text()).not.toBe('')
   })
 
   it('nie wysyła opinii bez kategorii i treści', async () => {

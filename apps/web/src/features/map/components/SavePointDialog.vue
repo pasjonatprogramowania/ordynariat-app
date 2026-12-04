@@ -72,7 +72,7 @@ const save = async (): Promise<void> => {
     persistent
     @update:model-value="(value) => emit('update:modelValue', value)"
   >
-    <q-card class="q-pa-md" style="min-width: 320px; max-width: 480px">
+    <q-card class="q-pa-md" style="min-width: min(320px, 92vw); max-width: 480px">
       <q-card-section class="text-h6">{{ t('map.savePointTitle') }}</q-card-section>
       <q-card-section class="q-gutter-sm">
         <p class="text-body2 q-mb-none">{{ t('map.savePointHint') }}</p>
