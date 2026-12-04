@@ -104,7 +104,7 @@ const confirmRemove = async (): Promise<void> => {
     </q-list>
 
     <q-dialog v-model="deleteOpen" persistent>
-      <q-card class="q-pa-md" style="min-width: 320px; max-width: 480px">
+      <q-card class="q-pa-md" style="min-width: min(320px, 92vw); max-width: 480px">
         <q-card-section class="text-h6">{{ t('map.deletePointTitle') }}</q-card-section>
         <q-card-section class="text-body2">
           {{ t('map.deletePointConfirm', { name: pending?.name ?? '' }) }}

@@ -809,9 +809,17 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   left: 0;
 }
 
+/* Wiadomości innych osób zaczynają się dalej od lewej (avatar): na wąskim ekranie
+   pasek zawija się do dwóch rzędów zamiast wychodzić poza ekran. */
+.chat-msg-bubble--other .chat-reaction-picker {
+  flex-wrap: wrap;
+  max-width: calc(100vw - 72px);
+}
+
+/* Własne wiadomości: picker (6 × 44 px) rośnie w lewo od prawej krawędzi bąbelka. */
 .chat-msg-bubble-line--mine .chat-reaction-picker {
-  right: auto;
-  left: -44px;
+  right: 0;
+  left: auto;
 }
 
 .chat-reaction-picker--mine {
@@ -881,7 +889,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--q-border);
@@ -1286,6 +1294,19 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   outline: none;
 }
 
+/* Fokus klawiatury: ten sam kontur po kształcie co aktywny załącznik. */
+.chat-msg-bubble--media:focus-visible .chat-attachments-list {
+  filter: drop-shadow(0 0 0.6px var(--q-chat-author)) drop-shadow(0 0 0.6px var(--q-chat-author))
+    drop-shadow(0 0 0.6px var(--q-chat-author));
+}
+
+@media (forced-colors: active) {
+  .chat-msg-bubble--media:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 /* Aktywny załącznik: zielony kontur przylega do zaokrąglonych krawędzi karty/zdjęcia.
    Kwadratowy box-shadow obejmował też marginesy i godzinę, a bąbelek media ma radius 0. */
 .chat-msg-row--active .chat-msg-bubble--media {
@@ -1399,6 +1420,14 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   align-items: center;
   gap: 3px;
   cursor: pointer;
+  position: relative;
+}
+
+.chat-reaction-badge::after {
+  /* Wizualnie 22 px, pole dotyku 44 px (AGENTS.md §14.1). */
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
 }
 
 .chat-reaction-badge--mine {
@@ -1411,8 +1440,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border: 0;
   background: transparent;
   color: var(--q-text, #171a1b);
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -1641,7 +1670,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-composer-menu .q-item {
-  min-height: 34px;
+  min-height: 44px;
   padding: 2px 10px;
   font-size: 0.85rem;
 }
@@ -1929,6 +1958,12 @@ main.q-page:has(.chat-room-page) {
 .chat-room-row-wrap {
   display: flex;
   align-items: stretch;
+  border-radius: 12px;
+}
+
+/* Kolor grupy jako pełna ramka (nie pasek z boku); nazwa grupy zostaje w wierszu. */
+.chat-room-row-wrap[class*="chat-room-row--color-"] {
+  box-shadow: inset 0 0 0 2px var(--chat-row-tag);
 }
 
 .chat-room-row-wrap > .chat-room-row {
@@ -1954,25 +1989,25 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-room-row--color-teal {
-  border-left: 4px solid var(--q-chat-tag-teal);
+  --chat-row-tag: var(--q-chat-tag-teal);
 }
 .chat-room-row--color-green {
-  border-left: 4px solid var(--q-chat-tag-green);
+  --chat-row-tag: var(--q-chat-tag-green);
 }
 .chat-room-row--color-amber {
-  border-left: 4px solid var(--q-chat-tag-amber);
+  --chat-row-tag: var(--q-chat-tag-amber);
 }
 .chat-room-row--color-blue {
-  border-left: 4px solid var(--q-chat-tag-blue);
+  --chat-row-tag: var(--q-chat-tag-blue);
 }
 .chat-room-row--color-purple {
-  border-left: 4px solid var(--q-chat-tag-purple);
+  --chat-row-tag: var(--q-chat-tag-purple);
 }
 .chat-room-row--color-rose {
-  border-left: 4px solid var(--q-chat-tag-rose);
+  --chat-row-tag: var(--q-chat-tag-rose);
 }
 .chat-room-row--color-slate {
-  border-left: 4px solid var(--q-chat-tag-slate);
+  --chat-row-tag: var(--q-chat-tag-slate);
 }
 
 .chat-color-dot {
@@ -2025,4 +2060,53 @@ main.q-page:has(.chat-room-page) {
 .chat-attendance-status-banner--absent {
   background: color-mix(in srgb, var(--q-negative) 18%, transparent);
   color: var(--q-text);
+}
+
+/* Ograniczony ruch: zostaje informacja o zmianie stanu, znika animacja. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-msg-row,
+  .chat-msg-row--active .chat-msg-bubble,
+  .chat-poll-bar-fill {
+    transition: none;
+  }
+
+  /* Wyróżnienie aktywnej wiadomości zostaje (ramka, jasność), bez skalowania. */
+  .chat-msg-row--active .chat-msg-bubble {
+    transform: none;
+  }
+}
+
+/* Telefon (AGENTS.md §14): czytelny tekst i pola dotyku dla osób 30–70 lat.
+   Podłoga 14 px dla treści pomocniczej, 13 px dla znaczników czasu i tagów. */
+@media (max-width: 599.98px) {
+  .text-caption,
+  .q-item__label--caption {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .q-chip {
+    font-size: 0.875rem;
+  }
+
+  .q-chip--clickable {
+    min-height: 44px;
+  }
+
+  .q-field--outlined .q-field__control {
+    min-height: 48px;
+  }
+
+  .q-field__counter {
+    font-size: 0.8125rem;
+  }
+
+  .chat-room-time,
+  .chat-direct-tag {
+    font-size: 0.8125rem;
+  }
+
+  .chat-room-preview {
+    font-size: 0.875rem;
+  }
 }

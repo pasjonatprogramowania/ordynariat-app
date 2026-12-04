@@ -150,7 +150,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
           </q-item-section>
           <q-item-section side>
             <div class="row items-center q-gutter-xs">
-              <q-chip v-if="prayer.category" size="sm" outline>{{ prayer.category }}</q-chip>
+              <q-chip v-if="prayer.category" size="md" outline>{{ prayer.category }}</q-chip>
               <q-icon name="mdi-chevron-right" />
             </div>
           </q-item-section>

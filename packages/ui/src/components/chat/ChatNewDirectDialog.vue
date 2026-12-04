@@ -118,7 +118,7 @@ const pick = (userId: string) => {
               </QItemLabel>
             </QItemSection>
             <QItemSection v-if="person.isStaff" side>
-              <QChip dense size="sm" color="primary" text-color="white">
+              <QChip dense size="md" color="primary" text-color="white">
                 {{ t('chat.direct.staffBadge', 'Kadra') }}
               </QChip>
             </QItemSection>

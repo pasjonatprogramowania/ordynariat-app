@@ -168,8 +168,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
           </q-item-section>
           <q-item-section side>
             <div class="row q-gutter-xs">
-              <q-chip size="sm" outline>{{ song.category }}</q-chip>
-              <q-chip v-if="firstChords(song)" size="sm" color="primary" text-color="white">{{
+              <q-chip size="md" outline>{{ song.category }}</q-chip>
+              <q-chip v-if="firstChords(song)" size="md" color="primary" text-color="white">{{
                 firstChords(song)
               }}</q-chip>
             </div>

@@ -255,7 +255,7 @@ const submitReport = async (): Promise<void> => {
         {{ t('songbook.category') }}: <strong>{{ song.category }}</strong>
       </p>
       <div v-if="song.tags?.length" class="row q-gutter-xs q-mb-md">
-        <q-chip v-for="tag in song.tags" :key="tag" size="sm" color="primary" text-color="white"
+        <q-chip v-for="tag in song.tags" :key="tag" size="md" color="primary" text-color="white"
           >#{{ tag }}</q-chip
         >
       </div>

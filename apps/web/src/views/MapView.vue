@@ -74,10 +74,14 @@ const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
   })
 }
 
-const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
-  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', '#35444C')
+/** Kolor markerów z tokenu motywu (Leaflet nie czyta CSS), z awaryjnym kolorem marki. */
+const brandColor = (): string =>
+  getComputedStyle(document.body).getPropertyValue('--q-primary').trim() || '#34474D'
 
-const eventIcon = (): L.DivIcon => divIcon('mdi-cross', '#516169')
+const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
+  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', brandColor())
+
+const eventIcon = (): L.DivIcon => divIcon('mdi-cross', brandColor())
 
 const mapElement = ref<HTMLElement | null>(null)
 const showRoutes = ref(true)
@@ -208,7 +212,7 @@ const drawMapRoutes = (): void => {
           [from.lat, from.lng],
           [to.lat, to.lng],
         ],
-        { color: '#35444C', weight: 3, opacity: 0.7 },
+        { color: brandColor(), weight: 3, opacity: 0.7 },
       ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
     )
   }
@@ -326,7 +330,7 @@ const CLUSTER_GRID_PX = 44
 const clusterIcon = (count: number): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:#35444C;color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
+    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:${brandColor()};color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
   })
@@ -404,7 +408,7 @@ const spiderfy = (cell: MapMarker[], lat: number, lng: number): void => {
           [lat, lng],
           [latlng.lat, latlng.lng],
         ],
-        { color: '#516169', weight: 1, opacity: 0.7 },
+        { color: brandColor(), weight: 1, opacity: 0.7 },
       ),
     )
   })
@@ -445,7 +449,7 @@ const draw = (): void => {
       .map((e) => [e.lat as number, e.lng as number] as [number, number])
     routeLayer.addLayer(
       L.polyline(routePoints, {
-        color: '#35444C',
+        color: brandColor(),
         weight: 3,
         opacity: 0.7,
       }),
@@ -508,7 +512,7 @@ const locate = (): void => {
     (position) => {
       userLocation.value = { lat: position.coords.latitude, lng: position.coords.longitude }
       const here: [number, number] = [position.coords.latitude, position.coords.longitude]
-      L.circleMarker(here, { radius: 8, color: '#35444C' })
+      L.circleMarker(here, { radius: 8, color: brandColor() })
         .addTo(currentMap)
         .bindPopup(t('map.myLocation'))
         .openPopup()
@@ -747,12 +751,11 @@ onBeforeUnmount(() => map?.remove())
             </q-item-section>
             <q-item-section side>
               <div class="row items-center q-gutter-xs">
-                <q-chip v-if="distanceLabel(entry)" size="sm" outline>
+                <q-chip v-if="distanceLabel(entry)" size="md" outline>
                   {{ distanceLabel(entry) }}
                 </q-chip>
                 <q-btn
                   flat
-                  dense
                   round
                   icon="mdi-navigation"
                   :href="navUrl(entry.lat, entry.lng, entry.name)"
@@ -763,7 +766,6 @@ onBeforeUnmount(() => map?.remove())
                 />
                 <q-btn
                   flat
-                  dense
                   round
                   icon="mdi-chevron-right"
                   :aria-label="t('map.showOnMap')"
@@ -810,7 +812,7 @@ onBeforeUnmount(() => map?.remove())
   top: calc(100% + 4px);
   left: 0;
   z-index: 30;
-  min-width: 230px;
+  min-width: min(230px, 90vw);
   padding: 4px;
   border: 1px solid var(--q-border, rgba(0, 0, 0, 0.12));
   border-radius: 12px;

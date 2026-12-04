@@ -410,6 +410,7 @@
     "attach": "Załącz plik",
     "send": "Wyślij",
     "composerPlaceholder": "Napisz wiadomość… ({'@'} wzmiń osobę)",
+    "composerPlaceholderShort": "Napisz wiadomość…",
     "attachmentCaptionPlaceholder": "Dodaj opis do załącznika (opcjonalnie)…",
     "tabMessages": "Wiadomości",
     "tabMedia": "Media",

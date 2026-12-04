@@ -57,7 +57,7 @@ const retry = async (): Promise<void> => {
       >
         {{ t('common.error') }}
         <template #action>
-          <q-btn flat dense no-caps :label="t('common.retry')" @click="retry" />
+          <q-btn flat no-caps :label="t('common.retry')" @click="retry" />
         </template>
       </q-banner>
       <q-banner
@@ -83,7 +83,7 @@ const retry = async (): Promise<void> => {
         >
           {{ t('plan.loadError') }}
           <template #action>
-            <q-btn flat dense no-caps :label="t('common.retry')" @click="retry" />
+            <q-btn flat no-caps :label="t('common.retry')" @click="retry" />
           </template>
         </q-banner>
         <q-banner
