@@ -747,6 +747,11 @@ export interface ChatMessage {
   author: string
   authorName: string
   body: string
+  /** E2E (ADR-0060): szyfrogram AES-GCM (base64). Brak = wiadomość jawna/systemowa. */
+  ciphertext?: string
+  iv?: string
+  /** Wersja klucza pokoju; 0 = „sprzed szyfrowania". */
+  keyVersion?: number
   type: ChatMessageType
   attachments: string[]
   linkUrls: string[]
@@ -763,6 +768,24 @@ export interface ChatMessage {
   group?: string
   created?: string
   updated?: string
+}
+
+/** Klucz publiczny użytkownika czatu (ADR-0060). */
+export interface ChatUserKey {
+  id: string
+  user: string
+  publicKey: string
+}
+
+/** Klucz pokoju opakowany dla jednego członka (ADR-0060). */
+export interface ChatRoomKey {
+  id: string
+  room: string
+  user: string
+  keyVersion: number
+  wrappedKey: string
+  createdBy: string
+  epochRoot: boolean
 }
 
 export interface ChatPin {

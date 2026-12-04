@@ -1,0 +1,378 @@
+/**
+ * Szyfrowanie czatu end-to-end (ADR-0060, #349): scenariusz na żywym stosie.
+ * Dowód: serwer, API i lokalny magazyn nie zawierają jawnej treści, a uczestnik pokoju
+ * odczytuje ją po przeładowaniu i na nowym urządzeniu po wpisaniu kodu odzyskiwania.
+ */
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { findPilgrimageId } from './helpers/auth'
+import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
+
+interface DemoAuthResult {
+  token: string
+  record: {
+    id: string
+    email: string
+    role: string
+    name?: string
+    is_superadmin?: boolean
+    assigned_pilgrimage?: string
+    guardian_group?: string
+    demo_all_pilgrimages?: boolean
+  }
+}
+
+const demoLogin = async (
+  request: APIRequestContext,
+  kind: 'user' | 'admin' = 'user',
+): Promise<DemoAuthResult | null> => {
+  const res = await request.post('/api/ordynariat/demo-login', {
+    data: { email: ['demo', `${kind}.pl`].join('@'), code: '12345' },
+  })
+  return res.ok() ? ((await res.json()) as DemoAuthResult) : null
+}
+
+const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
+  await page.addInitScript(
+    ([token, user, pgId]) => {
+      localStorage.setItem('ordynariat:web:token', token)
+      localStorage.setItem('ordynariat:web:user', user)
+      localStorage.setItem('ordynariat:pilgrimage', pgId)
+    },
+    [
+      auth.token,
+      JSON.stringify({
+        id: auth.record.id,
+        email: auth.record.email,
+        role: auth.record.role,
+        name: auth.record.name || '',
+        isSuperadmin: Boolean(auth.record.is_superadmin),
+        assignedPilgrimage: auth.record.assigned_pilgrimage || '',
+        guardianGroup: auth.record.guardian_group || '',
+        demoAllPilgrimages: Boolean(auth.record.demo_all_pilgrimages),
+      }),
+      pilgrimageId,
+    ] as const,
+  )
+}
+
+const seedAdminSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
+  await page.addInitScript(
+    ([token, user, pgJson]) => {
+      localStorage.setItem('ordynariat:admin:token', token)
+      localStorage.setItem('ordynariat:admin:user', user)
+      localStorage.setItem('ordynariat:admin:pilgrimage', pgJson)
+    },
+    [
+      auth.token,
+      JSON.stringify({
+        id: auth.record.id,
+        email: auth.record.email,
+        role: auth.record.role,
+        name: auth.record.name || 'Organizator',
+        isSuperadmin: Boolean(auth.record.is_superadmin),
+        assignedPilgrimage: auth.record.assigned_pilgrimage || '',
+        guardianGroup: auth.record.guardian_group || '',
+      }),
+      JSON.stringify({
+        id: pilgrimageId,
+        name: 'Pielgrzymka Demonstracyjna 2026',
+        selectedAt: new Date().toISOString(),
+      }),
+    ] as const,
+  )
+}
+
+/** Serializuje całą zawartość IndexedDB strony (klucze CryptoKey są nieprzezroczyste i serializują się do `{}`). */
+const dumpIndexedDb = (page: Page): Promise<string> =>
+  page.evaluate(async () => {
+    const dbs = (await indexedDB.databases?.()) ?? []
+    const out: unknown[] = []
+    for (const info of dbs) {
+      if (!info.name) continue
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open(info.name!)
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+      })
+      for (const store of Array.from(db.objectStoreNames)) {
+        const rows = await new Promise<unknown[]>((resolve, reject) => {
+          const req = db.transaction(store).objectStore(store).getAll()
+          req.onsuccess = () => resolve(req.result)
+          req.onerror = () => reject(req.error)
+        })
+        out.push({ db: info.name, store, rows })
+      }
+      db.close()
+    }
+    return JSON.stringify(out)
+  })
+
+/**
+ * Pokój tylko na ten przebieg: nowa grupa z jednym uczestnikiem (konto demo). Współdzielone pokoje
+ * demo mają klucze po innych scenariuszach (np. sztab), więc po resecie tożsamości pielgrzym czekałby
+ * na ich dopisanie. Izolacja daje deterministyczny start bez czyszczenia bazy.
+ */
+const createIsolatedRoom = async (
+  request: APIRequestContext,
+  user: DemoAuthResult,
+  pilgrimageId: string,
+): Promise<{ roomId: string; cleanup: () => Promise<void> } | null> => {
+  const admin = await demoLogin(request, 'admin')
+  if (!admin) return null
+  const headers = { Authorization: admin.token }
+  const group = (await (
+    await request.post('/api/collections/groups/records', {
+      headers,
+      data: {
+        pilgrimage: pilgrimageId,
+        name: `Grupa E2EE ${Date.now().toString(36)}`,
+        color: '#2E7D32',
+        sort_order: 99,
+      },
+    })
+  ).json()) as { id: string }
+  const filter = encodeURIComponent(`user = "${user.record.id}" && pilgrimage = "${pilgrimageId}"`)
+  const participant = (
+    (await (
+      await request.get(`/api/collections/participants/records?filter=${filter}`, { headers })
+    ).json()) as {
+      items: Array<{ id: string; group: string }>
+    }
+  ).items[0]
+  const originalGroup = participant.group
+  await request.patch(`/api/collections/participants/records/${participant.id}`, {
+    headers,
+    data: { group: group.id },
+  })
+  let roomId = ''
+  await expect
+    .poll(
+      async () => {
+        const rooms = (await (
+          await request.get(
+            `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`group = "${group.id}"`)}`,
+            { headers },
+          )
+        ).json()) as { items: Array<{ id: string }> }
+        roomId = rooms.items[0]?.id ?? ''
+        return roomId
+      },
+      { message: 'pokój czatu nowej grupy' },
+    )
+    .not.toBe('')
+  return {
+    roomId,
+    cleanup: async () => {
+      await request.patch(`/api/collections/participants/records/${participant.id}`, {
+        headers,
+        data: { group: originalGroup },
+      })
+      await request.delete(`/api/collections/groups/records/${group.id}`, { headers })
+    },
+  }
+}
+
+const openRoom = async (page: Page, roomId: string): Promise<void> => {
+  await page.goto(`/chat/${roomId}`)
+  await expect(page.getByTestId('chat-composer-input')).toBeVisible({ timeout: 15_000 })
+}
+
+let cleanupRoom: (() => Promise<void>) | null = null
+
+test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
+  test.afterEach(async () => {
+    await cleanupRoom?.()
+    cleanupRoom = null
+  })
+
+  test('walidacja sędziego: skaner IndexedDB wykrywa jawny tekst', async ({ page }) => {
+    await page.goto('/logowanie')
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open('zz-e2ee-judge', 1)
+          req.onupgradeneeded = () => req.result.createObjectStore('rows')
+          req.onsuccess = () => {
+            const tx = req.result.transaction('rows', 'readwrite')
+            tx.objectStore('rows').put({ body: 'TEST-E2E-PLANTED' }, 'k')
+            tx.oncomplete = () => {
+              req.result.close()
+              resolve()
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+          req.onerror = () => reject(req.error)
+        }),
+    )
+    expect(await dumpIndexedDb(page)).toContain('TEST-E2E-PLANTED')
+    await page.evaluate(() => indexedDB.deleteDatabase('zz-e2ee-judge'))
+  })
+
+  test('treść jest nieczytelna dla serwera i magazynu, a odzyskiwanie kodem przywraca historię', async ({
+    page,
+    browser,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+
+    const secret = `TEST-E2E-${Date.now().toString(36)}`
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+
+    // 1. Pierwsze otwarcie pokoju: tworzy tożsamość i pokazuje kod odzyskiwania dokładnie raz.
+    await openRoom(page, isolated.roomId)
+    const recoveryCode = await ackE2eeDialog(page, 20_000)
+    expect(recoveryCode, 'kod odzyskiwania pokazany przy pierwszej konfiguracji').toMatch(
+      /^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/,
+    )
+    await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+      timeout: 15_000,
+    })
+
+    // 2. Wysyłka: treść widoczna lokalnie po odszyfrowaniu.
+    await page.getByTestId('chat-composer-input').fill(secret)
+    const [sendRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    expect(sendRes.status()).toBe(200)
+    expect(sendRes.request().postData() ?? '', 'żądanie wysyłki nie zawiera jawnej treści').not.toContain(
+      secret,
+    )
+    const stored = (await sendRes.json()) as {
+      id: string
+      body: string
+      ciphertext: string
+      key_version: number
+    }
+    expect(stored.body).toBe('')
+    expect(stored.ciphertext.length).toBeGreaterThan(20)
+    expect(stored.key_version).toBeGreaterThanOrEqual(1)
+    await expect(page.getByTestId(`chat-msg-${stored.id}`)).toContainText(secret)
+
+    // 3. Serwer (API ze zwykłym tokenem) i lokalny magazyn nie zawierają jawnej treści.
+    const apiRes = await request.get('/api/collections/chat_messages/records', {
+      headers: { Authorization: auth.token },
+      params: { filter: `id = "${stored.id}"` },
+    })
+    expect(apiRes.ok()).toBe(true)
+    expect(await apiRes.text()).not.toContain(secret)
+    expect(await dumpIndexedDb(page), 'IndexedDB (cache, kolejka, klucze) bez jawnej treści').not.toContain(
+      secret,
+    )
+
+    // 4. Przeładowanie: klucz jest w IndexedDB, więc historia czyta się bez dialogu.
+    await page.reload()
+    await expect(page.getByTestId(`chat-msg-${stored.id}`)).toContainText(secret, { timeout: 15_000 })
+    await expect(page.getByTestId('e2ee-dialog')).toHaveCount(0)
+
+    // 5. Nowe urządzenie (czysty profil): wymaga kodu; zły kod jest odrzucony, dobry odtwarza historię.
+    const freshContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    try {
+      const fresh = await freshContext.newPage()
+      await seedWebSession(fresh, auth, pilgrimageId)
+      await openRoom(fresh, isolated.roomId)
+      await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
+      await expect(fresh.getByTestId('e2ee-recovery-code')).toHaveCount(0)
+
+      await fresh.getByTestId('e2ee-code-input').fill('AAAAA-AAAAA-AAAAA-AAAAA')
+      await fresh.getByTestId('e2ee-recover').click()
+      await expect(fresh.getByTestId('e2ee-dialog')).toContainText('Niepoprawny kod odzyskiwania')
+      await expect(fresh.getByTestId('e2ee-dialog')).toBeVisible()
+
+      await fresh.getByTestId('e2ee-code-input').fill(recoveryCode!)
+      await fresh.getByTestId('e2ee-recover').click()
+      await expect(fresh.getByTestId('e2ee-dialog')).toHaveCount(0, { timeout: 20_000 })
+      await expect(fresh.getByTestId(`chat-msg-${stored.id}`)).toContainText(secret, { timeout: 20_000 })
+    } finally {
+      await freshContext.close()
+    }
+  })
+
+  test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
+    page,
+    browser,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    const adminAuth = await demoLogin(request, 'admin')
+    test.skip(!auth || !adminAuth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth || !adminAuth) return
+
+    const secret = `TEST-E2E-DWIE-OSOBY-${Date.now().toString(36)}`
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    const adminHeaders = { Authorization: adminAuth.token }
+    // Punkt wyjścia: admin to superadmin BEZ przypisania, więc nie jest członkiem pokoi.
+    await request.patch(`/api/collections/users/records/${adminAuth.record.id}`, {
+      headers: adminHeaders,
+      data: { assigned_pilgrimage: '' },
+    })
+
+    // 1. Pielgrzym zakłada klucze pokoju i wysyła wiadomość.
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+    await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+      timeout: 15_000,
+    })
+    await page.getByTestId('chat-composer-input').fill(secret)
+    await page.getByTestId('chat-send-btn').click()
+    await expect(page.getByText(secret)).toBeVisible({ timeout: 15_000 })
+
+    const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    try {
+      const adminPage = await adminCtx.newPage()
+      await seedAdminSession(adminPage, adminAuth, pilgrimageId)
+
+      // 2. Superadmin bez członkostwa: uczciwy komunikat, brak treści, brak „braku sieci".
+      await adminPage.goto(`/admin/komunikacja/${isolated.roomId}`)
+      await ackE2eeDialog(adminPage, 20_000)
+      await expect(adminPage.getByTestId('chat-e2ee-note')).toContainText(
+        'Nie jesteś członkiem tego pokoju',
+        {
+          timeout: 15_000,
+        },
+      )
+      await expect(adminPage.getByText(secret)).toHaveCount(0)
+
+      // 3. Admin zostaje sztabem pielgrzymki (członkiem pokoju) i czeka na klucz.
+      await assignStaffToPilgrimage(
+        request,
+        { ...adminAuth, record: { ...adminAuth.record, assigned_pilgrimage: '' } },
+        pilgrimageId,
+      )
+      await adminPage.reload()
+      await expect(adminPage.getByTestId('chat-e2ee-note')).toContainText('Czekam na klucz', {
+        timeout: 15_000,
+      })
+      await expect(adminPage.getByText(secret)).toHaveCount(0)
+
+      // 4. Pielgrzym (posiadacz klucza) otwiera pokój ponownie i opakowuje klucz dla admina.
+      await page.reload()
+      await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+        timeout: 15_000,
+      })
+
+      // 5. Admin odbiera klucz (ponowienie co 10 s) i czyta historię; serwer nigdy nie widział treści.
+      await expect(adminPage.getByText(secret)).toBeVisible({ timeout: 45_000 })
+      await expect(adminPage.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end')
+    } finally {
+      await adminCtx.close()
+    }
+  })
+})

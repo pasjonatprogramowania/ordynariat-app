@@ -90,9 +90,12 @@
         "author": "relation",
         "author_name": "text",
         "body": "text",
+        "ciphertext": "text",
         "created": "autodate",
         "dm_participants": "relation",
         "group": "relation",
+        "iv": "text",
+        "key_version": "number",
         "link_urls": "json",
         "mentions": "json",
         "pilgrimage": "relation",
@@ -972,6 +975,58 @@
       "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\")",
       "updateRule": "@request.auth.is_superadmin = true || id = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && role != \"admin\" && (assigned_pilgrimage = @request.auth.assigned_pilgrimage || assigned_pilgrimage = \"\"))",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && is_superadmin != true && role != \"admin\" && assigned_pilgrimage = @request.auth.assigned_pilgrimage)"
+    },
+    "chat_user_keys": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "public_key": "text",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": ["CREATE UNIQUE INDEX `idx_chat_user_keys_user` ON `chat_user_keys` (`user`)"],
+      "listRule": "@request.auth.id != \"\"",
+      "viewRule": "@request.auth.id != \"\"",
+      "createRule": "@request.auth.id != \"\" && @request.body.user = @request.auth.id",
+      "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && @request.body.user:isset = false",
+      "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+    },
+    "chat_key_backups": {
+      "type": "base",
+      "fields": {
+        "blob": "text",
+        "created": "autodate",
+        "updated": "autodate",
+        "user": "relation"
+      },
+      "indexes": ["CREATE UNIQUE INDEX `idx_chat_key_backups_user` ON `chat_key_backups` (`user`)"],
+      "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "createRule": "@request.auth.id != \"\" && @request.body.user = @request.auth.id",
+      "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && @request.body.user:isset = false",
+      "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+    },
+    "chat_room_keys": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "created_by": "text",
+        "epoch_root": "bool",
+        "key_version": "number",
+        "room": "relation",
+        "updated": "autodate",
+        "user": "relation",
+        "wrapped_key": "text"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_chat_room_keys_root` ON `chat_room_keys` (`room`, `key_version`) WHERE `epoch_root` = 1",
+        "CREATE UNIQUE INDEX `idx_chat_room_keys_unique` ON `chat_room_keys` (`room`, `user`, `key_version`)"
+      ],
+      "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+      "createRule": "@request.auth.id != \"\"",
+      "updateRule": null,
+      "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
     }
   }
 }

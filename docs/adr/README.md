@@ -103,6 +103,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0057](0057-progresywne-renderowanie-list-admina-vueuse.md) | Progresywne renderowanie list panelu organizatora z `@vueuse/core` | Zatwierdzony | 2026-12-03 |
 | [0058](0058-latka-cross-spawn-w-obrazie-node.md) | Łatka `cross-spawn` w obrazie node (etap budowania) | Zatwierdzony | 2026-12-03 |
 | [0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md) | Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline) | Zatwierdzony | 2026-12-03 |
+| [0060](0060-szyfrowanie-e2e-czatu.md) | Szyfrowanie end-to-end wiadomości czatu (WebCrypto, klucz pokoju, odzysk frazą) | Zatwierdzony | 2026-12-04 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

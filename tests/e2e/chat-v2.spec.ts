@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { findPilgrimageId } from './helpers/auth'
+import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
 
 interface DemoAuthResult {
   token: string
@@ -163,6 +164,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
 
     await directoryItems.first().click()
     await expect(page).toHaveURL(/\/chat\//, { timeout: 10_000 })
+    await ackE2eeDialog(page)
     await page.getByTestId('chat-back-btn').click()
     await expect(page).toHaveURL(/\/chat$/)
 
@@ -361,6 +363,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
 
     const errors = attachErrorListeners(page)
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await assignStaffToPilgrimage(request, auth, pilgrimageId)
     await seedAdminSession(page, auth, pilgrimageId)
 
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -396,6 +399,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
       // Weryfikacja przewijania czatu na komputerze (1280x800): wysoka treść w pokoju tymczasowym
       await page.getByText(tempGroupName).first().click()
       await expect(page).toHaveURL(/\/admin\/komunikacja\//)
+      await ackE2eeDialog(page)
       const composer = page.getByTestId('chat-composer-input')
       await expect(composer).toBeVisible({ timeout: 10_000 })
       const longLines = Array.from({ length: 40 }, (_, idx) => `Linia testowa przewijania ${idx + 1}`).join(

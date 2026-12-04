@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { apiLogin, findPilgrimageId } from './helpers/auth'
+import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
 
 interface AuthResult {
   token: string
@@ -134,6 +135,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     if (!adminAuth || !userAuth) return
 
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
     const roomsRes = await request.get(
       `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pilgrimageId}"`)}`,
       { headers: { Authorization: userAuth.token } },
@@ -152,6 +154,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     await seedAdminSession(adminPage, adminAuth, pilgrimageId)
 
     await adminPage.goto(`/admin/komunikacja/${targetRoom!.id}`)
+    await ackE2eeDialog(adminPage)
     await expect(adminPage.getByTestId('chat-composer-input')).toBeVisible({ timeout: 15_000 })
 
     await adminPage.getByTestId('chat-composer-add').click()
@@ -244,6 +247,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     })
     await seedWebSession(userPage, userAuth, pilgrimageId)
     await userPage.goto(`/chat/${targetRoom!.id}`)
+    await ackE2eeDialog(userPage)
 
     const userCard = userPage.getByTestId('chat-attendance-card').filter({ hasText: uniqueTitle }).last()
     await expect(userCard).toBeVisible({ timeout: 15_000 })
@@ -285,6 +289,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     if (!adminAuth || !userAuth) return
 
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
 
     // 1. Pielgrzym: folder + kolor na liście czatów
     const userCtx = await browser.newContext({ viewport: { width: 390, height: 844 } })
@@ -341,6 +346,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     await seedAdminSession(adminPage, adminAuth, pilgrimageId)
     await adminPage.goto(`/admin/komunikacja`)
     await adminPage.getByText('Grupa Matki Bożej').first().click()
+    await ackE2eeDialog(adminPage)
     await expect(adminPage.getByTestId('chat-composer-input')).toBeVisible({ timeout: 15_000 })
 
     const pinBody = `Ogłoszenie E2E do edycji ${Date.now().toString(36)}`
@@ -417,6 +423,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     if (!adminAuth) return
 
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
 
     // Desktop 1280x800: wyrównanie nagłówków th w Uczestnikach i Grupach + układ paska akcji
     const desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })

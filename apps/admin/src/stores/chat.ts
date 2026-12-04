@@ -1,4 +1,12 @@
-import { RealtimeClient, createChatRepositories } from '@ordynariat/api-client'
+import {
+  ChatE2ee,
+  RealtimeClient,
+  createChatKeyTransport,
+  createChatRepositories,
+  createIndexedDbKeyStore,
+  decryptMessages,
+} from '@ordynariat/api-client'
+import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { Notify } from 'quasar'
 import {
   buildPinExpiresAt,
@@ -53,7 +61,31 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return repos
   }
 
+  // ADR-0060: admin jest członkiem pokoju z własnym kluczem — moderuje przez członkostwo, nie przez serwer.
+  let e2eeEngine: ChatE2ee | null = null
+  const getE2ee = (): ChatE2ee | null => {
+    const userId = session.userId
+    if (!userId) return null
+    e2eeEngine ??= new ChatE2ee({
+      userId,
+      transport: createChatKeyTransport(adminClient, userId),
+      store: createIndexedDbKeyStore(),
+    })
+    return e2eeEngine
+  }
+  const e2ee = useChatE2ee(getE2ee, { onRoomReady: (roomId) => void loadMessages(roomId) })
+  const e2eeLocked = {
+    ok: false as const,
+    error: {
+      kind: 'validation' as const,
+      message: 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.',
+      retryable: true,
+    },
+  }
+
   const resetState = () => {
+    e2eeEngine = null
+    e2ee.reset()
     rooms.value = []
     messagesByRoom.value = {}
     reactionsByMessage.value = {}
@@ -96,12 +128,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     if (!roomId) return
     loadingMessages.value[roomId] = true
     try {
+      await e2ee.ensureRoom(roomId)
       const res = await getRepos().messages.list(roomId, { perPage: 30 })
       if (res.ok) {
-        messagesByRoom.value = {
-          ...messagesByRoom.value,
-          [roomId]: [...res.data.items].reverse(),
-        }
+        const plain = await decryptMessages(getE2ee(), roomId, [...res.data.items].reverse())
+        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: plain }
       }
     } finally {
       loadingMessages.value[roomId] = false
@@ -139,9 +170,18 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
       }
     }
+    await e2ee.ensureRoom(roomId)
+    let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
+    try {
+      const engine = getE2ee()
+      if (!engine) return e2eeLocked
+      cipher = await engine.encrypt(roomId, body)
+    } catch {
+      return e2eeLocked
+    }
     const res = await getRepos().messages.sendText({
       room: roomId,
-      body,
+      cipher,
       pilgrimage: room.pilgrimage,
       group: room.group,
       replyTo: opts?.replyTo,
@@ -150,7 +190,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     if (res.ok) {
       const list = messagesByRoom.value[roomId] || []
       if (!list.some((m) => m.id === res.data.id)) {
-        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, res.data] }
+        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, { ...res.data, body }] }
       }
       room.lastMessageAt = res.data.created || new Date().toISOString()
     }
@@ -171,9 +211,22 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
       }
     }
+    // Podpis szyfrujemy; plik jest jawny do czasu osobnego zadania (ADR-0060).
+    let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>> | undefined
+    if (body.trim()) {
+      await e2ee.ensureRoom(roomId)
+      try {
+        const engine = getE2ee()
+        if (!engine) return e2eeLocked
+        cipher = await engine.encrypt(roomId, body)
+      } catch {
+        return e2eeLocked
+      }
+    }
     const res = await getRepos().messages.sendWithFiles({
       room: roomId,
-      body,
+      body: cipher ? '' : body,
+      cipher,
       type,
       pilgrimage: room.pilgrimage,
       group: room.group,
@@ -184,7 +237,10 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     if (res.ok) {
       const list = messagesByRoom.value[roomId] || []
       if (!list.some((m) => m.id === res.data.id)) {
-        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, res.data] }
+        messagesByRoom.value = {
+          ...messagesByRoom.value,
+          [roomId]: [...list, { ...res.data, body: cipher ? body : res.data.body }],
+        }
       }
       room.lastMessageAt = res.data.created || new Date().toISOString()
     }
@@ -498,7 +554,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         realtimeConnected.value = connected
       },
     })
-    realtime.subscribe('chat_messages', (ev) => {
+    realtime.subscribe('chat_messages', async (ev) => {
       const decoded = toChatMessage(ev.record)
       if (ev.action === 'delete') {
         const recObj = typeof ev.record === 'object' && ev.record !== null ? ev.record : null
@@ -521,7 +577,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         return
       }
       if (!decoded.ok || !decoded.data.room) return
-      const msg = decoded.data
+      const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
+      if (msg.ciphertext && !msg.body && msg.type === 'text') void e2ee.ensureRoom(msg.room)
       const cur = messagesByRoom.value[msg.room] || []
       const idx = cur.findIndex((m) => m.id === msg.id)
       const next = idx >= 0 ? cur.map((m, i) => (i === idx ? msg : m)) : [...cur, msg]
@@ -696,5 +753,14 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     ensureRealtime,
     stopRealtime,
     resetState,
+    e2eeIdentity: e2ee.identity,
+    e2eeRecoveryCode: e2ee.recoveryCode,
+    e2eeRoomState: e2ee.roomState,
+    e2eeBusy: e2ee.busy,
+    e2eeError: e2ee.error,
+    ensureE2eeRoom: e2ee.ensureRoom,
+    recoverE2ee: e2ee.recover,
+    resetE2eeIdentity: e2ee.resetIdentity,
+    ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
   }
 })

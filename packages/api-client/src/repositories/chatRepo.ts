@@ -69,6 +69,13 @@ export class ChatRoomsRepository {
   }
 }
 
+/** Treść zaszyfrowana po stronie klienta (ADR-0060); serwer przyjmuje tylko szyfrogram. */
+export interface ChatCipherInput {
+  ciphertext: string
+  iv: string
+  keyVersion: number
+}
+
 export class ChatMessagesRepository {
   constructor(private readonly client: PocketBaseClient) {}
 
@@ -106,7 +113,9 @@ export class ChatMessagesRepository {
 
   async sendText(input: {
     room: string
-    body: string
+    /** Ignorowane, gdy podano `cipher` — jawna treść nigdy nie opuszcza urządzenia. */
+    body?: string
+    cipher?: ChatCipherInput
     pilgrimage: string
     group?: string
     replyTo?: string
@@ -115,7 +124,10 @@ export class ChatMessagesRepository {
     try {
       const payload: Record<string, unknown> = {
         room: input.room,
-        body: input.body,
+        body: input.cipher ? '' : (input.body ?? ''),
+        ...(input.cipher
+          ? { ciphertext: input.cipher.ciphertext, iv: input.cipher.iv, key_version: input.cipher.keyVersion }
+          : {}),
         type: 'text',
         pilgrimage: input.pilgrimage,
         group: input.group || '',
@@ -134,6 +146,7 @@ export class ChatMessagesRepository {
   async sendWithFiles(input: {
     room: string
     body: string
+    cipher?: ChatCipherInput
     type: 'image' | 'video' | 'audio' | 'file'
     pilgrimage: string
     group?: string
@@ -144,7 +157,12 @@ export class ChatMessagesRepository {
     try {
       const form = new FormData()
       form.append('room', input.room)
-      form.append('body', input.body || '')
+      form.append('body', input.cipher ? '' : input.body || '')
+      if (input.cipher) {
+        form.append('ciphertext', input.cipher.ciphertext)
+        form.append('iv', input.cipher.iv)
+        form.append('key_version', String(input.cipher.keyVersion))
+      }
       form.append('type', input.type)
       form.append('pilgrimage', input.pilgrimage)
       form.append('group', input.group || '')

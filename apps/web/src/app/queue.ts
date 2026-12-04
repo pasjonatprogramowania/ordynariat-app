@@ -44,6 +44,14 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
           {
             room: write.payload.room,
             body: typeof write.payload.body === 'string' ? write.payload.body : '',
+            // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
+            ...(typeof write.payload.ciphertext === 'string' && write.payload.ciphertext
+              ? {
+                  ciphertext: write.payload.ciphertext,
+                  iv: typeof write.payload.iv === 'string' ? write.payload.iv : '',
+                  key_version: typeof write.payload.key_version === 'number' ? write.payload.key_version : 0,
+                }
+              : {}),
             type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
             pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
             group: typeof write.payload.group === 'string' ? write.payload.group : '',

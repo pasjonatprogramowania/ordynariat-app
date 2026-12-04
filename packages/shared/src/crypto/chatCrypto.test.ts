@@ -1,0 +1,185 @@
+import { createCipheriv, randomBytes } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import {
+  ChatCryptoError,
+  createRecoveryBlob,
+  decryptMessage,
+  encryptMessage,
+  generateIdentity,
+  generatePassphrase,
+  generateRoomKey,
+  restoreIdentity,
+  toNonExtractable,
+  unwrapRoomKey,
+  wrapRoomKey,
+} from './chatCrypto.js'
+
+const ctx = { room: 'room1', version: 1, author: 'userA' }
+const b64 = (u: Uint8Array): string => Buffer.from(u).toString('base64')
+const rand = (n: number): string =>
+  Array.from({ length: n }, () => String.fromCodePoint(32 + Math.floor(Math.random() * 0x2fff))).join('')
+
+describe('chatCrypto: wiadomości (AES-256-GCM)', () => {
+  it('decrypt(encrypt(x)) == x dla losowych tekstów, w tym unicode i emoji', async () => {
+    const key = await generateRoomKey()
+    const samples = [
+      '',
+      'a',
+      'Zażółć gęślą jaźń 🙏',
+      'TEST-E2E-123',
+      ...Array.from({ length: 30 }, () => rand(1 + Math.floor(Math.random() * 400))),
+    ]
+    for (const text of samples) {
+      const enc = await encryptMessage(key, text, ctx)
+      expect(await decryptMessage(key, enc, ctx)).toBe(text)
+    }
+  })
+
+  it('szyfrogram nie zawiera jawnego tekstu, a iv jest unikalny przy tym samym tekście', async () => {
+    const key = await generateRoomKey()
+    const a = await encryptMessage(key, 'TEST-E2E-123', ctx)
+    const b = await encryptMessage(key, 'TEST-E2E-123', ctx)
+    expect(Buffer.from(a.ciphertext, 'base64').toString('utf8')).not.toContain('TEST-E2E-123')
+    expect(a.ciphertext).not.toContain('TEST-E2E-123')
+    expect(a.iv).not.toBe(b.iv)
+    expect(a.ciphertext).not.toBe(b.ciphertext)
+  })
+
+  it('zły klucz pokoju -> ChatCryptoError(decrypt_failed)', async () => {
+    const enc = await encryptMessage(await generateRoomKey(), 'sekret', ctx)
+    await expect(decryptMessage(await generateRoomKey(), enc, ctx)).rejects.toMatchObject({
+      name: 'ChatCryptoError',
+      code: 'decrypt_failed',
+    })
+  })
+
+  it('zmieniony szyfrogram (flip bitu) jest odrzucony przez uwierzytelnienie GCM', async () => {
+    const key = await generateRoomKey()
+    const enc = await encryptMessage(key, 'sekret', ctx)
+    const raw = Buffer.from(enc.ciphertext, 'base64')
+    raw[0] = raw[0]! ^ 1
+    await expect(
+      decryptMessage(key, { ...enc, ciphertext: raw.toString('base64') }, ctx),
+    ).rejects.toBeInstanceOf(ChatCryptoError)
+  })
+
+  it.each([
+    ['inny pokój', { ...ctx, room: 'room2' }],
+    ['inna wersja klucza', { ...ctx, version: 2 }],
+    ['inny autor', { ...ctx, author: 'userB' }],
+  ])('AAD wiąże szyfrogram z kontekstem: %s', async (_name, other) => {
+    const key = await generateRoomKey()
+    const enc = await encryptMessage(key, 'sekret', ctx)
+    await expect(decryptMessage(key, enc, other)).rejects.toBeInstanceOf(ChatCryptoError)
+  })
+
+  it('oracle: Node OpenSSL AES-256-GCM jest odszyfrowywany przez moduł (zgodność formatu)', async () => {
+    const raw = randomBytes(32)
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt'])
+    const iv = randomBytes(12)
+    const c = createCipheriv('aes-256-gcm', raw, iv)
+    c.setAAD(Buffer.from(`ordynariat-chat-msg-v1|${ctx.room}|${ctx.version}|${ctx.author}`))
+    const ct = Buffer.concat([
+      c.update(JSON.stringify({ v: 1, t: 'cześć' }), 'utf8'),
+      c.final(),
+      c.getAuthTag(),
+    ])
+    expect(await decryptMessage(key, { ciphertext: ct.toString('base64'), iv: b64(iv) }, ctx)).toBe('cześć')
+  })
+})
+
+describe('chatCrypto: opakowanie klucza pokoju (ECDH P-256 + HKDF + AES-GCM)', () => {
+  it('unwrap(wrap(k)) odtwarza klucz pokoju, który odszyfrowuje wiadomości', async () => {
+    const bob = await generateIdentity()
+    const roomKey = await generateRoomKey()
+    const wrapped = await wrapRoomKey(roomKey, bob.publicKey, { room: 'room1', version: 1 })
+    const unwrapped = await unwrapRoomKey(wrapped, bob.privateKey, { room: 'room1', version: 1 })
+    const enc = await encryptMessage(roomKey, 'hej Bob', ctx)
+    expect(await decryptMessage(unwrapped, enc, ctx)).toBe('hej Bob')
+  })
+
+  it('opakowanie jest losowe (efemeryczny klucz) i nie zawiera surowego klucza', async () => {
+    const bob = await generateIdentity()
+    const roomKey = await generateRoomKey()
+    const rawKey = Buffer.from(await crypto.subtle.exportKey('raw', roomKey))
+    const a = await wrapRoomKey(roomKey, bob.publicKey, { room: 'room1', version: 1 })
+    const b = await wrapRoomKey(roomKey, bob.publicKey, { room: 'room1', version: 1 })
+    expect(a).not.toBe(b)
+    expect(Buffer.from(a, 'base64').includes(rawKey)).toBe(false)
+  })
+
+  it('cudzy klucz prywatny nie rozpakuje klucza (admin/serwer bez klucza)', async () => {
+    const bob = await generateIdentity()
+    const eve = await generateIdentity()
+    const wrapped = await wrapRoomKey(await generateRoomKey(), bob.publicKey, { room: 'room1', version: 1 })
+    await expect(unwrapRoomKey(wrapped, eve.privateKey, { room: 'room1', version: 1 })).rejects.toMatchObject(
+      {
+        code: 'unwrap_failed',
+      },
+    )
+  })
+
+  it.each([
+    ['inny pokój', { room: 'room2', version: 1 }],
+    ['inna wersja', { room: 'room1', version: 2 }],
+  ])('opakowanie z kontekstu nie przenosi się: %s', async (_n, other) => {
+    const bob = await generateIdentity()
+    const wrapped = await wrapRoomKey(await generateRoomKey(), bob.publicKey, { room: 'room1', version: 1 })
+    await expect(unwrapRoomKey(wrapped, bob.privateKey, other)).rejects.toBeInstanceOf(ChatCryptoError)
+  })
+
+  it('niepoprawny klucz publiczny -> invalid_key', async () => {
+    await expect(
+      wrapRoomKey(await generateRoomKey(), 'AAAA', { room: 'r', version: 1 }),
+    ).rejects.toMatchObject({
+      code: 'invalid_key',
+    })
+  })
+})
+
+describe('chatCrypto: tożsamość i odzysk frazą', () => {
+  it('toNonExtractable: klucza prywatnego nie da się wyeksportować, ale nadal rozpakowuje', async () => {
+    const bob = await generateIdentity()
+    const locked = await toNonExtractable(bob.privateKey)
+    await expect(crypto.subtle.exportKey('pkcs8', locked)).rejects.toBeDefined()
+    const wrapped = await wrapRoomKey(await generateRoomKey(), bob.publicKey, { room: 'r', version: 1 })
+    await expect(unwrapRoomKey(wrapped, locked, { room: 'r', version: 1 })).resolves.toBeDefined()
+  })
+
+  it('blob odzysku: restoreIdentity(createRecoveryBlob(k, fraza), fraza) odtwarza ten sam klucz', async () => {
+    const bob = await generateIdentity()
+    const phrase = generatePassphrase()
+    const blob = await createRecoveryBlob(bob.privateKey, phrase)
+    const restored = await restoreIdentity(blob, phrase)
+    const roomKey = await generateRoomKey()
+    const wrapped = await wrapRoomKey(roomKey, bob.publicKey, { room: 'r', version: 1 })
+    const again = await unwrapRoomKey(wrapped, restored, { room: 'r', version: 1 })
+    const enc = await encryptMessage(roomKey, 'po odzysku', ctx)
+    expect(await decryptMessage(again, enc, ctx)).toBe('po odzysku')
+  })
+
+  it('kod odzyskiwania przepisany z kartki (bez myślników, małe litery, spacje) odtwarza klucz', async () => {
+    const bob = await generateIdentity()
+    const phrase = generatePassphrase()
+    const blob = await createRecoveryBlob(bob.privateKey, phrase)
+    const typed = phrase.replace(/-/g, ' ').toLowerCase()
+    await expect(restoreIdentity(blob, typed)).resolves.toBeDefined()
+    await expect(restoreIdentity(blob, phrase.replace(/-/g, ''))).resolves.toBeDefined()
+  })
+
+  it('zła fraza -> ChatCryptoError(bad_passphrase); blob nie zawiera klucza w jawnej postaci', async () => {
+    const bob = await generateIdentity()
+    const pkcs8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', bob.privateKey))
+    const blob = await createRecoveryBlob(bob.privateKey, 'AAAAA-BBBBB-CCCCC-DDDDD')
+    expect(Buffer.from(blob).includes(pkcs8.subarray(30, 60).toString('base64'))).toBe(false)
+    await expect(restoreIdentity(blob, 'ZZZZZ-BBBBB-CCCCC-DDDDD')).rejects.toMatchObject({
+      code: 'bad_passphrase',
+    })
+  })
+
+  it('generatePassphrase: format XXXXX-XXXXX-XXXXX-XXXXX, bez niejednoznacznych znaków, unikalne', () => {
+    const set = new Set(Array.from({ length: 50 }, () => generatePassphrase()))
+    expect(set.size).toBe(50)
+    for (const p of set) expect(p).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
+  })
+})

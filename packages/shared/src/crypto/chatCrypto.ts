@@ -1,0 +1,286 @@
+/**
+ * Kryptografia czatu end-to-end (ADR-0060). Wyłącznie WebCrypto (`crypto.subtle`),
+ * zero zależności i zero własnych prymitywów. Czysta logika — bez Vue i sieci.
+ *
+ * Format: AES-256-GCM dla wiadomości (AAD = pokój|wersja|autor), ECIES
+ * (ECDH P-256 + HKDF-SHA256 + AES-256-GCM) dla opakowania klucza pokoju,
+ * PBKDF2-SHA256 + AES-256-GCM dla kopii klucza prywatnego chronionej frazą.
+ */
+
+export type ChatCryptoErrorCode =
+  'decrypt_failed' | 'unwrap_failed' | 'invalid_key' | 'bad_passphrase' | 'unsupported' | 'no_key'
+
+export class ChatCryptoError extends Error {
+  readonly code: ChatCryptoErrorCode
+  constructor(code: ChatCryptoErrorCode, message: string) {
+    super(message)
+    this.name = 'ChatCryptoError'
+    this.code = code
+  }
+}
+
+export interface RoomKeyContext {
+  room: string
+  version: number
+}
+export interface MessageContext extends RoomKeyContext {
+  author: string
+}
+export interface EncryptedPayload {
+  ciphertext: string
+  iv: string
+}
+export interface Identity {
+  /** Klucz publiczny P-256, surowy (65 B), base64. */
+  publicKey: string
+  /** Klucz prywatny — extractable tylko do czasu zrobienia kopii i `toNonExtractable`. */
+  privateKey: CryptoKey
+}
+
+export const PBKDF2_ITERATIONS = 600_000
+const IV_BYTES = 12
+const EC_PUB_BYTES = 65
+const PASSPHRASE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+const enc = new TextEncoder()
+const dec = new TextDecoder()
+
+export const toB64 = (bytes: Uint8Array): string => {
+  let s = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+export const fromB64 = (value: string): Uint8Array<ArrayBuffer> => {
+  const bin = atob(value)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+const randomBytes = (n: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(n))
+
+const messageAad = (c: MessageContext): Uint8Array<ArrayBuffer> =>
+  enc.encode(`ordynariat-chat-msg-v1|${c.room}|${c.version}|${c.author}`)
+const wrapInfo = (c: RoomKeyContext): Uint8Array<ArrayBuffer> =>
+  enc.encode(`ordynariat-chat-wrap-v1|${c.room}|${c.version}`)
+
+/** Klucz pokoju: AES-256-GCM, extractable (potrzebny do opakowania dla kolejnych członków). */
+export const generateRoomKey = (): Promise<CryptoKey> =>
+  crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
+
+export const encryptMessage = async (
+  roomKey: CryptoKey,
+  text: string,
+  ctx: MessageContext,
+): Promise<EncryptedPayload> => {
+  const iv = randomBytes(IV_BYTES)
+  const plain = enc.encode(JSON.stringify({ v: 1, t: text }))
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: messageAad(ctx) },
+    roomKey,
+    plain,
+  )
+  return { ciphertext: toB64(new Uint8Array(ct)), iv: toB64(iv) }
+}
+
+export const decryptMessage = async (
+  roomKey: CryptoKey,
+  payload: EncryptedPayload,
+  ctx: MessageContext,
+): Promise<string> => {
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromB64(payload.iv), additionalData: messageAad(ctx) },
+      roomKey,
+      fromB64(payload.ciphertext),
+    )
+    const parsed = JSON.parse(dec.decode(plain)) as { v?: number; t?: unknown }
+    if (parsed.v !== 1 || typeof parsed.t !== 'string') throw new Error('format')
+    return parsed.t
+  } catch {
+    throw new ChatCryptoError('decrypt_failed', 'Nie można odszyfrować wiadomości.')
+  }
+}
+
+export const generateIdentity = async (): Promise<Identity> => {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+  return { publicKey: toB64(raw), privateKey: pair.privateKey }
+}
+
+/** Kopia klucza prywatnego, której nie da się już wyeksportować (do IndexedDB). */
+export const toNonExtractable = async (privateKey: CryptoKey): Promise<CryptoKey> => {
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', privateKey)
+  return importPrivate(pkcs8)
+}
+
+const importPrivate = (pkcs8: BufferSource): Promise<CryptoKey> =>
+  crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+
+const deriveWrapKey = async (
+  privateKey: CryptoKey,
+  peerPublicRaw: Uint8Array<ArrayBuffer>,
+  ctx: RoomKeyContext,
+  usage: 'encrypt' | 'decrypt',
+  salt: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey> => {
+  const peer = await crypto.subtle.importKey(
+    'raw',
+    peerPublicRaw,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  )
+  const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, privateKey, 256)
+  const hkdf = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info: wrapInfo(ctx) },
+    hkdf,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  )
+}
+
+/** Opakowuje klucz pokoju dla odbiorcy (ECIES). Wynik: `ephPub(65) ‖ iv(12) ‖ ct`, base64. */
+export const wrapRoomKey = async (
+  roomKey: CryptoKey,
+  recipientPublicKey: string,
+  ctx: RoomKeyContext,
+): Promise<string> => {
+  let recipientRaw: Uint8Array<ArrayBuffer>
+  try {
+    recipientRaw = fromB64(recipientPublicKey)
+    if (recipientRaw.length !== EC_PUB_BYTES) throw new Error('len')
+  } catch {
+    throw new ChatCryptoError('invalid_key', 'Niepoprawny klucz publiczny odbiorcy.')
+  }
+  try {
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const ephPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey))
+    const wrapKey = await deriveWrapKey(eph.privateKey, recipientRaw, ctx, 'encrypt', ephPub)
+    const iv = randomBytes(IV_BYTES)
+    const raw = await crypto.subtle.exportKey('raw', roomKey)
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: wrapInfo(ctx) }, wrapKey, raw),
+    )
+    const out = new Uint8Array(EC_PUB_BYTES + IV_BYTES + ct.length)
+    out.set(ephPub, 0)
+    out.set(iv, EC_PUB_BYTES)
+    out.set(ct, EC_PUB_BYTES + IV_BYTES)
+    return toB64(out)
+  } catch (e) {
+    if (e instanceof ChatCryptoError) throw e
+    throw new ChatCryptoError('invalid_key', 'Niepoprawny klucz publiczny odbiorcy.')
+  }
+}
+
+/** Rozpakowuje klucz pokoju własnym kluczem prywatnym. `extractable` tylko gdy trzeba go opakować dalej. */
+export const unwrapRoomKey = async (
+  wrapped: string,
+  privateKey: CryptoKey,
+  ctx: RoomKeyContext,
+  opts: { extractable?: boolean } = {},
+): Promise<CryptoKey> => {
+  try {
+    const all = fromB64(wrapped)
+    const ephPub = all.slice(0, EC_PUB_BYTES)
+    const iv = all.slice(EC_PUB_BYTES, EC_PUB_BYTES + IV_BYTES)
+    const ct = all.slice(EC_PUB_BYTES + IV_BYTES)
+    const wrapKey = await deriveWrapKey(privateKey, ephPub, ctx, 'decrypt', ephPub)
+    const raw = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv, additionalData: wrapInfo(ctx) },
+      wrapKey,
+      ct,
+    )
+    return await crypto.subtle.importKey('raw', raw, 'AES-GCM', opts.extractable === true, [
+      'encrypt',
+      'decrypt',
+    ])
+  } catch {
+    throw new ChatCryptoError('unwrap_failed', 'Nie można rozpakować klucza pokoju.')
+  }
+}
+
+/**
+ * Kanoniczna postać kodu: bez separatorów i bez rozróżniania wielkości liter, żeby kod przepisany
+ * z kartki (bez myślników, małymi literami, ze spacjami) dawał ten sam klucz. Alfabet kodu nie ma
+ * `0/O/1/I`, więc tych znaków nie da się odgadnąć i nie są mapowane.
+ */
+const canonicalPassphrase = (phrase: string): string => phrase.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+
+const passphraseKey = async (
+  phrase: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+  usage: 'encrypt' | 'decrypt',
+): Promise<CryptoKey> => {
+  const base = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(canonicalPassphrase(phrase)),
+    'PBKDF2',
+    false,
+    ['deriveKey'],
+  )
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  )
+}
+
+/** Blob odzysku: klucz prywatny zaszyfrowany frazą. Bezpieczny do trzymania na serwerze. */
+export const createRecoveryBlob = async (privateKey: CryptoKey, passphrase: string): Promise<string> => {
+  const salt = randomBytes(16)
+  const iv = randomBytes(IV_BYTES)
+  const key = await passphraseKey(passphrase, salt, PBKDF2_ITERATIONS, 'encrypt')
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', privateKey)
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pkcs8))
+  return JSON.stringify({
+    v: 1,
+    kdf: 'PBKDF2-SHA256',
+    iter: PBKDF2_ITERATIONS,
+    salt: toB64(salt),
+    iv: toB64(iv),
+    ct: toB64(ct),
+  })
+}
+
+/** Odtwarza klucz prywatny (non-extractable) z blobu i frazy. */
+export const restoreIdentity = async (blob: string, passphrase: string): Promise<CryptoKey> => {
+  let parsed: { v: number; iter: number; salt: string; iv: string; ct: string }
+  try {
+    parsed = JSON.parse(blob)
+    if (
+      parsed.v !== 1 ||
+      !Number.isInteger(parsed.iter) ||
+      parsed.iter < 100_000 ||
+      parsed.iter > 5_000_000
+    ) {
+      throw new Error('format')
+    }
+  } catch {
+    throw new ChatCryptoError('unsupported', 'Nieobsługiwany format kopii klucza.')
+  }
+  try {
+    const key = await passphraseKey(passphrase, fromB64(parsed.salt), parsed.iter, 'decrypt')
+    const pkcs8 = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromB64(parsed.iv) },
+      key,
+      fromB64(parsed.ct),
+    )
+    return await importPrivate(pkcs8)
+  } catch {
+    throw new ChatCryptoError('bad_passphrase', 'Niepoprawny kod odzyskiwania.')
+  }
+}
+
+/** Kod odzyskiwania `XXXXX-XXXXX-XXXXX-XXXXX` (20 znaków × 5 bitów = 100 bitów entropii). */
+export const generatePassphrase = (): string => {
+  const bytes = randomBytes(20)
+  const chars = Array.from(bytes, (b) => PASSPHRASE_ALPHABET[b & 31])
+  return [0, 5, 10, 15].map((i) => chars.slice(i, i + 5).join('')).join('-')
+}

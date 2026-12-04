@@ -12,6 +12,20 @@ Poprawione, Bezpieczeństwo, Wydajność.
 
 <!-- RELEASES:START -->
 
+## [Niewydane]
+
+### Dodane
+
+- Szyfrowanie end-to-end treści czatu: AES-256-GCM per wiadomość, klucze pokoi opakowane kluczem publicznym członka, kopia klucza prywatnego chroniona kodem odzyskiwania (ADR-0060, #349).
+
+### Zmienione
+
+- Serwer odrzuca jawny tekst wiadomości czatu; stare wiadomości są oznaczone „Sprzed szyfrowania”. Powiadomienia push mają ogólną treść „Nowa wiadomość”.
+
+### Bezpieczeństwo
+
+- Treść czatu jest nieczytelna dla serwera, bazy i kopii zapasowych. Załączniki zostają jawne do osobnego zadania.
+
 ## [0.1.0] — 2026-10-25
 
 Pierwsze spójne wydanie po przebudowie repozytorium w monorepo: backend,

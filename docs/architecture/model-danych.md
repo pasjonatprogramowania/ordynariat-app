@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji ae1d916 2026-11-27 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji fe0208b 2026-12-04 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -607,14 +607,23 @@ erDiagram
         text token "wymagane"
         autodate updated
     }
+    chat_key_backups {
+        text blob "wymagane"
+        autodate created
+        autodate updated
+        relation user "-> users"
+    }
     chat_messages {
         file attachments
         relation author "-> users"
         text author_name "wymagane"
         text body
+        text ciphertext
         autodate created
         relation dm_participants "-> users"
         relation group "-> groups"
+        text iv
+        number key_version
         json link_urls
         json mentions
         relation pilgrimage "-> pilgrimages"
@@ -681,6 +690,16 @@ erDiagram
         autodate updated
         relation user "-> users"
     }
+    chat_room_keys {
+        autodate created
+        text created_by
+        bool epoch_root
+        number key_version "wymagane"
+        relation room "-> chat_rooms"
+        autodate updated
+        relation user "-> users"
+        text wrapped_key "wymagane"
+    }
     chat_room_prefs {
         text color
         text folder
@@ -701,6 +720,12 @@ erDiagram
         relation pilgrimage "-> pilgrimages"
         select room_type
         autodate updated
+    }
+    chat_user_keys {
+        autodate created
+        text public_key "wymagane"
+        autodate updated
+        relation user "-> users"
     }
     content_imports {
         autodate created
@@ -1053,6 +1078,7 @@ erDiagram
     chat_rooms ||--o{ chat_pins : room
     chat_rooms ||--o{ chat_polls : room
     chat_rooms ||--o{ chat_push_outbox : room
+    chat_rooms ||--o{ chat_room_keys : room
     chat_rooms ||--o{ chat_room_prefs : room
     events ||--o{ push_outbox : event
     groups ||--o{ chat_messages : group
@@ -1094,13 +1120,16 @@ erDiagram
     users ||--o{ chat_attendance_checks : created_by
     users ||--o{ chat_attendance_entries : user
     users ||--o{ chat_attendance_tokens : created_by
+    users ||--o{ chat_key_backups : user
     users ||--o{ chat_messages : author
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
     users ||--o{ chat_polls : author
     users ||--o{ chat_push_outbox : user
     users ||--o{ chat_reactions : user
+    users ||--o{ chat_room_keys : user
     users ||--o{ chat_room_prefs : user
+    users ||--o{ chat_user_keys : user
     users ||--o{ data_requests : user
     users ||--o{ deletion_tokens : user
     users ||--o{ favorites : user
@@ -1145,13 +1174,20 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_tokens.room | relation | nie | brak danych osobowych |
 | chat_attendance_tokens.token | text | nie | brak danych osobowych |
 | chat_attendance_tokens.updated | autodate | nie | brak danych osobowych |
+| chat_key_backups.blob | text | nie | brak danych osobowych |
+| chat_key_backups.created | autodate | nie | brak danych osobowych |
+| chat_key_backups.updated | autodate | nie | brak danych osobowych |
+| chat_key_backups.user | relation | tak | okres pielgrzymki + 12 mies. |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |
 | chat_messages.body | text | nie | brak danych osobowych |
+| chat_messages.ciphertext | text | nie | brak danych osobowych |
 | chat_messages.created | autodate | nie | brak danych osobowych |
 | chat_messages.dm_participants | relation | nie | brak danych osobowych |
 | chat_messages.group | relation | nie | brak danych osobowych |
+| chat_messages.iv | text | nie | brak danych osobowych |
+| chat_messages.key_version | number | nie | brak danych osobowych |
 | chat_messages.link_urls | json | nie | brak danych osobowych |
 | chat_messages.mentions | json | nie | brak danych osobowych |
 | chat_messages.pilgrimage | relation | nie | brak danych osobowych |
@@ -1207,6 +1243,14 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_reactions.message | relation | nie | brak danych osobowych |
 | chat_reactions.updated | autodate | nie | brak danych osobowych |
 | chat_reactions.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_keys.created | autodate | nie | brak danych osobowych |
+| chat_room_keys.created_by | text | nie | brak danych osobowych |
+| chat_room_keys.epoch_root | bool | nie | brak danych osobowych |
+| chat_room_keys.key_version | number | nie | brak danych osobowych |
+| chat_room_keys.room | relation | nie | brak danych osobowych |
+| chat_room_keys.updated | autodate | nie | brak danych osobowych |
+| chat_room_keys.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_keys.wrapped_key | text | nie | brak danych osobowych |
 | chat_room_prefs.color | text | nie | brak danych osobowych |
 | chat_room_prefs.folder | text | nie | brak danych osobowych |
 | chat_room_prefs.last_shared_at | date | nie | brak danych osobowych |
@@ -1224,6 +1268,10 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_rooms.pilgrimage | relation | nie | brak danych osobowych |
 | chat_rooms.room_type | select | nie | brak danych osobowych |
 | chat_rooms.updated | autodate | nie | brak danych osobowych |
+| chat_user_keys.created | autodate | nie | brak danych osobowych |
+| chat_user_keys.public_key | text | nie | brak danych osobowych |
+| chat_user_keys.updated | autodate | nie | brak danych osobowych |
+| chat_user_keys.user | relation | tak | okres pielgrzymki + 12 mies. |
 | content_imports.created | autodate | nie | brak danych osobowych |
 | content_imports.imported_at | date | nie | brak danych osobowych |
 | content_imports.items | number | nie | brak danych osobowych |

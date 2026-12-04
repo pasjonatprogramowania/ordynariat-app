@@ -504,6 +504,9 @@ export const chatMessageRecordSchema = z.object({
   author: text(32),
   author_name: text(120),
   body: optionalText(4000),
+  ciphertext: optionalText(24000),
+  iv: optionalText(64),
+  key_version: optionalNumber,
   type: chatMessageType,
   attachments: z.array(z.string()).optional().nullable(),
   link_urls: z.array(z.string()).optional().nullable(),
@@ -520,6 +523,22 @@ export const chatMessageRecordSchema = z.object({
   system_meta: jsonRecordField,
   created: optionalText(64),
   updated: optionalText(64),
+})
+
+export const chatUserKeyRecordSchema = z.object({
+  id,
+  user: text(32),
+  public_key: text(200),
+})
+
+export const chatRoomKeyRecordSchema = z.object({
+  id,
+  room: text(32),
+  user: text(32),
+  key_version: z.number().int().min(1),
+  wrapped_key: text(1000),
+  created_by: text(32),
+  epoch_root: z.boolean().optional().nullable(),
 })
 
 export const chatPinRecordSchema = z.object({

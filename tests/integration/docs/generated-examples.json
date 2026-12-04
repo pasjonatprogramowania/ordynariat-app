@@ -141,6 +141,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-key-backups-list",
+    "method": "GET",
+    "path": "/api/collections/chat_key_backups/records?perPage=1",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-messages-list",
     "method": "GET",
     "path": "/api/collections/chat_messages/records?filter=room%3D%22$ROOM_ID%22&sort=-created&perPage=30",
@@ -201,6 +211,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-room-keys-list",
+    "method": "GET",
+    "path": "/api/collections/chat_room_keys/records?filter=room%3D%22$ROOM_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-room-members-add",
     "method": "POST",
     "path": "/api/ordynariat/chat/rooms/$ROOM_ID/members",
@@ -242,6 +262,16 @@
     "name": "chat-rooms-list",
     "method": "GET",
     "path": "/api/collections/chat_rooms/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "chat-user-keys-list",
+    "method": "GET",
+    "path": "/api/collections/chat_user_keys/records?perPage=50",
     "headers": {
       "Authorization": "$TOKEN"
     },

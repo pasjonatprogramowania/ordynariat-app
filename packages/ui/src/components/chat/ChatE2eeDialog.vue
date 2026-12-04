@@ -1,0 +1,152 @@
+<script setup lang="ts">
+/**
+ * Szyfrowanie czatu end-to-end (ADR-0060): jednorazowe pokazanie kodu odzyskiwania
+ * po pierwszej konfiguracji albo odblokowanie czatu kodem na nowym urządzeniu.
+ * Dialog nie zamyka się przypadkiem — użytkownik musi świadomie potwierdzić.
+ */
+import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar'
+import { computed, ref } from 'vue'
+
+const props = defineProps<{
+  /** Kod do jednorazowego pokazania (po konfiguracji lub resecie) — ma pierwszeństwo. */
+  recoveryCode: string | null
+  /** `needs_recovery` = nowe urządzenie, trzeba podać kod. */
+  needsRecovery: boolean
+  busy?: boolean
+  error?: string
+}>()
+
+const emit = defineEmits<{
+  (e: 'ack'): void
+  (e: 'recover', code: string): void
+  (e: 'reset'): void
+}>()
+
+const open = computed(() => Boolean(props.recoveryCode) || props.needsRecovery)
+const code = ref('')
+const confirmReset = ref(false)
+const copied = ref(false)
+
+const copy = async (): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(props.recoveryCode ?? '')
+    copied.value = true
+  } catch {
+    copied.value = false
+  }
+}
+</script>
+
+<template>
+  <QDialog :model-value="open" persistent>
+    <QCard style="width: min(94vw, 440px); border-radius: 16px" data-testid="e2ee-dialog">
+      <template v-if="recoveryCode">
+        <QCardSection>
+          <div class="text-subtitle1 text-weight-bold">Zapisz kod odzyskiwania</div>
+          <p class="text-body2 q-mt-sm">
+            Czat jest szyfrowany end-to-end: nikt poza uczestnikami pokoju, nawet serwer, nie przeczyta
+            wiadomości. Ten kod jest jedynym sposobem odzyskania historii na nowym telefonie. Zapisz go na
+            kartce. Nie pokażemy go drugi raz.
+          </p>
+          <div
+            class="text-weight-medium text-center q-pa-md q-my-md"
+            style="
+              font-family: monospace;
+              border: 1px solid var(--q-border, currentColor);
+              border-radius: 12px;
+              letter-spacing: 0.5px;
+              white-space: nowrap;
+              font-size: clamp(14px, 4.4vw, 20px);
+            "
+            data-testid="e2ee-recovery-code"
+          >
+            {{ recoveryCode }}
+          </div>
+          <QBtn
+            flat
+            no-caps
+            icon="mdi-content-copy"
+            :label="copied ? 'Skopiowano' : 'Skopiuj kod'"
+            style="min-height: 44px"
+            @click="copy"
+          />
+        </QCardSection>
+        <QCardActions align="right" class="q-pa-md">
+          <QBtn
+            color="primary"
+            unelevated
+            no-caps
+            label="Zapisałem kod"
+            style="min-height: 44px"
+            data-testid="e2ee-ack"
+            @click="emit('ack')"
+          />
+        </QCardActions>
+      </template>
+
+      <template v-else-if="!confirmReset">
+        <QCardSection>
+          <div class="text-subtitle1 text-weight-bold">Odblokuj czat na tym telefonie</div>
+          <p class="text-body2 q-mt-sm">Wpisz kod odzyskiwania zapisany przy pierwszym uruchomieniu czatu.</p>
+          <QInput
+            v-model="code"
+            outlined
+            autocapitalize="characters"
+            autocomplete="off"
+            label="Kod odzyskiwania"
+            placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+            :error="Boolean(error)"
+            :error-message="error"
+            data-testid="e2ee-code-input"
+            input-style="font-size: 16px"
+            @keyup.enter="emit('recover', code)"
+          />
+        </QCardSection>
+        <QCardActions align="between" class="q-pa-md">
+          <QBtn
+            flat
+            no-caps
+            label="Nie mam kodu"
+            style="min-height: 44px"
+            data-testid="e2ee-no-code"
+            @click="confirmReset = true"
+          />
+          <QBtn
+            color="primary"
+            unelevated
+            no-caps
+            label="Odblokuj czat"
+            :loading="busy"
+            :disable="code.trim().length < 20"
+            style="min-height: 44px"
+            data-testid="e2ee-recover"
+            @click="emit('recover', code)"
+          />
+        </QCardActions>
+      </template>
+
+      <template v-else>
+        <QCardSection>
+          <div class="text-subtitle1 text-weight-bold">Zacząć od nowa?</div>
+          <p class="text-body2 q-mt-sm">
+            Bez kodu nie odczytasz starych wiadomości na tym telefonie. Nowe wiadomości będą działać
+            normalnie, a osoby z pokoju odblokują Ci je automatycznie. Tej operacji nie można cofnąć.
+          </p>
+        </QCardSection>
+        <QCardActions align="between" class="q-pa-md">
+          <QBtn flat no-caps label="Wróć" style="min-height: 44px" @click="confirmReset = false" />
+          <QBtn
+            color="negative"
+            unelevated
+            no-caps
+            label="Zacznij od nowa"
+            :loading="busy"
+            style="min-height: 44px"
+            data-testid="e2ee-reset"
+            @click="emit('reset')"
+          />
+        </QCardActions>
+      </template>
+    </QCard>
+  </QDialog>
+</template>

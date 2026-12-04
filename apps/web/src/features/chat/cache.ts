@@ -1,3 +1,4 @@
+import { toCacheForm } from '@ordynariat/api-client'
 import type { UiMessage } from '@/stores/chat'
 
 const DB_NAME = 'ordynariat-chat-cache'
@@ -50,7 +51,10 @@ export async function loadRoomCache(roomId: string): Promise<UiMessage[] | null>
 
 export async function saveRoomCache(roomId: string, messages: UiMessage[]): Promise<void> {
   try {
-    const toSave = messages.filter((m) => m && m.id && !String(m.id).startsWith('tmp_')).slice(-MAX_PER_ROOM)
+    const toSave = messages
+      .filter((m) => m && m.id && !String(m.id).startsWith('tmp_'))
+      .map(toCacheForm) // ADR-0060: w cache tylko szyfrogram
+      .slice(-MAX_PER_ROOM)
     const db = await openDb()
     const tx = db.transaction(STORE, 'readwrite')
     tx.objectStore(STORE).put({ roomId, savedAt: Date.now(), messages: toSave } as RoomCache)
