@@ -111,12 +111,7 @@ const fileDecryptor = createChatFileDecryptor({
   decrypt: decryptAttachment,
   beforeFetch: () => sessionClient.ensureFileToken(),
 })
-/** Token plików żyje 180 s: odświeżany przed wygaśnięciem, żeby linki jawnych załączników działały. */
-const fileTokenTimer = setInterval(refreshFileToken, 150_000)
-onBeforeUnmount(() => {
-  clearInterval(fileTokenTimer)
-  fileDecryptor.dispose()
-})
+onBeforeUnmount(() => fileDecryptor.dispose())
 
 /** Wspólne tworzenie wpisu w Aktualnościach (czat → Aktualności). */
 const createNewsItem = async (payload: { title: string; body: string }): Promise<boolean> => {

@@ -125,22 +125,6 @@ describe('ChatRoomView - aktualności i obecność', () => {
     wrapper.unmount()
   })
 
-  it('token plików odświeża się co 150 s, póki widok jest otwarty (jawne załączniki nie wygasają)', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    try {
-      const wrapper = mountView()
-      await flushPromises()
-      fileToken.ensure.mockClear()
-      vi.advanceTimersByTime(150_000)
-      expect(fileToken.ensure).toHaveBeenCalledTimes(1)
-      wrapper.unmount()
-      vi.advanceTimersByTime(300_000)
-      expect(fileToken.ensure).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('publikuje wiadomosc jako opublikowana aktualnosc', async () => {
     const wrapper = mountView()
     await flushPromises()

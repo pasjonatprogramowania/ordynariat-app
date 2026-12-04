@@ -116,12 +116,7 @@ const fileDecryptor = createChatFileDecryptor({
   decrypt: decryptAttachment,
   beforeFetch: () => adminClient.ensureFileToken(),
 })
-/** Token plików żyje 180 s: odświeżany przed wygaśnięciem, żeby linki jawnych załączników działały. */
-const fileTokenTimer = setInterval(refreshFileToken, 150_000)
-onBeforeUnmount(() => {
-  clearInterval(fileTokenTimer)
-  fileDecryptor.dispose()
-})
+onBeforeUnmount(() => fileDecryptor.dispose())
 
 const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
   const result = await adminRepos.news.create({
