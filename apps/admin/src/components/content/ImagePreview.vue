@@ -128,9 +128,9 @@ body.body--dark .image-preview__placeholder {
 
 <style>
 /* Lightbox renderuje własny DOM poza zakresem scoped - ograniczamy obrazek globalnie. */
-.vel-img {
-  max-width: 92vw !important;
-  max-height: 82vh !important;
+.vel-img-wrapper .vel-img {
+  max-width: 92vw;
+  max-height: 82vh;
   object-fit: contain;
 }
 

@@ -92,7 +92,6 @@ const confirmArchive = async (): Promise<void> => {
   <div class="q-layout-padding">
     <q-btn
       flat
-      dense
       no-caps
       color="primary"
       class="utd-back-flush"
@@ -107,7 +106,7 @@ const confirmArchive = async (): Promise<void> => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchDetail" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchDetail" />
       </template>
     </q-banner>
 

@@ -13,6 +13,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { notifyLater } from '@/app/notifyLater'
 import type { MapRoute } from '@ordynariat/shared'
+import { MAP_COLORS } from '@ordynariat/shared'
 import { mapPilgrimIcon } from '@/icon-set'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { scrollToElement } from '@/utils/scroll'
@@ -61,7 +62,7 @@ const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
     mapPilgrimIcon(trimmed)?.icon ??
     (trimmed.startsWith('mdi-') ? (mapPilgrimIcon('mdi-map-marker')?.icon ?? '') : '')
   const glyph = path
-    ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px #fff)"><path d="${path}"/></svg>`
+    ? `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" style="filter:drop-shadow(0 1px 1px ${MAP_COLORS.halo})"><path d="${path}"/></svg>`
     : `<span style="font-size:${size - 4}px;line-height:1">${escapeHtml(trimmed)}</span>`
   const touchSize = Math.max(44, size)
   const html = `<span style="display:flex;width:${touchSize}px;height:${touchSize}px;align-items:flex-end;justify-content:center">${glyph}</span>`
@@ -74,14 +75,10 @@ const divIcon = (name: string, color: string, size = 28): L.DivIcon => {
   })
 }
 
-/** Kolor markerów z tokenu motywu (Leaflet nie czyta CSS), z awaryjnym kolorem marki. */
-const brandColor = (): string =>
-  getComputedStyle(document.body).getPropertyValue('--q-primary').trim() || '#34474D'
-
 const categoryIcon = (category?: string, custom?: string): L.DivIcon =>
-  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', brandColor())
+  divIcon(custom || CATEGORY_ICONS[category ?? ''] || 'mdi-map-marker', MAP_COLORS.ink)
 
-const eventIcon = (): L.DivIcon => divIcon('mdi-cross', brandColor())
+const eventIcon = (): L.DivIcon => divIcon('mdi-cross', MAP_COLORS.accent)
 
 const mapElement = ref<HTMLElement | null>(null)
 const showRoutes = ref(true)
@@ -212,7 +209,7 @@ const drawMapRoutes = (): void => {
           [from.lat, from.lng],
           [to.lat, to.lng],
         ],
-        { color: brandColor(), weight: 3, opacity: 0.7 },
+        { color: MAP_COLORS.ink, weight: 3, opacity: 0.7 },
       ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
     )
   }
@@ -330,7 +327,7 @@ const CLUSTER_GRID_PX = 44
 const clusterIcon = (count: number): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:${brandColor()};color:#fff;align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
+    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:${MAP_COLORS.ink};color:${MAP_COLORS.halo};align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid ${MAP_COLORS.halo};box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
   })
@@ -408,7 +405,7 @@ const spiderfy = (cell: MapMarker[], lat: number, lng: number): void => {
           [lat, lng],
           [latlng.lat, latlng.lng],
         ],
-        { color: brandColor(), weight: 1, opacity: 0.7 },
+        { color: MAP_COLORS.accent, weight: 1, opacity: 0.7 },
       ),
     )
   })
@@ -449,7 +446,7 @@ const draw = (): void => {
       .map((e) => [e.lat as number, e.lng as number] as [number, number])
     routeLayer.addLayer(
       L.polyline(routePoints, {
-        color: brandColor(),
+        color: MAP_COLORS.ink,
         weight: 3,
         opacity: 0.7,
       }),
@@ -467,7 +464,7 @@ const draw = (): void => {
     ...userPoints.points.map((point) => ({
       lat: point.lat,
       lng: point.lng,
-      icon: divIcon('mdi-bookmark', '#8A6D1F'),
+      icon: divIcon('mdi-bookmark', MAP_COLORS.warning),
       title: point.name,
       popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.note ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
     })),
@@ -512,7 +509,7 @@ const locate = (): void => {
     (position) => {
       userLocation.value = { lat: position.coords.latitude, lng: position.coords.longitude }
       const here: [number, number] = [position.coords.latitude, position.coords.longitude]
-      L.circleMarker(here, { radius: 8, color: brandColor() })
+      L.circleMarker(here, { radius: 8, color: MAP_COLORS.ink })
         .addTo(currentMap)
         .bindPopup(t('map.myLocation'))
         .openPopup()

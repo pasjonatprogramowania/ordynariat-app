@@ -1,0 +1,14 @@
+# Opcjonalna bramka basic-auth dla demo wystawionego przez ngrok.
+#
+# 1. Skopiuj ten plik do `ngrok-basic-auth.caddy` w tym katalogu
+#    (katalog jest montowany jako /etc/caddy/extra i importowany przez Caddyfile).
+# 2. Wygeneruj hash hasła:
+#      docker run --rm caddy:2.8.4-alpine caddy hash-password --plaintext 'TWOJE_HASLO'
+# 3. Podmień `REPLACE_WITH_CADDY_HASH` na wynik z kroku 2.
+# 4. Frontend buduj z `VITE_PB_TOKEN_HEADER=X-PB-Token` — basic-auth zajmuje
+#    nagłówek Authorization, a PocketBase potrzebuje własnego tokenu.
+# 5. Nie commituj pliku `ngrok-basic-auth.caddy` z prawdziwym hashem.
+@notHealth not path /healthz
+basic_auth @notHealth {
+    ordynariat $2a$14$REPLACE_WITH_CADDY_HASH
+}

@@ -89,7 +89,8 @@ jobs:
       fail-fast: false
       matrix:
         # Obrazy bazowe faktycznie używane przez Dockerfile w repo:
-        # apps/api (alpine), web/admin (node build + nginx runtime).
+        # apps/api (alpine). Etap node (build web/admin) ma osobny job `node-build`
+        # (łatka cross-spawn, ADR-0058), nginx - `nginx-runtime`.
         # Nowy obraz bazowy = nowy wpis w tej macierzy w tym samym PR.
         # Nie skanujemy `latest` — tag musi być przypięty (ADR-0009 pkt 5).
         # nginx ma osobny job `nginx-runtime`: upstream nie przebudował obrazu
@@ -97,7 +98,6 @@ jobs:
         # (ADR-0043), a nie surowy obraz z krytyczną podatnością.
         image:
           - alpine:3.22
-          - node:22-alpine
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -168,6 +168,45 @@ jobs:
         with:
           name: trivy-nginx
           path: trivy-nginx.json
+          if-no-files-found: ignore
+
+  node-build:
+    name: Trivy (baza node po łatce)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Skanujemy etap `node-base` (npm 11 bez podatnego cross-spawn, ADR-0058),
+      # a nie surowy node:22-alpine z CVE-2026-137199.
+      - name: Zbuduj bazę node (stage node-base)
+        run: >-
+          docker build --target node-base
+          -f infra/docker/web.Dockerfile
+          -t ordynariat-node-base:ci .
+
+      - name: Skan Trivy (JSON, high+critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ordynariat-node-base:ci
+          format: json
+          output: trivy-node.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: '0'
+
+      - name: Blokuj przy CRITICAL
+        run: |
+          jq -e '([.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length) == 0'             "trivy-node.json"
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-node
+          path: trivy-node.json
           if-no-files-found: ignore
 
   codeql:

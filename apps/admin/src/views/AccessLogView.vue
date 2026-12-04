@@ -218,14 +218,14 @@ onMounted(() => {
         <q-input v-model="dateTo" :label="t('accessLog.filterTo')" outlined dense type="date" clearable />
       </div>
       <div class="col-12 col-md-2 row justify-end">
-        <q-btn flat dense no-caps color="primary" :label="t('common.all')" @click="clearFilters" />
+        <q-btn flat no-caps color="primary" :label="t('common.all')" @click="clearFilters" />
       </div>
     </div>
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchPage" />
       </template>
     </q-banner>
 

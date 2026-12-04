@@ -15,11 +15,21 @@ USER root
 RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
 USER 101
 
+# --- baza etapu budowania (łatka bezpieczeństwa) --------------------------
+# node:22-alpine dołącza w npm 10 cross-spawn 7.0.6 (CVE-2026-137199, CRITICAL).
+# npm 11 go nie dołącza - podnosimy npm jawnie (ADR-0058). Ten sam etap
+# buduje i skanuje security.yml (`--target node-base`).
+FROM node:22-alpine AS node-base
+RUN npm install -g npm@11.21.3
+
 # --- etap budowania -------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node-base AS build
 
 WORKDIR /app
 ENV HUSKY=0
+# Aplikacja przeglądarkowa używa onnxruntime-web; pomijamy pobieranie ciężkich
+# binarek CUDA dla onnxruntime-node podczas `npm ci` (ADR-0059).
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 # Manifesty najpierw - warstwa `npm ci` jest cache'owana do zmiany zależności.
 COPY package.json package-lock.json ./
@@ -56,6 +66,11 @@ ENV VITE_DEMO_ACCOUNTS=${VITE_DEMO_ACCOUNTS}
 # kończy się błędem konfiguracji.
 ARG VITE_VAPID_PUBLIC_KEY=
 ENV VITE_VAPID_PUBLIC_KEY=${VITE_VAPID_PUBLIC_KEY}
+
+# Demo za basic-auth: token PocketBase jedzie w X-PB-Token (Caddy zamienia go
+# na Authorization przed API). Puste = domyślne Authorization.
+ARG VITE_PB_TOKEN_HEADER=
+ENV VITE_PB_TOKEN_HEADER=${VITE_PB_TOKEN_HEADER}
 
 RUN npm run build -w @ordynariat/web
 

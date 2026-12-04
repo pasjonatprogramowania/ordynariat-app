@@ -95,7 +95,6 @@ const onPersonSaved = async (): Promise<void> => {
     <template #after>
       <q-btn
         flat
-        dense
         round
         icon="mdi-plus"
         :aria-label="t('people.create')"

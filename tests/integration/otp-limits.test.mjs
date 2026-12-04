@@ -13,7 +13,14 @@ const A = await ensureTestServer({
 after(() => A.cleanup())
 const B = await ensureTestServer({
   port: 8093,
-  env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1027', SMTP_TLS: 'false', OTP_COOLDOWN_SECONDS: '0' },
+  env: {
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: '1027',
+    SMTP_TLS: 'false',
+    OTP_COOLDOWN_SECONDS: '0',
+    // Mechanizm limitu godzinowego testujemy małym progiem (domyślnie 60, ADR-0056).
+    OTP_MAX_PER_HOUR: '5',
+  },
 })
 after(() => B.cleanup())
 const sink = await startSink(1027)

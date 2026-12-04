@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref } from 'vue'
 import {
+  clearApiCaches,
   clearCache,
   createPocketBaseClient,
   createRepositories,
@@ -51,7 +52,13 @@ const isDemoAccountEmail = (email: string): boolean =>
  * klas nie serializują się, więc store ich nie zwraca (issue #306).
  * Widoki importują je wprost z tego modułu zamiast ze store'a.
  */
-export const adminClient = markRaw(createPocketBaseClient({ baseUrl: apiUrl(), timeoutMs: API_TIMEOUT_MS }))
+export const adminClient = markRaw(
+  createPocketBaseClient({
+    baseUrl: apiUrl(),
+    timeoutMs: API_TIMEOUT_MS,
+    tokenHeader: import.meta.env.VITE_PB_TOKEN_HEADER || undefined,
+  }),
+)
 // Panel ma własne klucze sesji i cache - wspólny origin APK nie może
 // wylogować pielgrzyma ani skasować jego danych offline (A-05).
 export const adminRepos = markRaw(createRepositories(adminClient, 'admin'))
@@ -212,7 +219,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     return result
   }
 
-  /** Wylogowanie - token znika, cache panelu też (cache pielgrzyma zostaje). */
+  /** Wylogowanie - token znika, cache panelu i Cache Storage API też (cache pielgrzyma w localStorage zostaje). */
   const logout = (): void => {
     session.clear()
     token.value = ''
@@ -220,6 +227,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     expiresAt.value = null
     clearPendingOtp()
     clearCache({ namespace: 'admin' })
+    void clearApiCaches().catch(() => undefined)
   }
 
   /** Reakcja na 401: sesja wygasa; przekierowanie robi warstwa routera (main.ts). */

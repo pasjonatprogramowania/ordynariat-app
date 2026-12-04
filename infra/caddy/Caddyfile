@@ -26,19 +26,25 @@
 		-Server
 	}
 
+	# Opcjonalna bramka basic-auth dla demo za ngrok: skopiuj
+	# infra/caddy/extra/ngrok-basic-auth.caddy.example do
+	# infra/caddy/extra/ngrok-basic-auth.caddy i wygeneruj własny hash.
+	# Basic-auth zajmuje nagłówek Authorization, dlatego frontend musi
+	# wysyłać token PocketBase w X-PB-Token (build arg VITE_PB_TOKEN_HEADER).
+
 	# Publiczne PDF-y i pliki załączników są osadzane w oknie podglądu aplikacji (same-origin).
 	# Dla tych ścieżek luzujemy tylko blokadę ramek; pliki nie zawierają sesji.
 	@documents path /documents/* /api/files/chat_messages/* /api/files/pilgrimage_documents/*
 	header @documents {
 		X-Frame-Options "SAMEORIGIN"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self'; font-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
 	}
 
 	# Wszystkie pozostałe trasy zachowują pełną blokadę ramek.
 	@notDocuments not path /documents/* /api/files/chat_messages/* /api/files/pilgrimage_documents/*
 	header @notDocuments {
 		X-Frame-Options "DENY"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self'; font-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
 	}
 
 	# Log bez query stringów i bez nagłówka Authorization (R-05).
@@ -96,7 +102,13 @@
 	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
 	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
 	handle /api/* {
-		reverse_proxy api:8090 {
+		# Demo za basic-auth: przeglądarka wysyła Authorization: Basic, a PocketBase
+		# potrzebuje tam własnego tokenu. Frontend wysyła token w X-PB-Token,
+		# tutaj zamieniamy go na Authorization wyłącznie dla API.
+		@hasToken header X-PB-Token *
+		reverse_proxy @hasToken api:8090 {
+			header_up Authorization "{http.request.header.X-PB-Token}"
+			header_up -X-PB-Token
 			# Nadpisujemy nagłówki adresem połączenia, żeby klient nie mógł
 			# podszyć się pod inny adres i obejść limitera per IP.
 			header_up X-Forwarded-For {remote_host}
@@ -104,6 +116,21 @@
 			# PocketBase dokleja własne X-Frame-Options: SAMEORIGIN —
 			# kasujemy na poziomie proxy, żeby zewnętrzny `header`
 			# postawił dokładnie jeden DENY (R-06).
+			header_down -X-Frame-Options
+		}
+		# Bramka basic-auth: usuń Basic, żeby PocketBase nie odebrał go jako tokenu.
+		# Tylko Basic; zwykły Authorization (domyślny token PocketBase) przechodzi niżej.
+		@basicAuth header_regexp Authorization ^Basic\s
+		reverse_proxy @basicAuth api:8090 {
+			header_up -Authorization
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+			header_down -X-Frame-Options
+		}
+		# Domyślnie: Authorization to token PocketBase (gdy VITE_PB_TOKEN_HEADER jest puste).
+		reverse_proxy api:8090 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
 			header_down -X-Frame-Options
 		}
 	}

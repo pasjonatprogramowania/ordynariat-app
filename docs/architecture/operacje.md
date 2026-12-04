@@ -591,15 +591,15 @@ nie ustawienie w panelu `/_/` (ADR-0002 pkt 3).
 
 | Zakres | Próg | Egzekwuje | Skutek przekroczenia |
 | --- | --- | --- | --- |
-| IP — `request-otp` | 20 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` z `Retry-After` |
-| IP — `auth-with-otp` | 30 żądań / h | wbudowany limiter PocketBase (`RateLimits`) | `429` |
-| E-mail — ponowna wysyłka | 1 żądanie / 60 s | hook `B-08` (`OTP_COOLDOWN_SECONDS`) | `429` „użyj kodu z poprzedniej wiadomości" |
-| E-mail — wysyłki | 5 żądań / h | hook `B-08` (`OTP_MAX_PER_HOUR`) | `429` |
+| IP — `request-otp` | 100 żądań / 60 s | wbudowany limiter PocketBase (`RateLimits`) | `429` (UI: Odczekaj do 1 minuty; PocketBase nie wysyła `Retry-After`) |
+| IP — `auth-with-otp` | 200 żądań / 60 s | wbudowany limiter PocketBase (`RateLimits`) | `429` |
+| E-mail — ponowna wysyłka | 1 żądanie / 60 s | hook `B-08` (`OTP_COOLDOWN_SECONDS`) | `429` Odczekaj N s… |
+| E-mail — wysyłki | 60 żądań / h | hook `B-08` (`OTP_MAX_PER_HOUR`) | `429` Odczekaj N s… (nieosiągalne przy cooldownie 60 s) |
 | Próby wpisania kodu | 5 prób / 180 s | rdzeń PocketBase (zahardkodowane) | odrzucenie; wymagany nowy kod |
 
-> **Uwaga:** [`auth-kontrakt.md`](auth-kontrakt.md) opisuje historyczny próg
-> 40 żądań/h na IP. Wiążące dla tego runbooka są wartości z tabeli powyżej
-> (20/30); rozjazd wymaga aktualizacji `auth-kontrakt.md` w ramach `R-08`.
+> **Uwaga:** progi i zasada „blokada maks. 1 minuta” wynikają z
+> [ADR-0056](../adr/0056-limity-otp-i-czas-oczekiwania.md) i są pilnowane testem
+> `tests/unit/security/otp-limits-contract.spec.ts`. Nie zmieniaj ich bez nowego ADR.
 
 ### 7.2 Procedura „429 dla całej grupy"
 
@@ -872,16 +872,19 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `test`
 - `quality`
 - `build`
-- `android-build`
+- `android-build` — [LEGACY] (kod Android/Cordova zachowany, weryfikacja samego artefaktu www)
 - `docker`
 - `integration`
 - `e2e`
 - `lighthouse`
 - `commits`
 
-Joby nocne i manualne (nie blokują PR): workflow android-emulator.yml
-uruchamia emulator, instaluje APK i zbiera logcat/screenshot/API health.
-Wymaga runnera z KVM; nie jest wpisany na listę wymaganych checków.
+Joby manualne i [LEGACY] (nie blokują PR): workflow android-emulator.yml jest
+oznaczony jako [LEGACY] z wyłączonym harmonogramem nocnym (cron usunięty po
+awarii brakującego sdkmanager na ubuntu-26.04; uruchamiany wyłącznie ręcznie
+przez workflow_dispatch, kod emulatora zachowany bez usuwania). Wymaga runnera
+z KVM; nie jest wpisany na listę wymaganych checków. Podobnie job
+android-release w release.yml pozostaje jako [LEGACY].
 
 Do włączenia w GitHubie: Require a pull request before merging, Require status
 checks to pass (lista powyżej), Require branches to be up to date, zakaz force

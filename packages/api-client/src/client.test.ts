@@ -46,6 +46,26 @@ describe('PocketBaseClient', () => {
     expect(calls[0]?.headers.Authorization).toBe('token-123')
   })
 
+  it('logClientEvent dokłada token sesji (endpoint wymaga roli admin)', async () => {
+    const { calls } = installFetch(() => jsonResponse({ logged: true }))
+    const api = client()
+    api.setToken('token-123')
+
+    await api.logClientEvent({ action: 'access_log.view' })
+
+    expect(calls[0]?.headers.Authorization).toBe('token-123')
+  })
+
+  it('deleteParticipantAccount dokłada token sesji', async () => {
+    const { calls } = installFetch(() => jsonResponse({ deleted: true }))
+    const api = client()
+    api.setToken('token-123')
+
+    await api.deleteParticipantAccount({ participantId: 'p1', confirmationName: 'Jan' })
+
+    expect(calls[0]?.headers.Authorization).toBe('token-123')
+  })
+
   it('wysyła wersję rekordu w nagłówku X-Expected-Updated-At', async () => {
     const { calls } = installFetch(() => jsonResponse({ id: 'p1' }))
 
@@ -130,7 +150,17 @@ describe('PocketBaseClient', () => {
 
     expect(error.status).toBe(429)
     expect(error.retryable).toBe(true)
-    expect(error.message).toBe('Zbyt wiele żądań. Spróbuj ponownie za chwilę.')
+    expect(error.message).toBe('Zbyt wiele prób. Odczekaj do 1 minuty i spróbuj ponownie.')
+  })
+
+  it('429 z czasem z serwera (hook OTP) pokazuje ten czas użytkownikowi', async () => {
+    installFetch(() =>
+      jsonResponse({ code: 429, message: 'Odczekaj 42 s i poproś o nowy kod.', data: {} }, 429),
+    )
+
+    const error = await apiError(client().list('songs'))
+
+    expect(error.message).toBe('Odczekaj 42 s i poproś o nowy kod.')
   })
 
   it('wywołuje onUnauthorized po odpowiedzi 401', async () => {

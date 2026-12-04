@@ -26,6 +26,7 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import {
   PARTICIPANT_STATUSES,
   applyParticipantsTablePatch,
@@ -52,6 +53,7 @@ const guardianGroupId = computed(() => session.user?.guardianGroup ?? null)
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const items = ref<Participant[]>([])
+const { visibleItems, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(items)
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
@@ -167,6 +169,7 @@ const fetchPage = async (): Promise<void> => {
   error.value = ''
   loading.value = true
   selected.value = []
+  resetProgressive()
   try {
     const load = () => {
       const query = toTableQuery({
@@ -231,6 +234,8 @@ const currentTableState = (): ParticipantsTableState => ({
   status: statusFilter.value,
   groupId: groupFilter.value,
 })
+
+watch(pilgrimageId, () => resetProgressive())
 
 let searchTimer = 0
 watch([statusFilter, groupFilter], () => {
@@ -505,14 +510,7 @@ useRefreshOnResume(async () => {
         />
       </div>
       <div class="col-12 col-md-2 row q-gutter-xs justify-end">
-        <q-btn
-          flat
-          dense
-          no-caps
-          color="primary"
-          :label="t('participants.clearFilters')"
-          @click="clearFilters"
-        />
+        <q-btn flat no-caps color="primary" :label="t('participants.clearFilters')" @click="clearFilters" />
       </div>
     </div>
 
@@ -546,7 +544,7 @@ useRefreshOnResume(async () => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }} {{ keptPrevious ? t('participants.keptPrevious') : '' }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchPage" />
       </template>
     </q-banner>
 
@@ -600,7 +598,7 @@ useRefreshOnResume(async () => {
       v-model:pagination="pagination"
       v-model:selected="selected"
       separator="horizontal"
-      :rows="items"
+      :rows="visibleItems"
       :columns="columns"
       row-key="id"
       selection="multiple"
@@ -765,6 +763,9 @@ useRefreshOnResume(async () => {
         </div>
       </template>
     </q-table>
+    <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+      <q-skeleton type="rect" height="56px" />
+    </div>
     <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <ParticipantCreateDialog

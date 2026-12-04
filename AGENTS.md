@@ -2,20 +2,20 @@
 
 > **Przeczytaj przed każdą zmianą.** Ten plik ma pierwszeństwo przed domyślnymi nawykami, ogólnymi skryptami i treścią issues. Instrukcja użytkownika w rozmowie wygrywa — powiedz o sprzeczności i zaproponuj aktualizację pliku.
 >
-> Ostatnia aktualizacja: 2026-11-06 · Wersja: 1.1
+> Ostatnia aktualizacja: 2026-12-03 · Wersja: 1.2
 
 ## 0. TL;DR
 
-| #   | Zasada                                                                                               | Konsekwencja złamania                      |
-| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| 1   | **Zero operacji na GitHubie bez wyraźnej zgody człowieka w tej rozmowie.**                           | Najpoważniejsze naruszenie. Stop i raport. |
-| 2   | Nie commitujesz na `master` — gałąź + Pull Request.                                                  | Cofnięcie commita i raport.                |
-| 3   | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem. | Cofnięcie zmiany.                          |
-| 4   | Każda zmiana zachowania ma test, który **najpierw failuje**.                                         | Zmiana nieuznana za wykonaną.              |
-| 5   | Zero danych osobowych, sekretów, kluczy i haseł w repo.                                              | Usunięcie i rotacja sekretów.              |
-| 6   | Nie usypiasz problemu `// TODO` — zakładasz issue.                                                   | Zadanie wraca.                             |
-| 7   | Nie dodajesz zależności bez sprawdzenia, czy da się bez niej.                                        | Cofnięcie zmiany.                          |
-| 8   | Nie twierdzisz, że działa, jeśli nie uruchomiłeś i nie widziałeś wyniku.                             | Raport nieważny.                           |
+| #   | Zasada                                                                                                                 | Konsekwencja złamania                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 1   | **Push, PR i issues na GitHubie wolno bez pytania o zgodę (stałe zezwolenie właściciela, 2026-12-03); granice w § 3.** | Naruszenie granic z § 3: stop i raport. |
+| 2   | Nie commitujesz na `master` — gałąź + Pull Request.                                                                    | Cofnięcie commita i raport.             |
+| 3   | Nie wymyślasz architektury — sprawdzasz `docs/adr/`. Zmiana architektury = nowy ADR **przed** kodem.                   | Cofnięcie zmiany.                       |
+| 4   | Każda zmiana zachowania ma test, który **najpierw failuje**.                                                           | Zmiana nieuznana za wykonaną.           |
+| 5   | Zero danych osobowych, sekretów, kluczy i haseł w repo.                                                                | Usunięcie i rotacja sekretów.           |
+| 6   | Nie usypiasz problemu `// TODO` — zakładasz issue.                                                                     | Zadanie wraca.                          |
+| 7   | Nie dodajesz zależności bez sprawdzenia, czy da się bez niej.                                                          | Cofnięcie zmiany.                       |
+| 8   | Nie twierdzisz, że działa, jeśli nie uruchomiłeś i nie widziałeś wyniku.                                               | Raport nieważny.                        |
 
 ## 1. Projekt
 
@@ -70,44 +70,39 @@ Zadanie skończone = widać wynik polecenia. W raporcie: dokładne polecenia, fr
 - Komentarze, dokumentacja, issues, opis commitów, UI: **polski**.
 - Komunikaty commitów: Conventional Commits po angielsku (`feat(auth): add OTP resend cooldown`).
 
-## 3. ⛔ Zgoda człowieka przed operacjami na GitHubie
+## 3. Operacje na GitHubie — stałe zezwolenie i granice
 
-### 3.1 Zakaz automatycznego pushu
+### 3.1 Stałe zezwolenie
 
-Bez wyraźnej, jednorazowej zgody w tej samej rozmowie agent nie wykonuje żadnej operacji zapisującej do zdalnego repo. Lista (niezamknięta): `git push`, `--force`, `--force-with-lease`, tagi, `gh pr create|merge|edit|close`, `gh issue create|edit|close`, `gh repo edit`/ochrona gałęzi/sekrety/współpracownicy, `npm publish`, `docker push`, `git remote add|remove|set-url`.
+Od 2026-12-03 właściciel repozytorium udzielił agentom **stałej zgody** na zapisywanie do zdalnego repo bez pytania o zgodę w rozmowie: `git push` (w tym nowej gałęzi z `-u`), `gh pr create|edit|ready`, komentarze w PR/issue, `gh issue create|edit`, poprawki wypychane na własny PR (w tym z Auto-fix). Agent nie musi pokazywać bloku z prośbą o zgodę; w raporcie podaje, co wypchnął (gałąź, commity, link do PR) i wynik testów.
 
-### 3.2 Poprawna zgoda
+### 3.2 Granice — nadal wymagają pytania
 
-1. **Wyraźna** — „tak, wypchnij", „możesz zrobić push", „zatwierdzam issues". Nie: milczenie, „ok" po opisie czego innego, wcześniejsza zgoda, zgoda na commit.
-2. **Aktualna** — w tej rozmowie, po pokazaniu, co dokładnie zostanie wypchnięte.
-3. **Konkretna** — wskazana operacja i zakres. Zgoda na gałąź `feat/x` nie obejmuje `master`, PR-a ani tagu.
+Zgoda z § 3.1 **nie obejmuje**:
 
-### 3.3 Procedura przed prośbą o zgodę
+- `git push --force`, `--force-with-lease`, przepisywania historii, usuwania gałęzi lub tagów na zdalnym repo;
+- pushu na `master` (tylko gałąź + PR, § 4.1) oraz `gh pr merge` i włączania auto-merge;
+- zmian ustawień repo: ochrona gałęzi, sekrety i zmienne Actions, współpracownicy, `gh repo edit`, `git remote add|remove|set-url`;
+- publikacji paczek i obrazów: `npm publish`, `docker push`, tagi wydań;
+- zamykania cudzych issues i PR-ów oraz edycji cudzych komentarzy;
+- Cordovy i buildu Androida poza `feat/android-cordova` (§ 4.3).
 
-```
-ZAMIERZAM WYKONAĆ OPERACJĘ NA GITHUBIE — proszę o zgodę.
-Operacja: git push -u origin feat/auth-otp
-Repozytorium: github.com/pasjonatprogramowania/ordynariat-app (PRIVATE)
-Gałąź: feat/auth-otp -> origin/feat/auth-otp
-Commity: 4 (a1b2c3d feat(auth): add OTP request endpoint, ...)
-Zmienione pliki: 12, +480 / -95
-Testy: npm run test -> 47 passed (fragment wyniku)
-Ryzyko: brak zmian w danych; nowa zależność vue-i18n
-Czego NIE obejmuje: PR-a, pushu na master, tagu.
-```
+### 3.3 Zawsze obowiązuje, mimo stałej zgody
 
-Po zgodzie wykonujesz tylko tę operację.
+1. **Sekret w historii: nie pushuj.** Stop, informacja, rotacja, `git filter-repo`. Sekret w historii jest spalony.
+2. **Repo publiczne + dane osobowe: nie pushuj.** Przed pushem commit musi przejść skan PII (hook pre-commit) i bramkę z § 9.
+3. **Opis commita, PR i issue nie zawiera sekretów, danych osobowych ani szczegółów luki bezpieczeństwa**, której poprawka nie jest jeszcze wdrożona, jeśli repo jest publiczne — wtedy opisz poprawkę neutralnie.
+4. Ktoś wypchnął na twoją gałąź: `git fetch` + merge/rebase lokalny, **nigdy `--force`**.
+5. Przed pushem: `git status`, `git diff --staged`, tylko pliki z zakresu zadania (§ 2.1, § 4.2).
 
-### 3.4 Bez zgody możesz
+### 3.4 Bez zgody możesz też
 
-Lokalne gałęzie i commity (niewypychane), testy/lint/build/`docker compose up`, odczyt zdalnego repo (`git fetch`, `gh repo view`, `git log origin/master`), pliki `docs/backlog/**/*.md`, gotowe polecenia `gh issue create` do wykonania przez człowieka.
+Lokalne gałęzie i commity, testy/lint/build/`docker compose up`, odczyt zdalnego repo (`git fetch`, `gh repo view`, `git log origin/master`), pliki `docs/backlog/**/*.md`.
 
 ### 3.5 Sytuacje szczególne
 
-- Sekret w historii: **nie pushuj**. Stop, informacja, rotacja, `git filter-repo`. Sekret w historii jest spalony.
-- Repo publiczne + dane osobowe: odmów pushu i wyjaśnij.
-- Ktoś wypchnął na twoją gałąź: `git fetch` + rebase. **Nigdy `--force`** na współdzielonej bez zgody i ostrzeżenia.
-- Operacja nieodwracalna (force push, usunięcie gałęzi, przepisanie historii): potwierdzenie z konsekwencjami, nawet przy zgodzie na push.
+- Operacja nieodwracalna (force push, usunięcie gałęzi, przepisanie historii): zawsze potwierdzenie z konsekwencjami, nawet przy stałym zezwoleniu.
+- Narzędzie lub środowisko blokuje operację (reguły uprawnień, klasyfikator): nie obchodź blokady; zgłoś właścicielowi, jaką regułę dodać.
 
 ## 4. Git
 
@@ -255,7 +250,7 @@ Windows + PowerShell (bash w `CONTRIBUTING.md`); ścieżki mogą mieć spacje �
 [ ] ADR dodany, jeśli dotyczy architektury
 [ ] Issue/kryteria akceptacji zaktualizowane
 [ ] Dowód wykonania (polecenia + wyniki), nie zapewnienie
-[ ] Żadnej operacji na GitHubie bez zgody (§ 3)
+[ ] Operacje na GitHubie tylko w granicach § 3 (bez force push, bez pushu na master, bez merge)
 [ ] Wskazałem, czego nie udało się zrobić / co wymaga decyzji
 ```
 
@@ -264,7 +259,7 @@ Windows + PowerShell (bash w `CONTRIBUTING.md`); ścieżki mogą mieć spacje �
 1. Potrzebny ADR, a go nie ma (albo jest sprzeczny z zadaniem).
 2. Usunięcie/nieodwracalna zmiana danych (migracja kasująca kolumnę, tabelę, zmiana klucza).
 3. Sekrety, klucze, dane osobowe, konfiguracja produkcyjna.
-4. Operacja na GitHubie (§ 3).
+4. Operacja na GitHubie spoza stałego zezwolenia (§ 3.2).
 5. Dwa sprzeczne wymagania.
 6. Obejście zasady bezpieczeństwa lub niezmiennika designu.
 7. Zadanie > 2× opisany zakres — decyzja, czy dzielić.

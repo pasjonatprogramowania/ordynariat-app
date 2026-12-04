@@ -287,7 +287,7 @@ useRefreshOnResume(() => fetchPage())
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchPage" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchPage" />
       </template>
     </q-banner>
 

@@ -171,7 +171,6 @@ const severityIcon = (severity: StatusSeverity): string =>
     <div class="row items-center justify-between q-mb-md">
       <q-btn
         outline
-        dense
         no-caps
         color="primary"
         icon="mdi-refresh"
@@ -186,7 +185,7 @@ const severityIcon = (severity: StatusSeverity): string =>
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchStatus" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchStatus" />
       </template>
     </q-banner>
 

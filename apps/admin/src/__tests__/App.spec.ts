@@ -11,18 +11,31 @@ const {
   resetChatState,
   installBackButton,
   pushRouter,
-} = vi.hoisted(() => ({
-  logoutSession: vi.fn(),
-  clearContext: vi.fn(),
-  loadContext: vi.fn().mockResolvedValue(undefined),
-  stopRealtimeChat: vi.fn(),
-  resetChatState: vi.fn(),
-  installBackButton: vi.fn(() => vi.fn()),
-  pushRouter: vi.fn(),
-}))
+  routeState,
+  sessionState,
+  setMode,
+  installStorageSync,
+  disposeStorageSync,
+} = vi.hoisted(() => {
+  const dispose = vi.fn()
+  return {
+    logoutSession: vi.fn(),
+    clearContext: vi.fn(),
+    loadContext: vi.fn().mockResolvedValue(undefined),
+    stopRealtimeChat: vi.fn(),
+    resetChatState: vi.fn(),
+    installBackButton: vi.fn(() => vi.fn()),
+    pushRouter: vi.fn(),
+    routeState: { name: 'admin-plan', meta: { titleKey: 'nav.plan' } },
+    sessionState: { isAuthenticated: true, isStaff: true },
+    setMode: vi.fn(),
+    installStorageSync: vi.fn(() => dispose),
+    disposeStorageSync: dispose,
+  }
+})
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ name: 'admin-plan', meta: { titleKey: 'nav.plan' } }),
+  useRoute: () => routeState,
   useRouter: () => ({
     push: pushRouter,
     replace: pushRouter,
@@ -44,8 +57,7 @@ vi.mock('@/composables/useRefreshOnResume', () => ({
 vi.mock('@/stores/adminSession', () => ({
   adminRepos: { auth: { refresh: vi.fn().mockResolvedValue({ ok: true }) } },
   useAdminSessionStore: () => ({
-    isAuthenticated: true,
-    isStaff: true,
+    ...sessionState,
     logout: logoutSession,
   }),
 }))
@@ -66,6 +78,14 @@ vi.mock('@/stores/chat', () => ({
   }),
 }))
 
+vi.mock('@/stores/viewMode', () => ({
+  useAdminViewModeStore: () => ({
+    mode: 'edit',
+    setMode,
+    installStorageSync,
+  }),
+}))
+
 const i18n = createI18n({
   legacy: false,
   locale: 'pl',
@@ -75,10 +95,11 @@ const i18n = createI18n({
 })
 
 const globalStubs = {
-  AppShell: { template: '<div><slot name="drawer" /><slot /></div>' },
+  AppShell: { template: '<div><slot name="actions" /><slot name="drawer" /><slot /></div>' },
   ContextBar: { template: '<div />' },
   ContextGuardBanner: { template: '<div />' },
   'router-view': { template: '<div />' },
+  ViewModeToggle: { template: '<div data-testid="admin-view-mode-toggle" />', props: ['modelValue'] },
   'q-list': { template: '<div><slot /></div>' },
   'q-item': { template: '<button><slot /></button>' },
   'q-item-section': { template: '<span><slot /></span>' },
@@ -91,6 +112,10 @@ const globalStubs = {
 describe('Admin App.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeState.name = 'admin-plan'
+    routeState.meta = { titleKey: 'nav.plan' }
+    sessionState.isAuthenticated = true
+    sessionState.isStaff = true
   })
 
   it('rejestruje obsługę przycisku Back w Cordovie po zamontowaniu', () => {
@@ -109,5 +134,44 @@ describe('Admin App.vue', () => {
     expect(resetChatState).toHaveBeenCalledTimes(1)
     expect(pushRouter).toHaveBeenCalledWith({ name: 'admin-login' })
     wrapper.unmount()
+  })
+
+  it('pokazuje przełącznik trybu w akcjach dla zalogowanego personelu', () => {
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(wrapper.find('[data-testid="admin-view-mode-toggle"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it.each(['admin-login', 'admin-otp', 'admin-no-access'])(
+    'ukrywa przełącznik trybu na ekranie %s',
+    (name) => {
+      routeState.name = name
+      const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+      expect(wrapper.find('[data-testid="admin-view-mode-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    },
+  )
+
+  it('ukrywa przełącznik trybu bez sesji albo bez uprawnień personelu', () => {
+    sessionState.isAuthenticated = false
+    const unauthenticated = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+    expect(unauthenticated.find('[data-testid="admin-view-mode-toggle"]').exists()).toBe(false)
+    unauthenticated.unmount()
+
+    sessionState.isAuthenticated = true
+    sessionState.isStaff = false
+    const notStaff = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+    expect(notStaff.find('[data-testid="admin-view-mode-toggle"]').exists()).toBe(false)
+    notStaff.unmount()
+  })
+
+  it('instaluje synchronizację storage przy montowaniu i sprząta przy odmontowaniu', () => {
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(installStorageSync).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    expect(disposeStorageSync).toHaveBeenCalledTimes(1)
   })
 })

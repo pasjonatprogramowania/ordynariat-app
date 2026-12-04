@@ -9,10 +9,13 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import { canPublishContent, prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
+import PilgrimPrayerPreview from '@ordynariat/ui/PilgrimPrayerPreview.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
+import { useProgressiveList } from '@/composables/useProgressiveList'
 import PrayerFormDialog from '@/components/content/PrayerFormDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
@@ -25,8 +28,10 @@ const { t } = useI18n()
 const route = useRoute()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
-/** Opiekun (ADR-0042): read-only - akcje zapisu ukryte. */
-const canEdit = computed(() => session.canEdit)
+const viewMode = useAdminViewModeStore()
+const isPreview = computed(() => viewMode.isPreview)
+/** Opiekun (ADR-0042) + podgląd pielgrzyma: read-only - akcje zapisu ukryte. */
+const canEdit = computed(() => session.canEdit && !isPreview.value)
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
@@ -40,6 +45,9 @@ const pagination = ref({
 })
 
 const items = ref<Prayer[]>([])
+const { visibleItems, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(items)
+/** Podgląd pielgrzyma: tylko treści opublikowane. */
+const publishedPrayers = computed(() => items.value.filter((prayer) => prayer.isPublished))
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
@@ -116,6 +124,7 @@ const fetchList = async (): Promise<void> => {
   loading.value = true
   // Przeładowanie/filtr resetuje zaznaczenie (select-all = załadowane wiersze).
   selected.value = []
+  resetProgressive()
   try {
     // Panel nie korzysta z cache treści - po imporcie rejestru lista musi być świeża.
     const load = () =>
@@ -165,6 +174,8 @@ const onRequest = (props: {
   pagination.value = { ...pagination.value, ...props.pagination }
   void fetchList()
 }
+
+watch(pilgrimageId, () => resetProgressive())
 
 let searchTimer = 0
 watch([categoryFilter, statusFilter], () => {
@@ -417,7 +428,7 @@ useRefreshOnResume(() => {
           clearable
         />
       </div>
-      <div class="col-6 col-md-3">
+      <div v-if="!isPreview" class="col-6 col-md-3">
         <q-select
           v-model="statusFilter"
           :options="statusOptions"
@@ -434,307 +445,322 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat dense no-caps :label="t('common.retry')" @click="fetchList" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="fetchList" />
       </template>
     </q-banner>
 
-    <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
-      <q-checkbox
-        :model-value="allSelected"
-        :label="t('common.selectAll')"
-        data-testid="admin-prayers-select-all"
-        style="min-height: 44px"
-        @update:model-value="toggleSelectAll"
-      />
-      <AdminMobileSort
-        :columns="columns"
-        :sort-by="pagination.sortBy"
-        :descending="pagination.descending"
-        @change="
-          (s) =>
-            onRequest({ pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending } })
-        "
-      />
-    </div>
-
-    <BulkActionsBar
-      v-if="canEdit"
-      :count="selected.length"
-      show-assign
-      show-publish
-      :publish-label="publishLabel"
-      @delete="bulkDeleteOpen = true"
-      @assign="moveOpen = true"
-      @publish="bulkPublishOpen = true"
-    />
-
-    <div class="utd-admin-bar">
-      <q-btn
-        v-if="canEdit"
-        color="primary"
-        no-caps
-        icon="mdi-plus"
-        :label="t('prayers.create')"
-        class="utd-admin-bar__button"
-        @click="openCreate"
-      />
-      <div class="utd-admin-bar__io">
-        <q-btn
-          v-if="canEdit"
-          outline
-          color="primary"
-          no-caps
-          icon="mdi-upload"
-          :label="t('common.import')"
-          class="utd-admin-bar__button"
-          data-testid="admin-prayers-import-open"
+    <template v-if="!isPreview">
+      <div v-if="isGrid" class="row items-center justify-between q-gutter-sm q-mb-sm">
+        <q-checkbox
+          :model-value="allSelected"
+          :label="t('common.selectAll')"
+          data-testid="admin-prayers-select-all"
           style="min-height: 44px"
-          @click="importOpen = true"
+          @update:model-value="toggleSelectAll"
         />
-        <q-btn
-          outline
-          color="primary"
-          no-caps
-          icon="mdi-download"
-          :label="t('common.export')"
-          class="utd-admin-bar__button"
-          data-testid="admin-prayers-export"
-          style="min-height: 44px"
-          @click="exportPrayers"
+        <AdminMobileSort
+          :columns="columns"
+          :sort-by="pagination.sortBy"
+          :descending="pagination.descending"
+          @change="
+            (s) =>
+              onRequest({
+                pagination: { ...pagination, page: 1, sortBy: s.sortBy, descending: s.descending },
+              })
+          "
         />
       </div>
-    </div>
 
-    <q-table
-      v-model:pagination="pagination"
-      v-model:selected="selected"
-      selection="multiple"
-      separator="horizontal"
-      :rows="items"
-      :columns="columns"
-      row-key="id"
-      :grid="isGrid"
-      :rows-per-page-options="rowsPerPageOptions"
-      :rows-number="total"
-      :loading="loading"
-      binary-state-sort
-      data-testid="admin-prayers-list"
-      :no-data-label="t('prayers.empty')"
-      @request="onRequest"
-    >
-      <template #body-cell-status="props">
-        <q-td :props="props">
-          <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
-            {{ statusLabel(props.row) }}
-          </q-badge>
-          <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
-            {{ t('common.requiresReview') }}
-            <q-tooltip>{{ t('common.requiresReviewHint') }}</q-tooltip>
-          </q-badge>
-        </q-td>
-      </template>
-      <template #body-cell-actions="props">
-        <q-td :props="props" class="text-right">
+      <BulkActionsBar
+        v-if="canEdit"
+        :count="selected.length"
+        show-assign
+        show-publish
+        :publish-label="publishLabel"
+        @delete="bulkDeleteOpen = true"
+        @assign="moveOpen = true"
+        @publish="bulkPublishOpen = true"
+      />
+
+      <div class="utd-admin-bar">
+        <q-btn
+          v-if="canEdit"
+          color="primary"
+          no-caps
+          icon="mdi-plus"
+          :label="t('prayers.create')"
+          class="utd-admin-bar__button"
+          @click="openCreate"
+        />
+        <div class="utd-admin-bar__io">
           <q-btn
             v-if="canEdit"
-            flat
+            outline
+            color="primary"
             no-caps
-            icon="mdi-pencil"
-            :label="t('common.edit')"
-            :aria-label="t('common.edit')"
+            icon="mdi-upload"
+            :label="t('common.import')"
+            class="utd-admin-bar__button"
+            data-testid="admin-prayers-import-open"
             style="min-height: 44px"
-            @click="openEdit(props.row)"
+            @click="importOpen = true"
           />
           <q-btn
-            v-if="canEdit"
-            flat
+            outline
+            color="primary"
             no-caps
-            :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
-            :label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
-            :aria-label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
-            :disable="!props.row.isPublished && !canPublish(props.row)"
-            :loading="busyId === props.row.id"
+            icon="mdi-download"
+            :label="t('common.export')"
+            class="utd-admin-bar__button"
+            data-testid="admin-prayers-export"
             style="min-height: 44px"
-            data-testid="admin-prayer-publish"
-            @click="togglePublish(props.row)"
+            @click="exportPrayers"
           />
-          <q-btn
-            v-if="canEdit"
-            flat
-            no-caps
-            icon="mdi-delete"
-            color="negative"
-            :label="t('common.delete')"
-            :aria-label="t('common.delete')"
-            style="min-height: 44px"
-            @click="askDelete(props.row)"
-          />
-        </q-td>
-      </template>
-      <template #item="props">
-        <ResponsiveTableCard :title="props.row.title">
-          <template #select>
-            <q-checkbox
-              :model-value="isSelected(props.row)"
-              :aria-label="t('common.selectAll')"
-              data-testid="admin-prayer-select"
-              style="min-width: 44px; min-height: 44px"
-              @update:model-value="toggleRow(props.row)"
-            />
-          </template>
-          <div class="rtc-field">
-            <span class="rtc-label">{{ t('prayers.category') }}</span>
-            <span class="rtc-value">{{ props.row.category || '—' }}</span>
-          </div>
-          <div class="rtc-field">
-            <span class="rtc-label">{{ t('prayers.status') }}</span>
-            <span class="rtc-value">
-              <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
-                {{ statusLabel(props.row) }}
-              </q-badge>
-              <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
-                {{ t('common.requiresReview') }}
-              </q-badge>
-            </span>
-          </div>
-          <template #actions>
+        </div>
+      </div>
+
+      <q-table
+        v-model:pagination="pagination"
+        v-model:selected="selected"
+        selection="multiple"
+        separator="horizontal"
+        :rows="visibleItems"
+        :columns="columns"
+        row-key="id"
+        :grid="isGrid"
+        :rows-per-page-options="rowsPerPageOptions"
+        :rows-number="total"
+        :loading="loading"
+        binary-state-sort
+        data-testid="admin-prayers-list"
+        :no-data-label="t('prayers.empty')"
+        @request="onRequest"
+      >
+        <template #body-cell-status="props">
+          <q-td :props="props">
+            <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+              {{ statusLabel(props.row) }}
+            </q-badge>
+            <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
+              {{ t('common.requiresReview') }}
+              <q-tooltip>{{ t('common.requiresReviewHint') }}</q-tooltip>
+            </q-badge>
+          </q-td>
+        </template>
+        <template #body-cell-actions="props">
+          <q-td :props="props" class="text-right">
             <q-btn
               v-if="canEdit"
               flat
               no-caps
-              color="primary"
               icon="mdi-pencil"
               :label="t('common.edit')"
+              :aria-label="t('common.edit')"
+              style="min-height: 44px"
               @click="openEdit(props.row)"
             />
             <q-btn
               v-if="canEdit"
               flat
               no-caps
-              color="primary"
               :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
               :label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
+              :aria-label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
               :disable="!props.row.isPublished && !canPublish(props.row)"
               :loading="busyId === props.row.id"
+              style="min-height: 44px"
+              data-testid="admin-prayer-publish"
               @click="togglePublish(props.row)"
             />
             <q-btn
               v-if="canEdit"
               flat
               no-caps
-              color="negative"
               icon="mdi-delete"
+              color="negative"
               :label="t('common.delete')"
+              :aria-label="t('common.delete')"
+              style="min-height: 44px"
               @click="askDelete(props.row)"
             />
-          </template>
-        </ResponsiveTableCard>
-      </template>
-    </q-table>
-    <div class="lt-md q-py-xl" aria-hidden="true" />
+          </q-td>
+        </template>
+        <template #item="props">
+          <ResponsiveTableCard :title="props.row.title">
+            <template #select>
+              <q-checkbox
+                :model-value="isSelected(props.row)"
+                :aria-label="t('common.selectAll')"
+                data-testid="admin-prayer-select"
+                style="min-width: 44px; min-height: 44px"
+                @update:model-value="toggleRow(props.row)"
+              />
+            </template>
+            <div class="rtc-field">
+              <span class="rtc-label">{{ t('prayers.category') }}</span>
+              <span class="rtc-value">{{ props.row.category || '—' }}</span>
+            </div>
+            <div class="rtc-field">
+              <span class="rtc-label">{{ t('prayers.status') }}</span>
+              <span class="rtc-value">
+                <q-badge :color="props.row.isPublished ? 'positive' : 'grey-6'">
+                  {{ statusLabel(props.row) }}
+                </q-badge>
+                <q-badge v-if="!canPublish(props.row)" color="warning" text-color="black" class="q-ml-sm">
+                  {{ t('common.requiresReview') }}
+                </q-badge>
+              </span>
+            </div>
+            <template #actions>
+              <q-btn
+                v-if="canEdit"
+                flat
+                no-caps
+                color="primary"
+                icon="mdi-pencil"
+                :label="t('common.edit')"
+                @click="openEdit(props.row)"
+              />
+              <q-btn
+                v-if="canEdit"
+                flat
+                no-caps
+                color="primary"
+                :icon="props.row.isPublished ? 'mdi-eye-off' : 'mdi-eye'"
+                :label="props.row.isPublished ? t('prayers.unpublish') : t('prayers.publish')"
+                :disable="!props.row.isPublished && !canPublish(props.row)"
+                :loading="busyId === props.row.id"
+                @click="togglePublish(props.row)"
+              />
+              <q-btn
+                v-if="canEdit"
+                flat
+                no-caps
+                color="negative"
+                icon="mdi-delete"
+                :label="t('common.delete')"
+                @click="askDelete(props.row)"
+              />
+            </template>
+          </ResponsiveTableCard>
+        </template>
+      </q-table>
+      <div v-if="hasMore" :ref="setSentinel" aria-hidden="true" class="q-mt-sm">
+        <q-skeleton type="rect" height="56px" />
+      </div>
+      <div class="lt-md q-py-xl" aria-hidden="true" />
 
-    <PrayerFormDialog
-      v-if="canEdit"
-      v-model="formOpen"
-      :pilgrimage-id="pilgrimageId"
-      :prayer="editTarget"
-      @saved="fetchList"
-    />
+      <PrayerFormDialog
+        v-if="canEdit"
+        v-model="formOpen"
+        :pilgrimage-id="pilgrimageId"
+        :prayer="editTarget"
+        @saved="fetchList"
+      />
 
-    <ImportDialog
-      v-if="canEdit"
-      v-model="importOpen"
-      :title="t('prayers.title')"
-      template-filename="modlitwy-wzor.csv"
-      :columns="importColumns"
-      :example-row="importExampleRow"
-      :validate-row="validateImportRow"
-      :import-row="importImportRow"
-      @imported="onImported"
-    />
+      <ImportDialog
+        v-if="canEdit"
+        v-model="importOpen"
+        :title="t('prayers.title')"
+        template-filename="modlitwy-wzor.csv"
+        :columns="importColumns"
+        :example-row="importExampleRow"
+        :validate-row="validateImportRow"
+        :import-row="importImportRow"
+        @imported="onImported"
+      />
 
-    <MoveDialog
-      v-if="canEdit"
-      v-model="moveOpen"
-      :title="`${t('bulk.moveTitle')} (${selected.length})`"
-      @save="onMoveSave"
-    />
+      <MoveDialog
+        v-if="canEdit"
+        v-model="moveOpen"
+        :title="`${t('bulk.moveTitle')} (${selected.length})`"
+        @save="onMoveSave"
+      />
 
-    <q-dialog v-model="bulkDeleteOpen" persistent data-testid="bulk-delete-dialog">
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
-        </q-card-section>
-        <q-card-section>{{ t('bulk.deleteConfirm', { count: selected.length }) }}</q-card-section>
-        <q-card-actions align="right">
-          <q-btn
-            flat
-            no-caps
-            :label="t('common.cancel')"
-            data-testid="bulk-delete-cancel"
-            style="min-height: 44px"
-            @click="bulkDeleteOpen = false"
-          />
-          <q-btn
-            color="negative"
-            no-caps
-            :label="t('bulk.delete')"
-            :loading="bulkBusy"
-            data-testid="bulk-delete-confirm"
-            style="min-height: 44px"
-            @click="confirmBulkDelete"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="bulkDeleteOpen" persistent data-testid="bulk-delete-dialog">
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('bulk.deleteTitle') }}</div>
+          </q-card-section>
+          <q-card-section>{{ t('bulk.deleteConfirm', { count: selected.length }) }}</q-card-section>
+          <q-card-actions align="right">
+            <q-btn
+              flat
+              no-caps
+              :label="t('common.cancel')"
+              data-testid="bulk-delete-cancel"
+              style="min-height: 44px"
+              @click="bulkDeleteOpen = false"
+            />
+            <q-btn
+              color="negative"
+              no-caps
+              :label="t('bulk.delete')"
+              :loading="bulkBusy"
+              data-testid="bulk-delete-confirm"
+              style="min-height: 44px"
+              @click="confirmBulkDelete"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
-    <q-dialog v-model="bulkPublishOpen" persistent data-testid="bulk-publish-dialog">
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ publishLabel }}</div>
-        </q-card-section>
-        <q-card-section
-          >{{ t('bulk.selected', { count: selected.length }) }} — {{ publishLabel }}?</q-card-section
-        >
-        <q-card-actions align="right">
-          <q-btn
-            flat
-            no-caps
-            :label="t('common.cancel')"
-            data-testid="bulk-publish-cancel"
-            style="min-height: 44px"
-            @click="bulkPublishOpen = false"
-          />
-          <q-btn
-            color="primary"
-            no-caps
-            :label="publishLabel"
-            :loading="bulkBusy"
-            data-testid="bulk-publish-confirm"
-            style="min-height: 44px"
-            @click="confirmBulkPublish"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="bulkPublishOpen" persistent data-testid="bulk-publish-dialog">
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ publishLabel }}</div>
+          </q-card-section>
+          <q-card-section
+            >{{ t('bulk.selected', { count: selected.length }) }} — {{ publishLabel }}?</q-card-section
+          >
+          <q-card-actions align="right">
+            <q-btn
+              flat
+              no-caps
+              :label="t('common.cancel')"
+              data-testid="bulk-publish-cancel"
+              style="min-height: 44px"
+              @click="bulkPublishOpen = false"
+            />
+            <q-btn
+              color="primary"
+              no-caps
+              :label="publishLabel"
+              :loading="bulkBusy"
+              data-testid="bulk-publish-confirm"
+              style="min-height: 44px"
+              @click="confirmBulkPublish"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
-    <q-dialog v-model="deleteOpen" persistent>
-      <q-card style="min-width: 360px; max-width: 480px">
-        <q-card-section>
-          <div class="text-h6">{{ t('common.delete') }}</div>
-        </q-card-section>
-        <q-card-section>{{ t('common.confirm') }}: {{ deleteTarget?.title }}</q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
-          <q-btn
-            color="negative"
-            no-caps
-            :label="t('common.delete')"
-            :loading="Boolean(busyId)"
-            @click="confirmDelete"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+      <q-dialog v-model="deleteOpen" persistent>
+        <q-card style="min-width: 360px; max-width: 480px">
+          <q-card-section>
+            <div class="text-h6">{{ t('common.delete') }}</div>
+          </q-card-section>
+          <q-card-section>{{ t('common.confirm') }}: {{ deleteTarget?.title }}</q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="deleteOpen = false" />
+            <q-btn
+              color="negative"
+              no-caps
+              :label="t('common.delete')"
+              :loading="Boolean(busyId)"
+              @click="confirmDelete"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+    </template>
+
+    <template v-else>
+      <PilgrimPrayerPreview
+        :prayers="publishedPrayers"
+        :loading="loading"
+        :empty-title="t('prayers.empty')"
+      />
+    </template>
   </div>
 </template>

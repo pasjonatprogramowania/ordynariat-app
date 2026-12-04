@@ -4,6 +4,7 @@
  * Logika niezależna od Leafleta - projekcję przekazuje widok, dzięki czemu
  * da się ją przetestować bez DOM i bez mapy.
  */
+import { MAP_COLORS } from '@ordynariat/shared'
 
 /**
  * Predefiniowane kategorie punktów (AGENTS.md § 14.6). Organizator może
@@ -71,7 +72,7 @@ export const markerHtml = (icon?: string, category?: string): string => {
   const resolved = resolveMarkerIcon(icon, category)
   if (resolved.kind === 'mdi') {
     const name = escapeHtmlAttr(resolved.name)
-    return `<i class="mdi ${name}" style="font-size:28px;color:#35444C;filter:drop-shadow(0 1px 1px #fff)"></i>`
+    return `<i class="mdi ${name}" style="font-size:28px;color:${MAP_COLORS.ink};filter:drop-shadow(0 1px 1px ${MAP_COLORS.halo})"></i>`
   }
   return `<span style="font-size:26px;line-height:1">${escapeHtmlAttr(resolved.text)}</span>`
 }
