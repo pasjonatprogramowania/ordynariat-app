@@ -12,6 +12,7 @@ import {
   generateFileKey,
   importFileKey,
   newFileNonce,
+  storedFileFor,
 } from './fileCrypto.js'
 
 const MARKER = 'ORDYNARIAT-PLAINTEXT-MARKER'
@@ -144,4 +145,14 @@ describe('encryptFileChunks / decryptFileChunks', () => {
       expect(peak).toBeLessThan(LIMIT)
     },
   )
+})
+
+describe('storedFileFor', () => {
+  it('mapuje id koperty na nazwę nadaną przez PocketBase (sufiks losowy)', () => {
+    const stored = ['thumb0_k3j2h1x9q0.bin', 'file0_ab12cd34ef.bin', 'file10_zz12345678.bin', 'file1.bin']
+    expect(storedFileFor(stored, 'file0')).toBe('file0_ab12cd34ef.bin')
+    expect(storedFileFor(stored, 'thumb0')).toBe('thumb0_k3j2h1x9q0.bin')
+    expect(storedFileFor(stored, 'file1')).toBe('file1.bin')
+    expect(storedFileFor(stored, 'file2')).toBeUndefined()
+  })
 })

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { decryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { getActivePinia } from 'pinia'
 import { Notify } from 'quasar'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
@@ -56,6 +58,8 @@ const loadExtra = () => {
 }
 
 const load = async () => {
+  // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików.
+  await adminClient.ensureFileToken()
   if (!chat.rooms.length) await chat.loadRooms()
   await chat.loadMessages(roomId.value)
   chat.ensureRealtime()
@@ -93,6 +97,14 @@ const fileUrlResolver = (msg: ChatMessage, name: string): string => {
     return ''
   }
 }
+
+/** Załączniki E2E (ADR-0062): szyfrogram → `objectURL`, zwalniane po wyjściu z pokoju. */
+const fileDecryptor = createChatFileDecryptor({
+  fileUrl: fileUrlResolver,
+  decrypt: decryptAttachment,
+  beforeFetch: () => adminClient.ensureFileToken(),
+})
+onBeforeUnmount(() => fileDecryptor.dispose())
 
 const handlePublishNews = async (payload: { title: string; body: string }): Promise<void> => {
   const result = await adminRepos.news.create({
@@ -304,6 +316,7 @@ const handleOpenDirect = async (userId: string) => {
     :sending="sending"
     :send-error="sendError"
     :file-url-resolver="fileUrlResolver"
+    :file-decryptor="fileDecryptor"
     @back="router.push({ name: 'admin-chat' })"
     @clear-error="sendError = ''"
     @send-text="handleSendText"

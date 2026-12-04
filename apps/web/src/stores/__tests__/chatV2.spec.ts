@@ -181,13 +181,23 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@ordynariat/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
 
+  /** Pliki przekazane do `encrypt` (ADR-0062), w kolejności wywołań. */
+  const encryptedFiles: unknown[][] = ((globalThis as { __encryptedFiles?: unknown[][] }).__encryptedFiles ??=
+    [])
   /** Silnik E2E z atrapą kryptografii (ADR-0060): szyfrogram = `enc:` + tekst, bez sieci i IndexedDB. */
   class FakeE2ee {
     init = async () => 'ready' as const
     prepareRoom = async () => ({ state: 'ready' as const, version: 1 })
-    encrypt = async (_room: string, text: string) => ({ ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 })
+    encrypt = async (_room: string, text: string, files: unknown[] = []) => {
+      encryptedFiles.push(files)
+      return { ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 }
+    }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
+    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
+      text: await this.decrypt(room, m),
+      files: [],
+    })
   }
   return {
     ...actual,
@@ -314,6 +324,8 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     const pdfFile = new File(['%PDF-1.4'], 'regulamin.pdf', { type: 'application/pdf' })
     const fileRes = await store.sendFiles('r-g1', [pdfFile], 'file', 'Załącznik PDF')
     expect(fileRes?.ok).toBe(true)
+    // ADR-0062: serwer dostaje tylko szyfrogram `file0.bin`; nazwa, typ i klucz są w kopercie.
+    const sent = mocks.sendWithFiles.mock.calls.at(-1)![0] as { files: File[] }
     expect(mocks.sendWithFiles).toHaveBeenCalledWith(
       expect.objectContaining({
         room: 'r-g1',
@@ -321,8 +333,20 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
         type: 'file',
         body: '',
         cipher: { ciphertext: 'enc:Załącznik PDF', iv: 'iv', keyVersion: 1 },
-        files: [pdfFile],
       }),
+    )
+    expect(sent.files.map((f) => [f.name, f.type])).toEqual([['file0.bin', 'application/octet-stream']])
+    expect(new TextDecoder().decode(await sent.files[0]!.arrayBuffer())).not.toContain('%PDF')
+    const envelope = (globalThis as { __encryptedFiles?: unknown[][] }).__encryptedFiles!.at(-1)!
+    expect(envelope).toEqual([
+      expect.objectContaining({ id: 'file0', name: 'regulamin.pdf', type: 'application/pdf' }),
+    ])
+
+    // Bez podpisu też szyfrujemy: koperta niesie klucz pliku.
+    const bare = await store.sendFiles('r-g1', [pdfFile], 'file', '')
+    expect(bare?.ok).toBe(true)
+    expect(mocks.sendWithFiles).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cipher: { ciphertext: 'enc:', iv: 'iv', keyVersion: 1 } }),
     )
   })
 

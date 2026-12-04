@@ -13,7 +13,8 @@ test('CSP: connect-src, img-src i media-src dopuszczają API/blob/HF, script-src
   )
   assert.match(csp, /img-src [^;]*blob: [^;]*https:\/\/api\.example\.org:8443/)
   assert.match(csp, /media-src 'self' blob: https:\/\/api\.example\.org:8443/)
-  assert.match(csp, /frame-src 'self'/)
+  // ADR-0062: odszyfrowany PDF z czatu w podglądzie <iframe> jako objectURL.
+  assert.match(csp, /frame-src 'self' blob:/)
   assert.match(csp, /worker-src 'self' blob:/)
   assert.match(csp, /https:\/\/\*\.tile\.openstreetmap\.org/)
   assert.doesNotMatch(csp, /(?<!wasm-)unsafe-eval/)

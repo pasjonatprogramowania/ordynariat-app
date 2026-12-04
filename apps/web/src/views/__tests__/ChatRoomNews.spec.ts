@@ -84,7 +84,7 @@ const sessionState = {
 vi.mock('@/stores/chat', () => ({ useChatStore: () => chatState }))
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => sessionState,
-  sessionClient: { fileUrl: () => '' },
+  sessionClient: { fileUrl: () => '', ensureFileToken: async () => '' },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({

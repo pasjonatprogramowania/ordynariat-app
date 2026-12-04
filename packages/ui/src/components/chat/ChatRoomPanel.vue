@@ -14,6 +14,7 @@ import {
   type ChatRoomColor,
   type ChatRoomPref,
   type ChatAttendanceCheck,
+  type EncryptedFileMeta,
 } from '@ordynariat/shared'
 import {
   QBanner,
@@ -37,7 +38,9 @@ import {
   QTabs,
 } from 'quasar'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import type { ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
 import {
+  attachmentEntries,
   classifyAttachmentKind,
   determineMessageTypeForFiles,
   extractMentionsFromBody,
@@ -101,6 +104,8 @@ const props = withDefaults(
     /** Tryb tylko do odczytu (np. opiekun): brak reakcji, odpowiedzi i wysyłania. */
     readOnly?: boolean
     fileUrlResolver: (msg: ChatMessage, filename: string) => string
+    /** Załączniki E2E (ADR-0062): odszyfrowanie do `objectURL`; brak = tylko jawne załączniki. */
+    fileDecryptor?: ChatFileDecryptor
   }>(),
   {
     room: null,
@@ -513,14 +518,21 @@ const allResolvedAttachments = computed(() => {
     kind: ChatAttachmentKind
   }> = []
   for (const m of props.messages) {
-    for (const att of m.attachments || []) {
-      const url = props.fileUrlResolver(m, att)
-      if (!url) continue
+    const decryptor = props.fileDecryptor
+    // Zakładka Media: zdjęcia E2E z miniatury (kafelki), reszta z pełnego pliku.
+    const preview = decryptor && {
+      url: (msg: ChatMessage, meta: EncryptedFileMeta) =>
+        meta.type.startsWith('image/') ? decryptor.thumbUrl(msg, meta) : decryptor.url(msg, meta),
+    }
+    for (const entry of attachmentEntries(m, props.fileUrlResolver, preview || undefined)) {
+      if (!entry.url) continue
       list.push({
         message: m,
-        file: att,
-        url,
-        kind: mediaKind(att) ?? classifyAttachmentKind(att, '', m.type),
+        file: entry.file,
+        url: entry.url,
+        kind: entry.meta
+          ? classifyAttachmentKind(entry.file, entry.mime)
+          : (mediaKind(entry.file) ?? classifyAttachmentKind(entry.file, '', m.type)),
       })
     }
   }
@@ -1122,6 +1134,7 @@ const toggleSystemDetails = (id: string) => {
                     v-if="m.attachments.length"
                     :message="m"
                     :file-url-resolver="fileUrlResolver"
+                    :file-decryptor="fileDecryptor"
                   />
 
                   <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">

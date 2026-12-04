@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ChatCryptoError, FILE_CHUNK_BYTES } from '@ordynariat/shared'
-import { decryptAttachment, encryptAttachment, storedFileFor } from './attachments.js'
+import { decryptAttachment, encryptAttachment, sealAttachments } from './attachments.js'
 
 const MARKER = 'ORDYNARIAT-ATTACHMENT-MARKER'
 const textOf = async (b: Blob): Promise<string> => new TextDecoder().decode(await b.arrayBuffer())
@@ -65,12 +65,35 @@ describe('encryptAttachment / decryptAttachment', () => {
   })
 })
 
-describe('storedFileFor', () => {
-  it('mapuje id koperty na nazwę nadaną przez PocketBase (sufiks losowy)', () => {
-    const stored = ['thumb0_k3j2h1x9q0.bin', 'file0_ab12cd34ef.bin', 'file10_zz12345678.bin', 'file1.bin']
-    expect(storedFileFor(stored, 'file0')).toBe('file0_ab12cd34ef.bin')
-    expect(storedFileFor(stored, 'thumb0')).toBe('thumb0_k3j2h1x9q0.bin')
-    expect(storedFileFor(stored, 'file1')).toBe('file1.bin')
-    expect(storedFileFor(stored, 'file2')).toBeUndefined()
+describe('sealAttachments', () => {
+  const img = (n: number) => new File([`img-${n}`], `foto${n}.jpg`, { type: 'image/jpeg' })
+  const thumbOf = async (f: File) =>
+    f.type.startsWith('image/') ? new Blob([`t-${f.name}`], { type: 'image/webp' }) : undefined
+
+  it('pliki do wysłania mają tylko nazwy .bin i typ octet-stream; koperta ma nazwy i klucze', async () => {
+    const pdf = new File([MARKER], 'Plan dnia.pdf', { type: 'application/pdf' })
+    const { files, uploads } = await sealAttachments([pdf, img(1)], thumbOf)
+    expect(uploads.map((u) => u.name)).toEqual(['file0.bin', 'file1.bin', 'thumb1.bin'])
+    for (const u of uploads) {
+      expect(u.type).toBe('application/octet-stream')
+      expect(await textOf(u)).not.toContain(MARKER)
+    }
+    expect(files.map((f) => [f.id, f.name, f.thumb?.id])).toEqual([
+      ['file0', 'Plan dnia.pdf', undefined],
+      ['file1', 'foto1.jpg', 'thumb1'],
+    ])
+  })
+
+  it('miniatury tylko do limitu 10 plików w wiadomości (oryginały mają pierwszeństwo)', async () => {
+    const { files, uploads } = await sealAttachments(
+      Array.from({ length: 8 }, (_, i) => img(i)),
+      thumbOf,
+    )
+    expect(uploads).toHaveLength(10)
+    expect(files.filter((f) => f.thumb)).toHaveLength(2)
+  })
+
+  it('odrzuca więcej niż 10 plików', async () => {
+    await expect(sealAttachments(Array.from({ length: 11 }, (_, i) => img(i)))).rejects.toThrow()
   })
 })

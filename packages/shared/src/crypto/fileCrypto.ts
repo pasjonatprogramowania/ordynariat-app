@@ -97,3 +97,10 @@ export async function* decryptFileChunks(
   }
   if (!sawLast) throw new ChatCryptoError('decrypt_failed', 'Nie można odszyfrować pliku.')
 }
+
+/**
+ * Nazwa w magazynie dla `id` z koperty: PocketBase dopisuje `_<10 znaków>` (`file0_ab12cd34ef.bin`).
+ * Nazwy krótsze niż 3 znaki dostają losowe znaki bez separatora, stąd `file<i>`, nie `f<i>`.
+ */
+export const storedFileFor = (attachments: readonly string[], id: string): string | undefined =>
+  attachments.find((name) => name === `${id}.bin` || name.startsWith(`${id}_`))

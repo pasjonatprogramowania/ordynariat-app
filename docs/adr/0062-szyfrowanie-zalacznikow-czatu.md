@@ -40,7 +40,9 @@ z kluczem i metadanymi pliku zapisanymi w zaszyfrowanej treści wiadomości (`f`
 6. **Odczyt:** klient pobiera szyfrogram (token pliku jak dotąd; nieczłonek dostaje 403/404 z reguł pliku),
    odszyfrowuje strumieniowo kawałek po kawałku do `Blob` i pokazuje przez `URL.createObjectURL`
    (zwalniany po odmontowaniu). Zdjęcia w czacie z miniatury; pełny plik przy otwarciu. Klucze plików
-   żyją tylko w pamięci po odszyfrowaniu koperty.
+   żyją tylko w pamięci po odszyfrowaniu koperty. Pobranie szyfrogramu podpisuje token plików
+   (`POST /api/files/token`, ważny 180 s; PocketBase nie przyjmuje tokenu sesji dla plików chronionych).
+   CSP: `img-src` i `media-src` już mają `blob:`; `frame-src` dostaje `blob:` dla podglądu PDF.
 7. **Cache i kolejka:** cache wiadomości w IndexedDB trzyma szyfrogram koperty (ADR-0060 pkt 11), więc
    także klucze plików tylko w postaci zaszyfrowanej. Pliki nie są wysyłane z kolejki offline (bez zmian:
    wysyłka plików wymaga sieci); pobrany szyfrogram pliku nie jest zapisywany jawnie na dysku.

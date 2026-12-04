@@ -1,4 +1,10 @@
-import type { ChatDirectoryEntry, ChatMessage, ChatPin, ChatRoom } from '@ordynariat/shared'
+import type {
+  ChatDirectoryEntry,
+  ChatMessage,
+  ChatPin,
+  ChatRoom,
+  EncryptedFileMeta,
+} from '@ordynariat/shared'
 
 export type ChatBodySegment =
   | { type: 'text'; value: string }
@@ -242,3 +248,40 @@ export function determineMessageTypeForFiles(
   }
   return 'file'
 }
+
+/** Szyfrogram załącznika w magazynie (ADR-0062): `file<i>`/`thumb<i>` + sufiks PocketBase. */
+const ENCRYPTED_STORED_RE = /^(file|thumb)\d{1,2}(_[a-z0-9]{10})?\.bin$/i
+
+export interface ChatAttachmentEntry {
+  /** Nazwa do wyświetlenia i rozpoznania rodzaju (z koperty albo z magazynu). */
+  file: string
+  mime: string
+  url: string
+  meta?: EncryptedFileMeta
+}
+
+/**
+ * Załączniki wiadomości do wyświetlenia: zaszyfrowane z koperty (URL z deszyfratora, `''` do czasu
+ * odszyfrowania), jawne sprzed ADR-0062 jak dotąd. Szyfrogramów `.bin` bez klucza nie pokazujemy.
+ */
+export function attachmentEntries(
+  msg: ChatMessage,
+  fileUrlResolver?: (msg: ChatMessage, filename: string) => string,
+  decryptor?: { url(msg: ChatMessage, meta: EncryptedFileMeta): string },
+): ChatAttachmentEntry[] {
+  if (msg.encryptedFiles?.length) {
+    return msg.encryptedFiles.map((meta) => ({
+      file: meta.name,
+      mime: meta.type,
+      url: decryptor?.url(msg, meta) ?? '',
+      meta,
+    }))
+  }
+  return (msg.attachments || [])
+    .filter((name) => !ENCRYPTED_STORED_RE.test(name))
+    .map((name) => ({ file: name, mime: '', url: fileUrlResolver ? fileUrlResolver(msg, name) : name }))
+}
+
+/** Wiadomość ma zaszyfrowane załączniki, ale na tym urządzeniu brak klucza (koperta nieodszyfrowana). */
+export const hasLockedAttachments = (msg: ChatMessage): boolean =>
+  !msg.encryptedFiles?.length && (msg.attachments || []).some((name) => ENCRYPTED_STORED_RE.test(name))

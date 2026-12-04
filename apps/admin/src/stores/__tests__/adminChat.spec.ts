@@ -4,6 +4,23 @@ import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
   activeId: 'pg1',
+  sendWithFiles: vi.fn(async (p: { room: string }) => ({
+    ok: true as const,
+    data: {
+      id: 'm-file',
+      room: p.room,
+      author: 'u-adm',
+      authorName: 'Organizator',
+      body: '',
+      type: 'file' as const,
+      attachments: ['file0_abcdefghij.bin'],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      mentions: [],
+    },
+  })),
   roomsList: vi.fn(async (pid: string) => ({
     ok: true,
     data:
@@ -68,13 +85,23 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ordynariat/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
+  /** Pliki przekazane do `encrypt` (ADR-0062), w kolejności wywołań. */
+  const encryptedFiles: unknown[][] = ((globalThis as { __encryptedFiles?: unknown[][] }).__encryptedFiles ??=
+    [])
   /** Silnik E2E z atrapą kryptografii (ADR-0060): bez sieci i IndexedDB. */
   class FakeE2ee {
     init = async () => 'ready' as const
     prepareRoom = async () => ({ state: 'ready' as const, version: 1 })
-    encrypt = async (_room: string, text: string) => ({ ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 })
+    encrypt = async (_room: string, text: string, files: unknown[] = []) => {
+      encryptedFiles.push(files)
+      return { ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 }
+    }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
+    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
+      text: await this.decrypt(room, m),
+      files: [],
+    })
   }
   return {
     ...actual,
@@ -113,7 +140,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
             : { page: 1, perPage: 30, totalItems: 0, totalPages: 0, items: [] },
         })),
         sendText: vi.fn(),
-        sendWithFiles: vi.fn(),
+        sendWithFiles: mocks.sendWithFiles,
         sendPollMessage: vi.fn(),
       },
       reactions: { listByMessage: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
@@ -176,6 +203,24 @@ describe('useAdminChatStore', () => {
     expect(store.rooms).toHaveLength(1)
     expect(store.rooms[0]?.pilgrimage).toBe('pg2')
     expect(store.messagesByRoom['r-g1']).toBeUndefined()
+  })
+
+  it('szyfruje załączniki (ADR-0062): na serwer tylko file<i>.bin, koperta z nazwą i kluczem', async () => {
+    const store = useAdminChatStore()
+    await store.loadRooms()
+    const pdf = new File(['%PDF-1.4'], 'komunikat.pdf', { type: 'application/pdf' })
+    const res = await store.sendFiles('r-g1', [pdf], 'file', '')
+    expect(res.ok).toBe(true)
+    const sent = mocks.sendWithFiles.mock.calls.at(-1)![0] as unknown as {
+      files: File[]
+      type: string
+      cipher?: unknown
+    }
+    expect(sent.type).toBe('file')
+    expect(sent.cipher).toBeDefined()
+    expect(sent.files.map((f) => f.name)).toEqual(['file0.bin'])
+    const local = store.messagesByRoom['r-g1']?.find((m) => m.id === 'm-file')
+    expect(local?.encryptedFiles?.[0]).toMatchObject({ id: 'file0', name: 'komunikat.pdf' })
   })
 
   it('dekoduje zdarzenia SSE chat_messages w panelu admina przez toChatMessage', async () => {

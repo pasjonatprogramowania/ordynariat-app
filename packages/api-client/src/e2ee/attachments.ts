@@ -84,9 +84,28 @@ export async function decryptAttachment(
   return new Blob(parts, { type })
 }
 
+const MAX_UPLOADS = 10
+
 /**
- * Nazwa w magazynie dla `id` z koperty: PocketBase dopisuje `_<10 znaków>` (`file0_ab12cd34ef.bin`).
- * Nazwy krótsze niż 3 znaki dostają losowe znaki bez separatora, stąd `file<i>`, nie `f<i>`.
+ * Pliki wiadomości → wpisy koperty i pliki do wysłania. Miniatury (np. `toWebpFile(f, 320)`) dokładamy,
+ * dopóki mieszczą się w limicie 10 plików na wiadomość; oryginały mają pierwszeństwo.
  */
-export const storedFileFor = (attachments: readonly string[], id: string): string | undefined =>
-  attachments.find((name) => name === `${id}.bin` || name.startsWith(`${id}_`))
+export async function sealAttachments(
+  files: readonly File[],
+  makeThumb?: (file: File) => Promise<Blob | undefined>,
+): Promise<{ files: EncryptedFileMeta[]; uploads: File[] }> {
+  if (files.length > MAX_UPLOADS) throw new Error('Zbyt wiele załączników.')
+  let thumbSlots = MAX_UPLOADS - files.length
+  const metas: EncryptedFileMeta[] = []
+  const uploads: File[] = []
+  for (const [index, file] of files.entries()) {
+    const thumb = thumbSlots > 0 && makeThumb ? await makeThumb(file) : undefined
+    if (thumb) thumbSlots--
+    const { meta, blobs } = await encryptAttachment(file, { index, name: file.name, thumb })
+    metas.push(meta)
+    for (const b of blobs) uploads.push(new File([b.blob], b.name, { type: STORED_TYPE }))
+  }
+  // Kolejność: oryginały, potem miniatury (mapowanie i tak idzie po nazwie, nie po pozycji).
+  uploads.sort((a, b) => Number(a.name.startsWith('thumb')) - Number(b.name.startsWith('thumb')))
+  return { files: metas, uploads }
+}

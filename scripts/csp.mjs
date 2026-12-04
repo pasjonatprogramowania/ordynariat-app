@@ -42,7 +42,7 @@ export const buildCsp = (rawApiUrl) => {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${origin} https://*.tile.openstreetmap.org https://tile.openstreetmap.org`,
     `media-src 'self' blob: ${origin}`,
-    "frame-src 'self'",
+    "frame-src 'self' blob:",
     "font-src 'self'",
     `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co`,
     "object-src 'none'",

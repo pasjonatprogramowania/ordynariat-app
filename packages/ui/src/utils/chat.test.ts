@@ -11,7 +11,10 @@ import {
   isPinActive,
   messageMentionsUser,
   parseBodySegments,
+  attachmentEntries,
+  hasLockedAttachments,
 } from './chat.js'
+import type { ChatMessage } from '@ordynariat/shared'
 
 describe('chat UI utils', () => {
   it('klasyfikuje załączniki dowolnego typu i mieszane listy plików', () => {
@@ -156,5 +159,50 @@ describe('chat UI utils', () => {
         'u1',
       ),
     ).toBe(true)
+  })
+})
+
+describe('attachmentEntries (ADR-0062)', () => {
+  const msg = (over: Partial<ChatMessage>): ChatMessage => ({
+    id: 'm',
+    room: 'r',
+    author: 'a',
+    authorName: 'A',
+    body: '',
+    type: 'file',
+    attachments: [],
+    linkUrls: [],
+    dmParticipants: [],
+    mentions: [],
+    pilgrimage: 'p',
+    ...over,
+  })
+  const meta = {
+    id: 'file0',
+    name: 'Plan dnia.pdf',
+    type: 'application/pdf',
+    size: 10,
+    key: 'k',
+    nonce: 'n',
+  }
+
+  it('zaszyfrowane: nazwa i typ z koperty, URL z deszyfratora; miniatury nie są osobnymi pozycjami', () => {
+    const m = msg({ attachments: ['file0_abcdefghij.bin', 'thumb0_abcdefghij.bin'], encryptedFiles: [meta] })
+    const entries = attachmentEntries(m, () => 'https://x/plain', { url: () => 'blob:1' })
+    expect(entries).toEqual([{ file: 'Plan dnia.pdf', mime: 'application/pdf', url: 'blob:1', meta }])
+  })
+
+  it('jawne (sprzed ADR-0062): jak dotąd, URL z resolvera', () => {
+    const m = msg({ attachments: ['plan_abcdefghij.pdf'] })
+    expect(attachmentEntries(m, (_m, f) => `https://x/${f}`)).toEqual([
+      { file: 'plan_abcdefghij.pdf', mime: '', url: 'https://x/plan_abcdefghij.pdf' },
+    ])
+    expect(hasLockedAttachments(m)).toBe(false)
+  })
+
+  it('szyfrogram bez klucza na urządzeniu: żadnych pozycji .bin do pobrania, stan „zablokowany”', () => {
+    const m = msg({ attachments: ['file0_abcdefghij.bin'] })
+    expect(attachmentEntries(m, (_m, f) => `https://x/${f}`)).toEqual([])
+    expect(hasLockedAttachments(m)).toBe(true)
   })
 })

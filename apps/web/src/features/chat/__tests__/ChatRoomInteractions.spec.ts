@@ -115,7 +115,7 @@ vi.mock('@/stores/chat', () => ({
 
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => ({ userId: 'u-me', user: { id: 'u-me', role: 'user' } }),
-  sessionClient: { fileUrl: () => '' },
+  sessionClient: { fileUrl: () => '', ensureFileToken: async () => '' },
 }))
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
