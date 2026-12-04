@@ -23,6 +23,51 @@ afterEach(() => {
 })
 
 describe('PocketBaseClient', () => {
+  describe('pliki chronione (token plików, nie token sesji)', () => {
+    const nowS = () => Math.floor(Date.now() / 1000)
+
+    it('fileUrl podpisuje adres tokenem plików z POST /api/files/token', async () => {
+      const fileToken = fakeJwt({ type: 'file', exp: nowS() + 180 })
+      const { calls } = installFetch(() => jsonResponse({ token: fileToken }))
+      const api = client()
+      api.setToken('session-token')
+
+      await api.ensureFileToken()
+
+      expect(calls[0]?.url).toContain('/api/files/token')
+      expect(calls[0]?.method).toBe('POST')
+      expect(calls[0]?.headers.Authorization).toBe('session-token')
+      const url = new URL(api.fileUrl('chat_messages', 'm1', 'file0_abcdefghij.bin'))
+      expect(url.searchParams.get('token')).toBe(fileToken)
+    })
+
+    it('token plików żyje 180 s: bliski wygaśnięcia jest odświeżany, świeży używany ponownie', async () => {
+      let exp = nowS() + 10
+      const { calls } = installFetch(() => jsonResponse({ token: fakeJwt({ type: 'file', exp }) }))
+      const api = client()
+      api.setToken('session-token')
+
+      await api.ensureFileToken()
+      exp = nowS() + 180
+      await api.ensureFileToken()
+      await api.ensureFileToken()
+
+      expect(calls).toHaveLength(2)
+    })
+
+    it('zmiana sesji unieważnia token plików', async () => {
+      const { calls } = installFetch(() =>
+        jsonResponse({ token: fakeJwt({ type: 'file', exp: nowS() + 180 }) }),
+      )
+      const api = client()
+      api.setToken('a')
+      await api.ensureFileToken()
+      api.setToken('b')
+      await api.ensureFileToken()
+      expect(calls.map((c) => c.headers.Authorization)).toEqual(['a', 'b'])
+    })
+  })
+
   it('wysyła filtr i paginację w zapytaniu', async () => {
     const { calls } = installFetch(() =>
       jsonResponse({ page: 1, perPage: 200, totalItems: 0, totalPages: 0, items: [] }),
