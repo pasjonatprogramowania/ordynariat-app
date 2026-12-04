@@ -44,6 +44,18 @@ function extractLinks(text) {
 function parseStringArray(raw) {
   if (!raw) return []
   var list = []
+  // Pole JSON w PocketBase JSVM wraca jako tablica bajtów (types.JSONRaw) — dekodujemy do tekstu JSON.
+  if (
+    Array.isArray(raw) &&
+    raw.length > 0 &&
+    raw.every(function (b) {
+      return typeof b === 'number'
+    })
+  ) {
+    var text = ''
+    for (var b = 0; b < raw.length; b++) text += String.fromCharCode(raw[b])
+    raw = text
+  }
   if (Array.isArray(raw)) {
     list = raw
   } else if (typeof raw === 'string') {

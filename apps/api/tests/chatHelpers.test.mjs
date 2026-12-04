@@ -40,6 +40,13 @@ test('normalizeMentions wykrywa @all/@wszyscy oraz poprawną listę ID', () => {
   assert.deepEqual(helpers.normalizeMentions(null, 'zwykła wiadomość'), [])
 })
 
+test('normalizeMentions dekoduje pole JSON zwracane przez PocketBase jako tablica bajtów (ADR-0060: serwer nie widzi treści)', () => {
+  const bytes = (s) => Array.from(Buffer.from(s, 'utf8'))
+  assert.deepEqual(helpers.normalizeMentions(bytes('["all"]'), ''), ['all'])
+  assert.deepEqual(helpers.normalizeMentions(bytes('["u1","u2"]'), ''), ['u1', 'u2'])
+  assert.deepEqual(helpers.normalizeMentions(bytes('[]'), ''), [])
+})
+
 test('computeExpiresAt oblicza presety wygasania i obsługuje bezterminowo', () => {
   const base = Date.parse('2026-11-12T10:00:00.000Z')
   assert.equal(helpers.computeExpiresAt('24h', base), '2026-11-13T10:00:00.000Z')

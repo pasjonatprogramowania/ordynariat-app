@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
+import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { getActivePinia } from 'pinia'
 import { Notify } from 'quasar'
@@ -259,6 +260,23 @@ const handleOpenDirect = async (userId: string) => {
 </script>
 
 <template>
+  <ChatE2eeDialog
+    :recovery-code="chat.e2eeRecoveryCode ?? null"
+    :needs-recovery="chat.e2eeIdentity === 'needs_recovery'"
+    :busy="chat.e2eeBusy ?? false"
+    :error="chat.e2eeError ?? ''"
+    @ack="chat.ackE2eeRecoveryCode()"
+    @recover="
+      async (code: string) => {
+        if (await chat.recoverE2ee(code)) await chat.ensureE2eeRoom(roomId)
+      }
+    "
+    @reset="
+      async () => {
+        if (await chat.resetE2eeIdentity()) await chat.ensureE2eeRoom(roomId)
+      }
+    "
+  />
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"
@@ -280,6 +298,7 @@ const handleOpenDirect = async (userId: string) => {
     :existing-folders="existingFolders"
     :official-phone="officialPhone"
     :offline="false"
+    :e2ee-state="chat.e2eeRoomState?.[roomId]"
     :realtime-connected="chat.realtimeConnected ?? true"
     :loading="loading"
     :sending="sending"

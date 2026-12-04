@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { loginAs, makePilgrimageApi, superToken, uid } from './_auth.mjs'
+import { cipherFields, enc } from './_e2ee.mjs'
 
 test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
   const sink = await startSink(1039)
@@ -98,7 +99,7 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
 
     const message = await api('POST', '/api/collections/chat_messages/records', u1.token, {
       room: pilgrimageRoom.id,
-      body: 'Wiadomość https://ordynariat.pl',
+      ...(await enc(base, su, pilgrimageRoom.id, u1.user.id, 'm1')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
@@ -223,7 +224,7 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
     assert.equal(guardianRooms.body.items.length, 2, 'opiekun grupy A widzi 2 pokoje')
     const guardianGroupBMsg = await api('POST', '/api/collections/chat_messages/records', guardian.token, {
       room: groupBRoom.id,
-      body: 'Próba wpisu do obcej grupy',
+      ...(await enc(base, su, groupBRoom.id, guardian.user.id, 'm2')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: groupB.body.id,
@@ -389,7 +390,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
 
     const adminWriteG3 = await api('POST', '/api/collections/chat_messages/records', adminUser.token, {
       room: g3Room.id,
-      body: 'Powitanie od organizatora w G3',
+      ...(await enc(base, su, g3Room.id, adminUser.user.id, 'm3')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: g3.body.id,
@@ -461,7 +462,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
 
     const dmMsg = await api('POST', '/api/collections/chat_messages/records', p1.token, {
       room: dm1.body.id,
-      body: 'Poufna wiadomość 1-na-1',
+      ...(await enc(base, su, dm1.body.id, p1.user.id, 'm4')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
@@ -529,7 +530,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
       assert.equal(listDmPins.body.items.length, 0, `${label} nie widzi przypięć z cudzego DM`)
       const writeDm = await api('POST', '/api/collections/chat_messages/records', tok, {
         room: dm1.body.id,
-        body: 'Próba włamania do DM',
+        ...cipherFields('intruder'),
         type: 'text',
         pilgrimage: pilgrimage.id,
         group: '',
@@ -541,7 +542,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
     // (e) Cytowanie (reply_to) + wzmianki (@all) oraz blokada fałszywej wiadomości system
     const p1PgMsg = await api('POST', '/api/collections/chat_messages/records', p1.token, {
       room: pgRoom.id,
-      body: 'Startujemy z placu o 7:00',
+      ...(await enc(base, su, pgRoom.id, p1.user.id, 'm5')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
@@ -551,22 +552,23 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
 
     const p2Reply = await api('POST', '/api/collections/chat_messages/records', p2.token, {
       room: pgRoom.id,
-      body: '@all Bądźcie 10 min wcześniej!',
+      ...(await enc(base, su, pgRoom.id, p2.user.id, 'm6')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
       author_name: '',
+      mentions: ['all'],
       reply_to: p1PgMsg.body.id,
     })
     assert.equal(p2Reply.status, 200)
     assert.equal(p2Reply.body.reply_to, p1PgMsg.body.id)
     assert.equal(p2Reply.body.reply_author_name, 'Jan K.')
-    assert.ok(p2Reply.body.reply_preview.includes('Startujemy'))
+    assert.equal(p2Reply.body.reply_preview, '', 'ADR-0060: podgląd cytatu uzupełnia klient po odszyfrowaniu')
     assert.deepEqual(p2Reply.body.mentions, ['all'])
 
     const crossRoomReply = await api('POST', '/api/collections/chat_messages/records', p1.token, {
       room: pgRoom.id,
-      body: 'Próba cytowania z innego pokoju',
+      ...(await enc(base, su, pgRoom.id, p1.user.id, 'm7')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
@@ -695,7 +697,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
 
     const p1NotifyMsg = await api('POST', '/api/collections/chat_messages/records', p1.token, {
       room: pgRoom.id,
-      body: 'Sprawdzenie wyciszenia powiadomień',
+      ...(await enc(base, su, pgRoom.id, p1.user.id, 'm8')),
       type: 'text',
       pilgrimage: pilgrimage.id,
       group: '',
@@ -726,7 +728,9 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
     form.append('pilgrimage', pilgrimage.id)
     form.append('group', g1.id)
     form.append('type', 'file')
-    form.append('body', 'Pakiet załączników wieloformatowych')
+    // ADR-0060: podpis załączników też jest szyfrogramem (same pliki zostają jawne do osobnego PR).
+    for (const [k, v] of Object.entries(await enc(base, su, g1Room.id, p1.user.id, 'upload')))
+      form.append(k, String(v))
     form.append('attachments', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'instrukcja.pdf')
     form.append(
       'attachments',

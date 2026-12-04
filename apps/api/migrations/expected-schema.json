@@ -90,9 +90,12 @@
         "author": "relation",
         "author_name": "text",
         "body": "text",
+        "ciphertext": "text",
         "created": "autodate",
         "dm_participants": "relation",
         "group": "relation",
+        "iv": "text",
+        "key_version": "number",
         "link_urls": "json",
         "mentions": "json",
         "pilgrimage": "relation",
@@ -481,15 +484,15 @@
     "idempotency_keys": {
       "type": "base",
       "fields": {
-        "owner": "text",
-        "key": "text",
         "collection": "text",
-        "record_id": "text",
-        "created": "autodate"
+        "created": "autodate",
+        "key": "text",
+        "owner": "text",
+        "record_id": "text"
       },
       "indexes": [
-        "CREATE UNIQUE INDEX `idx_idempotency_owner_key` ON `idempotency_keys` (`owner`, `collection`, `key`)",
-        "CREATE INDEX `idx_idempotency_created` ON `idempotency_keys` (`created`)"
+        "CREATE INDEX `idx_idempotency_created` ON `idempotency_keys` (`created`)",
+        "CREATE UNIQUE INDEX `idx_idempotency_owner_key` ON `idempotency_keys` (`owner`, `collection`, `key`)"
       ],
       "listRule": null,
       "viewRule": null,
@@ -611,8 +614,8 @@
         "CREATE INDEX `idx_participants_pilgrimage` ON `participants` (`pilgrimage`)",
         "CREATE INDEX `idx_participants_status` ON `participants` (`status`)",
         "CREATE INDEX `idx_participants_user` ON `participants` (`user`)",
-        "CREATE UNIQUE INDEX `idx_participants_user_pilgrimage_active` ON `participants` (`user`, `pilgrimage`) WHERE `user` != '' AND `status` != 'cancelled'",
-        "CREATE UNIQUE INDEX `idx_participants_email_pilgrimage_active` ON `participants` (lower(`email`), `pilgrimage`) WHERE `email` != '' AND `status` != 'cancelled'"
+        "CREATE UNIQUE INDEX `idx_participants_email_pilgrimage_active` ON `participants` (lower(`email`), `pilgrimage`) WHERE `email` != '' AND `status` != 'cancelled'",
+        "CREATE UNIQUE INDEX `idx_participants_user_pilgrimage_active` ON `participants` (`user`, `pilgrimage`) WHERE `user` != '' AND `status` != 'cancelled'"
       ],
       "listRule": "@request.auth.is_superadmin = true || (@request.auth.id != \"\" && user = @request.auth.id) || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && pilgrimage = @request.auth.assigned_pilgrimage)",
       "viewRule": "@request.auth.is_superadmin = true || (@request.auth.id != \"\" && user = @request.auth.id) || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group = @request.auth.guardian_group && pilgrimage = @request.auth.assigned_pilgrimage)",

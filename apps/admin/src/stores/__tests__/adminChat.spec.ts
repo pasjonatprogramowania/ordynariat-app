@@ -68,8 +68,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ordynariat/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
+  /** Silnik E2E z atrapą kryptografii (ADR-0060): bez sieci i IndexedDB. */
+  class FakeE2ee {
+    init = async () => 'ready' as const
+    prepareRoom = async () => ({ state: 'ready' as const, version: 1 })
+    encrypt = async (_room: string, text: string) => ({ ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 })
+    decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
+      m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
+  }
   return {
     ...actual,
+    ChatE2ee: FakeE2ee,
+    createChatKeyTransport: () => ({}),
+    createIndexedDbKeyStore: () => ({}),
     createChatRepositories: () => ({
       rooms: { listByPilgrimage: mocks.roomsList },
       messages: {
@@ -169,7 +180,7 @@ describe('useAdminChatStore', () => {
 
   it('dekoduje zdarzenia SSE chat_messages w panelu admina przez toChatMessage', async () => {
     const { RealtimeClient } = await import('@ordynariat/api-client')
-    const handlers: Record<string, (ev: { action: string; record: unknown }) => void> = {}
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
     const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
       handlers[topic] = cb
       return () => {}
@@ -179,7 +190,7 @@ describe('useAdminChatStore', () => {
     await store.loadRooms()
     store.ensureRealtime()
 
-    handlers.chat_messages?.({
+    await handlers.chat_messages?.({
       action: 'create',
       record: {
         id: 'm-adm-sse',

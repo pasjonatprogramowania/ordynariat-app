@@ -1,0 +1,271 @@
+/**
+ * Orkiestracja czatu E2E po stronie klienta (ADR-0060): tożsamość, klucze pokoi,
+ * dystrybucja i rotacja, szyfrowanie/odszyfrowanie. Logika kryptograficzna jest w
+ * `@ordynariat/shared`; tu tylko przepływ danych przez transport i lokalny magazyn.
+ */
+import {
+  ChatCryptoError,
+  createRecoveryBlob,
+  decryptMessage,
+  encryptMessage,
+  generateIdentity,
+  generatePassphrase,
+  generateRoomKey,
+  restoreIdentity,
+  toNonExtractable,
+  unwrapRoomKey,
+  wrapRoomKey,
+} from '@ordynariat/shared'
+import { ApiError } from '../http.js'
+import type { KeyStore } from './keyStore.js'
+
+export interface RoomKeyStatus {
+  currentVersion: number
+  rotationNeeded: boolean
+  members: Array<{ user: string; publicKey: string | null; versions: number[] }>
+}
+
+/** Granica sieciowa — implementacja PocketBase w `ChatKeysRepository`, atrapa w testach. */
+export interface ChatKeyTransport {
+  getRoomStatus(room: string): Promise<RoomKeyStatus>
+  getOwnRoomKey(room: string, version: number): Promise<string | null>
+  /** `false` = serwer odrzucił zapis (konflikt korzenia, rotacja zbędna, brak członkostwa). */
+  createRoomKey(input: {
+    room: string
+    user: string
+    keyVersion: number
+    wrappedKey: string
+    epochRoot: boolean
+  }): Promise<boolean>
+  deleteOwnRoomKeys(): Promise<void>
+  getPublicKey(): Promise<string | null>
+  publishPublicKey(publicKey: string): Promise<void>
+  getBackup(): Promise<string | null>
+  saveBackup(blob: string): Promise<void>
+}
+
+export type IdentityState = 'ready' | 'needs_setup' | 'needs_recovery' | 'unavailable'
+export interface RoomState {
+  /**
+   * `waiting`: brak klucza — ktoś z pokoju musi nas dopisać; `offline_no_key`: brak sieci i brak lokalnego klucza;
+   * `no_access`: serwer odmówił (nie jesteśmy członkiem pokoju, np. superadmin bez przypisania) — bez ponowień.
+   */
+  state: 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
+  version: number
+}
+export interface CipherFields {
+  ciphertext: string
+  iv: string
+  keyVersion: number
+}
+
+const MAX_WRAPS_PER_CALL = 100
+
+export class ChatE2ee {
+  private identity: { publicKey: string; privateKey: CryptoKey } | null = null
+  /** Rozpakowane, wyeksportowalne klucze — tylko w pamięci i tylko do dopisywania członków. */
+  private readonly extractable = new Map<string, CryptoKey>()
+
+  constructor(private readonly deps: { userId: string; transport: ChatKeyTransport; store: KeyStore }) {}
+
+  private get userId(): string {
+    return this.deps.userId
+  }
+
+  async init(): Promise<IdentityState> {
+    const local = await this.deps.store.getIdentity(this.userId)
+    let serverKey: string | null | undefined
+    try {
+      serverKey = await this.deps.transport.getPublicKey()
+    } catch {
+      serverKey = undefined // brak sieci
+    }
+    if (local) {
+      if (serverKey === undefined || serverKey === local.publicKey) {
+        this.identity = local
+        return 'ready'
+      }
+      // Na serwerze jest inny klucz (tożsamość zresetowana na innym urządzeniu) — lokalny jest nieaktualny.
+      await this.deps.store.clear(this.userId)
+      this.identity = null
+      return 'needs_recovery'
+    }
+    if (serverKey === undefined) return 'unavailable'
+    return serverKey ? 'needs_recovery' : 'needs_setup'
+  }
+
+  /** Pierwsze uruchomienie: zwraca kod odzyskiwania, który UI pokazuje JEDEN raz. */
+  async setup(): Promise<{ recoveryCode: string }> {
+    return this.createIdentity()
+  }
+
+  /** Utrata kodu i urządzenia: nowa tożsamość; stare kopie kluczy pokoi są usuwane i opakowywane na nowo. */
+  async resetIdentity(): Promise<{ recoveryCode: string }> {
+    await this.deps.transport.deleteOwnRoomKeys()
+    await this.deps.store.clear(this.userId)
+    this.extractable.clear()
+    return this.createIdentity()
+  }
+
+  private async createIdentity(): Promise<{ recoveryCode: string }> {
+    const fresh = await generateIdentity()
+    const recoveryCode = generatePassphrase()
+    const blob = await createRecoveryBlob(fresh.privateKey, recoveryCode)
+    const locked = await toNonExtractable(fresh.privateKey)
+    // Najpierw kopia, potem klucz publiczny — nie ma stanu „klucz bez możliwości odzysku".
+    await this.deps.transport.saveBackup(blob)
+    await this.deps.transport.publishPublicKey(fresh.publicKey)
+    const identity = { publicKey: fresh.publicKey, privateKey: locked }
+    await this.deps.store.putIdentity(this.userId, identity)
+    this.identity = identity
+    return { recoveryCode }
+  }
+
+  /** Nowe urządzenie: odtwarza klucz prywatny z kopii na serwerze i kodu odzyskiwania. */
+  async recover(code: string): Promise<void> {
+    const blob = await this.deps.transport.getBackup()
+    if (!blob) throw new ChatCryptoError('unsupported', 'Brak kopii klucza na serwerze.')
+    const privateKey = await restoreIdentity(blob, code)
+    const publicKey = await this.deps.transport.getPublicKey()
+    if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    const identity = { publicKey, privateKey }
+    await this.deps.store.putIdentity(this.userId, identity)
+    this.identity = identity
+  }
+
+  private requireIdentity(): { publicKey: string; privateKey: CryptoKey } {
+    if (!this.identity) throw new ChatCryptoError('no_key', 'Czat nie jest odblokowany na tym urządzeniu.')
+    return this.identity
+  }
+
+  /** Klucz pokoju z magazynu lub z własnej kopii na serwerze (rozpakowanej kluczem prywatnym). */
+  private async loadKey(room: string, version: number): Promise<CryptoKey | null> {
+    const cached = await this.deps.store.getRoomKey(this.userId, room, version)
+    if (cached) return cached
+    let wrapped: string | null
+    try {
+      wrapped = await this.deps.transport.getOwnRoomKey(room, version)
+    } catch {
+      return null
+    }
+    if (!wrapped) return null
+    const key = await unwrapRoomKey(wrapped, this.requireIdentity().privateKey, { room, version })
+    await this.deps.store.putRoomKey(this.userId, room, version, key)
+    return key
+  }
+
+  private async extractableKey(room: string, version: number): Promise<CryptoKey | null> {
+    const id = `${room}|${version}`
+    const hit = this.extractable.get(id)
+    if (hit) return hit
+    let wrapped: string | null
+    try {
+      wrapped = await this.deps.transport.getOwnRoomKey(room, version)
+    } catch {
+      return null
+    }
+    if (!wrapped) return null
+    const key = await unwrapRoomKey(
+      wrapped,
+      this.requireIdentity().privateKey,
+      { room, version },
+      { extractable: true },
+    )
+    this.extractable.set(id, key)
+    return key
+  }
+
+  /**
+   * Synchronizacja kluczy pokoju: tworzy pierwszą wersję lub rotuje po odejściu członka,
+   * a potem opakowuje klucze członkom, którzy ich jeszcze nie mają.
+   */
+  async prepareRoom(room: string): Promise<RoomState> {
+    const identity = this.requireIdentity()
+    let status: RoomKeyStatus
+    try {
+      status = await this.deps.transport.getRoomStatus(room)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) return { state: 'no_access', version: 0 }
+      const v = await this.deps.store.getLatestRoomVersion(this.userId, room)
+      return v > 0 ? { state: 'ready', version: v } : { state: 'offline_no_key', version: 0 }
+    }
+
+    let version = status.currentVersion
+    if (version === 0 || status.rotationNeeded) {
+      const next = version + 1
+      const key = await generateRoomKey()
+      const wrappedKey = await wrapRoomKey(key, identity.publicKey, { room, version: next })
+      const created = await this.deps.transport.createRoomKey({
+        room,
+        user: this.userId,
+        keyVersion: next,
+        wrappedKey,
+        epochRoot: true,
+      })
+      if (created) {
+        this.extractable.set(`${room}|${next}`, key)
+        const raw = await crypto.subtle.exportKey('raw', key)
+        const locked = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+        await this.deps.store.putRoomKey(this.userId, room, next, locked)
+      }
+      // Przegrany wyścig o korzeń albo sukces — w obu przypadkach odświeżamy stan z serwera.
+      status = await this.deps.transport.getRoomStatus(room)
+      version = status.currentVersion
+    }
+
+    if (!(await this.loadKey(room, version))) return { state: 'waiting', version }
+    await this.distribute(room, status)
+    return { state: 'ready', version }
+  }
+
+  private async distribute(room: string, status: RoomKeyStatus): Promise<void> {
+    let budget = MAX_WRAPS_PER_CALL
+    for (let v = 1; v <= status.currentVersion && budget > 0; v++) {
+      const missing = status.members.filter(
+        (m) => m.user !== this.userId && m.publicKey && !m.versions.includes(v),
+      )
+      if (missing.length === 0) continue
+      const key = await this.extractableKey(room, v)
+      if (!key) continue
+      for (const m of missing) {
+        if (budget-- <= 0) return
+        try {
+          const wrappedKey = await wrapRoomKey(key, m.publicKey!, { room, version: v })
+          await this.deps.transport.createRoomKey({
+            room,
+            user: m.user,
+            keyVersion: v,
+            wrappedKey,
+            epochRoot: false,
+          })
+        } catch {
+          // Niepoprawny klucz publiczny lub konflikt (ktoś był szybszy) — pomijamy adresata.
+        }
+      }
+    }
+  }
+
+  async encrypt(room: string, text: string): Promise<CipherFields> {
+    const version = await this.deps.store.getLatestRoomVersion(this.userId, room)
+    const key = version > 0 ? await this.deps.store.getRoomKey(this.userId, room, version) : null
+    if (!key) throw new ChatCryptoError('no_key', 'Brak klucza pokoju na tym urządzeniu.')
+    const enc = await encryptMessage(key, text, { room, version, author: this.userId })
+    return { ciphertext: enc.ciphertext, iv: enc.iv, keyVersion: version }
+  }
+
+  /** Wiadomości sprzed szyfrowania (`keyVersion` 0 / brak szyfrogramu) zwracają jawne `body`. */
+  async decrypt(
+    room: string,
+    msg: { ciphertext?: string; iv?: string; keyVersion?: number; author: string; body?: string },
+  ): Promise<string> {
+    const version = msg.keyVersion ?? 0
+    if (!msg.ciphertext || !msg.iv || version < 1) return msg.body ?? ''
+    const key = await this.loadKey(room, version)
+    if (!key) throw new ChatCryptoError('no_key', 'Brak klucza do tej wiadomości.')
+    return decryptMessage(
+      key,
+      { ciphertext: msg.ciphertext, iv: msg.iv },
+      { room, version, author: msg.author },
+    )
+  }
+}

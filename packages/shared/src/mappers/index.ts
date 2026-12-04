@@ -22,6 +22,8 @@ import type {
   ChatDirectoryResponse,
   ChatMessage,
   ChatPin,
+  ChatRoomKey,
+  ChatUserKey,
   ChatPinExpiryPreset,
   ChatPoll,
   ChatPollVote,
@@ -61,6 +63,8 @@ import {
   chatDirectoryResponseSchema,
   chatMessageRecordSchema,
   chatPinRecordSchema,
+  chatRoomKeyRecordSchema,
+  chatUserKeyRecordSchema,
   chatPollRecordSchema,
   chatPollVoteRecordSchema,
   chatReactionRecordSchema,
@@ -1125,6 +1129,9 @@ export const toChatMessage = (record: unknown): Result<ChatMessage> => {
     author: raw.author,
     authorName: raw.author_name,
     body: text(raw.body) ?? '',
+    ciphertext: text(raw.ciphertext),
+    iv: text(raw.iv),
+    keyVersion: number(raw.key_version) ?? 0,
     type: raw.type,
     attachments,
     linkUrls,
@@ -1141,6 +1148,28 @@ export const toChatMessage = (record: unknown): Result<ChatMessage> => {
     systemMeta,
     created: timestamp(raw.created),
     updated: timestamp(raw.updated),
+  })
+}
+
+export const toChatUserKey = (record: unknown): Result<ChatUserKey> => {
+  const parsed = chatUserKeyRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({ id: raw.id, user: raw.user, publicKey: raw.public_key })
+}
+
+export const toChatRoomKey = (record: unknown): Result<ChatRoomKey> => {
+  const parsed = chatRoomKeyRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    user: raw.user,
+    keyVersion: raw.key_version,
+    wrappedKey: raw.wrapped_key,
+    createdBy: raw.created_by,
+    epochRoot: raw.epoch_root === true,
   })
 }
 
@@ -1256,6 +1285,9 @@ export const toChatPollVote = (record: unknown): Result<ChatPollVote> => {
 export const toRawChatMessage = (msg: {
   room: string
   body?: string
+  ciphertext?: string
+  iv?: string
+  keyVersion?: number
   type?: string
   poll?: string
   pilgrimage: string
@@ -1266,6 +1298,9 @@ export const toRawChatMessage = (msg: {
   compact({
     room: msg.room,
     body: msg.body,
+    ciphertext: msg.ciphertext,
+    iv: msg.iv,
+    key_version: msg.keyVersion,
     type: msg.type ?? 'text',
     poll: msg.poll,
     pilgrimage: msg.pilgrimage,

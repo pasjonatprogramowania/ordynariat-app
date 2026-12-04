@@ -1,4 +1,5 @@
-// ADR-0048 / ADR-0049: walidacja wiadomości czatu, DM, cytowania, wzmianek, linków, last_message_at, push (z wyciszeniem).
+// ADR-0048 / ADR-0049 / ADR-0060: walidacja wiadomości czatu, DM, cytowania, wzmianek, last_message_at, push (z wyciszeniem).
+// ADR-0060: treść wiadomości jest szyfrogramem E2E — serwer jej nie parsuje, nie loguje i nie wysyła w push.
 console.log('HOOKLOAD chatMessages.pb.js')
 
 onRecordCreateRequest((e) => {
@@ -70,13 +71,43 @@ onRecordCreateRequest((e) => {
   if (type === 'system') fail('Wiadomość systemowa jest tworzona wyłącznie przez serwer.')
   if (allowedTypes.indexOf(type) === -1) fail('Nieprawidłowy typ wiadomości.')
 
-  if (type === 'text' || type === 'poll') {
-    if (!body && type === 'text') fail('Wiadomość nie może być pusta.')
+  // ADR-0060: treść użytkownika wyłącznie jako szyfrogram. Ankieta zachowuje jawne pytanie
+  // (jest też w chat_polls); wiadomości systemowe tworzy serwer poza tym hookiem.
+  var cipher = String(rec.get('ciphertext') || '')
+  var iv = String(rec.get('iv') || '')
+  var keyVersion = Number(rec.get('key_version') || 0)
+  var encrypted = cipher !== ''
+  if (encrypted) {
+    if (cipher.length < 40 || iv.length < 16) fail('Nieprawidłowy szyfrogram wiadomości.')
+    if (!(keyVersion >= 1) || Math.floor(keyVersion) !== keyVersion) fail('Nieprawidłowa wersja klucza.')
+    if (body) fail('Wiadomość zaszyfrowana nie może zawierać jawnego tekstu.')
+    var keyRows = []
+    try {
+      keyRows = $app.findRecordsByFilter(
+        'chat_room_keys',
+        'room = {:r} && user = {:u} && key_version = {:v}',
+        '',
+        1,
+        0,
+        { r: roomId, u: authId, v: keyVersion },
+      )
+    } catch (_e) {
+      keyRows = []
+    }
+    if (!keyRows || keyRows.length === 0)
+      fail('Nie masz klucza tego pokoju. Odśwież czat i spróbuj ponownie.')
+  } else {
+    rec.set('iv', '')
+    rec.set('key_version', 0)
+    if (type === 'text' || (body && type !== 'poll')) {
+      fail('Wiadomość musi być zaszyfrowana. Zaktualizuj aplikację i spróbuj ponownie.')
+    }
   }
   var cleanBody = body.length > helpers.MAX_BODY ? body.slice(0, helpers.MAX_BODY) : body
   rec.set('body', cleanBody)
 
-  var links = helpers.extractLinks(cleanBody)
+  // Serwer nie widzi treści, więc linki wykrywa klient po odszyfrowaniu.
+  var links = encrypted ? [] : helpers.extractLinks(cleanBody)
   rec.set('link_urls', links.length ? links : [])
 
   // Cytowanie / odpowiedź na wiadomość z tego samego pokoju
@@ -95,7 +126,9 @@ onRecordCreateRequest((e) => {
     var pType = String(parentMsg.get('type') || 'text')
     var pFallback = pType === 'poll' ? 'Ankieta' : pType === 'system' ? 'Informacja systemowa' : 'Załącznik'
     rec.set('reply_author_name', String(parentMsg.get('author_name') || 'Uczestnik'))
-    rec.set('reply_preview', helpers.formatShortPreview(pBody || pFallback, 160))
+    // Rodzic zaszyfrowany: podgląd uzupełnia klient lokalnie po odszyfrowaniu.
+    var parentEncrypted = String(parentMsg.get('ciphertext') || '') !== ''
+    rec.set('reply_preview', parentEncrypted ? '' : helpers.formatShortPreview(pBody || pFallback, 160))
   } else {
     rec.set('reply_author_name', '')
     rec.set('reply_preview', '')
@@ -159,8 +192,11 @@ onRecordAfterCreateSuccess((e) => {
           : String(room.get('name') || 'Czat')
       var body = String(rec.get('body') || '')
       var authorName = String(rec.get('author_name') || '')
-      var preview =
-        roomType === 'direct'
+      // ADR-0060: push nie niesie treści (ani nazwiska autora) zaszyfrowanej wiadomości.
+      var pushEncrypted = String(rec.get('ciphertext') || '') !== ''
+      var preview = pushEncrypted
+        ? 'Nowa wiadomość'
+        : roomType === 'direct'
           ? body || 'Nowa wiadomość prywatna'
           : (authorName ? authorName + ': ' : '') + (body || 'Nowa wiadomość')
       var shortBody = preview.length > 120 ? preview.slice(0, 117) + '...' : preview

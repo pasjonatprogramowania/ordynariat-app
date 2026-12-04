@@ -1,0 +1,253 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ChatCryptoError } from '@ordynariat/shared'
+import { ApiError } from '../http.js'
+import { ChatE2ee, type ChatKeyTransport, type RoomKeyStatus } from './chatE2ee.js'
+import { createMemoryKeyStore } from './keyStore.js'
+
+/** Atrapa serwera odwzorowująca reguły hooka `chatKeys.pb.js` (członkostwo, korzeń epoki, rotacja). */
+class FakeServer {
+  members: Record<string, string[]> = {}
+  rows: Array<{ room: string; user: string; version: number; wrapped: string; root: boolean; by: string }> =
+    []
+  pub = new Map<string, string>()
+  backups = new Map<string, string>()
+  offline = false
+  log: string[] = []
+
+  transportFor(me: string): ChatKeyTransport {
+    const guard = () => {
+      if (this.offline) throw new Error('offline')
+    }
+    return {
+      getRoomStatus: async (room): Promise<RoomKeyStatus> => {
+        guard()
+        const members = this.members[room] ?? []
+        if (!members.includes(me)) throw new ApiError('Forbidden', 403, 'forbidden')
+        const rows = this.rows.filter((r) => r.room === room)
+        const current = Math.max(0, ...rows.map((r) => r.version))
+        return {
+          currentVersion: current,
+          rotationNeeded: rows.some((r) => r.version === current && !members.includes(r.user)),
+          members: members.map((u) => ({
+            user: u,
+            publicKey: this.pub.get(u) ?? null,
+            versions: rows.filter((r) => r.user === u).map((r) => r.version),
+          })),
+        }
+      },
+      getOwnRoomKey: async (room, version) => {
+        guard()
+        return (
+          this.rows.find((r) => r.room === room && r.user === me && r.version === version)?.wrapped ?? null
+        )
+      },
+      createRoomKey: async (i) => {
+        guard()
+        const members = this.members[i.room] ?? []
+        if (!members.includes(me) || !members.includes(i.user)) return false
+        const rows = this.rows.filter((r) => r.room === i.room)
+        const current = Math.max(0, ...rows.map((r) => r.version))
+        const isNew = i.keyVersion === current + 1
+        if (isNew) {
+          const needed = rows.some((r) => r.version === current && !members.includes(r.user))
+          if ((current > 0 && !needed) || i.user !== me || !i.epochRoot) return false
+        } else if (i.keyVersion <= current) {
+          if (i.epochRoot || !rows.some((r) => r.user === me && r.version === i.keyVersion)) return false
+        } else return false
+        if (rows.some((r) => r.user === i.user && r.version === i.keyVersion)) return false
+        this.log.push(i.wrappedKey)
+        this.rows.push({
+          room: i.room,
+          user: i.user,
+          version: i.keyVersion,
+          wrapped: i.wrappedKey,
+          root: isNew,
+          by: me,
+        })
+        return true
+      },
+      deleteOwnRoomKeys: async () => {
+        guard()
+        this.rows = this.rows.filter((r) => r.user !== me)
+      },
+      getPublicKey: async () => {
+        guard()
+        return this.pub.get(me) ?? null
+      },
+      publishPublicKey: async (key) => {
+        guard()
+        this.pub.set(me, key)
+        this.log.push(key)
+      },
+      getBackup: async () => {
+        guard()
+        return this.backups.get(me) ?? null
+      },
+      saveBackup: async (blob) => {
+        guard()
+        this.backups.set(me, blob)
+        this.log.push(blob)
+      },
+    }
+  }
+}
+
+const mkClient = (server: FakeServer, user: string) =>
+  new ChatE2ee({ userId: user, transport: server.transportFor(user), store: createMemoryKeyStore() })
+
+describe('ChatE2ee (ADR-0060)', () => {
+  let server: FakeServer
+  beforeEach(() => {
+    server = new FakeServer()
+    server.members.room1 = ['alice', 'bob']
+  })
+
+  it('pierwsze logowanie: tworzy tożsamość, publikuje klucz publiczny i kopię z kodem odzyskiwania', async () => {
+    const alice = mkClient(server, 'alice')
+    expect(await alice.init()).toBe('needs_setup')
+    const { recoveryCode } = await alice.setup()
+    expect(recoveryCode).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
+    expect(server.pub.get('alice')).toBeTruthy()
+    expect(server.backups.get('alice')).toBeTruthy()
+    expect(server.backups.get('alice')).not.toContain(recoveryCode)
+    expect(await alice.init()).toBe('ready')
+  })
+
+  it('dwie osoby wymieniają wiadomości; serwer widzi tylko opakowane klucze i szyfrogram', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    await alice.init()
+    await alice.setup()
+    await bob.init()
+    await bob.setup()
+
+    expect(await alice.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 1 })
+    expect(await bob.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 1 })
+
+    const sent = await alice.encrypt('room1', 'TEST-E2E-123')
+    expect(sent.keyVersion).toBe(1)
+    expect(JSON.stringify(sent)).not.toContain('TEST-E2E-123')
+    const text = await bob.decrypt('room1', { ...sent, author: 'alice' })
+    expect(text).toBe('TEST-E2E-123')
+    expect(server.log.join('|')).not.toContain('TEST-E2E-123')
+  })
+
+  it('członek bez klucza publicznego dostaje klucz dopiero po konfiguracji (historia czytelna)', async () => {
+    server.members.room1 = ['alice', 'bob', 'carol']
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    const carol = mkClient(server, 'carol')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    const m = await alice.encrypt('room1', 'stara wiadomość')
+
+    await carol.init()
+    await carol.setup()
+    expect((await carol.prepareRoom('room1')).state).toBe('waiting')
+    await alice.prepareRoom('room1') // dystrybutor opakowuje klucz dla Carol
+    expect((await carol.prepareRoom('room1')).state).toBe('ready')
+    expect(await carol.decrypt('room1', { ...m, author: 'alice' })).toBe('stara wiadomość')
+  })
+
+  it('rotacja po usunięciu członka: nowe wiadomości są nieczytelne dla byłego członka', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    await bob.prepareRoom('room1')
+    const old = await alice.encrypt('room1', 'przed')
+
+    server.members.room1 = ['alice'] // bob usunięty
+    expect(await alice.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 2 })
+    const fresh = await alice.encrypt('room1', 'po rotacji')
+    expect(fresh.keyVersion).toBe(2)
+    await expect(bob.decrypt('room1', { ...fresh, author: 'alice' })).rejects.toBeInstanceOf(ChatCryptoError)
+    expect(await bob.decrypt('room1', { ...old, author: 'alice' })).toBe('przed')
+  })
+
+  it('nowe urządzenie: needs_recovery, zły kod odrzucony, dobry kod odtwarza historię', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    await alice.init()
+    await alice.setup()
+    await bob.init()
+    const { recoveryCode } = await bob.setup()
+    await alice.prepareRoom('room1')
+    await bob.prepareRoom('room1')
+    const m = await alice.encrypt('room1', 'historia')
+
+    const bob2 = new ChatE2ee({
+      userId: 'bob',
+      transport: server.transportFor('bob'),
+      store: createMemoryKeyStore(),
+    })
+    expect(await bob2.init()).toBe('needs_recovery')
+    await expect(bob2.recover('AAAAA-AAAAA-AAAAA-AAAAA')).rejects.toMatchObject({ code: 'bad_passphrase' })
+    await bob2.recover(recoveryCode)
+    expect((await bob2.prepareRoom('room1')).state).toBe('ready')
+    expect(await bob2.decrypt('room1', { ...m, author: 'alice' })).toBe('historia')
+  })
+
+  it('reset tożsamości po utracie kodu: nowy klucz, stare kopie usunięte, dystrybutor opakowuje ponownie', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    await bob.prepareRoom('room1')
+
+    const bob2 = new ChatE2ee({
+      userId: 'bob',
+      transport: server.transportFor('bob'),
+      store: createMemoryKeyStore(),
+    })
+    expect(await bob2.init()).toBe('needs_recovery')
+    const { recoveryCode } = await bob2.resetIdentity()
+    expect(recoveryCode).toBeTruthy()
+    expect((await bob2.prepareRoom('room1')).state).toBe('waiting')
+    await alice.prepareRoom('room1')
+    expect((await bob2.prepareRoom('room1')).state).toBe('ready')
+    const m = await alice.encrypt('room1', 'po resecie')
+    expect(await bob2.decrypt('room1', { ...m, author: 'alice' })).toBe('po resecie')
+  })
+
+  it('offline: szyfrowanie działa z kluczem z magazynu bez sieci', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    server.offline = true
+    expect((await alice.prepareRoom('room1')).state).toBe('ready')
+    const m = await alice.encrypt('room1', 'w terenie')
+    server.offline = false
+    await bob.prepareRoom('room1')
+    expect(await bob.decrypt('room1', { ...m, author: 'alice' })).toBe('w terenie')
+  })
+
+  it('osoba spoza pokoju (np. superadmin bez przypisania) dostaje no_access, a nie „brak sieci"', async () => {
+    const outsider = mkClient(server, 'zed')
+    await outsider.init()
+    await outsider.setup()
+    expect(await outsider.prepareRoom('room1')).toMatchObject({ state: 'no_access', version: 0 })
+  })
+
+  it('wiadomość sprzed szyfrowania (keyVersion 0) zwraca jawne body', async () => {
+    const alice = mkClient(server, 'alice')
+    await alice.init()
+    await alice.setup()
+    expect(
+      await alice.decrypt('room1', { ciphertext: '', iv: '', keyVersion: 0, author: 'x', body: 'jawna' }),
+    ).toBe('jawna')
+  })
+})

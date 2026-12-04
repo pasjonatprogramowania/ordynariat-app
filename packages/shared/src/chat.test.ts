@@ -9,7 +9,9 @@ import {
   toChatPollVote,
   toChatReaction,
   toChatRoom,
+  toChatRoomKey,
   toChatRoomPref,
+  toChatUserKey,
   toRawChatMessage,
 } from './mappers/index.js'
 import {
@@ -336,5 +338,84 @@ describe('chat validation', () => {
 
   it('ogranicza długość body', () => {
     expect(chatMessageBodySchema.safeParse('a'.repeat(4001)).success).toBe(false)
+  })
+})
+
+describe('chat E2E (ADR-0060): model danych', () => {
+  it('nazwy kolekcji kluczy', () => {
+    expect(COLLECTIONS.chatUserKeys).toBe('chat_user_keys')
+    expect(COLLECTIONS.chatKeyBackups).toBe('chat_key_backups')
+    expect(COLLECTIONS.chatRoomKeys).toBe('chat_room_keys')
+  })
+
+  it('toChatMessage mapuje szyfrogram, iv i wersję klucza; body może być puste', () => {
+    const res = toChatMessage({
+      id: 'm1',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'Jan K.',
+      body: '',
+      type: 'text',
+      pilgrimage: 'p1',
+      ciphertext: 'Y2lwaGVy',
+      iv: 'aXY=',
+      key_version: 2,
+    })
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.data.body).toBe('')
+    expect(res.data.ciphertext).toBe('Y2lwaGVy')
+    expect(res.data.iv).toBe('aXY=')
+    expect(res.data.keyVersion).toBe(2)
+  })
+
+  it('wiadomość sprzed szyfrowania ma keyVersion 0 i brak szyfrogramu', () => {
+    const res = toChatMessage({
+      id: 'm1',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'J',
+      body: 'jawna',
+      type: 'text',
+      pilgrimage: 'p1',
+    })
+    expect(res.ok && res.data.keyVersion).toBe(0)
+    expect(res.ok && res.data.ciphertext).toBeUndefined()
+  })
+
+  it('toRawChatMessage przenosi pola szyfrogramu, a body zostaje puste', () => {
+    const raw = toRawChatMessage({
+      room: 'r1',
+      body: '',
+      pilgrimage: 'p1',
+      ciphertext: 'c',
+      iv: 'i',
+      keyVersion: 3,
+    })
+    expect(raw).toMatchObject({ ciphertext: 'c', iv: 'i', key_version: 3, room: 'r1' })
+  })
+
+  it('toChatUserKey i toChatRoomKey', () => {
+    const uk = toChatUserKey({ id: 'k1', user: 'u1', public_key: 'AAA' })
+    expect(uk.ok && uk.data).toEqual({ id: 'k1', user: 'u1', publicKey: 'AAA' })
+    const rk = toChatRoomKey({
+      id: 'k2',
+      room: 'r1',
+      user: 'u1',
+      key_version: 1,
+      wrapped_key: 'W',
+      created_by: 'u2',
+      epoch_root: true,
+    })
+    expect(rk.ok && rk.data).toEqual({
+      id: 'k2',
+      room: 'r1',
+      user: 'u1',
+      keyVersion: 1,
+      wrappedKey: 'W',
+      createdBy: 'u2',
+      epochRoot: true,
+    })
+    expect(toChatRoomKey({ id: 'k2', room: 'r1' }).ok).toBe(false)
   })
 })

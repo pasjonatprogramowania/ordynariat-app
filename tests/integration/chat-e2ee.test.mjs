@@ -1,0 +1,265 @@
+// ADR-0060: testy integracyjne szyfrowania end-to-end czatu na PocketBase 0.40.5.
+// Serwer widzi wyłącznie szyfrogram i opakowane klucze; reguły + hooki pilnują
+// członkostwa, jednego korzenia epoki klucza, rotacji i braku jawnej treści.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ensureTestServer } from './_server.mjs'
+import { startSink } from './_smtp-sink.mjs'
+import { loginAs, makePilgrimageApi, superToken, uid } from './_auth.mjs'
+
+const SECRET = 'TEST-E2E-123'
+const fakeKey = (tag) => Buffer.from(`pub-${tag}`.padEnd(65, 'x')).toString('base64')
+const fakeWrap = (tag) => Buffer.from(`wrapped-${tag}`.padEnd(120, 'y')).toString('base64')
+const cipher = () => ({
+  ciphertext: Buffer.from(`ct-${Math.random()}-${'z'.repeat(40)}`).toString('base64'),
+  iv: Buffer.from('123456789012').toString('base64'),
+})
+
+test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)', async () => {
+  const sink = await startSink(1041)
+  let server = null
+  try {
+    server = await ensureTestServer({
+      port: 8096,
+      env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1041', SMTP_TLS: 'false' },
+    })
+    const base = server.base
+    const su = await superToken(base)
+    const api = async (method, path, token, body) => {
+      const r = await fetch(base + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: token } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      const txt = await r.text()
+      return { status: r.status, body: txt ? JSON.parse(txt) : null, raw: txt }
+    }
+
+    const pilgrimage = await makePilgrimageApi(base, su)
+    const rooms = await api(
+      'GET',
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pilgrimage.id}"`)}&perPage=50`,
+      su,
+    )
+    const room = rooms.body.items.find((r) => !r.group)
+    assert.ok(room, 'pokój pielgrzymki istnieje')
+
+    const mkUser = async (label) => {
+      const u = await loginAs(base, `e2e-${label}-${uid()}@example.com`)
+      return u
+    }
+    const enroll = async (u, status = 'confirmed') => {
+      const p = await api('POST', '/api/collections/participants/records', su, {
+        user: u.user.id,
+        pilgrimage: pilgrimage.id,
+        first_name: 'Jan',
+        last_name: 'Testowy',
+        email: u.user.email,
+        phone: '600100200',
+        consent_processing: true,
+        consent_version: '2026-10-11-v1',
+        status,
+      })
+      assert.equal(p.status, 200, JSON.stringify(p.body))
+      return p.body
+    }
+    const alice = await mkUser('alice')
+    const bob = await mkUser('bob')
+    const carol = await mkUser('carol') // członek bez klucza
+    const eve = await mkUser('eve') // spoza pielgrzymki
+    await enroll(alice)
+    const bobPart = await enroll(bob)
+    await enroll(carol)
+
+    // --- klucze publiczne ---------------------------------------------------
+    const pub = await api('POST', '/api/collections/chat_user_keys/records', alice.token, {
+      user: alice.user.id,
+      public_key: fakeKey('alice'),
+    })
+    assert.equal(pub.status, 200, JSON.stringify(pub.body))
+    const stolen = await api('POST', '/api/collections/chat_user_keys/records', eve.token, {
+      user: alice.user.id,
+      public_key: fakeKey('evil'),
+    })
+    assert.notEqual(stolen.status, 200, 'nie można opublikować klucza w cudzym imieniu')
+    assert.equal(
+      (
+        await api('POST', '/api/collections/chat_user_keys/records', bob.token, {
+          user: bob.user.id,
+          public_key: fakeKey('bob'),
+        })
+      ).status,
+      200,
+    )
+    const anonKeys = await api('GET', '/api/collections/chat_user_keys/records', undefined)
+    assert.ok(
+      anonKeys.status === 403 || anonKeys.body?.items?.length === 0,
+      'anonim nie czyta kluczy publicznych',
+    )
+
+    // --- kopia klucza (blob) tylko dla właściciela ---------------------------
+    const bk = await api('POST', '/api/collections/chat_key_backups/records', alice.token, {
+      user: alice.user.id,
+      blob: '{"v":1,"ct":"AAAA"}',
+    })
+    assert.equal(bk.status, 200, JSON.stringify(bk.body))
+    const bobSeesBackups = await api('GET', '/api/collections/chat_key_backups/records', bob.token)
+    assert.equal(bobSeesBackups.body.items.length, 0, 'cudza kopia klucza jest niewidoczna')
+    const aliceBackups = await api('GET', '/api/collections/chat_key_backups/records', alice.token)
+    assert.equal(aliceBackups.body.items.length, 1)
+
+    // --- wiadomość jawna jest odrzucona (zanim powstanie klucz) --------------
+    const plain = await api('POST', '/api/collections/chat_messages/records', alice.token, {
+      room: room.id,
+      body: SECRET,
+      type: 'text',
+      pilgrimage: pilgrimage.id,
+      group: '',
+    })
+    assert.equal(plain.status, 400, 'wiadomość z jawnym tekstem jest odrzucona')
+
+    // --- klucze pokoju: korzeń epoki, dystrybucja, członkostwo --------------
+    const rk = (token, user, version, extra = {}) =>
+      api('POST', '/api/collections/chat_room_keys/records', token, {
+        room: room.id,
+        user,
+        key_version: version,
+        wrapped_key: fakeWrap(`${user}-${version}`),
+        ...extra,
+      })
+    const notHolder = await rk(bob.token, bob.user.id, 1, { epoch_root: false })
+    assert.equal(notHolder.status, 400, 'bez korzenia nikt nie dopisuje kluczy')
+    const root = await rk(alice.token, alice.user.id, 1, { epoch_root: true })
+    assert.equal(root.status, 200, JSON.stringify(root.body))
+    assert.equal(root.body.created_by, alice.user.id)
+    const secondRoot = await rk(bob.token, bob.user.id, 1, { epoch_root: true })
+    assert.equal(secondRoot.status, 400, 'drugi korzeń tej samej wersji odrzucony')
+    const forOutsider = await rk(alice.token, eve.user.id, 1)
+    assert.equal(forOutsider.status, 400, 'klucz nie trafia do osoby spoza pokoju')
+    const forBob = await rk(alice.token, bob.user.id, 1)
+    assert.equal(forBob.status, 200, JSON.stringify(forBob.body))
+    const dup = await rk(alice.token, bob.user.id, 1)
+    assert.equal(dup.status, 400, 'duplikat (room,user,version) odrzucony')
+    const earlyRotation = await rk(alice.token, alice.user.id, 2, { epoch_root: true })
+    assert.equal(earlyRotation.status, 400, 'rotacja bez powodu (nikt nie odszedł) odrzucona')
+
+    const bobKeys = await api('GET', '/api/collections/chat_room_keys/records', bob.token)
+    assert.equal(bobKeys.body.items.length, 1, 'członek widzi tylko własną kopię klucza')
+    assert.equal(bobKeys.body.items[0].user, bob.user.id)
+    const eveKeys = await api('GET', '/api/collections/chat_room_keys/records', eve.token)
+    assert.equal(eveKeys.body.items.length, 0)
+
+    // --- status kluczy pokoju -----------------------------------------------
+    const status = await api('GET', `/api/ordynariat/chat/rooms/${room.id}/keys/status`, alice.token)
+    assert.equal(status.status, 200, JSON.stringify(status.body))
+    assert.equal(status.body.currentVersion, 1)
+    assert.equal(status.body.rotationNeeded, false)
+    const byUser = Object.fromEntries(status.body.members.map((m) => [m.user, m]))
+    assert.deepEqual(byUser[alice.user.id].versions, [1])
+    assert.deepEqual(byUser[bob.user.id].versions, [1])
+    assert.deepEqual(byUser[carol.user.id].versions, [], 'carol nie ma jeszcze klucza')
+    assert.equal(byUser[carol.user.id].publicKey, null, 'carol nie opublikowała klucza publicznego')
+    assert.ok(byUser[alice.user.id].publicKey)
+    assert.equal(
+      (await api('GET', `/api/ordynariat/chat/rooms/${room.id}/keys/status`, eve.token)).status,
+      403,
+      'osoba spoza pokoju nie dostaje statusu',
+    )
+
+    // --- wiadomości ----------------------------------------------------------
+    const msg = (token, extra) =>
+      api('POST', '/api/collections/chat_messages/records', token, {
+        room: room.id,
+        body: '',
+        type: 'text',
+        pilgrimage: pilgrimage.id,
+        group: '',
+        ...extra,
+      })
+    const sent = await msg(alice.token, { ...cipher(), key_version: 1 })
+    assert.equal(sent.status, 200, JSON.stringify(sent.body))
+    assert.equal(sent.body.body, '')
+    assert.equal(sent.body.key_version, 1)
+    assert.equal(
+      (await msg(alice.token, { ...cipher(), key_version: 2 })).status,
+      400,
+      'wersja klucza, której autor nie ma',
+    )
+    assert.equal(
+      (await msg(carol.token, { ...cipher(), key_version: 1 })).status,
+      400,
+      'członek bez klucza nie pisze',
+    )
+    assert.equal(
+      (await msg(alice.token, { body: SECRET, ...cipher(), key_version: 1 })).status,
+      400,
+      'jawny body obok szyfrogramu',
+    )
+    assert.equal(
+      (await msg(alice.token, { ciphertext: 'x', iv: 'y', key_version: 1 })).status,
+      400,
+      'zbyt krótki szyfrogram/iv',
+    )
+    assert.equal((await msg(bob.token, { ...cipher(), key_version: 1 })).status, 200)
+    assert.equal(
+      (await msg(eve.token, { ...cipher(), key_version: 1 })).status,
+      400,
+      'spoza pokoju nie pisze',
+    )
+
+    // Superuser i nie-członek widzą tylko szyfrogram; w odpowiedziach nie ma jawnej treści.
+    const suList = await api(
+      'GET',
+      `/api/collections/chat_messages/records?filter=${encodeURIComponent(`room="${room.id}"`)}`,
+      su,
+    )
+    assert.equal(suList.body.items.length, 2)
+    assert.ok(!suList.raw.includes(SECRET))
+    for (const m of suList.body.items) {
+      assert.equal(m.body, '')
+      assert.ok(m.ciphertext && m.iv && m.key_version === 1)
+    }
+    const eveList = await api(
+      'GET',
+      `/api/collections/chat_messages/records?filter=${encodeURIComponent(`room="${room.id}"`)}`,
+      eve.token,
+    )
+    assert.equal(eveList.body.items.length, 0)
+
+    // Push nie niesie treści.
+    const outbox = await api('GET', '/api/collections/chat_push_outbox/records?perPage=100', su)
+    assert.ok(outbox.body.items.length > 0, 'outbox zawiera powiadomienia')
+    for (const row of outbox.body.items) {
+      assert.ok(!String(row.body).includes(SECRET))
+      assert.equal(row.body, 'Nowa wiadomość', 'push bez fragmentu treści')
+    }
+
+    // --- rotacja po odejściu członka -----------------------------------------
+    const cancel = await api('PATCH', `/api/collections/participants/records/${bobPart.id}`, su, {
+      status: 'cancelled',
+    })
+    assert.equal(cancel.status, 200, JSON.stringify(cancel.body))
+    const status2 = await api('GET', `/api/ordynariat/chat/rooms/${room.id}/keys/status`, alice.token)
+    assert.equal(status2.body.rotationNeeded, true, 'były członek trzyma klucz bieżącej wersji')
+    const rootV2 = await rk(alice.token, alice.user.id, 2, { epoch_root: true })
+    assert.equal(rootV2.status, 200, JSON.stringify(rootV2.body))
+    assert.equal(
+      (await rk(alice.token, carol.user.id, 2)).status,
+      200,
+      'dystrybucja nowej wersji do aktualnych członków',
+    )
+    assert.equal((await rk(alice.token, bob.user.id, 2)).status, 400, 'były członek nie dostaje nowej wersji')
+    const status3 = await api('GET', `/api/ordynariat/chat/rooms/${room.id}/keys/status`, alice.token)
+    assert.equal(status3.body.currentVersion, 2)
+    assert.equal(status3.body.rotationNeeded, false)
+    assert.equal((await msg(alice.token, { ...cipher(), key_version: 2 })).status, 200)
+    assert.equal(
+      (await msg(bob.token, { ...cipher(), key_version: 2 })).status,
+      400,
+      'były członek nie pisze (utrata dostępu)',
+    )
+  } finally {
+    await server?.cleanup()
+    await sink.stop()
+  }
+})

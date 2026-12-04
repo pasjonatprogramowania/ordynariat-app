@@ -180,8 +180,20 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ordynariat/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ordynariat/api-client')>()
+
+  /** Silnik E2E z atrapą kryptografii (ADR-0060): szyfrogram = `enc:` + tekst, bez sieci i IndexedDB. */
+  class FakeE2ee {
+    init = async () => 'ready' as const
+    prepareRoom = async () => ({ state: 'ready' as const, version: 1 })
+    encrypt = async (_room: string, text: string) => ({ ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 })
+    decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
+      m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
+  }
   return {
     ...actual,
+    ChatE2ee: FakeE2ee,
+    createChatKeyTransport: () => ({}),
+    createIndexedDbKeyStore: () => ({}),
     createChatRepositories: () => ({
       rooms: { listByPilgrimage: mocks.roomsList, get: mocks.roomGet },
       messages: {
@@ -269,7 +281,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     expect(mocks.sendText).toHaveBeenCalledWith(
       expect.objectContaining({
         room: 'r-g1',
-        body: 'Zgoda @all',
+        cipher: { ciphertext: 'enc:Zgoda @all', iv: 'iv', keyVersion: 1 },
         replyTo: 'm1',
         mentions: ['all'],
       }),
@@ -295,7 +307,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
       expect.objectContaining({
         room: 'r-g1',
         pilgrimage: 'pg1',
-        body: 'Wiadomość po F5',
+        cipher: { ciphertext: 'enc:Wiadomość po F5', iv: 'iv', keyVersion: 1 },
       }),
     )
 
@@ -307,7 +319,8 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
         room: 'r-g1',
         pilgrimage: 'pg1',
         type: 'file',
-        body: 'Załącznik PDF',
+        body: '',
+        cipher: { ciphertext: 'enc:Załącznik PDF', iv: 'iv', keyVersion: 1 },
         files: [pdfFile],
       }),
     )
@@ -315,7 +328,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 
   it('dekoduje zdarzenia SSE chat_messages przez toChatMessage i czyści pamięć oraz ordynariat:chat:read w resetState', async () => {
     const { RealtimeClient } = await import('@ordynariat/api-client')
-    const handlers: Record<string, (ev: { action: string; record: unknown }) => void> = {}
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
     const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
       handlers[topic] = cb
       return () => {}
@@ -326,7 +339,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.loadRooms()
     store.ensureRealtime()
 
-    handlers.chat_messages?.({
+    await handlers.chat_messages?.({
       action: 'create',
       record: {
         id: 'm-sse',

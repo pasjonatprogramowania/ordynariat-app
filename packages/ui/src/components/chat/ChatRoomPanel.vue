@@ -92,6 +92,8 @@ const props = withDefaults(
     existingFolders?: string[]
     offline?: boolean
     realtimeConnected?: boolean
+    /** Stan kluczy E2E pokoju (ADR-0060); brak = pokój bez wskaźnika. */
+    e2eeState?: 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
     loading?: boolean
     sending?: boolean
     sendError?: string
@@ -114,6 +116,7 @@ const props = withDefaults(
     existingFolders: () => [],
     offline: false,
     realtimeConnected: true,
+    e2eeState: undefined,
     loading: false,
     sending: false,
     sendError: '',
@@ -955,6 +958,29 @@ const toggleSystemDetails = (id: string) => {
       @manage="showPinsManage = true"
     />
 
+    <div
+      v-if="e2eeState"
+      class="row items-center no-wrap q-px-md q-py-xs text-caption chat-muted-text"
+      style="flex-shrink: 0; min-height: 28px"
+      data-testid="chat-e2ee-note"
+    >
+      <QIcon
+        :name="e2eeState === 'ready' || e2eeState === 'no_access' ? 'mdi-lock' : 'mdi-lock-clock'"
+        size="14px"
+        class="q-mr-xs"
+      />
+      <span v-if="e2eeState === 'ready'">Szyfrowane end-to-end: treść widzą tylko osoby z tego pokoju.</span>
+      <span v-else-if="e2eeState === 'waiting'"
+        >Czekam na klucz od uczestnika pokoju. Wiadomości odblokują się same.</span
+      >
+      <span v-else-if="e2eeState === 'no_access'"
+        >Nie jesteś członkiem tego pokoju, więc nie widzisz treści wiadomości (są szyfrowane).</span
+      >
+      <span v-else
+        >Brak sieci i klucza na tym telefonie. Połącz się z internetem, aby odczytać wiadomości.</span
+      >
+    </div>
+
     <QBanner v-if="offline" dense class="bg-warning text-dark q-ma-sm rounded-borders" style="flex-shrink: 0">
       <template #avatar>
         <QIcon name="mdi-wifi-off" />
@@ -1125,6 +1151,14 @@ const toggleSystemDetails = (id: string) => {
                       <template v-else>{{ seg.value }}</template>
                     </template>
                   </div>
+                  <div
+                    v-else-if="m.ciphertext && !m.body && m.type === 'text'"
+                    class="chat-msg-text chat-muted-text"
+                    data-testid="chat-msg-locked"
+                  >
+                    <QIcon name="mdi-lock" size="14px" class="q-mr-xs" />Brak klucza do tej wiadomości na tym
+                    telefonie.
+                  </div>
 
                   <ChatAttendanceCard
                     v-if="m.systemKind === 'attendance' && m.systemMeta?.checkId"
@@ -1135,6 +1169,13 @@ const toggleSystemDetails = (id: string) => {
                   />
 
                   <div class="chat-msg-footer">
+                    <span
+                      v-if="m.keyVersion === 0 && m.type === 'text' && m.body && !m.systemKind"
+                      class="chat-msg-time q-mr-sm"
+                      data-testid="chat-msg-legacy"
+                    >
+                      Sprzed szyfrowania
+                    </span>
                     <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
                   </div>
 
