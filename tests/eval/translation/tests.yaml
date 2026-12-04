@@ -1,0 +1,422 @@
+# Zbiór ewaluacji tłumacza fr → pl (ADR-0061). Treści fikcyjne, bez danych osobowych.
+# split: co trzecia próbka = train (strojenie promptu), reszta = test (raport). kind: clean | ocr.
+- description: 'clean-01'
+  vars:
+    source: 'La messe internationale commence à 9h30 à la basilique Saint-Pie X.'
+    reference: 'Międzynarodowa msza zaczyna się o 9:30 w bazylice św. Piusa X.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-02'
+  vars:
+    source: "Le bureau d'accueil des pèlerins est ouvert de 8h à 18h, sauf le dimanche."
+    reference: 'Biuro obsługi pielgrzymów jest czynne od 8:00 do 18:00, z wyjątkiem niedzieli.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-03'
+  vars:
+    source: 'La procession aux flambeaux part de la Grotte à 21h chaque soir.'
+    reference: 'Procesja ze świecami wyrusza spod Groty codziennie o 21:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-04'
+  vars:
+    source: "Il est interdit de fumer dans l'enceinte des sanctuaires."
+    reference: 'Na terenie sanktuariów obowiązuje zakaz palenia.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-05'
+  vars:
+    source: "Les piscines sont fermées le mardi pour des travaux d'entretien."
+    reference: 'Baseny są zamknięte we wtorki z powodu prac konserwacyjnych.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-06'
+  vars:
+    source: 'Merci de garder le silence près de la Grotte.'
+    reference: 'Prosimy o zachowanie ciszy w pobliżu Groty.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-07'
+  vars:
+    source: "Le bus pour l'aéroport partira à 6h15 devant l'hôtel."
+    reference: 'Autobus na lotnisko odjedzie o 6:15 sprzed hotelu.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-08'
+  vars:
+    source: 'Le petit-déjeuner est servi entre 7h et 9h30 au rez-de-chaussée.'
+    reference: 'Śniadanie jest podawane od 7:00 do 9:30 na parterze.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-09'
+  vars:
+    source: "Les personnes malades peuvent demander un fauteuil roulant à l'accueil."
+    reference: 'Osoby chore mogą poprosić o wózek inwalidzki w recepcji.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-10'
+  vars:
+    source: 'Le chemin de croix commence près de la basilique supérieure.'
+    reference: 'Droga krzyżowa zaczyna się w pobliżu bazyliki górnej.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-11'
+  vars:
+    source: "En cas d'urgence, appelez le 112."
+    reference: 'W nagłych wypadkach dzwoń pod numer 112.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-12'
+  vars:
+    source: 'Les confessions ont lieu dans la chapelle de la Réconciliation de 9h à 12h.'
+    reference: 'Spowiedź odbywa się w kaplicy Pojednania od 9:00 do 12:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-13'
+  vars:
+    source: "Le groupe se retrouvera devant l'entrée principale à 14h."
+    reference: 'Grupa spotka się przed głównym wejściem o 14:00.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-14'
+  vars:
+    source: 'Veuillez rendre la clé de la chambre avant 10h le jour du départ.'
+    reference: 'Prosimy oddać klucz do pokoju przed 10:00 w dniu wyjazdu.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-15'
+  vars:
+    source: "L'eau de la source est potable, vous pouvez remplir vos bouteilles aux fontaines."
+    reference: 'Woda ze źródła jest pitna, możesz napełnić butelki przy kranach.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-16'
+  vars:
+    source: 'Le musée est gratuit pour les enfants de moins de 12 ans.'
+    reference: 'Wstęp do muzeum jest bezpłatny dla dzieci poniżej 12 lat.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-17'
+  vars:
+    source: 'La pharmacie la plus proche se trouve rue de la Grotte, au numéro 15.'
+    reference: 'Najbliższa apteka znajduje się przy ulicy Groty pod numerem 15.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-18'
+  vars:
+    source: 'Le dîner sera servi à 19h30 dans la grande salle.'
+    reference: 'Kolacja zostanie podana o 19:30 w dużej sali.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-19'
+  vars:
+    source: 'Les objets trouvés sont à retirer au poste de sécurité.'
+    reference: 'Rzeczy znalezione można odebrać w punkcie ochrony.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-20'
+  vars:
+    source: 'Il est conseillé de porter des chaussures confortables pour la marche.'
+    reference: 'Na marsz zaleca się wygodne buty.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-21'
+  vars:
+    source: 'La messe en langue polonaise sera célébrée à 11h dans la chapelle Saint-Joseph.'
+    reference: 'Msza w języku polskim zostanie odprawiona o 11:00 w kaplicy św. Józefa.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-22'
+  vars:
+    source: 'Le train pour Paris part du quai numéro 2.'
+    reference: 'Pociąg do Paryża odjeżdża z peronu numer 2.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-23'
+  vars:
+    source: 'Ce passage est réservé aux personnes à mobilité réduite.'
+    reference: 'To przejście jest przeznaczone dla osób z ograniczoną sprawnością ruchową.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-24'
+  vars:
+    source: "La boutique ferme exceptionnellement à 17h aujourd'hui."
+    reference: 'Sklep wyjątkowo zamyka się dziś o 17:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-25'
+  vars:
+    source: "Les bougies sont vendues à l'entrée du parvis."
+    reference: 'Świece są sprzedawane przy wejściu na plac.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-26'
+  vars:
+    source: 'Les photos avec flash sont interdites dans la basilique.'
+    reference: 'W bazylice nie wolno robić zdjęć z lampą błyskową.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-27'
+  vars:
+    source: 'Le départ du pèlerinage à pied est prévu samedi à 7h.'
+    reference: 'Wyjście pieszej pielgrzymki zaplanowano na sobotę o 7:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-28'
+  vars:
+    source: 'Chaque pèlerin doit porter son badge pendant toute la durée du séjour.'
+    reference: 'Każdy pielgrzym musi nosić identyfikator przez cały pobyt.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-29'
+  vars:
+    source: "La conférence sur l'histoire de Bernadette aura lieu dans la salle 3."
+    reference: 'Wykład o historii Bernadety odbędzie się w sali 3.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-30'
+  vars:
+    source: 'Le parking des autocars est situé à 500 mètres du sanctuaire.'
+    reference: 'Parking dla autokarów znajduje się 500 metrów od sanktuarium.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-31'
+  vars:
+    source: 'Les enfants doivent rester sous la surveillance de leurs parents.'
+    reference: 'Dzieci muszą pozostawać pod opieką rodziców.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-32'
+  vars:
+    source: "Le dernier bus pour l'hôtel part à 22h45."
+    reference: 'Ostatni autobus do hotelu odjeżdża o 22:45.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-33'
+  vars:
+    source: 'Merci de ne pas laisser vos sacs sans surveillance.'
+    reference: 'Prosimy nie zostawiać bagażu bez opieki.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-34'
+  vars:
+    source: "La bénédiction des malades aura lieu à 17h sur l'esplanade."
+    reference: 'Błogosławieństwo chorych odbędzie się o 17:00 na esplanadzie.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-35'
+  vars:
+    source: 'Le prix du billet est de 8 euros par personne.'
+    reference: 'Cena biletu wynosi 8 euro od osoby.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-36'
+  vars:
+    source: 'Les toilettes se trouvent derrière la basilique du Rosaire.'
+    reference: 'Toalety znajdują się za bazyliką Różańcową.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-37'
+  vars:
+    source: 'En raison de la pluie, la procession est annulée ce soir.'
+    reference: 'Z powodu deszczu dzisiejsza wieczorna procesja jest odwołana.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-38'
+  vars:
+    source: 'Le guide parle français, anglais et italien.'
+    reference: 'Przewodnik mówi po francusku, angielsku i włosku.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-39'
+  vars:
+    source: 'La visite guidée dure environ une heure et demie.'
+    reference: 'Zwiedzanie z przewodnikiem trwa około półtorej godziny.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-40'
+  vars:
+    source: "Les dons peuvent être déposés dans les troncs à l'entrée."
+    reference: 'Ofiary można składać do skarbon przy wejściu.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-41'
+  vars:
+    source: 'Le pont sur le Gave est fermé aux véhicules.'
+    reference: 'Most na rzece Gave jest zamknięty dla pojazdów.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-42'
+  vars:
+    source: 'La chambre 214 se trouve au deuxième étage.'
+    reference: 'Pokój 214 znajduje się na drugim piętrze.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-43'
+  vars:
+    source: "Le médecin de garde reçoit sans rendez-vous jusqu'à 20h."
+    reference: 'Lekarz dyżurny przyjmuje bez zapisów do 20:00.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-44'
+  vars:
+    source: "Pensez à emporter une bouteille d'eau et un chapeau."
+    reference: 'Pamiętaj, żeby zabrać butelkę wody i kapelusz.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-45'
+  vars:
+    source: "L'adoration eucharistique est proposée tous les jours de 14h à 17h."
+    reference: 'Adoracja Najświętszego Sakramentu odbywa się codziennie od 14:00 do 17:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-46'
+  vars:
+    source: 'Le repas de midi est inclus dans le prix du séjour.'
+    reference: 'Obiad jest wliczony w cenę pobytu.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-47'
+  vars:
+    source: 'Les fauteuils roulants doivent être rendus avant 19h.'
+    reference: 'Wózki inwalidzkie trzeba zwrócić przed 19:00.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-48'
+  vars:
+    source: 'Le chapelet est récité en plusieurs langues à 15h30 devant la Grotte.'
+    reference: 'Różaniec jest odmawiany w kilku językach o 15:30 przed Grotą.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'clean-49'
+  vars:
+    source: "Les inscriptions pour l'excursion à Gavarnie se font auprès de votre animateur."
+    reference: 'Na wycieczkę do Gavarnie zapisuje opiekun grupy.'
+  metadata:
+    split: train
+    kind: clean
+- description: 'clean-50'
+  vars:
+    source: 'La sortie de secours se trouve au fond du couloir, à gauche.'
+    reference: 'Wyjście ewakuacyjne znajduje się na końcu korytarza, po lewej stronie.'
+  metadata:
+    split: test
+    kind: clean
+- description: 'ocr-51'
+  vars:
+    source: "La rnesse internationa-\nle commence à 9h3O à la basi1ique."
+    reference: 'Międzynarodowa msza zaczyna się o 9:30 w bazylice.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-52'
+  vars:
+    source: "Le bureau d'accuei1 des pè1erins est ouvert de 8h à l8h."
+    reference: 'Biuro obsługi pielgrzymów jest czynne od 8:00 do 18:00.'
+  metadata:
+    split: train
+    kind: ocr
+- description: 'ocr-53'
+  vars:
+    source: "II est interdit de furner dans l'enceinte des sanctuaires."
+    reference: 'Na terenie sanktuariów obowiązuje zakaz palenia.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-54'
+  vars:
+    source: "Les piscines sont ferrnées le rnardi pour des tra-\nvaux d'entretien."
+    reference: 'Baseny są zamknięte we wtorki z powodu prac konserwacyjnych.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-55'
+  vars:
+    source: 'Merci de garder Ie silence pres de la Grotte'
+    reference: 'Prosimy o zachowanie ciszy w pobliżu Groty.'
+  metadata:
+    split: train
+    kind: ocr
+- description: 'ocr-56'
+  vars:
+    source: "Le bus pour l'aeroport partira a 6h15 devant l'hotel."
+    reference: 'Autobus na lotnisko odjedzie o 6:15 sprzed hotelu.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-57'
+  vars:
+    source: "Les personnes ma-\nlades peuvent demander un fauteuil rou1ant à l'accueil."
+    reference: 'Osoby chore mogą poprosić o wózek inwalidzki w recepcji.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-58'
+  vars:
+    source: 'La procession aux flarnbeaux part de la Grotte à 2lh chaque soir.'
+    reference: 'Procesja ze świecami wyrusza spod Groty codziennie o 21:00.'
+  metadata:
+    split: train
+    kind: ocr
+- description: 'ocr-59'
+  vars:
+    source: "En cas d'urgence, appelez Ie l12."
+    reference: 'W nagłych wypadkach dzwoń pod numer 112.'
+  metadata:
+    split: test
+    kind: ocr
+- description: 'ocr-60'
+  vars:
+    source: 'Veui1lez rendre la clé de la charnbre avant l0h le jour du départ.'
+    reference: 'Prosimy oddać klucz do pokoju przed 10:00 w dniu wyjazdu.'
+  metadata:
+    split: test
+    kind: ocr

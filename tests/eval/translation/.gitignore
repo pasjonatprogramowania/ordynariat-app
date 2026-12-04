@@ -1,0 +1,7 @@
+# Wagi modeli, wyniki ewaluacji i dane binarne zostają lokalnie (ADR-0061, data/README.md)
+.cache/
+results-*.json
+book-results.json
+data/raw/
+data/*.pdf
+data/ocr-out/

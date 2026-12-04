@@ -17,3 +17,8 @@ apps/api/content/source/
 # Browserslist nie ma parsera Prettiera (plik deklaratywny, ADR-0039)
 .browserslistrc
 
+
+# Wyniki ewaluacji tłumacza generowane lokalnie (ADR-0061)
+tests/eval/translation/results-*.json
+tests/eval/translation/book-results.json
+tests/eval/translation/data/ocr-out/
