@@ -165,8 +165,12 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     const uniqueTitle = `Zbiórka autokar E2E ${Date.now().toString(36)}`
     await titleInput.fill(uniqueTitle)
 
-    // Data ustawiona automatycznie na dzisiejszą (YYYY-MM-DD)
-    const todayIso = new Date().toISOString().slice(0, 10)
+    // Data ustawiona automatycznie na dzisiejszą (YYYY-MM-DD) w strefie przeglądarki — jak w aplikacji.
+    // `toISOString()` daje datę UTC: po północy czasu lokalnego test by się rozjeżdżał.
+    const todayIso = await adminPage.evaluate(() => {
+      const d = new Date()
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
     await expect(adminPage.getByTestId('attendance-date-input')).toHaveValue(todayIso)
 
     // Picker godziny w popupie z widocznymi przyciskami Anuluj i Zatwierdź
