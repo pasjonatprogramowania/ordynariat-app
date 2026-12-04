@@ -68,10 +68,13 @@ onRecordCreateRequest((e) => {
       fail('Nieprawidłowa wiadomość do przypięcia.')
     }
     if (!body) {
-      body = helpers.formatShortPreview(
-        msg.get('body') || (String(msg.get('type') || '') === 'poll' ? 'Ankieta' : 'Załącznik'),
-        300,
-      )
+      // ADR-0060: treść wiadomości tekstowej jest szyfrogramem, więc serwer nie ma z czego zrobić podglądu.
+      var fallback = String(msg.get('ciphertext') || '')
+        ? 'Wiadomość zaszyfrowana'
+        : String(msg.get('type') || '') === 'poll'
+          ? 'Ankieta'
+          : 'Załącznik'
+      body = helpers.formatShortPreview(msg.get('body') || fallback, 300)
     }
   }
   if (!body) fail('Treść przypięcia nie może być pusta.')

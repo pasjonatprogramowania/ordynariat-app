@@ -96,6 +96,11 @@ onRecordCreateRequest((e) => {
     }
     if (!keyRows || keyRows.length === 0)
       fail('Nie masz klucza tego pokoju. Odśwież czat i spróbuj ponownie.')
+    // Po rotacji (odejście członka) nowe wiadomości muszą iść pod bieżącą wersją: stara wersja
+    // jest znana byłemu członkowi, więc wiadomość pod nią byłaby dla niego czytelna z szyfrogramu.
+    var e2eeLib = require(__hooks + '/lib/chatE2ee.js')
+    if (keyVersion !== e2eeLib.currentVersion(e2eeLib.roomKeyRows($app, roomId)))
+      fail('Klucz pokoju jest nieaktualny. Odśwież czat i spróbuj ponownie.')
   } else {
     rec.set('iv', '')
     rec.set('key_version', 0)

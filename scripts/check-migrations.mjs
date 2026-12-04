@@ -91,6 +91,9 @@ function normalize(collections) {
     'chat_attendance_checks',
     'chat_attendance_entries',
     'chat_attendance_tokens',
+    'chat_user_keys',
+    'chat_key_backups',
+    'chat_room_keys',
   ]
   const out = {}
   for (const c of collections) {

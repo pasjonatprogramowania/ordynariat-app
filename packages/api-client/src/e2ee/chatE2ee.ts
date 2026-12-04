@@ -38,6 +38,8 @@ export interface ChatKeyTransport {
     epochRoot: boolean
   }): Promise<boolean>
   deleteOwnRoomKeys(): Promise<void>
+  /** Usuwa własną kopię klucza jednej wersji (np. nierozpakowywalną), by ktoś z pokoju opakował ją od nowa. */
+  deleteOwnRoomKey(room: string, version: number): Promise<void>
   getPublicKey(): Promise<string | null>
   publishPublicKey(publicKey: string): Promise<void>
   getBackup(): Promise<string | null>
@@ -65,6 +67,11 @@ export class ChatE2ee {
   private identity: { publicKey: string; privateKey: CryptoKey } | null = null
   /** Rozpakowane, wyeksportowalne klucze — tylko w pamięci i tylko do dopisywania członków. */
   private readonly extractable = new Map<string, CryptoKey>()
+  /**
+   * Bieżąca wersja klucza pokoju według serwera (ostatnie `prepareRoom`). Serwer odrzuca wiadomości
+   * pod inną wersją, więc `encrypt` nie sięga po starszy klucz, którego użycie byłoby tylko „bezpiecznym" pozorem.
+   */
+  private readonly serverVersion = new Map<string, number>()
 
   constructor(private readonly deps: { userId: string; transport: ChatKeyTransport; store: KeyStore }) {}
 
@@ -213,7 +220,22 @@ export class ChatE2ee {
       version = status.currentVersion
     }
 
-    if (!(await this.loadKey(room, version))) return { state: 'waiting', version }
+    this.serverVersion.set(room, version)
+    let key: CryptoKey | null
+    try {
+      key = await this.loadKey(room, version)
+    } catch (e) {
+      if (!(e instanceof ChatCryptoError && e.code === 'unwrap_failed')) throw e
+      // Kopia nie rozpakowuje się (wstawił ją ktoś inny albo uszkodzona): usuwamy własny wiersz,
+      // żeby dystrybutor opakował klucz od nowa. Bez tego pokój zostałby zablokowany na tym urządzeniu.
+      try {
+        await this.deps.transport.deleteOwnRoomKey(room, version)
+      } catch {
+        // brak sieci — spróbujemy przy następnym wejściu do pokoju
+      }
+      return { state: 'waiting', version }
+    }
+    if (!key) return { state: 'waiting', version }
     await this.distribute(room, status)
     return { state: 'ready', version }
   }
@@ -246,7 +268,8 @@ export class ChatE2ee {
   }
 
   async encrypt(room: string, text: string): Promise<CipherFields> {
-    const version = await this.deps.store.getLatestRoomVersion(this.userId, room)
+    const version =
+      this.serverVersion.get(room) ?? (await this.deps.store.getLatestRoomVersion(this.userId, room))
     const key = version > 0 ? await this.deps.store.getRoomKey(this.userId, room, version) : null
     if (!key) throw new ChatCryptoError('no_key', 'Brak klucza pokoju na tym urządzeniu.')
     const enc = await encryptMessage(key, text, { room, version, author: this.userId })

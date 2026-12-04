@@ -65,6 +65,16 @@ export const createChatKeyTransport = (client: PocketBaseClient, userId: string)
       for (const row of res.items) await client.remove(COLLECTIONS.chatRoomKeys, row.id)
     },
 
+    deleteOwnRoomKey: async (room, version) => {
+      const res = await client.list<IdRecord>(COLLECTIONS.chatRoomKeys, {
+        query: {
+          filter: `${ownFilter} && room = "${esc(room)}" && key_version = ${Number(version)}`,
+          perPage: '10',
+        },
+      })
+      for (const row of res.items) await client.remove(COLLECTIONS.chatRoomKeys, row.id)
+    },
+
     getPublicKey: async () =>
       (await findOwn<IdRecord & { public_key: string }>(COLLECTIONS.chatUserKeys))?.public_key ?? null,
     publishPublicKey: (publicKey) => upsertOwn(COLLECTIONS.chatUserKeys, 'public_key', publicKey),

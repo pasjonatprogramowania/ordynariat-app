@@ -813,6 +813,36 @@ curl -sS "$BASE/api/collections/chat_room_prefs/records?perPage=50" \
   -H "Authorization: $TOKEN"
 ```
 
+### chat_user_keys
+
+```bash
+# api-example: chat-user-keys-list
+# expected: 200
+# Klucze publiczne tożsamości czatu (ADR-0060); klucz publiczny nie jest sekretem, zapis tylko własnego.
+curl -sS "$BASE/api/collections/chat_user_keys/records?perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_key_backups
+
+```bash
+# api-example: chat-key-backups-list
+# expected: 200
+# Własna kopia klucza prywatnego zaszyfrowana kodem odzyskiwania (ADR-0060); cudzych kopii nie widać.
+curl -sS "$BASE/api/collections/chat_key_backups/records?perPage=1" \
+  -H "Authorization: $TOKEN"
+```
+
+### chat_room_keys
+
+```bash
+# api-example: chat-room-keys-list
+# expected: 200
+# Własne opakowane klucze pokoi (ADR-0060); zapis przez hook, cudzych wierszy nie widać.
+curl -sS "$BASE/api/collections/chat_room_keys/records?filter=room%3D%22$ROOM_ID%22&perPage=50" \
+  -H "Authorization: $TOKEN"
+```
+
 ### chat_push_outbox
 
 Kolejka push czatu jest dostępna wyłącznie dla backendu i workera
@@ -968,7 +998,7 @@ Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_p
 - **Podgrupy z czatu (`ADR-0053`):** `POST /api/ordynariat/chat/groups` zakłada nową podgrupę pielgrzymki (admin lub opiekun przypisany do pielgrzymki; duplikat nazwy → `409 group_exists`), pokój czatu tworzy hook przy zapisie grupy. `POST /api/ordynariat/chat/rooms/<id>/members` dopisuje osoby z całej pielgrzymki do grupy pokoju (`participants.group`); sztab: admin pielgrzymki, opiekun grupy i opiekun, który grupę założył (`groups.created_by`).
 - **Realtime (SSE):** klient używa `GET/POST /api/realtime` z nagłówkiem `Authorization` (fetch+parser, nie `EventSource`) i subskrybuje tematy `chat_messages`, `chat_rooms`, `chat_reactions`, `chat_polls`, `chat_poll_votes`, `chat_pins`, `chat_room_prefs`.
 - **Wysyłka wiadomości:** `POST /api/collections/chat_messages/records` (JSON dla tekstu, `multipart/form-data` dla załączników w polu `attachments`). Pola `author`, `author_name`, `link_urls`, `pilgrimage`, `group`, `room_type`, `dm_participants`, `reply_preview`, `reply_author_name`, `mentions` są ustawiane/walidowane hookami serwera.
-- **Szyfrowanie end-to-end (`ADR-0060`):** `POST /api/collections/chat_messages/records` przyjmuje wyłącznie szyfrogram (`ciphertext`, `iv`, `key_version`, pole `body` puste); jawny tekst zwraca `400`. Klucze: kolekcje `chat_user_keys`, `chat_key_backups`, `chat_room_keys` (reguły w `reguly-dostepu.md`) oraz `GET /api/ordynariat/chat/rooms/:room/keys/status` (`currentVersion`, `rotationNeeded`, `members[{user, publicKey, versions}]`; tylko członek pokoju). Serwer nie zna kluczy ani treści; `mentions` klient przesyła jawnie, bo serwer nie widzi treści.
+- **Szyfrowanie end-to-end (`ADR-0060`):** `POST /api/collections/chat_messages/records` przyjmuje wyłącznie szyfrogram (`ciphertext`, `iv`, `key_version`, pole `body` puste); jawny tekst zwraca `400`; `key_version` musi być bieżącą wersją klucza pokoju (po rotacji starsza wersja zwraca `400` „Klucz pokoju jest nieaktualny"), a autor musi mieć własną kopię tej wersji. Klucze: kolekcje `chat_user_keys`, `chat_key_backups`, `chat_room_keys` (reguły w `reguly-dostepu.md`) oraz `GET /api/ordynariat/chat/rooms/:room/keys/status` (`currentVersion`, `rotationNeeded`, `members[{user, publicKey, versions}]`; tylko członek pokoju). Serwer nie zna kluczy ani treści; `mentions` klient przesyła jawnie, bo serwer nie widzi treści.
 - **Push:** worker wysyła wpisy z `chat_push_outbox` (per odbiorca, treść skrócona, retencja 24 h); odbiorcy z `chat_room_prefs.muted = true` są pomijani.
 
 Uwagi: reguły izolacji pokojów `direct` oraz dostępu do grup podlegają weryfikacji integracyjnej w `tests/integration/chat.test.mjs`.

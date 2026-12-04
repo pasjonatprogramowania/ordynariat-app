@@ -207,6 +207,17 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
       'spoza pokoju nie pisze',
     )
 
+    // Przypięcie zaszyfrowanej wiadomości bez podanej treści: serwer nie zna tekstu, więc nie udaje
+    // załącznika. Jeśli klient poda treść przypięcia, jest ona jawna z założenia (wybór użytkownika, ADR-0060).
+    const pinned = await api('POST', '/api/collections/chat_pins/records', alice.token, {
+      room: room.id,
+      pilgrimage: pilgrimage.id,
+      kind: 'pin',
+      message: sent.body.id,
+    })
+    assert.equal(pinned.status, 200, JSON.stringify(pinned.body))
+    assert.equal(pinned.body.body, 'Wiadomość zaszyfrowana')
+
     // Superuser i nie-członek widzą tylko szyfrogram; w odpowiedziach nie ma jawnej treści.
     const suList = await api(
       'GET',
@@ -258,6 +269,11 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
       400,
       'były członek nie pisze (utrata dostępu)',
     )
+    // Alice nadal trzyma v1, ale po rotacji nowe wiadomości muszą iść pod bieżącą wersją —
+    // inaczej były członek (który zna v1) odczytałby wiadomość z szyfrogramu po wycieku bazy.
+    const stale = await msg(alice.token, { ...cipher(), key_version: 1 })
+    assert.equal(stale.status, 400, 'wiadomość pod nieaktualną wersją klucza odrzucona')
+    assert.match(JSON.stringify(stale.body), /nieaktualn/i, 'komunikat mówi o nieaktualnym kluczu')
   } finally {
     await server?.cleanup()
     await sink.stop()

@@ -70,6 +70,10 @@ class FakeServer {
         guard()
         this.rows = this.rows.filter((r) => r.user !== me)
       },
+      deleteOwnRoomKey: async (room, version) => {
+        guard()
+        this.rows = this.rows.filter((r) => !(r.user === me && r.room === room && r.version === version))
+      },
       getPublicKey: async () => {
         guard()
         return this.pub.get(me) ?? null
@@ -169,6 +173,57 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(fresh.keyVersion).toBe(2)
     await expect(bob.decrypt('room1', { ...fresh, author: 'alice' })).rejects.toBeInstanceOf(ChatCryptoError)
     expect(await bob.decrypt('room1', { ...old, author: 'alice' })).toBe('przed')
+  })
+
+  it('po rotacji członek bez nowego klucza nie szyfruje pod starą wersją (zostaje „waiting")', async () => {
+    server.members.room1 = ['alice', 'bob', 'carol']
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    const carol = mkClient(server, 'carol')
+    for (const c of [alice, bob, carol]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    await carol.prepareRoom('room1') // jeszcze nie ma kopii
+    await alice.prepareRoom('room1') // dystrybucja v1 do Bob i Carol
+    await carol.prepareRoom('room1')
+    expect((await carol.encrypt('room1', 'v1 działa')).keyVersion).toBe(1)
+
+    server.members.room1 = ['alice', 'carol'] // Bob odchodzi
+    await alice.prepareRoom('room1') // rotacja do v2
+    // Stan „Carol jeszcze nie dostała v2" (dystrybutor nie zdążył / była offline).
+    server.rows = server.rows.filter((r) => !(r.user === 'carol' && r.version === 2))
+    expect(await carol.prepareRoom('room1')).toMatchObject({ state: 'waiting', version: 2 })
+    // Carol trzyma v1, ale serwer odrzuciłby v1 — silnik w ogóle nie szyfruje starym kluczem.
+    await expect(carol.encrypt('room1', 'pod starą wersją')).rejects.toMatchObject({ code: 'no_key' })
+
+    await alice.prepareRoom('room1') // dystrybucja v2 do Carol
+    expect(await carol.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 2 })
+    expect((await carol.encrypt('room1', 'po rotacji')).keyVersion).toBe(2)
+  })
+
+  it('zatruta kopia klucza (nierozpakowywalna) jest usuwana, a dystrybutor opakowuje ponownie', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    // Ktoś z pokoju wstawił Bobowi śmieci pod (room1, v1) zamiast prawdziwej kopii klucza.
+    const bobRow = server.rows.find((r) => r.user === 'bob' && r.room === 'room1' && r.version === 1)!
+    bobRow.wrapped = Buffer.from('smieci'.repeat(30)).toString('base64')
+    expect((await bob.prepareRoom('room1')).state).toBe('waiting')
+    expect(
+      server.rows.some((r) => r.user === 'bob' && r.room === 'room1'),
+      'zatruty wiersz został usunięty przez właściciela',
+    ).toBe(false)
+
+    await alice.prepareRoom('room1') // dopisuje Boba od nowa
+    expect(await bob.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 1 })
+    const m = await alice.encrypt('room1', 'po naprawie')
+    expect(await bob.decrypt('room1', { ...m, author: 'alice' })).toBe('po naprawie')
   })
 
   it('nowe urządzenie: needs_recovery, zły kod odrzucony, dobry kod odtwarza historię', async () => {

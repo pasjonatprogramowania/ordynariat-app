@@ -34,5 +34,9 @@ export const decryptMessages = async <T extends ChatMessage>(
   })
 }
 
-/** Do cache IndexedDB trafia szyfrogram, nie jawny tekst (ADR-0060 pkt 11). */
-export const toCacheForm = <T extends ChatMessage>(m: T): T => (m.ciphertext ? { ...m, body: '' } : m)
+/**
+ * Do cache IndexedDB trafia szyfrogram, nie jawny tekst (ADR-0060 pkt 11). `replyPreview` jest
+ * liczony lokalnie z odszyfrowanego rodzica (`decryptMessages`), więc też jest jawnym tekstem.
+ */
+export const toCacheForm = <T extends ChatMessage>(m: T): T =>
+  m.ciphertext ? { ...m, body: '', replyPreview: undefined } : m

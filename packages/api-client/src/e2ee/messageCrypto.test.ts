@@ -57,4 +57,24 @@ describe('messageCrypto', () => {
     expect(toCacheForm(base({ ciphertext: 'c', iv: 'i', body: 'TEST-E2E-123' })).body).toBe('')
     expect(toCacheForm(base({ body: 'jawna', keyVersion: 0 })).body).toBe('jawna')
   })
+
+  it('cache: cytat zaszyfrowanej wiadomości nie zachowuje jawnego podglądu rodzica', () => {
+    const cached = toCacheForm(
+      base({
+        ciphertext: 'c',
+        iv: 'i',
+        body: 'TEST-E2E-BODY',
+        replyTo: 'p',
+        replyPreview: 'TEST-E2E-QUOTED',
+      }),
+    )
+    expect(cached.replyTo).toBe('p')
+    // Jawny tekst nie może wystąpić w żadnym polu — skan całego zserializowanego rekordu.
+    expect(JSON.stringify(cached)).not.toContain('TEST-E2E')
+  })
+
+  it('cache: stary cytat sprzed szyfrowania zachowuje podgląd (nie ma szyfrogramu)', () => {
+    const old = base({ body: 'jawna', keyVersion: 0, replyTo: 'p', replyPreview: 'dawny cytat' })
+    expect(toCacheForm(old).replyPreview).toBe('dawny cytat')
+  })
 })

@@ -203,6 +203,13 @@ export const unwrapRoomKey = async (
   }
 }
 
+/**
+ * Kanoniczna postać kodu: bez separatorów i bez rozróżniania wielkości liter, żeby kod przepisany
+ * z kartki (bez myślników, małymi literami, ze spacjami) dawał ten sam klucz. Alfabet kodu nie ma
+ * `0/O/1/I`, więc tych znaków nie da się odgadnąć i nie są mapowane.
+ */
+const canonicalPassphrase = (phrase: string): string => phrase.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+
 const passphraseKey = async (
   phrase: string,
   salt: Uint8Array<ArrayBuffer>,
@@ -211,7 +218,7 @@ const passphraseKey = async (
 ): Promise<CryptoKey> => {
   const base = await crypto.subtle.importKey(
     'raw',
-    enc.encode(phrase.trim().toUpperCase()),
+    enc.encode(canonicalPassphrase(phrase)),
     'PBKDF2',
     false,
     ['deriveKey'],

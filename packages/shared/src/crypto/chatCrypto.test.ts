@@ -158,6 +158,15 @@ describe('chatCrypto: tożsamość i odzysk frazą', () => {
     expect(await decryptMessage(again, enc, ctx)).toBe('po odzysku')
   })
 
+  it('kod odzyskiwania przepisany z kartki (bez myślników, małe litery, spacje) odtwarza klucz', async () => {
+    const bob = await generateIdentity()
+    const phrase = generatePassphrase()
+    const blob = await createRecoveryBlob(bob.privateKey, phrase)
+    const typed = phrase.replace(/-/g, ' ').toLowerCase()
+    await expect(restoreIdentity(blob, typed)).resolves.toBeDefined()
+    await expect(restoreIdentity(blob, phrase.replace(/-/g, ''))).resolves.toBeDefined()
+  })
+
   it('zła fraza -> ChatCryptoError(bad_passphrase); blob nie zawiera klucza w jawnej postaci', async () => {
     const bob = await generateIdentity()
     const pkcs8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', bob.privateKey))
