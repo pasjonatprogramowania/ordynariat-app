@@ -4,12 +4,15 @@
  *
  * Widok publiczny: działa bez logowania i bez sieci po pobraniu modeli.
  * Modele pobierane są wyłącznie po kliknięciu użytkownika — montaż widoku
- * sprawdza jedynie cache w workerze.
+ * sprawdza jedynie cache w workerze. Opcjonalny weryfikator (ADR-0061) ma osobną
+ * kartę, osobne pobranie i przełącznik domyślnie wyłączony.
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { QSelect } from 'quasar'
 import {
   ESTIMATED_MODELS_SIZE_MB,
+  ESTIMATED_VERIFIER_SIZE_MB,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_LANGUAGES,
@@ -29,12 +32,23 @@ const {
   extractedText,
   translatedText,
   error,
+  errorCode,
+  ocrQuality,
   isBusy,
   checkModels,
   downloadModels,
   clearModels,
   translateFile,
   translatePlainText,
+  resetResult,
+  verifyEnabled,
+  verifierReady,
+  segments,
+  verifyProgress,
+  verifyError,
+  setVerifyEnabled,
+  downloadVerifier,
+  clearVerifier,
 } = useLocalTranslator()
 
 const sourceLang = ref<TranslatorLangCode>('fr')
@@ -43,13 +57,66 @@ const selectedFile = ref<File | null>(null)
 const manualText = ref('')
 const previewUrl = ref('')
 const confirmClear = ref(false)
+const confirmClearVerifier = ref(false)
 
-const languageOptions = computed(() =>
-  TRANSLATOR_LANGUAGES.map((code) => ({
-    label: t(`translator.lang.${code}`),
-    value: code,
-  })),
+// „Brak problemów” tylko gdy każdy fragment jest ok; niesprawdzone (błąd modelu, nieczytelna odpowiedź)
+// pokazujemy wprost, żeby nie udawać, że przekład został sprawdzony (review r1).
+const verifySummaryText = computed(() => {
+  const unchecked = segments.value.filter((segment) => segment.status === 'unchecked').length
+  const parts: string[] = []
+  if (flaggedSegments.value.length > 0) {
+    parts.push(t('translator.verifySummary', { count: flaggedSegments.value.length }))
+  }
+  if (unchecked > 0) {
+    parts.push(t('translator.verifyUnchecked', { count: unchecked, total: segments.value.length }))
+  }
+  return parts.length > 0 ? parts.join(' ') : t('translator.verifySummaryOk')
+})
+
+// Wątpliwe fragmenty z kluczem z pozycji i treści (ten sam tekst może wystąpić dwa razy).
+const flaggedSegments = computed(() =>
+  segments.value.flatMap((segment, position) =>
+    segment.status === 'suspect' ? [{ ...segment, key: `${position}:${segment.source}` }] : [],
+  ),
 )
+
+interface LanguageOption {
+  label: string
+  value: TranslatorLangCode
+}
+
+// Polskie nazwy 80 języków z ICU przeglądarki (bez 80 kluczy i18n), alfabetycznie.
+const polishNames = new Intl.DisplayNames(['pl'], { type: 'language' })
+const languageOptions: LanguageOption[] = TRANSLATOR_LANGUAGES.map((code) => {
+  const name = polishNames.of(code) ?? code
+  return { label: name.charAt(0).toUpperCase() + name.slice(1), value: code }
+}).sort((a, b) => a.label.localeCompare(b.label, 'pl'))
+
+const sourceOptions = ref<LanguageOption[]>(languageOptions)
+const targetOptions = ref<LanguageOption[]>(languageOptions)
+
+/** Wyszukiwanie w liście języków (QSelect `@filter`), osobno dla każdego pola. */
+const languageFilter =
+  (options: Ref<LanguageOption[]>) =>
+  (needle: string, update: (apply: () => void, after?: (select: QSelect) => void) => void): void => {
+    const query = needle.trim().toLocaleLowerCase('pl')
+    update(
+      () => {
+        options.value = query
+          ? languageOptions.filter((option) => option.label.toLocaleLowerCase('pl').includes(query))
+          : languageOptions
+      },
+      // Podświetl pierwszy wynik, żeby Enter go wybrał (wzorzec z dokumentacji QSelect).
+      (select) => {
+        if (query && (select.options?.length ?? 0) > 0) {
+          select.setOptionIndex(-1)
+          select.moveOptionSelection(1, true)
+        }
+      },
+    )
+  }
+const filterSource = languageFilter(sourceOptions)
+const filterTarget = languageFilter(targetOptions)
 
 const canRun = computed(
   () =>
@@ -91,9 +158,22 @@ const runTranslation = async (): Promise<void> => {
   translatePlainText(manualText.value, sourceLang.value, targetLang.value)
 }
 
+/** Niewyraźny OCR: rozpoznany tekst trafia do pola ręcznego, żeby pielgrzym poprawił go przed tłumaczeniem. */
+const editRecognizedText = (): void => {
+  manualText.value = extractedText.value
+  selectedFile.value = null
+  // Baner i przycisk znikają, więc drugi klik nie nadpisze poprawek pielgrzyma.
+  resetResult()
+}
+
 const confirmClearModels = (): void => {
   confirmClear.value = false
   clearModels()
+}
+
+const confirmClearVerifierModel = (): void => {
+  confirmClearVerifier.value = false
+  clearVerifier()
 }
 
 const copyResult = async (): Promise<void> => {
@@ -127,7 +207,7 @@ const copyResult = async (): Promise<void> => {
           {{ t('translator.modelsList', { ocr: OCR_MODEL_ID, mt: TRANSLATION_MODEL_ID }) }}
         </p>
 
-        <div v-if="status === 'downloading'" class="q-mt-sm">
+        <div v-if="status === 'downloading' && downloadStage !== 'verifier'" class="q-mt-sm">
           <q-linear-progress
             size="10px"
             rounded
@@ -189,8 +269,112 @@ const copyResult = async (): Promise<void> => {
       </q-dialog>
     </q-card>
 
+    <q-card v-if="modelsReady" bordered flat class="q-mb-md" data-testid="translator-verifier-card">
+      <q-card-section>
+        <div class="text-h6">{{ t('translator.verifierTitle') }}</div>
+        <p class="text-body2 q-mt-sm q-mb-none">
+          {{ t('translator.verifierHint', { size: ESTIMATED_VERIFIER_SIZE_MB }) }}
+        </p>
+        <q-toggle
+          class="utd-translator-toggle q-mt-sm"
+          :model-value="verifyEnabled"
+          :disable="!verifierReady || isBusy"
+          :label="t('translator.verifyToggle')"
+          data-testid="translator-verify-toggle"
+          @update:model-value="setVerifyEnabled"
+        />
+        <div v-if="status === 'downloading' && downloadStage === 'verifier'" class="q-mt-sm">
+          <q-linear-progress
+            size="10px"
+            rounded
+            color="primary"
+            :value="downloadProgress / 100"
+            data-testid="translator-verifier-progress"
+          />
+          <p class="text-caption q-mt-sm q-mb-none">
+            {{ t('translator.stageVerifier') }} · {{ downloadProgress }}%
+          </p>
+        </div>
+      </q-card-section>
+
+      <q-card-actions class="q-px-md q-pb-md">
+        <q-btn
+          v-if="!verifierReady"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-download"
+          :label="t('translator.downloadVerifier', { size: ESTIMATED_VERIFIER_SIZE_MB })"
+          :loading="status === 'downloading' && downloadStage === 'verifier'"
+          :disable="isBusy"
+          data-testid="translator-verifier-download-btn"
+          @click="downloadVerifier"
+        />
+        <q-btn
+          v-else
+          outline
+          color="negative"
+          no-caps
+          icon="mdi-delete-outline"
+          :label="t('translator.clearVerifier')"
+          :disable="isBusy"
+          data-testid="translator-verifier-clear-btn"
+          @click="confirmClearVerifier = true"
+        />
+      </q-card-actions>
+
+      <q-dialog v-model="confirmClearVerifier">
+        <q-card>
+          <q-card-section>
+            <div class="text-h6">{{ t('translator.clearVerifierConfirmTitle') }}</div>
+            <p class="text-body2 q-mt-sm q-mb-none">{{ t('translator.clearVerifierConfirmBody') }}</p>
+          </q-card-section>
+          <q-card-actions align="right" class="q-px-md q-pb-md q-gutter-sm">
+            <q-btn flat no-caps :label="t('common.cancel')" @click="confirmClearVerifier = false" />
+            <q-btn
+              color="negative"
+              no-caps
+              :label="t('translator.clearVerifier')"
+              data-testid="translator-verifier-clear-confirm"
+              @click="confirmClearVerifierModel"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+    </q-card>
+
     <q-banner v-if="error" class="bg-negative text-white q-mb-md" role="alert" data-testid="translator-error">
       {{ error }}
+      <template v-if="errorCode === 'OCR_UNCLEAR' && extractedText" #action>
+        <q-btn
+          flat
+          no-caps
+          class="utd-translator-action"
+          :label="t('translator.ocrEdit')"
+          data-testid="translator-ocr-edit-btn"
+          @click="editRecognizedText"
+        />
+      </template>
+    </q-banner>
+
+    <q-banner
+      v-else-if="ocrQuality === 'poor'"
+      class="bg-warning text-dark q-mb-md"
+      role="status"
+      data-testid="translator-ocr-warning"
+    >
+      {{ t('translator.ocrPoor') }}
+      <template v-if="!verifyEnabled"> {{ t('translator.ocrPoorVerifyHint') }}</template>
+      <template #action>
+        <q-btn
+          flat
+          no-caps
+          class="utd-translator-action"
+          :label="t('translator.ocrEdit')"
+          data-testid="translator-ocr-edit-btn"
+          @click="editRecognizedText"
+        />
+      </template>
     </q-banner>
 
     <q-card bordered flat class="q-mb-md">
@@ -202,9 +386,14 @@ const copyResult = async (): Promise<void> => {
               outlined
               emit-value
               map-options
-              :options="languageOptions"
+              use-input
+              fill-input
+              hide-selected
+              input-debounce="0"
+              :options="sourceOptions"
               :label="t('translator.sourceLang')"
               data-testid="translator-source-lang"
+              @filter="filterSource"
             />
           </div>
           <div class="col-12 col-sm-2 flex flex-center">
@@ -223,9 +412,14 @@ const copyResult = async (): Promise<void> => {
               outlined
               emit-value
               map-options
-              :options="languageOptions"
+              use-input
+              fill-input
+              hide-selected
+              input-debounce="0"
+              :options="targetOptions"
               :label="t('translator.targetLang')"
               data-testid="translator-target-lang"
+              @filter="filterTarget"
             />
           </div>
         </div>
@@ -271,7 +465,7 @@ const copyResult = async (): Promise<void> => {
           class="full-width q-mt-md"
           icon="mdi-translate"
           :label="runButtonLabel"
-          :loading="status === 'ocr' || status === 'translating'"
+          :loading="status === 'ocr' || status === 'translating' || status === 'verifying'"
           :disable="!canRun"
           data-testid="translator-run-btn"
           @click="runTranslation"
@@ -312,6 +506,75 @@ const copyResult = async (): Promise<void> => {
         />
       </q-card-section>
 
+      <q-card-section
+        v-if="status === 'verifying' || segments.length > 0 || verifyError"
+        data-testid="translator-verify-section"
+      >
+        <div v-if="status === 'verifying'" data-testid="translator-verify-progress">
+          <q-linear-progress
+            size="8px"
+            rounded
+            color="primary"
+            :indeterminate="verifyProgress.total === 0"
+            :value="verifyProgress.total > 0 ? verifyProgress.current / verifyProgress.total : 0"
+          />
+          <p class="text-caption q-mt-sm q-mb-none">
+            {{
+              verifyProgress.total > 0
+                ? t('translator.verifyProgress', {
+                    current: verifyProgress.current,
+                    total: verifyProgress.total,
+                  })
+                : t('translator.verifyStarting')
+            }}
+          </p>
+        </div>
+
+        <q-banner
+          v-if="verifyError"
+          class="bg-warning text-dark q-mt-sm"
+          role="status"
+          data-testid="translator-verify-error"
+        >
+          {{ verifyError }}
+        </q-banner>
+
+        <template v-if="segments.length > 0">
+          <p class="text-body2 q-mb-sm" data-testid="translator-verify-summary">
+            {{ verifySummaryText }}
+          </p>
+          <q-card
+            v-for="segment in flaggedSegments"
+            :key="segment.key"
+            bordered
+            flat
+            class="q-mb-sm"
+            data-testid="translator-verify-flag"
+          >
+            <q-card-section>
+              <div class="row items-center no-wrap q-gutter-sm">
+                <q-icon name="mdi-alert-circle-outline" color="warning" size="24px" aria-hidden="true" />
+                <div class="text-subtitle1">{{ t('translator.verifyFlagTitle') }}</div>
+              </div>
+              <div class="text-caption q-mt-sm">{{ t('translator.verifySource') }}</div>
+              <p class="utd-translator-text text-body2 q-ma-none">{{ segment.source }}</p>
+              <div class="text-caption q-mt-sm">{{ t('translator.verifyTranslation') }}</div>
+              <p class="utd-translator-text text-body2 q-ma-none">{{ segment.translation }}</p>
+              <template v-if="segment.suggestion">
+                <div class="text-caption q-mt-sm">{{ t('translator.verifySuggestion') }}</div>
+                <p
+                  class="utd-translator-text text-body1 q-ma-none"
+                  data-testid="translator-verify-suggestion"
+                >
+                  {{ segment.suggestion }}
+                </p>
+              </template>
+              <p v-else class="text-caption q-mt-sm q-mb-none">{{ t('translator.verifyNoSuggestion') }}</p>
+            </q-card-section>
+          </q-card>
+        </template>
+      </q-card-section>
+
       <q-separator v-if="extractedText && translatedText" />
 
       <q-expansion-item
@@ -338,6 +601,10 @@ const copyResult = async (): Promise<void> => {
   max-height: 260px;
   border-radius: 12px;
   object-fit: contain;
+}
+.utd-translator-toggle,
+.utd-translator-action {
+  min-height: 44px;
 }
 .utd-translator-text {
   white-space: pre-wrap;

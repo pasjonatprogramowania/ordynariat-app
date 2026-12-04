@@ -1,0 +1,39 @@
+# Ewaluacja tłumacza: A = sam m2m100, B = m2m100 + weryfikator Qwen3 0.6B (ADR-0061).
+# Uruchomienie i progi: README.md w tym katalogu.
+description: 'Tłumacz fr → pl: z weryfikatorem i bez'
+prompts:
+  - '{{source}}'
+providers:
+  - id: file://providers/translate-only.mjs
+    label: A-m2m100
+  - id: file://providers/translate-verify.mjs
+    label: B-m2m100+qwen3-0.6b
+defaultTest:
+  options:
+    provider: file://providers/ollama-judge.mjs
+  assert:
+    - type: javascript
+      value: file://asserts/chrf.mjs
+      metric: chrf
+    - type: javascript
+      value: file://asserts/numbers.mjs
+      metric: numbers
+    - type: llm-rubric
+      metric: sense
+      value: >-
+        The output is Polish text in which every sentence makes logical sense to a native Polish
+        speaker. Fail if any sentence is nonsensical, garbled or unfinished.
+    - type: llm-rubric
+      metric: meaning
+      value: >-
+        The output is a Polish translation that keeps the full meaning of this French source text
+        (ignore OCR typos in the source): {{source}}. Fail if any information is missing, added or
+        changed.
+    - type: llm-rubric
+      metric: grammar
+      value: >-
+        The output has correct Polish grammar: inflection, agreement and word order. Fail for any
+        grammar or inflection error.
+tests: file://tests.yaml
+evaluateOptions:
+  maxConcurrency: 1

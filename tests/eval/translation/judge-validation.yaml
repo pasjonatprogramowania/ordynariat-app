@@ -1,0 +1,70 @@
+# Walidacja sędziego (ADR-0061): sędzia musi zaliczyć znane dobre i odrzucić znane złe
+# tłumaczenia, zanim liczą się jego oceny w promptfooconfig.yaml. Provider `echo`
+# zwraca kandydata bez zmian.
+description: 'Walidacja sędziego llm-rubric'
+prompts:
+  - '{{candidate}}'
+providers:
+  - echo
+defaultTest:
+  options:
+    provider: file://providers/ollama-judge.mjs
+tests:
+  - description: dobre — sens
+    vars:
+      candidate: 'Procesja ze świecami wyrusza spod Groty codziennie o 21:00.'
+    assert:
+      - type: llm-rubric
+        value: &sense >-
+          The output is Polish text in which every sentence makes logical sense to a native Polish
+          speaker. Fail if any sentence is nonsensical, garbled or unfinished.
+  - description: złe — bez sensu
+    vars:
+      candidate: 'Procesja pije świece spod nieba codziennie o 21:00 kapeluszem.'
+    assert:
+      - type: not-llm-rubric
+        value: *sense
+  - description: dobre — gramatyka
+    vars:
+      candidate: 'Międzynarodowa msza zaczyna się o 9:30 w bazylice.'
+    assert:
+      - type: llm-rubric
+        value: &grammar >-
+          The output has correct Polish grammar: inflection, agreement and word order. Fail for any
+          grammar or inflection error.
+  - description: złe — odmiana
+    vars:
+      candidate: 'Międzynarodowy msza zaczynać się o 9:30 w bazylika.'
+    assert:
+      - type: not-llm-rubric
+        value: *grammar
+  - description: dobre — znaczenie
+    vars:
+      source: "Le bureau d'accueil des pèlerins est ouvert de 8h à 18h, sauf le dimanche."
+      candidate: 'Biuro obsługi pielgrzymów jest czynne od 8:00 do 18:00, z wyjątkiem niedzieli.'
+    assert:
+      - type: llm-rubric
+        value: &meaning >-
+          The output is a Polish translation that keeps the full meaning of this French source text
+          (ignore OCR typos in the source): {{source}}. Fail if any information is missing, added or
+          changed.
+  - description: złe — zmienione znaczenie
+    vars:
+      source: "Le bureau d'accueil des pèlerins est ouvert de 8h à 18h, sauf le dimanche."
+      candidate: 'Biuro obsługi pielgrzymów jest zamknięte w niedzielę od 8:00 do 18:00.'
+    assert:
+      - type: not-llm-rubric
+        value: *meaning
+  - description: złe — brak informacji
+    vars:
+      source: "Le dernier bus pour l'hôtel part à 22h45."
+      candidate: 'Autobus do hotelu odjeżdża wieczorem.'
+    assert:
+      - type: not-llm-rubric
+        value: *meaning
+  - description: złe — kalka bez sensu
+    vars:
+      candidate: 'Pensz do zabrania butelka wody i jeden kapelusz.'
+    assert:
+      - type: not-llm-rubric
+        value: *grammar

@@ -18,11 +18,20 @@ import {
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
   TRANSLATION_MODEL_ID,
+  VERIFIER_MODEL_ID,
+  assessOcrQuality,
+  extractGeneratedText,
+  verifierGenerationOptions,
   formatPercent,
   isAllowedModelUrl,
   normalizeOcrText,
+  rememberVerifierFailure,
+  verifierLoadPlan,
   splitTextIntoChunks,
+  verifySegments,
   type TranslatorLangCode,
+  type VerifierChatMessage,
+  type VerifierRuntime,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -57,9 +66,16 @@ if (env.backends?.onnx?.wasm) {
   }
 }
 
+/** Wynik OCR; `confidences` — pewności elementów rozpoznanych przez OCR (skala 0–1). */
+interface OcrOutput {
+  text: string
+  pageCount: number
+  confidences: number[]
+}
+
 /** Cienki interfejs silnika OCR (ADR-0059) ułatwiający ewentualną podmianę wag. */
 interface LocalOcrEngine {
-  recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }>
+  recognize(bytes: Uint8Array): Promise<OcrOutput>
   dispose(): void
 }
 
@@ -70,6 +86,11 @@ interface TranslatorPipelineLike {
     text: string,
     options: { src_lang: string; tgt_lang: string },
   ): Promise<TranslationItem | TranslationItem[]>
+  dispose?: () => Promise<void>
+}
+
+interface TextGeneratorLike {
+  (messages: VerifierChatMessage[], options: ReturnType<typeof verifierGenerationOptions>): Promise<unknown>
   dispose?: () => Promise<void>
 }
 
@@ -84,6 +105,62 @@ interface ProgressEventData {
 let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
+let verifierPipeline: TextGeneratorLike | null = null
+let hasF16WebGpu: boolean | null = null
+// Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
+// przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
+const failedVerifierDtypes = new Set<VerifierRuntime['dtype']>()
+
+/**
+ * `q4f16` wymaga GPU z `shader-f16` (review r1: Transformers.js nie sprawdza tego dla q4f16).
+ * Sprawdzane tylko przy ładowaniu weryfikatora, nie przy każdym wejściu do widoku.
+ */
+async function detectF16WebGpu(): Promise<boolean> {
+  if (hasF16WebGpu !== null) return hasF16WebGpu
+  try {
+    const gpu = (
+      workerScope.navigator as Navigator & {
+        gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> }
+      }
+    ).gpu
+    const adapter = gpu ? await gpu.requestAdapter() : null
+    hasF16WebGpu = Boolean(adapter?.features.has('shader-f16'))
+  } catch {
+    hasF16WebGpu = false
+  }
+  return hasF16WebGpu
+}
+
+/** Warianty wag weryfikatora zapisane w Cache Storage razem z konfiguracją i tokenizerem (bez sondowania GPU). */
+async function cachedVerifierDtypes(): Promise<Set<VerifierRuntime['dtype']>> {
+  const cached = new Set<VerifierRuntime['dtype']>()
+  if (typeof caches === 'undefined') return cached
+  const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+  const urls = (await cache.keys()).map((req) => req.url).filter((url) => url.includes(VERIFIER_MODEL_ID))
+  const hasFile = (name: string): boolean => urls.some((url) => url.endsWith(`/${name}`))
+  if (!hasFile('config.json') || !hasFile('tokenizer.json')) return cached
+  for (const dtype of ['q4f16', 'q8'] as const) {
+    if (urls.some((url) => url.endsWith(`/${verifierWeightsFile(dtype)}`))) cached.add(dtype)
+  }
+  return cached
+}
+
+/** Plik wag wariantu w repo HF (`q8` → `_quantized` w Transformers.js). */
+const verifierWeightsFile = (dtype: 'q4f16' | 'q8'): string =>
+  dtype === 'q4f16' ? 'model_q4f16.onnx' : 'model_quantized.onnx'
+
+// Jeden duży model w pamięci naraz (ADR-0061): telefon z 4 GB RAM nie uniesie obu.
+async function releaseTranslator(): Promise<void> {
+  if (!translatorPipeline) return
+  await translatorPipeline.dispose?.()
+  translatorPipeline = null
+}
+
+async function releaseVerifier(): Promise<void> {
+  if (!verifierPipeline) return
+  await verifierPipeline.dispose?.()
+  verifierPipeline = null
+}
 
 const post = (message: TranslatorWorkerResponse): void => {
   workerScope.postMessage(message)
@@ -166,9 +243,14 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
   }
 }
 
-async function inspectCacheStatus(): Promise<{ ocrCached: boolean; mtCached: boolean; ready: boolean }> {
+async function inspectCacheStatus(): Promise<{
+  ocrCached: boolean
+  mtCached: boolean
+  ready: boolean
+  verifierCached: boolean
+}> {
   if (typeof caches === 'undefined') {
-    return { ocrCached: false, mtCached: false, ready: false }
+    return { ocrCached: false, mtCached: false, ready: false, verifierCached: false }
   }
   const ocrCache = await caches.open(OCR_CACHE_NAME)
   const ocrUrls = (await ocrCache.keys()).map((req) => req.url)
@@ -181,18 +263,35 @@ async function inspectCacheStatus(): Promise<{ ocrCached: boolean; mtCached: boo
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
 
-  return { ocrCached, mtCached, ready: ocrCached && mtCached }
+  // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
+  // GPU sondujemy tylko wtedy, gdy w cache jest wyłącznie q4f16.
+  const verifierDtypes = await cachedVerifierDtypes()
+  const verifierCached =
+    verifierLoadPlan({
+      hasF16WebGpu: verifierDtypes.has('q4f16') && !verifierDtypes.has('q8') && (await detectF16WebGpu()),
+      cachedDtypes: verifierDtypes,
+      allowDownload: false,
+      failedDtypes: failedVerifierDtypes,
+    }).length > 0
+
+  return { ocrCached, mtCached, ready: ocrCached && mtCached, verifierCached }
 }
 
 function createLiteParseOcrEngine(ocria: OcriaNano): LocalOcrEngine {
   return {
-    async recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }> {
+    async recognize(bytes: Uint8Array): Promise<OcrOutput> {
       const parser = LiteParse.withOcriaNano({ ocrEnabled: true, outputFormat: 'text' }, ocria)
       try {
         const result = await parser.parse(bytes)
+        const confidences = (result.pages ?? []).flatMap((page) =>
+          (page.textItems ?? []).flatMap((item) =>
+            typeof item.confidence === 'number' ? [item.confidence] : [],
+          ),
+        )
         return {
           text: result.text ?? '',
           pageCount: result.pages?.length || 1,
+          confidences,
         }
       } finally {
         parser.free()
@@ -226,6 +325,7 @@ async function loadTranslatorPipeline(
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TranslatorPipelineLike> {
   if (translatorPipeline) return translatorPipeline
+  await releaseVerifier()
   if (!allowDownload) {
     const status = await inspectCacheStatus()
     if (!status.mtCached) {
@@ -252,6 +352,94 @@ async function loadTranslatorPipeline(
   return translatorPipeline
 }
 
+/** Ładuje Qwen3 (ADR-0061); offline tylko z cache, bez cichego pobierania. */
+async function loadVerifierPipeline(
+  allowDownload: boolean,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<TextGeneratorLike> {
+  if (verifierPipeline) return verifierPipeline
+  await releaseTranslator()
+  const planInput = {
+    hasF16WebGpu: await detectF16WebGpu(),
+    cachedDtypes: await cachedVerifierDtypes(),
+    allowDownload,
+  }
+  const plan = verifierLoadPlan({ ...planInput, failedDtypes: failedVerifierDtypes })
+  if (plan.length === 0) {
+    // Wagi są, ale każdy wariant już zawiódł na tym urządzeniu: to nie jest brak pobrania.
+    if (verifierLoadPlan(planInput).length > 0) throw new VerifierRuntimeFailedError()
+    throw new VerifierNotDownloadedError()
+  }
+  let lastError: unknown = null
+  for (const { device, dtype } of plan) {
+    const load = async (): Promise<TextGeneratorLike> => {
+      const instance = await pipeline('text-generation', VERIFIER_MODEL_ID, {
+        device,
+        dtype,
+        progress_callback: onProgress as ((data: unknown) => void) | undefined,
+      })
+      return instance as unknown as TextGeneratorLike
+    }
+    try {
+      verifierPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+      return verifierPipeline
+    } catch (error) {
+      lastError = error // np. q4f16 nie wstał na tym GPU → następny wariant
+      rememberVerifierFailure(failedVerifierDtypes, {
+        dtype,
+        wasCached: planInput.cachedDtypes.has(dtype),
+        error,
+      })
+    }
+  }
+  throw lastError
+}
+
+/** Weryfikator nie ma w cache żadnego wariantu wag. */
+class VerifierNotDownloadedError extends Error {}
+
+/** Każdy wariant z cache już zawiódł na tym urządzeniu; komunikat trafia wprost do UI. */
+class VerifierRuntimeFailedError extends Error {
+  constructor() {
+    super('Model sprawdzający nie działa na tym urządzeniu. Tłumaczenie działa bez sprawdzania.')
+  }
+}
+
+/** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
+function trackDownloadProgress(
+  stage: 'mt' | 'verifier',
+  fallbackFile: string,
+  from: number,
+  to: number,
+): (info: ProgressEventData) => void {
+  const fileTotals = new Map<string, { loaded: number; total: number }>()
+  return (info) => {
+    const fileName = info.file ?? fallbackFile
+    if (typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
+      fileTotals.set(fileName, { loaded: info.loaded, total: info.total })
+    } else if (info.status === 'done') {
+      const prev = fileTotals.get(fileName)
+      if (prev) fileTotals.set(fileName, { loaded: prev.total, total: prev.total })
+    }
+
+    let sumLoaded = 0
+    let sumTotal = 0
+    for (const item of fileTotals.values()) {
+      sumLoaded += item.loaded
+      sumTotal += item.total
+    }
+    const ratio =
+      sumTotal > 0 ? sumLoaded / sumTotal : typeof info.progress === 'number' ? info.progress / 100 : 0
+    const fileProgress =
+      typeof info.progress === 'number'
+        ? Math.max(0, Math.min(100, Math.round(info.progress)))
+        : formatPercent(info.loaded ?? 0, info.total ?? 0)
+    const overallProgress = Math.max(from, Math.min(99, Math.round(from + ratio * (to - from))))
+
+    post({ type: 'download-progress', stage, file: fileName, fileProgress, overallProgress })
+  }
+}
+
 function extractTranslatedText(output: TranslationItem | TranslationItem[]): string {
   const first = Array.isArray(output) ? output[0] : output
   return typeof first?.translation_text === 'string' ? first.translation_text.trim() : ''
@@ -276,38 +464,7 @@ async function handleDownloadModels(): Promise<void> {
     overallProgress: 8,
   })
 
-  const fileTotals = new Map<string, { loaded: number; total: number }>()
-  await loadTranslatorPipeline(true, (info) => {
-    const fileName = info.file ?? TRANSLATION_MODEL_ID
-    if (typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
-      fileTotals.set(fileName, { loaded: info.loaded, total: info.total })
-    } else if (info.status === 'done') {
-      const prev = fileTotals.get(fileName)
-      if (prev) fileTotals.set(fileName, { loaded: prev.total, total: prev.total })
-    }
-
-    let sumLoaded = 0
-    let sumTotal = 0
-    for (const item of fileTotals.values()) {
-      sumLoaded += item.loaded
-      sumTotal += item.total
-    }
-    const mtRatio =
-      sumTotal > 0 ? sumLoaded / sumTotal : typeof info.progress === 'number' ? info.progress / 100 : 0
-    const fileProgress =
-      typeof info.progress === 'number'
-        ? Math.max(0, Math.min(100, Math.round(info.progress)))
-        : formatPercent(info.loaded ?? 0, info.total ?? 0)
-    const overallProgress = Math.max(8, Math.min(99, Math.round(8 + mtRatio * 91)))
-
-    post({
-      type: 'download-progress',
-      stage: 'mt',
-      file: fileName,
-      fileProgress,
-      overallProgress,
-    })
-  })
+  await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 8, 99))
 
   post({
     type: 'download-progress',
@@ -319,15 +476,39 @@ async function handleDownloadModels(): Promise<void> {
   post({ type: 'models-ready', downloadedAt: new Date().toISOString() })
 }
 
+async function handleDownloadVerifier(): Promise<void> {
+  await cacheLocalRuntimeAssets()
+  post({
+    type: 'download-progress',
+    stage: 'verifier',
+    file: VERIFIER_MODEL_ID,
+    fileProgress: 0,
+    overallProgress: 0,
+  })
+  await loadVerifierPipeline(true, trackDownloadProgress('verifier', VERIFIER_MODEL_ID, 0, 99))
+  post({ type: 'verifier-ready' })
+}
+
+/** Usuwa tylko wpisy weryfikatora; m2m100 we wspólnym `transformers-cache` zostaje. */
+async function handleClearVerifier(): Promise<void> {
+  await releaseVerifier()
+  if (typeof caches !== 'undefined') {
+    const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+    const keys = await cache.keys()
+    await Promise.all(
+      keys.filter((req) => req.url.includes(VERIFIER_MODEL_ID)).map((req) => cache.delete(req)),
+    )
+  }
+  post({ type: 'verifier-cleared' })
+}
+
 async function handleClearModels(): Promise<void> {
   if (ocrEngine) {
     ocrEngine.dispose()
     ocrEngine = null
   }
-  if (translatorPipeline) {
-    await translatorPipeline.dispose?.()
-    translatorPipeline = null
-  }
+  await releaseTranslator()
+  await releaseVerifier()
   if (typeof caches !== 'undefined') {
     await Promise.all([caches.delete(OCR_CACHE_NAME), caches.delete(TRANSFORMERS_CACHE_NAME)])
   }
@@ -338,6 +519,7 @@ async function translateChunks(
   text: string,
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
+  verify: boolean,
 ): Promise<void> {
   const chunks = splitTextIntoChunks(text, 420)
   if (!chunks.length) {
@@ -382,12 +564,53 @@ async function translateChunks(
     type: 'translate-result',
     translatedText: translatedChunks.join('\n\n'),
   })
+
+  if (verify) {
+    await verifyChunks(
+      chunks.map((source, i) => ({ source, translation: translatedChunks[i] ?? '' })),
+      sourceLang,
+      targetLang,
+    )
+  }
+}
+
+/** Drugi etap (ADR-0061): tłumaczenie już widoczne, weryfikacja tylko je oznacza. */
+async function verifyChunks(
+  pairs: Array<{ source: string; translation: string }>,
+  sourceLang: TranslatorLangCode,
+  targetLang: TranslatorLangCode,
+): Promise<void> {
+  let generator: TextGeneratorLike
+  try {
+    generator = await loadVerifierPipeline(false)
+  } catch (error) {
+    post({
+      type: 'verify-error',
+      message:
+        error instanceof VerifierNotDownloadedError
+          ? 'Model sprawdzający nie jest pobrany na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.'
+          : 'Nie udało się uruchomić modelu sprawdzającego na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.',
+      // UI liczy gotowość tym samym planem (review r3): gdy żaden wariant z cache nie wstanie, pokazuje pobranie q8.
+      verifierUsable: (await inspectCacheStatus()).verifierCached,
+    })
+    return
+  }
+
+  const segments = await verifySegments(pairs, {
+    sourceLang,
+    targetLang,
+    generate: async (messages, maxNewTokens) =>
+      extractGeneratedText(await generator(messages, verifierGenerationOptions(maxNewTokens))),
+    onProgress: (current, total) => post({ type: 'verify-progress', current, total }),
+  })
+  post({ type: 'verify-result', segments })
 }
 
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
+  verify: boolean,
 ): Promise<void> {
   let engine: LocalOcrEngine
   try {
@@ -402,12 +625,11 @@ async function handleOcrAndTranslate(
   }
 
   post({ type: 'ocr-started' })
-  const { text: rawText, pageCount } = await engine.recognize(new Uint8Array(bytes))
+  const { text: rawText, pageCount, confidences } = await engine.recognize(new Uint8Array(bytes))
 
   const normalized = normalizeOcrText(rawText)
-  post({ type: 'ocr-result', text: normalized, pageCount })
-
   if (!normalized) {
+    post({ type: 'ocr-result', text: normalized, pageCount })
     post({
       type: 'error',
       code: 'OCR_EMPTY',
@@ -416,7 +638,19 @@ async function handleOcrAndTranslate(
     return
   }
 
-  await translateChunks(normalized, sourceLang, targetLang)
+  // Niewyraźny OCR (ADR-0061): nieczytelnego tekstu nie tłumaczymy, bo model wymyśliłby treść.
+  const { level } = assessOcrQuality({ text: normalized, lang: sourceLang, confidences })
+  post({ type: 'ocr-result', text: normalized, pageCount, quality: level })
+  if (level === 'unreadable') {
+    post({
+      type: 'error',
+      code: 'OCR_UNCLEAR',
+      message: 'Tekst jest nieczytelny. Zrób wyraźniejsze zdjęcie albo popraw rozpoznany tekst ręcznie.',
+    })
+    return
+  }
+
+  await translateChunks(normalized, sourceLang, targetLang, verify)
 }
 
 workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Promise<void> => {
@@ -435,12 +669,20 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       await handleClearModels()
       return
     }
+    if (req.type === 'download-verifier') {
+      await handleDownloadVerifier()
+      return
+    }
+    if (req.type === 'clear-verifier') {
+      await handleClearVerifier()
+      return
+    }
     if (req.type === 'translate-text') {
-      await translateChunks(req.text, req.sourceLang, req.targetLang)
+      await translateChunks(req.text, req.sourceLang, req.targetLang, req.verify === true)
       return
     }
     if (req.type === 'ocr-and-translate') {
-      await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang)
+      await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang, req.verify === true)
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Wystąpił nieoczekiwany błąd lokalnego tłumacza.'

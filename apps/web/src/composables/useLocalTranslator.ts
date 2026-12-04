@@ -3,10 +3,14 @@ import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_STORAGE_KEY,
+  VERIFIER_TOGGLE_STORAGE_KEY,
   normalizeOcrText,
   parseStoredModelsMeta,
   validateTranslatorFile,
+  type OcrQualityLevel,
+  type TranslatorErrorCode,
   type TranslatorLangCode,
+  type VerifiedSegment,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -22,14 +26,15 @@ export interface WorkerLike {
   onerror: ((event: ErrorEvent) => void) | null
 }
 
-export type TranslatorStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'ocr' | 'translating' | 'error'
+export type TranslatorStatus =
+  'idle' | 'checking' | 'downloading' | 'ready' | 'ocr' | 'translating' | 'verifying' | 'error'
 
 export interface UseLocalTranslatorOptions {
   workerFactory?: () => WorkerLike
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
 }
 
-const BUSY_STATUSES: TranslatorStatus[] = ['checking', 'downloading', 'ocr', 'translating']
+const BUSY_STATUSES: TranslatorStatus[] = ['checking', 'downloading', 'ocr', 'translating', 'verifying']
 
 const FILE_ERROR_MESSAGES: Record<'empty' | 'tooLarge' | 'unsupported', string> = {
   empty: 'Wybrany plik jest pusty.',
@@ -61,7 +66,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const modelsReady = ref(false)
   const ocrCached = ref(false)
   const mtCached = ref(false)
-  const downloadStage = ref<'ocr' | 'mt' | null>(null)
+  const downloadStage = ref<'ocr' | 'mt' | 'verifier' | null>(null)
   const downloadFile = ref('')
   const downloadProgress = ref(0)
   const translateProgress = ref<{ current: number; total: number }>({ current: 0, total: 0 })
@@ -69,8 +74,19 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const translatedText = ref('')
   const pageCount = ref(0)
   const error = ref('')
-  const errorCode = ref<'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'RUNTIME_ERROR' | null>(null)
+  const errorCode = ref<TranslatorErrorCode | null>(null)
+  /** Ocena czytelności ostatniego OCR; `null` dla tekstu wpisanego ręcznie. */
+  const ocrQuality = ref<OcrQualityLevel | null>(null)
   const lastDownloadedAt = ref<string | null>(storedMeta?.downloadedAt ?? null)
+
+  // Weryfikator (ADR-0061): przełącznik domyślnie wyłączony, pamiętany lokalnie.
+  const verifyEnabled = ref(storage?.getItem(VERIFIER_TOGGLE_STORAGE_KEY) === '1')
+  const verifierReady = ref(false)
+  const segments = ref<VerifiedSegment[]>([])
+  const verifyProgress = ref<{ current: number; total: number }>({ current: 0, total: 0 })
+  const verifyError = ref('')
+  // Ustawiane przy starcie tłumaczenia: czy po wyniku przyjdzie etap weryfikacji.
+  let awaitingVerification = false
 
   const isBusy: ComputedRef<boolean> = computed(() => BUSY_STATUSES.includes(status.value))
 
@@ -90,6 +106,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
         ocrCached.value = msg.ocrCached
         mtCached.value = msg.mtCached
         modelsReady.value = msg.ready
+        verifierReady.value = msg.verifierCached === true
         status.value = msg.ready ? 'ready' : 'idle'
         // Cache pusty, ale localStorage może pamiętać stare pobranie — czyścimy ślad.
         if (!msg.ready && storage) {
@@ -132,8 +149,39 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
         downloadStage.value = null
         downloadFile.value = ''
         lastDownloadedAt.value = null
+        verifierReady.value = false
         status.value = 'idle'
         storage?.removeItem(TRANSLATOR_STORAGE_KEY)
+        break
+
+      case 'verifier-ready':
+        verifierReady.value = true
+        downloadStage.value = null
+        downloadFile.value = ''
+        status.value = modelsReady.value ? 'ready' : 'idle'
+        break
+
+      case 'verifier-cleared':
+        verifierReady.value = false
+        status.value = modelsReady.value ? 'ready' : 'idle'
+        break
+
+      case 'verify-progress':
+        verifyProgress.value = { current: msg.current, total: msg.total }
+        status.value = 'verifying'
+        break
+
+      case 'verify-result':
+        segments.value = msg.segments
+        awaitingVerification = false
+        status.value = 'ready'
+        break
+
+      case 'verify-error':
+        verifyError.value = msg.message
+        if (msg.verifierUsable === false) verifierReady.value = false
+        awaitingVerification = false
+        status.value = 'ready'
         break
 
       case 'ocr-started':
@@ -143,6 +191,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       case 'ocr-result':
         extractedText.value = msg.text
         pageCount.value = msg.pageCount
+        ocrQuality.value = msg.quality ?? null
         status.value = 'translating'
         break
 
@@ -154,7 +203,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
 
       case 'translate-result':
         translatedText.value = msg.translatedText
-        status.value = 'ready'
+        status.value = awaitingVerification ? 'verifying' : 'ready'
         break
 
       case 'error':
@@ -165,6 +214,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
           ocrCached.value = false
           mtCached.value = false
         }
+        awaitingVerification = false
         status.value = 'error'
         break
     }
@@ -202,6 +252,40 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     active.postMessage({ type: 'clear-models' })
   }
 
+  const setVerifyEnabled = (enabled: boolean): void => {
+    verifyEnabled.value = enabled
+    storage?.setItem(VERIFIER_TOGGLE_STORAGE_KEY, enabled ? '1' : '0')
+  }
+
+  const downloadVerifier = (): void => {
+    const active = ensureWorker()
+    verifyError.value = ''
+    error.value = ''
+    errorCode.value = null
+    status.value = 'downloading'
+    downloadProgress.value = 0
+    downloadStage.value = 'verifier'
+    active.postMessage({ type: 'download-verifier' })
+  }
+
+  const clearVerifier = (): void => {
+    const active = ensureWorker()
+    error.value = ''
+    errorCode.value = null
+    status.value = 'checking'
+    active.postMessage({ type: 'clear-verifier' })
+  }
+
+  /** Flaga `verify` tylko przy włączonym przełączniku i pobranym modelu — inaczej żądanie jak dotąd. */
+  const startRun = (): { verify?: true } => {
+    ocrQuality.value = null
+    segments.value = []
+    verifyError.value = ''
+    verifyProgress.value = { current: 0, total: 0 }
+    awaitingVerification = verifyEnabled.value && verifierReady.value
+    return awaitingVerification ? { verify: true } : {}
+  }
+
   const translatePlainText = (
     text: string,
     sourceLang: TranslatorLangCode,
@@ -225,6 +309,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       text: normalized,
       sourceLang,
       targetLang,
+      ...startRun(),
     })
   }
 
@@ -254,18 +339,21 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     translateProgress.value = { current: 0, total: 0 }
     status.value = 'ocr'
     ensureWorker().postMessage(
-      { type: 'ocr-and-translate', bytes, kind: validation.kind, sourceLang, targetLang },
+      { type: 'ocr-and-translate', bytes, kind: validation.kind, sourceLang, targetLang, ...startRun() },
       [bytes],
     )
   }
 
   const resetResult = (): void => {
+    ocrQuality.value = null
     extractedText.value = ''
     translatedText.value = ''
     error.value = ''
     errorCode.value = null
     translateProgress.value = { current: 0, total: 0 }
     pageCount.value = 0
+    segments.value = []
+    verifyError.value = ''
     status.value = modelsReady.value ? 'ready' : 'idle'
   }
 
@@ -290,11 +378,20 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     pageCount,
     error,
     errorCode,
+    ocrQuality,
     lastDownloadedAt,
+    verifyEnabled,
+    verifierReady,
+    segments,
+    verifyProgress,
+    verifyError,
     isBusy,
     checkModels,
     downloadModels,
     clearModels,
+    setVerifyEnabled,
+    downloadVerifier,
+    clearVerifier,
     translateFile,
     translatePlainText,
     resetResult,

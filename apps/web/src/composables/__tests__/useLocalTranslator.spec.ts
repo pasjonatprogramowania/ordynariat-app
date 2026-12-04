@@ -3,6 +3,7 @@ import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_STORAGE_KEY,
+  VERIFIER_TOGGLE_STORAGE_KEY,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -240,5 +241,217 @@ describe('useLocalTranslator', () => {
     expect(translator.modelsReady.value).toBe(false)
     expect(translator.ocrCached.value).toBe(false)
     expect(translator.mtCached.value).toBe(false)
+  })
+})
+
+describe('useLocalTranslator — opcjonalny weryfikator (ADR-0061)', () => {
+  const readyWith = (verifierCached: boolean) => {
+    const harness = createHarness()
+    harness.translator.checkModels()
+    harness.worker.emit({
+      type: 'cache-status',
+      ocrCached: true,
+      mtCached: true,
+      ready: true,
+      verifierCached,
+    })
+    return harness
+  }
+  const lastMessage = (worker: FakeWorker) => worker.posted.at(-1)?.message
+
+  it('przełącznik domyślnie wyłączony, a zmiana zapisuje się w storage', () => {
+    const { storage, translator } = createHarness()
+    expect(translator.verifyEnabled.value).toBe(false)
+
+    translator.setVerifyEnabled(true)
+    expect(storage.getItem(VERIFIER_TOGGLE_STORAGE_KEY)).toBe('1')
+
+    const reopened = useLocalTranslator({ workerFactory: () => new FakeWorker(), storage })
+    expect(reopened.verifyEnabled.value).toBe(true)
+  })
+
+  it('regresja: wyłączony przełącznik → translate-text bez flagi verify, mimo pobranego modelu', () => {
+    const { worker, translator } = readyWith(true)
+    expect(translator.verifierReady.value).toBe(true)
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+
+    expect(lastMessage(worker)).toEqual({
+      type: 'translate-text',
+      text: 'Bonjour',
+      sourceLang: 'fr',
+      targetLang: 'pl',
+    })
+    worker.emit({ type: 'translate-result', translatedText: 'Dzień dobry' })
+    expect(translator.status.value).toBe('ready')
+  })
+
+  it('włączony przełącznik bez pobranego modelu → brak flagi verify', () => {
+    const { worker, translator } = readyWith(false)
+    translator.setVerifyEnabled(true)
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+
+    expect(lastMessage(worker)).not.toHaveProperty('verify')
+  })
+
+  it('włączony i pobrany → verify w żądaniu, status verifying, potem segmenty', () => {
+    const { worker, translator } = readyWith(true)
+    translator.setVerifyEnabled(true)
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    expect(lastMessage(worker)).toMatchObject({ type: 'translate-text', verify: true })
+
+    worker.emit({ type: 'translate-result', translatedText: 'Dzień dobry' })
+    expect(translator.translatedText.value).toBe('Dzień dobry')
+    expect(translator.status.value).toBe('verifying')
+    expect(translator.isBusy.value).toBe(true)
+
+    worker.emit({ type: 'verify-progress', current: 1, total: 2 })
+    expect(translator.verifyProgress.value).toEqual({ current: 1, total: 2 })
+
+    const segments = [
+      { source: 'Bonjour', translation: 'Dzień dobry', status: 'ok' as const },
+      { source: 'à 10h', translation: 'o 10', status: 'suspect' as const, suggestion: 'o 10:00' },
+    ]
+    worker.emit({ type: 'verify-result', segments })
+    expect(translator.segments.value).toEqual(segments)
+    expect(translator.status.value).toBe('ready')
+  })
+
+  it('verify-error zostawia tłumaczenie i pokazuje osobny komunikat', () => {
+    const { worker, translator } = readyWith(true)
+    translator.setVerifyEnabled(true)
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    worker.emit({ type: 'translate-result', translatedText: 'Dzień dobry' })
+
+    worker.emit({ type: 'verify-error', message: 'Model sprawdzający niedostępny.' })
+
+    expect(translator.translatedText.value).toBe('Dzień dobry')
+    expect(translator.verifyError.value).toBe('Model sprawdzający niedostępny.')
+    expect(translator.error.value).toBe('')
+    expect(translator.status.value).toBe('ready')
+  })
+
+  it('nowe tłumaczenie czyści poprzednie segmenty i błąd weryfikacji', () => {
+    const { worker, translator } = readyWith(true)
+    translator.setVerifyEnabled(true)
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    worker.emit({ type: 'verify-result', segments: [{ source: 'a', translation: 'b', status: 'unchecked' }] })
+    worker.emit({ type: 'verify-error', message: 'x' })
+
+    translator.translatePlainText('Merci', 'fr', 'pl')
+
+    expect(translator.segments.value).toEqual([])
+    expect(translator.verifyError.value).toBe('')
+  })
+
+  it('downloadVerifier i clearVerifier czyszczą stary błąd (review r1)', () => {
+    const { worker, translator } = createHarness()
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    worker.emit({ type: 'error', code: 'OCR_UNCLEAR', message: 'Tekst jest nieczytelny.' })
+    expect(translator.errorCode.value).toBe('OCR_UNCLEAR')
+
+    translator.downloadVerifier()
+    expect(translator.error.value).toBe('')
+    expect(translator.errorCode.value).toBeNull()
+
+    worker.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Błąd.' })
+    translator.clearVerifier()
+    expect(translator.error.value).toBe('')
+    expect(translator.errorCode.value).toBeNull()
+  })
+
+  it('verify-error z verifierUsable=false chowa gotowość weryfikatora (pokaż przycisk pobrania)', () => {
+    const { worker, translator } = createHarness()
+    translator.checkModels()
+    worker.emit({ type: 'cache-status', ocrCached: true, mtCached: true, ready: true, verifierCached: true })
+    expect(translator.verifierReady.value).toBe(true)
+
+    worker.emit({ type: 'verify-error', message: 'Nie udało się uruchomić.', verifierUsable: false })
+    expect(translator.verifierReady.value).toBe(false)
+    expect(translator.verifyError.value).toBe('Nie udało się uruchomić.')
+  })
+
+  it('downloadVerifier: postęp etapu verifier, potem gotowość', () => {
+    const { worker, translator } = readyWith(false)
+
+    translator.downloadVerifier()
+    expect(lastMessage(worker)).toEqual({ type: 'download-verifier' })
+    expect(translator.status.value).toBe('downloading')
+    expect(translator.downloadStage.value).toBe('verifier')
+
+    worker.emit({
+      type: 'download-progress',
+      stage: 'verifier',
+      file: 'model_q4f16.onnx',
+      fileProgress: 50,
+      overallProgress: 40,
+    })
+    expect(translator.downloadProgress.value).toBe(40)
+    expect(translator.modelsReady.value).toBe(true)
+
+    worker.emit({ type: 'verifier-ready' })
+    expect(translator.verifierReady.value).toBe(true)
+    expect(translator.downloadStage.value).toBeNull()
+    expect(translator.status.value).toBe('ready')
+  })
+
+  it('clearVerifier i clearModels zerują gotowość weryfikatora', () => {
+    const { worker, translator } = readyWith(true)
+
+    translator.clearVerifier()
+    expect(lastMessage(worker)).toEqual({ type: 'clear-verifier' })
+    worker.emit({ type: 'verifier-cleared' })
+    expect(translator.verifierReady.value).toBe(false)
+    expect(translator.modelsReady.value).toBe(true)
+    expect(translator.status.value).toBe('ready')
+
+    worker.emit({ type: 'cache-status', ocrCached: true, mtCached: true, ready: true, verifierCached: true })
+    worker.emit({ type: 'models-cleared' })
+    expect(translator.verifierReady.value).toBe(false)
+  })
+})
+
+describe('useLocalTranslator — niewyraźny OCR', () => {
+  const ocrHarness = async () => {
+    const harness = createHarness()
+    const image = new File([new Uint8Array([1, 2, 3])], 'kartka.png', { type: 'image/png' })
+    await harness.translator.translateFile(image, 'fr', 'pl')
+    harness.worker.emit({ type: 'ocr-started' })
+    return harness
+  }
+
+  it('zapamiętuje ocenę czytelności z ocr-result', async () => {
+    const { worker, translator } = await ocrHarness()
+    expect(translator.ocrQuality.value).toBeNull()
+
+    worker.emit({ type: 'ocr-result', text: 'Lq rnfssq', pageCount: 1, quality: 'poor' })
+
+    expect(translator.ocrQuality.value).toBe('poor')
+    expect(translator.status.value).toBe('translating')
+  })
+
+  it('OCR_UNCLEAR: błąd z kodem, tekst OCR zostaje do ręcznej poprawki', async () => {
+    const { worker, translator } = await ocrHarness()
+    worker.emit({ type: 'ocr-result', text: 'Lq rnfssq 1nt3rn4t', pageCount: 1, quality: 'unreadable' })
+    worker.emit({ type: 'error', code: 'OCR_UNCLEAR', message: 'Tekst jest nieczytelny.' })
+
+    expect(translator.errorCode.value).toBe('OCR_UNCLEAR')
+    expect(translator.extractedText.value).toBe('Lq rnfssq 1nt3rn4t')
+    expect(translator.modelsReady.value).toBe(false)
+    expect(translator.status.value).toBe('error')
+  })
+
+  it('nowe tłumaczenie i reset czyszczą ocenę OCR', async () => {
+    const { worker, translator } = await ocrHarness()
+    worker.emit({ type: 'ocr-result', text: 'abc', pageCount: 1, quality: 'poor' })
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    expect(translator.ocrQuality.value).toBeNull()
+
+    worker.emit({ type: 'ocr-result', text: 'abc', pageCount: 1, quality: 'poor' })
+    translator.resetResult()
+    expect(translator.ocrQuality.value).toBeNull()
   })
 })
