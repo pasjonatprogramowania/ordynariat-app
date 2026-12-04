@@ -259,6 +259,8 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const downloadVerifier = (): void => {
     const active = ensureWorker()
     verifyError.value = ''
+    error.value = ''
+    errorCode.value = null
     status.value = 'downloading'
     downloadProgress.value = 0
     downloadStage.value = 'verifier'
@@ -267,6 +269,8 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
 
   const clearVerifier = (): void => {
     const active = ensureWorker()
+    error.value = ''
+    errorCode.value = null
     status.value = 'checking'
     active.postMessage({ type: 'clear-verifier' })
   }

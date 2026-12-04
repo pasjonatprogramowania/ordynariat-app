@@ -10,7 +10,7 @@
 import type { TranslatorLangCode } from './translator.js'
 
 export type OcrQualityLevel = 'good' | 'poor' | 'unreadable'
-export type OcrQualityReason = 'too-short' | 'few-function-words' | 'garbage-tokens' | 'low-confidence'
+export type OcrQualityReason = 'few-function-words' | 'garbage-tokens' | 'low-confidence' | 'wrong-script'
 
 export interface OcrQuality {
   level: OcrQualityLevel
@@ -66,14 +66,54 @@ const ELISIONS: ReadonlySet<string> = new Set([
 
 const VOWELS = /[aeiouyàâäéèêëîïôöùûüÿąęóœæаеєиіїоуюя]/i
 // Legalne mieszanki cyfr i liter: godziny (9h30, 8h), liczebniki porządkowe (1er, 2e, 3rd, 4th).
-const ALLOWED_ALNUM = /^(\d{1,2}h\d{0,2}|\d+(er|re|e|ème|st|nd|rd|th))$/i
+const ALLOWED_ALNUM = /^(\d{1,2}h\d{0,2}|\d{1,2}(am|pm)|\d+(er|re|e|ème|st|nd|rd|th))$/i
 
 // Litery języków łacińskich aplikacji (nazwy własne bywają z innego z nich). OCR pisma odręcznego wstawia
 // w łacinkę cyrylicę i rzadkie znaki („Foдg”, „đans”), które mają samogłoski, więc reszta heurystyki ich nie łapie.
 const LATIN_LETTERS = /^[a-zàáâäæçèéêëìíîïñòóôöœùúûüÿßąćęłńśźż]+$/
 const UKRAINIAN_LETTERS = /^[а-щьюяєіїґ]+$/
 
-const MIN_LETTERS = 12
+// Języki pisane innym pismem niż łacińskie. Silnik OCR ma tylko alfabet łaciński, więc ich zdjęcie
+// daje łacińskie „podobieństwa” liter (cyrylica, grecki), które nie są tekstem.
+const NON_LATIN_LANGUAGES: ReadonlySet<TranslatorLangCode> = new Set<TranslatorLangCode>([
+  'ar',
+  'ba',
+  'be',
+  'bg',
+  'bn',
+  'el',
+  'fa',
+  'gu',
+  'he',
+  'hi',
+  'hy',
+  'ja',
+  'ka',
+  'kk',
+  'km',
+  'kn',
+  'ko',
+  'lo',
+  'mk',
+  'ml',
+  'mr',
+  'my',
+  'ne',
+  'or',
+  'pa',
+  'ru',
+  'sd',
+  'si',
+  'ta',
+  'th',
+  'uk',
+  'ur',
+  'yi',
+  'zh',
+])
+const WRONG_SCRIPT_LATIN_SHARE = 0.5
+// Długi tekst bez słów funkcyjnych bywa listą lub tabelą, więc tylko ostrzegamy, i to od tej liczby słów.
+const MIN_WORDS_FOR_FUNCTION_RATE = 20
 const UNREADABLE_FUNCTION_RATE = 0.06
 const POOR_FUNCTION_RATE = 0.15
 const UNREADABLE_GARBAGE_RATE = 0.35
@@ -110,11 +150,13 @@ export function assessOcrQuality(input: {
   let wordCount = 0
   let functionHits = 0
   let letters = 0
+  let latinLetters = 0
   for (const token of tokens) {
     const core = token.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
     if (!/\p{L}/u.test(core)) continue
     wordCount += 1
     letters += (core.match(/\p{L}/gu) ?? []).length
+    latinLetters += (core.match(/\p{Script=Latin}/gu) ?? []).length
     const parts = core.split(/['’]/)
     const head = parts.length > 1 ? parts[0] : ''
     const last = parts.at(-1) ?? ''
@@ -134,13 +176,26 @@ export function assessOcrQuality(input: {
     if (to === 'unreadable' || level === 'good') level = to
   }
 
-  if (letters < MIN_LETTERS) degrade('unreadable', 'too-short')
-  if (!functionWords) {
-    // brak listy słów funkcyjnych dla języka — pomijamy ten sygnał
-  } else if (functionWordRate < UNREADABLE_FUNCTION_RATE) degrade('unreadable', 'few-function-words')
-  else if (functionWordRate < POOR_FUNCTION_RATE) degrade('poor', 'few-function-words')
+  // Blokujemy tylko przy dowodach zniekształcenia. Krótki napis albo rozkład bez słów funkcyjnych jest czytelny
+  // (review r1: „Toilettes”, „Msza święta godz. 9:30”), więc sama długość czy mało słów funkcyjnych nie blokuje.
+  if (
+    NON_LATIN_LANGUAGES.has(input.lang) &&
+    letters > 0 &&
+    latinLetters / letters > WRONG_SCRIPT_LATIN_SHARE
+  ) {
+    degrade('unreadable', 'wrong-script')
+  }
+  const noFunctionWords = functionWords !== undefined && functionWordRate < UNREADABLE_FUNCTION_RATE
+  if (noFunctionWords && garbageRate > POOR_GARBAGE_RATE) degrade('unreadable', 'few-function-words')
+  else if (
+    functionWords !== undefined &&
+    functionWordRate < POOR_FUNCTION_RATE &&
+    wordCount >= MIN_WORDS_FOR_FUNCTION_RATE
+  ) {
+    degrade('poor', 'few-function-words')
+  }
   if (garbageRate > UNREADABLE_GARBAGE_RATE) degrade('unreadable', 'garbage-tokens')
-  else if (garbageRate > POOR_GARBAGE_RATE) degrade('poor', 'garbage-tokens')
+  else if (garbageRate > POOR_GARBAGE_RATE) degrade(noFunctionWords ? 'unreadable' : 'poor', 'garbage-tokens')
   if (meanConfidence !== null && meanConfidence < POOR_CONFIDENCE) degrade('poor', 'low-confidence')
 
   return { level, reasons, wordCount, functionWordRate, garbageRate, meanConfidence }

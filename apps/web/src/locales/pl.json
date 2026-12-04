@@ -312,6 +312,7 @@
     "verifyProgress": "Sprawdzam fragment {current} z {total}",
     "verifySummary": "Fragmenty do sprawdzenia: {count}",
     "verifySummaryOk": "Model sprawdzający nie znalazł problemów.",
+    "verifyUnchecked": "Nie sprawdzono {count} z {total} fragmentów: model nie dał czytelnej odpowiedzi.",
     "verifyFlagTitle": "Sprawdź ten fragment",
     "verifySource": "Oryginał",
     "verifyTranslation": "Tłumaczenie",

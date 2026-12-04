@@ -24,11 +24,12 @@ import {
   formatPercent,
   isAllowedModelUrl,
   normalizeOcrText,
-  pickVerifierRuntime,
+  verifierLoadPlan,
   splitTextIntoChunks,
   verifySegments,
   type TranslatorLangCode,
   type VerifierChatMessage,
+  type VerifierRuntime,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -103,20 +104,38 @@ let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
 let verifierPipeline: TextGeneratorLike | null = null
-let verifierRuntime: ReturnType<typeof pickVerifierRuntime> | null = null
+let hasF16WebGpu: boolean | null = null
 
-/** WebGPU liczy się tylko z realnym adapterem (GPU na czarnej liście → CPU). */
-async function resolveVerifierRuntime(): Promise<ReturnType<typeof pickVerifierRuntime>> {
-  if (verifierRuntime) return verifierRuntime
-  let hasWebGpu = false
+/**
+ * `q4f16` wymaga GPU z `shader-f16` (review r1: Transformers.js nie sprawdza tego dla q4f16).
+ * Sprawdzane tylko przy ładowaniu weryfikatora, nie przy każdym wejściu do widoku.
+ */
+async function detectF16WebGpu(): Promise<boolean> {
+  if (hasF16WebGpu !== null) return hasF16WebGpu
   try {
-    const gpu = (workerScope.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
-    hasWebGpu = Boolean(gpu && (await gpu.requestAdapter()))
+    const gpu = (
+      workerScope.navigator as Navigator & {
+        gpu?: { requestAdapter(): Promise<{ features: ReadonlySet<string> } | null> }
+      }
+    ).gpu
+    const adapter = gpu ? await gpu.requestAdapter() : null
+    hasF16WebGpu = Boolean(adapter?.features.has('shader-f16'))
   } catch {
-    hasWebGpu = false
+    hasF16WebGpu = false
   }
-  verifierRuntime = pickVerifierRuntime(hasWebGpu)
-  return verifierRuntime
+  return hasF16WebGpu
+}
+
+/** Warianty wag weryfikatora zapisane w Cache Storage (bez sondowania GPU). */
+async function cachedVerifierDtypes(): Promise<Set<VerifierRuntime['dtype']>> {
+  const cached = new Set<VerifierRuntime['dtype']>()
+  if (typeof caches === 'undefined') return cached
+  const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+  const urls = (await cache.keys()).map((req) => req.url).filter((url) => url.includes(VERIFIER_MODEL_ID))
+  for (const dtype of ['q4f16', 'q8'] as const) {
+    if (urls.some((url) => url.endsWith(`/${verifierWeightsFile(dtype)}`))) cached.add(dtype)
+  }
+  return cached
 }
 
 /** Plik wag wariantu w repo HF (`q8` → `_quantized` w Transformers.js). */
@@ -237,10 +256,7 @@ async function inspectCacheStatus(): Promise<{
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
 
-  const { dtype } = await resolveVerifierRuntime()
-  const verifierCached = mtUrls.some(
-    (url) => url.includes(VERIFIER_MODEL_ID) && url.endsWith(`/${verifierWeightsFile(dtype)}`),
-  )
+  const verifierCached = (await cachedVerifierDtypes()).size > 0
 
   return { ocrCached, mtCached, ready: ocrCached && mtCached, verifierCached }
 }
@@ -327,18 +343,34 @@ async function loadVerifierPipeline(
 ): Promise<TextGeneratorLike> {
   if (verifierPipeline) return verifierPipeline
   await releaseTranslator()
-  const { device, dtype } = await resolveVerifierRuntime()
-  const load = async (): Promise<TextGeneratorLike> => {
-    const instance = await pipeline('text-generation', VERIFIER_MODEL_ID, {
-      device,
-      dtype,
-      progress_callback: onProgress as ((data: unknown) => void) | undefined,
-    })
-    return instance as unknown as TextGeneratorLike
+  const plan = verifierLoadPlan({
+    hasF16WebGpu: await detectF16WebGpu(),
+    cachedDtypes: await cachedVerifierDtypes(),
+    allowDownload,
+  })
+  if (plan.length === 0) throw new VerifierNotDownloadedError()
+  let lastError: unknown = null
+  for (const { device, dtype } of plan) {
+    const load = async (): Promise<TextGeneratorLike> => {
+      const instance = await pipeline('text-generation', VERIFIER_MODEL_ID, {
+        device,
+        dtype,
+        progress_callback: onProgress as ((data: unknown) => void) | undefined,
+      })
+      return instance as unknown as TextGeneratorLike
+    }
+    try {
+      verifierPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+      return verifierPipeline
+    } catch (error) {
+      lastError = error // np. q4f16 nie wstał na tym GPU → następny wariant
+    }
   }
-  verifierPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
-  return verifierPipeline
+  throw lastError
 }
+
+/** Weryfikator nie ma w cache żadnego wariantu wag. */
+class VerifierNotDownloadedError extends Error {}
 
 /** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
 function trackDownloadProgress(
@@ -518,10 +550,13 @@ async function verifyChunks(
   let generator: TextGeneratorLike
   try {
     generator = await loadVerifierPipeline(false)
-  } catch {
+  } catch (error) {
     post({
       type: 'verify-error',
-      message: 'Model sprawdzający nie jest pobrany na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.',
+      message:
+        error instanceof VerifierNotDownloadedError
+          ? 'Model sprawdzający nie jest pobrany na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.'
+          : 'Nie udało się uruchomić modelu sprawdzającego na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.',
     })
     return
   }

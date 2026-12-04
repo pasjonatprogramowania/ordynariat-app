@@ -346,6 +346,22 @@ describe('useLocalTranslator — opcjonalny weryfikator (ADR-0061)', () => {
     expect(translator.verifyError.value).toBe('')
   })
 
+  it('downloadVerifier i clearVerifier czyszczą stary błąd (review r1)', () => {
+    const { worker, translator } = createHarness()
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    worker.emit({ type: 'error', code: 'OCR_UNCLEAR', message: 'Tekst jest nieczytelny.' })
+    expect(translator.errorCode.value).toBe('OCR_UNCLEAR')
+
+    translator.downloadVerifier()
+    expect(translator.error.value).toBe('')
+    expect(translator.errorCode.value).toBeNull()
+
+    worker.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Błąd.' })
+    translator.clearVerifier()
+    expect(translator.error.value).toBe('')
+    expect(translator.errorCode.value).toBeNull()
+  })
+
   it('downloadVerifier: postęp etapu verifier, potem gotowość', () => {
     const { worker, translator } = readyWith(false)
 

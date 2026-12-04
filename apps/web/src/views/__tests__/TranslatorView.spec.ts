@@ -142,6 +142,7 @@ describe('TranslatorView', () => {
     harness.clearModels.mockClear()
     harness.translateFile.mockClear()
     harness.translatePlainText.mockClear()
+    harness.resetResult.mockClear()
     harness.setVerifyEnabled.mockClear()
     harness.downloadVerifier.mockClear()
     harness.clearVerifier.mockClear()
@@ -278,6 +279,8 @@ describe('TranslatorView', () => {
       expect((input.element as HTMLTextAreaElement).value).toBe('Lq rnfssq 1nt3rn4t')
       await wrapper.get('[data-testid="translator-run-btn"]').trigger('click')
       expect(harness.translatePlainText).toHaveBeenCalledWith('Lq rnfssq 1nt3rn4t', 'fr', 'pl')
+      // Review r1: po przeniesieniu tekstu baner znika (reset), drugi klik nie nadpisze poprawek.
+      expect(harness.resetResult).toHaveBeenCalledTimes(1)
     })
 
     it('poor: ostrzeżenie z podpowiedzią o weryfikatorze, gdy jest wyłączony', async () => {
@@ -377,6 +380,29 @@ describe('TranslatorView', () => {
       expect(flags[1]?.find('[data-testid="translator-verify-suggestion"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="translator-verify-summary"]').text()).toContain('2')
       expect(wrapper.get('[data-testid="translator-output"]').text()).toContain('Dzień dobry')
+    })
+
+    it('niesprawdzone fragmenty: zamiast „brak problemów” informacja, ile nie sprawdzono', () => {
+      harness.refs.modelsReady.value = true
+      harness.refs.translatedText.value = 'Dzień dobry\n\nDo widzenia'
+      harness.refs.segments.value = [
+        { source: 'Bonjour', translation: 'Dzień dobry', status: 'unchecked' },
+        { source: 'Au revoir', translation: 'Do widzenia', status: 'unchecked' },
+      ]
+      const summary = mountView().get('[data-testid="translator-verify-summary"]').text()
+
+      expect(summary).not.toContain(i18n.global.t('translator.verifySummaryOk'))
+      expect(summary).toContain(i18n.global.t('translator.verifyUnchecked', { count: 2, total: 2 }))
+    })
+
+    it('„brak problemów” tylko gdy każdy fragment jest ok', () => {
+      harness.refs.modelsReady.value = true
+      harness.refs.translatedText.value = 'Dzień dobry'
+      harness.refs.segments.value = [{ source: 'Bonjour', translation: 'Dzień dobry', status: 'ok' }]
+
+      expect(mountView().get('[data-testid="translator-verify-summary"]').text()).toContain(
+        i18n.global.t('translator.verifySummaryOk'),
+      )
     })
 
     it('w trakcie sprawdzania pokazuje postęp, a błąd jako ostrzeżenie', () => {

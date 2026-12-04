@@ -40,6 +40,7 @@ const {
   clearModels,
   translateFile,
   translatePlainText,
+  resetResult,
   verifyEnabled,
   verifierReady,
   segments,
@@ -59,6 +60,20 @@ const confirmClear = ref(false)
 const confirmClearVerifier = ref(false)
 
 // Wątpliwe fragmenty z kluczem z pozycji i treści (ten sam tekst może wystąpić dwa razy).
+// „Brak problemów” tylko gdy każdy fragment jest ok; niesprawdzone (błąd modelu, nieczytelna odpowiedź)
+// pokazujemy wprost, żeby nie udawać, że przekład został sprawdzony (review r1).
+const verifySummaryText = computed(() => {
+  const unchecked = segments.value.filter((segment) => segment.status === 'unchecked').length
+  const parts: string[] = []
+  if (flaggedSegments.value.length > 0) {
+    parts.push(t('translator.verifySummary', { count: flaggedSegments.value.length }))
+  }
+  if (unchecked > 0) {
+    parts.push(t('translator.verifyUnchecked', { count: unchecked, total: segments.value.length }))
+  }
+  return parts.length > 0 ? parts.join(' ') : t('translator.verifySummaryOk')
+})
+
 const flaggedSegments = computed(() =>
   segments.value.flatMap((segment, position) =>
     segment.status === 'suspect' ? [{ ...segment, key: `${position}:${segment.source}` }] : [],
@@ -147,6 +162,8 @@ const runTranslation = async (): Promise<void> => {
 const editRecognizedText = (): void => {
   manualText.value = extractedText.value
   selectedFile.value = null
+  // Baner i przycisk znikają, więc drugi klik nie nadpisze poprawek pielgrzyma.
+  resetResult()
 }
 
 const confirmClearModels = (): void => {
@@ -524,11 +541,7 @@ const copyResult = async (): Promise<void> => {
 
         <template v-if="segments.length > 0">
           <p class="text-body2 q-mb-sm" data-testid="translator-verify-summary">
-            {{
-              flaggedSegments.length > 0
-                ? t('translator.verifySummary', { count: flaggedSegments.length })
-                : t('translator.verifySummaryOk')
-            }}
+            {{ verifySummaryText }}
           </p>
           <q-card
             v-for="segment in flaggedSegments"

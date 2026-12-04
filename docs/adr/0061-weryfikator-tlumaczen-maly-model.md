@@ -15,7 +15,8 @@ Wymagania (issue #356):
 - drugi, **opcjonalny** etap: mały model ocenia każdy fragment i proponuje poprawkę;
 - osobne pobranie i usunięcie wag, przełącznik domyślnie **wyłączony**;
 - bez przełącznika i bez modelu workflow identyczny jak dziś;
-- wiele języków (co najmniej `fr`, `pl`, `en`, `de`, `it`, `es`, `uk` z `TRANSLATOR_LANGUAGES`);
+- wiele języków: `TRANSLATOR_LANGUAGES` to 80 kodów, część wspólna m2m100 (100 języków)
+  i Qwen3 (119 języków), z pierwszeństwem `fr`, `pl`, `en`, `de`, `it`, `es`, `uk`;
 - działanie na telefonie w przeglądarce: WebGPU, a bez niego CPU (WASM);
 - offline po pobraniu, zero zewnętrznych API (RODO, `AGENTS.md § 5`);
 - licencja z allowlisty (`MIT`, `Apache-2.0`, `BSD`, `ISC`).
@@ -27,8 +28,12 @@ przez **`@huggingface/transformers`** (już w stacku, ADR-0059) w tym samym Web 
 Format **ONNX**, nie GGUF.
 
 1. **Warianty wag zależne od urządzenia** (wybór w workerze przy pobraniu i ładowaniu):
-   - `navigator.gpu` dostępne → `device: 'webgpu'`, `dtype: 'q4f16'` (`onnx/model_q4f16.onnx`, ~570 MB);
-   - brak WebGPU → `device: 'wasm'`, `dtype: 'q8'` (`onnx/model_quantized.onnx`, ~618 MB).
+   - adapter WebGPU z funkcją `shader-f16` → `device: 'webgpu'`, `dtype: 'q4f16'`
+     (`onnx/model_q4f16.onnx`, ~570 MB); Transformers.js nie sprawdza `shader-f16` dla q4f16,
+     więc robi to worker;
+   - w pozostałych przypadkach → `device: 'wasm'`, `dtype: 'q8'` (`onnx/model_quantized.onnx`, ~618 MB);
+   - gdy q4f16 nie wstanie na danym GPU, worker próbuje q8 (kolejność z `verifierLoadPlan`);
+   - offline (bez pobierania) ładowany jest tylko wariant obecny w Cache Storage.
 2. **Jednostka weryfikacji = fragment tłumaczenia m2m100** (≤ 420 znaków, zwykle 1–3 zdania).
    Wyrównanie zdań źródła i przekładu jest zawodne, a fragment jest już parą źródło–przekład.
 3. **Kontrakt wyjścia modelu:** JSON `{"ok":true}` albo `{"ok":false,"fix":"..."}`.
@@ -39,7 +44,8 @@ Format **ONNX**, nie GGUF.
    - ma długość poza zakresem 0,5–2× przekładu;
    - gubi którąkolwiek liczbę ze źródła (godziny, daty, numery).
    Odrzucona poprawka → fragment oznaczony „Sprawdź ten fragment" bez propozycji.
-   Nieczytelna odpowiedź → stan „nie sprawdzono", nigdy cicha podmiana.
+   Nieczytelna odpowiedź → stan „nie sprawdzono", nigdy cicha podmiana. Podsumowanie w UI
+   podaje liczbę niesprawdzonych fragmentów; „brak problemów" tylko gdy każdy fragment jest ok.
 4. **UI nie podmienia tekstu.** Tłumaczenie pokazuje się od razu jak dziś; weryfikacja
    biegnie po nim i oznacza wątpliwe fragmenty, pokazując oryginał przekładu i propozycję.
 5. **Jeden duży model w pamięci naraz:** przed załadowaniem weryfikatora worker zwalnia
@@ -60,7 +66,11 @@ Format **ONNX**, nie GGUF.
 8. **Niewyraźny OCR:** przed tłumaczeniem worker ocenia wynik OCR funkcją
    `assessOcrQuality` (`packages/shared`, bez modelu): odsetek słów funkcyjnych języka
    źródłowego, odsetek tokenów-śmieci (cyfry w słowie, brak samogłosek, litery spoza
-   alfabetu) i średnia pewność silnika OCR. Ocena `unreadable` wstrzymuje tłumaczenie
+   alfabetu) i średnia pewność silnika OCR. `unreadable` tylko przy dowodzie zniekształcenia:
+   śmieci przy prawie zerowym udziale słów funkcyjnych, > 35% śmieci albo pismo łacińskie
+   dla języka o innym piśmie (np. `uk`, `ru`, `el`). Mało słów funkcyjnych w długim tekście
+   (≥ 20 słów) daje `poor`; krótkie, czyste napisy (tabliczki, godziny) przechodzą jako `good`.
+   Ocena `unreadable` wstrzymuje tłumaczenie
    (błąd `OCR_UNCLEAR`), bo m2m100 z nieczytelnego tekstu tworzy płynną, ale zmyśloną
    treść. Ocena `poor` tłumaczy i pokazuje ostrzeżenie. W obu przypadkach pielgrzym może
    przenieść rozpoznany tekst do pola ręcznego i poprawić go przed tłumaczeniem.

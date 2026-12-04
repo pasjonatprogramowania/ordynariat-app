@@ -9,6 +9,7 @@ import {
   extractGeneratedText,
   parseVerifierOutput,
   pickVerifierRuntime,
+  verifierLoadPlan,
   verifierMaxNewTokens,
   verifySegments,
 } from './translatorVerifier.js'
@@ -115,7 +116,7 @@ describe('parseVerifierOutput', () => {
 describe('verifierMaxNewTokens', () => {
   it('rośnie z długością przekładu i ma górny limit', () => {
     expect(verifierMaxNewTokens('a'.repeat(40))).toBeLessThan(verifierMaxNewTokens('a'.repeat(400)))
-    expect(verifierMaxNewTokens('a'.repeat(10_000))).toBe(320)
+    expect(verifierMaxNewTokens('a'.repeat(10_000))).toBe(512)
   })
 })
 
@@ -214,5 +215,48 @@ describe('buildVerifierMessages — nazwy wszystkich języków', () => {
     const [, user] = buildVerifierMessages('Dobrý den', 'Bom dia', 'cs', 'pt')
     expect(user?.content).toContain('Source (Czech):')
     expect(user?.content).toContain('Translation (Portuguese):')
+  })
+})
+
+describe('review r1 — liczby i limit tokenów', () => {
+  it('odrzuca propozycję, która zmienia godzinę (9h → 19:00)', () => {
+    const pair = { source: 'Messe à 9h, départ à 14h.', translation: 'Msza o 9:00, wyjazd o 14:00.' }
+    expect(parseVerifierOutput('{"ok":false,"fix":"Msza o 19:00, wyjazd o 14:00."}', pair)).toEqual({
+      status: 'suspect',
+      suggestion: null,
+    })
+  })
+
+  it('limit tokenów wystarcza na pisma bez spacji (chiński: ~1 token na znak)', () => {
+    const chinese = '朝圣者在大教堂前集合。'.repeat(30)
+    expect(verifierMaxNewTokens(chinese)).toBeGreaterThanOrEqual(chinese.length)
+    expect(verifierMaxNewTokens('Msza o 9:30.')).toBeLessThan(100)
+  })
+})
+
+describe('verifierLoadPlan — kolejność wariantów modelu (review r1)', () => {
+  const gpu = { device: 'webgpu', dtype: 'q4f16' }
+  const cpu = { device: 'wasm', dtype: 'q8' }
+
+  it('GPU z shader-f16: najpierw q4f16, w razie błędu ładowania q8 na WASM', () => {
+    expect(verifierLoadPlan({ hasF16WebGpu: true, cachedDtypes: new Set(), allowDownload: true })).toEqual([
+      gpu,
+      cpu,
+    ])
+  })
+
+  it('GPU bez shader-f16: tylko q8 na WASM (q4f16 nie wstanie)', () => {
+    expect(verifierLoadPlan({ hasF16WebGpu: false, cachedDtypes: new Set(), allowDownload: true })).toEqual([
+      cpu,
+    ])
+  })
+
+  it('bez pobierania: tylko warianty z cache, pusta lista gdy nic nie pobrano', () => {
+    expect(
+      verifierLoadPlan({ hasF16WebGpu: true, cachedDtypes: new Set(['q8']), allowDownload: false }),
+    ).toEqual([cpu])
+    expect(verifierLoadPlan({ hasF16WebGpu: true, cachedDtypes: new Set(), allowDownload: false })).toEqual(
+      [],
+    )
   })
 })

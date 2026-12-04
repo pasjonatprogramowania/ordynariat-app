@@ -79,7 +79,12 @@ function extractJsonObject(text: string): unknown {
   return null
 }
 
-const digitRuns = (text: string): string[] => text.match(/\d+/g) ?? []
+// OCR myli O/o z 0 oraz l/I z 1 obok cyfr („9h3O”); poprawiamy to przed porównaniem liczb.
+const fixOcrDigits = (text: string): string =>
+  text.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
+const digitRuns = (text: string): string[] => fixOcrDigits(text).match(/\d+/g) ?? []
+/** Liczba ze źródła musi wystąpić w poprawce jako cała liczba: „9” nie pasuje do „19:00”. */
+const hasWholeNumber = (text: string, run: string): boolean => new RegExp(`(?<!\\d)${run}(?!\\d)`).test(text)
 
 /**
  * Parsuje odpowiedź modelu. Bezpieczniki poprawki: niepusta, inna niż przekład,
@@ -103,8 +108,7 @@ export function parseVerifierOutput(
   if (fix === translation) return { status: 'ok' }
 
   const ratio = fix.length / Math.max(1, translation.length)
-  // Podciąg, nie równość: OCR psuje liczby (`9h3O` → `3`), a poprawka ma `9:30`.
-  const keepsNumbers = digitRuns(pair.source).every((run) => fix.includes(run))
+  const keepsNumbers = digitRuns(pair.source).every((run) => hasWholeNumber(fix, run))
   if (ratio < 0.5 || ratio > 2 || !keepsNumbers) return { status: 'suspect', suggestion: null }
 
   return { status: 'suspect', suggestion: fix }
@@ -123,17 +127,40 @@ export function extractGeneratedText(output: unknown): string {
     : ''
 }
 
-/** Limit nowych tokenów: ~1 token na 2,5 znaku przekładu + narzut JSON, maks. 320. */
+/**
+ * Limit nowych tokenów na poprawkę długości przekładu + narzut JSON, maks. 512.
+ * Pisma łacińskie ~2,5 znaku na token; pisma bez spacji (CJK, tajski, indyjskie) ~1 znak na token.
+ */
 export function verifierMaxNewTokens(translation: string): number {
-  return Math.min(320, Math.ceil(translation.length / 2.5) + 48)
+  const charsPerToken = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(translation)
+    ? 1
+    : 2.5
+  return Math.min(512, Math.ceil(translation.length / charsPerToken) + 48)
 }
 
-/** WebGPU → `q4f16` (mniejszy, szybki); CPU/WASM → `q8` (fp16 niedostępne w WASM). */
+/** WebGPU z `shader-f16` → `q4f16` (mniejszy, szybki); CPU/WASM → `q8` (fp16 niedostępne w WASM). */
 export function pickVerifierRuntime(hasWebGpu: boolean): {
   device: 'webgpu' | 'wasm'
   dtype: 'q4f16' | 'q8'
 } {
   return hasWebGpu ? { device: 'webgpu', dtype: 'q4f16' } : { device: 'wasm', dtype: 'q8' }
+}
+
+export type VerifierRuntime = ReturnType<typeof pickVerifierRuntime>
+
+/**
+ * Kolejność wariantów do załadowania (review r1). `q4f16` tylko na GPU z `shader-f16`; gdy jego załadowanie
+ * się nie uda, zostaje `q8` na WASM. Bez pobierania (tłumaczenie offline) tylko warianty z cache.
+ */
+export function verifierLoadPlan(input: {
+  hasF16WebGpu: boolean
+  cachedDtypes: ReadonlySet<VerifierRuntime['dtype']>
+  allowDownload: boolean
+}): VerifierRuntime[] {
+  const plan = input.hasF16WebGpu
+    ? [pickVerifierRuntime(true), pickVerifierRuntime(false)]
+    : [pickVerifierRuntime(false)]
+  return input.allowDownload ? plan : plan.filter((runtime) => input.cachedDtypes.has(runtime.dtype))
 }
 
 export interface VerifySegmentsOptions {

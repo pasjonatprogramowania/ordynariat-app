@@ -25,9 +25,45 @@ describe('assessOcrQuality', () => {
     expect(result.reasons).toContain('few-function-words')
   })
 
-  it('pusty albo bardzo krótki tekst → unreadable', () => {
-    expect(assessOcrQuality({ text: '', lang: 'fr' }).level).toBe('unreadable')
-    expect(assessOcrQuality({ text: 'Le 9', lang: 'fr' }).level).toBe('unreadable')
+  it('krótki zniekształcony tekst → unreadable', () => {
+    expect(assessOcrQuality({ text: '1nt3rn4t q bqs1l1qv3', lang: 'fr' }).level).toBe('unreadable')
+  })
+
+  // Review r1: tabliczki i rozkłady mają mało słów funkcyjnych, ale są czytelne — nie wolno ich blokować.
+  it.each([
+    ['pl', 'Msza święta godz. 9:30 Bazylika'],
+    ['de', 'Öffnungszeiten Montag bis Freitag'],
+    ['en', 'Opening hours Monday Friday 9am 5pm Gift shop closed Sunday'],
+    ['fr', 'Toilettes'],
+    ['fr', 'Le 9'],
+  ] as const)('czysty krótki napis (%s: %s) nie jest unreadable', (lang, text) => {
+    const result = assessOcrQuality({ text, lang })
+    expect(result.level).toBe('good')
+    expect(result.garbageRate).toBe(0)
+  })
+
+  it('wysoka pewność OCR i brak śmieci: długi tekst bez słów funkcyjnych → najwyżej poor', () => {
+    const list = Array.from({ length: 25 }, (_, i) => `Pielgrzymka Lourdes Fatima Częstochowa ${i + 1}`).join(
+      ' ',
+    )
+    expect(assessOcrQuality({ text: list, lang: 'pl', confidences: [0.97, 0.99] }).level).not.toBe(
+      'unreadable',
+    )
+  })
+
+  // Review r1: OCR ładuje tylko alfabet łaciński; łacińskie „podobieństwa” z cyrylicy czy greki to nie tekst.
+  it('język o piśmie niełacińskim z tekstem w większości łacińskim → unreadable (wrong-script)', () => {
+    const lookAlike = 'Mecca gaa naaomhnkib noyhhaetcr o 9:30 y 6asnhnkn. Bropo oбcnyrobybahna bnkphte'
+    for (const lang of ['uk', 'ru', 'el'] as const) {
+      const result = assessOcrQuality({ text: lookAlike, lang })
+      expect(result.level).toBe('unreadable')
+      expect(result.reasons).toContain('wrong-script')
+    }
+  })
+
+  it('tekst w piśmie języka (cyrylica dla ru) nie dostaje wrong-script', () => {
+    const ru = 'Месса для паломников начинается в 9:30 в базилике. Бюро открыто с 8:00 до 18:00.'
+    expect(assessOcrQuality({ text: ru, lang: 'ru' }).reasons).not.toContain('wrong-script')
   })
 
   it('niska średnia pewność silnika obniża ocenę czytelnego tekstu do poor', () => {
