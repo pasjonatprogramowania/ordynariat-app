@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
+  prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   activeId: 'pg1',
   sendWithFiles: vi.fn(async (p: { room: string }) => ({
     ok: true as const,
@@ -91,13 +92,13 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
   /** Silnik E2E z atrapą kryptografii (ADR-0060): bez sieci i IndexedDB. */
   class FakeE2ee {
     init = async () => 'ready' as const
-    prepareRoom = async () => ({ state: 'ready' as const, version: 1 })
+    prepareRoom = (room: string) => mocks.prepareRoom(room)
     encrypt = async (_room: string, text: string, files: unknown[] = []) => {
       encryptedFiles.push(files)
       return { ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 }
     }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
-      m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
+      m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
     decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
       text: await this.decrypt(room, m),
       files: [],
@@ -252,6 +253,41 @@ describe('useAdminChatStore', () => {
     const msg = store.messagesByRoom['r-g1']?.find((m) => m.id === 'm-adm-sse')
     expect(msg?.authorName).toBe('Anna Nowak')
     expect(msg?.created).toBe('2026-08-15T14:00:00.000Z')
+    subSpy.mockRestore()
+  })
+
+  it('SSE: zaszyfrowany załącznik bez klucza (rotacja) dociąga klucze pokoju w panelu', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+    const store = useAdminChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+
+    await handlers.chat_messages?.({
+      action: 'create',
+      record: {
+        id: 'm-adm-file',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna Nowak',
+        body: '',
+        ciphertext: 'nokey',
+        iv: 'iv',
+        key_version: 2,
+        type: 'file',
+        attachments: ['file0_abcdefghij.bin'],
+        pilgrimage: 'pg1',
+        created: '2026-08-15 14:00:00.000Z',
+      },
+    })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(mocks.prepareRoom).toHaveBeenCalledWith('r-g1')
     subSpy.mockRestore()
   })
 })

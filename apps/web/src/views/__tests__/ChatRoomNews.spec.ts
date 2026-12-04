@@ -13,6 +13,7 @@ import pl from '@/locales/pl.json'
 import ChatRoomView from '@/views/ChatRoomView.vue'
 
 const notifyLaterMock = vi.fn()
+const fileToken = vi.hoisted(() => ({ ensure: vi.fn(async (): Promise<string> => '') }))
 vi.mock('@/app/notifyLater', () => ({ notifyLater: (...args: unknown[]) => notifyLaterMock(...args) }))
 
 const newsCreate = vi.fn()
@@ -84,7 +85,7 @@ const sessionState = {
 vi.mock('@/stores/chat', () => ({ useChatStore: () => chatState }))
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => sessionState,
-  sessionClient: { fileUrl: () => '', ensureFileToken: async () => '' },
+  sessionClient: { fileUrl: () => '', ensureFileToken: () => fileToken.ensure() },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({
@@ -113,6 +114,15 @@ describe('ChatRoomView - aktualności i obecność', () => {
     createAttendance.mockReset()
     createAttendance.mockResolvedValue({ ok: true, data: { id: 'c-new' } })
     vi.mocked(chatState.sendText).mockClear()
+  })
+
+  it('token plików nie blokuje pokoju: wiadomości (cache) ładują się, gdy sieć milczy', async () => {
+    vi.mocked(chatState.loadMessages).mockClear()
+    fileToken.ensure.mockImplementationOnce(() => new Promise<string>(() => undefined))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(chatState.loadMessages).toHaveBeenCalledWith('room-1')
+    wrapper.unmount()
   })
 
   it('publikuje wiadomosc jako opublikowana aktualnosc', async () => {

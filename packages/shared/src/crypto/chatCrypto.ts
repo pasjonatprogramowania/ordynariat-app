@@ -8,6 +8,7 @@
  */
 
 import { z } from 'zod'
+import { CHAT_MAX_ATTACHMENT_BYTES } from '../constants.js'
 
 export type ChatCryptoErrorCode =
   'decrypt_failed' | 'unwrap_failed' | 'invalid_key' | 'bad_passphrase' | 'unsupported' | 'no_key'
@@ -81,16 +82,24 @@ const b64Bytes = (n: number) =>
   })
 
 /** Wpis pliku w kopercie (ADR-0062): klucz i nonce tylko w szyfrogramie wiadomości. */
+const mimeType = z
+  .string()
+  .max(127)
+  .regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i)
+/** Znaki sterujące i kierunku tekstu (np. U+202E) pozwalają podszyć rozszerzenie: `zdjecie\u202Efdp.exe`. */
+const CONTROL_CHARS_RE = /[\p{Cc}\p{Bidi_Control}]/gu
+
 const encryptedFileSchema = z.object({
   id: z.string().regex(/^file\d{1,2}$/),
-  name: z.string().max(255),
-  type: z.string().max(127),
-  size: z.number().int().nonnegative(),
+  name: z
+    .string()
+    .max(255)
+    .transform((v) => v.replace(CONTROL_CHARS_RE, '')),
+  type: mimeType,
+  size: z.number().int().nonnegative().max(CHAT_MAX_ATTACHMENT_BYTES),
   key: b64Bytes(32),
   nonce: b64Bytes(8),
-  thumb: z
-    .object({ id: z.string().regex(/^thumb\d{1,2}$/), nonce: b64Bytes(8), type: z.string().max(127) })
-    .optional(),
+  thumb: z.object({ id: z.string().regex(/^thumb\d{1,2}$/), nonce: b64Bytes(8), type: mimeType }).optional(),
 })
 export type EncryptedFileMeta = z.infer<typeof encryptedFileSchema>
 

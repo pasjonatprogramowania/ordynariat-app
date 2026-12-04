@@ -8,6 +8,7 @@ import {
   QCardActions,
   QCardSection,
   QDialog,
+  Notify,
   QIcon,
   QImg,
   QSlider,
@@ -18,9 +19,11 @@ import {
 } from 'quasar'
 import type { ChatMessage, EncryptedFileMeta } from '@ordynariat/shared'
 import type { ChatFileDecryptor, ChatFileState } from '../../composables/useChatFileDecryptor.js'
+import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import { downloadImageAsPng } from '../../utils/image.js'
 import {
   attachmentEntries,
+  attachmentEntryKind,
   attachmentExtension,
   classifyAttachmentKind,
   displayAttachmentName,
@@ -36,8 +39,8 @@ export interface ChatResolvedAttachmentItem {
   kind: ChatAttachmentKind
   cleanName: string
   ext: string
-  /** Pełny plik (zaszyfrowane zdjęcie: `url` to miniatura do czasu odszyfrowania całości). */
-  fullUrl?: string
+  /** Załącznik E2E: `url` zdjęcia to miniatura, pełny plik przez `fileDecryptor` przy otwarciu. */
+  meta?: EncryptedFileMeta
 }
 
 const props = withDefaults(
@@ -53,6 +56,7 @@ const props = withDefaults(
       file: string
       url: string
       kind?: ChatAttachmentKind
+      meta?: EncryptedFileMeta
     }>
   }>(),
   {
@@ -76,8 +80,9 @@ const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
           file: entry.file,
           url: entry.url,
           kind,
-          cleanName: displayAttachmentName(entry.file),
+          cleanName: entry.meta ? entry.meta.name : displayAttachmentName(entry.file),
           ext: attachmentExtension(entry.file),
+          meta: entry.meta,
         }
       })
   }
@@ -95,10 +100,10 @@ const resolvedItems = computed<ChatResolvedAttachmentItem[]>(() => {
       message: msg,
       file: entry.file,
       url: entry.url,
-      kind: classifyAttachmentKind(entry.file, entry.mime, entry.meta ? undefined : msg.type),
+      kind: attachmentEntryKind(entry, msg.type),
       cleanName: entry.meta ? entry.meta.name : displayAttachmentName(entry.file),
       ext: attachmentExtension(entry.file),
-      fullUrl: entry.meta && decryptor ? decryptor.url(msg, entry.meta) || undefined : undefined,
+      meta: entry.meta,
     }))
     .filter((entry) => Boolean(entry.url))
 })
@@ -143,7 +148,24 @@ const closeAndOpenPdf = (item: Parameters<typeof openPdf>[0]): void => {
 const activePdf = ref<{ url: string; name: string } | null>(null)
 
 const imageDialogOpen = ref(false)
-const activeImage = ref<{ url: string; name: string } | null>(null)
+const activeImage = ref<{
+  url: string
+  name: string
+  message?: ChatMessage
+  meta?: EncryptedFileMeta
+} | null>(null)
+/** Zdjęcie E2E: pełny plik, gdy gotowy; do tego czasu miniatura. */
+const activeImageUrl = computed(() => {
+  const img = activeImage.value
+  const decryptor = props.fileDecryptor
+  if (!img) return ''
+  return img.meta && img.message && decryptor ? decryptor.url(img.message, img.meta) || img.url : img.url
+})
+const activeImageState = computed<ChatFileState>(() => {
+  const img = activeImage.value
+  const decryptor = props.fileDecryptor
+  return img?.meta && img.message && decryptor ? decryptor.state(img.message, img.meta) : 'ready'
+})
 
 const videoDialogOpen = ref(false)
 const activeVideo = ref<{ url: string; name: string } | null>(null)
@@ -154,7 +176,8 @@ function openPdf(item: ChatResolvedAttachmentItem): void {
 }
 
 function openImage(item: ChatResolvedAttachmentItem): void {
-  activeImage.value = { url: item.fullUrl || item.url, name: item.cleanName }
+  if (item.meta) props.fileDecryptor?.request(item.message, item.meta)
+  activeImage.value = { url: item.url, name: item.cleanName, message: item.message, meta: item.meta }
   imageDialogOpen.value = true
 }
 
@@ -162,19 +185,53 @@ function openImage(item: ChatResolvedAttachmentItem): void {
 const downloadActiveImage = async (): Promise<void> => {
   const img = activeImage.value
   if (!img) return
+  // E2E: pobieramy dopiero pełny plik, nigdy miniaturę pod nazwą oryginału.
+  if (activeImageState.value !== 'ready') {
+    if (activeImageState.value === 'error' && img.message && img.meta) {
+      props.fileDecryptor?.request(img.message, img.meta)
+    }
+    return
+  }
+  const url = activeImageUrl.value
+  if (isCordova.value && url.startsWith('blob:')) {
+    await shareOnDevice(url, img.name)
+    return
+  }
   if (/\.webp$/i.test(img.name)) {
-    await downloadImageAsPng(img.url, img.name)
+    await downloadImageAsPng(url, img.name)
     return
   }
   const a = document.createElement('a')
-  a.href = img.url
+  a.href = url
   a.download = img.name
   a.target = '_blank'
   a.rel = 'noopener'
   a.click()
 }
 
-const isCordova = computed(() => typeof window !== 'undefined' && Boolean(Reflect.get(window, 'cordova')))
+const isCordova = computed(() => isCordovaApp())
+
+/**
+ * Cordova: WebView nie ma `DownloadListener`, więc link `blob:` (załącznik E2E) nic nie robi.
+ * Odszyfrowany plik zapisujemy arkuszem udostępniania; brak wsparcia = jawny komunikat.
+ */
+async function shareOnDevice(url: string, name: string): Promise<void> {
+  const blob = props.fileDecryptor?.blobFor(url)
+  const result = blob ? await shareFile(name, blob) : 'unsupported'
+  if (result === 'unsupported' || result === 'failed') {
+    Notify.create({
+      type: 'warning',
+      message: 'Nie udało się zapisać pliku na tym telefonie. Otwórz czat w przeglądarce, aby go pobrać.',
+    })
+  }
+}
+
+/** Kliknięcie „Pobierz”/„Otwórz” przy linku `blob:` w Cordovie; poza Cordovą zwykły link. */
+function saveOnDevice(ev: Event, url: string, name: string): void {
+  if (!isCordova.value || !url.startsWith('blob:')) return
+  ev.preventDefault()
+  void shareOnDevice(url, name)
+}
 
 function openVideo(item: ChatResolvedAttachmentItem): void {
   activeVideo.value = { url: item.url, name: item.cleanName }
@@ -421,6 +478,7 @@ onBeforeUnmount(() => {
                   target="_blank"
                   rel="noopener"
                   data-testid="chat-pdf-download-btn"
+                  @click="saveOnDevice($event, item.url, item.cleanName)"
                 >
                   <QIcon name="mdi-download" size="18px" />
                   <span>Pobierz</span>
@@ -501,6 +559,7 @@ onBeforeUnmount(() => {
                 target="_blank"
                 rel="noopener"
                 aria-label="Pobierz wideo"
+                @click="saveOnDevice($event, item.url, item.cleanName)"
               />
             </div>
           </QCardActions>
@@ -575,6 +634,7 @@ onBeforeUnmount(() => {
               target="_blank"
               rel="noopener"
               aria-label="Pobierz nagranie audio"
+              @click="saveOnDevice($event, item.url, item.cleanName)"
             />
           </QCardSection>
         </QCard>
@@ -606,6 +666,7 @@ onBeforeUnmount(() => {
               rel="noopener"
               aria-label="Pobierz plik"
               data-testid="chat-file-download-btn"
+              @click="saveOnDevice($event, item.url, item.cleanName)"
             />
           </QCardSection>
         </QCard>
@@ -627,6 +688,7 @@ onBeforeUnmount(() => {
             :href="activePdf.url"
             target="_blank"
             rel="noopener"
+            @click="saveOnDevice($event, activePdf.url, activePdf.name)"
           />
           <QBtn
             flat
@@ -638,6 +700,7 @@ onBeforeUnmount(() => {
             :download="activePdf.name"
             target="_blank"
             rel="noopener"
+            @click="saveOnDevice($event, activePdf.url, activePdf.name)"
           />
           <QBtn
             flat
@@ -682,7 +745,8 @@ onBeforeUnmount(() => {
             dense
             no-caps
             icon="mdi-download"
-            label="Pobierz"
+            :label="activeImageState === 'error' ? 'Spróbuj ponownie' : 'Pobierz'"
+            :loading="activeImageState === 'loading'"
             data-testid="chat-image-download-btn"
             @click="downloadActiveImage"
           />
@@ -697,7 +761,7 @@ onBeforeUnmount(() => {
         </QToolbar>
         <QCardSection class="q-pa-sm flex flex-center">
           <QImg
-            :src="activeImage.url"
+            :src="activeImageUrl"
             :alt="activeImage.name"
             fit="contain"
             style="max-height: 78vh; width: 100%"
@@ -727,6 +791,7 @@ onBeforeUnmount(() => {
             :download="activeVideo.name"
             target="_blank"
             rel="noopener"
+            @click="saveOnDevice($event, activeVideo.url, activeVideo.name)"
           />
           <QBtn
             flat

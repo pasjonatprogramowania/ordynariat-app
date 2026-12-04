@@ -5,6 +5,7 @@ import type {
   ChatRoom,
   EncryptedFileMeta,
 } from '@ordynariat/shared'
+import { safeFileType } from '@ordynariat/shared'
 
 export type ChatBodySegment =
   | { type: 'text'; value: string }
@@ -272,7 +273,7 @@ export function attachmentEntries(
   if (msg.encryptedFiles?.length) {
     return msg.encryptedFiles.map((meta) => ({
       file: meta.name,
-      mime: meta.type,
+      mime: safeFileType(meta.type),
       url: decryptor?.url(msg, meta) ?? '',
       meta,
     }))
@@ -281,6 +282,15 @@ export function attachmentEntries(
     .filter((name) => !ENCRYPTED_STORED_RE.test(name))
     .map((name) => ({ file: name, mime: '', url: fileUrlResolver ? fileUrlResolver(msg, name) : name }))
 }
+
+/**
+ * Rodzaj wpisu: zaszyfrowany tylko z bezpiecznego typu (nazwę i typ pisze inny członek pokoju, więc
+ * `plan.pdf` z typem `text/html` nie trafi do podglądu PDF), jawny jak dotąd z nazwy i typu wiadomości.
+ */
+export const attachmentEntryKind = (entry: ChatAttachmentEntry, messageType?: string): ChatAttachmentKind =>
+  entry.meta
+    ? classifyAttachmentKind('', entry.mime)
+    : classifyAttachmentKind(entry.file, entry.mime, messageType)
 
 /** Wiadomość ma zaszyfrowane załączniki, ale na tym urządzeniu brak klucza (koperta nieodszyfrowana). */
 export const hasLockedAttachments = (msg: ChatMessage): boolean =>

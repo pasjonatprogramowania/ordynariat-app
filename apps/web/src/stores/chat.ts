@@ -351,7 +351,7 @@ export const useChatStore = defineStore('chat', () => {
         if (!decoded.ok || !decoded.data.room) return
         const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
         // Nowa wersja klucza (rotacja) mogła jeszcze do nas nie dotrzeć — dociągnij klucze pokoju.
-        if (msg.ciphertext && !msg.body && msg.type === 'text') void e2ee.ensureRoom(msg.room)
+        if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
         if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
         const list = messagesByRoom.value[msg.room]!
         const i = list.findIndex((m) => m.id === msg.id)

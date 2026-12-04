@@ -1,6 +1,7 @@
 /**
- * Odszyfrowanie załączników czatu do `objectURL` (ADR-0062): pobranie szyfrogramu przez `fileUrl`,
- * miniatura najpierw, duże pliki dopiero na żądanie, zwolnienie URL-i przy `dispose`.
+ * Odszyfrowanie załączników czatu do `objectURL` (ADR-0062): zdjęcia z miniatury, pełny plik na żądanie,
+ * małe pliki same; limit bajtów z prawdziwego szyfrogramu (nie z deklarowanego `size`), sprzątanie
+ * po `dispose` także dla pobrań w toku.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decryptAttachment, encryptAttachment } from '@ordynariat/api-client'
@@ -44,13 +45,18 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const setup = async (file: Blob, opts: { name: string; thumb?: Blob }) => {
+const setup = async (
+  file: Blob,
+  opts: { name: string; thumb?: Blob },
+  fetchOverride?: (name: string, blob: Blob | undefined) => Promise<Response> | Response,
+) => {
   const { meta, blobs } = await encryptAttachment(file, { index: 0, ...opts })
   const stored = blobs.map((b) => `${b.name.replace('.bin', '')}_abcdefghij.bin`)
   const byName = new Map(stored.map((name, i) => [name, blobs[i]!.blob]))
   const fetchImpl = vi.fn(async (url: string) => {
     const name = url.split('/').at(-1)!
     const blob = byName.get(name)
+    if (fetchOverride) return fetchOverride(name, blob)
     return blob ? new Response(blob) : new Response('brak', { status: 404 })
   })
   const decryptor = createChatFileDecryptor({
@@ -61,36 +67,39 @@ const setup = async (file: Blob, opts: { name: string; thumb?: Blob }) => {
   return { meta, msg: message([meta], stored), fetchImpl, decryptor }
 }
 
+const fetched = (fetchImpl: ReturnType<typeof vi.fn>) =>
+  fetchImpl.mock.calls.map((c) => String(c[0]).split('/').at(-1))
+
 describe('createChatFileDecryptor', () => {
-  it('zdjęcie: najpierw miniatura, potem pełny plik; pobiera szyfrogram po nazwie z magazynu', async () => {
+  it('zdjęcie: samo pobiera tylko miniaturę; pełny plik dopiero na żądanie (otwarcie)', async () => {
     const { meta, msg, fetchImpl, decryptor } = await setup(new Blob(['IMG'], { type: 'image/png' }), {
       name: 'foto.png',
       thumb: new Blob(['TH'], { type: 'image/webp' }),
     })
-    expect(decryptor.url(msg, meta)).toBe('')
+    expect(decryptor.thumbUrl(msg, meta)).toBe('')
+    decryptor.url(msg, meta)
     await flush()
-    expect(fetchImpl.mock.calls.map((c) => c[0])).toEqual([
-      'https://api.example.org/files/m1/thumb0_abcdefghij.bin',
-      'https://api.example.org/files/m1/file0_abcdefghij.bin',
-    ])
-    expect(decryptor.state(msg, meta)).toBe('ready')
-    expect(decryptor.url(msg, meta)).toBe(created.at(-1))
+    expect(fetched(fetchImpl)).toEqual(['thumb0_abcdefghij.bin'])
     expect(decryptor.thumbUrl(msg, meta)).toBe(created[0])
+    expect(decryptor.url(msg, meta)).toBe('')
+    expect(decryptor.state(msg, meta)).toBe('idle')
+
+    decryptor.request(msg, meta)
+    await flush()
+    expect(fetched(fetchImpl)).toEqual(['thumb0_abcdefghij.bin', 'file0_abcdefghij.bin'])
+    expect(decryptor.state(msg, meta)).toBe('ready')
+    expect(decryptor.url(msg, meta)).toBe(created[1])
   })
 
-  it('odszyfrowany Blob ma oryginalną treść i typ z koperty', async () => {
-    let captured: Blob | undefined
-    ;(URL.createObjectURL as unknown as ReturnType<typeof vi.fn>).mockImplementation((b: Blob) => {
-      captured = b
-      return 'blob:test/x'
-    })
+  it('odszyfrowany Blob ma oryginalną treść i typ z koperty; blobFor zwraca go po URL-u', async () => {
     const { meta, msg, decryptor } = await setup(new Blob(['%PDF-plan'], { type: 'application/pdf' }), {
       name: 'plan.pdf',
     })
     decryptor.url(msg, meta)
     await flush()
-    expect(captured?.type).toBe('application/pdf')
-    expect(await captured!.text()).toBe('%PDF-plan')
+    const blob = decryptor.blobFor(decryptor.url(msg, meta))
+    expect(blob?.type).toBe('application/pdf')
+    expect(await blob!.text()).toBe('%PDF-plan')
   })
 
   it('duży plik (nie zdjęcie) czeka na żądanie użytkownika', async () => {
@@ -102,18 +111,41 @@ describe('createChatFileDecryptor', () => {
     await flush()
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(decryptor.state(msg, big)).toBe('idle')
-    decryptor.request(msg, big)
-    await flush()
-    expect(decryptor.state(msg, big)).toBe('ready')
   })
 
-  it('błąd pobrania lub odszyfrowania → stan error, bez wyjątku w renderze', async () => {
-    const { meta, msg, decryptor } = await setup(new Blob(['x']), { name: 'x.txt' })
+  it('zaniżony `size` w kopercie: szyfrogram dłuższy niż zapowiedziany → błąd, bez objectURL', async () => {
+    const { meta, msg, decryptor } = await setup(new Blob(['x'.repeat(5000)], { type: 'application/pdf' }), {
+      name: 'plan.pdf',
+    })
+    const lying = { ...meta, size: 1 }
+    decryptor.url(msg, lying)
+    await flush()
+    expect(decryptor.state(msg, lying)).toBe('error')
+    expect(created).toEqual([])
+  })
+
+  it('błąd pobrania → stan error, bez wyjątku w renderze; ponowienie z błędu jest możliwe', async () => {
+    const { meta, decryptor, fetchImpl } = await setup(new Blob(['x']), { name: 'x.txt' })
     const broken = message([meta], ['file0_zzzzzzzzzz.bin'])
     expect(decryptor.url(broken, meta)).toBe('')
     await flush()
     expect(decryptor.state(broken, meta)).toBe('error')
-    expect(msg.id).toBe('m1')
+    decryptor.request(broken, meta)
+    await flush()
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('miniatura nie przyszła: zdjęcie ≤ 25 MB pokazuje się z pełnego pliku', async () => {
+    const { meta, msg, fetchImpl, decryptor } = await setup(
+      new Blob(['IMG'], { type: 'image/png' }),
+      { name: 'foto.png', thumb: new Blob(['TH'], { type: 'image/webp' }) },
+      (name, blob) =>
+        name.startsWith('thumb') || !blob ? new Response('brak', { status: 404 }) : new Response(blob),
+    )
+    decryptor.thumbUrl(msg, meta)
+    await flush()
+    expect(fetched(fetchImpl)).toEqual(['thumb0_abcdefghij.bin', 'file0_abcdefghij.bin'])
+    expect(decryptor.thumbUrl(msg, meta)).toBe(created[0])
   })
 
   it('beforeFetch (świeży token plików) przed każdym pobraniem, adres liczony po nim', async () => {
@@ -141,9 +173,31 @@ describe('createChatFileDecryptor', () => {
       name: 'foto.png',
       thumb: new Blob(['TH'], { type: 'image/webp' }),
     })
+    decryptor.thumbUrl(msg, meta)
+    decryptor.request(msg, meta)
+    await flush()
+    expect(created).toHaveLength(2)
+    decryptor.dispose()
+    expect([...revoked].sort()).toEqual([...created].sort())
+  })
+
+  it('dispose w trakcie pobierania: wynik spóźnionego pobrania nie zostaje w pamięci', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    const { meta, msg, decryptor } = await setup(
+      new Blob(['%PDF-x'], { type: 'application/pdf' }),
+      { name: 'x.pdf' },
+      async (_name, blob) => {
+        await gate
+        return new Response(blob!)
+      },
+    )
     decryptor.url(msg, meta)
     await flush()
     decryptor.dispose()
-    expect([...revoked].sort()).toEqual([...created].sort())
+    release()
+    await flush()
+    expect(created.every((u) => revoked.includes(u))).toBe(true)
+    expect(decryptor.url(msg, meta)).toBe('')
   })
 })

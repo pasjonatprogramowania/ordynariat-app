@@ -10,10 +10,18 @@ import {
   generateFileKey,
   importFileKey,
   newFileNonce,
+  safeFileType,
   type EncryptedFileMeta,
 } from '@ordynariat/shared'
 
 const STORED_TYPE = 'application/octet-stream'
+const MIME_RE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i
+
+/** Typ do koperty: bez parametrów (`; charset=…`), inaczej odbiorcy odrzucą całą wiadomość (schemat zod). */
+const envelopeType = (type: string): string => {
+  const bare = type.split(';')[0]!.trim()
+  return MIME_RE.test(bare) ? bare : STORED_TYPE
+}
 
 async function* blobChunks(blob: Blob): AsyncGenerator<Uint8Array> {
   for (let offset = 0; offset < blob.size; offset += FILE_CHUNK_BYTES) {
@@ -56,7 +64,7 @@ export async function encryptAttachment(
   const meta: EncryptedFileMeta = {
     id: `file${opts.index}`,
     name: opts.name,
-    type: file.type || STORED_TYPE,
+    type: envelopeType(file.type),
     size: file.size,
     key: raw,
     nonce,
@@ -64,7 +72,7 @@ export async function encryptAttachment(
   if (opts.thumb) {
     const thumbNonce = newFileNonce()
     blobs.push({ name: `thumb${opts.index}.bin`, blob: await sealBlob(opts.thumb, key, thumbNonce) })
-    meta.thumb = { id: `thumb${opts.index}`, nonce: thumbNonce, type: opts.thumb.type || STORED_TYPE }
+    meta.thumb = { id: `thumb${opts.index}`, nonce: thumbNonce, type: envelopeType(opts.thumb.type) }
   }
   return { meta, blobs }
 }
@@ -81,9 +89,9 @@ export async function decryptAttachment(
   const chunks = source instanceof Blob ? blobChunks(source) : streamChunks(source)
   const parts: BlobPart[] = []
   for await (const plain of decryptFileChunks(chunks, key, nonce)) parts.push(plain as BlobPart)
-  return new Blob(parts, { type })
+  // Typ z koperty pisze inny członek pokoju: tylko bezpieczne typy (ADR-0062), reszta jako octet-stream.
+  return new Blob(parts, { type: safeFileType(type ?? '') })
 }
-
 const MAX_UPLOADS = 10
 
 /**

@@ -223,11 +223,19 @@ describe('chatCrypto: koperta z kluczami plików (ADR-0062)', () => {
     })
   })
 
+  it('nazwa pliku bez znaków sterujących kierunkiem tekstu (podszywanie rozszerzenia)', async () => {
+    const { key, payload } = await sealJson({ v: 1, t: '', f: [{ ...file, name: 'zdjecie\u202Efdp.exe' }] })
+    const content = await decryptMessageContent(key, payload, ctx)
+    expect(content.files[0]?.name).toBe('zdjeciefdp.exe')
+  })
+
   it.each([
     ['klucz nie base64 32 B', { ...file, key: 'x' }],
     ['identyfikator spoza file/thumb + liczba', { ...file, id: '../etc' }],
     ['ujemny rozmiar', { ...file, size: -1 }],
     ['brak nonce', { ...file, nonce: undefined }],
+    ['typ nie jest typem MIME', { ...file, type: 'text/html; charset=utf-8' }],
+    ['rozmiar ponad limit 200 MB', { ...file, size: 200 * 1024 * 1024 + 1 }],
   ])('odrzuca kopertę z błędnym wpisem pliku: %s', async (_name, bad) => {
     const { key, payload } = await sealJson({ v: 1, t: 'x', f: [bad] })
     await expect(decryptMessageContent(key, payload, ctx)).rejects.toBeInstanceOf(ChatCryptoError)

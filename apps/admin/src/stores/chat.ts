@@ -581,7 +581,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       }
       if (!decoded.ok || !decoded.data.room) return
       const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
-      if (msg.ciphertext && !msg.body && msg.type === 'text') void e2ee.ensureRoom(msg.room)
+      if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
       const cur = messagesByRoom.value[msg.room] || []
       const idx = cur.findIndex((m) => m.id === msg.id)
       const next = idx >= 0 ? cur.map((m, i) => (i === idx ? msg : m)) : [...cur, msg]

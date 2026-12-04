@@ -54,8 +54,9 @@ const loadExtra = () => {
 }
 
 const load = async () => {
-  // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików.
-  await sessionClient.ensureFileToken()
+  // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
+  // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
+  refreshFileToken()
   if (!chat.rooms.length) await chat.loadRooms()
   await chat.loadMessages(roomId.value)
   chat.ensureRealtime()
@@ -73,6 +74,8 @@ onMounted(() => {
 
 watch(roomId, () => {
   sendError.value = ''
+  // Odszyfrowane pliki poprzedniego pokoju nie zostają w pamięci.
+  fileDecryptor.dispose()
   void load()
 })
 
@@ -85,7 +88,16 @@ watch(
   },
 )
 
+/** Rośnie po pobraniu tokenu plików: adresy jawnych załączników przeliczają się reaktywnie. */
+const fileTokenVersion = ref(0)
+const refreshFileToken = (): void => {
+  void sessionClient.ensureFileToken().then(() => {
+    fileTokenVersion.value++
+  })
+}
+
 const fileUrlResolver = (msg: ChatMessage, name: string): string => {
+  void fileTokenVersion.value
   try {
     return sessionClient.fileUrl('chat_messages', msg.id, name)
   } catch {

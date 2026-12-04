@@ -98,6 +98,19 @@ export async function* decryptFileChunks(
   if (!sawLast) throw new ChatCryptoError('decrypt_failed', 'Nie można odszyfrować pliku.')
 }
 
+const SAFE_FILE_TYPE_RE =
+  /^(?:application\/pdf|image\/(?:png|jpeg|webp|gif|avif|bmp)|video\/[a-z0-9.+-]+|audio\/[a-z0-9.+-]+)$/
+
+/**
+ * Typ odszyfrowanego `Blob`: typ z koperty pisze inny członek pokoju, a `blob:` ma origin aplikacji.
+ * Tylko typy bez skryptów (PDF, zdjęcia bez SVG, wideo, audio); reszta jako `application/octet-stream`,
+ * żeby np. `text/html` nazwany `plan.pdf` nie otworzył się jako dokument w aplikacji.
+ */
+export const safeFileType = (type: string): string => {
+  const normalized = type.trim().toLowerCase()
+  return SAFE_FILE_TYPE_RE.test(normalized) ? normalized : 'application/octet-stream'
+}
+
 /**
  * Nazwa w magazynie dla `id` z koperty: PocketBase dopisuje `_<10 znaków>` (`file0_ab12cd34ef.bin`).
  * Nazwy krótsze niż 3 znaki dostają losowe znaki bez separatora, stąd `file<i>`, nie `f<i>`.

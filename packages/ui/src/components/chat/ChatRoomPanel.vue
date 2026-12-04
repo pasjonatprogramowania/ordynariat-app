@@ -41,6 +41,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
 import {
   attachmentEntries,
+  attachmentEntryKind,
   classifyAttachmentKind,
   determineMessageTypeForFiles,
   extractMentionsFromBody,
@@ -122,6 +123,7 @@ const props = withDefaults(
     offline: false,
     realtimeConnected: true,
     e2eeState: undefined,
+    fileDecryptor: undefined,
     loading: false,
     sending: false,
     sendError: '',
@@ -516,6 +518,7 @@ const allResolvedAttachments = computed(() => {
     file: string
     url: string
     kind: ChatAttachmentKind
+    meta?: EncryptedFileMeta
   }> = []
   for (const m of props.messages) {
     const decryptor = props.fileDecryptor
@@ -531,8 +534,9 @@ const allResolvedAttachments = computed(() => {
         file: entry.file,
         url: entry.url,
         kind: entry.meta
-          ? classifyAttachmentKind(entry.file, entry.mime)
-          : (mediaKind(entry.file) ?? classifyAttachmentKind(entry.file, '', m.type)),
+          ? attachmentEntryKind(entry)
+          : (mediaKind(entry.file) ?? attachmentEntryKind(entry, m.type)),
+        meta: entry.meta,
       })
     }
   }

@@ -59,6 +59,23 @@ describe('encryptAttachment / decryptAttachment', () => {
     await expect(decryptAttachment(blobs[0]!.blob, meta, 'thumb')).rejects.toBeInstanceOf(ChatCryptoError)
   })
 
+  it('typ Blob po odszyfrowaniu z listy bezpiecznych: text/html z koperty → octet-stream', async () => {
+    const { meta, blobs } = await encryptAttachment(new Blob(['<script>x</script>'], { type: 'text/html' }), {
+      index: 0,
+      name: 'plan.pdf',
+    })
+    const restored = await decryptAttachment(blobs[0]!.blob, meta)
+    expect(restored.type).toBe('application/octet-stream')
+  })
+
+  it('typ pliku, który nie jest typem MIME, nie psuje koperty u odbiorców', async () => {
+    const { meta } = await encryptAttachment(new Blob(['x'], { type: 'text/plain; charset=utf-8' }), {
+      index: 0,
+      name: 'x.txt',
+    })
+    expect(meta.type).toMatch(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i)
+  })
+
   it('pusty typ pliku → application/octet-stream w kopercie', async () => {
     const { meta } = await encryptAttachment(new Blob(['x']), { index: 0, name: 'x' })
     expect(meta.type).toBe('application/octet-stream')

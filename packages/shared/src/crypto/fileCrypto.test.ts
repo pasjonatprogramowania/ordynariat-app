@@ -12,6 +12,7 @@ import {
   generateFileKey,
   importFileKey,
   newFileNonce,
+  safeFileType,
   storedFileFor,
 } from './fileCrypto.js'
 
@@ -143,6 +144,26 @@ describe('encryptFileChunks / decryptFileChunks', () => {
       }
       expect(bytes).toBe(TOTAL)
       expect(peak).toBeLessThan(LIMIT)
+    },
+  )
+})
+
+describe('safeFileType', () => {
+  it.each([
+    ['application/pdf', 'application/pdf'],
+    ['IMAGE/JPEG', 'image/jpeg'],
+    ['image/webp', 'image/webp'],
+    ['video/mp4', 'video/mp4'],
+    ['audio/mpeg', 'audio/mpeg'],
+    ['text/html', 'application/octet-stream'],
+    ['image/svg+xml', 'application/octet-stream'],
+    ['application/xhtml+xml', 'application/octet-stream'],
+    ['text/plain', 'application/octet-stream'],
+    ['', 'application/octet-stream'],
+  ])(
+    '%s → %s (typ z koperty innego członka nie może dać dokumentu w originie aplikacji)',
+    (input, expected) => {
+      expect(safeFileType(input)).toBe(expected)
     },
   )
 })
