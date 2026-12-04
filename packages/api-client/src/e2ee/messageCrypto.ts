@@ -9,7 +9,7 @@ import type { ChatE2ee } from './chatE2ee.js'
 const PREVIEW_MAX = 120
 
 export const decryptMessages = async <T extends ChatMessage>(
-  e2ee: Pick<ChatE2ee, 'decrypt'> | null,
+  e2ee: Pick<ChatE2ee, 'decryptContent'> | null,
   room: string,
   msgs: T[],
 ): Promise<T[]> => {
@@ -17,7 +17,8 @@ export const decryptMessages = async <T extends ChatMessage>(
   for (const m of msgs) {
     if (e2ee && m.ciphertext && (m.keyVersion ?? 0) >= 1 && !m.body) {
       try {
-        out.push({ ...m, body: await e2ee.decrypt(room, m) })
+        const { text, files } = await e2ee.decryptContent(room, m)
+        out.push(files.length ? { ...m, body: text, encryptedFiles: files } : { ...m, body: text })
         continue
       } catch {
         // brak klucza / uszkodzony szyfrogram: body zostaje puste
@@ -41,5 +42,6 @@ export const decryptMessages = async <T extends ChatMessage>(
  */
 export const toCacheForm = <T extends ChatMessage>(m: T): T => {
   if (!m.ciphertext && !m.replyTo) return m
-  return { ...m, body: m.ciphertext ? '' : m.body, replyPreview: undefined }
+  // Klucze plików (ADR-0062) są w szyfrogramie koperty; jawna kopia nie trafia na dysk.
+  return { ...m, body: m.ciphertext ? '' : m.body, replyPreview: undefined, encryptedFiles: undefined }
 }

@@ -19,7 +19,10 @@ const base = (o: Partial<ChatMessage>): ChatMessage => ({
 })
 
 const fake = {
-  decrypt: async (_r: string, m: { body?: string; ciphertext?: string }) => `plain:${m.ciphertext}`,
+  decryptContent: async (_r: string, m: { body?: string; ciphertext?: string }) => ({
+    text: `plain:${m.ciphertext}`,
+    files: [],
+  }),
 }
 
 describe('messageCrypto', () => {
@@ -33,7 +36,7 @@ describe('messageCrypto', () => {
 
   it('brak klucza: body zostaje puste (UI pokaże blokadę), reszta listy działa', async () => {
     const failing = {
-      decrypt: async () => {
+      decryptContent: async () => {
         throw new Error('no_key')
       },
     }
@@ -90,5 +93,34 @@ describe('messageCrypto', () => {
     ].map(toCacheForm)
     const restored = await decryptMessages(fake, 'r', cached)
     expect(restored[1]!.replyPreview).toBe('dawny tekst')
+  })
+
+  describe('załączniki zaszyfrowane (ADR-0062)', () => {
+    const fileMeta = {
+      id: 'file0',
+      name: 'plan.pdf',
+      type: 'application/pdf',
+      size: 10,
+      key: 'KLUCZ-PLIKU-TEST',
+      nonce: 'bm9uY2U=',
+    }
+    const withFiles = {
+      decryptContent: async () => ({ text: 'podpis', files: [fileMeta] }),
+    }
+
+    it('przekazuje metadane i klucze plików z koperty', async () => {
+      const [m] = await decryptMessages(withFiles, 'r', [
+        base({ ciphertext: 'c', iv: 'i', attachments: ['file0_x.bin'] }),
+      ])
+      expect(m!.body).toBe('podpis')
+      expect(m!.encryptedFiles).toEqual([fileMeta])
+    })
+
+    it('cache nie zawiera kluczy plików ani nazw (tylko szyfrogram koperty)', async () => {
+      const plain = await decryptMessages(withFiles, 'r', [base({ ciphertext: 'c', iv: 'i' })])
+      const cached = JSON.stringify(plain.map(toCacheForm))
+      expect(cached).not.toContain('KLUCZ-PLIKU-TEST')
+      expect(cached).not.toContain('plan.pdf')
+    })
   })
 })

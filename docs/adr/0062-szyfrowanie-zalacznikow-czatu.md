@@ -22,19 +22,19 @@ Wyciek bazy albo backupu ujawnia zdjęcia i dokumenty z rozmów. Wymagania (#354
 z kluczem i metadanymi pliku zapisanymi w zaszyfrowanej treści wiadomości (`f` w kopercie ADR-0060).**
 
 1. **Koperta wiadomości** (ADR-0060 pkt 4, „miejsce na rozszerzenia"): `{"v":1,"t":"<podpis>","f":[...]}`.
-   Wpis pliku: `id` (prefiks nazwy w magazynie, `f0`…), `name`, `type` (MIME), `size`, `key` (surowy klucz,
+   Wpis pliku: `id` (prefiks nazwy w magazynie, `file0`…), `name`, `type` (MIME), `size`, `key` (surowy klucz,
    base64), `nonce` (8 B, base64), opcjonalnie `thumb` (`id`, `nonce`, `type`) — miniatura tym samym kluczem
    z innym prefiksem nonce. Stare klienty czytają `t` i pomijają `f`.
 2. **Format pliku** (`ordynariat-file-v1`): ciąg kawałków; jawny kawałek 1 MiB (ostatni krótszy, plik pusty =
    jeden pusty kawałek). Każdy kawałek: AES-256-GCM, nonce = `nonce(8) ‖ indeks(4, big-endian)`,
    AAD = `ordynariat-file-v1|<indeks>|<1 dla ostatniego, inaczej 0>`. Indeks w nonce i AAD wyklucza
    przestawienie kawałków, flaga ostatniego wyklucza obcięcie pliku na granicy kawałka. Narzut 16 B na kawałek.
-3. **Magazyn:** plik trafia do PocketBase jako `f<i>.bin` / `t<i>.bin`, `application/octet-stream`;
+3. **Magazyn:** plik trafia do PocketBase jako `file<i>.bin` / `thumb<i>.bin`, `application/octet-stream`;
    nazwa, typ i treść tylko w kopercie. Typ wiadomości dla zaszyfrowanych załączników to `file`
    (rodzaj — zdjęcie, wideo — wynika z `type` w kopercie, nie z metadanych serwera).
-4. **Miniatury:** zdjęcia → miniatura ≤ 320 px (WebP) na urządzeniu, zaszyfrowana jako `t<i>.bin`.
+4. **Miniatury:** zdjęcia → miniatura ≤ 320 px (WebP) na urządzeniu, zaszyfrowana jako `thumb<i>.bin`.
    Wideo i dokumenty bez miniatury (karta z ikoną i nazwą po odszyfrowaniu koperty).
-5. **Serwer** (hook): wiadomość z załącznikami musi mieć szyfrogram, a nazwy plików kończyć się `.bin`
+5. **Serwer** (hook): wiadomość z załącznikami musi mieć szyfrogram, a nazwy plików mieć postać `file<i>.bin` / `thumb<i>.bin`
    (jawny załącznik ze starego klienta → komunikat „Zaktualizuj aplikację", jak tekst w ADR-0060).
    Push dla zaszyfrowanej wiadomości już dziś nie niesie treści ani nazwy pliku (ADR-0060 pkt 9).
 6. **Odczyt:** klient pobiera szyfrogram (token pliku jak dotąd; nieczłonek dostaje 403/404 z reguł pliku),
@@ -64,7 +64,7 @@ z kluczem i metadanymi pliku zapisanymi w zaszyfrowanej treści wiadomości (`f`
 
 ### Neutralne
 - Metadane widoczne dla serwera: nadawca, czas, pokój, liczba i rozmiar plików (poza zakresem #354).
-- Klient nie ufa nazwie pliku w magazynie: mapowanie `id` → plik po prefiksie przed `_`.
+- Klient nie ufa nazwie pliku w magazynie: mapowanie `id` → plik po prefiksie przed `_` (PocketBase dopisuje `_<10 znaków>`; nazwom krótszym niż 3 znaki dokleja losowe znaki bez separatora, więc `f0` byłoby niejednoznaczne z `f1` + cyfra).
 
 ## Rozważone alternatywy
 

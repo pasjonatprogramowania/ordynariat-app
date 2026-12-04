@@ -4,6 +4,7 @@ import {
   ChatCryptoError,
   createRecoveryBlob,
   decryptMessage,
+  decryptMessageContent,
   encryptMessage,
   generateIdentity,
   generatePassphrase,
@@ -181,5 +182,54 @@ describe('chatCrypto: tożsamość i odzysk frazą', () => {
     const set = new Set(Array.from({ length: 50 }, () => generatePassphrase()))
     expect(set.size).toBe(50)
     for (const p of set) expect(p).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
+  })
+})
+
+/** Szyfruje dowolny JSON jak klient (Node OpenSSL) — do kopert spreparowanych przez złośliwego członka. */
+const sealJson = async (value: unknown) => {
+  const raw = randomBytes(32)
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt'])
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', raw, iv)
+  c.setAAD(Buffer.from(`ordynariat-chat-msg-v1|${ctx.room}|${ctx.version}|${ctx.author}`))
+  const ct = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final(), c.getAuthTag()])
+  return { key, payload: { ciphertext: ct.toString('base64'), iv: b64(iv) } }
+}
+
+describe('chatCrypto: koperta z kluczami plików (ADR-0062)', () => {
+  const file = {
+    id: 'file0',
+    name: 'Plan dnia.pdf',
+    type: 'application/pdf',
+    size: 1234,
+    key: b64(randomBytes(32)),
+    nonce: b64(randomBytes(8)),
+    thumb: { id: 'thumb0', nonce: b64(randomBytes(8)), type: 'image/webp' },
+  }
+
+  it('przenosi podpis i metadane plików w szyfrogramie', async () => {
+    const key = await generateRoomKey()
+    const enc = await encryptMessage(key, 'podpis', ctx, [file])
+    expect(enc.ciphertext).not.toContain('Plan dnia')
+    expect(await decryptMessageContent(key, enc, ctx)).toEqual({ text: 'podpis', files: [file] })
+    expect(await decryptMessage(key, enc, ctx)).toBe('podpis')
+  })
+
+  it('wiadomość bez plików (format ADR-0060) daje pustą listę', async () => {
+    const key = await generateRoomKey()
+    expect(await decryptMessageContent(key, await encryptMessage(key, 'hej', ctx), ctx)).toEqual({
+      text: 'hej',
+      files: [],
+    })
+  })
+
+  it.each([
+    ['klucz nie base64 32 B', { ...file, key: 'x' }],
+    ['identyfikator spoza file/thumb + liczba', { ...file, id: '../etc' }],
+    ['ujemny rozmiar', { ...file, size: -1 }],
+    ['brak nonce', { ...file, nonce: undefined }],
+  ])('odrzuca kopertę z błędnym wpisem pliku: %s', async (_name, bad) => {
+    const { key, payload } = await sealJson({ v: 1, t: 'x', f: [bad] })
+    await expect(decryptMessageContent(key, payload, ctx)).rejects.toBeInstanceOf(ChatCryptoError)
   })
 })
