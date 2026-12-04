@@ -654,7 +654,8 @@ const openPinForMessage = (m: ChatMessage) => {
   activePickerId.value = null
   actionsForId.value = null
   editingPin.value = null
-  pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.body }
+  // Przypięcia są jawne dla serwera: treść zaszyfrowanej wiadomości wpisuje sam użytkownik (ADR-0060).
+  pinDialogDefaults.value = { kind: 'pin', messageId: m.id, body: m.ciphertext ? '' : m.body }
   showAnnouncementDialog.value = true
 }
 

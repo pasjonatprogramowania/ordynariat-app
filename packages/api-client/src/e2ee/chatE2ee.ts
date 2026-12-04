@@ -149,15 +149,8 @@ export class ChatE2ee {
   private async loadKey(room: string, version: number): Promise<CryptoKey | null> {
     const cached = await this.deps.store.getRoomKey(this.userId, room, version)
     if (cached) return cached
-    let wrapped: string | null
-    try {
-      wrapped = await this.deps.transport.getOwnRoomKey(room, version)
-    } catch {
-      return null
-    }
-    if (!wrapped) return null
-    const key = await unwrapRoomKey(wrapped, this.requireIdentity().privateKey, { room, version })
-    await this.deps.store.putRoomKey(this.userId, room, version, key)
+    const key = await this.unwrapOwn(room, version, false)
+    if (key) await this.deps.store.putRoomKey(this.userId, room, version, key)
     return key
   }
 
@@ -165,6 +158,17 @@ export class ChatE2ee {
     const id = `${room}|${version}`
     const hit = this.extractable.get(id)
     if (hit) return hit
+    const key = await this.unwrapOwn(room, version, true)
+    if (key) this.extractable.set(id, key)
+    return key
+  }
+
+  /**
+   * Pobiera i rozpakowuje własną kopię klucza dowolnej wersji. Kopię, która się nie rozpakowuje
+   * (wstawił ją ktoś inny albo uszkodzona), usuwamy, żeby dystrybutor opakował klucz od nowa
+   * (ADR-0060 pkt 5) — inaczej pokój lub historia zostałyby zablokowane na stałe.
+   */
+  private async unwrapOwn(room: string, version: number, extractable: boolean): Promise<CryptoKey | null> {
     let wrapped: string | null
     try {
       wrapped = await this.deps.transport.getOwnRoomKey(room, version)
@@ -172,14 +176,21 @@ export class ChatE2ee {
       return null
     }
     if (!wrapped) return null
-    const key = await unwrapRoomKey(
-      wrapped,
-      this.requireIdentity().privateKey,
-      { room, version },
-      { extractable: true },
-    )
-    this.extractable.set(id, key)
-    return key
+    const identity = this.requireIdentity()
+    try {
+      return await unwrapRoomKey(wrapped, identity.privateKey, { room, version }, { extractable })
+    } catch (e) {
+      if (!(e instanceof ChatCryptoError && e.code === 'unwrap_failed')) throw e
+      try {
+        // Po resecie tożsamości na innym urządzeniu kopia jest poprawna, tylko nie dla nas — nie kasujemy.
+        if ((await this.deps.transport.getPublicKey()) === identity.publicKey) {
+          await this.deps.transport.deleteOwnRoomKey(room, version)
+        }
+      } catch {
+        // brak sieci — spróbujemy przy następnym wejściu do pokoju
+      }
+      return null
+    }
   }
 
   /**
@@ -221,20 +232,7 @@ export class ChatE2ee {
     }
 
     this.serverVersion.set(room, version)
-    let key: CryptoKey | null
-    try {
-      key = await this.loadKey(room, version)
-    } catch (e) {
-      if (!(e instanceof ChatCryptoError && e.code === 'unwrap_failed')) throw e
-      // Kopia nie rozpakowuje się (wstawił ją ktoś inny albo uszkodzona): usuwamy własny wiersz,
-      // żeby dystrybutor opakował klucz od nowa. Bez tego pokój zostałby zablokowany na tym urządzeniu.
-      try {
-        await this.deps.transport.deleteOwnRoomKey(room, version)
-      } catch {
-        // brak sieci — spróbujemy przy następnym wejściu do pokoju
-      }
-      return { state: 'waiting', version }
-    }
+    const key = await this.loadKey(room, version)
     if (!key) return { state: 'waiting', version }
     await this.distribute(room, status)
     return { state: 'ready', version }

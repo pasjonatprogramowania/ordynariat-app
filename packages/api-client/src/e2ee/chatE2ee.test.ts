@@ -226,6 +226,73 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(await bob.decrypt('room1', { ...m, author: 'alice' })).toBe('po naprawie')
   })
 
+  it('zatruta kopia STARSZEJ wersji nie blokuje pokoju: wiersz usunięty, dystrybucja reszty działa', async () => {
+    server.members.room1 = ['alice', 'bob', 'carol']
+    const [alice, bob, carol, dave] = ['alice', 'bob', 'carol', 'dave'].map((u) => mkClient(server, u))
+    for (const c of [alice!, bob!, carol!, dave!]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice!.prepareRoom('room1') // v1 + dystrybucja do Boba i Carol
+    const old = await alice!.encrypt('room1', 'historia v1')
+    server.members.room1 = ['alice', 'bob']
+    await alice!.prepareRoom('room1') // rotacja do v2 i dystrybucja do Boba
+    const bobV1 = server.rows.find((r) => r.user === 'bob' && r.version === 1)!
+    bobV1.wrapped = Buffer.from('smieci'.repeat(30)).toString('base64')
+    server.members.room1 = ['alice', 'bob', 'dave'] // Dave czeka na v1 i v2
+
+    expect(await bob!.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 2 })
+    expect(
+      server.rows.some((r) => r.user === 'bob' && r.version === 1),
+      'zatruty v1 usunięty',
+    ).toBe(false)
+    expect(
+      server.rows.some((r) => r.user === 'dave' && r.version === 2),
+      'Dave dostał v2 od Boba',
+    ).toBe(true)
+
+    await alice!.prepareRoom('room1') // ponowne opakowanie v1 dla Boba
+    expect(await bob!.decrypt('room1', { ...old, author: 'alice' })).toBe('historia v1')
+  })
+
+  it('odszyfrowanie z zatrutą kopią usuwa wiersz, żeby dystrybutor mógł go odtworzyć', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    await alice.prepareRoom('room1')
+    const m = await alice.encrypt('room1', 'tekst')
+    const bobRow = server.rows.find((r) => r.user === 'bob' && r.version === 1)!
+    bobRow.wrapped = Buffer.from('smieci'.repeat(30)).toString('base64')
+
+    await expect(bob.decrypt('room1', { ...m, author: 'alice' })).rejects.toBeInstanceOf(ChatCryptoError)
+    expect(server.rows.some((r) => r.user === 'bob')).toBe(false)
+    await alice.prepareRoom('room1')
+    expect(await bob.decrypt('room1', { ...m, author: 'alice' })).toBe('tekst')
+  })
+
+  it('urządzenie ze starą tożsamością (reset na innym) nie usuwa poprawnych kopii', async () => {
+    const alice = mkClient(server, 'alice')
+    const bob = mkClient(server, 'bob')
+    for (const c of [alice, bob]) {
+      await c.init()
+      await c.setup()
+    }
+    const bob2 = mkClient(server, 'bob')
+    expect(await bob2.init()).toBe('needs_recovery')
+    await bob2.resetIdentity()
+    await alice.prepareRoom('room1') // v1 opakowane pod NOWY klucz Boba
+
+    expect((await bob.prepareRoom('room1')).state).not.toBe('ready')
+    expect(
+      server.rows.some((r) => r.user === 'bob' && r.version === 1),
+      'stare urządzenie nie kasuje kopii dla nowej tożsamości',
+    ).toBe(true)
+    expect(await bob2.prepareRoom('room1')).toMatchObject({ state: 'ready', version: 1 })
+  })
+
   it('nowe urządzenie: needs_recovery, zły kod odrzucony, dobry kod odtwarza historię', async () => {
     const alice = mkClient(server, 'alice')
     const bob = mkClient(server, 'bob')

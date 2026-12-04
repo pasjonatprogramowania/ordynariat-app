@@ -73,8 +73,22 @@ describe('messageCrypto', () => {
     expect(JSON.stringify(cached)).not.toContain('TEST-E2E')
   })
 
-  it('cache: stary cytat sprzed szyfrowania zachowuje podgląd (nie ma szyfrogramu)', () => {
-    const old = base({ body: 'jawna', keyVersion: 0, replyTo: 'p', replyPreview: 'dawny cytat' })
-    expect(toCacheForm(old).replyPreview).toBe('dawny cytat')
+  it('cache: załącznik bez podpisu (bez szyfrogramu) cytujący zaszyfrowanego rodzica nie zapisuje podglądu', async () => {
+    const plain = await decryptMessages(fake, 'r', [
+      base({ id: 'p', ciphertext: 'TEST-E2E-PARENT', iv: 'i' }),
+      base({ id: 'c', type: 'image', keyVersion: 0, replyTo: 'p' }),
+    ])
+    expect(plain[1]!.replyPreview).toContain('TEST-E2E-PARENT') // UI widzi cytat
+    // Pełny stan cache po serializacji nie zawiera jawnego tekstu rodzica.
+    expect(JSON.stringify(plain.map(toCacheForm))).not.toContain('plain:TEST-E2E')
+  })
+
+  it('cache: cytat starej (jawnej) wiadomości odtwarza się po odczycie z cache', async () => {
+    const cached = [
+      base({ id: 'p', body: 'dawny tekst', keyVersion: 0 }),
+      base({ id: 'c', body: 'odpowiedź', keyVersion: 0, replyTo: 'p', replyPreview: 'dawny tekst' }),
+    ].map(toCacheForm)
+    const restored = await decryptMessages(fake, 'r', cached)
+    expect(restored[1]!.replyPreview).toBe('dawny tekst')
   })
 })

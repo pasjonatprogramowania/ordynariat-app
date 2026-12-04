@@ -106,3 +106,39 @@ describe('ChatRoomPanel - szyfrowanie end-to-end (ADR-0060)', () => {
     expect(wrapper.find('[data-testid="chat-msg-legacy"]').exists()).toBe(false)
   })
 })
+
+describe('ChatRoomPanel - przypięcie zaszyfrowanej wiadomości (ADR-0060)', () => {
+  it('nie wstawia odszyfrowanej treści do przypięcia (przypięcia są jawne dla serwera)', async () => {
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        room,
+        roomId: 'r-g1',
+        messages: [
+          { ...base, id: 'm-enc', body: 'TEST-E2E-PIN', ciphertext: 'ZnVsbA==', iv: 'aXY=', keyVersion: 1 },
+        ],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: true,
+        e2eeState: 'ready',
+        fileUrlResolver: (m: ChatMessage, f: string) => `/api/files/chat_messages/${m.id}/${f}`,
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-msg-more-btn"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-action-pin"]').trigger('click')
+    await flushPromises()
+
+    const input = document.body.querySelector<HTMLTextAreaElement>('[data-testid="chat-pin-body-input"]')
+    expect(input).not.toBeNull()
+    expect(input!.value).not.toContain('TEST-E2E-PIN')
+    wrapper.unmount()
+  })
+})
