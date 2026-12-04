@@ -32,7 +32,8 @@ Format **ONNX**, nie GGUF.
      (`onnx/model_q4f16.onnx`, ~570 MB); Transformers.js nie sprawdza `shader-f16` dla q4f16,
      więc robi to worker;
    - w pozostałych przypadkach → `device: 'wasm'`, `dtype: 'q8'` (`onnx/model_quantized.onnx`, ~618 MB);
-   - gdy q4f16 nie wstanie na danym GPU, worker próbuje q8 (kolejność z `verifierLoadPlan`);
+   - gdy q4f16 nie wstanie na danym GPU, worker próbuje q8 (kolejność z `verifierLoadPlan`)
+     i do usunięcia modelu nie próbuje już wariantu, który zawiódł;
    - offline (bez pobierania) ładowany jest tylko wariant obecny w Cache Storage.
 2. **Jednostka weryfikacji = fragment tłumaczenia m2m100** (≤ 420 znaków, zwykle 1–3 zdania).
    Wyrównanie zdań źródła i przekładu jest zawodne, a fragment jest już parą źródło–przekład.
@@ -70,6 +71,8 @@ Format **ONNX**, nie GGUF.
    śmieci przy prawie zerowym udziale słów funkcyjnych, > 35% śmieci albo pismo łacińskie
    dla języka o innym piśmie (np. `uk`, `ru`, `el`). Mało słów funkcyjnych w długim tekście
    (≥ 20 słów) daje `poor`; krótkie, czyste napisy (tabliczki, godziny) przechodzą jako `good`.
+   Godziny i przedziały (`9h-18h`, `9:30am`), kody wyjść (`A4`, `3B`), numery (`N°3`) i złożenia
+   (`2-osobowe`) nie są śmieciami, a blokada wymaga co najmniej dwóch zniekształconych tokenów.
    Ocena `unreadable` wstrzymuje tłumaczenie
    (błąd `OCR_UNCLEAR`), bo m2m100 z nieczytelnego tekstu tworzy płynną, ale zmyśloną
    treść. Ocena `poor` tłumaczy i pokazuje ostrzeżenie. W obu przypadkach pielgrzym może

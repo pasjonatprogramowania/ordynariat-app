@@ -65,8 +65,26 @@ const ELISIONS: ReadonlySet<string> = new Set([
 ])
 
 const VOWELS = /[aeiouyàâäéèêëîïôöùûüÿąęóœæаеєиіїоуюя]/i
-// Legalne mieszanki cyfr i liter: godziny (9h30, 8h), liczebniki porządkowe (1er, 2e, 3rd, 4th).
-const ALLOWED_ALNUM = /^(\d{1,2}h\d{0,2}|\d{1,2}(am|pm)|\d+(er|re|e|ème|st|nd|rd|th))$/i
+// Legalne mieszanki cyfr i liter z tabliczek (review r2): godziny i przedziały (9h30, 9h-18h, 9:30am, 9-5pm),
+// liczebniki porządkowe (1er, 3rd), kody wyjść i peronów (A4, 3B), numery (N°3, nr5), złożenia (2-osobowe)
+// i skróty sklejone z godziną (godz.9:30).
+const ALLOWED_ALNUM = new RegExp(
+  '^(?:' +
+    [
+      String.raw`\d{1,2}h\d{0,2}(?:[-–]\d{1,2}h\d{0,2})?`,
+      String.raw`\d{1,2}(?::\d{2})?(?:am|pm)`,
+      String.raw`\d{1,2}[-–]\d{1,2}(?:am|pm)`,
+      String.raw`\d+(?:er|re|e|ème|st|nd|rd|th)`,
+      String.raw`[a-z]{1,2}\d{1,3}|\d{1,3}[a-z]{1,2}`,
+      String.raw`n[°º]\d+|nr\.?\d+`,
+      String.raw`\d+[-–]\p{L}+`,
+      String.raw`\p{L}{1,6}\.\d{1,2}(?::\d{2})?`,
+    ].join('|') +
+    ')$',
+  'iu',
+)
+// Jeden dziwny token to za mało, żeby zablokować tłumaczenie (krótki napis ma wtedy wysoki odsetek śmieci).
+const MIN_GARBAGE_TOKENS_TO_BLOCK = 2
 
 // Litery języków łacińskich aplikacji (nazwy własne bywają z innego z nich). OCR pisma odręcznego wstawia
 // w łacinkę cyrylicę i rzadkie znaki („Foдg”, „đans”), które mają samogłoski, więc reszta heurystyki ich nie łapie.
@@ -163,9 +181,9 @@ export function assessOcrQuality(input: {
     if ((head && ELISIONS.has(head)) || functionWords?.has(last)) functionHits += 1
   }
   const functionWordRate = wordCount ? functionHits / wordCount : 0
-  const garbageRate = tokens.length
-    ? tokens.filter((token) => isGarbageToken(token, input.lang)).length / tokens.length
-    : 0
+  const garbageCount = tokens.filter((token) => isGarbageToken(token, input.lang)).length
+  const garbageRate = tokens.length ? garbageCount / tokens.length : 0
+  const blockingGarbage = garbageCount >= MIN_GARBAGE_TOKENS_TO_BLOCK
   const scaled = (input.confidences ?? []).filter(Number.isFinite).map((c) => (c > 1 ? c / 100 : c))
   const meanConfidence = scaled.length ? scaled.reduce((a, b) => a + b, 0) / scaled.length : null
 
@@ -186,16 +204,19 @@ export function assessOcrQuality(input: {
     degrade('unreadable', 'wrong-script')
   }
   const noFunctionWords = functionWords !== undefined && functionWordRate < UNREADABLE_FUNCTION_RATE
-  if (noFunctionWords && garbageRate > POOR_GARBAGE_RATE) degrade('unreadable', 'few-function-words')
-  else if (
+  if (noFunctionWords && garbageRate > POOR_GARBAGE_RATE && blockingGarbage) {
+    degrade('unreadable', 'few-function-words')
+  } else if (
     functionWords !== undefined &&
     functionWordRate < POOR_FUNCTION_RATE &&
     wordCount >= MIN_WORDS_FOR_FUNCTION_RATE
   ) {
     degrade('poor', 'few-function-words')
   }
-  if (garbageRate > UNREADABLE_GARBAGE_RATE) degrade('unreadable', 'garbage-tokens')
-  else if (garbageRate > POOR_GARBAGE_RATE) degrade(noFunctionWords ? 'unreadable' : 'poor', 'garbage-tokens')
+  if (garbageRate > UNREADABLE_GARBAGE_RATE && blockingGarbage) degrade('unreadable', 'garbage-tokens')
+  else if (garbageRate > POOR_GARBAGE_RATE) {
+    degrade(noFunctionWords && blockingGarbage ? 'unreadable' : 'poor', 'garbage-tokens')
+  }
   if (meanConfidence !== null && meanConfidence < POOR_CONFIDENCE) degrade('poor', 'low-confidence')
 
   return { level, reasons, wordCount, functionWordRate, garbageRate, meanConfidence }

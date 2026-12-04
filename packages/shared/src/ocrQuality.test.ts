@@ -132,3 +132,29 @@ describe('assessOcrQuality', () => {
     expect(result.garbageRate).toBeLessThan(0.05)
   })
 })
+
+describe('review r2 — tabliczki z kodami i godzinami nie są nieczytelne', () => {
+  it.each([
+    ['fr', 'Ouvert 9h-18h'],
+    ['fr', 'Porte N°3'],
+    ['fr', 'Sortie A4'],
+    ['fr', 'Quai 3B'],
+    ['de', 'Ausgang B2'],
+    ['it', 'Uscita 2A'],
+    ['en', 'Opening hours 9:30am'],
+    ['en', 'Gift shop open 9-5pm'],
+    ['pl', 'Pokoje 2-osobowe'],
+    ['pl', 'Msza godz.9:30 Bazylika'],
+    ['fr', 'Lundi 9h-18h Mardi 9h-18h Mercredi 9h-18h Jeudi 9h-18h Vendredi 9h-12h'],
+  ] as const)('%s „%s” → good', (lang, text) => {
+    expect(assessOcrQuality({ text, lang }).level).toBe('good')
+  })
+
+  it('jeden dziwny token w krótkim napisie bez słów funkcyjnych → poor, nie unreadable', () => {
+    expect(assessOcrQuality({ text: 'Sortie Q4x7', lang: 'fr' }).level).toBe('poor')
+  })
+
+  it('dwa i więcej zniekształconych tokenów bez słów funkcyjnych nadal → unreadable', () => {
+    expect(assessOcrQuality({ text: 'Lq rnfssq 1nt3rn4t', lang: 'fr' }).level).toBe('unreadable')
+  })
+})

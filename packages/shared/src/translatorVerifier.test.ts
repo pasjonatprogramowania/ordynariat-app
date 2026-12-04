@@ -260,3 +260,34 @@ describe('verifierLoadPlan — kolejność wariantów modelu (review r1)', () =>
     )
   })
 })
+
+describe('review r2 — porównanie liczb', () => {
+  it('liczba z odstępem tysięcy (1 500) pasuje do zapisu bez odstępu (1500)', () => {
+    const pair = { source: 'Prix : 1 500 € par personne.', translation: 'Cena: 1 500 € za osoby.' }
+    expect(parseVerifierOutput('{"ok":false,"fix":"Cena: 1500 € za osobę."}', pair)).toEqual({
+      status: 'suspect',
+      suggestion: 'Cena: 1500 € za osobę.',
+    })
+  })
+
+  it('wzory chemiczne (CO2, H2O) nie są „poprawiane” jak błędy OCR', () => {
+    const pair = { source: 'Émissions de CO2 et H2O.', translation: 'Emisje CO2 i H20.' }
+    expect(parseVerifierOutput('{"ok":false,"fix":"Emisje CO2 i H2O."}', pair)).toEqual({
+      status: 'suspect',
+      suggestion: 'Emisje CO2 i H2O.',
+    })
+  })
+})
+
+describe('verifierLoadPlan — wariant, który już zawiódł (review r2)', () => {
+  it('pomija dtype, którego ładowanie nie udało się wcześniej w tym workerze', () => {
+    expect(
+      verifierLoadPlan({
+        hasF16WebGpu: true,
+        cachedDtypes: new Set(['q4f16', 'q8']),
+        allowDownload: false,
+        failedDtypes: new Set(['q4f16']),
+      }),
+    ).toEqual([{ device: 'wasm', dtype: 'q8' }])
+  })
+})

@@ -175,6 +175,17 @@ describe('TranslatorView', () => {
     expect(wrapper.find('[data-testid="translator-download-btn"]').exists()).toBe(true)
   })
 
+  it('mówi wprost: model trzeba pobrać, działa lokalnie na telefonie i może być wolny', () => {
+    const models = i18n.global.t('translator.modelsHint', { size: 605 })
+    const verifier = i18n.global.t('translator.verifierHint', { size: 618 })
+    for (const hint of [models, verifier]) {
+      expect(hint).toMatch(/pobra/i)
+      expect(hint).toMatch(/lokalnie na (tym )?telefonie/i)
+      expect(hint).toMatch(/woln/i)
+    }
+    expect(mountView().text()).toContain(models)
+  })
+
   it('pobiera modele dopiero po kliknięciu przycisku', async () => {
     const wrapper = mountView()
 

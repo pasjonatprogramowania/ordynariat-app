@@ -79,12 +79,21 @@ function extractJsonObject(text: string): unknown {
   return null
 }
 
-// OCR myli O/o z 0 oraz l/I z 1 obok cyfr („9h3O”); poprawiamy to przed porównaniem liczb.
+// OCR myli O/o z 0 oraz l/I z 1 obok cyfr („9h3O”). Poprawiamy tylko tokeny złożone z cyfr, separatorów
+// godzin i tych liter, żeby nie psuć wzorów i kodów („CO2”, „H2O”) (review r2).
+const OCR_NUMBER_TOKEN = /^[\d:.,hOolI–-]+$/
 const fixOcrDigits = (text: string): string =>
-  text.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
-const digitRuns = (text: string): string[] => fixOcrDigits(text).match(/\d+/g) ?? []
+  text.replace(/\S+/g, (token) =>
+    OCR_NUMBER_TOKEN.test(token) && /\d/.test(token)
+      ? token.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
+      : token,
+  )
+// Odstęp tysięcy („1 500”, także twarda i wąska spacja) zależy od języka; porównujemy liczby bez niego.
+const joinDigitGroups = (text: string): string => text.replace(/(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '')
+const digitRuns = (text: string): string[] => joinDigitGroups(fixOcrDigits(text)).match(/\d+/g) ?? []
 /** Liczba ze źródła musi wystąpić w poprawce jako cała liczba: „9” nie pasuje do „19:00”. */
-const hasWholeNumber = (text: string, run: string): boolean => new RegExp(`(?<!\\d)${run}(?!\\d)`).test(text)
+const hasWholeNumber = (text: string, run: string): boolean =>
+  new RegExp(`(?<!\\d)${run}(?!\\d)`).test(joinDigitGroups(text))
 
 /**
  * Parsuje odpowiedź modelu. Bezpieczniki poprawki: niepusta, inna niż przekład,
@@ -156,10 +165,14 @@ export function verifierLoadPlan(input: {
   hasF16WebGpu: boolean
   cachedDtypes: ReadonlySet<VerifierRuntime['dtype']>
   allowDownload: boolean
+  /** Warianty, których ładowanie już zawiodło w tym workerze: nie próbujemy ich przy każdym sprawdzaniu (review r2). */
+  failedDtypes?: ReadonlySet<VerifierRuntime['dtype']>
 }): VerifierRuntime[] {
-  const plan = input.hasF16WebGpu
-    ? [pickVerifierRuntime(true), pickVerifierRuntime(false)]
-    : [pickVerifierRuntime(false)]
+  const plan = (
+    input.hasF16WebGpu
+      ? [pickVerifierRuntime(true), pickVerifierRuntime(false)]
+      : [pickVerifierRuntime(false)]
+  ).filter((runtime) => !input.failedDtypes?.has(runtime.dtype))
   return input.allowDownload ? plan : plan.filter((runtime) => input.cachedDtypes.has(runtime.dtype))
 }
 

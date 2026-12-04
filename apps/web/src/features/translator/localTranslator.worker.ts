@@ -105,6 +105,9 @@ let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
 let verifierPipeline: TextGeneratorLike | null = null
 let hasF16WebGpu: boolean | null = null
+// Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
+// przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
+const failedVerifierDtypes = new Set<VerifierRuntime['dtype']>()
 
 /**
  * `q4f16` wymaga GPU z `shader-f16` (review r1: Transformers.js nie sprawdza tego dla q4f16).
@@ -126,12 +129,14 @@ async function detectF16WebGpu(): Promise<boolean> {
   return hasF16WebGpu
 }
 
-/** Warianty wag weryfikatora zapisane w Cache Storage (bez sondowania GPU). */
+/** Warianty wag weryfikatora zapisane w Cache Storage razem z konfiguracją i tokenizerem (bez sondowania GPU). */
 async function cachedVerifierDtypes(): Promise<Set<VerifierRuntime['dtype']>> {
   const cached = new Set<VerifierRuntime['dtype']>()
   if (typeof caches === 'undefined') return cached
   const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
   const urls = (await cache.keys()).map((req) => req.url).filter((url) => url.includes(VERIFIER_MODEL_ID))
+  const hasFile = (name: string): boolean => urls.some((url) => url.endsWith(`/${name}`))
+  if (!hasFile('config.json') || !hasFile('tokenizer.json')) return cached
   for (const dtype of ['q4f16', 'q8'] as const) {
     if (urls.some((url) => url.endsWith(`/${verifierWeightsFile(dtype)}`))) cached.add(dtype)
   }
@@ -256,7 +261,16 @@ async function inspectCacheStatus(): Promise<{
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
 
-  const verifierCached = (await cachedVerifierDtypes()).size > 0
+  // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
+  // GPU sondujemy tylko wtedy, gdy w cache jest wyłącznie q4f16.
+  const verifierDtypes = await cachedVerifierDtypes()
+  const verifierCached =
+    verifierLoadPlan({
+      hasF16WebGpu: verifierDtypes.has('q4f16') && !verifierDtypes.has('q8') && (await detectF16WebGpu()),
+      cachedDtypes: verifierDtypes,
+      allowDownload: false,
+      failedDtypes: failedVerifierDtypes,
+    }).length > 0
 
   return { ocrCached, mtCached, ready: ocrCached && mtCached, verifierCached }
 }
@@ -343,12 +357,17 @@ async function loadVerifierPipeline(
 ): Promise<TextGeneratorLike> {
   if (verifierPipeline) return verifierPipeline
   await releaseTranslator()
-  const plan = verifierLoadPlan({
+  const planInput = {
     hasF16WebGpu: await detectF16WebGpu(),
     cachedDtypes: await cachedVerifierDtypes(),
     allowDownload,
-  })
-  if (plan.length === 0) throw new VerifierNotDownloadedError()
+  }
+  const plan = verifierLoadPlan({ ...planInput, failedDtypes: failedVerifierDtypes })
+  if (plan.length === 0) {
+    // Wagi są, ale każdy wariant już zawiódł na tym urządzeniu: to nie jest brak pobrania.
+    if (verifierLoadPlan(planInput).length > 0) throw new Error('VERIFIER_RUNTIME_FAILED')
+    throw new VerifierNotDownloadedError()
+  }
   let lastError: unknown = null
   for (const { device, dtype } of plan) {
     const load = async (): Promise<TextGeneratorLike> => {
@@ -364,6 +383,8 @@ async function loadVerifierPipeline(
       return verifierPipeline
     } catch (error) {
       lastError = error // np. q4f16 nie wstał na tym GPU → następny wariant
+      // Brak pliku offline to nie awaria wariantu: po pobraniu ma dostać szansę.
+      if (!(error instanceof Error && error.message === 'OFFLINE_NO_MODELS')) failedVerifierDtypes.add(dtype)
     }
   }
   throw lastError
@@ -459,6 +480,7 @@ async function handleDownloadVerifier(): Promise<void> {
 /** Usuwa tylko wpisy weryfikatora; m2m100 we wspólnym `transformers-cache` zostaje. */
 async function handleClearVerifier(): Promise<void> {
   await releaseVerifier()
+  failedVerifierDtypes.clear() // świeże pobranie dostaje świeżą szansę na każdym wariancie
   if (typeof caches !== 'undefined') {
     const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
     const keys = await cache.keys()

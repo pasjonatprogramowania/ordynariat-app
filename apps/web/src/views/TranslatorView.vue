@@ -59,7 +59,6 @@ const previewUrl = ref('')
 const confirmClear = ref(false)
 const confirmClearVerifier = ref(false)
 
-// Wątpliwe fragmenty z kluczem z pozycji i treści (ten sam tekst może wystąpić dwa razy).
 // „Brak problemów” tylko gdy każdy fragment jest ok; niesprawdzone (błąd modelu, nieczytelna odpowiedź)
 // pokazujemy wprost, żeby nie udawać, że przekład został sprawdzony (review r1).
 const verifySummaryText = computed(() => {
@@ -74,6 +73,7 @@ const verifySummaryText = computed(() => {
   return parts.length > 0 ? parts.join(' ') : t('translator.verifySummaryOk')
 })
 
+// Wątpliwe fragmenty z kluczem z pozycji i treści (ten sam tekst może wystąpić dwa razy).
 const flaggedSegments = computed(() =>
   segments.value.flatMap((segment, position) =>
     segment.status === 'suspect' ? [{ ...segment, key: `${position}:${segment.source}` }] : [],
