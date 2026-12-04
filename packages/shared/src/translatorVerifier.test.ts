@@ -1,0 +1,218 @@
+/**
+ * Testy czystej logiki weryfikatora tłumaczeń (ADR-0061): prompt, parser odpowiedzi
+ * modelu i wybór wariantu wag. Bez DOM i bez sieci.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  VERIFIER_MODEL_ID,
+  buildVerifierMessages,
+  extractGeneratedText,
+  parseVerifierOutput,
+  pickVerifierRuntime,
+  verifierMaxNewTokens,
+  verifySegments,
+} from './translatorVerifier.js'
+
+const pair = {
+  source: 'La messe commence à 10h30 à la Basilique.',
+  translation: 'Msza zaczyna się o 10:30 w Bazylice.',
+}
+
+describe('buildVerifierMessages', () => {
+  it('podaje źródło, przekład, nazwy języków i wyłącza myślenie Qwen3', () => {
+    const messages = buildVerifierMessages(pair.source, pair.translation, 'fr', 'pl')
+
+    expect(messages.map((m) => m.role)).toEqual(['system', 'user'])
+    const user = messages[1]?.content ?? ''
+    expect(user).toContain(pair.source)
+    expect(user).toContain(pair.translation)
+    expect(user).toContain('French')
+    expect(user).toContain('Polish')
+    expect(user.trimEnd().endsWith('/no_think')).toBe(true)
+  })
+})
+
+describe('parseVerifierOutput', () => {
+  it('ok=true → status ok', () => {
+    expect(parseVerifierOutput('{"ok":true}', pair)).toEqual({ status: 'ok' })
+  })
+
+  it('usuwa pusty blok <think> i tekst wokół JSON', () => {
+    const raw = '<think>\n\n</think>\n\nOdpowiedź: {"ok": true} koniec'
+    expect(parseVerifierOutput(raw, pair)).toEqual({ status: 'ok' })
+  })
+
+  it('ok=false z poprawną poprawką → suspect z propozycją', () => {
+    const raw = '{"ok":false,"fix":"Msza rozpoczyna się o 10:30 w bazylice."}'
+    expect(parseVerifierOutput(raw, pair)).toEqual({
+      status: 'suspect',
+      suggestion: 'Msza rozpoczyna się o 10:30 w bazylice.',
+    })
+  })
+
+  it('poprawka identyczna z przekładem → ok (model nic nie zmienił)', () => {
+    const raw = JSON.stringify({ ok: false, fix: ` ${pair.translation} ` })
+    expect(parseVerifierOutput(raw, pair)).toEqual({ status: 'ok' })
+  })
+
+  it('poprawka gubiąca liczbę ze źródła → suspect bez propozycji', () => {
+    const raw = '{"ok":false,"fix":"Msza zaczyna się rano w Bazylice."}'
+    expect(parseVerifierOutput(raw, pair)).toEqual({ status: 'suspect', suggestion: null })
+  })
+
+  it('poprawka za krótka lub za długa → suspect bez propozycji', () => {
+    const short = '{"ok":false,"fix":"10 30"}'
+    const long = JSON.stringify({ ok: false, fix: `${pair.translation} `.repeat(3) })
+    expect(parseVerifierOutput(short, pair)).toEqual({ status: 'suspect', suggestion: null })
+    expect(parseVerifierOutput(long, pair)).toEqual({ status: 'suspect', suggestion: null })
+  })
+
+  it('ok=false bez fix → suspect bez propozycji', () => {
+    expect(parseVerifierOutput('{"ok":false}', pair)).toEqual({ status: 'suspect', suggestion: null })
+  })
+
+  it('nieczytelna odpowiedź → unchecked, nigdy wyjątek', () => {
+    for (const raw of ['', 'nie wiem', '{"ok":"tak"}', '{ok:true', '<think>{"ok":true}', '[1,2]']) {
+      expect(parseVerifierOutput(raw, pair)).toEqual({ status: 'unchecked' })
+    }
+  })
+
+  it('właściwość: losowe wejście nigdy nie rzuca, a propozycja zawsze zachowuje liczby źródła', () => {
+    let seed = 356
+    const next = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31
+      return seed / 2 ** 31
+    }
+    const alphabet = [
+      '{',
+      '}',
+      '"ok"',
+      ':',
+      'true',
+      'false',
+      ',',
+      '"fix"',
+      '"',
+      '10',
+      '30',
+      'Msza',
+      ' ',
+      '<think>',
+      '</think>',
+    ]
+    for (let i = 0; i < 2000; i += 1) {
+      const len = Math.floor(next() * 14)
+      const raw = Array.from({ length: len }, () => alphabet[Math.floor(next() * alphabet.length)]).join('')
+      const verdict = parseVerifierOutput(raw, pair)
+      if (verdict.status === 'suspect' && verdict.suggestion) {
+        expect(verdict.suggestion).toContain('10')
+        expect(verdict.suggestion).toContain('30')
+      }
+    }
+  })
+})
+
+describe('verifierMaxNewTokens', () => {
+  it('rośnie z długością przekładu i ma górny limit', () => {
+    expect(verifierMaxNewTokens('a'.repeat(40))).toBeLessThan(verifierMaxNewTokens('a'.repeat(400)))
+    expect(verifierMaxNewTokens('a'.repeat(10_000))).toBe(320)
+  })
+})
+
+describe('pickVerifierRuntime', () => {
+  it('WebGPU → q4f16, CPU → q8', () => {
+    expect(pickVerifierRuntime(true)).toEqual({ device: 'webgpu', dtype: 'q4f16' })
+    expect(pickVerifierRuntime(false)).toEqual({ device: 'wasm', dtype: 'q8' })
+  })
+
+  it('model z licencją z allowlisty (Qwen3 0.6B ONNX)', () => {
+    expect(VERIFIER_MODEL_ID).toBe('onnx-community/Qwen3-0.6B-ONNX')
+  })
+})
+
+describe('verifySegments', () => {
+  const pairs = [
+    { source: 'Bonjour.', translation: 'Dzień dobry.' },
+    { source: 'À 10h.', translation: 'O 10.' },
+    { source: 'Merci.', translation: 'Dzięki.' },
+  ]
+
+  it('woła model po kolei, raportuje postęp i parsuje każdy werdykt', async () => {
+    const replies = ['{"ok":true}', '{"ok":false,"fix":"O 10:00."}', 'bzdura']
+    const calls: Array<{ user: string; maxNewTokens: number }> = []
+    const progress: number[] = []
+
+    const result = await verifySegments(pairs, {
+      sourceLang: 'fr',
+      targetLang: 'pl',
+      generate: async (messages, maxNewTokens) => {
+        calls.push({ user: messages[1]?.content ?? '', maxNewTokens })
+        return replies[calls.length - 1] ?? ''
+      },
+      onProgress: (current) => progress.push(current),
+    })
+
+    expect(calls).toHaveLength(3)
+    expect(calls[1]?.user).toContain('À 10h.')
+    expect(calls[1]?.maxNewTokens).toBe(verifierMaxNewTokens('O 10.'))
+    expect(progress).toEqual([1, 2, 3])
+    expect(result).toEqual([
+      { ...pairs[0], status: 'ok' },
+      { ...pairs[1], status: 'suspect', suggestion: 'O 10:00.' },
+      { ...pairs[2], status: 'unchecked' },
+    ])
+  })
+
+  it('wyjątek modelu na jednym fragmencie → unchecked, reszta dalej', async () => {
+    let call = 0
+    const result = await verifySegments(pairs, {
+      sourceLang: 'fr',
+      targetLang: 'pl',
+      generate: async () => {
+        call += 1
+        if (call === 2) throw new Error('OOM')
+        return '{"ok":true}'
+      },
+    })
+
+    expect(result.map((s) => s.status)).toEqual(['ok', 'unchecked', 'ok'])
+  })
+})
+
+describe('extractGeneratedText', () => {
+  it('wejście czatowe → treść ostatniej wiadomości asystenta', () => {
+    const output = [
+      {
+        generated_text: [
+          { role: 'user', content: 'q' },
+          { role: 'assistant', content: '{"ok":true}' },
+        ],
+      },
+    ]
+    expect(extractGeneratedText(output)).toBe('{"ok":true}')
+  })
+
+  it('wejście tekstowe → string; śmieci → pusty tekst', () => {
+    expect(extractGeneratedText({ generated_text: 'abc' })).toBe('abc')
+    expect(extractGeneratedText(null)).toBe('')
+    expect(extractGeneratedText([{ generated_text: [{ role: 'assistant' }] }])).toBe('')
+  })
+})
+
+describe('parseVerifierOutput — liczby po OCR', () => {
+  it('liczba ze źródła może być częścią dłuższej liczby w poprawce (OCR: 9h3O → 9:30)', () => {
+    const ocrPair = { source: 'La messe commence à 9h3O.', translation: 'Msza zaczyna się o 9h3O.' }
+    expect(parseVerifierOutput('{"ok":false,"fix":"Msza zaczyna się o 9:30."}', ocrPair)).toEqual({
+      status: 'suspect',
+      suggestion: 'Msza zaczyna się o 9:30.',
+    })
+  })
+})
+
+describe('buildVerifierMessages — nazwy wszystkich języków', () => {
+  it('podaje modelowi angielskie nazwy języków spoza pierwotnej siódemki', () => {
+    const [, user] = buildVerifierMessages('Dobrý den', 'Bom dia', 'cs', 'pt')
+    expect(user?.content).toContain('Source (Czech):')
+    expect(user?.content).toContain('Translation (Portuguese):')
+  })
+})

@@ -6,8 +6,96 @@
  * walidacja plików i adresów wag. Zero zależności od Vue i DOM.
  */
 import { z } from 'zod'
+import type { OcrQualityLevel } from './ocrQuality.js'
+import type { VerifiedSegment } from './translatorVerifier.js'
 
-export const TRANSLATOR_LANGUAGES = ['fr', 'pl', 'en', 'de', 'it', 'es', 'uk'] as const
+/**
+ * Języki tłumacza: część wspólna m2m100 (100 kodów z `tokenizer_config.json`) i Qwen3
+ * (119 języków i dialektów, https://qwenlm.github.io/blog/qwen3/), żeby weryfikator rozumiał
+ * każdą parę (ADR-0061). Pierwsze siedem to języki pielgrzymek; dla nich jest też heurystyka OCR.
+ */
+export const TRANSLATOR_LANGUAGES = [
+  'fr',
+  'pl',
+  'en',
+  'de',
+  'it',
+  'es',
+  'uk',
+  'af',
+  'ar',
+  'ast',
+  'az',
+  'ba',
+  'be',
+  'bg',
+  'bn',
+  'bs',
+  'ca',
+  'ceb',
+  'cs',
+  'cy',
+  'da',
+  'el',
+  'et',
+  'fa',
+  'fi',
+  'ga',
+  'gl',
+  'gu',
+  'he',
+  'hi',
+  'hr',
+  'ht',
+  'hu',
+  'hy',
+  'id',
+  'ilo',
+  'is',
+  'ja',
+  'jv',
+  'ka',
+  'kk',
+  'km',
+  'kn',
+  'ko',
+  'lb',
+  'lo',
+  'lt',
+  'lv',
+  'mk',
+  'ml',
+  'mr',
+  'ms',
+  'my',
+  'ne',
+  'nl',
+  'no',
+  'oc',
+  'or',
+  'pa',
+  'pt',
+  'ro',
+  'ru',
+  'sd',
+  'si',
+  'sk',
+  'sl',
+  'sq',
+  'sr',
+  'su',
+  'sv',
+  'sw',
+  'ta',
+  'th',
+  'tl',
+  'tr',
+  'ur',
+  'uz',
+  'vi',
+  'yi',
+  'zh',
+] as const
 export type TranslatorLangCode = (typeof TRANSLATOR_LANGUAGES)[number]
 
 export const OCR_MODEL_ID = 'llamaindex/OCRia-nano-1'
@@ -30,25 +118,39 @@ export type TranslatorWorkerRequest =
   | { type: 'check-cache' }
   | { type: 'download-models' }
   | { type: 'clear-models' }
+  | { type: 'download-verifier' }
+  | { type: 'clear-verifier' }
   | {
       type: 'ocr-and-translate'
       bytes: ArrayBuffer
       kind: 'image' | 'pdf'
       sourceLang: TranslatorLangCode
       targetLang: TranslatorLangCode
+      /** Tylko gdy przełącznik włączony i weryfikator pobrany (ADR-0061). */
+      verify?: true
     }
   | {
       type: 'translate-text'
       text: string
       sourceLang: TranslatorLangCode
       targetLang: TranslatorLangCode
+      verify?: true
     }
 
+/** Kody błędów workera; `OCR_UNCLEAR` — tekst nieczytelny, tłumaczenie wstrzymane (ADR-0061). */
+export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'RUNTIME_ERROR'
+
 export type TranslatorWorkerResponse =
-  | { type: 'cache-status'; ocrCached: boolean; mtCached: boolean; ready: boolean }
+  | {
+      type: 'cache-status'
+      ocrCached: boolean
+      mtCached: boolean
+      ready: boolean
+      verifierCached?: boolean
+    }
   | {
       type: 'download-progress'
-      stage: 'ocr' | 'mt'
+      stage: 'ocr' | 'mt' | 'verifier'
       file: string
       fileProgress: number
       overallProgress: number
@@ -56,7 +158,7 @@ export type TranslatorWorkerResponse =
   | { type: 'models-ready'; downloadedAt: string }
   | { type: 'models-cleared' }
   | { type: 'ocr-started' }
-  | { type: 'ocr-result'; text: string; pageCount: number }
+  | { type: 'ocr-result'; text: string; pageCount: number; quality?: OcrQualityLevel }
   | {
       type: 'translate-progress'
       currentChunk: number
@@ -64,10 +166,15 @@ export type TranslatorWorkerResponse =
       partialText: string
     }
   | { type: 'translate-result'; translatedText: string }
+  | { type: 'verifier-ready' }
+  | { type: 'verifier-cleared' }
+  | { type: 'verify-progress'; current: number; total: number }
+  | { type: 'verify-result'; segments: VerifiedSegment[] }
+  | { type: 'verify-error'; message: string }
   | {
       type: 'error'
       message: string
-      code?: 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'RUNTIME_ERROR'
+      code?: TranslatorErrorCode
     }
 
 /**
@@ -106,7 +213,7 @@ export function splitTextIntoChunks(text: string, maxChars = 420): string[] {
 /** Pakuje zdania w limicie, a zbyt długie zdania dzieli po słowach. */
 function splitParagraph(paragraph: string, maxChars: number): string[] {
   const sentences = paragraph
-    .split(/(?<=[.!?…])\s+|\n+/)
+    .split(/(?<=[.!?…])\s+|(?<=[。！？])|\n+/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 0)
 

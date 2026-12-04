@@ -41,7 +41,16 @@ const meta = {
 
 describe('stałe tłumacza', () => {
   it('definiuje języki, modele i nazwy cache zgodnie z ADR-0059', () => {
-    expect(TRANSLATOR_LANGUAGES).toEqual(['fr', 'pl', 'en', 'de', 'it', 'es', 'uk'])
+    // Część wspólna m2m100 (100 języków) i Qwen3 (119 języków i dialektów) — ADR-0061.
+    expect(TRANSLATOR_LANGUAGES).toHaveLength(80)
+    expect(new Set(TRANSLATOR_LANGUAGES).size).toBe(80)
+    for (const code of ['fr', 'pl', 'en', 'de', 'it', 'es', 'uk', 'pt', 'cs', 'zh', 'ja', 'ar', 'sw']) {
+      expect(TRANSLATOR_LANGUAGES).toContain(code)
+    }
+    // m2m100 je zna, Qwen3 nie: weryfikator nie dałby rady, więc ich nie ma.
+    for (const code of ['am', 'ha', 'yo', 'zu', 'wo', 'mn']) {
+      expect(TRANSLATOR_LANGUAGES).not.toContain(code)
+    }
     expect(OCR_MODEL_ID).toBe('llamaindex/OCRia-nano-1')
     expect(TRANSLATION_MODEL_ID).toBe('Xenova/m2m100_418M')
     expect(OCR_CACHE_NAME).toBe('ordynariat-onnx-ocr-v1')
@@ -238,5 +247,16 @@ describe('parseStoredModelsMeta', () => {
 
   it('schema akceptuje pełny obiekt', () => {
     expect(storedModelsMetaSchema.safeParse(meta).success).toBe(true)
+  })
+})
+
+describe('splitTextIntoChunks — pisma bez spacji', () => {
+  it('dzieli chiński akapit po „。”, a nie w połowie zdania', () => {
+    const sentence = `${'朝圣者在大教堂前集合'.repeat(15)}。`
+    const chunks = splitTextIntoChunks(sentence.repeat(4), 420)
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const chunk of chunks) expect(chunk.endsWith('。')).toBe(true)
+    // Zdania w jednym fragmencie łączy spacja — dla m2m100 bez znaczenia, treść bez strat.
+    expect(chunks.join('').replace(/ /g, '')).toBe(sentence.repeat(4))
   })
 })

@@ -1,0 +1,147 @@
+/**
+ * Ocena czytelności wyniku OCR (ADR-0061): czy tekst nadaje się do tłumaczenia.
+ *
+ * Dwa niezależne sygnały, bo każdy z osobna zawodzi:
+ * - pewność silnika OCR (`textItems[].confidence`), gdy jest dostępna;
+ * - heurystyka tekstu: odsetek słów funkcyjnych języka (w czytelnym tekście 20–50%)
+ *   i odsetek „śmieciowych” tokenów (cyfry w środku słowa, brak samogłosek).
+ * Progi skalibrowane na `tests/eval/translation/data` (druk i pismo odręczne, fr/en/pl).
+ */
+import type { TranslatorLangCode } from './translator.js'
+
+export type OcrQualityLevel = 'good' | 'poor' | 'unreadable'
+export type OcrQualityReason = 'too-short' | 'few-function-words' | 'garbage-tokens' | 'low-confidence'
+
+export interface OcrQuality {
+  level: OcrQualityLevel
+  reasons: OcrQualityReason[]
+  wordCount: number
+  functionWordRate: number
+  garbageRate: number
+  meanConfidence: number | null
+}
+
+// Tylko języki pielgrzymek; dla pozostałych ocena opiera się na cyfrach w słowach i pewności OCR.
+const FUNCTION_WORDS: Partial<Record<TranslatorLangCode, ReadonlySet<string>>> = {
+  fr: new Set(
+    'le la les de des du un une et à au aux en est que qui dans pour par sur pas ne il elle on son sa ses ce cette avec plus se nous vous je'.split(
+      ' ',
+    ),
+  ),
+  pl: new Set(
+    'i w z na do się nie to że jest o od po a jak ale co tak był była było przez dla już go jego jej ich tylko pan we ze za'.split(
+      ' ',
+    ),
+  ),
+  en: new Set(
+    'the of and to a in is was that he his it with as for on at by not be had i you she her which from this have'.split(
+      ' ',
+    ),
+  ),
+  de: new Set(
+    'der die das und zu den in ist nicht von mit sich des auf ein eine dem für er sie es auch an'.split(' '),
+  ),
+  it: new Set('il la di e che un una in per non è del della le si con da al lo gli ma come più'.split(' ')),
+  es: new Set('el la de y que en un una los las por con no es se del para al lo como más su'.split(' ')),
+  uk: new Set('і в на з що не до це як та він вона за по від ми ви'.split(' ')),
+}
+
+// Formy elidowane fr/it przed apostrofem: l’accueil, d’un, qu’il, dell’anno.
+const ELISIONS: ReadonlySet<string> = new Set([
+  'l',
+  'd',
+  'qu',
+  'j',
+  'n',
+  's',
+  'c',
+  'm',
+  't',
+  'dell',
+  'all',
+  'nell',
+  'un',
+  'sull',
+])
+
+const VOWELS = /[aeiouyàâäéèêëîïôöùûüÿąęóœæаеєиіїоуюя]/i
+// Legalne mieszanki cyfr i liter: godziny (9h30, 8h), liczebniki porządkowe (1er, 2e, 3rd, 4th).
+const ALLOWED_ALNUM = /^(\d{1,2}h\d{0,2}|\d+(er|re|e|ème|st|nd|rd|th))$/i
+
+// Litery języków łacińskich aplikacji (nazwy własne bywają z innego z nich). OCR pisma odręcznego wstawia
+// w łacinkę cyrylicę i rzadkie znaki („Foдg”, „đans”), które mają samogłoski, więc reszta heurystyki ich nie łapie.
+const LATIN_LETTERS = /^[a-zàáâäæçèéêëìíîïñòóôöœùúûüÿßąćęłńśźż]+$/
+const UKRAINIAN_LETTERS = /^[а-щьюяєіїґ]+$/
+
+const MIN_LETTERS = 12
+const UNREADABLE_FUNCTION_RATE = 0.06
+const POOR_FUNCTION_RATE = 0.15
+const UNREADABLE_GARBAGE_RATE = 0.35
+const POOR_GARBAGE_RATE = 0.02 // druk: ≤0,1%, pismo odręczne: 2,4–9,9% (book-eval)
+const POOR_CONFIDENCE = 0.6
+
+function isGarbageToken(token: string, lang: TranslatorLangCode): boolean {
+  const core = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+  if (!core) return false
+  const hasLetter = /\p{L}/u.test(core)
+  const hasDigit = /\p{N}/u.test(core)
+  if (!hasLetter) return false // liczby, godziny (9:30), daty
+  // Alfabet, samogłoski i znaki w słowie znamy tylko dla języków pielgrzymek: czeskie „smrt”,
+  // chińskie „9点30分” i znaki diakrytyczne hindi są poprawne.
+  const known = FUNCTION_WORDS[lang] !== undefined
+  if (hasDigit) return (known || /^[\p{Script=Latin}\p{N}]+$/u.test(core)) && !ALLOWED_ALNUM.test(core)
+  if (!known) return false
+  if (/[^\p{L}\p{N}'’\-.]/u.test(core)) return true
+  const letters = core.toLowerCase().replace(/[^\p{L}]/gu, '')
+  if (!LATIN_LETTERS.test(letters) && !(lang === 'uk' && UKRAINIAN_LETTERS.test(letters))) return true
+  return core.length >= 4 && !VOWELS.test(core)
+}
+
+/** Ocenia wynik OCR; `confidences` w skali 0–1 (wartości > 1 traktowane jako procenty). */
+export function assessOcrQuality(input: {
+  text: string
+  lang: TranslatorLangCode
+  confidences?: readonly number[]
+}): OcrQuality {
+  const tokens = input.text.split(/\s+/).filter(Boolean)
+  const functionWords = FUNCTION_WORDS[input.lang]
+  // Mianownik: tokeny z literami (także zniekształcone). Elizja (l’, d’, qu’) liczy się tylko przed apostrofem,
+  // żeby pojedyncze litery ze śmieciowego OCR („1nt3rn4t” → „t”) nie udawały słów funkcyjnych.
+  let wordCount = 0
+  let functionHits = 0
+  let letters = 0
+  for (const token of tokens) {
+    const core = token.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (!/\p{L}/u.test(core)) continue
+    wordCount += 1
+    letters += (core.match(/\p{L}/gu) ?? []).length
+    const parts = core.split(/['’]/)
+    const head = parts.length > 1 ? parts[0] : ''
+    const last = parts.at(-1) ?? ''
+    if ((head && ELISIONS.has(head)) || functionWords?.has(last)) functionHits += 1
+  }
+  const functionWordRate = wordCount ? functionHits / wordCount : 0
+  const garbageRate = tokens.length
+    ? tokens.filter((token) => isGarbageToken(token, input.lang)).length / tokens.length
+    : 0
+  const scaled = (input.confidences ?? []).filter(Number.isFinite).map((c) => (c > 1 ? c / 100 : c))
+  const meanConfidence = scaled.length ? scaled.reduce((a, b) => a + b, 0) / scaled.length : null
+
+  const reasons: OcrQualityReason[] = []
+  let level: OcrQualityLevel = 'good'
+  const degrade = (to: OcrQualityLevel, reason: OcrQualityReason): void => {
+    reasons.push(reason)
+    if (to === 'unreadable' || level === 'good') level = to
+  }
+
+  if (letters < MIN_LETTERS) degrade('unreadable', 'too-short')
+  if (!functionWords) {
+    // brak listy słów funkcyjnych dla języka — pomijamy ten sygnał
+  } else if (functionWordRate < UNREADABLE_FUNCTION_RATE) degrade('unreadable', 'few-function-words')
+  else if (functionWordRate < POOR_FUNCTION_RATE) degrade('poor', 'few-function-words')
+  if (garbageRate > UNREADABLE_GARBAGE_RATE) degrade('unreadable', 'garbage-tokens')
+  else if (garbageRate > POOR_GARBAGE_RATE) degrade('poor', 'garbage-tokens')
+  if (meanConfidence !== null && meanConfidence < POOR_CONFIDENCE) degrade('poor', 'low-confidence')
+
+  return { level, reasons, wordCount, functionWordRate, garbageRate, meanConfidence }
+}

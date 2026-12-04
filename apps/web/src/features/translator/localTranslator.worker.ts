@@ -18,11 +18,17 @@ import {
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
   TRANSLATION_MODEL_ID,
+  VERIFIER_MODEL_ID,
+  assessOcrQuality,
+  extractGeneratedText,
   formatPercent,
   isAllowedModelUrl,
   normalizeOcrText,
+  pickVerifierRuntime,
   splitTextIntoChunks,
+  verifySegments,
   type TranslatorLangCode,
+  type VerifierChatMessage,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -57,9 +63,16 @@ if (env.backends?.onnx?.wasm) {
   }
 }
 
+/** Wynik OCR; `confidences` — pewności elementów rozpoznanych przez OCR (skala 0–1). */
+interface OcrOutput {
+  text: string
+  pageCount: number
+  confidences: number[]
+}
+
 /** Cienki interfejs silnika OCR (ADR-0059) ułatwiający ewentualną podmianę wag. */
 interface LocalOcrEngine {
-  recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }>
+  recognize(bytes: Uint8Array): Promise<OcrOutput>
   dispose(): void
 }
 
@@ -70,6 +83,11 @@ interface TranslatorPipelineLike {
     text: string,
     options: { src_lang: string; tgt_lang: string },
   ): Promise<TranslationItem | TranslationItem[]>
+  dispose?: () => Promise<void>
+}
+
+interface TextGeneratorLike {
+  (messages: VerifierChatMessage[], options: { max_new_tokens: number; do_sample: boolean }): Promise<unknown>
   dispose?: () => Promise<void>
 }
 
@@ -84,6 +102,39 @@ interface ProgressEventData {
 let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
+let verifierPipeline: TextGeneratorLike | null = null
+let verifierRuntime: ReturnType<typeof pickVerifierRuntime> | null = null
+
+/** WebGPU liczy się tylko z realnym adapterem (GPU na czarnej liście → CPU). */
+async function resolveVerifierRuntime(): Promise<ReturnType<typeof pickVerifierRuntime>> {
+  if (verifierRuntime) return verifierRuntime
+  let hasWebGpu = false
+  try {
+    const gpu = (workerScope.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
+    hasWebGpu = Boolean(gpu && (await gpu.requestAdapter()))
+  } catch {
+    hasWebGpu = false
+  }
+  verifierRuntime = pickVerifierRuntime(hasWebGpu)
+  return verifierRuntime
+}
+
+/** Plik wag wariantu w repo HF (`q8` → `_quantized` w Transformers.js). */
+const verifierWeightsFile = (dtype: 'q4f16' | 'q8'): string =>
+  dtype === 'q4f16' ? 'model_q4f16.onnx' : 'model_quantized.onnx'
+
+// Jeden duży model w pamięci naraz (ADR-0061): telefon z 4 GB RAM nie uniesie obu.
+async function releaseTranslator(): Promise<void> {
+  if (!translatorPipeline) return
+  await translatorPipeline.dispose?.()
+  translatorPipeline = null
+}
+
+async function releaseVerifier(): Promise<void> {
+  if (!verifierPipeline) return
+  await verifierPipeline.dispose?.()
+  verifierPipeline = null
+}
 
 const post = (message: TranslatorWorkerResponse): void => {
   workerScope.postMessage(message)
@@ -166,9 +217,14 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
   }
 }
 
-async function inspectCacheStatus(): Promise<{ ocrCached: boolean; mtCached: boolean; ready: boolean }> {
+async function inspectCacheStatus(): Promise<{
+  ocrCached: boolean
+  mtCached: boolean
+  ready: boolean
+  verifierCached: boolean
+}> {
   if (typeof caches === 'undefined') {
-    return { ocrCached: false, mtCached: false, ready: false }
+    return { ocrCached: false, mtCached: false, ready: false, verifierCached: false }
   }
   const ocrCache = await caches.open(OCR_CACHE_NAME)
   const ocrUrls = (await ocrCache.keys()).map((req) => req.url)
@@ -181,18 +237,29 @@ async function inspectCacheStatus(): Promise<{ ocrCached: boolean; mtCached: boo
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
     mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
 
-  return { ocrCached, mtCached, ready: ocrCached && mtCached }
+  const { dtype } = await resolveVerifierRuntime()
+  const verifierCached = mtUrls.some(
+    (url) => url.includes(VERIFIER_MODEL_ID) && url.endsWith(`/${verifierWeightsFile(dtype)}`),
+  )
+
+  return { ocrCached, mtCached, ready: ocrCached && mtCached, verifierCached }
 }
 
 function createLiteParseOcrEngine(ocria: OcriaNano): LocalOcrEngine {
   return {
-    async recognize(bytes: Uint8Array): Promise<{ text: string; pageCount: number }> {
+    async recognize(bytes: Uint8Array): Promise<OcrOutput> {
       const parser = LiteParse.withOcriaNano({ ocrEnabled: true, outputFormat: 'text' }, ocria)
       try {
         const result = await parser.parse(bytes)
+        const confidences = (result.pages ?? []).flatMap((page) =>
+          (page.textItems ?? []).flatMap((item) =>
+            typeof item.confidence === 'number' ? [item.confidence] : [],
+          ),
+        )
         return {
           text: result.text ?? '',
           pageCount: result.pages?.length || 1,
+          confidences,
         }
       } finally {
         parser.free()
@@ -226,6 +293,7 @@ async function loadTranslatorPipeline(
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TranslatorPipelineLike> {
   if (translatorPipeline) return translatorPipeline
+  await releaseVerifier()
   if (!allowDownload) {
     const status = await inspectCacheStatus()
     if (!status.mtCached) {
@@ -252,6 +320,61 @@ async function loadTranslatorPipeline(
   return translatorPipeline
 }
 
+/** Ładuje Qwen3 (ADR-0061); offline tylko z cache, bez cichego pobierania. */
+async function loadVerifierPipeline(
+  allowDownload: boolean,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<TextGeneratorLike> {
+  if (verifierPipeline) return verifierPipeline
+  await releaseTranslator()
+  const { device, dtype } = await resolveVerifierRuntime()
+  const load = async (): Promise<TextGeneratorLike> => {
+    const instance = await pipeline('text-generation', VERIFIER_MODEL_ID, {
+      device,
+      dtype,
+      progress_callback: onProgress as ((data: unknown) => void) | undefined,
+    })
+    return instance as unknown as TextGeneratorLike
+  }
+  verifierPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+  return verifierPipeline
+}
+
+/** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
+function trackDownloadProgress(
+  stage: 'mt' | 'verifier',
+  fallbackFile: string,
+  from: number,
+  to: number,
+): (info: ProgressEventData) => void {
+  const fileTotals = new Map<string, { loaded: number; total: number }>()
+  return (info) => {
+    const fileName = info.file ?? fallbackFile
+    if (typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
+      fileTotals.set(fileName, { loaded: info.loaded, total: info.total })
+    } else if (info.status === 'done') {
+      const prev = fileTotals.get(fileName)
+      if (prev) fileTotals.set(fileName, { loaded: prev.total, total: prev.total })
+    }
+
+    let sumLoaded = 0
+    let sumTotal = 0
+    for (const item of fileTotals.values()) {
+      sumLoaded += item.loaded
+      sumTotal += item.total
+    }
+    const ratio =
+      sumTotal > 0 ? sumLoaded / sumTotal : typeof info.progress === 'number' ? info.progress / 100 : 0
+    const fileProgress =
+      typeof info.progress === 'number'
+        ? Math.max(0, Math.min(100, Math.round(info.progress)))
+        : formatPercent(info.loaded ?? 0, info.total ?? 0)
+    const overallProgress = Math.max(from, Math.min(99, Math.round(from + ratio * (to - from))))
+
+    post({ type: 'download-progress', stage, file: fileName, fileProgress, overallProgress })
+  }
+}
+
 function extractTranslatedText(output: TranslationItem | TranslationItem[]): string {
   const first = Array.isArray(output) ? output[0] : output
   return typeof first?.translation_text === 'string' ? first.translation_text.trim() : ''
@@ -276,38 +399,7 @@ async function handleDownloadModels(): Promise<void> {
     overallProgress: 8,
   })
 
-  const fileTotals = new Map<string, { loaded: number; total: number }>()
-  await loadTranslatorPipeline(true, (info) => {
-    const fileName = info.file ?? TRANSLATION_MODEL_ID
-    if (typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
-      fileTotals.set(fileName, { loaded: info.loaded, total: info.total })
-    } else if (info.status === 'done') {
-      const prev = fileTotals.get(fileName)
-      if (prev) fileTotals.set(fileName, { loaded: prev.total, total: prev.total })
-    }
-
-    let sumLoaded = 0
-    let sumTotal = 0
-    for (const item of fileTotals.values()) {
-      sumLoaded += item.loaded
-      sumTotal += item.total
-    }
-    const mtRatio =
-      sumTotal > 0 ? sumLoaded / sumTotal : typeof info.progress === 'number' ? info.progress / 100 : 0
-    const fileProgress =
-      typeof info.progress === 'number'
-        ? Math.max(0, Math.min(100, Math.round(info.progress)))
-        : formatPercent(info.loaded ?? 0, info.total ?? 0)
-    const overallProgress = Math.max(8, Math.min(99, Math.round(8 + mtRatio * 91)))
-
-    post({
-      type: 'download-progress',
-      stage: 'mt',
-      file: fileName,
-      fileProgress,
-      overallProgress,
-    })
-  })
+  await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 8, 99))
 
   post({
     type: 'download-progress',
@@ -319,15 +411,39 @@ async function handleDownloadModels(): Promise<void> {
   post({ type: 'models-ready', downloadedAt: new Date().toISOString() })
 }
 
+async function handleDownloadVerifier(): Promise<void> {
+  await cacheLocalRuntimeAssets()
+  post({
+    type: 'download-progress',
+    stage: 'verifier',
+    file: VERIFIER_MODEL_ID,
+    fileProgress: 0,
+    overallProgress: 0,
+  })
+  await loadVerifierPipeline(true, trackDownloadProgress('verifier', VERIFIER_MODEL_ID, 0, 99))
+  post({ type: 'verifier-ready' })
+}
+
+/** Usuwa tylko wpisy weryfikatora; m2m100 we wspólnym `transformers-cache` zostaje. */
+async function handleClearVerifier(): Promise<void> {
+  await releaseVerifier()
+  if (typeof caches !== 'undefined') {
+    const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+    const keys = await cache.keys()
+    await Promise.all(
+      keys.filter((req) => req.url.includes(VERIFIER_MODEL_ID)).map((req) => cache.delete(req)),
+    )
+  }
+  post({ type: 'verifier-cleared' })
+}
+
 async function handleClearModels(): Promise<void> {
   if (ocrEngine) {
     ocrEngine.dispose()
     ocrEngine = null
   }
-  if (translatorPipeline) {
-    await translatorPipeline.dispose?.()
-    translatorPipeline = null
-  }
+  await releaseTranslator()
+  await releaseVerifier()
   if (typeof caches !== 'undefined') {
     await Promise.all([caches.delete(OCR_CACHE_NAME), caches.delete(TRANSFORMERS_CACHE_NAME)])
   }
@@ -338,6 +454,7 @@ async function translateChunks(
   text: string,
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
+  verify: boolean,
 ): Promise<void> {
   const chunks = splitTextIntoChunks(text, 420)
   if (!chunks.length) {
@@ -382,12 +499,48 @@ async function translateChunks(
     type: 'translate-result',
     translatedText: translatedChunks.join('\n\n'),
   })
+
+  if (verify) {
+    await verifyChunks(
+      chunks.map((source, i) => ({ source, translation: translatedChunks[i] ?? '' })),
+      sourceLang,
+      targetLang,
+    )
+  }
+}
+
+/** Drugi etap (ADR-0061): tłumaczenie już widoczne, weryfikacja tylko je oznacza. */
+async function verifyChunks(
+  pairs: Array<{ source: string; translation: string }>,
+  sourceLang: TranslatorLangCode,
+  targetLang: TranslatorLangCode,
+): Promise<void> {
+  let generator: TextGeneratorLike
+  try {
+    generator = await loadVerifierPipeline(false)
+  } catch {
+    post({
+      type: 'verify-error',
+      message: 'Model sprawdzający nie jest pobrany na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.',
+    })
+    return
+  }
+
+  const segments = await verifySegments(pairs, {
+    sourceLang,
+    targetLang,
+    generate: async (messages, maxNewTokens) =>
+      extractGeneratedText(await generator(messages, { max_new_tokens: maxNewTokens, do_sample: false })),
+    onProgress: (current, total) => post({ type: 'verify-progress', current, total }),
+  })
+  post({ type: 'verify-result', segments })
 }
 
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
+  verify: boolean,
 ): Promise<void> {
   let engine: LocalOcrEngine
   try {
@@ -402,12 +555,11 @@ async function handleOcrAndTranslate(
   }
 
   post({ type: 'ocr-started' })
-  const { text: rawText, pageCount } = await engine.recognize(new Uint8Array(bytes))
+  const { text: rawText, pageCount, confidences } = await engine.recognize(new Uint8Array(bytes))
 
   const normalized = normalizeOcrText(rawText)
-  post({ type: 'ocr-result', text: normalized, pageCount })
-
   if (!normalized) {
+    post({ type: 'ocr-result', text: normalized, pageCount })
     post({
       type: 'error',
       code: 'OCR_EMPTY',
@@ -416,7 +568,19 @@ async function handleOcrAndTranslate(
     return
   }
 
-  await translateChunks(normalized, sourceLang, targetLang)
+  // Niewyraźny OCR (ADR-0061): nieczytelnego tekstu nie tłumaczymy, bo model wymyśliłby treść.
+  const { level } = assessOcrQuality({ text: normalized, lang: sourceLang, confidences })
+  post({ type: 'ocr-result', text: normalized, pageCount, quality: level })
+  if (level === 'unreadable') {
+    post({
+      type: 'error',
+      code: 'OCR_UNCLEAR',
+      message: 'Tekst jest nieczytelny. Zrób wyraźniejsze zdjęcie albo popraw rozpoznany tekst ręcznie.',
+    })
+    return
+  }
+
+  await translateChunks(normalized, sourceLang, targetLang, verify)
 }
 
 workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Promise<void> => {
@@ -435,12 +599,20 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       await handleClearModels()
       return
     }
+    if (req.type === 'download-verifier') {
+      await handleDownloadVerifier()
+      return
+    }
+    if (req.type === 'clear-verifier') {
+      await handleClearVerifier()
+      return
+    }
     if (req.type === 'translate-text') {
-      await translateChunks(req.text, req.sourceLang, req.targetLang)
+      await translateChunks(req.text, req.sourceLang, req.targetLang, req.verify === true)
       return
     }
     if (req.type === 'ocr-and-translate') {
-      await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang)
+      await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang, req.verify === true)
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Wystąpił nieoczekiwany błąd lokalnego tłumacza.'

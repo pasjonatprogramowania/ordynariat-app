@@ -49,12 +49,21 @@ Format **ONNX**, nie GGUF.
    weryfikatora kasuje tylko wpisy z identyfikatorem modelu. „Usuń modele" z ADR-0059
    kasuje cały cache, więc usuwa też weryfikator. Stan przełącznika w `localStorage`
    (`ordynariat:local-translator:verify-v1`).
-7. **Ewaluacja:** `promptfoo` (MIT) uruchamiany jako `npx promptfoo@0.127.0` z
+7. **Ewaluacja:** `promptfoo` (MIT) uruchamiany jako `npx promptfoo@0.126.0` z
    przypiętą wersją, **bez** wpisu w `package.json` (nie wydłuża `npm ci` w CI, nie trafia
    do bundla). Konfiguracja i zbiór w `tests/eval/translation/`. Wariant A = sam m2m100,
    B = m2m100 + weryfikator, oba przez ten sam kod (`transformers.js` w Node). Sędzia
    `llm-rubric`: lokalny większy model przez Ollamę (bez zewnętrznych API), walidowany na
-   zestawie znanych dobrych i złych tłumaczeń. Raport w PR.
+   zestawie znanych dobrych i złych tłumaczeń. Raport w PR. Druga ewaluacja
+   (`book-eval.mjs`) mierzy OCR i tłumaczenie na tekście książki z domeny publicznej
+   (druk i pismo odręczne, fr/en/pl).
+8. **Niewyraźny OCR:** przed tłumaczeniem worker ocenia wynik OCR funkcją
+   `assessOcrQuality` (`packages/shared`, bez modelu): odsetek słów funkcyjnych języka
+   źródłowego, odsetek tokenów-śmieci (cyfry w słowie, brak samogłosek, litery spoza
+   alfabetu) i średnia pewność silnika OCR. Ocena `unreadable` wstrzymuje tłumaczenie
+   (błąd `OCR_UNCLEAR`), bo m2m100 z nieczytelnego tekstu tworzy płynną, ale zmyśloną
+   treść. Ocena `poor` tłumaczy i pokazuje ostrzeżenie. W obu przypadkach pielgrzym może
+   przenieść rozpoznany tekst do pola ręcznego i poprawić go przed tłumaczeniem.
 
 ## Konsekwencje
 
