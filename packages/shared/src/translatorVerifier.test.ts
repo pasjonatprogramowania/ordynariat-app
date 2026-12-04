@@ -9,6 +9,7 @@ import {
   extractGeneratedText,
   parseVerifierOutput,
   pickVerifierRuntime,
+  rememberVerifierFailure,
   verifierLoadPlan,
   verifierMaxNewTokens,
   verifySegments,
@@ -289,5 +290,53 @@ describe('verifierLoadPlan — wariant, który już zawiódł (review r2)', () =
         failedDtypes: new Set(['q4f16']),
       }),
     ).toEqual([{ device: 'wasm', dtype: 'q8' }])
+  })
+})
+
+describe('review r3 — liczby z separatorami i nawiasami', () => {
+  it('„1 500” pasuje do „1,500” i „1.500” (separator tysięcy zależy od języka)', () => {
+    const pair = { source: 'Prix : 1 500 € par personne.', translation: 'Price: 1 500 € per persons.' }
+    for (const fix of ['Price: 1,500 € per person.', 'Preis: 1.500 € pro Person.']) {
+      expect(parseVerifierOutput(JSON.stringify({ ok: false, fix }), pair)).toEqual({
+        status: 'suspect',
+        suggestion: fix,
+      })
+    }
+  })
+
+  it('błąd OCR w nawiasie „(9h3O)” jest poprawiany przed porównaniem liczb', () => {
+    const pair = { source: 'Programme (Messe 9h3O).', translation: 'Program (Msza 9h3O).' }
+    expect(parseVerifierOutput('{"ok":false,"fix":"Program (Msza 9:30)."}', pair)).toEqual({
+      status: 'suspect',
+      suggestion: 'Program (Msza 9:30).',
+    })
+  })
+})
+
+describe('rememberVerifierFailure — co jest trwałą awarią wariantu (review r3)', () => {
+  it('przerwane pobieranie (wariantu nie było w cache) nie blokuje ponownej próby', () => {
+    const failed = new Set<'q4f16' | 'q8'>()
+    rememberVerifierFailure(failed, {
+      dtype: 'q4f16',
+      wasCached: false,
+      error: new TypeError('Failed to fetch'),
+    })
+    expect(failed.size).toBe(0)
+  })
+
+  it('brak pliku offline to nie awaria wariantu', () => {
+    const failed = new Set<'q4f16' | 'q8'>()
+    rememberVerifierFailure(failed, { dtype: 'q8', wasCached: true, error: new Error('OFFLINE_NO_MODELS') })
+    expect(failed.size).toBe(0)
+  })
+
+  it('wariant z cache, który nie wstał (np. sesja WebGPU), jest zapamiętany', () => {
+    const failed = new Set<'q4f16' | 'q8'>()
+    rememberVerifierFailure(failed, {
+      dtype: 'q4f16',
+      wasCached: true,
+      error: new Error('WebGPU session failed'),
+    })
+    expect([...failed]).toEqual(['q4f16'])
   })
 })

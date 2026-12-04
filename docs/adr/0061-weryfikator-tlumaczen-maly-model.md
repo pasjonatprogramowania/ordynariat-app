@@ -33,7 +33,8 @@ Format **ONNX**, nie GGUF.
      więc robi to worker;
    - w pozostałych przypadkach → `device: 'wasm'`, `dtype: 'q8'` (`onnx/model_quantized.onnx`, ~618 MB);
    - gdy q4f16 nie wstanie na danym GPU, worker próbuje q8 (kolejność z `verifierLoadPlan`)
-     i do usunięcia modelu nie próbuje już wariantu, który zawiódł;
+     i w tej sesji nie próbuje już wariantu z cache, który zawiódł (także po usunięciu modelu,
+     bo awaria GPU nie zależy od plików); przerwane pobieranie nie jest awarią wariantu;
    - offline (bez pobierania) ładowany jest tylko wariant obecny w Cache Storage.
 2. **Jednostka weryfikacji = fragment tłumaczenia m2m100** (≤ 420 znaków, zwykle 1–3 zdania).
    Wyrównanie zdań źródła i przekładu jest zawodne, a fragment jest już parą źródło–przekład.

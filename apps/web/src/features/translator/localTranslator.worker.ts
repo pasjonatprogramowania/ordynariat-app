@@ -24,6 +24,7 @@ import {
   formatPercent,
   isAllowedModelUrl,
   normalizeOcrText,
+  rememberVerifierFailure,
   verifierLoadPlan,
   splitTextIntoChunks,
   verifySegments,
@@ -365,7 +366,7 @@ async function loadVerifierPipeline(
   const plan = verifierLoadPlan({ ...planInput, failedDtypes: failedVerifierDtypes })
   if (plan.length === 0) {
     // Wagi są, ale każdy wariant już zawiódł na tym urządzeniu: to nie jest brak pobrania.
-    if (verifierLoadPlan(planInput).length > 0) throw new Error('VERIFIER_RUNTIME_FAILED')
+    if (verifierLoadPlan(planInput).length > 0) throw new VerifierRuntimeFailedError()
     throw new VerifierNotDownloadedError()
   }
   let lastError: unknown = null
@@ -383,8 +384,11 @@ async function loadVerifierPipeline(
       return verifierPipeline
     } catch (error) {
       lastError = error // np. q4f16 nie wstał na tym GPU → następny wariant
-      // Brak pliku offline to nie awaria wariantu: po pobraniu ma dostać szansę.
-      if (!(error instanceof Error && error.message === 'OFFLINE_NO_MODELS')) failedVerifierDtypes.add(dtype)
+      rememberVerifierFailure(failedVerifierDtypes, {
+        dtype,
+        wasCached: planInput.cachedDtypes.has(dtype),
+        error,
+      })
     }
   }
   throw lastError
@@ -392,6 +396,13 @@ async function loadVerifierPipeline(
 
 /** Weryfikator nie ma w cache żadnego wariantu wag. */
 class VerifierNotDownloadedError extends Error {}
+
+/** Każdy wariant z cache już zawiódł na tym urządzeniu; komunikat trafia wprost do UI. */
+class VerifierRuntimeFailedError extends Error {
+  constructor() {
+    super('Model sprawdzający nie działa na tym urządzeniu. Tłumaczenie działa bez sprawdzania.')
+  }
+}
 
 /** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
 function trackDownloadProgress(
@@ -480,7 +491,6 @@ async function handleDownloadVerifier(): Promise<void> {
 /** Usuwa tylko wpisy weryfikatora; m2m100 we wspólnym `transformers-cache` zostaje. */
 async function handleClearVerifier(): Promise<void> {
   await releaseVerifier()
-  failedVerifierDtypes.clear() // świeże pobranie dostaje świeżą szansę na każdym wariancie
   if (typeof caches !== 'undefined') {
     const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
     const keys = await cache.keys()
@@ -579,6 +589,8 @@ async function verifyChunks(
         error instanceof VerifierNotDownloadedError
           ? 'Model sprawdzający nie jest pobrany na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.'
           : 'Nie udało się uruchomić modelu sprawdzającego na tym urządzeniu. Tłumaczenie pokazano bez sprawdzenia.',
+      // UI liczy gotowość tym samym planem (review r3): gdy żaden wariant z cache nie wstanie, pokazuje pobranie q8.
+      verifierUsable: (await inspectCacheStatus()).verifierCached,
     })
     return
   }

@@ -75,7 +75,6 @@ const ALLOWED_ALNUM = new RegExp(
       String.raw`\d{1,2}(?::\d{2})?(?:am|pm)`,
       String.raw`\d{1,2}[-–]\d{1,2}(?:am|pm)`,
       String.raw`\d+(?:er|re|e|ème|st|nd|rd|th)`,
-      String.raw`[a-z]{1,2}\d{1,3}|\d{1,3}[a-z]{1,2}`,
       String.raw`n[°º]\d+|nr\.?\d+`,
       String.raw`\d+[-–]\p{L}+`,
       String.raw`\p{L}{1,6}\.\d{1,2}(?::\d{2})?`,
@@ -83,6 +82,9 @@ const ALLOWED_ALNUM = new RegExp(
     ')$',
   'iu',
 )
+// Kody wyjść, peronów i sal (A4, 3B, B2) piszemy wielkimi literami; małe litery z cyfrą (th3, rn4, 0f)
+// to typowe pomyłki OCR pisma odręcznego (review r3), więc ta reguła nie ignoruje wielkości liter.
+const SIGN_CODE = /^(?:[A-Z]{1,2}\d{1,3}|\d{1,3}[A-Z]{1,2})$/
 // Jeden dziwny token to za mało, żeby zablokować tłumaczenie (krótki napis ma wtedy wysoki odsetek śmieci).
 const MIN_GARBAGE_TOKENS_TO_BLOCK = 2
 
@@ -147,7 +149,12 @@ function isGarbageToken(token: string, lang: TranslatorLangCode): boolean {
   // Alfabet, samogłoski i znaki w słowie znamy tylko dla języków pielgrzymek: czeskie „smrt”,
   // chińskie „9点30分” i znaki diakrytyczne hindi są poprawne.
   const known = FUNCTION_WORDS[lang] !== undefined
-  if (hasDigit) return (known || /^[\p{Script=Latin}\p{N}]+$/u.test(core)) && !ALLOWED_ALNUM.test(core)
+  if (hasDigit)
+    return (
+      (known || /^[\p{Script=Latin}\p{N}]+$/u.test(core)) &&
+      !ALLOWED_ALNUM.test(core) &&
+      !SIGN_CODE.test(core)
+    )
   if (!known) return false
   if (/[^\p{L}\p{N}'’\-.]/u.test(core)) return true
   const letters = core.toLowerCase().replace(/[^\p{L}]/gu, '')

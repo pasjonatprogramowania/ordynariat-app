@@ -362,6 +362,17 @@ describe('useLocalTranslator — opcjonalny weryfikator (ADR-0061)', () => {
     expect(translator.errorCode.value).toBeNull()
   })
 
+  it('verify-error z verifierUsable=false chowa gotowość weryfikatora (pokaż przycisk pobrania)', () => {
+    const { worker, translator } = createHarness()
+    translator.checkModels()
+    worker.emit({ type: 'cache-status', ocrCached: true, mtCached: true, ready: true, verifierCached: true })
+    expect(translator.verifierReady.value).toBe(true)
+
+    worker.emit({ type: 'verify-error', message: 'Nie udało się uruchomić.', verifierUsable: false })
+    expect(translator.verifierReady.value).toBe(false)
+    expect(translator.verifyError.value).toBe('Nie udało się uruchomić.')
+  })
+
   it('downloadVerifier: postęp etapu verifier, potem gotowość', () => {
     const { worker, translator } = readyWith(false)
 

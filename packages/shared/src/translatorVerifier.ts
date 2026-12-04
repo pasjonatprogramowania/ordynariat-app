@@ -83,13 +83,15 @@ function extractJsonObject(text: string): unknown {
 // godzin i tych liter, żeby nie psuć wzorów i kodów („CO2”, „H2O”) (review r2).
 const OCR_NUMBER_TOKEN = /^[\d:.,hOolI–-]+$/
 const fixOcrDigits = (text: string): string =>
-  text.replace(/\S+/g, (token) =>
-    OCR_NUMBER_TOKEN.test(token) && /\d/.test(token)
-      ? token.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
-      : token,
-  )
-// Odstęp tysięcy („1 500”, także twarda i wąska spacja) zależy od języka; porównujemy liczby bez niego.
-const joinDigitGroups = (text: string): string => text.replace(/(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))/g, '')
+  text.replace(/\S+/g, (token) => {
+    // Nawiasy i kropki wokół („(9h3O).”) nie należą do liczby (review r3).
+    const [, lead = '', core = '', tail = ''] = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(token) ?? []
+    if (!OCR_NUMBER_TOKEN.test(core) || !/\d/.test(core)) return token
+    return lead + core.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1') + tail
+  })
+// Separator tysięcy zależy od języka („1 500”, „1,500”, „1.500”, „1’500”); porównujemy liczby bez niego (review r3).
+const joinDigitGroups = (text: string): string =>
+  text.replace(/(?<=\d)[ \u00a0\u202f,.'\u2019](?=\d{3}(?!\d))/g, '')
 const digitRuns = (text: string): string[] => joinDigitGroups(fixOcrDigits(text)).match(/\d+/g) ?? []
 /** Liczba ze źródła musi wystąpić w poprawce jako cała liczba: „9” nie pasuje do „19:00”. */
 const hasWholeNumber = (text: string, run: string): boolean =>
@@ -156,6 +158,20 @@ export function pickVerifierRuntime(hasWebGpu: boolean): {
 }
 
 export type VerifierRuntime = ReturnType<typeof pickVerifierRuntime>
+
+/**
+ * Zapamiętuje wariant jako trwale niedziałający na tym urządzeniu (review r3). Tylko gdy jego pliki były już
+ * w cache przed próbą: przerwane pobieranie (sieć) i brak pliku offline to nie awaria wariantu, więc ponowne
+ * „Pobierz” musi go spróbować jeszcze raz.
+ */
+export function rememberVerifierFailure(
+  failed: Set<VerifierRuntime['dtype']>,
+  attempt: { dtype: VerifierRuntime['dtype']; wasCached: boolean; error: unknown },
+): void {
+  if (!attempt.wasCached) return
+  if (attempt.error instanceof Error && attempt.error.message === 'OFFLINE_NO_MODELS') return
+  failed.add(attempt.dtype)
+}
 
 /**
  * Kolejność wariantów do załadowania (review r1). `q4f16` tylko na GPU z `shader-f16`; gdy jego załadowanie

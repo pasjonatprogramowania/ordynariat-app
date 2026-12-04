@@ -170,7 +170,7 @@ export type TranslatorWorkerResponse =
   | { type: 'verifier-cleared' }
   | { type: 'verify-progress'; current: number; total: number }
   | { type: 'verify-result'; segments: VerifiedSegment[] }
-  | { type: 'verify-error'; message: string }
+  | { type: 'verify-error'; message: string; verifierUsable?: boolean }
   | {
       type: 'error'
       message: string

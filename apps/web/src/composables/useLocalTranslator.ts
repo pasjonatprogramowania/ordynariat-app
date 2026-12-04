@@ -179,6 +179,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
 
       case 'verify-error':
         verifyError.value = msg.message
+        if (msg.verifierUsable === false) verifierReady.value = false
         awaitingVerification = false
         status.value = 'ready'
         break

@@ -158,3 +158,10 @@ describe('review r2 — tabliczki z kodami i godzinami nie są nieczytelne', () 
     expect(assessOcrQuality({ text: 'Lq rnfssq 1nt3rn4t', lang: 'fr' }).level).toBe('unreadable')
   })
 })
+
+describe('review r3 — kody z tabliczek tylko wielkimi literami', () => {
+  it('cyfry wstawione w słowa pisma odręcznego (Th3, rn4, 0f) nie udają kodów wyjść', () => {
+    expect(assessOcrQuality({ text: 'Th3 rn4', lang: 'en' }).level).not.toBe('good')
+    expect(assessOcrQuality({ text: 'th3 0f 4nd', lang: 'en' }).level).not.toBe('good')
+  })
+})
