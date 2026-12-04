@@ -11,6 +11,7 @@ import {
   pickVerifierRuntime,
   rememberVerifierFailure,
   verifierLoadPlan,
+  verifierGenerationOptions,
   verifierMaxNewTokens,
   verifySegments,
 } from './translatorVerifier.js'
@@ -118,6 +119,18 @@ describe('verifierMaxNewTokens', () => {
   it('rośnie z długością przekładu i ma górny limit', () => {
     expect(verifierMaxNewTokens('a'.repeat(40))).toBeLessThan(verifierMaxNewTokens('a'.repeat(400)))
     expect(verifierMaxNewTokens('a'.repeat(10_000))).toBe(512)
+  })
+})
+
+describe('verifierGenerationOptions', () => {
+  // Qwen3 0.6B ignoruje `/no_think` w treści i dekoder gubi `</think>` (token specjalny):
+  // 72% fragmentów w book-eval wracało jako „unchecked”. Twarde wyłączenie w szablonie czatu.
+  it('wyłącza myślenie w szablonie czatu i dekoduje zachłannie', () => {
+    expect(verifierGenerationOptions(120)).toEqual({
+      max_new_tokens: 120,
+      do_sample: false,
+      tokenizer_encode_kwargs: { enable_thinking: false },
+    })
   })
 })
 

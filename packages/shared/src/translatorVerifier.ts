@@ -149,6 +149,19 @@ export function verifierMaxNewTokens(translation: string): number {
   return Math.min(512, Math.ceil(translation.length / charsPerToken) + 48)
 }
 
+/**
+ * Opcje `text-generation` weryfikatora. `enable_thinking: false` trafia do szablonu czatu Qwen3,
+ * który wstawia pusty blok `<think></think>` do promptu: sam `/no_think` model 0.6B ignoruje,
+ * a dekoder z `skip_special_tokens` gubi `</think>`, więc parser widział niezamknięty blok.
+ */
+export function verifierGenerationOptions(maxNewTokens: number) {
+  return {
+    max_new_tokens: maxNewTokens,
+    do_sample: false,
+    tokenizer_encode_kwargs: { enable_thinking: false },
+  }
+}
+
 /** WebGPU z `shader-f16` → `q4f16` (mniejszy, szybki); CPU/WASM → `q8` (fp16 niedostępne w WASM). */
 export function pickVerifierRuntime(hasWebGpu: boolean): {
   device: 'webgpu' | 'wasm'

@@ -21,6 +21,7 @@ import {
   VERIFIER_MODEL_ID,
   assessOcrQuality,
   extractGeneratedText,
+  verifierGenerationOptions,
   formatPercent,
   isAllowedModelUrl,
   normalizeOcrText,
@@ -89,7 +90,7 @@ interface TranslatorPipelineLike {
 }
 
 interface TextGeneratorLike {
-  (messages: VerifierChatMessage[], options: { max_new_tokens: number; do_sample: boolean }): Promise<unknown>
+  (messages: VerifierChatMessage[], options: ReturnType<typeof verifierGenerationOptions>): Promise<unknown>
   dispose?: () => Promise<void>
 }
 
@@ -599,7 +600,7 @@ async function verifyChunks(
     sourceLang,
     targetLang,
     generate: async (messages, maxNewTokens) =>
-      extractGeneratedText(await generator(messages, { max_new_tokens: maxNewTokens, do_sample: false })),
+      extractGeneratedText(await generator(messages, verifierGenerationOptions(maxNewTokens))),
     onProgress: (current, total) => post({ type: 'verify-progress', current, total }),
   })
   post({ type: 'verify-result', segments })

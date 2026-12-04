@@ -39,7 +39,8 @@ Format **ONNX**, nie GGUF.
 2. **Jednostka weryfikacji = fragment tłumaczenia m2m100** (≤ 420 znaków, zwykle 1–3 zdania).
    Wyrównanie zdań źródła i przekładu jest zawodne, a fragment jest już parą źródło–przekład.
 3. **Kontrakt wyjścia modelu:** JSON `{"ok":true}` albo `{"ok":false,"fix":"..."}`.
-   Myślenie Qwen3 wyłączone (`/no_think`), dekodowanie zachłanne, limit nowych tokenów
+   Myślenie Qwen3 wyłączone w szablonie czatu (`enable_thinking: false`; sam `/no_think` model 0.6B
+   ignoruje), dekodowanie zachłanne, limit nowych tokenów
    proporcjonalny do długości fragmentu. Parser w `packages/shared` (zod) usuwa blok
    `<think>`, wyciąga pierwszy obiekt JSON i odrzuca poprawkę, która:
    - jest pusta albo identyczna z przekładem;

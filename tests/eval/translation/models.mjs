@@ -10,6 +10,7 @@ import { TRANSLATION_MODEL_ID, splitTextIntoChunks } from '../../../packages/sha
 import {
   VERIFIER_MODEL_ID,
   extractGeneratedText,
+  verifierGenerationOptions,
   verifySegments,
 } from '../../../packages/shared/src/translatorVerifier.ts'
 
@@ -56,7 +57,7 @@ export async function translateAndVerify(text, sourceLang, targetLang) {
     sourceLang,
     targetLang,
     generate: async (messages, maxNewTokens) =>
-      extractGeneratedText(await generator(messages, { max_new_tokens: maxNewTokens, do_sample: false })),
+      extractGeneratedText(await generator(messages, verifierGenerationOptions(maxNewTokens))),
   })
   return {
     text: segments
