@@ -6,7 +6,8 @@ import { createAssistantStorage } from './storage'
 
 export interface AssistantChatOptions {
   provider: LLMProvider
-  model: string
+  /** Getter, nie wartość: zmiana modelu w ustawieniach trafia do kolejnych odpowiedzi. */
+  model: () => string
   /** Model w telefonie: osobna historia, żeby nie trafiała potem do OpenRoutera (ADR-0064). */
   local: boolean
 }
@@ -19,7 +20,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
   const chat = useChat({
     id: chatId,
     provider: options.provider,
-    model: () => options.model,
+    model: options.model,
     system: () => t('assistant.systemPrompt'),
     storage,
   })
@@ -43,7 +44,8 @@ export function useAssistantChat(options: AssistantChatOptions) {
     const plan = splitForRetry(chat.messages.value)
     if (!plan) return
     chat.setMessages(plan.history)
-    void chat.sendMessage(plan.text)
+    // Obiekt, nie string: vue-llm czyści `input` tylko przy wysyłce tekstu z pola — szkic zostaje.
+    void chat.sendMessage({ text: plan.text })
   }
   const newConversation = (): void => {
     chat.stop()

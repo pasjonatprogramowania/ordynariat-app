@@ -608,6 +608,7 @@
     "stop": "Zatrzymaj odpowiedź",
     "error": "Nie udało się uzyskać odpowiedzi. Sprawdź połączenie i klucz API, potem spróbuj ponownie.",
     "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost.",
+    "messages": "Rozmowa z asystentem",
     "localTitle": "Asystent w tym telefonie",
     "localNotice": "Model trzeba raz pobrać (ok. {mb} MB, najlepiej przez Wi-Fi). Działa w tym telefonie: rozmowa nie wychodzi z urządzenia i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.",
     "localDownload": "Pobierz model ({mb} MB)",

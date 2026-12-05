@@ -27,7 +27,7 @@ const {
   retry,
   newConversation,
   clear,
-} = useAssistantChat({ provider: props.provider, model: props.model, local: props.local === true })
+} = useAssistantChat({ provider: props.provider, model: () => props.model, local: props.local === true })
 
 // Funkcja ref: element listy dla useAutoScroll (vue-llm); szablon nie widzi typów DOM.
 const setScroll = (el: unknown): void => {
@@ -66,7 +66,13 @@ const disable = async (): Promise<void> => {
       />
     </div>
 
-    <div :ref="setScroll" class="assistant-chat__scroll">
+    <div
+      :ref="setScroll"
+      class="assistant-chat__scroll"
+      role="region"
+      tabindex="0"
+      :aria-label="t('assistant.messages')"
+    >
       <p v-if="!visible.length" class="text-body2" data-testid="assistant-empty">
         {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
       </p>

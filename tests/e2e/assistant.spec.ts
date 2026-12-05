@@ -168,5 +168,7 @@ test('asystent: błąd odpowiedzi pokazuje komunikat, „Ponów" wysyła pytanie
   await expect(page.getByTestId('assistant-error')).toBeVisible()
   await page.getByTestId('assistant-retry').click()
   await expect(page.getByTestId('assistant-msg-reply')).toContainText('Udało się za drugim razem.')
+  // Pytanie nie jest zdublowane w historii po ponowieniu.
+  await expect(page.getByTestId('assistant-msg-user')).toHaveCount(1)
   expect(calls).toBe(2)
 })

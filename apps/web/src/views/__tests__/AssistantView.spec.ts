@@ -251,6 +251,57 @@ describe('AssistantView (ADR-0064)', () => {
       expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Udało się.'),
     )
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+    // Historia bez duplikatu: jedno pytanie w widoku i jedno w drugim żądaniu.
+    expect(wrapper.findAll('[data-testid="assistant-msg-user"]')).toHaveLength(1)
+    const [, retryInit] = fetchSpy.mock.calls[1] as [string, RequestInit]
+    const sent = (JSON.parse(String(retryInit.body)) as { messages: { role: string }[] }).messages
+    expect(sent.filter((m) => m.role === 'user')).toHaveLength(1)
+  })
+
+  it('po błędzie „Ponów" nie kasuje szkicu pisanego w polu', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+      .mockResolvedValueOnce(sse('OK.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pierwsze')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Szkic kolejnego pytania')
+    await wrapper.get('[data-testid="assistant-retry"]').trigger('click')
+    expect((wrapper.get('[data-testid="assistant-input"]').element as HTMLTextAreaElement).value).toBe(
+      'Szkic kolejnego pytania',
+    )
+  })
+
+  it('lista rozmowy jest regionem dostępnym z klawiatury i ma nazwę', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const wrapper = mountView()
+    await flushPromises()
+    const list = wrapper.get('.assistant-chat__scroll')
+    expect(list.attributes('role')).toBe('region')
+    expect(list.attributes('tabindex')).toBe('0')
+    expect(list.attributes('aria-label')).toBeTruthy()
+  })
+
+  it('przewinięcie w górę pokazuje „Przewiń na dół"', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const wrapper = mountView()
+    await flushPromises()
+    const list = wrapper.get('.assistant-chat__scroll').element as HTMLElement
+    Object.defineProperty(list, 'scrollHeight', { value: 1000, configurable: true })
+    Object.defineProperty(list, 'clientHeight', { value: 200, configurable: true })
+    // vue-llm ignoruje zdarzenia `scroll` w trakcie własnego przewinięcia do dołu (dwie klatki po montażu).
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    list.scrollTop = 0
+    list.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-scroll-bottom"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="assistant-scroll-bottom"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-scroll-bottom"]').exists()).toBe(false)
   })
 
   it('„Wygeneruj ponownie" zastępuje ostatnią odpowiedź, a nie dokleja nowej', async () => {
