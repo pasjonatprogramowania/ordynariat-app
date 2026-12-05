@@ -168,6 +168,22 @@ export const barTabs = (pinnedIds: readonly string[], ctx: NavAccessContext): Na
   NAV_TABS.filter((tab) => pinnedIds.includes(tab.id) && isTabAvailable(tab, ctx))
 
 /**
+ * Osobny zapis dla gościa i zalogowanego: przypięcia gościa nie zajmują miejsc konta
+ * (limit 5 działa na każdej liście z osobna).
+ */
+export type PinScope = 'member' | 'guest'
+export const pinScope = (ctx: NavAccessContext): PinScope => (ctx.authenticated ? 'member' : 'guest')
+
+/**
+ * Lista przypięć widoczna w sesji: tylko dostępne zakładki z zapisu, w kolejności menu.
+ * Gdy żadna nie jest dostępna, wraca do domyślnych dostępnych w tej sesji - pasek nie jest pusty.
+ */
+export const effectivePinnedIds = (stored: readonly string[], ctx: NavAccessContext): string[] => {
+  const visible = barTabs(stored, ctx).map((tab) => tab.id)
+  return visible.length > 0 ? visible : barTabs(DEFAULT_PINNED_TAB_IDS, ctx).map((tab) => tab.id)
+}
+
+/**
  * Odczyt zapisu z localStorage. Nieznane identyfikatory (zakładka usunięta
  * w nowszej wersji) są pomijane. `null` znaczy: brak użytecznego zapisu - użyj domyślnych.
  */
@@ -175,24 +191,23 @@ export const parsePinnedIds = (raw: unknown): string[] | null => {
   if (!Array.isArray(raw)) return null
   const known = new Set(NAV_TABS.map((tab) => tab.id))
   const ids = [...new Set(raw.filter((v): v is string => typeof v === 'string' && known.has(v)))]
-  return ids.length > 0 ? ids : null
+  return ids.length > 0 ? ids.slice(0, PINNED_TABS_MAX) : null
 }
 
 export type PinChange = { ok: true; ids: string[] } | { ok: false; reason: 'max' | 'min' | 'unavailable' }
 
 /**
- * Przełącza przypięcie. Limit liczy tylko zakładki widoczne na pasku,
- * więc przypięte, ale niedostępne (np. po wylogowaniu) nie blokują wyboru.
+ * Przełącza przypięcie. `current` to lista widoczna w sesji (`effectivePinnedIds`),
+ * więc limit i minimum liczą dokładnie to, co użytkownik widzi na pasku.
  */
 export const nextPinnedIds = (current: readonly string[], id: string, ctx: NavAccessContext): PinChange => {
   const tab = NAV_TABS.find((t) => t.id === id)
   if (!tab || !isTabAvailable(tab, ctx)) return { ok: false, reason: 'unavailable' }
 
-  const visible = barTabs(current, ctx).length
   if (current.includes(id)) {
-    if (visible <= PINNED_TABS_MIN) return { ok: false, reason: 'min' }
+    if (current.length <= PINNED_TABS_MIN) return { ok: false, reason: 'min' }
     return { ok: true, ids: current.filter((x) => x !== id) }
   }
-  if (visible >= PINNED_TABS_MAX) return { ok: false, reason: 'max' }
+  if (current.length >= PINNED_TABS_MAX) return { ok: false, reason: 'max' }
   return { ok: true, ids: [...current, id] }
 }

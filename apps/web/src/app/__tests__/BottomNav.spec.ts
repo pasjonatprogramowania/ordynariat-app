@@ -113,6 +113,7 @@ describe('BottomNav', () => {
     expect(labelsOf(wrapper)).not.toContain(pl.nav.translator)
 
     const store = usePinnedTabsStore()
+    // Plan jest przypięty domyślnie, więc to odpięcie zwalnia miejsce pod Tłumacza.
     expect(store.togglePin('plan')).toMatchObject({ ok: true })
     expect(store.togglePin('tlumacz')).toMatchObject({ ok: true })
     await flushPromises()
@@ -136,7 +137,7 @@ describe('BottomNav', () => {
     expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
   })
 
-  it('nie renderuje paska, gdy żadna przypięta zakładka nie jest dostępna', async () => {
+  it('gość dostaje własny pasek, gdy zalogowany przypiął tylko zakładki wymagające logowania', async () => {
     const wrapper = await mountNav()
     const store = usePinnedTabsStore()
     // Zostawiamy tylko Plan (wymaga logowania), odpinając resztę - minimum 1 jest zachowane.
@@ -149,6 +150,6 @@ describe('BottomNav', () => {
 
     session.isAuthenticated = false
     await flushPromises()
-    expect(wrapper.find('[data-testid="bottom-nav"]').exists()).toBe(false)
+    expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
   })
 })

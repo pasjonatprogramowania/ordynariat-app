@@ -11,6 +11,7 @@ vi.mock('@/stores/feedback', () => ({ useFeedbackStore: () => feedback }))
 import { usePinnedTabsStore } from '../pinnedTabs'
 
 const KEY = 'ordynariat:pinned-tabs:v1'
+const GUEST_KEY = 'ordynariat:pinned-tabs:guest:v1'
 const DEFAULTS = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
 
 beforeEach(() => {
@@ -78,7 +79,7 @@ describe('pinnedTabs store', () => {
   it('minimum 1: gość nie odepnie ostatniej widocznej zakładki', () => {
     session.isAuthenticated = false
     const store = usePinnedTabsStore()
-    expect(store.togglePin('modlitwy')).toEqual({ ok: true, ids: ['plan', 'spiewnik', 'mapa', 'chat'] })
+    expect(store.togglePin('modlitwy')).toEqual({ ok: true, ids: ['spiewnik'] })
     expect(store.togglePin('spiewnik')).toEqual({ ok: false, reason: 'min' })
   })
 
@@ -95,5 +96,27 @@ describe('pinnedTabs store', () => {
     store.reset()
     expect(store.barTabs.map((t) => t.id)).toEqual(DEFAULTS)
     expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual(DEFAULTS)
+  })
+
+  it('przypięcia gościa są osobne: nie zajmują miejsc konta po ponownym zalogowaniu', () => {
+    const store = usePinnedTabsStore()
+    session.isAuthenticated = false
+    expect(store.togglePin('zapis')).toEqual({ ok: true, ids: ['modlitwy', 'spiewnik', 'zapis'] })
+    expect(JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null')).toEqual(['modlitwy', 'spiewnik', 'zapis'])
+    expect(localStorage.getItem(KEY)).toBeNull()
+
+    session.isAuthenticated = true
+    expect(store.barTabs.map((t) => t.id)).toEqual(DEFAULTS)
+    expect(store.togglePin('tlumacz')).toEqual({ ok: false, reason: 'max' })
+  })
+
+  it('ukryte przypięcie (opinia anonimowa po wyłączeniu funkcji) nie zajmuje miejsca na pasku', () => {
+    localStorage.setItem(KEY, JSON.stringify(['opinia-anonimowa', 'modlitwy', 'spiewnik', 'mapa', 'chat']))
+    const store = usePinnedTabsStore()
+    expect(store.barTabs.map((t) => t.id)).toEqual(['modlitwy', 'spiewnik', 'mapa', 'chat'])
+    expect(store.togglePin('plan')).toEqual({
+      ok: true,
+      ids: ['modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'],
+    })
   })
 })

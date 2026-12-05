@@ -36,6 +36,7 @@ const ariaLabel = (id: string, label: string): string =>
     :model-value="activeTab"
     align="justify"
     no-caps
+    class="bottom-nav"
     style="min-height: 48px"
     data-testid="bottom-nav"
   >
@@ -62,3 +63,17 @@ const ariaLabel = (id: string, label: string): string =>
     </q-route-tab>
   </q-tabs>
 </template>
+
+<style scoped>
+/* Pięć zakładek mieści się w 360 px: etykiety zawijają się, zamiast wypychać pasek (issue #365). */
+.bottom-nav :deep(.q-tab) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+}
+.bottom-nav :deep(.q-tab__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+</style>

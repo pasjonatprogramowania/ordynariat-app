@@ -65,6 +65,8 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   test('limit 5: przy pełnym pasku nieprzypięte przełączniki są wyłączone i jest wyjaśnienie', async ({
     page,
   }) => {
+    // 360 px to najwęższy telefon z planu (Z-22): pięć zakładek musi się w nim zmieścić.
+    await page.setViewportSize({ width: 360, height: 640 })
     await page.goto('/ustawienia')
     // Gość ma pięć zakładek publicznych; po przypięciu trzech pozostałych pasek jest pełny.
     await pinToggle(page, 'tlumacz').click()
@@ -74,6 +76,16 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
     await expect(page.getByText('Pasek jest pełny')).toBeVisible()
     await expect(barTabs(page)).toHaveCount(5)
+
+    // Żadna zakładka nie wychodzi poza pasek (brak ucięcia przy 360 px).
+    const bar = await page.getByTestId('bottom-nav').boundingBox()
+    expect(bar).not.toBeNull()
+    for (let i = 0; i < 5; i += 1) {
+      const tab = await barTabs(page).nth(i).boundingBox()
+      expect(tab, `zakładka ${i}`).not.toBeNull()
+      expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)
+      expect(tab!.x + tab!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 0.5)
+    }
   })
 
   test('minimum 1: ostatnia zakładka nie da się odpiąć, a komunikat tłumaczy dlaczego', async ({ page }) => {
@@ -131,5 +143,38 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(barTab(page, 'plan')).toHaveCount(0)
     await pinToggle(page, 'dokumenty').click()
     await expect(barTab(page, 'dokumenty')).toBeVisible()
+  })
+
+  test('wylogowanie: pasek gościa ma własne przypięcia, a przypięcia konta nie wpływają na gościa', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await loginAs(page, uniqueEmail('e2e-bottom-nav-scope'))
+    await page.goto('/ustawienia')
+    await pinToggle(page, 'plan').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 5')
+
+    // Wylogowanie jak użytkownik: menu, „Wyloguj”, potwierdzenie.
+    await page.getByRole('button', { name: 'Otwórz menu' }).click()
+    const logout = page.getByTestId('nav-drawer').getByText('Wyloguj', { exact: true })
+    // Szuflada wjeżdża animacją: klikamy dopiero, gdy element jest na wierzchu w punkcie kliknięcia.
+    await expect
+      .poll(async () => {
+        const box = await logout.boundingBox()
+        if (!box) return ''
+        return page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.textContent?.trim() ?? '',
+          [box.x + box.width / 2, box.y + box.height / 2],
+        )
+      })
+      .toBe('Wyloguj')
+    await logout.click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Wyloguj', exact: true }).click()
+
+    await page.goto('/ustawienia')
+    await expect(barTabs(page)).toHaveCount(2)
+    await expect(pinToggle(page, 'plan')).toHaveCount(0)
+    await pinToggle(page, 'tlumacz').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 5')
   })
 })

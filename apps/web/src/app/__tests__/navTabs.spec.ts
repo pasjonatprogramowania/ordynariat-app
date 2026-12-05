@@ -5,10 +5,12 @@ import {
   PINNED_TABS_MAX,
   PINNED_TABS_MIN,
   barTabs,
+  effectivePinnedIds,
   isMenuTabVisible,
   isTabAvailable,
   nextPinnedIds,
   parsePinnedIds,
+  pinScope,
   type NavAccessContext,
   type NavTab,
 } from '../navTabs'
@@ -97,6 +99,16 @@ describe('parsePinnedIds - migracja zapisu', () => {
     expect(parsePinnedIds([])).toBeNull()
     expect(parsePinnedIds(['usunieta'])).toBeNull()
   })
+
+  it('przycina zapis do limitu 5, gdyby był dłuższy', () => {
+    expect(parsePinnedIds(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'])).toEqual([
+      'zapis',
+      'tlumacz',
+      'modlitwy',
+      'spiewnik',
+      'mapa',
+    ])
+  })
 })
 
 describe('nextPinnedIds - limit, minimum i uprawnienia', () => {
@@ -126,16 +138,35 @@ describe('nextPinnedIds - limit, minimum i uprawnienia', () => {
   it('nie przypina zakładki niedostępnej dla gościa', () => {
     expect(nextPinnedIds(['modlitwy'], 'plan', guest)).toEqual({ ok: false, reason: 'unavailable' })
   })
+})
 
-  it('zakładki niedostępne nie liczą się do limitu', () => {
-    const r = nextPinnedIds(['plan', 'mapa', 'chat', 'modlitwy'], 'spiewnik', guest)
-    expect(r).toEqual({ ok: true, ids: ['plan', 'mapa', 'chat', 'modlitwy', 'spiewnik'] })
+describe('pinScope - osobne przypięcia gościa i zalogowanego', () => {
+  it('zalogowany używa przypięć konta, gość własnych', () => {
+    expect(pinScope(member)).toBe('member')
+    expect(pinScope(guest)).toBe('guest')
+  })
+})
+
+describe('effectivePinnedIds - lista widoczna w sesji', () => {
+  it('pomija przypięte, ale niedostępne w tej sesji (opinia anonimowa po wyłączeniu funkcji)', () => {
+    expect(effectivePinnedIds(['opinia-anonimowa', 'modlitwy', 'spiewnik'], member)).toEqual([
+      'modlitwy',
+      'spiewnik',
+    ])
   })
 
-  it('nie odpina ostatniej widocznej zakładki, nawet gdy obok leżą ukryte przypięte', () => {
-    expect(nextPinnedIds(['plan', 'modlitwy'], 'modlitwy', guest)).toEqual({
-      ok: false,
-      reason: 'min',
-    })
+  it('gdy nic z zapisu nie jest widoczne, pokazuje domyślne zakładki dostępne w sesji', () => {
+    expect(effectivePinnedIds(['opinia-anonimowa'], member)).toEqual([...DEFAULT_PINNED_TAB_IDS])
+    expect(effectivePinnedIds(['plan'], guest)).toEqual(['modlitwy', 'spiewnik'])
+  })
+
+  it('zwraca zakładki w kolejności menu', () => {
+    expect(effectivePinnedIds(['chat', 'modlitwy'], member)).toEqual(['modlitwy', 'chat'])
+  })
+
+  it('po odfiltrowaniu została jedna widoczna zakładka i nie da się jej odpiąć (minimum 1)', () => {
+    const visible = effectivePinnedIds(['plan', 'modlitwy'], guest)
+    expect(visible).toEqual(['modlitwy'])
+    expect(nextPinnedIds(visible, 'modlitwy', guest)).toEqual({ ok: false, reason: 'min' })
   })
 })
