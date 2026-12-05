@@ -287,9 +287,11 @@ function canModerateRoom($app, room, user) {
 /** Wzmianki: tylko `all` i członkowie pokoju, bez duplikatów, max 50 (ADR-0063). */
 function filterMentions($app, room, list) {
   var out = []
-  for (var i = 0; i < list.length && out.length < 50; i++) {
+  var seen = {}
+  for (var i = 0; i < list.length && i < 200 && out.length < 50; i++) {
     var id = String(list[i] || '')
-    if (!id || out.indexOf(id) !== -1) continue
+    if (!id || seen[id]) continue
+    seen[id] = true
     if (id === 'all' || isRoomMember($app, room, id, '')) out.push(id)
   }
   return out

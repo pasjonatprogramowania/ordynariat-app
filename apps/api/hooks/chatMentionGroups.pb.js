@@ -27,6 +27,7 @@ onRecordUpdateRequest((e) => {
   }
   var room = lib.requireStaff($app, helpers, authId, e.record.get('room'))
   lib.validate($app, helpers, e.record, room)
+  e.record.set('created_by', e.record.original().get('created_by'))
   e.next()
 }, 'chat_mention_groups')
 
