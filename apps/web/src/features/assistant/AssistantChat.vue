@@ -1,46 +1,40 @@
 <script setup lang="ts">
 /**
- * Rozmowa z asystentem (ADR-0064): `useChat` z `vue-llm`, UI z Quasara, historia w IndexedDB, tekst bez `v-html`.
- * `local`: model w telefonie — osobna historia (nie trafia potem do OpenRoutera), bez wyłączania OpenRoutera.
+ * Rozmowa z asystentem (ADR-0064): widok nad `useAssistantChat`; treść modelu renderowana przez `vue-llm` (ADR-0065).
+ * `local`: model w telefonie — bez wyłączania OpenRoutera, inny pusty stan.
  */
-import { useChat, type LLMProvider } from 'vue-llm'
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { LLMProvider } from 'vue-llm'
+import AssistantActions from './AssistantActions.vue'
 import AssistantMessages from './AssistantMessages.vue'
-import { createAssistantStorage } from './storage'
+import { useAssistantChat } from './useAssistantChat'
 
 const props = defineProps<{ provider: LLMProvider; model: string; local?: boolean }>()
 const emit = defineEmits<{ disable: [] }>()
 const { t } = useI18n()
 
-const storage = createAssistantStorage()
-const chatId = props.local ? 'local' : 'default'
-const chat = useChat({
-  id: chatId,
-  provider: props.provider,
-  model: () => props.model,
-  system: () => t('assistant.systemPrompt'),
-  storage,
-})
+const {
+  chat,
+  busy,
+  canSend,
+  visible,
+  showRegenerate,
+  container,
+  isAtBottom,
+  scrollToBottom,
+  send,
+  regenerate,
+  retry,
+  newConversation,
+  clear,
+} = useAssistantChat({ provider: props.provider, model: props.model, local: props.local === true })
 
-const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')
-// Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
-const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
-
-const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
-
-const send = (): void => {
-  if (!canSend.value) return
-  void chat.sendMessage()
+// Funkcja ref: element listy dla useAutoScroll (vue-llm); szablon nie widzi typów DOM.
+const setScroll = (el: unknown): void => {
+  container.value = el instanceof HTMLElement ? el : null
 }
-const newConversation = (): void => {
-  chat.stop()
-  chat.setMessages([])
-}
-// Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
 const disable = async (): Promise<void> => {
-  newConversation()
-  await storage.remove(chatId)
+  await clear()
   emit('disable')
 }
 </script>
@@ -72,11 +66,19 @@ const disable = async (): Promise<void> => {
       />
     </div>
 
-    <p v-if="!visible.length" class="text-body2" data-testid="assistant-empty">
-      {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
-    </p>
+    <div :ref="setScroll" class="assistant-chat__scroll">
+      <p v-if="!visible.length" class="text-body2" data-testid="assistant-empty">
+        {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
+      </p>
+      <AssistantMessages v-else :messages="visible" />
+    </div>
 
-    <AssistantMessages v-else :messages="visible" />
+    <AssistantActions
+      :show-regenerate="showRegenerate"
+      :show-scroll-bottom="!isAtBottom"
+      @regenerate="regenerate"
+      @bottom="scrollToBottom('smooth')"
+    />
 
     <q-banner
       v-if="chat.error.value"
@@ -85,6 +87,16 @@ const disable = async (): Promise<void> => {
       data-testid="assistant-error"
     >
       {{ local ? chat.error.value.message : t('assistant.error') }}
+      <template #action>
+        <q-btn
+          flat
+          no-caps
+          class="assistant-chat__action"
+          :label="t('assistant.retry')"
+          data-testid="assistant-retry"
+          @click="retry"
+        />
+      </template>
     </q-banner>
 
     <form class="row items-end no-wrap q-gutter-x-sm assistant-chat__composer" @submit.prevent="send">
@@ -114,6 +126,10 @@ const disable = async (): Promise<void> => {
 </template>
 
 <style scoped>
+.assistant-chat__scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+}
 .assistant-chat__action,
 .assistant-chat__send {
   min-height: 44px;

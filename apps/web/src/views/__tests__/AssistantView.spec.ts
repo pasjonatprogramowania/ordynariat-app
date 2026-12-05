@@ -40,7 +40,11 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
 })
 
 const historyKv = vi.hoisted(() => ({
-  current: null as null | { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> },
+  current: null as null | {
+    get(k: string): Promise<unknown>
+    set(k: string, v: unknown): Promise<void>
+    clear(): Promise<void>
+  },
 }))
 
 // Historia w IndexedDB jest testowana osobno (storage.test.ts); tu magazyn w pamięci.
@@ -78,7 +82,11 @@ const enabled = {
 }
 
 describe('AssistantView (ADR-0064)', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(async () => {
+    localStorage.clear()
+    // Magazyn historii jest wspólny dla pliku: bez czyszczenia test zostawia rozmowę następnemu.
+    await historyKv.current?.clear()
+  })
   afterEach(() => vi.restoreAllMocks())
 
   it('domyślnie model lokalny: rozmiar pobrania, działanie w telefonie i pobranie na żądanie', async () => {
@@ -224,5 +232,57 @@ describe('AssistantView (ADR-0064)', () => {
     const again = mountView()
     await flushPromises()
     expect(again.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
+  })
+
+  it('po błędzie sieci przycisk „Ponów" wysyła pytanie ponownie i pokazuje odpowiedź', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+      .mockResolvedValueOnce(sse('Udało się.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="assistant-retry"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Udało się.'),
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('„Wygeneruj ponownie" zastępuje ostatnią odpowiedź, a nie dokleja nowej', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(sse('Pierwsza.')).mockResolvedValueOnce(sse('Druga.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pytanie')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Pierwsza.'),
+    )
+
+    await wrapper.get('[data-testid="assistant-regenerate"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Druga.'),
+    )
+    expect(wrapper.findAll('[data-testid="assistant-msg-reply"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="assistant-msg-user"]')).toHaveLength(1)
+  })
+
+  it('Enter wysyła pytanie, Shift+Enter dodaje nową linię i nie wysyła', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('OK.'))
+    const wrapper = mountView()
+    await flushPromises()
+    const input = wrapper.get('[data-testid="assistant-input"]')
+    await input.setValue('Pierwsza linia')
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
   })
 })
