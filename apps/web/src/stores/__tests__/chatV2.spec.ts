@@ -406,6 +406,71 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     expect(m?.body).toBe('@all Uwaga!')
   })
 
+  it('SSE create własnej wiadomości przed odpowiedzią POST: bez duplikatu (#364)', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const before = store.messagesByRoom['r-g1']?.length ?? 0
+    // Serwer rozgłasza `create` zanim klient dostanie odpowiedź na POST.
+    let midway: string[] = []
+    mocks.sendText.mockImplementationOnce(async (p: Record<string, unknown>) => {
+      await handlers.chat_messages?.({
+        action: 'create',
+        record: {
+          id: 'm2',
+          room: String(p.room),
+          author: 'u1',
+          author_name: 'Jan K.',
+          body: '',
+          ciphertext: 'enc:Raz',
+          iv: 'iv',
+          key_version: 1,
+          type: 'text',
+          pilgrimage: 'pg1',
+          created: '2026-08-15 12:31:00.000Z',
+        },
+      })
+      // Już przed odpowiedzią POST: jedna kopia (zdarzenie SSE zastąpiło tymczasową, bez mignięcia).
+      midway = (store.messagesByRoom['r-g1'] ?? []).map((m) => String(m.id))
+      return {
+        ok: true,
+        data: {
+          id: 'm2',
+          room: String(p.room),
+          author: 'u1',
+          authorName: 'Jan K.',
+          body: '',
+          type: 'text',
+          attachments: [],
+          linkUrls: [],
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dmParticipants: [],
+          replyTo: p.replyTo,
+          mentions: p.mentions || [],
+          created: '2026-08-15T12:31:00Z',
+        },
+      }
+    })
+    const res = await store.sendText('r-g1', 'Raz')
+    expect(res.ok).toBe(true)
+    expect(midway.filter((id) => id.startsWith('tmp_'))).toEqual([])
+    expect(midway.filter((id) => id === 'm2')).toHaveLength(1)
+    const list = store.messagesByRoom['r-g1'] ?? []
+    expect(list.filter((m) => m.id === 'm2')).toHaveLength(1)
+    expect(list.some((m) => String(m.id).startsWith('tmp_'))).toBe(false)
+    expect(list).toHaveLength(before + 1)
+    expect(list.find((m) => m.id === 'm2')?.body).toBe('Raz')
+    subSpy.mockRestore()
+  })
+
   it('resolves room on-demand when sending text or files after direct /chat/:roomId reload', async () => {
     mocks.roomsList.mockResolvedValueOnce({ ok: true, data: [] })
     const store = useChatStore()
