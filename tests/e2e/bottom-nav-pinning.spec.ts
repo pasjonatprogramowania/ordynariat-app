@@ -1,0 +1,135 @@
+// Dolny pasek: przypinanie zakładek w Ustawieniach (issue #365).
+// Gość testuje zakładki publiczne bez sesji i bez backendu. Test zalogowany
+// (limit 5, zakładki wymagające logowania) działa na pełnym stosie w CI.
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { loginAs, uniqueEmail } from './helpers/auth'
+
+const COUNT = 'settings-bottom-nav-count'
+const pinToggle = (page: Page, id: string): Locator => page.getByTestId(`settings-bottom-nav-${id}`)
+const barTab = (page: Page, id: string): Locator => page.getByTestId(`bottom-nav-${id}`)
+const barTabs = (page: Page): Locator => page.getByTestId('bottom-nav').locator('.q-tab')
+
+test.describe('dolny pasek - gość (zakładki publiczne)', () => {
+  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach pięć zakładek publicznych', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+
+    await expect(page.getByTestId('settings-bottom-nav')).toBeVisible()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 5')
+    await expect(barTabs(page)).toHaveCount(2)
+    await expect(barTab(page, 'modlitwy')).toBeVisible()
+    await expect(barTab(page, 'spiewnik')).toBeVisible()
+    // Zakładki wymagające logowania nie są pokazywane gościowi.
+    await expect(pinToggle(page, 'plan')).toHaveCount(0)
+    await expect(pinToggle(page, 'tlumacz')).toBeVisible()
+  })
+
+  test('przypięcie w Ustawieniach pojawia się na pasku po przeładowaniu, odpięcie znika', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+
+    await pinToggle(page, 'tlumacz').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 5')
+    await expect(barTab(page, 'tlumacz')).toBeVisible()
+
+    await page.reload()
+    await expect(barTab(page, 'tlumacz')).toBeVisible()
+    await expect(pinToggle(page, 'tlumacz')).toHaveAttribute('aria-checked', 'true')
+
+    await pinToggle(page, 'tlumacz').click()
+    await expect(barTab(page, 'tlumacz')).toHaveCount(0)
+
+    await page.reload()
+    await expect(barTab(page, 'tlumacz')).toHaveCount(0)
+    await expect(barTabs(page)).toHaveCount(2)
+  })
+
+  test('przypięta zakładka na pasku otwiera jej ekran', async ({ page, isMobile }) => {
+    await page.goto('/ustawienia')
+    await pinToggle(page, 'tlumacz').click()
+
+    if (isMobile) {
+      // Na telefonie gościa nakłada się na pasek powiadomienie „Unauthorized” (błąd
+      // poza zakresem #365, opisany w PR), więc zakładkę otwiera klawiatura: focus + Enter.
+      await barTab(page, 'tlumacz').focus()
+      await page.keyboard.press('Enter')
+    } else {
+      await barTab(page, 'tlumacz').click()
+    }
+    await expect(page).toHaveURL(/\/tlumacz$/)
+  })
+
+  test('limit 5: przy pełnym pasku nieprzypięte przełączniki są wyłączone i jest wyjaśnienie', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+    // Gość ma pięć zakładek publicznych; po przypięciu trzech pozostałych pasek jest pełny.
+    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'zapisane-offline').click()
+    await pinToggle(page, 'zapis').click()
+
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    await expect(page.getByText('Pasek jest pełny')).toBeVisible()
+    await expect(barTabs(page)).toHaveCount(5)
+  })
+
+  test('minimum 1: ostatnia zakładka nie da się odpiąć, a komunikat tłumaczy dlaczego', async ({ page }) => {
+    await page.goto('/ustawienia')
+
+    await pinToggle(page, 'spiewnik').click()
+    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'modlitwy').click()
+
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 5')
+    await expect(page.getByText('Musi zostać co najmniej jedna zakładka')).toBeVisible()
+    await expect(pinToggle(page, 'tlumacz')).toHaveAttribute('aria-disabled', 'true')
+
+    // Kliknięcie w wyłączony przełącznik nic nie zmienia.
+    await pinToggle(page, 'tlumacz').click({ force: true })
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 5')
+    await expect(barTabs(page)).toHaveCount(1)
+  })
+
+  test('przełącznik i wiersz ustawień mają strefę dotyku co najmniej 44 px', async ({ page }) => {
+    await page.goto('/ustawienia')
+    const row = page.locator('label.q-item', { has: pinToggle(page, 'tlumacz') })
+    const box = await row.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+  })
+
+  test('przywróć domyślne wraca do dwóch zakładek publicznych na pasku', async ({ page }) => {
+    await page.goto('/ustawienia')
+    await pinToggle(page, 'tlumacz').click()
+    await expect(barTabs(page)).toHaveCount(3)
+
+    await page.getByTestId('settings-bottom-nav-reset').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 5')
+    await expect(barTabs(page)).toHaveCount(2)
+  })
+})
+
+test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
+  test('po zalogowaniu limit 5 obejmuje zakładki wymagające logowania', async ({ page }) => {
+    await loginAs(page, uniqueEmail('e2e-bottom-nav'))
+    await page.goto('/ustawienia')
+
+    // Domyślnie: Plan, Modlitwa, Śpiewnik, Mapa, Czat.
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    await expect(barTab(page, 'plan')).toBeVisible()
+    await expect(barTab(page, 'chat')).toBeVisible()
+
+    // Pełny pasek: Dokumenty nie da się przypiąć.
+    await expect(pinToggle(page, 'dokumenty')).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByText('Pasek jest pełny')).toBeVisible()
+
+    // Odpięcie Planu zwalnia miejsce.
+    await pinToggle(page, 'plan').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 5')
+    await expect(barTab(page, 'plan')).toHaveCount(0)
+    await pinToggle(page, 'dokumenty').click()
+    await expect(barTab(page, 'dokumenty')).toBeVisible()
+  })
+})

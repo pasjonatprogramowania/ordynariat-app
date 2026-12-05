@@ -2,10 +2,12 @@
 /**
  * Nawigacja boczna (menu) - ładowana po pierwszym renderze (P-09).
  * QList/QItem są potrzebne dopiero po otwarciu szuflady, więc nie obciążają startu.
+ * Pozycje czyta z rejestru `navTabs` (issue #365), tak jak pasek i ustawienia.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { NAV_TABS, isMenuTabVisible, type NavAccessContext, type TabSection } from '@/app/navTabs'
 import { useFeedbackStore } from '@/stores/feedback'
 import { useSessionStore } from '@/stores/session'
 
@@ -15,6 +17,19 @@ const session = useSessionStore()
 const feedback = useFeedbackStore()
 
 const confirmLogout = ref(false)
+
+/** Dwie sekcje oddzielone separatorem, w kolejności menu z rejestru. */
+const sections = computed(() => {
+  const ctx: NavAccessContext = {
+    authenticated: session.isAuthenticated,
+    feedbackEnabled: feedback.anonymousEnabled,
+  }
+  const order: TabSection[] = ['general', 'pilgrimage']
+  return order.map((section) => ({
+    key: section,
+    tabs: NAV_TABS.filter((tab) => tab.section === section && isMenuTabVisible(tab, ctx)),
+  }))
+})
 
 const logout = async (): Promise<void> => {
   confirmLogout.value = false
@@ -35,63 +50,19 @@ const logout = async (): Promise<void> => {
 
 <template>
   <q-list tag="nav" role="navigation" :aria-label="t('common.menu')" data-testid="nav-drawer">
-    <q-item clickable :to="{ name: 'zapis' }" data-testid="nav-signup">
-      <q-item-section avatar><q-icon name="mdi-account-outline" /></q-item-section>
-      <q-item-section>{{ t('nav.signup') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'moje-konto' }">
-      <q-item-section avatar><q-icon name="mdi-account-circle" /></q-item-section>
-      <q-item-section>{{ t('nav.profile') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'aktualnosci' }">
-      <q-item-section avatar><q-icon name="mdi-bullhorn" /></q-item-section>
-      <q-item-section>{{ t('nav.news') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'dokumenty' }">
-      <q-item-section avatar><q-icon name="mdi-file-document-outline" /></q-item-section>
-      <q-item-section>{{ t('nav.documents') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'tlumacz' }" data-testid="nav-translator">
-      <q-item-section avatar><q-icon name="mdi-translate" /></q-item-section>
-      <q-item-section>{{ t('nav.translator') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'zapisane-offline' }">
-      <q-item-section avatar><q-icon name="mdi-download" /></q-item-section>
-      <q-item-section>{{ t('offline.title') }}</q-item-section>
-    </q-item>
-    <q-item
-      v-if="feedback.anonymousEnabled && session.isAuthenticated"
-      clickable
-      :to="{ name: 'opinia-anonimowa' }"
-    >
-      <q-item-section avatar><q-icon name="mdi-forum-outline" /></q-item-section>
-      <q-item-section>{{ t('nav.feedback') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'kontakt' }">
-      <q-item-section avatar><q-icon name="mdi-lifebuoy" /></q-item-section>
-      <q-item-section>{{ t('nav.contact') }}</q-item-section>
-    </q-item>
-    <q-separator class="q-my-sm" />
-    <q-item clickable :to="{ name: 'plan' }" data-testid="nav-plan">
-      <q-item-section avatar><q-icon name="mdi-calendar-month" /></q-item-section>
-      <q-item-section>{{ t('nav.plan') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'modlitwy' }" data-testid="nav-prayers">
-      <q-item-section avatar><q-icon name="mdi-book-open-variant" /></q-item-section>
-      <q-item-section>{{ t('nav.prayers') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'spiewnik' }" data-testid="nav-songbook">
-      <q-item-section avatar><q-icon name="mdi-music-note" /></q-item-section>
-      <q-item-section>{{ t('nav.songbook') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'mapa' }" data-testid="nav-map">
-      <q-item-section avatar><q-icon name="mdi-map-outline" /></q-item-section>
-      <q-item-section>{{ t('nav.map') }}</q-item-section>
-    </q-item>
-    <q-item clickable :to="{ name: 'chat' }" data-testid="nav-chat">
-      <q-item-section avatar><q-icon name="mdi-chat-outline" /></q-item-section>
-      <q-item-section>{{ t('nav.chat') }}</q-item-section>
-    </q-item>
+    <template v-for="(section, index) in sections" :key="section.key">
+      <q-separator v-if="index > 0" class="q-my-sm" />
+      <q-item
+        v-for="tab in section.tabs"
+        :key="tab.id"
+        clickable
+        :to="{ name: tab.id }"
+        :data-testid="tab.testId"
+      >
+        <q-item-section avatar><q-icon :name="tab.icon" /></q-item-section>
+        <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
+      </q-item>
+    </template>
     <q-separator class="q-my-sm" />
     <q-item clickable :to="{ name: 'ustawienia' }">
       <q-item-section avatar><q-icon name="mdi-cog" /></q-item-section>

@@ -5,6 +5,7 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { FONT_SCALES, useUiStore } from '@/stores/ui'
 import { isPushSupported } from '@/pwa/push'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
+import BottomNavSettings from '@/features/settings/components/BottomNavSettings.vue'
 
 const { t } = useI18n()
 const ui = useUiStore()
@@ -47,6 +48,8 @@ const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
         />
       </div>
     </q-card>
+
+    <BottomNavSettings />
 
     <q-card v-if="pushAvailable && pilgrimage.active?.id" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">

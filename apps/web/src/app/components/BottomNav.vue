@@ -1,72 +1,57 @@
 <script setup lang="ts">
 /**
  * Dolna nawigacja mobilna - ładowana po pierwszym renderze (P-09).
+ * Zakładki pochodzą z przypięć w Ustawieniach (issue #365), a nie z listy na sztywno.
  * QTab/QRouteTab (z TouchPan) nie jest potrzebny do pierwszego malowania.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { NAV_TABS } from '@/app/navTabs'
 import { chatUnreadTotal } from '@/stores/chatUnread'
+import { usePinnedTabsStore } from '@/stores/pinnedTabs'
 
 const { t } = useI18n()
 const route = useRoute()
+const pinned = usePinnedTabsStore()
 
+/** Zakładka podświetlona dla bieżącej trasy; poza paskiem nie ma aktywnej. */
 const activeTab = computed(() => {
-  const name = route.name as string | undefined
-  if (name === 'plan' || name === 'plan-event') return 'plan'
-  if (name === 'modlitwy' || name === 'modlitwa') return 'modlitwy'
-  if (name === 'spiewnik' || name === 'utwor') return 'spiewnik'
-  if (name === 'mapa' || name === 'mapa-punkty') return 'mapa'
-  if (name === 'chat' || name === 'chat-room') return 'chat'
-  return ''
+  const name = (route.name as string | undefined) ?? ''
+  return NAV_TABS.find((tab) => tab.id === name || tab.activeRoutes?.includes(name))?.id ?? ''
 })
 
 /** Liczba nieprzeczytanych wiadomości - plomba przy ikonie czatu. */
 const unread = computed(() => chatUnreadTotal.value)
 const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
+
+/** Etykieta dla czytników ekranu; przy czacie z licznikiem. */
+const ariaLabel = (id: string, label: string): string =>
+  id === 'chat' && unread.value > 0 ? `${label}: ${unread.value}` : label
 </script>
 
 <template>
-  <q-tabs :model-value="activeTab" align="justify" no-caps style="min-height: 48px" data-testid="bottom-nav">
+  <q-tabs
+    v-if="pinned.barTabs.length > 0"
+    :model-value="activeTab"
+    align="justify"
+    no-caps
+    style="min-height: 48px"
+    data-testid="bottom-nav"
+  >
     <q-route-tab
-      name="plan"
-      :to="{ name: 'plan' }"
-      icon="mdi-calendar-month"
-      :label="t('nav.plan')"
+      v-for="tab in pinned.barTabs"
+      :key="tab.id"
+      :name="tab.id"
+      :to="{ name: tab.id }"
+      :icon="tab.icon"
+      :label="t(tab.titleKey)"
+      :aria-label="ariaLabel(tab.id, t(tab.titleKey))"
       style="min-height: 44px"
-    />
-    <q-route-tab
-      name="modlitwy"
-      :to="{ name: 'modlitwy' }"
-      icon="mdi-book-open-variant"
-      :label="t('nav.prayers')"
-      style="min-height: 44px"
-    />
-    <q-route-tab
-      name="spiewnik"
-      :to="{ name: 'spiewnik' }"
-      icon="mdi-music-note"
-      :label="t('nav.songbook')"
-      style="min-height: 44px"
-    />
-    <q-route-tab
-      name="mapa"
-      :to="{ name: 'mapa' }"
-      icon="mdi-map-outline"
-      :label="t('nav.map')"
-      style="min-height: 44px"
-    />
-    <q-route-tab
-      name="chat"
-      :to="{ name: 'chat' }"
-      icon="mdi-chat-outline"
-      :label="t('nav.chat')"
-      :aria-label="unread > 0 ? `${t('nav.chat')}: ${unread}` : t('nav.chat')"
-      style="min-height: 44px"
-      data-testid="bottom-nav-chat"
+      :data-testid="`bottom-nav-${tab.id}`"
     >
       <q-badge
-        v-if="unread > 0"
+        v-if="tab.id === 'chat' && unread > 0"
         color="negative"
         floating
         rounded

@@ -329,7 +329,13 @@
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
-    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%)."
+    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
+    "bottomNavTitle": "Dolny pasek",
+    "bottomNavHint": "Wybrane zakładki z menu pojawią się na dolnym pasku ekranu.",
+    "bottomNavCount": "Na pasku: {count} z {max}",
+    "bottomNavFull": "Pasek jest pełny. Odepnij jedną zakładkę, aby przypiąć inną.",
+    "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
+    "bottomNavReset": "Przywróć domyślne"
   },
   "auth": {
     "title": "Logowanie kodem",
