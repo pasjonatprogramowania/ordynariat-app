@@ -126,4 +126,43 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
       expect(workers[0]!.worker.terminated).toBe(true)
     },
   )
+
+  it('model zniknął z cache w trakcie rozmowy: wraca karta pobrania; nie działa na urządzeniu: stan błędu', async () => {
+    const { model, workers } = setup()
+    model.check()
+    workers[0]!.emit({
+      type: 'cache-status',
+      ocrCached: false,
+      mtCached: false,
+      ready: false,
+      verifierCached: true,
+    })
+    expect(model.status.value).toBe('ready')
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'x' }] })
+    const id = (workers[0]!.sent.find((m) => m.type === 'assistant-chat') as { id: string }).id
+    workers[0]!.emit({ type: 'assistant-error', id, code: 'NOT_DOWNLOADED', message: 'brak' })
+    expect(model.status.value).toBe('missing')
+
+    model.check()
+    workers[0]!.emit({
+      type: 'cache-status',
+      ocrCached: false,
+      mtCached: false,
+      ready: false,
+      verifierCached: true,
+    })
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'y' }] })
+    const id2 = (workers[0]!.sent.filter((m) => m.type === 'assistant-chat').at(-1) as { id: string }).id
+    workers[0]!.emit({ type: 'assistant-error', id: id2, code: 'RUNTIME_FAILED', message: 'Nie działa tu.' })
+    expect(model.status.value).toBe('error')
+    expect(model.error.value).toBe('Nie działa tu.')
+  })
+
+  it('błąd przy sprawdzaniu cache nie zostawia wiecznego ładowania', () => {
+    const { model, workers } = setup()
+    model.check()
+    workers[0]!.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Brak dostępu do pamięci.' })
+    expect(model.status.value).toBe('error')
+    expect(model.error.value).toBe('Brak dostępu do pamięci.')
+  })
 })

@@ -614,6 +614,7 @@
     "localDownloading": "Pobieranie modelu: {percent}%",
     "localError": "Nie udało się przygotować modelu w telefonie: {reason} Spróbuj ponownie albo użyj OpenRoutera.",
     "emptyLocal": "Zadaj pytanie. Odpowiada model w tym telefonie — może to chwilę potrwać.",
-    "useOpenRouter": "Użyj OpenRoutera (model w internecie)"
+    "useOpenRouter": "Użyj OpenRoutera (model w internecie)",
+    "backToLocal": "Wróć do modelu w telefonie"
   }
 }

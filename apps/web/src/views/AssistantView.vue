@@ -47,7 +47,7 @@ const disable = (): void => {
         :model="settings.model"
         @disable="disable"
       />
-      <AssistantConsentCard v-else-if="showConsent" @enable="update" />
+      <AssistantConsentCard v-else-if="showConsent" @enable="update" @back="showConsent = false" />
       <template v-else>
         <AssistantChat
           v-if="local.status.value === 'ready'"

@@ -29,14 +29,13 @@ import {
   verifierLoadPlan,
   splitTextIntoChunks,
   verifySegments,
-  visibleAssistantText,
   type TranslatorLangCode,
   type AssistantChatMessage,
-  type AssistantErrorCode,
   type VerifierRuntime,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
+import { createAssistantRunner } from './assistantRunner'
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope
 
@@ -115,6 +114,7 @@ let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
 let verifierPipeline: TextGeneratorLike | null = null
+let verifierLoading: { allowDownload: boolean; promise: Promise<TextGeneratorLike> } | null = null
 let hasF16WebGpu: boolean | null = null
 // Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
 // przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
@@ -367,6 +367,24 @@ async function loadVerifierPipeline(
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TextGeneratorLike> {
   if (verifierPipeline) return verifierPipeline
+  // Jeden model w pamięci: równoległe wywołania czekają na trwające ładowanie zamiast ładować drugą kopię.
+  while (verifierLoading) {
+    const pending = verifierLoading
+    if (pending.allowDownload || !allowDownload) return pending.promise
+    await pending.promise.catch(() => undefined)
+    if (verifierPipeline) return verifierPipeline
+  }
+  const promise = loadVerifierPipelineOnce(allowDownload, onProgress).finally(() => {
+    verifierLoading = null
+  })
+  verifierLoading = { allowDownload, promise }
+  return promise
+}
+
+async function loadVerifierPipelineOnce(
+  allowDownload: boolean,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<TextGeneratorLike> {
   await releaseTranslator()
   const planInput = {
     hasF16WebGpu: await detectF16WebGpu(),
@@ -615,60 +633,34 @@ async function verifyChunks(
   post({ type: 'verify-result', segments })
 }
 
-/** Trwające odpowiedzi asystenta: Stop przerywa generowanie przez kryterium zatrzymania. */
-const assistantRuns = new Map<string, InterruptableStoppingCriteria>()
-
-const ASSISTANT_ERRORS: Record<AssistantErrorCode, string> = {
-  NOT_DOWNLOADED: 'Model asystenta nie jest pobrany na tym urządzeniu. Pobierz go na ekranie asystenta.',
-  RUNTIME_FAILED: 'Model asystenta nie działa na tym urządzeniu. Możesz użyć OpenRoutera.',
-  RUNTIME_ERROR: 'Model lokalny przerwał odpowiedź. Spróbuj ponownie albo użyj OpenRoutera.',
-}
-
-/** Asystent na wspólnym Qwen3 (ADR-0064 pkt 2): tylko z cache, tekst strumieniowany bez bloku `<think>`. */
-async function handleAssistantChat(
-  id: string,
-  messages: AssistantChatMessage[],
-  maxNewTokens: number,
-): Promise<void> {
-  const fail = (code: AssistantErrorCode): void =>
-    post({ type: 'assistant-error', id, code, message: ASSISTANT_ERRORS[code] })
-  let generator: TextGeneratorLike
-  try {
-    generator = await loadVerifierPipeline(false)
-  } catch (error) {
-    if (error instanceof VerifierNotDownloadedError) fail('NOT_DOWNLOADED')
-    else if (error instanceof VerifierRuntimeFailedError) fail('RUNTIME_FAILED')
-    else fail('RUNTIME_ERROR')
-    return
-  }
-  const stopping = new InterruptableStoppingCriteria()
-  assistantRuns.set(id, stopping)
-  let raw = ''
-  let sent = 0
-  const streamer = new TextStreamer(generator.tokenizer, {
-    skip_prompt: true,
-    skip_special_tokens: true,
-    callback_function: (text: string) => {
-      raw += text
-      const visible = visibleAssistantText(raw)
-      if (visible.length <= sent) return
-      post({ type: 'assistant-delta', id, text: visible.slice(sent) })
-      sent = visible.length
-    },
-  })
-  try {
-    await generator(messages, {
-      ...verifierGenerationOptions(maxNewTokens),
-      streamer,
-      stopping_criteria: stopping,
-    })
-    post({ type: 'assistant-done', id })
-  } catch {
-    fail('RUNTIME_ERROR')
-  } finally {
-    assistantRuns.delete(id)
-  }
-}
+/** Asystent na wspólnym Qwen3 (ADR-0064 pkt 2): tylko z cache, jedna odpowiedź naraz. */
+const assistant = createAssistantRunner({
+  post,
+  classify: (error) =>
+    error instanceof VerifierNotDownloadedError
+      ? 'NOT_DOWNLOADED'
+      : error instanceof VerifierRuntimeFailedError
+        ? 'RUNTIME_FAILED'
+        : 'RUNTIME_ERROR',
+  load: async () => {
+    const generator = await loadVerifierPipeline(false)
+    return async (messages, { maxNewTokens, onText, stopping }) => {
+      const criteria = new InterruptableStoppingCriteria()
+      stopping.onInterrupt = () => criteria.interrupt()
+      // Bez `skip_special_tokens`: `</think>` musi przetrwać, znaczniki `<|…|>` usuwa runner.
+      const streamer = new TextStreamer(generator.tokenizer, {
+        skip_prompt: true,
+        skip_special_tokens: false,
+        callback_function: onText,
+      })
+      await generator(messages, {
+        ...verifierGenerationOptions(maxNewTokens),
+        streamer,
+        stopping_criteria: criteria,
+      })
+    }
+  },
+})
 
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
@@ -721,11 +713,11 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
   const req = event.data
   try {
     if (req.type === 'assistant-chat') {
-      await handleAssistantChat(req.id, req.messages, req.maxNewTokens)
+      await assistant.chat(req.id, req.messages, req.maxNewTokens)
       return
     }
     if (req.type === 'assistant-stop') {
-      assistantRuns.get(req.id)?.interrupt()
+      assistant.stop(req.id)
       return
     }
     if (req.type === 'check-cache') {

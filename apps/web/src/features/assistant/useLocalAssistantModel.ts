@@ -49,12 +49,18 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
     else if (msg.type === 'download-progress' && msg.stage === 'verifier')
       progress.value = msg.overallProgress
     else if (msg.type === 'verifier-ready') status.value = 'ready'
-    else if (msg.type === 'error' && status.value === 'downloading') {
+    else if (msg.type === 'error' && (status.value === 'downloading' || status.value === 'checking')) {
       status.value = 'error'
       error.value = msg.message
     } else if (msg.type === 'assistant-done' || msg.type === 'assistant-error') {
       running.delete(msg.id)
       scheduleRelease()
+      // Wagi zniknęły z cache albo model nie wstaje: wraca karta z pobraniem / komunikatem.
+      if (msg.type === 'assistant-error' && msg.code === 'NOT_DOWNLOADED') status.value = 'missing'
+      if (msg.type === 'assistant-error' && msg.code === 'RUNTIME_FAILED') {
+        status.value = 'error'
+        error.value = msg.message
+      }
     }
     listeners.forEach((fn) => fn(msg))
   }

@@ -9,6 +9,7 @@ import AssistantView from '../AssistantView.vue'
 
 // Model lokalny: worker zastąpiony stanem w pamięci (kompozycja ma własne testy).
 const local = vi.hoisted(() => ({
+  chat: vi.fn(),
   state: null as null | {
     status: { value: string }
     progress: { value: number }
@@ -32,7 +33,7 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
       }
       return {
         ...local.state,
-        provider: { id: 'local', supportsStreaming: true, validateConfig() {}, chat: vi.fn() },
+        provider: { id: 'local', supportsStreaming: true, validateConfig() {}, chat: local.chat },
       }
     },
   }
@@ -121,6 +122,35 @@ describe('AssistantView (ADR-0064)', () => {
     await flushPromises()
     expect(remote.find('[data-testid="assistant-input"]').exists()).toBe(true)
     expect(remote.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
+  })
+
+  it('błąd modelu w telefonie pokazuje jego komunikat, a nie prośbę o klucz API', async () => {
+    local.chat.mockResolvedValueOnce({
+      stream: new ReadableStream({
+        start(c) {
+          c.enqueue({ type: 'error', error: new Error('Model lokalny przerwał odpowiedź.') })
+          c.close()
+        },
+      }),
+      response: Promise.resolve({ finishReason: 'error' }),
+    })
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pytanie')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-error"]').text()).toContain('Model lokalny przerwał'),
+    )
+    expect(wrapper.get('[data-testid="assistant-error"]').text()).not.toContain('klucz')
+  })
+
+  it('z ekranu zgody OpenRoutera można wrócić do modelu w telefonie', async () => {
+    const wrapper = mountView()
+    await wrapper.get('[data-testid="assistant-use-openrouter"]').trigger('click')
+    await wrapper.get('[data-testid="assistant-consent-back"]').trigger('click')
+    expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
   })
 
   it('model, który nie działa na urządzeniu, daje jasny komunikat i propozycję OpenRoutera', async () => {

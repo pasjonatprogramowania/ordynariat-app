@@ -84,7 +84,7 @@ const disable = async (): Promise<void> => {
       class="bg-negative text-white"
       data-testid="assistant-error"
     >
-      {{ t('assistant.error') }}
+      {{ local ? chat.error.value.message : t('assistant.error') }}
     </q-banner>
 
     <form class="row items-end no-wrap q-gutter-x-sm assistant-chat__composer" @submit.prevent="send">
