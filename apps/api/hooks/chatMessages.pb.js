@@ -180,6 +180,8 @@ onRecordCreateRequest((e) => {
 }, 'chat_messages')
 
 onRecordAfterCreateSuccess((e) => {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   // last_message_at + push outbox - best effort, nie blokuje
   try {
     var helpers = require(__hooks + '/lib/chatHelpers.js')

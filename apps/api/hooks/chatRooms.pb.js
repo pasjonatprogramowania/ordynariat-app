@@ -2,6 +2,8 @@
 console.log('HOOKLOAD chatRooms.pb.js')
 
 onRecordAfterCreateSuccess(function (e) {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   try {
     var lib = require(__hooks + '/lib/chatRooms.js')
     var pgId = String(e.record.id || '')
@@ -15,6 +17,8 @@ onRecordAfterCreateSuccess(function (e) {
 }, 'pilgrimages')
 
 onRecordAfterUpdateSuccess(function (e) {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   try {
     var lib = require(__hooks + '/lib/chatRooms.js')
     var pgId = String(e.record.id || '')
@@ -28,6 +32,8 @@ onRecordAfterUpdateSuccess(function (e) {
 }, 'pilgrimages')
 
 onRecordAfterCreateSuccess(function (e) {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   try {
     var lib = require(__hooks + '/lib/chatRooms.js')
     var groupId = String(e.record.id || '')
@@ -42,6 +48,8 @@ onRecordAfterCreateSuccess(function (e) {
 }, 'groups')
 
 onRecordAfterUpdateSuccess(function (e) {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   try {
     var lib = require(__hooks + '/lib/chatRooms.js')
     var groupId = String(e.record.id || '')
