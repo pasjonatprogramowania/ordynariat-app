@@ -250,6 +250,7 @@
       "fields": {
         "attempts": "number",
         "body": "text",
+        "cipher_preview": "json",
         "created": "autodate",
         "last_error": "text",
         "room": "relation",

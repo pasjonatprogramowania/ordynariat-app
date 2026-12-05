@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { findPilgrimageId } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
+// @ts-expect-error -- moduł workera push to czysty ESM bez typów
+import { chatPayload } from '../../apps/push-worker/src/index.mjs'
 
 interface DemoAuthResult {
   token: string
@@ -493,6 +495,105 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await expect(page.getByTestId('chat-search-older')).toHaveCount(0)
     expect(urls.filter((u) => u.includes(marker))).toEqual([])
   })
+
+  for (const mode of ['karta', 'PWA'] as const) {
+    test(`push o wzmiance (ADR-0063 pkt 4, ${mode}): Service Worker odszyfrowuje podgląd kluczem z urządzenia`, async ({
+      page,
+      request,
+      context,
+      browserName,
+    }, testInfo) => {
+      test.skip(
+        browserName !== 'chromium' || testInfo.project.name !== 'chromium',
+        'CDP push tylko w Chromium',
+      )
+      test.slow()
+      const auth = await demoLogin(request)
+      test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+      if (!auth) return
+      const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+      const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+      test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+      if (!isolated) return
+      cleanupRoom = isolated.cleanup
+
+      await seedWebSession(page, auth, pilgrimageId)
+      await openRoom(page, isolated.roomId)
+      await ackE2eeDialog(page, 20_000)
+      const cdp = await context.newCDPSession(page)
+      if (mode === 'PWA') {
+        // Headless Chromium nie emuluje `display-mode` (CDP ignoruje tę cechę), więc sprawdzamy
+        // warunki instalacji: manifest `standalone` i strona kontrolowana przez Service Worker.
+        const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href')
+        const manifest = (await (await request.get(new URL(manifestHref!, page.url()).href)).json()) as {
+          display?: string
+        }
+        expect(manifest.display).toBe('standalone')
+        await page.reload()
+        await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+      }
+
+      const text = `@wszyscy zbiórka przy bramie ${Date.now().toString(36)}`
+      await page.getByTestId('chat-composer-input').fill(text)
+      const [res] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+        ),
+        page.getByTestId('chat-send-btn').click(),
+      ])
+      const stored = (await res.json()) as {
+        ciphertext: string
+        iv: string
+        key_version: number
+        author: string
+      }
+
+      // Ładunek dokładnie taki, jaki zbuduje push-worker z wiersza kolejki wzmianki.
+      const payload = chatPayload({
+        user: auth.record.id,
+        room: isolated.roomId,
+        title: 'Wzmianka: Pokój',
+        body: 'Nowa wzmianka w Pokój',
+        url: `/chat/${isolated.roomId}`,
+        cipher_preview: {
+          ciphertext: stored.ciphertext,
+          iv: stored.iv,
+          version: stored.key_version,
+          author: stored.author,
+        },
+      }) as string
+      expect(payload).not.toContain('zbiórka')
+
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+      const registrations: Array<{ registrationId: string; scopeURL: string }> = []
+      cdp.on('ServiceWorker.workerRegistrationUpdated', (e: { registrations: typeof registrations }) =>
+        registrations.push(...e.registrations),
+      )
+      await cdp.send('ServiceWorker.enable')
+      await expect.poll(() => registrations.length).toBeGreaterThan(0)
+      const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+      await sw.evaluate(() => {
+        const g = self as unknown as {
+          __shown: Array<{ title: string; body: string; url: string }>
+          registration: { showNotification: (t: string, o: NotificationOptions) => Promise<void> }
+        }
+        g.__shown = []
+        g.registration.showNotification = async (title, opts) => {
+          g.__shown.push({ title, body: String(opts.body), url: String((opts.data as { url: string }).url) })
+        }
+      })
+      const origin = new URL(page.url()).origin
+      await cdp.send('ServiceWorker.deliverPushMessage', {
+        origin,
+        registrationId: registrations[0]!.registrationId,
+        data: payload,
+      })
+      await expect
+        .poll(() => sw.evaluate(() => (self as unknown as { __shown: unknown[] }).__shown))
+        .toEqual([{ title: 'Wzmianka: Pokój', body: text, url: `/chat/${isolated.roomId}` }])
+    })
+  }
 
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
     page,

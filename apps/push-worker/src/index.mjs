@@ -46,6 +46,36 @@ function isGoneError(err) {
   return code === 404 || code === 410
 }
 
+// Limit ładunku Web Push to ~4 KB po zaszyfrowaniu przez przeglądarkę; zostawiamy zapas.
+const CHAT_PAYLOAD_MAX = 3072
+
+// ADR-0063 pkt 4: wzmianka niesie szyfrogram podglądu (dostawca push widzi tylko szyfrogram,
+// jak serwer); Service Worker odszyfrowuje go kluczem pokoju z urządzenia. Za duży = bez podglądu.
+export function chatPayload(entry) {
+  const base = {
+    title: entry.title || 'Nowa wiadomość',
+    body: entry.body || '',
+    url: entry.url || '/chat',
+    tag: `chat-${entry.room || 'room'}`,
+  }
+  const p = entry.cipher_preview
+  if (p && typeof p === 'object' && p.ciphertext && p.iv) {
+    const withPreview = JSON.stringify({
+      ...base,
+      e2ee: {
+        user: entry.user,
+        room: entry.room,
+        ciphertext: String(p.ciphertext),
+        iv: String(p.iv),
+        version: Number(p.version) || 0,
+        author: String(p.author || ''),
+      },
+    })
+    if (withPreview.length <= CHAT_PAYLOAD_MAX) return withPreview
+  }
+  return JSON.stringify(base)
+}
+
 // Przebieg kolejki czatu (chat_push_outbox) — per odbiorca, bez throttlingu grupowego.
 export async function runChatOnce({ client, sender, logger = console, now = Date.now() }) {
   if (typeof client.listChatOutbox !== 'function') return { chat: 0, chatSent: 0, chatFailed: 0 }
@@ -81,12 +111,7 @@ export async function runChatOnce({ client, sender, logger = console, now = Date
         }
         continue
       }
-      const payload = JSON.stringify({
-        title: entry.title || 'Nowa wiadomość',
-        body: entry.body || '',
-        url: entry.url || '/chat',
-        tag: `chat-${entry.room || 'room'}`,
-      })
+      const payload = chatPayload(entry)
       let okCount = 0
       let lastError = ''
       for (const sub of subs) {

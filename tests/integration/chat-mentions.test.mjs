@@ -114,6 +114,33 @@ test('czat: wzmianki filtrowane do członków, grupy wzmianek tylko dla sztabu (
     const many = await send(Array.from({ length: 80 }, (_, i) => `fake${i}`))
     assert.deepEqual(many.mentions, [], 'obce identyfikatory odrzucone, limit nie przecieka')
 
+    // --- push o wzmiance niesie szyfrogram podglądu tylko wzmiankowanym (ADR-0063 pkt 4) -----
+    const onlyBob = await send([bob.user.id])
+    const outbox = async (userId) => {
+      const r = await api(
+        'GET',
+        `/api/collections/chat_push_outbox/records?filter=${encodeURIComponent(
+          `user="${userId}" && room="${room.id}"`,
+        )}&sort=-created&perPage=1`,
+        su,
+      )
+      return r.body.items[0]
+    }
+    const bobRow = await outbox(bob.user.id)
+    assert.equal(bobRow.title, `Wzmianka: ${room.name}`)
+    assert.equal(bobRow.body, `Nowa wzmianka w ${room.name}`)
+    assert.deepEqual(bobRow.cipher_preview, {
+      ciphertext: onlyBob.ciphertext,
+      iv: onlyBob.iv,
+      version: 1,
+      author: alice.user.id,
+    })
+    const adminRow = await outbox(admin.user.id)
+    assert.equal(adminRow.body, 'Nowa wiadomość', 'bez wzmianki: tekst ogólny')
+    assert.ok(!adminRow.cipher_preview, 'bez wzmianki: brak szyfrogramu w kolejce')
+    const anyRow = await api('GET', '/api/collections/chat_push_outbox/records', bob.token)
+    assert.deepEqual(anyRow.body?.items ?? [], [], 'kolejka push niedostępna dla użytkownika')
+
     // --- grupy wzmianek ---------------------------------------------------------------
     const create = (u, data) =>
       api('POST', '/api/collections/chat_mention_groups/records', u?.token, {
