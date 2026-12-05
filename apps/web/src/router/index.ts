@@ -70,6 +70,12 @@ const routes = [
     component: () => import('@/views/TranslatorView.vue'),
   },
   {
+    path: '/asystent',
+    name: 'asystent',
+    component: () => import('@/views/AssistantView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/zapisane-offline',
     name: 'zapisane-offline',
     component: () => import('@/views/OfflineSavedView.vue'),

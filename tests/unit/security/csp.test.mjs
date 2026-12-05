@@ -9,7 +9,8 @@ test('CSP: connect-src, img-src i media-src dopuszczają API/blob/HF, script-src
 
   assert.match(
     csp,
-    /connect-src 'self' https:\/\/api\.example\.org:8443 https:\/\/huggingface\.co https:\/\/\*\.hf\.co/,
+    // ADR-0064: asystent łączy się z OpenRouterem wprost z przeglądarki (klucz użytkownika).
+    /connect-src 'self' https:\/\/api\.example\.org:8443 https:\/\/huggingface\.co https:\/\/\*\.hf\.co https:\/\/openrouter\.ai(;|$)/,
   )
   assert.match(csp, /img-src [^;]*blob: [^;]*https:\/\/api\.example\.org:8443/)
   assert.match(csp, /media-src 'self' blob: https:\/\/api\.example\.org:8443/)

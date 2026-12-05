@@ -41,6 +41,7 @@ const title = computed(() => {
   if (name === 'aktualnosci') return t('news.title')
   if (name === 'dokumenty') return t('documents.title')
   if (name === 'tlumacz') return t('translator.title')
+  if (name === 'asystent') return t('assistant.title')
   if (name === 'opinia-anonimowa') return t('feedback.title')
   if (name === 'ustawienia') return t('settings.title')
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')

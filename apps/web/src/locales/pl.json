@@ -587,5 +587,26 @@
       "body": "Wiadomość zniknie u wszystkich w tym pokoju. Tego nie da się cofnąć.",
       "confirm": "Usuń"
     }
+  },
+  "assistant": {
+    "title": "Asystent",
+    "name": "Asystent",
+    "you": "Ty",
+    "localPending": "Model działający w telefonie (bez wysyłania rozmowy) będzie dostępny w kolejnej wersji. Teraz możesz użyć OpenRoutera z własnym kluczem.",
+    "openRouterTitle": "Asystent przez OpenRouter",
+    "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
+    "apiKey": "Klucz API OpenRouter",
+    "apiKeyHint": "Klucz utworzysz na openrouter.ai w ustawieniach konta.",
+    "model": "Model (np. openrouter/auto)",
+    "consentLabel": "Rozumiem i zgadzam się na wysyłanie rozmowy do OpenRoutera",
+    "enable": "Włącz asystenta",
+    "disable": "Wyłącz OpenRouter",
+    "newConversation": "Nowa rozmowa",
+    "emptyOpenRouter": "Zadaj pytanie. Odpowiedź przygotuje wybrany model w OpenRouterze.",
+    "inputLabel": "Twoje pytanie",
+    "send": "Wyślij",
+    "stop": "Zatrzymaj odpowiedź",
+    "error": "Nie udało się uzyskać odpowiedzi. Sprawdź połączenie i klucz API, potem spróbuj ponownie.",
+    "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost."
   }
 }

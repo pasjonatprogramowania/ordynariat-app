@@ -89,6 +89,9 @@ vi.mock('@/stores/chat', async () => {
   return { useChatStore: () => reactive(state.chat) }
 })
 
+const clearAssistantData = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/features/assistant/storage', () => ({ clearAssistantData }))
+
 vi.mock('@/app/queue', () => ({
   writeQueue: state.queue,
   markSessionReady: state.markSessionReady,
@@ -336,6 +339,19 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(state.session.logout).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('wylogowanie usuwa klucz, zgodę i historię asystenta (ADR-0064)', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    clearAssistantData.mockClear()
+
+    proxies.session.isAuthenticated = false
+    await flushPromises()
+
+    expect(clearAssistantData).toHaveBeenCalledTimes(1)
     dispose()
   })
 })

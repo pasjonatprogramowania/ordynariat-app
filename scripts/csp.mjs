@@ -44,7 +44,7 @@ export const buildCsp = (rawApiUrl) => {
     `media-src 'self' blob: ${origin}`,
     "frame-src 'self' blob:",
     "font-src 'self'",
-    `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co`,
+    `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co https://openrouter.ai`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
