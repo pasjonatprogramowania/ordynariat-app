@@ -26,6 +26,25 @@ const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
+/** ADR-0063: wyszukiwanie dociąga starsze strony; koniec historii zna store (odpowiedź serwera). */
+const loadingOlder = ref(false)
+const handleLoadOlder = async (): Promise<void> => {
+  if (loadingOlder.value) return
+  const rid = roomId.value
+  loadingOlder.value = true
+  try {
+    const res = await chat.loadOlderMessages?.(rid)
+    if (rid !== roomId.value) return
+    if (res && !res.ok) {
+      notifyLater({
+        type: 'negative',
+        message: 'Nie udało się pobrać wcześniejszych wiadomości. Spróbuj ponownie.',
+      })
+    }
+  } finally {
+    loadingOlder.value = false
+  }
+}
 const mentionGroups = computed(() => chat.mentionGroupsByRoom?.[roomId.value] || [])
 const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
 const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
@@ -327,6 +346,8 @@ const handleOpenDirect = async (userId: string) => {
     :votes-by-poll="chat.votesByPoll || {}"
     :pins="pins"
     :mention-groups="mentionGroups"
+    :can-load-older="!chat.olderExhaustedByRoom?.[roomId] && isOnline"
+    :loading-older="loadingOlder"
     :current-user-id="session.userId || ''"
     :is-staff="isStaff"
     :can-publish-news="isStaff"
@@ -358,6 +379,7 @@ const handleOpenDirect = async (userId: string) => {
     @delete-message="handleDeleteMessage"
     @create-mention-group="handleCreateMentionGroup"
     @delete-mention-group="handleDeleteMentionGroup"
+    @load-older="handleLoadOlder"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"

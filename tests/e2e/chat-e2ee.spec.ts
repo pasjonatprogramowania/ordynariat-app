@@ -437,6 +437,63 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     }
   })
 
+  test('wyszukiwanie (ADR-0063): znajduje odszyfrowaną wiadomość bez diakrytyków, zapytanie nie idzie do sieci', async ({
+    page,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+
+    const marker = Date.now().toString(36)
+    const ids: string[] = []
+    for (const text of [`Zbiórka ${marker} przy bramie`, 'Obiad w schronisku']) {
+      await page.getByTestId('chat-composer-input').fill(text)
+      const [res] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+        ),
+        page.getByTestId('chat-send-btn').click(),
+      ])
+      ids.push(((await res.json()) as { id: string }).id)
+    }
+
+    const urls: string[] = []
+    page.on('request', (r) => urls.push(r.url() + (r.postData() || '')))
+    await page.getByTestId('chat-room-actions-btn').click()
+    await page.getByTestId('chat-room-search').click()
+    await page.locator('input[data-testid="chat-search-input"]').fill(`zbiorka ${marker}`)
+    const hit = page.getByTestId(`chat-search-result-${ids[0]}`)
+    await expect(hit).toContainText(`Zbiórka ${marker}`)
+    await expect(page.getByTestId(`chat-search-result-${ids[1]}`)).toHaveCount(0)
+    await hit.click()
+    await expect(page.locator('.chat-msg-row--highlight').getByTestId(`chat-msg-${ids[0]}`)).toBeVisible()
+
+    // Starsze strony: pokój ma 2 wiadomości, więc serwer zwraca pustą stronę i przycisk znika.
+    await page.getByTestId('chat-room-actions-btn').click()
+    await page.getByTestId('chat-room-search').click()
+    const [olderRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'GET',
+      ),
+      page.getByTestId('chat-search-older').click(),
+    ])
+    expect(olderRes.status()).toBe(200)
+    await expect(page.getByTestId('chat-search-older')).toHaveCount(0)
+    expect(urls.filter((u) => u.includes(marker))).toEqual([])
+  })
+
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
     page,
     browser,

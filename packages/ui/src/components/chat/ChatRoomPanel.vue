@@ -46,6 +46,7 @@ import {
   classifyAttachmentKind,
   determineMessageTypeForFiles,
   extractMentionsFromBody,
+  searchMessages,
   formatChatTime,
   formatFileSize,
   getRoomDisplayName,
@@ -92,6 +93,9 @@ const props = withDefaults(
     directoryItems?: ChatDirectoryEntry[]
     /** ADR-0063: grupy wzmianek pokoju (`@tag`). */
     mentionGroups?: ChatMentionGroup[]
+    /** ADR-0063: czy są starsze strony do dociągnięcia (wyszukiwanie we wcześniejszych). */
+    canLoadOlder?: boolean
+    loadingOlder?: boolean
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
@@ -119,6 +123,8 @@ const props = withDefaults(
     canManageGroup: false,
     directoryItems: () => [],
     mentionGroups: () => [],
+    canLoadOlder: false,
+    loadingOlder: false,
     attendanceChecks: () => ({}),
     mapPoints: () => [],
     muted: false,
@@ -194,6 +200,8 @@ const emit = defineEmits<{
   (e: 'deleteMessage', messageId: string): void
   (e: 'createMentionGroup', payload: { tag: string; members: string[] }): void
   (e: 'deleteMentionGroup', groupId: string): void
+  /** ADR-0063: wyszukiwanie prosi o starszą stronę wiadomości. */
+  (e: 'loadOlder'): void
 }>()
 
 const { t } = useChatText()
@@ -213,6 +221,14 @@ const expandedSystemIds = ref<Record<string, boolean>>({})
 const showInfo = ref(false)
 const showPollDialog = ref(false)
 const showMentionGroups = ref(false)
+const showSearch = ref(false)
+const searchQuery = ref<string | null>('')
+const searchResults = computed(() => searchMessages(props.messages, searchQuery.value || '').slice(0, 50))
+const openSearchResult = (messageId: string) => {
+  showSearch.value = false
+  searchQuery.value = ''
+  scrollToMessage(messageId)
+}
 const groupTagDraft = ref('')
 const groupMembersDraft = ref<string[]>([])
 /** Etykietę z klawiatury sprowadzamy do tagu `[a-z0-9-]` (bez polskich znaków i spacji). */
@@ -1018,6 +1034,10 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection avatar><QIcon name="mdi-information-outline" /></QItemSection>
               <QItemSection>{{ t('chat.info.title', 'Informacje o pokoju') }}</QItemSection>
             </QItem>
+            <QItem clickable data-testid="chat-room-search" @click="showSearch = true">
+              <QItemSection avatar><QIcon name="mdi-magnify" /></QItemSection>
+              <QItemSection>{{ t('chat.search.menu', 'Szukaj w czacie') }}</QItemSection>
+            </QItem>
             <QItem clickable data-testid="chat-room-manage-pins" @click="showPinsManage = true">
               <QItemSection avatar><QIcon name="mdi-pin" /></QItemSection>
               <QItemSection>{{ t('chat.pin.manage', 'Zarządzaj przypiętymi') }}</QItemSection>
@@ -1059,6 +1079,68 @@ const toggleSystemDetails = (id: string) => {
         <QTab name="files" :label="t('chat.tabFiles', 'Pliki')" />
         <QTab name="links" :label="t('chat.tabLinks', 'Linki')" />
       </QTabs>
+    </div>
+
+    <div v-if="showSearch" class="chat-search q-px-md q-py-sm" data-testid="chat-search">
+      <QInput
+        v-model="searchQuery"
+        outlined
+        autofocus
+        data-testid="chat-search-input"
+        :label="t('chat.search.placeholder', 'Szukaj w wiadomościach')"
+        :hint="t('chat.search.hint', 'Szukamy tylko w wiadomościach odszyfrowanych na tym urządzeniu.')"
+        @keyup.esc="showSearch = false"
+      >
+        <template #append>
+          <QBtn
+            flat
+            round
+            icon="mdi-close"
+            data-testid="chat-search-close"
+            :aria-label="t('chat.search.close', 'Zamknij wyszukiwanie')"
+            style="min-width: 44px; min-height: 44px"
+            @click="showSearch = false"
+          />
+        </template>
+      </QInput>
+      <QList
+        v-if="searchResults.length"
+        class="chat-search-results q-mt-sm"
+        style="max-height: 40vh; overflow-y: auto"
+      >
+        <QItem
+          v-for="m in searchResults"
+          :key="m.id"
+          clickable
+          :data-testid="`chat-search-result-${m.id}`"
+          style="min-height: 44px"
+          @click="openSearchResult(m.id)"
+        >
+          <QItemSection>
+            <QItemLabel class="ellipsis-2-lines">{{ m.body }}</QItemLabel>
+            <QItemLabel caption>{{ m.authorName }} · {{ formatChatTime(m.created) }}</QItemLabel>
+          </QItemSection>
+        </QItem>
+      </QList>
+      <div
+        v-else-if="(searchQuery || '').trim().length >= 2"
+        class="text-caption chat-muted-text q-mt-sm"
+        data-testid="chat-search-empty"
+      >
+        {{ t('chat.search.empty', 'Brak wyników w pobranych wiadomościach.') }}
+      </div>
+      <QBtn
+        v-if="canLoadOlder"
+        flat
+        no-caps
+        icon="mdi-history"
+        class="q-mt-xs"
+        data-testid="chat-search-older"
+        :loading="loadingOlder"
+        :label="t('chat.search.older', 'Szukaj we wcześniejszych wiadomościach')"
+        style="min-height: 44px"
+        @click="emit('loadOlder')"
+      />
     </div>
 
     <ChatPinBanner

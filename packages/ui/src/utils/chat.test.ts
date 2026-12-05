@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  searchMessages,
   attachmentExtension,
   buildPinIcs,
   classifyAttachmentKind,
@@ -212,5 +213,39 @@ describe('attachmentEntries (ADR-0062)', () => {
     const m = msg({ attachments: ['file0_abcdefghij.bin'] })
     expect(attachmentEntries(m, (_m, f) => `https://x/${f}`)).toEqual([])
     expect(hasLockedAttachments(m)).toBe(true)
+  })
+})
+
+describe('searchMessages (ADR-0063 pkt 2: wyszukiwanie tylko u klienta)', () => {
+  const base: ChatMessage = {
+    id: 'x',
+    room: 'r1',
+    author: 'u1',
+    authorName: 'Anna N.',
+    body: '',
+    type: 'text',
+    attachments: [],
+    linkUrls: [],
+    pilgrimage: 'pg1',
+    dmParticipants: [],
+    mentions: [],
+    created: '2026-08-15T07:00:00Z',
+  }
+  const list: ChatMessage[] = [
+    { ...base, id: 'a', body: 'Zbiórka przy Łazienkach o 7:00', created: '2026-08-15T07:00:00Z' },
+    { ...base, id: 'b', body: 'Obiad w schronisku', created: '2026-08-15T12:00:00Z' },
+    { ...base, id: 'c', body: '', deletedAt: '2026-08-15T12:05:00Z', created: '2026-08-15T12:01:00Z' },
+    { ...base, id: 'd', body: 'Zbiórka po obiedzie', created: '2026-08-15T13:00:00Z' },
+  ]
+
+  it('bez diakrytyków i wielkości liter, najnowsze pierwsze', () => {
+    expect(searchMessages(list, 'ZBIORKA').map((m) => m.id)).toEqual(['d', 'a'])
+    expect(searchMessages(list, 'lazienk').map((m) => m.id)).toEqual(['a'])
+  })
+
+  it('pomija nagrobki, krótkie i puste zapytania', () => {
+    expect(searchMessages(list, '')).toEqual([])
+    expect(searchMessages(list, 'z')).toEqual([])
+    expect(searchMessages(list.slice(2, 3), 'zbiorka')).toEqual([])
   })
 })

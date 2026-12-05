@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as chatCacheMocks from '@/features/chat/cache'
 import { useChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
@@ -319,6 +320,56 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
   })
 
   // ADR-0063: usunięcie = nagrobek lokalnie od razu (realtime potwierdzi to samo).
+  it('starsze strony (ADR-0063 wyszukiwanie): doklejane z przodu, bez duplikatów, koniec historii tylko z odpowiedzi serwera', async () => {
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const row = (id: string, created: string) => ({
+      id,
+      room: 'r-g1',
+      author: 'u2',
+      authorName: 'Anna N.',
+      body: id,
+      type: 'text',
+      attachments: [],
+      linkUrls: [],
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dmParticipants: [],
+      mentions: [],
+      created,
+    })
+    const page = (items: unknown[]) => ({
+      ok: true,
+      data: { page: 1, perPage: 30, totalItems: items.length, totalPages: 1, items },
+    })
+    // API zwraca malejąco; m1 (już w liście) jest duplikatem.
+    mocks.messagesList.mockResolvedValueOnce(
+      page([
+        row('m1', '2026-08-15T10:00:00Z'),
+        row('o2', '2026-08-14T10:00:00Z'),
+        row('o1', '2026-08-13T10:00:00Z'),
+      ]) as never,
+    )
+    vi.mocked(chatCacheMocks.saveRoomCache).mockClear()
+    const res = await store.loadOlderMessages('r-g1')
+    expect(res).toEqual({ ok: true, added: 2 })
+    expect(store.messagesByRoom['r-g1']?.map((m) => m.id)).toEqual(['o1', 'o2', 'm1'])
+    expect(chatCacheMocks.saveRoomCache).not.toHaveBeenCalled()
+    expect(store.olderExhaustedByRoom['r-g1']).toBe(true) // strona krótsza niż 30
+
+    // Błąd sieci nie oznacza końca historii i nie zmienia listy.
+    store.olderExhaustedByRoom['r-g1'] = false
+    mocks.messagesList.mockResolvedValueOnce({ ok: false, error: { kind: 'timeout' } } as never)
+    expect((await store.loadOlderMessages('r-g1')).ok).toBe(false)
+    expect(store.olderExhaustedByRoom['r-g1']).toBe(false)
+    expect(store.messagesByRoom['r-g1']).toHaveLength(3)
+
+    // Pełne przeładowanie (najnowsze 30) zeruje flagę końca historii.
+    store.olderExhaustedByRoom['r-g1'] = true
+    await store.loadMessages('r-g1')
+    expect(store.olderExhaustedByRoom['r-g1']).toBe(false)
+  })
+
   it('grupy wzmianek: ładuje, tworzy i usuwa w pokoju (ADR-0063)', async () => {
     const store = useChatStore()
     await store.loadMentionGroups('r-g1')
