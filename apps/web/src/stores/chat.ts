@@ -177,10 +177,13 @@ export const useChatStore = defineStore('chat', () => {
     const items = res.data.items as UiMessage[]
     const incoming = await decryptMessages(getE2ee(), roomId, [...items].reverse())
     const current = messagesByRoom.value[roomId] || []
+    // Pełne przeładowanie w trakcie żądania podmieniło listę — ta strona nie pasuje już do początku.
+    if (current.find((m) => !String(m.id).startsWith('tmp_'))?.id !== oldest.id) return { ok: true, added: 0 }
     const ids = new Set(current.map((m) => m.id))
     const fresh = incoming.filter((m) => !ids.has(m.id))
     messagesByRoom.value[roomId] = [...fresh, ...current]
-    if (items.length < OLDER_PAGE) {
+    // Metadane serwera, nie liczba rekordów po filtrze klienta (pominięty uszkodzony rekord).
+    if (res.data.totalPages <= 1) {
       olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: true }
     }
     return { ok: true, added: fresh.length }
