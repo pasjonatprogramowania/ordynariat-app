@@ -59,7 +59,8 @@
     "account": "Moje konto",
     "logoutConfirmTitle": "Wylogować się?",
     "logoutConfirm": "Czy na pewno chcesz się wylogować?",
-    "chat": "Czat"
+    "chat": "Czat",
+    "assistant": "Asystent"
   },
   "pilgrimage": {
     "label": "Pielgrzymka",
@@ -592,7 +593,6 @@
     "title": "Asystent",
     "name": "Asystent",
     "you": "Ty",
-    "localPending": "Model działający w telefonie (bez wysyłania rozmowy) będzie dostępny w kolejnej wersji. Teraz możesz użyć OpenRoutera z własnym kluczem.",
     "openRouterTitle": "Asystent przez OpenRouter",
     "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
     "apiKey": "Klucz API OpenRouter",
@@ -607,6 +607,13 @@
     "send": "Wyślij",
     "stop": "Zatrzymaj odpowiedź",
     "error": "Nie udało się uzyskać odpowiedzi. Sprawdź połączenie i klucz API, potem spróbuj ponownie.",
-    "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost."
+    "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost.",
+    "localTitle": "Asystent w tym telefonie",
+    "localNotice": "Model trzeba raz pobrać (ok. {mb} MB, najlepiej przez Wi-Fi). Działa w tym telefonie: rozmowa nie wychodzi z urządzenia i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.",
+    "localDownload": "Pobierz model ({mb} MB)",
+    "localDownloading": "Pobieranie modelu: {percent}%",
+    "localError": "Nie udało się przygotować modelu w telefonie: {reason} Spróbuj ponownie albo użyj OpenRoutera.",
+    "emptyLocal": "Zadaj pytanie. Odpowiada model w tym telefonie — może to chwilę potrwać.",
+    "useOpenRouter": "Użyj OpenRoutera (model w internecie)"
   }
 }

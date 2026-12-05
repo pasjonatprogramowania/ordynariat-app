@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
+import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import type { WorkerLike } from '@/composables/useLocalTranslator'
+import { ASSISTANT_IDLE_MS, useLocalAssistantModel } from './useLocalAssistantModel'
+
+function fakeWorker() {
+  const sent: TranslatorWorkerRequest[] = []
+  const worker: WorkerLike & { terminated: boolean } = {
+    terminated: false,
+    postMessage: (m) => void sent.push(m),
+    terminate() {
+      this.terminated = true
+    },
+    onmessage: null,
+    onerror: null,
+  }
+  const emit = (data: TranslatorWorkerResponse) =>
+    worker.onmessage?.({ data } as MessageEvent<TranslatorWorkerResponse>)
+  return { worker, sent, emit }
+}
+
+const setup = () => {
+  const workers: ReturnType<typeof fakeWorker>[] = []
+  const scope = effectScope()
+  const model = scope.run(() =>
+    useLocalAssistantModel({
+      workerFactory: () => {
+        const w = fakeWorker()
+        workers.push(w)
+        return w.worker
+      },
+    }),
+  )!
+  return { model, workers, scope }
+}
+
+describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('worker powstaje dopiero przy sprawdzeniu; brak wag w cache = do pobrania', () => {
+    const { model, workers } = setup()
+    expect(workers).toHaveLength(0)
+    model.check()
+    expect(workers[0]?.sent).toEqual([{ type: 'check-cache' }])
+    workers[0]?.emit({
+      type: 'cache-status',
+      ocrCached: false,
+      mtCached: false,
+      ready: false,
+      verifierCached: false,
+    })
+    expect(model.status.value).toBe('missing')
+  })
+
+  it('pobranie pokazuje postęp i kończy się gotowością', () => {
+    const { model, workers } = setup()
+    model.download()
+    const w = workers[0]!
+    expect(w.sent).toEqual([{ type: 'download-verifier' }])
+    expect(model.status.value).toBe('downloading')
+    w.emit({
+      type: 'download-progress',
+      stage: 'verifier',
+      file: 'model.onnx',
+      fileProgress: 50,
+      overallProgress: 40,
+    })
+    expect(model.progress.value).toBe(40)
+    w.emit({ type: 'verifier-ready' })
+    expect(model.status.value).toBe('ready')
+  })
+
+  it('błąd pobrania daje komunikat i stan błędu', () => {
+    const { model, workers } = setup()
+    model.download()
+    workers[0]!.emit({ type: 'error', message: 'Brak sieci.' })
+    expect(model.status.value).toBe('error')
+    expect(model.error.value).toBe('Brak sieci.')
+  })
+
+  it('po 5 minutach bez rozmowy worker jest zwalniany, nowa rozmowa tworzy go od nowa', async () => {
+    vi.useFakeTimers()
+    const { model, workers } = setup()
+    const first = await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'x' }] })
+    const w1 = workers[0]!
+    const req = w1.sent.find((m) => m.type === 'assistant-chat')
+    w1.emit({ type: 'assistant-done', id: req?.type === 'assistant-chat' ? req.id : '' })
+    await first.response
+    vi.advanceTimersByTime(ASSISTANT_IDLE_MS - 1)
+    expect(w1.worker.terminated).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(w1.worker.terminated).toBe(true)
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'y' }] })
+    expect(workers).toHaveLength(2)
+  })
+
+  it('w trakcie odpowiedzi worker nie jest zwalniany', async () => {
+    vi.useFakeTimers()
+    const { model, workers } = setup()
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'x' }] })
+    vi.advanceTimersByTime(ASSISTANT_IDLE_MS * 2)
+    expect(workers[0]!.worker.terminated).toBe(false)
+  })
+
+  it('opuszczenie widoku zwalnia worker (jeden duży model w pamięci)', () => {
+    const { model, workers, scope } = setup()
+    model.check()
+    scope.stop()
+    expect(workers[0]!.worker.terminated).toBe(true)
+  })
+
+  it.each(['release', 'crash'] as const)(
+    'zwolnienie lub awaria workera kończy trwającą odpowiedź błędem zamiast wiecznego czekania (%s)',
+    async (how) => {
+      const { model, workers } = setup()
+      const { stream } = await model.provider.chat({
+        model: 'local',
+        messages: [{ role: 'user', content: 'x' }],
+      })
+      if (how === 'release') model.release()
+      else workers[0]!.worker.onerror?.(new ErrorEvent('error'))
+      const reader = stream.getReader()
+      expect((await reader.read()).value?.type).toBe('error')
+      expect((await reader.read()).done).toBe(true)
+      expect(workers[0]!.worker.terminated).toBe(true)
+    },
+  )
+})

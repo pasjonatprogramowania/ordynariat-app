@@ -13,7 +13,7 @@ import initLiteParse, { LiteParse, OcriaNano } from '@llamaindex/liteparse-wasm'
 import wasmUrl from '@llamaindex/liteparse-wasm/liteparse_wasm_bg.wasm?url'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
-import { env, pipeline } from '@huggingface/transformers'
+import { InterruptableStoppingCriteria, TextStreamer, env, pipeline } from '@huggingface/transformers'
 import {
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
@@ -29,8 +29,10 @@ import {
   verifierLoadPlan,
   splitTextIntoChunks,
   verifySegments,
+  visibleAssistantText,
   type TranslatorLangCode,
-  type VerifierChatMessage,
+  type AssistantChatMessage,
+  type AssistantErrorCode,
   type VerifierRuntime,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
@@ -90,7 +92,14 @@ interface TranslatorPipelineLike {
 }
 
 interface TextGeneratorLike {
-  (messages: VerifierChatMessage[], options: ReturnType<typeof verifierGenerationOptions>): Promise<unknown>
+  (
+    messages: AssistantChatMessage[],
+    options: ReturnType<typeof verifierGenerationOptions> & {
+      streamer?: TextStreamer
+      stopping_criteria?: InterruptableStoppingCriteria
+    },
+  ): Promise<unknown>
+  tokenizer: ConstructorParameters<typeof TextStreamer>[0]
   dispose?: () => Promise<void>
 }
 
@@ -606,6 +615,61 @@ async function verifyChunks(
   post({ type: 'verify-result', segments })
 }
 
+/** Trwające odpowiedzi asystenta: Stop przerywa generowanie przez kryterium zatrzymania. */
+const assistantRuns = new Map<string, InterruptableStoppingCriteria>()
+
+const ASSISTANT_ERRORS: Record<AssistantErrorCode, string> = {
+  NOT_DOWNLOADED: 'Model asystenta nie jest pobrany na tym urządzeniu. Pobierz go na ekranie asystenta.',
+  RUNTIME_FAILED: 'Model asystenta nie działa na tym urządzeniu. Możesz użyć OpenRoutera.',
+  RUNTIME_ERROR: 'Model lokalny przerwał odpowiedź. Spróbuj ponownie albo użyj OpenRoutera.',
+}
+
+/** Asystent na wspólnym Qwen3 (ADR-0064 pkt 2): tylko z cache, tekst strumieniowany bez bloku `<think>`. */
+async function handleAssistantChat(
+  id: string,
+  messages: AssistantChatMessage[],
+  maxNewTokens: number,
+): Promise<void> {
+  const fail = (code: AssistantErrorCode): void =>
+    post({ type: 'assistant-error', id, code, message: ASSISTANT_ERRORS[code] })
+  let generator: TextGeneratorLike
+  try {
+    generator = await loadVerifierPipeline(false)
+  } catch (error) {
+    if (error instanceof VerifierNotDownloadedError) fail('NOT_DOWNLOADED')
+    else if (error instanceof VerifierRuntimeFailedError) fail('RUNTIME_FAILED')
+    else fail('RUNTIME_ERROR')
+    return
+  }
+  const stopping = new InterruptableStoppingCriteria()
+  assistantRuns.set(id, stopping)
+  let raw = ''
+  let sent = 0
+  const streamer = new TextStreamer(generator.tokenizer, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (text: string) => {
+      raw += text
+      const visible = visibleAssistantText(raw)
+      if (visible.length <= sent) return
+      post({ type: 'assistant-delta', id, text: visible.slice(sent) })
+      sent = visible.length
+    },
+  })
+  try {
+    await generator(messages, {
+      ...verifierGenerationOptions(maxNewTokens),
+      streamer,
+      stopping_criteria: stopping,
+    })
+    post({ type: 'assistant-done', id })
+  } catch {
+    fail('RUNTIME_ERROR')
+  } finally {
+    assistantRuns.delete(id)
+  }
+}
+
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
   sourceLang: TranslatorLangCode,
@@ -656,6 +720,14 @@ async function handleOcrAndTranslate(
 workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Promise<void> => {
   const req = event.data
   try {
+    if (req.type === 'assistant-chat') {
+      await handleAssistantChat(req.id, req.messages, req.maxNewTokens)
+      return
+    }
+    if (req.type === 'assistant-stop') {
+      assistantRuns.get(req.id)?.interrupt()
+      return
+    }
     if (req.type === 'check-cache') {
       const status = await inspectCacheStatus()
       post({ type: 'cache-status', ...status })

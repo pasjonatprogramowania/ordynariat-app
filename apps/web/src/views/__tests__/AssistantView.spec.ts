@@ -1,13 +1,46 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress, Quasar } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ASSISTANT_CONSENT_VERSION } from '@ordynariat/shared'
+import { ASSISTANT_CONSENT_VERSION, ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import { ASSISTANT_SETTINGS_KEY } from '@/features/assistant/settings'
 import { OPENROUTER_CHAT_URL } from '@/features/assistant/provider'
 import AssistantView from '../AssistantView.vue'
 
-const historyKv = vi.hoisted(() => ({ current: null as null | { get(k: string): Promise<unknown> } }))
+// Model lokalny: worker zastąpiony stanem w pamięci (kompozycja ma własne testy).
+const local = vi.hoisted(() => ({
+  state: null as null | {
+    status: { value: string }
+    progress: { value: number }
+    error: { value: string }
+    check: ReturnType<typeof vi.fn>
+    download: ReturnType<typeof vi.fn>
+    release: ReturnType<typeof vi.fn>
+  },
+}))
+vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
+  const { ref } = await import('vue')
+  return {
+    useLocalAssistantModel: () => {
+      local.state = {
+        status: ref('missing'),
+        progress: ref(0),
+        error: ref(''),
+        check: vi.fn(),
+        download: vi.fn(),
+        release: vi.fn(),
+      }
+      return {
+        ...local.state,
+        provider: { id: 'local', supportsStreaming: true, validateConfig() {}, chat: vi.fn() },
+      }
+    },
+  }
+})
+
+const historyKv = vi.hoisted(() => ({
+  current: null as null | { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> },
+}))
 
 // Historia w IndexedDB jest testowana osobno (storage.test.ts); tu magazyn w pamięci.
 vi.mock('@/features/assistant/storage', async () => {
@@ -23,7 +56,7 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput },
+      components: { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress },
     },
   })
 
@@ -47,8 +80,61 @@ describe('AssistantView (ADR-0064)', () => {
   beforeEach(() => localStorage.clear())
   afterEach(() => vi.restoreAllMocks())
 
+  it('domyślnie model lokalny: rozmiar pobrania, działanie w telefonie i pobranie na żądanie', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(local.state?.check).toHaveBeenCalledTimes(1)
+    const notice = wrapper.get('[data-testid="assistant-local-notice"]').text()
+    expect(notice).toContain(`${ESTIMATED_VERIFIER_SIZE_MB} MB`)
+    expect(notice).toContain('telefon')
+    expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="assistant-local-download"]').trigger('click')
+    expect(local.state?.download).toHaveBeenCalledTimes(1)
+
+    local.state!.status.value = 'downloading'
+    local.state!.progress.value = 40
+    await flushPromises()
+    expect(wrapper.get('[data-testid="assistant-local-progress"]').text()).toContain('40')
+  })
+
+  it('pobrany model lokalny otwiera rozmowę bez przycisku wyłączania OpenRoutera', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-input"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="assistant-empty"]').text()).toContain('telefon')
+    expect(wrapper.find('[data-testid="assistant-disable"]').exists()).toBe(false)
+  })
+
+  it('rozmowa z modelem w telefonie ma osobną historię i nie trafia do OpenRoutera', async () => {
+    const question = { id: 'l1', role: 'user', parts: [{ type: 'text', text: 'Pytanie tylko w telefonie' }] }
+    await historyKv.current!.set('local', [question])
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-user"]').text()).toContain('Pytanie tylko w telefonie'),
+    )
+    wrapper.unmount()
+
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const remote = mountView()
+    await flushPromises()
+    expect(remote.find('[data-testid="assistant-input"]').exists()).toBe(true)
+    expect(remote.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
+  })
+
+  it('model, który nie działa na urządzeniu, daje jasny komunikat i propozycję OpenRoutera', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'error'
+    local.state!.error.value = 'Brak sieci.'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="assistant-local-error"]').text()).toContain('Brak sieci.')
+    expect(wrapper.find('[data-testid="assistant-use-openrouter"]').exists()).toBe(true)
+  })
+
   it('bez zgody i klucza nie da się włączyć OpenRoutera; po zgodzie ustawienia zostają w urządzeniu', async () => {
     const wrapper = mountView()
+    await wrapper.get('[data-testid="assistant-use-openrouter"]').trigger('click')
     expect(wrapper.find('[data-testid="assistant-consent-warning"]').text()).toContain('OpenRouter')
     const enable = () => wrapper.get('[data-testid="assistant-enable"]')
     expect(enable().attributes('disabled')).toBeDefined()
@@ -61,6 +147,8 @@ describe('AssistantView (ADR-0064)', () => {
     await enable().trigger('click')
     await flushPromises()
     expect(JSON.parse(localStorage.getItem(ASSISTANT_SETTINGS_KEY) ?? '{}')).toEqual(enabled)
+    // Jeden duży model w pamięci: przejście na OpenRoutera zwalnia model w telefonie (ADR-0064 pkt 2).
+    expect(local.state!.release).toHaveBeenCalled()
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="assistant-input"]').exists()).toBe(true)
   })
@@ -98,7 +186,7 @@ describe('AssistantView (ADR-0064)', () => {
 
     await wrapper.get('[data-testid="assistant-disable"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
     expect(localStorage.getItem(ASSISTANT_SETTINGS_KEY)).not.toContain('sk-or-test')
     await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeUndefined())
 
