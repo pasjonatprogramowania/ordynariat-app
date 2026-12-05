@@ -32,6 +32,7 @@
     "./PilgrimNewsPreview.vue": "./src/components/preview/PilgrimNewsPreview.vue",
     "./PilgrimDocumentsPreview.vue": "./src/components/preview/PilgrimDocumentsPreview.vue",
     "./composables/useChatE2ee": "./src/composables/useChatE2ee.ts",
+    "./composables/useChatFileDecryptor": "./src/composables/useChatFileDecryptor.ts",
     "./ChatE2eeDialog.vue": "./src/components/chat/ChatE2eeDialog.vue",
     "./utils/chat": "./src/utils/chat.ts",
     "./utils/prayerSections": "./src/utils/prayerSections.ts",

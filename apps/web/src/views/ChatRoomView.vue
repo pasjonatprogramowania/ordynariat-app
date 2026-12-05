@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { decryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { notifyLater } from '@/app/notifyLater'
@@ -52,6 +54,9 @@ const loadExtra = () => {
 }
 
 const load = async () => {
+  // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
+  // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
+  refreshFileToken()
   if (!chat.rooms.length) await chat.loadRooms()
   await chat.loadMessages(roomId.value)
   chat.ensureRealtime()
@@ -69,6 +74,8 @@ onMounted(() => {
 
 watch(roomId, () => {
   sendError.value = ''
+  // Odszyfrowane pliki poprzedniego pokoju nie zostają w pamięci.
+  fileDecryptor.dispose()
   void load()
 })
 
@@ -81,13 +88,30 @@ watch(
   },
 )
 
+/** Rośnie po pobraniu tokenu plików: adresy jawnych załączników przeliczają się reaktywnie. */
+const fileTokenVersion = ref(0)
+const refreshFileToken = (): void => {
+  void sessionClient.ensureFileToken().then(() => {
+    fileTokenVersion.value++
+  })
+}
+
 const fileUrlResolver = (msg: ChatMessage, name: string): string => {
+  void fileTokenVersion.value
   try {
     return sessionClient.fileUrl('chat_messages', msg.id, name)
   } catch {
     return ''
   }
 }
+
+/** Załączniki E2E (ADR-0062): szyfrogram → `objectURL`, zwalniane po wyjściu z pokoju. */
+const fileDecryptor = createChatFileDecryptor({
+  fileUrl: fileUrlResolver,
+  decrypt: decryptAttachment,
+  beforeFetch: () => sessionClient.ensureFileToken(),
+})
+onBeforeUnmount(() => fileDecryptor.dispose())
 
 /** Wspólne tworzenie wpisu w Aktualnościach (czat → Aktualności). */
 const createNewsItem = async (payload: { title: string; body: string }): Promise<boolean> => {
@@ -300,6 +324,7 @@ const handleOpenDirect = async (userId: string) => {
     :sending="sending"
     :send-error="sendError"
     :file-url-resolver="fileUrlResolver"
+    :file-decryptor="fileDecryptor"
     @back="router.push({ name: 'chat' })"
     @clear-error="sendError = ''"
     @send-text="handleSendText"

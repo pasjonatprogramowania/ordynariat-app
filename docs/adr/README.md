@@ -105,6 +105,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md) | Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline) | Zatwierdzony | 2026-12-03 |
 | [0060](0060-szyfrowanie-e2e-czatu.md) | Szyfrowanie end-to-end wiadomości czatu (WebCrypto, klucz pokoju, odzysk frazą) | Zatwierdzony | 2026-12-04 |
 | [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Proponowany | 2026-12-04 |
+| [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Proponowany | 2026-12-04 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

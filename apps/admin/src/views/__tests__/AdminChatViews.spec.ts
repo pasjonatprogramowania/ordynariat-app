@@ -108,7 +108,7 @@ vi.mock('@/stores/adminContext', () => ({
 }))
 
 vi.mock('@/stores/adminSession', () => ({
-  adminClient: { fileUrl: () => '' },
+  adminClient: { fileUrl: () => '', ensureFileToken: async () => '' },
   adminRepos: {
     mapPoints: { list: vi.fn(async () => ({ ok: true, data: [] })) },
     groups: {

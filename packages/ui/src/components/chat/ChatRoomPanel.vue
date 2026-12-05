@@ -14,6 +14,7 @@ import {
   type ChatRoomColor,
   type ChatRoomPref,
   type ChatAttendanceCheck,
+  type EncryptedFileMeta,
 } from '@ordynariat/shared'
 import {
   QBanner,
@@ -37,7 +38,10 @@ import {
   QTabs,
 } from 'quasar'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { isPreviewImage, type ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
 import {
+  attachmentEntries,
+  attachmentEntryKind,
   classifyAttachmentKind,
   determineMessageTypeForFiles,
   extractMentionsFromBody,
@@ -101,6 +105,8 @@ const props = withDefaults(
     /** Tryb tylko do odczytu (np. opiekun): brak reakcji, odpowiedzi i wysyłania. */
     readOnly?: boolean
     fileUrlResolver: (msg: ChatMessage, filename: string) => string
+    /** Załączniki E2E (ADR-0062): odszyfrowanie do `objectURL`; brak = tylko jawne załączniki. */
+    fileDecryptor?: ChatFileDecryptor
   }>(),
   {
     room: null,
@@ -117,6 +123,7 @@ const props = withDefaults(
     offline: false,
     realtimeConnected: true,
     e2eeState: undefined,
+    fileDecryptor: undefined,
     loading: false,
     sending: false,
     sendError: '',
@@ -511,16 +518,25 @@ const allResolvedAttachments = computed(() => {
     file: string
     url: string
     kind: ChatAttachmentKind
+    meta?: EncryptedFileMeta
   }> = []
   for (const m of props.messages) {
-    for (const att of m.attachments || []) {
-      const url = props.fileUrlResolver(m, att)
-      if (!url) continue
+    const decryptor = props.fileDecryptor
+    // Zakładka Media: zdjęcia E2E z miniatury (kafelki), reszta z pełnego pliku.
+    const preview = decryptor && {
+      url: (msg: ChatMessage, meta: EncryptedFileMeta) =>
+        isPreviewImage(meta) ? decryptor.thumbUrl(msg, meta) : decryptor.url(msg, meta),
+    }
+    for (const entry of attachmentEntries(m, props.fileUrlResolver, preview || undefined)) {
+      if (!entry.url) continue
       list.push({
         message: m,
-        file: att,
-        url,
-        kind: mediaKind(att) ?? classifyAttachmentKind(att, '', m.type),
+        file: entry.file,
+        url: entry.url,
+        kind: entry.meta
+          ? attachmentEntryKind(entry)
+          : (mediaKind(entry.file) ?? attachmentEntryKind(entry, m.type)),
+        meta: entry.meta,
       })
     }
   }
@@ -1122,6 +1138,7 @@ const toggleSystemDetails = (id: string) => {
                     v-if="m.attachments.length"
                     :message="m"
                     :file-url-resolver="fileUrlResolver"
+                    :file-decryptor="fileDecryptor"
                   />
 
                   <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
@@ -1226,7 +1243,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyMedia', 'Brak zdjęć i filmów w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="mediaAttachments" layout="grid" />
+        <ChatAttachmentList :items="mediaAttachments" layout="grid" :file-decryptor="fileDecryptor" />
       </div>
     </div>
 
@@ -1235,7 +1252,7 @@ const toggleSystemDetails = (id: string) => {
         {{ t('chat.emptyFiles', 'Brak plików i nagrań audio w tym pokoju.') }}
       </div>
       <div v-else class="q-pa-sm">
-        <ChatAttachmentList :items="fileAttachments" />
+        <ChatAttachmentList :items="fileAttachments" :file-decryptor="fileDecryptor" />
       </div>
     </div>
 

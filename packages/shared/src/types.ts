@@ -7,6 +7,7 @@
  * Wartości słownikowe w bazie są po angielsku, etykiety polskie żyją w locale.
  */
 import type { ContentProvenance } from './provenance.js'
+import type { EncryptedFileMeta } from './crypto/chatCrypto.js'
 
 export type UserRole = 'user' | 'admin' | 'opiekun'
 export type PilgrimageStatus = 'draft' | 'published' | 'archived'
@@ -754,6 +755,8 @@ export interface ChatMessage {
   keyVersion?: number
   type: ChatMessageType
   attachments: string[]
+  /** ADR-0062: pliki z odszyfrowanej koperty (klucze tylko w pamięci, nigdy w cache). */
+  encryptedFiles?: EncryptedFileMeta[]
   linkUrls: string[]
   poll?: string
   roomType?: ChatRoomType

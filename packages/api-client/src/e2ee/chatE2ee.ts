@@ -6,7 +6,7 @@
 import {
   ChatCryptoError,
   createRecoveryBlob,
-  decryptMessage,
+  decryptMessageContent,
   encryptMessage,
   generateIdentity,
   generatePassphrase,
@@ -15,6 +15,8 @@ import {
   toNonExtractable,
   unwrapRoomKey,
   wrapRoomKey,
+  type EncryptedFileMeta,
+  type MessageContent,
 } from '@ordynariat/shared'
 import { ApiError } from '../http.js'
 import type { KeyStore } from './keyStore.js'
@@ -62,6 +64,14 @@ export interface CipherFields {
 }
 
 const MAX_WRAPS_PER_CALL = 100
+
+interface DecryptInput {
+  ciphertext?: string
+  iv?: string
+  keyVersion?: number
+  author: string
+  body?: string
+}
 
 export class ChatE2ee {
   private identity: { publicKey: string; privateKey: CryptoKey } | null = null
@@ -265,25 +275,27 @@ export class ChatE2ee {
     }
   }
 
-  async encrypt(room: string, text: string): Promise<CipherFields> {
+  async encrypt(room: string, text: string, files: EncryptedFileMeta[] = []): Promise<CipherFields> {
     const version =
       this.serverVersion.get(room) ?? (await this.deps.store.getLatestRoomVersion(this.userId, room))
     const key = version > 0 ? await this.deps.store.getRoomKey(this.userId, room, version) : null
     if (!key) throw new ChatCryptoError('no_key', 'Brak klucza pokoju na tym urządzeniu.')
-    const enc = await encryptMessage(key, text, { room, version, author: this.userId })
+    const enc = await encryptMessage(key, text, { room, version, author: this.userId }, files)
     return { ciphertext: enc.ciphertext, iv: enc.iv, keyVersion: version }
   }
 
   /** Wiadomości sprzed szyfrowania (`keyVersion` 0 / brak szyfrogramu) zwracają jawne `body`. */
-  async decrypt(
-    room: string,
-    msg: { ciphertext?: string; iv?: string; keyVersion?: number; author: string; body?: string },
-  ): Promise<string> {
+  async decrypt(room: string, msg: DecryptInput): Promise<string> {
+    return (await this.decryptContent(room, msg)).text
+  }
+
+  /** Treść i klucze plików z koperty (ADR-0062). */
+  async decryptContent(room: string, msg: DecryptInput): Promise<MessageContent> {
     const version = msg.keyVersion ?? 0
-    if (!msg.ciphertext || !msg.iv || version < 1) return msg.body ?? ''
+    if (!msg.ciphertext || !msg.iv || version < 1) return { text: msg.body ?? '', files: [] }
     const key = await this.loadKey(room, version)
     if (!key) throw new ChatCryptoError('no_key', 'Brak klucza do tej wiadomości.')
-    return decryptMessage(
+    return decryptMessageContent(
       key,
       { ciphertext: msg.ciphertext, iv: msg.iv },
       { room, version, author: msg.author },

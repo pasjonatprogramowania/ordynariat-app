@@ -165,9 +165,13 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     const uniqueTitle = `Zbiórka autokar E2E ${Date.now().toString(36)}`
     await titleInput.fill(uniqueTitle)
 
-    // Data ustawiona automatycznie na dzisiejszą (YYYY-MM-DD)
-    const todayIso = new Date().toISOString().slice(0, 10)
-    await expect(adminPage.getByTestId('attendance-date-input')).toHaveValue(todayIso)
+    // Domyślny termin to „teraz + 30 min” w strefie przeglądarki (ChatAttendanceDialog): pół godziny
+    // przed północą data to już jutro. `toISOString()` (UTC) rozjeżdżał się z aplikacją.
+    const deadlineDateIso = await adminPage.evaluate(() => {
+      const d = new Date(Date.now() + 30 * 60_000)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
+    await expect(adminPage.getByTestId('attendance-date-input')).toHaveValue(deadlineDateIso)
 
     // Picker godziny w popupie z widocznymi przyciskami Anuluj i Zatwierdź
     await adminPage.getByTestId('attendance-time-btn').click()

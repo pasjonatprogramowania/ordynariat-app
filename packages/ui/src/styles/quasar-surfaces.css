@@ -1655,6 +1655,23 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   grid-template-columns: 1fr;
 }
 
+/* Załączniki E2E (ADR-0062): przycisk „Odszyfruj” jak każda kontrolka dotykowa (AGENTS.md § 14). */
+.chat-att-pending-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Wiersz „Odszyfruj” / „brak klucza” na przezroczystym dymku mediów: kolory jak karta załącznika. */
+.chat-att-pending,
+.chat-att-locked {
+  background: var(--q-surface);
+  color: var(--q-text);
+  border: 1px solid var(--q-border);
+  border-radius: 12px;
+  padding: 4px 4px 4px 12px;
+  max-width: 100%;
+}
+
 .chat-att-album-cell {
   padding: 0;
   border: 0;

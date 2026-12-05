@@ -7,6 +7,9 @@
  * PBKDF2-SHA256 + AES-256-GCM dla kopii klucza prywatnego chronionej frazą.
  */
 
+import { z } from 'zod'
+import { CHAT_MAX_ATTACHMENT_BYTES } from '../constants.js'
+
 export type ChatCryptoErrorCode =
   'decrypt_failed' | 'unwrap_failed' | 'invalid_key' | 'bad_passphrase' | 'unsupported' | 'no_key'
 
@@ -69,13 +72,56 @@ const wrapInfo = (c: RoomKeyContext): Uint8Array<ArrayBuffer> =>
 export const generateRoomKey = (): Promise<CryptoKey> =>
   crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt'])
 
+const b64Bytes = (n: number) =>
+  z.string().refine((v) => {
+    try {
+      return fromB64(v).length === n
+    } catch {
+      return false
+    }
+  })
+
+/** Wpis pliku w kopercie (ADR-0062): klucz i nonce tylko w szyfrogramie wiadomości. */
+const mimeType = z
+  .string()
+  .max(127)
+  .regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i)
+/** Znaki sterujące i kierunku tekstu (np. U+202E) pozwalają podszyć rozszerzenie: `zdjecie\u202Efdp.exe`. */
+const CONTROL_CHARS_RE = /[\p{Cc}\p{Bidi_Control}]/gu
+
+const encryptedFileSchema = z.object({
+  id: z.string().regex(/^file\d{1,2}$/),
+  name: z
+    .string()
+    .max(255)
+    .transform((v) => v.replace(CONTROL_CHARS_RE, '')),
+  type: mimeType,
+  size: z.number().int().nonnegative().max(CHAT_MAX_ATTACHMENT_BYTES),
+  key: b64Bytes(32),
+  nonce: b64Bytes(8),
+  thumb: z.object({ id: z.string().regex(/^thumb\d{1,2}$/), nonce: b64Bytes(8), type: mimeType }).optional(),
+})
+export type EncryptedFileMeta = z.infer<typeof encryptedFileSchema>
+
+const envelopeSchema = z.object({
+  v: z.literal(1),
+  t: z.string(),
+  f: z.array(encryptedFileSchema).max(10).optional(),
+})
+
+export interface MessageContent {
+  text: string
+  files: EncryptedFileMeta[]
+}
+
 export const encryptMessage = async (
   roomKey: CryptoKey,
   text: string,
   ctx: MessageContext,
+  files: EncryptedFileMeta[] = [],
 ): Promise<EncryptedPayload> => {
   const iv = randomBytes(IV_BYTES)
-  const plain = enc.encode(JSON.stringify({ v: 1, t: text }))
+  const plain = enc.encode(JSON.stringify(files.length ? { v: 1, t: text, f: files } : { v: 1, t: text }))
   const ct = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: messageAad(ctx) },
     roomKey,
@@ -84,24 +130,30 @@ export const encryptMessage = async (
   return { ciphertext: toB64(new Uint8Array(ct)), iv: toB64(iv) }
 }
 
-export const decryptMessage = async (
+/** Treść i klucze plików; koperta niezgodna ze schematem (np. od złośliwego członka) = `decrypt_failed`. */
+export const decryptMessageContent = async (
   roomKey: CryptoKey,
   payload: EncryptedPayload,
   ctx: MessageContext,
-): Promise<string> => {
+): Promise<MessageContent> => {
   try {
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: fromB64(payload.iv), additionalData: messageAad(ctx) },
       roomKey,
       fromB64(payload.ciphertext),
     )
-    const parsed = JSON.parse(dec.decode(plain)) as { v?: number; t?: unknown }
-    if (parsed.v !== 1 || typeof parsed.t !== 'string') throw new Error('format')
-    return parsed.t
+    const parsed = envelopeSchema.parse(JSON.parse(dec.decode(plain)))
+    return { text: parsed.t, files: parsed.f ?? [] }
   } catch {
     throw new ChatCryptoError('decrypt_failed', 'Nie można odszyfrować wiadomości.')
   }
 }
+
+export const decryptMessage = async (
+  roomKey: CryptoKey,
+  payload: EncryptedPayload,
+  ctx: MessageContext,
+): Promise<string> => (await decryptMessageContent(roomKey, payload, ctx)).text
 
 export const generateIdentity = async (): Promise<Identity> => {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])

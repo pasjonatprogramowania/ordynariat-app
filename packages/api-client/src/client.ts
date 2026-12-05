@@ -9,6 +9,9 @@ import type { RawRecord } from '@ordynariat/shared'
 import { ApiError, request, type RequestOptions } from './http.js'
 import { isTokenExpired } from './session.js'
 
+/** Zapas przed wygaśnięciem tokenu plików (180 s): obraz ładowany chwilę po renderze też się otworzy. */
+const FILE_TOKEN_MARGIN_MS = 30_000
+
 export interface ListResult<T> {
   page: number
   perPage: number
@@ -36,6 +39,8 @@ export interface PocketBaseClientConfig extends PocketBaseClientOptions {
 
 export class PocketBaseClient {
   private token: string
+  /** Token plików chronionych (ważny 180 s), patrz `ensureFileToken`. */
+  private fileToken = ''
   private readonly options: PocketBaseClientOptions
 
   /** Wywoływane po odpowiedzi 401 - podpina się je w store sesji (F-08). */
@@ -60,6 +65,29 @@ export class PocketBaseClient {
 
   setToken(token: string): void {
     this.token = token
+    this.fileToken = ''
+  }
+
+  /**
+   * Token plików chronionych (`protected: true`: załączniki czatu, dokumenty, pliki aktualności).
+   * PocketBase nie przyjmuje tokenu sesji w `?token=` (odpowiada 404); plik podpisuje osobny token
+   * z `POST /api/files/token`, ważny 180 s. Odświeżamy go, gdy zostało mniej niż 30 s.
+   * Błąd pobrania nie przerywa widoku: `fileUrl` wraca wtedy do tokenu sesji.
+   */
+  async ensureFileToken(): Promise<string> {
+    if (this.fileToken && !isTokenExpired(this.fileToken, Date.now() + FILE_TOKEN_MARGIN_MS))
+      return this.fileToken
+    if (!this.token) return ''
+    try {
+      const response = await this.send<{ token?: unknown }>('/api/files/token', {
+        method: 'POST',
+        token: this.token,
+      })
+      this.fileToken = typeof response?.token === 'string' ? response.token : ''
+    } catch {
+      this.fileToken = ''
+    }
+    return this.fileToken
   }
 
   /**
@@ -68,7 +96,7 @@ export class PocketBaseClient {
    * kolekcji decydują o dostępie - helper tylko buduje adres.
    */
   fileUrl(collection: string, recordId: string, filename: string): string {
-    return buildFileUrl(this.baseUrl, collection, recordId, filename, this.token)
+    return buildFileUrl(this.baseUrl, collection, recordId, filename, this.fileToken || this.token)
   }
 
   private async send<T>(path: string, options: RequestOptions): Promise<T> {

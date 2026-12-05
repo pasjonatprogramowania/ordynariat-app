@@ -722,35 +722,48 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
     )
     assert.ok(pushBoxAdmin.body.items.length >= 1, 'niewyciszony admin dostaje wpis w push outbox')
 
-    // (h) Przesyłanie załączników w dowolnej formie (PDF, PNG, MP3, MP4, TXT, ZIP, GPX) w jednej wiadomości
-    const form = new FormData()
-    form.append('room', g1Room.id)
-    form.append('pilgrimage', pilgrimage.id)
-    form.append('group', g1.id)
-    form.append('type', 'file')
-    // ADR-0060: podpis załączników też jest szyfrogramem (same pliki zostają jawne do osobnego PR).
-    for (const [k, v] of Object.entries(await enc(base, su, g1Room.id, p1.user.id, 'upload')))
-      form.append(k, String(v))
-    form.append('attachments', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'instrukcja.pdf')
-    form.append(
-      'attachments',
-      new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
-      'mapa.png',
-    )
-    form.append('attachments', new Blob(['ID3-audio'], { type: 'audio/mpeg' }), ' rozważanie.mp3')
-    form.append('attachments', new Blob(['ftypisom'], { type: 'video/mp4' }), 'relacja.mp4')
-    form.append('attachments', new Blob(['<gpx></gpx>'], { type: 'application/gpx+xml' }), 'szlak.gpx')
-    form.append('attachments', new Blob(['PK\x03\x04'], { type: 'application/zip' }), 'archiwum.zip')
-    form.append('attachments', new Blob(['Notatka tekstowa'], { type: 'text/plain' }), 'notatka.txt')
+    // (h) Załączniki E2E (ADR-0062): plik szyfrowany na urządzeniu, w magazynie tylko `file<i>.bin` bez typu i nazwy.
+    const uploadAttachments = async (files, withCipher) => {
+      const form = new FormData()
+      form.append('room', g1Room.id)
+      form.append('pilgrimage', pilgrimage.id)
+      form.append('group', g1.id)
+      form.append('type', 'file')
+      if (withCipher)
+        for (const [k, v] of Object.entries(await enc(base, su, g1Room.id, p1.user.id, 'upload')))
+          form.append(k, String(v))
+      for (const [blob, name] of files) form.append('attachments', blob, name)
+      const res = await fetch(`${base}/api/collections/chat_messages/records`, {
+        method: 'POST',
+        headers: { Authorization: p1.token },
+        body: form,
+      })
+      return { status: res.status, body: await res.json() }
+    }
+    const sealed = (tag) => new Blob([`ct-${tag}-${'x'.repeat(64)}`], { type: 'application/octet-stream' })
 
-    const uploadRes = await fetch(`${base}/api/collections/chat_messages/records`, {
-      method: 'POST',
-      headers: { Authorization: p1.token },
-      body: form,
-    })
-    assert.equal(uploadRes.status, 200, 'PocketBase przyjmuje wieloformatowe załączniki czatu')
-    const uploadedMsg = await uploadRes.json()
-    assert.equal(uploadedMsg.attachments.length, 7, 'wszystkie 7 załączników zapisane w rekordzie')
+    const plainUpload = await uploadAttachments(
+      [[new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'instrukcja.pdf']],
+      false,
+    )
+    assert.equal(plainUpload.status, 400, 'jawny załącznik bez szyfrogramu (stary klient) odrzucony')
+    assert.match(JSON.stringify(plainUpload.body), /Zaktualizuj aplikację/)
+
+    const namedUpload = await uploadAttachments([[sealed('a'), 'mapa.png']], true)
+    assert.equal(namedUpload.status, 400, 'załącznik o nazwie innej niż .bin (jawna nazwa pliku) odrzucony')
+
+    const uploadRes = await uploadAttachments(
+      Array.from({ length: 7 }, (_, i) => [sealed(i), `file${i}.bin`]),
+      true,
+    )
+    assert.equal(uploadRes.status, 200, JSON.stringify(uploadRes.body))
+    const uploadedMsg = uploadRes.body
+    assert.equal(
+      uploadedMsg.attachments.length,
+      7,
+      'wszystkie 7 zaszyfrowanych załączników zapisane w rekordzie',
+    )
+    for (const name of uploadedMsg.attachments) assert.match(name, /^file\d+_[a-z0-9]{10}\.bin$/)
 
     // (i) Dokumenty pielgrzymki (E11-12): wieloformatowe pliki (DOCX, PNG, MP3) oraz link zewnętrzny
     for (const [docName, fileName, mime, bytes] of [

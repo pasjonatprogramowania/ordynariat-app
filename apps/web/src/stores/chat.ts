@@ -7,6 +7,7 @@ import {
   createChatRepositories,
   createIndexedDbKeyStore,
   decryptMessages,
+  sealAttachments,
 } from '@ordynariat/api-client'
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { writeQueue } from '@/app/queue'
@@ -28,6 +29,7 @@ import {
   type ChatRoomPref,
 } from '@ordynariat/shared'
 import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
+import { makeChatThumbnail } from '@ordynariat/ui/utils/image'
 import { sessionClient, useSessionStore } from './session'
 import { usePilgrimageStore } from './pilgrimage'
 import { chatUnreadTotal } from './chatUnread'
@@ -279,7 +281,7 @@ export const useChatStore = defineStore('chat', () => {
   const sendFiles = async (
     roomId: string,
     files: File[],
-    type: 'image' | 'video' | 'audio' | 'file',
+    _type: 'image' | 'video' | 'audio' | 'file',
     body = '',
     opts?: { replyTo?: string; mentions?: string[] },
   ) => {
@@ -293,28 +295,29 @@ export const useChatStore = defineStore('chat', () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return { ok: false as const, error: { kind: 'network', message: 'Brak połączenia', retryable: true } }
     }
-    // Podpis pod załącznikiem szyfrujemy; sam plik jest jawny do czasu osobnego zadania (ADR-0060).
-    let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>> | undefined
-    if (body.trim()) {
-      await e2ee.ensureRoom(roomId)
-      try {
-        const engine = getE2ee()
-        if (!engine) return e2eeError(false)
-        cipher = await engine.encrypt(roomId, body)
-      } catch {
-        return e2eeError(true)
-      }
+    // ADR-0062: pliki i podpis szyfrowane na urządzeniu; serwer dostaje tylko `file<i>.bin`,
+    // a nazwy, typy i klucze plików są w kopercie szyfrogramu (rodzaj pliku też: `type` z koperty).
+    await e2ee.ensureRoom(roomId)
+    let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
+    let sealed: Awaited<ReturnType<typeof sealAttachments>>
+    try {
+      const engine = getE2ee()
+      if (!engine) return e2eeError(false)
+      sealed = await sealAttachments(files, makeChatThumbnail)
+      cipher = await engine.encrypt(roomId, body, sealed.files)
+    } catch {
+      return e2eeError(true)
     }
     const res = await getRepos().messages.sendWithFiles({
       room: roomId,
-      body: cipher ? '' : body,
+      body: '',
       cipher,
-      type,
+      type: 'file',
       pilgrimage: room.pilgrimage,
       group: room.group,
       replyTo: opts?.replyTo,
       mentions: opts?.mentions,
-      files,
+      files: sealed.uploads,
     })
     if (res.ok) {
       if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
@@ -322,7 +325,8 @@ export const useChatStore = defineStore('chat', () => {
       if (!exists)
         messagesByRoom.value[roomId].push({
           ...res.data,
-          body: cipher ? body : res.data.body,
+          body,
+          encryptedFiles: sealed.files,
           _state: 'sent',
         })
       room.lastMessageAt = res.data.created || new Date().toISOString()
@@ -347,7 +351,7 @@ export const useChatStore = defineStore('chat', () => {
         if (!decoded.ok || !decoded.data.room) return
         const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
         // Nowa wersja klucza (rotacja) mogła jeszcze do nas nie dotrzeć — dociągnij klucze pokoju.
-        if (msg.ciphertext && !msg.body && msg.type === 'text') void e2ee.ensureRoom(msg.room)
+        if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
         if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
         const list = messagesByRoom.value[msg.room]!
         const i = list.findIndex((m) => m.id === msg.id)

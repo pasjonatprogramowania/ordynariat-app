@@ -3,6 +3,7 @@
  * Dowód: serwer, API i lokalny magazyn nie zawierają jawnej treści, a uczestnik pokoju
  * odczytuje ją po przeładowaniu i na nowym urządzeniu po wpisaniu kodu odzyskiwania.
  */
+import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { findPilgrimageId } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
@@ -171,6 +172,10 @@ const createIsolatedRoom = async (
     },
   }
 }
+
+/** Najmniejszy poprawny PNG (1×1) — przeglądarka zrobi z niego miniaturę WebP. */
+const PNG_1X1 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 const openRoom = async (page: Page, roomId: string): Promise<void> => {
   await page.goto(`/chat/${roomId}`)
@@ -374,5 +379,92 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     } finally {
       await adminCtx.close()
     }
+  })
+
+  test('załączniki (ADR-0062): serwer i magazyn mają tylko szyfrogram, uczestnik widzi oryginał', async ({
+    page,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+
+    const marker = `TEST-E2E-ATT-${Date.now().toString(36)}`
+    const fileName = `Notatka ${marker}.txt`
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+    await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+      timeout: 15_000,
+    })
+
+    // 1. Wysyłka dokumentu i zdjęcia (zdjęcie dostaje zaszyfrowaną miniaturę z urządzenia).
+    await page.locator('input[type="file"][multiple]').setInputFiles([
+      { name: fileName, mimeType: 'text/plain', buffer: Buffer.from(marker.repeat(50)) },
+      { name: `foto-${marker}.png`, mimeType: 'image/png', buffer: Buffer.from(PNG_1X1, 'base64') },
+    ])
+    const [sendRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    expect(sendRes.status()).toBe(200)
+    const upload = sendRes.request().postDataBuffer()?.toString('latin1') ?? ''
+    expect(upload, 'multipart bez treści i nazw plików').not.toContain(marker)
+    const stored = (await sendRes.json()) as {
+      id: string
+      type: string
+      attachments: string[]
+      ciphertext: string
+    }
+    expect(stored.type).toBe('file')
+    expect(stored.ciphertext.length).toBeGreaterThan(20)
+    expect([...stored.attachments].sort()).toEqual([
+      expect.stringMatching(/^file0_[a-z0-9]{10}\.bin$/),
+      expect.stringMatching(/^file1_[a-z0-9]{10}\.bin$/),
+      expect.stringMatching(/^thumb1_[a-z0-9]{10}\.bin$/),
+    ])
+
+    // 2. Plik w magazynie (pobrany przez API z tokenem pliku) to szyfrogram.
+    const tokenRes = await request.post('/api/files/token', { headers: { Authorization: auth.token } })
+    const fileToken = ((await tokenRes.json()) as { token: string }).token
+    const file0 = stored.attachments.find((n) => n.startsWith('file0_'))!
+    const rawRes = await request.get(`/api/files/chat_messages/${stored.id}/${file0}?token=${fileToken}`)
+    expect(rawRes.ok()).toBe(true)
+    const raw = await rawRes.body()
+    expect(raw.length, 'szyfrogram = treść + 16 B znacznika GCM').toBe(marker.length * 50 + 16)
+    expect(raw.toString('latin1')).not.toContain(marker)
+
+    // 3. Uczestnik widzi nazwę z koperty i odszyfrowaną treść (objectURL), zdjęcie z miniatury.
+    const bubble = page.getByTestId(`chat-msg-${stored.id}`)
+    await expect(bubble.getByTestId('chat-att-file')).toContainText(fileName, { timeout: 15_000 })
+    const href = await bubble.getByTestId('chat-file-download-btn').getAttribute('href')
+    expect(href).toMatch(/^blob:/)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      bubble.getByTestId('chat-file-download-btn').click(),
+    ])
+    expect(download.suggestedFilename()).toBe(fileName)
+    expect(readFileSync(await download.path(), 'utf8')).toBe(marker.repeat(50))
+    await expect(bubble.locator('[data-testid="chat-att-image"] img')).toHaveAttribute('src', /^blob:/)
+    await expect(bubble).not.toContainText('.bin')
+
+    // 4. Po przeładowaniu działa z cache (koperta zaszyfrowana); IndexedDB bez treści i nazw plików.
+    await page.reload()
+    await expect(page.getByTestId(`chat-msg-${stored.id}`).getByTestId('chat-att-file')).toContainText(
+      fileName,
+      {
+        timeout: 15_000,
+      },
+    )
+    expect(await dumpIndexedDb(page), 'IndexedDB bez treści i nazw załączników').not.toContain(marker)
   })
 })

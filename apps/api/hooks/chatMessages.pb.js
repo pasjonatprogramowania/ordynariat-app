@@ -160,6 +160,21 @@ onRecordCreateRequest((e) => {
   if (Array.isArray(files) && files.length > helpers.MAX_ATTACHMENTS) {
     fail('Zbyt wiele załączników.')
   }
+  // ADR-0062: plik szyfruje klient (klucz w kopercie szyfrogramu); w magazynie tylko `file<i>.bin` / `thumb<i>.bin`,
+  // bez jawnej nazwy i typu. Jawny załącznik pochodzi ze starej wersji aplikacji.
+  var uploads = []
+  try {
+    uploads = rec.getUnsavedFiles('attachments') || []
+  } catch (_e) {
+    uploads = []
+  }
+  if (uploads.length > 0) {
+    if (!encrypted) fail('Załączniki muszą być zaszyfrowane. Zaktualizuj aplikację i spróbuj ponownie.')
+    for (var fi = 0; fi < uploads.length; fi++) {
+      var original = String(uploads[fi].originalName || uploads[fi].name || '')
+      if (!/^(file|thumb)\d{1,2}\.bin$/.test(original)) fail('Nieprawidłowy zaszyfrowany załącznik.')
+    }
+  }
 
   e.next()
 }, 'chat_messages')

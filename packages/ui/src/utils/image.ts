@@ -27,6 +27,16 @@ export async function toWebpFile(file: File, maxSide = 1600, quality = 0.85): Pr
 }
 
 /**
+ * Miniatura zdjęcia do czatu E2E (ADR-0062): WebP ≤ 320 px, szyfrowana razem z plikiem.
+ * Brak miniatury (`undefined`), gdy to nie zdjęcie albo konwersja się nie udała.
+ */
+export async function makeChatThumbnail(file: File): Promise<Blob | undefined> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return undefined
+  const thumb = await toWebpFile(file, 320, 0.7)
+  return thumb === file ? undefined : thumb
+}
+
+/**
  * Pobranie zdjęcia: przechowywane WebP jest lokalnie konwertowane do PNG.
  * Zwykłe pliki (PNG/JPG) pobieramy bez konwersji.
  */
