@@ -520,4 +520,125 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     expect(mobileErrors).toEqual([])
     await mobileCtx.close()
   })
+  test('obecność QR bez kamery (#364): token wprost do skanera — ważny, zły, z innego sprawdzenia, powtórny, po terminie', async ({
+    browser,
+    request,
+    browserName,
+  }) => {
+    // Atrapa kamery opiera się na `canvas.captureStream` (Chromium); CI uruchamia ten plik w Chromium.
+    test.skip(browserName !== 'chromium', 'atrapa kamery tylko w Chromium')
+    test.slow()
+    const adminAuth = await resolveAdminAuth(request)
+    const userAuth = await resolvePilgrimAuth(request)
+    test.skip(!adminAuth || !userAuth, 'Brak kont testowych demo/E2E_ADMIN_EMAIL')
+    if (!adminAuth || !userAuth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
+    const rooms = (await (
+      await request.get(
+        `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pilgrimageId}" && group = ""`)}`,
+        { headers: { Authorization: userAuth.token } },
+      )
+    ).json()) as { items: Array<{ id: string }> }
+    const roomId = rooms.items[0]!.id
+    const admin = { Authorization: adminAuth.token }
+    const pilgrim = { Authorization: userAuth.token }
+    const createCheck = async (title: string, deadlineMs: number) => {
+      const res = await request.post('/api/ordynariat/chat/attendance', {
+        headers: admin,
+        data: {
+          room: roomId,
+          title,
+          deadline: new Date(Date.now() + deadlineMs).toISOString(),
+          userIds: [userAuth.record.id],
+        },
+      })
+      expect(res.status(), await res.text()).toBe(200)
+      return (await res.json()) as { id: string; qrToken: string }
+    }
+    const confirmApi = (checkId: string, code: string) =>
+      request.post(`/api/ordynariat/chat/attendance/${checkId}/confirm`, { headers: pilgrim, data: { code } })
+
+    const uniqueTitle = `QR ${Date.now().toString(36)}`
+    const check = await createCheck(uniqueTitle, 60 * 60_000)
+    const other = await createCheck(`${uniqueTitle} B`, 60 * 60_000)
+    expect(check.qrToken).toMatch(/^.{24}$/)
+
+    // Skaner dostaje wartość z `window.__qrValue` — ta sama ścieżka co po zdekodowaniu klatki kamery.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    try {
+      const page = await ctx.newPage()
+      await page.addInitScript(() => {
+        const win = window as unknown as { __qrValue?: string }
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: {
+            getUserMedia: async () => {
+              const canvas = document.createElement('canvas')
+              canvas.width = 64
+              canvas.height = 64
+              // Bez narysowanej klatki strumień nie ma wymiarów i skaner nigdy nie startuje.
+              const ctx = canvas.getContext('2d')
+              if (ctx) {
+                ctx.fillStyle = '#ffffff'
+                ctx.fillRect(0, 0, 64, 64)
+              }
+              return canvas.captureStream(15)
+            },
+          },
+        })
+        Object.defineProperty(window, 'BarcodeDetector', {
+          configurable: true,
+          writable: true,
+          value: class FakeBarcodeDetector {
+            async detect() {
+              return win.__qrValue ? [{ rawValue: win.__qrValue }] : []
+            }
+          },
+        })
+      })
+      await seedWebSession(page, userAuth, pilgrimageId)
+      await page.goto(`/chat/${roomId}`)
+      await ackE2eeDialog(page)
+      const card = page.getByTestId('chat-attendance-card').filter({ hasText: uniqueTitle }).first()
+      await expect(card).toBeVisible({ timeout: 15_000 })
+
+      const scan = async (value: string) => {
+        await page.evaluate((v) => {
+          ;(window as unknown as { __qrValue?: string }).__qrValue = v
+        }, value)
+        const [res] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().endsWith(`/attendance/${check.id}/confirm`) && r.request().method() === 'POST',
+          ),
+          card.getByTestId('attendance-confirm-btn').click(),
+        ])
+        return res
+      }
+
+      // Zły kod i kod z innego sprawdzenia: 400 invalid_qr, obecność nie zapisana.
+      expect((await scan('zly-kod-zly-kod-zly-kod-')).status()).toBe(400)
+      expect((await scan(other.qrToken)).status()).toBe(400)
+      await expect(card.getByTestId('attendance-my-status')).not.toContainText(/Obecny/i)
+
+      // Ważny token: 200, status „Obecny”.
+      expect((await scan(check.qrToken)).status()).toBe(200)
+      await expect(card.getByTestId('attendance-my-status')).toContainText(/Obecny|autobusie/i, {
+        timeout: 10_000,
+      })
+    } finally {
+      await ctx.close()
+    }
+
+    // Powtórny skan: idempotentny (200), wpis zostaje „present”.
+    const again = await confirmApi(check.id, check.qrToken)
+    expect(again.status()).toBe(200)
+    expect(((await again.json()) as { status: string }).status).toBe('present')
+
+    // Po terminie: 409 deadline_passed (czekamy na zegar serwera pollingiem, bez sleep).
+    const short = await createCheck(`${uniqueTitle} C`, 2_000)
+    await expect
+      .poll(async () => (await confirmApi(short.id, short.qrToken)).status(), { timeout: 15_000 })
+      .toBe(409)
+  })
 })
