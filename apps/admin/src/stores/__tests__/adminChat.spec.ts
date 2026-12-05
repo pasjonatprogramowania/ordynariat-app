@@ -4,6 +4,7 @@ import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
+  messagesRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   activeId: 'pg1',
   sendWithFiles: vi.fn(async (p: { room: string }) => ({
     ok: true as const,
@@ -112,6 +113,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     createChatRepositories: () => ({
       rooms: { listByPilgrimage: mocks.roomsList },
       messages: {
+        remove: mocks.messagesRemove,
         list: vi.fn(async (roomId: string) => ({
           ok: true,
           data: mocks.sharedRooms.has(roomId)
@@ -222,6 +224,33 @@ describe('useAdminChatStore', () => {
     expect(sent.files.map((f) => f.name)).toEqual(['file0.bin'])
     const local = store.messagesByRoom['r-g1']?.find((m) => m.id === 'm-file')
     expect(local?.encryptedFiles?.[0]).toMatchObject({ id: 'file0', name: 'komunikat.pdf' })
+  })
+
+  // ADR-0063: moderacja w panelu — nagrobek lokalnie po zgodzie serwera.
+  it('deleteMessage zamienia wiadomość w nagrobek', async () => {
+    const store = useAdminChatStore()
+    store.messagesByRoom['r1'] = [
+      {
+        id: 'm-x',
+        room: 'r1',
+        author: 'u2',
+        authorName: 'Anna N.',
+        body: 'Tajne',
+        ciphertext: 'Y3Q=',
+        type: 'text',
+        attachments: ['file0.bin'],
+        linkUrls: [],
+        pilgrimage: 'pg1',
+        dmParticipants: [],
+        mentions: [],
+      },
+    ]
+    const res = await store.deleteMessage('m-x')
+    expect(res.ok).toBe(true)
+    expect(mocks.messagesRemove).toHaveBeenCalledWith('m-x')
+    expect(store.messagesByRoom['r1']?.[0]).toMatchObject({ body: '', attachments: [] })
+    expect(store.messagesByRoom['r1']?.[0]?.deletedAt).toBeTruthy()
+    expect(store.messagesByRoom['r1']?.[0]?.ciphertext).toBeUndefined()
   })
 
   it('dekoduje zdarzenia SSE chat_messages w panelu admina przez toChatMessage', async () => {

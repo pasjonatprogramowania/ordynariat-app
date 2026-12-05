@@ -92,6 +92,8 @@
         "body": "text",
         "ciphertext": "text",
         "created": "autodate",
+        "deleted_at": "date",
+        "deleted_by": "relation",
         "dm_participants": "relation",
         "group": "relation",
         "iv": "text",
@@ -119,7 +121,7 @@
       "viewRule": "@request.auth.id != \"\" && ((@request.auth.is_superadmin = true && room_type != \"direct\") || (room_type != \"direct\" && group = \"\" && @collection.participants.pilgrimage ?= pilgrimage && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && group != \"\" && @collection.participants.group ?= group && @collection.participants.user ?= @request.auth.id && @collection.participants.status != \"cancelled\") || (room_type != \"direct\" && (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && group != \"\" && @request.auth.guardian_group = group && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && group = \"\" && (@request.auth.role = \"opiekun\" && @request.auth.assigned_pilgrimage = pilgrimage)) || (room_type != \"direct\" && (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)) || (room_type = \"direct\" && dm_participants:length > 0 && dm_participants.id ?= @request.auth.id))",
       "createRule": "@request.auth.id != \"\"",
       "updateRule": null,
-      "deleteRule": "author = @request.auth.id || (@request.auth.role = \"admin\" && room.pilgrimage = @request.auth.assigned_pilgrimage && room_type != \"direct\") || (@request.auth.is_superadmin = true && room_type != \"direct\")"
+      "deleteRule": null
     },
     "chat_pins": {
       "type": "base",

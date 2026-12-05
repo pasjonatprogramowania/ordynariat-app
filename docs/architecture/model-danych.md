@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji fe0208b 2026-12-04 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 342fae0 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -620,6 +620,8 @@ erDiagram
         text body
         text ciphertext
         autodate created
+        date deleted_at
+        relation deleted_by "-> users"
         relation dm_participants "-> users"
         relation group "-> groups"
         text iv
@@ -1122,6 +1124,7 @@ erDiagram
     users ||--o{ chat_attendance_tokens : created_by
     users ||--o{ chat_key_backups : user
     users ||--o{ chat_messages : author
+    users ||--o{ chat_messages : deleted_by
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
     users ||--o{ chat_polls : author
@@ -1184,6 +1187,8 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_messages.body | text | nie | brak danych osobowych |
 | chat_messages.ciphertext | text | nie | brak danych osobowych |
 | chat_messages.created | autodate | nie | brak danych osobowych |
+| chat_messages.deleted_at | date | nie | brak danych osobowych |
+| chat_messages.deleted_by | relation | nie | brak danych osobowych |
 | chat_messages.dm_participants | relation | nie | brak danych osobowych |
 | chat_messages.group | relation | nie | brak danych osobowych |
 | chat_messages.iv | text | nie | brak danych osobowych |

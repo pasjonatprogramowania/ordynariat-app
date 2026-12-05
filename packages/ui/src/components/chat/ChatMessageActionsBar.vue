@@ -14,6 +14,7 @@ defineProps<{
   message: ChatMessage | null
   canPin?: boolean
   canPublishNews?: boolean
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   (e: 'copy'): void
   (e: 'pin'): void
   (e: 'publishNews'): void
+  (e: 'delete'): void
   (e: 'close'): void
 }>()
 
@@ -78,6 +80,17 @@ const { t } = useChatText()
       :label="t('chat.publishAsNews', 'Opublikuj')"
       data-testid="chat-action-publish-news"
       @click="emit('publishNews')"
+    />
+    <QBtn
+      v-if="canDelete"
+      flat
+      no-caps
+      stack
+      icon="mdi-delete-outline"
+      class="chat-action-btn"
+      :label="t('chat.delete.action', 'Usuń')"
+      data-testid="chat-action-delete"
+      @click="emit('delete')"
     />
     <QBtn
       flat

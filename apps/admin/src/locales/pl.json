@@ -909,6 +909,13 @@
       "search": "Szukaj osoby",
       "empty": "Brak osób do dodania — wszyscy są już w tej grupie.",
       "add": "Dodaj"
+    },
+    "delete": {
+      "action": "Usuń",
+      "tombstone": "Wiadomość usunięta",
+      "title": "Usunąć wiadomość?",
+      "body": "Wiadomość zniknie u wszystkich w tym pokoju. Tego nie da się cofnąć.",
+      "confirm": "Usuń"
     }
   },
   "viewMode": {

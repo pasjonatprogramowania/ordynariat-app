@@ -185,6 +185,12 @@ const handleConfirmAttendance = async (payload: { checkId: string; code: string 
   }
 }
 
+/** ADR-0063: usunięcie wiadomości (nagrobek) — potwierdzenie jest już w panelu. */
+const handleDeleteMessage = async (messageId: string): Promise<void> => {
+  const res = await chat.deleteMessage?.(messageId)
+  if (res && !res.ok) Notify.create({ type: 'negative', message: 'Nie udało się usunąć wiadomości.' })
+}
+
 /** Ręczne dopisywanie osób do grupy pokoju (ADR-0053) — admin i opiekun grupy. */
 const handleAddGroupMembers = async (userIds: string[]): Promise<void> => {
   const res = await chat.addGroupMembers?.(roomId.value, userIds)
@@ -339,6 +345,7 @@ const handleOpenDirect = async (userId: string) => {
     @create-pin="handleCreatePin"
     @update-pin="handleUpdatePin"
     @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
+    @delete-message="handleDeleteMessage"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"

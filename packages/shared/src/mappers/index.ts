@@ -1146,6 +1146,8 @@ export const toChatMessage = (record: unknown): Result<ChatMessage> => {
     mentions: parseStringList(raw.mentions),
     systemKind: toSystemKind(raw.system_kind),
     systemMeta,
+    deletedAt: text(raw.deleted_at),
+    deletedBy: text(raw.deleted_by),
     created: timestamp(raw.created),
     updated: timestamp(raw.updated),
   })
