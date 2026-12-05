@@ -21,7 +21,7 @@ const scroller = ref<{ reset: () => void } | null>(null)
 
 /** Modlitwy w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
 const rows = computed(() =>
-  rankSearchHits(library.prayers.items, library.prayers.appliedQuery, prayerSearchFields),
+  rankSearchHits(library.prayers.items, library.prayers.itemsQuery, prayerSearchFields),
 )
 
 const sortOptions = computed(() => [

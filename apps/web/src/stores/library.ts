@@ -10,7 +10,7 @@
  */
 import { defineStore } from 'pinia'
 import { normalizeSearchText } from '@ordynariat/shared'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type {
   MapPoint,
   Paginated,
@@ -125,8 +125,8 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   const loading = ref(false)
   const error = ref<string | null>(null)
   const query = ref('')
-  /** Fraza, dla której wczytano wyniki (po debounce); ranking używa tej, nie `query`. */
-  const appliedQuery = ref('')
+  /** Fraza, dla której wczytano `items`. Zmienia się razem z nimi, więc ranking nigdy nie miesza starych wyników z nową frazą. */
+  const itemsQuery = ref('')
   const sort = ref('')
   const category = ref('')
   let pilgrimageId = ''
@@ -135,14 +135,34 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
 
   const hasMore = computed(() => page.value < totalPages.value)
 
+  /** Czeka, aż trwające żądanie listy się skończy (przez watch, bez odpytywania). */
+  const whenIdle = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (!loading.value) {
+        resolve()
+        return
+      }
+      const stop = watch(loading, (busy) => {
+        if (busy) return
+        stop()
+        resolve()
+      })
+    })
+
   /**
    * Przy aktywnej frazie wczytuje wszystkie strony kandydatów, bo ranking musi
-   * widzieć cały wynik. Przerywa się, gdy fraza zmieniła się w trakcie.
+   * widzieć cały wynik. Czeka na trwające żądanie zamiast je pomijać, a przerywa,
+   * gdy fraza zmieniła się albo strony się skończyły. Postęp liczy się po zmianie
+   * numeru strony, więc żądanie przerwane przez inne nie zjada limitu.
    */
   const loadAllCandidates = async (value: string): Promise<void> => {
-    for (let loaded = 1; loaded < MAX_SEARCH_PAGES; loaded += 1) {
+    let fetched = 1
+    while (fetched < MAX_SEARCH_PAGES) {
+      await whenIdle()
       if (!hasMore.value || error.value || query.value.trim() !== value) return
+      const before = page.value
       await load(pilgrimageId)
+      if (page.value !== before) fetched += 1
     }
   }
 
@@ -188,22 +208,19 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       return [...existing, ...unique]
     }
     items.value = options.reset ? merge([], result.data.items) : merge(items.value, result.data.items)
+    if (options.reset) itemsQuery.value = search
     page.value = result.data.page
     totalPages.value = result.data.totalPages
-  }
-
-  /** Wczytuje od nowa stronę pierwszą; przy aktywnej frazie dociąga wszystkich kandydatów. */
-  const reloadFirstPage = async (): Promise<void> => {
-    await load(pilgrimageId, { reset: true })
-    if (appliedQuery.value) await loadAllCandidates(appliedQuery.value)
+    // Każde wejście do listy z aktywną frazą (wyszukiwanie, zmiana sortu, ponowne wejście
+    // do widoku) dociąga kandydatów, zanim ranking dostanie pełny zbiór.
+    if (options.reset && search) await loadAllCandidates(search)
   }
 
   /** Nowa fraza = od nowa od strony pierwszej. */
   const search = async (value: string): Promise<void> => {
     query.value = value
-    appliedQuery.value = value.trim()
     if (!started) return
-    await reloadFirstPage()
+    await load(pilgrimageId, { reset: true })
   }
 
   /** Zmiana porządku unieważnia wczytane strony — lista rusza od nowa. */
@@ -214,7 +231,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     items.value = []
     page.value = 0
     totalPages.value = 0
-    await reloadFirstPage()
+    await load(pilgrimageId, { reset: true })
   }
 
   /** Zmiana kategorii unieważnia wczytane strony - lista rusza od nowa. */
@@ -225,7 +242,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     items.value = []
     page.value = 0
     totalPages.value = 0
-    await reloadFirstPage()
+    await load(pilgrimageId, { reset: true })
   }
 
   return {
@@ -235,7 +252,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     loading,
     error,
     query,
-    appliedQuery,
+    itemsQuery,
     sort,
     category,
     hasMore,

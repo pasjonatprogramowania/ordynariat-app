@@ -21,7 +21,7 @@ const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
 
 /** Pieśni w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
-const rows = computed(() => rankSearchHits(library.songs.items, library.songs.appliedQuery, songSearchFields))
+const rows = computed(() => rankSearchHits(library.songs.items, library.songs.itemsQuery, songSearchFields))
 
 /** Pierwsze akordy pieśni w znormalizowanej notacji (`h` → `Bm`, `e` → `Em`). */
 const firstChords = (song: Song): string =>

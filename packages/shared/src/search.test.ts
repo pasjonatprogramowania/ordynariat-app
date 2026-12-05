@@ -34,6 +34,15 @@ describe('normalizeSearchTerm', () => {
     expect(normalizeSearchTerm('  Zdrowaś   Maryjo  ')).toBe('zdrowas maryjo')
   })
 
+  it('końcowe sigma i sigma w środku słowa składają się tak samo', () => {
+    expect(normalizeSearchTerm('ΟΔΟΣ')).toBe(normalizeSearchTerm('οδος'))
+    expect(
+      highlightSegments('ΟΔΟΣ', 'οδος')
+        .filter((segment) => segment.hit)
+        .map((segment) => segment.text),
+    ).toEqual(['ΟΔΟΣ'])
+  })
+
   it('jest idempotentna', () => {
     for (const sample of SAMPLES) {
       const once = normalizeSearchTerm(sample)
@@ -101,6 +110,22 @@ describe('matchSnippet', () => {
     expect(hitTexts(segments ?? [])).toEqual(['wszędzie'])
   })
 
+  it('podświetla wszystkie wystąpienia frazy mieszczące się w oknie', () => {
+    const segments = matchSnippet('Pan kiedyś stanął, a potem znów stanął nad brzegiem', 'stanal')
+
+    expect(hitTexts(segments ?? [])).toEqual(['stanął', 'stanął'])
+  })
+
+  it('dokłada wielokropek z obu stron, gdy wers jest dłuższy niż okno', () => {
+    const left =
+      'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore'
+    const right = 'et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris'
+    const segments = matchSnippet(`${left} brzegiem ${right}`, 'brzegiem')
+
+    expect(joined(segments ?? [])).toMatch(/^….*…$/)
+    expect(hitTexts(segments ?? [])).toEqual(['brzegiem'])
+  })
+
   it('zwraca null, gdy fraza nie występuje', () => {
     expect(matchSnippet(verse, 'różaniec')).toBeNull()
   })
@@ -117,8 +142,10 @@ describe('matchSnippet', () => {
         continue
       }
       expect(segments).not.toBeNull()
-      expect(hitTexts(segments ?? []).length).toBe(1)
-      expect(normalizeSearchTerm(hitTexts(segments ?? [])[0] ?? '')).toBe(normalizeSearchTerm(query))
+      expect(hitTexts(segments ?? []).length).toBeGreaterThanOrEqual(1)
+      for (const hit of hitTexts(segments ?? [])) {
+        expect(normalizeSearchTerm(hit)).toBe(normalizeSearchTerm(query))
+      }
     }
   })
 })
