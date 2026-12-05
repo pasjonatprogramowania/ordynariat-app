@@ -169,6 +169,8 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         /* ignore */
       }
       void import('@/features/chat/cache').then((m) => m.clearAllChatCache()).catch(() => {})
+      // ADR-0064: klucz OpenRouter, zgoda i historia asystenta zostają tylko do wylogowania.
+      void import('@/features/assistant/storage').then((m) => m.clearAssistantData()).catch(() => {})
       favorites.clear()
       userPoints.clear()
       if ('resetState' in chat && typeof chat.resetState === 'function') {

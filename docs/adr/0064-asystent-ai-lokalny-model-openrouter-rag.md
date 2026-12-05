@@ -38,7 +38,8 @@ Interfejs asystenta budujemy z komponentów Quasara i wzorców czatu pielgrzymki
      (`tools`); wywołanie narzędzia parsujemy z bloku `<tool_call>` przez zod. Myślenie wyłączone
      (`enable_thinking: false`). Jeden duży model w pamięci naraz (zasada z ADR-0061 pkt 5);
      model zwalniany po 5 minutach bezczynności i przy przełączeniu na OpenRouter.
-   - **OpenRouter (opcjonalny):** `createOpenAI({ baseURL: 'https://openrouter.ai/api/v1', apiKey })`.
+   - **OpenRouter (opcjonalny):** `createOpenAI({ baseURL: 'https://openrouter.ai/api/v1/chat/completions', apiKey })`
+     (`vue-llm` traktuje `baseURL` jako pełny adres żądania, nie dokleja `/chat/completions`).
      Domyślnie wyłączony. Włączenie wymaga zgody na ekranie z ostrzeżeniem, że treść rozmowy (także
      fragmenty dokumentów zwrócone przez narzędzia) trafia do OpenRoutera i wybranego modelu.
      Klucz i zgoda (z wersją tekstu) leżą **tylko w `localStorage` urządzenia**: nie trafiają do
@@ -62,7 +63,7 @@ Interfejs asystenta budujemy z komponentów Quasara i wzorców czatu pielgrzymki
    rozmowy i przy imporcie dokumentów UI podaje rozmiar pobrania w MB, że model działa lokalnie na
    telefonie (nic nie wychodzi z urządzenia) i że może być wolny. Telefon bez WebGPU używa WASM;
    gdy żaden wariant się nie załaduje, UI pokazuje jasny komunikat i propozycję OpenRoutera.
-7. **Wdrożenie w częściach (osobne PR-y, każdy z testami):**
+7. **Wdrożenie w częściach (osobne PR-y, każdy z testami; części 1 i 2 w jednym PR):**
    1. ten ADR;
    2. widok asystenta + OpenRouter (zgoda, klucz, strumieniowanie, Stop, historia w IndexedDB, CSP);
    3. dostawca lokalny nad wspólnym workerem + komunikat o modelu;
