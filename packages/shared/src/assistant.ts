@@ -54,3 +54,42 @@ export function parseAssistantSettings(raw: string | null): AssistantSettings {
 export function openRouterReady(s: AssistantSettings): boolean {
   return s.mode === 'openrouter' && s.apiKey.trim() !== '' && s.consentVersion === ASSISTANT_CONSENT_VERSION
 }
+
+/** Wiadomość dla lokalnego Qwen3 (szablon czatu transformers.js). */
+export interface AssistantChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+/** Kształt wiadomości dostawcy czatu (`vue-llm` `ChatMessage`), bez zależności od Vue. */
+export interface ProviderChatMessage {
+  role: string
+  content: string | ReadonlyArray<{ type: string; text?: string }>
+}
+
+/** Tekst z wiadomości dostawcy; wiadomości narzędzi i części nietekstowe pomija (model lokalny bez narzędzi). */
+export function toAssistantChatMessages(messages: readonly ProviderChatMessage[]): AssistantChatMessage[] {
+  const out: AssistantChatMessage[] = []
+  for (const m of messages) {
+    if (m.role !== 'system' && m.role !== 'user' && m.role !== 'assistant') continue
+    const content =
+      typeof m.content === 'string'
+        ? m.content
+        : m.content.map((p) => (p.type === 'text' ? (p.text ?? '') : '')).join('')
+    out.push({ role: m.role, content })
+  }
+  return out
+}
+
+const THINK_OPEN = '<think>'
+
+/**
+ * Część odpowiedzi do pokazania: Qwen3 nawet z `enable_thinking: false` zaczyna od bloku
+ * `<think>…</think>`, którego nie pokazujemy. Niezamknięty blok (lub jego początek) to jeszcze nic.
+ */
+export function visibleAssistantText(raw: string): string {
+  if (THINK_OPEN.startsWith(raw)) return ''
+  if (!raw.startsWith(THINK_OPEN)) return raw
+  const end = raw.indexOf('</think>')
+  return end < 0 ? '' : raw.slice(end + '</think>'.length).replace(/^\s+/, '')
+}
