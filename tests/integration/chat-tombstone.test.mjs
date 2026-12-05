@@ -378,6 +378,40 @@ test('czat: nagrobek nie przecieka filtrem, plikiem ani realtime; uprawnienia wg
     const liveRow = await api('GET', `/api/collections/chat_messages/records/${live.id}`, su)
     assert.ok(!liveRow.body.ciphertext && !liveRow.body.iv, 'rekord nagrobka bez szyfrogramu w bazie')
 
+    // --- ankieta usuniętej wiadomości: pytanie, opcje i głosy znikają z chat_polls ----------
+    const poll = await api('POST', '/api/collections/chat_polls/records', alice.token, {
+      room: pgRoom.id,
+      question: 'Czy jedziemy autokarem?',
+      options: [
+        { id: 'o1', text: 'Tak' },
+        { id: 'o2', text: 'Nie' },
+      ],
+      multi: false,
+    })
+    assert.equal(poll.status, 200, JSON.stringify(poll.body))
+    const pollMsg = await api('POST', '/api/collections/chat_messages/records', alice.token, {
+      room: pgRoom.id,
+      body: '',
+      type: 'poll',
+      poll: poll.body.id,
+    })
+    assert.equal(pollMsg.status, 200, JSON.stringify(pollMsg.body))
+    const vote = await api('POST', '/api/collections/chat_poll_votes/records', bob.token, {
+      poll: poll.body.id,
+      option_id: 'o1',
+      user: bob.user.id,
+    })
+    assert.equal(vote.status, 200, JSON.stringify(vote.body))
+    assert.equal((await del(pollMsg.body.id, alice)).status, 200)
+    const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, bob.token)
+    assert.ok(!pollAfter.body.question, 'pytanie ankiety usunięte')
+    const votesAfter = await api(
+      'GET',
+      `/api/collections/chat_poll_votes/records?filter=${encodeURIComponent(`poll="${poll.body.id}"`)}`,
+      bob.token,
+    )
+    assert.equal(votesAfter.body.items.length, 0, 'głosy usunięte')
+
     // --- wiadomość systemowa: nie do usunięcia (także przez jej autora) ------------------
     const sys = await api('POST', '/api/collections/chat_messages/records', su, {
       room: pgRoom.id,

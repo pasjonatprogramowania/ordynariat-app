@@ -79,6 +79,17 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
       txApp.save(msg)
     })
   } catch (_e) {
+    // Równoległe usunięcie tej samej wiadomości (unikalne archiwum): drugie żądanie to sukces.
+    try {
+      var again = $app.findRecordById('chat_messages', msgId)
+      if (String(again.get('deleted_at') || '')) {
+        return e.json(200, {
+          id: msgId,
+          deleted_at: String(again.get('deleted_at')),
+          deleted_by: String(again.get('deleted_by') || ''),
+        })
+      }
+    } catch (_e2) {}
     return e.json(500, { code: 'delete_failed' })
   }
 
@@ -90,13 +101,18 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
     console.log('chat_pin_cleanup_failed')
   }
 
-  // Ankieta usuniętej wiadomości zostaje zamknięta (pytanie i głosy zostają dla superusera).
+  // Ankieta usuniętej wiadomości: pytanie i opcje są jawne w chat_polls, więc je czyścimy,
+  // głosy kasujemy, a ankietę zamykamy (rekord zostaje, bo wiadomość ma na niego relację).
   try {
     var pollId = String(msg.get('poll') || '')
     if (pollId) {
+      var votes = $app.findRecordsByFilter('chat_poll_votes', 'poll = {:id}', '', 0, 0, { id: pollId })
+      for (var v = 0; v < votes.length; v++) $app.delete(votes[v])
       var poll = $app.findRecordById('chat_polls', pollId)
+      poll.set('question', '')
+      poll.set('options', [])
       poll.set('closes_at', new Date().toISOString())
-      $app.save(poll)
+      $app.saveNoValidate(poll)
     }
   } catch (_e) {
     console.log('chat_poll_close_failed')
