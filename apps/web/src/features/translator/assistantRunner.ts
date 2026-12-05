@@ -25,7 +25,7 @@ export interface AssistantRunnerDeps {
 
 const ASSISTANT_ERRORS: Record<AssistantErrorCode, string> = {
   NOT_DOWNLOADED: 'Model asystenta nie jest pobrany na tym urządzeniu. Pobierz go na ekranie asystenta.',
-  RUNTIME_FAILED: 'Model asystenta nie działa na tym urządzeniu. Możesz użyć OpenRoutera.',
+  RUNTIME_FAILED: 'Model asystenta nie działa na tym urządzeniu.',
   RUNTIME_ERROR: 'Model lokalny przerwał odpowiedź. Spróbuj ponownie albo użyj OpenRoutera.',
 }
 
@@ -73,7 +73,7 @@ export function createAssistantRunner(deps: AssistantRunnerDeps) {
     chat(id: string, messages: AssistantChatMessage[], maxNewTokens: number): Promise<void> {
       stops.set(id, { interrupted: false })
       const next = queue.then(() => run(id, messages, maxNewTokens))
-      queue = next
+      queue = next.catch(() => undefined) // odrzucony run nie blokuje kolejnych
       return next
     },
     stop(id: string): void {

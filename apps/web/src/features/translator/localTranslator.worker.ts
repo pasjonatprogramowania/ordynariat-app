@@ -166,6 +166,8 @@ async function releaseTranslator(): Promise<void> {
 }
 
 async function releaseVerifier(): Promise<void> {
+  // Trwające ładowanie dokończyłoby się po zwolnieniu i zostawiło model w pamięci.
+  await verifierLoading?.promise.catch(() => undefined)
   if (!verifierPipeline) return
   await verifierPipeline.dispose?.()
   verifierPipeline = null

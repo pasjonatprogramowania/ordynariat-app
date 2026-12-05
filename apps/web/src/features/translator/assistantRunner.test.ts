@@ -115,4 +115,22 @@ describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
     const text = posted.map((m) => (m.type === 'assistant-delta' ? m.text : '')).join('')
     expect(text).toBe('Odpowiedź')
   })
+
+  it('wyjątek przy wysyłce wyniku nie blokuje kolejnych rozmów', async () => {
+    const fake = fakeGenerator([])
+    let failures = 2 // wynik i komunikat błędu — run odrzuca obietnicę
+    const posted: TranslatorWorkerResponse[] = []
+    const runner = createAssistantRunner({
+      load: async () => async () => {},
+      post: (m) => {
+        if (failures-- > 0) throw new Error('postMessage')
+        posted.push(m)
+      },
+      classify: () => 'RUNTIME_ERROR',
+    })
+    await runner.chat('a', user, 64).catch(() => undefined)
+    await runner.chat('b', user, 64)
+    expect(posted.map((m) => m.type)).toContain('assistant-done')
+    expect(fake.gates).toHaveLength(0)
+  })
 })
