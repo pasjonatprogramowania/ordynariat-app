@@ -143,7 +143,9 @@ export const decryptPushPreview = async (text: string | null, deps: PushDeps): P
       )
     ).trim()
     if (!plain) return null
-    return plain.length > PREVIEW_MAX ? plain.slice(0, PREVIEW_MAX - 1) + '…' : plain
+    // Cięcie po punktach kodowych, nie jednostkach UTF-16 (emoji nie rozpada się na pół).
+    const chars = Array.from(plain)
+    return chars.length > PREVIEW_MAX ? chars.slice(0, PREVIEW_MAX - 1).join('') + '…' : plain
   } catch {
     return null
   }
@@ -182,7 +184,7 @@ export const handlePush = async (event: PushEventLike, deps: PushDeps = defaultP
     })
   })()
   event.waitUntil(shown)
-  await shown
+  await shown.catch(() => undefined)
 }
 
 /** Handler kliknięcia w powiadomienie - otwiera ekran planu i zamyka notyfikację. */

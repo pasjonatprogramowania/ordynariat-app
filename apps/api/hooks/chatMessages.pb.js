@@ -329,11 +329,12 @@ onRecordAfterCreateSuccess((e) => {
             var row = new Record(outboxCol, {
               user: recipientIds[r],
               room: roomId,
-              title: mentioned ? 'Wzmianka: ' + roomName : roomName,
-              body: mentioned ? 'Nowa wzmianka w ' + roomName : shortBody,
+              title: (mentioned ? 'Wzmianka: ' + roomName : roomName).slice(0, 200),
+              body: mentioned ? ('Nowa wzmianka w ' + roomName).slice(0, 500) : shortBody,
               url: url,
               attempts: 0,
             })
+            row.set('message', String(rec.id))
             if (mentioned && cipherPreview) row.set('cipher_preview', cipherPreview)
             $app.save(row)
           } catch (_e) {

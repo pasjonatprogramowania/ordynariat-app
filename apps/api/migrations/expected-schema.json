@@ -253,6 +253,7 @@
         "cipher_preview": "json",
         "created": "autodate",
         "last_error": "text",
+        "message": "relation",
         "room": "relation",
         "sent_at": "date",
         "title": "text",
