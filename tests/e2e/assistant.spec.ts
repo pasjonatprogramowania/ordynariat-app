@@ -1,6 +1,7 @@
 /**
- * Asystent AI przez OpenRouter (ADR-0064, issue #358).
+ * Asystent AI (ADR-0064, issue #358): domyślnie model w telefonie, opcjonalnie OpenRouter.
  *
+ * Model lokalny nie jest pobierany (~620 MB): test sprawdza komunikat przed pobraniem i wejście z menu.
  * OpenRouter jest przechwytywany (`page.route`) — test nie wychodzi do sieci. Sprawdza: zgodę przed
  * włączeniem, strumieniowaną odpowiedź, historię po odświeżeniu (IndexedDB), że klucz nie trafia
  * do PocketBase oraz że wylogowanie usuwa klucz i historię.
@@ -53,6 +54,7 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
 
   await loginAs(page, uniqueEmail('e2e-assistant'))
   await page.goto('/asystent')
+  await page.getByTestId('assistant-use-openrouter').click()
 
   // Bez zgody przycisk jest nieaktywny, nawet z kluczem.
   await expect(page.getByTestId('assistant-consent-warning')).toContainText('OpenRouter')
@@ -114,4 +116,27 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
     .toEqual({ stored: null, history: null })
 
   expect(leaks, 'klucz OpenRouter w żądaniu poza OpenRouterem').toEqual([])
+})
+
+test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z menu, czytelny na 360×640', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await loginAs(page, uniqueEmail('e2e-assistant-local'))
+  const nav = page.getByTestId('nav-assistant')
+  if (!(await nav.isVisible())) await page.getByRole('toolbar').getByLabel('Otwórz menu').click()
+  await nav.click()
+  await expect(page).toHaveURL(/\/asystent$/)
+
+  const notice = page.getByTestId('assistant-local-notice')
+  await expect(notice).toContainText(/\d+ MB/)
+  await expect(notice).toContainText('telefon')
+  await expect(page.getByTestId('assistant-local-download')).toBeVisible()
+  await expect(page.getByTestId('assistant-use-openrouter')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme)
+    expectNoSeriousViolations(await scanPage(page))
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+  expect(overflow, 'poziomy scroll na 360 px').toBe(false)
 })

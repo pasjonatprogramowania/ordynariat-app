@@ -1,19 +1,23 @@
 <script setup lang="ts">
-/** Rozmowa z asystentem (ADR-0064): `useChat` z `vue-llm`, UI z Quasara, historia w IndexedDB, tekst bez `v-html`. */
-import { useChat, type UIMessage } from 'vue-llm'
+/**
+ * Rozmowa z asystentem (ADR-0064): `useChat` z `vue-llm`, UI z Quasara, historia w IndexedDB, tekst bez `v-html`.
+ * `local`: model w telefonie — osobna historia (nie trafia potem do OpenRoutera), bez wyłączania OpenRoutera.
+ */
+import { useChat, type LLMProvider } from 'vue-llm'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { createOpenRouterProvider } from './provider'
+import AssistantMessages from './AssistantMessages.vue'
 import { createAssistantStorage } from './storage'
 
-const props = defineProps<{ apiKey: string; model: string }>()
+const props = defineProps<{ provider: LLMProvider; model: string; local?: boolean }>()
 const emit = defineEmits<{ disable: [] }>()
 const { t } = useI18n()
 
 const storage = createAssistantStorage()
+const chatId = props.local ? 'local' : 'default'
 const chat = useChat({
-  id: 'default',
-  provider: createOpenRouterProvider(props.apiKey),
+  id: chatId,
+  provider: props.provider,
   model: () => props.model,
   system: () => t('assistant.systemPrompt'),
   storage,
@@ -23,7 +27,6 @@ const busy = computed(() => chat.status.value === 'submitted' || chat.status.val
 // Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
 const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
 
-const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
 const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
 
 const send = (): void => {
@@ -37,7 +40,7 @@ const newConversation = (): void => {
 // Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
 const disable = async (): Promise<void> => {
   newConversation()
-  await storage.remove('default')
+  await storage.remove(chatId)
   emit('disable')
 }
 </script>
@@ -57,6 +60,7 @@ const disable = async (): Promise<void> => {
         @click="newConversation"
       />
       <q-btn
+        v-if="!local"
         flat
         no-caps
         no-wrap
@@ -69,22 +73,10 @@ const disable = async (): Promise<void> => {
     </div>
 
     <p v-if="!visible.length" class="text-body2" data-testid="assistant-empty">
-      {{ t('assistant.emptyOpenRouter') }}
+      {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
     </p>
 
-    <div v-else class="column q-gutter-y-sm" role="log" aria-live="polite" data-testid="assistant-messages">
-      <div
-        v-for="m in visible"
-        :key="m.id"
-        role="article"
-        :aria-label="m.role === 'user' ? t('assistant.you') : t('assistant.name')"
-        class="assistant-chat__bubble"
-        :class="m.role === 'user' ? 'assistant-chat__bubble--mine' : 'assistant-chat__bubble--reply'"
-        :data-testid="m.role === 'user' ? 'assistant-msg-user' : 'assistant-msg-reply'"
-      >
-        {{ textOf(m) || '…' }}
-      </div>
-    </div>
+    <AssistantMessages v-else :messages="visible" />
 
     <q-banner
       v-if="chat.error.value"
@@ -92,7 +84,7 @@ const disable = async (): Promise<void> => {
       class="bg-negative text-white"
       data-testid="assistant-error"
     >
-      {{ t('assistant.error') }}
+      {{ local ? chat.error.value.message : t('assistant.error') }}
     </q-banner>
 
     <form class="row items-end no-wrap q-gutter-x-sm assistant-chat__composer" @submit.prevent="send">
@@ -126,23 +118,6 @@ const disable = async (): Promise<void> => {
 .assistant-chat__send {
   min-height: 44px;
   min-width: 44px;
-}
-.assistant-chat__bubble {
-  max-width: 85%;
-  padding: 10px 14px;
-  border-radius: 14px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.assistant-chat__bubble--mine {
-  align-self: flex-end;
-  background: var(--q-chat-bubble-out);
-  color: var(--q-chat-bubble-out-text);
-}
-.assistant-chat__bubble--reply {
-  align-self: flex-start;
-  background: var(--q-chat-bubble-in);
-  color: var(--q-chat-bubble-in-text);
 }
 .assistant-chat__composer {
   position: sticky;
