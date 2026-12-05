@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
+  pollsCreate: vi.fn(),
+  sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
@@ -153,10 +155,16 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         })),
         sendText: vi.fn(),
         sendWithFiles: mocks.sendWithFiles,
-        sendPollMessage: vi.fn(),
+        sendPollMessage: mocks.sendPollMessage,
       },
       reactions: { listByMessage: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
-      polls: { get: vi.fn(), votes: vi.fn(), create: vi.fn(), vote: vi.fn(), unvote: vi.fn() },
+      polls: {
+        get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        create: mocks.pollsCreate,
+        vote: vi.fn(),
+        unvote: vi.fn(),
+      },
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
       pins: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), create: vi.fn(), remove: vi.fn() },
       prefs: { listByUser: vi.fn(async () => ({ ok: true, data: [] })), setMuted: vi.fn() },
@@ -271,6 +279,58 @@ describe('useAdminChatStore', () => {
     expect(store.messagesByRoom['r1']?.[0]).toMatchObject({ body: '', attachments: [] })
     expect(store.messagesByRoom['r1']?.[0]?.deletedAt).toBeTruthy()
     expect(store.messagesByRoom['r1']?.[0]?.ciphertext).toBeUndefined()
+  })
+
+  it('ankieta: SSE create przed odpowiedzią POST nie dubluje wiadomości (#364)', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+    const store = useAdminChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    // Serwer rozgłasza `create` wiadomości ankiety, zanim klient dostanie odpowiedź na POST.
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      await handlers.chat_messages?.({
+        action: 'create',
+        record: {
+          id: 'm-poll',
+          room: 'r-g1',
+          author: 'u1',
+          author_name: 'Jan K.',
+          body: 'Kiedy zbiórka?',
+          type: 'poll',
+          poll: 'p1',
+          pilgrimage: 'pg1',
+          created: '2026-08-15 12:40:00.000Z',
+        },
+      })
+      return {
+        ok: true,
+        data: {
+          id: 'm-poll',
+          room: 'r-g1',
+          author: 'u1',
+          authorName: 'Jan K.',
+          body: 'Kiedy zbiórka?',
+          type: 'poll',
+          poll: 'p1',
+          attachments: [],
+          linkUrls: [],
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dmParticipants: [],
+          mentions: [],
+          created: '2026-08-15T12:40:00Z',
+        },
+      }
+    })
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    expect(store.messagesByRoom['r-g1']?.filter((m) => m.id === 'm-poll')).toHaveLength(1)
+    subSpy.mockRestore()
   })
 
   it('dekoduje zdarzenia SSE chat_messages w panelu admina przez toChatMessage', async () => {

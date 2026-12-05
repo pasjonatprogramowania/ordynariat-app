@@ -595,6 +595,42 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     })
   }
 
+  test('ankieta: karta pojawia się raz, choć realtime wyprzedza odpowiedź POST (#364)', async ({
+    page,
+    request,
+  }) => {
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    expect(isolated).toBeTruthy()
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    // Subskrypcja SSE gotowa przed utworzeniem ankiety — inaczej wyścig nie wystąpi.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/realtime') && r.request().method() === 'POST'),
+      openRoom(page, isolated.roomId),
+    ])
+    await ackE2eeDialog(page, 20_000)
+    const q = `Ankieta ${Date.now().toString(36)}`
+    await page.getByTestId('chat-composer-add').click()
+    await page.getByTestId('chat-poll-btn').click()
+    await page.getByLabel('Pytanie ankiety').fill(q)
+    await page.getByLabel('Opcja 1').fill('Rano')
+    await page.getByLabel('Opcja 2').fill('Wieczorem')
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByRole('button', { name: 'Utwórz ankietę' }).last().click(),
+    ])
+    await expect(page.locator('[data-testid="poll-option"]').first()).toBeVisible({ timeout: 10_000 })
+    await expect.poll(() => page.locator('[data-testid="poll-option"]').count(), { timeout: 5_000 }).toBe(2)
+  })
+
   test('czat 5 osób (#364): klucz trafia do wszystkich, każdy odszyfrowuje, serwer ma szyfrogram, usunięcie i @wszyscy u wszystkich', async ({
     page,
     browser,
@@ -619,8 +655,26 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     // Czterech dodatkowych uczestników (fikcyjne konta example.com, logowanie kodem OTP).
     const others: DemoAuthResult[] = []
     const participantIds: string[] = []
+    // Sprzątanie od razu: także przy błędzie w połowie zapisów.
+    const prevCleanup = cleanupRoom
+    cleanupRoom = async () => {
+      for (const id of participantIds) {
+        await request.delete(`/api/collections/participants/records/${id}`, { headers: admin })
+      }
+      await prevCleanup?.()
+    }
     for (let i = 1; i <= 4; i++) {
       const s = await apiLogin(request, `e2e-piatka-${i}@example.com`)
+      // Pozostałość po przerwanym przebiegu blokowałaby unikalny zapis (user, pielgrzymka).
+      const stale = (await (
+        await request.get('/api/collections/participants/records', {
+          headers: admin,
+          params: { filter: `user="${s.user.id}" && pilgrimage="${pilgrimageId}"` },
+        })
+      ).json()) as { items: Array<{ id: string }> }
+      for (const row of stale.items) {
+        await request.delete(`/api/collections/participants/records/${row.id}`, { headers: admin })
+      }
       const enrolled = await request.post('/api/collections/participants/records', {
         headers: admin,
         data: {
@@ -639,13 +693,6 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
       expect(enrolled.status(), await enrolled.text()).toBe(200)
       participantIds.push(((await enrolled.json()) as { id: string }).id)
       others.push({ token: s.token, record: { id: s.user.id, email: s.user.email, role: s.user.role } })
-    }
-    const prevCleanup = cleanupRoom
-    cleanupRoom = async () => {
-      for (const id of participantIds) {
-        await request.delete(`/api/collections/participants/records/${id}`, { headers: admin })
-      }
-      await prevCleanup?.()
     }
 
     const marker = Date.now().toString(36)

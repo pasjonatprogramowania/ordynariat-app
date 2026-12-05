@@ -397,7 +397,8 @@ export const useChatStore = defineStore('chat', () => {
         const list = messagesByRoom.value[msg.room]!
         let i = list.findIndex((m) => m.id === msg.id)
         // Własna wiadomość z SSE przed odpowiedzią POST zastępuje kopię tymczasową (ten sam szyfrogram).
-        if (i < 0 && msg.ciphertext) i = list.findIndex((m) => !!m._tempId && m.ciphertext === msg.ciphertext)
+        if (i < 0 && msg.ciphertext)
+          i = list.findIndex((m) => !!m._tempId && m.author === msg.author && m.ciphertext === msg.ciphertext)
         if (i >= 0) list[i] = { ...msg, _state: 'sent' }
         else list.push({ ...msg, _state: 'sent' })
         const room = rooms.value.find((r) => r.id === msg.room)
@@ -621,7 +622,8 @@ export const useChatStore = defineStore('chat', () => {
       })
       if (msgRes.ok) {
         const roomIdKey = roomId
-        const list = messagesByRoom.value[roomIdKey] ? [...messagesByRoom.value[roomIdKey]] : []
+        // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).
+        const list = (messagesByRoom.value[roomIdKey] || []).filter((m) => m.id !== msgRes.data.id)
         messagesByRoom.value = { ...messagesByRoom.value, [roomIdKey]: [...list, msgRes.data as UiMessage] }
         try {
           await saveRoomCache(roomIdKey, messagesByRoom.value[roomIdKey] || [])

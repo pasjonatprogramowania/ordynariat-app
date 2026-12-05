@@ -305,7 +305,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       group: room.group || '',
     })
     if (msgRes.ok) {
-      const list = messagesByRoom.value[roomId] || []
+      // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).
+      const list = (messagesByRoom.value[roomId] || []).filter((m) => m.id !== msgRes.data.id)
       messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, msgRes.data] }
     }
     return msgRes
