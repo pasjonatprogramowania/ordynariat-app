@@ -35,6 +35,7 @@ export const COLLECTIONS = {
   chatPollVotes: 'chat_poll_votes',
   chatPushOutbox: 'chat_push_outbox',
   chatPins: 'chat_pins',
+  chatMentionGroups: 'chat_mention_groups',
   chatUserKeys: 'chat_user_keys',
   chatKeyBackups: 'chat_key_backups',
   chatRoomKeys: 'chat_room_keys',

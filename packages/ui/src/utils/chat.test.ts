@@ -63,6 +63,14 @@ describe('chat UI utils', () => {
     expect(ids).not.toContain('u3')
   })
 
+  it('rozwija @tag grupy wzmianek do jej członków (ADR-0063)', () => {
+    const groups = [{ id: 'g1', room: 'r1', tag: 'autokar-1', members: ['u2', 'u3'] }]
+    expect(extractMentionsFromBody('Uwaga @autokar-1 zbiórka', [], [], groups)).toEqual(['u2', 'u3'])
+    expect(extractMentionsFromBody('mail@autokar-1.pl', [], [], groups)).toEqual([])
+    expect(extractMentionsFromBody('@autokar-10 inna', [], [], groups)).toEqual([])
+    expect(extractMentionsFromBody('@all i @autokar-1', [], [], groups)).toEqual(['all', 'u2', 'u3'])
+  })
+
   it('wylicza etykietę pokoju DM dla bieżącego użytkownika', () => {
     const dmRoom = {
       id: 'dm1',

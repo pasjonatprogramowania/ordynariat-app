@@ -6,6 +6,15 @@ const mocks = vi.hoisted(() => ({
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   enqueue: vi.fn(async () => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
+  mgList: vi.fn(async (_room: string) => ({
+    ok: true as boolean,
+    data: [{ id: 'g1', room: 'r-g1', tag: 'autokar-1', members: ['u2'] }],
+  })),
+  mgCreate: vi.fn(async (i: { room: string; tag: string; members: string[] }) => ({
+    ok: true as boolean,
+    data: { id: 'g2', ...i },
+  })),
+  mgRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   messagesRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   roomsList: vi.fn(async () => ({
     ok: true,
@@ -216,6 +225,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       },
       reactions: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
       polls: { getById: vi.fn(), listVotes: vi.fn(), create: vi.fn(), toggleVote: vi.fn() },
+      mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
       pins: { listByRoom: mocks.pinsList, create: mocks.pinsCreate, remove: mocks.pinsRemove },
       prefs: { listByUser: mocks.prefsList, setMuted: mocks.prefsSetMuted },
       directory: {
@@ -309,6 +319,19 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
   })
 
   // ADR-0063: usunięcie = nagrobek lokalnie od razu (realtime potwierdzi to samo).
+  it('grupy wzmianek: ładuje, tworzy i usuwa w pokoju (ADR-0063)', async () => {
+    const store = useChatStore()
+    await store.loadMentionGroups('r-g1')
+    expect(store.mentionGroupsByRoom['r-g1']?.map((g) => g.tag)).toEqual(['autokar-1'])
+    const created = await store.createMentionGroup('r-g1', { tag: 'autokar-2', members: ['u3'] })
+    expect(created.ok).toBe(true)
+    expect(mocks.mgCreate).toHaveBeenCalledWith({ room: 'r-g1', tag: 'autokar-2', members: ['u3'] })
+    expect(store.mentionGroupsByRoom['r-g1']?.map((g) => g.tag)).toEqual(['autokar-1', 'autokar-2'])
+    await store.deleteMentionGroup('r-g1', 'g1')
+    expect(mocks.mgRemove).toHaveBeenCalledWith('g1')
+    expect(store.mentionGroupsByRoom['r-g1']?.map((g) => g.id)).toEqual(['g2'])
+  })
+
   it('deleteMessage zamienia wiadomość w nagrobek bez treści', async () => {
     const store = useChatStore()
     await store.loadMessages('r-g1')

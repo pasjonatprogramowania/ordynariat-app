@@ -26,6 +26,7 @@ const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
+const mentionGroups = computed(() => chat.mentionGroupsByRoom?.[roomId.value] || [])
 const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
 const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
 const roomPref = computed(() => chat.prefsByRoom?.[roomId.value] ?? null)
@@ -61,6 +62,7 @@ const load = async () => {
   await chat.loadMessages(roomId.value)
   chat.ensureRealtime()
   void chat.loadPins?.(roomId.value)
+  void chat.loadMentionGroups?.(roomId.value)
   void chat.loadDirectory?.()
   void chat.loadRoomPrefs?.()
   void chat.loadAttendance?.(roomId.value)
@@ -199,6 +201,17 @@ const handleDeleteMessage = async (messageId: string): Promise<void> => {
   if (res && !res.ok) notifyLater({ type: 'negative', message: 'Nie udało się usunąć wiadomości.' })
 }
 
+/** ADR-0063: grupy wzmianek (`@tag`) zarządzane przez sztab. */
+const handleCreateMentionGroup = async (payload: { tag: string; members: string[] }): Promise<void> => {
+  const res = await chat.createMentionGroup?.(roomId.value, payload)
+  if (res && !res.ok) notifyLater({ type: 'negative', message: 'Nie udało się zapisać grupy wzmianek.' })
+}
+
+const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
+  const res = await chat.deleteMentionGroup?.(roomId.value, groupId)
+  if (res && !res.ok) notifyLater({ type: 'negative', message: 'Nie udało się usunąć grupy.' })
+}
+
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
   sending.value = true
@@ -313,6 +326,7 @@ const handleOpenDirect = async (userId: string) => {
     :polls="chat.polls || {}"
     :votes-by-poll="chat.votesByPoll || {}"
     :pins="pins"
+    :mention-groups="mentionGroups"
     :current-user-id="session.userId || ''"
     :is-staff="isStaff"
     :can-publish-news="isStaff"
@@ -342,6 +356,8 @@ const handleOpenDirect = async (userId: string) => {
     @update-pin="handleUpdatePin"
     @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
     @delete-message="handleDeleteMessage"
+    @create-mention-group="handleCreateMentionGroup"
+    @delete-mention-group="handleDeleteMentionGroup"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"

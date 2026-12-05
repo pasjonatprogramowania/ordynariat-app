@@ -3,6 +3,7 @@ import {
   CHAT_MAX_ATTACHMENT_BYTES,
   CHAT_MAX_ATTACHMENTS,
   type ChatDirectoryEntry,
+  type ChatMentionGroup,
   type ChatMessage,
   type ChatPin,
   type ChatPinExpiryPreset,
@@ -89,6 +90,8 @@ const props = withDefaults(
     /** Admin może ręcznie dopisywać osoby do grupy pokoju (ADR-0042: opiekun read-only). */
     canManageGroup?: boolean
     directoryItems?: ChatDirectoryEntry[]
+    /** ADR-0063: grupy wzmianek pokoju (`@tag`). */
+    mentionGroups?: ChatMentionGroup[]
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
@@ -115,6 +118,7 @@ const props = withDefaults(
     canPublishNews: false,
     canManageGroup: false,
     directoryItems: () => [],
+    mentionGroups: () => [],
     attendanceChecks: () => ({}),
     mapPoints: () => [],
     muted: false,
@@ -188,6 +192,8 @@ const emit = defineEmits<{
   (e: 'openDirect', userId: string): void
   /** ADR-0063: usunięcie wiadomości (nagrobek) po potwierdzeniu. */
   (e: 'deleteMessage', messageId: string): void
+  (e: 'createMentionGroup', payload: { tag: string; members: string[] }): void
+  (e: 'deleteMentionGroup', groupId: string): void
 }>()
 
 const { t } = useChatText()
@@ -206,6 +212,34 @@ const highlightedMessageId = ref<string | null>(null)
 const expandedSystemIds = ref<Record<string, boolean>>({})
 const showInfo = ref(false)
 const showPollDialog = ref(false)
+const showMentionGroups = ref(false)
+const groupTagDraft = ref('')
+const groupMembersDraft = ref<string[]>([])
+/** Etykietę z klawiatury sprowadzamy do tagu `[a-z0-9-]` (bez polskich znaków i spacji). */
+const normalizedGroupTag = computed(() =>
+  groupTagDraft.value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24),
+)
+const canSaveMentionGroup = computed(
+  () => normalizedGroupTag.value.length >= 2 && groupMembersDraft.value.length > 0,
+)
+const toggleGroupMember = (userId: string): void => {
+  groupMembersDraft.value = groupMembersDraft.value.includes(userId)
+    ? groupMembersDraft.value.filter((id) => id !== userId)
+    : [...groupMembersDraft.value, userId]
+}
+const saveMentionGroup = (): void => {
+  if (!canSaveMentionGroup.value) return
+  emit('createMentionGroup', { tag: normalizedGroupTag.value, members: groupMembersDraft.value })
+  groupTagDraft.value = ''
+  groupMembersDraft.value = []
+}
 const showAttendanceDialog = ref(false)
 const showAnnouncementDialog = ref(false)
 const showPinsManage = ref(false)
@@ -744,6 +778,15 @@ const mentionCandidates = computed(() => {
       roleLabel: t('chat.mentions.allLabel', 'Powiadom wszystkich w pokoju'),
     })
   }
+  for (const g of props.mentionGroups) {
+    if (!q || g.tag.includes(q)) {
+      list.push({
+        userId: `group:${g.tag}`,
+        displayName: g.tag,
+        roleLabel: t('chat.mentions.groupLabel', 'Grupa · {count} os.', { count: g.members.length }),
+      })
+    }
+  }
   for (const entry of props.directoryItems) {
     if (entry.userId === props.currentUserId) continue
     if (!q || entry.displayName.toLowerCase().includes(q)) {
@@ -761,7 +804,8 @@ const mentionCandidates = computed(() => {
 const insertMention = (candidate: { userId: string; displayName: string }) => {
   const token = `@${candidate.displayName} `
   draft.value = draft.value.replace(/@([\p{L}\p{N}_.-]*)$/u, token)
-  if (!explicitMentionIds.value.includes(candidate.userId)) {
+  // Grupa rozwija się z treści (`@tag`), więc nie trafia do jawnych identyfikatorów.
+  if (!candidate.userId.startsWith('group:') && !explicitMentionIds.value.includes(candidate.userId)) {
     explicitMentionIds.value.push(candidate.userId)
   }
 }
@@ -815,7 +859,12 @@ const handleSend = () => {
   if (!body && files.length === 0) return
 
   clearComposerError()
-  const mentions = extractMentionsFromBody(body, props.directoryItems, explicitMentionIds.value)
+  const mentions = extractMentionsFromBody(
+    body,
+    props.directoryItems,
+    explicitMentionIds.value,
+    props.mentionGroups,
+  )
   const replyTo = replyTarget.value?.id || undefined
 
   if (files.length > 0) {
@@ -972,6 +1021,15 @@ const toggleSystemDetails = (id: string) => {
             <QItem clickable data-testid="chat-room-manage-pins" @click="showPinsManage = true">
               <QItemSection avatar><QIcon name="mdi-pin" /></QItemSection>
               <QItemSection>{{ t('chat.pin.manage', 'Zarządzaj przypiętymi') }}</QItemSection>
+            </QItem>
+            <QItem
+              v-if="isStaff && room?.roomType !== 'direct'"
+              clickable
+              data-testid="chat-room-mention-groups"
+              @click="showMentionGroups = true"
+            >
+              <QItemSection avatar><QIcon name="mdi-account-multiple-outline" /></QItemSection>
+              <QItemSection>{{ t('chat.mentions.manage', 'Grupy wzmianek') }}</QItemSection>
             </QItem>
             <QItem clickable data-testid="chat-room-prefs-menu" @click="showPrefsDialog = true">
               <QItemSection avatar><QIcon name="mdi-folder-outline" /></QItemSection>
@@ -1643,6 +1701,83 @@ const toggleSystemDetails = (id: string) => {
             style="min-height: 44px"
             data-testid="chat-delete-confirm"
             @click="confirmDeleteMessage"
+          />
+        </QCardActions>
+      </QCard>
+    </QDialog>
+
+    <QDialog v-model="showMentionGroups">
+      <QCard style="max-width: 94vw; width: 420px; border-radius: 16px" data-testid="mention-groups-dialog">
+        <QCardSection class="row items-center q-pb-xs">
+          <div class="text-subtitle1 text-weight-bold col">
+            {{ t('chat.mentions.manage', 'Grupy wzmianek') }}
+          </div>
+          <QBtn
+            flat
+            round
+            icon="mdi-close"
+            :aria-label="t('common.close', 'Zamknij')"
+            style="min-width: 44px; min-height: 44px"
+            @click="showMentionGroups = false"
+          />
+        </QCardSection>
+        <QCardSection class="q-pt-none">
+          <div v-for="g in mentionGroups" :key="g.id" class="row items-center q-py-xs">
+            <div class="col">
+              <span class="text-weight-medium">@{{ g.tag }}</span>
+              <span class="text-caption chat-muted-text q-ml-sm">{{ g.members.length }} os.</span>
+            </div>
+            <QBtn
+              flat
+              round
+              icon="mdi-delete-outline"
+              :aria-label="t('chat.mentions.deleteGroup', 'Usuń grupę')"
+              :data-testid="`mention-group-delete-${g.id}`"
+              style="min-width: 44px; min-height: 44px"
+              @click="emit('deleteMentionGroup', g.id)"
+            />
+          </div>
+          <div v-if="!mentionGroups.length" class="text-caption chat-muted-text">
+            {{ t('chat.mentions.noGroups', 'Brak grup wzmianek.') }}
+          </div>
+        </QCardSection>
+        <QCardSection class="q-gutter-sm">
+          <QInput
+            v-model="groupTagDraft"
+            outlined
+            dense
+            data-testid="mention-group-tag"
+            :label="t('chat.mentions.groupName', 'Nazwa grupy (np. Autokar 1)')"
+            :hint="normalizedGroupTag ? `@${normalizedGroupTag}` : ''"
+            input-style="font-size:16px;"
+          />
+          <div class="text-caption chat-muted-text">
+            {{ t('chat.mentions.pickMembers', 'Kto należy do grupy:') }}
+          </div>
+          <div style="max-height: 220px; overflow-y: auto">
+            <QCheckbox
+              v-for="entry in directoryItems.filter((d) => d.userId !== currentUserId)"
+              :key="entry.userId"
+              :model-value="groupMembersDraft.includes(entry.userId)"
+              :label="entry.displayName"
+              :data-testid="`mention-group-member-${entry.userId}`"
+              class="full-width"
+              style="min-height: 44px"
+              @update:model-value="toggleGroupMember(entry.userId)"
+            />
+          </div>
+        </QCardSection>
+        <QCardActions align="right" class="q-pa-md q-pt-none">
+          <QBtn
+            color="primary"
+            unelevated
+            no-caps
+            rounded
+            :disable="!canSaveMentionGroup"
+            :label="t('chat.mentions.saveGroup', 'Zapisz grupę')"
+            data-testid="mention-group-save"
+            style="min-height: 44px"
+            @click="saveMentionGroup"
           />
         </QCardActions>
       </QCard>

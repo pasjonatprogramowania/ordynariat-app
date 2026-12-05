@@ -149,7 +149,7 @@ onRecordCreateRequest((e) => {
   } catch (_e) {
     rawMentions = null
   }
-  rec.set('mentions', helpers.normalizeMentions(rawMentions, cleanBody))
+  rec.set('mentions', helpers.filterMentions($app, room, helpers.normalizeMentions(rawMentions, cleanBody)))
 
   var files
   try {

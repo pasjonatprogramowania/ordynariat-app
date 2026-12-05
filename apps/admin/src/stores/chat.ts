@@ -15,6 +15,7 @@ import {
   type ChatDirectoryEntry,
   type ChatAttendanceCheck,
   type ChatMessage,
+  type ChatMentionGroup,
   type ChatPin,
   type ChatPinExpiryPreset,
   type ChatPinKind,
@@ -42,6 +43,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   const polls = ref<Record<string, ChatPoll>>({})
   const votesByPoll = ref<Record<string, ChatPollVote[]>>({})
   const pinsByRoom = ref<Record<string, ChatPin[]>>({})
+  const mentionGroupsByRoom = ref<Record<string, ChatMentionGroup[]>>({})
   const prefsByRoom = ref<Record<string, ChatRoomPref>>({})
   const directory = ref<ChatDirectoryEntry[]>([])
   const attendanceChecks = ref<Record<string, ChatAttendanceCheck>>({})
@@ -94,6 +96,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     polls.value = {}
     votesByPoll.value = {}
     pinsByRoom.value = {}
+    mentionGroupsByRoom.value = {}
     prefsByRoom.value = {}
     directory.value = []
     pilgrimagePhone.value = ''
@@ -382,6 +385,33 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       pinsByRoom.value = {
         ...pinsByRoom.value,
         [roomId]: (pinsByRoom.value[roomId] || []).filter((p) => p.id !== pinId),
+      }
+    }
+    return res
+  }
+
+  /** ADR-0063: grupy wzmianek pokoju (`@tag`). */
+  const loadMentionGroups = async (roomId: string) => {
+    if (!roomId || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+    const res = await getRepos().mentionGroups.listByRoom(roomId)
+    if (res.ok) mentionGroupsByRoom.value = { ...mentionGroupsByRoom.value, [roomId]: res.data }
+  }
+
+  const createMentionGroup = async (roomId: string, input: { tag: string; members: string[] }) => {
+    const res = await getRepos().mentionGroups.create({ room: roomId, ...input })
+    if (res.ok) {
+      const cur = mentionGroupsByRoom.value[roomId] || []
+      mentionGroupsByRoom.value = { ...mentionGroupsByRoom.value, [roomId]: [...cur, res.data] }
+    }
+    return res
+  }
+
+  const deleteMentionGroup = async (roomId: string, groupId: string) => {
+    const res = await getRepos().mentionGroups.remove(groupId)
+    if (res.ok) {
+      mentionGroupsByRoom.value = {
+        ...mentionGroupsByRoom.value,
+        [roomId]: (mentionGroupsByRoom.value[roomId] || []).filter((g) => g.id !== groupId),
       }
     }
     return res
@@ -761,6 +791,10 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     createPin,
     updatePin,
     deletePin,
+    mentionGroupsByRoom,
+    loadMentionGroups,
+    createMentionGroup,
+    deleteMentionGroup,
     deleteMessage,
     loadRoomPrefs,
     toggleMute,

@@ -267,6 +267,34 @@ function isRoomMember($app, room, authId, role) {
   }
 }
 
+/**
+ * Sztab pokoju (ADR-0063): superadmin albo admin/opiekun przypisany do pielgrzymki pokoju
+ * (opiekun podgrupy — tylko swojej, twórca podgrupy — jej). Nigdy w DM.
+ */
+function canModerateRoom($app, room, user) {
+  if (!user || getRoomType(room) === 'direct') return false
+  if (user.get('is_superadmin') === true) return true
+  var pg = String(room.get('pilgrimage') || '')
+  var grp = String(room.get('group') || '')
+  var role = String(user.get('role') || '')
+  if (String(user.get('assigned_pilgrimage') || '') !== pg) return false
+  if (role === 'admin') return true
+  if (role !== 'opiekun') return false
+  if (!grp) return true
+  return String(user.get('guardian_group') || '') === grp || groupCreatedBy($app, grp) === String(user.id)
+}
+
+/** Wzmianki: tylko `all` i członkowie pokoju, bez duplikatów, max 50 (ADR-0063). */
+function filterMentions($app, room, list) {
+  var out = []
+  for (var i = 0; i < list.length && out.length < 50; i++) {
+    var id = String(list[i] || '')
+    if (!id || out.indexOf(id) !== -1) continue
+    if (id === 'all' || isRoomMember($app, room, id, '')) out.push(id)
+  }
+  return out
+}
+
 function normalizeRoomPrefFields(record) {
   var allowedColors = ['', 'teal', 'green', 'amber', 'blue', 'purple', 'rose', 'slate']
   var folder = sanitizeText(record.get('folder') || '')
@@ -299,6 +327,8 @@ module.exports = {
   findAuthorName: findAuthorName,
   getRoomType: getRoomType,
   isRoomMember: isRoomMember,
+  canModerateRoom: canModerateRoom,
+  filterMentions: filterMentions,
   groupCreatedBy: groupCreatedBy,
   normalizeRoomPrefFields: normalizeRoomPrefFields,
 }

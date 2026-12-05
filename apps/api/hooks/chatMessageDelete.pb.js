@@ -43,7 +43,7 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
   }
 
   var isAuthor = String(msg.get('author') || '') === authId
-  if (!isAuthor && !canModerate(helpers, room, user, authId)) {
+  if (!isAuthor && !helpers.canModerateRoom($app, room, user)) {
     return e.json(403, { code: 'forbidden', message: 'Możesz usunąć tylko własną wiadomość.' })
   }
 
@@ -153,20 +153,6 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
   }
 
   return e.json(200, { id: msgId, deleted_at: String(msg.get('deleted_at')), deleted_by: authId })
-
-  /** Admin/opiekun pielgrzymki pokoju albo superadmin — nigdy w DM (ADR-0063). */
-  function canModerate(h, r, u, uid) {
-    if (!u || h.getRoomType(r) === 'direct') return false
-    if (u.get('is_superadmin') === true) return true
-    var pg = String(r.get('pilgrimage') || '')
-    var grp = String(r.get('group') || '')
-    var userRole = String(u.get('role') || '')
-    if (String(u.get('assigned_pilgrimage') || '') !== pg) return false
-    if (userRole === 'admin') return true
-    if (userRole !== 'opiekun') return false
-    if (!grp) return true
-    return String(u.get('guardian_group') || '') === grp || h.groupCreatedBy($app, grp) === uid
-  }
 })
 
 // Nagrobek: nazwy plików (zostają w rekordzie) widzi tylko superuser, także w realtime i `expand`.
