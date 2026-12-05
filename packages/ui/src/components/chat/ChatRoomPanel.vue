@@ -95,6 +95,7 @@ const props = withDefaults(
     mentionGroups?: ChatMentionGroup[]
     /** ADR-0063: czy są starsze strony do dociągnięcia (wyszukiwanie we wcześniejszych). */
     canLoadOlder?: boolean
+    loadingOlder?: boolean
     attendanceChecks?: Record<string, ChatAttendanceCheck>
     mapPoints?: Array<{ id: string; name: string }>
     muted?: boolean
@@ -123,6 +124,7 @@ const props = withDefaults(
     directoryItems: () => [],
     mentionGroups: () => [],
     canLoadOlder: false,
+    loadingOlder: false,
     attendanceChecks: () => ({}),
     mapPoints: () => [],
     muted: false,
@@ -1084,7 +1086,6 @@ const toggleSystemDetails = (id: string) => {
         v-model="searchQuery"
         outlined
         autofocus
-        clearable
         data-testid="chat-search-input"
         :label="t('chat.search.placeholder', 'Szukaj w wiadomościach')"
         :hint="t('chat.search.hint', 'Szukamy tylko w wiadomościach odszyfrowanych na tym urządzeniu.')"
@@ -1135,6 +1136,7 @@ const toggleSystemDetails = (id: string) => {
         icon="mdi-history"
         class="q-mt-xs"
         data-testid="chat-search-older"
+        :loading="loadingOlder"
         :label="t('chat.search.older', 'Szukaj we wcześniejszych wiadomościach')"
         style="min-height: 44px"
         @click="emit('loadOlder')"

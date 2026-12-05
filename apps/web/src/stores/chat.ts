@@ -61,6 +61,8 @@ export const useChatStore = defineStore('chat', () => {
   const loadingDirectory = ref(false)
   const loadingRooms = ref(false)
   const loadingMessages = ref<Record<string, boolean>>({})
+  /** ADR-0063: serwer nie ma starszych wiadomości tego pokoju (ostatnia strona była niepełna). */
+  const olderExhaustedByRoom = ref<Record<string, boolean>>({})
   const error = ref<string | null>(null)
   const unread = ref<Record<string, string>>({}) // roomId -> lastSeen created
   const realtimeConnected = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -147,12 +149,41 @@ export const useChatStore = defineStore('chat', () => {
           messagesByRoom.value[roomId] = [...incoming.filter((m) => !ids.has(m.id)), ...existing]
         } else {
           messagesByRoom.value[roomId] = mergeOptimistic(roomId, incoming)
+          // Lista wraca do najnowszych 30 — starsze strony trzeba będzie dociągnąć od nowa.
+          olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
           void saveRoomCache(roomId, messagesByRoom.value[roomId])
         }
       }
     } finally {
       loadingMessages.value[roomId] = false
     }
+  }
+
+  const OLDER_PAGE = 30
+
+  /**
+   * ADR-0063 (wyszukiwanie): jedna starsza strona przed najstarszą wiadomością z serwera.
+   * Koniec historii ustawia tylko udana, niepełna strona — błąd sieci go nie ustawia.
+   */
+  const loadOlderMessages = async (roomId: string): Promise<{ ok: boolean; added: number }> => {
+    const list = messagesByRoom.value[roomId] || []
+    const oldest = list.find((m) => !String(m.id).startsWith('tmp_'))
+    if (!oldest?.created) {
+      olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: true }
+      return { ok: true, added: 0 }
+    }
+    const res = await getRepos().messages.list(roomId, { perPage: OLDER_PAGE, before: oldest.created })
+    if (!res.ok) return { ok: false, added: 0 }
+    const items = res.data.items as UiMessage[]
+    const incoming = await decryptMessages(getE2ee(), roomId, [...items].reverse())
+    const current = messagesByRoom.value[roomId] || []
+    const ids = new Set(current.map((m) => m.id))
+    const fresh = incoming.filter((m) => !ids.has(m.id))
+    messagesByRoom.value[roomId] = [...fresh, ...current]
+    if (items.length < OLDER_PAGE) {
+      olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: true }
+    }
+    return { ok: true, added: fresh.length }
   }
 
   const ensureRoom = async (roomId: string): Promise<ChatRoom | null> => {
@@ -960,6 +991,7 @@ export const useChatStore = defineStore('chat', () => {
     loadingDirectory.value = false
     loadingRooms.value = false
     loadingMessages.value = {}
+    olderExhaustedByRoom.value = {}
     error.value = null
     try {
       for (const key of Object.keys(localStorage)) {
@@ -998,6 +1030,8 @@ export const useChatStore = defineStore('chat', () => {
     sortedRooms,
     loadRooms,
     loadMessages,
+    loadOlderMessages,
+    olderExhaustedByRoom,
     sendText,
     sendFiles,
     loadReactions,

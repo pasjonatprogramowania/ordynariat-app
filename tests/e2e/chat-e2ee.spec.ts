@@ -479,6 +479,18 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await expect(page.getByTestId(`chat-search-result-${ids[1]}`)).toHaveCount(0)
     await hit.click()
     await expect(page.locator('.chat-msg-row--highlight').getByTestId(`chat-msg-${ids[0]}`)).toBeVisible()
+
+    // Starsze strony: pokój ma 2 wiadomości, więc serwer zwraca pustą stronę i przycisk znika.
+    await page.getByTestId('chat-room-actions-btn').click()
+    await page.getByTestId('chat-room-search').click()
+    const [olderRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'GET',
+      ),
+      page.getByTestId('chat-search-older').click(),
+    ])
+    expect(olderRes.status()).toBe(200)
+    await expect(page.getByTestId('chat-search-older')).toHaveCount(0)
     expect(urls.filter((u) => u.includes(marker))).toEqual([])
   })
 

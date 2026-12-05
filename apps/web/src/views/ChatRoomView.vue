@@ -26,18 +26,24 @@ const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
-/** ADR-0063: wyszukiwanie dociąga starsze strony, aż serwer nie odda nic nowego. */
-const olderExhausted = ref(false)
+/** ADR-0063: wyszukiwanie dociąga starsze strony; koniec historii zna store (odpowiedź serwera). */
+const loadingOlder = ref(false)
 const handleLoadOlder = async (): Promise<void> => {
-  const list = chat.messagesByRoom?.[roomId.value] || []
-  const oldest = list.find((m) => !String(m.id).startsWith('tmp_'))
-  if (!oldest?.created) {
-    olderExhausted.value = true
-    return
+  if (loadingOlder.value) return
+  const rid = roomId.value
+  loadingOlder.value = true
+  try {
+    const res = await chat.loadOlderMessages?.(rid)
+    if (rid !== roomId.value) return
+    if (res && !res.ok) {
+      notifyLater({
+        type: 'negative',
+        message: 'Nie udało się pobrać wcześniejszych wiadomości. Spróbuj ponownie.',
+      })
+    }
+  } finally {
+    loadingOlder.value = false
   }
-  const before = list.length
-  await chat.loadMessages(roomId.value, { before: oldest.created })
-  if ((chat.messagesByRoom?.[roomId.value] || []).length <= before) olderExhausted.value = true
 }
 const mentionGroups = computed(() => chat.mentionGroupsByRoom?.[roomId.value] || [])
 const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
@@ -89,7 +95,6 @@ onMounted(() => {
 
 watch(roomId, () => {
   sendError.value = ''
-  olderExhausted.value = false
   // Odszyfrowane pliki poprzedniego pokoju nie zostają w pamięci.
   fileDecryptor.dispose()
   void load()
@@ -341,7 +346,8 @@ const handleOpenDirect = async (userId: string) => {
     :votes-by-poll="chat.votesByPoll || {}"
     :pins="pins"
     :mention-groups="mentionGroups"
-    :can-load-older="!olderExhausted && isOnline"
+    :can-load-older="!chat.olderExhaustedByRoom?.[roomId] && isOnline"
+    :loading-older="loadingOlder"
     :current-user-id="session.userId || ''"
     :is-staff="isStaff"
     :can-publish-news="isStaff"
