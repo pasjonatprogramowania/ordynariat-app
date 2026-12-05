@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAssistantStorage, memoryKeyValue } from './storage'
+import { clearAssistantData, createAssistantStorage, memoryKeyValue, type KeyValue } from './storage'
 
 const msg = (id: string, text: string) => ({
   id,
@@ -46,5 +46,17 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
     expect(await storage.load('default')).toBeNull()
     await expect(storage.save('default', [msg('a', 'x')])).resolves.toBeUndefined()
     await expect(storage.remove('default')).resolves.toBeUndefined()
+  })
+
+  it('czyszczenie po wylogowaniu czeka na trwający zapis (bez wyścigu)', async () => {
+    const mem = memoryKeyValue()
+    // Zapis kończy się później niż czyszczenie — bez kolejki historia wróciłaby po wylogowaniu.
+    const slow: KeyValue = {
+      ...mem,
+      set: (k, v) => new Promise<void>((resolve) => setTimeout(() => void mem.set(k, v).then(resolve), 20)),
+    }
+    const storage = createAssistantStorage(slow)
+    await Promise.all([storage.save('default', [msg('a', 'tajne')]), clearAssistantData(slow)])
+    expect(await mem.get('default')).toBeUndefined()
   })
 })

@@ -64,6 +64,15 @@ const isMessage = (v: unknown): v is UIMessage => {
   )
 }
 
+// Jedna kolejka zapisów: czyszczenie przy wylogowaniu nie wyprzedzi trwającego zapisu historii.
+let writes: Promise<void> = Promise.resolve()
+const serial = (op: () => Promise<void>): Promise<void> => {
+  writes = writes.then(op).catch(() => {
+    /* magazyn jest opcjonalny */
+  })
+  return writes
+}
+
 /** `ChatStorage` dla `useChat`: błąd magazynu nigdy nie przerywa rozmowy. */
 export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorage {
   return {
@@ -75,20 +84,13 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
         return null
       }
     },
-    async save(id, messages) {
-      try {
-        // Kopia bez proxy Vue: IndexedDB nie klonuje obiektów reaktywnych.
-        await kv.set(id, JSON.parse(JSON.stringify(messages.slice(-MAX_MESSAGES))))
-      } catch {
-        /* historia jest opcjonalna */
-      }
+    save(id, messages) {
+      // Kopia bez proxy Vue: IndexedDB nie klonuje obiektów reaktywnych.
+      const copy: unknown = JSON.parse(JSON.stringify(messages.slice(-MAX_MESSAGES)))
+      return serial(() => kv.set(id, copy))
     },
-    async remove(id) {
-      try {
-        await kv.del(id)
-      } catch {
-        /* ignore */
-      }
+    remove(id) {
+      return serial(() => kv.del(id))
     },
   }
 }
@@ -96,9 +98,5 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
 /** Wylogowanie: klucz, zgoda i historia asystenta znikają z urządzenia (ADR-0064 pkt 2 i 5). */
 export async function clearAssistantData(kv: KeyValue = idbKeyValue()): Promise<void> {
   clearAssistantSettings()
-  try {
-    await kv.clear()
-  } catch {
-    /* ignore */
-  }
+  await serial(() => kv.clear())
 }

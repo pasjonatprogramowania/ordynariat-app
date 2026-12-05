@@ -10,16 +10,18 @@ const props = defineProps<{ apiKey: string; model: string }>()
 const emit = defineEmits<{ disable: [] }>()
 const { t } = useI18n()
 
+const storage = createAssistantStorage()
 const chat = useChat({
   id: 'default',
   provider: createOpenRouterProvider(props.apiKey),
   model: () => props.model,
   system: () => t('assistant.systemPrompt'),
-  storage: createAssistantStorage(),
+  storage,
 })
 
 const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')
-const canSend = computed(() => !busy.value && chat.input.value.trim().length > 0)
+// Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
+const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
 
 const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
 const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
@@ -31,6 +33,12 @@ const send = (): void => {
 const newConversation = (): void => {
   chat.stop()
   chat.setMessages([])
+}
+// Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
+const disable = async (): Promise<void> => {
+  newConversation()
+  await storage.remove('default')
+  emit('disable')
 }
 </script>
 
@@ -56,7 +64,7 @@ const newConversation = (): void => {
         class="assistant-chat__action"
         :label="t('assistant.disable')"
         data-testid="assistant-disable"
-        @click="emit('disable')"
+        @click="disable"
       />
     </div>
 
@@ -64,7 +72,7 @@ const newConversation = (): void => {
       {{ t('assistant.emptyOpenRouter') }}
     </p>
 
-    <div v-else class="column q-gutter-y-sm" data-testid="assistant-messages">
+    <div v-else class="column q-gutter-y-sm" role="log" aria-live="polite" data-testid="assistant-messages">
       <div
         v-for="m in visible"
         :key="m.id"
@@ -78,7 +86,12 @@ const newConversation = (): void => {
       </div>
     </div>
 
-    <q-banner v-if="chat.error.value" class="bg-negative text-white" data-testid="assistant-error">
+    <q-banner
+      v-if="chat.error.value"
+      role="alert"
+      class="bg-negative text-white"
+      data-testid="assistant-error"
+    >
       {{ t('assistant.error') }}
     </q-banner>
 
@@ -93,27 +106,16 @@ const newConversation = (): void => {
         @keydown.enter.exact.prevent="send"
       />
       <q-btn
-        v-if="busy"
         round
         unelevated
         color="primary"
-        icon="mdi-stop"
         class="assistant-chat__send"
-        :aria-label="t('assistant.stop')"
-        data-testid="assistant-stop"
-        @click="chat.stop()"
-      />
-      <q-btn
-        v-else
-        round
-        unelevated
-        color="primary"
-        icon="mdi-send"
-        type="submit"
-        class="assistant-chat__send"
-        :disable="!canSend"
-        :aria-label="t('assistant.send')"
-        data-testid="assistant-send"
+        :icon="busy ? 'mdi-stop' : 'mdi-send'"
+        :type="busy ? 'button' : 'submit'"
+        :disable="!busy && !canSend"
+        :aria-label="busy ? t('assistant.stop') : t('assistant.send')"
+        :data-testid="busy ? 'assistant-stop' : 'assistant-send'"
+        @click="busy && chat.stop()"
       />
     </form>
   </div>

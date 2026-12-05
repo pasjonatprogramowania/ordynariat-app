@@ -7,12 +7,15 @@ import { ASSISTANT_SETTINGS_KEY } from '@/features/assistant/settings'
 import { OPENROUTER_CHAT_URL } from '@/features/assistant/provider'
 import AssistantView from '../AssistantView.vue'
 
+const historyKv = vi.hoisted(() => ({ current: null as null | { get(k: string): Promise<unknown> } }))
+
 // Historia w IndexedDB jest testowana osobno (storage.test.ts); tu magazyn w pamięci.
 vi.mock('@/features/assistant/storage', async () => {
   const real = await vi.importActual<typeof import('@/features/assistant/storage')>(
     '@/features/assistant/storage',
   )
   const kv = real.memoryKeyValue()
+  historyKv.current = kv
   return { ...real, createAssistantStorage: () => real.createAssistantStorage(kv) }
 })
 
@@ -83,13 +86,25 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
   })
 
-  it('wyłączenie usuwa klucz i wraca do ekranu zgody', async () => {
+  it('wyłączenie usuwa klucz i historię rozmowy, a ponowne włączenie zaczyna od zera', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
     const wrapper = mountView()
     await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pytanie')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-msg-reply"]').exists()).toBe(true))
+    await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeTruthy())
+
     await wrapper.get('[data-testid="assistant-disable"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(true)
     expect(localStorage.getItem(ASSISTANT_SETTINGS_KEY)).not.toContain('sk-or-test')
+    await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeUndefined())
+
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const again = mountView()
+    await flushPromises()
+    expect(again.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
   })
 })
