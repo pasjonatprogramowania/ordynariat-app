@@ -3,6 +3,7 @@
  * Import `sw.ts` w Vitest nie rejestruje tras (gard na `self.registration`).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { encryptMessage, generateRoomKey } from '@ordynariat/shared'
 import {
   handleNotificationClick,
   handlePush,
@@ -136,5 +137,51 @@ describe('sw', () => {
 
     expect(focus).toHaveBeenCalledTimes(1)
     expect(openWindow).not.toHaveBeenCalled()
+  })
+
+  describe('wzmianka z zaszyfrowanym podglądem (ADR-0063 pkt 4)', () => {
+    const ctx = { room: 'r1', version: 2, author: 'u-autor' }
+    const payloadWith = async (key: CryptoKey, text: string) => {
+      const enc = await encryptMessage(key, text, ctx)
+      return JSON.stringify({
+        title: 'Wzmianka: Pielgrzymka',
+        body: 'Nowa wzmianka w Pielgrzymka',
+        url: '/chat/r1',
+        tag: 'chat-r1',
+        e2ee: { user: 'u-ja', room: 'r1', version: 2, author: 'u-autor', ...enc },
+      })
+    }
+
+    it('odszyfrowuje podgląd kluczem z urządzenia i skraca go do 80 znaków', async () => {
+      const key = await generateRoomKey()
+      const text = `@wszyscy zbiórka przy bramie ${'x'.repeat(100)}`
+      const getRoomKey = vi.fn(async () => key)
+      const json = await payloadWith(key, text)
+      await handlePush(
+        pushEvent(() => json),
+        { getRoomKey },
+      )
+      expect(getRoomKey).toHaveBeenCalledWith('u-ja', 'r1', 2)
+      const [title, opts] = showNotification.mock.calls[0]!
+      expect(title).toBe('Wzmianka: Pielgrzymka')
+      expect(opts?.body).toBe(text.slice(0, 79) + '…')
+    })
+
+    it('NEGATYWNY: brak klucza lub zły szyfrogram daje tekst ogólny, bez wyjątku', async () => {
+      const key = await generateRoomKey()
+      const json = await payloadWith(key, 'tajne')
+      await handlePush(
+        pushEvent(() => json),
+        { getRoomKey: async () => null },
+      )
+      expect(showNotification.mock.calls[0]![1]?.body).toBe('Nowa wzmianka w Pielgrzymka')
+      vi.clearAllMocks()
+      const other = await generateRoomKey()
+      await handlePush(
+        pushEvent(() => json),
+        { getRoomKey: async () => other },
+      )
+      expect(showNotification.mock.calls[0]![1]?.body).toBe('Nowa wzmianka w Pielgrzymka')
+    })
   })
 })

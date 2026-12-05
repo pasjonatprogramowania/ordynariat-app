@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji ded4b4e 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 9fea90e 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -692,8 +692,10 @@ erDiagram
     chat_push_outbox {
         number attempts
         text body "wymagane"
+        json cipher_preview
         autodate created
         text last_error
+        relation message
         relation room "-> chat_rooms"
         date sent_at
         text title "wymagane"
@@ -1267,8 +1269,10 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_polls.updated | autodate | nie | brak danych osobowych |
 | chat_push_outbox.attempts | number | nie | brak danych osobowych |
 | chat_push_outbox.body | text | nie | brak danych osobowych |
+| chat_push_outbox.cipher_preview | json | nie | brak danych osobowych |
 | chat_push_outbox.created | autodate | nie | brak danych osobowych |
 | chat_push_outbox.last_error | text | nie | brak danych osobowych |
+| chat_push_outbox.message | relation | nie | brak danych osobowych |
 | chat_push_outbox.room | relation | nie | brak danych osobowych |
 | chat_push_outbox.sent_at | date | nie | brak danych osobowych |
 | chat_push_outbox.title | text | nie | brak danych osobowych |

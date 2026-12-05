@@ -7,6 +7,8 @@
 console.log('HOOKLOAD pushNotifications.pb.js')
 
 onRecordAfterCreateSuccess((e) => {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   const sanitize = (text) => {
     try {
       return String(text || '')
@@ -74,6 +76,8 @@ onRecordAfterCreateSuccess((e) => {
 }, 'events')
 
 onRecordAfterUpdateSuccess((e) => {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   const sanitize = (text) => {
     try {
       return String(text || '')

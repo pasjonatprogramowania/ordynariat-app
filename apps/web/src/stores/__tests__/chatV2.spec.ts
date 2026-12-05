@@ -4,6 +4,8 @@ import * as chatCacheMocks from '@/features/chat/cache'
 import { useChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
+  pollsCreate: vi.fn(),
+  sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   enqueue: vi.fn(async () => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
@@ -223,9 +225,15 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         sendText: mocks.sendText,
         remove: mocks.messagesRemove,
         sendWithFiles: mocks.sendWithFiles,
+        sendPollMessage: mocks.sendPollMessage,
       },
       reactions: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
-      polls: { getById: vi.fn(), listVotes: vi.fn(), create: vi.fn(), toggleVote: vi.fn() },
+      polls: {
+        get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        create: mocks.pollsCreate,
+        toggleVote: vi.fn(),
+      },
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
       pins: { listByRoom: mocks.pinsList, create: mocks.pinsCreate, remove: mocks.pinsRemove },
       prefs: { listByUser: mocks.prefsList, setMuted: mocks.prefsSetMuted },
@@ -404,6 +412,123 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     const m = store.messagesByRoom['r-g1']?.find((x) => x.id === 'm1')
     expect(m?.deletedAt).toBeUndefined()
     expect(m?.body).toBe('@all Uwaga!')
+  })
+
+  it('ankieta: SSE create przed odpowiedzią POST nie dubluje wiadomości (#364)', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    // Serwer rozgłasza `create` wiadomości ankiety, zanim klient dostanie odpowiedź na POST.
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      await handlers.chat_messages?.({
+        action: 'create',
+        record: {
+          id: 'm-poll',
+          room: 'r-g1',
+          author: 'u1',
+          author_name: 'Jan K.',
+          body: 'Kiedy zbiórka?',
+          type: 'poll',
+          poll: 'p1',
+          pilgrimage: 'pg1',
+          created: '2026-08-15 12:40:00.000Z',
+        },
+      })
+      return {
+        ok: true,
+        data: {
+          id: 'm-poll',
+          room: 'r-g1',
+          author: 'u1',
+          authorName: 'Jan K.',
+          body: 'Kiedy zbiórka?',
+          type: 'poll',
+          poll: 'p1',
+          attachments: [],
+          linkUrls: [],
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dmParticipants: [],
+          mentions: [],
+          created: '2026-08-15T12:40:00Z',
+        },
+      }
+    })
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    expect(store.messagesByRoom['r-g1']?.filter((m) => m.id === 'm-poll')).toHaveLength(1)
+    subSpy.mockRestore()
+  })
+
+  it('SSE create własnej wiadomości przed odpowiedzią POST: bez duplikatu (#364)', async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation((topic, cb) => {
+      handlers[topic] = cb
+      return () => {}
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const before = store.messagesByRoom['r-g1']?.length ?? 0
+    // Serwer rozgłasza `create` zanim klient dostanie odpowiedź na POST.
+    let midway: string[] = []
+    mocks.sendText.mockImplementationOnce(async (p: Record<string, unknown>) => {
+      await handlers.chat_messages?.({
+        action: 'create',
+        record: {
+          id: 'm2',
+          room: String(p.room),
+          author: 'u1',
+          author_name: 'Jan K.',
+          body: '',
+          ciphertext: 'enc:Raz',
+          iv: 'iv',
+          key_version: 1,
+          type: 'text',
+          pilgrimage: 'pg1',
+          created: '2026-08-15 12:31:00.000Z',
+        },
+      })
+      // Już przed odpowiedzią POST: jedna kopia (zdarzenie SSE zastąpiło tymczasową, bez mignięcia).
+      midway = (store.messagesByRoom['r-g1'] ?? []).map((m) => String(m.id))
+      return {
+        ok: true,
+        data: {
+          id: 'm2',
+          room: String(p.room),
+          author: 'u1',
+          authorName: 'Jan K.',
+          body: '',
+          type: 'text',
+          attachments: [],
+          linkUrls: [],
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dmParticipants: [],
+          replyTo: p.replyTo,
+          mentions: p.mentions || [],
+          created: '2026-08-15T12:31:00Z',
+        },
+      }
+    })
+    const res = await store.sendText('r-g1', 'Raz')
+    expect(res.ok).toBe(true)
+    expect(midway.filter((id) => id.startsWith('tmp_'))).toEqual([])
+    expect(midway.filter((id) => id === 'm2')).toHaveLength(1)
+    const list = store.messagesByRoom['r-g1'] ?? []
+    expect(list.filter((m) => m.id === 'm2')).toHaveLength(1)
+    expect(list.some((m) => String(m.id).startsWith('tmp_'))).toBe(false)
+    expect(list).toHaveLength(before + 1)
+    expect(list.find((m) => m.id === 'm2')?.body).toBe('Raz')
+    subSpy.mockRestore()
   })
 
   it('resolves room on-demand when sending text or files after direct /chat/:roomId reload', async () => {

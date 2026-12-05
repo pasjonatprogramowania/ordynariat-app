@@ -23,6 +23,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, NetworkOnly } from 'workbox-strategies'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import { ExpirationPlugin } from 'workbox-expiration'
+import { decryptMessage } from '@ordynariat/shared'
 import { runtimeCachingOptions } from './runtimeCaching'
 
 /** Ładunek powiadomienia o zmianie planu (ADR-0012 § 11) - bez danych osobowych. */
@@ -77,6 +78,79 @@ export const parsePushPayload = (text: string | null | undefined): PushPayload =
   }
 }
 
+/** Źródło kluczy pokoju dla podglądu wzmianki (testy podstawiają własne). */
+export interface PushDeps {
+  getRoomKey: (user: string, room: string, version: number) => Promise<CryptoKey | null>
+}
+
+const PREVIEW_MAX = 80
+
+/** Ten sam magazyn co `createIndexedDbKeyStore` (ADR-0060): klucz `rk|user|room|version`. */
+const readRoomKeyFromIdb = (user: string, room: string, version: number): Promise<CryptoKey | null> =>
+  new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') return resolve(null)
+    const req = indexedDB.open('ordynariat-chat-keys', 1)
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains('keys')) req.result.createObjectStore('keys')
+    }
+    req.onerror = () => resolve(null)
+    req.onsuccess = () => {
+      const db = req.result
+      try {
+        const get = db
+          .transaction('keys', 'readonly')
+          .objectStore('keys')
+          .get(`rk|${user}|${room}|${version}`)
+        get.onsuccess = () => {
+          db.close()
+          resolve(get.result instanceof CryptoKey ? get.result : null)
+        }
+        get.onerror = () => {
+          db.close()
+          resolve(null)
+        }
+      } catch {
+        db.close()
+        resolve(null)
+      }
+    }
+  })
+
+const defaultPushDeps: PushDeps = { getRoomKey: readRoomKeyFromIdb }
+
+/**
+ * ADR-0063 pkt 4: wzmianka niesie szyfrogram podglądu. Odszyfrowujemy go kluczem pokoju zapisanym
+ * na tym urządzeniu; brak klucza lub błąd = `null` (zostaje tekst ogólny z ładunku). Nigdy nie rzuca.
+ */
+export const decryptPushPreview = async (text: string | null, deps: PushDeps): Promise<string | null> => {
+  try {
+    if (!text) return null
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null) return null
+    const e2ee = (parsed as Record<string, unknown>).e2ee
+    if (typeof e2ee !== 'object' || e2ee === null) return null
+    const f = e2ee as Record<string, unknown>
+    const str = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '')
+    const version = typeof f.version === 'number' ? f.version : 0
+    if (!str('user') || !str('room') || !str('ciphertext') || !str('iv') || version < 1) return null
+    const key = await deps.getRoomKey(str('user'), str('room'), version)
+    if (!key) return null
+    const plain = (
+      await decryptMessage(
+        key,
+        { ciphertext: str('ciphertext'), iv: str('iv') },
+        { room: str('room'), version, author: str('author') },
+      )
+    ).trim()
+    if (!plain) return null
+    // Cięcie po punktach kodowych, nie jednostkach UTF-16 (emoji nie rozpada się na pół).
+    const chars = Array.from(plain)
+    return chars.length > PREVIEW_MAX ? chars.slice(0, PREVIEW_MAX - 1).join('') + '…' : plain
+  } catch {
+    return null
+  }
+}
+
 const serviceWorkerScope = (): ServiceWorkerGlobalScope | null => {
   if (typeof self === 'undefined') return null
   if (!('registration' in self)) return null
@@ -87,24 +161,30 @@ const serviceWorkerScope = (): ServiceWorkerGlobalScope | null => {
  * Handler zdarzenia `push` - pokazuje powiadomienie systemowe.
  * Nigdy nie rzuca wyjątku (uszkodzony ładunek daje tekst zapasowy).
  */
-export const handlePush = async (event: PushEventLike): Promise<void> => {
+export const handlePush = async (event: PushEventLike, deps: PushDeps = defaultPushDeps): Promise<void> => {
   let payload: PushPayload
+  let text: string | null = null
   try {
-    payload = parsePushPayload(event.data?.text() ?? null)
+    text = event.data?.text() ?? null
+    payload = parsePushPayload(text)
   } catch {
     payload = { ...FALLBACK_PUSH_PAYLOAD }
   }
   const scope = serviceWorkerScope()
-  const shown = scope
-    ? scope.registration.showNotification(payload.title, {
-        body: payload.body,
-        tag: payload.tag,
-        data: { url: payload.url },
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-96.png',
-      })
-    : Promise.resolve()
+  // waitUntil musi zostać wywołane synchronicznie; odszyfrowanie dzieje się wewnątrz obietnicy.
+  const shown = (async () => {
+    const preview = await decryptPushPreview(text, deps)
+    if (!scope) return
+    await scope.registration.showNotification(payload.title, {
+      body: preview ?? payload.body,
+      tag: payload.tag,
+      data: { url: payload.url },
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-96.png',
+    })
+  })()
   event.waitUntil(shown)
+  await shown.catch(() => undefined)
 }
 
 /** Handler kliknięcia w powiadomienie - otwiera ekran planu i zamyka notyfikację. */
