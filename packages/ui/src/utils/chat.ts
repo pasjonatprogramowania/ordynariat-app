@@ -6,7 +6,7 @@ import type {
   ChatRoom,
   EncryptedFileMeta,
 } from '@ordynariat/shared'
-import { safeFileType } from '@ordynariat/shared'
+import { normalizeSearchText, safeFileType } from '@ordynariat/shared'
 
 export type ChatBodySegment =
   | { type: 'text'; value: string }
@@ -301,3 +301,15 @@ export const attachmentEntryKind = (entry: ChatAttachmentEntry, messageType?: st
 /** Wiadomość ma zaszyfrowane załączniki, ale na tym urządzeniu brak klucza (koperta nieodszyfrowana). */
 export const hasLockedAttachments = (msg: ChatMessage): boolean =>
   !msg.encryptedFiles?.length && (msg.attachments || []).some((name) => ENCRYPTED_STORED_RE.test(name))
+
+/**
+ * ADR-0063 pkt 2: wyszukiwanie wyłącznie po odszyfrowanych wiadomościach w pamięci
+ * (serwer widzi tylko szyfrogram). Bez diakrytyków, najnowsze pierwsze, bez nagrobków.
+ */
+export function searchMessages(messages: ChatMessage[], query: string): ChatMessage[] {
+  const q = normalizeSearchText(query.trim())
+  if (q.length < 2) return []
+  return messages
+    .filter((m) => !m.deletedAt && m.body && normalizeSearchText(m.body).includes(q))
+    .sort((a, b) => (b.created || '').localeCompare(a.created || ''))
+}

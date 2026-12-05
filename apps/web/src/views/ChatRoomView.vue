@@ -26,6 +26,19 @@ const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
+/** ADR-0063: wyszukiwanie dociąga starsze strony, aż serwer nie odda nic nowego. */
+const olderExhausted = ref(false)
+const handleLoadOlder = async (): Promise<void> => {
+  const list = chat.messagesByRoom?.[roomId.value] || []
+  const oldest = list.find((m) => !String(m.id).startsWith('tmp_'))
+  if (!oldest?.created) {
+    olderExhausted.value = true
+    return
+  }
+  const before = list.length
+  await chat.loadMessages(roomId.value, { before: oldest.created })
+  if ((chat.messagesByRoom?.[roomId.value] || []).length <= before) olderExhausted.value = true
+}
 const mentionGroups = computed(() => chat.mentionGroupsByRoom?.[roomId.value] || [])
 const loading = computed(() => Boolean(chat.loadingMessages?.[roomId.value]))
 const muted = computed(() => Boolean(chat.mutedRoomIds?.[roomId.value]))
@@ -76,6 +89,7 @@ onMounted(() => {
 
 watch(roomId, () => {
   sendError.value = ''
+  olderExhausted.value = false
   // Odszyfrowane pliki poprzedniego pokoju nie zostają w pamięci.
   fileDecryptor.dispose()
   void load()
@@ -327,6 +341,7 @@ const handleOpenDirect = async (userId: string) => {
     :votes-by-poll="chat.votesByPoll || {}"
     :pins="pins"
     :mention-groups="mentionGroups"
+    :can-load-older="!olderExhausted && isOnline"
     :current-user-id="session.userId || ''"
     :is-staff="isStaff"
     :can-publish-news="isStaff"
@@ -358,6 +373,7 @@ const handleOpenDirect = async (userId: string) => {
     @delete-message="handleDeleteMessage"
     @create-mention-group="handleCreateMentionGroup"
     @delete-mention-group="handleDeleteMentionGroup"
+    @load-older="handleLoadOlder"
     @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
     @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
     @share-history="(name) => chat.shareHistory?.(roomId, name)"

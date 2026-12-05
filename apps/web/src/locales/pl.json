@@ -538,6 +538,14 @@
       "original": "Wiadomość",
       "attachment": "Załącznik"
     },
+    "search": {
+      "menu": "Szukaj w czacie",
+      "placeholder": "Szukaj w wiadomościach",
+      "hint": "Szukamy tylko w wiadomościach odszyfrowanych na tym urządzeniu.",
+      "close": "Zamknij wyszukiwanie",
+      "empty": "Brak wyników w pobranych wiadomościach.",
+      "older": "Szukaj we wcześniejszych wiadomościach"
+    },
     "mentions": {
       "allLabel": "Powiadom wszystkich w pokoju",
       "manage": "Grupy wzmianek",
