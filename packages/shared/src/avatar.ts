@@ -66,7 +66,7 @@ export function avatarDataUri(uid: string): string {
 
 /**
  * Pamięć podręczna `uid → dataUri`: generator wołany dokładnie raz dla danego `uid`
- * (ważne przy wirtualizowanej liście czatu, gdzie komponent renderuje się wielokrotnie).
+ * (ważne, bo komponent renderuje się wielokrotnie, np. awatar autora przy każdej wiadomości).
  */
 export function createAvatarCache(
   generate: (uid: string) => string = avatarDataUri,

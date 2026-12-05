@@ -155,7 +155,8 @@ describe('awatary w oknie informacji o pokoju i w wyborze rozmowy (issue #370)',
     const row = document.body.querySelector('[data-testid="chat-info-dm-u-2"]')?.closest('.q-item')
     expect(row).toBeTruthy()
     expect(row!.querySelector('.user-avatar img')?.getAttribute('src')).toMatch(DATA_URI)
-    expect(document.body.querySelector('[data-testid="chat-info-avatar-change"]')).toBeNull()
+    // Awatar nie jest przyciskiem: brak akcji zmiany ani resetu (issue #370).
+    expect(row!.querySelector('.user-avatar')?.closest('button, [role="button"]')).toBeNull()
   })
 
   it('okno informacji o rozmowie 1-na-1 pokazuje awatar rozmówcy w nagłówku', async () => {

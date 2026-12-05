@@ -113,9 +113,9 @@ test.describe('awatary użytkowników w czacie (issue #370)', () => {
     const menu = page.getByTestId('chat-mention-menu')
     await expect(menu).toBeVisible()
     await expect(menu.locator('.user-avatar img').first()).toBeVisible()
-    await expect(
-      menu.locator('.chat-mention-menu-item', { hasText: 'Powiadom wszystkich' }).locator('.user-avatar'),
-    ).toHaveCount(0)
+    const allItem = menu.locator('.chat-mention-menu-item', { hasText: 'Powiadom wszystkich' })
+    await expect(allItem).toHaveCount(1)
+    await expect(allItem.locator('.user-avatar')).toHaveCount(0)
     await composer.fill('')
 
     // Offline: awatary są już załadowane z danych lokalnych (bez sieci).
@@ -132,6 +132,6 @@ test.describe('awatary użytkowników w czacie (issue #370)', () => {
     await expect(page.getByText(/awatar/i)).toHaveCount(0)
 
     expect(externalImages).toEqual([])
-    expect(consoleErrors.filter((msg) => /avatar|awatar|UserAvatar/i.test(msg))).toEqual([])
+    expect(consoleErrors).toEqual([])
   })
 })
