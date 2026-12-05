@@ -11,7 +11,16 @@
 import { defineStore } from 'pinia'
 import { normalizeSearchText } from '@ordynariat/shared'
 import { computed, ref, shallowRef } from 'vue'
-import type { MapPoint, Paginated, PilgrimageEvent, PlanDay, Prayer, Result, Song } from '@ordynariat/shared'
+import type {
+  MapPoint,
+  Paginated,
+  PilgrimageEvent,
+  PlanDay,
+  Prayer,
+  Result,
+  SearchFields,
+  Song,
+} from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
 export const normalizeSearch = normalizeSearchText
@@ -22,6 +31,18 @@ const matchesQuery = (parts: (string | undefined)[], query: string): boolean => 
   if (!needle) return true
   return parts.some((part) => part !== undefined && normalizeSearch(part).includes(needle))
 }
+
+/** Pola pieśni, po których liczy się trafność (tytuł i wersy). */
+export const songSearchFields = (song: Song): SearchFields => ({
+  title: song.title,
+  lines: song.lines.map((line) => line.text),
+})
+
+/** Pola modlitwy, po których liczy się trafność (tytuł i wiersze treści). */
+export const prayerSearchFields = (prayer: Prayer): SearchFields => ({
+  title: prayer.title,
+  lines: prayer.body.split('\n'),
+})
 
 /** Pieśni pasujące do frazy (tytuł, kategoria, tekst, tagi) i wszystkich wybranych tagów. */
 export const filterSongs = (songs: Song[], query = '', tags: string[] = []): Song[] => {
@@ -72,6 +93,13 @@ export const prayerCategoryList = (prayers: Prayer[]): string[] =>
 const CONTENT_PAGE_SIZE = 30
 /** Publiczny śpiewnik/modlitwy: większa strona, bo rekordy powtarzają się między pielgrzymkami. */
 const PUBLIC_PAGE_SIZE = 200
+/**
+ * Ile stron kandydatów wczytać przed rankingiem wyszukiwania (issue #361).
+ * Trafienie w tytule na 5. stronie musi być na górze, więc ranking nie może
+ * działać tylko na pierwszej porcji. Limit chroni przed setkami żądań przy
+ * bardzo ogólnej frazie (20 × 200 = 4000 rekordów publicznie, 20 × 30 prywatnie).
+ */
+const MAX_SEARCH_PAGES = 20
 
 interface PageOptions {
   page: number
@@ -97,6 +125,8 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   const loading = ref(false)
   const error = ref<string | null>(null)
   const query = ref('')
+  /** Fraza, dla której wczytano wyniki (po debounce); ranking używa tej, nie `query`. */
+  const appliedQuery = ref('')
   const sort = ref('')
   const category = ref('')
   let pilgrimageId = ''
@@ -104,6 +134,17 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   let started = false
 
   const hasMore = computed(() => page.value < totalPages.value)
+
+  /**
+   * Przy aktywnej frazie wczytuje wszystkie strony kandydatów, bo ranking musi
+   * widzieć cały wynik. Przerywa się, gdy fraza zmieniła się w trakcie.
+   */
+  const loadAllCandidates = async (value: string): Promise<void> => {
+    for (let loaded = 1; loaded < MAX_SEARCH_PAGES; loaded += 1) {
+      if (!hasMore.value || error.value || query.value.trim() !== value) return
+      await load(pilgrimageId)
+    }
+  }
 
   /**
    * Wczytuje następną stronę albo stronę pierwszą (`reset`). Wywołanie `reset`
@@ -151,11 +192,18 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     totalPages.value = result.data.totalPages
   }
 
+  /** Wczytuje od nowa stronę pierwszą; przy aktywnej frazie dociąga wszystkich kandydatów. */
+  const reloadFirstPage = async (): Promise<void> => {
+    await load(pilgrimageId, { reset: true })
+    if (appliedQuery.value) await loadAllCandidates(appliedQuery.value)
+  }
+
   /** Nowa fraza = od nowa od strony pierwszej. */
   const search = async (value: string): Promise<void> => {
     query.value = value
+    appliedQuery.value = value.trim()
     if (!started) return
-    await load(pilgrimageId, { reset: true })
+    await reloadFirstPage()
   }
 
   /** Zmiana porządku unieważnia wczytane strony — lista rusza od nowa. */
@@ -166,7 +214,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     items.value = []
     page.value = 0
     totalPages.value = 0
-    await load(pilgrimageId, { reset: true })
+    await reloadFirstPage()
   }
 
   /** Zmiana kategorii unieważnia wczytane strony - lista rusza od nowa. */
@@ -177,7 +225,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     items.value = []
     page.value = 0
     totalPages.value = 0
-    await load(pilgrimageId, { reset: true })
+    await reloadFirstPage()
   }
 
   return {
@@ -187,6 +235,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     loading,
     error,
     query,
+    appliedQuery,
     sort,
     category,
     hasMore,

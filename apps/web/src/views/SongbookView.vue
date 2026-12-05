@@ -7,9 +7,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { describeChord } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import HighlightedText from '@ordynariat/ui/HighlightedText.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
-import type { Song } from '@ordynariat/shared'
-import { useLibraryStore } from '@/stores/library'
+import { rankSearchHits, type Song } from '@ordynariat/shared'
+import { songSearchFields, useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -18,6 +19,9 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
+
+/** Pieśni w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
+const rows = computed(() => rankSearchHits(library.songs.items, library.songs.appliedQuery, songSearchFields))
 
 /** Pierwsze akordy pieśni w znormalizowanej notacji (`h` → `Bm`, `e` → `Em`). */
 const firstChords = (song: Song): string =>
@@ -158,19 +162,22 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     >
       <q-list bordered separator role="none">
         <q-item
-          v-for="song in library.songs.items"
-          :key="song.id"
+          v-for="row in rows"
+          :key="row.item.id"
           clickable
-          :to="{ name: 'utwor', params: { slug: song.slug } }"
+          :to="{ name: 'utwor', params: { slug: row.item.slug } }"
         >
           <q-item-section>
-            <q-item-label>{{ song.title }}</q-item-label>
+            <q-item-label><HighlightedText :segments="row.titleSegments" /></q-item-label>
+            <q-item-label v-if="row.snippet" caption
+              ><HighlightedText :segments="row.snippet"
+            /></q-item-label>
           </q-item-section>
           <q-item-section side>
             <div class="row q-gutter-xs">
-              <q-chip size="md" outline>{{ song.category }}</q-chip>
-              <q-chip v-if="firstChords(song)" size="md" color="primary" text-color="white">{{
-                firstChords(song)
+              <q-chip size="md" outline>{{ row.item.category }}</q-chip>
+              <q-chip v-if="firstChords(row.item)" size="md" color="primary" text-color="white">{{
+                firstChords(row.item)
               }}</q-chip>
             </div>
           </q-item-section>

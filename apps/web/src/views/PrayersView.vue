@@ -5,9 +5,11 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { rankSearchHits } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import HighlightedText from '@ordynariat/ui/HighlightedText.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
-import { useLibraryStore } from '@/stores/library'
+import { prayerSearchFields, useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -16,6 +18,11 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
+
+/** Modlitwy w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
+const rows = computed(() =>
+  rankSearchHits(library.prayers.items, library.prayers.appliedQuery, prayerSearchFields),
+)
 
 const sortOptions = computed(() => [
   { label: t('common.sortDefault'), value: '' },
@@ -139,18 +146,21 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     >
       <q-list bordered separator role="none">
         <q-item
-          v-for="prayer in library.prayers.items"
-          :key="prayer.id"
+          v-for="row in rows"
+          :key="row.item.id"
           clickable
-          :to="{ name: 'modlitwa', params: { slug: prayer.slug } }"
+          :to="{ name: 'modlitwa', params: { slug: row.item.slug } }"
         >
           <q-item-section>
-            <q-item-label>{{ prayer.title }}</q-item-label>
-            <q-item-label caption>{{ prayer.subtitle }}</q-item-label>
+            <q-item-label><HighlightedText :segments="row.titleSegments" /></q-item-label>
+            <q-item-label v-if="row.snippet" caption
+              ><HighlightedText :segments="row.snippet"
+            /></q-item-label>
+            <q-item-label v-else caption>{{ row.item.subtitle }}</q-item-label>
           </q-item-section>
           <q-item-section side>
             <div class="row items-center q-gutter-xs">
-              <q-chip v-if="prayer.category" size="md" outline>{{ prayer.category }}</q-chip>
+              <q-chip v-if="row.item.category" size="md" outline>{{ row.item.category }}</q-chip>
               <q-icon name="mdi-chevron-right" />
             </div>
           </q-item-section>
