@@ -100,6 +100,8 @@ const PUBLIC_PAGE_SIZE = 200
  * bardzo ogólnej frazie (20 × 200 = 4000 rekordów publicznie, 20 × 30 prywatnie).
  */
 const MAX_SEARCH_PAGES = 20
+/** Błąd, gdy repozytorium rzuci wyjątek zamiast zwrócić wynik (np. brak sieci). */
+const LOAD_FAILED = 'Nie udało się wczytać listy. Spróbuj ponownie.'
 
 interface PageOptions {
   page: number
@@ -132,6 +134,8 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   let pilgrimageId = ''
   let requestId = 0
   let started = false
+  /** Zmienia się przy każdym wczytaniu od nowa; dociąganie kandydatów sprawdza, czy wciąż jest aktualne. */
+  let generation = 0
 
   const hasMore = computed(() => page.value < totalPages.value)
 
@@ -152,14 +156,15 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   /**
    * Przy aktywnej frazie wczytuje wszystkie strony kandydatów, bo ranking musi
    * widzieć cały wynik. Czeka na trwające żądanie zamiast je pomijać, a przerywa,
-   * gdy fraza zmieniła się albo strony się skończyły. Postęp liczy się po zmianie
-   * numeru strony, więc żądanie przerwane przez inne nie zjada limitu.
+   * gdy fraza się zmieniła, listę wczytano od nowa albo strony się skończyły.
+   * Postęp liczy się po zmianie numeru strony, więc żądanie przerwane nie zjada limitu.
    */
   const loadAllCandidates = async (value: string): Promise<void> => {
+    const run = generation
     let fetched = 1
     while (fetched < MAX_SEARCH_PAGES) {
       await whenIdle()
-      if (!hasMore.value || error.value || query.value.trim() !== value) return
+      if (run !== generation || !hasMore.value || error.value || query.value.trim() !== value) return
       const before = page.value
       await load(pilgrimageId)
       if (page.value !== before) fetched += 1
@@ -174,12 +179,15 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     pilgrimageId = id
     started = true
     if (!options.reset && loading.value) return
-    if (!options.reset && page.value > 0 && !hasMore.value) return
-    const nextPage = options.reset ? 1 : page.value + 1
+    const search = query.value.trim()
+    // Dopisywanie działa tylko na liście z bieżącą frazą; po nieudanym wyszukiwaniu zaczyna od nowa.
+    const restart = options.reset || search !== itemsQuery.value
+    if (!restart && page.value > 0 && !hasMore.value) return
+    const nextPage = restart ? 1 : page.value + 1
     const current = ++requestId
+    if (restart) generation += 1
     loading.value = true
     error.value = null
-    const search = query.value.trim()
     const order = sort.value.trim()
     const selectedCategory = category.value.trim()
     const result = await fetchPage(id, {
@@ -189,9 +197,13 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       ...(order ? { sort: order } : {}),
       ...(selectedCategory ? { category: selectedCategory } : {}),
       ...(options.fresh ? { fresh: true } : {}),
-    })
+    }).catch(() => null)
     if (current !== requestId) return
     loading.value = false
+    if (!result) {
+      error.value = LOAD_FAILED
+      return
+    }
     if (!result.ok) {
       error.value = result.error.message
       return
@@ -207,13 +219,13 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       })
       return [...existing, ...unique]
     }
-    items.value = options.reset ? merge([], result.data.items) : merge(items.value, result.data.items)
-    if (options.reset) itemsQuery.value = search
+    items.value = restart ? merge([], result.data.items) : merge(items.value, result.data.items)
+    if (restart) itemsQuery.value = search
     page.value = result.data.page
     totalPages.value = result.data.totalPages
     // Każde wejście do listy z aktywną frazą (wyszukiwanie, zmiana sortu, ponowne wejście
     // do widoku) dociąga kandydatów, zanim ranking dostanie pełny zbiór.
-    if (options.reset && search) await loadAllCandidates(search)
+    if (restart && search) await loadAllCandidates(search)
   }
 
   /** Nowa fraza = od nowa od strony pierwszej. */

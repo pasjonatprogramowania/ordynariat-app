@@ -163,6 +163,7 @@ describe('useLibraryStore - stronicowane pieśni', () => {
     const serve = (all: Song[]) =>
       repos.songs.page.mockImplementation(
         async (_pilgrimageId: string, options: { page: number; perPage: number; search?: string }) => {
+          await new Promise((resolve) => setTimeout(resolve, 10))
           const needle = (options.search ?? '').toLowerCase()
           const matches = all.filter((item) => item.title.toLowerCase().includes(needle))
           const totalPages = Math.max(1, Math.ceil(matches.length / options.perPage))
@@ -212,6 +213,42 @@ describe('useLibraryStore - stronicowane pieśni', () => {
 
       expect(store.songs.itemsQuery).toBe('pieśń')
     })
+
+    it('po nieudanym wyszukiwaniu dopisywanie nie miesza starej listy z nową frazą', async () => {
+      serve(dataset(89))
+      const store = useLibraryStore()
+
+      await store.songs.load('pil-1', { reset: true })
+      repos.songs.page.mockResolvedValueOnce({
+        ok: false,
+        error: { kind: 'network', message: 'Brak sieci', retryable: true },
+      })
+      await store.songs.search('różaniec')
+      await store.songs.load('pil-1')
+
+      expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', {
+        page: 1,
+        perPage: 30,
+        search: 'różaniec',
+      })
+      expect(store.songs.items.map((item) => item.id)).toEqual(['rozaniec'])
+      expect(store.songs.itemsQuery).toBe('różaniec')
+    })
+
+    it('zmiana porządku w trakcie dociągania kandydatów nie przekracza limitu stron', async () => {
+      serve(dataset(700))
+      const store = useLibraryStore()
+
+      await store.songs.load('pil-1', { reset: true })
+      const searching = store.songs.search('pieśń')
+      await vi.waitFor(() => expect(repos.songs.page.mock.calls.length).toBeGreaterThanOrEqual(3))
+      await store.songs.setSort('title')
+      await searching
+
+      const pages = repos.songs.page.mock.calls.map((call) => (call[1] as { page: number }).page)
+      expect(Math.max(...pages)).toBeLessThanOrEqual(20)
+      expect(store.songs.items).toHaveLength(600)
+    })
   })
 
   it('błąd ustawia komunikat i nie gubi wczytanych pozycji', async () => {
@@ -228,5 +265,16 @@ describe('useLibraryStore - stronicowane pieśni', () => {
     expect(store.songs.error).toBe('Brak sieci')
     expect(store.songs.items.map((item) => item.id)).toEqual(['a'])
     expect(store.songs.hasMore).toBe(true)
+  })
+
+  it('wyjątek z repozytorium kończy wczytywanie i pokazuje błąd', async () => {
+    repos.songs.page.mockRejectedValueOnce(new Error('Brak połączenia'))
+
+    const store = useLibraryStore()
+
+    await store.songs.load('pil-1', { reset: true })
+
+    expect(store.songs.loading).toBe(false)
+    expect(store.songs.error).toBe('Nie udało się wczytać listy. Spróbuj ponownie.')
   })
 })
