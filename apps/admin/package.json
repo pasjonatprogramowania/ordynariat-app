@@ -25,7 +25,7 @@
     "quasar": "^2.35.0",
     "vue": "^3.5.44",
     "vue-easy-lightbox": "^1.19.0",
-    "vue-i18n": "^11.4.16",
+    "vue-i18n": "^11.4.25",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
