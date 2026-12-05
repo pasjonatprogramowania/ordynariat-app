@@ -114,6 +114,67 @@ test('czat: wzmianki filtrowane do członków, grupy wzmianek tylko dla sztabu (
     const many = await send(Array.from({ length: 80 }, (_, i) => `fake${i}`))
     assert.deepEqual(many.mentions, [], 'obce identyfikatory odrzucone, limit nie przecieka')
 
+    // --- push o wzmiance niesie szyfrogram podglądu tylko wzmiankowanym (ADR-0063 pkt 4) -----
+    const onlyBob = await send([bob.user.id])
+    const outbox = async (userId) => {
+      const r = await api(
+        'GET',
+        `/api/collections/chat_push_outbox/records?filter=${encodeURIComponent(
+          `user="${userId}" && room="${room.id}"`,
+        )}&sort=-created&perPage=1`,
+        su,
+      )
+      return r.body.items[0]
+    }
+    const bobRow = await outbox(bob.user.id)
+    assert.equal(bobRow.title, `Wzmianka: ${room.name}`)
+    assert.equal(bobRow.body, `Nowa wzmianka w ${room.name}`)
+    assert.deepEqual(bobRow.cipher_preview, {
+      ciphertext: onlyBob.ciphertext,
+      iv: onlyBob.iv,
+      version: 1,
+      author: alice.user.id,
+    })
+    const adminRow = await outbox(admin.user.id)
+    assert.equal(adminRow.body, 'Nowa wiadomość', 'bez wzmianki: tekst ogólny')
+    assert.ok(!adminRow.cipher_preview, 'bez wzmianki: brak szyfrogramu w kolejce')
+    const anyRow = await api('GET', '/api/collections/chat_push_outbox/records', bob.token)
+    assert.deepEqual(anyRow.body?.items ?? [], [], 'kolejka push niedostępna dla użytkownika')
+
+    const rowsFor = async (messageId) =>
+      (
+        await api(
+          'GET',
+          `/api/collections/chat_push_outbox/records?filter=${encodeURIComponent(`message="${messageId}"`)}&perPage=50`,
+          su,
+        )
+      ).body.items
+    assert.equal(bobRow.message, onlyBob.id, 'wiersz kolejki wskazuje wiadomość')
+    // `@wszyscy`: szyfrogram podglądu dostaje każdy odbiorca (także sztab).
+    const allRows = await rowsFor(mixed.id)
+    assert.ok(allRows.length >= 2)
+    assert.ok(allRows.every((r) => r.cipher_preview?.ciphertext === mixed.ciphertext))
+    // Autor wzmiankujący sam siebie nie dostaje pusha.
+    const selfMsg = await send([alice.user.id, bob.user.id])
+    assert.ok(!(await rowsFor(selfMsg.id)).some((r) => r.user === alice.user.id), 'bez pusha do autora')
+    // Wyciszony pokój: wzmianka też nie budzi.
+    const mute = await api('POST', '/api/collections/chat_room_prefs/records', bob.token, {
+      room: room.id,
+      user: bob.user.id,
+      muted: true,
+    })
+    assert.equal(mute.status, 200, JSON.stringify(mute.body))
+    const muted = await send([bob.user.id])
+    assert.ok(!(await rowsFor(muted.id)).some((r) => r.user === bob.user.id), 'wyciszony bez pusha')
+    // Usunięcie wiadomości (nagrobek) zabiera z kolejki jej szyfrogram podglądu.
+    const delMsg = await api('POST', `/api/ordynariat/chat/messages/${onlyBob.id}/delete`, alice.token)
+    assert.equal(delMsg.status, 200, JSON.stringify(delMsg.body))
+    assert.deepEqual(
+      (await rowsFor(onlyBob.id)).filter((r) => r.cipher_preview),
+      [],
+      'po usunięciu brak szyfrogramu w kolejce push',
+    )
+
     // --- grupy wzmianek ---------------------------------------------------------------
     const create = (u, data) =>
       api('POST', '/api/collections/chat_mention_groups/records', u?.token, {

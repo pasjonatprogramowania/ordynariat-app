@@ -5,8 +5,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { findPilgrimageId } from './helpers/auth'
+import { apiLogin, findPilgrimageId } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
+// @ts-expect-error -- moduł workera push to czysty ESM bez typów
+import { chatPayload } from '../../apps/push-worker/src/index.mjs'
 
 interface DemoAuthResult {
   token: string
@@ -492,6 +494,298 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     expect(olderRes.status()).toBe(200)
     await expect(page.getByTestId('chat-search-older')).toHaveCount(0)
     expect(urls.filter((u) => u.includes(marker))).toEqual([])
+  })
+
+  for (const mode of ['karta', 'PWA'] as const) {
+    test(`push o wzmiance (ADR-0063 pkt 4, ${mode}): Service Worker odszyfrowuje podgląd kluczem z urządzenia`, async ({
+      page,
+      request,
+      context,
+      browserName,
+    }, testInfo) => {
+      test.skip(
+        browserName !== 'chromium' || testInfo.project.name !== 'chromium',
+        'CDP push tylko w Chromium',
+      )
+      test.slow()
+      const auth = await demoLogin(request)
+      test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+      if (!auth) return
+      const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+      const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+      test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+      if (!isolated) return
+      cleanupRoom = isolated.cleanup
+
+      await seedWebSession(page, auth, pilgrimageId)
+      await openRoom(page, isolated.roomId)
+      await ackE2eeDialog(page, 20_000)
+      const cdp = await context.newCDPSession(page)
+      if (mode === 'PWA') {
+        // Headless Chromium nie emuluje `display-mode` (CDP ignoruje tę cechę), więc sprawdzamy
+        // warunki instalacji: manifest `standalone` i strona kontrolowana przez Service Worker.
+        const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href')
+        const manifest = (await (await request.get(new URL(manifestHref!, page.url()).href)).json()) as {
+          display?: string
+        }
+        expect(manifest.display).toBe('standalone')
+        await page.reload()
+        await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+      }
+
+      const text = `@wszyscy zbiórka przy bramie ${Date.now().toString(36)}`
+      await page.getByTestId('chat-composer-input').fill(text)
+      const [res] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+        ),
+        page.getByTestId('chat-send-btn').click(),
+      ])
+      const stored = (await res.json()) as {
+        ciphertext: string
+        iv: string
+        key_version: number
+        author: string
+      }
+
+      // Ładunek dokładnie taki, jaki zbuduje push-worker z wiersza kolejki wzmianki.
+      const payload = chatPayload({
+        user: auth.record.id,
+        room: isolated.roomId,
+        title: 'Wzmianka: Pokój',
+        body: 'Nowa wzmianka w Pokój',
+        url: `/chat/${isolated.roomId}`,
+        cipher_preview: {
+          ciphertext: stored.ciphertext,
+          iv: stored.iv,
+          version: stored.key_version,
+          author: stored.author,
+        },
+      }) as string
+      expect(payload).not.toContain('zbiórka')
+
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+      const registrations: Array<{ registrationId: string; scopeURL: string }> = []
+      cdp.on('ServiceWorker.workerRegistrationUpdated', (e: { registrations: typeof registrations }) =>
+        registrations.push(...e.registrations),
+      )
+      await cdp.send('ServiceWorker.enable')
+      await expect.poll(() => registrations.length).toBeGreaterThan(0)
+      const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+      await sw.evaluate(() => {
+        const g = self as unknown as {
+          __shown: Array<{ title: string; body: string; url: string }>
+          registration: { showNotification: (t: string, o: NotificationOptions) => Promise<void> }
+        }
+        g.__shown = []
+        g.registration.showNotification = async (title, opts) => {
+          g.__shown.push({ title, body: String(opts.body), url: String((opts.data as { url: string }).url) })
+        }
+      })
+      const origin = new URL(page.url()).origin
+      await cdp.send('ServiceWorker.deliverPushMessage', {
+        origin,
+        registrationId: registrations[0]!.registrationId,
+        data: payload,
+      })
+      await expect
+        .poll(() => sw.evaluate(() => (self as unknown as { __shown: unknown[] }).__shown))
+        .toEqual([{ title: 'Wzmianka: Pokój', body: text, url: `/chat/${isolated.roomId}` }])
+    })
+  }
+
+  test('ankieta: karta pojawia się raz, choć realtime wyprzedza odpowiedź POST (#364)', async ({
+    page,
+    request,
+  }) => {
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    expect(isolated).toBeTruthy()
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    // Subskrypcja SSE gotowa przed utworzeniem ankiety — inaczej wyścig nie wystąpi.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/realtime') && r.request().method() === 'POST'),
+      openRoom(page, isolated.roomId),
+    ])
+    await ackE2eeDialog(page, 20_000)
+    const q = `Ankieta ${Date.now().toString(36)}`
+    await page.getByTestId('chat-composer-add').click()
+    await page.getByTestId('chat-poll-btn').click()
+    await page.getByLabel('Pytanie ankiety').fill(q)
+    await page.getByLabel('Opcja 1').fill('Rano')
+    await page.getByLabel('Opcja 2').fill('Wieczorem')
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByRole('button', { name: 'Utwórz ankietę' }).last().click(),
+    ])
+    await expect(page.locator('[data-testid="poll-option"]').first()).toBeVisible({ timeout: 10_000 })
+    await expect.poll(() => page.locator('[data-testid="poll-option"]').count(), { timeout: 5_000 }).toBe(2)
+  })
+
+  test('czat 5 osób (#364): klucz trafia do wszystkich, każdy odszyfrowuje, serwer ma szyfrogram, usunięcie i @wszyscy u wszystkich', async ({
+    page,
+    browser,
+    request,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'scenariusz wielu kontekstów tylko w Chromium')
+    test.setTimeout(300_000)
+    const auth = await demoLogin(request)
+    const adminAuth = await demoLogin(request, 'admin')
+    test.skip(!auth || !adminAuth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth || !adminAuth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    const admin = { Authorization: adminAuth.token }
+    const roomRec = (await (
+      await request.get(`/api/collections/chat_rooms/records/${isolated.roomId}`, { headers: admin })
+    ).json()) as { group: string }
+
+    // Czterech dodatkowych uczestników (fikcyjne konta example.com, logowanie kodem OTP).
+    const others: DemoAuthResult[] = []
+    const participantIds: string[] = []
+    // Sprzątanie od razu: także przy błędzie w połowie zapisów.
+    const prevCleanup = cleanupRoom
+    cleanupRoom = async () => {
+      for (const id of participantIds) {
+        await request.delete(`/api/collections/participants/records/${id}`, { headers: admin })
+      }
+      await prevCleanup?.()
+    }
+    for (let i = 1; i <= 4; i++) {
+      const s = await apiLogin(request, `e2e-piatka-${i}@example.com`)
+      // Pozostałość po przerwanym przebiegu blokowałaby unikalny zapis (user, pielgrzymka).
+      const stale = (await (
+        await request.get('/api/collections/participants/records', {
+          headers: admin,
+          params: { filter: `user="${s.user.id}" && pilgrimage="${pilgrimageId}"` },
+        })
+      ).json()) as { items: Array<{ id: string }> }
+      for (const row of stale.items) {
+        await request.delete(`/api/collections/participants/records/${row.id}`, { headers: admin })
+      }
+      const enrolled = await request.post('/api/collections/participants/records', {
+        headers: admin,
+        data: {
+          user: s.user.id,
+          pilgrimage: pilgrimageId,
+          group: roomRec.group,
+          first_name: 'Osoba',
+          last_name: `Testowa${i}`,
+          email: s.user.email,
+          phone: '600100200',
+          consent_processing: true,
+          consent_version: '2026-10-11-v1',
+          status: 'confirmed',
+        },
+      })
+      expect(enrolled.status(), await enrolled.text()).toBe(200)
+      participantIds.push(((await enrolled.json()) as { id: string }).id)
+      others.push({ token: s.token, record: { id: s.user.id, email: s.user.email, role: s.user.role } })
+    }
+
+    const marker = Date.now().toString(36)
+    // A: zakłada klucz pokoju i pisze pierwszą wiadomość.
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+    await page.getByTestId('chat-composer-input').fill(`Start ${marker}`)
+    const [firstRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    const first = (await firstRes.json()) as { id: string }
+
+    // B–E: wchodzą do pokoju (publikują klucz publiczny i czekają na klucz pokoju).
+    const contexts = await Promise.all(
+      others.map(() => browser.newContext({ viewport: { width: 390, height: 844 } })),
+    )
+    try {
+      const pages: Page[] = []
+      for (let i = 0; i < others.length; i++) {
+        const p = await contexts[i]!.newPage()
+        await seedWebSession(p, others[i]!, pilgrimageId)
+        await p.goto(`/chat/${isolated.roomId}`)
+        await ackE2eeDialog(p, 20_000)
+        pages.push(p)
+      }
+      // A otwiera pokój ponownie i opakowuje klucz dla nowych członków.
+      await page.reload()
+      for (const p of pages) {
+        await expect(p.getByText(`Start ${marker}`)).toBeVisible({ timeout: 60_000 })
+      }
+
+      // Każdy pisze; wszyscy widzą wszystko (realtime + odszyfrowanie).
+      for (let i = 0; i < pages.length; i++) {
+        await pages[i]!.getByTestId('chat-composer-input').fill(`Od ${i + 1} ${marker}`)
+        await pages[i]!.getByTestId('chat-send-btn').click()
+      }
+      for (const p of [page, ...pages]) {
+        for (let i = 0; i < pages.length; i++) {
+          await expect(p.getByText(`Od ${i + 1} ${marker}`)).toBeVisible({ timeout: 30_000 })
+        }
+      }
+
+      // Serwer (API sztabu) ma tylko szyfrogram.
+      const rows = (await (
+        await request.get(
+          `/api/collections/chat_messages/records?filter=${encodeURIComponent(`room="${isolated.roomId}"`)}&perPage=50`,
+          { headers: admin },
+        )
+      ).json()) as { items: Array<{ body: string; ciphertext: string }> }
+      expect(rows.items.length).toBeGreaterThanOrEqual(5)
+      expect(JSON.stringify(rows.items)).not.toContain(marker)
+
+      // Wyszukiwanie u B znajduje wiadomość od D.
+      const b = pages[0]!
+      await b.getByTestId('chat-room-actions-btn').click()
+      await b.getByTestId('chat-room-search').click()
+      await b.locator('input[data-testid="chat-search-input"]').fill(`od 3 ${marker}`)
+      await expect(b.locator('[data-testid^="chat-search-result-"]')).toHaveCount(1)
+      await b.getByTestId('chat-search-close').click()
+
+      // A usuwa pierwszą wiadomość — nagrobek u wszystkich.
+      await page.locator(`[data-testid="chat-msg-more-btn"][data-msg-id="${first.id}"]`).click()
+      await page.getByTestId('chat-action-delete').click()
+      await page.getByTestId('chat-delete-confirm').click()
+      for (const p of pages) {
+        await expect(p.getByTestId(`chat-msg-${first.id}`).getByTestId('chat-msg-deleted')).toBeVisible({
+          timeout: 30_000,
+        })
+        await expect(p.getByText(`Start ${marker}`)).toHaveCount(0)
+      }
+
+      // B–E są na liście pokoi; A pisze @wszyscy — znacznik wzmianki pojawia się u każdego na żywo.
+      for (const p of pages) {
+        // Czekamy na subskrypcję SSE listy — inaczej wiadomość mogłaby wyprzedzić połączenie.
+        await Promise.all([
+          p.waitForResponse((r) => r.url().includes('/api/realtime') && r.request().method() === 'POST'),
+          p.goto('/chat'),
+        ])
+        await expect(p.getByTestId(`chat-badge-mention-${isolated.roomId}`)).toHaveCount(0)
+      }
+      await page.getByTestId('chat-composer-input').fill(`@wszyscy zbiórka ${marker}`)
+      await page.getByTestId('chat-send-btn').click()
+      for (const p of pages) {
+        await expect(p.getByTestId(`chat-badge-mention-${isolated.roomId}`)).toBeVisible({ timeout: 30_000 })
+      }
+    } finally {
+      await Promise.all(contexts.map((c) => c.close()))
+    }
   })
 
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({

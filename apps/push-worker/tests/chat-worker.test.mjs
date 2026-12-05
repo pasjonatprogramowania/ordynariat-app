@@ -105,4 +105,48 @@ describe('runChatOnce', () => {
     const res = await runChatOnce({ client: {}, sender, logger: logs(), now: Date.now() })
     assert.deepEqual(res, { chat: 0, chatSent: 0, chatFailed: 0 })
   })
+
+  it('wzmianka: ładunek niesie szyfrogram podglądu i odbiorcę (ADR-0063 pkt 4), duży szyfrogram jest pomijany', async () => {
+    const preview = { ciphertext: 'Y3Q=', iv: 'aXY=', version: 2, author: 'u-autor' }
+    const entries = [
+      {
+        id: 'c1',
+        user: 'u1',
+        room: 'r1',
+        title: 'Wzmianka',
+        body: 'Nowa wzmianka w P',
+        url: '/chat/r1',
+        attempts: 0,
+        cipher_preview: preview,
+      },
+      {
+        id: 'c2',
+        user: 'u1',
+        room: 'r1',
+        title: 'Wzmianka',
+        body: 'Nowa wzmianka w P',
+        url: '/chat/r1',
+        attempts: 0,
+        cipher_preview: { ...preview, ciphertext: 'A'.repeat(5000) },
+      },
+    ]
+    const client = {
+      async listChatOutbox() {
+        return entries
+      },
+      async listSubscriptionsByUser() {
+        return [{ id: 's1', endpoint: 'https://push.example.org/sub/s1', p256dh: 'k', auth: 'a' }]
+      },
+      async deleteChatOutbox() {},
+      async deleteSubscription() {},
+    }
+    const sender = makeSender()
+    await runChatOnce({ client, sender, logger: logs(), now: Date.now() })
+    const small = JSON.parse(sender.calls[0].payload)
+    assert.deepEqual(small.e2ee, { user: 'u1', room: 'r1', ...preview })
+    const big = JSON.parse(sender.calls[1].payload)
+    assert.equal(big.e2ee, undefined)
+    assert.equal(big.body, 'Nowa wzmianka w P')
+    assert.ok(sender.calls[1].payload.length <= 3072)
+  })
 })

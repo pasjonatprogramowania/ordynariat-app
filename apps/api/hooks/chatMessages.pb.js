@@ -180,6 +180,8 @@ onRecordCreateRequest((e) => {
 }, 'chat_messages')
 
 onRecordAfterCreateSuccess((e) => {
+  // Najpierw reszta łańcucha PocketBase (m.in. rozgłoszenie realtime) — bez tego SSE milczy (#364).
+  e.next()
   // last_message_at + push outbox - best effort, nie blokuje
   try {
     var helpers = require(__hooks + '/lib/chatHelpers.js')
@@ -220,6 +222,19 @@ onRecordAfterCreateSuccess((e) => {
           ? body || 'Nowa wiadomość prywatna'
           : (authorName ? authorName + ': ' : '') + (body || 'Nowa wiadomość')
       var shortBody = preview.length > 120 ? preview.slice(0, 117) + '...' : preview
+      // ADR-0063 pkt 4: wzmiankowani dostają szyfrogram podglądu (SW odszyfruje go kluczem pokoju).
+      var mentionList = helpers.readStringArrayField(rec, 'mentions')
+      var mentionAll = mentionList.indexOf('all') !== -1
+      var cipherText = String(rec.get('ciphertext') || '')
+      var cipherPreview =
+        pushEncrypted && cipherText.length <= 2400
+          ? {
+              ciphertext: cipherText,
+              iv: String(rec.get('iv') || ''),
+              version: Number(rec.get('key_version') || 0),
+              author: authorId,
+            }
+          : null
       var url = '/chat/' + roomId
 
       var mutedMap = {}
@@ -312,14 +327,17 @@ onRecordAfterCreateSuccess((e) => {
         var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
         for (var r = 0; r < recipientIds.length; r++) {
           try {
+            var mentioned = mentionAll || mentionList.indexOf(recipientIds[r]) !== -1
             var row = new Record(outboxCol, {
               user: recipientIds[r],
               room: roomId,
-              title: roomName,
-              body: shortBody,
+              title: (mentioned ? 'Wzmianka: ' + roomName : roomName).slice(0, 200),
+              body: mentioned ? ('Nowa wzmianka w ' + roomName).slice(0, 500) : shortBody,
               url: url,
               attempts: 0,
             })
+            row.set('message', String(rec.id))
+            if (mentioned && cipherPreview) row.set('cipher_preview', cipherPreview)
             $app.save(row)
           } catch (_e) {
             /* ignore */

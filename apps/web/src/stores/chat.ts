@@ -298,7 +298,12 @@ export const useChatStore = defineStore('chat', () => {
     const idx = list.findIndex((m) => m._tempId === tempId)
     const item = list[idx]
     if (res.ok) {
-      if (item) list[idx] = { ...res.data, body, _state: 'sent' }
+      // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST) — wtedy znika kopia tymczasowa.
+      const live = list.findIndex((m) => m.id === res.data.id)
+      if (live >= 0 && idx >= 0) {
+        list[live] = { ...res.data, body, _state: 'sent' }
+        list.splice(idx, 1)
+      } else if (item) list[idx] = { ...res.data, body, _state: 'sent' }
       room.lastMessageAt = res.data.created || new Date().toISOString()
       void saveRoomCache(roomId, messagesByRoom.value[roomId])
     } else if (res.error.retryable) {
@@ -390,7 +395,10 @@ export const useChatStore = defineStore('chat', () => {
         if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
         if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
         const list = messagesByRoom.value[msg.room]!
-        const i = list.findIndex((m) => m.id === msg.id)
+        let i = list.findIndex((m) => m.id === msg.id)
+        // Własna wiadomość z SSE przed odpowiedzią POST zastępuje kopię tymczasową (ten sam szyfrogram).
+        if (i < 0 && msg.ciphertext)
+          i = list.findIndex((m) => !!m._tempId && m.author === msg.author && m.ciphertext === msg.ciphertext)
         if (i >= 0) list[i] = { ...msg, _state: 'sent' }
         else list.push({ ...msg, _state: 'sent' })
         const room = rooms.value.find((r) => r.id === msg.room)
@@ -614,7 +622,8 @@ export const useChatStore = defineStore('chat', () => {
       })
       if (msgRes.ok) {
         const roomIdKey = roomId
-        const list = messagesByRoom.value[roomIdKey] ? [...messagesByRoom.value[roomIdKey]] : []
+        // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).
+        const list = (messagesByRoom.value[roomIdKey] || []).filter((m) => m.id !== msgRes.data.id)
         messagesByRoom.value = { ...messagesByRoom.value, [roomIdKey]: [...list, msgRes.data as UiMessage] }
         try {
           await saveRoomCache(roomIdKey, messagesByRoom.value[roomIdKey] || [])

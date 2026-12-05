@@ -77,6 +77,9 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
       msg.set('link_urls', [])
       msg.set('reply_preview', '')
       txApp.save(msg)
+      // Niewysłane powiadomienia o wzmiance niosą szyfrogram podglądu (ADR-0063 pkt 4) — znikają atomowo.
+      var queued = txApp.findRecordsByFilter('chat_push_outbox', 'message = {:id}', '', 0, 0, { id: msgId })
+      for (var q = 0; q < queued.length; q++) txApp.delete(queued[q])
     })
   } catch (_e) {
     // Równoległe usunięcie tej samej wiadomości (unikalne archiwum): drugie żądanie to sukces.
