@@ -7,6 +7,7 @@ import {
   COLLECTIONS,
   toChatDirectoryResponse,
   toChatMessage,
+  toChatMentionGroup,
   toChatPin,
   toChatPoll,
   toChatPollVote,
@@ -17,6 +18,7 @@ import {
 import type {
   ChatDirectoryResponse,
   ChatMessage,
+  ChatMentionGroup,
   ChatPin,
   ChatPinKind,
   ChatPoll,
@@ -333,6 +335,45 @@ export class ChatPollsRepository {
   }
 }
 
+/** ADR-0063: grupy wzmianek pokoju (`@tag`); zapis tylko sztab (hook po stronie serwera). */
+export class ChatMentionGroupsRepository {
+  constructor(private readonly client: PocketBaseClient) {}
+
+  async listByRoom(roomId: string): Promise<Result<ChatMentionGroup[]>> {
+    try {
+      const res = await this.client.list<unknown>(COLLECTIONS.chatMentionGroups, {
+        query: { filter: `room = "${esc(roomId)}"`, sort: 'tag', perPage: '100' },
+      })
+      return ok(
+        res.items
+          .map((r) => decodeOne(toChatMentionGroup, r))
+          .filter((x): x is ChatMentionGroup => x !== null),
+      )
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async create(input: { room: string; tag: string; members: string[] }): Promise<Result<ChatMentionGroup>> {
+    try {
+      const raw = await this.client.create<unknown>(COLLECTIONS.chatMentionGroups, input)
+      const res = toChatMentionGroup(raw)
+      return res.ok ? res : fail(res.error)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+
+  async remove(groupId: string): Promise<Result<void>> {
+    try {
+      await this.client.remove(COLLECTIONS.chatMentionGroups, groupId)
+      return ok(undefined)
+    } catch (e) {
+      return fail(toAppError(e))
+    }
+  }
+}
+
 export class ChatPinsRepository {
   constructor(private readonly client: PocketBaseClient) {}
 
@@ -578,6 +619,7 @@ export interface ChatRepositories {
   reactions: ChatReactionsRepository
   polls: ChatPollsRepository
   pins: ChatPinsRepository
+  mentionGroups: ChatMentionGroupsRepository
   prefs: ChatRoomPrefsRepository
   directory: ChatDirectoryRepository
   attendance: ChatAttendanceRepository
@@ -591,6 +633,7 @@ export const createChatRepositories = (client: PocketBaseClient): ChatRepositori
   reactions: new ChatReactionsRepository(client),
   polls: new ChatPollsRepository(client),
   pins: new ChatPinsRepository(client),
+  mentionGroups: new ChatMentionGroupsRepository(client),
   prefs: new ChatRoomPrefsRepository(client),
   directory: new ChatDirectoryRepository(client),
   attendance: new ChatAttendanceRepository(client),

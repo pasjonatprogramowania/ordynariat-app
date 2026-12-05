@@ -95,6 +95,7 @@ function normalize(collections) {
     'chat_key_backups',
     'chat_room_keys',
     'chat_message_archive',
+    'chat_mention_groups',
   ]
   const out = {}
   for (const c of collections) {

@@ -151,6 +151,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-mention-groups-list",
+    "method": "GET",
+    "path": "/api/collections/chat_mention_groups/records?filter=room%3D%22$ROOM_ID%22&perPage=50",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-message-archive-list",
     "method": "GET",
     "path": "/api/collections/chat_message_archive/records?perPage=10",

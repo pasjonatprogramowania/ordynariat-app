@@ -4,6 +4,15 @@ import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
+  mgList: vi.fn(async (_room: string) => ({
+    ok: true as boolean,
+    data: [{ id: 'g1', room: 'r1', tag: 'autokar-1', members: ['u2'] }],
+  })),
+  mgCreate: vi.fn(async (i: { room: string; tag: string; members: string[] }) => ({
+    ok: true as boolean,
+    data: { id: 'g2', ...i },
+  })),
+  mgRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   messagesRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   activeId: 'pg1',
   sendWithFiles: vi.fn(async (p: { room: string }) => ({
@@ -148,6 +157,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       },
       reactions: { listByMessage: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
       polls: { get: vi.fn(), votes: vi.fn(), create: vi.fn(), vote: vi.fn(), unvote: vi.fn() },
+      mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
       pins: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), create: vi.fn(), remove: vi.fn() },
       prefs: { listByUser: vi.fn(async () => ({ ok: true, data: [] })), setMuted: vi.fn() },
       directory: {
@@ -227,6 +237,16 @@ describe('useAdminChatStore', () => {
   })
 
   // ADR-0063: moderacja w panelu — nagrobek lokalnie po zgodzie serwera.
+  it('grupy wzmianek: ładuje, tworzy i usuwa (ADR-0063)', async () => {
+    const store = useAdminChatStore()
+    await store.loadMentionGroups('r1')
+    expect(store.mentionGroupsByRoom['r1']?.map((g) => g.tag)).toEqual(['autokar-1'])
+    expect((await store.createMentionGroup('r1', { tag: 'autokar-2', members: ['u3'] })).ok).toBe(true)
+    expect(store.mentionGroupsByRoom['r1']?.map((g) => g.tag)).toEqual(['autokar-1', 'autokar-2'])
+    await store.deleteMentionGroup('r1', 'g1')
+    expect(store.mentionGroupsByRoom['r1']?.map((g) => g.id)).toEqual(['g2'])
+  })
+
   it('deleteMessage zamienia wiadomość w nagrobek', async () => {
     const store = useAdminChatStore()
     store.messagesByRoom['r1'] = [

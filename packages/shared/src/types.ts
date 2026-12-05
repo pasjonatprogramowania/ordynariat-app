@@ -794,6 +794,15 @@ export interface ChatRoomKey {
   epochRoot: boolean
 }
 
+/** ADR-0063: grupa wzmianek `@tag` — lista członków pokoju, którą sztab zapisuje w pokoju. */
+export interface ChatMentionGroup {
+  id: string
+  room: string
+  tag: string
+  members: string[]
+  createdBy?: string
+}
+
 export interface ChatPin {
   id: string
   room: string

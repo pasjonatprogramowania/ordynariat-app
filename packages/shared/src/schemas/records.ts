@@ -543,6 +543,16 @@ export const chatRoomKeyRecordSchema = z.object({
   epoch_root: z.boolean().optional().nullable(),
 })
 
+export const chatMentionGroupRecordSchema = z.object({
+  id,
+  room: text(32),
+  tag: text(24),
+  members: jsonStringArray,
+  created_by: optionalRelation,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
 export const chatPinRecordSchema = z.object({
   id,
   room: text(32),

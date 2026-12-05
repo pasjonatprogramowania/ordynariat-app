@@ -379,6 +379,64 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await expect(page.getByText(secret)).toHaveCount(0)
   })
 
+  test('grupy wzmianek (ADR-0063): @tag rozwija się do członków grupy, a serwer odrzuca obcych', async ({
+    page,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    const admin = await demoLogin(request, 'admin')
+    if (!admin) return
+    const tag = `autokar-${Date.now().toString(36).slice(-4)}`
+    const created = await request.post('/api/collections/chat_mention_groups/records', {
+      headers: { Authorization: admin.token },
+      data: { room: isolated.roomId, tag, members: [auth.record.id] },
+    })
+    expect(created.status()).toBe(200)
+
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+
+    await page.getByTestId('chat-composer-input').fill(`@${tag} zbiórka o 7:00`)
+    const [sendRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    expect(sendRes.status()).toBe(200)
+    const stored = (await sendRes.json()) as { mentions: string[] }
+    expect(stored.mentions).toEqual([auth.record.id])
+
+    // Serwer odfiltrowuje identyfikatory spoza pokoju, nawet gdy klient je dośle.
+    const forged = await request.post('/api/collections/chat_messages/records', {
+      headers: { Authorization: auth.token },
+      data: {
+        room: isolated.roomId,
+        pilgrimage: pilgrimageId,
+        type: 'text',
+        body: '',
+        mentions: ['all', 'obcy-uzytkownik', auth.record.id],
+        ciphertext: Buffer.from(`ct-${'z'.repeat(40)}`).toString('base64'),
+        iv: Buffer.from('123456789012').toString('base64'),
+        key_version: 1,
+      },
+    })
+    if (forged.ok()) {
+      const row = (await forged.json()) as { mentions: string[] }
+      expect(row.mentions).not.toContain('obcy-uzytkownik')
+    }
+  })
+
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
     page,
     browser,

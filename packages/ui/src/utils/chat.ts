@@ -1,5 +1,6 @@
 import type {
   ChatDirectoryEntry,
+  ChatMentionGroup,
   ChatMessage,
   ChatPin,
   ChatRoom,
@@ -46,6 +47,7 @@ export function extractMentionsFromBody(
   body: string,
   candidates: Array<Pick<ChatDirectoryEntry, 'userId' | 'displayName'>> = [],
   explicitIds: string[] = [],
+  groups: Array<Pick<ChatMentionGroup, 'tag' | 'members'>> = [],
 ): string[] {
   const out = new Set<string>(explicitIds.filter(Boolean))
   const lower = String(body || '').toLowerCase()
@@ -59,6 +61,10 @@ export function extractMentionsFromBody(
     if (lower.includes(`@${clean}`) || (firstWord.length >= 2 && lower.includes(`@${firstWord}`))) {
       out.add(cand.userId)
     }
+  }
+  // ADR-0063: `@tag` rozwija się do członków grupy (serwer i tak odfiltruje obcych).
+  for (const g of groups) {
+    if (new RegExp(`(^|\\s)@${g.tag}(?![a-z0-9-])`).test(lower)) g.members.forEach((id) => out.add(id))
   }
   return Array.from(out).slice(0, 50)
 }

@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 0864f68 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji ded4b4e 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -612,6 +612,14 @@ erDiagram
         autodate created
         autodate updated
         relation user "-> users"
+    }
+    chat_mention_groups {
+        autodate created
+        relation created_by "-> users"
+        relation members "-> users"
+        relation room "-> chat_rooms"
+        text tag "wymagane"
+        autodate updated
     }
     chat_message_archive {
         text ciphertext
@@ -1085,6 +1093,7 @@ erDiagram
     chat_rooms ||--o{ chat_attendance_checks : room
     chat_rooms ||--o{ chat_attendance_entries : room
     chat_rooms ||--o{ chat_attendance_tokens : room
+    chat_rooms ||--o{ chat_mention_groups : room
     chat_rooms ||--o{ chat_messages : room
     chat_rooms ||--o{ chat_pins : room
     chat_rooms ||--o{ chat_polls : room
@@ -1132,6 +1141,7 @@ erDiagram
     users ||--o{ chat_attendance_entries : user
     users ||--o{ chat_attendance_tokens : created_by
     users ||--o{ chat_key_backups : user
+    users ||--o{ chat_mention_groups : created_by
     users ||--o{ chat_messages : author
     users ||--o{ chat_messages : deleted_by
     users ||--o{ chat_pins : author
@@ -1148,6 +1158,7 @@ erDiagram
     users ||--o{ participants : user
     users ||--o{ push_subscriptions : user
     users ||--o{ user_points : user
+    users }o--o{ chat_mention_groups : members
     users }o--o{ chat_messages : dm_participants
     users }o--o{ chat_pins : dm_participants
     users }o--o{ chat_rooms : dm_participants
@@ -1190,6 +1201,12 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_key_backups.created | autodate | nie | brak danych osobowych |
 | chat_key_backups.updated | autodate | nie | brak danych osobowych |
 | chat_key_backups.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_mention_groups.created | autodate | nie | brak danych osobowych |
+| chat_mention_groups.created_by | relation | nie | brak danych osobowych |
+| chat_mention_groups.members | relation | nie | brak danych osobowych |
+| chat_mention_groups.room | relation | nie | brak danych osobowych |
+| chat_mention_groups.tag | text | nie | brak danych osobowych |
+| chat_mention_groups.updated | autodate | nie | brak danych osobowych |
 | chat_message_archive.ciphertext | text | nie | brak danych osobowych |
 | chat_message_archive.created | autodate | nie | brak danych osobowych |
 | chat_message_archive.iv | text | nie | brak danych osobowych |

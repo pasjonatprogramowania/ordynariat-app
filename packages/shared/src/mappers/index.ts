@@ -21,6 +21,7 @@ import type {
   AccessLog,
   ChatDirectoryResponse,
   ChatMessage,
+  ChatMentionGroup,
   ChatPin,
   ChatRoomKey,
   ChatUserKey,
@@ -62,6 +63,7 @@ import {
   accessLogRecordSchema,
   chatDirectoryResponseSchema,
   chatMessageRecordSchema,
+  chatMentionGroupRecordSchema,
   chatPinRecordSchema,
   chatRoomKeyRecordSchema,
   chatUserKeyRecordSchema,
@@ -1172,6 +1174,19 @@ export const toChatRoomKey = (record: unknown): Result<ChatRoomKey> => {
     wrappedKey: raw.wrapped_key,
     createdBy: raw.created_by,
     epochRoot: raw.epoch_root === true,
+  })
+}
+
+export const toChatMentionGroup = (record: unknown): Result<ChatMentionGroup> => {
+  const parsed = chatMentionGroupRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    room: raw.room,
+    tag: raw.tag,
+    members: parseStringList(raw.members),
+    createdBy: text(raw.created_by),
   })
 }
 

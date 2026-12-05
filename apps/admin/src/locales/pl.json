@@ -867,7 +867,14 @@
       "attachment": "Załącznik"
     },
     "mentions": {
-      "allLabel": "Powiadom wszystkich w pokoju"
+      "allLabel": "Powiadom wszystkich w pokoju",
+      "manage": "Grupy wzmianek",
+      "groupLabel": "Grupa · {count} os.",
+      "noGroups": "Brak grup wzmianek.",
+      "groupName": "Nazwa grupy (np. Autokar 1)",
+      "pickMembers": "Kto należy do grupy:",
+      "saveGroup": "Zapisz grupę",
+      "deleteGroup": "Usuń grupę"
     },
     "info": {
       "title": "Informacje o pokoju",

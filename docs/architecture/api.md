@@ -803,6 +803,15 @@ curl -sS "$BASE/api/collections/chat_pins/records?filter=room%3D%22$ROOM_ID%22&p
   -H "Authorization: $TOKEN"
 ```
 
+### chat_mention_groups
+
+```bash
+# api-example: chat-mention-groups-list
+# expected: 200
+# Grupy wzmianek `@tag` pokoju; zarządza sztab, czytają członkowie pokoju (ADR-0063).
+curl -sS "$BASE/api/collections/chat_mention_groups/records?filter=room%3D%22$ROOM_ID%22&perPage=50"   -H "Authorization: $TOKEN"
+```
+
 ### chat_message_archive
 
 ```bash
