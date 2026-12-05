@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, ChatRoom } from '@ordynariat/shared'
 import ChatRoomPanel from './ChatRoomPanel.vue'
 
@@ -148,5 +148,26 @@ describe('ChatRoomPanel - usuwanie wiadomości (ADR-0063)', () => {
     await flushPromises()
     await openActions(dm)
     expect(dm.find('[data-testid="chat-action-delete"]').exists()).toBe(false)
+  })
+
+  it('nie pokazuje „Usuń” dla wiadomości w kolejce (tmp_)', async () => {
+    const wrapper = mountPanel([msg({ id: 'tmp_1', author: 'u-me' })])
+    await flushPromises()
+    await openActions(wrapper)
+    expect(wrapper.find('[data-testid="chat-action-delete"]').exists()).toBe(false)
+  })
+
+  it('długie przytrzymanie nagrobka nie otwiera paska akcji', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountPanel([msg({ id: 'm-del', body: '', deletedAt: '2026-08-15T10:05:00Z' })])
+      await flushPromises()
+      await wrapper.get('[data-testid="chat-msg-m-del"]').trigger('pointerdown', { clientX: 10, clientY: 10 })
+      vi.advanceTimersByTime(1500)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="chat-actions-bar"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

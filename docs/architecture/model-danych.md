@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 342fae0 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji e44af65 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -612,6 +612,14 @@ erDiagram
         autodate created
         autodate updated
         relation user "-> users"
+    }
+    chat_message_archive {
+        text ciphertext
+        autodate created
+        text iv
+        number key_version
+        relation message "-> chat_messages"
+        autodate updated
     }
     chat_messages {
         file attachments
@@ -1068,6 +1076,7 @@ erDiagram
     }
     chat_attendance_checks ||--o{ chat_attendance_entries : check
     chat_attendance_checks ||--o{ chat_attendance_tokens : check
+    chat_messages ||--o{ chat_message_archive : message
     chat_messages ||--o{ chat_messages : reply_to
     chat_messages ||--o{ chat_pins : message
     chat_messages ||--o{ chat_reactions : message
@@ -1181,6 +1190,12 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_key_backups.created | autodate | nie | brak danych osobowych |
 | chat_key_backups.updated | autodate | nie | brak danych osobowych |
 | chat_key_backups.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_message_archive.ciphertext | text | nie | brak danych osobowych |
+| chat_message_archive.created | autodate | nie | brak danych osobowych |
+| chat_message_archive.iv | text | nie | brak danych osobowych |
+| chat_message_archive.key_version | number | nie | brak danych osobowych |
+| chat_message_archive.message | relation | nie | brak danych osobowych |
+| chat_message_archive.updated | autodate | nie | brak danych osobowych |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |

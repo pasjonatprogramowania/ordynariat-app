@@ -106,7 +106,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0060](0060-szyfrowanie-e2e-czatu.md) | Szyfrowanie end-to-end wiadomości czatu (WebCrypto, klucz pokoju, odzysk frazą) | Zatwierdzony | 2026-12-04 |
 | [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Proponowany | 2026-12-04 |
 | [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Proponowany | 2026-12-04 |
-| [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Proponowany | 2026-12-05 |
+| [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Zatwierdzony | 2026-12-05 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

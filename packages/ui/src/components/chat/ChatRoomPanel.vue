@@ -262,6 +262,7 @@ onBeforeUnmount(() => {
 
 const startLongPress = (msgId: string, x: number, y: number) => {
   if (props.readOnly) return
+  if (props.messages.find((m) => m.id === msgId)?.deletedAt) return
   cancelLongPress()
   activePressMessageId = msgId
   pressStartX = x
@@ -300,7 +301,12 @@ const updateGestureMove = (x: number, y: number) => {
 
 const finishGesture = (m: ChatMessage) => {
   cancelLongPress()
-  if (swipeMsgId.value === m.id && !swipeRejected && swipeOffsetPx.value >= SWIPE_REPLY_THRESHOLD_PX) {
+  if (
+    !m.deletedAt &&
+    swipeMsgId.value === m.id &&
+    !swipeRejected &&
+    swipeOffsetPx.value >= SWIPE_REPLY_THRESHOLD_PX
+  ) {
     suppressClickMessageId = m.id
     startReply(m)
   }
@@ -352,7 +358,10 @@ const toggleMessageActions = (msgId: string): void => {
   toggleActions(msgId)
 }
 
-const actionsMessage = computed(() => props.messages.find((m) => m.id === actionsForId.value) ?? null)
+const actionsMessage = computed(() => {
+  const found = props.messages.find((m) => m.id === actionsForId.value)
+  return found && !found.deletedAt ? found : null
+})
 
 const onBubbleClick = (msgId: string, ev?: Event) => {
   if (suppressClickMessageId === msgId) {
@@ -459,6 +468,7 @@ const isMine = (m: ChatMessage) => m.author === props.currentUserId
 /** ADR-0063: autor zawsze; sztab (admin/opiekun) poza DM. Wiadomości systemowych nie usuwamy. */
 const canDeleteMessage = (m: ChatMessage): boolean =>
   !m.deletedAt &&
+  !m.id.startsWith('tmp_') &&
   m.type !== 'system' &&
   !m.systemKind &&
   (isMine(m) || (!!props.isStaff && props.room?.roomType !== 'direct'))
