@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   enqueue: vi.fn(async () => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
+  messagesRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   roomsList: vi.fn(async () => ({
     ok: true,
     data: [
@@ -210,6 +211,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       messages: {
         list: mocks.messagesList,
         sendText: mocks.sendText,
+        remove: mocks.messagesRemove,
         sendWithFiles: mocks.sendWithFiles,
       },
       reactions: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
@@ -304,6 +306,30 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 
     await store.shareHistory('r-g1', 'Ks. Piotr')
     expect(mocks.shareHistory).toHaveBeenCalledWith('r-g1', { recipientName: 'Ks. Piotr' })
+  })
+
+  // ADR-0063: usunięcie = nagrobek lokalnie od razu (realtime potwierdzi to samo).
+  it('deleteMessage zamienia wiadomość w nagrobek bez treści', async () => {
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.deleteMessage('m1')
+    expect(res.ok).toBe(true)
+    expect(mocks.messagesRemove).toHaveBeenCalledWith('m1')
+    const m = store.messagesByRoom['r-g1']?.find((x) => x.id === 'm1')
+    expect(m?.deletedAt).toBeTruthy()
+    expect(m?.body).toBe('')
+    expect(m?.ciphertext).toBeUndefined()
+  })
+
+  it('deleteMessage bez zgody serwera zostawia wiadomość', async () => {
+    mocks.messagesRemove.mockResolvedValueOnce({ ok: false, data: undefined })
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.deleteMessage('m1')
+    expect(res.ok).toBe(false)
+    const m = store.messagesByRoom['r-g1']?.find((x) => x.id === 'm1')
+    expect(m?.deletedAt).toBeUndefined()
+    expect(m?.body).toBe('@all Uwaga!')
   })
 
   it('resolves room on-demand when sending text or files after direct /chat/:roomId reload', async () => {

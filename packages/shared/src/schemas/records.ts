@@ -521,6 +521,8 @@ export const chatMessageRecordSchema = z.object({
   mentions: jsonStringArray,
   system_kind: z.union([chatSystemKind, z.literal(''), z.null()]).optional(),
   system_meta: jsonRecordField,
+  deleted_at: optionalText(64),
+  deleted_by: optionalRelation,
   created: optionalText(64),
   updated: optionalText(64),
 })

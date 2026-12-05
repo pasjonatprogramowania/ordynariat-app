@@ -205,9 +205,13 @@ export class ChatMessagesRepository {
     }
   }
 
+  /** ADR-0063: nagrobek przez endpoint (twarde DELETE jest zabronione). */
   async remove(messageId: string): Promise<Result<void>> {
     try {
-      await this.client.remove(COLLECTIONS.chatMessages, messageId)
+      await this.client.post<unknown>(
+        `/api/ordynariat/chat/messages/${encodeURIComponent(messageId)}/delete`,
+        {},
+      )
       return ok(undefined)
     } catch (e) {
       return fail(toAppError(e))

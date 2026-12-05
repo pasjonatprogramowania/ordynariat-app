@@ -387,6 +387,28 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return res
   }
 
+  /** ADR-0063: usunięcie wiadomości = nagrobek; lokalnie od razu, realtime rozsyła to samo innym. */
+  const deleteMessage = async (messageId: string) => {
+    const res = await getRepos().messages.remove(messageId)
+    if (!res.ok) return res
+    for (const list of Object.values(messagesByRoom.value)) {
+      const i = list.findIndex((m) => m.id === messageId)
+      if (i < 0) continue
+      list[i] = {
+        ...list[i]!,
+        body: '',
+        ciphertext: undefined,
+        iv: undefined,
+        attachments: [],
+        encryptedFiles: undefined,
+        linkUrls: [],
+        deletedAt: new Date().toISOString(),
+        deletedBy: session.userId || undefined,
+      }
+    }
+    return res
+  }
+
   const loadRoomPrefs = async () => {
     const uid = session.userId
     if (!uid) return
@@ -739,6 +761,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     createPin,
     updatePin,
     deletePin,
+    deleteMessage,
     loadRoomPrefs,
     toggleMute,
     updateRoomPref,

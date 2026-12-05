@@ -151,6 +151,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-message-archive-list",
+    "method": "GET",
+    "path": "/api/collections/chat_message_archive/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-messages-list",
     "method": "GET",
     "path": "/api/collections/chat_messages/records?filter=room%3D%22$ROOM_ID%22&sort=-created&perPage=30",

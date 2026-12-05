@@ -135,6 +135,53 @@ describe('ChatMessagesRepository', () => {
     if (res.ok) expect(res.data.items).toHaveLength(1)
   })
 
+  // ADR-0063: usunięcie to nagrobek przez endpoint, nie twarde DELETE.
+  it('usuwa wiadomość przez endpoint nagrobka', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'm1', deleted_at: '2026-08-15 10:05:00.000Z', deleted_by: 'u1' }),
+    )
+    const repo = new ChatMessagesRepository(client())
+    const res = await repo.remove('m1')
+    expect(res.ok).toBe(true)
+    expect(calls[0]?.url).toBe(`${BASE}/api/ordynariat/chat/messages/m1/delete`)
+    expect(calls[0]?.init?.method).toBe('POST')
+  })
+
+  it('mapuje pola nagrobka z listy', async () => {
+    installFetch(() =>
+      jsonResponse({
+        page: 1,
+        perPage: 30,
+        totalItems: 1,
+        totalPages: 1,
+        items: [
+          {
+            id: 'm1',
+            room: 'r1',
+            author: 'u1',
+            author_name: 'Jan',
+            body: '',
+            type: 'text',
+            attachments: [],
+            link_urls: [],
+            poll: '',
+            pilgrimage: 'p1',
+            group: '',
+            created: '',
+            updated: '',
+            deleted_at: '2026-08-15 10:05:00.000Z',
+            deleted_by: 'u2',
+          },
+        ],
+      }),
+    )
+    const res = await new ChatMessagesRepository(client()).list('r1')
+    expect(res.ok && res.data.items[0]).toMatchObject({
+      deletedAt: '2026-08-15 10:05:00.000Z',
+      deletedBy: 'u2',
+    })
+  })
+
   it('wysyła mieszane załączniki przez FormData z wydłużonym limitem czasu', async () => {
     let seenSignal: AbortSignal | undefined
     const { calls } = installFetch((_u, init) => {

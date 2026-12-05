@@ -564,6 +564,13 @@
       "votesTitle": "Głosy w ankiecie",
       "totalVotes": "Łącznie głosów: {count}",
       "noVotes": "Brak głosów"
+    },
+    "delete": {
+      "action": "Usuń",
+      "tombstone": "Wiadomość usunięta",
+      "title": "Usunąć wiadomość?",
+      "body": "Wiadomość zniknie u wszystkich w tym pokoju. Tego nie da się cofnąć.",
+      "confirm": "Usuń"
     }
   }
 }

@@ -767,6 +767,9 @@ export interface ChatMessage {
   mentions: string[]
   systemKind?: ChatSystemKind
   systemMeta?: ChatSystemMeta
+  /** ADR-0063: nagrobek — wiadomość usunięta (treść i szyfrogram niedostępne). */
+  deletedAt?: string
+  deletedBy?: string
   pilgrimage: string
   group?: string
   created?: string

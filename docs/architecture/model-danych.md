@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji fe0208b 2026-12-04 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 0864f68 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -613,6 +613,14 @@ erDiagram
         autodate updated
         relation user "-> users"
     }
+    chat_message_archive {
+        text ciphertext
+        autodate created
+        text iv
+        number key_version
+        relation message "-> chat_messages"
+        autodate updated
+    }
     chat_messages {
         file attachments
         relation author "-> users"
@@ -620,6 +628,8 @@ erDiagram
         text body
         text ciphertext
         autodate created
+        date deleted_at
+        relation deleted_by "-> users"
         relation dm_participants "-> users"
         relation group "-> groups"
         text iv
@@ -1066,6 +1076,7 @@ erDiagram
     }
     chat_attendance_checks ||--o{ chat_attendance_entries : check
     chat_attendance_checks ||--o{ chat_attendance_tokens : check
+    chat_messages ||--o{ chat_message_archive : message
     chat_messages ||--o{ chat_messages : reply_to
     chat_messages ||--o{ chat_pins : message
     chat_messages ||--o{ chat_reactions : message
@@ -1122,6 +1133,7 @@ erDiagram
     users ||--o{ chat_attendance_tokens : created_by
     users ||--o{ chat_key_backups : user
     users ||--o{ chat_messages : author
+    users ||--o{ chat_messages : deleted_by
     users ||--o{ chat_pins : author
     users ||--o{ chat_poll_votes : user
     users ||--o{ chat_polls : author
@@ -1178,12 +1190,20 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_key_backups.created | autodate | nie | brak danych osobowych |
 | chat_key_backups.updated | autodate | nie | brak danych osobowych |
 | chat_key_backups.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_message_archive.ciphertext | text | nie | brak danych osobowych |
+| chat_message_archive.created | autodate | nie | brak danych osobowych |
+| chat_message_archive.iv | text | nie | brak danych osobowych |
+| chat_message_archive.key_version | number | nie | brak danych osobowych |
+| chat_message_archive.message | relation | nie | brak danych osobowych |
+| chat_message_archive.updated | autodate | nie | brak danych osobowych |
 | chat_messages.attachments | file | nie | brak danych osobowych |
 | chat_messages.author | relation | nie | brak danych osobowych |
 | chat_messages.author_name | text | nie | brak danych osobowych |
 | chat_messages.body | text | nie | brak danych osobowych |
 | chat_messages.ciphertext | text | nie | brak danych osobowych |
 | chat_messages.created | autodate | nie | brak danych osobowych |
+| chat_messages.deleted_at | date | nie | brak danych osobowych |
+| chat_messages.deleted_by | relation | nie | brak danych osobowych |
 | chat_messages.dm_participants | relation | nie | brak danych osobowych |
 | chat_messages.group | relation | nie | brak danych osobowych |
 | chat_messages.iv | text | nie | brak danych osobowych |

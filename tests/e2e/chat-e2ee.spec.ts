@@ -304,6 +304,81 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     }
   })
 
+  test('usunięcie (ADR-0063): autor usuwa po potwierdzeniu, zostaje nagrobek bez szyfrogramu w API i magazynie', async ({
+    page,
+    request,
+  }) => {
+    test.slow()
+    const auth = await demoLogin(request)
+    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth) return
+
+    const secret = `TEST-E2E-USUN-${Date.now().toString(36)}`
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+    await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+      timeout: 15_000,
+    })
+
+    await page.getByTestId('chat-composer-input').fill(secret)
+    const [sendRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    const stored = (await sendRes.json()) as { id: string; ciphertext: string }
+    const bubble = page.getByTestId(`chat-msg-${stored.id}`)
+    await expect(bubble).toContainText(secret)
+
+    // Menu wiadomości → Usuń → potwierdzenie (anulowanie niczego nie zmienia).
+    await page.locator(`[data-testid="chat-msg-more-btn"][data-msg-id="${stored.id}"]`).click()
+    await page.getByTestId('chat-action-delete').click()
+    await page.getByTestId('chat-delete-cancel').click()
+    await expect(bubble).toContainText(secret)
+    await page.locator(`[data-testid="chat-msg-more-btn"][data-msg-id="${stored.id}"]`).click()
+    await page.getByTestId('chat-action-delete').click()
+    const [delRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/ordynariat/chat/messages/${stored.id}/delete`)),
+      page.getByTestId('chat-delete-confirm').click(),
+    ])
+    expect(delRes.status()).toBe(200)
+    await expect(bubble.getByTestId('chat-msg-deleted')).toContainText('Wiadomość usunięta')
+    await expect(bubble).not.toContainText(secret)
+
+    // API członka pokoju: nagrobek bez szyfrogramu; magazyn lokalny też go już nie ma.
+    const apiRes = await request.get(`/api/collections/chat_messages/records/${stored.id}`, {
+      headers: { Authorization: auth.token },
+    })
+    expect(apiRes.ok()).toBe(true)
+    const tomb = (await apiRes.json()) as { deleted_at?: string; ciphertext?: string }
+    expect(tomb.deleted_at).toBeTruthy()
+    expect(tomb.ciphertext ?? '').toBe('')
+    await expect
+      .poll(() => dumpIndexedDb(page), { message: 'IndexedDB bez szyfrogramu usuniętej wiadomości' })
+      .not.toContain(stored.ciphertext)
+
+    // Twarde DELETE przez API jest zabronione także dla autora.
+    const hard = await request.delete(`/api/collections/chat_messages/records/${stored.id}`, {
+      headers: { Authorization: auth.token },
+    })
+    expect([403, 404]).toContain(hard.status())
+
+    // Po przeładowaniu nagrobek zostaje (cache i serwer zgodne).
+    await page.reload()
+    await expect(page.getByTestId(`chat-msg-${stored.id}`).getByTestId('chat-msg-deleted')).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(page.getByText(secret)).toHaveCount(0)
+  })
+
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
     page,
     browser,

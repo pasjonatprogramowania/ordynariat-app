@@ -186,6 +186,8 @@ const emit = defineEmits<{
   (e: 'addGroupMembers', userIds: string[]): void
   (e: 'openMapPoint', mapPointId: string): void
   (e: 'openDirect', userId: string): void
+  /** ADR-0063: usunięcie wiadomości (nagrobek) po potwierdzeniu. */
+  (e: 'deleteMessage', messageId: string): void
 }>()
 
 const { t } = useChatText()
@@ -260,6 +262,7 @@ onBeforeUnmount(() => {
 
 const startLongPress = (msgId: string, x: number, y: number) => {
   if (props.readOnly) return
+  if (props.messages.find((m) => m.id === msgId)?.deletedAt) return
   cancelLongPress()
   activePressMessageId = msgId
   pressStartX = x
@@ -298,7 +301,12 @@ const updateGestureMove = (x: number, y: number) => {
 
 const finishGesture = (m: ChatMessage) => {
   cancelLongPress()
-  if (swipeMsgId.value === m.id && !swipeRejected && swipeOffsetPx.value >= SWIPE_REPLY_THRESHOLD_PX) {
+  if (
+    !m.deletedAt &&
+    swipeMsgId.value === m.id &&
+    !swipeRejected &&
+    swipeOffsetPx.value >= SWIPE_REPLY_THRESHOLD_PX
+  ) {
     suppressClickMessageId = m.id
     startReply(m)
   }
@@ -350,7 +358,10 @@ const toggleMessageActions = (msgId: string): void => {
   toggleActions(msgId)
 }
 
-const actionsMessage = computed(() => props.messages.find((m) => m.id === actionsForId.value) ?? null)
+const actionsMessage = computed(() => {
+  const found = props.messages.find((m) => m.id === actionsForId.value)
+  return found && !found.deletedAt ? found : null
+})
 
 const onBubbleClick = (msgId: string, ev?: Event) => {
   if (suppressClickMessageId === msgId) {
@@ -453,6 +464,32 @@ onBeforeUnmount(() => {
 })
 
 const isMine = (m: ChatMessage) => m.author === props.currentUserId
+
+/** ADR-0063: autor zawsze; sztab (admin/opiekun) poza DM. Wiadomości systemowych nie usuwamy. */
+const canDeleteMessage = (m: ChatMessage): boolean =>
+  !m.deletedAt &&
+  !m.id.startsWith('tmp_') &&
+  m.type !== 'system' &&
+  !m.systemKind &&
+  (isMine(m) || (!!props.isStaff && props.room?.roomType !== 'direct'))
+
+const deleteConfirmId = ref<string | null>(null)
+const askDeleteMessage = (m: ChatMessage): void => {
+  deleteConfirmId.value = m.id
+  actionsForId.value = null
+  activePickerId.value = null
+}
+const confirmDeleteMessage = (): void => {
+  if (deleteConfirmId.value) emit('deleteMessage', deleteConfirmId.value)
+  deleteConfirmId.value = null
+}
+
+/** Cytat odpowiedzi: usunięty rodzic nie zdradza starej treści (także z `replyPreview`). */
+const replyQuoteText = (m: ChatMessage): string => {
+  const parent = messageMap.value.get(m.replyTo || '')
+  if (parent?.deletedAt) return t('chat.delete.tombstone', 'Wiadomość usunięta')
+  return m.replyPreview || parent?.body || '…'
+}
 
 const showAuthor = (m: ChatMessage, idx: number): boolean => {
   if (isMine(m) || m.type === 'system') return false
@@ -1115,79 +1152,90 @@ const toggleSystemDetails = (id: string) => {
                     </button>
                   </div>
 
-                  <button
-                    v-if="m.replyTo || m.replyPreview"
-                    type="button"
-                    class="chat-reply-quote"
-                    :data-testid="`chat-msg-reply-${m.id}`"
-                    @click.stop="m.replyTo && scrollToMessage(m.replyTo)"
+                  <div
+                    v-if="m.deletedAt"
+                    class="chat-msg-text chat-muted-text"
+                    data-testid="chat-msg-deleted"
                   >
-                    <span class="chat-reply-quote-author">
-                      {{
-                        m.replyAuthorName ||
-                        messageMap.get(m.replyTo || '')?.authorName ||
-                        t('chat.reply.original', 'Wiadomość')
-                      }}
-                    </span>
-                    <span class="chat-reply-quote-text ellipsis">
-                      {{ m.replyPreview || messageMap.get(m.replyTo || '')?.body || '…' }}
-                    </span>
-                  </button>
+                    <QIcon name="mdi-delete-outline" size="14px" class="q-mr-xs" />{{
+                      t('chat.delete.tombstone', 'Wiadomość usunięta')
+                    }}
+                  </div>
+                  <template v-else>
+                    <button
+                      v-if="m.replyTo || m.replyPreview"
+                      type="button"
+                      class="chat-reply-quote"
+                      :data-testid="`chat-msg-reply-${m.id}`"
+                      @click.stop="m.replyTo && scrollToMessage(m.replyTo)"
+                    >
+                      <span class="chat-reply-quote-author">
+                        {{
+                          m.replyAuthorName ||
+                          messageMap.get(m.replyTo || '')?.authorName ||
+                          t('chat.reply.original', 'Wiadomość')
+                        }}
+                      </span>
+                      <span class="chat-reply-quote-text ellipsis">
+                        {{ replyQuoteText(m) }}
+                      </span>
+                    </button>
 
-                  <ChatAttachmentList
-                    v-if="m.attachments.length"
-                    :message="m"
-                    :file-url-resolver="fileUrlResolver"
-                    :file-decryptor="fileDecryptor"
-                  />
+                    <ChatAttachmentList
+                      v-if="m.attachments.length"
+                      :message="m"
+                      :file-url-resolver="fileUrlResolver"
+                      :file-decryptor="fileDecryptor"
+                    />
 
-                  <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
-                    <ChatPollCard
-                      :poll="pollItem"
-                      :votes="votesByPoll[pollItem.id] || []"
+                    <template v-for="pollItem in pollEntry(m)" :key="pollItem.id">
+                      <ChatPollCard
+                        :poll="pollItem"
+                        :votes="votesByPoll[pollItem.id] || []"
+                        :current-user-id="currentUserId"
+                        :user-names="pollUserNames"
+                        :mine="isMine(m)"
+                        @vote="(optId) => handleVotePoll(pollItem.id, optId)"
+                      />
+                    </template>
+
+                    <div
+                      v-if="m.body && m.type !== 'poll' && m.systemKind !== 'attendance'"
+                      class="chat-msg-text"
+                    >
+                      <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
+                        <a
+                          v-if="seg.type === 'link'"
+                          :href="seg.href"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="chat-msg-link"
+                        >
+                          {{ seg.value }}
+                        </a>
+                        <span v-else-if="seg.type === 'mention'" class="chat-mention-pill">
+                          {{ seg.value }}
+                        </span>
+                        <template v-else>{{ seg.value }}</template>
+                      </template>
+                    </div>
+                    <div
+                      v-else-if="m.ciphertext && !m.body && m.type === 'text'"
+                      class="chat-msg-text chat-muted-text"
+                      data-testid="chat-msg-locked"
+                    >
+                      <QIcon name="mdi-lock" size="14px" class="q-mr-xs" />Brak klucza do tej wiadomości na
+                      tym telefonie.
+                    </div>
+
+                    <ChatAttendanceCard
+                      v-if="m.systemKind === 'attendance' && m.systemMeta?.checkId"
+                      :check="attendanceChecks[String(m.systemMeta.checkId)]"
                       :current-user-id="currentUserId"
-                      :user-names="pollUserNames"
-                      :mine="isMine(m)"
-                      @vote="(optId) => handleVotePoll(pollItem.id, optId)"
+                      :is-staff="isStaff"
+                      @confirm="handleConfirmAttendance"
                     />
                   </template>
-
-                  <div
-                    v-if="m.body && m.type !== 'poll' && m.systemKind !== 'attendance'"
-                    class="chat-msg-text"
-                  >
-                    <template v-for="(seg, sIdx) in parseBodySegments(m.body)" :key="sIdx">
-                      <a
-                        v-if="seg.type === 'link'"
-                        :href="seg.href"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="chat-msg-link"
-                      >
-                        {{ seg.value }}
-                      </a>
-                      <span v-else-if="seg.type === 'mention'" class="chat-mention-pill">
-                        {{ seg.value }}
-                      </span>
-                      <template v-else>{{ seg.value }}</template>
-                    </template>
-                  </div>
-                  <div
-                    v-else-if="m.ciphertext && !m.body && m.type === 'text'"
-                    class="chat-msg-text chat-muted-text"
-                    data-testid="chat-msg-locked"
-                  >
-                    <QIcon name="mdi-lock" size="14px" class="q-mr-xs" />Brak klucza do tej wiadomości na tym
-                    telefonie.
-                  </div>
-
-                  <ChatAttendanceCard
-                    v-if="m.systemKind === 'attendance' && m.systemMeta?.checkId"
-                    :check="attendanceChecks[String(m.systemMeta.checkId)]"
-                    :current-user-id="currentUserId"
-                    :is-staff="isStaff"
-                    @confirm="handleConfirmAttendance"
-                  />
 
                   <div class="chat-msg-footer">
                     <span
@@ -1217,7 +1265,7 @@ const toggleSystemDetails = (id: string) => {
                 </div>
 
                 <QBtn
-                  v-if="!readOnly"
+                  v-if="!readOnly && !m.deletedAt"
                   flat
                   round
                   dense
@@ -1286,6 +1334,8 @@ const toggleSystemDetails = (id: string) => {
         :message="actionsMessage"
         :can-pin="isStaff"
         :can-publish-news="canPublishNews"
+        :can-delete="!!actionsMessage && canDeleteMessage(actionsMessage)"
+        @delete="actionsMessage && askDeleteMessage(actionsMessage)"
         @reply="actionsMessage && startReply(actionsMessage)"
         @copy="actionsMessage && copyMessage(actionsMessage)"
         @pin="actionsMessage && openPinForMessage(actionsMessage)"
@@ -1562,6 +1612,41 @@ const toggleSystemDetails = (id: string) => {
       @submit="(payload) => emit('createPin', payload)"
       @update="(payload) => emit('updatePin', payload)"
     />
+
+    <QDialog :model-value="!!deleteConfirmId" @update:model-value="(v) => !v && (deleteConfirmId = null)">
+      <QCard style="max-width: 94vw; width: 360px; border-radius: 16px" data-testid="chat-delete-dialog">
+        <QCardSection>
+          <div class="text-subtitle1 text-weight-bold">
+            {{ t('chat.delete.title', 'Usunąć wiadomość?') }}
+          </div>
+          <div class="q-mt-sm">
+            {{
+              t('chat.delete.body', 'Wiadomość zniknie u wszystkich w tym pokoju. Tego nie da się cofnąć.')
+            }}
+          </div>
+        </QCardSection>
+        <QCardActions align="right" class="q-pa-md q-pt-none">
+          <QBtn
+            flat
+            no-caps
+            :label="t('common.cancel', 'Anuluj')"
+            style="min-height: 44px"
+            data-testid="chat-delete-cancel"
+            @click="deleteConfirmId = null"
+          />
+          <QBtn
+            color="negative"
+            unelevated
+            no-caps
+            rounded
+            :label="t('chat.delete.confirm', 'Usuń')"
+            style="min-height: 44px"
+            data-testid="chat-delete-confirm"
+            @click="confirmDeleteMessage"
+          />
+        </QCardActions>
+      </QCard>
+    </QDialog>
 
     <QDialog v-model="showPollDialog">
       <QCard style="min-width: 320px; max-width: 94vw; width: 420px; border-radius: 16px">
