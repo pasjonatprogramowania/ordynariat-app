@@ -803,6 +803,15 @@ curl -sS "$BASE/api/collections/chat_pins/records?filter=room%3D%22$ROOM_ID%22&p
   -H "Authorization: $TOKEN"
 ```
 
+### chat_message_archive
+
+```bash
+# api-example: chat-message-archive-list
+# expected: 200
+# Archiwum szyfrogramów usuniętych wiadomości (kolekcja wewnętrzna, tylko superuser; ADR-0063).
+curl -sS "$BASE/api/collections/chat_message_archive/records?perPage=10"   --oauth2-bearer "$TOKEN"
+```
+
 ### chat_room_prefs
 
 ```bash
