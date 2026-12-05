@@ -635,10 +635,26 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     expect(again.status()).toBe(200)
     expect(((await again.json()) as { status: string }).status).toBe('present')
 
-    // Po terminie: 409 deadline_passed (czekamy na zegar serwera pollingiem, bez sleep).
-    const short = await createCheck(`${uniqueTitle} C`, 2_000)
-    await expect
-      .poll(async () => (await confirmApi(short.id, short.qrToken)).status(), { timeout: 15_000 })
-      .toBe(409)
+    // Po terminie: superuser przesuwa termin w przeszłość (bez czekania na zegar), a pierwszy
+    // skan osoby jeszcze nieobecnej dostaje 409 deadline_passed.
+    const suEmail = process.env.PB_ADMIN_EMAIL
+    const suPassword = process.env.PB_ADMIN_PASSWORD
+    if (suEmail && suPassword) {
+      const late = await createCheck(`${uniqueTitle} C`, 60 * 60_000)
+      const su = await request.post('/api/collections/_superusers/auth-with-password', {
+        data: { identity: suEmail, password: suPassword },
+      })
+      expect(su.status(), await su.text()).toBe(200)
+      const moved = await request.patch(`/api/collections/chat_attendance_checks/records/${late.id}`, {
+        headers: { Authorization: ((await su.json()) as { token: string }).token },
+        data: { deadline: new Date(Date.now() - 60_000).toISOString().replace('T', ' ') },
+      })
+      expect(moved.status(), await moved.text()).toBe(200)
+      const lateScan = await confirmApi(late.id, late.qrToken)
+      expect(lateScan.status()).toBe(409)
+      expect(((await lateScan.json()) as { code: string }).code).toBe('deadline_passed')
+    } else {
+      test.info().annotations.push({ type: 'pominięto', description: 'po terminie: brak PB_ADMIN_EMAIL' })
+    }
   })
 })

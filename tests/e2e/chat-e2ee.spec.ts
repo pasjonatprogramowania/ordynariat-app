@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { findPilgrimageId } from './helpers/auth'
+import { apiLogin, findPilgrimageId } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
 // @ts-expect-error -- moduł workera push to czysty ESM bez typów
 import { chatPayload } from '../../apps/push-worker/src/index.mjs'
@@ -594,6 +594,152 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
         .toEqual([{ title: 'Wzmianka: Pokój', body: text, url: `/chat/${isolated.roomId}` }])
     })
   }
+
+  test('czat 5 osób (#364): klucz trafia do wszystkich, każdy odszyfrowuje, serwer ma szyfrogram, usunięcie i @wszyscy u wszystkich', async ({
+    page,
+    browser,
+    request,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'scenariusz wielu kontekstów tylko w Chromium')
+    test.setTimeout(300_000)
+    const auth = await demoLogin(request)
+    const adminAuth = await demoLogin(request, 'admin')
+    test.skip(!auth || !adminAuth, 'demo-login wyłączone poza developmentem (CI)')
+    if (!auth || !adminAuth) return
+    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
+    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    if (!isolated) return
+    cleanupRoom = isolated.cleanup
+    const admin = { Authorization: adminAuth.token }
+    const roomRec = (await (
+      await request.get(`/api/collections/chat_rooms/records/${isolated.roomId}`, { headers: admin })
+    ).json()) as { group: string }
+
+    // Czterech dodatkowych uczestników (fikcyjne konta example.com, logowanie kodem OTP).
+    const others: DemoAuthResult[] = []
+    const participantIds: string[] = []
+    for (let i = 1; i <= 4; i++) {
+      const s = await apiLogin(request, `e2e-piatka-${i}@example.com`)
+      const enrolled = await request.post('/api/collections/participants/records', {
+        headers: admin,
+        data: {
+          user: s.user.id,
+          pilgrimage: pilgrimageId,
+          group: roomRec.group,
+          first_name: 'Osoba',
+          last_name: `Testowa${i}`,
+          email: s.user.email,
+          phone: '600100200',
+          consent_processing: true,
+          consent_version: '2026-10-11-v1',
+          status: 'confirmed',
+        },
+      })
+      expect(enrolled.status(), await enrolled.text()).toBe(200)
+      participantIds.push(((await enrolled.json()) as { id: string }).id)
+      others.push({ token: s.token, record: { id: s.user.id, email: s.user.email, role: s.user.role } })
+    }
+    const prevCleanup = cleanupRoom
+    cleanupRoom = async () => {
+      for (const id of participantIds) {
+        await request.delete(`/api/collections/participants/records/${id}`, { headers: admin })
+      }
+      await prevCleanup?.()
+    }
+
+    const marker = Date.now().toString(36)
+    // A: zakłada klucz pokoju i pisze pierwszą wiadomość.
+    await seedWebSession(page, auth, pilgrimageId)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openRoom(page, isolated.roomId)
+    await ackE2eeDialog(page, 20_000)
+    await page.getByTestId('chat-composer-input').fill(`Start ${marker}`)
+    const [firstRes] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/collections/chat_messages/records') && r.request().method() === 'POST',
+      ),
+      page.getByTestId('chat-send-btn').click(),
+    ])
+    const first = (await firstRes.json()) as { id: string }
+
+    // B–E: wchodzą do pokoju (publikują klucz publiczny i czekają na klucz pokoju).
+    const contexts = await Promise.all(
+      others.map(() => browser.newContext({ viewport: { width: 390, height: 844 } })),
+    )
+    try {
+      const pages: Page[] = []
+      for (let i = 0; i < others.length; i++) {
+        const p = await contexts[i]!.newPage()
+        await seedWebSession(p, others[i]!, pilgrimageId)
+        await p.goto(`/chat/${isolated.roomId}`)
+        await ackE2eeDialog(p, 20_000)
+        pages.push(p)
+      }
+      // A otwiera pokój ponownie i opakowuje klucz dla nowych członków.
+      await page.reload()
+      for (const p of pages) {
+        await expect(p.getByText(`Start ${marker}`)).toBeVisible({ timeout: 60_000 })
+      }
+
+      // Każdy pisze; wszyscy widzą wszystko (realtime + odszyfrowanie).
+      for (let i = 0; i < pages.length; i++) {
+        await pages[i]!.getByTestId('chat-composer-input').fill(`Od ${i + 1} ${marker}`)
+        await pages[i]!.getByTestId('chat-send-btn').click()
+      }
+      for (const p of [page, ...pages]) {
+        for (let i = 0; i < pages.length; i++) {
+          await expect(p.getByText(`Od ${i + 1} ${marker}`)).toBeVisible({ timeout: 30_000 })
+        }
+      }
+
+      // Serwer (API sztabu) ma tylko szyfrogram.
+      const rows = (await (
+        await request.get(
+          `/api/collections/chat_messages/records?filter=${encodeURIComponent(`room="${isolated.roomId}"`)}&perPage=50`,
+          { headers: admin },
+        )
+      ).json()) as { items: Array<{ body: string; ciphertext: string }> }
+      expect(rows.items.length).toBeGreaterThanOrEqual(5)
+      expect(JSON.stringify(rows.items)).not.toContain(marker)
+
+      // Wyszukiwanie u B znajduje wiadomość od D.
+      const b = pages[0]!
+      await b.getByTestId('chat-room-actions-btn').click()
+      await b.getByTestId('chat-room-search').click()
+      await b.locator('input[data-testid="chat-search-input"]').fill(`od 3 ${marker}`)
+      await expect(b.locator('[data-testid^="chat-search-result-"]')).toHaveCount(1)
+      await b.getByTestId('chat-search-close').click()
+
+      // A usuwa pierwszą wiadomość — nagrobek u wszystkich.
+      await page.locator(`[data-testid="chat-msg-more-btn"][data-msg-id="${first.id}"]`).click()
+      await page.getByTestId('chat-action-delete').click()
+      await page.getByTestId('chat-delete-confirm').click()
+      for (const p of pages) {
+        await expect(p.getByTestId(`chat-msg-${first.id}`).getByTestId('chat-msg-deleted')).toBeVisible({
+          timeout: 30_000,
+        })
+        await expect(p.getByText(`Start ${marker}`)).toHaveCount(0)
+      }
+
+      // B–E są na liście pokoi; A pisze @wszyscy — znacznik wzmianki pojawia się u każdego na żywo.
+      for (const p of pages) {
+        // Czekamy na subskrypcję SSE listy — inaczej wiadomość mogłaby wyprzedzić połączenie.
+        await Promise.all([
+          p.waitForResponse((r) => r.url().includes('/api/realtime') && r.request().method() === 'POST'),
+          p.goto('/chat'),
+        ])
+        await expect(p.getByTestId(`chat-badge-mention-${isolated.roomId}`)).toHaveCount(0)
+      }
+      await page.getByTestId('chat-composer-input').fill(`@wszyscy zbiórka ${marker}`)
+      await page.getByTestId('chat-send-btn').click()
+      for (const p of pages) {
+        await expect(p.getByTestId(`chat-badge-mention-${isolated.roomId}`)).toBeVisible({ timeout: 30_000 })
+      }
+    } finally {
+      await Promise.all(contexts.map((c) => c.close()))
+    }
+  })
 
   test('drugi członek dostaje klucz od pierwszego i czyta historię; osoba spoza pokoju widzi no_access', async ({
     page,
