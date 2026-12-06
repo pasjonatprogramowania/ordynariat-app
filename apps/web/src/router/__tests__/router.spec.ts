@@ -8,7 +8,10 @@ const sessionState = { isAuthenticated: false }
 
 installAuthGuard(router, () => sessionState)
 
-describe('router - bramki sesji', () => {
+// Leniwe widoki tras kompilują się przy pierwszym wejściu na trasę. Na zimnym cache
+// (Windows, równoległe testy) pierwsze wejście na `/aktualnosci` przekracza domyślny
+// limit 5 s. Limit dotyczy tylko tego zestawu; warm run trwa ~2 ms.
+describe('router - bramki sesji', { timeout: 30_000 }, () => {
   beforeEach(async () => {
     sessionState.isAuthenticated = false
     setActivePinia(createPinia())
