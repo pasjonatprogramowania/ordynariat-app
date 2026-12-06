@@ -134,6 +134,9 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
 })
 
 test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
+  // Helper OTP ponawia z nowym adresem; 30 s nie mieściło dwóch prób w CI.
+  test.describe.configure({ timeout: 120_000 })
+
   test('po zalogowaniu limit 5 obejmuje zakładki wymagające logowania', async ({ page }) => {
     await loginAs(page, uniqueEmail('e2e-bottom-nav'))
     await page.goto('/ustawienia')
