@@ -312,23 +312,24 @@ onBeforeUnmount(() => {
       {{ error }}
     </q-banner>
 
+    <div class="utd-admin-bar">
+      <q-btn
+        v-if="canEdit"
+        unelevated
+        no-caps
+        color="primary"
+        class="utd-admin-bar__button"
+        icon="mdi-plus"
+        :label="t('recordings.addCategory')"
+        :disable="!context.hasContext"
+        data-testid="admin-recording-category-add"
+        @click="openCategoryDialog()"
+      />
+    </div>
+
     <div class="row q-col-gutter-lg">
       <section class="col-12 col-md-4">
-        <div class="row items-center justify-between q-mb-sm">
-          <h2 class="text-subtitle1 text-weight-bold">{{ t('recordings.categories') }}</h2>
-          <q-btn
-            v-if="canEdit"
-            unelevated
-            no-caps
-            color="primary"
-            class="touch-target"
-            icon="mdi-plus"
-            :label="t('recordings.addCategory')"
-            :disable="!context.hasContext"
-            data-testid="admin-recording-category-add"
-            @click="openCategoryDialog()"
-          />
-        </div>
+        <h2 class="text-subtitle1 text-weight-bold q-mb-sm">{{ t('recordings.categories') }}</h2>
         <p v-if="!loading && categories.length === 0" class="text-body2 text-grey-7">
           {{ t('recordings.noCategories') }}
         </p>
@@ -596,6 +597,8 @@ onBeforeUnmount(() => {
         </q-table>
       </section>
     </div>
+
+    <div class="lt-md q-py-xl" aria-hidden="true" />
 
     <q-dialog v-model="categoryDialog">
       <q-card style="min-width: 320px">
