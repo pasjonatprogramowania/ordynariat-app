@@ -131,11 +131,12 @@ const remove = async (): Promise<void> => {
           </p>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps :label="t('common.cancel')" />
+          <q-btn v-close-popup flat no-caps class="assistant-docs__action" :label="t('common.cancel')" />
           <q-btn
             unelevated
             no-caps
             color="negative"
+            class="assistant-docs__action"
             :label="t('assistant.documentsDelete')"
             data-testid="assistant-doc-delete-confirm"
             @click="remove"
@@ -206,8 +207,11 @@ const remove = async (): Promise<void> => {
   font-size: 12px;
   color: var(--q-chat-meta);
 }
-.assistant-docs__add {
+.assistant-docs__add,
+.assistant-docs__action {
   min-height: 44px;
+}
+.assistant-docs__add {
   margin: 4px 0;
 }
 .assistant-docs__list {
