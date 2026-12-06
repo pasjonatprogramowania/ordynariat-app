@@ -105,11 +105,16 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(barTabs(page)).toHaveCount(1)
   })
 
-  test('przełącznik i wiersz ustawień mają strefę dotyku co najmniej 44 px', async ({ page }) => {
+  test('przełącznik, wiersz ustawień i przycisk resetu mają strefę dotyku co najmniej 44 px', async ({
+    page,
+  }) => {
     await page.goto('/ustawienia')
     const row = page.locator('label.q-item', { has: pinToggle(page, 'tlumacz') })
     const box = await row.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    const reset = await page.getByTestId('settings-bottom-nav-reset').boundingBox()
+    expect(reset?.height ?? 0).toBeGreaterThanOrEqual(44)
   })
 
   test('przywróć domyślne wraca do dwóch zakładek publicznych na pasku', async ({ page }) => {

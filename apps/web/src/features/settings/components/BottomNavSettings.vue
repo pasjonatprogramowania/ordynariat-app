@@ -37,7 +37,8 @@ const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id ==
     </p>
 
     <q-list>
-      <q-item v-for="tab in pinned.availableTabs" :key="tab.id" tag="label">
+      <!-- role=listitem: QItem z tag="label" sam ustawia role="button" i łamie ARIA listy. -->
+      <q-item v-for="tab in pinned.availableTabs" :key="tab.id" tag="label" role="listitem">
         <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
         <q-item-section side>
           <q-toggle
@@ -55,7 +56,7 @@ const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id ==
       flat
       no-caps
       color="primary"
-      class="q-mt-sm"
+      class="q-mt-sm q-btn--action"
       :label="t('settings.bottomNavReset')"
       data-testid="settings-bottom-nav-reset"
       @click="pinned.reset()"
