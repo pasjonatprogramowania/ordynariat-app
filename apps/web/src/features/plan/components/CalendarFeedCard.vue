@@ -8,7 +8,6 @@
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
-import { notifyLater } from '@/app/notifyLater'
 import { useCalendarFeed } from '@/features/plan/composables/useCalendarFeed'
 import {
   googleSubscribeUrl,
@@ -37,13 +36,9 @@ onMounted(() => {
   if (session.isAuthenticated) void ensureFeedUrl(props.pilgrimageId)
 })
 
+/** Toast sukcesu i błędu pokazuje `useClipboard` wewnątrz `copyFeedUrl` (ADR-0065). */
 const copy = async (): Promise<void> => {
-  const result = await copyFeedUrl()
-  if (result.ok) {
-    notifyLater({ type: 'positive', message: t('calendar.copied') })
-  } else {
-    notifyLater({ type: 'warning', message: t('calendar.copyFailed') })
-  }
+  await copyFeedUrl()
 }
 </script>
 

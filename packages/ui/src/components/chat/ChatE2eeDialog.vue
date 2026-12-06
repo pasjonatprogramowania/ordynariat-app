@@ -6,6 +6,7 @@
  */
 import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar'
 import { computed, ref } from 'vue'
+import { useClipboard } from '../../composables/useClipboard.js'
 
 const props = defineProps<{
   /** Kod do jednorazowego pokazania (po konfiguracji lub resecie) — ma pierwszeństwo. */
@@ -27,13 +28,10 @@ const code = ref('')
 const confirmReset = ref(false)
 const copied = ref(false)
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copy = async (): Promise<void> => {
-  try {
-    await navigator.clipboard.writeText(props.recoveryCode ?? '')
-    copied.value = true
-  } catch {
-    copied.value = false
-  }
+  copied.value = await copyToClipboard(props.recoveryCode ?? '')
 }
 </script>
 

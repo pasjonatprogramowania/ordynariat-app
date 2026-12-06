@@ -40,6 +40,7 @@ const title = computed(() => {
   if (name === 'kontakt') return t('contact.title')
   if (name === 'aktualnosci') return t('news.title')
   if (name === 'dokumenty') return t('documents.title')
+  if (name === 'dysk') return t('driveLinks.title')
   if (name === 'tlumacz') return t('translator.title')
   if (name === 'asystent') return t('assistant.title')
   if (name === 'opinia-anonimowa') return t('feedback.title')

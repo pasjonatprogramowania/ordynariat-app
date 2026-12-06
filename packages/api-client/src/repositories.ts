@@ -30,6 +30,7 @@ import {
   toNews,
   toParticipant,
   toPerson,
+  toDriveLink,
   toPilgrimage,
   toPilgrimageDocument,
   toPlanDay,
@@ -50,6 +51,7 @@ import {
   toRawParticipantAdminEdit,
   toRawParticipantEdit,
   toRawPerson,
+  toRawDriveLink,
   toRawPilgrimage,
   toRawPilgrimageDocument,
   toRawPlanDay,
@@ -89,6 +91,8 @@ import type {
   ParticipantStatus,
   Person,
   PersonFormInput,
+  DriveLink,
+  DriveLinkFormInput,
   Pilgrimage,
   PilgrimageDocument,
   PilgrimageDocumentFormInput,
@@ -904,6 +908,40 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* ------------------------------------------------------------------ */
 /* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
 /* ------------------------------------------------------------------ */
+
+/** Linki do zasobów zewnętrznych per grupa (ADR-0065). Zakres widoczności wymusza API (reguły `drive_links`). */
+export class DriveLinksRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<DriveLink[]>> {
+    return cachedResult(
+      COLLECTIONS.driveLinks,
+      pilgrimageId,
+      async () =>
+        this.listRecords(COLLECTIONS.driveLinks, toDriveLink, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.driveLinks] ?? 100),
+          sort: options.sort ?? 'sort_order,created',
+          filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+        }),
+      this.cacheNamespace,
+      { fresh: options.fresh === true },
+    )
+  }
+
+  async create(input: DriveLinkFormInput): Promise<Result<DriveLink>> {
+    return this.createRecord(COLLECTIONS.driveLinks, toRawDriveLink(input), toDriveLink)
+  }
+
+  async update(
+    id: string,
+    patch: Partial<DriveLinkFormInput>,
+    options: RequestOptions = {},
+  ): Promise<Result<DriveLink>> {
+    return this.updateRecord(COLLECTIONS.driveLinks, id, toRawDriveLink(patch), toDriveLink, options)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.driveLinks, id)
+  }
+}
 
 export class PilgrimageDocumentsRepository extends BaseRepository {
   /** Dokumenty pielgrzymki - treść nieosobowa, więc z cache (jak GroupsRepository.list). */
@@ -1799,6 +1837,7 @@ export interface Repositories {
   news: NewsRepository
   people: PeopleRepository
   documents: PilgrimageDocumentsRepository
+  driveLinks: DriveLinksRepository
   participants: ParticipantsRepository
   favorites: FavoritesRepository
   userPoints: UserPointsRepository
@@ -1830,6 +1869,7 @@ export const createRepositories = (
   news: new NewsRepository(client, namespace),
   people: new PeopleRepository(client, namespace),
   documents: new PilgrimageDocumentsRepository(client, namespace),
+  driveLinks: new DriveLinksRepository(client, namespace),
   participants: new ParticipantsRepository(client, namespace),
   favorites: new FavoritesRepository(client, namespace),
   userPoints: new UserPointsRepository(client, namespace),

@@ -346,6 +346,18 @@ export interface PilgrimageDocument {
   updatedAt?: string
 }
 
+/** Link do zasobu zewnętrznego (dysk) per grupa (ADR-0065). `groups` puste = wszyscy w pielgrzymce. */
+export interface DriveLink {
+  id: string
+  pilgrimage: string
+  description: string
+  url: string
+  groups: string[]
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
 /** Ogłoszenie pielgrzymki - treść publiczna po publikacji.
  * `image`/`file` to nazwy plików w storage PocketBase (ADR-0038);
  * `imageUrl`/`fileUrl` zostają jako fallback dla linków zewnętrznych. */

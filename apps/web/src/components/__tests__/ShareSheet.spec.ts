@@ -4,9 +4,13 @@ import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ShareSheet from '../ShareSheet.vue'
 
-const notifyLaterMock = vi.hoisted(() => vi.fn())
+const notifyCreateMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@/app/notifyLater', () => ({ notifyLater: notifyLaterMock }))
+// Toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0065).
+vi.mock('quasar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('quasar')>()
+  return { ...actual, Notify: { create: notifyCreateMock } }
+})
 
 const i18n = createI18n({
   legacy: false,
@@ -46,7 +50,7 @@ const setClipboard = (writeText: ((text: string) => Promise<void>) | undefined):
 }
 
 beforeEach(() => {
-  notifyLaterMock.mockReset()
+  notifyCreateMock.mockReset()
   setClipboard(undefined)
   Object.defineProperty(document, 'execCommand', { value: undefined, configurable: true })
 })
@@ -77,7 +81,7 @@ describe('ShareSheet', () => {
     await flushPromises()
 
     expect(writeText).toHaveBeenCalledWith('https://example.org/spiewnik/barka')
-    expect(notifyLaterMock).toHaveBeenCalledWith(
+    expect(notifyCreateMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'positive', message: 'Skopiowano link' }),
     )
   })
@@ -92,9 +96,9 @@ describe('ShareSheet', () => {
     ;(document.body.querySelector('[data-testid="share-copy"]') as HTMLElement).click()
     await flushPromises()
 
-    expect(notifyLaterMock).toHaveBeenCalledWith(
+    expect(notifyCreateMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'warning', message: expect.stringContaining('ręcznie') }),
     )
-    expect(notifyLaterMock).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
+    expect(notifyCreateMock).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
   })
 })

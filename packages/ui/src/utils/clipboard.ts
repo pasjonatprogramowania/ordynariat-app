@@ -1,21 +1,34 @@
-/** Kopiowanie tekstu: Clipboard API, a w WebView bez niego ukryte textarea. */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
+/**
+ * Kopiowanie tekstu z fallbackiem dla WebView: `navigator.clipboard` bywa
+ * niedostępny albo odrzuca żądanie bez uprawnień. Wtedy zostaje zaznaczenie
+ * ukrytego pola i `document.execCommand('copy')`. Wynik `false` znaczy, że
+ * użytkownik musi skopiować tekst ręcznie — wołający nie może kłamać o sukcesie.
+ *
+ * Jedyna kopia w repo (ADR-0065). Toast i komunikaty trzyma `useClipboard`.
+ */
+export const copyText = async (text: string): Promise<boolean> => {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
-      const area = document.createElement('textarea')
-      area.value = text
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      const ok = document.execCommand('copy')
-      document.body.removeChild(area)
-      return ok
+      await navigator.clipboard.writeText(text)
+      return true
     } catch {
-      return false
+      // Przechodzimy do fallbacku — WebView może odmówić bez interakcji.
     }
+  }
+
+  if (typeof document === 'undefined') return false
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  try {
+    return typeof document.execCommand === 'function' && document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    area.remove()
   }
 }

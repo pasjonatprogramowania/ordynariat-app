@@ -1,5 +1,30 @@
 {
+  "driveLinks": {
+    "title": "Dysk",
+    "add": "Dodaj link",
+    "empty": "Brak linków do dysku. Dodaj pierwszy link.",
+    "allGroups": "Wszyscy",
+    "order": "Kolejność: {n}",
+    "createTitle": "Nowy link do dysku",
+    "editTitle": "Edytuj link do dysku",
+    "description": "Opis",
+    "url": "Adres (https://…)",
+    "groups": "Grupy (nie zaznaczaj żadnej = wszyscy w pielgrzymce)",
+    "noGroups": "Ta pielgrzymka nie ma jeszcze grup. Link będzie widoczny dla wszystkich.",
+    "sortOrder": "Kolejność (mniejsza = wyżej)",
+    "saved": "Zapisano link",
+    "removed": "Usunięto link",
+    "deleteTitle": "Usunąć ten link?",
+    "bulkDelete": "Usuń zaznaczone ({count})",
+    "bulkDeleteTitle": "Usunąć zaznaczone linki ({count})?",
+    "bulkProgress": "Przetworzono {done} z {total}…",
+    "descriptionError": "Podaj opis (maksymalnie 300 znaków).",
+    "urlError": "Podaj poprawny adres linku (http lub https).",
+    "requiredHint": "Pola oznaczone * są wymagane."
+  },
   "common": {
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "appTitle": "Panel organizatora",
     "loading": "Wczytywanie...",
     "menu": "Menu",
@@ -59,6 +84,7 @@
     "templateHint": "Wzór pokazuje poprawne formaty kolumn."
   },
   "nav": {
+    "driveLinks": "Dysk",
     "pilgrimages": "Pielgrzymki",
     "participants": "Uczestnicy",
     "groups": "Grupy",
@@ -644,6 +670,7 @@
     "cta": "Pielgrzymki"
   },
   "validation": {
+    "pilgrimage": "Wybierz pielgrzymkę.",
     "required": "To pole jest wymagane.",
     "firstName": "Podaj imię.",
     "lastName": "Podaj nazwisko.",

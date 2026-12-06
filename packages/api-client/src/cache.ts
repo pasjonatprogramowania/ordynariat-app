@@ -39,6 +39,8 @@ const TTL_MS: Record<string, number> = {
   // zbiórki, regulamin) - 10 minut, inaczej pielgrzym widzi wczorajsza wersje.
   [COLLECTIONS.news]: 10 * MINUTE,
   [COLLECTIONS.pilgrimageDocuments]: 10 * MINUTE,
+  // Linki dysku zmieniają się w trakcie pielgrzymki (nowa nuta, zmiana listy) - jak dokumenty.
+  [COLLECTIONS.driveLinks]: 10 * MINUTE,
   [COLLECTIONS.mapPoints]: 7 * DAY,
   [COLLECTIONS.mapRoutes]: 7 * DAY,
 }

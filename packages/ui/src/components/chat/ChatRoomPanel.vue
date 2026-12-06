@@ -56,7 +56,7 @@ import {
   parseChatDate,
   type ChatAttachmentKind,
 } from '../../utils/chat.js'
-import { copyText } from '../../utils/clipboard.js'
+import { useClipboard } from '../../composables/useClipboard.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
@@ -711,10 +711,12 @@ const confirmPublishNews = (payload: { title: string; body: string }): void => {
   emit('publishNews', payload)
 }
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copyMessage = async (m: ChatMessage): Promise<void> => {
   activePickerId.value = null
   actionsForId.value = null
-  const ok = await copyText(m.body)
+  const ok = await copyToClipboard(m.body)
   if (!ok) return
   copiedId.value = m.id
   window.setTimeout(() => {
