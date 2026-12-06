@@ -1,6 +1,14 @@
 import type { Prayer, Song } from '@ordynariat/shared'
 import { describe, expect, it } from 'vitest'
-import { filterPrayers, filterSongs, normalizeSearch, prayerCategoryList, topSongTags } from '../library'
+import {
+  filterPrayers,
+  filterSongs,
+  normalizeSearch,
+  prayerCategoryList,
+  prayerSearchFields,
+  songSearchFields,
+  topSongTags,
+} from '../library'
 
 const song = (overrides: Partial<Song> & Pick<Song, 'id' | 'title'>): Song => ({
   pilgrimage: 'pil-1',
@@ -120,6 +128,25 @@ describe('filterPrayers', () => {
 
   it('bez frazy i kategorii zwraca całą listę', () => {
     expect(filterPrayers(prayers)).toHaveLength(prayers.length)
+  })
+})
+
+describe('songSearchFields', () => {
+  it('zwraca tytuł i tekst wersów pieśni', () => {
+    expect(songSearchFields(songs[1] as Song)).toEqual({
+      title: 'Barka',
+      lines: ['Pan kiedyś stanął nad brzegiem'],
+    })
+  })
+})
+
+describe('prayerSearchFields', () => {
+  it('dzieli treść modlitwy na wiersze', () => {
+    const [first] = prayers
+    expect(prayerSearchFields({ ...(first as Prayer), body: 'Linia pierwsza\nLinia druga' })).toEqual({
+      title: 'Różaniec',
+      lines: ['Linia pierwsza', 'Linia druga'],
+    })
   })
 })
 
