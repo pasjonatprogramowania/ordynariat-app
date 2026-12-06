@@ -72,12 +72,18 @@ const disable = async (): Promise<void> => {
       role="region"
       tabindex="0"
       :aria-label="t('assistant.messages')"
+      :aria-busy="busy"
     >
-      <p v-if="!visible.length" class="text-body2" data-testid="assistant-empty">
-        {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
-      </p>
+      <div v-if="!visible.length" class="assistant-chat__empty" data-testid="assistant-empty">
+        <q-icon name="mdi-chat-question-outline" size="32" aria-hidden="true" />
+        <p class="assistant-chat__empty-title">{{ t('assistant.emptyTitle') }}</p>
+        <p class="text-body2 q-mb-none">
+          {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
+        </p>
+      </div>
       <AssistantMessages v-else :messages="visible" />
     </div>
+    <p v-if="busy" class="assistant-chat__status" role="status">{{ t('assistant.thinking') }}</p>
 
     <AssistantActions
       :show-regenerate="showRegenerate"
@@ -135,6 +141,28 @@ const disable = async (): Promise<void> => {
 .assistant-chat__scroll {
   max-height: 60vh;
   overflow-y: auto;
+}
+.assistant-chat__empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--q-chat-meta);
+}
+.assistant-chat__empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--q-chat-bubble-in-text);
+}
+.assistant-chat__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .assistant-chat__action,
 .assistant-chat__send {

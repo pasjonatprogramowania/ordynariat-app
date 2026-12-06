@@ -1,7 +1,8 @@
 <script setup lang="ts">
-/** Dymki rozmowy z asystentem: sam tekst (bez `v-html`), kolory z tokenów czatu. */
+/** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0065). */
 import type { UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
+import AssistantMarkdown from './AssistantMarkdown.vue'
 
 defineProps<{ messages: UIMessage[] }>()
 const { t } = useI18n()
@@ -20,7 +21,8 @@ const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ?
       :class="m.role === 'user' ? 'assistant-chat__bubble--mine' : 'assistant-chat__bubble--reply'"
       :data-testid="m.role === 'user' ? 'assistant-msg-user' : 'assistant-msg-reply'"
     >
-      {{ textOf(m) || '…' }}
+      <span v-if="m.role === 'user'">{{ textOf(m) || '…' }}</span>
+      <AssistantMarkdown v-else :message="m" />
     </div>
   </div>
 </template>
@@ -30,11 +32,11 @@ const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ?
   max-width: 85%;
   padding: 10px 14px;
   border-radius: 14px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .assistant-chat__bubble--mine {
   align-self: flex-end;
+  white-space: pre-wrap;
   background: var(--q-chat-bubble-out);
   color: var(--q-chat-bubble-out-text);
 }

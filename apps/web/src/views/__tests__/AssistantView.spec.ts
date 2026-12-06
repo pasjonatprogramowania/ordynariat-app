@@ -212,6 +212,25 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
   })
 
+  it('odpowiedź renderuje Markdown, a blok kodu ma działające kopiowanie', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('**Ważne**\n\n```\nconst x = 1\n```\n\nKoniec.'))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pokaż kod')
+    await wrapper.get('form').trigger('submit')
+    const reply = () => wrapper.get('[data-testid="assistant-msg-reply"]')
+    await vi.waitFor(() => expect(reply().text()).toContain('Koniec.'))
+    expect(reply().find('strong').text()).toBe('Ważne')
+
+    await reply().get('[data-assistant-copy]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('const x = 1'))
+    await vi.waitFor(() => expect(reply().text()).toContain('Skopiowano kod'))
+  })
+
   it('wyłączenie usuwa klucz i historię rozmowy, a ponowne włączenie zaczyna od zera', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))

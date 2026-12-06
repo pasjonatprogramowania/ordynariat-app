@@ -602,6 +602,7 @@
     "enable": "Włącz asystenta",
     "disable": "Wyłącz OpenRouter",
     "newConversation": "Nowa rozmowa",
+    "emptyTitle": "Zapytaj asystenta",
     "emptyOpenRouter": "Zadaj pytanie. Odpowiedź przygotuje wybrany model w OpenRouterze.",
     "inputLabel": "Twoje pytanie",
     "send": "Wyślij",
@@ -619,6 +620,9 @@
     "backToLocal": "Wróć do modelu w telefonie",
     "retry": "Ponów",
     "regenerate": "Wygeneruj ponownie",
-    "scrollBottom": "Przewiń na dół"
+    "scrollBottom": "Przewiń na dół",
+    "thinking": "Asystent pisze odpowiedź",
+    "copyCode": "Kopiuj kod",
+    "copied": "Skopiowano kod"
   }
 }
