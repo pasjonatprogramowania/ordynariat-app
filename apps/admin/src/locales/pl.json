@@ -76,6 +76,7 @@
     "login": "Logowanie",
     "settings": "Ustawienia",
     "documents": "Dokumenty",
+    "recordings": "Nagrania",
     "chat": "Komunikacja"
   },
   "auth": {
@@ -740,6 +741,44 @@
     "fontSize": "Rozmiar tekstu",
     "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
     "title": "Ustawienia"
+  },
+  "recordings": {
+    "title": "Nagrania",
+    "categories": "Kategorie",
+    "addCategory": "Dodaj kategorię",
+    "categoryName": "Nazwa kategorii",
+    "categoryShared": "Wspólna dla wszystkich pielgrzymek",
+    "sharedSuperadminOnly": "Kategorią wspólną zarządza superadmin.",
+    "renameCategory": "Zmień nazwę",
+    "deleteCategory": "Usuń kategorię",
+    "deleteCategoryBlocked": "Najpierw usuń nagrania z tej kategorii ({count}).",
+    "deleteCategoryConfirm": "Usunąć kategorię „{name}”?",
+    "moveUp": "Przesuń wyżej",
+    "moveDown": "Przesuń niżej",
+    "upload": "Wgraj nagrania",
+    "uploadHint": "WAV, FLAC, OGG, M4A lub MP3, do 200 MB. Nagrania zamienią się w odtwarzane na telefonie.",
+    "uploadDone": "Wgrano: {ok}, z błędem: {failed}.",
+    "status": {
+      "pending": "W kolejce",
+      "processing": "Konwersja",
+      "ready": "Gotowe",
+      "failed": "Błąd"
+    },
+    "retry": "Ponów konwersję",
+    "titleColumn": "Tytuł",
+    "statusColumn": "Status",
+    "actionsColumn": "Działania",
+    "deleteRecording": "Usuń nagranie",
+    "editRecording": "Edytuj nagranie",
+    "recordingTitle": "Tytuł nagrania",
+    "recordingDescription": "Opis (opcjonalny)",
+    "deleteRecordingConfirm": "Usunąć nagranie „{title}”?",
+    "bulkDelete": "Usuń zaznaczone",
+    "bulkDeleteConfirm": "Usunąć zaznaczone nagrania ({count})?",
+    "empty": "Brak nagrań w tej kategorii.",
+    "noCategories": "Dodaj pierwszą kategorię, np. „Droga Krzyżowa”.",
+    "saved": "Zapisano.",
+    "failed": "Nie udało się. Spróbuj ponownie."
   },
   "documents": {
     "title": "Dokumenty",
