@@ -5,7 +5,7 @@
  * stanie się widoczny. Brak `IntersectionObserver` (starsza przeglądarka, SSR)
  * oznacza brak progresji: zwracana jest cała lista.
  */
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, toValue, watch, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useElementVisibility } from '@vueuse/core'
 
 /** Konfiguracja progresywnego ujawniania listy. */
@@ -34,14 +34,19 @@ export interface UseProgressiveListReturn<T> {
   reset: () => void
 }
 
+/** Czy dwie tablice mają te same elementy w tej samej kolejności (porównanie referencji). */
+const sameElements = <T>(a: readonly T[], b: readonly T[]): boolean =>
+  a.length === b.length && a.every((item, index) => item === b[index])
+
 /**
  * Progresywne ujawnianie listy bez przeładowania całości.
  *
+ * Źródło (`items`) może być refem, getterem albo zwykłą tablicą (`MaybeRefOrGetter`).
  * `visibleItems` nigdy nie ujawnia pozycji powyżej `limit`, nawet gdy lista
  * źródłowa rośnie — rośnięcie obsługuje dopiero `showMore`/sentinel.
  */
 export function useProgressiveList<T>(
-  items: Ref<readonly T[]>,
+  items: MaybeRefOrGetter<readonly T[]>,
   options: UseProgressiveListOptions = {},
 ): UseProgressiveListReturn<T> {
   const initial = Math.max(1, options.initial ?? 20)
@@ -55,14 +60,20 @@ export function useProgressiveList<T>(
     ? useElementVisibility(sentinelRef, { rootMargin })
     : ref(false)
 
-  const visibleItems = computed<T[]>(() =>
-    supportsIntersectionObserver ? items.value.slice(0, limit.value) : [...items.value],
-  )
-  const hasMore = computed(() => supportsIntersectionObserver && limit.value < items.value.length)
+  const source = (): readonly T[] => toValue(items)
+
+  // Poprzednia tablica wraca, gdy widoczny wycinek się nie zmienił: doładowanie poza
+  // limitem nie przerysowuje wierszy tabeli.
+  const visibleItems = computed<T[]>((previous) => {
+    const next = supportsIntersectionObserver ? source().slice(0, limit.value) : [...source()]
+    return previous && sameElements(previous, next) ? previous : next
+  })
+  const hasMore = computed(() => supportsIntersectionObserver && limit.value < source().length)
 
   const showMore = (): void => {
-    if (limit.value < items.value.length) {
-      limit.value = Math.min(items.value.length, limit.value + step)
+    const total = source().length
+    if (limit.value < total) {
+      limit.value = Math.min(total, limit.value + step)
     }
   }
 
