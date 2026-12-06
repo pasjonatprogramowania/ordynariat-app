@@ -885,7 +885,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-msg--other .chat-poll-votes-btn,
 .chat-msg--other .chat-poll-votes-btn .q-btn__content {
-  color: var(--q-chat-bubble-in-text) !important;
+  color: var(--q-chat-bubble-out-text) !important;
 }
 
 .chat-list-search .q-field__control {
@@ -1334,7 +1334,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-msg-bubble--other .chat-poll-votes-btn,
 .chat-msg-bubble--other .chat-poll-votes-btn .q-btn__content {
-  color: var(--q-chat-bubble-in-text) !important;
+  color: var(--q-chat-bubble-out-text) !important;
 }
 
 .chat-msg-text {
