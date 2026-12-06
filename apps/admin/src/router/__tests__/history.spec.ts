@@ -4,6 +4,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// Router importuje stores panelu (pinia, api-client, shared). Ten test sprawdza tylko bazę
+// historii, a pierwszy import tego grafu po `vi.resetModules()` mieścił się w limicie 10 s
+// tylko na szybkiej maszynie - stores zastępujemy atrapami.
+vi.mock('@/stores/adminSession', () => ({ useAdminSessionStore: () => ({}) }))
+vi.mock('@/stores/adminContext', () => ({ useAdminContextStore: () => ({}) }))
+
 type HappyDomWindow = Window & { happyDOM: { setURL: (url: string) => void } }
 
 const setUrl = (url: string): void => (window as unknown as HappyDomWindow).happyDOM.setURL(url)
