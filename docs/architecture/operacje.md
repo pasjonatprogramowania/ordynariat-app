@@ -245,6 +245,7 @@ obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 | Klucz publiczny age (`age1...`) | `infra/age/recipient.txt` (nie sekret) | backup i deploy kończą się błędem (S-08) |
 | Klucz prywatny age | menedżer haseł + nośnik offline, **poza serwerem** | brak możliwości odtworzenia kopii |
 | `PB_WORKER_EMAIL` / `PB_WORKER_PASSWORD` | `.env` na serwerze | push wyłączony; API nie zakłada konta `push_worker` |
+| `PB_MEDIA_WORKER_EMAIL` / `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze | konwersja nagrań wyłączona; nagrania zostają w `pending`; API nie zakłada konta `media_worker` |
 | `BACKUP_OFFSITE_CMD` | `.env` + skrypt wysyłki (opcjonalnie) | brak kopii poza hostem (§ 3.6) |
 | `docker login ghcr.io` | konto serwera z `packages:read` | `compose pull` nie pobierze obrazów |
 

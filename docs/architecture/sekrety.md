@@ -29,6 +29,7 @@
 | `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 
 **Uwaga o nazwach:** `CONSENT_IP_PEPPER` i `OTP_IP_SALT` oznaczają tę samą sól
 skrótu adresu IP. W `.env.example` występuje `OTP_IP_SALT`; w zadaniu `R-02`
@@ -73,6 +74,7 @@ blokować build, gdy data następnej rotacji minie.
 | `VAPID_PRIVATE_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `VAPID_PUBLIC_KEY` | razem z parą VAPID | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `PB_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `PB_MEDIA_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 
 ## 4. Procedury wymiany
 
@@ -275,8 +277,13 @@ docker compose up -d --force-recreate api push-worker
 **Weryfikacja:** w logach API `[entrypoint] konto workera gotowe`; w logach
 workera brak `401`; stare hasło nie loguje się do `push_worker`; konto nie ma
 dostępu do `_superusers` (S-09). Worker czyta i zapisuje `push_outbox` oraz
-usuwa martwe `push_subscriptions` na podstawie reguł kolekcji — **nie** jest
+usuwa martwe `push_subscriptions` na podstawie reguł kolekcji - **nie** jest
 superuserem.
+
+Analogicznie rotuje się `PB_MEDIA_WORKER_PASSWORD` (ADR-0065): nowe hasło w
+`.env`, potem `docker compose up -d --force-recreate api media-worker`.
+Worker loguje się do kolekcji `media_worker` i widzi tylko `recordings` oraz
+`recording_sources`.
 
 Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
 `PB_ADMIN_PASSWORD`** (nowa wartość w `.env` + restart API). Entrypoint robi

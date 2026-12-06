@@ -672,6 +672,50 @@ curl -sS "$BASE/api/collections/push_worker/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
 ```
 
+### media_worker
+
+```bash
+# api-example: media-worker-list
+# expected: 200
+# Konto techniczne workera konwersji nagrań (ADR-0065). Lista wymaga superusera;
+# worker loguje się auth-with-password z PB_MEDIA_WORKER_*.
+curl -sS "$BASE/api/collections/media_worker/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### recording_categories
+
+```bash
+# api-example: recording-categories-list
+# expected: 200
+# Kategorie nagrań (ADR-0065). Pielgrzym widzi kategorie wspólne i swojej pielgrzymki;
+# zapis wyłącznie superadmin albo admin własnej pielgrzymki.
+curl -sS "$BASE/api/collections/recording_categories/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### recordings
+
+```bash
+# api-example: recordings-list
+# expected: 200
+# Nagrania (ADR-0065). Pielgrzym widzi wyłącznie status `ready`; status konwersji
+# zmienia wyłącznie worker (konto `media_worker`).
+curl -sS "$BASE/api/collections/recordings/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
+### recording_sources
+
+```bash
+# api-example: recording-sources-list
+# expected: 200
+# Oryginał nagrania (ADR-0065), osobna kolekcja z plikiem `protected`. Czytają ją
+# superadmin, admin własnej pielgrzymki i worker; pielgrzym nie dostaje pliku źródłowego.
+curl -sS "$BASE/api/collections/recording_sources/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```
+
 ### idempotency_keys
 
 ```bash
