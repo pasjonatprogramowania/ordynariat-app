@@ -55,7 +55,8 @@ const { t } = useChatText()
       stack
       icon="mdi-content-copy"
       class="chat-action-btn"
-      :label="t('chat.copy', 'Kopiuj')"
+      :label="t('chat.copyShort', 'Kopiuj')"
+      :aria-label="t('chat.copy', 'Kopiuj tekst')"
       data-testid="chat-action-copy"
       @click="emit('copy')"
     />
@@ -77,7 +78,8 @@ const { t } = useChatText()
       stack
       icon="mdi-newspaper-plus"
       class="chat-action-btn"
-      :label="t('chat.publishAsNews', 'Opublikuj')"
+      :label="t('chat.publishAsNewsShort', 'Aktualność')"
+      :aria-label="t('chat.publishAsNews', 'Opublikuj jako aktualność')"
       data-testid="chat-action-publish-news"
       @click="emit('publishNews')"
     />
@@ -125,5 +127,32 @@ const { t } = useChatText()
 .chat-action-btn :deep(.block) {
   font-size: 0.7rem;
   line-height: 1.1;
+}
+
+/*
+ * Telefon: sześć akcji po 64 px nie mieści się w 360–390 px — pasek centrował się
+ * i obcinał pierwszy oraz ostatni przycisk. Siatka trzech kolumn mieści pełne
+ * etykiety w dwóch wierszach, bez nachodzenia i bez poziomego przewijania.
+ */
+@media (max-width: 599px) {
+  .chat-actions-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+
+  .chat-action-btn {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+
+  .chat-action-btn :deep(.block) {
+    overflow: hidden;
+    font-size: 0.7rem;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 </style>
