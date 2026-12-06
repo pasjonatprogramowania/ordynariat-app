@@ -22,6 +22,7 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { useUiStore } from '@/stores/ui'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 
@@ -307,7 +308,17 @@ const togglePanel = (): void => {
   window.setTimeout(() => map?.invalidateSize(), 320)
 }
 
-const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
+const ui = useUiStore()
+/** Lista ukryta: mapa zajmuje resztę ekranu. Lista widoczna: procent z Ustawień (#366). */
+const mapHeight = computed(() =>
+  panelHidden.value ? 'calc(100dvh - 210px)' : 'calc(var(--map-height) * 1dvh)',
+)
+
+/** Zmiana wysokości z Ustawień - Leaflet przelicza rozmiar po zakończeniu animacji (#366). */
+watch(
+  () => ui.mapHeight,
+  () => window.setTimeout(() => map?.invalidateSize(), 320),
+)
 
 /** „Nawiguj" otwiera natywną aplikację map (Apple Maps / geo: / Google fallback). */
 const navUrl = (lat: number, lng: number, label?: string): string => buildNavigationUrl(lat, lng, { label })
@@ -639,7 +650,8 @@ onBeforeUnmount(() => map?.remove())
         <div
           ref="mapElement"
           class="map-canvas q-mb-sm"
-          :style="{ height: mapHeight, transition: 'height 0.3s ease' }"
+          :style="{ height: mapHeight, transition: 'height 0.3s ease', '--map-height': ui.mapHeight }"
+          data-testid="map-canvas"
         />
 
         <q-banner v-if="!isOnline" dense class="q-mb-sm bg-warning text-dark" role="status">

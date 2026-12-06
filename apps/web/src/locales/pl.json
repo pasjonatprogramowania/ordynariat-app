@@ -329,7 +329,10 @@
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
-    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%)."
+    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
+    "mapHeight": "Wysokość mapy",
+    "mapHeightHint": "Ile ekranu zajmuje mapa w widoku Mapy (30–90%). Resztę zajmuje lista punktów.",
+    "mapHeightReset": "Przywróć domyślne"
   },
   "auth": {
     "title": "Logowanie kodem",

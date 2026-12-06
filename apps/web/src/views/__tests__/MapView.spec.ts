@@ -9,6 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useUiStore } from '@/stores/ui'
 import MapView from '../MapView.vue'
 
 const { state, leaflet, proxies } = vi.hoisted(() => {
@@ -264,5 +265,46 @@ describe('MapView - focusPoint przez kontener AppShell', () => {
       }
     }
     wrapper.unmount()
+  })
+})
+
+describe('MapView - wysokość mapy z ustawień (#366)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.maps.length = 0
+    leaflet.map.mockClear()
+    proxies.session.isAuthenticated = false
+    state.library.mapPoints = []
+    state.library.events = []
+    localStorage.clear()
+  })
+
+  it('przekazuje procent z ustawień kontenerowi mapy jako --map-height', async () => {
+    useUiStore().setMapHeight(40)
+    proxies.session.isAuthenticated = true
+    const wrapper = await mountMap()
+
+    const canvas = wrapper.find('.map-canvas').element as HTMLElement
+    expect(canvas.style.getPropertyValue('--map-height')).toBe('40')
+    wrapper.unmount()
+  })
+
+  it('zmiana wysokości przelicza rozmiar Leafleta dopiero po animacji (320 ms)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      proxies.session.isAuthenticated = true
+      const wrapper = await mountMap()
+      const map = leaflet.maps[0] as { invalidateSize: ReturnType<typeof vi.fn> }
+
+      useUiStore().setMapHeight(40)
+      await wrapper.vm.$nextTick()
+      vi.advanceTimersByTime(319)
+      expect(map.invalidateSize).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(map.invalidateSize).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

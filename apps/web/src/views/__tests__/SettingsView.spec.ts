@@ -1,0 +1,74 @@
+/** Ustawienia - suwak wysokości mapy w procentach (#366). */
+import { flushPromises, mount } from '@vue/test-utils'
+import { QBtn, QCard, QIcon, QSelect, QSlider, Quasar } from 'quasar'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '@/i18n'
+import { useUiStore } from '@/stores/ui'
+import SettingsView from '../SettingsView.vue'
+
+vi.mock('@/pwa/push', () => ({ isPushSupported: () => false }))
+
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: null }),
+}))
+
+async function mountSettings() {
+  const wrapper = mount(SettingsView, {
+    global: {
+      plugins: [Quasar, i18n],
+      components: { QBtn, QCard, QIcon, QSelect, QSlider },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('SettingsView - wysokość mapy (#366)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('suwak zaczyna od zapisanej wartości i ma zakres 30-90%', async () => {
+    useUiStore().setMapHeight(40)
+    const wrapper = await mountSettings()
+
+    const slider = wrapper.findComponent(QSlider)
+    expect(slider.props('modelValue')).toBe(40)
+    expect(slider.props('min')).toBe(30)
+    expect(slider.props('max')).toBe(90)
+    wrapper.unmount()
+  })
+
+  it('przesunięcie suwaka zapisuje wysokość w store', async () => {
+    const wrapper = await mountSettings()
+
+    wrapper.findComponent(QSlider).vm.$emit('update:modelValue', 45)
+    await wrapper.vm.$nextTick()
+
+    expect(useUiStore().mapHeight).toBe(45)
+    wrapper.unmount()
+  })
+
+  it('suwak bez wartości (null) nie zmienia zapisanej wysokości', async () => {
+    useUiStore().setMapHeight(40)
+    const wrapper = await mountSettings()
+
+    wrapper.findComponent(QSlider).vm.$emit('update:modelValue', null)
+    await wrapper.vm.$nextTick()
+
+    expect(useUiStore().mapHeight).toBe(40)
+    wrapper.unmount()
+  })
+
+  it('"Przywróć domyślne" ustawia 60%', async () => {
+    useUiStore().setMapHeight(85)
+    const wrapper = await mountSettings()
+
+    await wrapper.find('[data-testid="map-height-reset"]').trigger('click')
+
+    expect(useUiStore().mapHeight).toBe(60)
+    wrapper.unmount()
+  })
+})
