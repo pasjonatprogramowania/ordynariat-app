@@ -21,6 +21,9 @@ Poprawione, Bezpieczeństwo, Wydajność.
 ### Zmienione
 
 - Serwer odrzuca jawny tekst wiadomości czatu; stare wiadomości są oznaczone „Sprzed szyfrowania”. Powiadomienia push mają ogólną treść „Nowa wiadomość”.
+- Quasar podniesiony do 2.36.0 w aplikacjach i pakiecie UI (#369).
+- Listy panelu admina przyjmują ref, getter lub zwykłą tablicę; doładowanie poza limitem nie przerysowuje wierszy (#369).
+- Zgoda przy rejestracji, arkusz udostępniania i zapis punktu na mapie używają `defineModel` zamiast ręcznej synchronizacji stanu (#369).
 
 ### Bezpieczeństwo
 
