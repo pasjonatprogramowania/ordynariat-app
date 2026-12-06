@@ -1,5 +1,17 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress, Quasar } from 'quasar'
+import {
+  QBanner,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QCheckbox,
+  QDialog,
+  QIcon,
+  QInput,
+  QLinearProgress,
+  Quasar,
+} from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CONSENT_VERSION, ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
 import i18n from '@/i18n'
@@ -57,7 +69,18 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress },
+      components: {
+        QBanner,
+        QBtn,
+        QCard,
+        QCardActions,
+        QCardSection,
+        QCheckbox,
+        QDialog,
+        QIcon,
+        QInput,
+        QLinearProgress,
+      },
     },
   })
 
@@ -96,6 +119,10 @@ describe('AssistantView (ADR-0064)', () => {
     local.state!.progress.value = 40
     await flushPromises()
     expect(wrapper.get('[data-testid="assistant-local-progress"]').text()).toContain('40')
+
+    local.state!.status.value = 'checking'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="assistant-local-checking"]').text()).toContain('Sprawdzam')
   })
 
   it('pobrany model lokalny otwiera rozmowę bez przycisku wyłączania OpenRoutera', async () => {
@@ -104,7 +131,14 @@ describe('AssistantView (ADR-0064)', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="assistant-input"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="assistant-empty"]').text()).toContain('telefon')
+    expect(wrapper.get('[data-testid="assistant-provider"]').text()).toContain('Model w telefonie')
     expect(wrapper.find('[data-testid="assistant-disable"]').exists()).toBe(false)
+    expect(wrapper.findAll('.assistant-chat__suggestion')).toHaveLength(3)
+
+    await wrapper.findAll('.assistant-chat__suggestion')[0]!.trigger('click')
+    expect((wrapper.get('[data-testid="assistant-input"]').element as HTMLInputElement).value).toBe(
+      'Gdzie znajdę plan pielgrzymki?',
+    )
   })
 
   it('rozmowa z modelem w telefonie ma osobną historię i nie trafia do OpenRoutera', async () => {
@@ -168,11 +202,16 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.find('[data-testid="assistant-consent-warning"]').text()).toContain('OpenRouter')
     const enable = () => wrapper.get('[data-testid="assistant-enable"]')
     expect(enable().attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="assistant-consent-hint"]').text()).toContain('klucz')
+    expect(wrapper.get('[data-testid="assistant-api-key"]').attributes('type')).toBe('password')
+    await wrapper.get('[data-testid="assistant-api-key-toggle"]').trigger('click')
+    expect(wrapper.get('[data-testid="assistant-api-key"]').attributes('type')).toBe('text')
 
     await wrapper.get('[data-testid="assistant-api-key"]').setValue(' sk-or-test ')
     expect(enable().attributes('disabled')).toBeDefined()
     await wrapper.get('[data-testid="assistant-consent-check"]').trigger('click')
     expect(enable().attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="assistant-consent-hint"]').exists()).toBe(false)
 
     await enable().trigger('click')
     await flushPromises()
@@ -181,6 +220,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect(local.state!.release).toHaveBeenCalled()
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="assistant-input"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="assistant-provider"]').text()).toContain('OpenRouter')
   })
 
   it('wysyła pytanie do OpenRoutera i pokazuje strumieniowaną odpowiedź jako tekst', async () => {
@@ -204,6 +244,34 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
   })
 
+  it('nowa rozmowa pyta przed usunięciem historii i pozwala anulować', async () => {
+    await historyKv.current!.set('local', [
+      { id: 'n1', role: 'user', parts: [{ type: 'text', text: 'Stare pytanie' }] },
+    ])
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-user"]').text()).toContain('Stare pytanie'),
+    )
+
+    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
+    await flushPromises()
+    const cancel = document.body.querySelector('[data-testid="assistant-confirm-cancel"]')
+    expect(cancel).not.toBeNull()
+    ;(cancel as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-msg-user"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
+    await flushPromises()
+    const confirm = document.body.querySelector('[data-testid="assistant-confirm"]')
+    expect(confirm).not.toBeNull()
+    ;(confirm as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="assistant-empty"]').exists()).toBe(true)
+  })
+
   it('wyłączenie usuwa klucz i historię rozmowy, a ponowne włączenie zaczyna od zera', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
@@ -215,6 +283,10 @@ describe('AssistantView (ADR-0064)', () => {
     await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeTruthy())
 
     await wrapper.get('[data-testid="assistant-disable"]').trigger('click')
+    await flushPromises()
+    const confirm = document.body.querySelector('[data-testid="assistant-confirm"]')
+    expect(confirm).not.toBeNull()
+    ;(confirm as HTMLElement).click()
     await flushPromises()
     expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
     expect(localStorage.getItem(ASSISTANT_SETTINGS_KEY)).not.toContain('sk-or-test')

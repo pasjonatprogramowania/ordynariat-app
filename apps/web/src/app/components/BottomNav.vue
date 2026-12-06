@@ -27,7 +27,14 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 </script>
 
 <template>
-  <q-tabs :model-value="activeTab" align="justify" no-caps style="min-height: 48px" data-testid="bottom-nav">
+  <q-tabs
+    :model-value="activeTab"
+    align="justify"
+    no-caps
+    class="bottom-nav"
+    style="min-height: 48px"
+    data-testid="bottom-nav"
+  >
     <q-route-tab
       name="plan"
       :to="{ name: 'plan' }"
@@ -77,3 +84,23 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
     </q-route-tab>
   </q-tabs>
 </template>
+
+<style scoped>
+/* 5 zakładek musi zmieścić się na 360 px; Quasar domyślnie daje każdej min-width 72 px. */
+.bottom-nav :deep(.q-tabs__content) {
+  padding: 0;
+}
+.bottom-nav :deep(.q-tab) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 2px;
+}
+.bottom-nav :deep(.q-tab__content) {
+  min-width: 0;
+  padding: 0 2px;
+}
+.bottom-nav :deep(.q-tab__label) {
+  font-size: 13px;
+  white-space: nowrap;
+}
+</style>

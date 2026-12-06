@@ -17,7 +17,9 @@ const { t } = useI18n()
 const apiKey = ref('')
 const model = ref(DEFAULT_OPENROUTER_MODEL)
 const consent = ref(false)
+const showKey = ref(false)
 const canEnable = computed(() => consent.value && apiKey.value.trim().length > 0)
+const keyToggleLabel = computed(() => (showKey.value ? t('assistant.hideKey') : t('assistant.showKey')))
 
 const enable = (): void => {
   if (!canEnable.value) return
@@ -40,13 +42,25 @@ const enable = (): void => {
       <q-input
         v-model="apiKey"
         outlined
-        type="password"
+        :type="showKey ? 'text' : 'password'"
         autocomplete="off"
         :label="t('assistant.apiKey')"
         :hint="t('assistant.apiKeyHint')"
         class="q-mb-md"
         data-testid="assistant-api-key"
-      />
+      >
+        <template #append>
+          <q-btn
+            flat
+            round
+            class="assistant-consent__eye"
+            icon="mdi-eye-outline"
+            :aria-label="keyToggleLabel"
+            data-testid="assistant-api-key-toggle"
+            @click="showKey = !showKey"
+          />
+        </template>
+      </q-input>
       <q-input
         v-model="model"
         outlined
@@ -61,6 +75,9 @@ const enable = (): void => {
         class="q-mb-md assistant-consent__check"
         data-testid="assistant-consent-check"
       />
+      <p v-if="!canEnable" class="text-caption q-mt-none q-mb-md" data-testid="assistant-consent-hint">
+        {{ t('assistant.enableHint') }}
+      </p>
       <q-btn
         color="primary"
         no-caps
@@ -85,7 +102,9 @@ const enable = (): void => {
 
 <style scoped>
 .assistant-consent__check,
-.assistant-consent__btn {
+.assistant-consent__btn,
+.assistant-consent__eye {
   min-height: 44px;
+  min-width: 44px;
 }
 </style>
