@@ -118,6 +118,11 @@ test.describe('awatary użytkowników w czacie (issue #370)', () => {
     await expect(allItem.locator('.user-avatar')).toHaveCount(0)
     await composer.fill('')
 
+    // Konsola bez błędów w normalnym (online) przepływie. Asercja MUSI być przed
+    // celowym odcięciem sieci: Chrome loguje wtedy przerwane żądania
+    // („Failed to load resource: net::ERR_FAILED”), co nie jest błędem aplikacji.
+    expect(consoleErrors).toEqual([])
+
     // Offline: awatary są już załadowane z danych lokalnych (bez sieci).
     await context.setOffline(true)
     const allLoaded = await authorAvatars.evaluateAll((imgs) =>
@@ -132,6 +137,5 @@ test.describe('awatary użytkowników w czacie (issue #370)', () => {
     await expect(page.getByText(/awatar/i)).toHaveCount(0)
 
     expect(externalImages).toEqual([])
-    expect(consoleErrors).toEqual([])
   })
 })
