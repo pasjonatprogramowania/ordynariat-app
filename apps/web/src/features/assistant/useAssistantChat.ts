@@ -3,6 +3,7 @@ import { useAutoScroll, useChat, type LLMProvider } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import { splitForRetry } from './assistantRetry'
 import { createAssistantStorage } from './storage'
+import { webSearchTool } from './tools'
 
 export interface AssistantChatOptions {
   provider: LLMProvider
@@ -23,6 +24,8 @@ export function useAssistantChat(options: AssistantChatOptions) {
     model: options.model,
     system: () => t('assistant.systemPrompt'),
     storage,
+    // Model lokalny ignoruje narzędzia (Qwen3-0.6B słabo trzyma schemat — ADR-0064).
+    tools: [webSearchTool],
   })
 
   const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')

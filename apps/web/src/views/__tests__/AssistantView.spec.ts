@@ -208,8 +208,13 @@ describe('AssistantView (ADR-0064)', () => {
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(OPENROUTER_CHAT_URL)
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer sk-or-test')
-    const body = JSON.parse(String(init.body)) as { messages: { role: string }[] }
+    const body = JSON.parse(String(init.body)) as {
+      messages: { role: string }[]
+      tools: { function: { name: string } }[]
+    }
     expect(body.messages[0]?.role).toBe('system')
+    // ADR-0064 pkt 3: model dostaje narzędzie wyszukiwania przez OpenRoutera.
+    expect(body.tools.map((tool) => tool.function.name)).toContain('web_search')
   })
 
   it('odpowiedź renderuje Markdown, a blok kodu ma działające kopiowanie', async () => {
