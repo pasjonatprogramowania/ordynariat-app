@@ -9,16 +9,17 @@ import { notifyLater } from '@/app/notifyLater'
 import { useUserPointsStore } from '@/stores/userPoints'
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   lat: number
   lng: number
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: []
 }>()
+
+/** Stan otwarcia: `v-model` z rodzica; bez niego okno zarządza sobą sam. */
+const open = defineModel<boolean>({ default: false })
 
 const { t } = useI18n()
 const points = useUserPointsStore()
@@ -27,16 +28,15 @@ const name = ref('')
 const note = ref('')
 const saving = ref(false)
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (!open) return
-    name.value = ''
-    note.value = ''
-  },
-)
+watch(open, (isOpen) => {
+  if (!isOpen) return
+  name.value = ''
+  note.value = ''
+})
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  open.value = false
+}
 
 const coords = (): string =>
   `${props.lat.toLocaleString('pl-PL', { maximumFractionDigits: 5 })}, ${props.lng.toLocaleString('pl-PL', { maximumFractionDigits: 5 })}`
@@ -67,11 +67,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    persistent
-    @update:model-value="(value) => emit('update:modelValue', value)"
-  >
+  <q-dialog v-model="open" persistent>
     <q-card class="q-pa-md" style="min-width: min(320px, 92vw); max-width: 480px">
       <q-card-section class="text-h6">{{ t('map.savePointTitle') }}</q-card-section>
       <q-card-section class="q-gutter-sm">

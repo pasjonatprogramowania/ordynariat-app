@@ -5,7 +5,7 @@
  * tylko `IntersectionObserver`, żeby sterować wejściem sentinela w widok.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, defineComponent, h, nextTick, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, ref, type MaybeRefOrGetter } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import {
   QBadge,
@@ -101,7 +101,7 @@ function makeItems(count: number) {
 }
 
 function mountList(
-  items: ReturnType<typeof makeItems>,
+  items: MaybeRefOrGetter<readonly number[]>,
   options: UseProgressiveListOptions = {},
 ): { api: UseProgressiveListReturn<number>; wrapper: VueWrapper } {
   let api!: UseProgressiveListReturn<number>
@@ -288,6 +288,38 @@ describe('useProgressiveList', () => {
     expect(api.hasMore.value).toBe(false)
     expect(() => api.showMore()).not.toThrow()
     expect(api.visibleItems.value).toHaveLength(55)
+  })
+
+  it('przyjmuje zwykłą tablicę jako źródło, bez refa', async () => {
+    const { api } = mountList([1, 2, 3])
+    await flushUi()
+
+    expect(api.visibleItems.value).toEqual([1, 2, 3])
+    expect(api.hasMore.value).toBe(false)
+  })
+
+  it('przyjmuje getter i śledzi jego zależności reaktywne', async () => {
+    const source = makeItems(3)
+    const { api } = mountList(() => source.value)
+    await flushUi()
+    expect(api.visibleItems.value).toHaveLength(3)
+
+    source.value = Array.from({ length: 5 }, (_, i) => i + 1)
+    await flushUi()
+    expect(api.visibleItems.value).toHaveLength(5)
+  })
+
+  it('zwraca tę samą tablicę, gdy doładowanie poza limitem nie zmienia widocznego wycinka', async () => {
+    const items = makeItems(55)
+    const { api } = mountList(items)
+    await flushUi()
+    const before = api.visibleItems.value
+
+    items.value = [...items.value, 56]
+    await flushUi()
+
+    expect(api.visibleItems.value).toBe(before)
+    expect(api.visibleItems.value).toHaveLength(20)
   })
 })
 

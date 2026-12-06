@@ -6,7 +6,6 @@
  */
 withDefaults(
   defineProps<{
-    modelValue: boolean
     label: string
     description?: string
     policyUrl?: string
@@ -23,19 +22,18 @@ withDefaults(
   },
 )
 
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
-}>()
+/** Zaznaczenie zgody: `v-model` z rodzica; bez niego checkbox trzyma stan lokalnie. */
+const checked = defineModel<boolean>({ default: false })
 </script>
 
 <template>
   <div class="q-mb-sm" :data-testid="testid">
     <q-checkbox
-      :model-value="modelValue"
+      :model-value="checked"
       :label="label"
       :error="!!error"
       :error-message="error"
-      @update:model-value="(value) => emit('update:modelValue', value === true)"
+      @update:model-value="(value) => (checked = value === true)"
     />
     <p v-if="description" class="text-caption text-grey-8 q-mt-none q-mb-xs q-ml-md">
       {{ description }}

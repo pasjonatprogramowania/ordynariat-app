@@ -6,14 +6,12 @@ import { notifyLater } from '@/app/notifyLater'
 import { copyText } from '@/utils/clipboard'
 
 const props = defineProps<{
-  modelValue: boolean
   title: string
   url: string
 }>()
 
-const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
-}>()
+/** Stan otwarcia: `v-model` z rodzica; bez niego arkusz zarządza sobą sam. */
+const open = defineModel<boolean>({ default: false })
 
 const { t } = useI18n()
 const copied = ref(false)
@@ -23,7 +21,7 @@ const canNativeShare = computed(
 
 const close = (): void => {
   copied.value = false
-  emit('update:modelValue', false)
+  open.value = false
 }
 
 const copy = async (): Promise<void> => {
@@ -49,13 +47,7 @@ const nativeShare = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    position="bottom"
-    transition-show="slide-up"
-    transition-hide="slide-down"
-    @update:model-value="emit('update:modelValue', $event)"
-  >
+  <q-dialog v-model="open" position="bottom" transition-show="slide-up" transition-hide="slide-down">
     <q-card class="utd-share-sheet q-pa-md">
       <div class="row items-center justify-between q-mb-sm">
         <div>

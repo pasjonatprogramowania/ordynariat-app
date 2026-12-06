@@ -6,6 +6,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from '../session'
 
+// `requestOtp` leniwie ładuje `shared` i `api-client`. Pierwsze ładowanie grafu w teście
+// zajmowało ok. 5 s (limit testu), więc grafy ładujemy raz, przed testami.
+await Promise.all([import('@ordynariat/shared'), import('@ordynariat/api-client')])
+
 const demoRecord = {
   id: 'demo-user-1',
   email: 'demo@user.pl',
