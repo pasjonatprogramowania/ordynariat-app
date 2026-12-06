@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import type { AssistantErrorCode, TranslatorWorkerResponse } from '@ordynariat/shared'
+import { createAssistantRunner, type AssistantGenerator } from './assistantRunner'
+
+const deferred = <T = void>() => {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+/** Generator, który „mówi” podane fragmenty i czeka na zwolnienie albo przerwanie. */
+function fakeGenerator(chunks: string[]) {
+  let active = 0
+  let maxActive = 0
+  const gates: ReturnType<typeof deferred<void>>[] = []
+  const generator: AssistantGenerator = async (_messages, options) => {
+    active++
+    maxActive = Math.max(maxActive, active)
+    const gate = deferred()
+    gates.push(gate)
+    for (const c of chunks) options.onText(c)
+    options.stopping.onInterrupt = () => gate.resolve()
+    try {
+      await gate.promise
+    } finally {
+      active--
+    }
+  }
+  return { generator, gates, maxActive: () => maxActive }
+}
+
+const setup = (load: () => Promise<AssistantGenerator>) => {
+  const posted: TranslatorWorkerResponse[] = []
+  const runner = createAssistantRunner({
+    load,
+    post: (m) => void posted.push(m),
+    classify: (): AssistantErrorCode => 'RUNTIME_ERROR',
+  })
+  const ofId = (id: string) => posted.filter((m) => 'id' in m && m.id === id).map((m) => m.type)
+  return { runner, posted, ofId }
+}
+
+const user = [{ role: 'user' as const, content: 'x' }]
+
+describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
+  it('Stop w trakcie ładowania modelu nie uruchamia generowania', async () => {
+    const loading = deferred<AssistantGenerator>()
+    const fake = fakeGenerator(['Ala'])
+    const { runner, ofId } = setup(() => loading.promise)
+    const run = runner.chat('a', user, 64)
+    await tick() // ładowanie już trwa
+    runner.stop('a')
+    loading.resolve(fake.generator)
+    await run
+    expect(fake.gates).toHaveLength(0)
+    expect(ofId('a')).toEqual(['assistant-done'])
+  })
+
+  it('kolejna rozmowa czeka na koniec poprzedniej — nigdy dwie generacje naraz', async () => {
+    const fake = fakeGenerator(['x'])
+    const { runner, ofId } = setup(async () => fake.generator)
+    const first = runner.chat('a', user, 64)
+    const second = runner.chat('b', user, 64)
+    await tick()
+    expect(fake.gates).toHaveLength(1)
+    fake.gates[0]!.resolve()
+    await first
+    await tick()
+    fake.gates[1]!.resolve()
+    await second
+    expect(fake.maxActive()).toBe(1)
+    expect(ofId('a').at(-1)).toBe('assistant-done')
+    expect(ofId('b').at(-1)).toBe('assistant-done')
+  })
+
+  it('Stop w trakcie generowania przerywa i kończy odpowiedź', async () => {
+    const fake = fakeGenerator(['Msza ', 'o 9'])
+    const { runner, posted, ofId } = setup(async () => fake.generator)
+    const run = runner.chat('a', user, 64)
+    await tick()
+    runner.stop('a')
+    await run
+    expect(posted.filter((m) => m.type === 'assistant-delta').map((m) => 'text' in m && m.text)).toEqual([
+      'Msza ',
+      'o 9',
+    ])
+    expect(ofId('a').at(-1)).toBe('assistant-done')
+  })
+
+  it('każdy błąd (ładowanie albo generowanie) kończy się assistant-error z id', async () => {
+    const { runner, ofId } = setup(() => Promise.reject(new Error('cache')))
+    await runner.chat('a', user, 64)
+    expect(ofId('a')).toEqual(['assistant-error'])
+
+    const broken = setup(async () => async () => {
+      throw new Error('onnx')
+    })
+    await broken.runner.chat('b', user, 64)
+    expect(broken.ofId('b')).toEqual(['assistant-error'])
+  })
+
+  it('ukrywa blok <think> i znaczniki specjalne modelu', async () => {
+    const fake = fakeGenerator(['<think>', 'hmm', '</think>', '\n\nOdpowiedź', '<|im_end|>'])
+    const { runner, posted } = setup(async () => fake.generator)
+    const run = runner.chat('a', user, 64)
+    await tick()
+    runner.stop('a')
+    await run
+    const text = posted.map((m) => (m.type === 'assistant-delta' ? m.text : '')).join('')
+    expect(text).toBe('Odpowiedź')
+  })
+
+  it('wyjątek przy wysyłce wyniku nie blokuje kolejnych rozmów', async () => {
+    const fake = fakeGenerator([])
+    let failures = 2 // wynik i komunikat błędu — run odrzuca obietnicę
+    const posted: TranslatorWorkerResponse[] = []
+    const runner = createAssistantRunner({
+      load: async () => async () => {},
+      post: (m) => {
+        if (failures-- > 0) throw new Error('postMessage')
+        posted.push(m)
+      },
+      classify: () => 'RUNTIME_ERROR',
+    })
+    await runner.chat('a', user, 64).catch(() => undefined)
+    await runner.chat('b', user, 64)
+    expect(posted.map((m) => m.type)).toContain('assistant-done')
+    expect(fake.gates).toHaveLength(0)
+  })
+})

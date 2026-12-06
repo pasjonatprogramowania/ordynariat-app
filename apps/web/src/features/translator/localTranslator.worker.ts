@@ -13,7 +13,7 @@ import initLiteParse, { LiteParse, OcriaNano } from '@llamaindex/liteparse-wasm'
 import wasmUrl from '@llamaindex/liteparse-wasm/liteparse_wasm_bg.wasm?url'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
-import { env, pipeline } from '@huggingface/transformers'
+import { InterruptableStoppingCriteria, TextStreamer, env, pipeline } from '@huggingface/transformers'
 import {
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
@@ -30,11 +30,12 @@ import {
   splitTextIntoChunks,
   verifySegments,
   type TranslatorLangCode,
-  type VerifierChatMessage,
+  type AssistantChatMessage,
   type VerifierRuntime,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
+import { createAssistantRunner } from './assistantRunner'
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope
 
@@ -90,7 +91,14 @@ interface TranslatorPipelineLike {
 }
 
 interface TextGeneratorLike {
-  (messages: VerifierChatMessage[], options: ReturnType<typeof verifierGenerationOptions>): Promise<unknown>
+  (
+    messages: AssistantChatMessage[],
+    options: ReturnType<typeof verifierGenerationOptions> & {
+      streamer?: TextStreamer
+      stopping_criteria?: InterruptableStoppingCriteria
+    },
+  ): Promise<unknown>
+  tokenizer: ConstructorParameters<typeof TextStreamer>[0]
   dispose?: () => Promise<void>
 }
 
@@ -106,6 +114,7 @@ let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
 let verifierPipeline: TextGeneratorLike | null = null
+let verifierLoading: { allowDownload: boolean; promise: Promise<TextGeneratorLike> } | null = null
 let hasF16WebGpu: boolean | null = null
 // Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
 // przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
@@ -157,6 +166,8 @@ async function releaseTranslator(): Promise<void> {
 }
 
 async function releaseVerifier(): Promise<void> {
+  // Trwające ładowanie dokończyłoby się po zwolnieniu i zostawiło model w pamięci.
+  await verifierLoading?.promise.catch(() => undefined)
   if (!verifierPipeline) return
   await verifierPipeline.dispose?.()
   verifierPipeline = null
@@ -358,6 +369,24 @@ async function loadVerifierPipeline(
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TextGeneratorLike> {
   if (verifierPipeline) return verifierPipeline
+  // Jeden model w pamięci: równoległe wywołania czekają na trwające ładowanie zamiast ładować drugą kopię.
+  while (verifierLoading) {
+    const pending = verifierLoading
+    if (pending.allowDownload || !allowDownload) return pending.promise
+    await pending.promise.catch(() => undefined)
+    if (verifierPipeline) return verifierPipeline
+  }
+  const promise = loadVerifierPipelineOnce(allowDownload, onProgress).finally(() => {
+    verifierLoading = null
+  })
+  verifierLoading = { allowDownload, promise }
+  return promise
+}
+
+async function loadVerifierPipelineOnce(
+  allowDownload: boolean,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<TextGeneratorLike> {
   await releaseTranslator()
   const planInput = {
     hasF16WebGpu: await detectF16WebGpu(),
@@ -606,6 +635,35 @@ async function verifyChunks(
   post({ type: 'verify-result', segments })
 }
 
+/** Asystent na wspólnym Qwen3 (ADR-0064 pkt 2): tylko z cache, jedna odpowiedź naraz. */
+const assistant = createAssistantRunner({
+  post,
+  classify: (error) =>
+    error instanceof VerifierNotDownloadedError
+      ? 'NOT_DOWNLOADED'
+      : error instanceof VerifierRuntimeFailedError
+        ? 'RUNTIME_FAILED'
+        : 'RUNTIME_ERROR',
+  load: async () => {
+    const generator = await loadVerifierPipeline(false)
+    return async (messages, { maxNewTokens, onText, stopping }) => {
+      const criteria = new InterruptableStoppingCriteria()
+      stopping.onInterrupt = () => criteria.interrupt()
+      // Bez `skip_special_tokens`: `</think>` musi przetrwać, znaczniki `<|…|>` usuwa runner.
+      const streamer = new TextStreamer(generator.tokenizer, {
+        skip_prompt: true,
+        skip_special_tokens: false,
+        callback_function: onText,
+      })
+      await generator(messages, {
+        ...verifierGenerationOptions(maxNewTokens),
+        streamer,
+        stopping_criteria: criteria,
+      })
+    }
+  },
+})
+
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
   sourceLang: TranslatorLangCode,
@@ -656,6 +714,14 @@ async function handleOcrAndTranslate(
 workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Promise<void> => {
   const req = event.data
   try {
+    if (req.type === 'assistant-chat') {
+      await assistant.chat(req.id, req.messages, req.maxNewTokens)
+      return
+    }
+    if (req.type === 'assistant-stop') {
+      assistant.stop(req.id)
+      return
+    }
     if (req.type === 'check-cache') {
       const status = await inspectCacheStatus()
       post({ type: 'cache-status', ...status })

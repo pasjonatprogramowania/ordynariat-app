@@ -76,6 +76,14 @@ export const NAV_TABS: readonly NavTab[] = [
     testId: 'nav-translator',
   },
   {
+    id: 'asystent',
+    titleKey: 'nav.assistant',
+    icon: 'mdi-robot-outline',
+    access: 'auth',
+    section: 'general',
+    testId: 'nav-assistant',
+  },
+  {
     id: 'zapisane-offline',
     titleKey: 'offline.title',
     icon: 'mdi-download',
