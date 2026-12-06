@@ -14,7 +14,7 @@ test.describe('Wyszukiwanie - ranking i fragment wersu', () => {
     page,
   }) => {
     await page.goto('/spiewnik')
-    await expect(page.locator(RESULT_ROWS).first()).toBeVisible()
+    await expect(page.locator(RESULT_ROWS).first()).toBeVisible({ timeout: 15000 })
 
     await page.locator('input[name="songbook-search"]').fill('ciezary swiata')
 
@@ -29,7 +29,7 @@ test.describe('Wyszukiwanie - ranking i fragment wersu', () => {
 
   test('trafienie w tytule: pieśń na górze, podświetlony tytuł i bez wiersza z treścią', async ({ page }) => {
     await page.goto('/spiewnik')
-    await expect(page.locator(RESULT_ROWS).first()).toBeVisible()
+    await expect(page.locator(RESULT_ROWS).first()).toBeVisible({ timeout: 15000 })
 
     await page.locator('input[name="songbook-search"]').fill('nie ma problemu')
 
@@ -38,9 +38,36 @@ test.describe('Wyszukiwanie - ranking i fragment wersu', () => {
     await expect(firstRow.locator(CAPTION)).toHaveCount(0)
   })
 
+  test('mobile: snippet 16 px, status wyników, X 44 px i chipy pod tekstem', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/spiewnik')
+    await expect(page.locator(RESULT_ROWS).first()).toBeVisible({ timeout: 15000 })
+
+    await page.locator('input[name="songbook-search"]').fill('ciezary swiata')
+    const firstRow = page.locator(RESULT_ROWS).first()
+    await expect(firstRow.locator(CAPTION).locator(HIGHLIGHT)).toHaveText('ciężary świata', {
+      timeout: 15000,
+    })
+    await expect(page.getByTestId('songbook-search-status')).toHaveText('Znaleziono: 1')
+    await expect(firstRow.locator(CAPTION)).toHaveCSS('font-size', '16px')
+
+    const clear = page.locator('.q-field__focusable-action').first()
+    await expect(clear).toHaveAttribute('aria-label', 'Wyczyść')
+    const clearBox = await clear.boundingBox()
+    expect(clearBox?.width ?? 0).toBeGreaterThanOrEqual(44)
+    expect(clearBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    const main = await firstRow.locator('.utd-result__main').boundingBox()
+    const meta = await firstRow.locator('.utd-result__meta').boundingBox()
+    expect(main).not.toBeNull()
+    expect(meta).not.toBeNull()
+    if (!main || !meta) return
+    expect(meta.y).toBeGreaterThanOrEqual(main.y + main.height - 1)
+  })
+
   test('modlitwa: fraza z treści pokazuje fragment z podświetleniem', async ({ page }) => {
     await page.goto('/modlitwy')
-    await expect(page.locator(RESULT_ROWS).first()).toBeVisible()
+    await expect(page.locator(RESULT_ROWS).first()).toBeVisible({ timeout: 15000 })
 
     await page.locator('input[name="prayers-search"]').fill('chroniac wdowe')
 

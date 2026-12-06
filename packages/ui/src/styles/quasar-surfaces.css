@@ -393,6 +393,24 @@ body.body--dark .admin-dialog-actions {
 }
 
 /*
+ * Akcje w polach (np. X czyszczenia): 44×44 px zgodnie z DESIGN.md i widoczny
+ * focus (WCAG 2.4.7). Reguła wyżej gasi obrys `:focus-visible` na polach.
+ */
+.q-field:not(.q-field--dense) .q-field__focusable-action {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.q-field .q-field__focusable-action:focus-visible {
+  outline: 2px solid var(--q-accent) !important;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/*
  * Tabele: zaokrąglone narożniki nagłówka i stopki, równe wyrównanie nagłówków i komórek,
  * brak łamania strzałki sortowania pod tekst kolumny. Wewnętrzna warstwa
  * `.q-table__middle` nadal przewija się poziomo na telefonie.

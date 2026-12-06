@@ -19,6 +19,10 @@ defineProps<{ segments: TextSegment[] }>()
 </template>
 
 <style scoped>
+.utd-highlight {
+  line-height: 1.45;
+}
+
 .utd-highlight__hit {
   background: var(--q-chat-chip-active-bg);
   color: var(--q-text);

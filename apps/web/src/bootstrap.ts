@@ -8,6 +8,7 @@
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Quasar } from 'quasar'
+import langPl from 'quasar/lang/pl'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
@@ -159,6 +160,8 @@ export const bootstrap = async (): Promise<void> => {
 
   app.use(Quasar, {
     iconSet: pilgrimIconSet,
+    // Wbudowane etykiety a11y Quasara (np. „Wyczyść” przy polu) po polsku.
+    lang: langPl,
     config: quasarConfig,
     // Android WebView: `navigator.connection` nie ma addEventListener,
     // więc AppNetwork wywala instalację. W Cordovie stan sieci czyta
