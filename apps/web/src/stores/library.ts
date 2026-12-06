@@ -180,8 +180,9 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     started = true
     if (!options.reset && loading.value) return
     const search = query.value.trim()
-    // Dopisywanie działa tylko na liście z bieżącą frazą; po nieudanym wyszukiwaniu zaczyna od nowa.
-    const restart = options.reset || search !== itemsQuery.value
+    // Strona pierwsza zawsze zastępuje listę i dociąga kandydatów: także ponowienie
+    // po nieudanej zmianie porządku/kategorii, gdy `page` zostało wyzerowane.
+    const restart = options.reset || page.value === 0 || search !== itemsQuery.value
     if (!restart && page.value > 0 && !hasMore.value) return
     const nextPage = restart ? 1 : page.value + 1
     const current = ++requestId

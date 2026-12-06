@@ -235,6 +235,24 @@ describe('useLibraryStore - stronicowane pieśni', () => {
       expect(store.songs.itemsQuery).toBe('różaniec')
     })
 
+    it('ponowienie po nieudanej zmianie porządku dociąga wszystkich kandydatów', async () => {
+      serve(dataset(89))
+      const store = useLibraryStore()
+
+      await store.songs.load('pil-1', { reset: true })
+      await store.songs.search('pieśń')
+      repos.songs.page.mockResolvedValueOnce({
+        ok: false,
+        error: { kind: 'network', message: 'Brak sieci', retryable: true },
+      })
+      await store.songs.setSort('title')
+      expect(store.songs.items).toHaveLength(0)
+
+      await store.songs.load('pil-1')
+
+      expect(store.songs.items).toHaveLength(90)
+    })
+
     it('zmiana porządku w trakcie dociągania kandydatów nie przekracza limitu stron', async () => {
       serve(dataset(700))
       const store = useLibraryStore()
