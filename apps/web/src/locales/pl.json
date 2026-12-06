@@ -627,6 +627,25 @@
     "toolSearching": "Szukam w internecie: {query}",
     "toolSources": "Źródła",
     "toolNoResults": "Brak wyników w internecie.",
-    "toolSearchFailed": "Wyszukiwanie w internecie nie powiodło się."
+    "toolSearchFailed": "Wyszukiwanie w internecie nie powiodło się.",
+    "toolDocumentsSearching": "Szukam w dokumentach…",
+    "toolDocumentsTitle": "Fragmenty dokumentów",
+    "toolDocumentsEmpty": "Brak pasujących fragmentów w dokumentach.",
+    "toolDocumentsFailed": "Nie udało się przeszukać dokumentów.",
+    "documentsTitle": "Moje dokumenty",
+    "documentsAdd": "Dodaj dokument",
+    "documentsHint": "PDF albo notatka tekstowa. Tekst zostaje w tym telefonie, a model dostaje tylko pasujące fragmenty.",
+    "documentsEmpty": "Dodaj PDF albo notatkę, żeby asystent odpowiadał na podstawie ich treści.",
+    "documentsProcessing": "Przetwarzam dokument…",
+    "documentsDelete": "Usuń",
+    "documentsDeleteTitle": "Usunąć dokument?",
+    "documentsDeleteConfirm": "Dokument „{name}” i jego fragmenty znikną z urządzenia.",
+    "documentsLocalOnly": "Dokumenty są przetwarzane i przechowywane lokalnie. Nic nie wychodzi z urządzenia.",
+    "documentsChunks": "Fragmenty: {count}",
+    "documentErrorEmpty": "Plik jest pusty albo nie zawiera tekstu.",
+    "documentErrorTooLarge": "Plik jest za duży (maksymalnie 25 MB).",
+    "documentErrorUnsupported": "Nieobsługiwany format. Wybierz PDF albo plik tekstowy.",
+    "documentErrorNoText": "Ten PDF nie ma warstwy tekstowej (skan). Najpierw rozpoznaj go w tłumaczu.",
+    "documentErrorFailed": "Nie udało się dodać dokumentu. Spróbuj ponownie."
   }
 }

@@ -141,6 +141,48 @@ test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z me
   expect(overflow, 'poziomy scroll na 360 px').toBe(false)
 })
 
+test('asystent: dokument zostaje w urządzeniu, trafia do promptu i daje się usunąć', async ({ page }) => {
+  const bodies: string[] = []
+  await page.route(OPENROUTER, async (route) => {
+    bodies.push(route.request().postData() ?? '')
+    await route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' },
+      body: sse('Msza jest o 9:00 (plan.pdf).'),
+    })
+  })
+
+  await loginAs(page, uniqueEmail('e2e-assistant-rag'))
+  await page.goto('/asystent')
+  await page.getByTestId('assistant-use-openrouter').click()
+  await page.getByTestId('assistant-api-key').fill(KEY)
+  await page.getByTestId('assistant-consent-check').click()
+  await page.getByTestId('assistant-enable').click()
+
+  // PDF z warstwą tekstową (wygenerowany Chromium) — pełna ścieżka liteparse.
+  await page.getByTestId('assistant-docs-input').setInputFiles('tests/e2e/fixtures/plan.pdf')
+  const docs = page.locator('.assistant-docs')
+  await expect(docs).toContainText('plan.pdf')
+  await expect(docs).toContainText('Fragmenty: 1')
+
+  await page.getByTestId('assistant-input').fill('Kiedy msza?')
+  await page.getByTestId('assistant-send').click()
+  await expect(page.getByTestId('assistant-msg-reply')).toContainText('plan.pdf')
+  expect(bodies[0]).toContain('plan.pdf')
+  expect(bodies[0]).toContain('Msza święta w intencji pielgrzymów')
+
+  // Indeks i dokument przeżywają odświeżenie (IndexedDB urządzenia).
+  await page.reload()
+  await page.locator('.assistant-docs summary').click()
+  await expect(page.locator('.assistant-docs')).toContainText('plan.pdf')
+
+  // Usunięcie czyści listę; potwierdzenie jest w oknie z nazwą.
+  await page.locator('[data-testid^="assistant-doc-delete-"]').click()
+  await page.getByTestId('assistant-doc-delete-confirm').click()
+  await expect(page.locator('.assistant-docs')).not.toContainText('plan.pdf')
+  await expect(page.locator('.assistant-docs')).toContainText('Dodaj PDF')
+})
+
 test('asystent: błąd odpowiedzi pokazuje komunikat, „Ponów" wysyła pytanie ponownie', async ({ page }) => {
   let calls = 0
   await page.route(OPENROUTER, async (route) => {

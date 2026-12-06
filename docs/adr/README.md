@@ -109,6 +109,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Zatwierdzony | 2026-12-05 |
 | [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Proponowany | 2026-12-05 |
 | [0065](0065-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Proponowany | 2026-12-05 |
+| [0066](0066-rag-v1-indeks-pelnotekstowy.md) | RAG v1: indeks pełnotekstowy Orama bez embeddingów | Proponowany | 2026-12-06 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

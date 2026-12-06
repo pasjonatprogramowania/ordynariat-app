@@ -6,8 +6,10 @@
 import { defineTool } from 'vue-llm'
 import { request } from '@ordynariat/api-client'
 import { sessionClient } from '@/stores/session'
+import { searchDocuments } from './rag'
 
 export const WEB_SEARCH_TOOL = 'web_search'
+export const SEARCH_DOCUMENTS_TOOL = 'search_documents'
 
 export interface WebSearchResult {
   title: string
@@ -65,5 +67,41 @@ export const webSearchTool = defineTool<{ query: string }, WebSearchOutput>({
       .slice(0, 200)
     if (!query) return { error: 'Brak zapytania.' }
     return searchWeb(query)
+  },
+})
+
+export interface DocumentSearchHit {
+  documentName: string
+  text: string
+}
+
+export type DocumentSearchOutput = { results: DocumentSearchHit[] } | { error: string }
+
+export const searchDocumentsTool = defineTool<{ query: string }, DocumentSearchOutput>({
+  name: SEARCH_DOCUMENTS_TOOL,
+  description:
+    'Przeszukaj dokumenty dodane przez użytkownika (PDF, notatki) i zwróć pasujące fragmenty. ' +
+    'Przy odpowiedzi podaj nazwę dokumentu, z którego pochodzi fragment.',
+  parameters: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'Słowa do znalezienia w dokumentach.' },
+    },
+    required: ['query'],
+    additionalProperties: false,
+  },
+  execute: async (args: unknown) => {
+    const query = text((args as { query?: unknown } | null)?.query)
+      .trim()
+      .slice(0, 200)
+    if (!query) return { error: 'Brak zapytania.' }
+    try {
+      const hits = await searchDocuments(query)
+      return {
+        results: hits.map(({ documentName, text: fragment }) => ({ documentName, text: fragment })),
+      }
+    } catch {
+      return { error: 'Nie udało się przeszukać dokumentów.' }
+    }
   },
 })

@@ -1,5 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress, Quasar } from 'quasar'
+import {
+  QBanner,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QCheckbox,
+  QDialog,
+  QInput,
+  QLinearProgress,
+  Quasar,
+} from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ASSISTANT_CONSENT_VERSION, ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
 import i18n from '@/i18n'
@@ -39,6 +50,15 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
   }
 })
 
+// RAG: IndexedDB nie istnieje w jsdom, więc kontekst dokumentów jest sterowany w teście.
+const rag = vi.hoisted(() => ({ context: '' }))
+vi.mock('@/features/assistant/rag', () => ({
+  retrieveContext: async () => rag.context,
+  importDocument: vi.fn(),
+  deleteDocument: vi.fn(),
+  searchDocuments: async () => [],
+}))
+
 const historyKv = vi.hoisted(() => ({
   current: null as null | {
     get(k: string): Promise<unknown>
@@ -61,7 +81,17 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBanner, QBtn, QCard, QCardSection, QCheckbox, QInput, QLinearProgress },
+      components: {
+        QBanner,
+        QBtn,
+        QCard,
+        QCardActions,
+        QCardSection,
+        QCheckbox,
+        QDialog,
+        QInput,
+        QLinearProgress,
+      },
     },
   })
 
@@ -84,6 +114,7 @@ const enabled = {
 describe('AssistantView (ADR-0064)', () => {
   beforeEach(async () => {
     localStorage.clear()
+    rag.context = ''
     // Magazyn historii jest wspólny dla pliku: bez czyszczenia test zostawia rozmowę następnemu.
     await historyKv.current?.clear()
   })
@@ -215,6 +246,27 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
     // ADR-0064 pkt 3: model dostaje narzędzie wyszukiwania przez OpenRoutera.
     expect(body.tools.map((tool) => tool.function.name)).toContain('web_search')
+  })
+
+  it('przed wysłaniem dokłada fragmenty dokumentów do promptu systemowego', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    rag.context =
+      'Fragmenty z dokumentów użytkownika (podaj nazwę dokumentu):\n\n[1] (plan.pdf)\nMsza o 9:00.'
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Odpowiedź.'),
+    )
+
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as { messages: { role: string; content: string }[] }
+    expect(body.messages[0]?.role).toBe('system')
+    expect(body.messages[0]?.content).toContain('plan.pdf')
+    expect(body.messages[0]?.content).toContain('Msza o 9:00.')
   })
 
   it('odpowiedź renderuje Markdown, a blok kodu ma działające kopiowanie', async () => {
