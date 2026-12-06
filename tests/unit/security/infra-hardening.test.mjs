@@ -93,6 +93,31 @@ test('push-worker jest publikowany i nie jest budowany na produkcji', () => {
   assert.match(dockerfile, /npm ci --omit=dev/)
 })
 
+test('media-worker loguje się kontem media_worker, ponawia login i nie jest superuserem', () => {
+  const worker = read('apps/media-worker/src/worker.mjs')
+  const index = read('apps/media-worker/src/index.mjs')
+  assert.match(worker, /auth-with-password/)
+  assert.match(worker, /media_worker/)
+  assert.doesNotMatch(worker, /_superusers/)
+  assert.match(index, /isAuthError/)
+  assert.match(index, /client\.login\(email, password\)/)
+})
+
+test('media-worker jest publikowany i nie jest budowany na produkcji', () => {
+  const release = read('.github/workflows/release.yml')
+  assert.match(release, /name: media-worker/)
+  assert.match(release, /ordynariat-media-worker/)
+
+  const compose = read('infra/docker/docker-compose.yml')
+  assert.match(compose, /ordynariat-media-worker:\$\{IMAGE_TAG/)
+  assert.doesNotMatch(compose, /media-worker:\s*\n\s+build:/)
+
+  const dockerfile = read('apps/media-worker/Dockerfile')
+  assert.match(dockerfile, /FROM node:22-alpine@sha256:[0-9a-f]{64}/)
+  // Proces z dostępem do oryginałów nie działa jako root.
+  assert.match(dockerfile, /USER node/)
+})
+
 test('restore.sh obsługuje nazwany wolumen i właściciela 1000:1000', () => {
   const restore = read('infra/scripts/restore.sh')
   assert.match(restore, /--volume/)

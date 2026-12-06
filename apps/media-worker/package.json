@@ -1,0 +1,14 @@
+{
+  "name": "@ordynariat/media-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Proces roboczy konwersji nagrań do AAC m4a (ADR-0065). Bez zależności npm: stdlib + ffmpeg/ffprobe.",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -5,12 +5,13 @@
 
 ## Tabela obrazów
 
-| Obraz                                                  | Dockerfile                      | Zawartość                                                                                                                      | Tagi                          |
-| ------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| `ghcr.io/pasjonatprogramowania/ordynariat-api`         | `apps/api/Dockerfile`           | PocketBase 0.40.5 (binarka weryfikowana SHA256) + migracje + hooki; `docker-entrypoint.sh`: superuser → `migrate up` → `serve` | `latest`, `sha-<7>`, `vX.Y.Z` |
-| `ghcr.io/pasjonatprogramowania/ordynariat-web`         | `infra/docker/web.Dockerfile`   | Aplikacja pielgrzyma (Vite build → nginx non-root); `VITE_PB_URL` wstrzykiwane w czasie budowy                                 | `latest`, `sha-<7>`, `vX.Y.Z` |
-| `ghcr.io/pasjonatprogramowania/ordynariat-admin`       | `infra/docker/admin.Dockerfile` | Panel organizatora (Vite build z `base /admin/` → nginx non-root, serwowany z podkatalogu `admin`)                             | `latest`, `sha-<7>`, `vX.Y.Z` |
-| `ghcr.io/pasjonatprogramowania/ordynariat-push-worker` | `apps/push-worker/Dockerfile`   | Worker powiadomień push (`node:22-alpine` pinowany digestem, `npm ci`); konto `push_worker` bez superuprawnień                 | `latest`, `sha-<7>`, `vX.Y.Z` |
+| Obraz                                                   | Dockerfile                      | Zawartość                                                                                                                                                      | Tagi                          |
+| ------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `ghcr.io/pasjonatprogramowania/ordynariat-api`          | `apps/api/Dockerfile`           | PocketBase 0.40.5 (binarka weryfikowana SHA256) + migracje + hooki; `docker-entrypoint.sh`: superuser → `migrate up` → `serve`                                 | `latest`, `sha-<7>`, `vX.Y.Z` |
+| `ghcr.io/pasjonatprogramowania/ordynariat-web`          | `infra/docker/web.Dockerfile`   | Aplikacja pielgrzyma (Vite build → nginx non-root); `VITE_PB_URL` wstrzykiwane w czasie budowy                                                                 | `latest`, `sha-<7>`, `vX.Y.Z` |
+| `ghcr.io/pasjonatprogramowania/ordynariat-admin`        | `infra/docker/admin.Dockerfile` | Panel organizatora (Vite build z `base /admin/` → nginx non-root, serwowany z podkatalogu `admin`)                                                             | `latest`, `sha-<7>`, `vX.Y.Z` |
+| `ghcr.io/pasjonatprogramowania/ordynariat-push-worker`  | `apps/push-worker/Dockerfile`   | Worker powiadomień push (`node:22-alpine` pinowany digestem, `npm ci`); konto `push_worker` bez superuprawnień                                                 | `latest`, `sha-<7>`, `vX.Y.Z` |
+| `ghcr.io/pasjonatprogramowania/ordynariat-media-worker` | `apps/media-worker/Dockerfile`  | Konwersja nagrań do AAC m4a (`node:22-alpine` pinowany digestem, ffmpeg z apk, bez zależności npm); konto `media_worker`. Licencja ffmpeg: GPL, patrz ADR-0065 | `latest`, `sha-<7>`, `vX.Y.Z` |
 
 ## Kiedy używać którego tagu
 

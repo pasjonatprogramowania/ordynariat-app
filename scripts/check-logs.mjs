@@ -41,7 +41,12 @@ const SOURCE_EXT = /\.(?:js|mjs|cjs|ts|mts|vue)$/
 // Pliki `protected` PocketBase wymagają tokenu w query stringu, bo <img>/<iframe>
 // nie wyślą nagłówka Authorization. Świadomy wyjątek R-05/R-07 tylko tutaj —
 // każdy inny plik z tokenem w query stringu nadal failuje bramkę.
-const TOKEN_QUERY_ALLOWED = [/^packages\/api-client\/src\/client\.ts$/]
+const TOKEN_QUERY_ALLOWED = [
+  /^packages\/api-client\/src\/client\.ts$/,
+  // Worker pobiera chroniony oryginał przez fetch, ale PocketBase wymaga tokenu
+  // pliku w query; URL nie trafia do logów (błędy podają tylko status). ADR-0065.
+  /^apps\/media-worker\/src\/worker\.mjs$/,
+]
 
 const normalize = (path) => path.replace(/\\/g, '/')
 

@@ -19,9 +19,10 @@ const baza = YAML.parse(surowaBaza)
 const nadpisanie = YAML.parse(readFileSync(OVERRIDE_SCIEZKA, 'utf8'))
 
 const USLUGI = ['api', 'web', 'admin', 'caddy']
-const USLUGI_BEZ_HEALTHCHECK = ['push-worker']
+// Procesy robocze bez portu HTTP: nie mają healthcheck, ale mają te same limity co usługi.
+const USLUGI_BEZ_HEALTHCHECK = ['push-worker', 'media-worker']
 
-test('są dokładnie usługi api, web, admin, caddy i push-worker', () => {
+test('są dokładnie usługi api, web, admin, caddy, push-worker i media-worker', () => {
   assert.deepEqual(Object.keys(baza.services).sort(), [...USLUGI, ...USLUGI_BEZ_HEALTHCHECK].sort())
 })
 
