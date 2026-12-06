@@ -56,7 +56,15 @@ export const CACHE_NAMES = {
   api: `${API_CACHE_PREFIX}v1`,
   fonts: 'ordynariat-fonts-v1',
   onnxRuntime: 'ordynariat-onnx-runtime-v1',
+  /** Pobrane nagrania audio (ADR-0065). Zgodne z `RECORDINGS_CACHE` w `features/recordings`. */
+  recordingsAudio: 'recordings-audio',
 } as const
+
+/**
+ * Audio nagrań (ADR-0065): tylko pliki wynikowe `recordings.audio`.
+ * Oryginał w `recording_sources` ma inną ścieżkę i nigdy nie trafia do cache.
+ */
+export const RECORDINGS_AUDIO_PATTERN = /\/api\/files\/recordings\//
 
 /** Same-origin chunki workera i runtime WASM tłumacza offline (ADR-0059). */
 export const ONNX_RUNTIME_ASSET_PATTERN =
@@ -104,6 +112,18 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
       networkTimeoutSeconds: 2,
       cacheName: CACHE_NAMES.api,
       expiration: { maxEntries: 200, maxAgeSeconds: 7 * 24 * 60 * 60 },
+      cacheableResponse: { statuses: [200] },
+    },
+  },
+  // 4b. Audio nagrań (ADR-0065): CacheFirst z wycinaniem zakresów Range, żeby
+  // odtwarzanie offline z pełnego pliku działało. Bez ExpirationPlugin - usuwa
+  // pielgrzym przyciskiem, a nie po czasie.
+  {
+    urlPattern: RECORDINGS_AUDIO_PATTERN,
+    handler: 'CacheFirst',
+    options: {
+      cacheName: CACHE_NAMES.recordingsAudio,
+      rangeRequests: true,
       cacheableResponse: { statuses: [200] },
     },
   },
