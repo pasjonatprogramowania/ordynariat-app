@@ -7,6 +7,7 @@ import { MessageParts, renderMarkdown } from 'vue-llm/components'
 import type { UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import { onBeforeUnmount, ref } from 'vue'
+import AssistantToolCall from './AssistantToolCall.vue'
 
 defineProps<{ message: UIMessage }>()
 const { t } = useI18n()
@@ -40,7 +41,11 @@ const copy = async (event: MouseEvent): Promise<void> => {
 
 <template>
   <div class="assistant-markdown" @click="copy">
-    <MessageParts :message="message" :render="render" />
+    <MessageParts :message="message" :render="render">
+      <template #tool="{ part }">
+        <AssistantToolCall v-if="part.toolName === 'web_search'" :part="part" />
+      </template>
+    </MessageParts>
     <p v-if="copied" class="assistant-markdown__done" role="status">{{ t('assistant.copied') }}</p>
   </div>
 </template>
