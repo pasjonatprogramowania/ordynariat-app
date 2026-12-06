@@ -25,6 +25,10 @@ Poprawione, Bezpieczeństwo, Wydajność.
 - Listy panelu admina przyjmują ref, getter lub zwykłą tablicę; doładowanie poza limitem nie przerysowuje wierszy (#369).
 - Zgoda przy rejestracji, arkusz udostępniania i zapis punktu na mapie używają `defineModel` zamiast ręcznej synchronizacji stanu (#369).
 
+### Poprawione
+
+- Zapis na pielgrzymkę: polskie komunikaty walidacji, przewijanie do pierwszego błędu i ponowienie po błędzie listy; dolna nawigacja mieści 5 zakładek na 360 px i przy powiększonym tekście; zgody mają tekst 16 px i link 44 px (#401).
+
 ### Bezpieczeństwo
 
 - Treść czatu jest nieczytelna dla serwera, bazy i kopii zapasowych. Załączniki zostają jawne do osobnego zadania.
