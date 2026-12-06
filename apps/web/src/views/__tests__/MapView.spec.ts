@@ -4,7 +4,19 @@
  * instancje, nie renderuje kafelków.
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QChip, QItem, QItemLabel, QItemSection, QList, QScrollArea, Quasar } from 'quasar'
+import {
+  QBanner,
+  QBtn,
+  QChip,
+  QIcon,
+  QItem,
+  QItemLabel,
+  QItemSection,
+  QList,
+  QMenu,
+  QScrollArea,
+  Quasar,
+} from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,7 +57,7 @@ const { state, leaflet, proxies } = vi.hoisted(() => {
   return {
     state: {
       session: { isAuthenticated: false },
-      pilgrimage: { active: { id: 'p1', name: 'Pielgrzymka A' } },
+      pilgrimage: { active: { id: 'p1', name: 'Pielgrzymka A' } as { id: string; name: string } | null },
       library: {
         events: [] as { id: string }[],
         mapPoints: [] as {
@@ -55,6 +67,9 @@ const { state, leaflet, proxies } = vi.hoisted(() => {
           lng: number
           category: string
         }[],
+        loading: false,
+        error: null as string | null,
+        load: vi.fn(),
       },
     },
     proxies: {
@@ -133,7 +148,7 @@ async function mountMap() {
   const wrapper = mount(MapView, {
     global: {
       plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QChip, QItem, QItemLabel, QItemSection, QList, QScrollArea },
+      components: { QBanner, QBtn, QChip, QIcon, QItem, QItemLabel, QItemSection, QList, QMenu, QScrollArea },
     },
   })
   await flushPromises()
@@ -233,7 +248,7 @@ describe('MapView - focusPoint przez kontener AppShell', () => {
     proxies.session.isAuthenticated = true
     const wrapper = await mountMap()
 
-    await wrapper.findAll('.q-item')[0]!.trigger('click')
+    await wrapper.find('[data-testid="map-show-point"]').trigger('click')
 
     expect(scrollToElementMock).toHaveBeenCalledTimes(1)
     expect(scrollToElementMock.mock.calls[0]![0]).toBeInstanceOf(Element)
@@ -274,8 +289,12 @@ describe('MapView - wysokość mapy z ustawień (#366)', () => {
     leaflet.maps.length = 0
     leaflet.map.mockClear()
     proxies.session.isAuthenticated = false
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
     state.library.mapPoints = []
     state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    state.library.load.mockClear()
     localStorage.clear()
   })
 
@@ -284,8 +303,8 @@ describe('MapView - wysokość mapy z ustawień (#366)', () => {
     proxies.session.isAuthenticated = true
     const wrapper = await mountMap()
 
-    const canvas = wrapper.find('.map-canvas').element as HTMLElement
-    expect(canvas.style.getPropertyValue('--map-height')).toBe('40')
+    const pane = wrapper.find('.map-pane').element as HTMLElement
+    expect(pane.style.getPropertyValue('--map-height')).toBe('40')
     wrapper.unmount()
   })
 
@@ -306,5 +325,73 @@ describe('MapView - wysokość mapy z ustawień (#366)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('MapView - stany listy i dostępność', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
+    state.library.mapPoints = []
+    state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    state.library.load.mockClear()
+  })
+
+  it('pokazuje szkielet, gdy punkty się ładują', async () => {
+    state.library.loading = true
+    const wrapper = await mountMap()
+
+    expect(wrapper.find('[data-testid="map-list-loading"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('pokazuje pusty stan po zakończeniu ładowania', async () => {
+    const wrapper = await mountMap()
+
+    expect(wrapper.text()).toContain('Brak punktów na mapie')
+    wrapper.unmount()
+  })
+
+  it('pokazuje osobny stan bez aktywnej pielgrzymki', async () => {
+    state.pilgrimage.active = null
+    const wrapper = await mountMap()
+
+    expect(wrapper.text()).toContain('Brak aktywnej pielgrzymki')
+    wrapper.unmount()
+  })
+
+  it('pozwala ponowić pobranie punktów po błędzie', async () => {
+    state.library.error = 'timeout'
+    const wrapper = await mountMap()
+
+    expect(wrapper.find('[data-testid="map-list-error"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="map-list-retry"]').trigger('click')
+    expect(state.library.load).toHaveBeenCalledWith('p1', { fresh: true })
+    wrapper.unmount()
+  })
+
+  it('wiersz listy nie jest klikalnym role=button (bez nested-interactive)', async () => {
+    state.library.mapPoints = [{ id: 'p1', name: 'Punkt A', lat: 52.2, lng: 21.1, category: 'inne' }]
+    const wrapper = await mountMap()
+
+    const item = wrapper.find('.q-list .q-item')
+    expect(item.exists()).toBe(true)
+    expect(item.classes()).not.toContain('q-item--clickable')
+    expect(wrapper.find('[data-testid="map-show-point"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('filtr mapy ma nazwę zgodną z przeznaczeniem i bez widocznego tekstu do konfliktu', async () => {
+    const wrapper = await mountMap()
+    const button = wrapper.find('[data-testid="map-filters-btn"]')
+
+    expect(button.exists()).toBe(true)
+    expect(button.attributes('aria-label')).toBe('Filtry mapy')
+    wrapper.unmount()
   })
 })

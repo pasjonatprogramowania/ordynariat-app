@@ -35,7 +35,7 @@ test.describe('Wysokość mapy z Ustawień (#366)', () => {
     expect(Math.abs(ratio - 0.4)).toBeLessThanOrEqual(HEIGHT_TOLERANCE)
   })
 
-  test('"Przywróć domyślne" wraca do 60%', async ({ page }) => {
+  test('"Przywróć 60%" wraca do 60%', async ({ page }) => {
     await loginAs(page, uniqueEmail('e2e-map-reset'))
 
     await page.goto('/ustawienia')
@@ -46,6 +46,35 @@ test.describe('Wysokość mapy z Ustawień (#366)', () => {
 
     await page.getByTestId('map-height-reset').click()
     await expect(slider).toHaveAttribute('aria-valuenow', '60')
+  })
+
+  test('lista punktów pozostaje widoczna nad stopką przy 60% i 90%', async ({ page }) => {
+    await loginAs(page, uniqueEmail('e2e-map-list'))
+
+    for (const height of [60, 90]) {
+      await page.goto('/mapa')
+      await page.evaluate((value) => {
+        const raw = localStorage.getItem('ordynariat:prefs')
+        const prefs = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+        localStorage.setItem('ordynariat:prefs', JSON.stringify({ ...prefs, mapHeight: value }))
+      }, height)
+      await page.reload()
+
+      await expect(page.getByTestId('map-canvas')).toBeVisible()
+      const list = page.getByTestId('map-list')
+      await expect(list).toBeVisible()
+      const heading = page.getByRole('heading', { name: 'Punkty na mapie' })
+      await expect(heading).toBeVisible()
+      await expect(page.getByTestId('map-toggle-panel')).toBeVisible()
+      await expect(page.getByText('Brak aktywnej pielgrzymki')).toBeVisible()
+
+      const headingBox = await heading.boundingBox()
+      const footerTop = await page.evaluate(
+        () => document.querySelector('.q-footer')?.getBoundingClientRect().top ?? window.innerHeight,
+      )
+      expect(headingBox, `nagłówek listy przy ${height}%`).not.toBeNull()
+      expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(footerTop)
+    }
   })
 })
 

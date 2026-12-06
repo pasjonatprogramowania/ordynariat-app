@@ -163,7 +163,12 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "categoriesLabel": "Filtry kategorii punktów",
+    "filtersActive": "Filtry mapy, aktywne: {count}",
+    "noPointsTitle": "Brak punktów na mapie",
+    "noPointsHint": "Dla tej pielgrzymki nie ma jeszcze punktów. Sprawdź plan albo odśwież listę.",
+    "noPilgrimageTitle": "Brak aktywnej pielgrzymki",
+    "noPilgrimageHint": "Zapisz się do pielgrzymki, żeby zobaczyć jej punkty na mapie.",
+    "loadError": "Nie udało się wczytać punktów na mapę. Sprawdź połączenie i spróbuj ponownie.",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
@@ -331,8 +336,8 @@
     "fontSize": "Rozmiar tekstu",
     "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
     "mapHeight": "Wysokość mapy",
-    "mapHeightHint": "Ile ekranu zajmuje mapa w widoku Mapy (30–90%). Resztę zajmuje lista punktów.",
-    "mapHeightReset": "Przywróć domyślne"
+    "mapHeightHint": "Mapa zajmuje wybrany procent ekranu (30–90%). Lista zawsze zachowuje miejsce na widoczny punkt.",
+    "mapHeightReset": "Przywróć {value}%"
   },
   "auth": {
     "title": "Logowanie kodem",

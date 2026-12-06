@@ -20,12 +20,12 @@ const onMapHeightInput = (value: number | null): void => {
 </script>
 
 <template>
-  <div class="q-layout-padding">
+  <div class="q-layout-padding settings-page">
     <q-card flat bordered class="q-pa-md q-mb-md">
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
         <div class="col">
-          <p class="text-body1 text-weight-bold">{{ t('settings.theme') }}</p>
+          <h2 class="text-body1 text-weight-bold q-ma-none">{{ t('settings.theme') }}</h2>
           <p class="text-body2">{{ ui.dark ? t('settings.themeDark') : t('settings.themeLight') }}</p>
         </div>
         <q-btn outline color="primary" no-caps :label="t('settings.toggleTheme')" @click="ui.toggleDark()" />
@@ -36,7 +36,7 @@ const onMapHeightInput = (value: number | null): void => {
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-format-size" color="primary" size="28px" />
         <div class="col">
-          <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
+          <h2 class="text-body1 text-weight-bold q-ma-none">{{ t('settings.fontSize') }}</h2>
           <p class="text-caption text-grey-7">{{ t('settings.fontSizeHint') }}</p>
         </div>
         <q-select
@@ -57,8 +57,8 @@ const onMapHeightInput = (value: number | null): void => {
       <div class="row items-center q-gutter-md">
         <q-icon name="mdi-map-outline" color="primary" size="28px" />
         <div class="col">
-          <p class="text-body1 text-weight-bold">{{ t('settings.mapHeight') }}</p>
-          <p class="text-caption text-grey-7">{{ t('settings.mapHeightHint') }}</p>
+          <h2 class="text-body1 text-weight-bold q-ma-none">{{ t('settings.mapHeight') }}</h2>
+          <p class="text-body2 text-grey-8 map-height-hint">{{ t('settings.mapHeightHint') }}</p>
         </div>
       </div>
       <q-slider
@@ -79,8 +79,9 @@ const onMapHeightInput = (value: number | null): void => {
         no-caps
         color="primary"
         icon="mdi-restore"
-        :label="t('settings.mapHeightReset')"
+        :label="t('settings.mapHeightReset', { value: MAP_HEIGHT_DEFAULT })"
         class="q-btn--action"
+        :disable="ui.mapHeight === MAP_HEIGHT_DEFAULT"
         data-testid="map-height-reset"
         @click="ui.setMapHeight(MAP_HEIGHT_DEFAULT)"
       />
@@ -102,13 +103,35 @@ const onMapHeightInput = (value: number | null): void => {
 </template>
 
 <style scoped>
+/* Desktop: panel ustawień nie rozciąga się na całą szerokość treści. */
+.settings-page {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
 .settings-select {
   min-width: 110px;
+}
+
+.map-height-hint {
+  max-width: 480px;
+  font-size: 1rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.map-height-slider {
+  max-width: 480px;
 }
 
 /* Dotyk: tor suwaka min. 44 px wysokości (AGENTS.md § 14). */
 .map-height-slider :deep(.q-slider__track-container) {
   padding: 20px 0;
+}
+
+/* Wartość % musi być czytelna dla osób 30–70 lat (16 px, nie 12 px). */
+.map-height-slider :deep(.q-slider__text) {
+  font-size: 1rem;
 }
 
 /*

@@ -62,13 +62,28 @@ describe('SettingsView - wysokość mapy (#366)', () => {
     wrapper.unmount()
   })
 
-  it('"Przywróć domyślne" ustawia 60%', async () => {
+  it('"Przywróć 60%" ustawia 60%', async () => {
     useUiStore().setMapHeight(85)
     const wrapper = await mountSettings()
 
     await wrapper.find('[data-testid="map-height-reset"]').trigger('click')
 
     expect(useUiStore().mapHeight).toBe(60)
+    wrapper.unmount()
+  })
+
+  it('reset jest nieaktywny, gdy wartość jest domyślna', async () => {
+    const wrapper = await mountSettings()
+
+    expect(wrapper.find('[data-testid="map-height-reset"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('sekcje Ustawień mają strukturę nagłówków h2', async () => {
+    const wrapper = await mountSettings()
+
+    const titles = wrapper.findAll('h2').map((title) => title.text())
+    expect(titles).toEqual(['Motyw', 'Rozmiar tekstu', 'Wysokość mapy'])
     wrapper.unmount()
   })
 })
