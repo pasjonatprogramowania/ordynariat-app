@@ -334,6 +334,8 @@
     "bottomNavTitle": "Dolny pasek",
     "bottomNavHint": "Wybrane zakładki z menu pojawią się na dolnym pasku ekranu.",
     "bottomNavCount": "Na pasku: {count} z {max}",
+    "bottomNavPinnedGroup": "Przypięte",
+    "bottomNavAvailableGroup": "Dostępne",
     "bottomNavFull": "Pasek jest pełny. Odepnij jedną zakładkę, aby przypiąć inną.",
     "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
     "bottomNavReset": "Przywróć domyślne"

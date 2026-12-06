@@ -61,6 +61,32 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     expect(wrapper.find('[data-testid="settings-bottom-nav-modlitwy"]').exists()).toBe(true)
   })
 
+  it('stawia przypięte zakładki przed dostępnymi i pokazuje nagłówki grup', async () => {
+    const wrapper = await mountSettings()
+    const labels = wrapper.findAll('label.q-item').map((row) => row.text().trim())
+
+    expect(labels.slice(0, 5)).toEqual([
+      pl.nav.plan,
+      pl.nav.prayers,
+      pl.nav.songbook,
+      pl.nav.map,
+      pl.nav.chat,
+    ])
+    expect(labels[5]).toBe(pl.nav.signup)
+    expect(wrapper.get('[data-testid="settings-bottom-nav-group-pinned"]').text()).toBe(
+      pl.settings.bottomNavPinnedGroup,
+    )
+    expect(wrapper.get('[data-testid="settings-bottom-nav-group-available"]').text()).toBe(
+      pl.settings.bottomNavAvailableGroup,
+    )
+  })
+
+  it('utrzymuje 16 px dla hintu i licznika', async () => {
+    const wrapper = await mountSettings()
+    expect(wrapper.get('[data-testid="settings-bottom-nav-hint"]').classes()).toContain('text-body1')
+    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').classes()).toContain('text-body1')
+  })
+
   it('pokazuje licznik przypiętych z limitem', async () => {
     const wrapper = await mountSettings()
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 5')

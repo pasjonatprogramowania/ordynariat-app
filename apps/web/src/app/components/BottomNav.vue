@@ -65,15 +65,17 @@ const ariaLabel = (id: string, label: string): string =>
 </template>
 
 <style scoped>
-/* Pięć zakładek mieści się w 360 px: etykiety zawijają się, zamiast wypychać pasek (issue #365). */
+/* Pięć zakładek mieści się w 360 px: etykiety skracają się ellipsis (issue #365). */
 .bottom-nav :deep(.q-tab) {
   flex: 1 1 0;
   min-width: 0;
   padding: 0 4px;
 }
 .bottom-nav :deep(.q-tab__label) {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.2;
 }
 </style>

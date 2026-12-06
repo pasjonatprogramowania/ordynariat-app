@@ -4,7 +4,7 @@
  * Stan i reguły limitu (5 / 1) żyją w store `pinnedTabs`; tu są tylko przełączniki.
  * Lista pokazuje wyłącznie zakładki dostępne dla bieżącej sesji.
  */
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PINNED_TABS_MAX, PINNED_TABS_MIN } from '@/app/navTabs'
 import { usePinnedTabsStore } from '@/stores/pinnedTabs'
@@ -14,6 +14,18 @@ const pinned = usePinnedTabsStore()
 
 const count = computed(() => pinned.barTabs.length)
 const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id === id)
+/** Przypięte najpierw: przy pełnym pasku to one są jedyną drogą do zmiany. */
+const pinnedTabs = computed(() => pinned.availableTabs.filter((tab) => isPinned(tab.id)))
+const availableTabs = computed(() => pinned.availableTabs.filter((tab) => !isPinned(tab.id)))
+
+/** Po przełączeniu wiersz zmienia grupę - fokus wraca na ten sam przełącznik. */
+const changePin = (id: string): void => {
+  const change = pinned.togglePin(id)
+  if (!change.ok) return
+  void nextTick(() => {
+    document.querySelector<HTMLElement>(`[data-testid="settings-bottom-nav-${id}"]`)?.focus()
+  })
+}
 </script>
 
 <template>
@@ -22,31 +34,62 @@ const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id ==
       <q-icon name="mdi-pin" color="primary" size="28px" />
       <div class="col">
         <p class="text-body1 text-weight-bold">{{ t('settings.bottomNavTitle') }}</p>
-        <p class="text-caption text-grey-7">{{ t('settings.bottomNavHint') }}</p>
+        <p class="text-body1 text-grey-7" data-testid="settings-bottom-nav-hint">
+          {{ t('settings.bottomNavHint') }}
+        </p>
       </div>
     </div>
 
-    <p class="text-body2 q-mt-sm" data-testid="settings-bottom-nav-count">
+    <p class="text-body1 q-mt-sm" data-testid="settings-bottom-nav-count">
       {{ t('settings.bottomNavCount', { count, max: PINNED_TABS_MAX }) }}
     </p>
-    <p v-if="count >= PINNED_TABS_MAX" class="text-caption text-negative" role="status">
+    <p v-if="count >= PINNED_TABS_MAX" class="text-body1 text-negative" role="status">
       {{ t('settings.bottomNavFull') }}
     </p>
-    <p v-else-if="count <= PINNED_TABS_MIN" class="text-caption text-negative" role="status">
+    <p v-else-if="count <= PINNED_TABS_MIN" class="text-body1 text-negative" role="status">
       {{ t('settings.bottomNavMinHint') }}
     </p>
 
-    <q-list>
+    <p
+      v-if="pinnedTabs.length > 0"
+      class="text-body1 text-weight-bold q-mt-md q-mb-xs"
+      data-testid="settings-bottom-nav-group-pinned"
+    >
+      {{ t('settings.bottomNavPinnedGroup') }}
+    </p>
+    <q-list v-if="pinnedTabs.length > 0">
       <!-- role=listitem: QItem z tag="label" sam ustawia role="button" i łamie ARIA listy. -->
-      <q-item v-for="tab in pinned.availableTabs" :key="tab.id" tag="label" role="listitem">
+      <q-item v-for="tab in pinnedTabs" :key="tab.id" tag="label" role="listitem">
         <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
         <q-item-section side>
           <q-toggle
-            :model-value="isPinned(tab.id)"
+            :model-value="true"
             :disable="!pinned.canToggle(tab.id)"
             :data-testid="`settings-bottom-nav-${tab.id}`"
             :aria-label="t(tab.titleKey)"
-            @update:model-value="pinned.togglePin(tab.id)"
+            @update:model-value="changePin(tab.id)"
+          />
+        </q-item-section>
+      </q-item>
+    </q-list>
+
+    <p
+      v-if="availableTabs.length > 0"
+      class="text-body1 text-weight-bold q-mt-md q-mb-xs"
+      data-testid="settings-bottom-nav-group-available"
+    >
+      {{ t('settings.bottomNavAvailableGroup') }}
+    </p>
+    <q-list v-if="availableTabs.length > 0">
+      <q-item v-for="tab in availableTabs" :key="tab.id" tag="label" role="listitem">
+        <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
+        <q-item-section side>
+          <q-toggle
+            :model-value="false"
+            :disable="!pinned.canToggle(tab.id)"
+            :data-testid="`settings-bottom-nav-${tab.id}`"
+            :aria-label="t(tab.titleKey)"
+            @update:model-value="changePin(tab.id)"
           />
         </q-item-section>
       </q-item>

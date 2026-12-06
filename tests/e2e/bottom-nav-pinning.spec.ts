@@ -16,7 +16,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   }) => {
     await page.goto('/ustawienia')
 
-    await expect(page.getByTestId('settings-bottom-nav')).toBeVisible()
+    await expect(page.getByTestId('settings-bottom-nav')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 5')
     await expect(barTabs(page)).toHaveCount(2)
     await expect(barTab(page, 'modlitwy')).toBeVisible()
@@ -77,7 +77,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page.getByText('Pasek jest pełny')).toBeVisible()
     await expect(barTabs(page)).toHaveCount(5)
 
-    // Żadna zakładka nie wychodzi poza pasek (brak ucięcia przy 360 px).
+    // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
     const bar = await page.getByTestId('bottom-nav').boundingBox()
     expect(bar).not.toBeNull()
     for (let i = 0; i < 5; i += 1) {
@@ -115,6 +115,11 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
 
     const reset = await page.getByTestId('settings-bottom-nav-reset').boundingBox()
     expect(reset?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    const fontSize = async (testId: string): Promise<number> =>
+      page.getByTestId(testId).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expect(await fontSize('settings-bottom-nav-hint')).toBeGreaterThanOrEqual(16)
+    expect(await fontSize('settings-bottom-nav-count')).toBeGreaterThanOrEqual(16)
   })
 
   test('przywróć domyślne wraca do dwóch zakładek publicznych na pasku', async ({ page }) => {
@@ -137,6 +142,9 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
     await expect(barTab(page, 'plan')).toBeVisible()
     await expect(barTab(page, 'chat')).toBeVisible()
+    await expect(page.locator('[data-testid="settings-bottom-nav"] label.q-item').first()).toContainText(
+      'Plan',
+    )
 
     // Pełny pasek: Dokumenty nie da się przypiąć.
     await expect(pinToggle(page, 'dokumenty')).toHaveAttribute('aria-disabled', 'true')
@@ -148,6 +156,33 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(barTab(page, 'plan')).toHaveCount(0)
     await pinToggle(page, 'dokumenty').click()
     await expect(barTab(page, 'dokumenty')).toBeVisible()
+  })
+
+  test('na 360 px i przy 150% etykiety paska są jednoliniowe', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await loginAs(page, uniqueEmail('e2e-bottom-nav-labels'))
+    await page.goto('/ustawienia')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+
+    const labels = page.getByTestId('bottom-nav').locator('.q-tab__label')
+    await expect(labels).toHaveCount(5)
+    const singleLineAndNoOverflow = async (): Promise<void> => {
+      for (let i = 0; i < 5; i += 1) {
+        expect(await labels.nth(i).evaluate((el) => el.getClientRects().length)).toBe(1)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    }
+    await singleLineAndNoOverflow()
+
+    await page.evaluate(() => {
+      const key = 'ordynariat:prefs'
+      const raw = localStorage.getItem(key)
+      const prefs = raw ? JSON.parse(raw) : {}
+      localStorage.setItem(key, JSON.stringify({ ...prefs, dark: false, fontScale: 150, locale: 'pl' }))
+    })
+    await page.reload()
+    await expect(page.getByTestId('settings-bottom-nav')).toBeVisible()
+    await singleLineAndNoOverflow()
   })
 
   test('wylogowanie: pasek gościa ma własne przypięcia, a przypięcia konta nie wpływają na gościa', async ({

@@ -22,7 +22,7 @@ const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ t('settings.theme') }}</p>
-          <p class="text-body2">{{ ui.dark ? t('settings.themeDark') : t('settings.themeLight') }}</p>
+          <p class="text-body1">{{ ui.dark ? t('settings.themeDark') : t('settings.themeLight') }}</p>
         </div>
         <q-btn outline color="primary" no-caps :label="t('settings.toggleTheme')" @click="ui.toggleDark()" />
       </div>
@@ -33,7 +33,7 @@ const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
         <q-icon name="mdi-format-size" color="primary" size="28px" />
         <div class="col">
           <p class="text-body1 text-weight-bold">{{ t('settings.fontSize') }}</p>
-          <p class="text-caption text-grey-7">{{ t('settings.fontSizeHint') }}</p>
+          <p class="text-body1 text-grey-7">{{ t('settings.fontSizeHint') }}</p>
         </div>
         <q-select
           :model-value="ui.fontScale"
