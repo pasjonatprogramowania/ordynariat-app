@@ -51,6 +51,8 @@ import type {
   PilgrimageDocument,
   PilgrimageEvent,
   PlanDay,
+  Recording,
+  RecordingCategory,
   Prayer,
   PublicPilgrimage,
   PushSubscription,
@@ -86,6 +88,8 @@ import {
   pilgrimageDocumentRecordSchema,
   pilgrimageRecordSchema,
   planDayRecordSchema,
+  recordingCategoryRecordSchema,
+  recordingRecordSchema,
   prayerRecordSchema,
   publicPilgrimageRecordSchema,
   pushSubscriptionRecordSchema,
@@ -835,6 +839,61 @@ export const toRawPilgrimageDocument = (document: Partial<PilgrimageDocument>): 
     file_url: document.fileUrl,
     sort_order: document.sortOrder,
     is_published: document.isPublished,
+  })
+
+/* ------------------------------------------------------------------ */
+/* recording_categories, recordings - nagrania audio (ADR-0065)         */
+/* ------------------------------------------------------------------ */
+
+export const toRecordingCategory = (record: unknown): Result<RecordingCategory> => {
+  const parsed = recordingCategoryRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: text(raw.pilgrimage),
+    name: raw.name,
+    description: text(raw.description),
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawRecordingCategory = (category: Partial<RecordingCategory>): RawRecord =>
+  compact({
+    pilgrimage: category.pilgrimage,
+    name: category.name,
+    description: category.description,
+    sort_order: category.sortOrder,
+  })
+
+export const toRecording = (record: unknown): Result<Recording> => {
+  const parsed = recordingRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    category: raw.category,
+    title: raw.title,
+    description: text(raw.description),
+    sortOrder: number(raw.sort_order),
+    audio: text(raw.audio),
+    durationS: number(raw.duration_s),
+    sizeBytes: number(raw.size_bytes),
+    status: raw.status,
+    error: text(raw.error),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawRecording = (recording: Partial<Recording>): RawRecord =>
+  compact({
+    category: recording.category,
+    title: recording.title,
+    description: recording.description,
+    sort_order: recording.sortOrder,
   })
 
 /* ------------------------------------------------------------------ */

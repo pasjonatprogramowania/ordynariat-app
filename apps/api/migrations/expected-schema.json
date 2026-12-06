@@ -636,6 +636,25 @@
       "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
     },
+    "media_worker": {
+      "type": "auth",
+      "fields": {
+        "email": "email",
+        "emailVisibility": "bool",
+        "password": "password",
+        "tokenKey": "text",
+        "verified": "bool"
+      },
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_email_pbc_2976179674` ON `media_worker` (`email`) WHERE `email` != ''",
+        "CREATE UNIQUE INDEX `idx_tokenKey_pbc_2976179674` ON `media_worker` (`tokenKey`)"
+      ],
+      "listRule": null,
+      "viewRule": null,
+      "createRule": null,
+      "updateRule": null,
+      "deleteRule": null
+    },
     "news": {
       "type": "base",
       "fields": {
@@ -923,6 +942,65 @@
       "createRule": null,
       "updateRule": null,
       "deleteRule": null
+    },
+    "recording_categories": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "description": "text",
+        "name": "text",
+        "pilgrimage": "relation",
+        "sort_order": "number",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_recording_categories_pilgrimage` ON `recording_categories` (`pilgrimage`)"
+      ],
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.collectionName = \"users\" && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage))",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.collectionName = \"users\" && (pilgrimage = \"\" || pilgrimage = @request.auth.assigned_pilgrimage))",
+      "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
+    },
+    "recording_sources": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "file": "file",
+        "recording": "relation",
+        "updated": "autodate"
+      },
+      "indexes": ["CREATE INDEX `idx_recording_sources_recording` ON `recording_sources` (`recording`)"],
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && recording.category.pilgrimage = @request.auth.assigned_pilgrimage) || @request.auth.collectionName = \"media_worker\"",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && recording.category.pilgrimage = @request.auth.assigned_pilgrimage) || @request.auth.collectionName = \"media_worker\"",
+      "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && recording.category.pilgrimage = @request.auth.assigned_pilgrimage)",
+      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && recording.category.pilgrimage = @request.auth.assigned_pilgrimage)",
+      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && recording.category.pilgrimage = @request.auth.assigned_pilgrimage)"
+    },
+    "recordings": {
+      "type": "base",
+      "fields": {
+        "audio": "file",
+        "category": "relation",
+        "created": "autodate",
+        "description": "text",
+        "duration_s": "number",
+        "error": "text",
+        "size_bytes": "number",
+        "sort_order": "number",
+        "status": "select",
+        "title": "text",
+        "updated": "autodate"
+      },
+      "indexes": [
+        "CREATE INDEX `idx_recordings_category_status` ON `recordings` (`category`, `status`)",
+        "CREATE INDEX `idx_recordings_status` ON `recordings` (`status`)"
+      ],
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && category.pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.collectionName = \"users\" && status = \"ready\" && (category.pilgrimage = \"\" || category.pilgrimage = @request.auth.assigned_pilgrimage)) || @request.auth.collectionName = \"media_worker\"",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && category.pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.collectionName = \"users\" && status = \"ready\" && (category.pilgrimage = \"\" || category.pilgrimage = @request.auth.assigned_pilgrimage)) || @request.auth.collectionName = \"media_worker\"",
+      "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && category.pilgrimage = @request.auth.assigned_pilgrimage)",
+      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && category.pilgrimage = @request.auth.assigned_pilgrimage) || @request.auth.collectionName = \"media_worker\"",
+      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && category.pilgrimage = @request.auth.assigned_pilgrimage)"
     },
     "retention_reports": {
       "type": "base",

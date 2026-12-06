@@ -346,6 +346,36 @@ export interface PilgrimageDocument {
   updatedAt?: string
 }
 
+/** Kategoria nagrań (ADR-0065). Pusta `pilgrimage` = kategoria wspólna dla wszystkich pielgrzymek. */
+export interface RecordingCategory {
+  id: string
+  pilgrimage?: string
+  name: string
+  description?: string
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** Status konwersji nagrania (ADR-0065). Odtwarzane jest tylko `ready`. */
+export type RecordingStatus = 'pending' | 'processing' | 'ready' | 'failed'
+
+/** Nagranie (ADR-0065). `audio` to nazwa pliku m4a; URL składa API-klient. */
+export interface Recording {
+  id: string
+  category: string
+  title: string
+  description?: string
+  sortOrder?: number
+  audio?: string
+  durationS?: number
+  sizeBytes?: number
+  status: RecordingStatus
+  error?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
 /** Ogłoszenie pielgrzymki - treść publiczna po publikacji.
  * `image`/`file` to nazwy plików w storage PocketBase (ADR-0038);
  * `imageUrl`/`fileUrl` zostają jako fallback dla linków zewnętrznych. */
