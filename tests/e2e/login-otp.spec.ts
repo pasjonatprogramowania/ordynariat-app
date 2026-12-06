@@ -57,13 +57,13 @@ test.describe('logowanie OTP', () => {
     // dla adresu bez wysłanego kodu.
   })
 
-  test('przycisk Anuluj na /logowanie?redirect=/plan kieruje do /modlitwy bez aktywnego taba', async ({
+  test('przycisk "Kontynuuj bez logowania" na /logowanie?redirect=/plan kieruje do /modlitwy bez aktywnego taba', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/logowanie?redirect=/plan')
     await expect(page.locator('[data-testid="bottom-nav"] .q-tab--active')).toHaveCount(0)
-    await page.getByRole('link', { name: 'Anuluj' }).click()
+    await page.getByRole('link', { name: 'Kontynuuj bez logowania' }).click()
     await expect(page).toHaveURL(/\/modlitwy/)
   })
 

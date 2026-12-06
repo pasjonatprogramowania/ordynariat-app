@@ -164,7 +164,7 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "categoriesLabel": "Filtry kategorii punktów",
+    "categoriesLabel": "Filtry mapy — kategorie punktów",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
@@ -338,6 +338,7 @@
     "emailHint": "Na ten adres wyślemy jednorazowy kod",
     "sendCode": "Wyślij kod",
     "codeSent": "Jeśli ten adres jest w systemie, wysłaliśmy na niego kod",
+    "continueWithoutLogin": "Kontynuuj bez logowania",
     "codeLabel": "Kod z e-maila",
     "verify": "Zaloguj",
     "resend": "Wyślij kod ponownie",

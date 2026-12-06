@@ -8,6 +8,7 @@
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { AppNetwork, Quasar } from 'quasar'
+import langPl from 'quasar/lang/pl'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
@@ -158,6 +159,8 @@ export const bootstrap = async (): Promise<void> => {
   await yieldToMain()
 
   app.use(Quasar, {
+    // Quasar ustawia `<html lang>` z tego pakietu; bez niego nadpisuje `pl` na `en-US`.
+    lang: langPl,
     iconSet: pilgrimIconSet,
     config: quasarConfig,
     // Android WebView: `navigator.connection` nie ma addEventListener,

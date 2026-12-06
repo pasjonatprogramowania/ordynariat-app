@@ -5,7 +5,7 @@
  * Dialog nie zamyka się przypadkiem — użytkownik musi świadomie potwierdzić.
  */
 import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps<{
   /** Kod do jednorazowego pokazania (po konfiguracji lub resecie) — ma pierwszeństwo. */
@@ -22,10 +22,19 @@ const emit = defineEmits<{
   (e: 'reset'): void
 }>()
 
-const open = computed(() => Boolean(props.recoveryCode) || props.needsRecovery)
+const dismissed = ref(false)
+const open = computed(() => !dismissed.value && (Boolean(props.recoveryCode) || props.needsRecovery))
 const code = ref('')
 const confirmReset = ref(false)
 const copied = ref(false)
+
+// Nowy kod albo koniec stanu recovery ma znowu pokazać dialog.
+watch(
+  () => [props.recoveryCode, props.needsRecovery] as const,
+  ([recoveryCode, needsRecovery]) => {
+    if (recoveryCode || !needsRecovery) dismissed.value = false
+  },
+)
 
 const copy = async (): Promise<void> => {
   try {
@@ -121,6 +130,17 @@ const copy = async (): Promise<void> => {
             style="min-height: 44px"
             data-testid="e2ee-recover"
             @click="emit('recover', code)"
+          />
+        </QCardActions>
+        <QCardActions class="q-pa-md q-pt-none">
+          <QBtn
+            flat
+            no-caps
+            label="Później"
+            class="full-width"
+            style="min-height: 44px"
+            data-testid="e2ee-later"
+            @click="dismissed = true"
           />
         </QCardActions>
       </template>

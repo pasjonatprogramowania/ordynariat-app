@@ -89,8 +89,10 @@ const startDirectChat = async (userId: string) => {
     :realtime-connected="chat.realtimeConnected ?? true"
     :show-offline-banner="false"
     :loading="chat.loadingRooms"
+    :error="chat.error || ''"
     :pilgrimage-title="pilgrimage.active?.name || ''"
     @select-room="openRoom"
+    @retry="load"
     @open-new-direct="openNewDirectModal"
     @update-room-pref="
       (p: { roomId: string; folder: string; color: ChatRoomColor | '' }) =>
