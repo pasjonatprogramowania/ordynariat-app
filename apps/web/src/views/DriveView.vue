@@ -57,7 +57,11 @@ const fetchLinks = async (): Promise<void> => {
   try {
     const repos = await session.loadRepos()
     // `fresh: true` - linki mogą dojść w trakcie pielgrzymki; bez sieci repo zwraca ostatnią wersję.
-    const result = await repos.driveLinks.list(id, { fresh: true })
+    // `cacheScope` - cache per użytkownik, bo widoczność zależy od grup (ADR-0065).
+    const result = await repos.driveLinks.list(id, {
+      fresh: true,
+      cacheScope: session.user?.id,
+    })
     if (current !== requestId) return
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
@@ -65,6 +69,9 @@ const fetchLinks = async (): Promise<void> => {
     }
     links.value = result.data
     offlineFallback.value = result.stale === true
+  } catch {
+    // Dynamiczny import repo może odrzucić (np. brak chunku po offline) - pokaż błąd, nie pustkę.
+    if (current === requestId) error.value = t('common.error')
   } finally {
     if (current === requestId) loading.value = false
   }

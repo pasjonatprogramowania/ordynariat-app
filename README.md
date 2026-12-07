@@ -4,9 +4,10 @@ Monorepo aplikacji pielgrzymkowej Ordynariatu Polowego: **SPA/PWA dla pielgrzyma
 **panel administracyjny** w stylu Airtable/NocoDB oraz **backend** obsługujący
 wiele pielgrzymek równocześnie.
 
-> **Status: przebudowa struktury (etap 1).** Kod aplikacji pielgrzyma istnieje i działa
-> (katalog `legacy/pielgrzym-vue`). Docelowa struktura `apps/*` + `packages/*` +
-> `infra/*` jest dopiero tworzona — patrz sekcja [Stan projektu](#stan-projektu).
+> **Status: struktura docelowa `apps/*` + `packages/*` + `infra/*` jest wdrożona.**
+> Aplikacja pielgrzyma i panel organizatora działają w `apps/`; katalog
+> `legacy/pielgrzym-vue` jest tylko materiałem historycznym. Szczegóły:
+> sekcja [Stan projektu](#stan-projektu).
 
 ---
 
@@ -33,7 +34,7 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 | ------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
 | Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                           | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
 | Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
-| Frontend      | Vue 3 + Vite 7 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
+| Frontend      | Vue 3 + Vite 8.3 + TypeScript + Pinia                                 | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
 | Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
 | Routing       | Vue Router 4 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
 | Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |

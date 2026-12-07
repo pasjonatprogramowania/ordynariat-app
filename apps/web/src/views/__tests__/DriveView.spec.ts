@@ -12,6 +12,7 @@ const harness = vi.hoisted(() => {
   const repos = { driveLinks: { list: vi.fn() } }
   const session = {
     isAuthenticated: true,
+    user: { id: 'u1' },
     loadRepos: async () => repos,
   }
   return { repos, session, notifyCreateMock: vi.fn(), clipboardWriteMock: vi.fn() }
@@ -71,6 +72,7 @@ const setClipboard = (writeText: ((text: string) => Promise<void>) | undefined):
 
 beforeEach(() => {
   harness.session.isAuthenticated = true
+  harness.session.loadRepos = async () => harness.repos
   harness.repos.driveLinks.list.mockReset()
   harness.notifyCreateMock.mockReset()
   harness.clipboardWriteMock.mockReset()
@@ -90,7 +92,10 @@ describe('DriveView', () => {
 
     const wrapper = await mountDriveView()
 
-    expect(harness.repos.driveLinks.list).toHaveBeenCalledWith('p1', { fresh: true })
+    expect(harness.repos.driveLinks.list).toHaveBeenCalledWith('p1', {
+      fresh: true,
+      cacheScope: 'u1',
+    })
     expect(wrapper.findAll('[data-testid="drive-card"]')).toHaveLength(1)
     expect(wrapper.find('[data-testid="drive-card"]').text()).toContain('Nuty na Barkę')
     const open = wrapper.find('[data-testid="drive-open"]')
@@ -197,6 +202,18 @@ describe('DriveView', () => {
     const wrapper = await mountDriveView()
 
     expect(wrapper.find('[data-testid="drive-stale-hint"]').exists()).toBe(true)
+  })
+
+  it('błąd dynamicznego importu repo pokazuje komunikat zamiast cichej pustki', async () => {
+    harness.session.loadRepos = async () => {
+      throw new Error('chunk failed')
+    }
+
+    const wrapper = await mountDriveView()
+
+    expect(wrapper.find('[data-testid="drive-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="drive-error"]').text()).toContain('Nie udało się wczytać danych')
+    expect(wrapper.find('[data-testid="drive-empty"]').exists()).toBe(false)
   })
 
   it('ładowanie: aria-busy i status dla czytnika ekranu', async () => {

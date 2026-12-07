@@ -28,7 +28,7 @@ vi.mock('quasar', async (importOriginal) => {
 })
 
 const { sessionState, contextState, repos } = vi.hoisted(() => ({
-  sessionState: { canEdit: true, isStaff: true },
+  sessionState: { canEdit: true, isStaff: true, userId: 'u1' },
   contextState: {
     available: [{ id: 'p1', name: 'Pielgrzymka A' }],
     activeId: 'p1',
@@ -143,7 +143,10 @@ describe('DriveLinksView (panel admina)', () => {
   it('lista pokazuje grupy przy linku; link bez grup ma etykietę „Wszyscy”', async () => {
     const wrapper = await mountView()
 
-    expect(repos.driveLinks.list).toHaveBeenCalledWith('p1', { fresh: true })
+    expect(repos.driveLinks.list).toHaveBeenCalledWith('p1', {
+      fresh: true,
+      cacheScope: 'u1',
+    })
     const rows = wrapper.findAll('[data-testid="drive-admin-row"]')
     expect(rows).toHaveLength(2)
     expect(at(rows, 0).text()).toContain('Nuty grupy A')

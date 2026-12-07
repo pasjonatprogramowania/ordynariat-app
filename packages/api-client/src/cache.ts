@@ -4,6 +4,8 @@
  *
  * UWAGA (ADR-0005 pkt 2, ADR-0010 § 6): przez cache PRZECHODZĄ WYŁĄCZNIE treści
  * publiczne pielgrzymki (plan, pieśni, modlitwy, punkty mapy, grupy, pielgrzymki).
+ * Wyjątek: `drive_links` to treść scope'owana po API; web dokłada do klucza id
+ * użytkownika, więc cache jednego pielgrzyma nie jest czytany przez innego.
  * Dane osobowe (uczestnicy, ulubione, własne punkty, logi dostępu, token sesji)
  * NIGDY nie są cache'owane - repozytoria danych osobowych nie wołają `cachedResult`.
  *

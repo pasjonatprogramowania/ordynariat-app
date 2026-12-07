@@ -63,7 +63,10 @@ const fetchAll = async (): Promise<void> => {
   selectedIds.value = []
   try {
     const [linksResult, groupsResult] = await Promise.all([
-      adminRepos.driveLinks.list(pilgrimageId.value, { fresh: true }),
+      adminRepos.driveLinks.list(pilgrimageId.value, {
+        fresh: true,
+        cacheScope: session.userId ?? undefined,
+      }),
       adminRepos.groups.listPage(pilgrimageId.value, { perPage: 200 }),
     ])
     if (!linksResult.ok) {

@@ -22,7 +22,7 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | `npm run test -- --project shared` | jeden projekt Vitest | `npm ci` |
 | `npm run test:watch` | tryb watch | `npm ci` |
 | `npm run test:coverage` | pokrycie v8 + bramka `scripts/check-coverage.mjs` | `npm ci` |
-| `npm run test:integration` | `node:test` + testy `*.integration.spec.ts`; harness sam startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.5) |
+| `npm run test:integration` | `node:test` (pliki `*.test.mjs`) + Vitest (`vitest.integration.config.ts`); harness startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.5) |
 | `npm run test:e2e` | Playwright | pełny stos (web + admin + API + Caddy) |
 | `node scripts/check-seeds.mjs` | skan PII i sekretów | `npm ci` |
 | `node scripts/check-mocks-vs-api.mjs` | zgodność fikstur MSW z API | działające API + konto admina |

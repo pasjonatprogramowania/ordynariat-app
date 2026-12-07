@@ -126,6 +126,8 @@ export interface ListOptions {
   category?: string
   /** Pobierz z sieci, nawet gdy cache jest świeży (po powrocie łącza). */
   fresh?: boolean
+  /** Dodatkowy zakres klucza cache (np. id użytkownika), gdy widoczność zależy od zalogowanego. */
+  cacheScope?: string
 }
 
 /** Pliki do wysyłki multipart razem z rekordem (nazwa pola -> Blob). */
@@ -909,21 +911,35 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
 /* ------------------------------------------------------------------ */
 
-/** Linki do zasobów zewnętrznych per grupa (ADR-0065). Zakres widoczności wymusza API (reguły `drive_links`). */
+/** Linki do zasobów zewnętrznych per grupa (ADR-0065). Zakres widoczności wymusza API (reguły `drive_links`).
+ * Cache jest scopowany per pielgrzymka i (w web) per użytkownik, bo widoczność zależy od grup. */
 export class DriveLinksRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<DriveLink[]>> {
+    const scope = options.cacheScope ? `${pilgrimageId}:${options.cacheScope}` : pilgrimageId
     return cachedResult(
       COLLECTIONS.driveLinks,
-      pilgrimageId,
-      async () =>
-        this.listRecords(COLLECTIONS.driveLinks, toDriveLink, {
-          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.driveLinks] ?? 100),
-          sort: options.sort ?? 'sort_order,created',
-          filter: options.filter ?? pilgrimageFilter(pilgrimageId),
-        }),
+      scope,
+      () => this.listAll(pilgrimageId, options),
       this.cacheNamespace,
       { fresh: options.fresh === true },
     )
+  }
+
+  /** Pobiera wszystkie strony, żeby lista i zaznaczanie nie ucinały się na pierwszej setce. */
+  private async listAll(pilgrimageId: string, options: ListOptions): Promise<Result<DriveLink[]>> {
+    const perPage = 200
+    const all: DriveLink[] = []
+    for (let page = 1; ; page += 1) {
+      const result = await this.listRecords(COLLECTIONS.driveLinks, toDriveLink, {
+        page,
+        perPage,
+        sort: options.sort ?? 'sort_order,created',
+        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+      })
+      if (!result.ok) return result
+      all.push(...result.data)
+      if (result.data.length < perPage) return ok(all)
+    }
   }
 
   async create(input: DriveLinkFormInput): Promise<Result<DriveLink>> {

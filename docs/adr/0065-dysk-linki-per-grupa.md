@@ -52,6 +52,7 @@ Uzasadnienie elementów:
 ### Negatywne / koszty
 - Reguły z relacją multi są dłuższe i trudniejsze do czytania. Każda zmiana wymaga testu integracyjnego na PocketBase 0.40.5.
 - Pole `url` jako tekst nie daje walidacji formatu, którą oferuje typ `url`. Dokładnie tyle samo sprawdza wzorzec; szczegółową walidację DNS i dostępności linku pominięto.
+- **Cache linków a grupy.** Web scopuje cache `drive_links` dodatkowo po id użytkownika i czyści go przy wylogowaniu/zmianie pielgrzymki. Zmiana przynależności do grupy w trybie offline pozostaje widoczna do najbliższego odświeżenia (TTL 10 min) — to świadomy koszt offline.
 - Admin pielgrzymki P1 może przez bezpośrednie wywołanie API przypisać grupę z P2. Link nadal należy do P1 i nie jest widoczny dla pielgrzymów P2, ale to wada integralności danych. Naprawa wymaga reguły porównującej `groups.pilgrimage` z `pilgrimage` (zapisać w kolejnym ADR, gdy będzie potrzebna).
 
 ### Neutralne
