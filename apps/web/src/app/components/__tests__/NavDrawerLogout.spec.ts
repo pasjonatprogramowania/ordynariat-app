@@ -60,27 +60,32 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+const mountDrawer = async (): Promise<VueWrapper> => {
+  const mounted = mount(NavDrawer, {
+    attachTo: document.body,
+    global: {
+      plugins: [Quasar, i18n],
+      components: {
+        QBtn,
+        QCard,
+        QCardActions,
+        QCardSection,
+        QDialog,
+        QIcon,
+        QItem,
+        QItemSection,
+        QList,
+        QSeparator,
+      },
+    },
+  })
+  await flushPromises()
+  return mounted
+}
+
 describe('NavDrawer: wylogowanie', () => {
   it('czyści sesję i prowadzi na publiczne logowanie', async () => {
-    wrapper = mount(NavDrawer, {
-      attachTo: document.body,
-      global: {
-        plugins: [Quasar, i18n],
-        components: {
-          QBtn,
-          QCard,
-          QCardActions,
-          QCardSection,
-          QDialog,
-          QIcon,
-          QItem,
-          QItemSection,
-          QList,
-          QSeparator,
-        },
-      },
-    })
-    await flushPromises()
+    wrapper = await mountDrawer()
 
     byText('.q-item', 'Wyloguj')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await nextTick()
@@ -97,5 +102,14 @@ describe('NavDrawer: wylogowanie', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1)
     expect(replaceMock).toHaveBeenCalledTimes(1)
     expect(replaceMock).toHaveBeenCalledWith({ name: 'logowanie' })
+  })
+})
+
+describe('NavDrawer: instalacja aplikacji', () => {
+  it('pokazuje pozycję prowadzącą do instrukcji instalacji', async () => {
+    wrapper = await mountDrawer()
+
+    const item = wrapper.get('[data-testid="nav-install"]')
+    expect(item.text()).toContain('Zainstaluj aplikację')
   })
 })

@@ -8,11 +8,14 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useFeedbackStore } from '@/stores/feedback'
 import { useSessionStore } from '@/stores/session'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
 const feedback = useFeedbackStore()
+/** W APK instalacja PWA nie ma sensu - pozycja tylko w wersji web. */
+const inNativeApp = isCordovaApp()
 
 const confirmLogout = ref(false)
 
@@ -62,6 +65,10 @@ const logout = async (): Promise<void> => {
     <q-item clickable :to="{ name: 'zapisane-offline' }">
       <q-item-section avatar><q-icon name="mdi-download" /></q-item-section>
       <q-item-section>{{ t('offline.title') }}</q-item-section>
+    </q-item>
+    <q-item v-if="!inNativeApp" clickable :to="{ name: 'zainstaluj' }" data-testid="nav-install">
+      <q-item-section avatar><q-icon name="mdi-cellphone-arrow-down" /></q-item-section>
+      <q-item-section>{{ t('nav.install') }}</q-item-section>
     </q-item>
     <q-item
       v-if="feedback.anonymousEnabled && session.isAuthenticated"
