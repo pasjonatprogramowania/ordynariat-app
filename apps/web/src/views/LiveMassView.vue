@@ -88,6 +88,11 @@ function confirmClearModels(): void {
   clearModels()
 }
 
+function resumeScroll(): void {
+  autoScroll.value = true
+  scrollToLatest(panel.value)
+}
+
 onMounted(checkModels)
 </script>
 
@@ -311,10 +316,7 @@ onMounted(checkModels)
             icon="mdi-arrow-down"
             :label="t('liveMass.autoScroll')"
             data-testid="live-mass-autoscroll"
-            @click="
-              autoScroll = true
-              scrollToLatest(panel)
-            "
+            @click="resumeScroll"
           />
         </div>
         <div class="row items-center q-gutter-sm">
