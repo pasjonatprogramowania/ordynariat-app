@@ -4,7 +4,8 @@
 // `cascadeDelete`: usunięcie nagrania kasuje oryginał.
 const SUPER = '@request.auth.is_superadmin = true'
 const WORKER = '@request.auth.collectionName = "media_worker"'
-const ADMIN_OF = (field) => `(@request.auth.role = "admin" && ${field} = @request.auth.assigned_pilgrimage)`
+const ADMIN_OF = (field) =>
+  `(@request.auth.role = "admin" && @request.auth.assigned_pilgrimage != "" && ${field} = @request.auth.assigned_pilgrimage)`
 const ADMIN_OWN = `${ADMIN_OF('recording.category.pilgrimage')}`
 const READ = `${SUPER} || ${ADMIN_OWN} || ${WORKER}`
 const WRITE = `${SUPER} || ${ADMIN_OWN}`

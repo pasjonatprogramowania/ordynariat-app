@@ -13,8 +13,10 @@ const logInfo = (message) => process.stdout.write(`${message}\n`)
 const logError = (message) => process.stderr.write(`${message}\n`)
 
 if (!email || !password) {
-  logError('[media-worker] brak PB_MEDIA_WORKER_EMAIL/PB_MEDIA_WORKER_PASSWORD - kończę.')
-  process.exit(1)
+  logError('[media-worker] brak PB_MEDIA_WORKER_EMAIL/PB_MEDIA_WORKER_PASSWORD - worker pozostaje bezczynny.')
+  // Bez sekretów nie ma czego robić; nie wychodzimy z kodem 1, żeby `restart: unless-stopped`
+  // nie wpadał w pętlę restartów na lokalnym stacku bez konfiguracji.
+  await new Promise(() => {})
 }
 
 const client = createPbClient({ baseUrl })
@@ -41,6 +43,8 @@ for (;;) {
       try {
         await client.login(email, password)
         logInfo('[media-worker] ponowne logowanie po wygaśnięciu tokenu.')
+        const reset = await recoverStuck(client)
+        if (reset > 0) logInfo(`[media-worker] cofnięto do pending: ${reset}`)
       } catch (loginError) {
         logError(`[media-worker] ponowne logowanie nieudane: ${loginError.message}`)
       }

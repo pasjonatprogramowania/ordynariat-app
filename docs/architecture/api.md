@@ -699,8 +699,8 @@ curl -sS "$BASE/api/collections/recording_categories/records?perPage=10" \
 ```bash
 # api-example: recordings-list
 # expected: 200
-# Nagrania (ADR-0065). Pielgrzym widzi wyłącznie status `ready`; status konwersji
-# zmienia wyłącznie worker (konto `media_worker`).
+# Nagrania (ADR-0065). Pielgrzym widzi wyłącznie status `ready`; administracja
+# tworzy i ponawia `pending`, a worker wykonuje przejścia `pending -> processing -> ready | failed`.
 curl -sS "$BASE/api/collections/recordings/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
 ```

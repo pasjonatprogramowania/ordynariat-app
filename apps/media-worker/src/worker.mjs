@@ -13,6 +13,9 @@ import { convertToAac, ConversionError } from './convert.mjs'
 
 const ERROR_LIMIT = 500
 const GENERIC_ERROR = 'nieoczekiwany błąd konwersji'
+// Timeouty: API odpowiada szybko, plik oryginału może mieć 200 MB.
+const REQUEST_TIMEOUT_MS = 30_000
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 
 /**
  * Czy błąd klienta oznacza odrzucone poświadczenie (PocketBase: 401/403).
@@ -45,7 +48,12 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
       headers['Content-Type'] = 'application/json'
       body = JSON.stringify(json)
     }
-    const res = await fetch(`${base}${path}`, { method, headers, body })
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
     if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`)
     return res.status === 204 ? null : res.json()
   }
@@ -110,7 +118,7 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
     async downloadSource(source, destination) {
       const fileToken = (await request('POST', '/api/files/token')).token
       const url = `${base}/api/files/recording_sources/${source.id}/${encodeURIComponent(source.file)}?token=${encodeURIComponent(fileToken)}`
-      const res = await fetch(url)
+      const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
       // Strumień zamiast `arrayBuffer`: oryginał może mieć 200 MB, a kontener ma 512 MB.
       if (!res.ok || !res.body) throw new Error(`pobranie oryginału → ${res.status}`)
       await pipeline(Readable.fromWeb(res.body), createWriteStream(destination))
@@ -148,6 +156,8 @@ export async function processRecording(client, recording, { workDir, convert = c
     await client.patchRecording(recording.id, form)
     return 'ready'
   } catch (error) {
+    // 401/403: nie oznaczaj jako failed - pętla zaloguje się ponownie i cofnie processing.
+    if (isAuthError(error)) throw error
     // Komunikat dla administracji: bez ścieżek katalogu roboczego serwera.
     const raw = error instanceof ConversionError ? error.message.split(dir).join('plik') : GENERIC_ERROR
     await client.patchRecording(recording.id, { status: 'failed', error: raw.slice(0, ERROR_LIMIT) })
@@ -175,7 +185,9 @@ export async function runOnce(
       const outcome = await processRecording(client, recording, { workDir, convert })
       if (outcome === 'ready') summary.processed += 1
       else summary.failed += 1
-    } catch {
+    } catch (error) {
+      // Błąd poświadczeń musi dotrzeć do pętli, żeby ponowić logowanie.
+      if (isAuthError(error)) throw error
       // Błąd zapisu statusu (sieć): nagranie zostaje w `processing` i wróci po restarcie.
       summary.failed += 1
     }

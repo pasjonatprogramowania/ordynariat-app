@@ -5,13 +5,13 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Notify } from 'quasar'
+import { Notify, useQuasar } from 'quasar'
 import type { Recording, RecordingCategory } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminViewModeStore } from '@/stores/viewMode'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
-import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { uploadRecordings } from '@/features/recordings/uploadRecordings'
 
 /** Co ile sekund odświeżać listę, gdy któreś nagranie czeka na konwersję lub jest w toku. */
@@ -20,8 +20,12 @@ const POLL_INTERVAL_MS = 5000
 const { t } = useI18n()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
-const { isGrid } = useResponsiveTable()
-const canEdit = computed(() => session.canEdit)
+const viewMode = useAdminViewModeStore()
+const $q = useQuasar()
+// Karty zastępują tabelę także na tabletach: tabela z pięcioma akcjami nie mieści się w kolumnie 8/12.
+const isGrid = computed(() => $q.screen.lt.lg)
+/** Podgląd pielgrzyma jest read-only - akcje zapisu są ukryte. */
+const canEdit = computed(() => session.canEdit && !viewMode.isPreview)
 const pilgrimageId = computed(() => context.activeId)
 
 const categories = ref<RecordingCategory[]>([])
@@ -30,9 +34,13 @@ const recordingsByCategory = ref<Record<string, Recording[]>>({})
 const selectedCategoryId = ref<string | null>(null)
 const loading = ref(false)
 const error = ref('')
+/** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
+let loadRequest = 0
 const selected = ref<Recording[]>([])
 const pendingFiles = ref<File[]>([])
 const uploading = ref(false)
+/** Blokada przestawiania kolejności - dwa szybkie kliknięcia nie mogą wysłać sprzecznych zapisów. */
+const sortBusy = ref(false)
 
 /** Kategorie wspólne (`pilgrimage` puste) zarządza wyłącznie superadmin (ADR-0065 pkt 4). */
 const isSuperadmin = computed(() => session.isSuperadmin === true)
@@ -55,6 +63,9 @@ const categoryName = ref('')
 const categoryShared = ref(false)
 const categoryDeleteTarget = ref<RecordingCategory | null>(null)
 const bulkDialog = ref(false)
+/** Pojedyncze usunięcie nie może współdzielić `selected` - anulowanie nie może otwierać paska zbiorczego. */
+const deleteTarget = ref<Recording | null>(null)
+const bulkBusy = ref(false)
 
 const byOrder = (a: { sortOrder?: number }, b: { sortOrder?: number }): number =>
   (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
@@ -82,12 +93,14 @@ const toggleRow = (row: Recording, value: boolean): void => {
 }
 
 /** Treść potwierdzenia: pojedyncze nagranie podaje tytuł, zaznaczone wiele - liczbę. */
-const deleteMessage = computed<string>(() => {
-  const only = selected.value.length === 1 ? selected.value[0] : undefined
-  return only
-    ? t('recordings.deleteRecordingConfirm', { title: only.title })
-    : t('recordings.bulkDeleteConfirm', { count: selected.value.length })
-})
+const deleteMessage = computed<string>(() =>
+  deleteTarget.value
+    ? t('recordings.deleteRecordingConfirm', { title: deleteTarget.value.title })
+    : t('bulk.deleteConfirm', { count: selected.value.length }),
+)
+const deleteTitle = computed<string>(() =>
+  deleteTarget.value ? t('recordings.deleteRecording') : t('bulk.deleteTitle'),
+)
 
 const hasPending = computed(() =>
   Object.values(recordingsByCategory.value).some((list) =>
@@ -96,9 +109,27 @@ const hasPending = computed(() =>
 )
 
 const columns = computed(() => [
-  { name: 'title', label: t('recordings.titleColumn'), field: 'title', align: 'left' as const },
-  { name: 'status', label: t('recordings.statusColumn'), field: 'status', align: 'left' as const },
-  { name: 'actions', label: t('recordings.actionsColumn'), field: 'id', align: 'right' as const },
+  {
+    name: 'title',
+    label: t('recordings.titleColumn'),
+    field: 'title',
+    align: 'left' as const,
+    style: 'width: 40%',
+  },
+  {
+    name: 'status',
+    label: t('recordings.statusColumn'),
+    field: 'status',
+    align: 'left' as const,
+    style: 'width: 20%',
+  },
+  {
+    name: 'actions',
+    label: t('recordings.actionsColumn'),
+    field: 'id',
+    align: 'right' as const,
+    style: 'width: 40%',
+  },
 ])
 
 const statusColor = (status: Recording['status']): string =>
@@ -109,13 +140,15 @@ const notify = (type: 'positive' | 'negative' | 'warning', message: string): voi
 }
 
 /** Wczytuje kategorie i nagrania wszystkich kategorii pielgrzymki, z pominięciem cache. */
-const loadAll = async (): Promise<void> => {
+const loadAll = async (silent = false): Promise<void> => {
   const id = pilgrimageId.value
   if (!id) return
-  loading.value = true
+  const request = ++loadRequest
+  if (!silent) loading.value = true
   error.value = ''
   try {
     const result = await adminRepos.recordings.listCategories(id, { fresh: true })
+    if (request !== loadRequest) return
     if (!result.ok) {
       error.value = result.error.message || t('recordings.failed')
       return
@@ -124,6 +157,7 @@ const loadAll = async (): Promise<void> => {
     const lists = await Promise.all(
       categories.value.map((category) => adminRepos.recordings.listRecordings(category.id, { fresh: true })),
     )
+    if (request !== loadRequest) return
     const next: Record<string, Recording[]> = {}
     categories.value.forEach((category, index) => {
       const list = lists[index]
@@ -133,8 +167,11 @@ const loadAll = async (): Promise<void> => {
     if (!categories.value.some((category) => category.id === selectedCategoryId.value)) {
       selectedCategoryId.value = categories.value[0]?.id ?? null
     }
+    // Zaznaczenie nie może wskazywać rekordów, których już nie ma po odświeżeniu.
+    const visibleIds = new Set(Object.values(next).flatMap((rows) => rows.map((row) => row.id)))
+    selected.value = selected.value.filter((recording) => visibleIds.has(recording.id))
   } finally {
-    loading.value = false
+    if (request === loadRequest && !silent) loading.value = false
   }
 }
 
@@ -151,7 +188,14 @@ const openCategoryDialog = (category?: RecordingCategory): void => {
 
 const saveCategory = async (): Promise<void> => {
   const name = categoryName.value.trim()
-  if (!name) return
+  if (!name) {
+    notify('negative', t('recordings.nameRequired'))
+    return
+  }
+  if (name.length > 200) {
+    notify('negative', t('recordings.nameTooLong'))
+    return
+  }
   if (categoryShared.value && !isSuperadmin.value) {
     notify('negative', t('recordings.sharedSuperadminOnly'))
     return
@@ -177,26 +221,45 @@ const confirmDeleteCategory = async (): Promise<void> => {
   categoryDeleteTarget.value = null
   if (!target) return
   const result = await adminRepos.recordings.removeCategory(target.id)
-  notify(result.ok ? 'positive' : 'negative', result.ok ? t('recordings.saved') : t('recordings.failed'))
+  if (!result.ok) {
+    notify('negative', result.error.message || t('recordings.failed'))
+    return
+  }
+  notify('positive', t('recordings.saved'))
   await loadAll()
 }
 
 type Update = (id: string, sortOrder: number) => Promise<{ ok: boolean }>
 
-/** Zamienia kolejność dwóch sąsiednich pozycji; wartości to pozycje w wyświetlanej liście. */
+/** Przesuwa pozycję o jedno miejsce i zapisuje spójne `sortOrder` dla całej listy. */
 const swapWithNeighbour = async (
   list: Array<{ id: string }>,
   index: number,
   direction: -1 | 1,
   update: Update,
 ): Promise<void> => {
-  const item = list[index]
-  const neighbour = list[index + direction]
-  if (!item || !neighbour) return
-  const first = await update(item.id, index + direction)
-  const second = await update(neighbour.id, index)
-  if (!first.ok || !second.ok) notify('negative', t('recordings.failed'))
-  await loadAll()
+  if (sortBusy.value) return
+  const target = index + direction
+  if (!list[index] || !list[target]) return
+  const reordered = [...list]
+  const moved = reordered.splice(index, 1)[0]
+  if (!moved) return
+  reordered.splice(target, 0, moved)
+  sortBusy.value = true
+  try {
+    for (let position = 0; position < reordered.length; position += 1) {
+      const item = reordered[position]
+      if (!item || item.id === list[position]?.id) continue
+      const result = await update(item.id, position)
+      if (!result.ok) {
+        notify('negative', t('recordings.failed'))
+        break
+      }
+    }
+    await loadAll(true)
+  } finally {
+    sortBusy.value = false
+  }
 }
 
 const moveRecording = (index: number, direction: -1 | 1): Promise<void> =>
@@ -230,10 +293,23 @@ const openEdit = (recording: Recording): void => {
 const saveEdit = async (): Promise<void> => {
   const target = editTarget.value
   const title = editTitle.value.trim()
-  if (!target || !title) return
+  const description = editDescription.value.trim()
+  if (!target) return
+  if (!title) {
+    notify('negative', t('recordings.titleRequired'))
+    return
+  }
+  if (title.length > 200) {
+    notify('negative', t('recordings.titleTooLong'))
+    return
+  }
+  if (description.length > 1000) {
+    notify('negative', t('recordings.descriptionTooLong'))
+    return
+  }
   const result = await adminRepos.recordings.updateRecording(target.id, {
     title,
-    description: editDescription.value.trim(),
+    description,
   })
   if (!result.ok) {
     notify('negative', result.error.message || t('recordings.failed'))
@@ -246,22 +322,31 @@ const saveEdit = async (): Promise<void> => {
 
 const deleteSelected = async (): Promise<void> => {
   bulkDialog.value = false
+  if (bulkBusy.value) return
+  bulkBusy.value = true
+  const targets = deleteTarget.value ? [deleteTarget.value] : [...selected.value]
   let failed = 0
-  for (const recording of selected.value) {
-    const result = await adminRepos.recordings.removeRecording(recording.id)
-    if (!result.ok) failed += 1
+  try {
+    for (const recording of targets) {
+      const result = await adminRepos.recordings.removeRecording(recording.id)
+      if (!result.ok) failed += 1
+    }
+  } finally {
+    bulkBusy.value = false
+    deleteTarget.value = null
   }
   selected.value = []
-  if (failed > 0) notify('negative', t('recordings.failed'))
-  await loadAll()
+  if (failed > 0) notify('negative', t('bulk.failed', { count: failed }))
+  await loadAll(true)
 }
 
 const askDeleteOne = (recording: Recording): void => {
-  selected.value = [recording]
+  deleteTarget.value = recording
   bulkDialog.value = true
 }
 
 const upload = async (): Promise<void> => {
+  if (uploading.value) return
   const categoryId = selectedCategoryId.value
   if (!categoryId || pendingFiles.value.length === 0) return
   uploading.value = true
@@ -270,13 +355,24 @@ const upload = async (): Promise<void> => {
     const outcomes = await uploadRecordings(adminRepos.recordings, categoryId, pendingFiles.value, {
       nextSortOrder,
     })
-    const failed = outcomes.filter((outcome) => outcome.status === 'failed').length
+    const failedOutcomes = outcomes.filter((outcome) => outcome.status === 'failed')
     notify(
-      failed > 0 ? 'warning' : 'positive',
-      t('recordings.uploadDone', { ok: outcomes.length - failed, failed }),
+      failedOutcomes.length > 0 ? 'warning' : 'positive',
+      t('recordings.uploadDone', {
+        ok: outcomes.length - failedOutcomes.length,
+        failed: failedOutcomes.length,
+      }),
     )
+    if (failedOutcomes.length > 0) {
+      notify(
+        'negative',
+        t('recordings.uploadFailures', {
+          files: failedOutcomes.map((outcome) => outcome.fileName).join(', '),
+        }),
+      )
+    }
     pendingFiles.value = []
-    await loadAll()
+    await loadAll(true)
   } finally {
     uploading.value = false
   }
@@ -287,7 +383,7 @@ let pollTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void loadAll()
   pollTimer = setInterval(() => {
-    if (hasPending.value) void loadAll()
+    if (hasPending.value) void loadAll(true)
   }, POLL_INTERVAL_MS)
 })
 
@@ -337,17 +433,29 @@ onBeforeUnmount(() => {
           <q-item
             v-for="(category, index) in categories"
             :key="category.id"
-            clickable
             :active="category.id === selectedCategoryId"
             :data-testid="`admin-recording-category-${category.id}`"
-            @click="selectedCategoryId = category.id"
           >
             <q-item-section>
-              <q-item-label>{{ category.name }}</q-item-label>
-              <q-item-label caption>{{ countOf(category.id) }}</q-item-label>
+              <q-btn
+                flat
+                no-caps
+                align="left"
+                class="category-select full-width touch-target"
+                :aria-pressed="category.id === selectedCategoryId ? 'true' : 'false'"
+                :data-testid="`admin-recording-category-select-${category.id}`"
+                @click="selectedCategoryId = category.id"
+              >
+                <span class="column items-start">
+                  <span class="text-body1">{{ category.name }}</span>
+                  <span class="text-caption">
+                    {{ t('recordings.categoryCount', { count: countOf(category.id) }, countOf(category.id)) }}
+                  </span>
+                </span>
+              </q-btn>
             </q-item-section>
             <q-item-section v-if="canManageCategory(category)" side>
-              <div class="row no-wrap">
+              <div class="row">
                 <q-btn
                   flat
                   round
@@ -445,9 +553,10 @@ onBeforeUnmount(() => {
           :rows="recordings"
           :columns="columns"
           row-key="id"
-          selection="multiple"
+          :selection="canManageRecordings ? 'multiple' : 'none'"
           flat
           bordered
+          wrap-cells
           hide-bottom
           :grid="isGrid"
           :loading="loading"
@@ -455,9 +564,10 @@ onBeforeUnmount(() => {
         >
           <template #item="props">
             <ResponsiveTableCard :title="props.row.title" :testid="`admin-recording-row-${props.row.id}`">
-              <template #select>
+              <template v-if="canManageRecordings" #select>
                 <q-checkbox
                   :model-value="isSelected(props.row)"
+                  :aria-label="t('recordings.selectRecording', { title: props.row.title })"
                   style="min-width: 44px; min-height: 44px"
                   @update:model-value="(value) => toggleRow(props.row, Boolean(value))"
                 />
@@ -474,7 +584,7 @@ onBeforeUnmount(() => {
                   round
                   class="touch-target"
                   icon="mdi-chevron-up"
-                  :disable="props.rowIndex === 0"
+                  :disable="sortBusy || props.rowIndex === 0"
                   :aria-label="t('recordings.moveUp')"
                   :data-testid="`admin-recording-move-up-${props.row.id}`"
                   @click="moveRecording(props.rowIndex, -1)"
@@ -484,7 +594,7 @@ onBeforeUnmount(() => {
                   round
                   class="touch-target"
                   icon="mdi-chevron-down"
-                  :disable="props.rowIndex === recordings.length - 1"
+                  :disable="sortBusy || props.rowIndex === recordings.length - 1"
                   :aria-label="t('recordings.moveDown')"
                   :data-testid="`admin-recording-move-down-${props.row.id}`"
                   @click="moveRecording(props.rowIndex, 1)"
@@ -528,6 +638,9 @@ onBeforeUnmount(() => {
           <template #body-cell-title="props">
             <q-td :props="props">
               <span :data-testid="`admin-recording-row-${props.row.id}`">{{ props.row.title }}</span>
+              <div v-if="props.row.error" class="text-caption text-negative recording-error">
+                {{ props.row.error }}
+              </div>
             </q-td>
           </template>
           <template #body-cell-status="props">
@@ -535,7 +648,6 @@ onBeforeUnmount(() => {
               <q-chip dense :color="statusColor(props.row.status)" text-color="white">
                 {{ t(`recordings.status.${props.row.status}`) }}
               </q-chip>
-              <div v-if="props.row.error" class="text-caption text-negative">{{ props.row.error }}</div>
             </q-td>
           </template>
           <template #body-cell-actions="props">
@@ -543,29 +655,32 @@ onBeforeUnmount(() => {
               <template v-if="canManageRecordings">
                 <q-btn
                   flat
-                  round
+                  no-caps
                   class="touch-target"
                   icon="mdi-chevron-up"
-                  :disable="props.rowIndex === 0"
+                  :label="t('recordings.moveUp')"
+                  :disable="sortBusy || props.rowIndex === 0"
                   :aria-label="t('recordings.moveUp')"
                   :data-testid="`admin-recording-move-up-${props.row.id}`"
                   @click="moveRecording(props.rowIndex, -1)"
                 />
                 <q-btn
                   flat
-                  round
+                  no-caps
                   class="touch-target"
                   icon="mdi-chevron-down"
-                  :disable="props.rowIndex === recordings.length - 1"
+                  :label="t('recordings.moveDown')"
+                  :disable="sortBusy || props.rowIndex === recordings.length - 1"
                   :aria-label="t('recordings.moveDown')"
                   :data-testid="`admin-recording-move-down-${props.row.id}`"
                   @click="moveRecording(props.rowIndex, 1)"
                 />
                 <q-btn
                   flat
-                  round
+                  no-caps
                   class="touch-target"
                   icon="mdi-pencil-outline"
+                  :label="t('recordings.editRecording')"
                   :aria-label="t('recordings.editRecording')"
                   :data-testid="`admin-recording-edit-${props.row.id}`"
                   @click="openEdit(props.row)"
@@ -573,20 +688,22 @@ onBeforeUnmount(() => {
                 <q-btn
                   v-if="props.row.status === 'failed'"
                   flat
-                  round
+                  no-caps
                   color="warning"
                   class="touch-target"
                   icon="mdi-refresh"
+                  :label="t('recordings.retry')"
                   :aria-label="t('recordings.retry')"
                   :data-testid="`admin-recording-retry-${props.row.id}`"
                   @click="retry(props.row)"
                 />
                 <q-btn
                   flat
-                  round
+                  no-caps
                   color="negative"
                   class="touch-target"
                   icon="mdi-delete-outline"
+                  :label="t('recordings.deleteRecording')"
                   :aria-label="t('recordings.deleteRecording')"
                   :data-testid="`admin-recording-delete-${props.row.id}`"
                   @click="askDeleteOne(props.row)"
@@ -699,8 +816,9 @@ onBeforeUnmount(() => {
       </q-card>
     </q-dialog>
 
-    <q-dialog v-model="bulkDialog">
+    <q-dialog v-model="bulkDialog" @hide="deleteTarget = null">
       <q-card style="min-width: 320px">
+        <q-card-section class="text-h6">{{ deleteTitle }}</q-card-section>
         <q-card-section>{{ deleteMessage }}</q-card-section>
         <q-card-actions align="right">
           <q-btn v-close-popup flat no-caps class="touch-target" :label="t('common.cancel')" />
@@ -709,7 +827,8 @@ onBeforeUnmount(() => {
             no-caps
             color="negative"
             class="touch-target"
-            :label="t('recordings.bulkDelete')"
+            :label="deleteTarget ? t('recordings.deleteRecording') : t('bulk.delete')"
+            :loading="bulkBusy"
             data-testid="admin-recordings-bulk-confirm"
             @click="deleteSelected"
           />
@@ -723,5 +842,20 @@ onBeforeUnmount(() => {
 .touch-target {
   min-width: 44px;
   min-height: 44px;
+}
+
+.recording-error {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.category-select {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.category-select :deep(.q-btn__content) {
+  justify-content: flex-start;
+  text-align: left;
 }
 </style>

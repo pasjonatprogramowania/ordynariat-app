@@ -135,9 +135,14 @@ const refreshOffline = async (): Promise<void> => {
 
 const loadRecordings = async (): Promise<void> => {
   // Gość widzi bramkę logowania - żadnych żądań do API.
-  if (!session.isAuthenticated) return
+  if (!session.isAuthenticated || !pilgrimageId.value) {
+    groups.value = []
+    error.value = ''
+    loading.value = false
+    player.stop()
+    return
+  }
   const id = pilgrimageId.value
-  if (!id) return
   const request = ++requestId
   loading.value = true
   error.value = ''
@@ -167,7 +172,13 @@ const loadRecordings = async (): Promise<void> => {
       if (items.length > 0) next.push({ category, items })
     })
     groups.value = next
-    await refreshOffline()
+    // Błąd Cache Storage nie może ukryć listy nagrań.
+    try {
+      await refreshOffline()
+    } catch {
+      offline.value = {}
+      offlineUsage.value = 0
+    }
   } catch {
     if (request === requestId) error.value = t('common.error')
   } finally {
@@ -177,6 +188,7 @@ const loadRecordings = async (): Promise<void> => {
 
 const download = async (item: RecordingItem): Promise<void> => {
   const id = item.recording.id
+  if (progress.value[id] !== undefined) return
   storageError.value = ''
   if (!(await ensureRoomFor(item.recording.sizeBytes ?? 0))) {
     storageError.value = t('recordings.noSpace')
@@ -233,7 +245,18 @@ onBeforeUnmount(() => {
     </p>
 
     <q-banner v-if="error" class="bg-negative text-white q-mb-md" role="alert" data-testid="recordings-error">
-      {{ error }}
+      <div class="row items-center justify-between q-gutter-sm">
+        <span>{{ error }}</span>
+        <q-btn
+          unelevated
+          no-caps
+          color="primary"
+          class="touch-target"
+          :label="t('recordings.retry')"
+          data-testid="recordings-retry"
+          @click="loadRecordings"
+        />
+      </div>
     </q-banner>
     <q-banner
       v-if="storageError"
@@ -270,6 +293,7 @@ onBeforeUnmount(() => {
             class="touch-target"
             :label="t('recordings.downloadCategory')"
             :aria-label="`${t('recordings.downloadCategory')}: ${group.category.name}`"
+            :disable="group.items.some((item) => progress[item.recording.id] !== undefined)"
             :data-testid="`recording-category-download-${group.category.id}`"
             @click="downloadCategory(group)"
           />
@@ -328,7 +352,7 @@ onBeforeUnmount(() => {
                 class="touch-target"
                 icon="mdi-download-outline"
                 :aria-label="t('recordings.download')"
-                :disabled="progress[item.recording.id] !== undefined"
+                :disable="progress[item.recording.id] !== undefined"
                 data-testid="recording-download"
                 @click="download(item)"
               />

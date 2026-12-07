@@ -25,8 +25,9 @@ vi.mock('quasar', async (importOriginal) => {
   return { ...actual, Notify: { create: vi.fn() } }
 })
 
-const { sessionState, contextState, repos } = vi.hoisted(() => ({
+const { sessionState, contextState, viewModeState, repos } = vi.hoisted(() => ({
   sessionState: { repos: null as unknown, canEdit: true, isStaff: true, isSuperadmin: true },
+  viewModeState: { isPreview: false },
   contextState: {
     available: [{ id: 'p1', name: 'Pielgrzymka A' }],
     activeId: 'p1',
@@ -61,6 +62,10 @@ vi.mock('@/stores/adminSession', () => ({
 
 vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => contextState,
+}))
+
+vi.mock('@/stores/viewMode', () => ({
+  useAdminViewModeStore: () => viewModeState,
 }))
 
 const category = (id: string, name: string, sortOrder: number) => ({
@@ -114,6 +119,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   sessionState.canEdit = true
   sessionState.isSuperadmin = true
+  viewModeState.isPreview = false
   repos.recordings.listCategories.mockResolvedValue(
     ok([category('c1', 'Droga Krzyżowa', 0), category('c2', 'Miasto', 1)]),
   )
@@ -254,5 +260,15 @@ describe('RecordingsView (panel organizatora)', () => {
     await flushPromises()
 
     expect(repos.recordings.listRecordings.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('podgląd pielgrzyma ukrywa akcje zapisu', async () => {
+    viewModeState.isPreview = true
+
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="admin-recording-category-add"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-recordings-upload"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-recording-edit-n1"]').exists()).toBe(false)
   })
 })

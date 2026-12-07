@@ -38,8 +38,10 @@ const { t } = useI18n()
     data-testid="recording-player"
   >
     <div class="row items-center justify-between no-wrap">
-      <div class="text-subtitle2 ellipsis" data-testid="recording-player-title">{{ title }}</div>
-      <span class="text-caption q-ml-sm" data-testid="recording-time">
+      <div class="text-subtitle2 ellipsis recording-player-title" data-testid="recording-player-title">
+        {{ title }}
+      </div>
+      <span class="text-caption q-ml-sm recording-time" data-testid="recording-time">
         {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
       </span>
     </div>
@@ -85,7 +87,7 @@ const { t } = useI18n()
           @click="emit('next')"
         />
       </div>
-      <div class="row no-wrap q-gutter-xs" role="group" :aria-label="t('recordings.speed')">
+      <div class="row q-gutter-xs recording-rates" role="group" :aria-label="t('recordings.speed')">
         <q-btn
           v-for="value in PLAYBACK_RATES"
           :key="value"
@@ -115,5 +117,26 @@ const { t } = useI18n()
 .touch-target {
   min-width: 44px;
   min-height: 44px;
+}
+
+/* Tytuł może się ucinać, czas nigdy nie może się łamać na dwie linie. */
+.recording-player-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.recording-time {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Na 360 px cztery prędkości muszą zmieścić się obok siebie bez przepełnienia. */
+.recording-rates {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.recording-rates :deep(.q-btn) {
+  padding-inline: 8px;
 }
 </style>

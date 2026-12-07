@@ -3,11 +3,13 @@
 // kolekcji `recording_sources` - reguła widoku nie chroni pojedynczego pola
 // pliku, więc oryginał nie może wisieć na rekordzie czytelnym dla pielgrzyma.
 // - `audio`: plik wynikowy AAC m4a (publiczny po URL, dostęp przez regułę listy),
-// - `status`: pending -> processing -> ready | failed (zmienia wyłącznie worker).
+// - `status`: administracja tworzy i ponawia `pending`, worker wykonuje
+//   `pending -> processing -> ready | failed`.
 const SUPER = '@request.auth.is_superadmin = true'
 const USERS = '@request.auth.collectionName = "users"'
 const WORKER = '@request.auth.collectionName = "media_worker"'
-const ADMIN_OF = (field) => `(@request.auth.role = "admin" && ${field} = @request.auth.assigned_pilgrimage)`
+const ADMIN_OF = (field) =>
+  `(@request.auth.role = "admin" && @request.auth.assigned_pilgrimage != "" && ${field} = @request.auth.assigned_pilgrimage)`
 const READ = `${SUPER} || ${ADMIN_OF('category.pilgrimage')} || (${USERS} && status = "ready" && (category.pilgrimage = "" || category.pilgrimage = @request.auth.assigned_pilgrimage)) || ${WORKER}`
 const WRITE = `${SUPER} || ${ADMIN_OF('category.pilgrimage')}`
 const WORKER_WRITE = `${WRITE} || ${WORKER}`

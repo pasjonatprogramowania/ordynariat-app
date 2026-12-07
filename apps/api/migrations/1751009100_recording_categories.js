@@ -4,7 +4,8 @@
 // - admin zapisuje wyłącznie kategorie własnej pielgrzymki.
 const SUPER = '@request.auth.is_superadmin = true'
 const USERS = '@request.auth.collectionName = "users"'
-const ADMIN_OF = (field) => `(@request.auth.role = "admin" && ${field} = @request.auth.assigned_pilgrimage)`
+const ADMIN_OF = (field) =>
+  `(@request.auth.role = "admin" && @request.auth.assigned_pilgrimage != "" && ${field} = @request.auth.assigned_pilgrimage)`
 const READ = `${SUPER} || ${ADMIN_OF('pilgrimage')} || (${USERS} && (pilgrimage = "" || pilgrimage = @request.auth.assigned_pilgrimage))`
 const WRITE = `${SUPER} || ${ADMIN_OF('pilgrimage')}`
 

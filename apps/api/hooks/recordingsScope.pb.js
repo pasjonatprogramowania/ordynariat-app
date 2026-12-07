@@ -18,21 +18,36 @@ const recordingScopeGuard = (e) => {
 
   const ownPilgrimage = auth.getString('assigned_pilgrimage')
   const collectionName = String(e.record.collection().name)
-  let categoryId = ''
-  if (collectionName === 'recordings') {
-    categoryId = e.record.getString('category')
-  } else {
-    const recordingId = e.record.getString('recording')
-    if (recordingId) categoryId = $app.findRecordById('recordings', recordingId).getString('category')
+  const find = (collection, id) => {
+    try {
+      return id ? $app.findRecordById(collection, id) : null
+    } catch {
+      return null
+    }
   }
-  const pilgrimage = categoryId
-    ? $app.findRecordById('recording_categories', categoryId).getString('pilgrimage')
-    : null
+
+  let pilgrimage = null
+  if (collectionName === 'recording_categories') {
+    // Zmiana `pilgrimage` na "" albo obcą pielgrzymkę wypuściłaby nagrania poza zakres.
+    pilgrimage = e.record.getString('pilgrimage')
+  } else {
+    let categoryId = ''
+    if (collectionName === 'recordings') {
+      categoryId = e.record.getString('category')
+    } else {
+      const recording = find('recordings', e.record.getString('recording'))
+      if (!recording) throw new BadRequestError('Nie znaleziono nagrania oryginału.')
+      categoryId = recording.getString('category')
+    }
+    const category = find('recording_categories', categoryId)
+    if (!category) throw new BadRequestError('Nie znaleziono kategorii nagrania.')
+    pilgrimage = category.getString('pilgrimage')
+  }
   if (!ownPilgrimage || pilgrimage !== ownPilgrimage) {
     throw new BadRequestError('Nagranie należy do innej pielgrzymki.')
   }
   return e.next()
 }
 
-onRecordCreateRequest(recordingScopeGuard, 'recordings', 'recording_sources')
-onRecordUpdateRequest(recordingScopeGuard, 'recordings', 'recording_sources')
+onRecordCreateRequest(recordingScopeGuard, 'recordings', 'recording_sources', 'recording_categories')
+onRecordUpdateRequest(recordingScopeGuard, 'recordings', 'recording_sources', 'recording_categories')

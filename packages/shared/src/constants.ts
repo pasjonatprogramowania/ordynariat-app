@@ -163,6 +163,9 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
 /** Limit czasu na przesyłanie plików (wideo, audio, PDF, załączniki czatu). */
 export const API_UPLOAD_TIMEOUT_MS = 60_000
 
+/** Limit wysyłki oryginału nagrania (do 200 MB) - dłuższy niż zwykły upload. */
+export const API_RECORDING_UPLOAD_TIMEOUT_MS = 10 * 60_000
+
 /** Maksymalna liczba załączników w jednej wiadomości czatu. */
 export const CHAT_MAX_ATTACHMENTS = 10
 

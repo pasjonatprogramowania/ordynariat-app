@@ -273,6 +273,7 @@
     "removeOffline": "Usuń z pamięci telefonu",
     "noSpace": "Na tym telefonie nie ma miejsca na to nagranie.",
     "downloadFailed": "Nie udało się pobrać nagrania. Spróbuj ponownie przy zasięgu.",
+    "retry": "Spróbuj ponownie",
     "sizeMb": "{size} MB"
   },
   "documents": {

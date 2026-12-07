@@ -161,7 +161,7 @@ test('upload w panelu → konwersja → odtwarzanie i pobranie offline', async (
   await expect(page.getByTestId('recording-toggle')).toHaveAttribute('aria-label', 'Pauza')
   await expect
     .poll(async () => (await page.getByTestId('recording-time').textContent()) ?? '', { timeout: 15_000 })
-    .not.toContain('00:00 /')
+    .not.toMatch(/^0:00\s*\//)
   await page.getByTestId('recording-toggle').click()
 
   // 6. Pobranie całej kategorii i wpis w Cache Storage.
@@ -185,6 +185,9 @@ test('upload w panelu → konwersja → odtwarzanie i pobranie offline', async (
   await expect(offlineItem).toBeVisible({ timeout: 15_000 })
   await offlineItem.getByTestId('recording-play').click()
   await expect(page.getByTestId('recording-toggle')).toHaveAttribute('aria-label', 'Pauza')
+  await expect
+    .poll(async () => (await page.getByTestId('recording-time').textContent()) ?? '', { timeout: 15_000 })
+    .not.toMatch(/^0:00\s*\//)
   await goOnline(page)
 
   // 8. Sprzątanie: rekord, potem kategoria (relacja nie kaskaduje).

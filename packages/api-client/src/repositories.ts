@@ -11,6 +11,7 @@
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
 import {
+  API_RECORDING_UPLOAD_TIMEOUT_MS,
   COLLECTIONS,
   DEFAULT_PER_PAGE,
   maskEmail,
@@ -1094,6 +1095,7 @@ export class RecordingsRepository extends BaseRepository {
       COLLECTIONS.recordingSources,
       recordFormData({ recording: recordingId }, { file }),
       () => ok(undefined),
+      { timeout: API_RECORDING_UPLOAD_TIMEOUT_MS },
     )
   }
 

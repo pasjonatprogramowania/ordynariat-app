@@ -99,6 +99,7 @@ const pgA = await makePilgrimageApi(base, su, { name: 'Pielgrzymka A (nagrania)'
 const pgB = await makePilgrimageApi(base, su, { name: 'Pielgrzymka B (nagrania)' })
 const pilgrimA = await createPilgrimUser(su, pgA.id)
 const adminA = await createAdminUser(su, pgA.id)
+const adminNoPilgrimage = await createAdminUser(su, '')
 const pilgrimB = await createPilgrimUser(su, pgB.id)
 
 // Konto techniczne workera konwersji (jak push_worker, S-09): zakładane przez
@@ -182,6 +183,56 @@ test('kategorie: admin zapisuje we własnej pielgrzymce, obcej i pielgrzym nie',
     sort_order: 4,
   })
   assert.ok(pilgrimWrite.status >= 400, 'pielgrzym nie zapisuje kategorii')
+})
+
+test('kategorie: admin bez pielgrzymki nie dotyka wspólnych ani obcych', async () => {
+  const sharedWrite = await api(
+    'POST',
+    '/api/collections/recording_categories/records',
+    adminNoPilgrimage.token,
+    { name: 'Wspólna przez admina bez pielgrzymki', sort_order: 5 },
+  )
+  assert.ok(sharedWrite.status >= 400, 'admin bez pielgrzymki nie tworzy kategorii wspólnej')
+
+  const sharedEdit = await api(
+    'PATCH',
+    `/api/collections/recording_categories/records/${shared.body.id}`,
+    adminNoPilgrimage.token,
+    { name: 'Podmiana wspólnej' },
+  )
+  assert.ok(sharedEdit.status >= 400, 'admin bez pielgrzymki nie edytuje kategorii wspólnej')
+
+  const sharedDelete = await api(
+    'DELETE',
+    `/api/collections/recording_categories/records/${shared.body.id}`,
+    adminNoPilgrimage.token,
+  )
+  assert.ok(sharedDelete.status >= 400, 'admin bez pielgrzymki nie usuwa kategorii wspólnej')
+})
+
+test('kategorie: admin A nie przenosi kategorii do wspólnych ani do pielgrzymki B', async () => {
+  const own = await api('POST', '/api/collections/recording_categories/records', adminA.token, {
+    pilgrimage: pgA.id,
+    name: 'Kategoria do przeniesienia',
+    sort_order: 6,
+  })
+  assert.equal(own.status, 200, JSON.stringify(own.body))
+
+  const toShared = await api(
+    'PATCH',
+    `/api/collections/recording_categories/records/${own.body.id}`,
+    adminA.token,
+    { pilgrimage: '' },
+  )
+  assert.ok(toShared.status >= 400, 'admin A nie robi kategorii wspólnej')
+
+  const toB = await api(
+    'PATCH',
+    `/api/collections/recording_categories/records/${own.body.id}`,
+    adminA.token,
+    { pilgrimage: pgB.id },
+  )
+  assert.ok(toB.status >= 400, 'admin A nie przenosi kategorii do pielgrzymki B')
 })
 
 test('nagrania: pielgrzym widzi tylko ready swojej pielgrzymki i wspólne', async () => {
@@ -411,4 +462,9 @@ test('źródło: tylko admin pielgrzymki i konto workera; plik nie do pobrania p
     su,
   )
   assert.equal(orphan.body?.items?.length ?? 0, 0, 'kasowanie nagrania usuwa oryginał')
+})
+
+test('usunięcie pielgrzymki z kategoriami nagrań jest zablokowane', async () => {
+  const r = await api('DELETE', `/api/collections/pilgrimages/records/${pgB.id}`, su)
+  assert.ok(r.status >= 400, 'pielgrzymka z kategoriami nie może zniknąć po cichu')
 })

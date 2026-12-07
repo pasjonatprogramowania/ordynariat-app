@@ -51,7 +51,8 @@ export async function isAvailableOffline(url: string, deps?: RecordingsDeps): Pr
 
 /**
  * Pobiera nagranie i zapisuje je w cache'u offline.
- * Postęp czytamy ze strumienia odpowiedzi, więc nie buforujemy całości w pamięci przed zapisem.
+ * Postęp czytamy ze strumienia; fragmenty składamy w `Blob` przed `cache.put()`,
+ * więc plik (do 100 MB) musi zmieścić się w pamięci strony.
  * Przy błędzie HTTP lub przerwaniu nic nie trafia do cache'u.
  */
 export async function downloadRecording(
@@ -60,7 +61,7 @@ export async function downloadRecording(
   deps?: RecordingsDeps,
 ): Promise<void> {
   const { onProgress, signal } = options
-  const response = await getFetch(deps)(url, { signal })
+  const response = await getFetch(deps)(url, { signal, cache: 'no-store' })
 
   if (!response.ok) {
     throw new DownloadError('pobranie nieudane: ' + response.status)
@@ -93,16 +94,23 @@ export async function downloadRecording(
 
   const blob = new Blob(chunks, { type: response.headers.get('content-type') ?? 'audio/mp4' })
   const cache = await openRecordingsCache(deps)
-  await cache.put(
-    url,
-    new Response(blob, {
-      status: 200,
-      headers: {
-        'content-type': blob.type,
-        'content-length': String(blob.size),
-      },
-    }),
-  )
+  // Odtwarzacz używa `crossorigin`, a API może stać na innym originie: bez nagłówków
+  // CORS z odpowiedzi sieciowej przeglądarka zablokuje plik z cache.
+  const headers = new Headers({
+    'content-type': blob.type,
+    'content-length': String(blob.size),
+  })
+  for (const name of [
+    'access-control-allow-origin',
+    'access-control-expose-headers',
+    'accept-ranges',
+    'etag',
+    'last-modified',
+  ]) {
+    const value = response.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  await cache.put(url, new Response(blob, { status: 200, headers }))
 
   onProgress?.(1)
 }

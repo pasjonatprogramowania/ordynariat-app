@@ -77,3 +77,10 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
     </q-route-tab>
   </q-tabs>
 </template>
+
+<style scoped>
+/* Pięć zakładek musi zmieścić się na 360 px; domyślny padding Quasara ucinał "Czat". */
+:deep(.q-tab) {
+  padding-inline: 2px;
+}
+</style>

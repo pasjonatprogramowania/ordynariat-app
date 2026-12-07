@@ -42,6 +42,7 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
   toggle(): Promise<void>
   seek(seconds: number): void
   setRate(rate: number): void
+  stop(): void
   dispose(): void
 } {
   const createAudio = options.createAudio ?? ((): HTMLAudioElement => new Audio())
@@ -79,9 +80,14 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
     if (pendingStartAt !== null) {
       const start = pendingStartAt
       pendingStartAt = null
-      audio.currentTime = start
-      currentTime.value = start
+      const upper = duration.value > 0 ? duration.value : Number.POSITIVE_INFINITY
+      audio.currentTime = Math.min(Math.max(start, 0), upper)
+      currentTime.value = audio.currentTime
     }
+  }
+
+  const handleError = (): void => {
+    if (!disposed) playing.value = false
   }
 
   const handlePlay = (): void => {
@@ -103,8 +109,11 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
   audio.addEventListener('play', handlePlay)
   audio.addEventListener('pause', handlePause)
   audio.addEventListener('ended', handleEnded)
+  audio.addEventListener('error', handleError)
 
   const load = (track: AudioTrack, startAt?: number): void => {
+    // Zmiana źródła w trakcie odtwarzania bywa niespójna w WebView - najpierw pauza.
+    audio.pause()
     current.value = track
     currentTime.value = 0
     duration.value = 0
@@ -149,6 +158,17 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
     audio.playbackRate = allowed
   }
 
+  const stop = (): void => {
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+    current.value = null
+    playing.value = false
+    currentTime.value = 0
+    duration.value = 0
+    pendingStartAt = null
+  }
+
   const dispose = (): void => {
     if (disposed) return
     disposed = true
@@ -157,6 +177,7 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
     audio.removeEventListener('play', handlePlay)
     audio.removeEventListener('pause', handlePause)
     audio.removeEventListener('ended', handleEnded)
+    audio.removeEventListener('error', handleError)
     audio.pause()
     audio.removeAttribute('src')
     audio.load()
@@ -178,6 +199,7 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
     toggle,
     seek,
     setRate,
+    stop,
     dispose,
   }
 }
