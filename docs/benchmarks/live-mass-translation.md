@@ -1,6 +1,6 @@
 # Benchmark: tłumaczenie mszy na żywo (issue #409)
 
-Data: 2026-12-07. Raport towarzyszy [ADR-0065](../adr/0065-tlumaczenie-mszy-na-zywo.md).
+Data: 2026-12-07. Raport towarzyszy [ADR-0065](../adr/0065-tlumaczenie-mszy-na-zywo-offline.md).
 
 ## Środowisko
 
