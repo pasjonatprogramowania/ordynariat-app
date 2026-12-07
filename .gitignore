@@ -44,6 +44,12 @@ pb_data/
 *.key
 !apps/**/public/*.key
 
+# --- prywatne ustawienia agentów i lokalne worktree ---
+CLAUDE.local.md
+.claude/settings.local.json
+.worktree/
+.worktrees/
+
 # --- logi ---
 logs/
 *.log
