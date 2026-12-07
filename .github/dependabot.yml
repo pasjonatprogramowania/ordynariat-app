@@ -27,7 +27,7 @@ updates:
       prefix: 'chore(deps)'
       include: 'scope'
 
-  # Obraz bazowy z Dockerfile API (alpine:3.21).
+  # Obraz bazowy z Dockerfile API (alpine:3.24).
   - package-ecosystem: docker
     directory: '/apps/api'
     schedule:

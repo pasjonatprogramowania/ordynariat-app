@@ -114,7 +114,7 @@ test('release.yml: Trivy w tej samej wersji SHA co security.yml', () => {
 
 test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   const images = securityConfig.jobs.images.strategy.matrix.image
-  assert.ok(images.includes('alpine:3.22'))
+  assert.ok(images.includes('alpine:3.24'))
   // node:22-alpine (npm 10 z cross-spawn 7.0.6, CVE-2026-137199) skanujemy jako
   // stage `node-base` z npm 11 (ADR-0058), a nie jako surowy obraz upstream.
   assert.ok(!images.includes('node:22-alpine'))
