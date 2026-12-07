@@ -60,10 +60,11 @@ const copy = async (event: MouseEvent): Promise<void> => {
 }
 .assistant-code__copy {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  min-height: 32px;
-  padding: 0 10px;
+  top: 4px;
+  right: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 1px solid var(--q-chat-poll-track);
   border-radius: 8px;
   background: var(--q-chat-bar);
