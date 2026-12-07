@@ -41,6 +41,17 @@ describe('PocketBaseClient', () => {
       expect(url.searchParams.get('token')).toBe(fileToken)
     })
 
+    it('brak tokenu plików nie wstawia tokenu sesji do URL', async () => {
+      installFetch(() => pbError(500, 'boom'))
+      const api = client()
+      api.setToken('session-token')
+
+      await api.ensureFileToken()
+
+      const url = new URL(api.fileUrl('chat_messages', 'm1', 'file0_abcdefghij.bin'))
+      expect(url.searchParams.has('token')).toBe(false)
+    })
+
     it('token plików żyje 180 s: bliski wygaśnięcia jest odświeżany, świeży używany ponownie', async () => {
       let exp = nowS() + 10
       const { calls } = installFetch(() => jsonResponse({ token: fakeJwt({ type: 'file', exp }) }))

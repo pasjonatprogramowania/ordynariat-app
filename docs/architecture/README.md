@@ -43,7 +43,7 @@ flowchart TB
   tests-->api
 ```
 
-**Cztery kontenery** na jednym serwerze, jeden plik `docker-compose.yml`
+**Pięć kontenerów** (`api`, `web`, `admin`, `push-worker`, `caddy`) na jednym serwerze, jeden plik `docker-compose.yml`
 ([ADR-0002](../adr/0002-backend-pocketbase.md), [ADR-0009](../adr/0009-cicd-github-actions.md)).
 
 ### Poziom 1: kontekst systemu

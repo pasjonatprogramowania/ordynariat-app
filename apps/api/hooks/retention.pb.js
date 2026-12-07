@@ -13,11 +13,17 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
     const execute = String($os.getenv('RETENTION_EXECUTE') || 'false').toLowerCase() === 'true'
     const result = retention.runRetention({ execute: execute, actorId: 'cron' })
     let chatOutboxDeleted = 0
+    let pushOutboxDeleted = 0
     let chatPinsDeleted = 0
     try {
       chatOutboxDeleted = retention.cleanupChatPushOutbox ? retention.cleanupChatPushOutbox(Date.now()) : 0
     } catch (_e) {
       chatOutboxDeleted = 0
+    }
+    try {
+      pushOutboxDeleted = retention.cleanupPushOutbox ? retention.cleanupPushOutbox(Date.now()) : 0
+    } catch (_e) {
+      pushOutboxDeleted = 0
     }
     try {
       chatPinsDeleted = retention.cleanupExpiredChatPins ? retention.cleanupExpiredChatPins(Date.now()) : 0
@@ -33,6 +39,8 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
         result.executed.total +
         ' chatOutbox=' +
         chatOutboxDeleted +
+        ' pushOutbox=' +
+        pushOutboxDeleted +
         ' chatPins=' +
         chatPinsDeleted,
     )

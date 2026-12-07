@@ -77,8 +77,9 @@ export default defineConfig({
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
     vueDevTools(),
     VitePWA({
-      // Nowy SW czeka na decyzję użytkownika - zakaz automatycznego skipWaiting
-      // (ADR-0005 § 5). Rejestracją zajmuje się `src/pwa/registerServiceWorker.ts`.
+      // Nowy SW instaluje się automatycznie (`autoUpdate`, ADR-0021); pasek
+      // aktualizacji tylko informuje i pozwala przeładować. Rejestracją zajmuje
+      // się `src/pwa/registerServiceWorker.ts`.
       registerType: 'autoUpdate',
       // Własne źródło SW (ADR-0012 § 8): strategie cache i handlery push
       // są w `src/pwa/sw.ts`, Workbox nie generuje ich z konfiguracji.
