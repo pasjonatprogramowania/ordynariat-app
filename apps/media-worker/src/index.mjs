@@ -16,6 +16,7 @@ if (!email || !password) {
   logError('[media-worker] brak PB_MEDIA_WORKER_EMAIL/PB_MEDIA_WORKER_PASSWORD - worker pozostaje bezczynny.')
   // Bez sekretów nie ma czego robić; nie wychodzimy z kodem 1, żeby `restart: unless-stopped`
   // nie wpadał w pętlę restartów na lokalnym stacku bez konfiguracji.
+  setInterval(() => {}, 1 << 30)
   await new Promise(() => {})
 }
 
