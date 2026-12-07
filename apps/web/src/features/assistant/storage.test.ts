@@ -78,7 +78,7 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
     const clearing = clearAssistantData(slow)
     const storage = createAssistantStorage(mem)
     let loaded = false
-    const load = storage.load('default').then((value) => {
+    const load = Promise.resolve(storage.load('default')).then((value) => {
       loaded = true
       return value
     })
