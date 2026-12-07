@@ -136,7 +136,6 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 
 | Temat | Dlaczego wymaga decyzji | Zadanie/blokada | Właściciel |
 | --- | --- | --- | --- |
-| Powiadomienia push o zmianie planu | **ADR-0012 JUŻ ISTNIEJE (2026-10-22)** — nowego ADR-a nie trzeba. Brakuje implementacji wysyłki: w `apps/api/hooks` nie ma `pushNotifications.pb.js`, nie ma `apps/push-worker` ani migracji `push_outbox`; istnieją kolekcja `push_subscriptions` (migracja `1751000300_userdata.js`) i model w `docs/architecture/model-danych.md` § 3.11.1 | C-03 — **nie blokuje** (decyzja jest; do zrobienia kod) | zespół C-03 |
 | Analityka i telemetria | ADR-0010 zakazuje wywołań do zewnętrznych API bez zgody użytkownika; potrzebna decyzja, czy mierzymy cokolwiek poza lokalnym pomiarem wydajności z P-10 | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
 | Wersja angielska (EN) | ADR-0008 wybiera tylko polski w v1; włączenie EN wymaga nowej decyzji i przeglądu treści pod kątem RODO | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
 | Migracja na Postgres/Supabase | `docs/recon/04-backend-eval.md` § 4 opisuje warunki (analityka SQL, współbieżność zapisu, HA) — decyzja przed migracją, nie po | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
@@ -145,6 +144,8 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 | Przechowywanie treści jako markdown zamiast HTML | R-07 („Ryzyka"): rich text w bazie to dług (XSS, pokusa `v-html`); zmiana formatu treści wymaga decyzji | R-07; przed pierwszym użyciem (nie blokuje v1) | zespół R-07 |
 | Litestream / replikacja ciągła | ADR-0011 pkt 3 wspomina Litestream jako opcję; decyzja wymaga porównania z backupem dwuwariantowym (Backups API + kopia wolumenu) | D-15; przed pierwszym użyciem (nie blokuje v1) | zespół D-15 |
 | MFA dla organizatorów | `docs/architecture/rodo.md` § 7.1 wymienia jako dług: przejęcie skrzynki organizatora = dostęp do listy uczestników, a OTP jest jedynym czynnikiem | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+
+> **Zrealizowane poza tabelą:** powiadomienia push (ADR-0012, C-03) — hook `apps/api/hooks/pushNotifications.pb.js`, worker `apps/push-worker` i migracja `1751001000_push_notifications.js` istnieją; temat nie jest kandydatem na nowy ADR.
 
 ## Jak zgłosić nowy ADR w cyklu pracy
 
