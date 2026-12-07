@@ -216,3 +216,15 @@ test('release.yml: podpisany APK jest podłączony do tagu (A-08/A-09)', () => {
   assert.ok(build.env.ANDROID_KEYSTORE_PASSWORD.includes('secrets.ANDROID_KEYSTORE_PASSWORD'))
   assert.ok(build.env.MOBILE_VERSION_CODE.includes('github.run_number'))
 })
+
+test('dependabot.yml: prefiks z include: scope daje poprawny nagłówek commitlint', () => {
+  // Dependabot dokleja zakres `(deps)` sam, gdy include: scope. Prefiks
+  // `chore(deps)` dawał nagłówek `chore(deps)(deps): ...` odrzucany przez commitlint.
+  const updates = YAML.parse(read('.github', 'dependabot.yml')).updates
+  for (const update of updates) {
+    const { prefix, include } = update['commit-message'] ?? {}
+    if (include === 'scope') {
+      assert.doesNotMatch(prefix, /\(/, `${update['package-ecosystem']} ${update.directory}: ${prefix}`)
+    }
+  }
+})

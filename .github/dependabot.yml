@@ -24,7 +24,7 @@ updates:
         patterns:
           - '*'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
 
   # Obraz bazowy z Dockerfile API (alpine:3.24).
@@ -41,7 +41,7 @@ updates:
         patterns:
           - '*'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
 
   # Obrazy w compose (gdy dojdą web/admin/Caddy — D-02/D-03/D-04).
@@ -58,7 +58,7 @@ updates:
         patterns:
           - '*'
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: 'chore'
       include: 'scope'
 
   - package-ecosystem: github-actions
@@ -74,5 +74,5 @@ updates:
         patterns:
           - '*'
     commit-message:
-      prefix: 'ci(deps)'
+      prefix: 'ci'
       include: 'scope'
