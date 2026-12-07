@@ -49,6 +49,7 @@ CLAUDE.local.md
 .claude/settings.local.json
 .worktree/
 .worktrees/
+.claude/worktrees/
 
 # --- logi ---
 logs/

@@ -29,6 +29,7 @@ export default tseslint.config(
       // Lokalne worktree innych gałęzi wewnątrz repo.
       '.worktree/**',
       '.worktrees/**',
+      '.claude/worktrees/**',
     ],
   },
   js.configs.recommended,
