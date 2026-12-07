@@ -3,9 +3,12 @@
 //
 // Jedna instancja. Przy starcie `recoverStuck` cofa nagrania zostawione w `processing`
 // (restart w trakcie konwersji) do `pending`; potem `runOnce` przetwarza `pending`.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { createWriteStream, openAsBlob } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { convertToAac, ConversionError } from './convert.mjs'
 
 const ERROR_LIMIT = 500
@@ -108,8 +111,9 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
       const fileToken = (await request('POST', '/api/files/token')).token
       const url = `${base}/api/files/recording_sources/${source.id}/${encodeURIComponent(source.file)}?token=${encodeURIComponent(fileToken)}`
       const res = await fetch(url)
-      if (!res.ok) throw new Error(`pobranie oryginału → ${res.status}`)
-      await writeFile(destination, Buffer.from(await res.arrayBuffer()))
+      // Strumień zamiast `arrayBuffer`: oryginał może mieć 200 MB, a kontener ma 512 MB.
+      if (!res.ok || !res.body) throw new Error(`pobranie oryginału → ${res.status}`)
+      await pipeline(Readable.fromWeb(res.body), createWriteStream(destination))
     },
   }
 }
@@ -134,7 +138,9 @@ export async function processRecording(client, recording, { workDir, convert = c
     const result = await convert(input, output)
 
     const form = new FormData()
-    form.append('audio', new Blob([await readFile(output)], { type: 'audio/mp4' }), `${recording.id}.m4a`)
+    // `openAsBlob` jest oparty o plik: nie wczytuje wyniku (do 100 MB) do pamięci.
+    const audio = await openAsBlob(output, { type: 'audio/mp4' })
+    form.append('audio', audio, `${recording.id}.m4a`)
     form.append('status', 'ready')
     form.append('error', '')
     form.append('duration_s', String(result.durationS))

@@ -159,6 +159,11 @@ test('konwersja: oryginał pending → ready z audio, czasem i rozmiarem; pielgr
   const range = await fetch(audioUrl, { headers: { Range: 'bytes=0-99' } })
   assert.equal(range.status, 206, 'odtwarzanie wymaga odpowiedzi 206 na Range')
   assert.equal((await range.arrayBuffer()).byteLength, 100)
+
+  // ADR-0065 pkt 9: wynik jest publiczny po URL (bez tokenu), świadomy kompromis.
+  const publicAudio = await fetch(audioUrl)
+  assert.equal(publicAudio.status, 200, 'audio wynikowe jest publiczne po URL')
+  assert.ok((await publicAudio.arrayBuffer()).byteLength > 0)
 })
 
 test('błąd: uszkodzony oryginał kończy się failed z komunikatem, bez audio', async () => {

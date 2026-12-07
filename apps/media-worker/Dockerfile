@@ -7,6 +7,8 @@ RUN apk add --no-cache ffmpeg
 
 WORKDIR /app
 COPY src/ ./src/
+# Nota licencyjna GPLv3 dla ffmpeg (ADR-0065) - wymagana przy publikacji obrazu.
+COPY THIRD_PARTY_NOTICES.md ./THIRD_PARTY_NOTICES.md
 
 # Nie root (AGENTS.md § 5: minimalne uprawnienia procesu z sekretami).
 USER node
