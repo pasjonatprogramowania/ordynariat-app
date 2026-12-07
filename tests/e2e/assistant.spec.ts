@@ -68,9 +68,6 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
   await page.getByTestId('assistant-enable').click()
 
   await expect(page.getByTestId('assistant-provider')).toContainText('OpenRouter')
-  await expect(page.getByRole('button', { name: 'Gdzie znajdę plan pielgrzymki?' })).toBeVisible()
-  await page.getByRole('button', { name: 'Gdzie znajdę plan pielgrzymki?' }).click()
-  await expect(page.getByTestId('assistant-input')).toHaveValue('Gdzie znajdę plan pielgrzymki?')
   const newBox = await page.getByTestId('assistant-new').boundingBox()
   const disableBox = await page.getByTestId('assistant-disable').boundingBox()
   expect(newBox?.height ?? 0).toBeGreaterThanOrEqual(44)

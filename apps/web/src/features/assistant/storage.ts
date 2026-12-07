@@ -66,6 +66,7 @@ const isMessage = (v: unknown): v is UIMessage => {
 
 // Jedna kolejka zapisów: czyszczenie przy wylogowaniu nie wyprzedzi trwającego zapisu historii.
 let writes: Promise<void> = Promise.resolve()
+let cleanup: Promise<void> = Promise.resolve()
 const serial = (op: () => Promise<void>): Promise<void> => {
   writes = writes.then(op).catch(() => {
     /* magazyn jest opcjonalny */
@@ -77,6 +78,7 @@ const serial = (op: () => Promise<void>): Promise<void> => {
 export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorage {
   return {
     async load(id) {
+      await cleanup
       try {
         const raw = await kv.get(id)
         return Array.isArray(raw) ? raw.filter(isMessage) : null
@@ -98,5 +100,6 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
 /** Wylogowanie: klucz, zgoda i historia asystenta znikają z urządzenia (ADR-0064 pkt 2 i 5). */
 export async function clearAssistantData(kv: KeyValue = idbKeyValue()): Promise<void> {
   clearAssistantSettings()
-  await serial(() => kv.clear())
+  cleanup = serial(() => kv.clear())
+  await cleanup
 }

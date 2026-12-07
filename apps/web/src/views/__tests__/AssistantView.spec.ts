@@ -133,12 +133,6 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.get('[data-testid="assistant-empty"]').text()).toContain('telefon')
     expect(wrapper.get('[data-testid="assistant-provider"]').text()).toContain('Model w telefonie')
     expect(wrapper.find('[data-testid="assistant-disable"]').exists()).toBe(false)
-    expect(wrapper.findAll('.assistant-chat__suggestion')).toHaveLength(3)
-
-    await wrapper.findAll('.assistant-chat__suggestion')[0]!.trigger('click')
-    expect((wrapper.get('[data-testid="assistant-input"]').element as HTMLInputElement).value).toBe(
-      'Gdzie znajdę plan pielgrzymki?',
-    )
   })
 
   it('rozmowa z modelem w telefonie ma osobną historię i nie trafia do OpenRoutera', async () => {

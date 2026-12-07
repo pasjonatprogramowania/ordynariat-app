@@ -4,7 +4,7 @@
  * `local`: model w telefonie — osobna historia (nie trafia potem do OpenRoutera), bez wyłączania OpenRoutera.
  */
 import { useChat, type LLMProvider } from 'vue-llm'
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AssistantMessages from './AssistantMessages.vue'
 import { createAssistantStorage } from './storage'
@@ -35,11 +35,6 @@ const confirmOpen = computed({
     if (!open) confirmAction.value = null
   },
 })
-const suggestions = computed(() => [
-  t('assistant.suggestionPlan'),
-  t('assistant.suggestionSignup'),
-  t('assistant.suggestionMass'),
-])
 const confirmTitle = computed(() =>
   confirmAction.value === 'new' ? t('assistant.newTitle') : t('assistant.disableTitle'),
 )
@@ -55,14 +50,6 @@ const confirmLabel = computed(() =>
 const send = (): void => {
   if (!canSend.value) return
   void chat.sendMessage()
-}
-const useSuggestion = (text: string): void => {
-  chat.input.value = text
-  void nextTick(() => {
-    const field = document.querySelector<HTMLElement>('[data-testid="assistant-input"]')
-    const input = field?.matches('textarea, input') ? field : field?.querySelector('textarea, input')
-    if (input instanceof HTMLElement) input.focus()
-  })
 }
 const newConversation = (): void => {
   chat.stop()
@@ -122,21 +109,9 @@ const disable = async (): Promise<void> => {
         <q-icon :name="local ? 'mdi-phone' : 'mdi-cloud-outline'" size="18px" />
         <span>{{ local ? t('assistant.modeLocal') : t('assistant.modeOpenRouter') }}</span>
       </div>
-      <template v-if="!visible.length">
-        <p class="text-body2 q-mb-none" data-testid="assistant-empty">
-          {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
-        </p>
-        <q-btn
-          v-for="suggestion in suggestions"
-          :key="suggestion"
-          flat
-          no-caps
-          align="left"
-          class="assistant-chat__suggestion"
-          :label="suggestion"
-          @click="useSuggestion(suggestion)"
-        />
-      </template>
+      <p v-if="!visible.length" class="text-body2 q-mb-none" data-testid="assistant-empty">
+        {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
+      </p>
     </div>
 
     <AssistantMessages v-if="visible.length" :messages="visible" />
@@ -204,13 +179,9 @@ const disable = async (): Promise<void> => {
 <style scoped>
 .assistant-chat__action,
 .assistant-chat__send,
-.assistant-chat__suggestion,
 .assistant-chat__dialog-btn {
   min-height: 44px;
   min-width: 44px;
-}
-.assistant-chat__suggestion {
-  justify-content: flex-start;
 }
 .assistant-chat__composer {
   position: sticky;

@@ -148,6 +148,33 @@ describe('initAppData', () => {
     dispose()
   })
 
+  it('po wylogowaniu logowanie czeka na oczyszczenie asystenta', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.pilgrimage.load.mockClear()
+
+    let release!: () => void
+    clearAssistantData.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    proxies.session.isAuthenticated = false
+    await flushPromises()
+    expect(clearAssistantData).toHaveBeenCalledTimes(1)
+
+    proxies.session.isAuthenticated = true
+    await flushPromises()
+    expect(state.pilgrimage.load).not.toHaveBeenCalled()
+
+    release()
+    await flushPromises()
+    expect(state.pilgrimage.load).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
   it('odtwarza sesję przed pierwszym flush kolejki', async () => {
     state.session.isAuthenticated = true
     const dispose = initAppData(() => {})

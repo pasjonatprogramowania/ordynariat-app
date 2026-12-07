@@ -59,4 +59,33 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
     await Promise.all([storage.save('default', [msg('a', 'tajne')]), clearAssistantData(slow)])
     expect(await mem.get('default')).toBeUndefined()
   })
+
+  it('odczyt po wylogowaniu czeka na zakończenie czyszczenia', async () => {
+    const mem = memoryKeyValue()
+    let release!: () => void
+    let started!: () => void
+    const clearStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const slow: KeyValue = {
+      ...mem,
+      clear: () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+          started()
+        }),
+    }
+    const clearing = clearAssistantData(slow)
+    const storage = createAssistantStorage(mem)
+    let loaded = false
+    const load = storage.load('default').then((value) => {
+      loaded = true
+      return value
+    })
+    await clearStarted
+    expect(loaded).toBe(false)
+    release()
+    await clearing
+    expect(await load).toBeNull()
+  })
 })
