@@ -6,6 +6,7 @@
  * walidacja plików i adresów wag. Zero zależności od Vue i DOM.
  */
 import type { AssistantChatMessage } from './assistant.js'
+import type { LiveSourceLang, LiveSubtitle } from './liveTranslation.js'
 import { z } from 'zod'
 import type { OcrQualityLevel } from './ocrQuality.js'
 import type { VerifiedSegment } from './translatorVerifier.js'
@@ -140,6 +141,13 @@ export type TranslatorWorkerRequest =
       targetLang: TranslatorLangCode
       verify?: true
     }
+  /** Tryb mszy (ADR-0065): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
+  | { type: 'live-check' }
+  | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl' }
+  | { type: 'live-audio'; samples: ArrayBuffer; sampleRate: number }
+  | { type: 'live-stop' }
+  | { type: 'download-live-models' }
+  | { type: 'clear-live-models' }
 
 /** Kody błędów workera; `OCR_UNCLEAR` — tekst nieczytelny, tłumaczenie wstrzymane (ADR-0061). */
 export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'RUNTIME_ERROR'
@@ -157,10 +165,12 @@ export type TranslatorWorkerResponse =
       mtCached: boolean
       ready: boolean
       verifierCached?: boolean
+      /** Whisper-base jest w cache — wymagany w trybie „Msza”. */
+      sttCached?: boolean
     }
   | {
       type: 'download-progress'
-      stage: 'ocr' | 'mt' | 'verifier'
+      stage: 'ocr' | 'mt' | 'verifier' | 'stt'
       file: string
       fileProgress: number
       overallProgress: number
@@ -181,6 +191,14 @@ export type TranslatorWorkerResponse =
   | { type: 'verify-progress'; current: number; total: number }
   | { type: 'verify-result'; segments: VerifiedSegment[] }
   | { type: 'verify-error'; message: string; verifierUsable?: boolean }
+  | { type: 'live-cache'; sttCached: boolean; mtCached: boolean }
+  | { type: 'live-ready'; sttCached: boolean; mtCached: boolean }
+  | { type: 'live-segment'; subtitle: LiveSubtitle }
+  | { type: 'live-dropped'; count: number }
+  | { type: 'live-stopped' }
+  | { type: 'live-error'; message: string; code?: TranslatorErrorCode }
+  | { type: 'live-models-ready' }
+  | { type: 'live-models-cleared' }
   | {
       type: 'error'
       message: string
