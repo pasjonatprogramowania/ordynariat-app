@@ -10,18 +10,18 @@ import { expect, test } from '@playwright/test'
 
 const wavPath = path.resolve(process.env.LIVE_TRANSLATION_WAV ?? 'tests/fixtures/live-mass/fr-lecture.wav')
 
-test.describe('msza na żywo — offline', () => {
-  test.use({
-    launchOptions: {
-      args: [
-        '--use-fake-ui-for-media-stream',
-        '--use-fake-device-for-media-stream',
-        `--use-file-for-fake-audio-capture=${wavPath}`,
-        '--autoplay-policy=no-user-gesture-required',
-      ],
-    },
-  })
+test.use({
+  launchOptions: {
+    args: [
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-audio-capture=${wavPath}`,
+      '--autoplay-policy=no-user-gesture-required',
+    ],
+  },
+})
 
+test.describe('msza na żywo — offline', () => {
   test('tłumaczy francuskie czytanie na polskie napisy bez sieci', async ({ page, context }) => {
     test.skip(
       process.env.LIVE_TRANSLATION_E2E !== '1',
