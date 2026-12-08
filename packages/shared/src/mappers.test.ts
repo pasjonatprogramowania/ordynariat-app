@@ -16,6 +16,9 @@ import {
   toPrayer,
   toPublicPilgrimage,
   toPushSubscription,
+  toRecording,
+  toRecordingCategory,
+  toRawRecording,
   toSong,
   toUser,
   toUserPoint,
@@ -716,5 +719,61 @@ describe('rekordy niezgodne z kontraktem', () => {
 
   it('odrzuca trasę bez punktów końcowych', () => {
     expect(toMapRoute({ id: 'r1', pilgrimage: 'p1', name: 'Szlak' }).ok).toBe(false)
+  })
+
+  it('odrzuca nagranie ze statusem spoza listy (ADR-0069)', () => {
+    expect(toRecording({ id: 'n1', category: 'c1', title: 'Stacja I', status: 'done' }).ok).toBe(false)
+  })
+})
+
+describe('nagrania (ADR-0069)', () => {
+  it('mapuje nagranie gotowe do odtworzenia', () => {
+    const recording = toRecording({
+      id: 'n1',
+      category: 'c1',
+      title: 'Stacja I',
+      description: 'Droga Krzyżowa',
+      sort_order: 2,
+      audio: 'stacja-1_abc.m4a',
+      duration_s: 312.5,
+      size_bytes: 2_500_000,
+      status: 'ready',
+      error: '',
+      created: '2026-12-01 10:00:00.000Z',
+      updated: '2026-12-02 10:00:00.000Z',
+    })
+
+    expect(recording).toEqual({
+      ok: true,
+      data: {
+        id: 'n1',
+        category: 'c1',
+        title: 'Stacja I',
+        description: 'Droga Krzyżowa',
+        sortOrder: 2,
+        audio: 'stacja-1_abc.m4a',
+        durationS: 312.5,
+        sizeBytes: 2_500_000,
+        status: 'ready',
+        error: undefined,
+        createdAt: '2026-12-01 10:00:00.000Z',
+        updatedAt: '2026-12-02 10:00:00.000Z',
+      },
+    })
+  })
+
+  it('zapisuje tylko pola edytowalne przez organizatora', () => {
+    expect(toRawRecording({ category: 'c1', title: 'Stacja I', sortOrder: 1, status: 'ready' })).toEqual({
+      category: 'c1',
+      title: 'Stacja I',
+      sort_order: 1,
+    })
+  })
+
+  it('kategoria bez pielgrzymki jest wspólna', () => {
+    const category = toRecordingCategory({ id: 'c1', name: 'Wspólne', sort_order: 1 })
+    expect(category.ok).toBe(true)
+    if (!category.ok) return
+    expect(category.data.pilgrimage).toBeUndefined()
   })
 })

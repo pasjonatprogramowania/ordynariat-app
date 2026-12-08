@@ -887,6 +887,8 @@ erDiagram
         relation to "-> map_points"
         autodate updated
     }
+    media_worker {
+    }
     news {
         text author_name
         text author_phone
@@ -1032,6 +1034,33 @@ erDiagram
         relation user "-> users"
         text user_agent
     }
+    recording_categories {
+        autodate created
+        text description
+        text name "wymagane"
+        relation pilgrimage "-> pilgrimages"
+        number sort_order
+        autodate updated
+    }
+    recording_sources {
+        autodate created
+        file file "wymagane"
+        relation recording "-> recordings"
+        autodate updated
+    }
+    recordings {
+        file audio
+        relation category "-> recording_categories"
+        autodate created
+        text description
+        number duration_s
+        text error
+        number size_bytes
+        number sort_order
+        select status "wymagane"
+        text title "wymagane"
+        autodate updated
+    }
     retention_reports {
         number anonymized_count
         autodate created
@@ -1144,11 +1173,14 @@ erDiagram
     pilgrimages ||--o{ prayers : pilgrimage
     pilgrimages ||--o{ push_outbox : pilgrimage
     pilgrimages ||--o{ push_subscriptions : pilgrimage
+    pilgrimages ||--o{ recording_categories : pilgrimage
     pilgrimages ||--o{ songs : pilgrimage
     pilgrimages ||--o{ user_points : pilgrimage
     pilgrimages ||--o{ users : active_pilgrimage
     pilgrimages ||--o{ users : assigned_pilgrimage
     plan_days ||--o{ events : day
+    recording_categories ||--o{ recordings : category
+    recordings ||--o{ recording_sources : recording
     users ||--o{ access_logs : user
     users ||--o{ chat_attendance_checks : created_by
     users ||--o{ chat_attendance_entries : user
@@ -1565,6 +1597,27 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | push_subscriptions.updated | autodate | nie | brak danych osobowych |
 | push_subscriptions.user | relation | tak | do wycofania subskrypcji |
 | push_subscriptions.user_agent | text | tak | do wycofania subskrypcji |
+| recording_categories.created | autodate | nie | brak danych osobowych |
+| recording_categories.description | text | nie | brak danych osobowych |
+| recording_categories.name | text | tak | okres pielgrzymki + 12 mies. |
+| recording_categories.pilgrimage | relation | nie | brak danych osobowych |
+| recording_categories.sort_order | number | nie | brak danych osobowych |
+| recording_categories.updated | autodate | nie | brak danych osobowych |
+| recording_sources.created | autodate | nie | brak danych osobowych |
+| recording_sources.file | file | nie | brak danych osobowych |
+| recording_sources.recording | relation | nie | brak danych osobowych |
+| recording_sources.updated | autodate | nie | brak danych osobowych |
+| recordings.audio | file | nie | brak danych osobowych |
+| recordings.category | relation | nie | brak danych osobowych |
+| recordings.created | autodate | nie | brak danych osobowych |
+| recordings.description | text | nie | brak danych osobowych |
+| recordings.duration_s | number | nie | brak danych osobowych |
+| recordings.error | text | nie | brak danych osobowych |
+| recordings.size_bytes | number | nie | brak danych osobowych |
+| recordings.sort_order | number | nie | brak danych osobowych |
+| recordings.status | select | nie | brak danych osobowych |
+| recordings.title | text | nie | brak danych osobowych |
+| recordings.updated | autodate | nie | brak danych osobowych |
 | retention_reports.anonymized_count | number | nie | brak danych osobowych |
 | retention_reports.created | autodate | nie | brak danych osobowych |
 | retention_reports.executed_at | date | nie | brak danych osobowych |

@@ -11,6 +11,7 @@
  * - przez cache przechodzą WYŁĄCZNIE treści publiczne; dane osobowe nigdy.
  */
 import {
+  API_RECORDING_UPLOAD_TIMEOUT_MS,
   COLLECTIONS,
   DEFAULT_PER_PAGE,
   maskEmail,
@@ -37,6 +38,8 @@ import {
   toPrayer,
   toPublicPilgrimage,
   toPushSubscription,
+  toRecording,
+  toRecordingCategory,
   toSong,
   toUser,
   toUserPoint,
@@ -57,6 +60,8 @@ import {
   toRawPlanDay,
   toRawPrayer,
   toRawPushSubscription,
+  toRawRecording,
+  toRawRecordingCategory,
   toRawSong,
   toRawUserPoint,
 } from '@ordynariat/shared'
@@ -102,6 +107,8 @@ import type {
   Prayer,
   PrayerFormInput,
   PublicPilgrimage,
+  Recording,
+  RecordingCategory,
   PushSubscription,
   Result,
   Song,
@@ -111,7 +118,7 @@ import type {
   UserPoint,
 } from '@ordynariat/shared'
 import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor } from './cache.js'
-import type { PocketBaseClient } from './client.js'
+import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
@@ -1038,6 +1045,124 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Nagrania audio (ADR-0069)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Dane kategorii wpisywane przez organizatora. */
+export type RecordingCategoryInput = Pick<RecordingCategory, 'name'> &
+  Partial<Pick<RecordingCategory, 'pilgrimage' | 'description' | 'sortOrder'>>
+
+/** Dane nagrania wpisywane przez organizatora; plik idzie osobnym zapisem. */
+export type RecordingInput = Pick<Recording, 'category' | 'title'> &
+  Partial<Pick<Recording, 'description' | 'sortOrder'>>
+
+/** Kategorie wspólne (puste `pilgrimage`) oraz przypisane do pielgrzymki. */
+const sharedOrPilgrimageFilter = (pilgrimageId: string): string =>
+  `pilgrimage = "" || pilgrimage = "${escapeFilterValue(pilgrimageId)}"`
+
+export class RecordingsRepository extends BaseRepository {
+  /** Kategorie pielgrzymki z cache, żeby były dostępne offline. `fresh` omija cache. */
+  async listCategories(
+    pilgrimageId: string,
+    options: ListOptions = {},
+  ): Promise<Result<RecordingCategory[]>> {
+    return cachedResult(
+      COLLECTIONS.recordingCategories,
+      pilgrimageId,
+      async () =>
+        this.listRecords(COLLECTIONS.recordingCategories, toRecordingCategory, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.recordingCategories] ?? 100),
+          filter: options.filter ?? sharedOrPilgrimageFilter(pilgrimageId),
+          sort: 'sort_order,name',
+        }),
+      this.cacheNamespace,
+      { fresh: options.fresh === true },
+    )
+  }
+
+  /** Nagrania kategorii z cache. Pielgrzym dostaje tylko `ready` - to wymusza reguła serwera. */
+  async listRecordings(categoryId: string, options: ListOptions = {}): Promise<Result<Recording[]>> {
+    return cachedResult(
+      COLLECTIONS.recordings,
+      categoryId,
+      async () =>
+        this.listRecords(COLLECTIONS.recordings, toRecording, {
+          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.recordings] ?? 200),
+          filter: options.filter ?? `category = "${escapeFilterValue(categoryId)}"`,
+          sort: 'sort_order,title',
+        }),
+      this.cacheNamespace,
+      { fresh: options.fresh === true },
+    )
+  }
+
+  async createCategory(input: RecordingCategoryInput): Promise<Result<RecordingCategory>> {
+    return this.createRecord(
+      COLLECTIONS.recordingCategories,
+      toRawRecordingCategory(input),
+      toRecordingCategory,
+    )
+  }
+
+  async updateCategory(
+    id: string,
+    patch: Partial<RecordingCategoryInput>,
+  ): Promise<Result<RecordingCategory>> {
+    return this.updateRecord(
+      COLLECTIONS.recordingCategories,
+      id,
+      toRawRecordingCategory(patch),
+      toRecordingCategory,
+    )
+  }
+
+  async removeCategory(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.recordingCategories, id)
+  }
+
+  async createRecording(input: RecordingInput): Promise<Result<Recording>> {
+    // `status` jest wymagany w kolekcji (bez wartości PocketBase odrzuca rekord).
+    return this.createRecord(
+      COLLECTIONS.recordings,
+      { ...toRawRecording(input), status: 'pending' },
+      toRecording,
+    )
+  }
+
+  async updateRecording(id: string, patch: Partial<RecordingInput>): Promise<Result<Recording>> {
+    return this.updateRecord(COLLECTIONS.recordings, id, toRawRecording(patch), toRecording)
+  }
+
+  /** Ponowna konwersja po błędzie: status wraca do `pending`, a worker podejmuje zadanie (ADR-0069). */
+  async retry(id: string): Promise<Result<Recording>> {
+    return this.updateRecord(COLLECTIONS.recordings, id, { status: 'pending', error: '' }, toRecording)
+  }
+
+  async removeRecording(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.recordings, id)
+  }
+
+  /** Oryginał (WAV/FLAC/OGG/M4A/MP3) jako osobny zapis multipart. Plik jest chroniony i nie wraca do pielgrzyma. */
+  async uploadSource(recordingId: string, file: Blob): Promise<Result<void>> {
+    return this.createRecord(
+      COLLECTIONS.recordingSources,
+      recordFormData({ recording: recordingId }, { file }),
+      () => ok(undefined),
+      { timeout: API_RECORDING_UPLOAD_TIMEOUT_MS },
+    )
+  }
+
+  /**
+   * Adres pliku audio BEZ tokenu sesji. URL jest kluczem cache offline, więc musi być stały,
+   * a token w zapytaniu wyciekałby do cache i logów.
+   */
+  audioUrl(recording: Recording): string | undefined {
+    if (!recording.audio) return undefined
+    return buildFileUrl(this.client.url, COLLECTIONS.recordings, recording.id, recording.audio)
+  }
+}
+
 export class PeopleRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Person[]>> {
     return this.listRecords(COLLECTIONS.people, toPerson, {
@@ -1853,6 +1978,7 @@ export interface Repositories {
   news: NewsRepository
   people: PeopleRepository
   documents: PilgrimageDocumentsRepository
+  recordings: RecordingsRepository
   driveLinks: DriveLinksRepository
   participants: ParticipantsRepository
   favorites: FavoritesRepository
@@ -1885,6 +2011,7 @@ export const createRepositories = (
   news: new NewsRepository(client, namespace),
   people: new PeopleRepository(client, namespace),
   documents: new PilgrimageDocumentsRepository(client, namespace),
+  recordings: new RecordingsRepository(client, namespace),
   driveLinks: new DriveLinksRepository(client, namespace),
   participants: new ParticipantsRepository(client, namespace),
   favorites: new FavoritesRepository(client, namespace),

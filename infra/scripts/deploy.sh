@@ -108,7 +108,7 @@ wait_for_images() {
   local waited=0
   local obraz ref
   local limit="${IMAGE_WAIT_SECONDS:-600}"
-  for obraz in api web admin push-worker; do
+  for obraz in api web admin push-worker media-worker; do
     ref="${IMAGE_REGISTRY}/ordynariat-${obraz}:${NEW_TAG}"
     case "$IMAGE_REGISTRY" in
       localhost:*|127.0.0.1:*|host.docker.internal:*)
