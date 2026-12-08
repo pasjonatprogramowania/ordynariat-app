@@ -162,4 +162,24 @@ describe('ContactView', () => {
     expect(offline.text()).toContain('Anna Kowalska')
     expect(offline.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
   })
+
+  it('NEGATYWNY: odpowiedź po wylogowaniu nie zapisuje kontaktów w migawce', async () => {
+    sessionState.isAuthenticated = true
+    let resolveList!: (value: unknown) => void
+    repos.people.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    await mountContactView()
+
+    sessionState.isAuthenticated = false
+    resolveList({
+      ok: true,
+      data: [{ id: 'c1', pilgrimage: 'p1', name: 'Anna Kowalska', phone: '+48 000 000 001' }],
+    })
+    await flushPromises()
+
+    expect(useOfflineStore().contacts).toEqual([])
+  })
 })

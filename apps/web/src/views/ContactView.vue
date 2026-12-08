@@ -38,11 +38,14 @@ const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId
 const telHref = (phone: string): string => `tel:${phone.replace(/\s/g, '')}`
 
 const fetchPeople = async (): Promise<void> => {
-  // Gość widzi bramkę logowania - żadnych żądań do API.
-  if (!session.isAuthenticated) return
-  const id = pilgrimageId.value
-  if (!id) return
+  // Każde wejście, także wylogowanie, unieważnia żądanie w locie: jego odpowiedź nie trafi do migawki.
   const current = ++requestId
+  const id = pilgrimageId.value
+  // Gość widzi bramkę logowania - żadnych żądań do API.
+  if (!session.isAuthenticated || !id) {
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = ''
   offlineFallback.value = false
@@ -50,7 +53,8 @@ const fetchPeople = async (): Promise<void> => {
   try {
     const repos = await session.loadRepos()
     const result = await repos.people.list(id)
-    if (current !== requestId) return
+    // Po wylogowaniu odpowiedź nie może zapisać kontaktów w migawce (ADR-0010, ADR-0072 pkt 5).
+    if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
       const saved = readOfflineContacts()
       if (saved.length > 0) {

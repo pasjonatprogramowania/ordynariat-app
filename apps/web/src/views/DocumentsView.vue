@@ -101,11 +101,14 @@ const isExternalWebLink = (doc: PilgrimageDocument): boolean =>
 const fileName = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl?.split('/').pop() ?? doc.name
 
 const fetchDocuments = async (): Promise<void> => {
-  // Gość widzi bramkę logowania - żadnych żądań do API.
-  if (!session.isAuthenticated) return
-  const id = pilgrimageId.value
-  if (!id) return
+  // Każde wejście, także wylogowanie, unieważnia żądanie w locie: jego odpowiedź nie trafi do migawki.
   const current = ++requestId
+  const id = pilgrimageId.value
+  // Gość widzi bramkę logowania - żadnych żądań do API.
+  if (!session.isAuthenticated || !id) {
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = ''
   offlineFallback.value = false
@@ -115,7 +118,8 @@ const fetchDocuments = async (): Promise<void> => {
     // `fresh: true` - dokumenty moga byc dodane w trakcie pielgrzymki;
     // przy braku sieci repo zwraca ostatnia wersje (stale) zamiast bledu.
     const result = await repos.documents.list(id, { fresh: true })
-    if (current !== requestId) return
+    // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0072 pkt 5).
+    if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
       const saved = readOfflineDocuments().filter((doc) => doc.isPublished)
       if (saved.length > 0) {

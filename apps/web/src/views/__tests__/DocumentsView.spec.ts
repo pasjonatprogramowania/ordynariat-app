@@ -22,13 +22,19 @@ import i18n from '@/i18n'
 import { useOfflineStore } from '@/stores/offline'
 import DocumentsView from '../DocumentsView.vue'
 
-const { repos } = vi.hoisted(() => ({
+const { repos, sessionState } = vi.hoisted(() => ({
   repos: { documents: { list: vi.fn() } },
+  sessionState: { isAuthenticated: true },
 }))
 
 vi.mock('@/stores/session', () => ({
   sessionClient: { authToken: '' },
-  useSessionStore: () => ({ isAuthenticated: true, loadRepos: async () => repos }),
+  useSessionStore: () => ({
+    get isAuthenticated() {
+      return sessionState.isAuthenticated
+    },
+    loadRepos: async () => repos,
+  }),
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
@@ -84,6 +90,7 @@ const pdf: PilgrimageDocument = {
 
 describe('DocumentsView', () => {
   beforeEach(() => {
+    sessionState.isAuthenticated = true
     repos.documents.list.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
@@ -336,5 +343,21 @@ describe('DocumentsView', () => {
     expect(offline.text()).toContain('Regulamin')
     expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
     offline.unmount()
+  })
+
+  it('NEGATYWNY: odpowiedź po wylogowaniu nie zapisuje dokumentów w migawce', async () => {
+    let resolveList!: (value: unknown) => void
+    repos.documents.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    await mountDocumentsView()
+
+    sessionState.isAuthenticated = false
+    resolveList({ ok: true, data: [pdf] })
+    await flushPromises()
+
+    expect(useOfflineStore().documents).toEqual([])
   })
 })
