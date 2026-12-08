@@ -66,9 +66,10 @@ const ariaLabel = (id: string, label: string): string =>
 
 <style scoped>
 /*
- * Minimum 64 px na zakładkę (ADR-0072): pięć rozciąga się na 360 px bez przewijania, a od szóstej
- * pasek przewija się poziomo (Quasar przełącza się na tryb przewijany). Przy 360 px początek
- * szóstej zakładki jest widoczny przy krawędzi, więc widać, że są kolejne.
+ * Minimum 64 px na zakładkę (ADR-0072): pięć rozciąga się na 360 px bez przewijania. Sześć
+ * zakładek przewija się poniżej 384 px (6 × 64), siedem poniżej 448 px (Quasar przełącza się
+ * na tryb przewijany). Przy 360 px początek szóstej zakładki jest widoczny przy krawędzi,
+ * więc widać, że są kolejne.
  * Domyślny padding Quasara ucinał "Czat".
  */
 .bottom-nav :deep(.q-tab) {

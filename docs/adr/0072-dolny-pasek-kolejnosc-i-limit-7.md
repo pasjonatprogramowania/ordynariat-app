@@ -33,7 +33,7 @@ Przyjmujemy:
 4. **Alternatywa klawiaturowa:** przyciski „Przesuń w górę” i „Przesuń w dół” 44×44 px z etykietami zawierającymi nazwę zakładki (`aria-label`). Są wyłączone na pierwszej i ostatniej pozycji. Po przesunięciu fokus wraca do tego samego wiersza.
 5. **Przewijanie paska powyżej pięciu pozycji:**
    - każda zakładka ma minimalną szerokość **64 px** (`flex: 1 1 0`): pięć zakładek (5 × 64 = 320 px) mieści się w 360 px bez przewijania i rozciąga się na pełną szerokość, a sześć (6 × 64 = 384 px) już przewija;
-   - szósta i siódma zakładka powodują **poziome przewijanie wewnątrz paska** (mechanizm `q-tabs` przełącza się sam, gdy treść nie mieści się w szerokości);
+   - od szóstej zakładki pasek przewija się **poziomo wewnątrz paska**, gdy zakładki nie mieszczą się przy 64 px na zakładkę: sześć poniżej 384 px (6 × 64), siedem poniżej 448 px (7 × 64); mechanizm `q-tabs` przełącza się sam, gdy treść nie mieści się w szerokości;
    - aktywna zakładka jest przewijana do widoku;
    - strona nigdy nie przewija się poziomo.
 6. **Zapis:** lista przypięć zapisuje się w tych samych kluczach `localStorage` (`ordynariat:pinned-tabs:v1` i `…:guest:v1`). Nie ma zmiany wersji klucza ani migracji, bo zapis już przechowuje kolejność dopisywania.
@@ -47,7 +47,7 @@ Przyjmujemy:
 
 ### Negatywne / koszty
 - **Zmiana zachowania dla istniejących użytkowników:** ich zapisane przypięcia zostały dopisane w kolejności przypinania. Pasek pokaże tę kolejność zamiast kolejności menu. Akceptujemy to bez migracji, bo ta kolejność jest tym, co użytkownik kliknął.
-- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Sprawdzane w E2E na 360 px.
+- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Progi (6 poniżej 384 px, 7 poniżej 448 px) są wyliczone z szerokości 64 px, nie zmierzone na 390 px. E2E sprawdza 360 px.
 - **Etykiety przy 6–7 zakładkach mogą być ucinane wielokropkiem:** przy minimum 64 px na zakładkę dłuższe nazwy (np. „Zapisane offline”) mogą się nie zmieścić. Pełne nazwy są w Ustawieniach. Test E2E sprawdza jednoliniowość tylko dla pięciu zakładek.
 - **Uchwyt przeciągania jest niedostępny z klawiatury i dla czytnika ekranu** (`tabindex="-1"`, `aria-hidden`). Ta sama funkcja jest w przyciskach „w górę/w dół” (pkt 4), więc droga klawiaturowa nie ma luki.
 - **Zmiana kolejności zapisuje widoczną listę** (ten sam kompromis co przy przypinaniu w `togglePin`): zakładka chwilowo niedostępna w sesji (np. opinia anonimowa po wyłączeniu funkcji) wypada z zapisu przy przeciągnięciu. Nie ma wpływu na gościa, bo jego zakładki konta są w osobnym zapisie.
@@ -70,5 +70,6 @@ Przyjmujemy:
 ## Powiązane
 
 - Issues: #433 (ta decyzja), #365 (przypinanie zakładek)
-- ADR: brak innych ADR-ów opisujących dolny pasek.
+- **ADR-0049 pkt 7** (kolejność dolnego paska = kolejność szuflady `NavDrawer.vue`, status Zatwierdzony) jest **częściowo zastąpiony** przez pkt 2 tej decyzji. Status ADR-0049 nie jest zmieniany w tym PR: zatwierdzonego ADR nie edytujemy bez decyzji właściciela (AGENTS.md § 10.1). Do decyzji: oznaczenie ADR-0049 jako częściowo zastąpionego przez ADR-0072.
+- **ADR-0048 pkt 9** wspomina „piątą zakładkę BottomNav”. To opis stanu sprzed tej decyzji i nie jest zmieniany.
 - Dokumentacja: komentarz przy `PINNED_TABS_MAX` w `apps/web/src/app/navTabs.ts` (aktualizowany w tym PR).

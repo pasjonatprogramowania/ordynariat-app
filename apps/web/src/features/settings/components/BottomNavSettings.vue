@@ -108,7 +108,7 @@ const changePin = (id: string): void => {
         :style="dragging === index ? { transform: `translateY(${offset}px)` } : undefined"
         :data-testid="`settings-bottom-nav-row-${tab.id}`"
       >
-        <!-- Uchwyt to tylko mysz i dotyk: poza tabulatorem i ukryty przed czytnikiem; klawiaturę obsługują strzałki w górę i w dół (ADR-0072). -->
+        <!-- Uchwyt to tylko mysz i dotyk: poza tabulatorem i ukryty przed czytnikiem; klawiaturę obsługują przyciski „Przesuń w górę” i „Przesuń w dół” (ADR-0072). -->
         <q-btn
           flat
           round

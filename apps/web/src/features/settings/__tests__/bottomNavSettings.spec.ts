@@ -164,7 +164,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     expect(wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').attributes('aria-label')).toContain(pl.nav.plan)
   })
 
-  it('uchwyt przeciągania jest poza tabulatorem i ukryty przed czytnikiem (klawiaturę obsługują strzałki, ADR-0072)', async () => {
+  it('uchwyt przeciągania jest poza tabulatorem i ukryty przed czytnikiem (klawiaturę obsługują przyciski w górę i w dół, ADR-0072)', async () => {
     const wrapper = await mountSettings()
     const handle = wrapper.get('[data-testid="settings-bottom-nav-handle-plan"]')
     expect(handle.attributes('tabindex')).toBe('-1')
