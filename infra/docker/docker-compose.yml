@@ -56,6 +56,9 @@ services:
       # z APP_ENV z allowlisty (development/local/test) — poza nią hook
       # flagę ignoruje (S-12). Na produkcji zawsze false.
       PB_RATE_LIMITS_DISABLED: '${PB_RATE_LIMITS_DISABLED:-false}'
+      # Limit żądań OTP na adres i godzinę (hook onRecordRequestOTPRequest). CI E2E
+      # podnosi go, bo jeden e-mail administratora loguje się w wielu specach.
+      OTP_MAX_PER_HOUR: '${OTP_MAX_PER_HOUR:-60}'
       # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
       SMTP_HOST: '${SMTP_HOST:-}'
       SMTP_PORT: '${SMTP_PORT:-}'
