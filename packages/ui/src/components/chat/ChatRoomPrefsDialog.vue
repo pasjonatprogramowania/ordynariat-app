@@ -80,7 +80,7 @@ const save = (): void => {
             clearable
             maxlength="60"
             label="Nazwa folderu (np. Grupa X, Autobus)"
-            input-style="font-size:16px;"
+            input-style="font-size:max(16px, var(--fs-md));"
             data-testid="room-prefs-folder-input"
           />
           <div v-if="existingFolders.length" class="row wrap q-gutter-xs q-mt-xs">

@@ -130,7 +130,7 @@ const save = async (): Promise<void> => {
           :aria-label="t('driveLinks.description')"
           :error="Boolean(fieldErrors.description)"
           :error-message="fieldErrors.description"
-          input-style="font-size: 16px"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="drive-form-description"
         />
         <q-input
@@ -147,7 +147,7 @@ const save = async (): Promise<void> => {
           :aria-label="t('driveLinks.url')"
           :error="Boolean(fieldErrors.url)"
           :error-message="fieldErrors.url"
-          input-style="font-size: 16px"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="drive-form-url"
         />
         <div>
@@ -171,7 +171,7 @@ const save = async (): Promise<void> => {
           :label="t('driveLinks.sortOrder')"
           :error="Boolean(fieldErrors.sortOrder)"
           :error-message="fieldErrors.sortOrder"
-          input-style="font-size: 16px"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="drive-form-order"
         />
         <p v-if="formError" class="text-negative" role="alert">{{ formError }}</p>

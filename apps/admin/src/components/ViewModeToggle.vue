@@ -111,7 +111,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 @media (max-width: 420px) {
   .utd-view-mode-toggle__btn {
     padding: 0 8px;
-    font-size: 0.8125rem;
+    font-size: var(--fs-sm);
   }
 }
 </style>

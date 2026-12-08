@@ -118,7 +118,7 @@ const onMapHeightInput = (value: number | null): void => {
 
 .map-height-hint {
   max-width: 480px;
-  font-size: 1rem;
+  font-size: var(--fs-md);
   line-height: 1.4;
   text-wrap: pretty;
 }
@@ -134,7 +134,7 @@ const onMapHeightInput = (value: number | null): void => {
 
 /* Wartość % musi być czytelna dla osób 30–70 lat (16 px, nie 12 px). */
 .map-height-slider :deep(.q-slider__text) {
-  font-size: 1rem;
+  font-size: var(--fs-md);
 }
 
 /*

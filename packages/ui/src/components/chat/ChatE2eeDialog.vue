@@ -105,7 +105,7 @@ const copy = async (): Promise<void> => {
             :error="Boolean(error)"
             :error-message="error"
             data-testid="e2ee-code-input"
-            input-style="font-size: 16px"
+            input-style="font-size:max(16px, var(--fs-md));"
             @keyup.enter="emit('recover', code)"
           />
         </QCardSection>

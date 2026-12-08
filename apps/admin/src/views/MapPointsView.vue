@@ -1264,7 +1264,7 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
   width: 44px;
   height: 44px;
   line-height: 44px;
-  font-size: 24px;
+  font-size: var(--fs-lg);
 }
 
 /* CRUD i „Nowy punkt” mają min. 44x44 px. */

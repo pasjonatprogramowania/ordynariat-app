@@ -76,6 +76,7 @@ const ariaLabel = (id: string, label: string): string =>
   padding-inline: 4px;
 }
 .bottom-nav :deep(.q-tab__label) {
+  /* Stały rozmiar jak na master (13 px): skala czcionki użytkownika ucinałaby etykiety w 360 px. Wyjątek w design-type-scale.test.mjs. */
   font-size: 13px;
   max-width: 100%;
   white-space: nowrap;
