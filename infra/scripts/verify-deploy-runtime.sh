@@ -233,13 +233,13 @@ step "Buduję obrazy z bieżącego commita (to może potrwać kilka minut)"
 run_step build docker compose --env-file "$ENV_FILE" \
   -f "$ROOT/infra/docker/docker-compose.yml" \
   -f "$ROOT/infra/docker/docker-compose.override.yml" \
-  build api web admin push-worker \
+  build api web admin push-worker media-worker \
   || fail "build obrazów nie powiódł się"
 
 step "Publikuję obrazy w lokalnym rejestrze (${OLD_TAG} i ${NEW_TAG})"
 # Oba tagi pochodzą z tego samego builda: ćwiczenie sprawdza procedurę
 # przełączania wersji, nie różnicę zawartości aplikacji.
-for obraz in api web admin push-worker; do
+for obraz in api web admin push-worker media-worker; do
   for tag in "$OLD_TAG" "$NEW_TAG"; do
     docker tag "ordynariat-${obraz}:local" "${REGISTRY}/ordynariat-${obraz}:${tag}"
     docker push "${REGISTRY}/ordynariat-${obraz}:${tag}" >/dev/null

@@ -104,6 +104,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'documents.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
+    path: '/nagrania',
+    name: 'admin-recordings',
+    component: () => import('@/views/RecordingsView.vue'),
+    meta: { titleKey: 'recordings.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
     path: '/dysk',
     name: 'admin-drive-links',
     component: () => import('@/views/DriveLinksView.vue'),

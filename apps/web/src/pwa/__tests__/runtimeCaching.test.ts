@@ -83,6 +83,29 @@ describe('runtimeCaching', () => {
     }
   })
 
+  it('audio nagrań idzie przez CacheFirst z zakresami Range we własnym cache (ADR-0069)', () => {
+    const rule = runtimeCachingOptions.find(
+      (entry) => entry.options?.cacheName === CACHE_NAMES.recordingsAudio,
+    )
+
+    expect(rule?.handler).toBe('CacheFirst')
+    expect(rule?.options?.rangeRequests).toBe(true)
+    expect(rule?.options?.expiration).toBeUndefined()
+    expect(rule?.options?.cacheableResponse).toEqual({ statuses: [200] })
+    expect(CACHE_NAMES.recordingsAudio).toBe('recordings-audio')
+    if (!rule || !(rule.urlPattern instanceof RegExp)) throw new Error('brak reguły audio nagrań')
+    expect(matches(rule.urlPattern, `${API_BASE}/api/files/recordings/r1/stacja-1.m4a`)).toBe(true)
+  })
+
+  it('oryginał nagrania (chroniony) i kolekcje metadanych nie trafiają do cache audio', () => {
+    const rule = runtimeCachingOptions.find(
+      (entry) => entry.options?.cacheName === CACHE_NAMES.recordingsAudio,
+    )
+    if (!rule || !(rule.urlPattern instanceof RegExp)) throw new Error('brak reguły audio nagrań')
+    expect(matches(rule.urlPattern, `${API_BASE}/api/files/recording_sources/s1/original.wav`)).toBe(false)
+    expect(matches(rule.urlPattern, `${API_BASE}/api/collections/recordings/records`)).toBe(false)
+  })
+
   it('map_routes ma regułę cache, a wszystkie kolekcje czatu są NetworkOnly', () => {
     expect(CACHEABLE_COLLECTIONS).toContain('map_routes')
     for (const chatCol of [

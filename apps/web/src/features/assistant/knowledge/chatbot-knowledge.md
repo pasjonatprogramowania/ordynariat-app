@@ -441,6 +441,21 @@ Dysk to lista linków do materiałów zewnętrznych (dokumenty, nagrania, strony
 1. Dotknij „Dysk” w menu.
 2. Wybierz pozycję z listy. Link otworzy się w przeglądarce.
 
+## Nagrania
+
+route: /nagrania
+
+Nagrania to materiały audio podzielone na kategorie, np. konferencje albo rozważania.
+
+### Jak posłuchać nagrania
+
+1. Dotknij „Nagrania” w menu.
+2. Wybierz kategorię, a potem nagranie. Odtwarzacz działa w przeglądarce.
+
+### Tryb offline
+
+Nagranie możesz pobrać do telefonu. Wtedy odtworzysz je bez zasięgu.
+
 ## Zainstaluj aplikację
 
 route: /zainstaluj
