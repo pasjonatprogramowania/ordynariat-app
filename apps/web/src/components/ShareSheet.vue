@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notifyLater } from '@/app/notifyLater'
-import { copyText } from '@/utils/clipboard'
+import { useClipboard } from '@ordynariat/ui'
 
 const props = defineProps<{
   modelValue: boolean
@@ -26,14 +26,15 @@ const close = (): void => {
   emit('update:modelValue', false)
 }
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copy = async (): Promise<void> => {
-  const ok = await copyText(props.url)
-  if (!ok) {
-    notifyLater({ type: 'warning', message: t('share.copyFailed') })
-    return
-  }
+  const ok = await copyToClipboard(props.url, {
+    successMessage: t('share.copied'),
+    failureMessage: t('share.copyFailed'),
+  })
+  if (!ok) return
   copied.value = true
-  notifyLater({ type: 'positive', message: t('share.copied') })
   window.setTimeout(() => (copied.value = false), 2000)
 }
 

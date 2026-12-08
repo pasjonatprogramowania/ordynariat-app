@@ -9,6 +9,9 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const DEFAULT_SKIP_DIRS = [
   '.git',
   '.serena',
+  '.worktree',
+  '.worktrees',
+  '.claude/worktrees',
   'node_modules',
   'dist',
   'coverage',

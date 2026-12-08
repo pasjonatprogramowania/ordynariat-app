@@ -49,6 +49,7 @@ import {
   searchMessages,
   formatChatTime,
   formatFileSize,
+  getDirectPeerId,
   getRoomDisplayName,
   isPinActive,
   messageMentionsUser,
@@ -56,11 +57,12 @@ import {
   parseChatDate,
   type ChatAttachmentKind,
 } from '../../utils/chat.js'
-import { copyText } from '../../utils/clipboard.js'
+import { useClipboard } from '../../composables/useClipboard.js'
 import ChatAnnouncementDialog from './ChatAnnouncementDialog.vue'
 import ChatAttendanceCard from './ChatAttendanceCard.vue'
 import ChatAttendanceDialog from './ChatAttendanceDialog.vue'
 import ChatGroupMembersDialog from './ChatGroupMembersDialog.vue'
+import UserAvatar from '../UserAvatar.vue'
 import ChatAttachmentList from './ChatAttachmentList.vue'
 import ChatMessageActionsBar from './ChatMessageActionsBar.vue'
 import ChatPinBanner from './ChatPinBanner.vue'
@@ -210,6 +212,8 @@ const draft = ref('')
 const pendingFiles = ref<File[]>([])
 const localError = ref('')
 const dragActive = ref(false)
+/** Uid rozmówcy w DM: awatar w nagłówku (issue #370). */
+const dmPeerId = computed(() => getDirectPeerId(props.room, props.currentUserId))
 const explicitMentionIds = ref<string[]>([])
 const replyTarget = ref<ChatMessage | null>(null)
 const activePickerId = ref<string | null>(null)
@@ -711,10 +715,12 @@ const confirmPublishNews = (payload: { title: string; body: string }): void => {
   emit('publishNews', payload)
 }
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copyMessage = async (m: ChatMessage): Promise<void> => {
   activePickerId.value = null
   actionsForId.value = null
-  const ok = await copyText(m.body)
+  const ok = await copyToClipboard(m.body)
   if (!ok) return
   copiedId.value = m.id
   window.setTimeout(() => {
@@ -1010,6 +1016,14 @@ const toggleSystemDetails = (id: string) => {
         @click.stop="showInfo = true"
       >
         <div class="row items-center no-wrap chat-header-line">
+          <UserAvatar
+            v-if="dmPeerId"
+            data-testid="chat-room-header-avatar"
+            :uid="dmPeerId"
+            :name="displayRoomName"
+            size="28px"
+            decorative
+          />
           <span
             class="chat-status-dot"
             :class="isOnline ? 'chat-status-dot--online' : 'chat-status-dot--offline'"
@@ -1234,8 +1248,20 @@ const toggleSystemDetails = (id: string) => {
                 'chat-msg-wrap--mention': messageMentionsUser(m, currentUserId),
               }"
             >
-              <div v-if="showAuthor(m, idx)" class="chat-msg-author">
-                {{ m.authorName }}
+              <div
+                v-if="showAuthor(m, idx)"
+                class="chat-msg-author row items-center no-wrap"
+                style="min-width: 0; max-width: 100%"
+              >
+                <UserAvatar
+                  v-if="m.author"
+                  :uid="m.author"
+                  :name="m.authorName"
+                  size="24px"
+                  decorative
+                  class="q-mr-xs"
+                />
+                <span class="ellipsis">{{ m.authorName }}</span>
               </div>
 
               <div class="chat-msg-bubble-line" :class="{ 'chat-msg-bubble-line--mine': isMine(m) }">
@@ -1518,8 +1544,18 @@ const toggleSystemDetails = (id: string) => {
           class="chat-mention-menu-item"
           @click="insertMention(cand)"
         >
-          <span class="text-weight-medium">@{{ cand.displayName }}</span>
-          <span class="text-caption chat-muted-text">{{ cand.roleLabel }}</span>
+          <span class="row items-center no-wrap" style="min-width: 0">
+            <UserAvatar
+              v-if="cand.userId !== 'all' && !cand.userId.startsWith('group:')"
+              :uid="cand.userId"
+              :name="cand.displayName"
+              size="28px"
+              decorative
+              class="q-mr-sm"
+            />
+            <span class="text-weight-medium ellipsis">@{{ cand.displayName }}</span>
+          </span>
+          <span class="text-caption chat-muted-text" style="flex-shrink: 0">{{ cand.roleLabel }}</span>
         </button>
       </div>
 

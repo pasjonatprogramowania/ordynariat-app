@@ -6,7 +6,7 @@
  * Fokus: każdy interaktywny element `/plan` ma widoczny obrys.
  */
 import { expect, test } from '@playwright/test'
-import { expectNoSeriousViolations, scanPage } from './helpers/axe'
+import { expectNoSeriousViolations, scanPage, setTheme } from './helpers/axe'
 import { loginAs, uniqueEmail } from './helpers/auth'
 
 const ROUTES = [
@@ -35,6 +35,18 @@ test.describe('a11y: skan tras', () => {
       })
     }
   }
+
+  test('/mapa po zalogowaniu: brak naruszeń serious/critical', async ({ page }) => {
+    await loginAs(page, uniqueEmail('e2e-a11y-map'))
+
+    for (const theme of ['light', 'dark'] as const) {
+      await page.goto('/mapa')
+      await setTheme(page, theme)
+      await expect(page.getByTestId('map-canvas')).toBeVisible()
+      const results = await scanPage(page)
+      expectNoSeriousViolations(results)
+    }
+  })
 
   test('fokus jest widoczny na elementach interaktywnych /plan', async ({ page }) => {
     // `/plan` wymaga sesji (guard przekierowuje gościa na logowanie).

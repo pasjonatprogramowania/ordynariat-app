@@ -15,7 +15,7 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
 import { notifyLater } from '@/app/notifyLater'
-import { copyText } from '@/utils/clipboard'
+import { useClipboard } from '@ordynariat/ui'
 import { buildPublicAppUrl } from '@/utils/publicLinks'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useLibraryStore } from '@/stores/library'
@@ -179,15 +179,17 @@ const openShare = (): void => {
 const fontSize = ref(14)
 const copied = ref(false)
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copy = async (): Promise<void> => {
   if (!song.value) return
   const text = song.value.lines.map((line) => `${line.text} [${line.chords}]`).join('\n')
-  if (!(await copyText(text))) {
-    notifyLater({ type: 'warning', message: t('songbook.copyFailed') })
-    return
-  }
+  const ok = await copyToClipboard(text, {
+    successMessage: t('prayer.copied'),
+    failureMessage: t('songbook.copyFailed'),
+  })
+  if (!ok) return
   copied.value = true
-  notifyLater({ type: 'positive', message: t('prayer.copied') })
   window.setTimeout(() => (copied.value = false), 2000)
 }
 

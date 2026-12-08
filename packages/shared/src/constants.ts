@@ -19,6 +19,7 @@ export const COLLECTIONS = {
   news: 'news',
   people: 'people',
   pilgrimageDocuments: 'pilgrimage_documents',
+  driveLinks: 'drive_links',
   userPoints: 'user_points',
   favorites: 'favorites',
   pushSubscriptions: 'push_subscriptions',

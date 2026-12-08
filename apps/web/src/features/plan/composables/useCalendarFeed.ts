@@ -9,7 +9,8 @@ import { apiBaseForPage, fail, ok } from '@ordynariat/shared'
 import type { AppError, Result } from '@ordynariat/shared'
 import type { Repositories } from '@ordynariat/api-client'
 import { resolveFeedOrigin } from '@/features/plan/utils/calendarSubscription'
-import { copyText } from '@/utils/clipboard'
+import { useClipboard } from '@ordynariat/ui'
+import { useI18n } from 'vue-i18n'
 import { useSessionStore } from '@/stores/session'
 
 const feedUrl: Ref<string | null> = ref(null)
@@ -67,6 +68,9 @@ export const useCalendarFeed = (): {
   }
 
   /** Kopiuje adres do schowka; brak wsparcia lub odmowa to `forbidden`, nie wyjątek. */
+  const { copy: copyToClipboard } = useClipboard()
+  const { t } = useI18n()
+
   const copyFeedUrl = async (): Promise<Result<void>> => {
     if (!feedUrl.value) {
       return fail({
@@ -75,7 +79,11 @@ export const useCalendarFeed = (): {
         retryable: false,
       })
     }
-    if (await copyText(feedUrl.value)) return ok(undefined)
+    const copied = await copyToClipboard(feedUrl.value, {
+      successMessage: t('calendar.copied'),
+      failureMessage: t('calendar.copyFailed'),
+    })
+    if (copied) return ok(undefined)
     return fail({
       kind: 'forbidden',
       message: 'Nie udało się skopiować. Zaznacz adres i skopiuj go ręcznie.',

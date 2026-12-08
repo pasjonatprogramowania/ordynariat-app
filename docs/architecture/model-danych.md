@@ -562,7 +562,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 9fea90e 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji e0583e4 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -775,6 +775,15 @@ erDiagram
         text token_hash "wymagane"
         autodate updated
         relation user "-> users"
+    }
+    drive_links {
+        autodate created
+        text description "wymagane"
+        relation groups "-> groups"
+        relation pilgrimage "-> pilgrimages"
+        number sort_order
+        autodate updated
+        text url "wymagane"
     }
     email_messages {
         number attempts
@@ -1108,6 +1117,7 @@ erDiagram
     groups ||--o{ chat_rooms : group
     groups ||--o{ participants : group
     groups ||--o{ users : guardian_group
+    groups }o--o{ drive_links : groups
     groups }o--o{ events : groups
     map_points ||--o{ chat_pins : map_point
     map_points ||--o{ map_routes : from
@@ -1119,6 +1129,7 @@ erDiagram
     pilgrimages ||--o{ chat_pins : pilgrimage
     pilgrimages ||--o{ chat_rooms : pilgrimage
     pilgrimages ||--o{ content_imports : pilgrimage
+    pilgrimages ||--o{ drive_links : pilgrimage
     pilgrimages ||--o{ email_messages : pilgrimage
     pilgrimages ||--o{ events : pilgrimage
     pilgrimages ||--o{ favorites : pilgrimage
@@ -1336,6 +1347,13 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | deletion_tokens.token_hash | text | nie | brak danych osobowych |
 | deletion_tokens.updated | autodate | nie | brak danych osobowych |
 | deletion_tokens.user | relation | tak | okres pielgrzymki + 12 mies. |
+| drive_links.created | autodate | nie | brak danych osobowych |
+| drive_links.description | text | nie | brak danych osobowych |
+| drive_links.groups | relation | nie | brak danych osobowych |
+| drive_links.pilgrimage | relation | nie | brak danych osobowych |
+| drive_links.sort_order | number | nie | brak danych osobowych |
+| drive_links.updated | autodate | nie | brak danych osobowych |
+| drive_links.url | text | nie | brak danych osobowych |
 | email_messages.attempts | number | nie | brak danych osobowych |
 | email_messages.created | autodate | nie | brak danych osobowych |
 | email_messages.error | text | nie | brak danych osobowych |
