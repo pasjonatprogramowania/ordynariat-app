@@ -24,7 +24,8 @@ export const isOfflineSyncDue = (lastSyncAt: string | null, now: number): boolea
 
 /**
  * Odświeża treść pielgrzymki w cache. Zwraca `true`, gdy choć jedno żądanie
- * się powiodło - wtedy wolno ustawić znacznik `lastSyncAt`.
+ * przyniosło świeże dane - wtedy wolno ustawić znacznik `lastSyncAt`.
+ * Wynik `stale` (wygasły cache zwrócony zamiast błędu sieci) nie jest sukcesem.
  */
 export const syncPilgrimageContent = async (pilgrimageId: string, repos: SessionRepos): Promise<boolean> => {
   const results = await Promise.allSettled([
@@ -37,5 +38,7 @@ export const syncPilgrimageContent = async (pilgrimageId: string, repos: Session
     ...(repos.prayers?.page ? [repos.prayers.page(pilgrimageId, { page: 1, perPage: 30, fresh: true })] : []),
     ...(repos.prayers?.categories ? [repos.prayers.categories(pilgrimageId)] : []),
   ])
-  return results.some((result) => result.status === 'fulfilled' && result.value.ok)
+  return results.some(
+    (result) => result.status === 'fulfilled' && result.value.ok && result.value.stale !== true,
+  )
 }

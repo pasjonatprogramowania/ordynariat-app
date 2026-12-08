@@ -78,4 +78,10 @@ describe('syncPilgrimageContent', () => {
 
     await expect(syncPilgrimageContent('pil-1', repos)).resolves.toBe(false)
   })
+
+  it('NEGATYWNY: wygasły cache (stale) przy braku sieci nie liczy się jako udane odświeżenie', async () => {
+    const repos = makeRepos(() => ({ ok: true as const, data: [], stale: true }))
+
+    await expect(syncPilgrimageContent('pil-1', repos)).resolves.toBe(false)
+  })
 })
