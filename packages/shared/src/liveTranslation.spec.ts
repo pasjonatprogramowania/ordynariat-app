@@ -186,7 +186,8 @@ describe('kompletność cache modeli mszy', () => {
   })
 
   it('nie wymaga opcjonalnego generation_config.json', () => {
-    const withoutOptional = (files: string[]): string[] => files.filter((file) => !file.includes('generation'))
+    const withoutOptional = (files: string[]): string[] =>
+      files.filter((file) => !file.includes('generation'))
     const urls = [
       ...withoutOptional(STT_FILES).map((file) => url(stt, file)),
       ...withoutOptional(MT_FILES).map((file) => url(mt, file)),

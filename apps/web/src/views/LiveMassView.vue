@@ -71,14 +71,11 @@ const translatedStyle = computed(() => ({
 }))
 
 // Lista jest przycinana do 200 elementów, więc jej długość przestaje rosnąć: śledzimy ostatni napis.
-watch(
-  latest,
-  async (subtitle) => {
-    if (!subtitle || !autoScroll.value) return
-    await nextTick()
-    scrollToLatest(panel.value)
-  },
-)
+watch(latest, async (subtitle) => {
+  if (!subtitle || !autoScroll.value) return
+  await nextTick()
+  scrollToLatest(panel.value)
+})
 
 function onPanelScroll(event: Event): void {
   handleScroll(event.target)
