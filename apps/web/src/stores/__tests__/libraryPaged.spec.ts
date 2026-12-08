@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { watch } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Paginated, Result, Song } from '@ordynariat/shared'
 
@@ -294,5 +295,55 @@ describe('useLibraryStore - stronicowane pieśni', () => {
 
     expect(store.songs.loading).toBe(false)
     expect(store.songs.error).toBe('Nie udało się wczytać listy. Spróbuj ponownie.')
+  })
+
+  it('search(null) po kliknięciu "Wyczyść" traktuje frazę jako pustą', async () => {
+    repos.songs.page.mockResolvedValue(page([song('a')], 1, 1))
+    const store = useLibraryStore()
+    await store.songs.load('pil-1')
+
+    await store.songs.search(null)
+
+    expect(store.songs.query).toBe('')
+    expect(repos.songs.page).toHaveBeenLastCalledWith('pil-1', { page: 1, perPage: 30 })
+  })
+
+  it('loading nie gaśnie między stronami dociągania kandydatów', async () => {
+    const store = useLibraryStore()
+    repos.songs.page.mockImplementation(async (_id: string, options: { page: number }) =>
+      page([song(`s${options.page}`)], options.page, 3),
+    )
+    await store.songs.load('pil-1')
+
+    const seen: boolean[] = []
+    const stop = watch(
+      () => store.songs.loading,
+      (value) => seen.push(value),
+      { flush: 'sync' },
+    )
+    await store.songs.search('pan')
+    stop()
+
+    expect(store.songs.items.map((item) => item.id)).toEqual(['s1', 's2', 's3'])
+    expect(seen).toEqual([true, false])
+  })
+
+  it('ponowienie po błędzie dalszej strony wznawia dociąganie kandydatów', async () => {
+    repos.songs.page
+      .mockResolvedValueOnce(page([song('a')], 1, 3))
+      .mockResolvedValueOnce({ ok: false, error: { kind: 'network', message: 'Błąd', retryable: true } })
+      .mockResolvedValueOnce(page([song('b')], 2, 3))
+      .mockResolvedValueOnce(page([song('c')], 3, 3))
+    const store = useLibraryStore()
+    store.songs.query = 'pan'
+
+    await store.songs.load('pil-1')
+    expect(store.songs.error).toBe('Błąd')
+    expect(store.songs.loading).toBe(false)
+
+    await store.songs.load('pil-1')
+
+    expect(store.songs.items.map((item) => item.id)).toEqual(['a', 'b', 'c'])
+    expect(store.songs.hasMore).toBe(false)
   })
 })

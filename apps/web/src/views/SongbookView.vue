@@ -103,7 +103,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 <template>
   <div class="q-layout-padding">
     <q-input
-      v-model="library.songs.query"
+      :model-value="library.songs.query"
+      @update:model-value="(value) => (library.songs.query = value === null ? '' : String(value))"
       name="songbook-search"
       :label="t('songbook.search')"
       outlined

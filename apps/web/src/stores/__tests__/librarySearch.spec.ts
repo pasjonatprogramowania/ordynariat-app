@@ -143,7 +143,7 @@ describe('songSearchFields', () => {
 describe('prayerSearchFields', () => {
   it('dzieli treść modlitwy na wiersze', () => {
     const [first] = prayers
-    expect(prayerSearchFields({ ...(first as Prayer), body: 'Linia pierwsza\nLinia druga' })).toEqual({
+    expect(prayerSearchFields({ ...(first as Prayer), body: 'Linia pierwsza\r\nLinia druga' })).toEqual({
       title: 'Różaniec',
       lines: ['Linia pierwsza', 'Linia druga'],
     })
