@@ -37,7 +37,9 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    i `PrayerView` znika. Udane wczytanie pieśni lub modlitwy zapisuje ją w migawce `offline`
    (`ordynariat:offline:v1`). Migawka trzyma co najwyżej **100 pieśni i 100 modlitw**; po przekroczeniu
    usuwamy wpis o najstarszym `savedAt`, a każde otwarcie go odświeża. Istniejące przypięte wpisy
-   zostają bez zmian, więc użytkownik nic nie traci przy aktualizacji.
+   zostają, dopóki migawka mieści się w limicie. Panel nie miał limitu, więc użytkownik z ponad 100
+   ręcznymi przypięciami straci przy pierwszym zapisie najdawniej otwarte. Przypadek jest rzadki;
+   właściciel potwierdza ten kompromis przed wdrożeniem.
 
 3. **Widoki offline czytają migawkę po slugu i pielgrzymce.** Klucz wpisu to `pielgrzymka:slug`, więc ta
    sama pieśń z dwóch pielgrzymek nie nadpisuje się. Fallback w `SongView`/`PrayerView` bierze wpis tylko
