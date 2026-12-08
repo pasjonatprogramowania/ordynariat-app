@@ -19,7 +19,6 @@
     "sortShortest": "Najkrótsze",
     "sortNewest": "Najnowsze",
     "category": "Kategoria",
-    "allCategories": "Wszystkie kategorie",
     "copied": "Skopiowano",
     "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "searching": "Szukam…",
@@ -172,7 +171,6 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "categoriesLabel": "Filtry kategorii punktów",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
