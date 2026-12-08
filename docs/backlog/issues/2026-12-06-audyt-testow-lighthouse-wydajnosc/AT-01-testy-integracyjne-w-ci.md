@@ -9,7 +9,7 @@
 
 Bramka CI uruchamia ręcznie wybrany podzbiór testów integracyjnych: 11 plików
 PocketBase + 3 pliki DR. W repozytorium jest **53 pliki** `tests/integration/**/*.test.mjs`,
-więc **38 plików nigdy nie działa w CI**. Wśród nich są testy RODO, reguł dostępu,
+więc **39 plików nigdy nie działa w CI**. Wśród nich są testy RODO, reguł dostępu,
 czatu i bezpieczeństwa:
 
 - `gdpr.test.mjs`, `consent.test.mjs`, `access-log.test.mjs`, `retention.test.mjs`
@@ -27,9 +27,9 @@ dokładnie te testy, które chronią dane osobowe i dostęp do treści.
 
 | Miejsce | Co pokazuje |
 | --- | --- |
-| `.github/workflows/ci.yml:250-287` | Jawna lista 14 plików uruchamianych w jobie `integration`. |
+| `.github/workflows/ci.yml:256-293` | Jawna lista 14 plików uruchamianych w jobie `integration`. |
 | `tests/integration/**/*.test.mjs` | 53 pliki; policzone poleceniem z sekcji „Jak sprawdzić”. |
-| `tests/integration/run-all.mjs:1-30` | Gotowy runner całego zestawu na jednym świeżym PocketBase (port 8091, katalog tymczasowy), więc problem współdzielonych portów ma już rozwiązanie. |
+| `tests/integration/run-all.mjs:1-35` | Gotowy runner całego zestawu na jednym świeżym PocketBase (port 8091, katalog tymczasowy), więc problem współdzielonych portów ma już rozwiązanie. |
 | `docs/adr/0006-strategia-testow.md:31-33` | Piramida zakłada testy integracyjne reguł dostępu i kontraktów API. |
 
 Przykład pliku poza CI: `tests/integration/gdpr.test.mjs` — eksport danych,

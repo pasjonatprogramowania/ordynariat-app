@@ -23,9 +23,10 @@ Issue #371 opisuje ten sam mechanizm: „W CI scenariusz się nie wykonuje”.
 | Miejsce | Co pokazuje |
 | --- | --- |
 | `tests/e2e/chat-e2ee.spec.ts:31-35` | Logowanie przez `POST /api/ordynariat/demo-login`. |
-| `tests/e2e/chat-e2ee.spec.ts:225,315,390,448,512` | `test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')` w scenariuszach E2EE. |
+| `tests/e2e/chat-e2ee.spec.ts:225,231,315,321,390,394,448,452,512,516,603,644,799,874,881` | `test.skip(!auth / !adminAuth / !isolated, ...)` — demo-login wyłączone poza developmentem (CI). |
+| `tests/e2e/chat-v2.spec.ts:123,361` | Te same skipy przez `tryDemoLogin()` bez fallbacku na OTP — naprawa #395 musi objąć też ten plik. |
 | `apps/api/hooks/demoLogin.pb.js:11-18` | Endpoint wymaga jednocześnie allowlisty środowiska, `OTP_TEST_ENDPOINT_ENABLED` i `DEMO_LOGIN_ENABLED=true`. |
-| `.github/workflows/ci.yml:309-324` | Job E2E ustawia `APP_ENV=test` i OTP, ale **nie** ustawia `DEMO_LOGIN_ENABLED`. |
+| `.github/workflows/ci.yml:315-330` | Job E2E ustawia `APP_ENV=test` i OTP, ale **nie** ustawia `DEMO_LOGIN_ENABLED`. |
 | `npx playwright test --list --project=chromium` | 121 testów w 22 plikach; lista nie pokazuje, ile z nich zostanie pominiętych w runtime. |
 
 ## Zakres

@@ -31,7 +31,7 @@ wprowadza w błąd, a baseline `initialJsKb: 250` to budżet, nie pomiar.
 | `tests/lighthouse/lighthouserc.json:15-17` | Twardy limit LCP 2500 ms. |
 | `tests/lighthouse/report.mjs:17,43-55` | Limit regresji 15% liczony od baseline. |
 | `tests/lighthouse/report.mjs:20-31,75-80` | `initialJsKb` z sumy transferu skryptów, nie z manifestu. |
-| `docs/architecture/wydajnosc.md:113-115` | Rzeczywiste wyniki LCP ≈ 1090 ms. |
+| `docs/architecture/wydajnosc.md:118-120` | Rzeczywiste wyniki LCP ≈ 1090 ms. |
 | Lokalny przebieg 2026-12-06 | LCP 1277 ms, CLS 0,009, TBT 67 ms, start JS 203,2 kB; `report.mjs` pokazał „−48,9%” vs baseline. |
 
 ## Zakres

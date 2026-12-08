@@ -7,7 +7,8 @@
 
 ## Problem
 
-`npm run check:pwa` istnieje i dokumentacja nazywa go bramką budowy
+`npm run check:pwa` istnieje, a dokumentacja opisuje go jako bramkę budowy (krok CI
+oznaczony w `wydajnosc.md:81` jako `[PLANOWANE]` — #398)
 (precache musi zawierać JS, CSS i `woff2`). W `.github/workflows/ci.yml`
 job `build` uruchamia tylko `npm run build` i `check-bundle-size.mjs`; kroku
 `check:pwa` nie ma w żadnym workflow. Regresja precache — np. brak fontów
@@ -24,8 +25,8 @@ egzekwowania.
 | --- | --- |
 | `package.json:60` | `"check:pwa": "node scripts/check-pwa-build.mjs"`. |
 | `apps/web/package.json:14` | Ten sam skrypt w workspace web. |
-| `docs/architecture/wydajnosc.md:80` | „Precache zawiera JS, CSS i woff2 — wymagane — `scripts/check-pwa-build.mjs`”. |
-| `docs/architecture/wydajnosc.md:139-140` | Instrukcja `node scripts/check-pwa-build.mjs`. |
+| `docs/architecture/wydajnosc.md:81` | Wiersz precache oznaczony `[PLANOWANE] krok CI — #398`; w `ci.yml` brak kroku `check:pwa`. |
+| `docs/architecture/wydajnosc.md:144-145` | Instrukcja `node scripts/check-pwa-build.mjs`. |
 | `.github/workflows/ci.yml:161-164` | Po buildzie tylko `check-bundle-size.mjs`, bez `check:pwa`. |
 | `rg -n "check:pwa|check-pwa" .github` | Brak trafień w workflow. |
 

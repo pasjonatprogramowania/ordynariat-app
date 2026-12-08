@@ -93,7 +93,8 @@ jobs:
         env:
           VITE_PB_URL: ${{ vars.VITE_PB_URL }}
         run: |
-          if [ -z "$VITE_PB_URL" ]; then
+          set -euo pipefail
+          if [ -z "${VITE_PB_URL//[[:space:]]/}" ]; then
             echo "::error::Brak zmiennej VITE_PB_URL — ustaw ją w Settings → Variables przed wydaniem."
             exit 1
           fi

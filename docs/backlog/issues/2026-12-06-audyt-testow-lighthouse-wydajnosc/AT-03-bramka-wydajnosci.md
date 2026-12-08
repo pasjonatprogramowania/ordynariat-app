@@ -31,9 +31,9 @@ artefakt JSON i blokadę merge przy regresji LCP. W rzeczywistości:
 | `tests/lighthouse/lighthouserc.json:6` | `"url": ["http://localhost:4173/plan"]`. |
 | `tests/lighthouse/lighthouserc.json:14-22` | Asercje tylko performance/LCP/CLS/TTI/TBT/script/stylesheet/total. |
 | `tests/lighthouse/budgets.json` | `fontsBytes`, `imagesBytes`, `initialJsBytes` — brak konsumenta. |
-| `docs/architecture/wydajnosc.md:61-86` | Tabela budżetów twierdzi, że są w `budgets.json` i `lighthouserc.json`. |
+| `docs/architecture/wydajnosc.md:61-86` | Tabela budżetów; fonty i obrazy oznaczone w tym PR jako `[PLANOWANE]` (`wydajnosc.md:73-74,83-85`) — progi z `budgets.json` nadal nie są egzekwowane w `lighthouserc.json`. |
 | `.github/workflows/ci.yml:161-164` | Budżet initial JS tylko dla `apps/web/dist`; brak Lighthouse dla admina. |
-| `docs/architecture/wydajnosc.md:126-127` | Leaflet i svguitar ładowane tylko na `/mapa` i widoku pieśni. |
+| `docs/architecture/wydajnosc.md:131-132` | Leaflet i svguitar ładowane tylko na `/mapa` i widoku pieśni. |
 
 ## Zakres
 

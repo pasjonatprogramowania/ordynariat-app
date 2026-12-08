@@ -26,7 +26,7 @@ jobu nocnego ani tygodniowego.
 | Miejsce | Co pokazuje |
 | --- | --- |
 | `docs/adr/0006-strategia-testow.md:33` | „Playwright (Chromium + WebKit na mobile)”. |
-| `playwright.config.ts:33-42` | Projekty `webkit`, `mobile-safari`, `pixel-7`, `chromium-offline`. |
+| `playwright.config.ts:33-49` | Projekty `webkit`, `mobile-safari`, `pixel-7`, `chromium-offline`. |
 | `.github/workflows/ci.yml:330-331` | Komentarz: WebKit poza CI z powodu limitu joba. |
 | `.github/workflows/ci.yml:390-393` | Tylko `--project=chromium` i `pixel-7` z dwoma plikami. |
 | Brak innych workflows | `rg webkit .github/workflows` nie znajduje joba. |
