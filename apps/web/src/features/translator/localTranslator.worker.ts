@@ -789,13 +789,14 @@ async function processLiveQueue(session: number): Promise<void> {
       }
       post({ type: 'live-segment', subtitle })
     }
-  } catch (error) {
+  } catch {
     // Wynik starej sesji (stop albo nowy start) nie trafia do UI.
     if (session !== liveSession) return
+    // Surowy tekst wyjątku zostaje w workerze: do użytkownika trafia komunikat po polsku.
     post({
       type: 'live-error',
       code: 'RUNTIME_ERROR',
-      message: error instanceof Error ? error.message : 'Nie udało się przetłumaczyć fragmentu mszy.',
+      message: 'Nie udało się przetłumaczyć fragmentu mszy.',
     })
   } finally {
     liveProcessing = null
@@ -842,9 +843,7 @@ async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
       code: offline ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR',
       message: offline
         ? 'Modele mszy nie są pobrane. Kliknij „Pobierz modele mszy” i spróbuj ponownie.'
-        : error instanceof Error
-          ? error.message
-          : 'Nie udało się wczytać modeli mszy.',
+        : 'Nie udało się wczytać modeli mszy.',
     })
     return
   }
@@ -868,11 +867,14 @@ function handleLiveAudio(buffer: ArrayBuffer, inputRate: number): void {
 
 async function handleLiveStop(): Promise<void> {
   liveActive = false
+  const stoppedSession = liveSession
   for (const segment of flushLiveVad(liveVad)) enqueueLiveSegment(segment)
   const deadline = performance.now() + 10000
   while ((liveProcessing || liveQueue.length > 0) && performance.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+  // Start w trakcie drenowania przejął sesję i modele: ten stop jest już nieaktualny i nie wolno mu ich ruszać.
+  if (liveSession !== stoppedSession) return
   liveSession += 1
   const session = liveSession
   liveQueue = []

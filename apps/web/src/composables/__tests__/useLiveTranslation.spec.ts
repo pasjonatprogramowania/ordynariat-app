@@ -271,6 +271,37 @@ describe('useLiveTranslation', () => {
     expect(live.autoScroll.value).toBe(true)
   })
 
+  it('zwalnia Wake Lock przyznany po stopie, zanim sesja zdąży go przejąć', async () => {
+    const worker = new FakeWorker()
+    const capture: LiveCapture = {
+      pause: vi.fn(async () => undefined),
+      resume: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+    }
+    const lock = new FakeWakeLock()
+    let grantLock: (value: WakeLockLike) => void = () => undefined
+    const requestWakeLock = vi.fn(
+      () =>
+        new Promise<WakeLockLike>((resolve) => {
+          grantLock = resolve
+        }),
+    )
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      createCapture: async () => capture,
+      requestWakeLock,
+    })
+
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await vi.waitFor(() => expect(requestWakeLock).toHaveBeenCalledTimes(1))
+    live.stop()
+    grantLock(lock)
+
+    await vi.waitFor(() => expect(lock.release).toHaveBeenCalledTimes(1))
+    expect(live.wakeLockActive.value).toBe(false)
+  })
+
   it('po stopie porzuca mikrofon utworzony po zatrzymaniu sesji', async () => {
     const { live, worker, capture, requestWakeLock, resolveCreate } = createDeferredCaptureHarness()
     live.start()

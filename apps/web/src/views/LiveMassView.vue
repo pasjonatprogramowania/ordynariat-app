@@ -70,10 +70,11 @@ const translatedStyle = computed(() => ({
   lineHeight: '1.45',
 }))
 
+// Lista jest przycinana do 200 elementów, więc jej długość przestaje rosnąć: śledzimy ostatni napis.
 watch(
-  () => subtitles.value.length,
-  async () => {
-    if (!autoScroll.value) return
+  latest,
+  async (subtitle) => {
+    if (!subtitle || !autoScroll.value) return
     await nextTick()
     scrollToLatest(panel.value)
   },
@@ -229,6 +230,16 @@ onMounted(checkModels)
       <q-card-section class="row items-center q-gutter-sm">
         <q-spinner color="primary" size="28px" />
         <span>{{ t('liveMass.loading') }}</span>
+        <q-space />
+        <q-btn
+          outline
+          color="negative"
+          no-caps
+          icon="mdi-stop"
+          :label="t('liveMass.stop')"
+          data-testid="live-mass-stop-btn"
+          @click="stop"
+        />
       </q-card-section>
     </q-card>
 
@@ -341,7 +352,7 @@ onMounted(checkModels)
             @click="resume"
           />
           <q-btn
-            v-if="isSessionActive || status === 'loading'"
+            v-if="isSessionActive"
             outline
             color="negative"
             no-caps

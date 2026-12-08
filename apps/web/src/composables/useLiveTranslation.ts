@@ -191,6 +191,11 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
       wakeLockActive.value = false
       return
     }
+    // Sesja skończyła się, zanim prośba wróciła (albo lock założył się równolegle): nie trzymamy osieroconego locka.
+    if (wakeLock || status.value !== 'listening') {
+      await sentinel.release().catch(() => undefined)
+      return
+    }
     // System zwalnia ekran sam (np. po zejściu karty w tło) — czyścimy wskaźnik i referencję.
     const onRelease = (): void => {
       if (wakeLock !== sentinel) return
@@ -217,8 +222,10 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const stopCapture = async (): Promise<void> => {
     const current = capture
     capture = null
+    // Lock zwalniamy od razu (synchroniczna część releaseWakeLock), zanim zatrzymanie strumienia się skończy.
+    const released = releaseWakeLock()
     if (current) await current.stop().catch(() => undefined)
-    await releaseWakeLock()
+    await released
   }
 
   const fail = (message: string, code: 'OFFLINE_NO_MODELS' | 'RUNTIME_ERROR' = 'RUNTIME_ERROR'): void => {

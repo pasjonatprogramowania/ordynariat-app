@@ -202,4 +202,69 @@ describe('localTranslator.worker: sesja mszy', () => {
 
     await vi.waitFor(() => expect(translator).toHaveBeenCalledTimes(2))
   })
+
+  it('stop przejęty przez nowy start nie zwalnia modeli nowej sesji i nie publikuje live-stopped', async () => {
+    const asr = Object.assign(
+      vi.fn(async () => [{ text: 'Zdrowaś Maryjo' }]),
+      { dispose: asrDispose },
+    )
+    let resolveInference: (value: unknown) => void = () => undefined
+    const translator = Object.assign(
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveInference = resolve
+          }),
+      ),
+      { dispose: translatorDispose },
+    )
+
+    const start = send({ type: 'live-start', sourceLang: 'fr', targetLang: 'pl' })
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(1))
+    resolvePending(asr)
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(2))
+    resolvePending(translator)
+    await start
+
+    await send({ type: 'live-audio', samples: speechFrame.buffer, sampleRate: 16000 })
+    await send({ type: 'live-audio', samples: silenceFrame.buffer, sampleRate: 16000 })
+    await vi.waitFor(() => expect(translator).toHaveBeenCalledTimes(1))
+
+    // Stop czeka na trwającą inferencję, a w tym czasie użytkownik zaczyna nową sesję.
+    const stopping = send({ type: 'live-stop' })
+    await send({ type: 'live-start', sourceLang: 'es', targetLang: 'pl' })
+    resolveInference([{ translation_text: 'Zdrowaś Maryjo po polsku' }])
+    await stopping
+
+    expect(asrDispose).not.toHaveBeenCalled()
+    expect(translatorDispose).not.toHaveBeenCalled()
+    expect(posted.filter((message) => message.type === 'live-ready')).toHaveLength(2)
+    expect(posted.map((message) => message.type)).not.toContain('live-stopped')
+  })
+
+  it('błąd tłumaczenia pokazuje komunikat po polsku, a nie surowy tekst wyjątku', async () => {
+    const asr = Object.assign(
+      vi.fn(async () => [{ text: 'Zdrowaś Maryjo' }]),
+      { dispose: asrDispose },
+    )
+    const translator = Object.assign(
+      vi.fn(() => Promise.reject(new Error('tensor shape mismatch'))),
+      { dispose: translatorDispose },
+    )
+
+    const start = send({ type: 'live-start', sourceLang: 'fr', targetLang: 'pl' })
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(1))
+    resolvePending(asr)
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(2))
+    resolvePending(translator)
+    await start
+
+    await send({ type: 'live-audio', samples: speechFrame.buffer, sampleRate: 16000 })
+    await send({ type: 'live-audio', samples: silenceFrame.buffer, sampleRate: 16000 })
+    await vi.waitFor(() => expect(posted.map((message) => message.type)).toContain('live-error'))
+
+    expect(posted.find((message) => message.type === 'live-error')).toMatchObject({
+      message: 'Nie udało się przetłumaczyć fragmentu mszy.',
+    })
+  })
 })

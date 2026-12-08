@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,
   QBtn,
@@ -39,6 +39,7 @@ const harness = vi.hoisted(() => ({
   pause: vi.fn(),
   resume: vi.fn(),
   stop: vi.fn(),
+  scrollToLatest: vi.fn(),
 }))
 
 vi.mock('@/composables/useLiveTranslation', async () => {
@@ -79,7 +80,7 @@ vi.mock('@/composables/useLiveTranslation', async () => {
       stop: harness.stop,
       setFontScale: vi.fn(),
       toggleOriginal: vi.fn(),
-      scrollToLatest: vi.fn(),
+      scrollToLatest: harness.scrollToLatest,
       handleScroll: vi.fn(),
     }),
   }
@@ -114,6 +115,39 @@ describe('LiveMassView', () => {
     vi.clearAllMocks()
     harness.refs.status.value = 'idle'
     harness.refs.subtitles.value = []
+  })
+
+  it('pokazuje „Zakończ” już podczas ładowania modeli, żeby dało się anulować start', async () => {
+    harness.refs.status.value = 'loading'
+    const wrapper = mountView()
+
+    const stopButton = wrapper.find('[data-testid="live-mass-stop-btn"]')
+    expect(stopButton.exists()).toBe(true)
+    await stopButton.trigger('click')
+    expect(harness.stop).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('przewija do najnowszego napisu także wtedy, gdy lista jest już przycięta do 200 elementów', async () => {
+    const capped: Subtitle[] = Array.from({ length: 200 }, (_, index) => ({
+      id: index + 1,
+      sourceText: `Verbum ${index + 1}.`,
+      translatedText: `Słowo ${index + 1}.`,
+    }))
+    harness.refs.status.value = 'listening'
+    harness.refs.subtitles.value = capped
+    const wrapper = mountView()
+    await flushPromises()
+    harness.scrollToLatest.mockClear()
+
+    harness.refs.subtitles.value = [
+      ...capped.slice(1),
+      { id: 201, sourceText: 'Verbum 201.', translatedText: 'Słowo 201.' },
+    ]
+    await flushPromises()
+
+    expect(harness.scrollToLatest).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('nie renderuje własnego h1, bo nagłówek strony należy do AppShell', () => {
