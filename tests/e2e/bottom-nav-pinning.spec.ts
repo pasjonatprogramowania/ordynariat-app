@@ -107,6 +107,10 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     // Uchwyt Modlitwy może leżeć pod dolną krawędzią ekranu: przewijamy go do widoku,
     // bo współrzędne myszy poza viewportem trafiają w <html>, a nie w uchwyt.
     await page.getByTestId('settings-bottom-nav-handle-modlitwy').scrollIntoViewIfNeeded()
+    // Tylko uchwyt blokuje przewijanie dotykiem (ADR-0072, pkt 3).
+    expect(
+      await page.getByTestId('settings-bottom-nav-handle-modlitwy').evaluate((el) => getComputedStyle(el).touchAction),
+    ).toBe('none')
     // Mysz i dotyk dają te same zdarzenia wskaźnika; uchwyt przeciąga Modlitwę na pozycję Śpiewnika.
     const from = await page.getByTestId('settings-bottom-nav-handle-modlitwy').boundingBox()
     const to = await page.getByTestId('settings-bottom-nav-handle-spiewnik').boundingBox()

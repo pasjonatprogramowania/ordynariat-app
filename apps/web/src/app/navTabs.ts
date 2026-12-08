@@ -31,7 +31,7 @@ export interface NavAccessContext {
 }
 
 /**
- * Limit przypięć (ADR-0072). Pięć zakładek mieści się w 360 px bez przewijania (72 px każda);
+ * Limit przypięć (ADR-0072). Pięć zakładek rozciąga się na 360 px bez przewijania;
  * szósta i siódma przewijają pasek poziomo.
  */
 export const PINNED_TABS_MAX = 7
@@ -220,13 +220,13 @@ export const moveTab = (ids: readonly string[], from: number, to: number): strin
 
 /**
  * Osobny zapis dla gościa i zalogowanego: przypięcia gościa nie zajmują miejsc konta
- * (limit 5 działa na każdej liście z osobna).
+ * (limit 7 działa na każdej liście z osobna).
  */
 export type PinScope = 'member' | 'guest'
 export const pinScope = (ctx: NavAccessContext): PinScope => (ctx.authenticated ? 'member' : 'guest')
 
 /**
- * Lista przypięć widoczna w sesji: tylko dostępne zakładki z zapisu, w kolejności menu.
+ * Lista przypięć widoczna w sesji: tylko dostępne zakładki, w kolejności zapisu (ADR-0072).
  * Gdy żadna nie jest dostępna, wraca do domyślnych dostępnych w tej sesji - pasek nie jest pusty.
  */
 export const effectivePinnedIds = (stored: readonly string[], ctx: NavAccessContext): string[] => {

@@ -108,12 +108,14 @@ const changePin = (id: string): void => {
         :style="dragging === index ? { transform: `translateY(${offset}px)` } : undefined"
         :data-testid="`settings-bottom-nav-row-${tab.id}`"
       >
+        <!-- Uchwyt to tylko mysz i dotyk: poza tabulatorem i ukryty przed czytnikiem; klawiaturę obsługują strzałki w górę i w dół (ADR-0072). -->
         <q-btn
           flat
           round
           icon="mdi-drag"
           class="bottom-nav-move bottom-nav-handle"
-          :aria-label="t('settings.bottomNavDragHandle', { title: t(tab.titleKey) })"
+          tabindex="-1"
+          aria-hidden="true"
           :data-testid="`settings-bottom-nav-handle-${tab.id}`"
           @pointerdown="onHandleDown($event, index)"
           @pointermove="move"

@@ -407,7 +407,6 @@
     "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
     "bottomNavReset": "Przywróć domyślne",
     "bottomNavOrderHint": "Kolejność na pasku: przeciągnij uchwyt albo użyj strzałek.",
-    "bottomNavDragHandle": "Przeciągnij, aby zmienić kolejność: {title}",
     "bottomNavMoveUp": "Przesuń w górę: {title}",
     "bottomNavMoveDown": "Przesuń w dół: {title}",
     "mapHeight": "Wysokość mapy",
