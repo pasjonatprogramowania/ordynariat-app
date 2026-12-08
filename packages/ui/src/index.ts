@@ -29,6 +29,7 @@ export {
  * jako `quasar({ sassVariables: quasarSassVariables })`.
  */
 export const quasarSassVariables = 'src/quasar-variables.sass'
+export { default as UserAvatar } from './components/UserAvatar.vue'
 export { default as ChatListPanel } from './components/chat/ChatListPanel.vue'
 export { default as ChatRoomPanel } from './components/chat/ChatRoomPanel.vue'
 export { default as ChatPinBanner } from './components/chat/ChatPinBanner.vue'
