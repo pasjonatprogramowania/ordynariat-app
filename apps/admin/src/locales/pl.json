@@ -837,11 +837,13 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "copyShort": "Kopiuj",
     "actions": {
       "close": "Zamknij",
       "label": "Akcje wiadomości"
     },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishAsNewsShort": "Aktualność",
     "publishNews": {
       "title": "Opublikuj jako aktualność",
       "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",

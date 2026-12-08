@@ -26,7 +26,8 @@
   --q-chat-chip-active-bg: rgba(46, 107, 79, 0.2);
   --q-chat-poll-track: rgba(23, 26, 27, 0.14);
   --q-chat-poll-fill: #2e6b4f;
-  --q-chat-author: #2e6b4f;
+  /* 4,73:1 na --q-chat-bg i 5,07:1 na --q-surface (WCAG AA); #2e6b4f dawał 4,11/4,41. */
+  --q-chat-author: #2a6147;
   --q-chat-meta: rgba(23, 26, 27, 0.65);
   --q-chat-meta-out: rgba(255, 255, 255, 0.78);
   --q-chat-poll-track-out: rgba(255, 255, 255, 0.22);
@@ -922,7 +923,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-msg--other .chat-poll-votes-btn,
 .chat-msg--other .chat-poll-votes-btn .q-btn__content {
-  color: var(--q-chat-bubble-in-text) !important;
+  color: var(--q-chat-bubble-out-text) !important;
 }
 
 .chat-list-search .q-field__control {
@@ -1371,7 +1372,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-msg-bubble--other .chat-poll-votes-btn,
 .chat-msg-bubble--other .chat-poll-votes-btn .q-btn__content {
-  color: var(--q-chat-bubble-in-text) !important;
+  color: var(--q-chat-bubble-out-text) !important;
 }
 
 .chat-msg-text {

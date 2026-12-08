@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { VERIFIER_MODEL_ID, openRouterReady, type AssistantSettings } from '@ordynariat/shared'
 import AssistantChat from '@/features/assistant/AssistantChat.vue'
 import AssistantConsentCard from '@/features/assistant/AssistantConsentCard.vue'
+import AssistantDocuments from '@/features/assistant/AssistantDocuments.vue'
 import AssistantLocalCard from '@/features/assistant/AssistantLocalCard.vue'
 import { createOpenRouterProvider } from '@/features/assistant/provider'
 import { loadAssistantSettings, saveAssistantSettings } from '@/features/assistant/settings'
@@ -40,6 +41,7 @@ const disable = (): void => {
 <template>
   <div class="q-pa-md">
     <div class="q-mx-auto column q-gutter-y-md" style="max-width: 720px">
+      <AssistantDocuments />
       <AssistantChat
         v-if="remote"
         :key="`${settings.apiKey}:${settings.model}`"

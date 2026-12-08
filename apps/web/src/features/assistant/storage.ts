@@ -1,9 +1,11 @@
 import type { ChatStorage, UIMessage } from 'vue-llm'
 import { clearAssistantSettings } from './settings'
 
-/** Baza IndexedDB asystenta (ADR-0064 pkt 5): historia rozmów, później indeks RAG. */
+/** Baza IndexedDB asystenta (ADR-0064 pkt 5): historia rozmów i dokumenty RAG. */
 export const ASSISTANT_DB = 'ordynariat-assistant'
 const STORE = 'conversations'
+export const DOCUMENTS_STORE = 'documents'
+const DB_VERSION = 2
 const MAX_MESSAGES = 200
 
 /** Minimalny magazyn klucz–wartość; w aplikacji IndexedDB, w testach pamięć. */
@@ -31,21 +33,32 @@ const request = <T>(req: IDBRequest<T>): Promise<T> =>
     req.onerror = () => reject(req.error ?? new Error('idb'))
   })
 
-/** Magazyn IndexedDB; każda operacja otwiera i zamyka bazę (jak cache czatu). */
-export function idbKeyValue(): KeyValue {
-  const run = async <T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>) => {
-    if (typeof indexedDB === 'undefined') throw new Error('no-idb')
-    const open = indexedDB.open(ASSISTANT_DB, 1)
-    open.onupgradeneeded = () => {
-      if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE)
-    }
-    const db = await request(open)
-    try {
-      return await request(op(db.transaction(STORE, mode).objectStore(STORE)))
-    } finally {
-      db.close()
+/** Jedna baza i jedno otwarcie dla historii i dokumentów; każda operacja zamyka bazę. */
+export async function withAssistantStore<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  op: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  if (typeof indexedDB === 'undefined') throw new Error('no-idb')
+  const open = indexedDB.open(ASSISTANT_DB, DB_VERSION)
+  open.onupgradeneeded = () => {
+    const db = open.result
+    for (const name of [STORE, DOCUMENTS_STORE]) {
+      if (!db.objectStoreNames.contains(name)) db.createObjectStore(name)
     }
   }
+  const db = await request(open)
+  try {
+    return await request(op(db.transaction(storeName, mode).objectStore(storeName)))
+  } finally {
+    db.close()
+  }
+}
+
+/** Magazyn IndexedDB historii rozmów. */
+export function idbKeyValue(): KeyValue {
+  const run = <T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>) =>
+    withAssistantStore(STORE, mode, op)
   return {
     get: (k) => run('readonly', (s) => s.get(k)),
     set: async (k, v) => void (await run('readwrite', (s) => s.put(v, k))),
@@ -102,9 +115,11 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
   }
 }
 
-/** Wylogowanie: klucz, zgoda i historia asystenta znikają z urządzenia (ADR-0064 pkt 2 i 5). */
+/** Wylogowanie: klucz, zgoda, historia i dokumenty asystenta znikają z urządzenia (ADR-0064 pkt 2 i 5). */
 export async function clearAssistantData(kv: KeyValue = idbKeyValue()): Promise<void> {
   clearAssistantSettings()
   cleanup = serial(() => kv.clear())
   await cleanup
+  // Testy i przeglądarki bez IndexedDB: brak dokumentów to nie błąd wylogowania.
+  await withAssistantStore(DOCUMENTS_STORE, 'readwrite', (s) => s.clear()).catch(() => undefined)
 }

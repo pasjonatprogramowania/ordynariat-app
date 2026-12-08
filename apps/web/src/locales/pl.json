@@ -1,16 +1,5 @@
 {
-  "driveLinks": {
-    "title": "Dysk",
-    "loginRequired": "Zaloguj się, aby zobaczyć linki do dysku swojej grupy.",
-    "empty": "Nie ma jeszcze linków do dysku dla tej pielgrzymki.",
-    "open": "Otwórz",
-    "copy": "Skopiuj link",
-    "copied": "Skopiowano link do dysku",
-    "offlineHint": "Link otworzy się po połączeniu z internetem."
-  },
   "common": {
-    "copied": "Skopiowano",
-    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "appTitle": "Ordynariat Polowy",
     "loading": "Wczytywanie...",
     "save": "Zapisz",
@@ -19,8 +8,6 @@
     "close": "Zamknij",
     "menu": "Menu",
     "search": "Szukaj",
-    "searching": "Szukam…",
-    "found": "Znaleziono: {count}",
     "offline": "Brak sieci - dane mogą być nieaktualne",
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia",
@@ -32,6 +19,10 @@
     "sortShortest": "Najkrótsze",
     "sortNewest": "Najnowsze",
     "category": "Kategoria",
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
+    "searching": "Szukam…",
+    "found": "Znaleziono: {count}",
     "all": "Wszystkie"
   },
   "offline": {
@@ -53,59 +44,7 @@
     "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie.",
     "loginRequired": "Zaloguj się, aby zapisać dane pielgrzymki offline."
   },
-  "install": {
-    "title": "Zainstaluj aplikację",
-    "intro": "Aplikacja działa też bez internetu. Zainstaluj ją na telefonie albo komputerze, żeby mieć plan, modlitwy i śpiewnik zawsze pod ręką.",
-    "alreadyInstalled": "Aplikacja jest już zainstalowana na tym urządzeniu.",
-    "installNow": "Zainstaluj teraz",
-    "manualHint": "Ta przeglądarka nie udostępnia instalacji jednym kliknięciem. Skorzystaj z instrukcji poniżej.",
-    "chooseBrowser": "Wybierz przeglądarkę",
-    "browsers": {
-      "chrome": "Chrome",
-      "firefox": "Firefox",
-      "safari": "Safari"
-    },
-    "phone": "Telefon",
-    "computer": "Komputer",
-    "steps": {
-      "chrome": {
-        "phone": [
-          "Kliknij ikonę menu (trzy kropki) w prawym górnym rogu.",
-          "Wybierz „Dodaj do ekranu głównego” lub „Zainstaluj aplikację”.",
-          "Potwierdź przyciskiem „Zainstaluj”."
-        ],
-        "computer": [
-          "Kliknij ikonę instalacji po prawej stronie paska adresu (monitor ze strzałką).",
-          "Jeśli ikony nie ma, otwórz menu (trzy kropki) i wybierz „Zapisz i udostępnij”, a potem „Zainstaluj stronę jako aplikację”.",
-          "Potwierdź przyciskiem „Zainstaluj”."
-        ]
-      },
-      "firefox": {
-        "phone": [
-          "Kliknij ikonę menu (trzy kropki) w rogu ekranu.",
-          "Wybierz „Zainstaluj” lub „Dodaj do ekranu głównego”.",
-          "Potwierdź instalację."
-        ],
-        "computer": [
-          "Firefox na komputerze nie instaluje aplikacji PWA bez dodatkowych rozszerzeń.",
-          "Skorzystaj z Chrome lub Edge albo dodaj stronę do zakładek."
-        ]
-      },
-      "safari": {
-        "phone": [
-          "Kliknij przycisk „Udostępnij” (kwadrat ze strzałką w górę) na dolnym pasku.",
-          "Przewiń listę i wybierz „Do ekranu początkowego”.",
-          "Kliknij „Dodaj” w prawym górnym rogu."
-        ],
-        "computer": [
-          "W górnym menu kliknij „Plik”, a potem „Dodaj do Docka”.",
-          "Możesz też kliknąć „Udostępnij” na pasku adresu i wybrać „Dodaj do Docka”."
-        ]
-      }
-    }
-  },
   "nav": {
-    "drive": "Dysk",
     "plan": "Plan",
     "prayers": "Modlitwa",
     "songbook": "Śpiewnik",
@@ -128,6 +67,7 @@
     "logoutConfirm": "Czy na pewno chcesz się wylogować?",
     "chat": "Czat",
     "assistant": "Asystent",
+    "drive": "Dysk",
     "install": "Zainstaluj aplikację"
   },
   "pilgrimage": {
@@ -232,12 +172,6 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "filtersActive": "Filtry mapy, aktywne: {count}",
-    "noPointsTitle": "Brak punktów na mapie",
-    "noPointsHint": "Dla tej pielgrzymki nie ma jeszcze punktów. Sprawdź plan albo odśwież listę.",
-    "noPilgrimageTitle": "Brak aktywnej pielgrzymki",
-    "noPilgrimageHint": "Zapisz się do pielgrzymki, żeby zobaczyć jej punkty na mapie.",
-    "loadError": "Nie udało się wczytać punktów na mapę. Sprawdź połączenie i spróbuj ponownie.",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
@@ -253,7 +187,13 @@
       "inne": "Inne"
     },
     "loginRequired": "Zaloguj się, aby zobaczyć mapę pielgrzymki.",
-    "offlineHint": "Jesteś offline. Widoczne są punkty z ostatniej synchronizacji; kafelki mapy wymagają internetu."
+    "offlineHint": "Jesteś offline. Widoczne są punkty z ostatniej synchronizacji; kafelki mapy wymagają internetu.",
+    "filtersActive": "Filtry mapy, aktywne: {count}",
+    "noPointsTitle": "Brak punktów na mapie",
+    "noPointsHint": "Dla tej pielgrzymki nie ma jeszcze punktów. Sprawdź plan albo odśwież listę.",
+    "noPilgrimageTitle": "Brak aktywnej pielgrzymki",
+    "noPilgrimageHint": "Zapisz się do pielgrzymki, żeby zobaczyć jej punkty na mapie.",
+    "loadError": "Nie udało się wczytać punktów na mapę. Sprawdź połączenie i spróbuj ponownie."
   },
   "contact": {
     "title": "Kontakt i wsparcie",
@@ -468,7 +408,6 @@
     "emailHint": "Na ten adres wyślemy jednorazowy kod",
     "sendCode": "Wyślij kod",
     "codeSent": "Jeśli ten adres jest w systemie, wysłaliśmy na niego kod",
-    "continueWithoutLogin": "Kontynuuj bez logowania",
     "codeLabel": "Kod z e-maila",
     "verify": "Zaloguj",
     "resend": "Wyślij kod ponownie",
@@ -478,7 +417,8 @@
     "attemptsLeft": "Pozostały próby: {count}. Po pięciu błędnych próbach wyślij nowy kod.",
     "tooManyAttempts": "Zbyt wiele błędnych prób. Wyślij nowy kod.",
     "codeExpired": "Kod wygasł. Wyślij nowy.",
-    "error": "Nie udało się zalogować. Spróbuj ponownie."
+    "error": "Nie udało się zalogować. Spróbuj ponownie.",
+    "continueWithoutLogin": "Kontynuuj bez logowania"
   },
   "signup": {
     "title": "Zapis na pielgrzymkę",
@@ -560,11 +500,13 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "copyShort": "Kopiuj",
     "actions": {
       "close": "Zamknij",
       "label": "Akcje wiadomości"
     },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishAsNewsShort": "Aktualność",
     "publishNews": {
       "title": "Opublikuj jako aktualność",
       "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",
@@ -725,7 +667,7 @@
     "name": "Asystent",
     "you": "Ty",
     "openRouterTitle": "Asystent przez OpenRouter",
-    "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
+    "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Do promptu dołączane są też pasujące fragmenty Twoich dokumentów. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
     "apiKey": "Klucz API OpenRouter",
     "apiKeyHint": "Klucz utworzysz na openrouter.ai w ustawieniach konta.",
     "showKey": "Pokaż klucz",
@@ -749,7 +691,7 @@
     "send": "Wyślij",
     "stop": "Zatrzymaj odpowiedź",
     "error": "Nie udało się uzyskać odpowiedzi. Sprawdź połączenie i klucz API, potem spróbuj ponownie.",
-    "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost.",
+    "systemPrompt": "Jesteś asystentem aplikacji pielgrzymkowej Ordynariatu Polowego Wojska Polskiego. Odpowiadaj po polsku, krótko i rzeczowo. Jeśli czegoś nie wiesz, powiedz to wprost. Gdy korzystasz z wyszukiwania w internecie, podaj w odpowiedzi źródła (adresy).",
     "messages": "Rozmowa z asystentem",
     "localTitle": "Asystent w tym telefonie",
     "localNotice": "Model trzeba raz pobrać (ok. {mb} MB, najlepiej przez Wi-Fi). Działa w tym telefonie: rozmowa nie wychodzi z urządzenia i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.",
@@ -765,6 +707,89 @@
     "scrollBottom": "Przewiń na dół",
     "thinking": "Asystent pisze odpowiedź",
     "copyCode": "Kopiuj kod",
-    "copied": "Skopiowano kod"
+    "copied": "Skopiowano kod",
+    "toolSearching": "Szukam w internecie: {query}",
+    "toolSources": "Źródła",
+    "toolNoResults": "Brak wyników w internecie.",
+    "toolSearchFailed": "Wyszukiwanie w internecie nie powiodło się.",
+    "toolDocumentsSearching": "Szukam w dokumentach…",
+    "toolDocumentsTitle": "Fragmenty dokumentów",
+    "toolDocumentsEmpty": "Brak pasujących fragmentów w dokumentach.",
+    "toolDocumentsFailed": "Nie udało się przeszukać dokumentów.",
+    "documentsTitle": "Moje dokumenty",
+    "documentsAdd": "Dodaj dokument",
+    "documentsHint": "PDF albo notatka tekstowa. Tekst zostaje w tym telefonie; model dostaje tylko pasujące fragmenty (w trybie OpenRoutera opuszczają urządzenie).",
+    "documentsEmpty": "Dodaj PDF albo notatkę, żeby asystent odpowiadał na podstawie ich treści.",
+    "documentsProcessing": "Przetwarzam dokument…",
+    "documentsDelete": "Usuń",
+    "documentsDeleteTitle": "Usunąć dokument?",
+    "documentsDeleteConfirm": "Dokument „{name}” i jego fragmenty znikną z urządzenia.",
+    "documentsLocalOnly": "Dokumenty są przechowywane w tym telefonie. W trybie OpenRoutera pasujące fragmenty trafiają do wybranego modelu.",
+    "documentsChunks": "Fragmenty: {count}",
+    "documentErrorEmpty": "Plik jest pusty albo nie zawiera tekstu.",
+    "documentErrorTooLarge": "Plik jest za duży (maksymalnie 25 MB).",
+    "documentErrorUnsupported": "Nieobsługiwany format. Wybierz PDF albo plik tekstowy.",
+    "documentErrorNoText": "Ten PDF nie ma warstwy tekstowej (skan). Najpierw rozpoznaj go w tłumaczu.",
+    "documentErrorFailed": "Nie udało się dodać dokumentu. Spróbuj ponownie."
+  },
+  "driveLinks": {
+    "title": "Dysk",
+    "loginRequired": "Zaloguj się, aby zobaczyć linki do dysku swojej grupy.",
+    "empty": "Nie ma jeszcze linków do dysku dla tej pielgrzymki.",
+    "open": "Otwórz",
+    "copy": "Skopiuj link",
+    "copied": "Skopiowano link do dysku",
+    "offlineHint": "Link otworzy się po połączeniu z internetem."
+  },
+  "install": {
+    "title": "Zainstaluj aplikację",
+    "intro": "Aplikacja działa też bez internetu. Zainstaluj ją na telefonie albo komputerze, żeby mieć plan, modlitwy i śpiewnik zawsze pod ręką.",
+    "alreadyInstalled": "Aplikacja jest już zainstalowana na tym urządzeniu.",
+    "installNow": "Zainstaluj teraz",
+    "manualHint": "Ta przeglądarka nie udostępnia instalacji jednym kliknięciem. Skorzystaj z instrukcji poniżej.",
+    "chooseBrowser": "Wybierz przeglądarkę",
+    "browsers": {
+      "chrome": "Chrome",
+      "firefox": "Firefox",
+      "safari": "Safari"
+    },
+    "phone": "Telefon",
+    "computer": "Komputer",
+    "steps": {
+      "chrome": {
+        "phone": [
+          "Kliknij ikonę menu (trzy kropki) w prawym górnym rogu.",
+          "Wybierz „Dodaj do ekranu głównego” lub „Zainstaluj aplikację”.",
+          "Potwierdź przyciskiem „Zainstaluj”."
+        ],
+        "computer": [
+          "Kliknij ikonę instalacji po prawej stronie paska adresu (monitor ze strzałką).",
+          "Jeśli ikony nie ma, otwórz menu (trzy kropki) i wybierz „Zapisz i udostępnij”, a potem „Zainstaluj stronę jako aplikację”.",
+          "Potwierdź przyciskiem „Zainstaluj”."
+        ]
+      },
+      "firefox": {
+        "phone": [
+          "Kliknij ikonę menu (trzy kropki) w rogu ekranu.",
+          "Wybierz „Zainstaluj” lub „Dodaj do ekranu głównego”.",
+          "Potwierdź instalację."
+        ],
+        "computer": [
+          "Firefox na komputerze nie instaluje aplikacji PWA bez dodatkowych rozszerzeń.",
+          "Skorzystaj z Chrome lub Edge albo dodaj stronę do zakładek."
+        ]
+      },
+      "safari": {
+        "phone": [
+          "Kliknij przycisk „Udostępnij” (kwadrat ze strzałką w górę) na dolnym pasku.",
+          "Przewiń listę i wybierz „Do ekranu początkowego”.",
+          "Kliknij „Dodaj” w prawym górnym rogu."
+        ],
+        "computer": [
+          "W górnym menu kliknij „Plik”, a potem „Dodaj do Docka”.",
+          "Możesz też kliknąć „Udostępnij” na pasku adresu i wybrać „Dodaj do Docka”."
+        ]
+      }
+    }
   }
 }
