@@ -86,8 +86,8 @@ export function getDirectPeerId(
   room: ChatRoom | null | undefined,
   currentUserId: string,
 ): string | undefined {
-  if (room?.roomType !== 'direct') return undefined
-  return room.dmParticipants.find((id) => id && id !== currentUserId) || undefined
+  if (room?.roomType !== 'direct' || !currentUserId) return undefined
+  return room.dmParticipants?.find((id) => id && id !== currentUserId) || undefined
 }
 
 export function roomInitials(name?: string, fallback = 'Cz'): string {

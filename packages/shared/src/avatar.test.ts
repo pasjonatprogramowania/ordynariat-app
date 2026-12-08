@@ -55,6 +55,14 @@ describe('avatarSvg (issue #370: awatar z uid, lokalnie)', () => {
   })
 })
 
+describe('avatarSvg: pusty wzór', () => {
+  it('uid z zerowymi bitami wzoru dostaje środkowy kafelek zamiast pustego awatara', () => {
+    const svg = avatarSvg('u-18928')
+    expect(svg).toContain('<rect x="3" y="3" width="1" height="1"/>')
+    expect(svg).not.toContain('<g fill="#34474D"></g>')
+  })
+})
+
 describe('avatarDataUri', () => {
   it('zwraca data URI SVG, który po dekodowaniu równa się avatarSvg', () => {
     const prefix = 'data:image/svg+xml;charset=utf-8,'

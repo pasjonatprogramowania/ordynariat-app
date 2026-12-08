@@ -31,6 +31,10 @@ describe('getDirectPeerId (issue #370: awatar rozmówcy w DM)', () => {
     expect(getDirectPeerId(dm(['u-me', 'u-2']), 'u-me')).toBe('u-2')
   })
 
+  it('bez zalogowanego użytkownika nie zgaduje rozmówcy', () => {
+    expect(getDirectPeerId(dm(['u-me', 'u-2']), '')).toBeUndefined()
+  })
+
   it('zwraca undefined dla pokoju grupowego', () => {
     const group: ChatRoom = { ...dm(['u-me', 'u-2']), roomType: 'pilgrimage' }
 

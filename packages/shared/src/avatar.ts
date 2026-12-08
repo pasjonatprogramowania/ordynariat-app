@@ -5,12 +5,12 @@
  * awatary wszystkich użytkowników, więc test „stabilności” w `avatar.test.ts` pilnuje wyniku.
  */
 
-/** Tło kafelka: token `surface` z DESIGN.md. Stałe w obu motywach, więc kontrast kształtu jest stały. */
+/** Tło kafelka: token `surface` z docs/reference/design-ordynariat-portal.md. Stałe w obu motywach, więc kontrast kształtu jest stały. */
 export const AVATAR_TILE = '#D9D8D2'
 
 /**
  * Kolory kształtu: tokeny marki (primary, secondary, accent). Celowo bez zielonego, czerwonego
- * i bursztynu: w DESIGN.md te kolory znaczą stan, nie dekorację.
+ * i bursztynu: w docs/reference/design-ordynariat-portal.md te kolory znaczą stan, nie dekorację.
  * Hex, bo `<img>` nie czyta zmiennych CSS strony.
  */
 export const AVATAR_PALETTE = ['#34474D', '#1A1A00', '#516169'] as const
@@ -40,7 +40,7 @@ const hashUid = (uid: string): number => {
  */
 export function avatarSvg(uid: string): string {
   const h = hashUid(uid)
-  const fill = AVATAR_PALETTE[(h >>> 15) % AVATAR_PALETTE.length]
+  const fill = AVATAR_PALETTE[(h >>> 15) % AVATAR_PALETTE.length] ?? AVATAR_PALETTE[0]
   let cells = ''
 
   for (let row = 0; row < GRID; row++) {
@@ -51,6 +51,9 @@ export function avatarSvg(uid: string): string {
       if (mirror !== col) cells += `<rect x="${mirror + 1}" y="${row + 1}" width="1" height="1"/>`
     }
   }
+
+  // Pusty wzór zlałby się z tłem karty: deterministycznie dodaj środek siatki.
+  if (cells === '') cells = '<rect x="3" y="3" width="1" height="1"/>'
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW} ${VIEW}" shape-rendering="crispEdges">` +

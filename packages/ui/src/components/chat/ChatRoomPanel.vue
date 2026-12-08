@@ -1021,7 +1021,6 @@ const toggleSystemDetails = (id: string) => {
             :name="displayRoomName"
             size="28px"
             decorative
-            class="q-mr-sm"
           />
           <span
             class="chat-status-dot"
@@ -1247,7 +1246,10 @@ const toggleSystemDetails = (id: string) => {
                 'chat-msg-wrap--mention': messageMentionsUser(m, currentUserId),
               }"
             >
-              <div v-if="showAuthor(m, idx)" class="chat-msg-author row items-center no-wrap">
+              <div
+v-if="showAuthor(m, idx)" class="chat-msg-author row items-center no-wrap"
+                style="min-width: 0; max-width: 100%"
+              >
                 <UserAvatar
                   v-if="m.author"
                   :uid="m.author"
@@ -1256,7 +1258,7 @@ const toggleSystemDetails = (id: string) => {
                   decorative
                   class="q-mr-xs"
                 />
-                <span>{{ m.authorName }}</span>
+                <span class="ellipsis">{{ m.authorName }}</span>
               </div>
 
               <div class="chat-msg-bubble-line" :class="{ 'chat-msg-bubble-line--mine': isMine(m) }">
@@ -1539,16 +1541,18 @@ const toggleSystemDetails = (id: string) => {
           class="chat-mention-menu-item"
           @click="insertMention(cand)"
         >
-          <UserAvatar
-            v-if="cand.userId !== 'all' && !cand.userId.startsWith('group:')"
-            :uid="cand.userId"
-            :name="cand.displayName"
-            size="28px"
-            decorative
-            class="q-mr-sm"
-          />
-          <span class="text-weight-medium">@{{ cand.displayName }}</span>
-          <span class="text-caption chat-muted-text">{{ cand.roleLabel }}</span>
+          <span class="row items-center no-wrap" style="min-width: 0">
+            <UserAvatar
+              v-if="cand.userId !== 'all' && !cand.userId.startsWith('group:')"
+              :uid="cand.userId"
+              :name="cand.displayName"
+              size="28px"
+              decorative
+              class="q-mr-sm"
+            />
+            <span class="text-weight-medium ellipsis">@{{ cand.displayName }}</span>
+          </span>
+          <span class="text-caption chat-muted-text" style="flex-shrink: 0">{{ cand.roleLabel }}</span>
         </button>
       </div>
 
