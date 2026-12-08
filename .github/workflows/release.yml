@@ -88,6 +88,17 @@ jobs:
             fi
           done <<< "$TAGS"
 
+      # Produkcyjny build nie może wskazać placeholdera, gdy brakuje zmiennej.
+      - name: Wymagaj VITE_PB_URL
+        env:
+          VITE_PB_URL: ${{ vars.VITE_PB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VITE_PB_URL//[[:space:]]/}" ]; then
+            echo "::error::Brak zmiennej VITE_PB_URL — ustaw ją w Settings → Variables przed wydaniem."
+            exit 1
+          fi
+
       # Build trafia tylko do lokalnego demona (load), żeby skan objął dokładnie
       # ten obraz, który później zostanie wypchnięty.
       - name: Budowa lokalna (bez pushu)
@@ -103,7 +114,7 @@ jobs:
           build-args: |
             PB_VERSION=0.40.5
             PB_SHA256=1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
-            VITE_PB_URL=${{ vars.VITE_PB_URL || 'https://example.org' }}
+            VITE_PB_URL=${{ vars.VITE_PB_URL }}
             VITE_BASE_PATH=/admin/
 
       # Skan podatności blokuje publikację przy HIGH/CRITICAL (exit-code 1).

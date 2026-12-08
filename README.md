@@ -4,9 +4,10 @@ Monorepo aplikacji pielgrzymkowej Ordynariatu Polowego: **SPA/PWA dla pielgrzyma
 **panel administracyjny** w stylu Airtable/NocoDB oraz **backend** obsługujący
 wiele pielgrzymek równocześnie.
 
-> **Status: przebudowa struktury (etap 1).** Kod aplikacji pielgrzyma istnieje i działa
-> (katalog `legacy/pielgrzym-vue`). Docelowa struktura `apps/*` + `packages/*` +
-> `infra/*` jest dopiero tworzona — patrz sekcja [Stan projektu](#stan-projektu).
+> **Status: E1–E8 zrealizowane, E9 (dokumentacja i onboarding) w toku.**
+> Aplikacja działa w strukturze docelowej: `apps/*`, `packages/*` i `infra/*`;
+> `legacy/pielgrzym-vue` pozostaje materiałem referencyjnym. Szczegóły:
+> sekcja [Stan projektu](#stan-projektu).
 
 ---
 
