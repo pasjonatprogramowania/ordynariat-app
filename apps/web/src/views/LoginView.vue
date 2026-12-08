@@ -84,7 +84,7 @@ const submit = async (): Promise<void> => {
         color="primary"
         no-caps
         class="full-width q-mt-sm"
-        :label="t('common.cancel')"
+        :label="t('auth.continueWithoutLogin')"
         :to="{ name: 'modlitwy' }"
       />
 

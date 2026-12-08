@@ -1,5 +1,5 @@
 /**
- * Logika mszy tłumaczonej na żywo (issue #409, ADR-0065).
+ * Logika mszy tłumaczonej na żywo (issue #409, ADR-0069).
  *
  * Czyste funkcje bez DOM: detekcja mowy (VAD) na strumieniu 16 kHz, porządkowanie
  * transkrypcji Whispera, filtr halucynacji i glosariusz liturgiczny. Worker i UI

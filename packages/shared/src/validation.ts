@@ -419,6 +419,33 @@ export const pilgrimageDocumentFormSchema = z.object({
 export type PilgrimageDocumentFormInput = z.infer<typeof pilgrimageDocumentFormSchema>
 
 /* ------------------------------------------------------------------ */
+/* Linki do dysku per grupa (ADR-0068)                                  */
+/* ------------------------------------------------------------------ */
+
+/** Tylko http(s) - ta sama reguła co `drive_links.url` po stronie API (`javascript:` odrzucone). */
+export const isDriveLinkUrl = (value: string): boolean => /^https?:\/\/\S+$/i.test(value)
+
+const driveLinkUrl = z
+  .string()
+  .trim()
+  .min(1, 'driveLinks.urlError')
+  .max(2000, 'driveLinks.urlError')
+  .refine(isDriveLinkUrl, 'driveLinks.urlError')
+
+export const driveLinkFormSchema = z.object({
+  pilgrimage: z.string().min(1, 'validation.pilgrimage'),
+  description: z
+    .string()
+    .trim()
+    .min(1, 'driveLinks.descriptionError')
+    .max(300, 'driveLinks.descriptionError'),
+  url: driveLinkUrl,
+  groups: z.array(z.string()).max(50),
+  sortOrder: z.number().optional(),
+})
+export type DriveLinkFormInput = z.infer<typeof driveLinkFormSchema>
+
+/* ------------------------------------------------------------------ */
 /* Anonimowy feedback (ADR-0024)                                        */
 /* ------------------------------------------------------------------ */
 

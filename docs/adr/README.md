@@ -108,7 +108,11 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Proponowany | 2026-12-04 |
 | [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Zatwierdzony | 2026-12-05 |
 | [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Proponowany | 2026-12-05 |
-| [0065](0065-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Proponowany | 2026-12-07 |
+| [0065](0065-obraz-budowania-node-24-lts.md) | Obraz budowania web/admin na `node:24-alpine` (LTS) | Proponowany | 2026-12-07 |
+| [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Proponowany | 2026-12-05 |
+| [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
+| [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Proponowany | 2026-12-05 |
+| [0069](0069-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Proponowany | 2026-12-07 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
@@ -137,7 +141,6 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 
 | Temat | Dlaczego wymaga decyzji | Zadanie/blokada | Właściciel |
 | --- | --- | --- | --- |
-| Powiadomienia push o zmianie planu | **ADR-0012 JUŻ ISTNIEJE (2026-10-22)** — nowego ADR-a nie trzeba. Brakuje implementacji wysyłki: w `apps/api/hooks` nie ma `pushNotifications.pb.js`, nie ma `apps/push-worker` ani migracji `push_outbox`; istnieją kolekcja `push_subscriptions` (migracja `1751000300_userdata.js`) i model w `docs/architecture/model-danych.md` § 3.11.1 | C-03 — **nie blokuje** (decyzja jest; do zrobienia kod) | zespół C-03 |
 | Analityka i telemetria | ADR-0010 zakazuje wywołań do zewnętrznych API bez zgody użytkownika; potrzebna decyzja, czy mierzymy cokolwiek poza lokalnym pomiarem wydajności z P-10 | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
 | Wersja angielska (EN) | ADR-0008 wybiera tylko polski w v1; włączenie EN wymaga nowej decyzji i przeglądu treści pod kątem RODO | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
 | Migracja na Postgres/Supabase | `docs/recon/04-backend-eval.md` § 4 opisuje warunki (analityka SQL, współbieżność zapisu, HA) — decyzja przed migracją, nie po | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
@@ -146,6 +149,8 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 | Przechowywanie treści jako markdown zamiast HTML | R-07 („Ryzyka"): rich text w bazie to dług (XSS, pokusa `v-html`); zmiana formatu treści wymaga decyzji | R-07; przed pierwszym użyciem (nie blokuje v1) | zespół R-07 |
 | Litestream / replikacja ciągła | ADR-0011 pkt 3 wspomina Litestream jako opcję; decyzja wymaga porównania z backupem dwuwariantowym (Backups API + kopia wolumenu) | D-15; przed pierwszym użyciem (nie blokuje v1) | zespół D-15 |
 | MFA dla organizatorów | `docs/architecture/rodo.md` § 7.1 wymienia jako dług: przejęcie skrzynki organizatora = dostęp do listy uczestników, a OTP jest jedynym czynnikiem | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+
+> **Zrealizowane poza tabelą:** powiadomienia push (ADR-0012, C-03) — hook `apps/api/hooks/pushNotifications.pb.js`, worker `apps/push-worker` i migracja `1751001000_push_notifications.js` istnieją; temat nie jest kandydatem na nowy ADR.
 
 ## Jak zgłosić nowy ADR w cyklu pracy
 

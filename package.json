@@ -50,7 +50,7 @@
     "pb:seed": "node apps/api/seed/seed.mjs",
     "pb:seed:pilgrimages": "node apps/api/seed/seed-pilgrimages.mjs",
     "backlog:validate": "node scripts/validate-backlog.mjs",
-    "docs:check": "node scripts/check-docs-links.mjs && node scripts/check-docs-commands.mjs && node scripts/check-diagrams.mjs && node scripts/check-contributing.mjs && node scripts/check-runbook.mjs && node scripts/check-plain-polish.mjs && node scripts/check-adr-index.mjs && node scripts/check-agents-docs.mjs && node scripts/check-changelog.mjs && node scripts/gen-erd.mjs --check",
+    "docs:check": "node scripts/check-docs-links.mjs && node scripts/check-docs-commands.mjs && node scripts/check-diagrams.mjs && node scripts/check-contributing.mjs && node scripts/check-runbook.mjs && node scripts/check-plain-polish.mjs && node scripts/check-adr-index.mjs && node scripts/check-agents-docs.mjs && node scripts/check-changelog.mjs && node scripts/gen-erd.mjs --check && node scripts/check-chatbot-knowledge.mjs",
     "erd": "node scripts/gen-erd.mjs",
     "erd:check": "node scripts/gen-erd.mjs --check",
     "changelog": "node scripts/changelog.mjs",
@@ -96,7 +96,7 @@
     "@fontsource/poppins": "^5.3.0",
     "@quasar/extras": "^2.1.0",
     "@quasar/vite-plugin": "^1.12.0",
-    "quasar": "^2.35.2",
+    "quasar": "^2.36.0",
     "sass-embedded": "^1.93.2"
   }
 }

@@ -30,6 +30,7 @@ import {
   toNews,
   toParticipant,
   toPerson,
+  toDriveLink,
   toPilgrimage,
   toPilgrimageDocument,
   toPlanDay,
@@ -50,6 +51,7 @@ import {
   toRawParticipantAdminEdit,
   toRawParticipantEdit,
   toRawPerson,
+  toRawDriveLink,
   toRawPilgrimage,
   toRawPilgrimageDocument,
   toRawPlanDay,
@@ -89,6 +91,8 @@ import type {
   ParticipantStatus,
   Person,
   PersonFormInput,
+  DriveLink,
+  DriveLinkFormInput,
   Pilgrimage,
   PilgrimageDocument,
   PilgrimageDocumentFormInput,
@@ -122,6 +126,8 @@ export interface ListOptions {
   category?: string
   /** Pobierz z sieci, nawet gdy cache jest świeży (po powrocie łącza). */
   fresh?: boolean
+  /** Dodatkowy zakres klucza cache (np. id użytkownika), gdy widoczność zależy od zalogowanego. */
+  cacheScope?: string
 }
 
 /** Pliki do wysyłki multipart razem z rekordem (nazwa pola -> Blob). */
@@ -904,6 +910,54 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* ------------------------------------------------------------------ */
 /* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
 /* ------------------------------------------------------------------ */
+
+/** Linki do zasobów zewnętrznych per grupa (ADR-0068). Zakres widoczności wymusza API (reguły `drive_links`).
+ * Cache jest scopowany per pielgrzymka i (w web) per użytkownik, bo widoczność zależy od grup. */
+export class DriveLinksRepository extends BaseRepository {
+  async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<DriveLink[]>> {
+    const scope = options.cacheScope ? `${pilgrimageId}:${options.cacheScope}` : pilgrimageId
+    return cachedResult(
+      COLLECTIONS.driveLinks,
+      scope,
+      () => this.listAll(pilgrimageId, options),
+      this.cacheNamespace,
+      { fresh: options.fresh === true },
+    )
+  }
+
+  /** Pobiera wszystkie strony, żeby lista i zaznaczanie nie ucinały się na pierwszej setce. */
+  private async listAll(pilgrimageId: string, options: ListOptions): Promise<Result<DriveLink[]>> {
+    const perPage = 200
+    const all: DriveLink[] = []
+    for (let page = 1; ; page += 1) {
+      const result = await this.listRecords(COLLECTIONS.driveLinks, toDriveLink, {
+        page,
+        perPage,
+        sort: options.sort ?? 'sort_order,created',
+        filter: options.filter ?? pilgrimageFilter(pilgrimageId),
+      })
+      if (!result.ok) return result
+      all.push(...result.data)
+      if (result.data.length < perPage) return ok(all)
+    }
+  }
+
+  async create(input: DriveLinkFormInput): Promise<Result<DriveLink>> {
+    return this.createRecord(COLLECTIONS.driveLinks, toRawDriveLink(input), toDriveLink)
+  }
+
+  async update(
+    id: string,
+    patch: Partial<DriveLinkFormInput>,
+    options: RequestOptions = {},
+  ): Promise<Result<DriveLink>> {
+    return this.updateRecord(COLLECTIONS.driveLinks, id, toRawDriveLink(patch), toDriveLink, options)
+  }
+
+  async remove(id: string): Promise<Result<void>> {
+    return this.removeRecord(COLLECTIONS.driveLinks, id)
+  }
+}
 
 export class PilgrimageDocumentsRepository extends BaseRepository {
   /** Dokumenty pielgrzymki - treść nieosobowa, więc z cache (jak GroupsRepository.list). */
@@ -1799,6 +1853,7 @@ export interface Repositories {
   news: NewsRepository
   people: PeopleRepository
   documents: PilgrimageDocumentsRepository
+  driveLinks: DriveLinksRepository
   participants: ParticipantsRepository
   favorites: FavoritesRepository
   userPoints: UserPointsRepository
@@ -1830,6 +1885,7 @@ export const createRepositories = (
   news: new NewsRepository(client, namespace),
   people: new PeopleRepository(client, namespace),
   documents: new PilgrimageDocumentsRepository(client, namespace),
+  driveLinks: new DriveLinksRepository(client, namespace),
   participants: new ParticipantsRepository(client, namespace),
   favorites: new FavoritesRepository(client, namespace),
   userPoints: new UserPointsRepository(client, namespace),

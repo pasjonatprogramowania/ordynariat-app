@@ -54,6 +54,7 @@ const emit = defineEmits<{
 
 <template>
   <QLayout view="hHh Lpr lFf" style="height: 100vh; height: 100dvh; overflow: hidden">
+    <a class="skip-link" href="#main-content">Przejdź do treści</a>
     <QHeader bordered>
       <QToolbar>
         <QBtn
@@ -79,7 +80,7 @@ const emit = defineEmits<{
     <QPageContainer style="height: 100vh; height: 100dvh; overflow-y: auto">
       <slot name="status" />
 
-      <QBanner v-if="offline" dense class="bg-warning text-black">
+      <QBanner v-if="offline" dense class="bg-warning text-white">
         <template #avatar>
           <QIcon name="mdi-cloud-off-outline" />
         </template>
@@ -96,13 +97,34 @@ const emit = defineEmits<{
         </template>
       </QBanner>
 
-      <main class="q-page">
+      <main id="main-content" class="q-page" tabindex="-1">
         <slot />
       </main>
     </QPageContainer>
 
-    <QFooter bordered>
+    <QFooter class="lt-md" bordered>
       <slot name="bottom-nav" />
     </QFooter>
   </QLayout>
 </template>
+
+<style scoped>
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 10000;
+  padding: 8px 12px;
+  border-radius: var(--q-radius, 12px);
+  background: var(--q-primary);
+  color: white;
+  transform: translateY(-200%);
+  transition: transform 120ms ease;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+</style>

@@ -129,6 +129,22 @@ describe('ChatListPanel', () => {
     await wrapper.get('[data-testid="chat-new-direct-btn"]').trigger('click')
     expect(wrapper.emitted('openNewDirect')).toHaveLength(1)
   })
+
+  it('błąd wczytywania pokoi pokazuje komunikat i retry zamiast pustki', async () => {
+    const wrapper = mount(ChatListPanel, {
+      props: {
+        rooms: [],
+        currentUserId: 'u-me',
+        error: 'Nie udało się wczytać czatu.',
+      },
+      global: { plugins: [Quasar, i18n] },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="chat-list-error"]').text()).toContain('Nie udało się wczytać czatu.')
+    await wrapper.get('[data-testid="chat-list-error"] .q-btn').trigger('click')
+    expect(wrapper.emitted('retry')).toHaveLength(1)
+  })
 })
 
 describe('ChatPinBanner', () => {

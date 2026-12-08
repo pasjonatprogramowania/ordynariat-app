@@ -18,7 +18,7 @@ telefonach i dokumentach papierowych. System ma to zastąpić trzema zdolnościa
 
 ## 2. Widok z lotu ptaka — Poziom 2: kontenery
 
-<!-- zweryfikowano: 2026-10-25 · 38552d8 · źródło: infra/docker/docker-compose.yml -->
+<!-- zweryfikowano: 2026-12-07 · b2697f8 · źródło: infra/docker/docker-compose.yml -->
 
 Źródło prawdy: `infra/docker/docker-compose.yml` (nazwy usług) oraz
 [ADR-0002](../adr/0002-backend-pocketbase.md) i [ADR-0009](../adr/0009-cicd-github-actions.md).
@@ -27,23 +27,23 @@ Caddy jest jedynym wejściem z internetu; API słucha wyłącznie wewnątrz siec
 ```mermaid
 flowchart TB
   internet["Internet<br/>tylko HTTPS"]
-  caddy["Caddy<br/>jedyny punkt wejscia<br/>port 8080 na zewnatrz"]
+  caddy["Caddy<br/>jedyny punkt wejscia<br/>80/443 (dev: 8080/8443)"]
   web["web<br/>SPA pielgrzyma<br/>pliki statyczne"]
   admin["admin<br/>panel organizatora<br/>pliki statyczne"]
   api["api<br/>PocketBase 0.40.5<br/>port 8090 wewnatrz sieci"]
+  push["push-worker<br/>powiadomienia push"]
   pb_data["pb_data<br/>wolumen SQLite"]
-  backup["backup<br/>wolumen kopii"]
-  tests["tests<br/>harness testowy"]
   internet-->caddy
   caddy-->web
   caddy-->admin
   caddy-->api
   api-->pb_data
-  api-->backup
-  tests-->api
+  push-->api
 ```
 
-**Cztery kontenery** na jednym serwerze, jeden plik `docker-compose.yml`
+**Pięć usług** na jednym serwerze, jeden plik `docker-compose.yml`: `caddy`,
+`web`, `admin`, `api` i `push-worker`. Kopie zapasowe wykonują skrypty z
+`infra/scripts/` (poza Compose), a wolumenem trwałym jest `pb_data`
 ([ADR-0002](../adr/0002-backend-pocketbase.md), [ADR-0009](../adr/0009-cicd-github-actions.md)).
 
 ### Poziom 1: kontekst systemu

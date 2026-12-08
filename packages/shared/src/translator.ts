@@ -141,7 +141,7 @@ export type TranslatorWorkerRequest =
       targetLang: TranslatorLangCode
       verify?: true
     }
-  /** Tryb mszy (ADR-0065): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
+  /** Tryb mszy (ADR-0069): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
   | { type: 'live-check' }
   | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl' }
   | { type: 'live-audio'; samples: ArrayBuffer; sampleRate: number }

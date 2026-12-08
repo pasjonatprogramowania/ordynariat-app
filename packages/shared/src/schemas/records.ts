@@ -472,6 +472,21 @@ export type PersonRecord = z.infer<typeof personRecordSchema>
 export type NewsRecord = z.infer<typeof newsRecordSchema>
 export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSchema>
 
+/** Kolekcja `drive_links` - linki do zasobów zewnętrznych per grupa (ADR-0068).
+ * `groups` puste = link dla całej pielgrzymki; widoczność wymusza API. */
+export const driveLinkRecordSchema = z.object({
+  id,
+  pilgrimage: text(32),
+  description: text(300),
+  url: text(2000),
+  groups: z.array(z.string()).optional().nullable(),
+  sort_order: optionalNumber,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+export type DriveLinkRecord = z.infer<typeof driveLinkRecordSchema>
+
 /* ------------------------------------------------------------------ */
 /* Czat (ADR-0048)                                                      */
 /* ------------------------------------------------------------------ */

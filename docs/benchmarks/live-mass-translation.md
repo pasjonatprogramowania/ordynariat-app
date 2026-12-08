@@ -1,6 +1,6 @@
 # Benchmark: tłumaczenie mszy na żywo (issue #409)
 
-Data: 2026-12-07. Raport towarzyszy [ADR-0065](../adr/0065-tlumaczenie-mszy-na-zywo-offline.md).
+Data: 2026-12-07. Raport towarzyszy [ADR-0069](../adr/0069-tlumaczenie-mszy-na-zywo-offline.md).
 
 ## Środowisko
 
@@ -68,7 +68,7 @@ segmenty 0,5–8 s, a nie pojedyncze słowa.
 
 Uzupełniane po zakończeniu przebiegu; skrypt zapisuje `.bench-results.json`.
 
-## Wniosek dla ADR-0065
+## Wniosek dla ADR-0069
 
 - `whisper-base` zostaje domyślnym modelem mowy: na 26 s ma o ~10 punktów procentowych
   niższy WER niż `tiny` przy RTF nadal < 1 na desktopie. `tiny` jest zbyt kruchy na
