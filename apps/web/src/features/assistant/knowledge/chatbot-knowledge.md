@@ -8,7 +8,7 @@ Ten plik opisuje tylko to, co jest w aplikacji już dziś. Każda sekcja z lini�
 
 Na dole ekranu są zakładki: „Plan”, „Modlitwa”, „Śpiewnik”, „Mapa” i „Czat”.
 
-Menu otwierasz ikoną ☰ (menu) w górnym pasku. W menu są: „Zapisz się”, „Profil pielgrzyma”, „Aktualności”, „Dokumenty”, „Tłumacz offline”, „Zapisane offline”, „Opinia anonimowa” (gdy jesteś zalogowany i opinie są włączone), „Kontakt”, „Plan”, „Modlitwa”, „Śpiewnik”, „Mapa”, „Czat”, „Asystent”, „Ustawienia” oraz „Logowanie” (gdy nie jesteś zalogowany) albo „Wyloguj” (gdy jesteś zalogowany).
+Menu otwierasz ikoną ☰ (menu) w górnym pasku. W menu są: „Zapisz się”, „Profil pielgrzyma”, „Aktualności”, „Dokumenty”, „Tłumacz offline”, „Opinia anonimowa” (gdy jesteś zalogowany i opinie są włączone), „Kontakt”, „Plan”, „Modlitwa”, „Śpiewnik”, „Mapa”, „Czat”, „Asystent”, „Ustawienia” oraz „Logowanie” (gdy nie jesteś zalogowany) albo „Wyloguj” (gdy jesteś zalogowany).
 
 Ikona koła zębatego w górnym pasku otwiera „Ustawienia”. Po zalogowaniu, gdy masz przypisaną pielgrzymkę, na górze menu jest pole „Pielgrzymka”, w którym wybierzesz pielgrzymkę.
 
@@ -64,7 +64,8 @@ Tutaj czytasz modlitwy. Zakładka działa bez logowania.
 ### Ulubione i zapis offline
 
 - W modlitwie dotknij „Dodaj do ulubionych”. Gdy modlitwa jest już w ulubionych, pokaże się „W ulubionych”.
-- Dotknij „Zapisz offline”, żeby czytać modlitwę bez internetu. Zapisane elementy znajdziesz w menu w „Zapisane offline”.
+- Modlitwa zapisuje się na telefonie sama, gdy ją otworzysz z internetem. Potem przeczytasz ją także bez sieci. Nie ma osobnego przycisku ani listy.
+- Pieśni działają tak samo: otwarta z internetem pieśń czyta się bez zasięgu.
 - „Udostępnij” wysyła link do modlitwy dalej.
 
 ### Gdy nie działa
@@ -289,25 +290,6 @@ Ważne: treść rozmowy trafia do OpenRoutera i do wybranego modelu, czyli poza 
 - Gdy asystent czegoś nie wie, powinien to powiedzieć wprost.
 
 Inaczej mówiąc: bot, czatbot, pomocnik, AI.
-
-## Zapisane offline
-
-route: /zapisane-offline
-
-Tutaj są pieśni i modlitwy zapisane na telefonie. Czytasz je także bez internetu.
-
-### Jak zapisać
-
-1. Otwórz pieśń albo modlitwę i dotknij „Zapisz offline”.
-2. Aby zapisać wszystko od razu, dotknij „Zapisz dane pielgrzymki offline”. Wymaga to zalogowania.
-3. Element usuniesz przyciskiem „Usuń z zapisanych”.
-
-### Gdy nie działa
-
-- Gdy nic nie jest zapisane, zobacz najpierw „Zapisz offline” w pieśni albo modlitwie.
-- Jeśli aplikacja pokazuje, że dane mogą być nieaktualne, bo ostatnia synchronizacja się nie udała, połącz się z internetem i spróbuj ponownie.
-
-Inaczej mówiąc: tryb offline, bez zasięgu, czytanie bez sieci.
 
 ## Opinia anonimowa
 

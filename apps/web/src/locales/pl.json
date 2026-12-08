@@ -28,21 +28,7 @@
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
     "stale": "Dane mogą być nieaktualne - ostatnia synchronizacja się nie powiodła",
-    "updated": "Zaktualizowano",
-    "title": "Zapisane offline",
-    "save": "Zapisz offline",
-    "saved": "Zapisane offline",
-    "remove": "Usuń z zapisanych",
-    "removed": "Usunięto z zapisanych offline.",
-    "songs": "Pieśni",
-    "prayers": "Modlitwy",
-    "empty": "Brak zapisanych elementów. Otwórz pieśń albo modlitwę i wybierz „Zapisz offline”.",
-    "savedAt": "Zapisano: {time}",
-    "data": "Dane pielgrzymki",
-    "syncAll": "Zapisz dane pielgrzymki offline",
-    "syncDone": "Dane pielgrzymki zapisane.",
-    "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie.",
-    "loginRequired": "Zaloguj się, aby zapisać dane pielgrzymki offline."
+    "updated": "Zaktualizowano"
   },
   "nav": {
     "plan": "Plan",
