@@ -112,6 +112,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Proponowany | 2026-12-05 |
 | [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
 | [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Proponowany | 2026-12-05 |
+| [0069](0069-nagrania-format-media-worker-cache-offline.md) | Nagrania: format AAC m4a, konwersja w `media-worker` i cache offline | Proponowany | 2026-12-05 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

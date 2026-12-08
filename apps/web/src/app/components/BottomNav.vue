@@ -65,11 +65,11 @@ const ariaLabel = (id: string, label: string): string =>
 </template>
 
 <style scoped>
-/* Pięć zakładek mieści się w 360 px: etykiety skracają się ellipsis (issue #365). */
+/* Pięć zakładek musi zmieścić się na 360 px; domyślny padding Quasara ucinał "Czat". */
 .bottom-nav :deep(.q-tab) {
   flex: 1 1 0;
   min-width: 0;
-  padding-inline: 4px;
+  padding-inline: 2px;
 }
 .bottom-nav :deep(.q-tab__label) {
   max-width: 100%;

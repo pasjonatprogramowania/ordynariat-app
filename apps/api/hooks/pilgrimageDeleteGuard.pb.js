@@ -23,6 +23,7 @@ onRecordDeleteRequest((e) => {
     'groups',
     'participants',
     'chat_rooms',
+    'recording_categories',
   ]
   for (const collection of collections) {
     let found = false
