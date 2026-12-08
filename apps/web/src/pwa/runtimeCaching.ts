@@ -37,6 +37,7 @@ export const PERSONAL_COLLECTIONS = [
   'user_points',
   'push_subscriptions',
   'consents',
+  'drive_links',
   'email_messages',
   'access_logs',
   'data_requests',

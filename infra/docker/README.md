@@ -120,18 +120,19 @@ grep -rnE ":[a-z]*latest" infra/docker apps/api/Dockerfile .env.example
 
 ---
 
-## Compose (D-01): cztery uslugi
+## Compose (D-01): piec uslug
 
 Podstawowy `docker-compose.yml` to wariant **produkcyjny/CI** (obrazy z `ghcr.io`,
 tag `IMAGE_TAG`). `docker-compose.override.yml` to wariant **deweloperski**
 (build lokalny + porty na hoscie). Uruchomienie: `npm run docker:up`.
 
-| Usluga  | Obraz (prod)                     | Wewnetrznie                    | Porty na hoscie (prod / dev)       |
-| ------- | -------------------------------- | ------------------------------ | ---------------------------------- |
-| `api`   | `ordynariat-api:${IMAGE_TAG}`    | `8090`                         | brak / `8090:8090`                 |
-| `web`   | `ordynariat-web:${IMAGE_TAG}`    | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
-| `admin` | `ordynariat-admin:${IMAGE_TAG}`  | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
-| `caddy` | `caddy:2.8.4-alpine` (przypieta) | `80`/`443`                     | `80`/`443` / `8080:80`, `8443:443` |
+| Usluga        | Obraz (prod)                          | Wewnetrznie                    | Porty na hoscie (prod / dev)       |
+| ------------- | ------------------------------------- | ------------------------------ | ---------------------------------- |
+| `api`         | `ordynariat-api:${IMAGE_TAG}`         | `8090`                         | brak / `8090:8090`                 |
+| `web`         | `ordynariat-web:${IMAGE_TAG}`         | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
+| `admin`       | `ordynariat-admin:${IMAGE_TAG}`       | `8080` (`/healthz` → 200 `ok`) | brak / brak                        |
+| `push-worker` | `ordynariat-push-worker:${IMAGE_TAG}` | brak portów (worker)           | brak / brak                        |
+| `caddy`       | `caddy:2.8.4-alpine` (przypieta)      | `80`/`443`                     | `80`/`443` / `8080:80`, `8443:443` |
 
 W produkcji **tylko `caddy` publikuje porty**. `web` i `admin` sa osiagalne
 wylacznie w sieci wewnetrznej `ordynariat`.

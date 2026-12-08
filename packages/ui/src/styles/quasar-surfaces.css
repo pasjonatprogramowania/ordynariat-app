@@ -393,6 +393,24 @@ body.body--dark .admin-dialog-actions {
 }
 
 /*
+ * Akcje w polach (np. X czyszczenia): 44×44 px zgodnie z DESIGN.md i widoczny
+ * focus (WCAG 2.4.7). Reguła wyżej gasi obrys `:focus-visible` na polach.
+ */
+.q-field:not(.q-field--dense) .q-field__focusable-action {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.q-field .q-field__focusable-action:focus-visible {
+  outline: 2px solid var(--q-accent) !important;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/*
  * Tabele: zaokrąglone narożniki nagłówka i stopki, równe wyrównanie nagłówków i komórek,
  * brak łamania strzałki sortowania pod tekst kolumny. Wewnętrzna warstwa
  * `.q-table__middle` nadal przewija się poziomo na telefonie.
@@ -611,6 +629,25 @@ body.body--dark .q-btn--outline:before {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/*
+ * Pełnoekranowe widoki (mapa, czat) wypełniają obszar między nagłówkiem
+ * i stopką. QPageContainer jest kolumną flex, a q-page oddaje całą
+ * wysokość widokowi; bez tego stopka zasłania dół listy mapy.
+ */
+.q-page-container:has(.map-page) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+
+.q-page-container > .q-page:has(.map-page) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 !important;
 }
 
 .q-page-container:has(.chat-room-page) {
@@ -1531,6 +1568,11 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border-radius: 12px;
   background: var(--q-chat-bubble-in);
   border: 1px solid var(--q-border, rgba(0, 0, 0, 0.1));
+}
+
+.user-avatar {
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px var(--q-border);
 }
 
 .chat-mention-menu-item {

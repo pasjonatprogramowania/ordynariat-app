@@ -14,8 +14,15 @@ src-cordova/plugins
 # Zrodla i artefakt importu tresci (ADR-0022) - nie formatujemy
 apps/api/content/catalog.generated.json
 apps/api/content/source/
+# Written by Impeccable: local audit/critique reports, never committed.
+.impeccable
+apps/*/.impeccable
+
 # Browserslist nie ma parsera Prettiera (plik deklaratywny, ADR-0039)
 .browserslistrc
+
+# Raporty Impeccable generowane lokalnie (poza git, nie formatujemy)
+apps/web/.impeccable/
 
 
 # Wyniki ewaluacji tłumacza generowane lokalnie (ADR-0061)

@@ -79,6 +79,7 @@ $ npm run build
 - [ ] Zmiana UI → zrzuty ekranu przed/po
 - [ ] Zmiana niezmiennika designu (radius 0, paleta, Poppins) → **wymaga zgody właściciela**
 - [ ] Zmiana kontraktu API → aktualizacja `packages/api-client` i dokumentacji API
+- [ ] Nowa zakładka lub zmieniony przepływ → zaktualizowana sekcja w `apps/web/src/features/assistant/knowledge/chatbot-knowledge.md` (`npm run docs:check` przechodzi)
 
 ## Czego ten PR NIE obejmuje
 

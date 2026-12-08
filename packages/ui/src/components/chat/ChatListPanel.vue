@@ -2,7 +2,8 @@
 import type { ChatRoom, ChatRoomColor, ChatRoomPref } from '@ordynariat/shared'
 import { QBanner, QBtn, QIcon, QInput, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
-import { formatChatTime, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
+import { formatChatTime, getDirectPeerId, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
+import UserAvatar from '../UserAvatar.vue'
 import ChatRoomPrefsDialog from './ChatRoomPrefsDialog.vue'
 import { useChatText } from './useChatText.js'
 
@@ -24,6 +25,8 @@ const props = withDefaults(
     /** Sztab moze zalozyc czat grupy - widoczny przycisk przy wyszukiwarce. */
     canCreateGroupChat?: boolean
     loading?: boolean
+    /** Błąd wczytywania listy pokoi; odróżnia awarię od pustej listy. */
+    error?: string
     pilgrimageTitle?: string
   }>(),
   {
@@ -38,6 +41,7 @@ const props = withDefaults(
     showNewDirectButton: true,
     canCreateGroupChat: false,
     loading: false,
+    error: '',
     pilgrimageTitle: '',
   },
 )
@@ -46,6 +50,7 @@ const emit = defineEmits<{
   (e: 'selectRoom', roomId: string): void
   (e: 'openNewDirect', query?: string): void
   (e: 'openNewGroupChat'): void
+  (e: 'retry'): void
   (e: 'updateRoomPref', payload: { roomId: string; folder: string; color: ChatRoomColor | '' }): void
 }>()
 
@@ -114,6 +119,9 @@ const filterOptions = computed(() => [
 const totalMentions = computed(() =>
   Object.values(props.mentionRoomIds).reduce((sum, n) => sum + (Number(n) || 0), 0),
 )
+
+/** Uid rozmówcy wiersza 1-na-1 (awatar z uid); pusty string dla grup i kanałów. */
+const directPeerUid = (room: ChatRoom): string => getDirectPeerId(room, props.currentUserId) ?? ''
 
 const filteredRooms = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -284,6 +292,17 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
         <QSpinner color="primary" size="36px" />
       </div>
 
+      <div
+        v-else-if="error && !rooms.length"
+        class="chat-list-empty"
+        data-testid="chat-list-error"
+        role="alert"
+      >
+        <QIcon name="mdi-alert-circle-outline" size="40px" />
+        <div>{{ error }}</div>
+        <QBtn flat no-caps :label="t('common.retry', 'Spróbuj ponownie')" @click="emit('retry')" />
+      </div>
+
       <div v-else-if="!hasRooms" class="chat-list-empty">
         <QIcon name="mdi-chat-outline" size="40px" />
         <div>
@@ -312,7 +331,16 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           >
             <div class="chat-room-avatar-wrap">
               <div class="chat-room-avatar">
-                {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
+                <UserAvatar
+                  v-if="directPeerUid(room)"
+                  :uid="directPeerUid(room)"
+                  :name="getRoomDisplayName(room, currentUserId)"
+                  size="36px"
+                  decorative
+                />
+                <template v-else>
+                  {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
+                </template>
               </div>
               <span
                 class="chat-room-avatar-dot chat-status-dot"

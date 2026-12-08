@@ -69,7 +69,7 @@ const ariaLabel = (id: string, label: string): string =>
 .bottom-nav :deep(.q-tab) {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 4px;
+  padding-inline: 4px;
 }
 .bottom-nav :deep(.q-tab__label) {
   max-width: 100%;

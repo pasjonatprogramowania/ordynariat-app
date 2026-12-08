@@ -7,9 +7,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { describeChord } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import HighlightedText from '@ordynariat/ui/HighlightedText.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
-import type { Song } from '@ordynariat/shared'
-import { useLibraryStore } from '@/stores/library'
+import { rankSearchHits, type Song } from '@ordynariat/shared'
+import { songSearchFields, useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -18,6 +19,9 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
+
+/** Pieśni w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
+const rows = computed(() => rankSearchHits(library.songs.items, library.songs.itemsQuery, songSearchFields))
 
 /** Pierwsze akordy pieśni w znormalizowanej notacji (`h` → `Bm`, `e` → `Em`). */
 const firstChords = (song: Song): string =>
@@ -51,7 +55,7 @@ const onSort = async (value: string): Promise<void> => {
 }
 
 const categoryOptions = computed(() => [
-  { label: t('common.allCategories'), value: '' },
+  { label: t('common.all'), value: '' },
   ...library.songCategories.map((category) => ({ label: category, value: category })),
 ])
 
@@ -99,18 +103,20 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 <template>
   <div class="q-layout-padding">
     <q-input
-      v-model="library.songs.query"
+      :model-value="library.songs.query"
+      @update:model-value="(value) => (library.songs.query = value === null ? '' : String(value))"
       name="songbook-search"
       :label="t('songbook.search')"
       outlined
       clearable
+      clear-icon="mdi-close"
       class="q-mb-md"
     >
       <template #prepend><q-icon name="mdi-magnify" /></template>
     </q-input>
 
     <div class="row q-col-gutter-sm q-mb-md">
-      <div class="col-12 col-sm-6">
+      <div class="col-6">
         <q-select
           :model-value="library.songs.sort"
           name="songbook-sort"
@@ -122,7 +128,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
           @update:model-value="onSort"
         />
       </div>
-      <div class="col-12 col-sm-6">
+      <div class="col-6">
         <q-select
           :model-value="library.songs.category"
           name="songbook-category"
@@ -134,6 +140,21 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
           @update:model-value="onCategory"
         />
       </div>
+    </div>
+
+    <div
+      v-if="library.songs.query.trim() && !library.songs.error"
+      class="utd-search-status q-mb-sm"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-testid="songbook-search-status"
+    >
+      {{
+        library.songs.loading
+          ? t('common.searching')
+          : t('common.found', { count: library.songs.items.length })
+      }}
     </div>
 
     <q-banner v-if="library.songs.error" class="bg-warning text-white q-mb-md" role="alert">
@@ -158,19 +179,23 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     >
       <q-list bordered separator role="none">
         <q-item
-          v-for="song in library.songs.items"
-          :key="song.id"
+          v-for="row in rows"
+          :key="row.item.id"
+          class="utd-result"
           clickable
-          :to="{ name: 'utwor', params: { slug: song.slug } }"
+          :to="{ name: 'utwor', params: { slug: row.item.slug } }"
         >
-          <q-item-section>
-            <q-item-label>{{ song.title }}</q-item-label>
+          <q-item-section class="utd-result__main">
+            <q-item-label><HighlightedText :segments="row.titleSegments" /></q-item-label>
+            <q-item-label v-if="row.snippet" caption class="utd-result__secondary"
+              ><HighlightedText :segments="row.snippet"
+            /></q-item-label>
           </q-item-section>
-          <q-item-section side>
+          <q-item-section side class="utd-result__meta">
             <div class="row q-gutter-xs">
-              <q-chip size="md" outline>{{ song.category }}</q-chip>
-              <q-chip v-if="firstChords(song)" size="md" color="primary" text-color="white">{{
-                firstChords(song)
+              <q-chip size="md" outline>{{ row.item.category }}</q-chip>
+              <q-chip v-if="firstChords(row.item)" size="md" color="primary" text-color="white">{{
+                firstChords(row.item)
               }}</q-chip>
             </div>
           </q-item-section>
@@ -185,3 +210,32 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     </q-infinite-scroll>
   </div>
 </template>
+
+<style scoped>
+.utd-search-status,
+.utd-result__secondary {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+/*
+ * Na telefonie chipy schodzą pod tytuł i snippet: tekst dostaje pełną szerokość,
+ * zamiast łamać się do dwóch kolumn obok kategorii i akordów.
+ */
+@media (max-width: 599.98px) {
+  .utd-result {
+    flex-wrap: wrap;
+  }
+
+  .utd-result__main {
+    flex: 1 1 100%;
+  }
+
+  .utd-result__meta {
+    flex: 0 0 100%;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 8px 0 0;
+  }
+}
+</style>

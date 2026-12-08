@@ -68,6 +68,14 @@ export const NAV_TABS: readonly NavTab[] = [
     testId: 'nav-dokumenty',
   },
   {
+    id: 'dysk',
+    titleKey: 'nav.drive',
+    icon: 'mdi-folder-open-outline',
+    access: 'auth',
+    section: 'general',
+    testId: 'nav-drive',
+  },
+  {
     id: 'tlumacz',
     titleKey: 'nav.translator',
     icon: 'mdi-translate',

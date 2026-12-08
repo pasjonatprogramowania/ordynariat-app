@@ -60,24 +60,29 @@ wymaga wpisu w `src/icon-set.ts` - pilnuje tego test `icons.spec.ts`.
 
 ## Budżety (bramka CI)
 
-Progi są w [`tests/lighthouse/budgets.json`](../../tests/lighthouse/budgets.json)
-i w asercjach [`tests/lighthouse/lighthouserc.json`](../../tests/lighthouse/lighthouserc.json).
-Zmiana progu wymaga zmiany pliku **i** nowego ADR-a.
+Progi liczbowe są w [`tests/lighthouse/budgets.json`](../../tests/lighthouse/budgets.json),
+a egzekwowane asercje w [`tests/lighthouse/lighthouserc.json`](../../tests/lighthouse/lighthouserc.json).
+Initial/start JS pilnuje dodatkowo `scripts/check-bundle-size.mjs`. Zmiana progu wymaga
+zmiany pliku **i** nowego ADR-a.
 
 | Metryka | Limit | Gdzie sprawdzane |
 | --- | --- | --- |
 | Initial JS w HTML | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs`, Lighthouse |
 | Start JS (do interaktywności) | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
-| Fonty | ≤ 400 kB | Lighthouse / `budgets.json` |
-| Obrazy | ≤ 300 kB | Lighthouse / `budgets.json` |
+| Fonty | ≤ 400 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |
+| Obrazy | ≤ 300 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |
 | Suma zasobów | ≤ 1,5 MB | Lighthouse |
 | LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
 | TTI | ≤ 3 500 ms | Lighthouse CI |
 | TBT | ≤ 300 ms | Lighthouse CI |
 | CLS | ≤ 0,1 | Lighthouse CI |
 | Performance score | ≥ 0,9 | Lighthouse CI |
-| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs` |
+| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; [PLANOWANE] krok CI — #398 |
+
+**Stan egzekwowania (2026-12-07):** fonty i obrazy nie mają jeszcze asercji
+w Lighthouse (#393), a `check:pwa` nie jest uruchamiane w CI (#398). Wiersze
+oznaczone `[PLANOWANE]` nie są aktywną bramką, dopóki issue nie zostaną zamknięte.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.

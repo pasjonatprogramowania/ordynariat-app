@@ -66,6 +66,9 @@ const syncAll = async (): Promise<void> => {
       ...(repos.songs?.categories ? [repos.songs.categories(id)] : []),
       ...(repos.prayers?.page ? [repos.prayers.page(id, { page: 1, perPage: 30, fresh: true })] : []),
       ...(repos.prayers?.categories ? [repos.prayers.categories(id)] : []),
+      ...(repos.driveLinks && session.user?.id
+        ? [repos.driveLinks.list(id, { fresh: true, cacheScope: session.user.id })]
+        : []),
     ])
     const succeeded = results.filter((result) => result.status === 'fulfilled' && result.value.ok).length
     const peopleResult = results[4]

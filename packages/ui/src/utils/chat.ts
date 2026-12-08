@@ -81,6 +81,15 @@ export function getRoomDisplayName(room: ChatRoom, currentUserId: string, fallba
   return room.name || fallback
 }
 
+/** Uid rozmówcy w rozmowie 1-na-1 (issue #370: awatar w nagłówku DM). `undefined` dla innych pokojów. */
+export function getDirectPeerId(
+  room: ChatRoom | null | undefined,
+  currentUserId: string,
+): string | undefined {
+  if (room?.roomType !== 'direct' || !currentUserId) return undefined
+  return room.dmParticipants?.find((id) => id && id !== currentUserId) || undefined
+}
+
 export function roomInitials(name?: string, fallback = 'Cz'): string {
   const clean = (name || fallback).trim()
   const parts = clean.split(/\s+/).filter(Boolean)

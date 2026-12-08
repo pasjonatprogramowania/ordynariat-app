@@ -36,6 +36,11 @@ wdrożenie produkcyjne jest zablokowane. Nie zastępuj tego zdania deklaracją
 | SMTP (`SMTP_MODE=smtp`) | natywna obsługa w PocketBase, brak własnego hooka | brak zdarzeń dostarczenia poza odpowiedzią SMTP; jakość zależy od dostawcy | `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME` | brak |
 | API transakcyjne (`SMTP_MODE=api`) | zdarzenia dostarczenia, lepsza diagnoza odrzuceń, zwykle lepsza dostarczalność | wymaga hooka `onMailerRecordOTPSend` i testu integracyjnego; brak oficjalnego przykładu w PocketBase 0.40.5 | `MAIL_API_KEY`, `MAIL_REGION`, `MAIL_FROM`, `MAIL_FROM_NAME` oraz SMTP jako fallback | SMTP przy błędzie HTTP; wpis `failed` w `email_messages` |
 
+> **Wariant API (`SMTP_MODE=api`) jest planowany, nie zaimplementowany.** Runtime
+> (`apps/api/hooks/onRecordRequestOTPRequest.pb.js`) obsługuje wyłącznie SMTP;
+> `MAIL_API_KEY`/`MAIL_REGION` nie są odczytywane. Nie ustawiaj `SMTP_MODE=api`
+> na produkcji do czasu wdrożenia hooka i testu integracyjnego.
+
 Wybrany wariant wpisujemy do `.env` na serwerze. `PB_ENCRYPTION_KEY` jest wymagany
 w obu wariantach — bez niego ustawienia poczty w bazie nie są szyfrowane, a jego
 utrata oznacza utratę konfiguracji SMTP ([`sekrety.md`](sekrety.md) § 4.2).
