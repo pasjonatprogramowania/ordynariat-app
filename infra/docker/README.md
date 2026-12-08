@@ -13,7 +13,7 @@ Własny obraz (`apps/api/Dockerfile`) — PocketBase **nie ma oficjalnego obrazu
 | Element           | Wartość                                                                 |
 | ----------------- | ----------------------------------------------------------------------- |
 | Wersja PocketBase | `PB_VERSION=0.40.5` (przypięta, nigdy `latest`)                         |
-| Baza obrazu       | `alpine:3.21` (przypięta)                                               |
+| Baza obrazu       | `alpine:3.24` (przypięta)                                               |
 | Binarka w obrazie | `/pb/pocketbase`                                                        |
 | Weryfikacja       | `sha256sum -c` w trakcie buildu — zła suma **przerywa build** kodem ≠ 0 |
 | Użytkownik        | nieuprzywilejowany (`pocketbase`), zgodnie z ADR-0009 § 5               |
