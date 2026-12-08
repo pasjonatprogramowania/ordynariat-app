@@ -438,6 +438,32 @@ function cleanupChatPushOutbox(nowMs) {
   return deleted
 }
 
+function cleanupPushOutbox(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now()
+  // ADR-0012 § 4: wysłane wpisy push_outbox kasujemy po 30 dniach.
+  var cutoff = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ')
+  var deleted = 0
+  try {
+    var rows = $app.findRecordsByFilter(
+      'push_outbox',
+      'sent_at != "" && sent_at < {:cutoff}',
+      'sent_at',
+      500,
+      0,
+      { cutoff: cutoff },
+    )
+    for (var i = 0; i < (rows || []).length; i++) {
+      try {
+        $app.delete(rows[i])
+        deleted++
+      } catch (_e) {}
+    }
+  } catch (_e) {
+    // kolekcja może nie istnieć w starszych bazach
+  }
+  return deleted
+}
+
 function cleanupExpiredChatPins(nowMs) {
   var now = typeof nowMs === 'number' ? nowMs : Date.now()
   // PocketBase zapisuje daty ze spacją; ISO z `T` porównuje się leksykalnie
@@ -465,4 +491,4 @@ function cleanupExpiredChatPins(nowMs) {
   return deleted
 }
 
-module.exports = { runRetention, cleanupChatPushOutbox, cleanupExpiredChatPins }
+module.exports = { runRetention, cleanupChatPushOutbox, cleanupPushOutbox, cleanupExpiredChatPins }

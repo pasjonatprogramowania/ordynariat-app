@@ -236,6 +236,16 @@ onUnmounted(() => {
           <q-item-section>{{ t('nav.documents') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-drive-links' }"
+          :disable="!context.hasContext"
+          data-testid="admin-drive-links"
+        >
+          <q-item-section avatar><q-icon name="mdi-folder-open-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.driveLinks') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
         <template v-if="session.isAuthenticated && session.isStaff">
           <q-separator class="q-my-sm" />
 

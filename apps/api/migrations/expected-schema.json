@@ -438,6 +438,24 @@
       "updateRule": null,
       "deleteRule": null
     },
+    "drive_links": {
+      "type": "base",
+      "fields": {
+        "created": "autodate",
+        "description": "text",
+        "groups": "relation",
+        "pilgrimage": "relation",
+        "sort_order": "number",
+        "updated": "autodate",
+        "url": "text"
+      },
+      "indexes": ["CREATE INDEX `idx_drive_links_pilgrimage` ON `drive_links` (`pilgrimage`)"],
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && pilgrimage = @request.auth.assigned_pilgrimage && (groups:length = 0 || groups.id ?= @request.auth.guardian_group)) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage && (groups:length = 0 || (@collection.participants:p.pilgrimage ?= pilgrimage && @collection.participants:p.group ?= groups.id && @collection.participants:p.user ?= @request.auth.id && (@collection.participants:p.status ?= \"pending\" || @collection.participants:p.status ?= \"confirmed\" || @collection.participants:p.status ?= \"waitlist\"))))",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"opiekun\" && @request.auth.guardian_group != \"\" && pilgrimage = @request.auth.assigned_pilgrimage && (groups:length = 0 || groups.id ?= @request.auth.guardian_group)) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage && (groups:length = 0 || (@collection.participants:p.pilgrimage ?= pilgrimage && @collection.participants:p.group ?= groups.id && @collection.participants:p.user ?= @request.auth.id && (@collection.participants:p.status ?= \"pending\" || @collection.participants:p.status ?= \"confirmed\" || @collection.participants:p.status ?= \"waitlist\"))))",
+      "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"
+    },
     "email_messages": {
       "type": "base",
       "fields": {

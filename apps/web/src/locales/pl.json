@@ -1,5 +1,16 @@
 {
+  "driveLinks": {
+    "title": "Dysk",
+    "loginRequired": "Zaloguj się, aby zobaczyć linki do dysku swojej grupy.",
+    "empty": "Nie ma jeszcze linków do dysku dla tej pielgrzymki.",
+    "open": "Otwórz",
+    "copy": "Skopiuj link",
+    "copied": "Skopiowano link do dysku",
+    "offlineHint": "Link otworzy się po połączeniu z internetem."
+  },
   "common": {
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "appTitle": "Ordynariat Polowy",
     "loading": "Wczytywanie...",
     "save": "Zapisz",
@@ -8,6 +19,8 @@
     "close": "Zamknij",
     "menu": "Menu",
     "search": "Szukaj",
+    "searching": "Szukam…",
+    "found": "Znaleziono: {count}",
     "offline": "Brak sieci - dane mogą być nieaktualne",
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia",
@@ -19,7 +32,7 @@
     "sortShortest": "Najkrótsze",
     "sortNewest": "Najnowsze",
     "category": "Kategoria",
-    "allCategories": "Wszystkie kategorie"
+    "all": "Wszystkie"
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",
@@ -92,6 +105,7 @@
     }
   },
   "nav": {
+    "drive": "Dysk",
     "plan": "Plan",
     "prayers": "Modlitwa",
     "songbook": "Śpiewnik",
@@ -216,7 +230,12 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "categoriesLabel": "Filtry kategorii punktów",
+    "filtersActive": "Filtry mapy, aktywne: {count}",
+    "noPointsTitle": "Brak punktów na mapie",
+    "noPointsHint": "Dla tej pielgrzymki nie ma jeszcze punktów. Sprawdź plan albo odśwież listę.",
+    "noPilgrimageTitle": "Brak aktywnej pielgrzymki",
+    "noPilgrimageHint": "Zapisz się do pielgrzymki, żeby zobaczyć jej punkty na mapie.",
+    "loadError": "Nie udało się wczytać punktów na mapę. Sprawdź połączenie i spróbuj ponownie.",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
@@ -382,7 +401,10 @@
     "themeDark": "ciemny",
     "toggleTheme": "Przełącz motyw",
     "fontSize": "Rozmiar tekstu",
-    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%)."
+    "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
+    "mapHeight": "Wysokość mapy",
+    "mapHeightHint": "Mapa zajmuje wybrany procent ekranu (30–90%). Lista zawsze zachowuje miejsce na widoczny punkt.",
+    "mapHeightReset": "Przywróć {value}%"
   },
   "auth": {
     "title": "Logowanie kodem",
@@ -390,6 +412,7 @@
     "emailHint": "Na ten adres wyślemy jednorazowy kod",
     "sendCode": "Wyślij kod",
     "codeSent": "Jeśli ten adres jest w systemie, wysłaliśmy na niego kod",
+    "continueWithoutLogin": "Kontynuuj bez logowania",
     "codeLabel": "Kod z e-maila",
     "verify": "Zaloguj",
     "resend": "Wyślij kod ponownie",

@@ -10,8 +10,17 @@
  */
 import { defineStore } from 'pinia'
 import { normalizeSearchText } from '@ordynariat/shared'
-import { computed, ref, shallowRef } from 'vue'
-import type { MapPoint, Paginated, PilgrimageEvent, PlanDay, Prayer, Result, Song } from '@ordynariat/shared'
+import { computed, ref, shallowRef, watch } from 'vue'
+import type {
+  MapPoint,
+  Paginated,
+  PilgrimageEvent,
+  PlanDay,
+  Prayer,
+  Result,
+  SearchFields,
+  Song,
+} from '@ordynariat/shared'
 import { useSessionStore } from './session'
 
 export const normalizeSearch = normalizeSearchText
@@ -22,6 +31,18 @@ const matchesQuery = (parts: (string | undefined)[], query: string): boolean => 
   if (!needle) return true
   return parts.some((part) => part !== undefined && normalizeSearch(part).includes(needle))
 }
+
+/** Pola pieśni, po których liczy się trafność (tytuł i wersy). */
+export const songSearchFields = (song: Song): SearchFields => ({
+  title: song.title,
+  lines: song.lines.map((line) => line.text),
+})
+
+/** Pola modlitwy, po których liczy się trafność (tytuł i wiersze treści). */
+export const prayerSearchFields = (prayer: Prayer): SearchFields => ({
+  title: prayer.title,
+  lines: prayer.body.split(/\r?\n/),
+})
 
 /** Pieśni pasujące do frazy (tytuł, kategoria, tekst, tagi) i wszystkich wybranych tagów. */
 export const filterSongs = (songs: Song[], query = '', tags: string[] = []): Song[] => {
@@ -72,6 +93,15 @@ export const prayerCategoryList = (prayers: Prayer[]): string[] =>
 const CONTENT_PAGE_SIZE = 30
 /** Publiczny śpiewnik/modlitwy: większa strona, bo rekordy powtarzają się między pielgrzymkami. */
 const PUBLIC_PAGE_SIZE = 200
+/**
+ * Ile stron kandydatów wczytać przed rankingiem wyszukiwania (issue #361).
+ * Trafienie w tytule na 5. stronie musi być na górze, więc ranking nie może
+ * działać tylko na pierwszej porcji. Limit chroni przed setkami żądań przy
+ * bardzo ogólnej frazie (20 × 200 = 4000 rekordów publicznie, 20 × 30 prywatnie).
+ */
+const MAX_SEARCH_PAGES = 20
+/** Błąd, gdy repozytorium rzuci wyjątek zamiast zwrócić wynik (np. brak sieci). */
+const LOAD_FAILED = 'Nie udało się wczytać listy. Spróbuj ponownie.'
 
 interface PageOptions {
   page: number
@@ -94,31 +124,82 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
   const items = shallowRef<T[]>([])
   const page = ref(0)
   const totalPages = ref(0)
-  const loading = ref(false)
+  /** Trwa pojedyncze żądanie strony. */
+  const fetching = ref(false)
+  /** Trwa dociąganie kandydatów do rankingu — `loading` nie gaśnie między stronami. */
+  const filling = ref(false)
+  const loading = computed(() => fetching.value || filling.value)
   const error = ref<string | null>(null)
   const query = ref('')
+  /** Fraza, dla której wczytano `items`. Zmienia się razem z nimi, więc ranking nigdy nie miesza starych wyników z nową frazą. */
+  const itemsQuery = ref('')
   const sort = ref('')
   const category = ref('')
   let pilgrimageId = ''
   let requestId = 0
   let started = false
+  /** Zmienia się przy każdym wczytaniu od nowa; dociąganie kandydatów sprawdza, czy wciąż jest aktualne. */
+  let generation = 0
 
   const hasMore = computed(() => page.value < totalPages.value)
+
+  /** Czeka, aż trwające żądanie listy się skończy (przez watch, bez odpytywania). */
+  const whenIdle = (): Promise<void> =>
+    new Promise((resolve) => {
+      if (!fetching.value) {
+        resolve()
+        return
+      }
+      const stop = watch(fetching, (busy) => {
+        if (busy) return
+        stop()
+        resolve()
+      })
+    })
+
+  /**
+   * Przy aktywnej frazie wczytuje wszystkie strony kandydatów, bo ranking musi
+   * widzieć cały wynik. Czeka na trwające żądanie zamiast je pomijać, a przerywa,
+   * gdy fraza się zmieniła, listę wczytano od nowa albo strony się skończyły.
+   * Postęp liczy się po zmianie numeru strony, więc żądanie przerwane nie zjada limitu.
+   */
+  const loadAllCandidates = async (value: string): Promise<void> => {
+    const run = generation
+    filling.value = true
+    try {
+      while (page.value < MAX_SEARCH_PAGES) {
+        await whenIdle()
+        if (run !== generation || !hasMore.value || error.value || query.value.trim() !== value) return
+        await load(pilgrimageId, { candidate: true })
+      }
+    } finally {
+      if (run === generation) filling.value = false
+    }
+  }
 
   /**
    * Wczytuje następną stronę albo stronę pierwszą (`reset`). Wywołanie `reset`
    * trwa nawet w trakcie innego żądania — wynik starszego jest odrzucany.
    */
-  const load = async (id: string, options: { reset?: boolean; fresh?: boolean } = {}): Promise<void> => {
+  const load = async (
+    id: string,
+    options: { reset?: boolean; fresh?: boolean; candidate?: boolean } = {},
+  ): Promise<void> => {
     pilgrimageId = id
     started = true
-    if (!options.reset && loading.value) return
-    if (!options.reset && page.value > 0 && !hasMore.value) return
-    const nextPage = options.reset ? 1 : page.value + 1
-    const current = ++requestId
-    loading.value = true
-    error.value = null
+    if (!options.reset && (fetching.value || (filling.value && !options.candidate))) return
     const search = query.value.trim()
+    // Strona pierwsza zawsze zastępuje listę i dociąga kandydatów: także ponowienie
+    // po nieudanej zmianie porządku/kategorii, gdy `page` zostało wyzerowane.
+    const restart = options.reset || page.value === 0 || search !== itemsQuery.value
+    if (!restart && page.value > 0 && !hasMore.value) return
+    const nextPage = restart ? 1 : page.value + 1
+    const current = ++requestId
+    if (restart) generation += 1
+    fetching.value = true
+    // Z frazą `loading` trwa przez całe dociąganie kandydatów, bez mignięcia po stronie pierwszej.
+    if (!options.candidate) filling.value = search !== ''
+    error.value = null
     const order = sort.value.trim()
     const selectedCategory = category.value.trim()
     const result = await fetchPage(id, {
@@ -128,11 +209,17 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       ...(order ? { sort: order } : {}),
       ...(selectedCategory ? { category: selectedCategory } : {}),
       ...(options.fresh ? { fresh: true } : {}),
-    })
+    }).catch(() => null)
     if (current !== requestId) return
-    loading.value = false
+    fetching.value = false
+    if (!result) {
+      error.value = LOAD_FAILED
+      filling.value = false
+      return
+    }
     if (!result.ok) {
       error.value = result.error.message
+      filling.value = false
       return
     }
     const merge = (existing: T[], incoming: T[]): T[] => {
@@ -146,14 +233,19 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
       })
       return [...existing, ...unique]
     }
-    items.value = options.reset ? merge([], result.data.items) : merge(items.value, result.data.items)
+    items.value = restart ? merge([], result.data.items) : merge(items.value, result.data.items)
+    if (restart) itemsQuery.value = search
     page.value = result.data.page
     totalPages.value = result.data.totalPages
+    // Każde wejście do listy z aktywną frazą (wyszukiwanie, zmiana sortu, ponowne wejście
+    // do widoku) dociąga kandydatów, zanim ranking dostanie pełny zbiór.
+    // Ponowienie po błędzie dalszej strony też wznawia dociąganie (nie tylko jedną stronę).
+    if (search && !options.candidate) await loadAllCandidates(search)
   }
 
   /** Nowa fraza = od nowa od strony pierwszej. */
-  const search = async (value: string): Promise<void> => {
-    query.value = value
+  const search = async (value: string | null): Promise<void> => {
+    query.value = value ?? ''
     if (!started) return
     await load(pilgrimageId, { reset: true })
   }
@@ -187,6 +279,7 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
     loading,
     error,
     query,
+    itemsQuery,
     sort,
     category,
     hasMore,

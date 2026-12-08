@@ -329,6 +329,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "drive-links-list",
+    "method": "GET",
+    "path": "/api/collections/drive_links/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "email-messages-list",
     "method": "GET",
     "path": "/api/collections/email_messages/records?sort=-created&perPage=100",

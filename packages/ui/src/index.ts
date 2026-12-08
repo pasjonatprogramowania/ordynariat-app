@@ -14,6 +14,8 @@ export { default as ResendCooldown } from './components/ResendCooldown.vue'
 export { default as PilgrimageSwitcher } from './components/PilgrimageSwitcher.vue'
 export { describeChord, normalizePolishChord, transposeChord, ukuleleShape } from './chords.js'
 export type { ChordDescription, UkuleleShape } from './chords.js'
+export { useClipboard } from './composables/useClipboard.js'
+export type { CopyOptions } from './composables/useClipboard.js'
 export { sanitizeRichText } from './utils/sanitizeHtml.js'
 export { escapeHtml } from './utils/escapeText.js'
 export {

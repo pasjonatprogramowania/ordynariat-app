@@ -93,11 +93,11 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 .bottom-nav :deep(.q-tab) {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 2px;
+  padding-inline: 4px;
 }
 .bottom-nav :deep(.q-tab__content) {
   min-width: 0;
-  padding: 0 2px;
+  padding-inline: 4px;
 }
 .bottom-nav :deep(.q-tab__label) {
   font-size: 13px;

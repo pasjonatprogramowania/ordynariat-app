@@ -3,8 +3,16 @@
  * się na token przez `/api/ordynariat/demo-login`.
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from '../session'
+
+// Pierwsze wywołanie `requestOtp` ładuje `@ordynariat/shared` dynamicznie. Na zimnym
+// cache vitest kompiluje ten moduł w czasie pierwszego testu, co na Windows przekracza
+// limit 5 s pojedynczego testu. Ładujemy go w `beforeAll` (limit hooka 10 s), żeby
+// czas testu mierzył logikę, a nie kompilację modułu.
+beforeAll(async () => {
+  await import('@ordynariat/shared')
+})
 
 const demoRecord = {
   id: 'demo-user-1',
