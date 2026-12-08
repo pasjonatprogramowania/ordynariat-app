@@ -97,7 +97,7 @@ jobs:
         # po CVE-2026-111497, więc skanujemy nasz etap `nginx-base` z łatką
         # (ADR-0043), a nie surowy obraz z krytyczną podatnością.
         image:
-          - alpine:3.24
+          - alpine:3.25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -70,12 +70,12 @@ Zasada: **żaden obraz nie używa `latest`**; tag jest przypięty i jawny (`ADR-
 
 | Obraz | Źródło w repo | Tag | Skan |
 | --- | --- | --- | --- |
-| `alpine:3.24` | `apps/api/Dockerfile` (etap `download` i finalny) | przypięty minor | `trivy image alpine:3.24` |
+| `alpine:3.25` | `apps/api/Dockerfile` (etap `download` i finalny) | przypięty minor | `trivy image alpine:3.25` |
 | `ordynariat-api:local` | build z `apps/api/Dockerfile` (compose) | tag lokalny | `[PLANOWANE]` pełny skan obrazu po dodaniu builda do CI (`D-02`/`D-06`); dziś poza `security.yml` |
 | obrazy web/admin/nginx | `[PLANOWANE]` `D-02`/`D-03` (ADR-0009 pkt 5) | do przypięcia | do dopisania do macierzy, gdy powstaną Dockerfile'e |
 | Caddy | `[PLANOWANE]` `D-04` (`infra/caddy/Caddyfile`) | do przypięcia | do dopisania do macierzy |
 
-Macierz w `security.yml` zawiera dziś **wyłącznie** `alpine:3.24`, bo tylko ten obraz bazowy istnieje w repozytorium (`apps/api/Dockerfile`). Rozszerzamy ją w tym samym PR-ze, w którym powstaje nowy Dockerfile — nie „na zapas”.
+Macierz w `security.yml` zawiera dziś **wyłącznie** `alpine:3.25`, bo tylko ten obraz bazowy istnieje w repozytorium (`apps/api/Dockerfile`). Rozszerzamy ją w tym samym PR-ze, w którym powstaje nowy Dockerfile — nie „na zapas”.
 
 **Czego trivy nie widzi:** binarki PocketBase pobieranej w `apps/api/Dockerfile` nie obejmuje Dependabot ani skan npm. Trivy na zbudowanym obrazie może wykryć część znanych modułów Go, ale nie jest to pełny przegląd wydań. Dlatego:
 
