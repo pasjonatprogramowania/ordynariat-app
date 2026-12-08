@@ -631,6 +631,25 @@ body.body--dark .q-btn--outline:before {
   overflow: hidden;
 }
 
+/*
+ * Pełnoekranowe widoki (mapa, czat) wypełniają obszar między nagłówkiem
+ * i stopką. QPageContainer jest kolumną flex, a q-page oddaje całą
+ * wysokość widokowi; bez tego stopka zasłania dół listy mapy.
+ */
+.q-page-container:has(.map-page) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+
+.q-page-container > .q-page:has(.map-page) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 !important;
+}
+
 .q-page-container:has(.chat-room-page) {
   flex: 1 1 0;
   height: 100%;

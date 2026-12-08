@@ -19,9 +19,11 @@ import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { scrollToElement } from '@/utils/scroll'
 import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
+import { useUiStore } from '@/stores/ui'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 
@@ -83,7 +85,6 @@ const eventIcon = (): L.DivIcon => divIcon('mdi-cross', MAP_COLORS.accent)
 const mapElement = ref<HTMLElement | null>(null)
 const showRoutes = ref(true)
 const showSaved = ref(true)
-const filtersOpen = ref(false)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
 
@@ -301,13 +302,32 @@ const fitPoints = (points: { lat: number; lng: number }[]): void => {
   })
 }
 
+const ui = useUiStore()
+
+/** Jedno przeliczenie po animacji wysokości; szybkie zmiany nie mnożą timerów. */
+let invalidateTimer: number | null = null
+const scheduleInvalidate = (): void => {
+  if (invalidateTimer !== null) window.clearTimeout(invalidateTimer)
+  invalidateTimer = window.setTimeout(() => {
+    invalidateTimer = null
+    map?.invalidateSize()
+  }, 320)
+}
+
 /** Zwijanie panelu pod mapą - CSS transition + przeliczenie rozmiaru Leafleta. */
 const togglePanel = (): void => {
   panelHidden.value = !panelHidden.value
-  window.setTimeout(() => map?.invalidateSize(), 320)
+  scheduleInvalidate()
 }
 
-const mapHeight = computed(() => (panelHidden.value ? 'calc(100dvh - 210px)' : '320px'))
+/** Zmiana wysokości z Ustawień - Leaflet przelicza rozmiar po zakończeniu animacji (#366). */
+watch(() => ui.mapHeight, scheduleInvalidate)
+
+/** Ponowienie pobrania punktów po błędzie (baner w liście). */
+const retryLoad = (): void => {
+  const id = pilgrimage.active?.id
+  if (id) void library.load(id, { fresh: true })
+}
 
 /** „Nawiguj" otwiera natywną aplikację map (Apple Maps / geo: / Google fallback). */
 const navUrl = (lat: number, lng: number, label?: string): string => buildNavigationUrl(lat, lng, { label })
@@ -621,11 +641,14 @@ watch(visiblePoints, (points) => {
     fitPoints(points)
   }
 })
-onBeforeUnmount(() => map?.remove())
+onBeforeUnmount(() => {
+  if (invalidateTimer !== null) window.clearTimeout(invalidateTimer)
+  map?.remove()
+})
 </script>
 
 <template>
-  <div class="q-layout-padding">
+  <div class="q-layout-padding map-page" :class="{ 'map-page--map-only': panelHidden }">
     <EmptyState
       v-if="!session.isAuthenticated"
       icon="mdi-account-lock-outline"
@@ -635,21 +658,21 @@ onBeforeUnmount(() => map?.remove())
     />
 
     <template v-else>
-      <div class="map-sticky">
-        <div
-          ref="mapElement"
-          class="map-canvas q-mb-sm"
-          :style="{ height: mapHeight, transition: 'height 0.3s ease' }"
-        />
+      <div
+        class="map-pane"
+        :class="{ 'map-pane--full': panelHidden }"
+        :style="{ '--map-height': ui.mapHeight }"
+      >
+        <div ref="mapElement" class="map-canvas" data-testid="map-canvas" />
 
-        <q-banner v-if="!isOnline" dense class="q-mb-sm bg-warning text-dark" role="status">
+        <q-banner v-if="!isOnline" dense class="map-offline bg-warning text-dark" role="status">
           <template #avatar>
             <q-icon name="mdi-wifi-off" color="dark" />
           </template>
           {{ t('map.offlineHint') }}
         </q-banner>
 
-        <div class="row items-center justify-between q-mb-sm q-gutter-sm">
+        <div class="map-toolbar">
           <q-btn
             outline
             color="primary"
@@ -657,132 +680,235 @@ onBeforeUnmount(() => map?.remove())
             class="q-btn--action"
             :icon="panelHidden ? 'mdi-chevron-down' : 'mdi-chevron-up'"
             :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
+            data-testid="map-toggle-panel"
             @click="togglePanel"
           />
-          <div v-if="!panelHidden" class="row items-center q-gutter-sm">
+          <div class="map-toolbar__actions">
             <q-btn
+              round
               outline
               color="primary"
-              no-caps
-              class="q-btn--action"
               icon="mdi-bookmark-outline"
-              :label="t('map.savedPoints')"
+              class="map-toolbar__icon"
+              :aria-label="t('map.savedPoints')"
               :to="{ name: 'mapa-punkty' }"
               data-testid="map-saved-points-btn"
             />
             <q-btn
+              round
               outline
               color="primary"
-              no-caps
-              class="q-btn--action"
               icon="mdi-crosshairs-gps"
-              :label="t('map.locationShort')"
+              class="map-toolbar__icon"
+              :aria-label="t('map.locationShort')"
               @click="locate"
             />
+            <q-btn
+              round
+              outline
+              color="primary"
+              icon="mdi-filter-variant"
+              class="map-toolbar__icon map-filter-btn"
+              :aria-label="
+                activeFiltersCount ? t('map.filtersActive', { count: activeFiltersCount }) : t('map.filters')
+              "
+              data-testid="map-filters-btn"
+            >
+              <span v-if="activeFiltersCount" class="map-filter-dot" aria-hidden="true" />
+              <q-menu anchor="top right" self="bottom right" :offset="[0, 8]">
+                <div class="map-filter-menu" role="group" :aria-label="t('map.filters')">
+                  <label class="map-filter-item">
+                    <input
+                      v-model="showRoutes"
+                      type="checkbox"
+                      data-testid="map-filter-route"
+                      @change="draw"
+                    />
+                    <span>{{ t('map.route') }}</span>
+                  </label>
+                  <label class="map-filter-item">
+                    <input
+                      v-model="showSaved"
+                      type="checkbox"
+                      data-testid="map-filter-saved"
+                      @change="draw"
+                    />
+                    <span>{{
+                      t('map.saved', { count: library.mapPoints.length + userPoints.points.length })
+                    }}</span>
+                  </label>
+                  <div class="map-filter-sub">{{ t('map.other', 'Inne') }}</div>
+                  <label
+                    v-for="category in categories"
+                    :key="category.key"
+                    class="map-filter-item"
+                    :class="{ 'map-filter-item--disabled': !showSaved }"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="!hiddenCategories.includes(category.key)"
+                      :disabled="!showSaved"
+                      @change="toggleCategory(category.key)"
+                    />
+                    <span>{{ category.label }} {{ category.count }}</span>
+                  </label>
+                </div>
+              </q-menu>
+            </q-btn>
           </div>
         </div>
       </div>
 
-      <template v-if="!panelHidden">
-        <div class="row q-mb-sm">
-          <div class="map-filter-wrap">
-            <q-btn
-              outline
-              color="primary"
-              no-caps
-              icon="mdi-filter-variant"
-              data-testid="map-filters-btn"
-              :aria-label="t('map.categoriesLabel')"
-              :aria-expanded="filtersOpen"
-              :label="`${t('map.filters', 'Filtry mapy')}${activeFiltersCount ? ` (${activeFiltersCount})` : ''}`"
-              @click="filtersOpen = !filtersOpen"
-            />
-            <div v-if="filtersOpen" class="map-filter-menu" role="menu">
-              <label class="map-filter-item">
-                <input v-model="showRoutes" type="checkbox" data-testid="map-filter-route" @change="draw" />
-                <span>{{ t('map.route') }}</span>
-              </label>
-              <label class="map-filter-item">
-                <input v-model="showSaved" type="checkbox" data-testid="map-filter-saved" @change="draw" />
-                <span>{{
-                  t('map.saved', { count: library.mapPoints.length + userPoints.points.length })
-                }}</span>
-              </label>
-              <div class="map-filter-sub">{{ t('map.other', 'Inne') }}</div>
-              <label
-                v-for="category in categories"
-                :key="category.key"
-                class="map-filter-item"
-                :class="{ 'map-filter-item--disabled': !showSaved }"
-              >
-                <input
-                  type="checkbox"
-                  :checked="!hiddenCategories.includes(category.key)"
-                  :disabled="!showSaved"
-                  @change="toggleCategory(category.key)"
-                />
-                <span>{{ category.label }} {{ category.count }}</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <h2 class="text-subtitle1 q-mb-sm">{{ t('map.pointsOnMap', 'Punkty na mapie') }}</h2>
-        <q-list bordered separator class="q-mb-md" role="none">
-          <q-item v-for="entry in listEntries" :key="entry.id" clickable @click="focusPoint(entry)">
-            <q-item-section avatar>
-              <q-icon
-                :name="
-                  entry.kind === 'event'
-                    ? 'mdi-calendar-month'
-                    : entry.kind === 'user'
-                      ? 'mdi-bookmark'
-                      : 'mdi-map-marker'
-                "
-                color="primary"
+      <div v-if="!panelHidden" class="map-list" data-testid="map-list">
+        <h2 class="text-subtitle1 q-mb-sm q-mt-none">{{ t('map.pointsOnMap', 'Punkty na mapie') }}</h2>
+        <div class="map-list-scroll" data-testid="map-list-scroll">
+          <q-banner
+            v-if="library.error && pilgrimage.active?.id"
+            dense
+            class="bg-warning text-dark q-mb-sm"
+            role="alert"
+            data-testid="map-list-error"
+          >
+            {{ t('map.loadError') }}
+            <template #action>
+              <q-btn
+                flat
+                no-caps
+                :label="t('common.retry')"
+                data-testid="map-list-retry"
+                @click="retryLoad"
               />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ entry.name }}</q-item-label>
-              <q-item-label caption>{{ entry.description }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <div class="row items-center q-gutter-xs">
-                <q-chip v-if="distanceLabel(entry)" size="md" outline>
-                  {{ distanceLabel(entry) }}
-                </q-chip>
-                <q-btn
-                  flat
-                  round
-                  icon="mdi-navigation"
-                  :href="navUrl(entry.lat, entry.lng, entry.name)"
-                  :target="navigationTarget(navUrl(entry.lat, entry.lng, entry.name))"
-                  rel="noopener"
-                  :aria-label="t('plan.navigate')"
-                  @click.stop
+            </template>
+          </q-banner>
+
+          <ListSkeleton
+            v-if="library.loading && !listEntries.length && !library.error"
+            :rows="3"
+            data-testid="map-list-loading"
+          />
+
+          <EmptyState
+            v-else-if="!pilgrimage.active?.id"
+            icon="mdi-map-marker-off-outline"
+            :title="t('map.noPilgrimageTitle')"
+            :description="t('map.noPilgrimageHint')"
+            :action-label="t('nav.signup')"
+            @action="$router.push({ name: 'zapis' })"
+          />
+
+          <EmptyState
+            v-else-if="!listEntries.length && !library.error"
+            icon="mdi-map-marker-off-outline"
+            :title="t('map.noPointsTitle')"
+            :description="t('map.noPointsHint')"
+            :action-label="t('common.retry')"
+            @action="retryLoad"
+          />
+
+          <q-list v-if="listEntries.length" bordered separator role="none">
+            <q-item v-for="entry in listEntries" :key="entry.id">
+              <q-item-section avatar>
+                <q-icon
+                  :name="
+                    entry.kind === 'event'
+                      ? 'mdi-calendar-month'
+                      : entry.kind === 'user'
+                        ? 'mdi-bookmark'
+                        : 'mdi-map-marker'
+                  "
+                  color="primary"
                 />
-                <q-btn
-                  flat
-                  round
-                  icon="mdi-chevron-right"
-                  :aria-label="t('map.showOnMap')"
-                  @click.stop="focusPoint(entry)"
-                />
-              </div>
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </template>
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ entry.name }}</q-item-label>
+                <q-item-label caption>{{ entry.description }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <div class="row items-center q-gutter-xs">
+                  <q-chip v-if="distanceLabel(entry)" size="md" outline>
+                    {{ distanceLabel(entry) }}
+                  </q-chip>
+                  <q-btn
+                    flat
+                    round
+                    icon="mdi-navigation"
+                    class="map-list-action"
+                    :href="navUrl(entry.lat, entry.lng, entry.name)"
+                    :target="navigationTarget(navUrl(entry.lat, entry.lng, entry.name))"
+                    rel="noopener"
+                    :aria-label="t('plan.navigate')"
+                  />
+                  <q-btn
+                    flat
+                    round
+                    icon="mdi-chevron-right"
+                    class="map-list-action"
+                    data-testid="map-show-point"
+                    :aria-label="t('map.showOnMap')"
+                    @click="focusPoint(entry)"
+                  />
+                </div>
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </div>
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-/* Zaokrąglone rogi jak w panelu admina (MapPointsView `.map-canvas`). */
+/*
+ * Strona mapy mieści się dokładnie między nagłówkiem i stopką AppShell.
+ * `--app-chrome-height` = 51 px nagłówka + 57 px stopki (QToolbar + border).
+ */
+.map-page {
+  --map-list-min: 132px;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Niższe ekrany: lista nadal musi pokazać nagłówek i większość wiersza. */
+@media (max-height: 700px) {
+  .map-page {
+    --map-list-min: 120px;
+  }
+}
+@media (max-height: 520px) {
+  .map-page {
+    --map-list-min: 96px;
+  }
+}
+
+.map-pane {
+  position: relative;
+  flex: none;
+  height: min(calc(var(--map-height) * 1vh), calc(100% - var(--map-list-min)));
+  height: min(calc(var(--map-height) * 1dvh), calc(100% - var(--map-list-min)));
+  min-height: 140px;
+  transition: height 0.3s ease;
+}
+
+.map-pane--full,
+.map-page--map-only .map-pane {
+  height: 100%;
+  min-height: 0;
+}
+
+/* Zaokrąglone rogi jak w panelu admina (MapPointsView `.map-canvas`).
+   `z-index: 0` tworzy kontekst warstw, żeby panele Leafleta (z-index 400+)
+   nie przykrywały paska akcji mapy (z-index 10). */
 .map-canvas {
+  position: relative;
+  z-index: 0;
   width: 100%;
+  height: 100%;
   border-radius: 12px;
 }
+
 /* Dotyk: kontrolki zoomu Leafleta min. 44x44 px (AGENTS.md). */
 :deep(.leaflet-control-zoom a) {
   width: 44px;
@@ -790,31 +916,89 @@ onBeforeUnmount(() => map?.remove())
   line-height: 44px;
   font-size: 24px;
 }
-/* Mapa nie ucieka przy skrolowaniu listy (sticky w kontenerze QPage). */
-.map-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--q-background);
-  padding-top: 4px;
-  margin-bottom: 8px;
+
+/* Atrybucja OSM nie chowa się pod paskiem akcji mapy. */
+:deep(.leaflet-bottom.leaflet-right) {
+  bottom: 56px;
 }
 
-.map-filter-wrap {
+.map-toolbar {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--q-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.map-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.map-toolbar__icon,
+.map-list-action {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.map-filter-btn {
   position: relative;
 }
 
-.map-filter-menu {
+.map-filter-dot {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
-  min-width: min(230px, 90vw);
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--q-primary);
+}
+
+.map-offline {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  z-index: 10;
+}
+
+.map-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 8px;
+  overflow: hidden;
+}
+
+.map-list h2 {
+  flex: none;
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.map-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.map-filter-menu {
+  min-width: 240px;
+  max-height: min(60vh, 420px);
   padding: 4px;
-  border: 1px solid var(--q-border, rgba(0, 0, 0, 0.12));
-  border-radius: 12px;
-  background: var(--q-surface, var(--q-background));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  overflow-y: auto;
 }
 
 .map-filter-item {
@@ -823,8 +1007,8 @@ onBeforeUnmount(() => map?.remove())
   gap: 10px;
   min-height: 44px;
   padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 0.9rem;
+  border-radius: 12px;
+  font-size: 1rem;
   cursor: pointer;
 }
 
@@ -834,9 +1018,15 @@ onBeforeUnmount(() => map?.remove())
 
 .map-filter-sub {
   padding: 8px 10px 4px;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--q-chat-meta, #666);
+  color: var(--q-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-pane {
+    transition: none;
+  }
 }
 </style>
