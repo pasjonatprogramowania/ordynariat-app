@@ -327,11 +327,11 @@ export const setHiddenChange = (
   if (!candidates.includes(id)) return { ok: false, reason: 'unavailable' }
   // Regułę liczymy od ukryć, które UI realnie pokazuje (effectiveHidden), a nie od surowego zapisu.
   // Ukrycia pozycji spoza sesji zostają w zapisie, żeby wróciły po ponownym włączeniu funkcji.
-  const shown = effectiveHidden(prefs, ctx)
+  const hiddenNow = effectiveHidden(prefs, ctx)
   const keptElsewhere = prefs.hidden.filter((x) => !candidates.includes(x))
-  const nextCandidates = hidden ? [...new Set([...shown, id])] : shown.filter((x) => x !== id)
-  if (hidden && candidates.every((c) => nextCandidates.includes(c))) return { ok: false, reason: 'last' }
-  return { ok: true, prefs: { order: prefs.order, hidden: [...keptElsewhere, ...nextCandidates] } }
+  const nextHidden = hidden ? [...new Set([...hiddenNow, id])] : hiddenNow.filter((x) => x !== id)
+  if (hidden && candidates.every((c) => nextHidden.includes(c))) return { ok: false, reason: 'last' }
+  return { ok: true, prefs: { order: prefs.order, hidden: [...keptElsewhere, ...nextHidden] } }
 }
 
 /**

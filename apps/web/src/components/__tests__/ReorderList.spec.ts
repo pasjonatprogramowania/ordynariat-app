@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { h } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { QBtn, QIcon, QItem, QItemSection, QList, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -127,5 +127,81 @@ describe('ReorderList - lista z uchwytem (ADR-0072)', () => {
     // Po anulowaniu stan gestu jest wyczyszczony: późne pointerup nie emituje move.
     await handle.trigger('pointerup', { clientY: 120, pointerId: 1 })
     expect(wrapper.emitted('move')).toBeUndefined()
+  })
+
+  it('pointerup z innego palca nie kończy gestu; właściwy pointerup emituje move', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
+    await handle.trigger('pointerup', { clientY: 22, pointerId: 2 })
+    expect(wrapper.emitted('move')).toBeUndefined()
+    await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
+    expect(wrapper.emitted('move')).toEqual([['a', 1]])
+  })
+
+  it('pointercancel z innego palca nie anuluje gestu', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
+    await handle.trigger('pointercancel', { clientY: 92, pointerId: 2 })
+    await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
+    expect(wrapper.emitted('move')).toEqual([['a', 1]])
+  })
+})
+
+type Row = { id: string; label: string }
+
+/** Rodzic przestawia listę po `move`, tak jak store w aplikacji. */
+const mountReordering = () => {
+  const Harness = defineComponent({
+    setup() {
+      const list = ref<Row[]>([...items])
+      const onMove = (id: string, toIndex: number): void => {
+        const next = [...list.value]
+        const [row] = next.splice(
+          next.findIndex((item) => item.id === id),
+          1,
+        )
+        if (row) next.splice(toIndex, 0, row)
+        list.value = next
+      }
+      return () =>
+        h(
+          ReorderList,
+          { items: list.value, onMove },
+          { default: ({ item }: { item: Row }) => h('span', { class: 'content' }, item.label) },
+        )
+    },
+  })
+  return mount(Harness, {
+    attachTo: document.body,
+    global: { plugins: [Quasar, i18n], components: { QBtn, QIcon, QItem, QItemSection, QList } },
+  })
+}
+
+describe('ReorderList - fokus po przestawieniu (klawiatura, czytnik ekranu)', () => {
+  it('po przesunięciu w górę fokus zostaje na przycisku „w górę” tego samego wiersza', async () => {
+    const wrapper = mountReordering()
+    const up = wrapper.get('[data-testid="reorder-up-c"]')
+    ;(up.element as HTMLElement).focus()
+    await up.trigger('click')
+    await nextTick()
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('reorder-up-c')
+    wrapper.unmount()
+  })
+
+  it('gdy przycisk na krawędzi się wyłącza, fokus przechodzi na przeciwny przycisk tego wiersza', async () => {
+    const wrapper = mountReordering()
+    const up = wrapper.get('[data-testid="reorder-up-b"]')
+    ;(up.element as HTMLElement).focus()
+    await up.trigger('click')
+    await nextTick()
+    expect(wrapper.get('[data-testid="reorder-up-b"]').attributes('aria-disabled')).toBe('true')
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('reorder-down-b')
+    wrapper.unmount()
   })
 })

@@ -6,7 +6,7 @@
  * Przeciąganie idzie zdarzeniami wskaźnika, bo przeciąganie HTML5 nie działa dotykiem
  * na iOS Safari ani w Android WebView. Przyciski są drogą dla klawiatury i czytnika ekranu.
  */
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 export interface ReorderItem {
@@ -79,6 +79,23 @@ const onPointerCancel = (event: PointerEvent): void => {
 
 const rowStyle = (id: string): Record<string, string> | undefined =>
   drag.value?.id === id ? { transform: `translateY(${drag.value.offset}px)` } : undefined
+
+/**
+ * Przestawienie przenosi węzeł wiersza w DOM, więc przeglądarka gubi fokus z przycisku.
+ * Po odświeżeniu wracamy na przycisk tego samego wiersza; gdy ten się wyłączył na krawędzi,
+ * na przycisk w przeciwnym kierunku.
+ */
+const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void => {
+  emit('move', id, toIndex)
+  const opposite = direction === 'up' ? 'down' : 'up'
+  void nextTick(() => {
+    const root = rootRef.value
+    const same = root?.querySelector<HTMLElement>(`[data-testid="reorder-${direction}-${id}"]`)
+    const other = root?.querySelector<HTMLElement>(`[data-testid="reorder-${opposite}-${id}"]`)
+    const target = same?.getAttribute('aria-disabled') === 'true' ? other : same
+    target?.focus()
+  })
+}
 </script>
 
 <template>
@@ -121,7 +138,7 @@ const rowStyle = (id: string): Record<string, string> | undefined =>
             :disable="index === 0"
             :aria-label="t('settings.menuMoveUp', { title: item.label })"
             :data-testid="`reorder-up-${item.id}`"
-            @click="emit('move', item.id, index - 1)"
+            @click="moveRow(item.id, index - 1, 'up')"
           />
           <q-btn
             flat
@@ -132,7 +149,7 @@ const rowStyle = (id: string): Record<string, string> | undefined =>
             :disable="index === items.length - 1"
             :aria-label="t('settings.menuMoveDown', { title: item.label })"
             :data-testid="`reorder-down-${item.id}`"
-            @click="emit('move', item.id, index + 1)"
+            @click="moveRow(item.id, index + 1, 'down')"
           />
         </div>
       </q-item-section>

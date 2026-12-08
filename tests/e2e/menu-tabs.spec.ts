@@ -61,6 +61,15 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
     await expect(drawerFirstItem(page)).toContainText('Profil pielgrzyma')
   })
 
+  test('klawiatura: po przesunięciu strzałką fokus zostaje przy zakładce', async ({ page }) => {
+    await page.goto('/ustawienia')
+    await page.getByTestId('reorder-up-moje-konto').focus()
+    await page.keyboard.press('Enter')
+
+    // „Profil pielgrzyma” jest teraz pierwszy, więc „w górę” się wyłącza i fokus przechodzi na „w dół”.
+    await expect(page.getByTestId('reorder-down-moje-konto')).toBeFocused()
+  })
+
   test('przeciągnięcie uchwytem zmienia kolejność w szufladzie na żywo', async ({ page }) => {
     await page.goto('/ustawienia')
     const zapisHandle = handle(page, 'zapis')
@@ -78,7 +87,8 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
     await page.mouse.up()
 
     await openMenu(page)
-    await expect(drawerFirstItem(page)).toContainText('Profil pielgrzyma')
+    // Przeciągnięty „Zapisz się” ląduje na trzecim miejscu, za „Aktualnościami”.
+    await expect(drawer(page).locator('.q-item').nth(2)).toContainText('Zapisz się')
   })
 
   test('przywróć domyślne menu przywraca kolejność i widoczność', async ({ page }) => {
