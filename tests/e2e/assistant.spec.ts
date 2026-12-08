@@ -58,11 +58,20 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
 
   // Bez zgody przycisk jest nieaktywny, nawet z kluczem.
   await expect(page.getByTestId('assistant-consent-warning')).toContainText('OpenRouter')
+  await expect(page.getByTestId('assistant-consent-hint')).toContainText('klucz')
   expectNoSeriousViolations(await scanPage(page))
   await page.getByTestId('assistant-api-key').fill(KEY)
   await expect(page.getByTestId('assistant-enable')).toBeDisabled()
+  await page.getByTestId('assistant-api-key-toggle').click()
+  await expect(page.getByTestId('assistant-api-key')).toHaveAttribute('type', 'text')
   await page.getByTestId('assistant-consent-check').click()
   await page.getByTestId('assistant-enable').click()
+
+  await expect(page.getByTestId('assistant-provider')).toContainText('OpenRouter')
+  const newBox = await page.getByTestId('assistant-new').boundingBox()
+  const disableBox = await page.getByTestId('assistant-disable').boundingBox()
+  expect(newBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+  expect(disableBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 
   await page.getByTestId('assistant-input').fill('Kiedy msza?')
   await page.getByTestId('assistant-send').click()
@@ -118,6 +127,38 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
   expect(leaks, 'klucz OpenRouter w żądaniu poza OpenRouterem').toEqual([])
 })
 
+test('asystent: potwierdza nową rozmowę i wyłączenie OpenRoutera', async ({ page }) => {
+  await page.route(OPENROUTER, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' },
+      body: sse('Odpowiedź.'),
+    }),
+  )
+  await loginAs(page, uniqueEmail('e2e-assistant-confirm'))
+  await page.goto('/asystent')
+  await page.getByTestId('assistant-use-openrouter').click()
+  await page.getByTestId('assistant-api-key').fill(KEY)
+  await page.getByTestId('assistant-consent-check').click()
+  await page.getByTestId('assistant-enable').click()
+  await page.getByTestId('assistant-input').fill('Pytanie')
+  await page.getByTestId('assistant-send').click()
+  await expect(page.getByTestId('assistant-msg-reply')).toContainText('Odpowiedź.')
+
+  await page.getByTestId('assistant-new').click()
+  await expect(page.getByText('Nowa rozmowa?', { exact: true })).toBeVisible()
+  await page.getByTestId('assistant-confirm-cancel').last().click()
+  await expect(page.getByTestId('assistant-msg-user')).toBeVisible()
+  await page.getByTestId('assistant-new').click()
+  await page.getByTestId('assistant-confirm').last().click()
+  await expect(page.getByTestId('assistant-msg-user')).toHaveCount(0)
+
+  await page.getByTestId('assistant-disable').click()
+  await expect(page.getByText('Wyłączyć OpenRouter?', { exact: true })).toBeVisible()
+  await page.getByTestId('assistant-confirm').last().click()
+  await expect(page.getByTestId('assistant-local-notice')).toBeVisible()
+})
+
 test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z menu, czytelny na 360×640', async ({
   page,
 }) => {
@@ -139,6 +180,9 @@ test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z me
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   expect(overflow, 'poziomy scroll na 360 px').toBe(false)
+  const chatTab = await page.getByTestId('bottom-nav-chat').boundingBox()
+  expect(chatTab).not.toBeNull()
+  expect((chatTab?.x ?? 0) + (chatTab?.width ?? 0), 'Czat poza ekranem 360 px').toBeLessThanOrEqual(360.5)
 })
 
 test('asystent: błąd odpowiedzi pokazuje komunikat, „Ponów" wysyła pytanie ponownie', async ({ page }) => {

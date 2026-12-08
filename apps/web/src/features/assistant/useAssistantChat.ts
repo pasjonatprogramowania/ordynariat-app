@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAutoScroll, useChat, type LLMProvider } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import { splitForRetry } from './assistantRetry'
@@ -27,7 +27,11 @@ export function useAssistantChat(options: AssistantChatOptions) {
 
   const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')
   // Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
-  const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
+  // Podczas wyłączania OpenRoutera nie wysyłamy: odpowiedź trafiłaby do usuwanej historii.
+  const disabling = ref(false)
+  const canSend = computed(
+    () => chat.isRestored.value && !busy.value && !disabling.value && chat.input.value.trim().length > 0,
+  )
   const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
   const showRegenerate = computed(
     () => !busy.value && !chat.error.value && visible.value.at(-1)?.role === 'assistant',
@@ -56,6 +60,8 @@ export function useAssistantChat(options: AssistantChatOptions) {
   }
   // Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
   const clear = async (): Promise<void> => {
+    if (disabling.value) return
+    disabling.value = true
     newConversation()
     await storage.remove(chatId)
   }
@@ -64,6 +70,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
     chat,
     busy,
     canSend,
+    disabling,
     visible,
     showRegenerate,
     container,
