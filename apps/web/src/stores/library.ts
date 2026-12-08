@@ -181,7 +181,10 @@ const createPagedContent = <T>(fetchPage: PageLoader<T>, dedupeKey?: string) => 
    * Wczytuje następną stronę albo stronę pierwszą (`reset`). Wywołanie `reset`
    * trwa nawet w trakcie innego żądania — wynik starszego jest odrzucany.
    */
-  const load = async (id: string, options: { reset?: boolean; fresh?: boolean; candidate?: boolean } = {}): Promise<void> => {
+  const load = async (
+    id: string,
+    options: { reset?: boolean; fresh?: boolean; candidate?: boolean } = {},
+  ): Promise<void> => {
     pilgrimageId = id
     started = true
     if (!options.reset && (fetching.value || (filling.value && !options.candidate))) return
