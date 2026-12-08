@@ -47,6 +47,7 @@ defineProps<{
   gap: 8px;
 }
 
+/* Wyjątek od 1,5× body: gęsta lista kart, tytuł wiersza tabeli (audyt #414). */
 .rtc-title {
   font-size: 1rem;
   font-weight: 600;

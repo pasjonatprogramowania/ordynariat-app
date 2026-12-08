@@ -214,8 +214,10 @@ const formatDateLabel = (iso?: string) => {
   color: var(--q-chat-author);
 }
 
+/* Jednowierszowy baner: waga zamiast 1,5× body (wyjątek, audyt #414). */
 .chat-pin-title {
   font-size: 0.85rem;
+  font-weight: 600;
   color: var(--q-chat-author);
 }
 
