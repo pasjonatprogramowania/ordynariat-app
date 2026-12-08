@@ -19,6 +19,8 @@
     "close": "Zamknij",
     "menu": "Menu",
     "search": "Szukaj",
+    "searching": "Szukam…",
+    "found": "Znaleziono: {count}",
     "offline": "Brak sieci - dane mogą być nieaktualne",
     "updatedAt": "Dane z: {time}",
     "empty": "Brak danych do wyświetlenia",
@@ -30,7 +32,7 @@
     "sortShortest": "Najkrótsze",
     "sortNewest": "Najnowsze",
     "category": "Kategoria",
-    "allCategories": "Wszystkie kategorie"
+    "all": "Wszystkie"
   },
   "offline": {
     "banner": "Brak połączenia - pokazujemy dane zapisane na urządzeniu",

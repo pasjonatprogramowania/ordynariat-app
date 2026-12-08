@@ -1,5 +1,5 @@
 /**
- * Jedno kopiowanie w aplikacji (ADR-0067): `copy` zapisuje do schowka i pokazuje
+ * Jedno kopiowanie w aplikacji (ADR-0068): `copy` zapisuje do schowka i pokazuje
  * toast na górze ekranu - sukces (`successMessage` albo `common.copied`) lub błąd
  * (`common.copyFailed`, który mówi, co zrobić ręcznie). Wołający nie dodaje własnych
  * powiadomień, więc żadne miejsce nie kłamie o sukcesie ani nie milczy o błędzie.

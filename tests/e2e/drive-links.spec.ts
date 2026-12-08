@@ -1,4 +1,4 @@
-// Dysk (ADR-0067, issue #360): link do zasobu zewnętrznego widoczny tylko dla swojej grupy.
+// Dysk (ADR-0068, issue #360): link do zasobu zewnętrznego widoczny tylko dla swojej grupy.
 // Scenariusz użytkownika: organizator dodaje link dla grupy A w panelu → uczestnik grupy A
 // widzi go w Dysku i kopiuje (potwierdzenie na górze ekranu, schowek) → uczestnik grupy B
 // nie widzi go wcale. Wymaga stosu z CI (docker compose) i `E2E_ADMIN_EMAIL` z rolą admin.
@@ -92,7 +92,7 @@ const seedPilgrimSession = async (page: Page, session: TestSession): Promise<voi
   )
 }
 
-test.describe.serial('Dysk: linki do zasobów per grupa (ADR-0067)', () => {
+test.describe.serial('Dysk: linki do zasobów per grupa (ADR-0068)', () => {
   test.beforeAll(async ({ request }, testInfo) => {
     test.skip(!ADMIN_EMAIL, 'ustaw E2E_ADMIN_EMAIL (konto z rolą admin)')
     if (testInfo.project.name !== 'chromium') return

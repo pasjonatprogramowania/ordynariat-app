@@ -911,7 +911,7 @@ export class NewsRepository extends PilgrimageContentRepository<NewsItem, NewsFo
 /* Osoby/kontakty - DANE OSOBOWE, BEZ CACHE, tylko panel                */
 /* ------------------------------------------------------------------ */
 
-/** Linki do zasobów zewnętrznych per grupa (ADR-0067). Zakres widoczności wymusza API (reguły `drive_links`).
+/** Linki do zasobów zewnętrznych per grupa (ADR-0068). Zakres widoczności wymusza API (reguły `drive_links`).
  * Cache jest scopowany per pielgrzymka i (w web) per użytkownik, bo widoczność zależy od grup. */
 export class DriveLinksRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<DriveLink[]>> {

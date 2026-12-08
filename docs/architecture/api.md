@@ -608,7 +608,7 @@ curl -sS "$BASE/api/collections/pilgrimage_documents/records?perPage=1" \
 # api-example: drive-links-list
 # expected: 200
 # Linki do dysku (Google Drive, OneDrive) - API zwraca tylko linki ogólne i grup
-# zalogowanego pielgrzyma (ADR-0067).
+# zalogowanego pielgrzyma (ADR-0068).
 curl -sS "$BASE/api/collections/drive_links/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
   --oauth2-bearer "$TOKEN"
 ```

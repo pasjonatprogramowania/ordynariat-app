@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Dysk - linki do zasobów zewnętrznych per grupa (ADR-0067). Lista pielgrzymki aktywnej w kontekście;
+ * Dysk - linki do zasobów zewnętrznych per grupa (ADR-0068). Lista pielgrzymki aktywnej w kontekście;
  * tworzenie i edycja w `DriveLinkFormDialog`. Zapis wymaga roli, którą API też wymaga.
  */
 import { computed, onMounted, ref, watch } from 'vue'

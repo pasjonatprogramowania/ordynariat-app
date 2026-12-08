@@ -17,6 +17,9 @@ apps/api/content/source/
 # Browserslist nie ma parsera Prettiera (plik deklaratywny, ADR-0039)
 .browserslistrc
 
+# Raporty Impeccable generowane lokalnie (poza git, nie formatujemy)
+apps/web/.impeccable/
+
 
 # Wyniki ewaluacji tłumacza generowane lokalnie (ADR-0061)
 tests/eval/translation/results-*.json

@@ -808,7 +808,7 @@ export const toRawPerson = (person: Partial<Person>): RawRecord =>
   })
 
 /* ------------------------------------------------------------------ */
-/* drive_links - linki do zasobów zewnętrznych (ADR-0067)              */
+/* drive_links - linki do zasobów zewnętrznych (ADR-0068)              */
 /* ------------------------------------------------------------------ */
 
 export const toDriveLink = (record: unknown): Result<DriveLink> => {
