@@ -17,6 +17,7 @@ import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
+import { clearAssistantSettings } from '@/features/assistant/settings'
 
 export const initAppData = (onLastUpdated: (value: string | null, stale: boolean) => void): (() => void) => {
   const session = useSessionStore()
@@ -160,6 +161,8 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         // Szybkie ponowne logowanie nie może wczytać danych, zanim skończy się
         // czyszczenie asystenta z poprzedniej sesji (ADR-0064 pkt 5).
         void assistantCleanup.then(() => {
+          // Sesja mogła się skończyć, zanim czyszczenie dobiegło końca.
+          if (!session.isAuthenticated) return
           // Po OTP lista pielgrzymek jest jeszcze pusta - ładujemy ją teraz,
           // żeby pojawiła się przypisana pielgrzymka i wybór w szufladzie.
           void loadAll()
@@ -176,6 +179,12 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
       }
       void import('@/features/chat/cache').then((m) => m.clearAllChatCache()).catch(() => {})
       // ADR-0064: klucz OpenRouter, zgoda i historia asystenta zostają tylko do wylogowania.
+      // Klucz znika synchronicznie - nowa sesja nie odczyta go przed końcem importu chunku.
+      try {
+        clearAssistantSettings()
+      } catch {
+        /* ignore */
+      }
       assistantCleanup = import('@/features/assistant/storage')
         .then((m) => m.clearAssistantData())
         .catch(() => {})

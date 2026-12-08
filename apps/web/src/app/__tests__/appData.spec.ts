@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 
 const state = vi.hoisted(() => {
   const order: string[] = []
@@ -379,6 +380,19 @@ describe('initAppData', () => {
     await flushPromises()
 
     expect(clearAssistantData).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
+  it('wylogowanie usuwa klucz OpenRouter synchronicznie, przed importem chunku', async () => {
+    state.session.isAuthenticated = true
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    localStorage.setItem('ordynariat:assistant:settings-v1', '{"apiKey":"sk-test"}')
+
+    proxies.session.isAuthenticated = false
+    await nextTick()
+
+    expect(localStorage.getItem('ordynariat:assistant:settings-v1')).toBeNull()
     dispose()
   })
 })

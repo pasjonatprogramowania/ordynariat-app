@@ -78,7 +78,12 @@ const serial = (op: () => Promise<void>): Promise<void> => {
 export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorage {
   return {
     async load(id) {
-      await cleanup
+      // Pętla: kolejne czyszczenie mogło zacząć się w trakcie oczekiwania.
+      let pending: Promise<void>
+      do {
+        pending = cleanup
+        await pending
+      } while (pending !== cleanup)
       try {
         const raw = await kv.get(id)
         return Array.isArray(raw) ? raw.filter(isMessage) : null

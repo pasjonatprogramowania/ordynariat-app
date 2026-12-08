@@ -102,5 +102,8 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 .bottom-nav :deep(.q-tab__label) {
   font-size: 13px;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

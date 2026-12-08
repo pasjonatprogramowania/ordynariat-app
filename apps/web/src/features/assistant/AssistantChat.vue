@@ -25,16 +25,15 @@ const chat = useChat({
 
 const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')
 // Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
-const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
+const canSend = computed(
+  () => chat.isRestored.value && !busy.value && !disabling.value && chat.input.value.trim().length > 0,
+)
 
 const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
-const confirmAction = ref<'new' | 'disable' | null>(null)
-const confirmOpen = computed({
-  get: () => confirmAction.value !== null,
-  set: (open: boolean) => {
-    if (!open) confirmAction.value = null
-  },
-})
+// Rodzaj zmienia się tylko przy otwarciu - treść nie przeskakuje podczas animacji zamykania.
+const confirmAction = ref<'new' | 'disable'>('new')
+const confirmOpen = ref(false)
+const disabling = ref(false)
 const confirmTitle = computed(() =>
   confirmAction.value === 'new' ? t('assistant.newTitle') : t('assistant.disableTitle'),
 )
@@ -54,6 +53,7 @@ const send = (): void => {
 const newConversation = (): void => {
   chat.stop()
   chat.setMessages([])
+  chat.clearError()
 }
 const askNewConversation = (): void => {
   if (visible.value.length === 0) {
@@ -61,18 +61,21 @@ const askNewConversation = (): void => {
     return
   }
   confirmAction.value = 'new'
+  confirmOpen.value = true
 }
 const askDisable = (): void => {
   confirmAction.value = 'disable'
+  confirmOpen.value = true
 }
 const confirm = (): void => {
-  const action = confirmAction.value
-  confirmAction.value = null
-  if (action === 'new') newConversation()
-  else if (action === 'disable') void disable()
+  confirmOpen.value = false
+  if (confirmAction.value === 'new') newConversation()
+  else void disable()
 }
 // Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
 const disable = async (): Promise<void> => {
+  if (disabling.value) return
+  disabling.value = true
   newConversation()
   await storage.remove(chatId)
   emit('disable')
@@ -90,6 +93,7 @@ const disable = async (): Promise<void> => {
         class="assistant-chat__action"
         :label="t('assistant.newConversation')"
         data-testid="assistant-new"
+        :disable="disabling"
         @click="askNewConversation"
       />
       <q-btn
@@ -100,6 +104,7 @@ const disable = async (): Promise<void> => {
         class="assistant-chat__action"
         :label="t('assistant.disable')"
         data-testid="assistant-disable"
+        :disable="disabling"
         @click="askDisable"
       />
     </div>
