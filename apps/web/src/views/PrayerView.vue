@@ -122,7 +122,7 @@ const toggleFavorite = async (): Promise<void> => {
       <h2 class="text-h5 q-mb-md">{{ prayer.title }}</h2>
 
       <q-card flat bordered class="q-pa-md">
-        <div class="text-body2">
+        <div class="text-body1">
           <p v-for="(section, index) in sections" :key="`${index}-${section}`" class="q-mb-lg prayer-section">
             {{ section }}
           </p>

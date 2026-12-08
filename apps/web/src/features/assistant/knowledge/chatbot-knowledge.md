@@ -429,3 +429,25 @@ Niektóre zakładki wymagają logowania. Zobaczysz wtedy komunikat z prośbą o 
 ### Kod logowania nie przyszedł
 
 Zobacz sekcję Logowanie.
+
+## Dysk
+
+route: /dysk
+
+Dysk to lista linków do materiałów zewnętrznych (dokumenty, nagrania, strony) przypisanych do Twojej grupy.
+
+### Jak otworzyć link
+
+1. Dotknij „Dysk” w menu.
+2. Wybierz pozycję z listy. Link otworzy się w przeglądarce.
+
+## Zainstaluj aplikację
+
+route: /zainstaluj
+
+Ta strona pokazuje, jak zainstalować aplikację na ekranie głównym telefonu. Działa też bez zasięgu, po pierwszym wczytaniu.
+
+### Jak zainstalować
+
+1. Otwórz stronę „Zainstaluj aplikację”.
+2. Dotknij „Zainstaluj teraz”, jeśli przeglądarka pokazuje takie polecenie. Jeśli nie, postępuj według instrukcji na stronie.

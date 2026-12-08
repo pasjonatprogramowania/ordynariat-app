@@ -25,6 +25,8 @@ const props = withDefaults(
     /** Sztab moze zalozyc czat grupy - widoczny przycisk przy wyszukiwarce. */
     canCreateGroupChat?: boolean
     loading?: boolean
+    /** Błąd wczytywania listy pokoi; odróżnia awarię od pustej listy. */
+    error?: string
     pilgrimageTitle?: string
   }>(),
   {
@@ -39,6 +41,7 @@ const props = withDefaults(
     showNewDirectButton: true,
     canCreateGroupChat: false,
     loading: false,
+    error: '',
     pilgrimageTitle: '',
   },
 )
@@ -47,6 +50,7 @@ const emit = defineEmits<{
   (e: 'selectRoom', roomId: string): void
   (e: 'openNewDirect', query?: string): void
   (e: 'openNewGroupChat'): void
+  (e: 'retry'): void
   (e: 'updateRoomPref', payload: { roomId: string; folder: string; color: ChatRoomColor | '' }): void
 }>()
 
@@ -286,6 +290,17 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
 
       <div v-if="loading && !rooms.length" class="row justify-center q-pa-lg">
         <QSpinner color="primary" size="36px" />
+      </div>
+
+      <div
+        v-else-if="error && !rooms.length"
+        class="chat-list-empty"
+        data-testid="chat-list-error"
+        role="alert"
+      >
+        <QIcon name="mdi-alert-circle-outline" size="40px" />
+        <div>{{ error }}</div>
+        <QBtn flat no-caps :label="t('common.retry', 'Spróbuj ponownie')" @click="emit('retry')" />
       </div>
 
       <div v-else-if="!hasRooms" class="chat-list-empty">

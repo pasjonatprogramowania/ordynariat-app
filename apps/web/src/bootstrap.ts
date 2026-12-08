@@ -162,6 +162,7 @@ export const bootstrap = async (): Promise<void> => {
   await yieldToMain()
 
   app.use(Quasar, {
+    // Quasar ustawia `<html lang>` z tego pakietu; bez niego nadpisuje `pl` na `en-US`.
     iconSet: pilgrimIconSet,
     // Wbudowane etykiety a11y Quasara (np. „Wyczyść” przy polu) po polsku.
     lang: langPl,

@@ -69,9 +69,13 @@ test.describe('Wysokość mapy z Ustawień (#366)', () => {
       await expect(page.getByText('Brak aktywnej pielgrzymki')).toBeVisible()
 
       const headingBox = await heading.boundingBox()
-      const footerTop = await page.evaluate(
-        () => document.querySelector('.q-footer')?.getBoundingClientRect().top ?? window.innerHeight,
-      )
+      const footerTop = await page.evaluate(() => {
+        // Stopka jest ukryta od md w górę (lt-md w AppShell): ukryta nie zasłania listy.
+        const footer = document.querySelector('.q-footer')
+        return footer && footer.getClientRects().length > 0
+          ? footer.getBoundingClientRect().top
+          : window.innerHeight
+      })
       expect(headingBox, `nagłówek listy przy ${height}%`).not.toBeNull()
       expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(footerTop)
     }
