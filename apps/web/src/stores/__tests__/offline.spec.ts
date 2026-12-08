@@ -56,6 +56,43 @@ describe('useOfflineStore', () => {
     expect(offline.prayerCount).toBe(0)
   })
 
+  it('trzyma najwyżej 100 pieśni i usuwa najdawniej otwartą', () => {
+    vi.useFakeTimers()
+    try {
+      const offline = useOfflineStore()
+      for (let i = 0; i < 101; i += 1) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 0, 1) + i * 1000))
+        offline.pinSong(song({ id: `song-${i}`, slug: `piesn-${i}` }))
+      }
+
+      expect(offline.songCount).toBe(100)
+      expect(offline.isSongPinned('piesn-0')).toBe(false)
+      expect(offline.isSongPinned('piesn-100')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ponowne otwarcie pieśni odświeża jej miejsce w limicie', () => {
+    vi.useFakeTimers()
+    try {
+      const offline = useOfflineStore()
+      for (let i = 0; i < 100; i += 1) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 0, 1) + i * 1000))
+        offline.pinSong(song({ id: `song-${i}`, slug: `piesn-${i}` }))
+      }
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 2)))
+      offline.pinSong(song({ id: 'song-0', slug: 'piesn-0' }))
+      vi.setSystemTime(new Date(Date.UTC(2026, 0, 3)))
+      offline.pinSong(song({ id: 'song-new', slug: 'piesn-new' }))
+
+      expect(offline.isSongPinned('piesn-0')).toBe(true)
+      expect(offline.isSongPinned('piesn-1')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('zapisuje pełną migawkę ze znacznikiem czasu', () => {
     const offline = useOfflineStore()
     offline.pinSong(song({ title: 'Pełny tytuł' }))

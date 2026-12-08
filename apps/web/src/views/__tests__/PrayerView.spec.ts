@@ -78,24 +78,27 @@ describe('PrayerView', () => {
     expect(wrapper.text()).toContain('Ojcze nasz, któryś jest w niebie')
   })
 
-  it('nie zapisuje modlitwy offline przed wyborem', async () => {
+  it('udane wczytanie zapisuje modlitwę w migawce bez żadnego przycisku', async () => {
     const { wrapper } = await mountPrayerView()
-
-    expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(false)
-    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').attributes('aria-label')).toContain(
-      'Zapisz offline',
-    )
-  })
-
-  it('kliknięcie przycisku zapisuje modlitwę offline', async () => {
-    const { wrapper } = await mountPrayerView()
-
-    await wrapper.get('[data-testid="prayer-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(true)
-    expect(wrapper.get('[data-testid="prayer-offline-toggle"]').attributes('aria-label')).toContain(
-      'Zapisane offline',
-    )
+    expect(wrapper.find('[data-testid="prayer-offline-toggle"]').exists()).toBe(false)
+  })
+
+  it('offline: nie pokazuje modlitwy zapisanej dla innej pielgrzymki', async () => {
+    const first = await mountPrayerView()
+    first.wrapper.unmount()
+
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountPrayerView(prayer.slug, () => {
+      useOfflineStore().pinPrayer({ ...prayer, pilgrimage: 'pil-2' })
+    })
+
+    expect(wrapper.text()).not.toContain('Ojcze nasz')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
   })
 
   it('offline: pokazuje zapisaną modlitwę, gdy API zawiedzie', async () => {

@@ -138,7 +138,7 @@ describe('ContactView', () => {
     expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
   })
 
-  it('udane pobranie automatycznie zapisuje kontakty lokalnie i działa offline bez klikania Zapisz offline', async () => {
+  it('udane pobranie automatycznie zapisuje kontakty lokalnie i działa offline bez dodatkowej akcji', async () => {
     sessionState.isAuthenticated = true
     repos.people.list.mockResolvedValueOnce({
       ok: true,

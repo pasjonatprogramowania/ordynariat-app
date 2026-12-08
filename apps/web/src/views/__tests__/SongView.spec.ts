@@ -137,24 +137,27 @@ describe('SongView', () => {
     expect(wrapper.text()).toContain('Testowa pieśń')
   })
 
-  it('nie zapisuje pieśni offline przed wyborem', async () => {
+  it('udane wczytanie zapisuje pieśń w migawce bez żadnego przycisku', async () => {
     const { wrapper } = await mountSongView()
-
-    expect(useOfflineStore().isSongPinned(song.slug)).toBe(false)
-    expect(wrapper.get('[data-testid="song-offline-toggle"]').attributes('aria-label')).toContain(
-      'Zapisz offline',
-    )
-  })
-
-  it('kliknięcie przycisku zapisuje pieśń offline', async () => {
-    const { wrapper } = await mountSongView()
-
-    await wrapper.get('[data-testid="song-offline-toggle"]').trigger('click')
 
     expect(useOfflineStore().isSongPinned(song.slug)).toBe(true)
-    expect(wrapper.get('[data-testid="song-offline-toggle"]').attributes('aria-label')).toContain(
-      'Zapisane offline',
-    )
+    expect(wrapper.find('[data-testid="song-offline-toggle"]').exists()).toBe(false)
+  })
+
+  it('offline: nie pokazuje pieśni zapisanej dla innej pielgrzymki', async () => {
+    const first = await mountSongView()
+    first.wrapper.unmount()
+
+    repos.songs.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountSongView(song.slug, () => {
+      useOfflineStore().pinSong({ ...song, pilgrimage: 'pil-2' })
+    })
+
+    expect(wrapper.text()).not.toContain('Testowa pieśń')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
   })
 
   it('offline: pokazuje zapisaną pieśń, gdy API zawiedzie', async () => {

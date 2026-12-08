@@ -12,6 +12,15 @@ import type { Person, PilgrimageDocument, Prayer, Song } from '@ordynariat/share
 /** Wersjonowany klucz migawek - podbicie wersji czyści stare wpisy. */
 export const OFFLINE_STORAGE_KEY = 'ordynariat:offline:v1'
 
+/** Limit pieśni i modlitw w migawce (ADR-0072) - najdawniej otwarte wypadają pierwsze. */
+export const OFFLINE_SNAPSHOT_LIMIT = 100
+
+/** Zostawia najwyżej `limit` wpisów, usuwając te z najstarszym `savedAt`. */
+const capEntries = <T extends { savedAt: string }>(entries: Record<string, T>): Record<string, T> => {
+  const sorted = Object.entries(entries).sort(([, a], [, b]) => b.savedAt.localeCompare(a.savedAt))
+  return Object.fromEntries(sorted.slice(0, OFFLINE_SNAPSHOT_LIMIT))
+}
+
 export interface PinnedSong {
   song: Song
   savedAt: string
@@ -161,9 +170,13 @@ export const useOfflineStore = defineStore('offline', () => {
 
   const isSongPinned = (slug: string): boolean => slug in songs.value
 
+  /** Zapisuje pieśń w migawce; ponowne otwarcie odświeża `savedAt`, czyli miejsce w limicie. */
   const pinSong = (song: Song): void => {
     ensureLoaded()
-    songs.value = { ...songs.value, [song.slug]: { song: { ...song }, savedAt: new Date().toISOString() } }
+    songs.value = capEntries({
+      ...songs.value,
+      [song.slug]: { song: { ...song }, savedAt: new Date().toISOString() },
+    })
     persist()
   }
 
@@ -178,12 +191,13 @@ export const useOfflineStore = defineStore('offline', () => {
 
   const isPrayerPinned = (slug: string): boolean => slug in prayers.value
 
+  /** Zapisuje modlitwę w migawce; ponowne otwarcie odświeża `savedAt`, czyli miejsce w limicie. */
   const pinPrayer = (prayer: Prayer): void => {
     ensureLoaded()
-    prayers.value = {
+    prayers.value = capEntries({
       ...prayers.value,
       [prayer.slug]: { prayer: { ...prayer }, savedAt: new Date().toISOString() },
-    }
+    })
     persist()
   }
 

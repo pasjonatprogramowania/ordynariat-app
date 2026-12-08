@@ -11,7 +11,6 @@ import { useRoute } from 'vue-router'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import ShareSheet from '@/components/ShareSheet.vue'
-import { notifyLater } from '@/app/notifyLater'
 import { buildPublicAppUrl } from '@/utils/publicLinks'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useLibraryStore } from '@/stores/library'
@@ -28,7 +27,7 @@ const session = useSessionStore()
 const favorites = useFavoritesStore()
 const $q = useQuasar()
 
-/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+/** Migawka offline nie wymaga konta; bez Pinii (lekkie testy widoku) zapis i fallback są wyłączone. */
 const offline = getActivePinia() ? useOfflineStore() : null
 const library = getActivePinia() ? useLibraryStore() : null
 
@@ -54,9 +53,14 @@ const loadPrayer = async (): Promise<void> => {
   if (current !== requestId) return
   if (result.ok) {
     prayer.value = result.data
+    // Otwarcie online zapisuje modlitwę w migawce bez przycisku (ADR-0072).
+    offline?.pinPrayer(result.data)
   } else {
-    // Offline: pokaż migawkę przypiętą przez użytkownika albo pozycję wczytaną na liście modlitw.
-    const saved = offline?.savedPrayers.find((entry) => entry.prayer.slug === slug.value)?.prayer
+    // Offline: migawka z tej samej pielgrzymki albo pozycja wczytana na liście modlitw.
+    const saved = offline?.savedPrayers.find(
+      (entry) =>
+        entry.prayer.slug === slug.value && (!pilgrimageId || entry.prayer.pilgrimage === pilgrimageId),
+    )?.prayer
     const fromLibrary = library?.prayers.items.find((entry) => entry.slug === slug.value)
     prayer.value = saved ?? fromLibrary ?? null
   }
@@ -66,21 +70,6 @@ const loadPrayer = async (): Promise<void> => {
 watch([slug, () => pilgrimage.active?.id || pilgrimage.activeId], loadPrayer, { immediate: true })
 
 const isFavorite = computed(() => (prayer.value ? favorites.isFavorite('prayer', prayer.value.id) : false))
-
-const offlinePinned = computed(() =>
-  prayer.value && offline ? offline.isPrayerPinned(prayer.value.slug) : false,
-)
-
-const toggleOffline = (): void => {
-  if (!prayer.value || !offline) return
-  if (offline.isPrayerPinned(prayer.value.slug)) {
-    offline.unpinPrayer(prayer.value.slug)
-    notifyLater({ type: 'positive', message: t('offline.removed') })
-  } else {
-    offline.pinPrayer(prayer.value)
-    notifyLater({ type: 'positive', message: t('offline.saved') })
-  }
-}
 
 /** Czytelne sekcje po kilka zdań zamiast jednego bloku tekstu. */
 const sections = computed(() => splitPrayerSections(prayer.value?.body ?? ''))
@@ -131,17 +120,6 @@ const toggleFavorite = async (): Promise<void> => {
 
       <div class="row q-gutter-sm q-mt-md">
         <q-btn
-          v-if="offline"
-          outline
-          :color="actionColor"
-          no-caps
-          :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
-          :aria-label="offlinePinned ? t('offline.saved') : t('offline.save')"
-          class="utd-offline-btn"
-          data-testid="prayer-offline-toggle"
-          @click="toggleOffline"
-        />
-        <q-btn
           outline
           :color="actionColor"
           no-caps
@@ -169,8 +147,5 @@ const toggleFavorite = async (): Promise<void> => {
 <style scoped>
 .prayer-section {
   line-height: 1.9;
-}
-.utd-offline-btn {
-  min-height: 44px;
 }
 </style>

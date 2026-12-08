@@ -33,7 +33,7 @@ const session = useSessionStore()
 const favorites = useFavoritesStore()
 const $q = useQuasar()
 
-/** Przypinanie offline nie wymaga konta; bez Pinii (testy widoku) przycisk jest ukryty. */
+/** Migawka offline nie wymaga konta; bez Pinii (lekkie testy widoku) zapis i fallback są wyłączone. */
 const offline = getActivePinia() ? useOfflineStore() : null
 const library = getActivePinia() ? useLibraryStore() : null
 
@@ -72,9 +72,13 @@ const loadSong = async (): Promise<void> => {
   if (current !== requestId) return
   if (result.ok) {
     song.value = result.data
+    // Otwarcie online zapisuje pieśń w migawce bez przycisku (ADR-0072).
+    offline?.pinSong(result.data)
   } else {
-    // Offline: pokaż migawkę przypiętą przez użytkownika albo pozycję wczytaną na liście śpiewnika.
-    const saved = offline?.savedSongs.find((entry) => entry.song.slug === slug.value)?.song
+    // Offline: migawka z tej samej pielgrzymki albo pozycja wczytana na liście śpiewnika.
+    const saved = offline?.savedSongs.find(
+      (entry) => entry.song.slug === slug.value && (!pilgrimageId || entry.song.pilgrimage === pilgrimageId),
+    )?.song
     const fromLibrary = library?.songs.items.find((entry) => entry.slug === slug.value)
     song.value = saved ?? fromLibrary ?? null
   }
@@ -84,19 +88,6 @@ const loadSong = async (): Promise<void> => {
 watch([slug, () => pilgrimage.active?.id || pilgrimage.activeId], loadSong, { immediate: true })
 
 const isFavorite = computed(() => (song.value ? favorites.isFavorite('song', song.value.id) : false))
-
-const offlinePinned = computed(() => (song.value && offline ? offline.isSongPinned(song.value.slug) : false))
-
-const toggleOffline = (): void => {
-  if (!song.value || !offline) return
-  if (offline.isSongPinned(song.value.slug)) {
-    offline.unpinSong(song.value.slug)
-    notifyLater({ type: 'positive', message: t('offline.removed') })
-  } else {
-    offline.pinSong(song.value)
-    notifyLater({ type: 'positive', message: t('offline.saved') })
-  }
-}
 
 /** Wersy podzielone na zwrotki pustą linią - czytelne odstępy jak w śpiewniku. */
 const stanzas = computed<SongLine[][]>(() => {
@@ -311,17 +302,6 @@ const submitReport = async (): Promise<void> => {
 
       <div class="row q-gutter-sm q-mt-md">
         <q-btn
-          v-if="offline"
-          outline
-          :color="actionColor"
-          no-caps
-          :icon="offlinePinned ? 'mdi-cloud-check-outline' : 'mdi-download'"
-          :aria-label="offlinePinned ? t('offline.saved') : t('offline.save')"
-          class="utd-offline-btn"
-          data-testid="song-offline-toggle"
-          @click="toggleOffline"
-        />
-        <q-btn
           v-if="youtubeHref"
           outline
           :color="actionColor"
@@ -460,8 +440,5 @@ const submitReport = async (): Promise<void> => {
   width: 100%;
   max-width: 560px;
   border-radius: 16px 16px 0 0;
-}
-.utd-offline-btn {
-  min-height: 44px;
 }
 </style>
