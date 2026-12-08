@@ -441,6 +441,22 @@ Dysk to lista linków do materiałów zewnętrznych (dokumenty, nagrania, strony
 1. Dotknij „Dysk” w menu.
 2. Wybierz pozycję z listy. Link otworzy się w przeglądarce.
 
+## Msza na żywo
+
+route: /msza
+
+Msza na żywo pokazuje na ekranie tłumaczenie mszy na język polski. Dźwięk nie jest wysyłany z telefonu, tłumaczenie działa na urządzeniu.
+
+### Jak włączyć napisy
+
+1. Otwórz stronę Msza.
+2. Przy pierwszym uruchomieniu pobierz modele mowy i tłumaczenia. Pobierają się tylko po Twoim kliknięciu.
+3. Włącz tryb na żywo. Przewinięcie ręczne zatrzymuje automatyczne przewijanie.
+
+### Bez zasięgu
+
+Po pobraniu modeli tryb działa bez internetu.
+
 ## Zainstaluj aplikację
 
 route: /zainstaluj
