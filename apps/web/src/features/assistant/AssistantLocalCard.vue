@@ -19,6 +19,9 @@ const { t } = useI18n()
       <p class="text-body2 q-mb-md" data-testid="assistant-local-notice">
         {{ t('assistant.localNotice', { mb: ESTIMATED_VERIFIER_SIZE_MB }) }}
       </p>
+      <p v-if="status === 'checking'" class="text-body2 q-mb-md" data-testid="assistant-local-checking">
+        {{ t('assistant.localChecking') }}
+      </p>
       <q-banner
         v-if="status === 'error'"
         role="alert"
