@@ -1,0 +1,125 @@
+import { mount } from '@vue/test-utils'
+import { h } from 'vue'
+import { QBtn, QIcon, QItem, QItemSection, QList, Quasar } from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import pl from '@/locales/pl.json'
+import ReorderList from '../ReorderList.vue'
+
+const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
+
+const items = [
+  { id: 'a', label: 'Alfa' },
+  { id: 'b', label: 'Beta' },
+  { id: 'c', label: 'Gamma' },
+]
+
+/** Wiersz ma wysokość 44 px, odstęp 60 px: środki na 22, 82, 142 (happy-dom nie liczy układu). */
+const ROW_STEP = 60
+const ROW_HEIGHT = 44
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const mockRowGeometry = (): void => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const testId = this.getAttribute('data-testid') ?? ''
+    const index = ['a', 'b', 'c'].findIndex((id) => testId === `reorder-row-${id}`)
+    const top = index < 0 ? 0 : index * ROW_STEP
+    return {
+      top,
+      bottom: top + ROW_HEIGHT,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: ROW_HEIGHT,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect
+  })
+}
+
+const mountList = () =>
+  mount(ReorderList, {
+    props: { items },
+    slots: {
+      default: ({ item }: { item: { label: string } }) => h('span', { class: 'content' }, item.label),
+    },
+    global: {
+      plugins: [Quasar, i18n],
+      components: { QBtn, QIcon, QItem, QItemSection, QList },
+    },
+  })
+
+const rowIds = (wrapper: ReturnType<typeof mountList>): string[] =>
+  wrapper
+    .findAll('[data-testid^="reorder-row-"]')
+    .map((row) => (row.attributes('data-testid') ?? '').replace('reorder-row-', ''))
+
+describe('ReorderList - lista z uchwytem (ADR-0072)', () => {
+  it('pokazuje wiersze w kolejności items', () => {
+    const wrapper = mountList()
+    expect(rowIds(wrapper)).toEqual(['a', 'b', 'c'])
+    expect(wrapper.get('[data-testid="reorder-row-b"] .content').text()).toBe('Beta')
+  })
+
+  it('uchwyt i przyciski mają etykietę z nazwą zakładki dla czytnika ekranu', () => {
+    const wrapper = mountList()
+    expect(wrapper.get('[data-testid="reorder-handle-b"]').attributes('aria-label')).toBe(
+      'Przeciągnij, aby zmienić kolejność: Beta',
+    )
+    expect(wrapper.get('[data-testid="reorder-up-b"]').attributes('aria-label')).toBe('Przesuń w górę: Beta')
+    expect(wrapper.get('[data-testid="reorder-down-b"]').attributes('aria-label')).toBe('Przesuń w dół: Beta')
+  })
+
+  it('przycisk w górę emituje move z indeksem o jeden wyżej', async () => {
+    const wrapper = mountList()
+    await wrapper.get('[data-testid="reorder-up-c"]').trigger('click')
+    expect(wrapper.emitted('move')).toEqual([['c', 1]])
+  })
+
+  it('przycisk w dół emituje move z indeksem o jeden niżej', async () => {
+    const wrapper = mountList()
+    await wrapper.get('[data-testid="reorder-down-a"]').trigger('click')
+    expect(wrapper.emitted('move')).toEqual([['a', 1]])
+  })
+
+  it('w górę pierwszego i w dół ostatniego przyciski są wyłączone', () => {
+    const wrapper = mountList()
+    expect(wrapper.get('[data-testid="reorder-up-a"]').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.get('[data-testid="reorder-down-c"]').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.get('[data-testid="reorder-down-a"]').attributes('aria-disabled')).not.toBe('true')
+  })
+
+  it('przeciągnięcie uchwytem w dół emituje move na nowy indeks', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    // Środek „Alfa” to 22 px; przesunięcie o 70 px stawia go za „Betą” (środek 82 px).
+    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
+    await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
+    expect(wrapper.emitted('move')).toEqual([['a', 1]])
+  })
+
+  it('przeciągnięcie bez przekroczenia połowy sąsiada nic nie zmienia', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 30, pointerId: 1 })
+    await handle.trigger('pointerup', { clientY: 30, pointerId: 1 })
+    expect(wrapper.emitted('move')).toBeUndefined()
+  })
+
+  it('anulowanie gestu (pointercancel) nie przenosi wiersza', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 120, pointerId: 1 })
+    await handle.trigger('pointercancel', { clientY: 120, pointerId: 1 })
+    expect(wrapper.emitted('move')).toBeUndefined()
+  })
+})

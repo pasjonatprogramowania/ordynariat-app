@@ -188,9 +188,13 @@ export const isTabAvailable = (tab: NavTab, ctx: NavAccessContext): boolean => {
 /**
  * Szuflada zostaje bez zmian: gość widzi pozycje wymagające logowania (prowadzą
  * do ekranu logowania). Wyjątek to opinia anonimowa, pokazywana tylko przy włączonej funkcji.
+ * Ukrycie w szufladzie (ADR-0072) zmienia tylko listę w menu: dostęp i trasa zostają.
  */
-export const isMenuTabVisible = (tab: NavTab, ctx: NavAccessContext): boolean =>
-  tab.access !== 'feedback' || isTabAvailable(tab, ctx)
+export const isMenuTabVisible = (
+  tab: NavTab,
+  ctx: NavAccessContext,
+  hidden: readonly string[] = [],
+): boolean => (tab.access !== 'feedback' || isTabAvailable(tab, ctx)) && !hidden.includes(tab.id)
 
 export const availableTabs = (ctx: NavAccessContext): NavTab[] =>
   NAV_TABS.filter((tab) => isTabAvailable(tab, ctx))
@@ -242,4 +246,108 @@ export const nextPinnedIds = (current: readonly string[], id: string, ctx: NavAc
   }
   if (current.length >= PINNED_TABS_MAX) return { ok: false, reason: 'max' }
   return { ok: true, ids: [...current, id] }
+}
+
+/**
+ * Menu szuflady (ADR-0072, issue #436): kolejność całego rejestru i ukryte pozycje.
+ * `order` to pełna permutacja rejestru; zakładki niedostępne w sesji zachowują swoje miejsca.
+ */
+export interface MenuPrefs {
+  order: string[]
+  hidden: string[]
+}
+
+export interface MenuSection {
+  key: TabSection
+  tabs: NavTab[]
+}
+
+export type MenuChange = { ok: true; prefs: MenuPrefs } | { ok: false; reason: 'last' | 'unavailable' }
+
+export const DEFAULT_MENU_ORDER: readonly string[] = NAV_TABS.map((tab) => tab.id)
+
+const SECTIONS: readonly TabSection[] = ['general', 'pilgrimage']
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Nieznane identyfikatory pomijane, duplikaty usuwane, brakujące dopisywane w kolejności rejestru. */
+const normalizeOrder = (raw: unknown): string[] => {
+  const known = new Set(DEFAULT_MENU_ORDER)
+  const seen = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && known.has(v)) : []
+  const unique = [...new Set(seen)]
+  return [...unique, ...DEFAULT_MENU_ORDER.filter((id) => !unique.includes(id))]
+}
+
+/** Odczyt zapisu menu. `null`, gdy wartość nie jest obiektem - wtedy obowiązują domyślne. */
+export const parseMenuPrefs = (raw: unknown): MenuPrefs | null => {
+  if (!isRecord(raw)) return null
+  const known = new Set(DEFAULT_MENU_ORDER)
+  const hidden = Array.isArray(raw.hidden)
+    ? [...new Set(raw.hidden.filter((v): v is string => typeof v === 'string' && known.has(v)))]
+    : []
+  return { order: normalizeOrder(raw.order), hidden }
+}
+
+/** Pozycje menu dla sesji (także ukryte), w kolejności `order`, z podziałem na sekcje. */
+export const menuSections = (order: readonly string[], ctx: NavAccessContext): MenuSection[] => {
+  const tabs = order
+    .map((id) => NAV_TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is NavTab => tab !== undefined && isMenuTabVisible(tab, ctx))
+  return SECTIONS.map((key) => ({ key, tabs: tabs.filter((tab) => tab.section === key) }))
+}
+
+/** Ukrycia obowiązujące w sesji: gdy ukryto wszystko (uszkodzony zapis), wracają puste - szuflada nie znika. */
+export const effectiveHidden = (prefs: MenuPrefs, ctx: NavAccessContext): string[] => {
+  const candidates = menuSections(prefs.order, ctx).flatMap((section) => section.tabs.map((tab) => tab.id))
+  if (candidates.every((id) => prefs.hidden.includes(id))) return []
+  return prefs.hidden.filter((id) => candidates.includes(id))
+}
+
+/** Szuflada: sekcje z pozycjami widocznymi po ukryciach obowiązujących w sesji. */
+export const drawerSections = (prefs: MenuPrefs, ctx: NavAccessContext): MenuSection[] => {
+  const hidden = effectiveHidden(prefs, ctx)
+  return menuSections(prefs.order, ctx).map((section) => ({
+    key: section.key,
+    tabs: section.tabs.filter((tab) => !hidden.includes(tab.id)),
+  }))
+}
+
+/**
+ * Ukrycie albo pokazanie pozycji. Ostatnia widoczna pozycja w sesji nie może zostać ukryta,
+ * a pozycja spoza sesji (np. opinia bez włączonej funkcji) nie podlega zmianie.
+ */
+export const setHiddenChange = (
+  prefs: MenuPrefs,
+  id: string,
+  hidden: boolean,
+  ctx: NavAccessContext,
+): MenuChange => {
+  const candidates = menuSections(prefs.order, ctx).flatMap((section) => section.tabs.map((tab) => tab.id))
+  if (!candidates.includes(id)) return { ok: false, reason: 'unavailable' }
+  const nextHidden = hidden ? [...new Set([...prefs.hidden, id])] : prefs.hidden.filter((x) => x !== id)
+  if (hidden && candidates.every((c) => nextHidden.includes(c))) return { ok: false, reason: 'last' }
+  return { ok: true, prefs: { order: prefs.order, hidden: nextHidden } }
+}
+
+/**
+ * Przesuwa `id` na pozycję `toIndex` wśród `visible` (kolejność sekcji, ta sama co w `order`).
+ * Zakładki spoza `visible` zachowują swoje miejsca w `order`, więc sekcje nie mieszają się.
+ */
+export const reorderVisible = (
+  order: readonly string[],
+  visible: readonly string[],
+  id: string,
+  toIndex: number,
+): string[] => {
+  if (!visible.includes(id)) return [...order]
+  const next = visible.filter((x) => x !== id)
+  next.splice(Math.min(Math.max(toIndex, 0), next.length), 0, id)
+  const slots = order.flatMap((x, i) => (visible.includes(x) ? [i] : []))
+  const result = [...order]
+  slots.forEach((slot, k) => {
+    const moved = next[k]
+    if (moved !== undefined) result[slot] = moved
+  })
+  return result
 }

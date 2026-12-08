@@ -7,32 +7,21 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { NAV_TABS, isMenuTabVisible, type NavAccessContext, type TabSection } from '@/app/navTabs'
-import { useFeedbackStore } from '@/stores/feedback'
+import { useMenuTabsStore } from '@/stores/menuTabs'
 import { useSessionStore } from '@/stores/session'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
-const feedback = useFeedbackStore()
+const menu = useMenuTabsStore()
 /** W APK instalacja PWA nie ma sensu - pozycja tylko w wersji web (poza rejestrem paska). */
 const inNativeApp = isCordovaApp()
 
 const confirmLogout = ref(false)
 
-/** Dwie sekcje oddzielone separatorem, w kolejności menu z rejestru. */
-const sections = computed(() => {
-  const ctx: NavAccessContext = {
-    authenticated: session.isAuthenticated,
-    feedbackEnabled: feedback.anonymousEnabled,
-  }
-  const order: TabSection[] = ['general', 'pilgrimage']
-  return order.map((section) => ({
-    key: section,
-    tabs: NAV_TABS.filter((tab) => tab.section === section && isMenuTabVisible(tab, ctx)),
-  }))
-})
+/** Dwie sekcje oddzielone separatorem; kolejność i ukrycia z ustawień menu (ADR-0072). */
+const sections = computed(() => menu.drawerSections)
 
 const logout = async (): Promise<void> => {
   confirmLogout.value = false
