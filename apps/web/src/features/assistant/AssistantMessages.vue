@@ -1,13 +1,16 @@
 <script setup lang="ts">
 /** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0066). */
-import type { UIMessage } from 'vue-llm'
+import type { ToolCallPart, UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import AssistantMarkdown from './AssistantMarkdown.vue'
+import AssistantToolCall from './AssistantToolCall.vue'
 
 defineProps<{ messages: UIMessage[] }>()
 const { t } = useI18n()
 
 const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
+const toolParts = (m: UIMessage): ToolCallPart[] =>
+  m.parts.filter((p): p is ToolCallPart => p.type === 'tool-call')
 </script>
 
 <template>
@@ -22,8 +25,11 @@ const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ?
       :data-testid="m.role === 'user' ? 'assistant-msg-user' : 'assistant-msg-reply'"
     >
       <span v-if="m.role === 'user'">{{ textOf(m) || '…' }}</span>
-      <span v-else-if="m.parts.length === 0">…</span>
-      <AssistantMarkdown v-else :message="m" />
+      <template v-else>
+        <AssistantToolCall v-for="part in toolParts(m)" :key="part.toolCallId" :part="part" />
+        <span v-if="m.parts.length === 0">…</span>
+        <AssistantMarkdown v-else :message="m" />
+      </template>
     </div>
   </div>
 </template>
