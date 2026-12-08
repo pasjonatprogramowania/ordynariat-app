@@ -25,7 +25,6 @@ const GATED_ROUTES = [
 const PUBLIC_PAGES: [string, string[]][] = [
   ['/ustawienia', ['Motyw', 'Rozmiar tekstu']],
   ['/tlumacz', ['Modele offline', 'Język źródłowy', 'Język docelowy']],
-  ['/zapisane-offline', ['Zapisane offline']],
   ['/logowanie', ['Adres e-mail', 'Wyślij kod']],
 ]
 
@@ -48,7 +47,6 @@ test.describe('baza wiedzy: gość', () => {
       'Zapisz się',
       'Profil pielgrzyma',
       'Tłumacz offline',
-      'Zapisane offline',
       'Kontakt',
       'Asystent',
       'Ustawienia',

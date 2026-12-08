@@ -66,7 +66,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await page.goto('/ustawienia')
     // Gość ma pięć zakładek publicznych; po przypięciu trzech pozostałych pasek jest pełny.
     await pinToggle(page, 'tlumacz').click()
-    await pinToggle(page, 'zapisane-offline').click()
+    await pinToggle(page, 'msza').click()
     await pinToggle(page, 'zapis').click()
 
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
@@ -162,7 +162,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
     // Długa nazwa z menu zamiast krótkiej domyślnej - sprawdza skracanie, nie tylko krótkie etykiety.
     await pinToggle(page, 'chat').click()
-    await pinToggle(page, 'zapisane-offline').click()
+    await pinToggle(page, 'dokumenty').click()
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
 
     const labels = page.getByTestId('bottom-nav').locator('.q-tab__label')

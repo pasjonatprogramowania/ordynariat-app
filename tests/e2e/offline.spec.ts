@@ -92,6 +92,41 @@ test.describe('offline', () => {
     await expect(page.getByTestId('offline-queue-banner')).toBeHidden({ timeout: 30000 })
   })
 
+  test('pieśń i modlitwa otwarte online są czytelne offline w tych samych miejscach, bez panelu', async ({
+    page,
+  }) => {
+    // Wizyta online zapisuje treść automatycznie (ADR-0072) - bez przycisku i bez panelu.
+    await page.goto('/spiewnik')
+    const firstSong = page.locator('.q-page .q-list a.q-item[href^="/spiewnik/"]').first()
+    await expect(firstSong).toBeVisible({ timeout: 15_000 })
+    const songHref = (await firstSong.getAttribute('href')) ?? ''
+    const songTitle = ((await firstSong.locator('.q-item__label').first().textContent()) ?? '').trim()
+    await firstSong.click()
+    await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 })
+
+    await page.goto('/modlitwy')
+    const firstPrayer = page.locator('.q-page .q-list a.q-item[href^="/modlitwy/"]').first()
+    await expect(firstPrayer).toBeVisible({ timeout: 15_000 })
+    const prayerHref = (await firstPrayer.getAttribute('href')) ?? ''
+    const prayerTitle = ((await firstPrayer.locator('.q-item__label').first().textContent()) ?? '').trim()
+    await firstPrayer.click()
+    await expect(page.getByRole('heading', { name: prayerTitle })).toBeVisible({ timeout: 10_000 })
+    await waitForServiceWorker(page)
+
+    await goOffline(page)
+    await page.goto(songHref)
+    await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 })
+    await page.goto(prayerHref)
+    await expect(page.getByRole('heading', { name: prayerTitle })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('nav-zapisane-offline')).toHaveCount(0)
+
+    // Przywrócenie sieci odświeża dane bez utraty treści.
+    await goOnline(page)
+    await page.goto(songHref)
+    await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('network-status-bar')).toBeHidden({ timeout: 15_000 })
+  })
+
   test('świeża karta offline pokazuje czytelny komunikat, nie biały ekran', async ({ page, context }) => {
     // Najpierw instalacja SW i precache (online), potem nowa karta bez stanu
     // aplikacji — dokładnie scenariusz „otwieram link w terenie bez zasięgu".
