@@ -8,7 +8,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="row items-center justify-between">
+  <div v-if="showRegenerate || showScrollBottom" class="row items-center">
     <q-btn
       v-if="showRegenerate"
       flat
@@ -19,6 +19,7 @@ const { t } = useI18n()
       data-testid="assistant-regenerate"
       @click="emit('regenerate')"
     />
+    <q-space />
     <q-btn
       v-if="showScrollBottom"
       round

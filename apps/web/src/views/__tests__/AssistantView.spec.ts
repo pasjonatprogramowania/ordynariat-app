@@ -277,6 +277,21 @@ describe('AssistantView (ADR-0064)', () => {
     expect(sent.filter((m) => m.role === 'user')).toHaveLength(1)
   })
 
+  it('„Nowa rozmowa" po błędzie usuwa baner i nie pokazuje „Wygeneruj ponownie"', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="assistant-regenerate"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(false)
+  })
+
   it('po błędzie „Ponów" nie kasuje szkicu pisanego w polu', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
     vi.spyOn(globalThis, 'fetch')
@@ -293,6 +308,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect((wrapper.get('[data-testid="assistant-input"]').element as HTMLTextAreaElement).value).toBe(
       'Szkic kolejnego pytania',
     )
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('OK.'))
   })
 
   it('lista rozmowy jest regionem dostępnym z klawiatury i ma nazwę', async () => {

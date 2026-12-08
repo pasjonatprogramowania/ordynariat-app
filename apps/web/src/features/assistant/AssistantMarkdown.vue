@@ -24,7 +24,7 @@ const render = (markdown: string): string =>
   )
 
 const copy = async (event: MouseEvent): Promise<void> => {
-  const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-assistant-copy]')
+  const button = event.target instanceof Element ? event.target.closest('[data-assistant-copy]') : null
   const code = button?.parentElement?.querySelector('code')?.textContent
   if (!button || !code) return
   try {
@@ -79,17 +79,30 @@ const copy = async (event: MouseEvent): Promise<void> => {
 .assistant-markdown pre {
   overflow-x: auto;
   margin: 0;
-  padding: 12px;
+  padding: 52px 12px 12px;
   border-radius: 8px;
   background: var(--q-chat-chip-bg);
 }
 .assistant-markdown code {
   font-size: 13px;
 }
-.assistant-markdown > :first-child {
+.vue-llm-markdown > :first-child {
   margin-top: 0;
 }
-.assistant-markdown > :last-child {
+.vue-llm-markdown > :last-child {
   margin-bottom: 0;
+}
+.assistant-markdown a {
+  color: inherit;
+  text-decoration: underline;
+}
+.assistant-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.assistant-markdown img {
+  max-width: 100%;
+  height: auto;
 }
 </style>

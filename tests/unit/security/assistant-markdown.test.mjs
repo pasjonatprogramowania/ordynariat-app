@@ -1,4 +1,4 @@
-// ADR-0065 pkt 4: StreamMarkdown wstawia HTML przez innerHTML, więc wyjście modelu
+// ADR-0066 pkt 4: StreamMarkdown wstawia HTML przez innerHTML, więc wyjście modelu
 // nie może stać się żywym znacznikiem. Sprawdzamy wynik renderu, nie wejście,
 // ORAZ wynik wstawienia do DOM (happy-dom) - sam string nie dowodzi, że parser
 // przeglądarki nie zinterpretuje go jako kodu.

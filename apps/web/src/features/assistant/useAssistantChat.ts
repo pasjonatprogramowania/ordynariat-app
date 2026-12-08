@@ -29,7 +29,9 @@ export function useAssistantChat(options: AssistantChatOptions) {
   // Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
   const canSend = computed(() => chat.isRestored.value && !busy.value && chat.input.value.trim().length > 0)
   const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
-  const showRegenerate = computed(() => !busy.value && visible.value.at(-1)?.role === 'assistant')
+  const showRegenerate = computed(
+    () => !busy.value && !chat.error.value && visible.value.at(-1)?.role === 'assistant',
+  )
   // Przewijanie zostaje na dole, dopóki użytkownik sam nie przewinie w górę (vue-llm).
   const { container, isAtBottom, scrollToBottom } = useAutoScroll({ threshold: 48 })
 
@@ -49,6 +51,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
   }
   const newConversation = (): void => {
     chat.stop()
+    chat.clearError()
     chat.setMessages([])
   }
   // Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
