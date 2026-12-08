@@ -179,7 +179,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Skanujemy etap `node-base` (npm 11 bez podatnego cross-spawn, ADR-0058),
-      # a nie surowy node:22-alpine z CVE-2026-137199.
+      # a nie surowy node:24-alpine (ADR-0065).
       - name: Zbuduj bazę node (stage node-base)
         run: >-
           docker build --target node-base
