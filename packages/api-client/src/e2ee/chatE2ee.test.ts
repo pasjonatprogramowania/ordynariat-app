@@ -226,6 +226,9 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(await bob.decrypt('room1', { ...m, author: 'alice' })).toBe('po naprawie')
   })
 
+  // Budżet 20 s, nie domyślne 5 s: test generuje klucze dla czterech klientów i robi trzy
+  // rotacje. Przed zmianą dwa z trzech przebiegów izolowanych przekroczyły 5 s (5191 ms,
+  // 5088 ms); po zmianie trzy przebiegi: 4369–4592 ms. Asercje bez zmian.
   it('zatruta kopia STARSZEJ wersji nie blokuje pokoju: wiersz usunięty, dystrybucja reszty działa', async () => {
     server.members.room1 = ['alice', 'bob', 'carol']
     const [alice, bob, carol, dave] = ['alice', 'bob', 'carol', 'dave'].map((u) => mkClient(server, u))
@@ -253,7 +256,7 @@ describe('ChatE2ee (ADR-0060)', () => {
 
     await alice!.prepareRoom('room1') // ponowne opakowanie v1 dla Boba
     expect(await bob!.decrypt('room1', { ...old, author: 'alice' })).toBe('historia v1')
-  })
+  }, 20_000)
 
   it('odszyfrowanie z zatrutą kopią usuwa wiersz, żeby dystrybutor mógł go odtworzyć', async () => {
     const alice = mkClient(server, 'alice')
