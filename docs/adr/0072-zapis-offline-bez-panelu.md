@@ -39,10 +39,11 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    usuwamy wpis o najstarszym `savedAt`, a każde otwarcie go odświeża. Istniejące przypięte wpisy
    zostają bez zmian, więc użytkownik nic nie traci przy aktualizacji.
 
-3. **Widoki offline czytają migawkę po slugu i pielgrzymce.** Fallback w `SongView`/`PrayerView`
-   bierze wpis tylko wtedy, gdy `pilgrimage` pieśni równa się aktywnej pielgrzymce (gdy pielgrzymki
-   nie ma, czyli tryb publiczny, slug wystarcza). Dzięki temu zmiana pielgrzymki offline nie pokazuje
-   cudzych treści.
+3. **Widoki offline czytają migawkę po slugu i pielgrzymce.** Klucz wpisu to `pielgrzymka:slug`, więc ta
+   sama pieśń z dwóch pielgrzymek nie nadpisuje się. Fallback w `SongView`/`PrayerView` bierze wpis tylko
+   wtedy, gdy `pilgrimage` pieśni równa się aktywnej pielgrzymce (gdy pielgrzymki nie ma, czyli tryb
+   publiczny, slug wystarcza). Dzięki temu zmiana pielgrzymki offline nie pokazuje cudzych treści.
+   Wpisy ze starego formatu (klucz = sam slug) są przepisywane pod nowy klucz przy odczycie.
 
 4. **Synchronizacja tła dla treści pielgrzymki.** Gdy jest sieć i użytkownik jest zalogowany,
    przy starcie aplikacji i po odzyskaniu sieci odświeżamy plan, wydarzenia, punkty mapy, aktualności
@@ -63,6 +64,9 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    „Brak połączenia - pokazujemy dane zapisane na urządzeniu”). Ekrany treści nie pokazują
    osobnego komunikatu „brak połączenia”. Wyjątek: pusty stan przy pierwszym wejściu bez wcześniejszego
    zapisu, z komunikatem zamiast pustego ekranu.
+   **Otwarte:** `ContactView`, `DocumentsView` i `DriveView` po nieudanym żądaniu pokazują jeszcze
+   baner `offline.banner` przy danych z zapisu (`offlineFallback`). Ten baner mówi o źródle danych, nie
+   o łączności, ale tekstem dubluje `NetworkStatusBar`. Usunięcie albo zostawienie to decyzja właściciela.
 
 ## Konsekwencje
 
