@@ -1,43 +1,62 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { QBadge, QRouteTab, QTabs, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { reactive } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import pl from '@/locales/pl.json'
 import { chatUnreadTotal } from '@/stores/chatUnread'
+import { usePinnedTabsStore } from '@/stores/pinnedTabs'
+import { NAV_TABS } from '../navTabs'
 import BottomNav from '../components/BottomNav.vue'
+
+const session = reactive({ isAuthenticated: true })
+const feedback = reactive({ anonymousEnabled: false })
+
+vi.mock('@/stores/session', () => ({ useSessionStore: () => session }))
+vi.mock('@/stores/feedback', () => ({ useFeedbackStore: () => feedback }))
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
+/** Trasy z rejestru zakładek, żeby każda pozycja paska dało się rozwiązać. */
 const makeRouter = () =>
   createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/plan', name: 'plan', component: { template: '<div />' } },
-      { path: '/modlitwy', name: 'modlitwy', component: { template: '<div />' } },
-      { path: '/spiewnik', name: 'spiewnik', component: { template: '<div />' } },
-      { path: '/mapa', name: 'mapa', component: { template: '<div />' } },
-      { path: '/chat', name: 'chat', component: { template: '<div />' } },
+      ...NAV_TABS.map((t) => ({ path: `/${t.id}`, name: t.id, component: { template: '<div />' } })),
       { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
     ],
   })
 
+/** Jedna instancja Pinii dla komponentu i dla testu - inaczej store byłby inny. */
 const mountNav = async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const router = makeRouter()
   await router.push('/plan')
   await router.isReady()
   const wrapper = mount(BottomNav, {
-    global: { plugins: [Quasar, i18n, router], components: { QTabs, QRouteTab, QBadge } },
+    global: {
+      plugins: [Quasar, i18n, router, pinia],
+      components: { QTabs, QRouteTab, QBadge },
+    },
   })
   await flushPromises()
   return wrapper
 }
 
-describe('BottomNav', () => {
-  beforeEach(() => {
-    chatUnreadTotal.value = 0
-  })
+const labelsOf = (wrapper: ReturnType<typeof mount>) =>
+  wrapper.findAll('[data-testid="bottom-nav"] .q-tab').map((t) => t.text().trim())
 
+beforeEach(() => {
+  localStorage.clear()
+  session.isAuthenticated = true
+  feedback.anonymousEnabled = false
+  chatUnreadTotal.value = 0
+})
+
+describe('BottomNav', () => {
   it('umieszcza Modlitwy bezpośrednio obok Śpiewnika z zachowaniem 44px pola dotykowego', async () => {
     const wrapper = await mountNav()
 
@@ -63,8 +82,7 @@ describe('BottomNav', () => {
   it('pokazuje licznik nieprzeczytanych przy ikonie czatu', async () => {
     chatUnreadTotal.value = 7
     const wrapper = await mountNav()
-    const badge = wrapper.get('[data-testid="bottom-nav-chat-badge"]')
-    expect(badge.text()).toBe('7')
+    expect(wrapper.get('[data-testid="bottom-nav-chat-badge"]').text()).toBe('7')
   })
 
   it('obcina licznik do 99+ przy bardzo dużej liczbie', async () => {
@@ -82,5 +100,56 @@ describe('BottomNav', () => {
     await wrapper.vm.$router.push('/logowanie')
     await flushPromises()
     expect(wrapper.find('.q-tab--active').exists()).toBe(false)
+  })
+
+  it('gość widzi tylko zakładki publiczne z przypięć', async () => {
+    session.isAuthenticated = false
+    const wrapper = await mountNav()
+    expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
+  })
+
+  it('pokazuje zakładkę przypiętą w ustawieniach bez przeładowania strony', async () => {
+    const wrapper = await mountNav()
+    expect(labelsOf(wrapper)).not.toContain(pl.nav.translator)
+
+    const store = usePinnedTabsStore()
+    // Plan jest przypięty domyślnie, więc to odpięcie zwalnia miejsce pod Tłumacza.
+    expect(store.togglePin('plan')).toMatchObject({ ok: true })
+    expect(store.togglePin('tlumacz')).toMatchObject({ ok: true })
+    await flushPromises()
+    // Kolejność paska wynika z menu: Tłumacz jest w sekcji ogólnej, przed Plan.
+    expect(labelsOf(wrapper)).toEqual([
+      pl.nav.translator,
+      pl.nav.prayers,
+      pl.nav.songbook,
+      pl.nav.map,
+      pl.nav.chat,
+    ])
+  })
+
+  it('znika z paska po utracie dostępu (wylogowanie)', async () => {
+    const wrapper = await mountNav()
+    expect(labelsOf(wrapper)).toContain(pl.nav.plan)
+
+    session.isAuthenticated = false
+    await flushPromises()
+    expect(labelsOf(wrapper)).not.toContain(pl.nav.plan)
+    expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
+  })
+
+  it('gość dostaje własny pasek, gdy zalogowany przypiął tylko zakładki wymagające logowania', async () => {
+    const wrapper = await mountNav()
+    const store = usePinnedTabsStore()
+    // Zostawiamy tylko Plan (wymaga logowania), odpinając resztę - minimum 1 jest zachowane.
+    store.togglePin('spiewnik')
+    store.togglePin('mapa')
+    store.togglePin('chat')
+    store.togglePin('modlitwy')
+    await flushPromises()
+    expect(labelsOf(wrapper)).toEqual([pl.nav.plan])
+
+    session.isAuthenticated = false
+    await flushPromises()
+    expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
   })
 })

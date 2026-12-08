@@ -5,6 +5,7 @@ import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { FONT_SCALES, MAP_HEIGHT_DEFAULT, MAP_HEIGHT_MAX, MAP_HEIGHT_MIN, useUiStore } from '@/stores/ui'
 import { isPushSupported } from '@/pwa/push'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
+import BottomNavSettings from '@/features/settings/components/BottomNavSettings.vue'
 
 const { t } = useI18n()
 const ui = useUiStore()
@@ -26,7 +27,7 @@ const onMapHeightInput = (value: number | null): void => {
         <q-icon name="mdi-theme-light-dark" color="primary" size="28px" />
         <div class="col">
           <h2 class="text-body1 text-weight-bold q-ma-none">{{ t('settings.theme') }}</h2>
-          <p class="text-body2">{{ ui.dark ? t('settings.themeDark') : t('settings.themeLight') }}</p>
+          <p class="text-body1">{{ ui.dark ? t('settings.themeDark') : t('settings.themeLight') }}</p>
         </div>
         <q-btn outline color="primary" no-caps :label="t('settings.toggleTheme')" @click="ui.toggleDark()" />
       </div>
@@ -86,6 +87,8 @@ const onMapHeightInput = (value: number | null): void => {
         @click="ui.setMapHeight(MAP_HEIGHT_DEFAULT)"
       />
     </q-card>
+
+    <BottomNavSettings />
 
     <q-card v-if="pushAvailable && pilgrimage.active?.id" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">

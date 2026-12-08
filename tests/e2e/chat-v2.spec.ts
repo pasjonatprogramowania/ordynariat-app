@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { findPilgrimageId } from './helpers/auth'
+import { findPilgrimageId, loginAs, uniqueEmail } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
 
 interface DemoAuthResult {
@@ -92,6 +92,9 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
   test('BottomNav ma Modlitwy obok Śpiewnika z polami dotykowymi >= 44px', async ({ page }) => {
     const errors = attachErrorListeners(page)
     await page.setViewportSize({ width: 390, height: 844 })
+    // Pięć zakładek na pasku to domyślny zestaw zalogowanego pielgrzyma (issue #365):
+    // gość widzi tylko zakładki publiczne, więc logujemy się przez OTP jak w login-otp.spec.ts.
+    await loginAs(page, uniqueEmail('e2e-chat-nav'))
     await page.goto('/spiewnik')
 
     const nav = page.getByTestId('bottom-nav')
