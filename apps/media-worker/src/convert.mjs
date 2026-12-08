@@ -1,4 +1,4 @@
-// Konwersja nagrań do AAC m4a (ADR-0065). Zero zależności: tylko wbudowane moduły Node.
+// Konwersja nagrań do AAC m4a (ADR-0069). Zero zależności: tylko wbudowane moduły Node.
 // ffmpeg/ffprobe uruchamiane są przez execFile z tablicą argumentów — nigdy przez powłokę.
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'

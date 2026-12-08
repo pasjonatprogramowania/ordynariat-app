@@ -602,6 +602,17 @@ curl -sS "$BASE/api/collections/pilgrimage_documents/records?perPage=1" \
   --oauth2-bearer "$TOKEN"
 ```
 
+### drive_links
+
+```bash
+# api-example: drive-links-list
+# expected: 200
+# Linki do dysku (Google Drive, OneDrive) - API zwraca tylko linki ogólne i grup
+# zalogowanego pielgrzyma (ADR-0068).
+curl -sS "$BASE/api/collections/drive_links/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100" \
+  --oauth2-bearer "$TOKEN"
+```
+
 ### user_points
 
 ```bash
@@ -677,7 +688,7 @@ curl -sS "$BASE/api/collections/push_worker/records?perPage=10" \
 ```bash
 # api-example: media-worker-list
 # expected: 200
-# Konto techniczne workera konwersji nagrań (ADR-0065). Lista wymaga superusera;
+# Konto techniczne workera konwersji nagrań (ADR-0069). Lista wymaga superusera;
 # worker loguje się auth-with-password z PB_MEDIA_WORKER_*.
 curl -sS "$BASE/api/collections/media_worker/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
@@ -688,7 +699,7 @@ curl -sS "$BASE/api/collections/media_worker/records?perPage=10" \
 ```bash
 # api-example: recording-categories-list
 # expected: 200
-# Kategorie nagrań (ADR-0065). Pielgrzym widzi kategorie wspólne i swojej pielgrzymki;
+# Kategorie nagrań (ADR-0069). Pielgrzym widzi kategorie wspólne i swojej pielgrzymki;
 # zapis wyłącznie superadmin albo admin własnej pielgrzymki.
 curl -sS "$BASE/api/collections/recording_categories/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
@@ -699,7 +710,7 @@ curl -sS "$BASE/api/collections/recording_categories/records?perPage=10" \
 ```bash
 # api-example: recordings-list
 # expected: 200
-# Nagrania (ADR-0065). Pielgrzym widzi wyłącznie status `ready`; administracja
+# Nagrania (ADR-0069). Pielgrzym widzi wyłącznie status `ready`; administracja
 # tworzy i ponawia `pending`, a worker wykonuje przejścia `pending -> processing -> ready | failed`.
 curl -sS "$BASE/api/collections/recordings/records?perPage=10" \
   --oauth2-bearer "$TOKEN"
@@ -710,7 +721,7 @@ curl -sS "$BASE/api/collections/recordings/records?perPage=10" \
 ```bash
 # api-example: recording-sources-list
 # expected: 200
-# Oryginał nagrania (ADR-0065), osobna kolekcja z plikiem `protected`. Czytają ją
+# Oryginał nagrania (ADR-0069), osobna kolekcja z plikiem `protected`. Czytają ją
 # superadmin, admin własnej pielgrzymki i worker; pielgrzym nie dostaje pliku źródłowego.
 curl -sS "$BASE/api/collections/recording_sources/records?perPage=10" \
   --oauth2-bearer "$TOKEN"

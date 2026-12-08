@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): admin zmienia nagrania i oryginały tylko we własnej
+// Nagrania (ADR-0069): admin zmienia nagrania i oryginały tylko we własnej
 // pielgrzymce. Reguła `updateRule` ocenia rekord sprzed zmiany, więc samo
 // przeniesienie do cudzej kategorii (albo podpięcie oryginału do cudzego
 // nagrania) przeszłoby regułę. Ten hook sprawdza nowe wartości przed zapisem.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Nagrania audio w panelu organizatora (ADR-0065): kategorie, wgrywanie, status konwersji,
+ * Nagrania audio w panelu organizatora (ADR-0069): kategorie, wgrywanie, status konwersji,
  * ponawianie błędów, kolejność i zaznaczanie wielu nagrań (wzorzec ParticipantsView, AGENTS §8.5).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -42,7 +42,7 @@ const uploading = ref(false)
 /** Blokada przestawiania kolejności - dwa szybkie kliknięcia nie mogą wysłać sprzecznych zapisów. */
 const sortBusy = ref(false)
 
-/** Kategorie wspólne (`pilgrimage` puste) zarządza wyłącznie superadmin (ADR-0065 pkt 4). */
+/** Kategorie wspólne (`pilgrimage` puste) zarządza wyłącznie superadmin (ADR-0069 pkt 4). */
 const isSuperadmin = computed(() => session.isSuperadmin === true)
 const selectedCategory = computed(
   () => categories.value.find((category) => category.id === selectedCategoryId.value) ?? null,

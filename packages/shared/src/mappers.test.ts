@@ -721,12 +721,12 @@ describe('rekordy niezgodne z kontraktem', () => {
     expect(toMapRoute({ id: 'r1', pilgrimage: 'p1', name: 'Szlak' }).ok).toBe(false)
   })
 
-  it('odrzuca nagranie ze statusem spoza listy (ADR-0065)', () => {
+  it('odrzuca nagranie ze statusem spoza listy (ADR-0069)', () => {
     expect(toRecording({ id: 'n1', category: 'c1', title: 'Stacja I', status: 'done' }).ok).toBe(false)
   })
 })
 
-describe('nagrania (ADR-0065)', () => {
+describe('nagrania (ADR-0069)', () => {
   it('mapuje nagranie gotowe do odtworzenia', () => {
     const recording = toRecording({
       id: 'n1',

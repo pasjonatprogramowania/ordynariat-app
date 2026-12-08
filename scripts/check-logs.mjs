@@ -20,6 +20,10 @@ const EXCLUDED_DIRS = new Set([
   '.vite-tmp',
   '.tmp-tests',
   '.serena',
+  '.worktree',
+  '.worktrees',
+  // Zawiera natywne worktree Claude Code (.claude/worktrees) z kodem innych gałęzi.
+  '.claude',
   'src-cordova',
 ])
 
@@ -44,7 +48,7 @@ const SOURCE_EXT = /\.(?:js|mjs|cjs|ts|mts|vue)$/
 const TOKEN_QUERY_ALLOWED = [
   /^packages\/api-client\/src\/client\.ts$/,
   // Worker pobiera chroniony oryginał przez fetch, ale PocketBase wymaga tokenu
-  // pliku w query; URL nie trafia do logów (błędy podają tylko status). ADR-0065.
+  // pliku w query; URL nie trafia do logów (błędy podają tylko status). ADR-0069.
   /^apps\/media-worker\/src\/worker\.mjs$/,
 ]
 

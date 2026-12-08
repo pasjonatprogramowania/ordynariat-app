@@ -14,8 +14,38 @@ import {
   parseBodySegments,
   attachmentEntries,
   hasLockedAttachments,
+  getDirectPeerId,
 } from './chat.js'
-import type { ChatMessage } from '@ordynariat/shared'
+import type { ChatMessage, ChatRoom } from '@ordynariat/shared'
+
+describe('getDirectPeerId (issue #370: awatar rozmówcy w DM)', () => {
+  const dm = (dmParticipants: string[]): ChatRoom => ({
+    id: 'r-dm',
+    pilgrimage: 'pg1',
+    roomType: 'direct',
+    dmParticipants,
+    name: '',
+  })
+
+  it('zwraca uid rozmówcy w rozmowie 1-na-1', () => {
+    expect(getDirectPeerId(dm(['u-me', 'u-2']), 'u-me')).toBe('u-2')
+  })
+
+  it('bez zalogowanego użytkownika nie zgaduje rozmówcy', () => {
+    expect(getDirectPeerId(dm(['u-me', 'u-2']), '')).toBeUndefined()
+  })
+
+  it('zwraca undefined dla pokoju grupowego', () => {
+    const group: ChatRoom = { ...dm(['u-me', 'u-2']), roomType: 'pilgrimage' }
+
+    expect(getDirectPeerId(group, 'u-me')).toBeUndefined()
+  })
+
+  it('zwraca undefined bez pokoju albo bez rozmówcy', () => {
+    expect(getDirectPeerId(null, 'u-me')).toBeUndefined()
+    expect(getDirectPeerId(dm(['u-me', '']), 'u-me')).toBeUndefined()
+  })
+})
 
 describe('chat UI utils', () => {
   it('klasyfikuje załączniki dowolnego typu i mieszane listy plików', () => {

@@ -4,6 +4,7 @@ import { createPocketBaseClient } from './client.js'
 import { COLLECTIONS } from '@ordynariat/shared'
 import {
   AccessLogsRepository,
+  DriveLinksRepository,
   EventsRepository,
   FavoritesRepository,
   FeedbackRepository,
@@ -1053,5 +1054,39 @@ describe('użytkownicy (akcje zbiorcze)', () => {
       expect(searched.data.items).toHaveLength(1)
       expect(searched.data.items[0]?.slug).toBe('barka')
     }
+  })
+})
+
+describe('drive_links', () => {
+  it('pobiera wszystkie strony, nie tylko pierwszą setkę', async () => {
+    const record = (id: string) => ({
+      id,
+      pilgrimage: 'p1',
+      description: `Link ${id}`,
+      url: `https://example.com/${id}`,
+      groups: [],
+      sort_order: 1,
+      created: '2026-01-01 00:00:00.000Z',
+      updated: '2026-01-01 00:00:00.000Z',
+    })
+    const first = Array.from({ length: 200 }, (_, i) => record(`d${i}`))
+    const second = [record('d200')]
+    const { calls } = installFetch((call) => {
+      const page = Number(new URL(call.url).searchParams.get('page') ?? '1')
+      return jsonResponse({
+        page,
+        perPage: 200,
+        totalItems: 201,
+        totalPages: 2,
+        items: page === 1 ? first : second,
+      })
+    })
+
+    const result = await new DriveLinksRepository(client()).list('p1')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data).toHaveLength(201)
+    expect(calls).toHaveLength(2)
+    expect(new URL(calls[1]?.url ?? '').searchParams.get('page')).toBe('2')
   })
 })

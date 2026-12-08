@@ -1,4 +1,4 @@
-// Wgrywanie nagrań przez panel organizatora (ADR-0065): rekord, potem oryginał; przy błędzie bez sierot.
+// Wgrywanie nagrań przez panel organizatora (ADR-0069): rekord, potem oryginał; przy błędzie bez sierot.
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_SOURCE_BYTES, uploadRecordings, type UploadRecordingsRepo } from '../uploadRecordings'
 

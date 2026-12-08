@@ -1,4 +1,4 @@
-// Repozytorium nagrań (ADR-0065): filtry widoczności, adres audio bez tokenu, ponawianie konwersji.
+// Repozytorium nagrań (ADR-0069): filtry widoczności, adres audio bez tokenu, ponawianie konwersji.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPocketBaseClient } from './client.js'
 import { RecordingsRepository } from './repositories.js'
@@ -19,7 +19,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('RecordingsRepository (ADR-0065)', () => {
+describe('RecordingsRepository (ADR-0069)', () => {
   it('kategorie: wspólne i przypisane do pielgrzymki, posortowane', async () => {
     const { calls } = installFetch(() => listBody([]))
 

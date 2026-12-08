@@ -78,7 +78,7 @@ services:
       # w kolekcji push_worker przy starcie; worker nie jest superuserem.
       PB_WORKER_EMAIL: '${PB_WORKER_EMAIL:-}'
       PB_WORKER_PASSWORD: '${PB_WORKER_PASSWORD:-}'
-      # Konto techniczne konwersji nagrań (ADR-0065): kolekcja media_worker.
+      # Konto techniczne konwersji nagrań (ADR-0069): kolekcja media_worker.
       PB_MEDIA_WORKER_EMAIL: '${PB_MEDIA_WORKER_EMAIL:-}'
       PB_MEDIA_WORKER_PASSWORD: '${PB_MEDIA_WORKER_PASSWORD:-}'
       PB_URL: 'http://127.0.0.1:8090'
@@ -189,7 +189,7 @@ services:
     networks:
       - ordynariat
 
-  # Konwersja nagrań do AAC m4a (ADR-0065). Osobny proces, żeby ffmpeg nie
+  # Konwersja nagrań do AAC m4a (ADR-0069). Osobny proces, żeby ffmpeg nie
   # konkurował z bazą o pamięć kontenera api. Bez portów - proces roboczy.
   media-worker:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-media-worker:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'

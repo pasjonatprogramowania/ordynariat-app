@@ -6,7 +6,7 @@
  * Fokus: każdy interaktywny element `/plan` ma widoczny obrys.
  */
 import { expect, test } from '@playwright/test'
-import { expectNoSeriousViolations, scanPage } from './helpers/axe'
+import { expectNoSeriousViolations, scanPage, setTheme } from './helpers/axe'
 import { loginAs, uniqueEmail } from './helpers/auth'
 
 const ROUTES = [
@@ -36,6 +36,18 @@ test.describe('a11y: skan tras', () => {
     }
   }
 
+  test('/mapa po zalogowaniu: brak naruszeń serious/critical', async ({ page }) => {
+    await loginAs(page, uniqueEmail('e2e-a11y-map'))
+
+    for (const theme of ['light', 'dark'] as const) {
+      await page.goto('/mapa')
+      await setTheme(page, theme)
+      await expect(page.getByTestId('map-canvas')).toBeVisible()
+      const results = await scanPage(page)
+      expectNoSeriousViolations(results)
+    }
+  })
+
   test('fokus jest widoczny na elementach interaktywnych /plan', async ({ page }) => {
     // `/plan` wymaga sesji (guard przekierowuje gościa na logowanie).
     await loginAs(page, uniqueEmail('e2e-a11y-focus'))
@@ -49,6 +61,42 @@ test.describe('a11y: skan tras', () => {
       return `${style.outlineWidth} ${style.outlineStyle} ${style.boxShadow}`
     })
     expect(outline).not.toBe('0px none none')
+  })
+
+  test('dokument ma język polski', async ({ page }) => {
+    await page.goto('/logowanie')
+    await expect(page.getByTestId('login-email-input')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('pl')
+  })
+
+  test('skip link prowadzi do treści', async ({ page }) => {
+    await page.goto('/logowanie')
+    await expect(page.getByTestId('login-email-input')).toBeVisible()
+    await page.keyboard.press('Tab')
+    const skip = page.getByRole('link', { name: 'Przejdź do treści' })
+    await expect(skip).toBeFocused()
+    await expect(skip).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#main-content$/)
+  })
+
+  test('treść modlitwy ma co najmniej 16 px', async ({ page }) => {
+    await page.goto('/modlitwy')
+    const link = page.locator('a[href*="/modlitwy/"]').first()
+    await expect(link).toBeVisible()
+    await link.click()
+    const section = page.locator('.prayer-section').first()
+    await expect(section).toBeVisible()
+    const fontSize = await section.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
+    expect(fontSize).toBeGreaterThanOrEqual(16)
+  })
+
+  test('nowe konto: baner planu ma kontrast AA', async ({ page }) => {
+    await loginAs(page, uniqueEmail('e2e-a11y-plan-banner'))
+    await page.goto('/plan')
+    await expect(page.getByTestId('plan-awaiting-assignment')).toBeVisible()
+    const results = await scanPage(page, { theme: 'light' })
+    expectNoSeriousViolations(results)
   })
 
   test('szuflada: Esc zamyka i zwraca fokus na przycisk menu', async ({ page }) => {

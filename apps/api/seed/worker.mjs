@@ -1,6 +1,6 @@
 // S-09: konta techniczne workerów w dedykowanych kolekcjach auth (bez superusera).
 // - `push_worker`   z PB_WORKER_EMAIL / PB_WORKER_PASSWORD (ADR-0012),
-// - `media_worker`  z PB_MEDIA_WORKER_EMAIL / PB_MEDIA_WORKER_PASSWORD (ADR-0065).
+// - `media_worker`  z PB_MEDIA_WORKER_EMAIL / PB_MEDIA_WORKER_PASSWORD (ADR-0069).
 // Uruchamiane przez docker-entrypoint.sh po migracjach, gdy ustawiono którąkolwiek
 // parę. Idempotentne: zmiana hasła w .env i restart API rotuje poświadczenie.
 // Hasła nie trafiają do logów.

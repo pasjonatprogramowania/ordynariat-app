@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ChatDirectoryEntry } from '@ordynariat/shared'
 import {
-  QAvatar,
   QBtn,
   QCard,
   QCardActions,
@@ -16,7 +15,7 @@ import {
   QList,
 } from 'quasar'
 import { computed, ref } from 'vue'
-import { roomInitials } from '../../utils/chat.js'
+import UserAvatar from '../UserAvatar.vue'
 import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
@@ -106,9 +105,7 @@ const pick = (userId: string) => {
             @click="pick(person.userId)"
           >
             <QItemSection avatar>
-              <QAvatar size="42px" class="chat-room-avatar">
-                {{ roomInitials(person.displayName) }}
-              </QAvatar>
+              <UserAvatar :uid="person.userId" :name="person.displayName" size="42px" decorative />
             </QItemSection>
             <QItemSection>
               <QItemLabel class="text-weight-medium">{{ person.displayName }}</QItemLabel>

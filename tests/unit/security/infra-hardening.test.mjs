@@ -116,7 +116,7 @@ test('media-worker jest publikowany i nie jest budowany na produkcji', () => {
   assert.match(dockerfile, /FROM node:22-alpine@sha256:[0-9a-f]{64}/)
   // Proces z dostępem do oryginałów nie działa jako root.
   assert.match(dockerfile, /USER node/)
-  // Obraz publikuje binaria GPLv3 - nota licencyjna musi być w środku (ADR-0065).
+  // Obraz publikuje binaria GPLv3 - nota licencyjna musi być w środku (ADR-0069).
   assert.match(dockerfile, /COPY THIRD_PARTY_NOTICES\.md/)
   assert.match(read('apps/media-worker/THIRD_PARTY_NOTICES.md'), /GPL-3\.0-or-later/)
 })

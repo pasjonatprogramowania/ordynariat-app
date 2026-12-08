@@ -22,7 +22,7 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | `npm run test -- --project shared` | jeden projekt Vitest | `npm ci` |
 | `npm run test:watch` | tryb watch | `npm ci` |
 | `npm run test:coverage` | pokrycie v8 + bramka `scripts/check-coverage.mjs` | `npm ci` |
-| `npm run test:integration` | `node:test` + testy `*.integration.spec.ts`; harness sam startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.5) |
+| `npm run test:integration` | `node:test` (pliki `*.test.mjs`) + Vitest (`vitest.integration.config.ts`); harness startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.5) |
 | `npm run test:e2e` | Playwright | pełny stos (web + admin + API + Caddy) |
 | `node scripts/check-seeds.mjs` | skan PII i sekretów | `npm ci` |
 | `node scripts/check-mocks-vs-api.mjs` | zgodność fikstur MSW z API | działające API + konto admina |
@@ -63,6 +63,6 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | Obszar | Stan | Następny krok |
 | --- | --- | --- |
 | Pokrycie `apps/api/hooks` | Hooki działają w JSVM PocketBase — V8 coverage nie jest dostępny. Pokrycie behawioralne zapewniają testy integracyjne. | Osobne narzędzie/ADR, jeśli próg liniowy dla hooków ma być egzekwowany. |
-| E2E w CI | Stos compose z Caddy jest gotowy (Z-16). Aktywne są smoke/security; scenariusze Z-18 (login, zapis, panel, offline, axe, performance) mają jawny `test.skip` do czasu seeda kont i zgodności `data-testid` z realnym UI. | Follow-up T-10: dodać seed kont testowych, dopasować selektory i usunąć `test.skip`. |
+| E2E w CI | Stos compose z Caddy jest gotowy (Z-16), a CI seeduje dane i konta. W Chromium aktywne są OTP, zapis, offline, axe, smoke/security i panel admina; Pixel 7 pokrywa `mobile` i `smoke`. Poza bramką pozostają: WebKit/mobile-safari (#397), pomiary T-16 (#393) i scenariusze czatu E2EE i czatu v2 wymagające demo-login (#395). | Uruchomić WebKit w jobie scheduled i objąć wymagane skipy gate'em, który failuje przy pominięciu (AT-02). |
 | Fikstura a model | Fikstura rośnie razem z modelem; brak pola zatrzymuje seed (zamierzone). | Aktualizować fiksturę w tym samym PR co migrację. |
 | Nieużywane klucze i18n | 59 kluczy z przyszłych zadań ma jawną rezerwę w `tests/unit/i18n/keys.spec.ts`; nowy martwy klucz failuje. | Właściciele F-07/Z-12/E3-* usuwają wpisy po dowiezieniu funkcji. |

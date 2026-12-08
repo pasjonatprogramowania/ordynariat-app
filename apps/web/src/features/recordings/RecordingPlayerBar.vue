@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Pasek odtwarzacza nagrań (ADR-0065). Komponent tylko prezentuje stan
+ * Pasek odtwarzacza nagrań (ADR-0069). Komponent tylko prezentuje stan
  * i zgłasza akcje; stan odtwarzania trzyma `useAudioPlayer` w widoku.
  */
 import { useI18n } from 'vue-i18n'

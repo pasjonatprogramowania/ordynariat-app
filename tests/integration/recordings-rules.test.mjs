@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): schemat i reguły dostępu.
+// Nagrania (ADR-0069): schemat i reguły dostępu.
 //
 // - `recording_categories` i `recordings`: pielgrzym widzi tylko `ready`
 //   swojej pielgrzymki i kategorie wspólne; admin zapisuje tylko we własnej
@@ -154,7 +154,7 @@ test('schemat: kolekcje, pola i ochrona pliku źródłowego', async () => {
   assert.deepEqual([...status.values].sort(), ['failed', 'pending', 'processing', 'ready'])
   const audio = recFields.find((f) => f.name === 'audio')
   assert.equal(audio.type, 'file')
-  assert.equal(audio.protected, false, 'audio jest publiczne po URL (ADR-0065), dostęp przez reguły listy')
+  assert.equal(audio.protected, false, 'audio jest publiczne po URL (ADR-0069), dostęp przez reguły listy')
 
   const src = await api('GET', '/api/collections/recording_sources', su)
   assert.equal(src.status, 200)

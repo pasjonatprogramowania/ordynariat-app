@@ -93,11 +93,18 @@ export async function runChatOnce({ client, sender, logger = console, now = Date
     try {
       if ((entry.attempts || 0) >= CHAT_MAX_ATTEMPTS) continue
       const userId = entry.user
-      let subs = []
+      let subs
       try {
         subs = await client.listSubscriptionsByUser(userId)
-      } catch {
-        subs = []
+      } catch (err) {
+        chatFailed += 1
+        const message = err?.message ?? String(err)
+        try {
+          await client.updateChatFailure(entry.id, (entry.attempts || 0) + 1, message)
+        } catch {
+          /* ignore */
+        }
+        continue
       }
       if (!subs || subs.length === 0) {
         try {

@@ -1,8 +1,8 @@
 /**
- * Nagrania (ADR-0065): upload w panelu → konwersja workera → odtwarzanie → pobranie offline.
+ * Nagrania (ADR-0069): upload w panelu → konwersja workera → odtwarzanie → pobranie offline.
  *
  * Wymaga pełnego stosu (Caddy + API + media-worker) i konta `E2E_ADMIN_EMAIL`.
- * Plik wejściowy generujemy w teście (WAV z ciszą) — ADR-0065 nie trzyma
+ * Plik wejściowy generujemy w teście (WAV z ciszą) — ADR-0069 nie trzyma
  * dużego fixture'a audio w repo.
  */
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test'

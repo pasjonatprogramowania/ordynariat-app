@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): oryginał nagrania (WAV, FLAC, OGG, M4A, MP3) wgrany
+// Nagrania (ADR-0069): oryginał nagrania (WAV, FLAC, OGG, M4A, MP3) wgrany
 // przez administrację. Plik jest `protected` (wymaga tokenu) i czytelny tylko
 // dla admina pielgrzymki nagrania oraz dla konta `media_worker` (konwersja).
 // `cascadeDelete`: usunięcie nagrania kasuje oryginał.

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { CHORD_DICTIONARY } from '@ordynariat/shared'
 import ChordDiagram from '@ordynariat/ui/ChordDiagram.vue'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
@@ -26,6 +26,9 @@ import i18n from '@/i18n'
 import { useLibraryStore } from '@/stores/library'
 import { useOfflineStore } from '@/stores/offline'
 import SongView from '../SongView.vue'
+
+// Quasar zostawia timery przejść; bez odmontowania potrafią strzelić po zakończeniu testu.
+enableAutoUnmount(afterEach)
 
 /** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
 const surfacesCssPath = [

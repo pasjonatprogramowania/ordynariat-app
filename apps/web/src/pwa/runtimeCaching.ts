@@ -37,6 +37,7 @@ export const PERSONAL_COLLECTIONS = [
   'user_points',
   'push_subscriptions',
   'consents',
+  'drive_links',
   'email_messages',
   'access_logs',
   'data_requests',
@@ -56,12 +57,12 @@ export const CACHE_NAMES = {
   api: `${API_CACHE_PREFIX}v1`,
   fonts: 'ordynariat-fonts-v1',
   onnxRuntime: 'ordynariat-onnx-runtime-v1',
-  /** Pobrane nagrania audio (ADR-0065). Zgodne z `RECORDINGS_CACHE` w `features/recordings`. */
+  /** Pobrane nagrania audio (ADR-0069). Zgodne z `RECORDINGS_CACHE` w `features/recordings`. */
   recordingsAudio: 'recordings-audio',
 } as const
 
 /**
- * Audio nagrań (ADR-0065): tylko pliki wynikowe `recordings.audio`.
+ * Audio nagrań (ADR-0069): tylko pliki wynikowe `recordings.audio`.
  * Oryginał w `recording_sources` ma inną ścieżkę i nigdy nie trafia do cache.
  */
 export const RECORDINGS_AUDIO_PATTERN = /\/api\/files\/recordings\//
@@ -115,7 +116,7 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
       cacheableResponse: { statuses: [200] },
     },
   },
-  // 4b. Audio nagrań (ADR-0065): CacheFirst z wycinaniem zakresów Range, żeby
+  // 4b. Audio nagrań (ADR-0069): CacheFirst z wycinaniem zakresów Range, żeby
   // odtwarzanie offline z pełnego pliku działało. Bez ExpirationPlugin - usuwa
   // pielgrzym przyciskiem, a nie po czasie.
   {

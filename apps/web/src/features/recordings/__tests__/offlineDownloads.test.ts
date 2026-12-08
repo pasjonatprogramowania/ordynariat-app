@@ -1,4 +1,4 @@
-// Pobieranie nagrań do trybu offline (ADR-0065): cache `recordings-audio` przez Cache API.
+// Pobieranie nagrań do trybu offline (ADR-0069): cache `recordings-audio` przez Cache API.
 // Cache, fetch i storage są atrapami wstrzykiwanymi przez `deps`, więc test nie dotyka przeglądarki.
 import { describe, expect, it, vi } from 'vitest'
 import {

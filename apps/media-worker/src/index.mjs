@@ -1,4 +1,4 @@
-// Wejście procesu roboczego konwersji nagrań (ADR-0065).
+// Wejście procesu roboczego konwersji nagrań (ADR-0069).
 // Konfiguracja z env: PB_URL, PB_MEDIA_WORKER_EMAIL, PB_MEDIA_WORKER_PASSWORD,
 // opcjonalnie MEDIA_POLL_MS (domyślnie 5000). Hasło nigdy nie trafia do logów.
 import { createPbClient, isAuthError, recoverStuck, runOnce } from './worker.mjs'

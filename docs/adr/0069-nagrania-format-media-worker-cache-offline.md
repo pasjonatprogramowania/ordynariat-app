@@ -1,4 +1,4 @@
-# ADR-0065: Nagrania — format AAC m4a, konwersja w `media-worker` i cache offline
+# ADR-0069: Nagrania — format AAC m4a, konwersja w `media-worker` i cache offline
 
 - **Status:** Proponowany
 - **Data:** 2026-12-05

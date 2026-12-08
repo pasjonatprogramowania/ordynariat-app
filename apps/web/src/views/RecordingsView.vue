@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Nagrania audio (ADR-0065): kategorie pielgrzymki, odtwarzacz i pobieranie do trybu offline.
+ * Nagrania audio (ADR-0069): kategorie pielgrzymki, odtwarzacz i pobieranie do trybu offline.
  * Stan odtwarzania trzyma `useAudioPlayer`; pobrane pliki leżą w cache `recordings-audio`.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'

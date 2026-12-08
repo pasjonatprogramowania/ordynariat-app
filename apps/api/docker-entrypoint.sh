@@ -109,7 +109,7 @@ if ! wait_for_health; then
     exit 1
 fi
 
-# (d0) Konta techniczne workerów (S-09, ADR-0065). Workery nie są superuserami;
+# (d0) Konta techniczne workerów (S-09, ADR-0069). Workery nie są superuserami;
 # push_worker (PB_WORKER_*) i media_worker (PB_MEDIA_WORKER_*) mają własne kolekcje auth.
 # Zmiana hasła w .env + restart API rotuje poświadczenie. Brak zmiennych = funkcja wyłączona.
 if [ -n "${PB_WORKER_EMAIL:-}" ] || [ -n "${PB_WORKER_PASSWORD:-}" ] || [ -n "${PB_MEDIA_WORKER_EMAIL:-}" ] || [ -n "${PB_MEDIA_WORKER_PASSWORD:-}" ]; then

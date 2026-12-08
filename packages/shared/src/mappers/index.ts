@@ -49,6 +49,7 @@ import type {
   ParticipantEdit,
   Pilgrimage,
   PilgrimageDocument,
+  DriveLink,
   PilgrimageEvent,
   PlanDay,
   Recording,
@@ -86,6 +87,7 @@ import {
   participantRecordSchema,
   personRecordSchema,
   pilgrimageDocumentRecordSchema,
+  driveLinkRecordSchema,
   pilgrimageRecordSchema,
   planDayRecordSchema,
   recordingCategoryRecordSchema,
@@ -810,6 +812,35 @@ export const toRawPerson = (person: Partial<Person>): RawRecord =>
   })
 
 /* ------------------------------------------------------------------ */
+/* drive_links - linki do zasobów zewnętrznych (ADR-0068)              */
+/* ------------------------------------------------------------------ */
+
+export const toDriveLink = (record: unknown): Result<DriveLink> => {
+  const parsed = driveLinkRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    description: raw.description,
+    url: raw.url,
+    groups: raw.groups ?? [],
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawDriveLink = (link: Partial<DriveLink>): RawRecord =>
+  compact({
+    pilgrimage: link.pilgrimage,
+    description: link.description,
+    url: link.url,
+    groups: link.groups,
+    sort_order: link.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
 /* pilgrimage_documents - dokumenty pielgrzymki                         */
 /* ------------------------------------------------------------------ */
 
@@ -842,7 +873,7 @@ export const toRawPilgrimageDocument = (document: Partial<PilgrimageDocument>): 
   })
 
 /* ------------------------------------------------------------------ */
-/* recording_categories, recordings - nagrania audio (ADR-0065)         */
+/* recording_categories, recordings - nagrania audio (ADR-0069)         */
 /* ------------------------------------------------------------------ */
 
 export const toRecordingCategory = (record: unknown): Result<RecordingCategory> => {

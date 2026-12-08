@@ -1,4 +1,4 @@
-// Panel nagrań organizatora (ADR-0065): kategorie, status konwersji, ponawianie, kolejność, zaznaczanie.
+// Panel nagrań organizatora (ADR-0069): kategorie, status konwersji, ponawianie, kolejność, zaznaczanie.
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,

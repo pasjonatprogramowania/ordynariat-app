@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): rekord nagrania widoczny dla pielgrzyma (status = ready)
+// Nagrania (ADR-0069): rekord nagrania widoczny dla pielgrzyma (status = ready)
 // i dla administracji swojej pielgrzymki. Oryginał (`source`) jest w osobnej
 // kolekcji `recording_sources` - reguła widoku nie chroni pojedynczego pola
 // pliku, więc oryginał nie może wisieć na rekordzie czytelnym dla pielgrzyma.

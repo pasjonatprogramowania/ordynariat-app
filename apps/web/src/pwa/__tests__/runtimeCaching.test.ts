@@ -83,7 +83,7 @@ describe('runtimeCaching', () => {
     }
   })
 
-  it('audio nagrań idzie przez CacheFirst z zakresami Range we własnym cache (ADR-0065)', () => {
+  it('audio nagrań idzie przez CacheFirst z zakresami Range we własnym cache (ADR-0069)', () => {
     const rule = runtimeCachingOptions.find(
       (entry) => entry.options?.cacheName === CACHE_NAMES.recordingsAudio,
     )

@@ -1,8 +1,8 @@
 /**
  * Rejestracja service workera wyłącznie w buildzie produkcyjnym (ADR-0005 § 5).
  *
- * `registerType: 'prompt'` oznacza, że nowy SW czeka na decyzję użytkownika;
- * ten moduł tylko go rejestruje i ogłasza zdarzenia, a pasek aktualizacji
+ * `registerType: 'autoUpdate'` oznacza, że nowy SW instaluje się automatycznie;
+ * ten moduł go rejestruje i ogłasza zdarzenia, a pasek aktualizacji
  * (`useUpdatePrompt`) decyduje, kiedy przeładować stronę.
  */
 import { registerSW } from 'virtual:pwa-register'

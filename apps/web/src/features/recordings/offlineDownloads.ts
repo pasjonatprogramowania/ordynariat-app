@@ -1,4 +1,4 @@
-// Pobieranie nagrań do trybu offline (ADR-0065): pliki audio trzymamy w Cache API,
+// Pobieranie nagrań do trybu offline (ADR-0069): pliki audio trzymamy w Cache API,
 // dzięki czemu działają bez sieci i bez dodatkowych zależności.
 // Cache, fetch i storage są wstrzykiwane przez `deps`, żeby dało się je podmienić w testach.
 

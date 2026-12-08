@@ -17,7 +17,7 @@ const post = (path, token, body, key) =>
     body: JSON.stringify(body),
   })
 
-test('X-Idempotency-Key: drugi identyczny zapis dostaje 409, rekord powstaje raz', async () => {
+test('X-Idempotency-Key: drugi identyczny zapis dostaje 200 z tym samym id, rekord powstaje raz', async () => {
   const admin = await superToken(base)
   const pilgrimage = await makePilgrimageApi(base, admin, { slug: `idem-${uid()}` })
   const body = {
@@ -32,9 +32,12 @@ test('X-Idempotency-Key: drugi identyczny zapis dostaje 409, rekord powstaje raz
   }
   const key = `idem-key-${uid()}`
   const first = await post('/api/collections/participants/records', admin, body, key)
-  assert.equal(first.status, 200, await first.text())
+  assert.equal(first.status, 200)
+  const firstBody = await first.json()
   const second = await post('/api/collections/participants/records', admin, body, key)
-  assert.equal(second.status, 409)
+  assert.equal(second.status, 200)
+  const secondBody = await second.json()
+  assert.equal(secondBody.id, firstBody.id)
 
   const list = await fetch(
     `${base}/api/collections/participants/records?filter=${encodeURIComponent(`email="${body.email}"`)}`,

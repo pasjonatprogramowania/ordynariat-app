@@ -1,4 +1,4 @@
-// Wgrywanie nagrań przez panel organizatora (ADR-0065): najpierw rekord w kolekcji,
+// Wgrywanie nagrań przez panel organizatora (ADR-0069): najpierw rekord w kolekcji,
 // potem oryginał; błąd oryginału cofa rekord, żeby nie zostawić sieroty w stanie pending.
 
 /** Maksymalny rozmiar pliku źródłowego przyjmowany przez kolekcję (200 MB). */

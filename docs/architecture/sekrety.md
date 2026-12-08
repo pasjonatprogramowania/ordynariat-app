@@ -280,7 +280,7 @@ dostępu do `_superusers` (S-09). Worker czyta i zapisuje `push_outbox` oraz
 usuwa martwe `push_subscriptions` na podstawie reguł kolekcji - **nie** jest
 superuserem.
 
-Analogicznie rotuje się `PB_MEDIA_WORKER_PASSWORD` (ADR-0065): nowe hasło w
+Analogicznie rotuje się `PB_MEDIA_WORKER_PASSWORD` (ADR-0069): nowe hasło w
 `.env`, potem `docker compose up -d --force-recreate api media-worker`.
 Worker loguje się do kolekcji `media_worker` i widzi tylko `recordings` oraz
 `recording_sources`.

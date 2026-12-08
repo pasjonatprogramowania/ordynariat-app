@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): kategorie nagrań (np. stacje Drogi Krzyżowej).
+// Nagrania (ADR-0069): kategorie nagrań (np. stacje Drogi Krzyżowej).
 // - `pilgrimage` puste = kategoria wspólna (zarządza nią superadmin);
 // - pielgrzym czyta kategorie swojej pielgrzymki i wspólne, anonim nic;
 // - admin zapisuje wyłącznie kategorie własnej pielgrzymki.

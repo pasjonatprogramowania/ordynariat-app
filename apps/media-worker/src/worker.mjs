@@ -1,4 +1,4 @@
-// Proces roboczy konwersji nagrań (ADR-0065). Zero zależności npm: fetch i FormData
+// Proces roboczy konwersji nagrań (ADR-0069). Zero zależności npm: fetch i FormData
 // z wbudowanego Node, konwersja przez convert.mjs.
 //
 // Jedna instancja. Przy starcie `recoverStuck` cofa nagrania zostawione w `processing`

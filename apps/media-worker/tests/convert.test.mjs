@@ -1,4 +1,4 @@
-// Konwersja nagrań do AAC m4a (ADR-0065): kontrakt modułu src/convert.mjs.
+// Konwersja nagrań do AAC m4a (ADR-0069): kontrakt modułu src/convert.mjs.
 // Testy używają prawdziwego ffmpeg/ffprobe i generowanych sygnałów (bez plików
 // z repo), więc sprawdzają ten sam przepływ, który wykona kontener workera.
 import { test, before, after } from 'node:test'

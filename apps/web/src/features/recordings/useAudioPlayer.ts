@@ -1,4 +1,4 @@
-// Odtwarzacz nagrań: stan i sterowanie jednym HTMLAudioElement (ADR-0065).
+// Odtwarzacz nagrań: stan i sterowanie jednym HTMLAudioElement (ADR-0069).
 import { ref, type Ref } from 'vue'
 
 /** Dozwolone prędkości odtwarzania. */
@@ -119,7 +119,7 @@ export function useAudioPlayer(options: AudioPlayerOptions = {}): {
     duration.value = 0
     pendingStartAt = startAt ?? null
     // crossOrigin musi być ustawione przed src - inaczej przeglądarka pobiera
-    // plik bez CORS, a audio z cache/206 nie zagra (ADR-0065 pkt 5).
+    // plik bez CORS, a audio z cache/206 nie zagra (ADR-0069 pkt 5).
     audio.crossOrigin = 'anonymous'
     audio.src = track.src
     audio.playbackRate = rate.value

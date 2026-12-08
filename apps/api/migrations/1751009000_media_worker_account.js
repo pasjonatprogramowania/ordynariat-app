@@ -1,4 +1,4 @@
-// Nagrania (ADR-0065): dedykowane konto techniczne `media_worker` dla procesu
+// Nagrania (ADR-0069): dedykowane konto techniczne `media_worker` dla procesu
 // konwersji (wzorem `push_worker`, S-09). Worker nie jest superuserem; ma
 // wyłącznie reguły z kolekcji nagrań (migracje 1751009200/1751009300).
 // Rekord konta zakłada entrypoint API z PB_MEDIA_WORKER_EMAIL/PASSWORD

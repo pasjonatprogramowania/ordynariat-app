@@ -1,4 +1,4 @@
-// Proces roboczy konwersji nagrań (ADR-0065) na prawdziwym PocketBase 0.40.5.
+// Proces roboczy konwersji nagrań (ADR-0069) na prawdziwym PocketBase 0.40.5.
 //
 // Przepływ jak w produkcji: admin wgrywa oryginał (pending), konto `media_worker`
 // pobiera go przez token, konwertuje ffmpeg i zapisuje audio + status `ready`.
@@ -160,7 +160,7 @@ test('konwersja: oryginał pending → ready z audio, czasem i rozmiarem; pielgr
   assert.equal(range.status, 206, 'odtwarzanie wymaga odpowiedzi 206 na Range')
   assert.equal((await range.arrayBuffer()).byteLength, 100)
 
-  // ADR-0065 pkt 9: wynik jest publiczny po URL (bez tokenu), świadomy kompromis.
+  // ADR-0069 pkt 9: wynik jest publiczny po URL (bez tokenu), świadomy kompromis.
   const publicAudio = await fetch(audioUrl)
   assert.equal(publicAudio.status, 200, 'audio wynikowe jest publiczne po URL')
   assert.ok((await publicAudio.arrayBuffer()).byteLength > 0)

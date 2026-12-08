@@ -346,7 +346,7 @@ export interface PilgrimageDocument {
   updatedAt?: string
 }
 
-/** Kategoria nagrań (ADR-0065). Pusta `pilgrimage` = kategoria wspólna dla wszystkich pielgrzymek. */
+/** Kategoria nagrań (ADR-0069). Pusta `pilgrimage` = kategoria wspólna dla wszystkich pielgrzymek. */
 export interface RecordingCategory {
   id: string
   pilgrimage?: string
@@ -357,10 +357,22 @@ export interface RecordingCategory {
   updatedAt?: string
 }
 
-/** Status konwersji nagrania (ADR-0065). Odtwarzane jest tylko `ready`. */
+/** Link do zasobu zewnętrznego (dysk) per grupa (ADR-0068). `groups` puste = wszyscy w pielgrzymce. */
+export interface DriveLink {
+  id: string
+  pilgrimage: string
+  description: string
+  url: string
+  groups: string[]
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** Status konwersji nagrania (ADR-0069). Odtwarzane jest tylko `ready`. */
 export type RecordingStatus = 'pending' | 'processing' | 'ready' | 'failed'
 
-/** Nagranie (ADR-0065). `audio` to nazwa pliku m4a; URL składa API-klient. */
+/** Nagranie (ADR-0069). `audio` to nazwa pliku m4a; URL składa API-klient. */
 export interface Recording {
   id: string
   category: string

@@ -18,7 +18,7 @@ import {
   TRANSLATOR_LANGUAGES,
   type TranslatorLangCode,
 } from '@ordynariat/shared'
-import { notifyLater } from '@/app/notifyLater'
+import { useClipboard } from '@ordynariat/ui'
 import { useLocalTranslator } from '@/composables/useLocalTranslator'
 
 const { t } = useI18n()
@@ -176,13 +176,13 @@ const confirmClearVerifierModel = (): void => {
   clearVerifier()
 }
 
+const { copy: copyToClipboard } = useClipboard()
+
 const copyResult = async (): Promise<void> => {
-  try {
-    await navigator.clipboard.writeText(translatedText.value)
-    notifyLater({ type: 'positive', message: t('translator.copied') })
-  } catch {
-    notifyLater({ type: 'warning', message: t('translator.copyFailed') })
-  }
+  await copyToClipboard(translatedText.value, {
+    successMessage: t('translator.copied'),
+    failureMessage: t('translator.copyFailed'),
+  })
 }
 </script>
 

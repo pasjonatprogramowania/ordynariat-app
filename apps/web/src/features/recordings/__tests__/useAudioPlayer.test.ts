@@ -1,4 +1,4 @@
-// Odtwarzacz nagrań (ADR-0065): stan i sterowanie jednym HTMLAudioElement.
+// Odtwarzacz nagrań (ADR-0069): stan i sterowanie jednym HTMLAudioElement.
 // Element audio jest podmieniany atrapą (EventTarget), żeby test nie zależał od przeglądarki.
 import { describe, expect, it, vi } from 'vitest'
 import { PLAYBACK_RATES, useAudioPlayer } from '../useAudioPlayer'

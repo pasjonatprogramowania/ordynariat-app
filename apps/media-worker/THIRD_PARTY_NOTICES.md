@@ -19,4 +19,4 @@ Kod źródłowy odpowiadający tej wersji jest dostępny w Alpine:
 - licencja: <https://www.gnu.org/licenses/gpl-3.0.html>
 
 Operator obrazu udostępnia kod źródłowy ffmpeg w wersji zainstalowanej
-w obrazie na żądanie. Wybór wariantu (a) i konsekwencje opisuje ADR-0065.
+w obrazie na żądanie. Wybór wariantu (a) i konsekwencje opisuje ADR-0069.

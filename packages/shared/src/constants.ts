@@ -22,6 +22,7 @@ export const COLLECTIONS = {
   recordingCategories: 'recording_categories',
   recordings: 'recordings',
   recordingSources: 'recording_sources',
+  driveLinks: 'drive_links',
   userPoints: 'user_points',
   favorites: 'favorites',
   pushSubscriptions: 'push_subscriptions',

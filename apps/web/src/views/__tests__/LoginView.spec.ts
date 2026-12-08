@@ -74,10 +74,10 @@ describe('LoginView', () => {
     expect(router.currentRoute.value.name).toBe('logowanie-kod')
   })
 
-  it('przycisk Anuluj kieruje do publicznego widoku Modlitwy (bez pętli redirect na /plan)', async () => {
+  it('przycisk "Kontynuuj bez logowania" kieruje do publicznego widoku Modlitwy (bez pętli redirect na /plan)', async () => {
     const { wrapper } = await mountView()
     const links = wrapper.findAll('a')
-    const cancel = links.find((a) => a.text().includes('Anuluj'))
+    const cancel = links.find((a) => a.text().includes('Kontynuuj bez logowania'))
     expect(cancel).toBeDefined()
     expect(cancel?.attributes('href')).toBe('/modlitwy')
   })

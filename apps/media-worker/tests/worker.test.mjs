@@ -1,4 +1,4 @@
-// Klient i pętla workera (ADR-0065): rozpoznawanie błędów poświadczeń.
+// Klient i pętla workera (ADR-0069): rozpoznawanie błędów poświadczeń.
 // Token konta technicznego wygasa, więc pętla musi ponowić logowanie.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -16,12 +16,22 @@ const routes = [
     path: '/plan/:slug',
     name: 'plan-event',
     component: () => import('@/views/EventView.vue'),
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, knowledge: false },
   },
   { path: '/modlitwy', name: 'modlitwy', component: () => import('@/views/PrayersView.vue') },
-  { path: '/modlitwy/:slug', name: 'modlitwa', component: () => import('@/views/PrayerView.vue') },
+  {
+    path: '/modlitwy/:slug',
+    name: 'modlitwa',
+    component: () => import('@/views/PrayerView.vue'),
+    meta: { knowledge: false },
+  },
   { path: '/spiewnik', name: 'spiewnik', component: () => import('@/views/SongbookView.vue') },
-  { path: '/spiewnik/:slug', name: 'utwor', component: () => import('@/views/SongView.vue') },
+  {
+    path: '/spiewnik/:slug',
+    name: 'utwor',
+    component: () => import('@/views/SongView.vue'),
+    meta: { knowledge: false },
+  },
   {
     path: '/mapa',
     name: 'mapa',
@@ -32,7 +42,7 @@ const routes = [
     path: '/mapa/punkty',
     name: 'mapa-punkty',
     component: () => import('@/views/SavedPointsView.vue'),
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, knowledge: false },
   },
   {
     path: '/chat',
@@ -44,7 +54,7 @@ const routes = [
     path: '/chat/:roomId',
     name: 'chat-room',
     component: () => import('@/views/ChatRoomView.vue'),
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, knowledge: false },
   },
   {
     path: '/kontakt',
@@ -71,6 +81,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/dysk',
+    name: 'dysk',
+    component: () => import('@/views/DriveView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/tlumacz',
     name: 'tlumacz',
     component: () => import('@/views/TranslatorView.vue'),
@@ -85,6 +101,11 @@ const routes = [
     path: '/zapisane-offline',
     name: 'zapisane-offline',
     component: () => import('@/views/OfflineSavedView.vue'),
+  },
+  {
+    path: '/zainstaluj',
+    name: 'zainstaluj',
+    component: () => import('@/views/InstallView.vue'),
   },
   {
     path: '/opinia-anonimowa',
@@ -103,7 +124,7 @@ const routes = [
     path: '/logowanie/kod',
     name: 'logowanie-kod',
     component: () => import('@/views/OtpCodeView.vue'),
-    meta: { guestOnly: true },
+    meta: { guestOnly: true, knowledge: false },
   },
   {
     path: '/zapis',
@@ -117,7 +138,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   // Nieznana trasa ma własny widok - nie cicha zmiana adresu na `/` (ADR-0007 § 9).
-  { path: '/:pathMatch(.*)*', name: 'nie-znaleziono', component: () => import('@/views/NotFoundView.vue') },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'nie-znaleziono',
+    component: () => import('@/views/NotFoundView.vue'),
+    meta: { knowledge: false },
+  },
 ]
 
 /**
