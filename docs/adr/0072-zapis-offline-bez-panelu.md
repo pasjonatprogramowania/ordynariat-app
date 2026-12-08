@@ -44,9 +44,10 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    nie ma, czyli tryb publiczny, slug wystarcza). Dzięki temu zmiana pielgrzymki offline nie pokazuje
    cudzych treści.
 
-4. **Synchronizacja tła dla treści pielgrzymki.** Gdy jest sieć, przy starcie aplikacji i po
-   odzyskaniu sieci odświeżamy plan, wydarzenia, punkty mapy i aktualności przez `cachedResult`
-   (`fresh: true`). Synchronizacja nie częstsza niż raz na godzinę (próg liczony z `lastSyncAt`).
+4. **Synchronizacja tła dla treści pielgrzymki.** Gdy jest sieć i użytkownik jest zalogowany,
+   przy starcie aplikacji i po odzyskaniu sieci odświeżamy plan, wydarzenia, punkty mapy, aktualności
+   oraz pierwszą stronę śpiewnika i modlitw przez `cachedResult` (`fresh: true`). Synchronizacja nie
+   częstsza niż raz na godzinę (próg liczony z `lastSyncAt`) i nie nakłada się sama na siebie.
    Przycisk „Zapisz dane pielgrzymki offline” znika.
 
 5. **Dane osobowe bez zmiany zasad.** Kontakty i dokumenty trafiają do migawki wyłącznie wtedy, gdy
