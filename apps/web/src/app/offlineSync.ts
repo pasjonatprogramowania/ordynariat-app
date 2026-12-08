@@ -24,21 +24,28 @@ export const isOfflineSyncDue = (lastSyncAt: string | null, now: number): boolea
 
 /**
  * Odświeża treść pielgrzymki w cache. Zwraca `true`, gdy choć jedno żądanie
- * przyniosło świeże dane - wtedy wolno ustawić znacznik `lastSyncAt`.
+ * `fresh` przyniosło świeże dane - wtedy wolno ustawić znacznik `lastSyncAt`.
  * Wynik `stale` (wygasły cache zwrócony zamiast błędu sieci) nie jest sukcesem.
+ * Kategorie nie mają opcji `fresh`: trafienie w TTL to tylko cache, więc się nie liczą.
  */
 export const syncPilgrimageContent = async (pilgrimageId: string, repos: SessionRepos): Promise<boolean> => {
-  const results = await Promise.allSettled([
-    repos.planDays.list(pilgrimageId, { fresh: true }),
-    repos.events.list(pilgrimageId, { fresh: true }),
-    repos.mapPoints.list(pilgrimageId, { fresh: true }),
-    repos.news.list(pilgrimageId, { fresh: true }),
-    ...(repos.songs?.page ? [repos.songs.page(pilgrimageId, { page: 1, perPage: 30, fresh: true })] : []),
-    ...(repos.songs?.categories ? [repos.songs.categories(pilgrimageId)] : []),
-    ...(repos.prayers?.page ? [repos.prayers.page(pilgrimageId, { page: 1, perPage: 30, fresh: true })] : []),
-    ...(repos.prayers?.categories ? [repos.prayers.categories(pilgrimageId)] : []),
+  const [fresh] = await Promise.all([
+    Promise.allSettled([
+      repos.planDays.list(pilgrimageId, { fresh: true }),
+      repos.events.list(pilgrimageId, { fresh: true }),
+      repos.mapPoints.list(pilgrimageId, { fresh: true }),
+      repos.news.list(pilgrimageId, { fresh: true }),
+      ...(repos.songs?.page ? [repos.songs.page(pilgrimageId, { page: 1, perPage: 30, fresh: true })] : []),
+      ...(repos.prayers?.page
+        ? [repos.prayers.page(pilgrimageId, { page: 1, perPage: 30, fresh: true })]
+        : []),
+    ]),
+    Promise.allSettled([
+      ...(repos.songs?.categories ? [repos.songs.categories(pilgrimageId)] : []),
+      ...(repos.prayers?.categories ? [repos.prayers.categories(pilgrimageId)] : []),
+    ]),
   ])
-  return results.some(
+  return fresh.some(
     (result) => result.status === 'fulfilled' && result.value.ok && result.value.stale !== true,
   )
 }

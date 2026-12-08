@@ -84,4 +84,11 @@ describe('syncPilgrimageContent', () => {
 
     await expect(syncPilgrimageContent('pil-1', repos)).resolves.toBe(false)
   })
+
+  it('NEGATYWNY: trafienie w cache kategorii (bez fresh) nie liczy się, gdy świeże żądania zawiodły', async () => {
+    const repos = makeRepos((name) => (name.endsWith('categories') ? ok(['Pieśń']) : failed()))
+
+    await expect(syncPilgrimageContent('pil-1', repos)).resolves.toBe(false)
+    expect(repos.songs.categories).toHaveBeenCalled()
+  })
 })
