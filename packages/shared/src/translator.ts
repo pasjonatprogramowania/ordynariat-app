@@ -5,6 +5,7 @@
  * wiadomości, normalizacja tekstu OCR, dzielenie na fragmenty oraz bezpieczna
  * walidacja plików i adresów wag. Zero zależności od Vue i DOM.
  */
+import type { AssistantChatMessage } from './assistant.js'
 import { z } from 'zod'
 import type { OcrQualityLevel } from './ocrQuality.js'
 import type { VerifiedSegment } from './translatorVerifier.js'
@@ -116,6 +117,9 @@ export interface StoredModelsMeta {
 
 export type TranslatorWorkerRequest =
   | { type: 'check-cache' }
+  /** Asystent na wspólnym Qwen3 weryfikatora (ADR-0064 pkt 2); tylko z cache, bez pobierania. */
+  | { type: 'assistant-chat'; id: string; messages: AssistantChatMessage[]; maxNewTokens: number }
+  | { type: 'assistant-stop'; id: string }
   | { type: 'download-models' }
   | { type: 'clear-models' }
   | { type: 'download-verifier' }
@@ -140,7 +144,13 @@ export type TranslatorWorkerRequest =
 /** Kody błędów workera; `OCR_UNCLEAR` — tekst nieczytelny, tłumaczenie wstrzymane (ADR-0061). */
 export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'RUNTIME_ERROR'
 
+/** `NOT_DOWNLOADED`: brak wag w cache; `RUNTIME_FAILED`: żaden wariant nie wstał na tym urządzeniu. */
+export type AssistantErrorCode = 'NOT_DOWNLOADED' | 'RUNTIME_FAILED' | 'RUNTIME_ERROR'
+
 export type TranslatorWorkerResponse =
+  | { type: 'assistant-delta'; id: string; text: string }
+  | { type: 'assistant-done'; id: string }
+  | { type: 'assistant-error'; id: string; code: AssistantErrorCode; message: string }
   | {
       type: 'cache-status'
       ocrCached: boolean

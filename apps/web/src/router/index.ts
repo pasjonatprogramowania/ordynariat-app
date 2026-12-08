@@ -81,6 +81,11 @@ const routes = [
     component: () => import('@/views/OfflineSavedView.vue'),
   },
   {
+    path: '/zainstaluj',
+    name: 'zainstaluj',
+    component: () => import('@/views/InstallView.vue'),
+  },
+  {
     path: '/opinia-anonimowa',
     name: 'opinia-anonimowa',
     component: () => import('@/views/AnonymousFeedbackView.vue'),

@@ -12,6 +12,7 @@ import langPl from 'quasar/lang/pl'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
+import { initInstallPrompt } from './pwa/install'
 
 import './quasar-styles.sass'
 import '@ordynariat/ui/styles/quasar-surfaces.css'
@@ -117,6 +118,8 @@ const scheduleServiceWorker = (): void => {
 export const bootstrap = async (): Promise<void> => {
   // Motyw i skala tekstu przed jakimkolwiek renderem (P-09).
   applyEarlyPrefs()
+  // `beforeinstallprompt` może przyjść przed wejściem w widok instalacji.
+  initInstallPrompt()
   // Cordova: linki zewnętrzne otwieramy w systemowej przeglądarce.
   installCordovaLinkHandler()
   const isCordova = isCordovaApp()

@@ -11,7 +11,7 @@ import {
   type AssistantSettings,
 } from '@ordynariat/shared'
 
-const emit = defineEmits<{ enable: [settings: AssistantSettings] }>()
+const emit = defineEmits<{ enable: [settings: AssistantSettings]; back: [] }>()
 const { t } = useI18n()
 
 const apiKey = ref('')
@@ -70,6 +70,14 @@ const enable = (): void => {
         :disable="!canEnable"
         data-testid="assistant-enable"
         @click="enable"
+      />
+      <q-btn
+        flat
+        no-caps
+        class="full-width q-mt-sm assistant-consent__btn"
+        :label="t('assistant.backToLocal')"
+        data-testid="assistant-consent-back"
+        @click="emit('back')"
       />
     </q-card-section>
   </q-card>
