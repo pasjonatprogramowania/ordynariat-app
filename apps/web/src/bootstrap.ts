@@ -11,6 +11,7 @@ import { AppNetwork, Quasar } from 'quasar'
 import { installCordovaLinkHandler } from '@ordynariat/shared/cordova'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { registerServiceWorker } from './pwa/registerServiceWorker'
+import { initInstallPrompt } from './pwa/install'
 
 import './quasar-styles.sass'
 import '@ordynariat/ui/styles/quasar-surfaces.css'
@@ -31,7 +32,7 @@ import { useUiStore } from './stores/ui'
 const yieldToMain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 /**
- * Floor WebView z ADR-0039: Quasar 2.35.2 wymaga Chromium 121+ (Chrome/Edge 121).
+ * Floor WebView z ADR-0039: Quasar 2.36.0 (jak 2.35.2) wymaga Chromium 121+ (Chrome/Edge 121).
  * Starszy WebView w Cordovie nie wywala startu, ale UI może sypać się po cichu.
  */
 export const MIN_SUPPORTED_CHROME = 121
@@ -116,6 +117,8 @@ const scheduleServiceWorker = (): void => {
 export const bootstrap = async (): Promise<void> => {
   // Motyw i skala tekstu przed jakimkolwiek renderem (P-09).
   applyEarlyPrefs()
+  // `beforeinstallprompt` może przyjść przed wejściem w widok instalacji.
+  initInstallPrompt()
   // Cordova: linki zewnętrzne otwieramy w systemowej przeglądarce.
   installCordovaLinkHandler()
   const isCordova = isCordovaApp()

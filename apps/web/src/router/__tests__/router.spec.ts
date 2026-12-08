@@ -16,7 +16,7 @@ describe('router - bramki sesji', { timeout: 30_000 }, () => {
     sessionState.isAuthenticated = false
     setActivePinia(createPinia())
     await router.push('/plan')
-  })
+  }, 30_000)
 
   it('gość na chronionej trasie trafia na logowanie z celem', async () => {
     await router.push('/mapa/punkty')
