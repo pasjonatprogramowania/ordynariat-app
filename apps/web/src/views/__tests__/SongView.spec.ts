@@ -108,10 +108,6 @@ async function mountSongView(slug = song.slug, setup?: () => void) {
 
 const byTestId = (id: string): HTMLElement | null => document.body.querySelector(`[data-testid="${id}"]`)
 
-// Odmontowanie po każdym teście: QDialog zostawia timer przejścia, który bez tego
-// odpala się po teardownie środowiska (ReferenceError: document is not defined).
-enableAutoUnmount(afterEach)
-
 describe('SongView', () => {
   beforeEach(() => {
     localStorage.clear()
