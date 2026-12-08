@@ -83,7 +83,8 @@ const copy = async (event: MouseEvent): Promise<void> => {
 .assistant-markdown pre {
   overflow-x: auto;
   margin: 0;
-  padding: 12px;
+  /* Miejsce na przycisk kopiowania w prawym górnym rogu. */
+  padding: 12px 88px 12px 12px;
   border-radius: 8px;
   background: var(--q-chat-chip-bg);
 }

@@ -429,11 +429,13 @@
   },
   "chat": {
     "copy": "Kopiuj tekst",
+    "copyShort": "Kopiuj",
     "actions": {
       "close": "Zamknij",
       "label": "Akcje wiadomości"
     },
     "publishAsNews": "Opublikuj jako aktualność",
+    "publishAsNewsShort": "Aktualność",
     "publishNews": {
       "title": "Opublikuj jako aktualność",
       "hint": "Treść zostanie zapisana w zakładce Aktualności i będzie widoczna dla pielgrzymów. Możesz ją jeszcze poprawić.",
@@ -594,7 +596,7 @@
     "name": "Asystent",
     "you": "Ty",
     "openRouterTitle": "Asystent przez OpenRouter",
-    "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
+    "consentWarning": "Treść rozmowy trafi do usługi OpenRouter i do wybranego modelu poza aplikacją. Do promptu dołączane są też pasujące fragmenty Twoich dokumentów. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym urządzeniu i znika po wylogowaniu.",
     "apiKey": "Klucz API OpenRouter",
     "apiKeyHint": "Klucz utworzysz na openrouter.ai w ustawieniach konta.",
     "model": "Model (np. openrouter/auto)",
@@ -627,6 +629,25 @@
     "toolSearching": "Szukam w internecie: {query}",
     "toolSources": "Źródła",
     "toolNoResults": "Brak wyników w internecie.",
-    "toolSearchFailed": "Wyszukiwanie w internecie nie powiodło się."
+    "toolSearchFailed": "Wyszukiwanie w internecie nie powiodło się.",
+    "toolDocumentsSearching": "Szukam w dokumentach…",
+    "toolDocumentsTitle": "Fragmenty dokumentów",
+    "toolDocumentsEmpty": "Brak pasujących fragmentów w dokumentach.",
+    "toolDocumentsFailed": "Nie udało się przeszukać dokumentów.",
+    "documentsTitle": "Moje dokumenty",
+    "documentsAdd": "Dodaj dokument",
+    "documentsHint": "PDF albo notatka tekstowa. Tekst zostaje w tym telefonie; model dostaje tylko pasujące fragmenty (w trybie OpenRoutera opuszczają urządzenie).",
+    "documentsEmpty": "Dodaj PDF albo notatkę, żeby asystent odpowiadał na podstawie ich treści.",
+    "documentsProcessing": "Przetwarzam dokument…",
+    "documentsDelete": "Usuń",
+    "documentsDeleteTitle": "Usunąć dokument?",
+    "documentsDeleteConfirm": "Dokument „{name}” i jego fragmenty znikną z urządzenia.",
+    "documentsLocalOnly": "Dokumenty są przechowywane w tym telefonie. W trybie OpenRoutera pasujące fragmenty trafiają do wybranego modelu.",
+    "documentsChunks": "Fragmenty: {count}",
+    "documentErrorEmpty": "Plik jest pusty albo nie zawiera tekstu.",
+    "documentErrorTooLarge": "Plik jest za duży (maksymalnie 25 MB).",
+    "documentErrorUnsupported": "Nieobsługiwany format. Wybierz PDF albo plik tekstowy.",
+    "documentErrorNoText": "Ten PDF nie ma warstwy tekstowej (skan). Najpierw rozpoznaj go w tłumaczu.",
+    "documentErrorFailed": "Nie udało się dodać dokumentu. Spróbuj ponownie."
   }
 }

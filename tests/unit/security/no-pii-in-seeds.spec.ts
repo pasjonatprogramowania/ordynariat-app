@@ -30,9 +30,11 @@ async function korzenZPlikiem(nazwa, tresc) {
 }
 
 describe('checkSeeds — brak danych osobowych i sekretów (T-14)', () => {
+  // Skan całego repo na Windowsie trwa ~6 s (I/O), dłużej niż domyślne 5 s.
+  // Limit nie zmienia asercji: nadal wymagamy zera trafień.
   it('(a) skan repozytorium zwraca zero trafień', async () => {
     await expect(checkSeeds(ROOT)).resolves.toEqual([])
-  })
+  }, 15_000)
 
   it('(b) PESEL z poprawną sumą kontrolną daje trafienie pesel', async () => {
     const root = await korzenZPlikiem('uczestnik.json', '{"pesel": "44051401458"}')
