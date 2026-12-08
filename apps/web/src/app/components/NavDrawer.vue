@@ -66,6 +66,10 @@ const logout = async (): Promise<void> => {
       <q-item-section avatar><q-icon name="mdi-translate" /></q-item-section>
       <q-item-section>{{ t('nav.translator') }}</q-item-section>
     </q-item>
+    <q-item clickable :to="{ name: 'msza' }" data-testid="nav-live-mass">
+      <q-item-section avatar><q-icon name="mdi-church" /></q-item-section>
+      <q-item-section>{{ t('nav.liveMass') }}</q-item-section>
+    </q-item>
     <q-item clickable :to="{ name: 'asystent' }" data-testid="nav-assistant">
       <q-item-section avatar><q-icon name="mdi-robot-outline" /></q-item-section>
       <q-item-section>{{ t('nav.assistant') }}</q-item-section>

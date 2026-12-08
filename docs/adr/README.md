@@ -113,6 +113,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
 | [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Proponowany | 2026-12-05 |
 | [0069](0069-nagrania-format-media-worker-cache-offline.md) | Nagrania: format AAC m4a, konwersja w `media-worker` i cache offline | Proponowany | 2026-12-05 |
+| [0070](0070-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Zatwierdzony | 2026-12-07 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

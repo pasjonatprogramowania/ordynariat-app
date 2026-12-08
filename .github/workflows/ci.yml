@@ -350,7 +350,9 @@ jobs:
         # wyczerpywałoby limit IP 20/h (429), a limity per e-mail i tak obowiązują.
         # Flaga działa tylko z APP_ENV=test (bramka w settings.pb.js, S-12);
         # ochronę brute-force pokrywają testy integracyjne z włączonym limiterem.
-        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+        # OTP_MAX_PER_HOUR: jeden e-mail administratora loguje się w kilku specach E2E
+        # (apiLogin); domyślne 60/h na adres zostaje wyczerpane w jednym przebiegu.
+        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 OTP_MAX_PER_HOUR=1000 docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do

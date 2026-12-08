@@ -188,6 +188,20 @@ const copyResult = async (): Promise<void> => {
 
 <template>
   <div class="q-layout-padding">
+    <q-banner class="bg-primary text-white q-mb-md" data-testid="translator-live-mass-link">
+      <div class="row items-center justify-between q-gutter-sm">
+        <span>{{ t('liveMass.title') }}</span>
+        <q-btn
+          flat
+          no-caps
+          color="white"
+          icon="mdi-church"
+          :label="t('liveMass.start')"
+          :to="{ name: 'msza' }"
+        />
+      </div>
+    </q-banner>
+
     <q-card bordered flat class="q-mb-md" data-testid="translator-models-card">
       <q-card-section>
         <div class="row items-center justify-between q-gutter-sm">
