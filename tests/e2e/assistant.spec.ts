@@ -184,3 +184,35 @@ test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z me
   expect(chatTab).not.toBeNull()
   expect((chatTab?.x ?? 0) + (chatTab?.width ?? 0), 'Czat poza ekranem 360 px').toBeLessThanOrEqual(360.5)
 })
+
+test('asystent: błąd odpowiedzi pokazuje komunikat, „Ponów" wysyła pytanie ponownie', async ({ page }) => {
+  let calls = 0
+  await page.route(OPENROUTER, async (route) => {
+    calls += 1
+    if (calls === 1) {
+      await route.fulfill({ status: 500, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'nie dziś' })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' },
+      body: sse('Udało się za drugim razem.'),
+    })
+  })
+
+  await loginAs(page, uniqueEmail('e2e-assistant-retry'))
+  await page.goto('/asystent')
+  await page.getByTestId('assistant-use-openrouter').click()
+  await page.getByTestId('assistant-api-key').fill(KEY)
+  await page.getByTestId('assistant-consent-check').click()
+  await page.getByTestId('assistant-enable').click()
+
+  await page.getByTestId('assistant-input').fill('Kiedy msza?')
+  await page.getByTestId('assistant-send').click()
+  await expect(page.getByTestId('assistant-error')).toBeVisible()
+  await page.getByTestId('assistant-retry').click()
+  await expect(page.getByTestId('assistant-msg-reply')).toContainText('Udało się za drugim razem.')
+  // Pytanie nie jest zdublowane w historii po ponowieniu.
+  await expect(page.getByTestId('assistant-msg-user')).toHaveCount(1)
+  expect(calls).toBe(2)
+})

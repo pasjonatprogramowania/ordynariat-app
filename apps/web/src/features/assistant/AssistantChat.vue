@@ -1,39 +1,48 @@
 <script setup lang="ts">
 /**
- * Rozmowa z asystentem (ADR-0064): `useChat` z `vue-llm`, UI z Quasara, historia w IndexedDB, tekst bez `v-html`.
- * `local`: model w telefonie — osobna historia (nie trafia potem do OpenRoutera), bez wyłączania OpenRoutera.
+ * Rozmowa z asystentem (ADR-0064): widok nad `useAssistantChat`; treść modelu renderowana przez `vue-llm` (ADR-0066).
+ * `local`: model w telefonie — bez wyłączania OpenRoutera, inny pusty stan.
  */
-import { useChat, type LLMProvider } from 'vue-llm'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { LLMProvider } from 'vue-llm'
+import AssistantActions from './AssistantActions.vue'
 import AssistantMessages from './AssistantMessages.vue'
-import { createAssistantStorage } from './storage'
+import { useAssistantChat } from './useAssistantChat'
 
 const props = defineProps<{ provider: LLMProvider; model: string; local?: boolean }>()
 const emit = defineEmits<{ disable: [] }>()
 const { t } = useI18n()
 
-const storage = createAssistantStorage()
-const chatId = props.local ? 'local' : 'default'
-const chat = useChat({
-  id: chatId,
-  provider: props.provider,
-  model: () => props.model,
-  system: () => t('assistant.systemPrompt'),
-  storage,
-})
+const {
+  chat,
+  busy,
+  canSend,
+  disabling,
+  visible,
+  showRegenerate,
+  container,
+  isAtBottom,
+  scrollToBottom,
+  send,
+  regenerate,
+  retry,
+  newConversation,
+  clear,
+} = useAssistantChat({ provider: props.provider, model: () => props.model, local: props.local === true })
 
-const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')
-// Przed wczytaniem historii wysyłka nadpisałaby ją (vue-llm odrzuca spóźniony odczyt).
-const canSend = computed(
-  () => chat.isRestored.value && !busy.value && !disabling.value && chat.input.value.trim().length > 0,
-)
-
-const visible = computed(() => chat.messages.value.filter((m) => m.role !== 'system'))
+// Funkcja ref: element listy dla useAutoScroll (vue-llm); szablon nie widzi typów DOM.
+const setScroll = (el: unknown): void => {
+  container.value = el instanceof HTMLElement ? el : null
+}
+const disable = async (): Promise<void> => {
+  if (disabling.value) return
+  await clear()
+  emit('disable')
+}
 // Rodzaj zmienia się tylko przy otwarciu - treść nie przeskakuje podczas animacji zamykania.
 const confirmAction = ref<'new' | 'disable'>('new')
 const confirmOpen = ref(false)
-const disabling = ref(false)
 const confirmTitle = computed(() =>
   confirmAction.value === 'new' ? t('assistant.newTitle') : t('assistant.disableTitle'),
 )
@@ -45,16 +54,6 @@ const confirmBody = computed(() =>
 const confirmLabel = computed(() =>
   confirmAction.value === 'new' ? t('assistant.clear') : t('assistant.disable'),
 )
-
-const send = (): void => {
-  if (!canSend.value) return
-  void chat.sendMessage()
-}
-const newConversation = (): void => {
-  chat.stop()
-  chat.setMessages([])
-  chat.clearError()
-}
 const askNewConversation = (): void => {
   if (visible.value.length === 0) {
     newConversation()
@@ -72,14 +71,6 @@ const confirm = (): void => {
   if (confirmAction.value === 'new') newConversation()
   else void disable()
 }
-// Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
-const disable = async (): Promise<void> => {
-  if (disabling.value) return
-  disabling.value = true
-  newConversation()
-  await storage.remove(chatId)
-  emit('disable')
-}
 </script>
 
 <template>
@@ -89,6 +80,7 @@ const disable = async (): Promise<void> => {
         flat
         no-caps
         no-wrap
+        padding="sm"
         icon="mdi-plus"
         class="assistant-chat__action"
         :label="t('assistant.newConversation')"
@@ -101,6 +93,7 @@ const disable = async (): Promise<void> => {
         flat
         no-caps
         no-wrap
+        padding="sm"
         class="assistant-chat__action"
         :label="t('assistant.disable')"
         data-testid="assistant-disable"
@@ -109,17 +102,36 @@ const disable = async (): Promise<void> => {
       />
     </div>
 
-    <div class="column q-gutter-y-sm" data-testid="assistant-provider">
-      <div class="row items-center q-gutter-x-xs text-caption">
-        <q-icon :name="local ? 'mdi-phone' : 'mdi-cloud-outline'" size="18px" />
-        <span>{{ local ? t('assistant.modeLocal') : t('assistant.modeOpenRouter') }}</span>
-      </div>
-      <p v-if="!visible.length" class="text-body2 q-mb-none" data-testid="assistant-empty">
-        {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
-      </p>
+    <div class="row items-center q-gutter-x-xs text-caption" data-testid="assistant-provider">
+      <q-icon :name="local ? 'mdi-phone' : 'mdi-cloud-outline'" size="18px" aria-hidden="true" />
+      <span>{{ local ? t('assistant.modeLocal') : t('assistant.modeOpenRouter') }}</span>
     </div>
 
-    <AssistantMessages v-if="visible.length" :messages="visible" />
+    <div
+      :ref="setScroll"
+      class="assistant-chat__scroll"
+      role="region"
+      tabindex="0"
+      :aria-label="t('assistant.messages')"
+      :aria-busy="busy"
+    >
+      <div v-if="!visible.length" class="assistant-chat__empty" data-testid="assistant-empty">
+        <q-icon name="mdi-chat-question-outline" size="32" aria-hidden="true" />
+        <p class="assistant-chat__empty-title">{{ t('assistant.emptyTitle') }}</p>
+        <p class="text-body2 q-mb-none">
+          {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
+        </p>
+      </div>
+      <AssistantMessages v-else :messages="visible" />
+    </div>
+    <p v-if="busy" class="assistant-chat__status" role="status">{{ t('assistant.thinking') }}</p>
+
+    <AssistantActions
+      :show-regenerate="showRegenerate"
+      :show-scroll-bottom="!isAtBottom"
+      @regenerate="regenerate"
+      @bottom="scrollToBottom('smooth')"
+    />
 
     <q-banner
       v-if="chat.error.value"
@@ -128,6 +140,16 @@ const disable = async (): Promise<void> => {
       data-testid="assistant-error"
     >
       {{ local ? chat.error.value.message : t('assistant.error') }}
+      <template #action>
+        <q-btn
+          flat
+          no-caps
+          class="assistant-chat__action"
+          :label="t('assistant.retry')"
+          data-testid="assistant-retry"
+          @click="retry"
+        />
+      </template>
     </q-banner>
 
     <form class="row items-end no-wrap q-gutter-x-sm assistant-chat__composer" @submit.prevent="send">
@@ -182,6 +204,32 @@ const disable = async (): Promise<void> => {
 </template>
 
 <style scoped>
+.assistant-chat__scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.assistant-chat__empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--q-chat-meta);
+}
+.assistant-chat__empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--q-chat-bubble-in-text);
+}
+.assistant-chat__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .assistant-chat__action,
 .assistant-chat__send,
 .assistant-chat__dialog-btn {

@@ -16,6 +16,7 @@
     "./OtpCodeInput.vue": "./src/components/OtpCodeInput.vue",
     "./ResendCooldown.vue": "./src/components/ResendCooldown.vue",
     "./PilgrimageSwitcher.vue": "./src/components/PilgrimageSwitcher.vue",
+    "./UserAvatar.vue": "./src/components/UserAvatar.vue",
     "./ChatListPanel.vue": "./src/components/chat/ChatListPanel.vue",
     "./ChatRoomPanel.vue": "./src/components/chat/ChatRoomPanel.vue",
     "./ChatPinBanner.vue": "./src/components/chat/ChatPinBanner.vue",

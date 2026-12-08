@@ -2,7 +2,8 @@
 import type { ChatRoom, ChatRoomColor, ChatRoomPref } from '@ordynariat/shared'
 import { QBanner, QBtn, QIcon, QInput, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
-import { formatChatTime, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
+import { formatChatTime, getDirectPeerId, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
+import UserAvatar from '../UserAvatar.vue'
 import ChatRoomPrefsDialog from './ChatRoomPrefsDialog.vue'
 import { useChatText } from './useChatText.js'
 
@@ -114,6 +115,9 @@ const filterOptions = computed(() => [
 const totalMentions = computed(() =>
   Object.values(props.mentionRoomIds).reduce((sum, n) => sum + (Number(n) || 0), 0),
 )
+
+/** Uid rozmówcy wiersza 1-na-1 (awatar z uid); pusty string dla grup i kanałów. */
+const directPeerUid = (room: ChatRoom): string => getDirectPeerId(room, props.currentUserId) ?? ''
 
 const filteredRooms = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -312,7 +316,16 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           >
             <div class="chat-room-avatar-wrap">
               <div class="chat-room-avatar">
-                {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
+                <UserAvatar
+                  v-if="directPeerUid(room)"
+                  :uid="directPeerUid(room)"
+                  :name="getRoomDisplayName(room, currentUserId)"
+                  size="36px"
+                  decorative
+                />
+                <template v-else>
+                  {{ roomInitials(getRoomDisplayName(room, currentUserId)) }}
+                </template>
               </div>
               <span
                 class="chat-room-avatar-dot chat-status-dot"
