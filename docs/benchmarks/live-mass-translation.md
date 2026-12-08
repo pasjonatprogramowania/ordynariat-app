@@ -28,7 +28,7 @@ Pliki referencyjne: `tests/eval/live-translation/data/fr_reading.txt`,
 
 Ograniczenie: syntetyczny głos jest czystszy niż mikrofon w kościele. Nagrania z realnych
 mszy (czytanie, homilia, śpiew, cisza) należy dołożyć przed decyzją o domyślnym modelu;
-skrypt benchmarku przyjmuje dowolny plik WAV.
+skrypt benchmarku przyjmuje surowe próbki `f32le` 16 kHz mono (plik `.f32`, bez nagłówka WAV).
 
 ## Metryki
 
@@ -47,7 +47,9 @@ skrypt benchmarku przyjmuje dowolny plik WAV.
 | `whisper-base` | 6,0 s | 6,6 s | 4,23 s | 0,70 | —* | 727 MB |
 | `whisper-small` | — | — | — | — | — | — |
 
-\* Krótkie wycinki 6 s służyły tylko do pomiaru RTF; WER dla nich porównywałby transkrypcję z pełnym 26-sekundowym tekstem, więc nie jest podawany.\n\n### Przykład: `whisper-base`, 26 s
+\* Krótkie wycinki 6 s służyły tylko do pomiaru RTF; WER dla nich porównywałby transkrypcję z pełnym 26-sekundowym tekstem, więc nie jest podawany.
+
+### Przykład: `whisper-base`, 26 s
 
 > En ce jour-là, un ramot sortira de la sush de Gesser, père de David, un rejeton jaillera
 > de Seracine. Sur lui reposera l'esprit du Seigneur, l'exprie de sagesse et de
@@ -86,10 +88,10 @@ Uzupełniane po zakończeniu przebiegu; skrypt zapisuje `.bench-results.json`.
 python -m edge_tts --voice fr-FR-YvesNeural \
   --file tests/eval/live-translation/data/fr_reading.txt \
   --write-media /tmp/lecture.mp3
-ffmpeg -y -i /tmp/lecture.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/lecture.wav
+ffmpeg -y -i /tmp/lecture.mp3 -ar 16000 -ac 1 -f f32le /tmp/lecture.f32
 
 # 2. Benchmark (Node, modele pobierane do cache transformers.js)
-node tests/eval/live-translation/bench.mjs /tmp/lecture.wav
+node tests/eval/live-translation/bench.mjs /tmp/lecture.f32
 
 # 3. E2E w przeglądarce z fałszywym mikrofonem (po pobraniu modeli)
 LIVE_TRANSLATION_E2E=1 npx playwright test tests/e2e/live-mass.spec.ts --project=chromium

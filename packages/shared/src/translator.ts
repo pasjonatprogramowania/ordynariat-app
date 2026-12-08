@@ -142,7 +142,6 @@ export type TranslatorWorkerRequest =
       verify?: true
     }
   /** Tryb mszy (ADR-0069): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
-  | { type: 'live-check' }
   | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl' }
   | { type: 'live-audio'; samples: ArrayBuffer; sampleRate: number }
   | { type: 'live-stop' }
@@ -191,7 +190,6 @@ export type TranslatorWorkerResponse =
   | { type: 'verify-progress'; current: number; total: number }
   | { type: 'verify-result'; segments: VerifiedSegment[] }
   | { type: 'verify-error'; message: string; verifierUsable?: boolean }
-  | { type: 'live-cache'; sttCached: boolean; mtCached: boolean }
   | { type: 'live-ready'; sttCached: boolean; mtCached: boolean }
   | { type: 'live-segment'; subtitle: LiveSubtitle }
   | { type: 'live-dropped'; count: number }

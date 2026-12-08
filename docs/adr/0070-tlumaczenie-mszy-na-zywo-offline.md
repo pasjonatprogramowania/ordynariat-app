@@ -56,6 +56,9 @@ Wdrażamy **Wariant A: VAD → STT → MT** w jednym Web Workerze:
 8. **CSP:** bez zmian — `worker-src 'self' blob:`, `script-src 'self' 'wasm-unsafe-eval'`
    i `connect-src https://huggingface.co https://*.hf.co` już obowiązują (ADR-0059).
    AudioWorklet jest ładowany z tego samego origin (`/live-vad-worklet.js`).
+   Jedyna zmiana nagłówków: `Permissions-Policy` dopuszcza `microphone=(self)` zamiast
+   `microphone=()` (Caddy i `docs/architecture/bezpieczenstwo.md`). Bez tego
+   `getUserMedia` kończy się `NotAllowedError` jeszcze przed pytaniem o zgodę.
 
 ## Konsekwencje
 

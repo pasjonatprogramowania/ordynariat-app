@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
+import { fileURLToPath } from 'node:url'
 import { pipeline } from '@huggingface/transformers'
 
 /**
@@ -10,7 +11,8 @@ import { pipeline } from '@huggingface/transformers'
  */
 const dir = process.env.LIVE_BENCH_DIR ?? path.join(process.cwd(), 'tests/eval/live-translation/data')
 const audioPath = process.argv[2] ?? path.join(dir, 'reading.f32')
-const audio = new Float32Array(readFileSync(audioPath).buffer.slice(0))
+const raw = readFileSync(audioPath)
+const audio = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 const refFr = readFileSync(path.join(dir, 'fr_reading.txt'), 'utf8').trim()
 const refPl = readFileSync(path.join(dir, 'pl_reading.txt'), 'utf8').trim()
 const short = audio.slice(0, 16000 * 6)
@@ -86,7 +88,8 @@ const row = {
 }
 results.push(row)
 console.log(JSON.stringify(row))
-writeFileSync('.bench-results.json', JSON.stringify(results, null, 2))
+const resultsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '.bench-results.json')
+writeFileSync(resultsPath, JSON.stringify(results, null, 2))
 
 function normalize(s) {
   return s

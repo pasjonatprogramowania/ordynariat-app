@@ -1,4 +1,3 @@
-/* eslint-disable no-undef */
 /**
  * Przechwytywanie mikrofonu dla trybu mszy (issue #409).
  * Składa ramki render quantum (128 próbek) w paczki 1024 próbek (64 ms)

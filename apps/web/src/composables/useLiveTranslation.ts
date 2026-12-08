@@ -22,6 +22,7 @@ export interface LiveCapture {
 export interface WakeLockLike {
   release(): Promise<void>
   addEventListener?(type: 'release', listener: () => void): void
+  removeEventListener?(type: 'release', listener: () => void): void
 }
 
 export interface UseLiveTranslationOptions {
@@ -58,9 +59,14 @@ async function createMicrophoneCapture(onFrame: (samples: Float32Array) => void)
   })
   let context: AudioContext | null = null
   try {
-    context = new AudioContext({ sampleRate: LIVE_SAMPLE_RATE })
+    try {
+      context = new AudioContext({ sampleRate: LIVE_SAMPLE_RATE })
+    } catch (error) {
+      if (error instanceof Error && error.name === 'NotSupportedError') throw unsupportedSampleRate()
+      throw error
+    }
     if (context.sampleRate !== LIVE_SAMPLE_RATE) {
-      throw new Error('MIC_SAMPLE_RATE')
+      throw unsupportedSampleRate()
     }
     await context.audioWorklet.addModule(`${import.meta.env.BASE_URL}live-vad-worklet.js`)
     const source = context.createMediaStreamSource(stream)
@@ -97,11 +103,21 @@ async function createMicrophoneCapture(onFrame: (samples: Float32Array) => void)
   }
 }
 
+function hasWakeLock(value: unknown): value is NavigatorWithWakeLock {
+  if (typeof value !== 'object' || value === null || !('wakeLock' in value)) return false
+  const candidate = value.wakeLock
+  return (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    'request' in candidate &&
+    typeof candidate.request === 'function'
+  )
+}
+
 async function requestScreenWakeLock(): Promise<WakeLockLike | null> {
-  const wakeLock = (navigator as Navigator & NavigatorWithWakeLock).wakeLock
-  if (!wakeLock) return null
+  if (typeof navigator === 'undefined' || !hasWakeLock(navigator)) return null
   try {
-    return await wakeLock.request('screen')
+    return await navigator.wakeLock.request('screen')
   } catch {
     return null
   }
@@ -111,7 +127,13 @@ const MIC_ERRORS: Record<string, string> = {
   NotAllowedError: 'Brak dostępu do mikrofonu. Włącz go w ustawieniach przeglądarki.',
   NotFoundError: 'Nie znaleziono mikrofonu w tym urządzeniu.',
   MIC_UNAVAILABLE: 'Ta przeglądarka nie udostępnia mikrofonu.',
-  MIC_SAMPLE_RATE: 'Ta przeglądarka nie obsługuje strumienia 16 kHz potrzebnego do tłumaczenia.',
+  MIC_SAMPLE_RATE_UNSUPPORTED: 'To urządzenie nie obsługuje nagrywania w 16 kHz, którego wymaga tryb Msza.',
+}
+
+function unsupportedSampleRate(): Error {
+  const error = new Error('MIC_SAMPLE_RATE_UNSUPPORTED')
+  error.name = 'MIC_SAMPLE_RATE_UNSUPPORTED'
+  return error
 }
 
 /**
@@ -148,20 +170,48 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   let worker: WorkerLike | null = null
   let capture: LiveCapture | null = null
   let wakeLock: WakeLockLike | null = null
+  let detachWakeLockRelease: (() => void) | null = null
   let sessionActive = false
+  let captureToken = 0
 
   const releaseWakeLock = async (): Promise<void> => {
     const current = wakeLock
     wakeLock = null
     wakeLockActive.value = false
+    detachWakeLockRelease?.()
+    detachWakeLockRelease = null
     if (!current) return
     await current.release().catch(() => undefined)
   }
 
   const acquireWakeLock = async (): Promise<void> => {
     if (wakeLock) return
-    wakeLock = await requestWakeLock()
-    wakeLockActive.value = wakeLock !== null
+    const sentinel = await requestWakeLock()
+    if (!sentinel) {
+      wakeLockActive.value = false
+      return
+    }
+    // System zwalnia ekran sam (np. po zejściu karty w tło) — czyścimy wskaźnik i referencję.
+    const onRelease = (): void => {
+      if (wakeLock !== sentinel) return
+      wakeLock = null
+      wakeLockActive.value = false
+      detachWakeLockRelease = null
+    }
+    sentinel.addEventListener?.('release', onRelease)
+    detachWakeLockRelease = () => sentinel.removeEventListener?.('release', onRelease)
+    wakeLock = sentinel
+    wakeLockActive.value = true
+  }
+
+  const handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return
+    if (document.visibilityState !== 'visible' || status.value !== 'listening') return
+    void acquireWakeLock()
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
   }
 
   const stopCapture = async (): Promise<void> => {
@@ -172,6 +222,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   }
 
   const fail = (message: string, code: 'OFFLINE_NO_MODELS' | 'RUNTIME_ERROR' = 'RUNTIME_ERROR'): void => {
+    const wasSession = sessionActive || status.value === 'loading'
     error.value = message
     status.value = 'error'
     if (code === 'OFFLINE_NO_MODELS') {
@@ -179,8 +230,9 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
       sttCached.value = false
     }
     sessionActive = false
+    captureToken += 1
     void stopCapture()
-    worker?.postMessage({ type: 'live-stop' })
+    if (wasSession) worker?.postMessage({ type: 'live-stop' })
   }
 
   const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => {
@@ -228,7 +280,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
         break
       case 'live-stopped':
         sessionActive = false
-        status.value = 'idle'
+        if (status.value !== 'error') status.value = 'idle'
         break
       case 'live-error':
         fail(msg.message, msg.code === 'OFFLINE_NO_MODELS' ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR')
@@ -243,24 +295,43 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     if (worker) return worker
     const created = workerFactory()
     created.onmessage = handleMessage
-    created.onerror = () => fail('Błąd lokalnego wątku tłumaczenia mszy.')
+    created.onerror = () => {
+      // Wątek po błędzie jest bezużyteczny — kończymy go, żeby next start utworzył nowy.
+      const failed = worker
+      worker = null
+      failed?.terminate()
+      fail('Błąd lokalnego wątku tłumaczenia mszy.')
+    }
     worker = created
     return created
   }
 
   async function beginCapture(): Promise<void> {
+    const token = ++captureToken
     try {
-      capture = await createCapture((samples) => {
-        const buffer = samples.buffer as ArrayBuffer
+      const nextCapture = await createCapture((samples) => {
+        if (token !== captureToken) return
+        const frame =
+          samples.byteOffset === 0 && samples.byteLength === samples.buffer.byteLength
+            ? samples
+            : samples.slice()
+        const buffer = frame.buffer
+        if (!(buffer instanceof ArrayBuffer)) return
         ensureWorker().postMessage({ type: 'live-audio', samples: buffer, sampleRate: LIVE_SAMPLE_RATE }, [
           buffer,
         ])
       })
+      if (token !== captureToken) {
+        await nextCapture.stop().catch(() => undefined)
+        return
+      }
+      capture = nextCapture
       sessionActive = true
       status.value = 'listening'
       error.value = ''
       await acquireWakeLock()
     } catch (err) {
+      if (token !== captureToken) return
       const name = err instanceof Error ? err.name : ''
       fail(MIC_ERRORS[name] ?? 'Nie udało się uruchomić mikrofonu.')
     }
@@ -272,6 +343,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   }
 
   const downloadModels = (): void => {
+    if (isBusy.value) return
     error.value = ''
     downloadProgress.value = 0
     downloadStage.value = 'stt'
@@ -280,12 +352,14 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   }
 
   const clearModels = (): void => {
+    if (isBusy.value) return
     error.value = ''
     status.value = 'checking'
     ensureWorker().postMessage({ type: 'clear-live-models' })
   }
 
   const start = (): void => {
+    if (isBusy.value || isSessionActive.value) return
     error.value = ''
     subtitles.value = []
     latencyMs.value = 0
@@ -312,6 +386,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     if (!sessionActive && status.value !== 'loading') return
     status.value = 'loading'
     sessionActive = false
+    captureToken += 1
     void stopCapture()
     ensureWorker().postMessage({ type: 'live-stop' })
   }
@@ -327,25 +402,31 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   /** Ręczne przewinięcie w górę wstrzymuje auto-scroll; powrót na dół go włącza. */
   const handleScroll = (element: EventTarget | null): void => {
-    if (!element) return
-    const target = element as {
-      scrollHeight?: unknown
-      scrollTop?: unknown
-      clientHeight?: unknown
-    }
     if (
-      typeof target.scrollHeight !== 'number' ||
-      typeof target.scrollTop !== 'number' ||
-      typeof target.clientHeight !== 'number'
+      !element ||
+      !('scrollHeight' in element) ||
+      !('scrollTop' in element) ||
+      !('clientHeight' in element)
     ) {
       return
     }
-    const distance = target.scrollHeight - target.scrollTop - target.clientHeight
-    autoScroll.value = distance < 48
+    const { scrollHeight, scrollTop, clientHeight } = element
+    if (
+      typeof scrollHeight !== 'number' ||
+      typeof scrollTop !== 'number' ||
+      typeof clientHeight !== 'number'
+    ) {
+      return
+    }
+    autoScroll.value = scrollHeight - scrollTop - clientHeight < 48
   }
 
   const dispose = (): void => {
+    captureToken += 1
     void stopCapture()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
     worker?.terminate()
     worker = null
   }

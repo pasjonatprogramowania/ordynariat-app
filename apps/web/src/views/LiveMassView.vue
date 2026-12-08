@@ -45,12 +45,12 @@ const panel = ref<HTMLElement | null>(null)
 const confirmClear = ref(false)
 
 const polishNames = new Intl.DisplayNames(['pl'], { type: 'language' })
-const languageOptions = [
-  { value: 'fr' as LiveSourceLang, label: polishNames.of('fr') ?? 'francuski' },
-  { value: 'en' as LiveSourceLang, label: polishNames.of('en') ?? 'angielski' },
-  { value: 'it' as LiveSourceLang, label: polishNames.of('it') ?? 'włoski' },
-  { value: 'de' as LiveSourceLang, label: polishNames.of('de') ?? 'niemiecki' },
-  { value: 'es' as LiveSourceLang, label: polishNames.of('es') ?? 'hiszpański' },
+const languageOptions: { value: LiveSourceLang; label: string }[] = [
+  { value: 'fr', label: polishNames.of('fr') ?? 'francuski' },
+  { value: 'en', label: polishNames.of('en') ?? 'angielski' },
+  { value: 'it', label: polishNames.of('it') ?? 'włoski' },
+  { value: 'de', label: polishNames.of('de') ?? 'niemiecki' },
+  { value: 'es', label: polishNames.of('es') ?? 'hiszpański' },
 ]
 
 const latest = computed(() => subtitles.value[subtitles.value.length - 1] ?? null)
@@ -100,7 +100,7 @@ onMounted(checkModels)
   <div class="q-layout-padding utd-live">
     <div class="row items-center justify-between q-gutter-sm q-mb-md">
       <div>
-        <h1 class="text-h5 q-ma-none">{{ t('liveMass.title') }}</h1>
+        <h2 class="text-h5 q-ma-none">{{ t('liveMass.title') }}</h2>
         <p class="text-body2 q-mt-xs q-mb-none">{{ t('liveMass.intro') }}</p>
       </div>
       <q-btn
@@ -322,9 +322,8 @@ onMounted(checkModels)
         <div class="row items-center q-gutter-sm">
           <q-btn
             v-if="status === 'listening'"
-            unelevated
+            outline
             color="white"
-            text-color="black"
             no-caps
             icon="mdi-pause"
             :label="t('liveMass.pause')"
@@ -333,7 +332,7 @@ onMounted(checkModels)
           />
           <q-btn
             v-else-if="status === 'paused'"
-            unelevated
+            outline
             color="positive"
             no-caps
             icon="mdi-play"
@@ -342,7 +341,8 @@ onMounted(checkModels)
             @click="resume"
           />
           <q-btn
-            unelevated
+            v-if="isSessionActive || status === 'loading'"
+            outline
             color="negative"
             no-caps
             icon="mdi-stop"
@@ -358,7 +358,6 @@ onMounted(checkModels)
 
 <style scoped>
 .utd-live-panel {
-  overflow: hidden;
   border-radius: 16px;
 }
 .utd-live-subtitles {
@@ -384,6 +383,7 @@ onMounted(checkModels)
 }
 .utd-live-controls :deep(.q-btn) {
   min-height: 44px;
+  min-width: 44px;
 }
 .utd-visually-hidden {
   position: absolute;

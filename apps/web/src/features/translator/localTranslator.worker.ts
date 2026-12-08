@@ -31,6 +31,7 @@ import {
   formatPercent,
   isAllowedModelUrl,
   isTranscriptArtifact,
+  liveModelCacheStatus,
   normalizeLiveTranscript,
   normalizeOcrText,
   pushLiveVadFrame,
@@ -151,7 +152,8 @@ let liveActive = false
 let liveSourceLang: LiveSourceLang = 'fr'
 let liveVad = createLiveVadState()
 let liveQueue: Array<{ samples: Float32Array; enqueuedAt: number }> = []
-let liveProcessing = false
+/** Trwające przetwarzanie kolejki: stop czeka na nie i nie zwalnia modeli pod inferencją. */
+let liveProcessing: Promise<void> | null = null
 let liveSubtitleId = 0
 /** Limit kolejki: przy RTF > 1 lepiej jawnie zgubić najstarszy segment niż rosnąć w RAM. */
 const MAX_LIVE_QUEUE = 4
@@ -316,13 +318,10 @@ async function inspectCacheStatus(): Promise<{
 
   const mtCache = await caches.open(TRANSFORMERS_CACHE_NAME)
   const mtUrls = (await mtCache.keys()).map((req) => req.url)
-  const mtCached =
-    mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
-    mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
-  const sttCached =
-    mtUrls.some((url) => url.includes(STT_MODEL_ID) && url.includes('encoder_model')) &&
-    mtUrls.some((url) => url.includes(STT_MODEL_ID) && url.includes('decoder_model_merged')) &&
-    mtUrls.some((url) => url.includes(STT_MODEL_ID) && url.includes('tokenizer.json'))
+  const { sttCached, mtCached } = liveModelCacheStatus(mtUrls, {
+    sttModelId: STT_MODEL_ID,
+    mtModelId: TRANSLATION_MODEL_ID,
+  })
 
   // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
   // GPU sondujemy tylko wtedy, gdy w cache jest wyłącznie q4f16.
@@ -758,8 +757,6 @@ async function transcribeLiveSegment(samples: Float32Array): Promise<string> {
 }
 
 async function processLiveQueue(session: number): Promise<void> {
-  if (liveProcessing) return
-  liveProcessing = true
   try {
     while (session === liveSession && liveQueue.length > 0) {
       const item = liveQueue.shift()
@@ -776,6 +773,7 @@ async function processLiveQueue(session: number): Promise<void> {
         src_lang: liveSourceLang,
         tgt_lang: 'pl',
       })
+      if (session !== liveSession) return
       const translated = applyTargetGlossary(
         canonicalSource,
         extractTranslatedText(output) || canonicalSource,
@@ -792,13 +790,17 @@ async function processLiveQueue(session: number): Promise<void> {
       post({ type: 'live-segment', subtitle })
     }
   } catch (error) {
+    // Wynik starej sesji (stop albo nowy start) nie trafia do UI.
+    if (session !== liveSession) return
     post({
       type: 'live-error',
       code: 'RUNTIME_ERROR',
       message: error instanceof Error ? error.message : 'Nie udało się przetłumaczyć fragmentu mszy.',
     })
   } finally {
-    liveProcessing = false
+    liveProcessing = null
+    // Nowa sesja wystartowała podczas inferencji: jej segmenty czekają, więc startujemy pętlę od razu.
+    if (liveQueue.length > 0) liveProcessing = processLiveQueue(liveSession)
   }
 }
 
@@ -809,7 +811,7 @@ function enqueueLiveSegment(samples: Float32Array): void {
     liveQueue.splice(0, dropped)
     post({ type: 'live-dropped', count: dropped })
   }
-  void processLiveQueue(liveSession)
+  liveProcessing ??= processLiveQueue(liveSession)
 }
 
 async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
@@ -819,15 +821,30 @@ async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
   liveVad = createLiveVadState()
   liveQueue = []
   liveActive = false
+  /** Stop w trakcie ładowania: modele nie mogą zostać w RAM bez sesji. */
+  const releaseIfStale = async (): Promise<boolean> => {
+    if (session === liveSession) return false
+    await releaseAsr()
+    await releaseTranslator()
+    return true
+  }
   try {
     await loadAsrPipeline(false)
+    if (await releaseIfStale()) return
     await loadTranslatorPipeline(false)
-  } catch {
+    if (await releaseIfStale()) return
+  } catch (error) {
+    if (await releaseIfStale()) return
     await releaseAsr()
+    const offline = error instanceof Error && error.message === 'OFFLINE_NO_MODELS'
     post({
       type: 'live-error',
-      code: 'OFFLINE_NO_MODELS',
-      message: 'Modele mszy nie są pobrane. Kliknij „Pobierz modele mszy” i spróbuj ponownie.',
+      code: offline ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR',
+      message: offline
+        ? 'Modele mszy nie są pobrane. Kliknij „Pobierz modele mszy” i spróbuj ponownie.'
+        : error instanceof Error
+          ? error.message
+          : 'Nie udało się wczytać modeli mszy.',
     })
     return
   }
@@ -838,27 +855,15 @@ async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
 
 function handleLiveAudio(buffer: ArrayBuffer, inputRate: number): void {
   if (!liveActive) return
-  const samples = resampleTo16k(new Float32Array(buffer), inputRate)
-  for (const segment of pushLiveVadFrame(liveVad, samples)) enqueueLiveSegment(segment)
-}
-
-/** AudioContext może pracować w 44,1/48 kHz, a VAD i Whisper wymagają 16 kHz. */
-function resampleTo16k(samples: Float32Array, inputRate: number): Float32Array {
-  if (!Number.isFinite(inputRate) || inputRate <= 0 || inputRate === LIVE_SAMPLE_RATE) {
-    return samples
+  if (inputRate !== LIVE_SAMPLE_RATE) {
+    post({
+      type: 'live-error',
+      code: 'RUNTIME_ERROR',
+      message: 'Nieobsługiwana częstotliwość próbkowania.',
+    })
+    return
   }
-  const ratio = LIVE_SAMPLE_RATE / inputRate
-  const length = Math.floor(samples.length * ratio)
-  const output = new Float32Array(length)
-  for (let i = 0; i < length; i += 1) {
-    const position = i / ratio
-    const index = Math.floor(position)
-    const fraction = position - index
-    const first = samples[index] ?? 0
-    const second = samples[index + 1] ?? first
-    output[i] = first + (second - first) * fraction
-  }
-  return output
+  for (const segment of pushLiveVadFrame(liveVad, new Float32Array(buffer))) enqueueLiveSegment(segment)
 }
 
 async function handleLiveStop(): Promise<void> {
@@ -869,9 +874,22 @@ async function handleLiveStop(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   liveSession += 1
+  const session = liveSession
   liveQueue = []
-  await releaseAsr()
-  await releaseTranslator()
+  const active = liveProcessing
+  const releaseModels = async (): Promise<void> => {
+    // Nowa sesja wystartowała przed końcem starej inferencji: modele są jej, nie do zwolnienia.
+    if (session !== liveSession) return
+    await releaseAsr()
+    await releaseTranslator()
+  }
+  if (active) {
+    // Inferencja nie zmieściła się w limicie: zwalniamy modele po jej końcu,
+    // żeby nie wywrócić trwającego wywołania (wynik i tak jest już nieaktualny).
+    void active.finally(releaseModels)
+  } else {
+    await releaseModels()
+  }
   post({ type: 'live-stopped' })
 }
 
@@ -893,6 +911,8 @@ async function handleDownloadLiveModels(): Promise<void> {
       fileProgress: 100,
       overallProgress: 40,
     })
+    // Jeden duży model w pamięci naraz (ADR-0061): Whisper zwalniamy przed wczytaniem m2m100.
+    await releaseAsr()
     await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 40, 99))
     post({
       type: 'download-progress',
@@ -902,7 +922,6 @@ async function handleDownloadLiveModels(): Promise<void> {
       overallProgress: 100,
     })
     // Pobranie nie ma zostawiać setek MB w RAM — modele wczytamy przy starcie sesji.
-    await releaseAsr()
     await releaseTranslator()
     post({ type: 'live-models-ready' })
   } catch (error) {
@@ -1014,11 +1033,6 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
     }
     if (req.type === 'ocr-and-translate') {
       await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang, req.verify === true)
-      return
-    }
-    if (req.type === 'live-check') {
-      const status = await inspectCacheStatus()
-      post({ type: 'live-cache', sttCached: status.sttCached, mtCached: status.mtCached })
       return
     }
     if (req.type === 'live-start') {

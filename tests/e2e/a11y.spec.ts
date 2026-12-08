@@ -21,6 +21,7 @@ const ROUTES = [
   '/zapisane-offline',
   '/moje-konto',
   '/ustawienia',
+  '/msza',
 ] as const
 
 test.describe('a11y: skan tras', () => {

@@ -63,6 +63,8 @@ export interface LiveVadState {
   preRoll: Float32Array[]
   parts: Float32Array[]
   samples: number
+  /** Próbki mowy od otwarcia segmentu, bez pre-rolla i ciszy na końcu. */
+  speechSamples: number
   silenceSamples: number
 }
 
@@ -74,6 +76,7 @@ export function createLiveVadState(options: Partial<LiveVadOptions> = {}): LiveV
     preRoll: [],
     parts: [],
     samples: 0,
+    speechSamples: 0,
     silenceSamples: 0,
   }
 }
@@ -91,6 +94,7 @@ function resetSegment(state: LiveVadState): void {
   state.active = false
   state.parts = []
   state.samples = 0
+  state.speechSamples = 0
   state.silenceSamples = 0
   state.preRoll = []
 }
@@ -102,7 +106,7 @@ function emitSegment(state: LiveVadState): Float32Array | null {
   const minSamples = msToSamples(state.options.minSpeechMs)
 
   let segment: Float32Array | null = null
-  if (total >= minSamples) {
+  if (state.speechSamples >= minSamples) {
     segment = new Float32Array(total)
     let offset = 0
     for (const part of state.parts) {
@@ -142,6 +146,7 @@ export function pushLiveVadFrame(state: LiveVadState, frame: Float32Array): Floa
     state.active = true
     state.parts = [...state.preRoll.map((part) => part.slice()), frame.slice()]
     state.samples = state.parts.reduce((sum, part) => sum + part.length, 0)
+    state.speechSamples = frame.length
     state.silenceSamples = 0
     state.preRoll = []
     return []
@@ -150,17 +155,26 @@ export function pushLiveVadFrame(state: LiveVadState, frame: Float32Array): Floa
   const maxSamples = msToSamples(state.options.maxSegmentMs)
   if (state.samples + frame.length > maxSamples) {
     const segment = emitSegment(state)
-    // Mowa trwa dalej: bieżąca ramka otwiera nowy segment bez duplikowania pre-rolla.
+    // Mowa trwa dalej: bieżąca ramka otwiera nowy segment bez starego pre-rolla,
+    // a jej poziom decyduje, czy liczy się jako mowa, czy jako cisza.
+    const loud = rms >= threshold
     state.active = true
     state.parts = [frame.slice()]
     state.samples = frame.length
+    state.speechSamples = loud ? frame.length : 0
+    state.silenceSamples = loud ? 0 : frame.length
+    state.preRoll = []
     return segment ? [segment] : []
   }
 
   state.parts.push(frame.slice())
   state.samples += frame.length
-  if (rms >= threshold) state.silenceSamples = 0
-  else state.silenceSamples += frame.length
+  if (rms >= threshold) {
+    state.silenceSamples = 0
+    state.speechSamples += frame.length
+  } else {
+    state.silenceSamples += frame.length
+  }
 
   if (state.silenceSamples >= msToSamples(state.options.silenceHoldMs)) {
     const segment = emitSegment(state)
@@ -180,7 +194,7 @@ export function flushLiveVad(state: LiveVadState): Float32Array[] {
 }
 
 const TAG_PATTERN = /[[(](?:music|muzyka|applause|oklaski|laughter|śmiech|sighs)[\])]/giu
-const REPEATED_WORD = /(\b[\p{L}']+\b)(?:\s+\1){3,}/giu
+const REPEATED_WORD = /(?<![\p{L}'])([\p{L}']+)(?:\s+\1){3,}(?![\p{L}'])/giu
 
 /**
  * Porządkuje wynik Whispera: znaczniki muzyki, nadmiar spacji, zapętlone słowa
@@ -289,14 +303,19 @@ const normalizeForMatch = (value: string): string =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/gu, '')
     .replace(/[’']/gu, ' ')
-    .replace(/\s+/gu, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 
+/** Zawęża kod języka do języków trybu „Msza” bez rzutowania typu. */
+const isLiveSourceLang = (lang: string): lang is LiveSourceLang =>
+  LIVE_SOURCE_LANGUAGES.some((known) => known === lang)
+
 const sourceLookups = new Map<string, Map<string, string>>()
 for (const entry of GLOSSARY) {
-  for (const [lang, variants] of Object.entries(entry.sources) as Array<[LiveSourceLang, string[]]>) {
+  for (const lang of LIVE_SOURCE_LANGUAGES) {
+    const variants = entry.sources[lang] ?? []
     let lookup = sourceLookups.get(lang)
     if (!lookup) {
       lookup = new Map()
@@ -323,7 +342,7 @@ export function applyTargetGlossary(
   let result = translatedText
   for (const entry of GLOSSARY) {
     if (!entry.targetStem) continue
-    const variants = entry.sources[sourceLang as LiveSourceLang] ?? []
+    const variants = isLiveSourceLang(sourceLang) ? (entry.sources[sourceLang] ?? []) : []
     const mentioned = variants.some((variant) => normalizedSource.includes(` ${normalizeForMatch(variant)} `))
     if (!mentioned) continue
     const pattern = new RegExp(`(^|[^\\p{L}])(${escapeRegex(entry.targetStem)}\\p{L}*)`, 'giu')
@@ -332,4 +351,41 @@ export function applyTargetGlossary(
     })
   }
   return result
+}
+
+/** Pliki, bez których model nie wczyta się offline (wagi q8, konfiguracja i tokenizer). */
+const STT_CACHE_FILES: readonly string[] = [
+  'onnx/encoder_model_quantized.onnx',
+  'onnx/decoder_model_merged_quantized.onnx',
+  'config.json',
+  'preprocessor_config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+]
+const MT_CACHE_FILES: readonly string[] = [
+  'onnx/encoder_model_quantized.onnx',
+  'onnx/decoder_model_merged_quantized.onnx',
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+]
+
+function hasAllModelFiles(cachedUrls: readonly string[], modelId: string, files: readonly string[]): boolean {
+  const scope = `/${modelId}/`
+  return files.every((file) => cachedUrls.some((url) => url.includes(scope) && url.endsWith(`/${file}`)))
+}
+
+/**
+ * Model liczy się jako pobrany tylko z kompletem plików. Przerwane pobranie (sam
+ * encoder albo brak dekodera) nie może wyglądać jak gotowy tryb offline.
+ * `generation_config.json` biblioteka traktuje jako opcjonalny, więc go nie wymagamy.
+ */
+export function liveModelCacheStatus(
+  cachedUrls: readonly string[],
+  models: { sttModelId: string; mtModelId: string },
+): { sttCached: boolean; mtCached: boolean } {
+  return {
+    sttCached: hasAllModelFiles(cachedUrls, models.sttModelId, STT_CACHE_FILES),
+    mtCached: hasAllModelFiles(cachedUrls, models.mtModelId, MT_CACHE_FILES),
+  }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
 import { useLiveTranslation, type LiveCapture, type WakeLockLike } from '../useLiveTranslation'
 import type { WorkerLike } from '../useLocalTranslator'
@@ -17,6 +17,27 @@ class FakeWorker implements WorkerLike {
   emit(message: TranslatorWorkerResponse): void {
     this.onmessage?.({ data: message } as MessageEvent<TranslatorWorkerResponse>)
   }
+}
+
+class FakeWakeLock implements WakeLockLike {
+  readonly listeners = new Set<() => void>()
+  readonly release = vi.fn(async () => undefined)
+
+  addEventListener(_type: 'release', listener: () => void): void {
+    this.listeners.add(listener)
+  }
+
+  removeEventListener(_type: 'release', listener: () => void): void {
+    this.listeners.delete(listener)
+  }
+
+  emitRelease(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+class FakeDocument extends EventTarget {
+  visibilityState = 'visible'
 }
 
 function createHarness() {
@@ -53,7 +74,61 @@ const flush = async (): Promise<void> => {
   await Promise.resolve()
 }
 
+function createDeferredCaptureHarness() {
+  const worker = new FakeWorker()
+  const capture: LiveCapture = {
+    pause: vi.fn(async () => undefined),
+    resume: vi.fn(async () => undefined),
+    stop: vi.fn(async () => undefined),
+  }
+  let resolveCreate: ((value: LiveCapture) => void) | null = null
+  const createCapture = vi.fn(
+    () =>
+      new Promise<LiveCapture>((resolve) => {
+        resolveCreate = resolve
+      }),
+  )
+  const requestWakeLock = vi.fn(async (): Promise<WakeLockLike> => ({
+    release: vi.fn(async () => undefined),
+  }))
+  const live = useLiveTranslation({
+    workerFactory: () => worker,
+    createCapture,
+    requestWakeLock,
+  })
+  return {
+    worker,
+    capture,
+    createCapture,
+    requestWakeLock,
+    live,
+    resolveCreate: () => resolveCreate?.(capture),
+    emit: (message: TranslatorWorkerResponse) => worker.emit(message),
+  }
+}
+
+function createMicrophoneHarness(audioContext: unknown) {
+  const worker = new FakeWorker()
+  const trackStop = vi.fn()
+  const getUserMedia = vi.fn(async () => ({
+    getTracks: () => [{ stop: trackStop }],
+  }))
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
+  vi.stubGlobal('AudioContext', audioContext)
+  const requestWakeLock = vi.fn(async (): Promise<WakeLockLike> => ({
+    release: vi.fn(async () => undefined),
+  }))
+  const live = useLiveTranslation({ workerFactory: () => worker, requestWakeLock })
+  return { worker, trackStop, requestWakeLock, live }
+}
+
+const RATE_ERROR = 'To urządzenie nie obsługuje nagrywania w 16 kHz, którego wymaga tryb Msza.'
+
 describe('useLiveTranslation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('sprawdza cache i pokazuje gotowość dopiero z Whisperem i m2m100', () => {
     const { live, worker, emit } = createHarness()
     live.checkModels()
@@ -194,5 +269,177 @@ describe('useLiveTranslation', () => {
     element.scrollTop = 600
     live.handleScroll(element)
     expect(live.autoScroll.value).toBe(true)
+  })
+
+  it('po stopie porzuca mikrofon utworzony po zatrzymaniu sesji', async () => {
+    const { live, worker, capture, requestWakeLock, resolveCreate } = createDeferredCaptureHarness()
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    live.stop()
+    resolveCreate()
+    await vi.waitFor(() => expect(capture.stop).toHaveBeenCalledTimes(1))
+    expect(requestWakeLock).not.toHaveBeenCalled()
+    expect(live.status.value).not.toBe('listening')
+  })
+
+  it('po dispose porzuca mikrofon utworzony po zamknięciu sesji', async () => {
+    const { live, worker, capture, requestWakeLock, resolveCreate } = createDeferredCaptureHarness()
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    live.dispose()
+    resolveCreate()
+    await vi.waitFor(() => expect(capture.stop).toHaveBeenCalledTimes(1))
+    expect(requestWakeLock).not.toHaveBeenCalled()
+    expect(live.status.value).not.toBe('listening')
+  })
+
+  it('zgłasza brak 16 kHz, gdy konstruktor AudioContext rzuca NotSupportedError', async () => {
+    class UnsupportedAudioContext {
+      constructor() {
+        const error = new Error('unsupported sample rate')
+        error.name = 'NotSupportedError'
+        throw error
+      }
+    }
+    const { live, worker, trackStop, requestWakeLock } = createMicrophoneHarness(UnsupportedAudioContext)
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await vi.waitFor(() => expect(live.status.value).toBe('error'))
+    expect(live.error.value).toBe(RATE_ERROR)
+    expect(requestWakeLock).not.toHaveBeenCalled()
+    expect(worker.posted.some((message) => message.type === 'live-audio')).toBe(false)
+    expect(trackStop).toHaveBeenCalled()
+  })
+
+  it('zamyka AudioContext o innym sampleRate i zgłasza brak 16 kHz', async () => {
+    const close = vi.fn(async () => undefined)
+    class WrongRateAudioContext {
+      readonly sampleRate = 48000
+      readonly close = close
+    }
+    const { live, worker, requestWakeLock } = createMicrophoneHarness(WrongRateAudioContext)
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await vi.waitFor(() => expect(live.status.value).toBe('error'))
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(live.error.value).toBe(RATE_ERROR)
+    expect(requestWakeLock).not.toHaveBeenCalled()
+  })
+
+  it('blokuje ponowny start i pobieranie modeli w trakcie pracy', () => {
+    const { live, worker } = createHarness()
+    live.start()
+    live.start()
+    expect(worker.posted.filter((message) => message.type === 'live-start')).toHaveLength(1)
+    live.downloadModels()
+    expect(worker.posted.some((message) => message.type === 'download-live-models')).toBe(false)
+  })
+
+  it('nie wysyła live-stop, gdy pobieranie modeli kończy się błędem', () => {
+    const { live, worker, emit } = createHarness()
+    live.downloadModels()
+    emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Pobieranie nie powiodło się.' })
+    expect(live.status.value).toBe('error')
+    expect(worker.posted.some((message) => message.type === 'live-stop')).toBe(false)
+  })
+
+  it('po błędzie odpowiedź live-stopped nie nadpisuje statusu error', () => {
+    const { live, emit } = createHarness()
+    live.checkModels()
+    emit({ type: 'live-error', code: 'OFFLINE_NO_MODELS', message: 'Modele mszy nie są pobrane.' })
+    emit({ type: 'live-stopped' })
+    expect(live.status.value).toBe('error')
+  })
+
+  it('błąd workera kończy wątek i następny start tworzy nowy', () => {
+    const workerFactory = vi.fn(() => new FakeWorker())
+    const capture: LiveCapture = {
+      pause: vi.fn(async () => undefined),
+      resume: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+    }
+    const live = useLiveTranslation({
+      workerFactory,
+      createCapture: async () => capture,
+      requestWakeLock: async () => null,
+    })
+    live.start()
+    const first = workerFactory.mock.results[0]?.value
+    if (!first) throw new Error('brak workera')
+    const terminate = vi.spyOn(first, 'terminate')
+    first.onerror?.(new ErrorEvent('error'))
+    expect(terminate).toHaveBeenCalledTimes(1)
+    expect(live.status.value).toBe('error')
+
+    live.start()
+    expect(workerFactory).toHaveBeenCalledTimes(2)
+  })
+
+  it('zwolnienie Wake Lock przez system wyłącza wskaźnik', async () => {
+    const sentinel = new FakeWakeLock()
+    const requestWakeLock = vi.fn(async () => sentinel)
+    const worker = new FakeWorker()
+    const capture: LiveCapture = {
+      pause: vi.fn(async () => undefined),
+      resume: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+    }
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      createCapture: async () => capture,
+      requestWakeLock,
+    })
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await flush()
+    expect(live.wakeLockActive.value).toBe(true)
+
+    sentinel.emitRelease()
+    expect(live.wakeLockActive.value).toBe(false)
+  })
+
+  it('po powrocie widoczności karty ponawia Wake Lock w trybie słuchania', async () => {
+    const doc = new FakeDocument()
+    vi.stubGlobal('document', doc)
+    const sentinel = new FakeWakeLock()
+    const requestWakeLock = vi.fn(async () => sentinel)
+    const worker = new FakeWorker()
+    const capture: LiveCapture = {
+      pause: vi.fn(async () => undefined),
+      resume: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+    }
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      createCapture: async () => capture,
+      requestWakeLock,
+    })
+    live.start()
+    worker.emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await flush()
+    expect(requestWakeLock).toHaveBeenCalledTimes(1)
+
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    sentinel.emitRelease()
+    doc.visibilityState = 'visible'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await flush()
+    expect(requestWakeLock).toHaveBeenCalledTimes(2)
+  })
+
+  it('kopiuje widok Float32Array z przesunięciem przed przekazaniem bufora', async () => {
+    const { live, worker, emit, sendFrame } = createHarness()
+    live.start()
+    emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await flush()
+
+    const backing = new Float32Array([0, 1, 2, 3, 4])
+    const view = backing.subarray(1, 4)
+    sendFrame(view)
+    const audio = worker.posted.find((message) => message.type === 'live-audio')
+    if (audio?.type !== 'live-audio') throw new Error('brak ramki audio')
+    expect(Array.from(new Float32Array(audio.samples))).toEqual([1, 2, 3])
+    expect(audio.samples.byteLength).toBe(view.byteLength)
   })
 })
