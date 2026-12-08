@@ -1247,7 +1247,8 @@ const toggleSystemDetails = (id: string) => {
               }"
             >
               <div
-v-if="showAuthor(m, idx)" class="chat-msg-author row items-center no-wrap"
+                v-if="showAuthor(m, idx)"
+                class="chat-msg-author row items-center no-wrap"
                 style="min-width: 0; max-width: 100%"
               >
                 <UserAvatar
