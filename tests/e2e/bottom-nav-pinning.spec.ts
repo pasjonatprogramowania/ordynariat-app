@@ -102,7 +102,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     page,
   }) => {
     await page.goto('/ustawienia')
-    const row = page.locator('label.q-item', { has: pinToggle(page, 'tlumacz') })
+    const row = page.locator('.q-item', { has: pinToggle(page, 'tlumacz') })
     const box = await row.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
@@ -138,9 +138,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
     await expect(barTab(page, 'plan')).toBeVisible()
     await expect(barTab(page, 'chat')).toBeVisible()
-    await expect(page.locator('[data-testid="settings-bottom-nav"] label.q-item').first()).toContainText(
-      'Plan',
-    )
+    await expect(page.locator('[data-testid="settings-bottom-nav"] .q-item').first()).toContainText('Plan')
 
     // Pełny pasek: Dokumenty nie da się przypiąć.
     await expect(pinToggle(page, 'dokumenty')).toHaveAttribute('aria-disabled', 'true')
@@ -216,6 +214,8 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
       .toBe('Wyloguj')
     await logout.click()
     await page.getByRole('dialog').getByRole('button', { name: 'Wyloguj', exact: true }).click()
+    // Wylogowanie kończy się przejściem na logowanie - dopiero wtedy sesja jest wyczyszczona.
+    await expect(page).toHaveURL(/\/logowanie/)
 
     await page.goto('/ustawienia')
     await expect(barTabs(page)).toHaveCount(2)
