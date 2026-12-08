@@ -1,4 +1,4 @@
-import { computed, getCurrentScope, onScopeDispose, ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
 import {
   LIVE_FRAME_SAMPLES,
   LIVE_SAMPLE_RATE,
@@ -10,6 +10,7 @@ import {
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
 import type { WorkerLike } from './useLocalTranslator'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 export type LiveStatus = 'idle' | 'checking' | 'downloading' | 'loading' | 'listening' | 'paused' | 'error'
 
@@ -242,8 +243,9 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     if (wasSession) worker?.postMessage({ type: 'live-stop' })
   }
 
-  const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => {
-    const msg = event.data
+  const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => applyMessage(event.data)
+
+  const applyMessage = (msg: TranslatorWorkerResponse): void => {
     switch (msg.type) {
       case 'cache-status':
         sttCached.value = msg.sttCached === true
@@ -352,10 +354,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const downloadModels = (): void => {
     if (isBusy.value) return
     error.value = ''
-    downloadProgress.value = 0
-    downloadStage.value = 'stt'
-    status.value = 'downloading'
-    ensureWorker().postMessage({ type: 'download-live-models' })
+    downloads.start('live')
   }
 
   const clearModels = (): void => {
@@ -364,6 +363,29 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     status.value = 'checking'
     ensureWorker().postMessage({ type: 'clear-live-models' })
   }
+
+  // Pobieranie żyje w store (ADR-0072): kompozycja tylko odzwierciedla jego stan,
+  // reagując na przejścia (nie na stan zastany przy montowaniu widoku).
+  const downloads = useModelDownloadsStore()
+  watch(
+    () => ({ ...downloads.jobs.live }),
+    (job, prev) => {
+      if (job.state === 'downloading') {
+        status.value = 'downloading'
+        downloadStage.value = job.stage === 'stt' || job.stage === 'mt' ? job.stage : null
+        downloadFile.value = job.file
+        downloadProgress.value = job.progress
+        return
+      }
+      if (!prev || prev.state === job.state) return
+      downloadStage.value = null
+      downloadFile.value = ''
+      if (job.state === 'done') applyMessage({ type: 'live-models-ready' })
+      else if (job.state === 'idle') checkModels()
+      else status.value = 'idle'
+    },
+    { immediate: true, flush: 'sync' },
+  )
 
   const start = (): void => {
     if (isBusy.value || isSessionActive.value) return

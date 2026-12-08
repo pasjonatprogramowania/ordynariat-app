@@ -305,6 +305,18 @@
     "downloadHint": "Otwieramy plik w przeglądarce — pobierz go z paska przeglądarki.",
     "shared": "Plik przekazano do systemowego udostępniania."
   },
+  "modelDownload": {
+    "pause": "Zatrzymaj",
+    "resume": "Wznów",
+    "cancel": "Przerwij",
+    "paused": "Pobieranie zatrzymane · {progress}%. Pobrane pliki są zachowane.",
+    "offline": "Brak internetu. Pobrane pliki są zachowane. Naciśnij „Wznów”, gdy wróci zasięg.",
+    "failed": "Pobieranie przerwane: {message}. Pobrane pliki są zachowane.",
+    "cancelTitle": "Przerwać pobieranie?",
+    "cancelConfirm": "Pobrane dotąd pliki tego modelu zostaną usunięte z telefonu.",
+    "cancelKeep": "Nie, pobieraj dalej",
+    "cancelYes": "Tak, przerwij"
+  },
   "liveMass": {
     "title": "Tłumaczenie mszy na żywo",
     "intro": "Napisy po polsku ze słuchu, w całości na telefonie. Po pobraniu modeli działa w trybie samolotowym.",
@@ -705,7 +717,7 @@
     "localNotice": "Model trzeba raz pobrać (ok. {mb} MB, najlepiej przez Wi-Fi). Działa w tym telefonie: rozmowa nie wychodzi z urządzenia i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.",
     "localChecking": "Sprawdzam, czy model jest już na telefonie…",
     "localDownload": "Pobierz model ({mb} MB)",
-    "localDownloading": "Pobieranie modelu: {percent}%",
+    "localStage": "Pobieranie modelu asystenta",
     "localError": "Nie udało się przygotować modelu w telefonie: {reason} Spróbuj ponownie albo użyj OpenRoutera.",
     "emptyLocal": "Zadaj pytanie. Odpowiada model w tym telefonie — może to chwilę potrwać.",
     "useOpenRouter": "Użyj OpenRoutera (model w internecie)",

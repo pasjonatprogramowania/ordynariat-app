@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
 import { useLiveTranslation, type LiveCapture, type WakeLockLike } from '../useLiveTranslation'
 import type { WorkerLike } from '../useLocalTranslator'
@@ -124,6 +126,14 @@ function createMicrophoneHarness(audioContext: unknown) {
 
 const RATE_ERROR = 'To urządzenie nie obsługuje nagrywania w 16 kHz, którego wymaga tryb Msza.'
 
+/** Osobny worker pobierania w store (ADR-0072). */
+let downloadWorker: FakeWorker
+beforeEach(() => {
+  setActivePinia(createPinia())
+  downloadWorker = new FakeWorker()
+  useModelDownloadsStore().setWorkerFactory(() => downloadWorker)
+})
+
 describe('useLiveTranslation', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -146,9 +156,10 @@ describe('useLiveTranslation', () => {
   })
 
   it('pobiera modele tylko po akcji użytkownika i śledzi postęp', () => {
-    const { live, worker, emit } = createHarness()
+    const { live } = createHarness()
+    const emit = (message: TranslatorWorkerResponse) => downloadWorker.emit(message)
     live.downloadModels()
-    expect(worker.posted.at(-1)).toEqual({ type: 'download-live-models' })
+    expect(downloadWorker.posted.at(-1)).toEqual({ type: 'download-live-models' })
     expect(live.status.value).toBe('downloading')
 
     emit({
@@ -367,10 +378,12 @@ describe('useLiveTranslation', () => {
   })
 
   it('nie wysyła live-stop, gdy pobieranie modeli kończy się błędem', () => {
-    const { live, worker, emit } = createHarness()
+    const { live, worker } = createHarness()
     live.downloadModels()
-    emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Pobieranie nie powiodło się.' })
-    expect(live.status.value).toBe('error')
+    downloadWorker.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Pobieranie nie powiodło się.' })
+    // Błąd pobierania pokazuje komponent postępu ze store (ADR-0072), widok wraca do idle.
+    expect(useModelDownloadsStore().jobs.live.state).toBe('error')
+    expect(live.status.value).toBe('idle')
     expect(worker.posted.some((message) => message.type === 'live-stop')).toBe(false)
   })
 

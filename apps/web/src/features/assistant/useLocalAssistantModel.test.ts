@@ -1,4 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import { effectScope } from 'vue'
 import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
@@ -21,6 +23,10 @@ function fakeWorker() {
 }
 
 const setup = () => {
+  // Pobieranie idzie przez store z osobnym workerem (ADR-0072).
+  setActivePinia(createPinia())
+  const downloads = fakeWorker()
+  useModelDownloadsStore().setWorkerFactory(() => downloads.worker)
   const workers: ReturnType<typeof fakeWorker>[] = []
   const scope = effectScope()
   const model = scope.run(() =>
@@ -32,7 +38,7 @@ const setup = () => {
       },
     }),
   )!
-  return { model, workers, scope }
+  return { model, workers, scope, downloads }
 }
 
 describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
@@ -54,9 +60,8 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
   })
 
   it('pobranie pokazuje postęp i kończy się gotowością', () => {
-    const { model, workers } = setup()
+    const { model, downloads: w } = setup()
     model.download()
-    const w = workers[0]!
     expect(w.sent).toEqual([{ type: 'download-verifier' }])
     expect(model.status.value).toBe('downloading')
     w.emit({
@@ -72,9 +77,9 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
   })
 
   it('błąd pobrania daje komunikat i stan błędu', () => {
-    const { model, workers } = setup()
+    const { model, downloads } = setup()
     model.download()
-    workers[0]!.emit({ type: 'error', message: 'Brak sieci.' })
+    downloads.emit({ type: 'error', message: 'Brak sieci.' })
     expect(model.status.value).toBe('error')
     expect(model.error.value).toBe('Brak sieci.')
   })

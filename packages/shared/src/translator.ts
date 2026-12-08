@@ -147,6 +147,13 @@ export type TranslatorWorkerRequest =
   | { type: 'live-stop' }
   | { type: 'download-live-models' }
   | { type: 'clear-live-models' }
+  /** Zatrzymuje trwające pobieranie (ADR-0072); kompletne pliki zostają w cache. */
+  | { type: 'download-abort' }
+  /** Usuwa pliki przerwanego pobierania danego rodzaju (ADR-0072). */
+  | { type: 'download-discard'; kind: ModelDownloadKind }
+
+/** Rodzaj pobierania modeli offline (ADR-0072). */
+export type ModelDownloadKind = 'translator' | 'verifier' | 'live'
 
 /** Kody błędów workera; `OCR_UNCLEAR` — tekst nieczytelny, tłumaczenie wstrzymane (ADR-0061). */
 export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'RUNTIME_ERROR'
@@ -197,6 +204,8 @@ export type TranslatorWorkerResponse =
   | { type: 'live-error'; message: string; code?: TranslatorErrorCode }
   | { type: 'live-models-ready' }
   | { type: 'live-models-cleared' }
+  | { type: 'download-aborted' }
+  | { type: 'download-discarded'; kind: ModelDownloadKind }
   | {
       type: 'error'
       message: string

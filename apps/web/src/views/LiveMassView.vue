@@ -9,14 +9,14 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LIVE_MODELS_ESTIMATED_MB, type LiveSourceLang } from '@ordynariat/shared'
 import { useLiveTranslation } from '@/composables/useLiveTranslation'
+import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
 const {
   status,
   modelsReady,
   downloadStage,
-  downloadFile,
-  downloadProgress,
   subtitles,
   error,
   sourceLang,
@@ -40,6 +40,10 @@ const {
   scrollToLatest,
   handleScroll,
 } = useLiveTranslation()
+
+// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0072).
+const downloads = useModelDownloadsStore()
+const downloadShown = computed(() => ['downloading', 'paused', 'error'].includes(downloads.jobs.live.state))
 
 const panel = ref<HTMLElement | null>(null)
 const confirmClear = ref(false)
@@ -140,36 +144,25 @@ onMounted(checkModels)
           data-testid="live-mass-source-lang"
         />
 
-        <div v-if="status === 'downloading'" class="q-mt-sm">
-          <q-linear-progress
-            size="10px"
-            rounded
-            color="primary"
-            :value="downloadProgress / 100"
-            data-testid="live-mass-download-progress"
-          />
-          <p class="text-caption q-mt-sm q-mb-none">
-            {{ downloadStage === 'stt' ? t('liveMass.stageStt') : t('liveMass.stageMt') }}
-            <span v-if="downloadFile"> · {{ downloadFile }}</span>
-            · {{ downloadProgress }}%
-          </p>
-        </div>
+        <ModelDownloadControls
+          kind="live"
+          :stage-label="downloadStage === 'stt' ? t('liveMass.stageStt') : t('liveMass.stageMt')"
+        />
       </q-card-section>
 
       <q-card-actions class="q-px-md q-pb-md q-gutter-sm">
         <q-btn
-          v-if="!modelsReady"
+          v-if="!modelsReady && !downloadShown"
           color="primary"
           no-caps
           icon="mdi-download"
           :label="t('liveMass.download')"
-          :loading="status === 'downloading'"
-          :disable="isBusy"
+          :disable="isBusy || downloads.activeKind !== null"
           data-testid="live-mass-download-btn"
           @click="downloadModels"
         />
         <q-btn
-          v-else
+          v-else-if="modelsReady"
           outline
           color="negative"
           no-caps
@@ -215,7 +208,7 @@ onMounted(checkModels)
       {{ error }}
     </q-banner>
     <q-banner
-      v-else-if="!modelsReady && status !== 'downloading'"
+      v-else-if="!modelsReady && !downloadShown"
       class="bg-warning text-dark q-mb-md"
       role="status"
       data-testid="live-mass-missing-banner"

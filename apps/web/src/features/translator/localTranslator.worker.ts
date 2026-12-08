@@ -44,6 +44,7 @@ import {
   type LiveSubtitle,
   type AssistantChatMessage,
   type VerifierRuntime,
+  type ModelDownloadKind,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -288,6 +289,61 @@ async function withOcrCacheFetch<T>(offlineOnly: boolean, fn: () => Promise<T>):
     globalThis.fetch = originalFetch
     env.fetch = originalEnvFetch
   }
+}
+
+/** Kontroler trwającego pobierania modeli; `download-abort` go przerywa (ADR-0072). */
+let downloadAbort: AbortController | null = null
+
+/**
+ * Uruchamia pobieranie z `AbortSignal` wpiętym w `fetch` i `env.fetch` Transformers.js.
+ * Po przerwaniu wysyła `download-aborted` zamiast błędu; kompletne pliki zostają w cache.
+ */
+async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
+  const controller = new AbortController()
+  downloadAbort = controller
+  const originalFetch = globalThis.fetch
+  const originalEnvFetch = env.fetch
+  const abortError = (): DOMException => new DOMException('Pobieranie zatrzymane.', 'AbortError')
+  globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+    controller.signal.aborted
+      ? Promise.reject(abortError())
+      : originalFetch.call(globalThis, input, { ...init, signal: controller.signal })
+  env.fetch = (input: string | URL, init?: RequestInit) =>
+    controller.signal.aborted
+      ? Promise.reject(abortError())
+      : originalEnvFetch(input, { ...init, signal: controller.signal })
+  try {
+    await fn()
+  } catch (error) {
+    if (!controller.signal.aborted) throw error
+  } finally {
+    globalThis.fetch = originalFetch
+    env.fetch = originalEnvFetch
+    downloadAbort = null
+  }
+  if (controller.signal.aborted) post({ type: 'download-aborted' })
+}
+
+/** Usuwa pliki przerwanego pobierania: tylko modele danego rodzaju (ADR-0072). */
+async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
+  if (kind === 'verifier') await handleClearVerifier()
+  else if (kind === 'live') await handleClearLiveModels()
+  else {
+    if (ocrEngine) {
+      ocrEngine.dispose()
+      ocrEngine = null
+    }
+    await releaseTranslator()
+    if (typeof caches !== 'undefined') {
+      await caches.delete(OCR_CACHE_NAME)
+      const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+      const keys = await cache.keys()
+      await Promise.all(
+        keys.filter((req) => req.url.includes(TRANSLATION_MODEL_ID)).map((req) => cache.delete(req)),
+      )
+    }
+  }
+  post({ type: 'download-discarded', kind })
 }
 
 async function cacheLocalRuntimeAssets(): Promise<void> {
@@ -929,6 +985,7 @@ async function handleDownloadLiveModels(): Promise<void> {
   } catch (error) {
     await releaseAsr()
     await releaseTranslator()
+    if (downloadAbort?.signal.aborted) throw error
     post({
       type: 'live-error',
       code: 'RUNTIME_ERROR',
@@ -1014,7 +1071,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'download-models') {
-      await handleDownloadModels()
+      await runAbortableDownload(handleDownloadModels)
       return
     }
     if (req.type === 'clear-models') {
@@ -1022,7 +1079,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'download-verifier') {
-      await handleDownloadVerifier()
+      await runAbortableDownload(handleDownloadVerifier)
       return
     }
     if (req.type === 'clear-verifier') {
@@ -1050,7 +1107,15 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'download-live-models') {
-      await handleDownloadLiveModels()
+      await runAbortableDownload(handleDownloadLiveModels)
+      return
+    }
+    if (req.type === 'download-abort') {
+      downloadAbort?.abort()
+      return
+    }
+    if (req.type === 'download-discard') {
+      await handleDownloadDiscard(req.kind)
       return
     }
     if (req.type === 'clear-live-models') {

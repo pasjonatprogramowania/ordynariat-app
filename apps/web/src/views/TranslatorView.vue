@@ -20,14 +20,13 @@ import {
 } from '@ordynariat/shared'
 import { useClipboard } from '@ordynariat/ui'
 import { useLocalTranslator } from '@/composables/useLocalTranslator'
+import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
 const {
   status,
   modelsReady,
-  downloadStage,
-  downloadFile,
-  downloadProgress,
   translateProgress,
   extractedText,
   translatedText,
@@ -50,6 +49,11 @@ const {
   downloadVerifier,
   clearVerifier,
 } = useLocalTranslator()
+
+// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0072).
+const downloads = useModelDownloadsStore()
+const downloadShown = (kind: 'translator' | 'verifier'): boolean =>
+  ['downloading', 'paused', 'error'].includes(downloads.jobs[kind].state)
 
 const sourceLang = ref<TranslatorLangCode>('fr')
 const targetLang = ref<TranslatorLangCode>('pl')
@@ -221,37 +225,27 @@ const copyResult = async (): Promise<void> => {
           {{ t('translator.modelsList', { ocr: OCR_MODEL_ID, mt: TRANSLATION_MODEL_ID }) }}
         </p>
 
-        <div v-if="status === 'downloading' && downloadStage !== 'verifier'" class="q-mt-sm">
-          <q-linear-progress
-            size="10px"
-            rounded
-            color="primary"
-            :value="downloadProgress / 100"
-            class="q-mt-sm"
-            data-testid="translator-download-progress"
-          />
-          <p class="text-caption q-mt-sm q-mb-none">
-            {{ downloadStage === 'ocr' ? t('translator.stageOcr') : t('translator.stageMt') }}
-            <span v-if="downloadFile"> · {{ downloadFile }}</span>
-            · {{ downloadProgress }}%
-          </p>
-        </div>
+        <ModelDownloadControls
+          kind="translator"
+          :stage-label="
+            downloads.jobs.translator.stage === 'ocr' ? t('translator.stageOcr') : t('translator.stageMt')
+          "
+        />
       </q-card-section>
 
       <q-card-actions class="q-px-md q-pb-md q-gutter-sm">
         <q-btn
-          v-if="!modelsReady"
+          v-if="!modelsReady && !downloadShown('translator')"
           color="primary"
           no-caps
           icon="mdi-download"
           :label="t('translator.downloadModels')"
-          :loading="status === 'downloading'"
-          :disable="isBusy"
+          :disable="isBusy || downloads.activeKind !== null"
           data-testid="translator-download-btn"
           @click="downloadModels"
         />
         <q-btn
-          v-else
+          v-else-if="modelsReady"
           outline
           color="negative"
           no-caps
@@ -297,35 +291,23 @@ const copyResult = async (): Promise<void> => {
           data-testid="translator-verify-toggle"
           @update:model-value="setVerifyEnabled"
         />
-        <div v-if="status === 'downloading' && downloadStage === 'verifier'" class="q-mt-sm">
-          <q-linear-progress
-            size="10px"
-            rounded
-            color="primary"
-            :value="downloadProgress / 100"
-            data-testid="translator-verifier-progress"
-          />
-          <p class="text-caption q-mt-sm q-mb-none">
-            {{ t('translator.stageVerifier') }} · {{ downloadProgress }}%
-          </p>
-        </div>
+        <ModelDownloadControls kind="verifier" :stage-label="t('translator.stageVerifier')" />
       </q-card-section>
 
       <q-card-actions class="q-px-md q-pb-md">
         <q-btn
-          v-if="!verifierReady"
+          v-if="!verifierReady && !downloadShown('verifier')"
           outline
           color="primary"
           no-caps
           icon="mdi-download"
           :label="t('translator.downloadVerifier', { size: ESTIMATED_VERIFIER_SIZE_MB })"
-          :loading="status === 'downloading' && downloadStage === 'verifier'"
-          :disable="isBusy"
+          :disable="isBusy || downloads.activeKind !== null"
           data-testid="translator-verifier-download-btn"
           @click="downloadVerifier"
         />
         <q-btn
-          v-else
+          v-else-if="verifierReady"
           outline
           color="negative"
           no-caps

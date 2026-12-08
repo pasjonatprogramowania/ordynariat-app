@@ -13,6 +13,8 @@ import {
   Quasar,
 } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import { ASSISTANT_CONSENT_VERSION, ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import { ASSISTANT_SETTINGS_KEY } from '@/features/assistant/settings'
@@ -110,6 +112,9 @@ const enabled = {
   consentVersion: ASSISTANT_CONSENT_VERSION,
 }
 
+// Widoki czytają store pobierania modeli (ADR-0072).
+beforeEach(() => setActivePinia(createPinia()))
+
 describe('AssistantView (ADR-0064)', () => {
   beforeEach(async () => {
     localStorage.clear()
@@ -130,7 +135,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect(local.state?.download).toHaveBeenCalledTimes(1)
 
     local.state!.status.value = 'downloading'
-    local.state!.progress.value = 40
+    Object.assign(useModelDownloadsStore().jobs.verifier, { state: 'downloading', progress: 40 })
     await flushPromises()
     expect(wrapper.get('[data-testid="assistant-local-progress"]').text()).toContain('40')
 

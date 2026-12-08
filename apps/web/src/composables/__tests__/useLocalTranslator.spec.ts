@@ -1,4 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
@@ -50,8 +52,12 @@ function createHarness() {
   const worker = new FakeWorker()
   const storage = new MemoryStorage()
   const workerFactory = vi.fn(() => worker)
+  // Pobieranie idzie przez store z osobnym workerem (ADR-0072).
+  const downloadWorker = new FakeWorker()
+  setActivePinia(createPinia())
+  useModelDownloadsStore().setWorkerFactory(() => downloadWorker)
   const translator = useLocalTranslator({ workerFactory, storage })
-  return { worker, storage, workerFactory, translator }
+  return { worker, downloadWorker, storage, workerFactory, translator }
 }
 
 describe('useLocalTranslator', () => {
@@ -86,7 +92,7 @@ describe('useLocalTranslator', () => {
   })
 
   it('downloadModels raportuje postęp i zapisuje metadane w storage po pobraniu', () => {
-    const { worker, storage, translator } = createHarness()
+    const { downloadWorker: worker, storage, translator } = createHarness()
 
     translator.downloadModels()
 
@@ -199,9 +205,9 @@ describe('useLocalTranslator', () => {
   })
 
   it('clearModels czyści cache, postęp i wpis w storage', () => {
-    const { worker, storage, translator } = createHarness()
+    const { worker, downloadWorker, storage, translator } = createHarness()
     translator.downloadModels()
-    worker.emit({ type: 'models-ready', downloadedAt: '2026-12-03T10:00:00.000Z' })
+    downloadWorker.emit({ type: 'models-ready', downloadedAt: '2026-12-03T10:00:00.000Z' })
     expect(storage.getItem(TRANSLATOR_STORAGE_KEY)).not.toBeNull()
 
     translator.clearModels()
@@ -374,7 +380,7 @@ describe('useLocalTranslator — opcjonalny weryfikator (ADR-0061)', () => {
   })
 
   it('downloadVerifier: postęp etapu verifier, potem gotowość', () => {
-    const { worker, translator } = readyWith(false)
+    const { downloadWorker: worker, translator } = readyWith(false)
 
     translator.downloadVerifier()
     expect(lastMessage(worker)).toEqual({ type: 'download-verifier' })
