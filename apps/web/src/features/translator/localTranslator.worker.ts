@@ -297,6 +297,7 @@ let downloadAbort: AbortController | null = null
 /**
  * Uruchamia pobieranie z `AbortSignal` wpiętym w `fetch` i `env.fetch` Transformers.js.
  * Po przerwaniu wysyła `download-aborted` zamiast błędu; kompletne pliki zostają w cache.
+ * Gdy abort przyszedł, ale pobieranie i tak się skończyło, zostaje tylko komunikat gotowości.
  */
 async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
   const controller = new AbortController()
@@ -312,19 +313,25 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
     controller.signal.aborted
       ? Promise.reject(abortError())
       : originalEnvFetch(input, { ...init, signal: controller.signal })
+  let aborted = false
   try {
     await fn()
   } catch (error) {
     if (!controller.signal.aborted) throw error
+    aborted = true
   } finally {
     globalThis.fetch = originalFetch
     env.fetch = originalEnvFetch
     downloadAbort = null
   }
-  if (controller.signal.aborted) post({ type: 'download-aborted' })
+  if (aborted) post({ type: 'download-aborted' })
 }
 
-/** Usuwa pliki przerwanego pobierania: tylko modele danego rodzaju (ADR-0072). */
+/**
+ * Usuwa pliki przerwanego pobierania: tylko modele danego rodzaju (ADR-0072).
+ * Tłumacz: wagi OCR bez plików runtime (potrzebne weryfikatorowi) i m2m100 tylko wtedy,
+ * gdy w cache nie ma Whispera — inaczej m2m100 należy też do mszy na żywo.
+ */
 async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
   if (kind === 'verifier') await handleClearVerifier()
   else if (kind === 'live') await handleClearLiveModels()
@@ -335,12 +342,18 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
     }
     await releaseTranslator()
     if (typeof caches !== 'undefined') {
-      await caches.delete(OCR_CACHE_NAME)
+      const ocrCache = await caches.open(OCR_CACHE_NAME)
+      const ocrKeys = await ocrCache.keys()
+      await Promise.all(
+        ocrKeys.filter((req) => !LOCAL_RUNTIME_URLS.has(req.url)).map((req) => ocrCache.delete(req)),
+      )
       const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
       const keys = await cache.keys()
-      await Promise.all(
-        keys.filter((req) => req.url.includes(TRANSLATION_MODEL_ID)).map((req) => cache.delete(req)),
-      )
+      if (!keys.some((req) => req.url.includes(STT_MODEL_ID))) {
+        await Promise.all(
+          keys.filter((req) => req.url.includes(TRANSLATION_MODEL_ID)).map((req) => cache.delete(req)),
+        )
+      }
     }
   }
   post({ type: 'download-discarded', kind })

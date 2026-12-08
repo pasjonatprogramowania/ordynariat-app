@@ -119,4 +119,35 @@ describe('useModelDownloadsStore', () => {
     expect(fake.sent).toEqual([{ type: 'download-live-models' }])
     expect(store.jobs.translator.state).toBe('idle')
   })
+
+  it('Przerwij, gdy worker zdążył skończyć: pliki i tak są usuwane (review r1)', () => {
+    const store = useModelDownloadsStore()
+    store.start('verifier')
+    store.cancel('verifier')
+    fake.reply({ type: 'verifier-ready' })
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-discard', kind: 'verifier' })
+  })
+
+  it('niedoszłe przerwanie nie zamienia późniejszej pauzy w usunięcie (review r1)', () => {
+    const store = useModelDownloadsStore()
+    store.start('verifier')
+    store.cancel('verifier')
+    fake.reply({ type: 'verifier-ready' })
+    fake.reply({ type: 'download-discarded', kind: 'verifier' })
+    store.start('verifier')
+    store.pause()
+    fake.reply({ type: 'download-aborted' })
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-abort' })
+    expect(store.jobs.verifier.state).toBe('paused')
+  })
+
+  it('Przerwij innego rodzaju w trakcie pobierania jest ignorowane (review r1)', () => {
+    const store = useModelDownloadsStore()
+    store.start('translator')
+    store.pause()
+    fake.reply({ type: 'download-aborted' })
+    store.start('live')
+    store.cancel('translator')
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-live-models' })
+  })
 })

@@ -318,8 +318,9 @@
     "cancelYes": "Tak, przerwij"
   },
   "liveMass": {
+    "expandModels": "Pokaż szczegóły modeli",
+    "collapseModels": "Ukryj szczegóły modeli",
     "title": "Tłumaczenie mszy na żywo",
-    "intro": "Napisy po polsku ze słuchu, w całości na telefonie. Po pobraniu modeli działa w trybie samolotowym.",
     "documentTranslator": "Tłumacz dokumentów",
     "modelsTitle": "Modele offline",
     "modelsReady": "Modele gotowe",

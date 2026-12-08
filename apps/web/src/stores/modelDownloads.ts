@@ -87,17 +87,25 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
     } else if (msg.type === READY_MESSAGE[kind]) {
       if (msg.type === 'models-ready') job.downloadedAt = msg.downloadedAt
       Object.assign(job, { progress: 100, file: '', state: 'done' })
-      activeKind.value = null
+      settle(kind)
     } else if (msg.type === 'download-aborted') {
       job.state = 'paused'
-      activeKind.value = null
-      if (discardAfterAbort === kind) {
-        discardAfterAbort = null
-        send({ type: 'download-discard', kind })
-      }
+      settle(kind)
     } else if (msg.type === 'error' || msg.type === 'live-error') {
       fail(kind, msg.message)
+      settle(kind)
     }
+  }
+
+  /**
+   * Koniec pobierania w dowolny sposób. Potwierdzone „Przerwij” usuwa pliki nawet wtedy,
+   * gdy worker zdążył skończyć przed abortem; flaga nie przeżywa tego pobierania.
+   */
+  const settle = (kind: ModelDownloadKind): void => {
+    activeKind.value = null
+    const discard = discardAfterAbort === kind
+    discardAfterAbort = null
+    if (discard) send({ type: 'download-discard', kind })
   }
 
   const send = (msg: TranslatorWorkerRequest): void => {
@@ -105,6 +113,7 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
       worker = factory()
       worker.onmessage = (event) => onMessage(event.data)
       worker.onerror = () => {
+        discardAfterAbort = null
         if (activeKind.value) fail(activeKind.value, 'Błąd wątku pobierania.')
         worker?.terminate()
         worker = null
@@ -117,6 +126,7 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   const start = (kind: ModelDownloadKind): void => {
     if (activeKind.value) return
     activeKind.value = kind
+    discardAfterAbort = null
     Object.assign(jobs[kind], { state: 'downloading', errorCode: null, error: '' })
     send(START_REQUEST[kind])
   }
@@ -129,8 +139,12 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   /** Kontynuuje: Transformers.js bierze kompletne pliki z cache, sieć tylko dla brakujących. */
   const resume = (kind: ModelDownloadKind): void => start(kind)
 
-  /** Anuluje i usuwa pliki tego rodzaju. Wywołuj po potwierdzeniu użytkownika. */
+  /**
+   * Anuluje i usuwa pliki tego rodzaju. Wywołuj po potwierdzeniu użytkownika.
+   * Gdy trwa pobieranie innego rodzaju, nic nie robi: rodzaje dzielą pliki (m2m100).
+   */
   const cancel = (kind: ModelDownloadKind): void => {
+    if (activeKind.value && activeKind.value !== kind) return
     if (activeKind.value === kind) {
       discardAfterAbort = kind
       send({ type: 'download-abort' })

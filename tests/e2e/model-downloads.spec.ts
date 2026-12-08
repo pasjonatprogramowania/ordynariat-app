@@ -31,7 +31,8 @@ test.describe('pobieranie modeli w tle', () => {
     await page.getByTestId('live-mass-download-btn').click()
     const controls = page.getByTestId('model-download-live')
     await expect(controls).toHaveAttribute('data-state', 'downloading')
-    await expect.poll(() => modelRequests.length).toBeGreaterThan(0)
+    // Przed pierwszym plikiem modelu worker zapisuje lokalny runtime ONNX/WASM (kilkanaście MB).
+    await expect.poll(() => modelRequests.length, { timeout: 30_000 }).toBeGreaterThan(0)
 
     // Inna zakładka w aplikacji i powrót: ten sam stan, bez nowego startu pobierania.
     await openFromMenu(page, 'Tłumacz offline')

@@ -75,6 +75,7 @@ const cancel = (): void => {
         icon="mdi-close"
         class="utd-touch"
         :label="t('modelDownload.cancel')"
+        :disable="store.activeKind !== null && store.activeKind !== kind"
         data-testid="model-download-cancel"
         @click="confirmCancel = true"
       />

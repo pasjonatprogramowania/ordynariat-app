@@ -36,8 +36,11 @@ Przyjmujemy **jeden dedykowany worker pobierania, którego właścicielem jest s
    Kompletne pliki zostają w cache.
 3. **Wznów** ponawia to samo żądanie pobrania. Transformers.js bierze kompletne pliki
    z cache, więc z sieci schodzą tylko brakujące.
-4. **Przerwij** (po potwierdzeniu w `QDialog`) = Zatrzymaj + istniejące żądanie czyszczenia
-   (`clear-models`, `clear-live-models`, `clear-verifier`). Status wraca do „niepobrane”.
+4. **Przerwij** (po potwierdzeniu w `QDialog`) = Zatrzymaj + `download-discard` dla danego
+   rodzaju. Usuwane są tylko pliki tego rodzaju: weryfikator — Qwen; msza — Whisper;
+   tłumacz — wagi OCR (bez plików runtime) i m2m100, chyba że w cache jest Whisper
+   (m2m100 dzieli wtedy msza). Przerwij innego rodzaju w trakcie pobierania jest zablokowane.
+   Status wraca do „niepobrane”.
 5. **Brak sieci / zamrożenie karty.** Błąd sieci w trakcie pobierania daje stan `error`
    z jasnym komunikatem i przyciskiem `Wznów`. Store nasłuchuje `offline` (pauza) oraz
    `resume`/`visibilitychange`: jeśli worker po zamrożeniu nie odpowiada, wynik i tak kończy
