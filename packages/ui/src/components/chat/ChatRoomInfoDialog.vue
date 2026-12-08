@@ -15,7 +15,14 @@ import {
   QToggle,
 } from 'quasar'
 import { computed } from 'vue'
-import { downloadPinIcs, getRoomDisplayName, isPinActive, roomInitials } from '../../utils/chat.js'
+import {
+  downloadPinIcs,
+  getDirectPeerId,
+  getRoomDisplayName,
+  isPinActive,
+  roomInitials,
+} from '../../utils/chat.js'
+import UserAvatar from '../UserAvatar.vue'
 import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
@@ -63,6 +70,9 @@ const displayName = computed(
     props.roomName ||
     (props.room ? getRoomDisplayName(props.room, props.currentUserId) : t('chat.title', 'Czat')),
 )
+
+/** Uid rozmówcy w DM: awatar w nagłówku zamiast inicjałów (issue #370). */
+const dmPeerId = computed(() => getDirectPeerId(props.room, props.currentUserId))
 
 const roomTypeLabel = computed(() => {
   if (props.room?.roomType === 'direct') return t('chat.type.direct', 'Rozmowa 1-na-1')
@@ -137,7 +147,15 @@ const manageGroup = () => {
   <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
     <QCard style="min-width: 320px; max-width: 94vw; width: 440px; border-radius: 16px">
       <QCardSection class="row items-center q-gutter-x-sm q-pb-sm">
-        <div class="chat-room-avatar chat-room-avatar--small">
+        <UserAvatar
+          v-if="dmPeerId"
+          data-testid="chat-info-avatar"
+          :uid="dmPeerId"
+          :name="displayName"
+          size="38px"
+          decorative
+        />
+        <div v-else class="chat-room-avatar chat-room-avatar--small">
           {{ roomInitials(displayName) }}
         </div>
         <div class="col" style="min-width: 0">
@@ -282,9 +300,7 @@ const manageGroup = () => {
               </div>
               <QItem v-for="entry in group.entries" :key="entry.userId" class="q-px-none">
                 <QItemSection avatar>
-                  <div class="chat-room-avatar chat-room-avatar--small">
-                    {{ roomInitials(entry.displayName) }}
-                  </div>
+                  <UserAvatar :uid="entry.userId" :name="entry.displayName" size="38px" decorative />
                 </QItemSection>
                 <QItemSection>
                   <QItemLabel class="text-weight-medium">{{ entry.displayName }}</QItemLabel>

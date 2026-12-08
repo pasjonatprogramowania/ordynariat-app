@@ -40,7 +40,11 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
 })
 
 const historyKv = vi.hoisted(() => ({
-  current: null as null | { get(k: string): Promise<unknown>; set(k: string, v: unknown): Promise<void> },
+  current: null as null | {
+    get(k: string): Promise<unknown>
+    set(k: string, v: unknown): Promise<void>
+    clear(): Promise<void>
+  },
 }))
 
 // Historia w IndexedDB jest testowana osobno (storage.test.ts); tu magazyn w pamięci.
@@ -78,7 +82,11 @@ const enabled = {
 }
 
 describe('AssistantView (ADR-0064)', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(async () => {
+    localStorage.clear()
+    // Magazyn historii jest wspólny dla pliku: bez czyszczenia test zostawia rozmowę następnemu.
+    await historyKv.current?.clear()
+  })
   afterEach(() => vi.restoreAllMocks())
 
   it('domyślnie model lokalny: rozmiar pobrania, działanie w telefonie i pobranie na żądanie', async () => {
@@ -204,6 +212,25 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
   })
 
+  it('odpowiedź renderuje Markdown, a blok kodu ma działające kopiowanie', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('**Ważne**\n\n```\nconst x = 1\n```\n\nKoniec.'))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pokaż kod')
+    await wrapper.get('form').trigger('submit')
+    const reply = () => wrapper.get('[data-testid="assistant-msg-reply"]')
+    await vi.waitFor(() => expect(reply().text()).toContain('Koniec.'))
+    expect(reply().find('strong').text()).toBe('Ważne')
+
+    await reply().get('[data-assistant-copy]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('const x = 1'))
+    await vi.waitFor(() => expect(reply().text()).toContain('Skopiowano kod'))
+  })
+
   it('wyłączenie usuwa klucz i historię rozmowy, a ponowne włączenie zaczyna od zera', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
@@ -224,5 +251,124 @@ describe('AssistantView (ADR-0064)', () => {
     const again = mountView()
     await flushPromises()
     expect(again.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
+  })
+
+  it('po błędzie sieci przycisk „Ponów" wysyła pytanie ponownie i pokazuje odpowiedź', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+      .mockResolvedValueOnce(sse('Udało się.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="assistant-retry"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Udało się.'),
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    // Historia bez duplikatu: jedno pytanie w widoku i jedno w drugim żądaniu.
+    expect(wrapper.findAll('[data-testid="assistant-msg-user"]')).toHaveLength(1)
+    const [, retryInit] = fetchSpy.mock.calls[1] as [string, RequestInit]
+    const sent = (JSON.parse(String(retryInit.body)) as { messages: { role: string }[] }).messages
+    expect(sent.filter((m) => m.role === 'user')).toHaveLength(1)
+  })
+
+  it('„Nowa rozmowa" po błędzie usuwa baner i nie pokazuje „Wygeneruj ponownie"', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="assistant-regenerate"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(false)
+  })
+
+  it('po błędzie „Ponów" nie kasuje szkicu pisanego w polu', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('nie dziś', { status: 500 }))
+      .mockResolvedValueOnce(sse('OK.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pierwsze')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(true))
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Szkic kolejnego pytania')
+    await wrapper.get('[data-testid="assistant-retry"]').trigger('click')
+    expect((wrapper.get('[data-testid="assistant-input"]').element as HTMLTextAreaElement).value).toBe(
+      'Szkic kolejnego pytania',
+    )
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('OK.'))
+  })
+
+  it('lista rozmowy jest regionem dostępnym z klawiatury i ma nazwę', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const wrapper = mountView()
+    await flushPromises()
+    const list = wrapper.get('.assistant-chat__scroll')
+    expect(list.attributes('role')).toBe('region')
+    expect(list.attributes('tabindex')).toBe('0')
+    expect(list.attributes('aria-label')).toBeTruthy()
+  })
+
+  it('przewinięcie w górę pokazuje „Przewiń na dół"', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const wrapper = mountView()
+    await flushPromises()
+    const list = wrapper.get('.assistant-chat__scroll').element as HTMLElement
+    Object.defineProperty(list, 'scrollHeight', { value: 1000, configurable: true })
+    Object.defineProperty(list, 'clientHeight', { value: 200, configurable: true })
+    // vue-llm ignoruje zdarzenia `scroll` w trakcie własnego przewinięcia do dołu (dwie klatki po montażu).
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    list.scrollTop = 0
+    list.dispatchEvent(new Event('scroll'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-scroll-bottom"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="assistant-scroll-bottom"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-scroll-bottom"]').exists()).toBe(false)
+  })
+
+  it('„Wygeneruj ponownie" zastępuje ostatnią odpowiedź, a nie dokleja nowej', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(sse('Pierwsza.')).mockResolvedValueOnce(sse('Druga.'))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Pytanie')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Pierwsza.'),
+    )
+
+    await wrapper.get('[data-testid="assistant-regenerate"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Druga.'),
+    )
+    expect(wrapper.findAll('[data-testid="assistant-msg-reply"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="assistant-msg-user"]')).toHaveLength(1)
+  })
+
+  it('Enter wysyła pytanie, Shift+Enter dodaje nową linię i nie wysyła', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('OK.'))
+    const wrapper = mountView()
+    await flushPromises()
+    const input = wrapper.get('[data-testid="assistant-input"]')
+    await input.setValue('Pierwsza linia')
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
   })
 })
