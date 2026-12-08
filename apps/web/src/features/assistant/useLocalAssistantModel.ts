@@ -1,0 +1,115 @@
+import { onScopeDispose, ref } from 'vue'
+import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import type { WorkerLike } from '@/composables/useLocalTranslator'
+import { createLocalProvider, type AssistantPort } from './localProvider'
+
+/** Po tylu ms bez rozmowy model jest zwalniany z pamięci (ADR-0064 pkt 2). */
+export const ASSISTANT_IDLE_MS = 5 * 60_000
+
+export type LocalModelStatus = 'unknown' | 'checking' | 'missing' | 'downloading' | 'ready' | 'error'
+
+const createDefaultWorker = (): WorkerLike =>
+  new Worker(new URL('../translator/localTranslator.worker.ts', import.meta.url), { type: 'module' })
+
+/**
+ * Model lokalny asystenta na wspólnym workerze tłumacza (ten sam Qwen3 i cache co weryfikator).
+ * Worker powstaje przy pierwszej akcji, znika po bezczynności i przy opuszczeniu widoku.
+ */
+export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLike } = {}) {
+  const factory = options.workerFactory ?? createDefaultWorker
+  const status = ref<LocalModelStatus>('unknown')
+  const progress = ref(0)
+  const error = ref('')
+
+  let worker: WorkerLike | null = null
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  const running = new Set<string>()
+  const listeners = new Set<(msg: TranslatorWorkerResponse) => void>()
+
+  // Odpowiedzi w toku kończą się błędem, inaczej rozmowa czekałaby na worker, którego już nie ma.
+  const release = (message = 'Model w telefonie został zatrzymany.'): void => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = null
+    worker?.terminate()
+    worker = null
+    const pending = [...running]
+    running.clear()
+    for (const id of pending) {
+      const msg: TranslatorWorkerResponse = { type: 'assistant-error', id, code: 'RUNTIME_ERROR', message }
+      listeners.forEach((fn) => fn(msg))
+    }
+  }
+  const scheduleRelease = (): void => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = running.size ? null : setTimeout(release, ASSISTANT_IDLE_MS)
+  }
+
+  const onMessage = (msg: TranslatorWorkerResponse): void => {
+    if (msg.type === 'cache-status') status.value = msg.verifierCached ? 'ready' : 'missing'
+    else if (msg.type === 'download-progress' && msg.stage === 'verifier')
+      progress.value = msg.overallProgress
+    else if (msg.type === 'verifier-ready') status.value = 'ready'
+    else if (msg.type === 'error' && (status.value === 'downloading' || status.value === 'checking')) {
+      status.value = 'error'
+      error.value = msg.message
+    } else if (msg.type === 'assistant-done' || msg.type === 'assistant-error') {
+      running.delete(msg.id)
+      scheduleRelease()
+      // Wagi zniknęły z cache albo model nie wstaje: wraca karta z pobraniem / komunikatem.
+      if (msg.type === 'assistant-error' && msg.code === 'NOT_DOWNLOADED') status.value = 'missing'
+      if (msg.type === 'assistant-error' && msg.code === 'RUNTIME_FAILED') {
+        status.value = 'error'
+        error.value = msg.message
+      }
+    }
+    listeners.forEach((fn) => fn(msg))
+  }
+
+  const send = (msg: TranslatorWorkerRequest): void => {
+    if (!worker) {
+      worker = factory()
+      worker.onmessage = (event) => onMessage(event.data)
+      worker.onerror = () => {
+        status.value = 'error'
+        error.value = 'Błąd lokalnego modelu.'
+        release(error.value)
+      }
+    }
+    if (msg.type === 'assistant-chat') {
+      running.add(msg.id)
+      scheduleRelease()
+    }
+    worker.postMessage(msg)
+  }
+
+  const port: AssistantPort = {
+    post: send,
+    listen: (fn) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+  }
+
+  const check = (): void => {
+    status.value = 'checking'
+    send({ type: 'check-cache' })
+  }
+  const download = (): void => {
+    status.value = 'downloading'
+    progress.value = 0
+    error.value = ''
+    send({ type: 'download-verifier' })
+  }
+
+  onScopeDispose(() => release())
+
+  return {
+    status,
+    progress,
+    error,
+    check,
+    download,
+    release: () => release(),
+    provider: createLocalProvider(port),
+  }
+}
