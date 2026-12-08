@@ -19,6 +19,9 @@ export const COLLECTIONS = {
   news: 'news',
   people: 'people',
   pilgrimageDocuments: 'pilgrimage_documents',
+  recordingCategories: 'recording_categories',
+  recordings: 'recordings',
+  recordingSources: 'recording_sources',
   driveLinks: 'drive_links',
   userPoints: 'user_points',
   favorites: 'favorites',
@@ -144,6 +147,9 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
   news: 100,
   people: 100,
   pilgrimage_documents: 100,
+  recording_categories: 100,
+  recordings: 200,
+  recording_sources: 50,
   user_points: 200,
   favorites: 200,
   push_subscriptions: 100,
@@ -157,6 +163,9 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
 
 /** Limit czasu na przesyłanie plików (wideo, audio, PDF, załączniki czatu). */
 export const API_UPLOAD_TIMEOUT_MS = 60_000
+
+/** Limit wysyłki oryginału nagrania (do 200 MB) - dłuższy niż zwykły upload. */
+export const API_RECORDING_UPLOAD_TIMEOUT_MS = 10 * 60_000
 
 /** Maksymalna liczba załączników w jednej wiadomości czatu. */
 export const CHAT_MAX_ATTACHMENTS = 10

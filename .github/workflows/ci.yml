@@ -36,6 +36,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # Testy `apps/media-worker` (w `test:unit`) używają prawdziwego ffmpeg.
+      - name: ffmpeg dla testów konwersji nagrań
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Kontrole dokumentacji
         run: npm run docs:check
       - name: Przykłady API aktualne
@@ -100,6 +103,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # Testy `apps/media-worker` (w `test:unit`) używają prawdziwego ffmpeg.
+      - name: ffmpeg dla testów konwersji nagrań
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Testy
         run: npm run test
       - name: Pokrycie z progiem 70% (T-15)
@@ -235,8 +241,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Narzędzia backupu (age, sqlite3, rsync)
-        run: sudo apt-get update && sudo apt-get install -y age sqlite3 rsync
+      - name: Narzędzia backupu i ffmpeg (age, sqlite3, rsync, ffmpeg)
+        run: sudo apt-get update && sudo apt-get install -y age sqlite3 rsync ffmpeg
       - name: Pobierz PocketBase 0.40.5 (linux amd64)
         run: |
           mkdir -p "$RUNNER_TEMP/pb"
@@ -262,7 +268,9 @@ jobs:
             tests/integration/no-enumeration.test.mjs \
             tests/integration/restore-volume.test.mjs \
             tests/integration/push-worker-account.test.mjs \
-            tests/integration/chat-realtime.test.mjs
+            tests/integration/chat-realtime.test.mjs \
+            tests/integration/media-worker.test.mjs \
+            tests/integration/recordings-rules.test.mjs
           do
             echo "::group::${plik}"
             node --test "$plik"
@@ -322,6 +330,10 @@ jobs:
       IMAGE_TAG: ci
       E2E_BASE_URL: http://localhost:8080
       CADDY_EMAIL: admin@example.com
+      # Konto techniczne medialne: bez niego worker kończy start, a E2E nagrań
+      # czeka na konwersję do `ready` (ADR-0069).
+      PB_MEDIA_WORKER_EMAIL: media-worker@example.com
+      PB_MEDIA_WORKER_PASSWORD: ci-media-worker-not-a-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

@@ -457,6 +457,21 @@ Msza na żywo pokazuje na ekranie tłumaczenie mszy na język polski. Dźwięk n
 
 Po pobraniu modeli tryb działa bez internetu.
 
+## Nagrania
+
+route: /nagrania
+
+Nagrania to materiały audio podzielone na kategorie, np. konferencje albo rozważania.
+
+### Jak posłuchać nagrania
+
+1. Dotknij „Nagrania” w menu.
+2. Wybierz kategorię, a potem nagranie. Odtwarzacz działa w przeglądarce.
+
+### Tryb offline
+
+Nagranie możesz pobrać do telefonu. Wtedy odtworzysz je bez zasięgu.
+
 ## Zainstaluj aplikację
 
 route: /zainstaluj

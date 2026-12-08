@@ -23,6 +23,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { CacheFirst, NetworkFirst, NetworkOnly } from 'workbox-strategies'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import { ExpirationPlugin } from 'workbox-expiration'
+import { RangeRequestsPlugin } from 'workbox-range-requests'
 import { decryptMessage } from '@ordynariat/shared'
 import { runtimeCachingOptions } from './runtimeCaching'
 
@@ -224,8 +225,11 @@ type RuntimeCachingRule = (typeof runtimeCachingOptions)[number]
 /** Buduje strategię Workboxa z reguły `runtimeCachingOptions` (ta sama semantyka co P-03). */
 const buildStrategy = (rule: RuntimeCachingRule): NetworkFirst | NetworkOnly | CacheFirst => {
   const options = rule.options ?? {}
-  const plugins: Array<InstanceType<typeof ExpirationPlugin> | InstanceType<typeof CacheableResponsePlugin>> =
-    []
+  const plugins: Array<
+    | InstanceType<typeof ExpirationPlugin>
+    | InstanceType<typeof CacheableResponsePlugin>
+    | InstanceType<typeof RangeRequestsPlugin>
+  > = []
   if (options.expiration) {
     plugins.push(
       new ExpirationPlugin({
@@ -238,6 +242,10 @@ const buildStrategy = (rule: RuntimeCachingRule): NetworkFirst | NetworkOnly | C
   }
   if (options.cacheableResponse) {
     plugins.push(new CacheableResponsePlugin({ statuses: options.cacheableResponse.statuses }))
+  }
+  // Odpowiedź 200 z cache zamieniana na 206 dla żądania Range (odtwarzacz audio).
+  if (options.rangeRequests) {
+    plugins.push(new RangeRequestsPlugin())
   }
   if (rule.handler === 'NetworkFirst') {
     return new NetworkFirst({

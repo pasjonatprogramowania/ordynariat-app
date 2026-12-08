@@ -715,7 +715,7 @@ const assistant = createAssistantRunner({
   },
 })
 
-/* ---------- Tryb mszy (issue #409, ADR-0069) ---------- */
+/* ---------- Tryb mszy (issue #409, ADR-0070) ---------- */
 
 function extractAsrText(output: AsrItem | AsrItem[]): string {
   const first = Array.isArray(output) ? output[0] : output

@@ -468,9 +468,41 @@ export const pilgrimageDocumentRecordSchema = z.object({
   updated: optionalText(64),
 })
 
+/** Kategoria nagrań (ADR-0069). Pusta `pilgrimage` = kategoria wspólna. */
+export const recordingCategoryRecordSchema = z.object({
+  id,
+  pilgrimage: optionalText(32),
+  name: text(200),
+  description: optionalText(1000),
+  sort_order: optionalNumber,
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
+/** Status konwersji nagrania w `media-worker` (ADR-0069). */
+export const recordingStatusValues = ['pending', 'processing', 'ready', 'failed'] as const
+
+/** Kolekcja `recordings` - `audio` to nazwa pliku m4a w storage PocketBase. */
+export const recordingRecordSchema = z.object({
+  id,
+  category: text(32),
+  title: text(200),
+  description: optionalText(1000),
+  sort_order: optionalNumber,
+  audio: optionalText(512),
+  duration_s: optionalNumber,
+  size_bytes: optionalNumber,
+  status: z.enum(recordingStatusValues),
+  error: optionalText(1000),
+  created: optionalText(64),
+  updated: optionalText(64),
+})
+
 export type PersonRecord = z.infer<typeof personRecordSchema>
 export type NewsRecord = z.infer<typeof newsRecordSchema>
 export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSchema>
+export type RecordingCategoryRecord = z.infer<typeof recordingCategoryRecordSchema>
+export type RecordingRecord = z.infer<typeof recordingRecordSchema>
 
 /** Kolekcja `drive_links` - linki do zasobów zewnętrznych per grupa (ADR-0068).
  * `groups` puste = link dla całej pielgrzymki; widoczność wymusza API. */

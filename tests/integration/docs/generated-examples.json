@@ -513,6 +513,16 @@
     "expectedStatus": 200
   },
   {
+    "name": "media-worker-list",
+    "method": "GET",
+    "path": "/api/collections/media_worker/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "news-list",
     "method": "GET",
     "path": "/api/collections/news/records?perPage=1",
@@ -790,6 +800,36 @@
     },
     "body": null,
     "expectedStatus": 404
+  },
+  {
+    "name": "recording-categories-list",
+    "method": "GET",
+    "path": "/api/collections/recording_categories/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "recording-sources-list",
+    "method": "GET",
+    "path": "/api/collections/recording_sources/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
+    "name": "recordings-list",
+    "method": "GET",
+    "path": "/api/collections/recordings/records?perPage=10",
+    "headers": {
+      "Authorization": "Bearer $TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
   },
   {
     "name": "request-otp",

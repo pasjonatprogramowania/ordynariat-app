@@ -109,11 +109,11 @@ if ! wait_for_health; then
     exit 1
 fi
 
-# (d0) Konto techniczne workera push (S-09). Worker nie jest superuserem;
-# rekord trafia do kolekcji push_worker. Zmiana hasła w .env + restart API
-# rotuje poświadczenie. Brak zmiennych = funkcja push wyłączona.
-if [ -n "${PB_WORKER_EMAIL:-}" ] || [ -n "${PB_WORKER_PASSWORD:-}" ]; then
-    echo "[entrypoint] konto techniczne workera push..."
+# (d0) Konta techniczne workerów (S-09, ADR-0069). Workery nie są superuserami;
+# push_worker (PB_WORKER_*) i media_worker (PB_MEDIA_WORKER_*) mają własne kolekcje auth.
+# Zmiana hasła w .env + restart API rotuje poświadczenie. Brak zmiennych = funkcja wyłączona.
+if [ -n "${PB_WORKER_EMAIL:-}" ] || [ -n "${PB_WORKER_PASSWORD:-}" ] || [ -n "${PB_MEDIA_WORKER_EMAIL:-}" ] || [ -n "${PB_MEDIA_WORKER_PASSWORD:-}" ]; then
+    echo "[entrypoint] konta techniczne workerów..."
     if node /app/apps/api/seed/worker.mjs; then
         echo "[entrypoint] konto workera gotowe."
     else

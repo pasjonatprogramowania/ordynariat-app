@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Tryb „Msza” (issue #409, ADR-0069): napisy PL ze słuchu, offline.
+ * Tryb „Msza” (issue #409, ADR-0070): napisy PL ze słuchu, offline.
  *
  * Widok publiczny, leniwie ładowany. Modele pobierane wyłącznie po kliknięciu;
  * dźwięk jest przetwarzany w Web Workerze i nigdy nie opuszcza urządzenia.

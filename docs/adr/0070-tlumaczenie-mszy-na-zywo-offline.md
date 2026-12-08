@@ -1,4 +1,4 @@
-# ADR-0069: Tłumaczenie mszy na żywo w przeglądarce (VAD + Whisper + m2m100, offline)
+# ADR-0070: Tłumaczenie mszy na żywo w przeglądarce (VAD + Whisper + m2m100, offline)
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-07
