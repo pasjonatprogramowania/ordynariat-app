@@ -230,7 +230,6 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
-    "categoriesLabel": "Filtry mapy — kategorie punktów",
     "filtersActive": "Filtry mapy, aktywne: {count}",
     "noPointsTitle": "Brak punktów na mapie",
     "noPointsHint": "Dla tej pielgrzymki nie ma jeszcze punktów. Sprawdź plan albo odśwież listę.",
