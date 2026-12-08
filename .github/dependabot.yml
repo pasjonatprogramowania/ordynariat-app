@@ -7,6 +7,9 @@
 # apps/api/Dockerfile z wydania GitHub o przypiętej wersji i SHA256 — nie jest
 # zależnością npm, obrazem bazowym ani akcją. Przegląd wydań: D-18.
 
+# commit-message: zakres jest już w prefix (np. ci(deps)); include: 'scope' dawał
+# podwójny zakres ci(deps)(deps), odrzucany przez commitlint.
+
 version: 2
 updates:
   # Jedna PR na tydzień dla npm (grupa obejmuje wszystkie aktualizacje;
@@ -25,9 +28,8 @@ updates:
           - '*'
     commit-message:
       prefix: 'chore(deps)'
-      include: 'scope'
 
-  # Obraz bazowy z Dockerfile API (alpine:3.21).
+  # Obraz bazowy z Dockerfile API (alpine:3.24).
   - package-ecosystem: docker
     directory: '/apps/api'
     schedule:
@@ -42,7 +44,6 @@ updates:
           - '*'
     commit-message:
       prefix: 'chore(deps)'
-      include: 'scope'
 
   # Obrazy w compose (gdy dojdą web/admin/Caddy — D-02/D-03/D-04).
   - package-ecosystem: docker
@@ -59,10 +60,13 @@ updates:
           - '*'
     commit-message:
       prefix: 'chore(deps)'
-      include: 'scope'
 
+  # '/' obejmuje .github/workflows; akcje composite trzeba wskazać osobno,
+  # inaczej ich piny (np. setup-node w .github/actions/setup) zostają w tyle.
   - package-ecosystem: github-actions
-    directory: '/'
+    directories:
+      - '/'
+      - '/.github/actions/setup'
     schedule:
       interval: weekly
       day: monday
@@ -75,4 +79,3 @@ updates:
           - '*'
     commit-message:
       prefix: 'ci(deps)'
-      include: 'scope'

@@ -63,7 +63,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
 
   it('stawia przypięte zakładki przed dostępnymi i pokazuje nagłówki grup', async () => {
     const wrapper = await mountSettings()
-    const labels = wrapper.findAll('label.q-item').map((row) => row.text().trim())
+    const labels = wrapper.findAll('.q-item').map((row) => row.text().trim())
 
     expect(labels.slice(0, 5)).toEqual([
       pl.nav.plan,

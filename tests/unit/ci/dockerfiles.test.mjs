@@ -24,8 +24,8 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
     assert.ok(etapy(tresc).length >= 2, `${nazwa} ma mieć co najmniej 2 etapy`)
   })
 
-  test(`${nazwa} buduje na node:22-alpine`, () => {
-    assert.match(tresc, /FROM node:22-alpine/)
+  test(`${nazwa} buduje na node:24-alpine (LTS, ADR-0065)`, () => {
+    assert.match(tresc, /FROM node:24-alpine AS node-base/)
   })
 
   test(`${nazwa} serwuje przez przypięty nginx 1.31.7-alpine`, () => {
@@ -53,8 +53,8 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
   })
 }
 
-test('API buduje na alpine:3.22', () => {
-  assert.match(api, /FROM alpine:3\.22/)
+test('API buduje na alpine:3.24', () => {
+  assert.match(api, /FROM alpine:3\.24/)
 })
 
 test('API weryfikuje sumę SHA256 binarki (PB_SHA256 i sha256sum -c)', () => {

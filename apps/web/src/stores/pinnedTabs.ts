@@ -70,7 +70,12 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
     return nextPinnedIds(pinnedIds.value, id, ctx.value).ok
   }
 
-  /** Przełącza przypięcie; zapisuje tylko zmianę dozwoloną przez limit i minimum. */
+  /**
+   * Przełącza przypięcie; zapisuje tylko zmianę dozwoloną przez limit i minimum.
+   * Świadomy kompromis: zapis to lista widoczna w sesji, więc zakładka chwilowo
+   * niedostępna (np. opinia anonimowa przed `loadSettings()` lub offline) wypada
+   * z zapisu i zwalnia miejsce w limicie 5.
+   */
   function togglePin(id: string): PinChange {
     const change = nextPinnedIds(pinnedIds.value, id, ctx.value)
     if (change.ok) {

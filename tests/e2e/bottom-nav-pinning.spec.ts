@@ -47,18 +47,11 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(barTabs(page)).toHaveCount(2)
   })
 
-  test('przypięta zakładka na pasku otwiera jej ekran', async ({ page, isMobile }) => {
+  test('przypięta zakładka na pasku otwiera jej ekran', async ({ page }) => {
     await page.goto('/ustawienia')
     await pinToggle(page, 'tlumacz').click()
 
-    if (isMobile) {
-      // Na telefonie gościa nakłada się na pasek powiadomienie „Unauthorized” (błąd
-      // poza zakresem #365, opisany w PR), więc zakładkę otwiera klawiatura: focus + Enter.
-      await barTab(page, 'tlumacz').focus()
-      await page.keyboard.press('Enter')
-    } else {
-      await barTab(page, 'tlumacz').click()
-    }
+    await barTab(page, 'tlumacz').click()
     await expect(page).toHaveURL(/\/tlumacz$/)
   })
 
@@ -166,12 +159,22 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await loginAs(page, uniqueEmail('e2e-bottom-nav-labels'))
     await page.goto('/ustawienia')
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    // Długa nazwa z menu zamiast krótkiej domyślnej - sprawdza skracanie, nie tylko krótkie etykiety.
+    await pinToggle(page, 'chat').click()
+    await pinToggle(page, 'zapisane-offline').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
 
     const labels = page.getByTestId('bottom-nav').locator('.q-tab__label')
     await expect(labels).toHaveCount(5)
     const singleLineAndNoOverflow = async (): Promise<void> => {
       for (let i = 0; i < 5; i += 1) {
-        expect(await labels.nth(i).evaluate((el) => el.getClientRects().length)).toBe(1)
+        // Wiersze tekstu przez Range - getClientRects() bloku <div> zawsze zwraca 1.
+        const lines = await labels.nth(i).evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+        })
+        expect(lines).toBe(1)
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     }

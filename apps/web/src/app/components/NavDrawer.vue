@@ -10,11 +10,14 @@ import { useRouter } from 'vue-router'
 import { NAV_TABS, isMenuTabVisible, type NavAccessContext, type TabSection } from '@/app/navTabs'
 import { useFeedbackStore } from '@/stores/feedback'
 import { useSessionStore } from '@/stores/session'
+import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
 const feedback = useFeedbackStore()
+/** W APK instalacja PWA nie ma sensu - pozycja tylko w wersji web (poza rejestrem paska). */
+const inNativeApp = isCordovaApp()
 
 const confirmLogout = ref(false)
 
@@ -61,6 +64,15 @@ const logout = async (): Promise<void> => {
       >
         <q-item-section avatar><q-icon :name="tab.icon" /></q-item-section>
         <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
+      </q-item>
+      <q-item
+        v-if="section.key === 'general' && !inNativeApp"
+        clickable
+        :to="{ name: 'zainstaluj' }"
+        data-testid="nav-install"
+      >
+        <q-item-section avatar><q-icon name="mdi-cellphone-arrow-down" /></q-item-section>
+        <q-item-section>{{ t('nav.install') }}</q-item-section>
       </q-item>
     </template>
     <q-separator class="q-my-sm" />

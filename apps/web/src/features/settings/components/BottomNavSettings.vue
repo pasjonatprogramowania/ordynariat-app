@@ -4,13 +4,14 @@
  * Stan i reguły limitu (5 / 1) żyją w store `pinnedTabs`; tu są tylko przełączniki.
  * Lista pokazuje wyłącznie zakładki dostępne dla bieżącej sesji.
  */
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PINNED_TABS_MAX, PINNED_TABS_MIN } from '@/app/navTabs'
 import { usePinnedTabsStore } from '@/stores/pinnedTabs'
 
 const { t } = useI18n()
 const pinned = usePinnedTabsStore()
+const cardRef = ref<{ $el?: HTMLElement } | null>(null)
 
 const count = computed(() => pinned.barTabs.length)
 const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id === id)
@@ -23,13 +24,13 @@ const changePin = (id: string): void => {
   const change = pinned.togglePin(id)
   if (!change.ok) return
   void nextTick(() => {
-    document.querySelector<HTMLElement>(`[data-testid="settings-bottom-nav-${id}"]`)?.focus()
+    cardRef.value?.$el?.querySelector<HTMLElement>(`[data-testid="settings-bottom-nav-${id}"]`)?.focus()
   })
 }
 </script>
 
 <template>
-  <q-card flat bordered class="q-pa-md q-mb-md" data-testid="settings-bottom-nav">
+  <q-card ref="cardRef" flat bordered class="q-pa-md q-mb-md" data-testid="settings-bottom-nav">
     <div class="row items-center q-gutter-md">
       <q-icon name="mdi-pin" color="primary" size="28px" />
       <div class="col">
@@ -58,15 +59,16 @@ const changePin = (id: string): void => {
       {{ t('settings.bottomNavPinnedGroup') }}
     </p>
     <q-list v-if="pinnedTabs.length > 0">
-      <!-- role=listitem: QItem z tag="label" sam ustawia role="button" i łamie ARIA listy. -->
-      <q-item v-for="tab in pinnedTabs" :key="tab.id" tag="label" role="listitem">
-        <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
-        <q-item-section side>
+      <!-- Bez tag="label" na QItem: jeden przystanek Tab na wiersz (przełącznik z etykietą). -->
+      <q-item v-for="tab in pinnedTabs" :key="tab.id">
+        <q-item-section>
           <q-toggle
             :model-value="true"
+            :label="t(tab.titleKey)"
+            left-label
+            class="full-width justify-between bottom-nav-toggle"
             :disable="!pinned.canToggle(tab.id)"
             :data-testid="`settings-bottom-nav-${tab.id}`"
-            :aria-label="t(tab.titleKey)"
             @update:model-value="changePin(tab.id)"
           />
         </q-item-section>
@@ -81,14 +83,15 @@ const changePin = (id: string): void => {
       {{ t('settings.bottomNavAvailableGroup') }}
     </p>
     <q-list v-if="availableTabs.length > 0">
-      <q-item v-for="tab in availableTabs" :key="tab.id" tag="label" role="listitem">
-        <q-item-section>{{ t(tab.titleKey) }}</q-item-section>
-        <q-item-section side>
+      <q-item v-for="tab in availableTabs" :key="tab.id">
+        <q-item-section>
           <q-toggle
             :model-value="false"
+            :label="t(tab.titleKey)"
+            left-label
+            class="full-width justify-between bottom-nav-toggle"
             :disable="!pinned.canToggle(tab.id)"
             :data-testid="`settings-bottom-nav-${tab.id}`"
-            :aria-label="t(tab.titleKey)"
             @update:model-value="changePin(tab.id)"
           />
         </q-item-section>
@@ -106,3 +109,10 @@ const changePin = (id: string): void => {
     />
   </q-card>
 </template>
+
+<style scoped>
+/* Strefa dotyku min. 44 px (AGENTS.md § 14). */
+.bottom-nav-toggle {
+  min-height: 44px;
+}
+</style>

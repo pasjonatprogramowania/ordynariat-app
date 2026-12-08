@@ -17,7 +17,7 @@ const pinned = usePinnedTabsStore()
 
 /** Zakładka podświetlona dla bieżącej trasy; poza paskiem nie ma aktywnej. */
 const activeTab = computed(() => {
-  const name = (route.name as string | undefined) ?? ''
+  const name = typeof route.name === 'string' ? route.name : ''
   return NAV_TABS.find((tab) => tab.id === name || tab.activeRoutes?.includes(name))?.id ?? ''
 })
 
