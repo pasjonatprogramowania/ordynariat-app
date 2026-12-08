@@ -35,8 +35,8 @@ i uprawnienia pozostają bez zmian.
    zakładka (sekcje razem), jest odrzucana. Odczyt uszkodzonego zapisu z zerem widocznych wraca do pełnej listy
    (jak `effectivePinnedIds` dla paska).
 4. **Kolejność.** Zapis to pełna permutacja rejestru (`order`). Przesunięcie działa tylko w obrębie sekcji
-   (ogólne / pielgrzymka), więc sekcje zachowują podział. Zakładki niedostępne w sesji (np. wymagające logowania
-   dla gościa) zachowują swoje miejsca w `order`. Nieznane identyfikatory są pomijane, brakujące dopisywane
+   (ogólne / pielgrzymka), więc sekcje zachowują podział. Zakładki spoza szuflady w danej sesji (np. opinia
+   anonimowa, gdy funkcja jest wyłączona) zachowują swoje miejsca w `order`. Nieznane identyfikatory są pomijane, brakujące dopisywane
    na końcu w kolejności domyślnej.
 5. **Zakres zapisu.** Osobno dla gościa i zalogowanego, tak jak przypięcia (#389). Klucze wersjonowane:
    `ordynariat:menu-tabs:v1` (zalogowany) i `ordynariat:menu-tabs:guest:v1` (gość). Wartość to JSON
@@ -47,8 +47,8 @@ i uprawnienia pozostają bez zmian.
    Przeciąganie opiera się na zdarzeniach wskaźnika (`pointer*`), nie na HTML5 DnD.
 7. **Wspólny komponent.** Lista z uchwytem (`ReorderList`) jest jedna dla menu (#436) i dla kolejności
    przypiętych zakładek (#433). Logika zmiany kolejności (`reorderVisible`) jest czystą funkcją w `navTabs.ts`.
-8. **Przywracanie.** Przycisk „Przywróć domyślne menu” kasuje zapis zakresu i wraca do kolejności
-   z rejestru bez ukryć.
+8. **Przywracanie.** Przycisk „Przywróć domyślne menu” zapisuje domyślne menu dla bieżącego zakresu
+   (kolejność z rejestru, bez ukryć). Zapis nie znika, więc odczyt zawsze zwraca pełny, poprawny stan.
 
 ## Konsekwencje
 
