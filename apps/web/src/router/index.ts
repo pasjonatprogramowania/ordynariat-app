@@ -65,6 +65,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/dysk',
+    name: 'dysk',
+    component: () => import('@/views/DriveView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/tlumacz',
     name: 'tlumacz',
     component: () => import('@/views/TranslatorView.vue'),

@@ -49,6 +49,7 @@ import type {
   ParticipantEdit,
   Pilgrimage,
   PilgrimageDocument,
+  DriveLink,
   PilgrimageEvent,
   PlanDay,
   Prayer,
@@ -84,6 +85,7 @@ import {
   participantRecordSchema,
   personRecordSchema,
   pilgrimageDocumentRecordSchema,
+  driveLinkRecordSchema,
   pilgrimageRecordSchema,
   planDayRecordSchema,
   prayerRecordSchema,
@@ -803,6 +805,35 @@ export const toRawPerson = (person: Partial<Person>): RawRecord =>
     email: person.email,
     notes: person.notes,
     sort_order: person.sortOrder,
+  })
+
+/* ------------------------------------------------------------------ */
+/* drive_links - linki do zasobów zewnętrznych (ADR-0068)              */
+/* ------------------------------------------------------------------ */
+
+export const toDriveLink = (record: unknown): Result<DriveLink> => {
+  const parsed = driveLinkRecordSchema.safeParse(record)
+  if (!parsed.success) return fail(validationError(parsed.error))
+  const raw = parsed.data
+  return ok({
+    id: raw.id,
+    pilgrimage: raw.pilgrimage,
+    description: raw.description,
+    url: raw.url,
+    groups: raw.groups ?? [],
+    sortOrder: number(raw.sort_order),
+    createdAt: text(raw.created),
+    updatedAt: text(raw.updated),
+  })
+}
+
+export const toRawDriveLink = (link: Partial<DriveLink>): RawRecord =>
+  compact({
+    pilgrimage: link.pilgrimage,
+    description: link.description,
+    url: link.url,
+    groups: link.groups,
+    sort_order: link.sortOrder,
   })
 
 /* ------------------------------------------------------------------ */

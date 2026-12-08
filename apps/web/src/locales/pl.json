@@ -1,5 +1,16 @@
 {
+  "driveLinks": {
+    "title": "Dysk",
+    "loginRequired": "Zaloguj się, aby zobaczyć linki do dysku swojej grupy.",
+    "empty": "Nie ma jeszcze linków do dysku dla tej pielgrzymki.",
+    "open": "Otwórz",
+    "copy": "Skopiuj link",
+    "copied": "Skopiowano link do dysku",
+    "offlineHint": "Link otworzy się po połączeniu z internetem."
+  },
   "common": {
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
     "appTitle": "Ordynariat Polowy",
     "loading": "Wczytywanie...",
     "save": "Zapisz",
@@ -94,6 +105,7 @@
     }
   },
   "nav": {
+    "drive": "Dysk",
     "plan": "Plan",
     "prayers": "Modlitwa",
     "songbook": "Śpiewnik",
