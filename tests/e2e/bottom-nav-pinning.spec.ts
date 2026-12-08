@@ -75,7 +75,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   test('pięć przypiętych mieści się na 360 px bez przewijania, a żadna zakładka nie wychodzi poza pasek', async ({
     page,
   }) => {
-    // 360 px to najwęższy telefon z planu (Z-22): pięć zakładek musi się w nim zmieścić bez przewijania.
+    // 360 px: pięć zakładek musi się w nim zmieścić bez przewijania. Z-22 wymaga też 320 px (nieobjęte tym testem, patrz ADR-0072).
     await page.setViewportSize({ width: 360, height: 640 })
     await page.goto('/ustawienia')
     await pinToggle(page, 'tlumacz').click()

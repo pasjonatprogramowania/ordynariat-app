@@ -33,7 +33,7 @@ export interface NavAccessContext {
 /**
  * Limit przypięć (ADR-0072). Przy minimum 64 px na zakładkę pięć mieści się w 360 px bez
  * przewijania; sześć i siedem przewijają pasek poziomo, gdy nie mieszczą się w szerokości
- * (sześć poniżej 384 px, siedem poniżej 448 px).
+ * (sześć przewija się poniżej 383 px, siedem poniżej 447 px; Quasar przewija przy przekroczeniu o więcej niż 1 px).
  */
 export const PINNED_TABS_MAX = 7
 export const PINNED_TABS_MIN = 1

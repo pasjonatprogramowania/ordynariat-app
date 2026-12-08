@@ -10,7 +10,7 @@
 Ustawienia → „Dolny pasek” pozwalają przypiąć zakładki z menu (issue #365). Dwa ograniczenia są do usunięcia:
 
 1. **Kolejność jest zablokowana.** `barTabs()` zwraca zakładki w kolejności rejestru `NAV_TABS`, a zapisana lista przypięć jest ignorowana przy wyświetlaniu. Użytkownik nie ułoży paska po swojemu.
-2. **Limit 5 jest za mały** dla osób, które korzystają z więcej niż pięciu funkcji. Szerokość 360 px (najwęższy telefon z planu, Z-22) mieściła dotąd pięć zakładek z etykietami.
+2. **Limit 5 jest za mały** dla osób, które korzystają z więcej niż pięciu funkcji. Pięć zakładek z etykietami mieściło się dotąd w 360 px; Z-22 wymaga, żeby pięć pozycji mieściło się także w 320 px bez przewijania.
 
 Ograniczenia, które muszą zostać spełnione:
 
@@ -32,8 +32,8 @@ Przyjmujemy:
    - bez biblioteki zewnętrznej (własna logika około 40 linii w composable `usePinDrag`).
 4. **Alternatywa klawiaturowa:** przyciski „Przesuń w górę” i „Przesuń w dół” 44×44 px z etykietami zawierającymi nazwę zakładki (`aria-label`). Są wyłączone na pierwszej i ostatniej pozycji. Po przesunięciu fokus wraca do tego samego wiersza.
 5. **Przewijanie paska powyżej pięciu pozycji:**
-   - każda zakładka ma minimalną szerokość **64 px** (`flex: 1 1 0`): pięć zakładek (5 × 64 = 320 px) mieści się w 360 px bez przewijania i rozciąga się na pełną szerokość, a sześć (6 × 64 = 384 px) już przewija;
-   - od szóstej zakładki pasek przewija się **poziomo wewnątrz paska**, gdy zakładki nie mieszczą się przy 64 px na zakładkę: sześć poniżej 384 px (6 × 64), siedem poniżej 448 px (7 × 64); mechanizm `q-tabs` przełącza się sam, gdy treść nie mieści się w szerokości;
+   - każda zakładka ma minimalną szerokość **64 px** (`flex: 1 1 0`): pięć zakładek (5 × 64 = 320 px) mieści się w 360 px bez przewijania i rozciąga się na pełną szerokość, a sześć (6 × 64 = 384 px) nie mieści się w 360 px i przewija się;
+   - od szóstej zakładki pasek przewija się **poziomo wewnątrz paska**, gdy zakładki nie mieszczą się przy 64 px na zakładkę. Quasar przewija, gdy suma szerokości zakładek przekracza pasek o więcej niż 1 px: sześć zakładek od szerokości poniżej 383 px (6 × 64 = 384), siedem poniżej 447 px (7 × 64 = 448); mechanizm `q-tabs` przełącza się sam;
    - aktywna zakładka jest przewijana do widoku;
    - strona nigdy nie przewija się poziomo.
 6. **Zapis:** lista przypięć zapisuje się w tych samych kluczach `localStorage` (`ordynariat:pinned-tabs:v1` i `…:guest:v1`). Nie ma zmiany wersji klucza ani migracji, bo zapis już przechowuje kolejność dopisywania.
@@ -47,7 +47,8 @@ Przyjmujemy:
 
 ### Negatywne / koszty
 - **Zmiana zachowania dla istniejących użytkowników:** ich zapisane przypięcia zostały dopisane w kolejności przypinania. Pasek pokaże tę kolejność zamiast kolejności menu. Akceptujemy to bez migracji, bo ta kolejność jest tym, co użytkownik kliknął.
-- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Progi (6 poniżej 384 px, 7 poniżej 448 px) są wyliczone z szerokości 64 px, nie zmierzone na 390 px. E2E sprawdza 360 px.
+- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Progi (pkt 5) są wyliczone z kodu Quasar i szerokości 64 px, nie zmierzone w przeglądarce. E2E sprawdza 360 px.
+- **Szerokość 320 px nie jest sprawdzona w E2E.** Z-22-03 wymaga pięciu pozycji bez przewijania przy 320 px. Wyliczenie: 5 × 64 = 320 px mieści się dokładnie. Test na 320 px nie został dodany w tym PR.
 - **Etykiety przy 6–7 zakładkach mogą być ucinane wielokropkiem:** przy minimum 64 px na zakładkę dłuższe nazwy (np. „Zapisane offline”) mogą się nie zmieścić. Pełne nazwy są w Ustawieniach. Test E2E sprawdza jednoliniowość tylko dla pięciu zakładek.
 - **Uchwyt przeciągania jest niedostępny z klawiatury i dla czytnika ekranu** (`tabindex="-1"`, `aria-hidden`). Ta sama funkcja jest w przyciskach „w górę/w dół” (pkt 4), więc droga klawiaturowa nie ma luki.
 - **Zmiana kolejności zapisuje widoczną listę** (ten sam kompromis co przy przypinaniu w `togglePin`): zakładka chwilowo niedostępna w sesji (np. opinia anonimowa po wyłączeniu funkcji) wypada z zapisu przy przeciągnięciu. Nie ma wpływu na gościa, bo jego zakładki konta są w osobnym zapisie.
@@ -71,5 +72,5 @@ Przyjmujemy:
 
 - Issues: #433 (ta decyzja), #365 (przypinanie zakładek)
 - **ADR-0049 pkt 7** (kolejność dolnego paska = kolejność szuflady `NavDrawer.vue`, status Zatwierdzony) jest **częściowo zastąpiony** przez pkt 2 tej decyzji. Status ADR-0049 nie jest zmieniany w tym PR: zatwierdzonego ADR nie edytujemy bez decyzji właściciela (AGENTS.md § 10.1). Do decyzji: oznaczenie ADR-0049 jako częściowo zastąpionego przez ADR-0072.
-- **ADR-0048 pkt 9** wspomina „piątą zakładkę BottomNav”. To opis stanu sprzed tej decyzji i nie jest zmieniany.
+- **ADR-0048 pkt 9** opisuje UI słowami „piąta zakładka BottomNav”. To opis stanu sprzed tej decyzji i nie jest zmieniany.
 - Dokumentacja: komentarz przy `PINNED_TABS_MAX` w `apps/web/src/app/navTabs.ts` (aktualizowany w tym PR).
