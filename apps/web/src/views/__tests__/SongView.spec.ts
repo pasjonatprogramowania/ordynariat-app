@@ -27,6 +27,9 @@ import { useLibraryStore } from '@/stores/library'
 import { useOfflineStore } from '@/stores/offline'
 import SongView from '../SongView.vue'
 
+// Quasar zostawia timery przejść; bez odmontowania potrafią strzelić po zakończeniu testu.
+enableAutoUnmount(afterEach)
+
 /** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
 const surfacesCssPath = [
   resolve(process.cwd(), 'packages/ui/src/styles/quasar-surfaces.css'),
@@ -104,10 +107,6 @@ async function mountSongView(slug = song.slug, setup?: () => void) {
 }
 
 const byTestId = (id: string): HTMLElement | null => document.body.querySelector(`[data-testid="${id}"]`)
-
-// Odmontowanie po każdym teście: QDialog zostawia timer przejścia, który bez tego
-// odpala się po teardownie środowiska (ReferenceError: document is not defined).
-enableAutoUnmount(afterEach)
 
 describe('SongView', () => {
   beforeEach(() => {

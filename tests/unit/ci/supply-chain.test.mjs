@@ -103,6 +103,23 @@ test('release.yml: build lokalny -> Trivy -> push, tagi wersji niezmienne', () =
   assert.match(stepText(releaseConfig.jobs['build-and-push']), /niezmienne/)
 })
 
+test('release.yml: wymaga VITE_PB_URL i nie używa placeholdera', () => {
+  const steps = releaseConfig.jobs['build-and-push'].steps
+  const guardIndex = steps.findIndex((step) => step.name === 'Wymagaj VITE_PB_URL')
+  const buildIndex = steps.findIndex((step) => step.name === 'Budowa lokalna (bez pushu)')
+  assert.ok(
+    guardIndex !== -1 && buildIndex !== -1 && guardIndex < buildIndex,
+    'walidacja VITE_PB_URL musi poprzedzać build',
+  )
+  const guard = steps[guardIndex]
+  assert.match(guard.env.VITE_PB_URL, /vars\.VITE_PB_URL/)
+  assert.match(guard.run, /-z "\$\{VITE_PB_URL\/\/\[\[:space:\]\]\/\}"/)
+  assert.match(guard.run, /set -euo pipefail/)
+  const build = steps[buildIndex]
+  assert.match(build.with['build-args'], /VITE_PB_URL=.*vars\.VITE_PB_URL/)
+  assert.doesNotMatch(releaseYml, /example\.org/)
+})
+
 test('release.yml: Trivy w tej samej wersji SHA co security.yml', () => {
   const trivy = (steps) =>
     steps.find((step) => String(step.uses ?? '').startsWith('aquasecurity/trivy-action@'))?.uses

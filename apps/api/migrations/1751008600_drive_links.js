@@ -1,4 +1,4 @@
-// Issue #360 / ADR-0066: linki do zasobów zewnętrznych (dysk) per grupa.
+// Issue #360 / ADR-0067: linki do zasobów zewnętrznych (dysk) per grupa.
 //
 // `drive_links` to lista linków organizatora (Google Drive, OneDrive, SharePoint).
 // `groups` puste = link dla całej pielgrzymki; wypełnione = tylko dla wskazanych grup.

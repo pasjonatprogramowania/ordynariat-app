@@ -472,7 +472,7 @@ export type PersonRecord = z.infer<typeof personRecordSchema>
 export type NewsRecord = z.infer<typeof newsRecordSchema>
 export type PilgrimageDocumentRecord = z.infer<typeof pilgrimageDocumentRecordSchema>
 
-/** Kolekcja `drive_links` - linki do zasobów zewnętrznych per grupa (ADR-0066).
+/** Kolekcja `drive_links` - linki do zasobów zewnętrznych per grupa (ADR-0067).
  * `groups` puste = link dla całej pielgrzymki; widoczność wymusza API. */
 export const driveLinkRecordSchema = z.object({
   id,

@@ -6,7 +6,7 @@ import ShareSheet from '../ShareSheet.vue'
 
 const notifyCreateMock = vi.hoisted(() => vi.fn())
 
-// Toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0066).
+// Toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0067).
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
   return { ...actual, Notify: { create: notifyCreateMock } }

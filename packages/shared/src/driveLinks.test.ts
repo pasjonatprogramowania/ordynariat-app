@@ -1,4 +1,4 @@
-// ADR-0066: walidacja formularza i mapowanie linków do dysku. Te same reguły co API
+// ADR-0067: walidacja formularza i mapowanie linków do dysku. Te same reguły co API
 // (`drive_links.url` tylko http(s), `description` do 300 znaków).
 import { describe, expect, it } from 'vitest'
 import { driveLinkFormSchema } from './validation.js'

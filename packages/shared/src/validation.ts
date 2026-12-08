@@ -419,7 +419,7 @@ export const pilgrimageDocumentFormSchema = z.object({
 export type PilgrimageDocumentFormInput = z.infer<typeof pilgrimageDocumentFormSchema>
 
 /* ------------------------------------------------------------------ */
-/* Linki do dysku per grupa (ADR-0066)                                  */
+/* Linki do dysku per grupa (ADR-0067)                                  */
 /* ------------------------------------------------------------------ */
 
 /** Tylko http(s) - ta sama reguła co `drive_links.url` po stronie API (`javascript:` odrzucone). */

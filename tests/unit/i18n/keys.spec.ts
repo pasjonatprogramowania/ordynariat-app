@@ -168,9 +168,9 @@ const RESERVE_ADMIN: Record<string, string> = {
   'news.fileBadType': 'ADR-0038',
   'documents.fileTooBig': 'ADR-0038',
   'documents.fileBadType': 'ADR-0038',
-  // ADR-0066: komunikaty zod przekazywane jako klucze do `t(issue.message)`.
-  'driveLinks.descriptionError': 'ADR-0066',
-  'driveLinks.urlError': 'ADR-0066',
+  // ADR-0067: komunikaty zod przekazywane jako klucze do `t(issue.message)`.
+  'driveLinks.descriptionError': 'ADR-0067',
+  'driveLinks.urlError': 'ADR-0067',
 }
 
 describe('i18n — spójność kluczy (T-13)', () => {

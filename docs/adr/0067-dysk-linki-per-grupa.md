@@ -1,4 +1,4 @@
-# ADR-0066: Dysk - linki do zasobów zewnętrznych per grupa i jedno kopiowanie w aplikacji
+# ADR-0067: Dysk - linki do zasobów zewnętrznych per grupa i jedno kopiowanie w aplikacji
 
 - **Status:** Proponowany
 - **Data:** 2026-12-05

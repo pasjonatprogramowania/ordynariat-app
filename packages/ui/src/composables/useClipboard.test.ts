@@ -1,4 +1,4 @@
-// ADR-0066: jedno kopiowanie w aplikacji - każdy wynik ma toast na górze ekranu.
+// ADR-0067: jedno kopiowanie w aplikacji - każdy wynik ma toast na górze ekranu.
 import type { App } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
