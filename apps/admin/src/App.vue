@@ -172,6 +172,26 @@ onUnmounted(() => {
           <q-item-section>{{ t('nav.chat') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-contacts' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-kontakt"
+        >
+          <q-item-section avatar><q-icon name="mdi-card-account-phone-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.contacts') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-signup' }"
+          :disable="!context.hasContext"
+          data-testid="admin-nav-zapisy"
+        >
+          <q-item-section avatar><q-icon name="mdi-account-plus-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.signup') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
 
         <q-separator class="q-my-sm" />
         <q-item-label header>{{ t('nav.content') }}</q-item-label>
@@ -256,6 +276,29 @@ onUnmounted(() => {
           <q-item-section>{{ t('nav.driveLinks') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
+
+        <q-separator class="q-my-sm" />
+        <q-item-label header>{{ t('nav.features') }}</q-item-label>
+        <q-item clickable :to="{ name: 'admin-feature-msza' }" data-testid="admin-nav-funkcje-msza">
+          <q-item-section avatar><q-icon name="mdi-microphone-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.featMsza') }}</q-item-section>
+        </q-item>
+        <q-item clickable :to="{ name: 'admin-feature-tlumacz' }" data-testid="admin-nav-funkcje-tlumacz">
+          <q-item-section avatar><q-icon name="mdi-translate" /></q-item-section>
+          <q-item-section>{{ t('nav.featTlumacz') }}</q-item-section>
+        </q-item>
+        <q-item
+          clickable
+          :to="{ name: 'admin-feature-zapisane-offline' }"
+          data-testid="admin-nav-funkcje-offline"
+        >
+          <q-item-section avatar><q-icon name="mdi-cloud-off-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.featOffline') }}</q-item-section>
+        </q-item>
+        <q-item clickable :to="{ name: 'admin-feature-asystent' }" data-testid="admin-nav-funkcje-asystent">
+          <q-item-section avatar><q-icon name="mdi-robot-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.featAsystent') }}</q-item-section>
+        </q-item>
         <template v-if="session.isAuthenticated && session.isStaff">
           <q-separator class="q-my-sm" />
 
@@ -272,6 +315,10 @@ onUnmounted(() => {
             <q-item-section>{{ t('nav.consents') }}</q-item-section>
             <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
           </q-item>
+          <q-item clickable :to="{ name: 'admin-feedback' }" data-testid="admin-nav-opinie">
+            <q-item-section avatar><q-icon name="mdi-comment-text-outline" /></q-item-section>
+            <q-item-section>{{ t('nav.feedback') }}</q-item-section>
+          </q-item>
           <q-item clickable :to="{ name: 'admin-statistics' }" data-testid="admin-nav-status">
             <q-item-section avatar><q-icon name="mdi-server-network" /></q-item-section>
             <q-item-section>{{ t('nav.status') }}</q-item-section>
@@ -280,6 +327,10 @@ onUnmounted(() => {
 
         <q-separator class="q-my-sm" />
 
+        <q-item clickable :to="{ name: 'admin-account' }" data-testid="admin-nav-konto">
+          <q-item-section avatar><q-icon name="mdi-account-circle-outline" /></q-item-section>
+          <q-item-section>{{ t('nav.account') }}</q-item-section>
+        </q-item>
         <q-item clickable :to="{ name: 'admin-settings' }" data-testid="admin-nav-settings">
           <q-item-section avatar><q-icon name="mdi-cog-outline" /></q-item-section>
           <q-item-section>{{ t('nav.settings') }}</q-item-section>
