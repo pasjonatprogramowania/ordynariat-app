@@ -113,10 +113,20 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
       worker = factory()
       worker.onmessage = (event) => onMessage(event.data)
       worker.onerror = () => {
+        const kind = activeKind.value
+        const discard = kind !== null && discardAfterAbort === kind
         discardAfterAbort = null
-        if (activeKind.value) fail(activeKind.value, 'Błąd wątku pobierania.')
         worker?.terminate()
         worker = null
+        if (!kind) return
+        if (!discard) {
+          fail(kind, 'Błąd wątku pobierania.')
+          return
+        }
+        // Użytkownik potwierdził „Przerwij”: nowy worker dokańcza usuwanie plików.
+        jobs[kind].state = 'paused'
+        activeKind.value = null
+        send({ type: 'download-discard', kind })
       }
     }
     worker.postMessage(msg)

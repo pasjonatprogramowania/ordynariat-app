@@ -150,4 +150,17 @@ describe('useModelDownloadsStore', () => {
     store.cancel('translator')
     expect(fake.sent.at(-1)).toEqual({ type: 'download-live-models' })
   })
+
+  it('awaria workera po potwierdzonym Przerwij: nowy worker usuwa pliki, bez stanu błędu', () => {
+    const second = fakeWorker()
+    factory.mockReturnValueOnce(fake.worker).mockReturnValueOnce(second.worker)
+    const store = useModelDownloadsStore()
+    store.start('live')
+    store.cancel('live')
+    fake.worker.onerror?.(new ErrorEvent('error'))
+    expect(second.sent).toEqual([{ type: 'download-discard', kind: 'live' }])
+    expect(store.jobs.live.state).not.toBe('error')
+    second.reply({ type: 'download-discarded', kind: 'live' })
+    expect(store.jobs.live.state).toBe('idle')
+  })
 })

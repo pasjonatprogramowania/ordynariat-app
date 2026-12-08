@@ -48,9 +48,12 @@ Przyjmujemy **jeden dedykowany worker pobierania, którego właścicielem jest s
 6. **iOS/Safari.** Ten sam mechanizm działa wszędzie, bo wymaga tylko Web Workera, `fetch`,
    `AbortController` i Cache API. Fallback nie jest potrzebny: na każdej platformie po
    zamrożeniu karty użytkownik wznawia ręcznie.
-7. **Range.** Plik przerwany w połowie jest pobierany od nowa. Dociąganie przez nagłówek
-   `Range` odkładamy (osobne issue): wymaga zapisu częściowych plików poza cache
-   Transformers.js i własnego składania odpowiedzi.
+7. **Range.** `createResumableFetch` (`features/translator/resumableFetch.ts`) owija `fetch`
+   pobierania. Gdy plik modelu zerwie się w połowie, pobrane bajty trafiają do cache
+   `model-partials-v1` razem z ETag. Następne żądanie wysyła `Range: bytes=N-`; odpowiedź
+   `206` z tym samym ETag jest sklejana w pełny plik `200`, który Transformers.js zapisuje jak
+   zwykle. Bez ETag, przy innym ETag albo gdy serwer ignoruje `Range`, plik pobiera się od
+   zera. `Przerwij` usuwa też kawałki danego rodzaju.
 8. **UI.** Jeden komponent `ModelDownloadControls` (postęp + `Zatrzymaj` / `Wznów` /
    `Przerwij`) w trzech miejscach. Zostaje w `apps/web`, bo admin go nie używa.
 
@@ -65,7 +68,7 @@ Przyjmujemy **jeden dedykowany worker pobierania, którego właścicielem jest s
 ### Negatywne / koszty
 
 - Zamknięcie karty przerywa pobieranie (Background Fetch by to obszedł, ale tylko w Chromium).
-- Plik przerwany w połowie zaczyna się od zera (do czasu wdrożenia `Range`).
+- Kawałek przerwanego pliku jest trzymany w pamięci do zerwania i dopiero wtedy zapisywany; zamknięcie karty w trakcie go nie zapisze.
 - Po pobraniu inferencja nadal działa w workerze widoku, więc wagi wczytują się z cache drugi raz.
 
 ### Neutralne

@@ -17,6 +17,7 @@ import { InterruptableStoppingCriteria, TextStreamer, env, pipeline } from '@hug
 import {
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
+  OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   VERIFIER_MODEL_ID,
   STT_MODEL_ID,
@@ -49,6 +50,7 @@ import {
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
 import { createAssistantRunner } from './assistantRunner'
+import { PARTIAL_CACHE_NAME, createResumableFetch } from './resumableFetch'
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope
 
@@ -305,14 +307,24 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
   const originalFetch = globalThis.fetch
   const originalEnvFetch = env.fetch
   const abortError = (): DOMException => new DOMException('Pobieranie zatrzymane.', 'AbortError')
-  globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+  const abortableFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
     controller.signal.aborted
       ? Promise.reject(abortError())
       : originalFetch.call(globalThis, input, { ...init, signal: controller.signal })
-  env.fetch = (input: string | URL, init?: RequestInit) =>
+  const abortableEnvFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
     controller.signal.aborted
       ? Promise.reject(abortError())
-      : originalEnvFetch(input, { ...init, signal: controller.signal })
+      : originalEnvFetch(input instanceof Request ? input.url : input, { ...init, signal: controller.signal })
+  // Przerwany plik modelu zostaje jako kawałek i jest dociągany przez Range (ADR-0072 pkt 7).
+  if (typeof caches !== 'undefined') {
+    const partials = await caches.open(PARTIAL_CACHE_NAME)
+    globalThis.fetch = createResumableFetch(abortableFetch, partials)
+    const resumableEnvFetch = createResumableFetch(abortableEnvFetch, partials)
+    env.fetch = (input: string | URL, init?: RequestInit) => resumableEnvFetch(input, init)
+  } else {
+    globalThis.fetch = abortableFetch
+    env.fetch = (input: string | URL, init?: RequestInit) => abortableEnvFetch(input, init)
+  }
   let aborted = false
   try {
     await fn()
@@ -355,6 +367,18 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
         )
       }
     }
+  }
+  if (typeof caches !== 'undefined') {
+    const ids = {
+      translator: [OCR_MODEL_ID, TRANSLATION_MODEL_ID],
+      verifier: [VERIFIER_MODEL_ID],
+      live: [STT_MODEL_ID],
+    }[kind]
+    const partials = await caches.open(PARTIAL_CACHE_NAME)
+    const keys = await partials.keys()
+    await Promise.all(
+      keys.filter((req) => ids.some((id) => req.url.includes(id))).map((req) => partials.delete(req)),
+    )
   }
   post({ type: 'download-discarded', kind })
 }
