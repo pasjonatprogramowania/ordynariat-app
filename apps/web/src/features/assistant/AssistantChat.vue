@@ -80,7 +80,6 @@ const confirm = (): void => {
         flat
         no-caps
         no-wrap
-        padding="sm"
         icon="mdi-plus"
         class="assistant-chat__action"
         :label="t('assistant.newConversation')"
@@ -93,7 +92,6 @@ const confirm = (): void => {
         flat
         no-caps
         no-wrap
-        padding="sm"
         class="assistant-chat__action"
         :label="t('assistant.disable')"
         data-testid="assistant-disable"
