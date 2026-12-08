@@ -44,6 +44,7 @@ const title = computed(() => {
   if (name === 'asystent') return t('assistant.title')
   if (name === 'opinia-anonimowa') return t('feedback.title')
   if (name === 'ustawienia') return t('settings.title')
+  if (name === 'zainstaluj') return t('install.title')
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')
   if (name === 'zapis') return t('signup.title')
   if (name === 'moje-konto') return t('account.title')
