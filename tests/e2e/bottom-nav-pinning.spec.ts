@@ -10,6 +10,9 @@ const pinToggle = (page: Page, id: string): Locator => page.getByTestId(`setting
 const barTab = (page: Page, id: string): Locator => page.getByTestId(`bottom-nav-${id}`)
 const barTabs = (page: Page): Locator => page.getByTestId('bottom-nav').locator('.q-tab')
 
+// Dolny pasek jest tylko na telefonie (AppShell: QFooter lt-md); bez tego widoku testy nie widzą paska.
+test.use({ viewport: { width: 390, height: 844 } })
+
 test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach pięć zakładek publicznych', async ({
     page,

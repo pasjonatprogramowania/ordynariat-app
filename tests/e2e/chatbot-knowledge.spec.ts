@@ -59,6 +59,8 @@ test.describe('baza wiedzy: gość', () => {
   })
 
   test('dolny pasek na telefonie ma pięć zakładek', async ({ page }) => {
+    // Domyślne pięć zakładek jest dla zalogowanego; gość ma dwie (bottom-nav-pinning).
+    await loginAs(page, uniqueEmail('e2e-bar'))
     await page.goto('/ustawienia')
 
     for (const label of ['Plan', 'Modlitwa', 'Śpiewnik', 'Mapa', 'Czat']) {
