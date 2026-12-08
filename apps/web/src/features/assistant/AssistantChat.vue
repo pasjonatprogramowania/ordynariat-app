@@ -3,6 +3,7 @@
  * Rozmowa z asystentem (ADR-0064): widok nad `useAssistantChat`; treść modelu renderowana przez `vue-llm` (ADR-0066).
  * `local`: model w telefonie — bez wyłączania OpenRoutera, inny pusty stan.
  */
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LLMProvider } from 'vue-llm'
 import AssistantActions from './AssistantActions.vue'
@@ -17,6 +18,7 @@ const {
   chat,
   busy,
   canSend,
+  disabling,
   visible,
   showRegenerate,
   container,
@@ -34,8 +36,40 @@ const setScroll = (el: unknown): void => {
   container.value = el instanceof HTMLElement ? el : null
 }
 const disable = async (): Promise<void> => {
+  if (disabling.value) return
   await clear()
   emit('disable')
+}
+// Rodzaj zmienia się tylko przy otwarciu - treść nie przeskakuje podczas animacji zamykania.
+const confirmAction = ref<'new' | 'disable'>('new')
+const confirmOpen = ref(false)
+const confirmTitle = computed(() =>
+  confirmAction.value === 'new' ? t('assistant.newTitle') : t('assistant.disableTitle'),
+)
+const confirmBody = computed(() =>
+  confirmAction.value === 'new'
+    ? t('assistant.newConfirm', { count: visible.value.length })
+    : t('assistant.disableConfirm'),
+)
+const confirmLabel = computed(() =>
+  confirmAction.value === 'new' ? t('assistant.clear') : t('assistant.disable'),
+)
+const askNewConversation = (): void => {
+  if (visible.value.length === 0) {
+    newConversation()
+    return
+  }
+  confirmAction.value = 'new'
+  confirmOpen.value = true
+}
+const askDisable = (): void => {
+  confirmAction.value = 'disable'
+  confirmOpen.value = true
+}
+const confirm = (): void => {
+  confirmOpen.value = false
+  if (confirmAction.value === 'new') newConversation()
+  else void disable()
 }
 </script>
 
@@ -46,24 +80,29 @@ const disable = async (): Promise<void> => {
         flat
         no-caps
         no-wrap
-        padding="sm"
         icon="mdi-plus"
         class="assistant-chat__action"
         :label="t('assistant.newConversation')"
         data-testid="assistant-new"
-        @click="newConversation"
+        :disable="disabling"
+        @click="askNewConversation"
       />
       <q-btn
         v-if="!local"
         flat
         no-caps
         no-wrap
-        padding="sm"
         class="assistant-chat__action"
         :label="t('assistant.disable')"
         data-testid="assistant-disable"
-        @click="disable"
+        :disable="disabling"
+        @click="askDisable"
       />
+    </div>
+
+    <div class="row items-center q-gutter-x-xs text-caption" data-testid="assistant-provider">
+      <q-icon :name="local ? 'mdi-phone' : 'mdi-cloud-outline'" size="18px" aria-hidden="true" />
+      <span>{{ local ? t('assistant.modeLocal') : t('assistant.modeOpenRouter') }}</span>
     </div>
 
     <div
@@ -134,6 +173,31 @@ const disable = async (): Promise<void> => {
         @click="busy && chat.stop()"
       />
     </form>
+
+    <q-dialog v-model="confirmOpen">
+      <q-card>
+        <q-card-section class="text-h6">{{ confirmTitle }}</q-card-section>
+        <q-card-section>{{ confirmBody }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            v-close-popup
+            flat
+            no-caps
+            class="assistant-chat__dialog-btn"
+            :label="t('common.cancel')"
+            data-testid="assistant-confirm-cancel"
+          />
+          <q-btn
+            color="primary"
+            no-caps
+            class="assistant-chat__dialog-btn"
+            :label="confirmLabel"
+            data-testid="assistant-confirm"
+            @click="confirm"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 
@@ -165,7 +229,8 @@ const disable = async (): Promise<void> => {
   white-space: nowrap;
 }
 .assistant-chat__action,
-.assistant-chat__send {
+.assistant-chat__send,
+.assistant-chat__dialog-btn {
   min-height: 44px;
   min-width: 44px;
 }

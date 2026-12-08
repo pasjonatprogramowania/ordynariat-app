@@ -70,6 +70,7 @@ describe('pinnedTabs store', () => {
     expect(store.availableTabs.map((t) => t.id)).toEqual([
       'zapis',
       'tlumacz',
+      'msza',
       'zapisane-offline',
       'modlitwy',
       'spiewnik',

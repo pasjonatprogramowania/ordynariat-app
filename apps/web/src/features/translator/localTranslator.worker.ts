@@ -19,17 +19,29 @@ import {
   TRANSFORMERS_CACHE_NAME,
   TRANSLATION_MODEL_ID,
   VERIFIER_MODEL_ID,
+  STT_MODEL_ID,
+  LIVE_SAMPLE_RATE,
+  applySourceGlossary,
+  applyTargetGlossary,
   assessOcrQuality,
+  createLiveVadState,
   extractGeneratedText,
+  flushLiveVad,
   verifierGenerationOptions,
   formatPercent,
   isAllowedModelUrl,
+  isTranscriptArtifact,
+  liveModelCacheStatus,
+  normalizeLiveTranscript,
   normalizeOcrText,
+  pushLiveVadFrame,
   rememberVerifierFailure,
   verifierLoadPlan,
   splitTextIntoChunks,
   verifySegments,
   type TranslatorLangCode,
+  type LiveSourceLang,
+  type LiveSubtitle,
   type AssistantChatMessage,
   type VerifierRuntime,
   type TranslatorWorkerRequest,
@@ -90,6 +102,23 @@ interface TranslatorPipelineLike {
   dispose?: () => Promise<void>
 }
 
+interface AsrItem {
+  text?: unknown
+}
+
+interface AsrPipelineLike {
+  (
+    audio: Float32Array,
+    options: {
+      language?: string
+      task?: string
+      max_new_tokens?: number
+      no_repeat_ngram_size?: number
+    },
+  ): Promise<AsrItem | AsrItem[]>
+  dispose?: () => Promise<void>
+}
+
 interface TextGeneratorLike {
   (
     messages: AssistantChatMessage[],
@@ -113,9 +142,21 @@ interface ProgressEventData {
 let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
+let asrPipeline: AsrPipelineLike | null = null
 let verifierPipeline: TextGeneratorLike | null = null
 let verifierLoading: { allowDownload: boolean; promise: Promise<TextGeneratorLike> } | null = null
 let hasF16WebGpu: boolean | null = null
+/** Sesja mszy: numeracja chroni przed wynikami starej sesji po stopie. */
+let liveSession = 0
+let liveActive = false
+let liveSourceLang: LiveSourceLang = 'fr'
+let liveVad = createLiveVadState()
+let liveQueue: Array<{ samples: Float32Array; enqueuedAt: number }> = []
+/** Trwające przetwarzanie kolejki: stop czeka na nie i nie zwalnia modeli pod inferencją. */
+let liveProcessing: Promise<void> | null = null
+let liveSubtitleId = 0
+/** Limit kolejki: przy RTF > 1 lepiej jawnie zgubić najstarszy segment niż rosnąć w RAM. */
+const MAX_LIVE_QUEUE = 4
 // Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
 // przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
 const failedVerifierDtypes = new Set<VerifierRuntime['dtype']>()
@@ -163,6 +204,12 @@ async function releaseTranslator(): Promise<void> {
   if (!translatorPipeline) return
   await translatorPipeline.dispose?.()
   translatorPipeline = null
+}
+
+async function releaseAsr(): Promise<void> {
+  if (!asrPipeline) return
+  await asrPipeline.dispose?.()
+  asrPipeline = null
 }
 
 async function releaseVerifier(): Promise<void> {
@@ -257,11 +304,12 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
 async function inspectCacheStatus(): Promise<{
   ocrCached: boolean
   mtCached: boolean
+  sttCached: boolean
   ready: boolean
   verifierCached: boolean
 }> {
   if (typeof caches === 'undefined') {
-    return { ocrCached: false, mtCached: false, ready: false, verifierCached: false }
+    return { ocrCached: false, mtCached: false, sttCached: false, ready: false, verifierCached: false }
   }
   const ocrCache = await caches.open(OCR_CACHE_NAME)
   const ocrUrls = (await ocrCache.keys()).map((req) => req.url)
@@ -270,9 +318,10 @@ async function inspectCacheStatus(): Promise<{
 
   const mtCache = await caches.open(TRANSFORMERS_CACHE_NAME)
   const mtUrls = (await mtCache.keys()).map((req) => req.url)
-  const mtCached =
-    mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('encoder_model')) &&
-    mtUrls.some((url) => url.includes('m2m100_418M') && url.includes('decoder_model'))
+  const { sttCached, mtCached } = liveModelCacheStatus(mtUrls, {
+    sttModelId: STT_MODEL_ID,
+    mtModelId: TRANSLATION_MODEL_ID,
+  })
 
   // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
   // GPU sondujemy tylko wtedy, gdy w cache jest wyłącznie q4f16.
@@ -285,7 +334,7 @@ async function inspectCacheStatus(): Promise<{
       failedDtypes: failedVerifierDtypes,
     }).length > 0
 
-  return { ocrCached, mtCached, ready: ocrCached && mtCached, verifierCached }
+  return { ocrCached, mtCached, sttCached, ready: ocrCached && mtCached, verifierCached }
 }
 
 function createLiteParseOcrEngine(ocria: OcriaNano): LocalOcrEngine {
@@ -436,7 +485,7 @@ class VerifierRuntimeFailedError extends Error {
 
 /** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
 function trackDownloadProgress(
-  stage: 'mt' | 'verifier',
+  stage: 'mt' | 'verifier' | 'stt',
   fallbackFile: string,
   from: number,
   to: number,
@@ -537,6 +586,7 @@ async function handleClearModels(): Promise<void> {
     ocrEngine = null
   }
   await releaseTranslator()
+  await releaseAsr()
   await releaseVerifier()
   if (typeof caches !== 'undefined') {
     await Promise.all([caches.delete(OCR_CACHE_NAME), caches.delete(TRANSFORMERS_CACHE_NAME)])
@@ -664,6 +714,242 @@ const assistant = createAssistantRunner({
   },
 })
 
+/* ---------- Tryb mszy (issue #409, ADR-0070) ---------- */
+
+function extractAsrText(output: AsrItem | AsrItem[]): string {
+  const first = Array.isArray(output) ? output[0] : output
+  return typeof first?.text === 'string' ? first.text : ''
+}
+
+/** Ładuje Whisper-base (q8) z cache; offline nigdy nie wychodzi do sieci. */
+async function loadAsrPipeline(
+  allowDownload: boolean,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<AsrPipelineLike> {
+  if (asrPipeline) return asrPipeline
+  if (!allowDownload) {
+    const status = await inspectCacheStatus()
+    if (!status.sttCached) throw new Error('OFFLINE_NO_MODELS')
+  } else {
+    await cacheLocalRuntimeAssets()
+  }
+  const load = async (): Promise<AsrPipelineLike> => {
+    const instance = await pipeline('automatic-speech-recognition', STT_MODEL_ID, {
+      dtype: 'q8',
+      progress_callback: onProgress as ((data: unknown) => void) | undefined,
+    })
+    return instance as unknown as AsrPipelineLike
+  }
+  asrPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+  return asrPipeline
+}
+
+async function transcribeLiveSegment(samples: Float32Array): Promise<string> {
+  const asr = asrPipeline
+  if (!asr) return ''
+  const output = await asr(samples, {
+    language: liveSourceLang,
+    task: 'transcribe',
+    max_new_tokens: 96,
+    no_repeat_ngram_size: 3,
+  })
+  return extractAsrText(output)
+}
+
+async function processLiveQueue(session: number): Promise<void> {
+  try {
+    while (session === liveSession && liveQueue.length > 0) {
+      const item = liveQueue.shift()
+      if (!item) break
+      const rawText = await transcribeLiveSegment(item.samples)
+      if (session !== liveSession) return
+      const sourceText = normalizeLiveTranscript(rawText)
+      if (!sourceText || isTranscriptArtifact(sourceText)) continue
+
+      const canonicalSource = applySourceGlossary(sourceText, liveSourceLang)
+      const translator = await loadTranslatorPipeline(false)
+      if (session !== liveSession) return
+      const output = await translator(canonicalSource, {
+        src_lang: liveSourceLang,
+        tgt_lang: 'pl',
+      })
+      if (session !== liveSession) return
+      const translated = applyTargetGlossary(
+        canonicalSource,
+        extractTranslatedText(output) || canonicalSource,
+        liveSourceLang,
+      )
+      liveSubtitleId += 1
+      const subtitle: LiveSubtitle = {
+        id: `live-${liveSubtitleId}`,
+        sourceText: canonicalSource,
+        translatedText: translated,
+        durationMs: Math.round((item.samples.length / LIVE_SAMPLE_RATE) * 1000),
+        latencyMs: Math.round(performance.now() - item.enqueuedAt),
+      }
+      post({ type: 'live-segment', subtitle })
+    }
+  } catch {
+    // Wynik starej sesji (stop albo nowy start) nie trafia do UI.
+    if (session !== liveSession) return
+    // Surowy tekst wyjątku zostaje w workerze: do użytkownika trafia komunikat po polsku.
+    post({
+      type: 'live-error',
+      code: 'RUNTIME_ERROR',
+      message: 'Nie udało się przetłumaczyć fragmentu mszy.',
+    })
+  } finally {
+    liveProcessing = null
+    // Nowa sesja wystartowała podczas inferencji: jej segmenty czekają, więc startujemy pętlę od razu.
+    if (liveQueue.length > 0) liveProcessing = processLiveQueue(liveSession)
+  }
+}
+
+function enqueueLiveSegment(samples: Float32Array): void {
+  liveQueue.push({ samples, enqueuedAt: performance.now() })
+  if (liveQueue.length > MAX_LIVE_QUEUE) {
+    const dropped = liveQueue.length - MAX_LIVE_QUEUE
+    liveQueue.splice(0, dropped)
+    post({ type: 'live-dropped', count: dropped })
+  }
+  liveProcessing ??= processLiveQueue(liveSession)
+}
+
+async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
+  liveSession += 1
+  const session = liveSession
+  liveSourceLang = sourceLang
+  liveVad = createLiveVadState()
+  liveQueue = []
+  liveActive = false
+  /** Stop w trakcie ładowania: modele nie mogą zostać w RAM bez sesji. */
+  const releaseIfStale = async (): Promise<boolean> => {
+    if (session === liveSession) return false
+    await releaseAsr()
+    await releaseTranslator()
+    return true
+  }
+  try {
+    await loadAsrPipeline(false)
+    if (await releaseIfStale()) return
+    await loadTranslatorPipeline(false)
+    if (await releaseIfStale()) return
+  } catch (error) {
+    if (await releaseIfStale()) return
+    await releaseAsr()
+    const offline = error instanceof Error && error.message === 'OFFLINE_NO_MODELS'
+    post({
+      type: 'live-error',
+      code: offline ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR',
+      message: offline
+        ? 'Modele mszy nie są pobrane. Kliknij „Pobierz modele mszy” i spróbuj ponownie.'
+        : 'Nie udało się wczytać modeli mszy.',
+    })
+    return
+  }
+  if (session !== liveSession) return
+  liveActive = true
+  post({ type: 'live-ready', sttCached: true, mtCached: true })
+}
+
+function handleLiveAudio(buffer: ArrayBuffer, inputRate: number): void {
+  if (!liveActive) return
+  if (inputRate !== LIVE_SAMPLE_RATE) {
+    post({
+      type: 'live-error',
+      code: 'RUNTIME_ERROR',
+      message: 'Nieobsługiwana częstotliwość próbkowania.',
+    })
+    return
+  }
+  for (const segment of pushLiveVadFrame(liveVad, new Float32Array(buffer))) enqueueLiveSegment(segment)
+}
+
+async function handleLiveStop(): Promise<void> {
+  liveActive = false
+  const stoppedSession = liveSession
+  for (const segment of flushLiveVad(liveVad)) enqueueLiveSegment(segment)
+  const deadline = performance.now() + 10000
+  while ((liveProcessing || liveQueue.length > 0) && performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  // Start w trakcie drenowania przejął sesję i modele: ten stop jest już nieaktualny i nie wolno mu ich ruszać.
+  if (liveSession !== stoppedSession) return
+  liveSession += 1
+  const session = liveSession
+  liveQueue = []
+  const active = liveProcessing
+  const releaseModels = async (): Promise<void> => {
+    // Nowa sesja wystartowała przed końcem starej inferencji: modele są jej, nie do zwolnienia.
+    if (session !== liveSession) return
+    await releaseAsr()
+    await releaseTranslator()
+  }
+  if (active) {
+    // Inferencja nie zmieściła się w limicie: zwalniamy modele po jej końcu,
+    // żeby nie wywrócić trwającego wywołania (wynik i tak jest już nieaktualny).
+    void active.finally(releaseModels)
+  } else {
+    await releaseModels()
+  }
+  post({ type: 'live-stopped' })
+}
+
+async function handleDownloadLiveModels(): Promise<void> {
+  try {
+    await cacheLocalRuntimeAssets()
+    post({
+      type: 'download-progress',
+      stage: 'stt',
+      file: STT_MODEL_ID,
+      fileProgress: 0,
+      overallProgress: 1,
+    })
+    await loadAsrPipeline(true, trackDownloadProgress('stt', STT_MODEL_ID, 1, 40))
+    post({
+      type: 'download-progress',
+      stage: 'stt',
+      file: STT_MODEL_ID,
+      fileProgress: 100,
+      overallProgress: 40,
+    })
+    // Jeden duży model w pamięci naraz (ADR-0061): Whisper zwalniamy przed wczytaniem m2m100.
+    await releaseAsr()
+    await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 40, 99))
+    post({
+      type: 'download-progress',
+      stage: 'mt',
+      file: TRANSLATION_MODEL_ID,
+      fileProgress: 100,
+      overallProgress: 100,
+    })
+    // Pobranie nie ma zostawiać setek MB w RAM — modele wczytamy przy starcie sesji.
+    await releaseTranslator()
+    post({ type: 'live-models-ready' })
+  } catch (error) {
+    await releaseAsr()
+    await releaseTranslator()
+    post({
+      type: 'live-error',
+      code: 'RUNTIME_ERROR',
+      message: error instanceof Error ? error.message : 'Nie udało się pobrać modeli mszy.',
+    })
+  }
+}
+
+/** Usuwa tylko Whispera; m2m100 zostaje dla tłumacza dokumentów. */
+async function handleClearLiveModels(): Promise<void> {
+  await releaseAsr()
+  if (typeof caches !== 'undefined') {
+    const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
+    const keys = await cache.keys()
+    await Promise.all(
+      keys.filter((request) => request.url.includes(STT_MODEL_ID)).map((request) => cache.delete(request)),
+    )
+  }
+  post({ type: 'live-models-cleared' })
+}
+
 async function handleOcrAndTranslate(
   bytes: ArrayBuffer,
   sourceLang: TranslatorLangCode,
@@ -749,6 +1035,27 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
     }
     if (req.type === 'ocr-and-translate') {
       await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang, req.verify === true)
+      return
+    }
+    if (req.type === 'live-start') {
+      await handleLiveStart(req.sourceLang)
+      return
+    }
+    if (req.type === 'live-audio') {
+      handleLiveAudio(req.samples, req.sampleRate)
+      return
+    }
+    if (req.type === 'live-stop') {
+      await handleLiveStop()
+      return
+    }
+    if (req.type === 'download-live-models') {
+      await handleDownloadLiveModels()
+      return
+    }
+    if (req.type === 'clear-live-models') {
+      await handleClearLiveModels()
+      return
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Wystąpił nieoczekiwany błąd lokalnego tłumacza.'
