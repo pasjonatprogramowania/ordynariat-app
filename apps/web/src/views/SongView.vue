@@ -79,7 +79,9 @@ const loadSong = async (): Promise<void> => {
     const saved = offline?.savedSongs.find(
       (entry) => entry.song.slug === slug.value && (!pilgrimageId || entry.song.pilgrimage === pilgrimageId),
     )?.song
-    const fromLibrary = library?.songs.items.find((entry) => entry.slug === slug.value)
+    const fromLibrary = library?.songs.items.find(
+      (entry) => entry.slug === slug.value && (!pilgrimageId || entry.pilgrimage === pilgrimageId),
+    )
     song.value = saved ?? fromLibrary ?? null
   }
   loading.value = false

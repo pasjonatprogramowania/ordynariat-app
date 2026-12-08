@@ -61,7 +61,9 @@ const loadPrayer = async (): Promise<void> => {
       (entry) =>
         entry.prayer.slug === slug.value && (!pilgrimageId || entry.prayer.pilgrimage === pilgrimageId),
     )?.prayer
-    const fromLibrary = library?.prayers.items.find((entry) => entry.slug === slug.value)
+    const fromLibrary = library?.prayers.items.find(
+      (entry) => entry.slug === slug.value && (!pilgrimageId || entry.pilgrimage === pilgrimageId),
+    )
     prayer.value = saved ?? fromLibrary ?? null
   }
   loading.value = false

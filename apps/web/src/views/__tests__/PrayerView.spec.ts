@@ -168,4 +168,17 @@ describe('PrayerView', () => {
     expect(wrapper.text()).toContain('Ojcze nasz')
     expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
+
+  it('NEGATYWNY: offline nie pokazuje modlitwy z listy innej pielgrzymki', async () => {
+    repos.prayers.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountPrayerView(prayer.slug, () => {
+      useLibraryStore().prayers.items = [{ ...prayer, pilgrimage: 'pil-2' }]
+    })
+
+    expect(wrapper.text()).not.toContain('Ojcze nasz')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+  })
 })

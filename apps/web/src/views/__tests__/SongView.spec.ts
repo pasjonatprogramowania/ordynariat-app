@@ -407,4 +407,17 @@ describe('SongView', () => {
     expect(wrapper.text()).toContain('Testowa pieśń')
     expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
   })
+
+  it('NEGATYWNY: offline nie pokazuje pieśni z listy śpiewnika innej pielgrzymki', async () => {
+    repos.songs.bySlug.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const { wrapper } = await mountSongView(song.slug, () => {
+      useLibraryStore().songs.items = [{ ...song, pilgrimage: 'pil-2' }]
+    })
+
+    expect(wrapper.text()).not.toContain('Testowa pieśń')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+  })
 })
