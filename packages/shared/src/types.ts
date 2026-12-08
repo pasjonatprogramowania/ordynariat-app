@@ -346,7 +346,7 @@ export interface PilgrimageDocument {
   updatedAt?: string
 }
 
-/** Link do zasobu zewnętrznego (dysk) per grupa (ADR-0065). `groups` puste = wszyscy w pielgrzymce. */
+/** Link do zasobu zewnętrznego (dysk) per grupa (ADR-0066). `groups` puste = wszyscy w pielgrzymce. */
 export interface DriveLink {
   id: string
   pilgrimage: string

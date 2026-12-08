@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Dysk - linki do zasobów zewnętrznych per grupa (ADR-0065). Lista pielgrzymki aktywnej w kontekście;
+ * Dysk - linki do zasobów zewnętrznych per grupa (ADR-0066). Lista pielgrzymki aktywnej w kontekście;
  * tworzenie i edycja w `DriveLinkFormDialog`. Zapis wymaga roli, którą API też wymaga.
  */
 import { computed, onMounted, ref, watch } from 'vue'
@@ -161,7 +161,7 @@ onMounted(async () => {
 
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md" role="alert">{{ error }}</q-banner>
 
-    <div class="row items-center q-gutter-sm q-mb-md">
+    <div v-if="canEdit" class="row items-center q-gutter-sm q-mb-md">
       <q-checkbox
         :model-value="allSelected"
         :label="t('common.selectAll')"
@@ -178,6 +178,7 @@ onMounted(async () => {
     <ul v-else class="drive-admin-list">
       <li v-for="link in links" :key="link.id" class="drive-admin-row" data-testid="drive-admin-row">
         <q-checkbox
+          v-if="canEdit"
           :model-value="selectedIds.includes(link.id)"
           :aria-label="link.description"
           class="drive-admin-action"
@@ -198,8 +199,9 @@ onMounted(async () => {
         <div v-if="canEdit" class="drive-admin-buttons">
           <q-btn
             flat
-            round
+            no-caps
             icon="mdi-pencil-outline"
+            :label="t('common.edit')"
             class="drive-admin-action"
             :aria-label="`${t('common.edit')}: ${link.description}`"
             data-testid="drive-admin-edit"
@@ -207,8 +209,9 @@ onMounted(async () => {
           />
           <q-btn
             flat
-            round
+            no-caps
             icon="mdi-delete-outline"
+            :label="t('common.delete')"
             color="negative"
             class="drive-admin-action"
             :aria-label="`${t('common.delete')}: ${link.description}`"

@@ -30,7 +30,7 @@ vi.mock('@/stores/session', () => ({
   }),
 }))
 
-// Toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0065).
+// Toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0066).
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
   return { ...actual, Notify: { create: notifyCreateMock } }

@@ -1,4 +1,4 @@
-// ADR-0065: Dysk - widok pielgrzyma. Linki przychodzą z API już przefiltrowane per grupa;
+// ADR-0066: Dysk - widok pielgrzyma. Linki przychodzą z API już przefiltrowane per grupa;
 // widok nie decyduje o widoczności, tylko renderuje i nie otwiera adresów innych niż http(s).
 import { flushPromises, mount } from '@vue/test-utils'
 import { QBanner, QBtn, QCard, QCardSection, QIcon, Quasar } from 'quasar'

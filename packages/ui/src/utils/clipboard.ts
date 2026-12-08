@@ -4,7 +4,7 @@
  * ukrytego pola i `document.execCommand('copy')`. Wynik `false` znaczy, że
  * użytkownik musi skopiować tekst ręcznie — wołający nie może kłamać o sukcesie.
  *
- * Jedyna kopia w repo (ADR-0065). Toast i komunikaty trzyma `useClipboard`.
+ * Jedyna kopia w repo (ADR-0066). Toast i komunikaty trzyma `useClipboard`.
  */
 export const copyText = async (text: string): Promise<boolean> => {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {

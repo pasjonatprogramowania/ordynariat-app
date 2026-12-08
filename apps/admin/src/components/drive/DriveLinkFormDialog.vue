@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Formularz linku do dysku (ADR-0065): opis, adres http(s), grupy, kolejność.
+ * Formularz linku do dysku (ADR-0066): opis, adres http(s), grupy, kolejność.
  * Puste grupy = link dla całej pielgrzymki. Walidacja tą samą regułą co API
  * (`driveLinkFormSchema`); błędy pól trafiają przy odpowiednim polu.
  */

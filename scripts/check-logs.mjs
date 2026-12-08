@@ -20,6 +20,10 @@ const EXCLUDED_DIRS = new Set([
   '.vite-tmp',
   '.tmp-tests',
   '.serena',
+  '.worktree',
+  '.worktrees',
+  // Zawiera natywne worktree Claude Code (.claude/worktrees) z kodem innych gałęzi.
+  '.claude',
   'src-cordova',
 ])
 

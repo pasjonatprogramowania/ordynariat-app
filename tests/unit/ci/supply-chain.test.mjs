@@ -114,10 +114,10 @@ test('release.yml: Trivy w tej samej wersji SHA co security.yml', () => {
 
 test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   const images = securityConfig.jobs.images.strategy.matrix.image
-  assert.ok(images.includes('alpine:3.22'))
-  // node:22-alpine (npm 10 z cross-spawn 7.0.6, CVE-2026-137199) skanujemy jako
+  assert.ok(images.includes('alpine:3.24'))
+  // node:24-alpine (ADR-0065) skanujemy jako
   // stage `node-base` z npm 11 (ADR-0058), a nie jako surowy obraz upstream.
-  assert.ok(!images.includes('node:22-alpine'))
+  assert.ok(!images.some((image) => image.startsWith('node:')))
   const node = securityConfig.jobs['node-build']
   assert.ok(node, 'brak joba node-build w security.yml')
   assert.match(stepText(node), /--target node-base/)
@@ -215,4 +215,16 @@ test('release.yml: podpisany APK jest podłączony do tagu (A-08/A-09)', () => {
   assert.ok(build)
   assert.ok(build.env.ANDROID_KEYSTORE_PASSWORD.includes('secrets.ANDROID_KEYSTORE_PASSWORD'))
   assert.ok(build.env.MOBILE_VERSION_CODE.includes('github.run_number'))
+})
+
+test('dependabot.yml: prefiks z include: scope daje poprawny nagłówek commitlint', () => {
+  // Dependabot dokleja zakres `(deps)` sam, gdy include: scope. Prefiks
+  // `chore(deps)` dawał nagłówek `chore(deps)(deps): ...` odrzucany przez commitlint.
+  const updates = YAML.parse(read('.github', 'dependabot.yml')).updates
+  for (const update of updates) {
+    const { prefix, include } = update['commit-message'] ?? {}
+    if (include === 'scope') {
+      assert.doesNotMatch(prefix, /\(/, `${update['package-ecosystem']} ${update.directory}: ${prefix}`)
+    }
+  }
 })

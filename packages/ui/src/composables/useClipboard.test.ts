@@ -1,4 +1,4 @@
-// ADR-0065: jedno kopiowanie w aplikacji - każdy wynik ma toast na górze ekranu.
+// ADR-0066: jedno kopiowanie w aplikacji - każdy wynik ma toast na górze ekranu.
 import type { App } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +10,7 @@ vi.mock('vue', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getCurrentInstance: () => (vueState.app ? { appContext: { app: vueState.app } } : null),
 }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => `t:${key}` }) }))
 vi.mock('../utils/clipboard.js', () => ({ copyText: vi.fn() }))
 
 import { copyText } from '../utils/clipboard.js'
@@ -48,7 +48,7 @@ describe('useClipboard', () => {
     await useClipboard().copy('treść')
     expect(notify.create).toHaveBeenCalledWith({
       type: 'positive',
-      message: 'common.copied',
+      message: 't:common.copied',
       position: 'top',
     })
   })
@@ -60,7 +60,7 @@ describe('useClipboard', () => {
     )
     expect(notify.create).toHaveBeenCalledWith({
       type: 'warning',
-      message: 'common.copyFailed',
+      message: 't:common.copyFailed',
       position: 'top',
     })
     expect(notify.create).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
@@ -95,5 +95,16 @@ describe('useClipboard', () => {
     await useClipboard().copy('treść')
     expect(notify.install).not.toHaveBeenCalled()
     expect(notify.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('brak tłumaczenia klucza: polski tekst zapasowy zamiast surowego klucza', async () => {
+    vi.resetModules()
+    vi.doMock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+    const fresh = await import('./useClipboard.js')
+    vueState.app = null
+    vi.mocked(copyText).mockResolvedValue(true)
+    await fresh.useClipboard().copy('treść')
+    expect(notify.create).toHaveBeenCalledWith({ type: 'positive', message: 'Skopiowano', position: 'top' })
+    vi.doUnmock('vue-i18n')
   })
 })

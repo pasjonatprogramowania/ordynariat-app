@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Dysk - linki do zasobów zewnętrznych dla grupy pielgrzyma (ADR-0065).
+ * Dysk - linki do zasobów zewnętrznych dla grupy pielgrzyma (ADR-0066).
  * Widoczność wyznacza API (reguły `drive_links`); widok renderuje to, co dostał,
  * i nie otwiera adresów innych niż http(s).
  */
@@ -57,7 +57,7 @@ const fetchLinks = async (): Promise<void> => {
   try {
     const repos = await session.loadRepos()
     // `fresh: true` - linki mogą dojść w trakcie pielgrzymki; bez sieci repo zwraca ostatnią wersję.
-    // `cacheScope` - cache per użytkownik, bo widoczność zależy od grup (ADR-0065).
+    // `cacheScope` - cache per użytkownik, bo widoczność zależy od grup (ADR-0066).
     const result = await repos.driveLinks.list(id, {
       fresh: true,
       cacheScope: session.user?.id,

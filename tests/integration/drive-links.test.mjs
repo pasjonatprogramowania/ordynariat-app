@@ -1,4 +1,4 @@
-// Issue #360 / ADR-0065: linki do zasobów zewnętrznych (dysk) per grupa.
+// Issue #360 / ADR-0066: linki do zasobów zewnętrznych (dysk) per grupa.
 // Reguły API decydują, kto widzi link - UI tylko pokazuje to, co API zwróci:
 // - pielgrzym: linki ogólne (bez grup) + linki swoich grup, tylko jako aktywny uczestnik;
 // - opiekun: linki ogólne + linki swojej grupy (`guardian_group`);

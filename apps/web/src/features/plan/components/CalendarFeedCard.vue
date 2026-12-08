@@ -36,7 +36,7 @@ onMounted(() => {
   if (session.isAuthenticated) void ensureFeedUrl(props.pilgrimageId)
 })
 
-/** Toast sukcesu i błędu pokazuje `useClipboard` wewnątrz `copyFeedUrl` (ADR-0065). */
+/** Toast sukcesu i błędu pokazuje `useClipboard` wewnątrz `copyFeedUrl` (ADR-0066). */
 const copy = async (): Promise<void> => {
   await copyFeedUrl()
 }

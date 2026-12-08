@@ -1,4 +1,4 @@
-// ADR-0065: panel admina - linki do dysku per grupa (CRUD, grupy, sortowanie, zaznaczanie zbiorcze).
+// ADR-0066: panel admina - linki do dysku per grupa (CRUD, grupy, sortowanie, zaznaczanie zbiorcze).
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,

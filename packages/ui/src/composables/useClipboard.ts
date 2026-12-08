@@ -1,5 +1,5 @@
 /**
- * Jedno kopiowanie w aplikacji (ADR-0065): `copy` zapisuje do schowka i pokazuje
+ * Jedno kopiowanie w aplikacji (ADR-0066): `copy` zapisuje do schowka i pokazuje
  * toast na górze ekranu - sukces (`successMessage` albo `common.copied`) lub błąd
  * (`common.copyFailed`, który mówi, co zrobić ręcznie). Wołający nie dodaje własnych
  * powiadomień, więc żadne miejsce nie kłamie o sukcesie ani nie milczy o błędzie.
@@ -29,19 +29,46 @@ interface QuasarInstallable {
 const isQuasarInstallable = (value: unknown): value is QuasarInstallable =>
   typeof value === 'object' && value !== null && typeof Reflect.get(value, 'install') === 'function'
 
-let installed = false
+const installedApps = new WeakSet<App>()
 
 const notify = async (options: QNotifyCreateOptions, app: App | null): Promise<void> => {
   const { Notify } = await import('quasar')
-  if (!installed && app && !app.config.globalProperties.$q?.notify && isQuasarInstallable(Notify)) {
-    Notify.install({ $q: app.config.globalProperties.$q, parentApp: app })
-    installed = true
+  const $q: unknown = app?.config.globalProperties.$q
+  // Sprawdzenie i oznaczenie w jednym synchronicznym kroku po `await` - dwa
+  // równoległe kliknięcia nie zainstalują pluginu dwa razy.
+  if (
+    app &&
+    $q &&
+    !installedApps.has(app) &&
+    typeof Reflect.get(Object($q), 'notify') !== 'function' &&
+    isQuasarInstallable(Notify)
+  ) {
+    installedApps.add(app)
+    Notify.install({ $q, parentApp: app })
   }
   Notify.create(options)
 }
 
+const FALLBACK: Record<string, string> = {
+  'common.copied': 'Skopiowano',
+  'common.copyFailed': 'Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.',
+}
+
+/** `useI18n` bywa niedostępne (komponent bez pluginu) - wtedy polski tekst zapasowy. */
+const useSafeText = (): ((key: string) => string) => {
+  try {
+    const { t } = useI18n()
+    return (key) => {
+      const text = t(key)
+      return text === key ? (FALLBACK[key] ?? key) : text
+    }
+  } catch {
+    return (key) => FALLBACK[key] ?? key
+  }
+}
+
 export const useClipboard = () => {
-  const { t } = useI18n()
+  const t = useSafeText()
   // Aplikacja z kontekstu setupu: zdarzenia kliknięcia nie mają instancji Vue.
   const app = getCurrentInstance()?.appContext.app ?? null
 
