@@ -57,19 +57,27 @@ const storage = (): Storage | null => {
   }
 }
 
-/** Wpis migawki jest ważny, gdy ma obiekt z tekstowym slugiem - resztę ignorujemy. */
+/**
+ * Klucz wpisu: slug jest unikalny tylko w obrębie pielgrzymki, więc ta sama pieśń
+ * z dwóch pielgrzymek nie może nadpisać się nawzajem.
+ */
+const entryKey = (pilgrimage: string, slug: string): string => `${pilgrimage}:${slug}`
+
+/** Wpis migawki jest ważny, gdy ma pielgrzymkę i tekstowy slug - resztę ignorujemy. */
 const isPinnedSong = (value: unknown): value is PinnedSong => {
   if (typeof value !== 'object' || value === null) return false
   const { song, savedAt } = value as { song?: unknown; savedAt?: unknown }
   if (typeof song !== 'object' || song === null) return false
-  return typeof (song as { slug?: unknown }).slug === 'string' && typeof savedAt === 'string'
+  const { pilgrimage, slug } = song as { pilgrimage?: unknown; slug?: unknown }
+  return typeof pilgrimage === 'string' && typeof slug === 'string' && typeof savedAt === 'string'
 }
 
 const isPinnedPrayer = (value: unknown): value is PinnedPrayer => {
   if (typeof value !== 'object' || value === null) return false
   const { prayer, savedAt } = value as { prayer?: unknown; savedAt?: unknown }
   if (typeof prayer !== 'object' || prayer === null) return false
-  return typeof (prayer as { slug?: unknown }).slug === 'string' && typeof savedAt === 'string'
+  const { pilgrimage, slug } = prayer as { pilgrimage?: unknown; slug?: unknown }
+  return typeof pilgrimage === 'string' && typeof slug === 'string' && typeof savedAt === 'string'
 }
 
 /** Wpis osoby jest ważny, gdy ma tekstowe id i nazwę - resztę ignorujemy. */
@@ -102,15 +110,16 @@ const readSnapshot = (): OfflineSnapshot => {
     const { songs, prayers, lastSyncAt, contacts, documents, personalSavedAt } =
       value as Partial<OfflineSnapshot>
     const cleanSongs: Record<string, PinnedSong> = {}
+    // Klucz liczymy od nowa z treści wpisu: stare migawki (sam slug) trafiają pod klucz pielgrzymki.
     if (typeof songs === 'object' && songs !== null) {
-      for (const [key, entry] of Object.entries(songs)) {
-        if (isPinnedSong(entry)) cleanSongs[key] = entry
+      for (const entry of Object.values(songs)) {
+        if (isPinnedSong(entry)) cleanSongs[entryKey(entry.song.pilgrimage, entry.song.slug)] = entry
       }
     }
     const cleanPrayers: Record<string, PinnedPrayer> = {}
     if (typeof prayers === 'object' && prayers !== null) {
-      for (const [key, entry] of Object.entries(prayers)) {
-        if (isPinnedPrayer(entry)) cleanPrayers[key] = entry
+      for (const entry of Object.values(prayers)) {
+        if (isPinnedPrayer(entry)) cleanPrayers[entryKey(entry.prayer.pilgrimage, entry.prayer.slug)] = entry
       }
     }
     return {
@@ -168,44 +177,51 @@ export const useOfflineStore = defineStore('offline', () => {
   }
   ensureLoaded()
 
-  const isSongPinned = (slug: string): boolean => slug in songs.value
+  const isSongPinned = (pilgrimage: string, slug: string): boolean =>
+    entryKey(pilgrimage, slug) in songs.value
 
   /** Zapisuje pieśń w migawce; ponowne otwarcie odświeża `savedAt`, czyli miejsce w limicie. */
   const pinSong = (song: Song): void => {
     ensureLoaded()
     songs.value = capEntries({
       ...songs.value,
-      [song.slug]: { song: { ...song }, savedAt: new Date().toISOString() },
+      [entryKey(song.pilgrimage, song.slug)]: { song: { ...song }, savedAt: new Date().toISOString() },
     })
     persist()
   }
 
-  const unpinSong = (slug: string): void => {
+  const unpinSong = (pilgrimage: string, slug: string): void => {
     ensureLoaded()
-    if (!(slug in songs.value)) return
+    const key = entryKey(pilgrimage, slug)
+    if (!(key in songs.value)) return
     const next = { ...songs.value }
-    delete next[slug]
+    delete next[key]
     songs.value = next
     persist()
   }
 
-  const isPrayerPinned = (slug: string): boolean => slug in prayers.value
+  const isPrayerPinned = (pilgrimage: string, slug: string): boolean =>
+    entryKey(pilgrimage, slug) in prayers.value
 
   /** Zapisuje modlitwę w migawce; ponowne otwarcie odświeża `savedAt`, czyli miejsce w limicie. */
   const pinPrayer = (prayer: Prayer): void => {
     ensureLoaded()
     prayers.value = capEntries({
       ...prayers.value,
-      [prayer.slug]: { prayer: { ...prayer }, savedAt: new Date().toISOString() },
+      [entryKey(prayer.pilgrimage, prayer.slug)]: {
+        prayer: { ...prayer },
+        savedAt: new Date().toISOString(),
+      },
     })
     persist()
   }
 
-  const unpinPrayer = (slug: string): void => {
+  const unpinPrayer = (pilgrimage: string, slug: string): void => {
     ensureLoaded()
-    if (!(slug in prayers.value)) return
+    const key = entryKey(pilgrimage, slug)
+    if (!(key in prayers.value)) return
     const next = { ...prayers.value }
-    delete next[slug]
+    delete next[key]
     prayers.value = next
     persist()
   }

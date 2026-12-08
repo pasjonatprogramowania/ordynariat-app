@@ -34,13 +34,13 @@ describe('useOfflineStore', () => {
   it('przypina i odpina pieśń', () => {
     const offline = useOfflineStore()
 
-    expect(offline.isSongPinned('testowa-piesn')).toBe(false)
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(false)
     offline.pinSong(song())
-    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
     expect(offline.songCount).toBe(1)
 
-    offline.unpinSong('testowa-piesn')
-    expect(offline.isSongPinned('testowa-piesn')).toBe(false)
+    offline.unpinSong('pil-1', 'testowa-piesn')
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(false)
     expect(offline.songCount).toBe(0)
   })
 
@@ -48,11 +48,11 @@ describe('useOfflineStore', () => {
     const offline = useOfflineStore()
 
     offline.pinPrayer(prayer())
-    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(offline.isPrayerPinned('pil-1', 'ojcze-nasz')).toBe(true)
     expect(offline.prayerCount).toBe(1)
 
-    offline.unpinPrayer('ojcze-nasz')
-    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(false)
+    offline.unpinPrayer('pil-1', 'ojcze-nasz')
+    expect(offline.isPrayerPinned('pil-1', 'ojcze-nasz')).toBe(false)
     expect(offline.prayerCount).toBe(0)
   })
 
@@ -66,8 +66,8 @@ describe('useOfflineStore', () => {
       }
 
       expect(offline.songCount).toBe(100)
-      expect(offline.isSongPinned('piesn-0')).toBe(false)
-      expect(offline.isSongPinned('piesn-100')).toBe(true)
+      expect(offline.isSongPinned('pil-1', 'piesn-0')).toBe(false)
+      expect(offline.isSongPinned('pil-1', 'piesn-100')).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -86,8 +86,8 @@ describe('useOfflineStore', () => {
       vi.setSystemTime(new Date(Date.UTC(2026, 0, 3)))
       offline.pinSong(song({ id: 'song-new', slug: 'piesn-new' }))
 
-      expect(offline.isSongPinned('piesn-0')).toBe(true)
-      expect(offline.isSongPinned('piesn-1')).toBe(false)
+      expect(offline.isSongPinned('pil-1', 'piesn-0')).toBe(true)
+      expect(offline.isSongPinned('pil-1', 'piesn-1')).toBe(false)
     } finally {
       vi.useRealTimers()
     }
@@ -102,8 +102,8 @@ describe('useOfflineStore', () => {
     const parsed = JSON.parse(raw ?? '') as {
       songs: Record<string, { song: Song; savedAt: string }>
     }
-    expect(parsed.songs['testowa-piesn']?.song.title).toBe('Pełny tytuł')
-    expect(typeof parsed.songs['testowa-piesn']?.savedAt).toBe('string')
+    expect(parsed.songs['pil-1:testowa-piesn']?.song.title).toBe('Pełny tytuł')
+    expect(typeof parsed.songs['pil-1:testowa-piesn']?.savedAt).toBe('string')
   })
 
   it('odtwarza stan z localStorage w nowej instancji', () => {
@@ -115,8 +115,8 @@ describe('useOfflineStore', () => {
     setActivePinia(createPinia())
     const second = useOfflineStore()
 
-    expect(second.isSongPinned('testowa-piesn')).toBe(true)
-    expect(second.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(second.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
+    expect(second.isPrayerPinned('pil-1', 'ojcze-nasz')).toBe(true)
     expect(second.savedSongs[0]?.song.title).toBe('Testowa pieśń')
     expect(second.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
   })
@@ -146,7 +146,7 @@ describe('useOfflineStore', () => {
     expect(offline.lastSyncAt).toBeNull()
     // Prawidłowy wpis po uszkodzonym działa dalej.
     offline.pinSong(song())
-    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
   })
 
   it('NEGATYWNY: brak localStorage nie rzuca wyjątku', () => {
@@ -156,7 +156,7 @@ describe('useOfflineStore', () => {
       const offline = useOfflineStore()
 
       expect(() => offline.pinSong(song())).not.toThrow()
-      expect(offline.isSongPinned('testowa-piesn')).toBe(true)
+      expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
       expect(() => offline.clear()).not.toThrow()
     } finally {
       vi.unstubAllGlobals()
@@ -166,8 +166,8 @@ describe('useOfflineStore', () => {
   it('odpięcie nieznanego slugu nie robi nic', () => {
     const offline = useOfflineStore()
 
-    expect(() => offline.unpinSong('nie-ma')).not.toThrow()
-    expect(() => offline.unpinPrayer('nie-ma')).not.toThrow()
+    expect(() => offline.unpinSong('pil-1', 'nie-ma')).not.toThrow()
+    expect(() => offline.unpinPrayer('pil-1', 'nie-ma')).not.toThrow()
     expect(offline.songCount).toBe(0)
   })
 
@@ -224,7 +224,7 @@ describe('useOfflineStore', () => {
     setActivePinia(createPinia())
     const second = useOfflineStore()
 
-    expect(second.isSongPinned('testowa-piesn')).toBe(true)
+    expect(second.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
     expect(second.contacts[0]?.name).toBe('Jan Przykładowy')
     expect(second.documents[0]?.name).toBe('Regulamin')
     expect(second.personalSavedAt).not.toBeNull()
@@ -242,8 +242,8 @@ describe('useOfflineStore', () => {
     expect(offline.contactCount).toBe(0)
     expect(offline.documentCount).toBe(0)
     expect(offline.personalSavedAt).toBeNull()
-    expect(offline.isSongPinned('testowa-piesn')).toBe(true)
-    expect(offline.isPrayerPinned('ojcze-nasz')).toBe(true)
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
+    expect(offline.isPrayerPinned('pil-1', 'ojcze-nasz')).toBe(true)
     expect(offline.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
   })
 
@@ -266,5 +266,36 @@ describe('useOfflineStore', () => {
     expect(offline.contactCount).toBe(0)
     expect(offline.documentCount).toBe(0)
     expect(offline.personalSavedAt).toBeNull()
+  })
+
+  it('ta sama pieśń z dwóch pielgrzymek nie nadpisuje się nawzajem', () => {
+    const offline = useOfflineStore()
+    offline.pinSong(song({ pilgrimage: 'pil-1' }))
+    offline.pinSong(song({ pilgrimage: 'pil-2', title: 'Pieśń z drugiej pielgrzymki' }))
+
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
+    expect(offline.isSongPinned('pil-2', 'testowa-piesn')).toBe(true)
+    expect(offline.savedSongs.map((entry) => entry.song.title).sort()).toEqual([
+      'Pieśń z drugiej pielgrzymki',
+      'Testowa pieśń',
+    ])
+  })
+
+  it('stara migawka z samym slugiem trafia pod klucz pielgrzymki', () => {
+    localStorage.setItem(
+      OFFLINE_STORAGE_KEY,
+      JSON.stringify({
+        songs: { 'testowa-piesn': { song: song(), savedAt: '2026-11-03T10:00:00.000Z' } },
+        prayers: {},
+        lastSyncAt: null,
+        contacts: [],
+        documents: [],
+        personalSavedAt: null,
+      }),
+    )
+    const offline = useOfflineStore()
+
+    expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
+    expect(Object.keys(offline.songs)).toEqual(['pil-1:testowa-piesn'])
   })
 })

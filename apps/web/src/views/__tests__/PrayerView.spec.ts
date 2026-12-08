@@ -81,14 +81,11 @@ describe('PrayerView', () => {
   it('udane wczytanie zapisuje modlitwę w migawce bez żadnego przycisku', async () => {
     const { wrapper } = await mountPrayerView()
 
-    expect(useOfflineStore().isPrayerPinned(prayer.slug)).toBe(true)
+    expect(useOfflineStore().isPrayerPinned('pil-1', prayer.slug)).toBe(true)
     expect(wrapper.find('[data-testid="prayer-offline-toggle"]').exists()).toBe(false)
   })
 
   it('offline: nie pokazuje modlitwy zapisanej dla innej pielgrzymki', async () => {
-    const first = await mountPrayerView()
-    first.wrapper.unmount()
-
     repos.prayers.bySlug.mockResolvedValue({
       ok: false,
       error: { kind: 'network', message: 'Brak sieci', retryable: true },

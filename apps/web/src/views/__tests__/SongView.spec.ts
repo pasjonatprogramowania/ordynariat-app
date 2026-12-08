@@ -140,14 +140,11 @@ describe('SongView', () => {
   it('udane wczytanie zapisuje pieśń w migawce bez żadnego przycisku', async () => {
     const { wrapper } = await mountSongView()
 
-    expect(useOfflineStore().isSongPinned(song.slug)).toBe(true)
+    expect(useOfflineStore().isSongPinned('pil-1', song.slug)).toBe(true)
     expect(wrapper.find('[data-testid="song-offline-toggle"]').exists()).toBe(false)
   })
 
   it('offline: nie pokazuje pieśni zapisanej dla innej pielgrzymki', async () => {
-    const first = await mountSongView()
-    first.wrapper.unmount()
-
     repos.songs.bySlug.mockResolvedValue({
       ok: false,
       error: { kind: 'network', message: 'Brak sieci', retryable: true },
