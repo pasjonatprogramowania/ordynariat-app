@@ -32,7 +32,7 @@ import { useUiStore } from './stores/ui'
 const yieldToMain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 /**
- * Floor WebView z ADR-0039: Quasar 2.35.2 wymaga Chromium 121+ (Chrome/Edge 121).
+ * Floor WebView z ADR-0039: Quasar 2.36.0 (jak 2.35.2) wymaga Chromium 121+ (Chrome/Edge 121).
  * Starszy WebView w Cordovie nie wywala startu, ale UI może sypać się po cichu.
  */
 export const MIN_SUPPORTED_CHROME = 121

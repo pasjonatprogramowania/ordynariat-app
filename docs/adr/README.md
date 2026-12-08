@@ -110,6 +110,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Proponowany | 2026-12-05 |
 | [0065](0065-obraz-budowania-node-24-lts.md) | Obraz budowania web/admin na `node:24-alpine` (LTS) | Proponowany | 2026-12-07 |
 | [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Proponowany | 2026-12-05 |
+| [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
