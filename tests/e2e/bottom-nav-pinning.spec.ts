@@ -109,7 +109,9 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await page.getByTestId('settings-bottom-nav-handle-modlitwy').scrollIntoViewIfNeeded()
     // Tylko uchwyt blokuje przewijanie dotykiem (ADR-0072, pkt 3).
     expect(
-      await page.getByTestId('settings-bottom-nav-handle-modlitwy').evaluate((el) => getComputedStyle(el).touchAction),
+      await page
+        .getByTestId('settings-bottom-nav-handle-modlitwy')
+        .evaluate((el) => getComputedStyle(el).touchAction),
     ).toBe('none')
     // Mysz i dotyk dają te same zdarzenia wskaźnika; uchwyt przeciąga Modlitwę na pozycję Śpiewnika.
     const from = await page.getByTestId('settings-bottom-nav-handle-modlitwy').boundingBox()
@@ -265,7 +267,9 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await singleLineAndNoOverflow()
   })
 
-  test('siedem przypiętych na 360 px: pasek przewija się poziomo, strona nie (ADR-0072)', async ({ page }) => {
+  test('siedem przypiętych na 360 px: pasek przewija się poziomo, strona nie (ADR-0072)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 360, height: 640 })
     await loginAs(page, uniqueEmail('e2e-bottom-nav-seven'))
     await page.goto('/ustawienia')

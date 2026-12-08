@@ -132,15 +132,9 @@ describe('parsePinnedIds - migracja zapisu', () => {
   })
 
   it('przycina zapis do limitu 7, gdyby był dłuższy', () => {
-    expect(parsePinnedIds(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan', 'msza'])).toEqual([
-      'zapis',
-      'tlumacz',
-      'modlitwy',
-      'spiewnik',
-      'mapa',
-      'chat',
-      'plan',
-    ])
+    expect(
+      parsePinnedIds(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan', 'msza']),
+    ).toEqual(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'])
   })
 
   it('zachowuje kolejność zapisu (kolejność paska)', () => {

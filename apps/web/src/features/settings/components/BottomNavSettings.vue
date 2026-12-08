@@ -95,7 +95,11 @@ const changePin = (id: string): void => {
     >
       {{ t('settings.bottomNavPinnedGroup') }}
     </p>
-    <p v-if="pinnedTabs.length > 1" class="text-body1 text-grey-7 q-mb-xs" data-testid="settings-bottom-nav-order-hint">
+    <p
+      v-if="pinnedTabs.length > 1"
+      class="text-body1 text-grey-7 q-mb-xs"
+      data-testid="settings-bottom-nav-order-hint"
+    >
       {{ t('settings.bottomNavOrderHint') }}
     </p>
     <q-list v-if="pinnedTabs.length > 0">

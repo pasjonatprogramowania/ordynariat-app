@@ -136,11 +136,23 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     const wrapper = await mountSettings()
     await wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').trigger('click')
     await flushPromises()
-    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual(['modlitwy', 'plan', 'spiewnik', 'mapa', 'chat'])
+    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual([
+      'modlitwy',
+      'plan',
+      'spiewnik',
+      'mapa',
+      'chat',
+    ])
 
     await wrapper.get('[data-testid="settings-bottom-nav-up-plan"]').trigger('click')
     await flushPromises()
-    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
+    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual([
+      'plan',
+      'modlitwy',
+      'spiewnik',
+      'mapa',
+      'chat',
+    ])
     expect(JSON.parse(localStorage.getItem('ordynariat:pinned-tabs:v1') ?? 'null')).toEqual([
       'plan',
       'modlitwy',
@@ -161,7 +173,9 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
 
   it('przyciski przesuwania mają etykietę z nazwą zakładki dla czytnika ekranu', async () => {
     const wrapper = await mountSettings()
-    expect(wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').attributes('aria-label')).toContain(pl.nav.plan)
+    expect(wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').attributes('aria-label')).toContain(
+      pl.nav.plan,
+    )
   })
 
   it('uchwyt przeciągania jest poza tabulatorem i ukryty przed czytnikiem (klawiaturę obsługują przyciski w górę i w dół, ADR-0072)', async () => {

@@ -154,7 +154,10 @@ describe('BottomNav', () => {
   })
 
   it('pokazuje zakładki w kolejności zapisanej przez użytkownika, nie w kolejności menu (ADR-0072)', async () => {
-    localStorage.setItem('ordynariat:pinned-tabs:v1', JSON.stringify(['chat', 'plan', 'modlitwy', 'spiewnik', 'mapa']))
+    localStorage.setItem(
+      'ordynariat:pinned-tabs:v1',
+      JSON.stringify(['chat', 'plan', 'modlitwy', 'spiewnik', 'mapa']),
+    )
     const wrapper = await mountNav()
     expect(labelsOf(wrapper)).toEqual([pl.nav.chat, pl.nav.plan, pl.nav.prayers, pl.nav.songbook, pl.nav.map])
   })
