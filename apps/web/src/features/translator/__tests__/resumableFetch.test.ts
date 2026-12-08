@@ -140,4 +140,39 @@ describe('createResumableFetch (ADR-0072 pkt 7)', () => {
     expect(server.calls).toEqual([null])
     expect(await read(res)).toEqual(FILE)
   })
+
+  it('stary segment ze złym offsetem jest pomijany (review r2)', async () => {
+    const store = memoryStore()
+    const seg = (bytes: number[], offset: number) =>
+      new Response(new Uint8Array(bytes), {
+        headers: {
+          'x-partial-etag': '"v1"',
+          'x-partial-length': String(bytes.length),
+          'x-partial-offset': String(offset),
+        },
+      })
+    store.data.set(`${URL_A}?x-partial=0`, seg([0, 1], 0))
+    // Pozostałość po starej próbie: ten sam ETag, ale zaczynała się od bajtu 5, nie 2.
+    store.data.set(`${URL_A}?x-partial=1`, seg([5], 5))
+    const server = fakeServer({ etag: '"v1"' })
+    const res = await createResumableFetch(server.fetchFn, store)(URL_A)
+    expect(server.calls).toEqual(['bytes=2-'])
+    expect(await read(res)).toEqual(FILE)
+  })
+
+  it('serwer odrzuca zakres (416): pobranie od zera bez błędu (review r2)', async () => {
+    const store = memoryStore()
+    await read(
+      await createResumableFetch(fakeServer({ etag: '"v1"', breakAfter: 4 }).fetchFn, store)(URL_A),
+    ).catch(() => undefined)
+    const calls: Array<string | null> = []
+    const base = async (_i: RequestInfo | URL, init?: RequestInit) => {
+      const range = new Headers(init?.headers).get('Range')
+      calls.push(range)
+      return range ? new Response(null, { status: 416 }) : new Response(FILE, { headers: { etag: '"v1"' } })
+    }
+    const res = await createResumableFetch(base, store)(URL_A)
+    expect(calls).toEqual(['bytes=4-', null])
+    expect(await read(res)).toEqual(FILE)
+  })
 })

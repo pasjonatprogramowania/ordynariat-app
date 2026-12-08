@@ -14,6 +14,7 @@ export const PARTIAL_CACHE_NAME = 'model-partials-v1'
 
 const ETAG_HEADER = 'x-partial-etag'
 const LENGTH_HEADER = 'x-partial-length'
+const OFFSET_HEADER = 'x-partial-offset'
 const DEFAULT_SEGMENT_BYTES = 8 * 1024 * 1024
 
 /** Podzbiór Cache API potrzebny do zapisu segmentów. */
@@ -47,7 +48,10 @@ async function inspectSegments(
     const segment = await store.match(segmentKey(url, count))
     const segmentEtag = segment?.headers.get(ETAG_HEADER) ?? ''
     const length = Number(segment?.headers.get(LENGTH_HEADER))
-    if (!segment || !segmentEtag || (count > 0 && segmentEtag !== etag) || !(length > 0)) break
+    // Offset musi się zgadzać: stary segment po nieudanym czyszczeniu nie trafi w złe miejsce.
+    const offset = Number(segment?.headers.get(OFFSET_HEADER))
+    if (!segment || !segmentEtag || (count > 0 && segmentEtag !== etag) || !(length > 0) || offset !== bytes)
+      break
     etag = segmentEtag
     bytes += length
     count += 1
@@ -92,8 +96,8 @@ export function createResumableFetch(
       response = await baseFetch(input, { ...init, headers })
       resumed = response.status === 206 && response.headers.get('etag') === partial.etag
       if (!resumed) {
-        if (response.status === 206) {
-          // Plik na serwerze się zmienił: zapisane bajty są bezużyteczne.
+        if (response.status === 206 || !response.ok) {
+          // Plik na serwerze się zmienił albo serwer odrzucił zakres (np. 416): od zera.
           await response.body?.cancel()
           await clearSegments(store, url)
           response = await baseFetch(input, init)
@@ -108,6 +112,7 @@ export function createResumableFetch(
 
     const etag = response.headers.get('etag') ?? ''
     let nextIndex = resumed ? partial.count : 0
+    let savedBytes = resumed ? partial.bytes : 0
     let replayIndex = 0
     let pending: Uint8Array[] = []
     let pendingBytes = 0
@@ -126,9 +131,16 @@ export function createResumableFetch(
       pendingBytes = 0
       await store.put(
         segmentKey(url, nextIndex),
-        new Response(blob, { headers: { [ETAG_HEADER]: etag, [LENGTH_HEADER]: String(length) } }),
+        new Response(blob, {
+          headers: {
+            [ETAG_HEADER]: etag,
+            [LENGTH_HEADER]: String(length),
+            [OFFSET_HEADER]: String(savedBytes),
+          },
+        }),
       )
       nextIndex += 1
+      savedBytes += length
     }
     const saveTail = async (): Promise<void> => {
       try {
@@ -165,6 +177,7 @@ export function createResumableFetch(
           controller.enqueue(value)
         } catch (error) {
           await saveTail()
+          await reader.cancel().catch(() => undefined)
           controller.error(error)
         }
       },
