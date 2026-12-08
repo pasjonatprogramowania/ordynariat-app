@@ -204,6 +204,8 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     // Wylogowanie jak użytkownik: menu, „Wyloguj”, potwierdzenie.
     await page.getByRole('button', { name: 'Otwórz menu' }).click()
     const logout = page.getByTestId('nav-drawer').getByText('Wyloguj', { exact: true })
+    // Lista menu jest dłuższa niż ekran telefonu (390×844): „Wyloguj” leży poniżej, trzeba ją przewinąć.
+    await logout.scrollIntoViewIfNeeded()
     // Szuflada wjeżdża animacją: klikamy dopiero, gdy element jest na wierzchu w punkcie kliknięcia.
     await expect
       .poll(async () => {
