@@ -19,7 +19,18 @@ const prefersReducedMotion = (): boolean =>
  * Bez animacji, gdy użytkownik prosi o ograniczenie ruchu.
  */
 export const scrollToElement = (element: Element, offset = 0): void => {
-  const target = getScrollTarget(element)
-  const top = (element as HTMLElement).offsetTop - offset
-  setVerticalScrollPosition(target, top, prefersReducedMotion() ? 0 : SCROLL_DURATION_MS)
+  const quasarTarget = getScrollTarget(element)
+  // Quasar bez klasy `.scroll` zwraca `window`, a AppShell przewija własny
+  // QPageContainer - wtedy bierzemy najbliższy kontener strony.
+  const target =
+    quasarTarget == null || quasarTarget === window
+      ? (element.closest<HTMLElement>('.q-page-container, .scroll, .scroll-y, .overflow-auto') ?? window)
+      : quasarTarget
+  // `offsetTop` jest względny do najbliższego pozycjonowanego przodka, nie do
+  // kontenera przewijania - po błędzie walidacji przewijał w złą stronę.
+  const bench = target as HTMLElement
+  const targetTop = target === window ? window.scrollY : bench.scrollTop
+  const targetRectTop = target === window ? 0 : bench.getBoundingClientRect().top
+  const top = element.getBoundingClientRect().top - targetRectTop + targetTop - offset
+  setVerticalScrollPosition(target, Math.max(0, top), prefersReducedMotion() ? 0 : SCROLL_DURATION_MS)
 }

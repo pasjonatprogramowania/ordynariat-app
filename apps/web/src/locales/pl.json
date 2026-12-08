@@ -363,7 +363,7 @@
     "consentImage": "Wyrażam zgodę na wykorzystanie mojego wizerunku",
     "submit": "Zapisz się na pielgrzymkę",
     "done": "Dziękujemy! Zapis przyjęty.",
-    "queued": "Brak sieci — zapis trafił do kolejki i wyśle się automatycznie.",
+    "queued": "Nie udało się wysłać zapisu teraz — zapis jest w kolejce i wyśle się automatycznie.",
     "error": "Nie udało się zapisać. Spróbuj ponownie.",
     "closed": "Zapisy na tę pielgrzymkę są zamknięte.",
     "closedOption": "{name} (zapisy zamknięte)",
