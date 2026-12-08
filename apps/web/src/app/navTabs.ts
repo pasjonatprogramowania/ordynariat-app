@@ -3,7 +3,8 @@
  * i sekcji „Dolny pasek" w Ustawieniach (issue #365).
  *
  * Moduł jest czysty (bez Vue i Pinii), więc limity i uprawnienia testują się
- * bez routera. Kolejność w tablicy to kolejność menu i kolejność paska.
+ * bez routera. Kolejność w tablicy to kolejność menu i szuflady. Kolejność paska
+ * to kolejność zapisu przypięć, którą użytkownik zmienia w Ustawieniach (ADR-0072).
  */
 
 export type TabAccess = 'public' | 'auth' | 'feedback'
@@ -29,8 +30,11 @@ export interface NavAccessContext {
   feedbackEnabled: boolean
 }
 
-/** Szerokość 360 px mieści maksymalnie pięć pozycji z etykietami (Z-22). */
-export const PINNED_TABS_MAX = 5
+/**
+ * Limit przypięć (ADR-0072). Pięć zakładek mieści się w 360 px bez przewijania (72 px każda);
+ * szósta i siódma przewijają pasek poziomo.
+ */
+export const PINNED_TABS_MAX = 7
 export const PINNED_TABS_MIN = 1
 export const DEFAULT_PINNED_TAB_IDS: readonly string[] = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
 
@@ -195,9 +199,24 @@ export const isMenuTabVisible = (tab: NavTab, ctx: NavAccessContext): boolean =>
 export const availableTabs = (ctx: NavAccessContext): NavTab[] =>
   NAV_TABS.filter((tab) => isTabAvailable(tab, ctx))
 
-/** Pasek: przypięte i dostępne, w kolejności menu. */
+/** Pasek: przypięte i dostępne, w kolejności zapisu (ADR-0072). */
 export const barTabs = (pinnedIds: readonly string[], ctx: NavAccessContext): NavTab[] =>
-  NAV_TABS.filter((tab) => pinnedIds.includes(tab.id) && isTabAvailable(tab, ctx))
+  [...new Set(pinnedIds)]
+    .map((id) => NAV_TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is NavTab => tab !== undefined && isTabAvailable(tab, ctx))
+
+/**
+ * Przesuwa przypięcie z pozycji `from` na `to` (ADR-0072). Zwraca nową tablicę.
+ * Pozycja poza zakresem albo ta sama pozycja nie zmienia kolejności.
+ */
+export const moveTab = (ids: readonly string[], from: number, to: number): string[] => {
+  const next = [...ids]
+  const inRange = (index: number): boolean => Number.isInteger(index) && index >= 0 && index < ids.length
+  if (from === to || !inRange(from) || !inRange(to)) return next
+  const [moved] = next.splice(from, 1)
+  if (moved !== undefined) next.splice(to, 0, moved)
+  return next
+}
 
 /**
  * Osobny zapis dla gościa i zalogowanego: przypięcia gościa nie zajmują miejsc konta

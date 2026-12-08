@@ -406,6 +406,10 @@
     "bottomNavFull": "Pasek jest pełny. Odepnij jedną zakładkę, aby przypiąć inną.",
     "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
     "bottomNavReset": "Przywróć domyślne",
+    "bottomNavOrderHint": "Kolejność na pasku: przeciągnij uchwyt albo użyj strzałek.",
+    "bottomNavDragHandle": "Przeciągnij, aby zmienić kolejność: {title}",
+    "bottomNavMoveUp": "Przesuń w górę: {title}",
+    "bottomNavMoveDown": "Przesuń w dół: {title}",
     "mapHeight": "Wysokość mapy",
     "mapHeightHint": "Mapa zajmuje wybrany procent ekranu (30–90%). Lista zawsze zachowuje miejsce na widoczny punkt.",
     "mapHeightReset": "Przywróć {value}%"

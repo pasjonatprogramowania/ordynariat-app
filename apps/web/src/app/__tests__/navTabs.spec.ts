@@ -8,6 +8,7 @@ import {
   effectivePinnedIds,
   isMenuTabVisible,
   isTabAvailable,
+  moveTab,
   nextPinnedIds,
   parsePinnedIds,
   pinScope,
@@ -36,14 +37,44 @@ describe('navTabs - jedno źródło prawdy', () => {
     expect(ids).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
   })
 
-  it('limit to 5 zakładek (360 px) i minimum 1', () => {
-    expect(PINNED_TABS_MAX).toBe(5)
+  it('limit to 7 zakładek (ADR-0072) i minimum 1', () => {
+    expect(PINNED_TABS_MAX).toBe(7)
     expect(PINNED_TABS_MIN).toBe(1)
   })
 
-  it('kolejność paska wynika z kolejności menu, nie z kolejności przypinania', () => {
+  it('kolejność paska wynika z zapisu, nie z kolejności menu (ADR-0072)', () => {
     const ids = barTabs(['chat', 'plan', 'modlitwy'], member).map((t) => t.id)
-    expect(ids).toEqual(['plan', 'modlitwy', 'chat'])
+    expect(ids).toEqual(['chat', 'plan', 'modlitwy'])
+  })
+})
+
+describe('moveTab - zmiana kolejności przypięć', () => {
+  it('przesuwa w górę (z dołu na środek)', () => {
+    expect(moveTab(['a', 'b', 'c'], 2, 1)).toEqual(['a', 'c', 'b'])
+  })
+
+  it('przesuwa w dół (z góry na środek)', () => {
+    expect(moveTab(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c'])
+  })
+
+  it('przesuwa na początek', () => {
+    expect(moveTab(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('przesuwa na koniec', () => {
+    expect(moveTab(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('poza zakresem albo bez zmiany pozycji zwraca tę samą kolejność', () => {
+    expect(moveTab(['a', 'b'], 0, 2)).toEqual(['a', 'b'])
+    expect(moveTab(['a', 'b'], -1, 0)).toEqual(['a', 'b'])
+    expect(moveTab(['a', 'b'], 1, 1)).toEqual(['a', 'b'])
+  })
+
+  it('nie zmienia tablicy wejściowej', () => {
+    const ids = ['a', 'b', 'c']
+    moveTab(ids, 0, 2)
+    expect(ids).toEqual(['a', 'b', 'c'])
   })
 })
 
@@ -100,14 +131,20 @@ describe('parsePinnedIds - migracja zapisu', () => {
     expect(parsePinnedIds(['usunieta'])).toBeNull()
   })
 
-  it('przycina zapis do limitu 5, gdyby był dłuższy', () => {
-    expect(parsePinnedIds(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'])).toEqual([
+  it('przycina zapis do limitu 7, gdyby był dłuższy', () => {
+    expect(parsePinnedIds(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan', 'msza'])).toEqual([
       'zapis',
       'tlumacz',
       'modlitwy',
       'spiewnik',
       'mapa',
+      'chat',
+      'plan',
     ])
+  })
+
+  it('zachowuje kolejność zapisu (kolejność paska)', () => {
+    expect(parsePinnedIds(['chat', 'plan', 'modlitwy'])).toEqual(['chat', 'plan', 'modlitwy'])
   })
 })
 
@@ -119,9 +156,17 @@ describe('nextPinnedIds - limit, minimum i uprawnienia', () => {
     })
   })
 
-  it('odmawia przypięcia szóstej zakładki', () => {
-    const full = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
-    expect(nextPinnedIds(full, 'tlumacz', member)).toEqual({ ok: false, reason: 'max' })
+  it('przypina siódmą zakładkę (limit 7)', () => {
+    const almostFull = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis']
+    expect(nextPinnedIds(almostFull, 'tlumacz', member)).toEqual({
+      ok: true,
+      ids: [...almostFull, 'tlumacz'],
+    })
+  })
+
+  it('odmawia przypięcia ósmej zakładki', () => {
+    const full = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'tlumacz']
+    expect(nextPinnedIds(full, 'msza', member)).toEqual({ ok: false, reason: 'max' })
   })
 
   it('odpina zakładkę, gdy zostaje co najmniej jedna', () => {
@@ -160,8 +205,8 @@ describe('effectivePinnedIds - lista widoczna w sesji', () => {
     expect(effectivePinnedIds(['plan'], guest)).toEqual(['modlitwy', 'spiewnik'])
   })
 
-  it('zwraca zakładki w kolejności menu', () => {
-    expect(effectivePinnedIds(['chat', 'modlitwy'], member)).toEqual(['modlitwy', 'chat'])
+  it('zwraca zakładki w kolejności zapisu (ADR-0072)', () => {
+    expect(effectivePinnedIds(['chat', 'modlitwy'], member)).toEqual(['chat', 'modlitwy'])
   })
 
   it('po odfiltrowaniu została jedna widoczna zakładka i nie da się jej odpiąć (minimum 1)', () => {

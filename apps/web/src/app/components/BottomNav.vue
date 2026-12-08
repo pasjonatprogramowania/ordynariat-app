@@ -65,10 +65,14 @@ const ariaLabel = (id: string, label: string): string =>
 </template>
 
 <style scoped>
-/* Pięć zakładek musi zmieścić się na 360 px; domyślny padding Quasara ucinał "Czat". */
+/*
+ * 72 px na zakładkę (ADR-0072): pięć mieści się w 360 px bez przewijania, szósta i siódma
+ * przewijają pasek poziomo (Quasar przełącza się na tryb przewijany, gdy zabraknie miejsca).
+ * Domyślny padding Quasara ucinał "Czat".
+ */
 .bottom-nav :deep(.q-tab) {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 72px;
   padding-inline: 2px;
 }
 .bottom-nav :deep(.q-tab__content) {

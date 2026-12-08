@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import pl from '@/locales/pl.json'
+import { usePinnedTabsStore } from '@/stores/pinnedTabs'
 import BottomNavSettings from '../components/BottomNavSettings.vue'
 
 const session = reactive({ isAuthenticated: true })
@@ -87,14 +88,19 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').classes()).toContain('text-body1')
   })
 
-  it('pokazuje licznik przypiętych z limitem', async () => {
+  it('pokazuje licznik przypiętych z limitem 7', async () => {
     const wrapper = await mountSettings()
-    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 5')
+    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 7')
   })
 
-  it('przy pełnym pasku wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego', async () => {
+  it('przy siedmiu przypiętych wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego (ADR-0072)', async () => {
+    localStorage.setItem(
+      'ordynariat:pinned-tabs:v1',
+      JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'tlumacz']),
+    )
     const wrapper = await mountSettings()
-    expect(isDisabled(wrapper, 'tlumacz')).toBe(true)
+    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 7 z 7')
+    expect(isDisabled(wrapper, 'msza')).toBe(true)
     expect(isDisabled(wrapper, 'plan')).toBe(false)
     expect(wrapper.text()).toContain('Pasek jest pełny')
   })
@@ -111,7 +117,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     const wrapper = await mountSettings()
     await toggleEl(wrapper, 'plan').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 4 z 5')
+    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 4 z 7')
     expect(isChecked(wrapper, 'plan')).toBe(false)
     expect(isDisabled(wrapper, 'tlumacz')).toBe(false)
   })
@@ -122,7 +128,39 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     await flushPromises()
     await wrapper.get('[data-testid="settings-bottom-nav-reset"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 5')
+    expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 7')
     expect(isChecked(wrapper, 'plan')).toBe(true)
+  })
+
+  it('przyciski w górę i w dół zmieniają kolejność paska od razu i zapisują ją', async () => {
+    const wrapper = await mountSettings()
+    await wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').trigger('click')
+    await flushPromises()
+    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual(['modlitwy', 'plan', 'spiewnik', 'mapa', 'chat'])
+
+    await wrapper.get('[data-testid="settings-bottom-nav-up-plan"]').trigger('click')
+    await flushPromises()
+    expect(usePinnedTabsStore().barTabs.map((t) => t.id)).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
+    expect(JSON.parse(localStorage.getItem('ordynariat:pinned-tabs:v1') ?? 'null')).toEqual([
+      'plan',
+      'modlitwy',
+      'spiewnik',
+      'mapa',
+      'chat',
+    ])
+  })
+
+  it('w górę jest wyłączone przy pierwszej przypiętej, w dół przy ostatniej', async () => {
+    const wrapper = await mountSettings()
+    const isBtnDisabled = (id: string): boolean =>
+      wrapper.get(`[data-testid="${id}"]`).attributes('aria-disabled') === 'true'
+    expect(isBtnDisabled('settings-bottom-nav-up-plan')).toBe(true)
+    expect(isBtnDisabled('settings-bottom-nav-down-chat')).toBe(true)
+    expect(isBtnDisabled('settings-bottom-nav-down-plan')).toBe(false)
+  })
+
+  it('przyciski przesuwania mają etykietę z nazwą zakładki dla czytnika ekranu', async () => {
+    const wrapper = await mountSettings()
+    expect(wrapper.get('[data-testid="settings-bottom-nav-down-plan"]').attributes('aria-label')).toContain(pl.nav.plan)
   })
 })

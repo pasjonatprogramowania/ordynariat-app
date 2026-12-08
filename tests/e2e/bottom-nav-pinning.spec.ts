@@ -1,6 +1,6 @@
-// Dolny pasek: przypinanie zakładek w Ustawieniach (issue #365).
+// Dolny pasek: przypinanie i kolejność zakładek w Ustawieniach (issue #365, #433, ADR-0072).
 // Gość testuje zakładki publiczne bez sesji i bez backendu. Test zalogowany
-// (limit 5, zakładki wymagające logowania) działa na pełnym stosie w CI.
+// (limit 7, zakładki wymagające logowania) działa na pełnym stosie w CI.
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { loginAs, uniqueEmail } from './helpers/auth'
@@ -14,13 +14,13 @@ const barTabs = (page: Page): Locator => page.getByTestId('bottom-nav').locator(
 test.use({ viewport: { width: 390, height: 844 } })
 
 test.describe('dolny pasek - gość (zakładki publiczne)', () => {
-  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach pięć zakładek publicznych', async ({
+  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach sześć zakładek publicznych', async ({
     page,
   }) => {
     await page.goto('/ustawienia')
 
     await expect(page.getByTestId('settings-bottom-nav')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 7')
     await expect(barTabs(page)).toHaveCount(2)
     await expect(barTab(page, 'modlitwy')).toBeVisible()
     await expect(barTab(page, 'spiewnik')).toBeVisible()
@@ -35,7 +35,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await page.goto('/ustawienia')
 
     await pinToggle(page, 'tlumacz').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 7')
     await expect(barTab(page, 'tlumacz')).toBeVisible()
 
     await page.reload()
@@ -58,20 +58,33 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page).toHaveURL(/\/tlumacz$/)
   })
 
-  test('limit 5: przy pełnym pasku nieprzypięte przełączniki są wyłączone i jest wyjaśnienie', async ({
-    page,
-  }) => {
-    // 360 px to najwęższy telefon z planu (Z-22): pięć zakładek musi się w nim zmieścić.
+  test('sześć przypiętych: pasek przewija się poziomo w środku, strona nie (ADR-0072)', async ({ page }) => {
+    // Gość ma sześć zakładek publicznych, więc limit 7 osiągnie tylko zalogowany (test niżej).
     await page.setViewportSize({ width: 360, height: 640 })
     await page.goto('/ustawienia')
-    // Gość ma pięć zakładek publicznych; po przypięciu trzech pozostałych pasek jest pełny.
+    for (const id of ['tlumacz', 'zapisane-offline', 'zapis', 'msza']) {
+      await pinToggle(page, id).click()
+    }
+
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 6 z 7')
+    await expect(barTabs(page)).toHaveCount(6)
+    await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--scrollable/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test('pięć przypiętych mieści się na 360 px bez przewijania, a żadna zakładka nie wychodzi poza pasek', async ({
+    page,
+  }) => {
+    // 360 px to najwęższy telefon z planu (Z-22): pięć zakładek musi się w nim zmieścić bez przewijania.
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/ustawienia')
     await pinToggle(page, 'tlumacz').click()
     await pinToggle(page, 'zapisane-offline').click()
     await pinToggle(page, 'zapis').click()
 
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
-    await expect(page.getByText('Pasek jest pełny')).toBeVisible()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
     await expect(barTabs(page)).toHaveCount(5)
+    await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--not-scrollable/)
 
     // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
     const bar = await page.getByTestId('bottom-nav').boundingBox()
@@ -84,6 +97,55 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     }
   })
 
+  test('przeciągnięcie uchwytem zmienia kolejność paska od razu i zostaje po odświeżeniu (ADR-0072)', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+    await expect(barTabs(page)).toHaveCount(2)
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-modlitwy')
+
+    // Uchwyt Modlitwy może leżeć pod dolną krawędzią ekranu: przewijamy go do widoku,
+    // bo współrzędne myszy poza viewportem trafiają w <html>, a nie w uchwyt.
+    await page.getByTestId('settings-bottom-nav-handle-modlitwy').scrollIntoViewIfNeeded()
+    // Mysz i dotyk dają te same zdarzenia wskaźnika; uchwyt przeciąga Modlitwę na pozycję Śpiewnika.
+    const from = await page.getByTestId('settings-bottom-nav-handle-modlitwy').boundingBox()
+    const to = await page.getByTestId('settings-bottom-nav-handle-spiewnik').boundingBox()
+    expect(from).not.toBeNull()
+    expect(to).not.toBeNull()
+    const startX = from!.x + from!.width / 2
+    const startY = from!.y + from!.height / 2
+    const endY = to!.y + to!.height / 2
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX, startY + 8, { steps: 2 })
+    await page.mouse.move(startX, endY, { steps: 8 })
+    await page.mouse.up()
+
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-spiewnik')
+    await expect(barTabs(page).nth(1)).toHaveAttribute('data-testid', 'bottom-nav-modlitwy')
+
+    await page.reload()
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-spiewnik')
+  })
+
+  test('przyciski w górę i w dół zmieniają kolejność klawiaturą, a fokus zostaje przy przesuwanym wierszu', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+
+    await page.getByTestId('settings-bottom-nav-down-modlitwy').focus()
+    await page.keyboard.press('Enter')
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-spiewnik')
+    // Modlitwa jest teraz ostatnia, więc „w dół” jest wyłączone i fokus przechodzi na „w górę”.
+    await expect(page.getByTestId('settings-bottom-nav-up-modlitwy')).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-modlitwy')
+
+    await page.reload()
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-modlitwy')
+  })
+
   test('minimum 1: ostatnia zakładka nie da się odpiąć, a komunikat tłumaczy dlaczego', async ({ page }) => {
     await page.goto('/ustawienia')
 
@@ -91,13 +153,13 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await pinToggle(page, 'tlumacz').click()
     await pinToggle(page, 'modlitwy').click()
 
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 7')
     await expect(page.getByText('Musi zostać co najmniej jedna zakładka')).toBeVisible()
     await expect(pinToggle(page, 'tlumacz')).toHaveAttribute('aria-disabled', 'true')
 
     // Kliknięcie w wyłączony przełącznik nic nie zmienia.
     await pinToggle(page, 'tlumacz').click({ force: true })
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 7')
     await expect(barTabs(page)).toHaveCount(1)
   })
 
@@ -124,7 +186,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(barTabs(page)).toHaveCount(3)
 
     await page.getByTestId('settings-bottom-nav-reset').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 7')
     await expect(barTabs(page)).toHaveCount(2)
   })
 })
@@ -133,37 +195,44 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
   // Helper OTP ponawia z nowym adresem; 30 s nie mieściło dwóch prób w CI.
   test.describe.configure({ timeout: 120_000 })
 
-  test('po zalogowaniu limit 5 obejmuje zakładki wymagające logowania', async ({ page }) => {
+  test('po zalogowaniu limit 7 obejmuje zakładki wymagające logowania; ósma nie da się przypiąć', async ({
+    page,
+  }) => {
     await loginAs(page, uniqueEmail('e2e-bottom-nav'))
     await page.goto('/ustawienia')
 
     // Domyślnie: Plan, Modlitwa, Śpiewnik, Mapa, Czat.
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
     await expect(barTab(page, 'plan')).toBeVisible()
     await expect(barTab(page, 'chat')).toBeVisible()
     await expect(page.locator('[data-testid="settings-bottom-nav"] .q-item').first()).toContainText('Plan')
 
-    // Pełny pasek: Dokumenty nie da się przypiąć.
-    await expect(pinToggle(page, 'dokumenty')).toHaveAttribute('aria-disabled', 'true')
+    // Szósta i siódma zakładka dają się przypiąć (limit 7).
+    await pinToggle(page, 'dokumenty').click()
+    await pinToggle(page, 'nagrania').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 7 z 7')
+
+    // Pełny pasek: ósma zakładka nie da się przypiąć, a komunikat tłumaczy dlaczego.
+    await expect(pinToggle(page, 'kontakt')).toHaveAttribute('aria-disabled', 'true')
     await expect(page.getByText('Pasek jest pełny')).toBeVisible()
 
     // Odpięcie Planu zwalnia miejsce.
     await pinToggle(page, 'plan').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 6 z 7')
     await expect(barTab(page, 'plan')).toHaveCount(0)
-    await pinToggle(page, 'dokumenty').click()
-    await expect(barTab(page, 'dokumenty')).toBeVisible()
+    await pinToggle(page, 'kontakt').click()
+    await expect(barTab(page, 'kontakt')).toBeVisible()
   })
 
   test('na 360 px i przy 150% etykiety paska są jednoliniowe', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 })
     await loginAs(page, uniqueEmail('e2e-bottom-nav-labels'))
     await page.goto('/ustawienia')
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
     // Długa nazwa z menu zamiast krótkiej domyślnej - sprawdza skracanie, nie tylko krótkie etykiety.
     await pinToggle(page, 'chat').click()
     await pinToggle(page, 'zapisane-offline').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
 
     const labels = page.getByTestId('bottom-nav').locator('.q-tab__label')
     await expect(labels).toHaveCount(5)
@@ -192,6 +261,19 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await singleLineAndNoOverflow()
   })
 
+  test('siedem przypiętych na 360 px: pasek przewija się poziomo, strona nie (ADR-0072)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await loginAs(page, uniqueEmail('e2e-bottom-nav-seven'))
+    await page.goto('/ustawienia')
+    await pinToggle(page, 'dokumenty').click()
+    await pinToggle(page, 'nagrania').click()
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 7 z 7')
+
+    await expect(barTabs(page)).toHaveCount(7)
+    await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--scrollable/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
   test('wylogowanie: pasek gościa ma własne przypięcia, a przypięcia konta nie wpływają na gościa', async ({
     page,
   }) => {
@@ -199,7 +281,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await loginAs(page, uniqueEmail('e2e-bottom-nav-scope'))
     await page.goto('/ustawienia')
     await pinToggle(page, 'plan').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 7')
 
     // Wylogowanie jak użytkownik: menu, „Wyloguj”, potwierdzenie.
     await page.getByRole('button', { name: 'Otwórz menu' }).click()
@@ -226,6 +308,6 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(barTabs(page)).toHaveCount(2)
     await expect(pinToggle(page, 'plan')).toHaveCount(0)
     await pinToggle(page, 'tlumacz').click()
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 5')
+    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 7')
   })
 })
