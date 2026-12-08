@@ -57,6 +57,12 @@ vi.mock('@/features/assistant/storage', async () => {
   return { ...real, createAssistantStorage: () => real.createAssistantStorage(kv) }
 })
 
+// Fragmenty dokumentów (RAG) są testowane osobno; tu zwracamy kontrolowany kontekst.
+const rag = vi.hoisted(() => ({ context: '' }))
+vi.mock('@/features/assistant/rag', () => ({
+  retrieveContext: async () => rag.context,
+}))
+
 const mountView = () =>
   mount(AssistantView, {
     global: {
@@ -309,6 +315,27 @@ describe('AssistantView (ADR-0064)', () => {
       'Szkic kolejnego pytania',
     )
     await vi.waitFor(() => expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('OK.'))
+  })
+
+  it('przed wysłaniem dokłada fragmenty dokumentów do promptu systemowego', async () => {
+    localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    rag.context =
+      'Fragmenty z dokumentów użytkownika (podaj nazwę dokumentu):\n\n[1] (plan.pdf)\nMsza o 9:00.'
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy msza?')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-reply"]').text()).toContain('Odpowiedź.'),
+    )
+
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as { messages: { role: string; content: string }[] }
+    expect(body.messages[0]?.role).toBe('system')
+    expect(body.messages[0]?.content).toContain('plan.pdf')
+    expect(body.messages[0]?.content).toContain('Msza o 9:00.')
   })
 
   it('lista rozmowy jest regionem dostępnym z klawiatury i ma nazwę', async () => {
