@@ -20,7 +20,7 @@ USER 101
 # (node:22 dołączał w npm 10 cross-spawn 7.0.6, CVE-2026-137199, CRITICAL).
 # Pin npm 11 trzyma wersję pod kontrolą (ADR-0058). Ten sam etap
 # buduje i skanuje security.yml (`--target node-base`).
-FROM node:24-alpine AS node-base
+FROM node:26-alpine AS node-base
 RUN npm install -g npm@11.21.3
 
 # --- etap budowania -------------------------------------------------------
