@@ -18,6 +18,8 @@ import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { clearAssistantSettings } from '@/features/assistant/settings'
+import { useOfflineStore } from '@/stores/offline'
+import { isOfflineSyncDue, syncPilgrimageContent } from '@/app/offlineSync'
 
 export const initAppData = (onLastUpdated: (value: string | null, stale: boolean) => void): (() => void) => {
   const session = useSessionStore()
@@ -52,6 +54,29 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     await Promise.all([favorites.load(id), userPoints.load(id)])
   }
 
+  let offlineSyncRunning = false
+  /**
+   * Odświeża treść pielgrzymki dla trybu offline (ADR-0072). Tylko zalogowani
+   * (plan wymaga konta), najwyżej raz na godzinę, bez nakładania się wywołań.
+   */
+  const syncOfflineContent = async (pilgrimageId: string): Promise<void> => {
+    if (offlineSyncRunning || !session.isAuthenticated) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    offlineSyncRunning = true
+    try {
+      const offline = useOfflineStore()
+      if (!isOfflineSyncDue(offline.lastSyncAt, Date.now())) return
+      const repos = await session.loadRepos()
+      if (await syncPilgrimageContent(pilgrimageId, repos)) {
+        offline.setLastSyncAt(new Date().toISOString())
+      }
+    } catch {
+      /* Synchronizacja w tle jest best-effort: błąd nie może przerwać startu aplikacji. */
+    } finally {
+      offlineSyncRunning = false
+    }
+  }
+
   const loadAll = async (fresh = false): Promise<void> => {
     await pilgrimage.load(fresh)
     // Po restarcie offline lista może być niedostępna, ale zapisany wybór
@@ -63,6 +88,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     if (session.isAuthenticated) {
       await loadPersonalData(activeId)
     }
+    void syncOfflineContent(activeId)
   }
 
   const RESUME_COOLDOWN_MS = 5000
