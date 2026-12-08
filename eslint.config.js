@@ -26,6 +26,10 @@ export default tseslint.config(
       '**/.vite-tmp/**',
       // Lokalny stan testów integracyjnych (dane PocketBase, logi) - ignorowany w gicie.
       '.tmp-tests/**',
+      // Lokalne worktree innych gałęzi wewnątrz repo.
+      '.worktree/**',
+      '.worktrees/**',
+      '.claude/worktrees/**',
     ],
   },
   js.configs.recommended,

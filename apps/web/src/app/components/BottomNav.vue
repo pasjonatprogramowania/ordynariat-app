@@ -27,7 +27,14 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
 </script>
 
 <template>
-  <q-tabs :model-value="activeTab" align="justify" no-caps style="min-height: 48px" data-testid="bottom-nav">
+  <q-tabs
+    :model-value="activeTab"
+    align="justify"
+    no-caps
+    class="bottom-nav"
+    style="min-height: 48px"
+    data-testid="bottom-nav"
+  >
     <q-route-tab
       name="plan"
       :to="{ name: 'plan' }"
@@ -77,3 +84,10 @@ const badge = computed(() => (unread.value > 99 ? '99+' : String(unread.value)))
     </q-route-tab>
   </q-tabs>
 </template>
+
+<style scoped>
+.bottom-nav :deep(.q-tab) {
+  min-width: 0;
+  padding-inline: 4px;
+}
+</style>

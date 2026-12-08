@@ -72,7 +72,8 @@ export class PocketBaseClient {
    * Token plików chronionych (`protected: true`: załączniki czatu, dokumenty, pliki aktualności).
    * PocketBase nie przyjmuje tokenu sesji w `?token=` (odpowiada 404); plik podpisuje osobny token
    * z `POST /api/files/token`, ważny 180 s. Odświeżamy go, gdy zostało mniej niż 30 s.
-   * Błąd pobrania nie przerywa widoku: `fileUrl` wraca wtedy do tokenu sesji.
+   * Błąd pobrania nie przerywa widoku: `fileUrl` zwraca adres bez tokenu
+   * (plik chroniony pozostanie niedostępny do następnego odświeżenia).
    */
   async ensureFileToken(): Promise<string> {
     if (this.fileToken && !isTokenExpired(this.fileToken, Date.now() + FILE_TOKEN_MARGIN_MS))
@@ -96,7 +97,7 @@ export class PocketBaseClient {
    * kolekcji decydują o dostępie - helper tylko buduje adres.
    */
   fileUrl(collection: string, recordId: string, filename: string): string {
-    return buildFileUrl(this.baseUrl, collection, recordId, filename, this.fileToken || this.token)
+    return buildFileUrl(this.baseUrl, collection, recordId, filename, this.fileToken)
   }
 
   private async send<T>(path: string, options: RequestOptions): Promise<T> {

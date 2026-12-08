@@ -1,4 +1,4 @@
-# ADR-0066: RAG v1 — indeks pełnotekstowy Orama bez embeddingów
+# ADR-0069: RAG v1 — indeks pełnotekstowy Orama bez embeddingów
 
 - **Status:** Proponowany
 - **Data:** 2026-12-06

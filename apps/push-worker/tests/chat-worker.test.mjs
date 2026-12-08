@@ -75,6 +75,34 @@ describe('runChatOnce', () => {
     assert.deepEqual(deleted, ['c1'])
   })
 
+  it('nie kasuje wpisu, gdy pobranie subskrypcji zawiedzie', async () => {
+    const deleted = []
+    const updates = []
+    const client = {
+      async listChatOutbox() {
+        return [
+          { id: 'c1', user: 'u1', room: 'r1', title: 'Pokój', body: 'hej', url: '/chat/r1', attempts: 0 },
+        ]
+      },
+      async listSubscriptionsByUser() {
+        throw new Error('network')
+      },
+      async deleteChatOutbox(id) {
+        deleted.push(id)
+      },
+      async updateChatFailure(id, attempts, lastError) {
+        updates.push({ id, attempts, lastError })
+      },
+    }
+    const sender = makeSender()
+    const res = await runChatOnce({ client, sender, logger: logs(), now: Date.now() })
+    assert.equal(res.chatFailed, 1)
+    assert.deepEqual(deleted, [])
+    assert.equal(updates.length, 1)
+    assert.equal(updates[0].attempts, 1)
+    assert.match(updates[0].lastError, /network/)
+  })
+
   it('inkrementuje attempts przy błędzie przejściowym', async () => {
     const updates = []
     const client = {

@@ -28,7 +28,7 @@ Interfejs asystenta budujemy z komponentów Quasara i wzorców czatu pielgrzymki
 
 1. **UI: wariant B (composables + Quasar).** Gotowy czat `vue-llm` instalowany przez shadcn-vue wnosi
    Tailwind CSS i reka-ui, czyli drugi system stylów obok Quasara (sprzeczne z ADR-0015) oraz dodatkowy CSS
-   w bundlu. Zmienione przez [ADR-0065](0065-vue-llm-ponad-quasar-w-komunikacji-z-llm.md): `StreamMarkdown` i `MessageParts` z `vue-llm/components` mają pierwszeństwo nad Quasarem przy treści LLM; `vue-llm/style.css` nadal nie jest importowany. Widok `/asystent` jest ładowany
+   w bundlu. Zmienione przez [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md): `StreamMarkdown` i `MessageParts` z `vue-llm/components` mają pierwszeństwo nad Quasarem przy treści LLM; `vue-llm/style.css` nadal nie jest importowany. Widok `/asystent` jest ładowany
    leniwie, a cały kod asystenta trafia do osobnych chunków.
 2. **Dostawcy (`LLMProvider`):**
    - **lokalny (domyślny):** własny provider nad Web Workerem transformers.js. Model

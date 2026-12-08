@@ -1,7 +1,10 @@
-// ADR-0065 pkt 4: StreamMarkdown wstawia HTML przez innerHTML, więc wyjście modelu
-// nie może stać się żywym znacznikiem. Sprawdzamy wynik renderu, nie wejście.
+// ADR-0066 pkt 4: StreamMarkdown wstawia HTML przez innerHTML, więc wyjście modelu
+// nie może stać się żywym znacznikiem. Sprawdzamy wynik renderu, nie wejście,
+// ORAZ wynik wstawienia do DOM (happy-dom) - sam string nie dowodzi, że parser
+// przeglądarki nie zinterpretuje go jako kodu.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Window } from 'happy-dom'
 import { renderMarkdown } from '../../../node_modules/vue-llm/dist/components.js'
 
 test('markdown asystenta: tag img z onerror jest escapowany', () => {
@@ -60,4 +63,29 @@ test('markdown asystenta: żadna próba nie daje żywego script/img/onerror', ()
     // onerror= jest bezpieczne tylko jako tekst encji; żywe to atrybut w prawdziwym tagu.
     assert.doesNotMatch(out, /<[^>]*onerror=/, `żywioł onerror= dla: ${probe}`)
   }
+})
+
+test('markdown asystenta: wstawiony do DOM nie tworzy żywych elementów XSS', () => {
+  const { document } = new Window()
+  const host = document.createElement('div')
+  const probes = [
+    '<img src=x onerror=alert(1)>',
+    '<script>alert(1)</script>',
+    '[klik](javascript:alert(1))',
+    '![x](javascript:alert(1))',
+    '<a href="javascript:alert(1)">x</a>',
+    '**ok** <b>tekst</b>',
+    '```\n<img src=x onerror=alert(2)>\n```',
+  ]
+
+  for (const probe of probes) {
+    host.innerHTML = renderMarkdown(probe)
+
+    assert.equal(host.querySelector('script'), null, `żywioł <script> w DOM dla: ${probe}`)
+    assert.equal(host.querySelector('[onerror]'), null, `żywioł onerror= w DOM dla: ${probe}`)
+    assert.equal(host.querySelector('a[href^="javascript:"]'), null, `żywioł javascript: w DOM dla: ${probe}`)
+  }
+
+  host.innerHTML = renderMarkdown('**ok**')
+  assert.equal(host.querySelector('strong')?.textContent, 'ok', 'Markdown nadal renderuje się w DOM')
 })

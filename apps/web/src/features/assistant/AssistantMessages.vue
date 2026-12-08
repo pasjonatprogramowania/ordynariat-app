@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0065). */
+/** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0066). */
 import type { UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import AssistantMarkdown from './AssistantMarkdown.vue'
@@ -22,6 +22,7 @@ const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ?
       :data-testid="m.role === 'user' ? 'assistant-msg-user' : 'assistant-msg-reply'"
     >
       <span v-if="m.role === 'user'">{{ textOf(m) || '…' }}</span>
+      <span v-else-if="m.parts.length === 0">…</span>
       <AssistantMarkdown v-else :message="m" />
     </div>
   </div>

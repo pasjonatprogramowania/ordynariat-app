@@ -1,4 +1,4 @@
-# ADR-0065: vue-llm ponad Quasarem w komunikacji z modelami językowymi
+# ADR-0066: vue-llm ponad Quasarem w komunikacji z modelami językowymi
 
 - **Status:** Proponowany
 - **Data:** 2026-12-05
