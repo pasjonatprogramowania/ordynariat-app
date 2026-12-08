@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0065). */
+/** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0066). */
 import type { UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import AssistantMarkdown from './AssistantMarkdown.vue'

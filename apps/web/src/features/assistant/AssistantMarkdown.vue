@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Treść odpowiedzi modelu: `MessageParts` z `vue-llm` renderuje Markdown przez `renderMarkdown`
- * (escapuje HTML), a każdy blok kodu dostaje przycisk kopiowania (ADR-0065).
+ * (escapuje HTML), a każdy blok kodu dostaje przycisk kopiowania (ADR-0066).
  */
 import { MessageParts, renderMarkdown } from 'vue-llm/components'
 import type { UIMessage } from 'vue-llm'

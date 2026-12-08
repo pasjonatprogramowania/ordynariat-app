@@ -12,7 +12,7 @@ export interface AssistantChatOptions {
   local: boolean
 }
 
-/** Stan rozmowy asystenta: `useChat` z historią w IndexedDB, przewijanie i akcje (ADR-0064, ADR-0065). */
+/** Stan rozmowy asystenta: `useChat` z historią w IndexedDB, przewijanie i akcje (ADR-0064, ADR-0066). */
 export function useAssistantChat(options: AssistantChatOptions) {
   const { t } = useI18n()
   const storage = createAssistantStorage()

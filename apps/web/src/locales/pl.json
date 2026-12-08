@@ -40,6 +40,57 @@
     "syncFailed": "Nie udało się zapisać danych. Spróbuj ponownie.",
     "loginRequired": "Zaloguj się, aby zapisać dane pielgrzymki offline."
   },
+  "install": {
+    "title": "Zainstaluj aplikację",
+    "intro": "Aplikacja działa też bez internetu. Zainstaluj ją na telefonie albo komputerze, żeby mieć plan, modlitwy i śpiewnik zawsze pod ręką.",
+    "alreadyInstalled": "Aplikacja jest już zainstalowana na tym urządzeniu.",
+    "installNow": "Zainstaluj teraz",
+    "manualHint": "Ta przeglądarka nie udostępnia instalacji jednym kliknięciem. Skorzystaj z instrukcji poniżej.",
+    "chooseBrowser": "Wybierz przeglądarkę",
+    "browsers": {
+      "chrome": "Chrome",
+      "firefox": "Firefox",
+      "safari": "Safari"
+    },
+    "phone": "Telefon",
+    "computer": "Komputer",
+    "steps": {
+      "chrome": {
+        "phone": [
+          "Kliknij ikonę menu (trzy kropki) w prawym górnym rogu.",
+          "Wybierz „Dodaj do ekranu głównego” lub „Zainstaluj aplikację”.",
+          "Potwierdź przyciskiem „Zainstaluj”."
+        ],
+        "computer": [
+          "Kliknij ikonę instalacji po prawej stronie paska adresu (monitor ze strzałką).",
+          "Jeśli ikony nie ma, otwórz menu (trzy kropki) i wybierz „Zapisz i udostępnij”, a potem „Zainstaluj stronę jako aplikację”.",
+          "Potwierdź przyciskiem „Zainstaluj”."
+        ]
+      },
+      "firefox": {
+        "phone": [
+          "Kliknij ikonę menu (trzy kropki) w rogu ekranu.",
+          "Wybierz „Zainstaluj” lub „Dodaj do ekranu głównego”.",
+          "Potwierdź instalację."
+        ],
+        "computer": [
+          "Firefox na komputerze nie instaluje aplikacji PWA bez dodatkowych rozszerzeń.",
+          "Skorzystaj z Chrome lub Edge albo dodaj stronę do zakładek."
+        ]
+      },
+      "safari": {
+        "phone": [
+          "Kliknij przycisk „Udostępnij” (kwadrat ze strzałką w górę) na dolnym pasku.",
+          "Przewiń listę i wybierz „Do ekranu początkowego”.",
+          "Kliknij „Dodaj” w prawym górnym rogu."
+        ],
+        "computer": [
+          "W górnym menu kliknij „Plik”, a potem „Dodaj do Docka”.",
+          "Możesz też kliknąć „Udostępnij” na pasku adresu i wybrać „Dodaj do Docka”."
+        ]
+      }
+    }
+  },
   "nav": {
     "plan": "Plan",
     "prayers": "Modlitwa",
@@ -60,7 +111,8 @@
     "logoutConfirmTitle": "Wylogować się?",
     "logoutConfirm": "Czy na pewno chcesz się wylogować?",
     "chat": "Czat",
-    "assistant": "Asystent"
+    "assistant": "Asystent",
+    "install": "Zainstaluj aplikację"
   },
   "pilgrimage": {
     "label": "Pielgrzymka",

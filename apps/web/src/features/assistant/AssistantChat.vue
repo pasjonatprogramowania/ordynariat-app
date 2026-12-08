@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Rozmowa z asystentem (ADR-0064): widok nad `useAssistantChat`; treść modelu renderowana przez `vue-llm` (ADR-0065).
+ * Rozmowa z asystentem (ADR-0064): widok nad `useAssistantChat`; treść modelu renderowana przez `vue-llm` (ADR-0066).
  * `local`: model w telefonie — bez wyłączania OpenRoutera, inny pusty stan.
  */
 import { useI18n } from 'vue-i18n'
