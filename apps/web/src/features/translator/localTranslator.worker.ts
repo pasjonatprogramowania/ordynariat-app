@@ -316,8 +316,9 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
       ? Promise.reject(abortError())
       : originalEnvFetch(input instanceof Request ? input.url : input, { ...init, signal: controller.signal })
   // Przerwany plik modelu zostaje jako kawałek i jest dociągany przez Range (ADR-0072 pkt 7).
-  if (typeof caches !== 'undefined') {
-    const partials = await caches.open(PARTIAL_CACHE_NAME)
+  const partials =
+    typeof caches === 'undefined' ? null : await caches.open(PARTIAL_CACHE_NAME).catch(() => null)
+  if (partials) {
     globalThis.fetch = createResumableFetch(abortableFetch, partials)
     const resumableEnvFetch = createResumableFetch(abortableEnvFetch, partials)
     env.fetch = (input: string | URL, init?: RequestInit) => resumableEnvFetch(input, init)

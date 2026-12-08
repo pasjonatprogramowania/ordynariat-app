@@ -25,17 +25,16 @@ function fakeServer(opts: { etag?: string; breakAfter?: number; range?: boolean 
     const bytes = FILE.slice(start)
     const limit = opts.breakAfter
     opts.breakAfter = undefined // zrywamy tylko pierwsze połączenie
-    let sent = false
+    // Po jednym bajcie na odczyt, żeby sprawdzać granice segmentów.
+    let offset = 0
+    const end = limit ?? bytes.length
     const body = new ReadableStream<Uint8Array>({
       pull(c) {
-        if (sent) {
-          // Drugi odczyt po kawałku: zerwane połączenie albo koniec pliku.
-          if (limit === undefined) c.close()
-          else c.error(new TypeError('Failed to fetch'))
-          return
-        }
-        sent = true
-        c.enqueue(limit === undefined ? bytes : bytes.slice(0, limit))
+        if (offset < end) {
+          c.enqueue(bytes.slice(offset, offset + 1))
+          offset += 1
+        } else if (limit === undefined) c.close()
+        else c.error(new TypeError('Failed to fetch'))
       },
     })
     const headers = new Headers({ 'content-length': String(bytes.length) })
@@ -54,14 +53,14 @@ describe('createResumableFetch (ADR-0072 pkt 7)', () => {
     const fetchFn = createResumableFetch(server.fetchFn, store)
 
     await expect(read(await fetchFn(URL_A))).rejects.toThrow()
-    expect(store.data.has(URL_A)).toBe(true)
+    expect(store.data.size).toBeGreaterThan(0)
 
     const res = await fetchFn(URL_A)
     expect(server.calls.at(-1)).toBe('bytes=4-')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-length')).toBe('10')
     expect(await read(res)).toEqual(FILE)
-    expect(store.data.has(URL_A)).toBe(false)
+    expect(store.data.size).toBe(0)
   })
 
   it('inny ETag przy wznowieniu: odrzuca kawałek i pobiera plik od zera', async () => {
@@ -106,5 +105,39 @@ describe('createResumableFetch (ADR-0072 pkt 7)', () => {
     const store = memoryStore()
     await createResumableFetch(server.fetchFn, store)('https://example.org/a.wasm')
     expect(server.fetchFn).toHaveBeenCalledWith('https://example.org/a.wasm', undefined)
+  })
+
+  it('zapisuje plik segmentami w trakcie, nie trzyma całości w pamięci, i wznawia z segmentów', async () => {
+    const store = memoryStore()
+    const server = fakeServer({ etag: '"v1"', breakAfter: 7 })
+    const fetchFn = createResumableFetch(server.fetchFn, store, { segmentBytes: 3 })
+    await expect(read(await fetchFn(URL_A))).rejects.toThrow()
+    // 7 bajtów = segmenty 3 + 3 + reszta 1.
+    expect([...store.data.keys()].filter((k) => k.startsWith(URL_A)).length).toBe(3)
+
+    const res = await fetchFn(URL_A)
+    expect(server.calls.at(-1)).toBe('bytes=7-')
+    expect(await read(res)).toEqual(FILE)
+    expect(store.data.size).toBe(0)
+  })
+
+  it('błąd zapisu kawałka nie zasłania błędu sieci', async () => {
+    const store = memoryStore()
+    store.put = async () => {
+      throw new DOMException('pełny dysk', 'QuotaExceededError')
+    }
+    const fetchFn = createResumableFetch(fakeServer({ etag: '"v1"', breakAfter: 4 }).fetchFn, store)
+    await expect(read(await fetchFn(URL_A))).rejects.toThrow('Failed to fetch')
+  })
+
+  it('nieczytelny magazyn kawałków: zwykłe pełne pobranie', async () => {
+    const store = memoryStore()
+    store.match = async () => {
+      throw new Error('cache usunięty')
+    }
+    const server = fakeServer({ etag: '"v1"' })
+    const res = await createResumableFetch(server.fetchFn, store)(URL_A)
+    expect(server.calls).toEqual([null])
+    expect(await read(res)).toEqual(FILE)
   })
 })
