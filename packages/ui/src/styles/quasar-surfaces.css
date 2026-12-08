@@ -1551,6 +1551,11 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border: 1px solid var(--q-border, rgba(0, 0, 0, 0.1));
 }
 
+.user-avatar {
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px var(--q-border);
+}
+
 .chat-mention-menu-item {
   border: 0;
   background: transparent;
