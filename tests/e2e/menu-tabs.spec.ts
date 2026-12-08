@@ -49,6 +49,8 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
 
     await page.goto('/tlumacz')
     await expect(page).toHaveURL(/\/tlumacz$/)
+    // Sam URL nie dowodzi działania trasy (catch-all też zostawia adres): sprawdzamy widok tłumacza.
+    await expect(page.getByTestId('translator-models-card')).toBeVisible()
   })
 
   test('strzałka w dół zmienia kolejność w szufladzie od razu', async ({ page }) => {

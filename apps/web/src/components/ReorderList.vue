@@ -64,16 +64,17 @@ const onPointerMove = (event: PointerEvent): void => {
   drag.value = { ...current, offset: event.clientY - current.startY }
 }
 
+/** Zdarzenia z innego palca nie kończą cudzego gestu (pointerId musi się zgadzać). */
 const onPointerUp = (event: PointerEvent): void => {
   const current = drag.value
-  drag.value = null
   if (!current || event.pointerId !== current.pointerId) return
+  drag.value = null
   const to = targetIndex(current, event.clientY - current.startY)
   if (to !== current.index) emit('move', current.id, to)
 }
 
-const onPointerCancel = (): void => {
-  drag.value = null
+const onPointerCancel = (event: PointerEvent): void => {
+  if (drag.value?.pointerId === event.pointerId) drag.value = null
 }
 
 const rowStyle = (id: string): Record<string, string> | undefined =>
@@ -97,7 +98,8 @@ const rowStyle = (id: string): Record<string, string> | undefined =>
           no-caps
           icon="mdi-drag-vertical"
           class="reorder-touch reorder-handle"
-          :aria-label="t('settings.menuDragHandle', { title: item.label })"
+          tabindex="-1"
+          aria-hidden="true"
           :data-testid="`reorder-handle-${item.id}`"
           @pointerdown="onPointerDown(item, index, $event)"
           @pointermove="onPointerMove"

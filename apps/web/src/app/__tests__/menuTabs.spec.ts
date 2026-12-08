@@ -70,6 +70,12 @@ describe('menu szuflady - ukrywanie (ADR-0072)', () => {
     expect(setHiddenChange(current, 'zapis', true, guest)).toEqual({ ok: false, reason: 'last' })
   })
 
+  it('ukrycia pozycji spoza sesji zostają w zapisie, gdy zmienia się inna pozycja', () => {
+    const change = setHiddenChange(prefs({ hidden: ['opinia-anonimowa'] }), 'plan', true, guest)
+    expect(change.ok).toBe(true)
+    if (change.ok) expect(change.prefs.hidden).toContain('opinia-anonimowa')
+  })
+
   it('odrzuca ukrycie zakładki niedostępnej w sesji (opinia anonimowa bez włączonej funkcji)', () => {
     expect(setHiddenChange(prefs(), 'opinia-anonimowa', true, guest)).toEqual({
       ok: false,

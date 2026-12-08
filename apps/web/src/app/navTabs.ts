@@ -325,9 +325,13 @@ export const setHiddenChange = (
 ): MenuChange => {
   const candidates = menuSections(prefs.order, ctx).flatMap((section) => section.tabs.map((tab) => tab.id))
   if (!candidates.includes(id)) return { ok: false, reason: 'unavailable' }
-  const nextHidden = hidden ? [...new Set([...prefs.hidden, id])] : prefs.hidden.filter((x) => x !== id)
-  if (hidden && candidates.every((c) => nextHidden.includes(c))) return { ok: false, reason: 'last' }
-  return { ok: true, prefs: { order: prefs.order, hidden: nextHidden } }
+  // Regułę liczymy od ukryć, które UI realnie pokazuje (effectiveHidden), a nie od surowego zapisu.
+  // Ukrycia pozycji spoza sesji zostają w zapisie, żeby wróciły po ponownym włączeniu funkcji.
+  const shown = effectiveHidden(prefs, ctx)
+  const keptElsewhere = prefs.hidden.filter((x) => !candidates.includes(x))
+  const nextCandidates = hidden ? [...new Set([...shown, id])] : shown.filter((x) => x !== id)
+  if (hidden && candidates.every((c) => nextCandidates.includes(c))) return { ok: false, reason: 'last' }
+  return { ok: true, prefs: { order: prefs.order, hidden: [...keptElsewhere, ...nextCandidates] } }
 }
 
 /**

@@ -140,4 +140,18 @@ describe('menuTabs store - szuflada (ADR-0072)', () => {
     expect(drawerIds(store, 'general')).toEqual(GENERAL)
     expect(drawerIds(store, 'pilgrimage')).toEqual(PILGRIMAGE)
   })
+
+  it('po wyłączeniu funkcji opinii zapis z pełnym zestawem ukryć nie blokuje ukrycia i nie przestaje działać', () => {
+    // Zapis z czasów, gdy opinia była włączona: ukryte wszystko poza nią.
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ order: ORDER, hidden: ORDER.filter((id) => id !== 'opinia-anonimowa') }),
+    )
+    const store = useMenuTabsStore()
+    expect(store.canHide('zapis')).toBe(true)
+    expect(store.setHidden('zapis', true)).toEqual({ ok: true })
+    expect(drawerIds(store, 'general')).not.toContain('zapis')
+    expect(drawerIds(store, 'general')).toHaveLength(GENERAL.length - 1)
+    expect(drawerIds(store, 'pilgrimage')).toEqual(PILGRIMAGE)
+  })
 })

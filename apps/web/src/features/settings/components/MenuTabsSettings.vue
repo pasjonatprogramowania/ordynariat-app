@@ -57,7 +57,7 @@ const setVisible = (id: string, visible: boolean): void => {
       <p class="text-body1 text-weight-bold q-mb-xs">{{ group.title }}</p>
       <ReorderList :items="group.items" @move="(id, toIndex) => menu.moveTo(group.key, id, toIndex)">
         <template #default="{ item }">
-          <!-- Bez tag="label" na QItem: jeden przystanek Tab na wiersz (przełącznik z etykietą). -->
+          <!-- Bez tag="label" na QItem: przełącznik ma własną etykietę; góra / dół to druga droga klawiatury. -->
           <q-toggle
             :model-value="!menu.isHidden(item.id)"
             :label="item.label"

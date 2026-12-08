@@ -64,11 +64,15 @@ describe('ReorderList - lista z uchwytem (ADR-0072)', () => {
     expect(wrapper.get('[data-testid="reorder-row-b"] .content').text()).toBe('Beta')
   })
 
-  it('uchwyt i przyciski mają etykietę z nazwą zakładki dla czytnika ekranu', () => {
+  it('uchwyt jest ukryty przed czytnikiem i poza kolejnością Tab (sterowanie klawiaturą = przyciski)', () => {
     const wrapper = mountList()
-    expect(wrapper.get('[data-testid="reorder-handle-b"]').attributes('aria-label')).toBe(
-      'Przeciągnij, aby zmienić kolejność: Beta',
-    )
+    const handle = wrapper.get('[data-testid="reorder-handle-b"]')
+    expect(handle.attributes('aria-hidden')).toBe('true')
+    expect(handle.attributes('tabindex')).toBe('-1')
+  })
+
+  it('przyciski góra / dół mają etykietę z nazwą zakładki dla czytnika ekranu', () => {
+    const wrapper = mountList()
     expect(wrapper.get('[data-testid="reorder-up-b"]').attributes('aria-label')).toBe('Przesuń w górę: Beta')
     expect(wrapper.get('[data-testid="reorder-down-b"]').attributes('aria-label')).toBe('Przesuń w dół: Beta')
   })
@@ -120,6 +124,8 @@ describe('ReorderList - lista z uchwytem (ADR-0072)', () => {
     await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
     await handle.trigger('pointermove', { clientY: 120, pointerId: 1 })
     await handle.trigger('pointercancel', { clientY: 120, pointerId: 1 })
+    // Po anulowaniu stan gestu jest wyczyszczony: późne pointerup nie emituje move.
+    await handle.trigger('pointerup', { clientY: 120, pointerId: 1 })
     expect(wrapper.emitted('move')).toBeUndefined()
   })
 })

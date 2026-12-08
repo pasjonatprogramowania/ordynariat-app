@@ -42,8 +42,9 @@ i uprawnienia pozostają bez zmian.
    `ordynariat:menu-tabs:v1` (zalogowany) i `ordynariat:menu-tabs:guest:v1` (gość). Wartość to JSON
    `{ "order": string[], "hidden": string[] }`. Zapis wyłącznie w `localStorage`; brak zapisu na serwerze
    (poza zakresem #436).
-6. **Interakcja w Ustawieniach.** Każdy wiersz ma: uchwyt do przeciągania (44×44 px, `touch-action: none`),
-   przełącznik „Pokaż w menu” i przyciski „w górę” / „w dół” z etykietami (czytnik ekranu, klawiatura).
+6. **Interakcja w Ustawieniach.** Każdy wiersz ma: uchwyt do przeciągania (44×44 px, `touch-action: none`,
+   ukryty przed czytnikiem i klawiaturą), przełącznik widoczności z nazwą zakładki oraz przyciski „w górę” / „w dół”
+   z etykietami (czytnik ekranu, klawiatura). Przyciski są jedyną drogą klawiaturową do zmiany kolejności.
    Przeciąganie opiera się na zdarzeniach wskaźnika (`pointer*`), nie na HTML5 DnD.
 7. **Wspólny komponent.** Lista z uchwytem (`ReorderList`) jest jedna dla menu (#436) i dla kolejności
    przypiętych zakładek (#433). Logika zmiany kolejności (`reorderVisible`) jest czystą funkcją w `navTabs.ts`.

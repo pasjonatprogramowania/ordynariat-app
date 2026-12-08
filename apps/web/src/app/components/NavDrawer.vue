@@ -20,8 +20,19 @@ const inNativeApp = isCordovaApp()
 
 const confirmLogout = ref(false)
 
-/** Dwie sekcje oddzielone separatorem; kolejność i ukrycia z ustawień menu (ADR-0072). */
-const sections = computed(() => menu.drawerSections)
+/**
+ * Dwie sekcje oddzielone separatorem; kolejność i ukrycia z ustawień menu (ADR-0072).
+ * Separator tylko między sekcjami, które coś pokazują: ukrycia mogą opróżnić sekcję.
+ */
+const sections = computed(() => {
+  let previousRendered = false
+  return menu.drawerSections.map((section) => {
+    const renders = section.tabs.length > 0 || (section.key === 'general' && !inNativeApp)
+    const showSeparator = previousRendered && renders
+    previousRendered = previousRendered || renders
+    return { ...section, showSeparator }
+  })
+})
 
 const logout = async (): Promise<void> => {
   confirmLogout.value = false
@@ -42,8 +53,8 @@ const logout = async (): Promise<void> => {
 
 <template>
   <q-list tag="nav" role="navigation" :aria-label="t('common.menu')" data-testid="nav-drawer">
-    <template v-for="(section, index) in sections" :key="section.key">
-      <q-separator v-if="index > 0" class="q-my-sm" />
+    <template v-for="section in sections" :key="section.key">
+      <q-separator v-if="section.showSeparator" class="q-my-sm" />
       <q-item
         v-for="tab in section.tabs"
         :key="tab.id"

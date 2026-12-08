@@ -411,7 +411,6 @@
     "menuGroupGeneral": "Ogólne",
     "menuGroupPilgrimage": "Pielgrzymka",
     "menuLastHint": "Musi zostać co najmniej jedna zakładka w menu.",
-    "menuDragHandle": "Przeciągnij, aby zmienić kolejność: {title}",
     "menuMoveUp": "Przesuń w górę: {title}",
     "menuMoveDown": "Przesuń w dół: {title}",
     "menuReset": "Przywróć domyślne menu",
