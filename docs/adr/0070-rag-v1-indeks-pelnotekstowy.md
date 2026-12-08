@@ -62,5 +62,5 @@ Część 5 wdrażamy w wersji **pełnotekstowej**:
 
 ## Powiązane
 
-- Issue #358, [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0065](0065-vue-llm-ponad-quasar-w-komunikacji-z-llm.md)
+- Issue #358, [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md)
 - https://docs.orama.com/
