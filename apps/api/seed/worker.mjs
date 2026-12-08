@@ -1,12 +1,25 @@
-// S-09: konto techniczne workera push w dedykowanej kolekcji `push_worker`.
-// Uruchamiane przez docker-entrypoint.sh po migracjach, gdy ustawiono
-// PB_WORKER_EMAIL i PB_WORKER_PASSWORD. Idempotentne: zmiana hasła w .env
-// i restart API rotuje poświadczenie. Hasła nie trafiają do logów.
+// S-09: konta techniczne workerów w dedykowanych kolekcjach auth (bez superusera).
+// - `push_worker`   z PB_WORKER_EMAIL / PB_WORKER_PASSWORD (ADR-0012),
+// - `media_worker`  z PB_MEDIA_WORKER_EMAIL / PB_MEDIA_WORKER_PASSWORD (ADR-0069).
+// Uruchamiane przez docker-entrypoint.sh po migracjach, gdy ustawiono którąkolwiek
+// parę. Idempotentne: zmiana hasła w .env i restart API rotuje poświadczenie.
+// Hasła nie trafiają do logów.
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
-const WORKER_EMAIL = process.env.PB_WORKER_EMAIL
-const WORKER_PASSWORD = process.env.PB_WORKER_PASSWORD
+
+const WORKERS = [
+  {
+    collection: 'push_worker',
+    email: process.env.PB_WORKER_EMAIL,
+    password: process.env.PB_WORKER_PASSWORD,
+  },
+  {
+    collection: 'media_worker',
+    email: process.env.PB_MEDIA_WORKER_EMAIL,
+    password: process.env.PB_MEDIA_WORKER_PASSWORD,
+  },
+]
 
 async function request(path, method, token, body) {
   const res = await fetch(`${BASE}${path}`, {
@@ -41,38 +54,44 @@ async function adminToken() {
   }
 }
 
-async function main() {
-  if (!WORKER_EMAIL && !WORKER_PASSWORD) {
-    console.log('[worker] brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD — pomijam konto techniczne.')
-    return
+/**
+ * Zakłada lub rotuje hasło konta workera w jego kolekcji auth.
+ * @param {string} token Token superusera.
+ * @param {{ collection: string, email?: string, password?: string }} worker
+ */
+async function ensureAccount(token, { collection, email, password }) {
+  if (!email && !password) return
+  if (!email || !password) {
+    throw new Error(`${collection}: e-mail i hasło muszą być ustawione razem`)
   }
-  if (!WORKER_EMAIL || !WORKER_PASSWORD) {
-    throw new Error('PB_WORKER_EMAIL i PB_WORKER_PASSWORD muszą być ustawione razem')
-  }
-  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-    throw new Error('brak PB_ADMIN_EMAIL/PB_ADMIN_PASSWORD do założenia konta workera')
-  }
-
-  const token = await adminToken()
-  const email = escapeFilter(WORKER_EMAIL)
   const found = await request(
-    `/api/collections/push_worker/records?filter=${encodeURIComponent(`email = "${email}"`)}&perPage=1`,
+    `/api/collections/${collection}/records?filter=${encodeURIComponent(`email = "${escapeFilter(email)}"`)}&perPage=1`,
     'GET',
     token,
   )
   const existing = found.items?.[0]
-  const body = {
-    email: WORKER_EMAIL,
-    password: WORKER_PASSWORD,
-    passwordConfirm: WORKER_PASSWORD,
-    verified: true,
-  }
+  const body = { email, password, passwordConfirm: password, verified: true }
   if (existing) {
-    await request(`/api/collections/push_worker/records/${existing.id}`, 'PATCH', token, body)
-    console.log('[worker] konto push_worker zaktualizowane (rotacja hasła).')
+    await request(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, body)
+    console.log(`[worker] konto ${collection} zaktualizowane (rotacja hasła).`)
   } else {
-    await request('/api/collections/push_worker/records', 'POST', token, body)
-    console.log('[worker] konto push_worker utworzone.')
+    await request(`/api/collections/${collection}/records`, 'POST', token, body)
+    console.log(`[worker] konto ${collection} utworzone.`)
+  }
+}
+
+async function main() {
+  const configured = WORKERS.filter((worker) => worker.email || worker.password)
+  if (configured.length === 0) {
+    console.log('[worker] brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD — pomijam konto techniczne.')
+    return
+  }
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    throw new Error('brak PB_ADMIN_EMAIL/PB_ADMIN_PASSWORD do założenia konta workera')
+  }
+  const token = await adminToken()
+  for (const worker of configured) {
+    await ensureAccount(token, worker)
   }
 }
 

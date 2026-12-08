@@ -34,6 +34,21 @@ const whoFor = (collection) => {
     return 'brak dostępu przez API; zapis tylko hook; odczyt przez konto techniczne workera'
   if (collection === 'push_worker')
     return 'tylko logowanie techniczne (bez CRUD); rekord zakłada entrypoint API'
+  if (collection === 'media_worker')
+    return 'tylko logowanie techniczne (bez CRUD); rekord zakłada entrypoint API'
+  if (collection === 'recording_categories')
+    return 'pielgrzym: kategorie swojej pielgrzymki i wspólne; admin: własna pielgrzymka; superadmin: wspólne'
+  if (collection === 'recordings')
+    return 'pielgrzym: gotowe swojej pielgrzymki i wspólne; admin: własna pielgrzymka; worker: konwersja'
+  if (collection === 'recording_sources')
+    return 'admin własnej pielgrzymki; worker konwersji; plik chroniony tokenem'
+  if (collection === 'chat_push_outbox') return 'tylko konto techniczne push_worker; zapis przez backend'
+  if (collection === 'chat_key_backups' || collection === 'chat_user_keys')
+    return 'wyłącznie właściciel klucza (user = @request.auth.id)'
+  if (collection === 'chat_room_keys' || collection === 'chat_room_prefs')
+    return 'wyłącznie uczestnik pokoju (user = @request.auth.id)'
+  if (collection.startsWith('chat_'))
+    return 'uczestnicy pokoju/grupy; opiekun grupy; admin pielgrzymki; superadmin'
   if (['songs', 'prayers', 'plan_days', 'events', 'map_points'].includes(collection)) {
     return 'publiczne: opublikowane treści; admin: wszystko'
   }

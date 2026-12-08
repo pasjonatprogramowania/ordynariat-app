@@ -238,6 +238,16 @@ onUnmounted(() => {
         </q-item>
         <q-item
           clickable
+          :to="{ name: 'admin-recordings' }"
+          :disable="!context.hasContext"
+          data-testid="admin-recordings"
+        >
+          <q-item-section avatar><q-icon name="mdi-headphones" /></q-item-section>
+          <q-item-section>{{ t('nav.recordings') }}</q-item-section>
+          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
+        </q-item>
+        <q-item
+          clickable
           :to="{ name: 'admin-drive-links' }"
           :disable="!context.hasContext"
           data-testid="admin-drive-links"

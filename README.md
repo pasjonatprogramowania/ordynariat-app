@@ -130,8 +130,11 @@ Copy-Item .env.example .env   # PowerShell
 Oczekiwany wynik: plik `.env` obok `.env.example`.
 Uzupełnij w nim:
 
-- `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` — konto superadministratora
+- `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` - konto superadministratora
   do pierwszego uruchomienia (potem zmień hasło i usuń tę linię).
+- `PB_MEDIA_WORKER_EMAIL`, `PB_MEDIA_WORKER_PASSWORD` - konto techniczne
+  konwersji nagrań; bez niego `media-worker` kończy start, a nagrania zostają
+  w statusie `pending`.
 - `SMTP_*` (albo `MAIL_API_KEY` + `MAIL_FROM`) — wysyłka kodów OTP.
   **Bez skonfigurowanego SMTP nie da się zalogować** (kod nigdy nie dotrze);
   z pustymi polami stack wstanie, ale logowanie nie zadziała.
@@ -150,7 +153,7 @@ Plik `.env` jest ignorowany przez git — nigdy go nie commituj.
 
 ### 4.5 Krok 4 — kontenery
 
-Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy i push-worker.
+Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy, push-worker i media-worker.
 
 ```bash
 docker compose --env-file .env \
@@ -159,8 +162,8 @@ docker compose --env-file .env \
   up -d --build
 ```
 
-Oczekiwany wynik: pięć usług w stanie `running` (cztery ze statusem
-`healthy`, push-worker bez healthchecku). Sprawdź:
+Oczekiwany wynik: sześć usług w stanie `running` (cztery ze statusem
+`healthy`, push-worker i media-worker bez healthchecku). Sprawdź:
 
 ```bash
 docker compose --env-file .env \

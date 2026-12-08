@@ -1,5 +1,5 @@
 # Publikacja obrazów do ghcr.io przy tagu v* (D-12) + podpisany APK (A-08/A-09).
-# Cztery obrazy (api, web, admin, push-worker), trzy tagi każdy:
+# Pięć obrazów (api, web, admin, push-worker, media-worker), trzy tagi każdy:
 # latest, sha-<7>, v<semver>. Produkcja używa tagu wersji albo sha-* - nigdy latest.
 #
 # Kolejność jest bramką bezpieczeństwa (S-10): build lokalny -> skan Trivy ->
@@ -45,6 +45,10 @@ jobs:
             context: apps/push-worker
             dockerfile: Dockerfile
             image_suffix: ordynariat-push-worker
+          - name: media-worker
+            context: apps/media-worker
+            dockerfile: Dockerfile
+            image_suffix: ordynariat-media-worker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
