@@ -57,7 +57,7 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    zalogowany użytkownik otworzy ekran kontaktów lub dokumentów online (tak działa `ContactView`).
    Synchronizacja tła ich nie pobiera. Wylogowanie czyści je (`session.ts`). Gość ich nie zapisuje.
    **Zakres pielgrzymki:** każdy wpis ma pole `pilgrimage`, a odczyt filtruje po aktywnej pielgrzymce.
-   Kontakty i dokumenty mają osobne migawki, więc zapis zastępuje tylko swoją kategorię i zostawia wyłącznie
+   Kontakty i dokumenty to osobne listy w jednej migawce, więc zapis zastępuje tylko swoją listę i zostawia wyłącznie
    wpisy zapisywanej pielgrzymki. Na urządzeniu są więc co najwyżej dwie pielgrzymki naraz: jedna z kontaktami
    i jedna z dokumentami, tak jak na `master`. Retencja nie jest przez to szersza niż dotąd. Trzymanie więcej
    niż jednej pielgrzymki w tej samej kategorii albo zapis danych wielu pielgrzymek naraz wymaga decyzji
