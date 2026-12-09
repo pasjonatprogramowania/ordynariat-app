@@ -56,11 +56,12 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
 5. **Dane osobowe bez zmiany zasad.** Kontakty i dokumenty trafiają do migawki wyłącznie wtedy, gdy
    zalogowany użytkownik otworzy ekran kontaktów lub dokumentów online (tak działa `ContactView`).
    Synchronizacja tła ich nie pobiera. Wylogowanie czyści je (`session.ts`). Gość ich nie zapisuje.
-   **Zakres pielgrzymki:** każdy wpis ma pole `pilgrimage`. Migawka danych osobowych obejmuje jedną
-   pielgrzymkę: zapis zastępuje poprzednią migawkę, jak przed tą zmianą, więc dane osobowe nie gromadzą
-   się na urządzeniu między pielgrzymkami (retencja bez zmian). Odczyt dodatkowo filtruje po wybranej
-   pielgrzymce. Trzymanie danych kilku pielgrzymek naraz wymaga decyzji właściciela i wpisu w
-   `docs/architecture/rodo.md`. Migawka pojawia się wyłącznie przy błędzie przejściowym (`retryable`:
+   **Zakres pielgrzymki:** każdy wpis ma pole `pilgrimage`, a odczyt filtruje po aktywnej pielgrzymce.
+   Kontakty i dokumenty mają osobne migawki, więc zapis zastępuje tylko swoją kategorię i zostawia wyłącznie
+   wpisy zapisywanej pielgrzymki. Na urządzeniu są więc co najwyżej dwie pielgrzymki naraz: jedna z kontaktami
+   i jedna z dokumentami, tak jak na `master`. Retencja nie jest przez to szersza niż dotąd. Trzymanie więcej
+   niż jednej pielgrzymki w tej samej kategorii albo zapis danych wielu pielgrzymek naraz wymaga decyzji
+   właściciela i wpisu w `docs/architecture/rodo.md`. Migawka pojawia się wyłącznie przy błędzie przejściowym (`retryable`:
    brak sieci, timeout, HTTP 429, 500, 502, 503, 504). Baner `offline.banner` mówi wtedy o braku
    połączenia także przy odpowiedziach serwera; to świadome uproszczenie. Błąd nieprzejściowy (np. 403)
    pokazuje komunikat, bez danych z migawki. Wpisy bez pola `pilgrimage` z dawnych migawek są pomijane
