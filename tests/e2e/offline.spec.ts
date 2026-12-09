@@ -95,7 +95,7 @@ test.describe('offline', () => {
   test('pieśń i modlitwa otwarte online są czytelne offline w tych samych miejscach, bez panelu', async ({
     page,
   }) => {
-    // Wizyta online zapisuje treść automatycznie (ADR-0072) - bez przycisku i bez panelu.
+    // Wizyta online zapisuje treść automatycznie (ADR-0079) - bez przycisku i bez panelu.
     await page.goto('/spiewnik')
     const firstSong = page.locator('.q-page .q-list a.q-item[href^="/spiewnik/"]').first()
     await expect(firstSong).toBeVisible({ timeout: 15_000 })

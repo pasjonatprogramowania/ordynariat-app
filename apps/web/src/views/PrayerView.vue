@@ -53,7 +53,7 @@ const loadPrayer = async (): Promise<void> => {
   if (current !== requestId) return
   if (result.ok) {
     prayer.value = result.data
-    // Otwarcie online zapisuje modlitwę w migawce bez przycisku (ADR-0072).
+    // Otwarcie online zapisuje modlitwę w migawce bez przycisku (ADR-0079).
     offline?.pinPrayer(result.data)
   } else {
     // Offline: migawka z tej samej pielgrzymki albo pozycja wczytana na liście modlitw.

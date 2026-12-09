@@ -1,4 +1,4 @@
-# ADR-0072: Zapis offline bez panelu „Zapisane offline”
+# ADR-0079: Zapis offline bez panelu „Zapisane offline”
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08

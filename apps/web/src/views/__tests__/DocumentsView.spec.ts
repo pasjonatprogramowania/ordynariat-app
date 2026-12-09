@@ -235,7 +235,7 @@ describe('DocumentsView', () => {
 
     expect(wrapper.text()).toContain('Regulamin')
     expect(wrapper.text()).toContain('Podgląd')
-    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0072 pkt 7).
+    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0079 pkt 7).
     expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
     // Brak banera błędu: migawka zastępuje komunikat o błędzie.
     expect(wrapper.find('.bg-warning').exists()).toBe(false)

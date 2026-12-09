@@ -50,7 +50,7 @@ const fetchPeople = async (): Promise<void> => {
   try {
     const repos = await session.loadRepos()
     const result = await repos.people.list(id)
-    // Po wylogowaniu odpowiedź nie może zapisać kontaktów w migawce (ADR-0010, ADR-0072 pkt 5).
+    // Po wylogowaniu odpowiedź nie może zapisać kontaktów w migawce (ADR-0010, ADR-0079 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
       // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.

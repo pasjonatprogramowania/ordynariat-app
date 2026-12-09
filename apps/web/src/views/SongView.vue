@@ -72,7 +72,7 @@ const loadSong = async (): Promise<void> => {
   if (current !== requestId) return
   if (result.ok) {
     song.value = result.data
-    // Otwarcie online zapisuje pieśń w migawce bez przycisku (ADR-0072).
+    // Otwarcie online zapisuje pieśń w migawce bez przycisku (ADR-0079).
     offline?.pinSong(result.data)
   } else {
     // Offline: migawka z tej samej pielgrzymki albo pozycja wczytana na liście śpiewnika.

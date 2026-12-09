@@ -56,7 +56,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
 
   let offlineSyncRunning = false
   /**
-   * Odświeża treść pielgrzymki dla trybu offline (ADR-0072). Tylko zalogowani
+   * Odświeża treść pielgrzymki dla trybu offline (ADR-0079). Tylko zalogowani
    * (plan wymaga konta), najwyżej raz na godzinę, bez nakładania się wywołań.
    */
   const syncOfflineContent = async (pilgrimageId: string): Promise<void> => {

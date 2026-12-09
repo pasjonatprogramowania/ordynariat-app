@@ -158,7 +158,7 @@ describe('ContactView', () => {
     const wrapper = await mountContactView()
 
     expect(wrapper.text()).toContain('Jan Przykładowy')
-    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0072 pkt 7).
+    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0079 pkt 7).
     expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })

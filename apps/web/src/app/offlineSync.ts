@@ -1,5 +1,5 @@
 /**
- * Synchronizacja tła treści pielgrzymki dla trybu offline (ADR-0072).
+ * Synchronizacja tła treści pielgrzymki dla trybu offline (ADR-0079).
  *
  * Odświeża plan, wydarzenia, punkty mapy, aktualności oraz pierwszą stronę
  * śpiewnika i modlitw przez `cachedResult` (`fresh: true`), więc odpowiedzi

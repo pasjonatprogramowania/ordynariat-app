@@ -115,7 +115,7 @@ const fetchDocuments = async (): Promise<void> => {
     // `fresh: true` - dokumenty moga byc dodane w trakcie pielgrzymki;
     // przy braku sieci repo zwraca ostatnia wersje (stale) zamiast bledu.
     const result = await repos.documents.list(id, { fresh: true })
-    // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0072 pkt 5).
+    // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0079 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
       // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.

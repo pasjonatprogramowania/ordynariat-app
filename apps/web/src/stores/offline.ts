@@ -12,7 +12,7 @@ import type { Person, PilgrimageDocument, Prayer, Song } from '@ordynariat/share
 /** Wersjonowany klucz migawek - podbicie wersji czyści stare wpisy. */
 export const OFFLINE_STORAGE_KEY = 'ordynariat:offline:v1'
 
-/** Limit pieśni i modlitw w migawce (ADR-0072) - najdawniej otwarte wypadają pierwsze. */
+/** Limit pieśni i modlitw w migawce (ADR-0079) - najdawniej otwarte wypadają pierwsze. */
 export const OFFLINE_SNAPSHOT_LIMIT = 100
 
 /** Zostawia najwyżej `limit` wpisów, usuwając te z najstarszym `savedAt`. */
@@ -82,7 +82,7 @@ const isPinnedPrayer = (value: unknown): value is PinnedPrayer => {
 
 /**
  * Wpis osoby jest ważny, gdy ma tekstowe id, nazwę i pielgrzymkę - resztę ignorujemy.
- * Wpis bez pielgrzymki nie da się przypisać do ekranu, więc nie trafia do odczytu (ADR-0072 pkt 5).
+ * Wpis bez pielgrzymki nie da się przypisać do ekranu, więc nie trafia do odczytu (ADR-0079 pkt 5).
  */
 const isPerson = (value: unknown): value is Person => {
   if (typeof value !== 'object' || value === null) return false
@@ -120,7 +120,7 @@ const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
 /**
  * Zostawia wyłącznie wpisy wskazanej pielgrzymki. Na urządzeniu jest jedna
  * pielgrzymka naraz: kontakty i dokumenty dzielą ten sam zakres, więc zapis
- * jednej kategorii dla nowej pielgrzymki usuwa drugą kategorię (ADR-0072 pkt 5).
+ * jednej kategorii dla nowej pielgrzymki usuwa drugą kategorię (ADR-0079 pkt 5).
  */
 const onlyPilgrimage = <T extends { pilgrimage: string }>(items: T[], pilgrimageId: string): T[] =>
   items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item }))
@@ -275,7 +275,7 @@ export const useOfflineStore = defineStore('offline', () => {
 
   /**
    * Zapisuje jawnie pobrane dane osobowe jednej pielgrzymki (kontakty, dokumenty) jako migawkę offline.
-   * Zastępuje poprzednią migawkę i zostawia tylko wpisy tej pielgrzymki (ADR-0072 pkt 5). Osobowy
+   * Zastępuje poprzednią migawkę i zostawia tylko wpisy tej pielgrzymki (ADR-0079 pkt 5). Osobowy
    * znacznik czasu jest niezależny od `lastSyncAt` (cache API treści).
    */
   const savePilgrimageData = (
