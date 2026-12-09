@@ -118,8 +118,9 @@ const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
   Array.isArray(value) ? value.filter(isPilgrimageDocument).map((doc) => ({ ...doc })) : []
 
 /**
- * Zostawia wyłącznie wpisy jednej pielgrzymki. Migawka danych osobowych nie gromadzi się między
- * pielgrzymkami: zapis zastępuje poprzednią, jak przed zmianą zakresu (ADR-0072 pkt 5).
+ * Zostawia wyłącznie wpisy wskazanej pielgrzymki. Zapis zastępuje migawkę jednej kategorii (kontakty
+ * albo dokumenty), a nie obu naraz: na urządzeniu są co najwyżej dwie pielgrzymki, jedna na kategorię,
+ * tak jak na `master` (ADR-0072 pkt 5).
  */
 const onlyPilgrimage = <T extends { pilgrimage: string }>(items: T[], pilgrimageId: string): T[] =>
   items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item }))
@@ -163,7 +164,10 @@ export const useOfflineStore = defineStore('offline', () => {
   const songs = ref<Record<string, PinnedSong>>({})
   const prayers = ref<Record<string, PinnedPrayer>>({})
   const lastSyncAt = ref<string | null>(null)
-  /** Jawnie zapisane migawki danych osobowych - kontakty i dokumenty (nie cache API). */
+  /**
+   * Jawnie zapisane migawki danych osobowych - kontakty i dokumenty (nie cache API). Surowe listy mogą
+   * zawierać wpisy kilku pielgrzymek; ekrany czytają wyłącznie przez `contactsFor` / `documentsFor`.
+   */
   const contacts = ref<Person[]>([])
   const documents = ref<PilgrimageDocument[]>([])
   const personalSavedAt = ref<string | null>(null)
@@ -330,6 +334,7 @@ export const useOfflineStore = defineStore('offline', () => {
     Object.values(prayers.value).sort((a, b) => a.prayer.title.localeCompare(b.prayer.title, 'pl')),
   )
 
+  /** Liczby zliczają wpisy ze wszystkich pielgrzymek w migawce; widok pielgrzymki liczy przez `contactsFor`. */
   const contactCount = computed(() => contacts.value.length)
   const documentCount = computed(() => documents.value.length)
 

@@ -53,7 +53,7 @@ vi.mock('@/stores/pilgrimage', () => ({
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 /** Zamontowane widoki - odmontowujemy po teście, żeby stare watchery nie pobierały danych. */
-const mounted: Array<{ unmount: () => void }> = []
+const mounted: Array<{ exists: () => boolean; unmount: () => void }> = []
 
 /** Migawka w localStorage zapisana przed utworzeniem store: test widzi dokładnie to, co podano. */
 const seedSnapshot = (documents: unknown[]): void => {
@@ -127,11 +127,7 @@ describe('DocumentsView', () => {
 
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) {
-      try {
-        wrapper.unmount()
-      } catch {
-        /* test mógł już odmontować widok */
-      }
+      if (wrapper.exists()) wrapper.unmount()
     }
     delete (window as MutableWindow).cordova
     vi.unstubAllEnvs()
@@ -402,6 +398,7 @@ describe('DocumentsView', () => {
 
   it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki dokumentów', async () => {
     seedSnapshot([pdf])
+    expect(useOfflineStore().documentsFor('p1')).toHaveLength(1)
     repos.documents.list.mockResolvedValue({
       ok: false,
       error: { kind: 'forbidden', message: 'Brak uprawnień do dokumentów.', retryable: false },
@@ -416,6 +413,7 @@ describe('DocumentsView', () => {
 
   it('NEGATYWNY: migawka dokumentów innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
     seedSnapshot([{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }])
+    expect(useOfflineStore().documentsFor('p2')).toHaveLength(1)
     repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()

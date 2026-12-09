@@ -38,7 +38,7 @@ vi.mock('@/stores/pilgrimage', () => ({
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 /** Zamontowane widoki - odmontowujemy po teście, żeby stare watchery nie pobierały danych. */
-const mounted: Array<{ unmount: () => void }> = []
+const mounted: Array<{ exists: () => boolean; unmount: () => void }> = []
 
 /** Migawka w localStorage zapisana przed utworzeniem store: test widzi dokładnie to, co podano. */
 const seedSnapshot = (contacts: unknown[]): void => {
@@ -88,11 +88,7 @@ describe('ContactView', () => {
 
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) {
-      try {
-        wrapper.unmount()
-      } catch {
-        /* test mógł już odmontować widok */
-      }
+      if (wrapper.exists()) wrapper.unmount()
     }
   })
 
@@ -224,6 +220,7 @@ describe('ContactView', () => {
   it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki, nawet gdy kontakty są zapisane', async () => {
     sessionState.isAuthenticated = true
     seedSnapshot([{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy' }])
+    expect(useOfflineStore().contactsFor('p1')).toHaveLength(1)
     repos.people.list.mockResolvedValue({
       ok: false,
       error: { kind: 'forbidden', message: 'Brak uprawnień do kontaktów.', retryable: false },
@@ -239,6 +236,7 @@ describe('ContactView', () => {
   it('NEGATYWNY: migawka innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
     sessionState.isAuthenticated = true
     seedSnapshot([{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }])
+    expect(useOfflineStore().contactsFor('p2')).toHaveLength(1)
     repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountContactView()
