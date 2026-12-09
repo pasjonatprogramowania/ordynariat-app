@@ -3,16 +3,20 @@ import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { QBanner, QBtn, QCard, QIcon, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
-import { useOfflineStore } from '@/stores/offline'
+import { OFFLINE_STORAGE_KEY, useOfflineStore } from '@/stores/offline'
 import ContactView from '../ContactView.vue'
 
-const sessionState = { isAuthenticated: false }
-
-const { repos } = vi.hoisted(() => ({
-  repos: { people: { list: vi.fn() } },
-}))
+// Stan reaktywny: test może zmienić sesję albo pielgrzymkę, a widok zareaguje jak w aplikacji.
+const { repos, sessionState, pilgrimageState } = await vi.hoisted(async () => {
+  const { reactive } = await import('vue')
+  return {
+    repos: { people: { list: vi.fn() } },
+    sessionState: reactive({ isAuthenticated: false }),
+    pilgrimageState: reactive({ id: 'p1' }),
+  }
+})
 
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => ({
@@ -24,10 +28,32 @@ vi.mock('@/stores/session', () => ({
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
-  usePilgrimageStore: () => ({ active: { id: 'p1' } }),
+  usePilgrimageStore: () => ({
+    get active() {
+      return { id: pilgrimageState.id }
+    },
+  }),
 }))
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+/** Zamontowane widoki - odmontowujemy po teście, żeby stare watchery nie pobierały danych. */
+const mounted: Array<{ unmount: () => void }> = []
+
+/** Migawka w localStorage zapisana przed utworzeniem store: test widzi dokładnie to, co podano. */
+const seedSnapshot = (contacts: unknown[]): void => {
+  localStorage.setItem(
+    OFFLINE_STORAGE_KEY,
+    JSON.stringify({
+      songs: {},
+      prayers: {},
+      lastSyncAt: null,
+      contacts,
+      documents: [],
+      personalSavedAt: null,
+    }),
+  )
+}
 
 async function mountContactView() {
   const router = createRouter({
@@ -46,6 +72,7 @@ async function mountContactView() {
       components: { QBanner, QBtn, QCard, QIcon, QPage: QPageStub },
     },
   })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -53,9 +80,20 @@ async function mountContactView() {
 describe('ContactView', () => {
   beforeEach(() => {
     sessionState.isAuthenticated = false
+    pilgrimageState.id = 'p1'
     repos.people.list.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) {
+      try {
+        wrapper.unmount()
+      } catch {
+        /* test mógł już odmontować widok */
+      }
+    }
   })
 
   it('gość widzi komunikat o logowaniu i nie ma żądań do API', async () => {
@@ -185,10 +223,7 @@ describe('ContactView', () => {
 
   it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki, nawet gdy kontakty są zapisane', async () => {
     sessionState.isAuthenticated = true
-    useOfflineStore().savePilgrimageData('p1', {
-      contacts: [{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy' }],
-      documents: [],
-    })
+    seedSnapshot([{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy' }])
     repos.people.list.mockResolvedValue({
       ok: false,
       error: { kind: 'forbidden', message: 'Brak uprawnień do kontaktów.', retryable: false },
@@ -203,10 +238,7 @@ describe('ContactView', () => {
 
   it('NEGATYWNY: migawka innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
     sessionState.isAuthenticated = true
-    useOfflineStore().savePilgrimageData('p2', {
-      contacts: [{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }],
-      documents: [],
-    })
+    seedSnapshot([{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }])
     repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountContactView()
@@ -216,12 +248,9 @@ describe('ContactView', () => {
     expect(wrapper.text()).toContain('Brak sieci')
   })
 
-  it('udany odczyt jednej pielgrzymki nie kasuje migawki kontaktów drugiej', async () => {
+  it('udany odczyt zastępuje migawkę poprzedniej pielgrzymki (dane osobowe nie gromadzą się)', async () => {
     sessionState.isAuthenticated = true
-    useOfflineStore().savePilgrimageData('p2', {
-      contacts: [{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }],
-      documents: [],
-    })
+    seedSnapshot([{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }])
     repos.people.list.mockResolvedValue({
       ok: true,
       data: [{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy', phone: '+48 000 000 001' }],
@@ -229,15 +258,38 @@ describe('ContactView', () => {
 
     await mountContactView()
 
-    expect(
-      useOfflineStore()
-        .contactsFor('p2')
-        .map((p) => p.id),
-    ).toEqual(['c9'])
+    expect(useOfflineStore().contactsFor('p2')).toEqual([])
     expect(
       useOfflineStore()
         .contactsFor('p1')
         .map((p) => p.id),
     ).toEqual(['c1'])
+  })
+
+  it('NEGATYWNY: odpowiedź poprzedniej pielgrzymki nie nadpisuje listy po przełączeniu', async () => {
+    sessionState.isAuthenticated = true
+    let resolveFirst!: (value: unknown) => void
+    repos.people.list.mockImplementation((id: string) =>
+      id === 'p1'
+        ? new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+        : Promise.resolve({ ok: true, data: [{ id: 'c2', pilgrimage: 'p2', name: 'Kontakt drugiej' }] }),
+    )
+
+    const wrapper = await mountContactView()
+    pilgrimageState.id = 'p2'
+    await flushPromises()
+    resolveFirst({ ok: true, data: [{ id: 'c1', pilgrimage: 'p1', name: 'Kontakt pierwszej' }] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Kontakt drugiej')
+    expect(wrapper.text()).not.toContain('Kontakt pierwszej')
+    expect(useOfflineStore().contactsFor('p1')).toEqual([])
+    expect(
+      useOfflineStore()
+        .contactsFor('p2')
+        .map((p) => p.id),
+    ).toEqual(['c2'])
   })
 })

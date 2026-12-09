@@ -19,13 +19,18 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
-import { useOfflineStore } from '@/stores/offline'
+import { OFFLINE_STORAGE_KEY, useOfflineStore } from '@/stores/offline'
 import DocumentsView from '../DocumentsView.vue'
 
-const { repos, sessionState } = vi.hoisted(() => ({
-  repos: { documents: { list: vi.fn() } },
-  sessionState: { isAuthenticated: true },
-}))
+// Stan reaktywny: test może zmienić sesję albo pielgrzymkę, a widok zareaguje jak w aplikacji.
+const { repos, sessionState, pilgrimageState } = await vi.hoisted(async () => {
+  const { reactive } = await import('vue')
+  return {
+    repos: { documents: { list: vi.fn() } },
+    sessionState: reactive({ isAuthenticated: true }),
+    pilgrimageState: reactive({ id: 'p1' }),
+  }
+})
 
 vi.mock('@/stores/session', () => ({
   sessionClient: { authToken: '' },
@@ -38,10 +43,32 @@ vi.mock('@/stores/session', () => ({
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
-  usePilgrimageStore: () => ({ active: { id: 'p1' } }),
+  usePilgrimageStore: () => ({
+    get active() {
+      return { id: pilgrimageState.id }
+    },
+  }),
 }))
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+/** Zamontowane widoki - odmontowujemy po teście, żeby stare watchery nie pobierały danych. */
+const mounted: Array<{ unmount: () => void }> = []
+
+/** Migawka w localStorage zapisana przed utworzeniem store: test widzi dokładnie to, co podano. */
+const seedSnapshot = (documents: unknown[]): void => {
+  localStorage.setItem(
+    OFFLINE_STORAGE_KEY,
+    JSON.stringify({
+      songs: {},
+      prayers: {},
+      lastSyncAt: null,
+      contacts: [],
+      documents,
+      personalSavedAt: null,
+    }),
+  )
+}
 
 async function mountDocumentsView() {
   const router = createRouter({
@@ -73,6 +100,7 @@ async function mountDocumentsView() {
       },
     },
   })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -91,12 +119,20 @@ const pdf: PilgrimageDocument = {
 describe('DocumentsView', () => {
   beforeEach(() => {
     sessionState.isAuthenticated = true
+    pilgrimageState.id = 'p1'
     repos.documents.list.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
   })
 
   afterEach(() => {
+    for (const wrapper of mounted.splice(0)) {
+      try {
+        wrapper.unmount()
+      } catch {
+        /* test mógł już odmontować widok */
+      }
+    }
     delete (window as MutableWindow).cordova
     vi.unstubAllEnvs()
     document.body.innerHTML = ''
@@ -365,7 +401,7 @@ describe('DocumentsView', () => {
   })
 
   it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki dokumentów', async () => {
-    useOfflineStore().savePilgrimageData('p1', { contacts: [], documents: [pdf] })
+    seedSnapshot([pdf])
     repos.documents.list.mockResolvedValue({
       ok: false,
       error: { kind: 'forbidden', message: 'Brak uprawnień do dokumentów.', retryable: false },
@@ -376,14 +412,10 @@ describe('DocumentsView', () => {
     expect(wrapper.text()).toContain('Brak uprawnień do dokumentów.')
     expect(wrapper.text()).not.toContain('Regulamin')
     expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
-    wrapper.unmount()
   })
 
   it('NEGATYWNY: migawka dokumentów innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
-    useOfflineStore().savePilgrimageData('p2', {
-      contacts: [],
-      documents: [{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }],
-    })
+    seedSnapshot([{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }])
     repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()
@@ -391,28 +423,48 @@ describe('DocumentsView', () => {
     expect(wrapper.text()).not.toContain('Dokument innej pielgrzymki')
     expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Brak sieci')
-    wrapper.unmount()
   })
 
-  it('udany odczyt jednej pielgrzymki nie kasuje dokumentów drugiej', async () => {
-    useOfflineStore().savePilgrimageData('p2', {
-      contacts: [],
-      documents: [{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }],
-    })
+  it('udany odczyt zastępuje migawkę poprzedniej pielgrzymki (dane osobowe nie gromadzą się)', async () => {
+    seedSnapshot([{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }])
     repos.documents.list.mockResolvedValue({ ok: true, data: [pdf] })
 
-    const wrapper = await mountDocumentsView()
+    await mountDocumentsView()
 
-    expect(
-      useOfflineStore()
-        .documentsFor('p2')
-        .map((doc) => doc.id),
-    ).toEqual(['d-obcy'])
+    expect(useOfflineStore().documentsFor('p2')).toEqual([])
     expect(
       useOfflineStore()
         .documentsFor('p1')
         .map((doc) => doc.id),
     ).toEqual(['d1'])
-    wrapper.unmount()
+  })
+
+  it('NEGATYWNY: odpowiedź poprzedniej pielgrzymki nie nadpisuje dokumentów po przełączeniu', async () => {
+    let resolveFirst!: (value: unknown) => void
+    repos.documents.list.mockImplementation((id: string) =>
+      id === 'p1'
+        ? new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+        : Promise.resolve({
+            ok: true,
+            data: [{ ...pdf, id: 'd-druga', pilgrimage: 'p2', name: 'Dokument drugiej' }],
+          }),
+    )
+
+    const wrapper = await mountDocumentsView()
+    pilgrimageState.id = 'p2'
+    await flushPromises()
+    resolveFirst({ ok: true, data: [pdf] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Dokument drugiej')
+    expect(wrapper.text()).not.toContain('Regulamin')
+    expect(useOfflineStore().documentsFor('p1')).toEqual([])
+    expect(
+      useOfflineStore()
+        .documentsFor('p2')
+        .map((doc) => doc.id),
+    ).toEqual(['d-druga'])
   })
 })

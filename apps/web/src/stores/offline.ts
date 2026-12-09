@@ -117,15 +117,12 @@ const cleanPeople = (value: unknown): Person[] =>
 const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
   Array.isArray(value) ? value.filter(isPilgrimageDocument).map((doc) => ({ ...doc })) : []
 
-/** Podmienia wpisy jednej pielgrzymki; wpisy pozostałych pielgrzymek zostają nietknięte. */
-const replaceForPilgrimage = <T extends { pilgrimage: string }>(
-  current: T[],
-  pilgrimageId: string,
-  items: T[],
-): T[] => [
-  ...current.filter((item) => item.pilgrimage !== pilgrimageId),
-  ...items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item })),
-]
+/**
+ * Zostawia wyłącznie wpisy jednej pielgrzymki. Migawka danych osobowych nie gromadzi się między
+ * pielgrzymkami: zapis zastępuje poprzednią, jak przed zmianą zakresu (ADR-0072 pkt 5).
+ */
+const onlyPilgrimage = <T extends { pilgrimage: string }>(items: T[], pilgrimageId: string): T[] =>
+  items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item }))
 
 /** Odczyt migawek; uszkodzony albo obcy kształt to pusty stan, nie wyjątek. */
 const readSnapshot = (): OfflineSnapshot => {
@@ -270,32 +267,32 @@ export const useOfflineStore = defineStore('offline', () => {
 
   /**
    * Zapisuje jawnie pobrane dane osobowe jednej pielgrzymki (kontakty, dokumenty) jako migawkę offline.
-   * Podmienia tylko wpisy tej pielgrzymki (ADR-0072 pkt 5). Osobowy znacznik czasu jest niezależny
-   * od `lastSyncAt` (cache API treści).
+   * Zastępuje poprzednią migawkę i zostawia tylko wpisy tej pielgrzymki (ADR-0072 pkt 5). Osobowy
+   * znacznik czasu jest niezależny od `lastSyncAt` (cache API treści).
    */
   const savePilgrimageData = (
     pilgrimageId: string,
     input: { contacts: Person[]; documents: PilgrimageDocument[] },
   ): void => {
     ensureLoaded()
-    contacts.value = replaceForPilgrimage(contacts.value, pilgrimageId, input.contacts)
-    documents.value = replaceForPilgrimage(documents.value, pilgrimageId, input.documents)
+    contacts.value = onlyPilgrimage(input.contacts, pilgrimageId)
+    documents.value = onlyPilgrimage(input.documents, pilgrimageId)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
 
-  /** Podmienia kontakty jednej pielgrzymki; kontakty pozostałych pielgrzymek zostają. */
+  /** Zastępuje kontakty migawką tej pielgrzymki; kontakty innych pielgrzymek znikają z urządzenia. */
   const saveContacts = (pilgrimageId: string, items: Person[]): void => {
     ensureLoaded()
-    contacts.value = replaceForPilgrimage(contacts.value, pilgrimageId, items)
+    contacts.value = onlyPilgrimage(items, pilgrimageId)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
 
-  /** Podmienia dokumenty jednej pielgrzymki; dokumenty pozostałych pielgrzymek zostają. */
+  /** Zastępuje dokumenty migawką tej pielgrzymki; dokumenty innych pielgrzymek znikają z urządzenia. */
   const saveDocuments = (pilgrimageId: string, items: PilgrimageDocument[]): void => {
     ensureLoaded()
-    documents.value = replaceForPilgrimage(documents.value, pilgrimageId, items)
+    documents.value = onlyPilgrimage(items, pilgrimageId)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }

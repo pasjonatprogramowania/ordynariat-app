@@ -121,7 +121,7 @@ const fetchDocuments = async (): Promise<void> => {
     // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0072 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
-      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 5xx); 403 pokazujemy jako błąd.
+      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.
       const saved = result.error.retryable ? readOfflineDocuments(id).filter((doc) => doc.isPublished) : []
       if (saved.length > 0) {
         documents.value = saved

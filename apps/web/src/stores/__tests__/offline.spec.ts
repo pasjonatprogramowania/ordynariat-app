@@ -247,17 +247,27 @@ describe('useOfflineStore', () => {
     expect(offline.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
   })
 
-  it('zapis kontaktów i dokumentów jednej pielgrzymki nie kasuje danych drugiej', () => {
+  it('zapis danych nowej pielgrzymki zastępuje migawkę poprzedniej (dane osobowe nie gromadzą się)', () => {
     const offline = useOfflineStore()
     offline.saveContacts('pil-1', [person({ id: 'c-1' })])
-    offline.saveContacts('pil-2', [person({ id: 'c-2', pilgrimage: 'pil-2', name: 'Anna Druga' })])
     offline.saveDocuments('pil-1', [document({ id: 'd-1' })])
+    offline.saveContacts('pil-2', [person({ id: 'c-2', pilgrimage: 'pil-2', name: 'Anna Druga' })])
     offline.saveDocuments('pil-2', [document({ id: 'd-2', pilgrimage: 'pil-2' })])
 
-    expect(offline.contactsFor('pil-1').map((p) => p.id)).toEqual(['c-1'])
+    expect(offline.contactsFor('pil-1')).toEqual([])
+    expect(offline.documentsFor('pil-1')).toEqual([])
     expect(offline.contactsFor('pil-2').map((p) => p.id)).toEqual(['c-2'])
-    expect(offline.documentsFor('pil-1').map((d) => d.id)).toEqual(['d-1'])
     expect(offline.documentsFor('pil-2').map((d) => d.id)).toEqual(['d-2'])
+    expect(offline.contactCount).toBe(1)
+    expect(offline.documentCount).toBe(1)
+  })
+
+  it('zapis odrzuca obce wpisy znalezione w tej samej paczce', () => {
+    const offline = useOfflineStore()
+    offline.saveContacts('pil-1', [person({ id: 'c-1' }), person({ id: 'c-x', pilgrimage: 'pil-2' })])
+
+    expect(offline.contactsFor('pil-1').map((p) => p.id)).toEqual(['c-1'])
+    expect(offline.contactCount).toBe(1)
   })
 
   it('ponowny zapis tej samej pielgrzymki podmienia jej wpisy, nie dopisuje do nich', () => {
