@@ -118,6 +118,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0072](0072-opiekun-odczyt-kontaktow-pielgrzymki.md) | Opiekun grupy czyta książkę kontaktów pielgrzymki | Zatwierdzony | 2026-12-09 |
 | [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Proponowany | 2026-12-08 |
 | [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Proponowany | 2026-12-08 |
+| [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Proponowany | 2026-12-08 |
 | [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zatwierdzony | 2026-12-09 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)

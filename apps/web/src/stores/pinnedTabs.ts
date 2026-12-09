@@ -12,6 +12,7 @@ import {
   availableTabs,
   barTabs,
   effectivePinnedIds,
+  moveTab as moveTabIds,
   nextPinnedIds,
   parsePinnedIds,
   pinScope,
@@ -65,7 +66,7 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
     }
   }
 
-  /** Czy przełącznik da się kliknąć (limit 5, minimum 1, uprawnienia). */
+  /** Czy przełącznik da się kliknąć (limit 7, minimum 1, uprawnienia). */
   function canToggle(id: string): boolean {
     return nextPinnedIds(pinnedIds.value, id, ctx.value).ok
   }
@@ -74,7 +75,7 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
    * Przełącza przypięcie; zapisuje tylko zmianę dozwoloną przez limit i minimum.
    * Świadomy kompromis: zapis to lista widoczna w sesji, więc zakładka chwilowo
    * niedostępna (np. opinia anonimowa przed `loadSettings()` lub offline) wypada
-   * z zapisu i zwalnia miejsce w limicie 5.
+   * z zapisu i zwalnia miejsce w limicie 7.
    */
   function togglePin(id: string): PinChange {
     const change = nextPinnedIds(pinnedIds.value, id, ctx.value)
@@ -83,6 +84,19 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
       persist()
     }
     return change
+  }
+
+  /**
+   * Przesuwa przypięcie na pasku (ADR-0075) i zapisuje nową kolejność. Zwraca `false`,
+   * gdy nic się nie zmieniło. Zapis to lista widoczna w sesji, jak przy `togglePin`.
+   */
+  function moveTab(from: number, to: number): boolean {
+    const current = pinnedIds.value
+    const next = moveTabIds(current, from, to)
+    if (next.every((id, index) => id === current[index])) return false
+    stored.value[scope.value] = next
+    persist()
+    return true
   }
 
   /** Przywraca domyślne przypięcia dla bieżącego zakresu i zapisuje je. */
@@ -97,6 +111,7 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
     availableTabs: availableTabsList,
     canToggle,
     togglePin,
+    moveTab,
     reset,
   }
 })
