@@ -733,6 +733,18 @@
     "toolDocumentsSearching": "Szukam w dokumentach…",
     "toolDocumentsTitle": "Fragmenty dokumentów",
     "toolDocumentsEmpty": "Brak pasujących fragmentów w dokumentach.",
+    "device": {
+      "searching": "Sprawdzam na urządzeniu…",
+      "failed": "Nie udało się sprawdzić na urządzeniu.",
+      "nearbyTitle": "W pobliżu",
+      "nearbyEmpty": "Brak takich punktów na mapie.",
+      "distanceMeters": "{value} m",
+      "distanceKm": "{value} km",
+      "dayLabel": "Dziś: dzień {day}",
+      "nextEvent": "Następne: {title} o {time}",
+      "noNextEvent": "Dziś nie ma już wydarzeń w planie.",
+      "openPage": "Otwórz stronę"
+    },
     "toolDocumentsFailed": "Nie udało się przeszukać dokumentów.",
     "documentsTitle": "Moje dokumenty",
     "documentsAdd": "Dodaj dokument",

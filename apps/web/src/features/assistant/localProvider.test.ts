@@ -104,4 +104,44 @@ describe('dostawca lokalny nad workerem (ADR-0064 pkt 2)', () => {
     expect(sent).toHaveLength(1)
     expect((await readAll(result.stream)).at(-1)).toEqual({ type: 'finish', finishReason: 'stop' })
   })
+
+  it('narzędzia z żądania trafiają do workera jako definicje funkcji (ADR-0077)', async () => {
+    const { port, sent } = fakePort()
+    await createLocalProvider(port).chat({
+      model: 'local',
+      messages: [{ role: 'user', content: 'Co dziś?' }],
+      tools: [
+        { name: 'today_plan', description: 'Plan dnia.', parameters: { type: 'object', properties: {} } },
+      ],
+    })
+    expect(sent[0]).toMatchObject({
+      type: 'assistant-chat',
+      tools: [{ type: 'function', function: { name: 'today_plan', description: 'Plan dnia.' } }],
+    })
+  })
+
+  it('wywołanie narzędzia idzie do vue-llm jako fragmenty narzędzia, a odpowiedź kończy się tool-calls', async () => {
+    const { port, sent, emit } = fakePort()
+    const result = await createLocalProvider(port).chat({
+      model: 'local',
+      messages: [{ role: 'user', content: 'Gdzie toaleta?' }],
+    })
+    const id = sent[0]?.type === 'assistant-chat' ? sent[0].id : ''
+    emit({
+      type: 'assistant-tool-call',
+      id,
+      toolCallId: `${id}-0`,
+      name: 'find_nearby_points',
+      args: { category: 'toaleta' },
+    })
+    emit({ type: 'assistant-done', id })
+    const chunks = await readAll(result.stream)
+    expect(chunks).toEqual([
+      { type: 'tool-call-start', toolCallId: `${id}-0`, toolName: 'find_nearby_points' },
+      { type: 'tool-call-delta', toolCallId: `${id}-0`, args: '{"category":"toaleta"}' },
+      { type: 'tool-call-end', toolCallId: `${id}-0` },
+      { type: 'finish', finishReason: 'tool-calls' },
+    ])
+    await expect(result.response).resolves.toEqual({ finishReason: 'tool-calls' })
+  })
 })

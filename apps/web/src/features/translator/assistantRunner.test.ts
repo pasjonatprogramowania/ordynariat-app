@@ -134,3 +134,104 @@ describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
     expect(fake.gates).toHaveLength(0)
   })
 })
+
+describe('wywołania narzędzi w odpowiedzi modelu (ADR-0077)', () => {
+  const offer = (...names: string[]) =>
+    names.map((name) => ({
+      type: 'function' as const,
+      function: { name, description: name, parameters: { type: 'object', properties: {} } },
+    }))
+
+  it('po Stop tekst zostaje, znacznik i JSON nie, a wywołanie narzędzia nie wychodzi', async () => {
+    const fake = fakeGenerator([
+      'Sprawdzę. ',
+      '<tool_c',
+      'all>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
+    ])
+    const { runner, posted } = setup(async () => fake.generator)
+    const run = runner.chat('a', user, 64, offer('find_nearby_points'))
+    await tick()
+    runner.stop('a')
+    await run
+    expect(posted).toEqual([
+      { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
+      { type: 'assistant-done', id: 'a' },
+    ])
+  })
+
+  it('wywołanie zaoferowanego narzędzia wychodzi po naturalnym końcu generacji', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('Sprawdzę. ')
+      options.onText(
+        '<tool_call>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
+      )
+    }
+    const { runner, posted } = setup(async () => generator)
+    await runner.chat('a', user, 64, offer('find_nearby_points'))
+    expect(posted).toEqual([
+      { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
+      {
+        type: 'assistant-tool-call',
+        id: 'a',
+        toolCallId: 'a-0',
+        name: 'find_nearby_points',
+        args: { category: 'toaleta' },
+      },
+      { type: 'assistant-done', id: 'a' },
+    ])
+  })
+
+  it('wywołanie spoza listy zaoferowanych narzędzi kończy się błędem, a nie wisi w pending', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('<tool_call>{"name": "web_search", "arguments": {"query": "msza"}}</tool_call>')
+    }
+    const { runner, posted, ofId } = setup(async () => generator)
+    await runner.chat('a', user, 64, offer('today_plan'))
+    expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({ type: 'assistant-error', code: 'RUNTIME_ERROR' })
+  })
+
+  it('bez listy narzędzi każde wywołanie kończy się błędem', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('<tool_call>{"name": "today_plan", "arguments": {}}</tool_call>')
+    }
+    const { runner, posted, ofId } = setup(async () => generator)
+    await runner.chat('a', user, 64)
+    expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({ type: 'assistant-error', code: 'RUNTIME_ERROR' })
+  })
+
+  it('niedomknięte wywołanie kończy się błędem, nie pustą odpowiedzią', async () => {
+    const fake = fakeGenerator(['<tool_call>{"name": "today_plan"'])
+    const { runner, posted, ofId } = setup(async () => fake.generator)
+    const run = runner.chat('a', user, 64)
+    await tick()
+    runner.stop('a')
+    await run
+    expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({ type: 'assistant-error', code: 'RUNTIME_ERROR' })
+  })
+
+  it('lista narzędzi z żądania trafia do generatora', async () => {
+    const tools = [
+      {
+        type: 'function' as const,
+        function: {
+          name: 'today_plan',
+          description: 'Plan dnia.',
+          parameters: { type: 'object', properties: {} },
+        },
+      },
+    ]
+    let received: unknown = 'brak'
+    const runner = createAssistantRunner({
+      load: async () => async (_messages, options) => {
+        received = options.tools
+      },
+      post: () => {},
+      classify: () => 'RUNTIME_ERROR',
+    })
+    await runner.chat('a', user, 64, tools)
+    expect(received).toEqual(tools)
+  })
+})
