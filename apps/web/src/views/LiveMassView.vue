@@ -216,7 +216,7 @@ onMounted(checkModels)
     </q-banner>
     <q-banner
       v-else-if="!modelsReady && status !== 'downloading'"
-      class="bg-warning text-dark q-mb-md"
+      class="bg-warning text-white q-mb-md"
       role="status"
       data-testid="live-mass-missing-banner"
     >
