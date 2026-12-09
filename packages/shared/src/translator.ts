@@ -5,7 +5,7 @@
  * wiadomości, normalizacja tekstu OCR, dzielenie na fragmenty oraz bezpieczna
  * walidacja plików i adresów wag. Zero zależności od Vue i DOM.
  */
-import type { AssistantChatMessage } from './assistant.js'
+import type { AssistantChatMessage, AssistantToolSpec } from './assistant.js'
 import type { LiveSourceLang, LiveSubtitle } from './liveTranslation.js'
 import { z } from 'zod'
 import type { OcrQualityLevel } from './ocrQuality.js'
@@ -119,7 +119,14 @@ export interface StoredModelsMeta {
 export type TranslatorWorkerRequest =
   | { type: 'check-cache' }
   /** Asystent na wspólnym Qwen3 weryfikatora (ADR-0064 pkt 2); tylko z cache, bez pobierania. */
-  | { type: 'assistant-chat'; id: string; messages: AssistantChatMessage[]; maxNewTokens: number }
+  | {
+      type: 'assistant-chat'
+      id: string
+      messages: AssistantChatMessage[]
+      maxNewTokens: number
+      /** Narzędzia lokalne (ADR-0072). Bez `web_search`: rozmowa w trybie lokalnym nie opuszcza urządzenia (ADR-0064). */
+      tools?: AssistantToolSpec[]
+    }
   | { type: 'assistant-stop'; id: string }
   | { type: 'download-models' }
   | { type: 'clear-models' }
@@ -158,6 +165,13 @@ export type TranslatorWorkerResponse =
   | { type: 'assistant-delta'; id: string; text: string }
   | { type: 'assistant-done'; id: string }
   | { type: 'assistant-error'; id: string; code: AssistantErrorCode; message: string }
+  | {
+      type: 'assistant-tool-call'
+      id: string
+      toolCallId: string
+      name: string
+      args: Record<string, unknown>
+    }
   | {
       type: 'cache-status'
       ocrCached: boolean

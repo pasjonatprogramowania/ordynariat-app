@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   ASSISTANT_CONSENT_VERSION,
   DEFAULT_ASSISTANT_SETTINGS,
+  cutAtToolCall,
+  holdPartialToolTag,
   openRouterReady,
   parseAssistantSettings,
+  parseToolCallBlocks,
   toAssistantChatMessages,
+  toAssistantToolSpecs,
   visibleAssistantText,
 } from './assistant'
 
@@ -70,7 +74,7 @@ describe('tekst modelu lokalnego bez bloku myślenia (ADR-0064 pkt 2)', () => {
 })
 
 describe('wiadomości dla modelu lokalnego', () => {
-  it('zamienia treść z częściami na tekst i pomija wiadomości narzędzi', () => {
+  it('zamienia treść z częściami na tekst i przekazuje wyniki narzędzi', () => {
     expect(
       toAssistantChatMessages([
         { role: 'system', content: 'Bądź zwięzły.' },
@@ -87,7 +91,102 @@ describe('wiadomości dla modelu lokalnego', () => {
     ).toEqual([
       { role: 'system', content: 'Bądź zwięzły.' },
       { role: 'user', content: 'Kiedy msza?' },
+      { role: 'tool', content: '{"x":1}' },
       { role: 'assistant', content: 'O 9:00.' },
     ])
+  })
+})
+
+describe('wywołania narzędzi w modelu lokalnym (ADR-0072)', () => {
+  it('przekazuje wywołania modelu i wyniki zgodnie z szablonem Qwen3', () => {
+    expect(
+      toAssistantChatMessages([
+        { role: 'user', content: 'Gdzie toaleta?' },
+        {
+          role: 'assistant',
+          content: 'Sprawdzę.',
+          toolCalls: [{ name: 'find_nearby_points', args: { category: 'toaleta' } }],
+        },
+        { role: 'tool', content: '{"points":[]}' },
+      ]),
+    ).toEqual([
+      { role: 'user', content: 'Gdzie toaleta?' },
+      {
+        role: 'assistant',
+        content: 'Sprawdzę.',
+        tool_calls: [
+          { type: 'function', function: { name: 'find_nearby_points', arguments: { category: 'toaleta' } } },
+        ],
+      },
+      { role: 'tool', content: '{"points":[]}' },
+    ])
+  })
+
+  it('brak argumentów zamienia na pusty obiekt', () => {
+    expect(
+      toAssistantChatMessages([
+        { role: 'assistant', content: '', toolCalls: [{ name: 'today_plan', args: undefined }] },
+      ]),
+    ).toEqual([
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [{ type: 'function', function: { name: 'today_plan', arguments: {} } }],
+      },
+    ])
+  })
+
+  it('definicje narzędzi w formacie funkcji (type: function)', () => {
+    const parameters = { type: 'object', properties: {}, additionalProperties: false }
+    expect(toAssistantToolSpecs([{ name: 'today_plan', description: 'Plan dnia.', parameters }])).toEqual([
+      { type: 'function', function: { name: 'today_plan', description: 'Plan dnia.', parameters } },
+    ])
+  })
+
+  it('odczytuje wywołanie z tagami Qwen3 i pomija blok myślenia', () => {
+    expect(
+      parseToolCallBlocks(
+        '<think>\n\n</think>\n\nSprawdzę.\n<tool_call>\n{"name": "today_plan", "arguments": {}}\n</tool_call>',
+      ),
+    ).toEqual({ calls: [{ name: 'today_plan', arguments: {} }], valid: true })
+  })
+
+  it('brak argumentów daje pusty obiekt, a dwa wywołania dają dwa wpisy', () => {
+    expect(
+      parseToolCallBlocks(
+        '<tool_call>{"name": "today_plan"}</tool_call><tool_call>{"name": "open_page", "arguments": {"page": "mapa"}}</tool_call>',
+      ),
+    ).toEqual({
+      calls: [
+        { name: 'today_plan', arguments: {} },
+        { name: 'open_page', arguments: { page: 'mapa' } },
+      ],
+      valid: true,
+    })
+  })
+
+  it('zwykła odpowiedź bez wywołań jest poprawna i pusta', () => {
+    expect(parseToolCallBlocks('Msza o 9:00.')).toEqual({ calls: [], valid: true })
+  })
+
+  it('niepoprawny JSON, niezamknięty tag i zła postać argumentów są nieważne', () => {
+    expect(parseToolCallBlocks('<tool_call>{"name": "today_plan"</tool_call>').valid).toBe(false)
+    expect(parseToolCallBlocks('<tool_call>{"name": "today_plan"}').valid).toBe(false)
+    expect(parseToolCallBlocks('<tool_call>{"name": "today_plan", "arguments": "x"}</tool_call>').valid).toBe(
+      false,
+    )
+    expect(parseToolCallBlocks('<tool_call>{"name": ""}</tool_call>').valid).toBe(false)
+  })
+
+  it('tekst przed wywołaniem zostaje, znaczniki nie trafiają do dymka', () => {
+    expect(cutAtToolCall('Sprawdzę.<tool_call>{"name": "x"}</tool_call>')).toBe('Sprawdzę.')
+    expect(cutAtToolCall('Bez narzędzi.')).toBe('Bez narzędzi.')
+  })
+
+  it('nie pokazuje początku znacznika, który dopiero przychodzi w strumieniu', () => {
+    expect(holdPartialToolTag('Sprawdzę. <too')).toBe('Sprawdzę. ')
+    expect(holdPartialToolTag('Sprawdzę. <')).toBe('Sprawdzę. ')
+    expect(holdPartialToolTag('a < b')).toBe('a < b')
+    expect(holdPartialToolTag('Gotowe.')).toBe('Gotowe.')
   })
 })
