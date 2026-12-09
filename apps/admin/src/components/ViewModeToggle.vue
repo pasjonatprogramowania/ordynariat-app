@@ -67,7 +67,7 @@ const onKeydown = (event: KeyboardEvent): void => {
   border-radius: 12px;
   background: var(--q-primary);
   color: var(--q-chat-bubble-out-text);
-  font-size: 1rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
   cursor: pointer;
