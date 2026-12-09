@@ -1,5 +1,5 @@
 /**
- * Wznawianie przerwanego pliku modelu przez nagłówek `Range` (ADR-0074 pkt 7).
+ * Wznawianie przerwanego pliku modelu przez nagłówek `Range` (ADR-0073 pkt 7).
  *
  * Bajty pliku trafiają do osobnego cache segmentami (domyślnie 8 MB) już w trakcie
  * pobierania, razem z ETag — w pamięci jest najwyżej jeden niepełny segment. Po zerwaniu

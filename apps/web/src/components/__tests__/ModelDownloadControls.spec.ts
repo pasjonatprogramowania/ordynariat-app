@@ -10,7 +10,7 @@ import ModelDownloadControls from '../ModelDownloadControls.vue'
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
-describe('ModelDownloadControls (ADR-0074)', () => {
+describe('ModelDownloadControls (ADR-0073)', () => {
   let sent: TranslatorWorkerRequest[]
   let reply: (msg: TranslatorWorkerResponse) => void
 

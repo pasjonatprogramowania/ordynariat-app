@@ -13,7 +13,7 @@ import type { LocalModelStatus } from './useLocalAssistantModel'
 defineProps<{ status: LocalModelStatus; error: string }>()
 const emit = defineEmits<{ download: [] }>()
 const { t } = useI18n()
-// Postęp i przyciski pobierania ze wspólnego store (ADR-0074).
+// Postęp i przyciski pobierania ze wspólnego store (ADR-0073).
 const downloads = useModelDownloadsStore()
 const downloadShown = computed(() =>
   ['downloading', 'paused', 'error'].includes(downloads.jobs.verifier.state),

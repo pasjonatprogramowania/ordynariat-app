@@ -116,7 +116,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0070](0070-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Zatwierdzony | 2026-12-07 |
 | [0071](0071-rag-v1-indeks-pelnotekstowy.md) | RAG v1 — indeks pełnotekstowy Orama bez embeddingów | Proponowany | 2026-12-06 |
 | [0072](0072-opiekun-odczyt-kontaktow-pielgrzymki.md) | Opiekun grupy czyta książkę kontaktów pielgrzymki | Zatwierdzony | 2026-12-09 |
-| [0074](0074-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Proponowany | 2026-12-08 |
+| [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Proponowany | 2026-12-08 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

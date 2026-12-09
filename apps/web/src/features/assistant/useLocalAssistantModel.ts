@@ -92,7 +92,7 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
     status.value = 'checking'
     send({ type: 'check-cache' })
   }
-  // Pobieranie żyje w store (ADR-0074); tu tylko odzwierciedlamy przejścia jego stanu.
+  // Pobieranie żyje w store (ADR-0073); tu tylko odzwierciedlamy przejścia jego stanu.
   const downloads = useModelDownloadsStore()
   const download = (): void => {
     error.value = ''

@@ -262,7 +262,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     downloads.start('verifier')
   }
 
-  // Pobieranie żyje w store (ADR-0074): kompozycja tylko odzwierciedla jego stan,
+  // Pobieranie żyje w store (ADR-0073): kompozycja tylko odzwierciedla jego stan,
   // reagując na przejścia (nie na stan zastany przy montowaniu widoku).
   const downloads = useModelDownloadsStore()
   const followDownload = (kind: ModelDownloadKind, onDone: (job: ModelDownloadJob) => void): void => {

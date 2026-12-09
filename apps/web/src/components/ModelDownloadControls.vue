@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Postęp pobierania modelu offline z przyciskami Zatrzymaj / Wznów / Przerwij (ADR-0074).
+ * Postęp pobierania modelu offline z przyciskami Zatrzymaj / Wznów / Przerwij (ADR-0073).
  * Stan czyta ze store, więc po zmianie widoku pokazuje bieżący postęp.
  */
 import { computed, ref } from 'vue'

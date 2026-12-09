@@ -23,7 +23,7 @@ function fakeWorker() {
 }
 
 const setup = () => {
-  // Pobieranie idzie przez store z osobnym workerem (ADR-0074).
+  // Pobieranie idzie przez store z osobnym workerem (ADR-0073).
   setActivePinia(createPinia())
   const downloads = fakeWorker()
   useModelDownloadsStore().setWorkerFactory(() => downloads.worker)

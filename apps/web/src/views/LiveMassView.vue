@@ -45,7 +45,7 @@ const {
 const modelsExpanded = ref(true)
 watch(modelsReady, (ready) => (modelsExpanded.value = !ready), { immediate: true })
 
-// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0074).
+// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0073).
 const downloads = useModelDownloadsStore()
 const downloadShown = computed(() => ['downloading', 'paused', 'error'].includes(downloads.jobs.live.state))
 

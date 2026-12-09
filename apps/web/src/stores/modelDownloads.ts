@@ -1,5 +1,5 @@
 /**
- * Pobieranie modeli offline w tle (ADR-0074).
+ * Pobieranie modeli offline w tle (ADR-0073).
  *
  * Store jest właścicielem jednego workera pobierania, więc zmiana widoku nie przerywa
  * pobierania, a postęp widać po powrocie na dowolny ekran modelu. Naraz trwa jedno pobranie.

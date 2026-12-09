@@ -1,4 +1,4 @@
-# ADR-0074: Pobieranie modeli offline w tle (Zatrzymaj, Wznów, Przerwij)
+# ADR-0073: Pobieranie modeli offline w tle (Zatrzymaj, Wznów, Przerwij)
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08

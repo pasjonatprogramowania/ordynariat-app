@@ -50,7 +50,7 @@ const {
   clearVerifier,
 } = useLocalTranslator()
 
-// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0074).
+// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0073).
 const downloads = useModelDownloadsStore()
 const downloadShown = (kind: 'translator' | 'verifier'): boolean =>
   ['downloading', 'paused', 'error'].includes(downloads.jobs[kind].state)
