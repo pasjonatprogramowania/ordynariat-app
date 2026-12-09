@@ -4,6 +4,11 @@
  * zdefiniować jawnie - inaczej karty i szuflada są przezroczyste.
  */
 :root {
+  /* Skala typograficzna (audyt #414, reguła 5): 12 / 14 / 16 / 24 px jako rem. */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.5rem;
   --q-background: #d2d1cb;
   --q-surface: #d9d8d2;
   --q-sidebar: #d9d8d2;
@@ -255,7 +260,7 @@ body.body--dark .bg-warning {
 /* iOS Safari auto-zoom oraz minimalna czytelność pól formularza na wszystkich ekranach. */
 .q-field__native,
 .q-field__input {
-  font-size: max(16px, 0.875rem);
+  font-size: max(16px, var(--fs-sm));
 }
 
 /* Filtry mapy, checkboxy tabel i inne kontrolki dotykowe: minimum 44 px. */
@@ -424,7 +429,7 @@ body.body--dark .admin-dialog-actions {
 .q-table thead th {
   white-space: nowrap !important;
   vertical-align: middle !important;
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -434,7 +439,7 @@ body.body--dark .admin-dialog-actions {
 
 .q-table tbody td {
   vertical-align: middle !important;
-  font-size: 0.9375rem;
+  font-size: var(--fs-md);
 }
 
 .q-table tbody td.text-right {
@@ -766,20 +771,20 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 .chat-msg--other .q-message-name {
   color: var(--q-chat-author);
   font-weight: 600;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   margin-bottom: 2px;
 }
 
 .chat-msg--other .q-message-stamp {
   color: var(--q-chat-meta);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   opacity: 1;
   margin-top: 4px;
 }
 
 .chat-msg--mine .q-message-stamp {
   color: var(--q-chat-meta-out);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   opacity: 1;
   margin-top: 4px;
 }
@@ -817,7 +822,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border: 1px solid var(--q-border);
   background: var(--q-chat-bar);
   color: var(--q-text);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   line-height: 1.2;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
@@ -882,7 +887,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border-radius: 999px;
   border: 0;
   background: transparent;
-  font-size: 1.25rem;
+  font-size: 1.25rem; /* emoji reakcji: glif, nie tekst; zostaje 20 px */
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -941,7 +946,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border: 1px solid var(--q-border);
   background: var(--q-chat-chip-bg);
   color: var(--q-text);
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
@@ -1060,13 +1065,13 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
 }
 
 .chat-room-avatar--small {
   width: 38px;
   height: 38px;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
 }
 
 .chat-room-avatar-dot {
@@ -1110,18 +1115,18 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-room-name {
   font-weight: 600;
-  font-size: 0.98rem;
+  font-size: var(--fs-md);
   min-width: 0;
 }
 
 .chat-room-time {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
   flex-shrink: 0;
 }
 
 .chat-room-preview {
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   color: var(--q-chat-meta);
   white-space: nowrap;
   overflow: hidden;
@@ -1133,7 +1138,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   display: inline-block;
   padding: 1px 6px;
   border-radius: 8px;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   background: var(--q-chat-chip-active-bg);
   color: var(--q-chat-author);
@@ -1149,7 +1154,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   background: var(--q-chat-author);
   color: var(--q-chat-bubble-out-text);
@@ -1188,11 +1193,11 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-room-header-title {
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--fs-md);
 }
 
 .chat-room-header-sub {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
 }
 
@@ -1259,7 +1264,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-msg-author {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--q-chat-author);
   margin: 0 0 2px 6px;
@@ -1298,7 +1303,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   padding: 0 8px !important;
   border-radius: 16px !important;
   gap: 4px;
-  font-size: 0.78rem !important;
+  font-size: var(--fs-xs) !important;
   font-weight: 600;
 }
 
@@ -1418,12 +1423,12 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-reply-quote-author {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
 .chat-reply-quote-text {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   opacity: 0.85;
 }
 
@@ -1434,7 +1439,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-msg-time {
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
 }
 
@@ -1461,7 +1466,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   color: var(--q-text, #171a1b);
   border-radius: 12px;
   padding: 1px 6px;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1492,7 +1497,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1rem;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 
@@ -1514,7 +1519,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border: 1px solid var(--q-border, rgba(0, 0, 0, 0.08));
   border-radius: 12px;
   padding: 6px 12px;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   text-align: center;
   max-width: min(92vw, 460px);
 }
@@ -1524,7 +1529,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   background: transparent;
   color: var(--q-chat-author);
   font-weight: 600;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   padding: 2px 6px;
   margin-top: 2px;
   cursor: pointer;
@@ -1541,7 +1546,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-system-snippet-item {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   color: var(--q-text, #171a1b);
 }
 
@@ -1740,7 +1745,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 .chat-composer-menu .q-item {
   min-height: 44px;
   padding: 2px 10px;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
 }
 
 .chat-composer-menu .q-item__section--avatar {
@@ -1777,7 +1782,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   border-radius: 8px;
   background: transparent;
   color: inherit;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -1834,7 +1839,7 @@ main.q-page:has(.chat-room-page) {
   border-radius: 999px;
   background: var(--q-chat-author);
   color: var(--q-chat-bubble-out-text);
-  font-size: 0.62rem;
+  font-size: 0.62rem; /* licznik: stała geometria 16 px, nie skala tekstu */
   font-weight: 700;
   line-height: 16px;
   text-align: center;
@@ -1864,7 +1869,7 @@ main.q-page:has(.chat-room-page) {
   border-radius: 8px;
   background: transparent;
   color: inherit;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -1896,7 +1901,7 @@ main.q-page:has(.chat-room-page) {
 .chat-room-avatar {
   width: 36px;
   height: 36px;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .chat-new-direct-row .chat-room-avatar {
@@ -1905,15 +1910,15 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-room-name {
-  font-size: 0.92rem;
+  font-size: var(--fs-sm);
 }
 
 .chat-room-preview {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .chat-room-time {
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
 }
 
 .chat-room-header {
@@ -1939,7 +1944,7 @@ main.q-page:has(.chat-room-page) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
 }
 
 .chat-msg-bubble {
@@ -1947,7 +1952,7 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-msg-text {
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .chat-new-divider {
@@ -1961,7 +1966,7 @@ main.q-page:has(.chat-room-page) {
   border-radius: 999px;
   background: var(--q-chat-chip-active-bg);
   color: var(--q-chat-author);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -1976,7 +1981,7 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-composer .q-icon {
-  font-size: 20px;
+  font-size: 20px; /* ikona composera: glif, nie tekst */
 }
 
 .chat-composer-input .q-field__control {
@@ -1984,7 +1989,7 @@ main.q-page:has(.chat-room-page) {
 }
 
 .chat-composer-input .q-field__native {
-  font-size: 16px;
+  font-size: var(--fs-md);
 }
 
 /* Wyrównanie przycisku Wroc do lewej krawedzi (bez wciecia q-layout-padding). */
@@ -2009,7 +2014,7 @@ main.q-page:has(.chat-room-page) {
   border: 1px solid var(--q-border);
   background: var(--q-chat-chip-bg);
   color: var(--q-text);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -2051,7 +2056,7 @@ main.q-page:has(.chat-room-page) {
   border-radius: 999px;
   background: var(--q-chat-chip-bg);
   color: var(--q-text);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -2110,7 +2115,7 @@ main.q-page:has(.chat-room-page) {
 .chat-attendance-status-banner {
   padding: 6px 10px;
   border-radius: 8px;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -2148,12 +2153,12 @@ main.q-page:has(.chat-room-page) {
 @media (max-width: 599.98px) {
   .text-caption,
   .q-item__label--caption {
-    font-size: 0.875rem;
+    font-size: var(--fs-sm);
     line-height: 1.4;
   }
 
   .q-chip {
-    font-size: 0.875rem;
+    font-size: var(--fs-sm);
   }
 
   .q-chip--clickable {
@@ -2165,16 +2170,16 @@ main.q-page:has(.chat-room-page) {
   }
 
   .q-field__counter {
-    font-size: 0.8125rem;
+    font-size: var(--fs-sm);
   }
 
   .chat-room-time,
   .chat-direct-tag {
-    font-size: 0.8125rem;
+    font-size: var(--fs-sm);
   }
 
   .chat-room-preview {
-    font-size: 0.875rem;
+    font-size: var(--fs-sm);
   }
 }
 

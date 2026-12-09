@@ -1678,7 +1678,7 @@ const toggleSystemDetails = (id: string) => {
               ? t('chat.attachmentCaptionPlaceholder', 'Dodaj opis do załącznika (opcjonalnie)…')
               : t('chat.composerPlaceholderShort', 'Napisz wiadomość…')
           "
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="chat-composer-input"
           @keydown="onComposerKeydown"
           @beforeinput="onComposerBeforeInput"
@@ -1867,7 +1867,7 @@ const toggleSystemDetails = (id: string) => {
             data-testid="mention-group-tag"
             :label="t('chat.mentions.groupName', 'Nazwa grupy (np. Autokar 1)')"
             :hint="normalizedGroupTag ? `@${normalizedGroupTag}` : ''"
-            input-style="font-size:16px;"
+            input-style="font-size:max(16px, var(--fs-md));"
           />
           <div class="text-caption chat-muted-text">
             {{ t('chat.mentions.pickMembers', 'Kto należy do grupy:') }}
@@ -1923,7 +1923,7 @@ const toggleSystemDetails = (id: string) => {
             outlined
             dense
             :label="t('chat.poll.question', 'Pytanie ankiety')"
-            input-style="font-size:16px;"
+            input-style="font-size:max(16px, var(--fs-md));"
           />
           <QInput
             v-for="(opt, idx) in pollOptions"
@@ -1932,7 +1932,7 @@ const toggleSystemDetails = (id: string) => {
             outlined
             dense
             :label="`${t('chat.poll.option', 'Opcja')} ${idx + 1}`"
-            input-style="font-size:16px;"
+            input-style="font-size:max(16px, var(--fs-md));"
           />
           <QBtn
             v-if="pollOptions.length < 8"

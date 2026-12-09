@@ -914,7 +914,7 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   line-height: 44px;
-  font-size: 24px;
+  font-size: var(--fs-lg);
 }
 
 /* Atrybucja OSM nie chowa się pod paskiem akcji mapy. */
@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
 .map-list h2 {
   flex: none;
   margin: 0 0 8px;
-  font-size: 1.5rem;
+  font-size: var(--fs-lg);
 }
 
 .map-list-scroll {
@@ -1008,7 +1008,7 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 4px 10px;
   border-radius: 12px;
-  font-size: 1rem;
+  font-size: var(--fs-md);
   cursor: pointer;
 }
 
@@ -1018,7 +1018,7 @@ onBeforeUnmount(() => {
 
 .map-filter-sub {
   padding: 8px 10px 4px;
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--q-text-secondary);

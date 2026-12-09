@@ -197,7 +197,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 <style scoped>
 .utd-search-status,
 .utd-result__secondary {
-  font-size: 16px;
+  font-size: var(--fs-md);
   line-height: 1.45;
 }
 
