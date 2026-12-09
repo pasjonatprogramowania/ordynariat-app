@@ -6,6 +6,8 @@ import {
   holdPartialToolTag,
   openRouterReady,
   parseAssistantSettings,
+  parseNearbyArgs,
+  parseOpenPageArgs,
   parseToolCallBlocks,
   toAssistantChatMessages,
   toAssistantToolSpecs,
@@ -188,5 +190,26 @@ describe('wywołania narzędzi w modelu lokalnym (ADR-0072)', () => {
     expect(holdPartialToolTag('Sprawdzę. <')).toBe('Sprawdzę. ')
     expect(holdPartialToolTag('a < b')).toBe('a < b')
     expect(holdPartialToolTag('Gotowe.')).toBe('Gotowe.')
+  })
+})
+
+describe('argumenty narzędzi od modelu (ADR-0072, AGENTS §8.2)', () => {
+  it('czyta kategorię i limit, a pole o złym typie pomija bez wyjątku', () => {
+    expect(parseNearbyArgs({ category: 'toaleta', limit: 3 })).toEqual({ category: 'toaleta', limit: 3 })
+    expect(parseNearbyArgs({ category: 'sklepy', limit: 'dużo' })).toEqual({ category: 'sklepy' })
+    expect(parseNearbyArgs({ category: 5, limit: 2 })).toEqual({ limit: 2 })
+  })
+
+  it('brak argumentów albo wartość, która nie jest obiektem, daje pusty zestaw', () => {
+    expect(parseNearbyArgs(undefined)).toEqual({})
+    expect(parseNearbyArgs(null)).toEqual({})
+    expect(parseNearbyArgs('toaleta')).toEqual({})
+  })
+
+  it('nazwę strony bierze tylko z tekstowego pola page', () => {
+    expect(parseOpenPageArgs({ page: 'mapa' })).toBe('mapa')
+    expect(parseOpenPageArgs({ page: 7 })).toBeNull()
+    expect(parseOpenPageArgs({})).toBeNull()
+    expect(parseOpenPageArgs(null)).toBeNull()
   })
 })

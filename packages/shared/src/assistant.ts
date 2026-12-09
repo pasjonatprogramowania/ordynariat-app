@@ -160,6 +160,25 @@ export function parseToolCallBlocks(raw: string): ParsedToolCalls {
   return { calls, valid: true }
 }
 
+const nearbyArgsSchema = z.object({
+  category: z.string().optional().catch(undefined),
+  limit: z.number().optional().catch(undefined),
+})
+
+/** Argumenty `find_nearby_points` od modelu: pole o złym typie znika, a nie psuje całe wywołanie. */
+export function parseNearbyArgs(args: unknown): { category?: string; limit?: number } {
+  const parsed = nearbyArgsSchema.safeParse(args ?? {})
+  return parsed.success ? parsed.data : {}
+}
+
+const openPageArgsSchema = z.object({ page: z.string() })
+
+/** Nazwa strony od modelu; cokolwiek innego niż tekst w polu `page` to `null`. */
+export function parseOpenPageArgs(args: unknown): string | null {
+  const parsed = openPageArgsSchema.safeParse(args)
+  return parsed.success ? parsed.data.page : null
+}
+
 /** Tekst przed pierwszym wywołaniem narzędzia; od `<tool_call>` to instrukcja dla aplikacji, nie treść dymka. */
 export function cutAtToolCall(text: string): string {
   const at = text.indexOf(TOOL_OPEN)
