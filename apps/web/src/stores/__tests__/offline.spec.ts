@@ -283,6 +283,19 @@ describe('useOfflineStore', () => {
     expect(offline.documentCount).toBe(1)
   })
 
+  it('kontakty i dokumenty współistnieją także przy odwrotnej kolejności zapisu', () => {
+    const offline = useOfflineStore()
+    offline.saveDocuments('pil-2', [document({ id: 'd-2', pilgrimage: 'pil-2' })])
+    offline.saveContacts('pil-1', [person({ id: 'c-1' })])
+
+    expect(offline.documentsFor('pil-2').map((d) => d.id)).toEqual(['d-2'])
+    expect(offline.documentsFor('pil-1')).toEqual([])
+    expect(offline.contactsFor('pil-1').map((p) => p.id)).toEqual(['c-1'])
+    expect(offline.contactsFor('pil-2')).toEqual([])
+    expect(offline.contactCount).toBe(1)
+    expect(offline.documentCount).toBe(1)
+  })
+
   it('ponowny zapis tej samej pielgrzymki podmienia jej wpisy, nie dopisuje do nich', () => {
     const offline = useOfflineStore()
     offline.saveContacts('pil-1', [person({ id: 'c-1' })])
