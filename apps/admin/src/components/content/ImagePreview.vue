@@ -115,7 +115,7 @@ const open = (): void => {
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.06);
   color: var(--q-primary);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
   text-align: center;
   padding: 8px;
 }

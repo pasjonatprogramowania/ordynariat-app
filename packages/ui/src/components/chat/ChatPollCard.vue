@@ -168,7 +168,7 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-voters {
   margin-top: 4px;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
   line-height: 1.35;
 }
@@ -179,7 +179,7 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-question {
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   line-height: 1.3;
   margin-bottom: 8px;
 }
@@ -237,13 +237,13 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-label {
   flex: 1 1 auto;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.3;
   word-break: break-word;
 }
 
 .chat-poll-count {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   opacity: 0.9;
   flex-shrink: 0;
@@ -282,7 +282,7 @@ const sharePct = (optionId: string): number =>
 .chat-poll-votes-btn {
   min-height: 44px;
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
 }
 
 .chat-poll-dialog {

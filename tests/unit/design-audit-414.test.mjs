@@ -34,9 +34,17 @@ const values = (blocks, prop) => {
   return blocks.flatMap((b) => [...b.matchAll(re)].map((m) => m[1].trim()))
 }
 
+/** Tokeny `--fs-*` z :root (np. 1rem), żeby `var(--fs-md)` dało się przeliczyć na piksele. */
+const FS_TOKENS = Object.fromEntries(
+  [...read('packages/ui/src/styles/quasar-surfaces.css').matchAll(/(--fs-\w+):\s*([\d.]+(?:px|rem))/g)].map(
+    (m) => [m[1], m[2]],
+  ),
+)
+
 /** Piksele (1rem = 16 px). Inne jednostki odrzucamy, żeby zmiana nie przeszła po cichu. */
 const toPx = (value) => {
-  const m = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(value ?? '')
+  const resolved = value?.replace(/var\((--[\w-]+)\)/, (_, name) => FS_TOKENS[name] ?? name)
+  const m = /^(\d+(?:\.\d+)?)(px|rem)$/.exec(resolved ?? '')
   assert.ok(m, `nieobsługiwana wartość: ${value}`)
   return m[2] === 'rem' ? Number(m[1]) * 16 : Number(m[1])
 }

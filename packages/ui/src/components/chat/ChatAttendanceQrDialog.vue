@@ -19,18 +19,32 @@ const image = computed(() => {
   return qr.createDataURL(6, 4)
 })
 
+/** Wartość tokenu trafia do `<style>` okna wydruku tylko jako liczba w rem/px; inaczej wartość zapasowa. */
+const TOKEN_VALUE_RE = /^\d*\.?\d+(?:rem|px)$/
+/** Kopia wartości z quasar-surfaces.css na wypadek, gdyby dokument nie podał poprawnej liczby. */
+const FS_TOKEN_FALLBACK = { '--fs-md': '1rem', '--fs-lg': '1.5rem' }
+
 const print = (): void => {
   if (!image.value) return
   const win = window.open('', '_blank', 'width=420,height=620')
   if (!win) return
   const safeTitle = props.title.replace(/[<>&"]/g, '')
+  // Nowe okno nie ma arkusza aplikacji, więc tokeny --fs-* (rem) przenosimy z dokumentu.
+  // Okno ma własny korzeń 16 px: wydruk ma stały rozmiar, niezależny od skali czcionki w Ustawieniach.
+  const docStyle = getComputedStyle(document.documentElement)
+  const tokens = Object.entries(FS_TOKEN_FALLBACK)
+    .map(([name, fallback]) => {
+      const value = docStyle.getPropertyValue(name).trim()
+      return `${name}:${TOKEN_VALUE_RE.test(value) ? value : fallback}`
+    })
+    .join(';')
   win.document.write(
     '<html lang="pl"><head><meta charset="utf-8">' +
-      `<title>${safeTitle}</title></head>` +
+      `<title>${safeTitle}</title><style>:root{${tokens}}</style></head>` +
       '<body style="text-align:center;font-family:Poppins,sans-serif">' +
-      `<h2 style="font-size:18px">${safeTitle}</h2>` +
+      `<h2 style="font-size:var(--fs-md)">${safeTitle}</h2>` +
       `<img src="${image.value}" alt="Kod QR obecności" style="width:320px;height:320px">` +
-      `<p style="font-size:20px;font-weight:700">${qrValue}</p>` +
+      `<p style="font-size:var(--fs-lg);font-weight:700">${qrValue}</p>` +
       '<p>Zeskanuj kod w aplikacji, aby potwierdzić obecność.</p>' +
       '</body></html>',
   )

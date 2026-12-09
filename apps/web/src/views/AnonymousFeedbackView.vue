@@ -248,7 +248,7 @@ const submit = async (): Promise<void> => {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
 }
 </style>

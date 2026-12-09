@@ -48,7 +48,7 @@ const copy = async (event: MouseEvent): Promise<void> => {
 <style scoped>
 .assistant-markdown__done {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
 }
 </style>
@@ -70,7 +70,7 @@ const copy = async (event: MouseEvent): Promise<void> => {
   background: var(--q-chat-bar);
   color: var(--q-chat-bubble-in-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .assistant-code__copy:focus-visible {
   outline: 2px solid var(--q-primary);
@@ -84,7 +84,7 @@ const copy = async (event: MouseEvent): Promise<void> => {
   background: var(--q-chat-chip-bg);
 }
 .assistant-markdown code {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .vue-llm-markdown > :first-child {
   margin-top: 0;

@@ -383,7 +383,7 @@ onMounted(checkModels)
   overscroll-behavior: contain;
 }
 .utd-live-source {
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

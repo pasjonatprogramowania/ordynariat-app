@@ -125,7 +125,7 @@ const { t } = useChatText()
 }
 
 .chat-action-btn :deep(.block) {
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   line-height: 1.1;
 }
 
@@ -149,7 +149,6 @@ const { t } = useChatText()
 
   .chat-action-btn :deep(.block) {
     overflow: hidden;
-    font-size: 0.75rem;
     line-height: 1.1;
     text-overflow: ellipsis;
     white-space: nowrap;

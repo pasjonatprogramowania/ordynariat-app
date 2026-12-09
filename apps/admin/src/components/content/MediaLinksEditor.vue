@@ -359,7 +359,7 @@ const onFilePicked = (value: File | File[] | null): void => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
 }
 
 body.body--dark .media-links-editor__file {
