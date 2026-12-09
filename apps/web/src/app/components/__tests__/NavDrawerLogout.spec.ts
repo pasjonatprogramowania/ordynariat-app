@@ -17,6 +17,7 @@ import {
   QSeparator,
   Quasar,
 } from 'quasar'
+import { createPinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
@@ -64,7 +65,8 @@ const mountDrawer = async (): Promise<VueWrapper> => {
   const mounted = mount(NavDrawer, {
     attachTo: document.body,
     global: {
-      plugins: [Quasar, i18n],
+      // Szuflada czyta kolejność z store `menuTabs` (ADR-0074), więc potrzebuje Pinii.
+      plugins: [Quasar, i18n, createPinia()],
       components: {
         QBtn,
         QCard,
