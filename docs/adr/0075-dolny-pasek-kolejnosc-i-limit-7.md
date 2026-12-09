@@ -1,4 +1,4 @@
-# ADR-0076: Dolny pasek — kolejność przypiętych zakładek i limit 7
+# ADR-0075: Dolny pasek — kolejność przypiętych zakładek i limit 7
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08
@@ -70,6 +70,6 @@ Przyjmujemy:
 ## Powiązane
 
 - Issues: #433 (ta decyzja), #365 (przypinanie zakładek)
-- **ADR-0049 pkt 7** (kolejność dolnego paska = kolejność szuflady `NavDrawer.vue`, status Zatwierdzony) jest **częściowo zastąpiony** przez pkt 2 tej decyzji. Status ADR-0049 nie jest zmieniany w tym PR: zatwierdzonego ADR nie edytujemy bez decyzji właściciela (AGENTS.md § 10.1). Do decyzji: oznaczenie ADR-0049 jako częściowo zastąpionego przez ADR-0076.
+- **ADR-0049 pkt 7** (kolejność dolnego paska = kolejność szuflady `NavDrawer.vue`, status Zatwierdzony) jest **częściowo zastąpiony** przez pkt 2 tej decyzji. Status ADR-0049 nie jest zmieniany w tym PR: zatwierdzonego ADR nie edytujemy bez decyzji właściciela (AGENTS.md § 10.1). Do decyzji: oznaczenie ADR-0049 jako częściowo zastąpionego przez ADR-0075.
 - **ADR-0048 pkt 9** opisuje UI słowami „piąta zakładka BottomNav”. To opis stanu sprzed tej decyzji i nie jest zmieniany.
 - Dokumentacja: komentarz przy `PINNED_TABS_MAX` w `apps/web/src/app/navTabs.ts` (aktualizowany w tym PR).

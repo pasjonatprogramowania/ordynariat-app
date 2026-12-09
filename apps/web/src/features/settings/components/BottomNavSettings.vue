@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Ustawienia - sekcja „Dolny pasek": wybór zakładek z menu na pasku (issue #365)
- * oraz ich kolejność (ADR-0076). Stan i reguły limitu (7 / 1) żyją w store `pinnedTabs`;
+ * oraz ich kolejność (ADR-0075). Stan i reguły limitu (7 / 1) żyją w store `pinnedTabs`;
  * tu są przełączniki, uchwyty przeciągania i przyciski przesuwania.
  * Lista pokazuje wyłącznie zakładki dostępne dla bieżącej sesji.
  */
@@ -17,7 +17,7 @@ const cardRef = ref<{ $el?: HTMLElement } | null>(null)
 
 const count = computed(() => pinned.barTabs.length)
 const isPinned = (id: string): boolean => pinned.barTabs.some((tab) => tab.id === id)
-/** Przypięte w kolejności paska (zapis, ADR-0076): po tej liście przeciąga się i przesuwa. */
+/** Przypięte w kolejności paska (zapis, ADR-0075): po tej liście przeciąga się i przesuwa. */
 const pinnedTabs = computed(() => pinned.barTabs)
 const availableTabs = computed(() => pinned.availableTabs.filter((tab) => !isPinned(tab.id)))
 
@@ -112,7 +112,7 @@ const changePin = (id: string): void => {
         :style="dragging === index ? { transform: `translateY(${offset}px)` } : undefined"
         :data-testid="`settings-bottom-nav-row-${tab.id}`"
       >
-        <!-- Uchwyt to tylko mysz i dotyk: poza tabulatorem i ukryty przed czytnikiem; klawiaturę obsługują przyciski „Przesuń w górę” i „Przesuń w dół” (ADR-0076). -->
+        <!-- Uchwyt to tylko mysz i dotyk: poza tabulatorem i ukryty przed czytnikiem; klawiaturę obsługują przyciski „Przesuń w górę” i „Przesuń w dół” (ADR-0075). -->
         <q-btn
           flat
           round

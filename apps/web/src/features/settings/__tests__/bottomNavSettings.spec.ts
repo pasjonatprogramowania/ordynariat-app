@@ -93,7 +93,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 5 z 7')
   })
 
-  it('przy siedmiu przypiętych wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego (ADR-0076)', async () => {
+  it('przy siedmiu przypiętych wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego (ADR-0075)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
       JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'tlumacz']),
@@ -178,7 +178,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     )
   })
 
-  it('uchwyt przeciągania jest poza tabulatorem i ukryty przed czytnikiem (klawiaturę obsługują przyciski w górę i w dół, ADR-0076)', async () => {
+  it('uchwyt przeciągania jest poza tabulatorem i ukryty przed czytnikiem (klawiaturę obsługują przyciski w górę i w dół, ADR-0075)', async () => {
     const wrapper = await mountSettings()
     const handle = wrapper.get('[data-testid="settings-bottom-nav-handle-plan"]')
     expect(handle.attributes('tabindex')).toBe('-1')

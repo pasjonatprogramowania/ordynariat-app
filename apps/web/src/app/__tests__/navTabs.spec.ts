@@ -37,12 +37,12 @@ describe('navTabs - jedno źródło prawdy', () => {
     expect(ids).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
   })
 
-  it('limit to 7 zakładek (ADR-0076) i minimum 1', () => {
+  it('limit to 7 zakładek (ADR-0075) i minimum 1', () => {
     expect(PINNED_TABS_MAX).toBe(7)
     expect(PINNED_TABS_MIN).toBe(1)
   })
 
-  it('kolejność paska wynika z zapisu, nie z kolejności menu (ADR-0076)', () => {
+  it('kolejność paska wynika z zapisu, nie z kolejności menu (ADR-0075)', () => {
     const ids = barTabs(['chat', 'plan', 'modlitwy'], member).map((t) => t.id)
     expect(ids).toEqual(['chat', 'plan', 'modlitwy'])
   })
@@ -199,7 +199,7 @@ describe('effectivePinnedIds - lista widoczna w sesji', () => {
     expect(effectivePinnedIds(['plan'], guest)).toEqual(['modlitwy', 'spiewnik'])
   })
 
-  it('zwraca zakładki w kolejności zapisu (ADR-0076)', () => {
+  it('zwraca zakładki w kolejności zapisu (ADR-0075)', () => {
     expect(effectivePinnedIds(['chat', 'modlitwy'], member)).toEqual(['chat', 'modlitwy'])
   })
 

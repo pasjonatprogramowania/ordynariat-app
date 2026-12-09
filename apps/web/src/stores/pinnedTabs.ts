@@ -87,7 +87,7 @@ export const usePinnedTabsStore = defineStore('pinnedTabs', () => {
   }
 
   /**
-   * Przesuwa przypięcie na pasku (ADR-0076) i zapisuje nową kolejność. Zwraca `false`,
+   * Przesuwa przypięcie na pasku (ADR-0075) i zapisuje nową kolejność. Zwraca `false`,
    * gdy nic się nie zmieniło. Zapis to lista widoczna w sesji, jak przy `togglePin`.
    */
   function moveTab(from: number, to: number): boolean {

@@ -1,5 +1,5 @@
 /**
- * Przeciąganie uchwytem w liście przypiętych zakładek (ADR-0076).
+ * Przeciąganie uchwytem w liście przypiętych zakładek (ADR-0075).
  *
  * Zdarzenia wskaźnika działają myszą i dotykiem. Uchwyt ma `touch-action: none`,
  * więc przewijanie listy działa poza nim. Wiersz podąża za palcem, a kolejność
