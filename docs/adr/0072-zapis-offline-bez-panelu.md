@@ -56,6 +56,11 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
 5. **Dane osobowe bez zmiany zasad.** Kontakty i dokumenty trafiają do migawki wyłącznie wtedy, gdy
    zalogowany użytkownik otworzy ekran kontaktów lub dokumentów online (tak działa `ContactView`).
    Synchronizacja tła ich nie pobiera. Wylogowanie czyści je (`session.ts`). Gość ich nie zapisuje.
+   **Zakres pielgrzymki:** każdy wpis ma pole `pilgrimage`. Zapis podmienia wyłącznie wpisy pielgrzymki,
+   której dane właśnie pobrano; odczyt zwraca tylko wpisy pielgrzymki wybranej na ekranie. Migawka
+   pojawia się wyłącznie przy błędzie przejściowym (`retryable`: brak sieci, timeout, 429, 5xx). Błąd
+   nieprzejściowy (np. 403) pokazuje komunikat, bez danych z migawki. Wpisy bez pola `pilgrimage`
+   z dawnych migawek są pomijane przy odczycie i wrócą przy następnym otwarciu ekranu online.
    Decyzja zawężona celowo: automatyczne przechowywanie danych osobowych na urządzeniu bez otwarcia
    ekranu wymagałoby osobnej zgody właściciela (ADR-0010).
 
