@@ -39,11 +39,14 @@ describe('pinnedTabs store', () => {
     expect(store.barTabs.map((t) => t.id)).toEqual(['modlitwy', 'spiewnik', 'mapa', 'chat'])
   })
 
-  it('odmawia przypięcia szóstej zakładki i nie zmienia zapisu', () => {
+  it('przypina szóstą i siódmą zakładkę, a ósmej odmawia i nie zmienia zapisu (limit 7)', () => {
     const store = usePinnedTabsStore()
-    expect(store.togglePin('tlumacz')).toEqual({ ok: false, reason: 'max' })
-    expect(localStorage.getItem(KEY)).toBeNull()
-    expect(store.canToggle('tlumacz')).toBe(false)
+    expect(store.togglePin('tlumacz')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz'] })
+    expect(store.togglePin('zapis')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz', 'zapis'] })
+    const before = localStorage.getItem(KEY)
+    expect(store.togglePin('msza')).toEqual({ ok: false, reason: 'max' })
+    expect(localStorage.getItem(KEY)).toBe(before)
+    expect(store.canToggle('msza')).toBe(false)
   })
 
   it('migruje zapis: nieznane identyfikatory są pomijane', () => {
@@ -101,7 +104,7 @@ describe('pinnedTabs store', () => {
 
     session.isAuthenticated = true
     expect(store.barTabs.map((t) => t.id)).toEqual(DEFAULTS)
-    expect(store.togglePin('tlumacz')).toEqual({ ok: false, reason: 'max' })
+    expect(store.togglePin('tlumacz')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz'] })
   })
 
   it('ukryte przypięcie (opinia anonimowa po wyłączeniu funkcji) nie zajmuje miejsca na pasku', () => {
@@ -112,5 +115,35 @@ describe('pinnedTabs store', () => {
       ok: true,
       ids: ['modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'],
     })
+  })
+
+  it('przesunięcie zmienia kolejność paska od razu i zapisuje ją pod kluczem', () => {
+    const store = usePinnedTabsStore()
+    expect(store.moveTab(0, 2)).toBe(true)
+    const expected = ['modlitwy', 'spiewnik', 'plan', 'mapa', 'chat']
+    expect(store.barTabs.map((t) => t.id)).toEqual(expected)
+    expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual(expected)
+  })
+
+  it('kolejność przesunięcia przeżywa ponowne utworzenie store (odświeżenie)', () => {
+    usePinnedTabsStore().moveTab(4, 0)
+    setActivePinia(createPinia())
+    const reloaded = usePinnedTabsStore()
+    expect(reloaded.barTabs.map((t) => t.id)).toEqual(['chat', 'plan', 'modlitwy', 'spiewnik', 'mapa'])
+  })
+
+  it('przesunięcie poza zakresem nic nie zmienia i nie zapisuje', () => {
+    const store = usePinnedTabsStore()
+    expect(store.moveTab(0, 9)).toBe(false)
+    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(store.barTabs.map((t) => t.id)).toEqual(DEFAULTS)
+  })
+
+  it('przesunięcie gościa zapisuje się w jego kluczu i nie rusza zapisu konta', () => {
+    session.isAuthenticated = false
+    const store = usePinnedTabsStore()
+    expect(store.moveTab(0, 1)).toBe(true)
+    expect(JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null')).toEqual(['spiewnik', 'modlitwy'])
+    expect(localStorage.getItem(KEY)).toBeNull()
   })
 })

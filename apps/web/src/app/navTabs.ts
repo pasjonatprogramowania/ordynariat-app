@@ -3,7 +3,8 @@
  * i sekcji „Dolny pasek" w Ustawieniach (issue #365).
  *
  * Moduł jest czysty (bez Vue i Pinii), więc limity i uprawnienia testują się
- * bez routera. Kolejność w tablicy to kolejność menu i kolejność paska.
+ * bez routera. Kolejność w tablicy to kolejność menu i szuflady. Kolejność paska
+ * to kolejność zapisu przypięć, którą użytkownik zmienia w Ustawieniach (ADR-0075).
  */
 
 export type TabAccess = 'public' | 'auth' | 'feedback'
@@ -29,8 +30,12 @@ export interface NavAccessContext {
   feedbackEnabled: boolean
 }
 
-/** Szerokość 360 px mieści maksymalnie pięć pozycji z etykietami (Z-22). */
-export const PINNED_TABS_MAX = 5
+/**
+ * Limit przypięć (ADR-0075). Przy minimum 64 px na zakładkę pięć mieści się w 360 px bez
+ * przewijania; sześć i siedem przewijają pasek poziomo, gdy nie mieszczą się w szerokości
+ * (sześć przewija się poniżej 383 px, siedem poniżej 447 px; Quasar przewija przy przekroczeniu o więcej niż 1 px).
+ */
+export const PINNED_TABS_MAX = 7
 export const PINNED_TABS_MIN = 1
 export const DEFAULT_PINNED_TAB_IDS: readonly string[] = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
 
@@ -180,26 +185,45 @@ export const isTabAvailable = (tab: NavTab, ctx: NavAccessContext): boolean => {
 /**
  * Szuflada zostaje bez zmian: gość widzi pozycje wymagające logowania (prowadzą
  * do ekranu logowania). Wyjątek to opinia anonimowa, pokazywana tylko przy włączonej funkcji.
+ * Ukrycie w szufladzie (ADR-0074) zmienia tylko listę w menu: dostęp i trasa zostają.
  */
-export const isMenuTabVisible = (tab: NavTab, ctx: NavAccessContext): boolean =>
-  tab.access !== 'feedback' || isTabAvailable(tab, ctx)
+export const isMenuTabVisible = (
+  tab: NavTab,
+  ctx: NavAccessContext,
+  hidden: readonly string[] = [],
+): boolean => (tab.access !== 'feedback' || isTabAvailable(tab, ctx)) && !hidden.includes(tab.id)
 
 export const availableTabs = (ctx: NavAccessContext): NavTab[] =>
   NAV_TABS.filter((tab) => isTabAvailable(tab, ctx))
 
-/** Pasek: przypięte i dostępne, w kolejności menu. */
+/** Pasek: przypięte i dostępne, w kolejności zapisu (ADR-0075). */
 export const barTabs = (pinnedIds: readonly string[], ctx: NavAccessContext): NavTab[] =>
-  NAV_TABS.filter((tab) => pinnedIds.includes(tab.id) && isTabAvailable(tab, ctx))
+  [...new Set(pinnedIds)]
+    .map((id) => NAV_TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is NavTab => tab !== undefined && isTabAvailable(tab, ctx))
+
+/**
+ * Przesuwa przypięcie z pozycji `from` na `to` (ADR-0075). Zwraca nową tablicę.
+ * Pozycja poza zakresem albo ta sama pozycja nie zmienia kolejności.
+ */
+export const moveTab = (ids: readonly string[], from: number, to: number): string[] => {
+  const next = [...ids]
+  const inRange = (index: number): boolean => Number.isInteger(index) && index >= 0 && index < ids.length
+  if (from === to || !inRange(from) || !inRange(to)) return next
+  const [moved] = next.splice(from, 1)
+  if (moved !== undefined) next.splice(to, 0, moved)
+  return next
+}
 
 /**
  * Osobny zapis dla gościa i zalogowanego: przypięcia gościa nie zajmują miejsc konta
- * (limit 5 działa na każdej liście z osobna).
+ * (limit 7 działa na każdej liście z osobna).
  */
 export type PinScope = 'member' | 'guest'
 export const pinScope = (ctx: NavAccessContext): PinScope => (ctx.authenticated ? 'member' : 'guest')
 
 /**
- * Lista przypięć widoczna w sesji: tylko dostępne zakładki z zapisu, w kolejności menu.
+ * Lista przypięć widoczna w sesji: tylko dostępne zakładki, w kolejności zapisu (ADR-0075).
  * Gdy żadna nie jest dostępna, wraca do domyślnych dostępnych w tej sesji - pasek nie jest pusty.
  */
 export const effectivePinnedIds = (stored: readonly string[], ctx: NavAccessContext): string[] => {
@@ -234,4 +258,112 @@ export const nextPinnedIds = (current: readonly string[], id: string, ctx: NavAc
   }
   if (current.length >= PINNED_TABS_MAX) return { ok: false, reason: 'max' }
   return { ok: true, ids: [...current, id] }
+}
+
+/**
+ * Menu szuflady (ADR-0074, issue #436): kolejność całego rejestru i ukryte pozycje.
+ * `order` to pełna permutacja rejestru; zakładki niedostępne w sesji zachowują swoje miejsca.
+ */
+export interface MenuPrefs {
+  order: string[]
+  hidden: string[]
+}
+
+export interface MenuSection {
+  key: TabSection
+  tabs: NavTab[]
+}
+
+export type MenuChange = { ok: true; prefs: MenuPrefs } | { ok: false; reason: 'last' | 'unavailable' }
+
+export const DEFAULT_MENU_ORDER: readonly string[] = NAV_TABS.map((tab) => tab.id)
+
+const SECTIONS: readonly TabSection[] = ['general', 'pilgrimage']
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Nieznane identyfikatory pomijane, duplikaty usuwane, brakujące dopisywane w kolejności rejestru. */
+const normalizeOrder = (raw: unknown): string[] => {
+  const known = new Set(DEFAULT_MENU_ORDER)
+  const seen = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && known.has(v)) : []
+  const unique = [...new Set(seen)]
+  return [...unique, ...DEFAULT_MENU_ORDER.filter((id) => !unique.includes(id))]
+}
+
+/** Odczyt zapisu menu. `null`, gdy wartość nie jest obiektem - wtedy obowiązują domyślne. */
+export const parseMenuPrefs = (raw: unknown): MenuPrefs | null => {
+  if (!isRecord(raw)) return null
+  const known = new Set(DEFAULT_MENU_ORDER)
+  const hidden = Array.isArray(raw.hidden)
+    ? [...new Set(raw.hidden.filter((v): v is string => typeof v === 'string' && known.has(v)))]
+    : []
+  return { order: normalizeOrder(raw.order), hidden }
+}
+
+/** Pozycje menu dla sesji (także ukryte), w kolejności `order`, z podziałem na sekcje. */
+export const menuSections = (order: readonly string[], ctx: NavAccessContext): MenuSection[] => {
+  const tabs = order
+    .map((id) => NAV_TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is NavTab => tab !== undefined && isMenuTabVisible(tab, ctx))
+  return SECTIONS.map((key) => ({ key, tabs: tabs.filter((tab) => tab.section === key) }))
+}
+
+/** Ukrycia obowiązujące w sesji: gdy ukryto wszystko (uszkodzony zapis), wracają puste - szuflada nie znika. */
+export const effectiveHidden = (prefs: MenuPrefs, ctx: NavAccessContext): string[] => {
+  const candidates = menuSections(prefs.order, ctx).flatMap((section) => section.tabs.map((tab) => tab.id))
+  if (candidates.every((id) => prefs.hidden.includes(id))) return []
+  return prefs.hidden.filter((id) => candidates.includes(id))
+}
+
+/** Szuflada: sekcje z pozycjami widocznymi po ukryciach obowiązujących w sesji. */
+export const drawerSections = (prefs: MenuPrefs, ctx: NavAccessContext): MenuSection[] => {
+  const hidden = effectiveHidden(prefs, ctx)
+  return menuSections(prefs.order, ctx).map((section) => ({
+    key: section.key,
+    tabs: section.tabs.filter((tab) => !hidden.includes(tab.id)),
+  }))
+}
+
+/**
+ * Ukrycie albo pokazanie pozycji. Ostatnia widoczna pozycja w sesji nie może zostać ukryta,
+ * a pozycja spoza sesji (np. opinia bez włączonej funkcji) nie podlega zmianie.
+ */
+export const setHiddenChange = (
+  prefs: MenuPrefs,
+  id: string,
+  hidden: boolean,
+  ctx: NavAccessContext,
+): MenuChange => {
+  const candidates = menuSections(prefs.order, ctx).flatMap((section) => section.tabs.map((tab) => tab.id))
+  if (!candidates.includes(id)) return { ok: false, reason: 'unavailable' }
+  // Regułę liczymy od ukryć, które UI realnie pokazuje (effectiveHidden), a nie od surowego zapisu.
+  // Ukrycia pozycji spoza sesji zostają w zapisie, żeby wróciły po ponownym włączeniu funkcji.
+  const hiddenNow = effectiveHidden(prefs, ctx)
+  const keptElsewhere = prefs.hidden.filter((x) => !candidates.includes(x))
+  const nextHidden = hidden ? [...new Set([...hiddenNow, id])] : hiddenNow.filter((x) => x !== id)
+  if (hidden && candidates.every((c) => nextHidden.includes(c))) return { ok: false, reason: 'last' }
+  return { ok: true, prefs: { order: prefs.order, hidden: [...keptElsewhere, ...nextHidden] } }
+}
+
+/**
+ * Przesuwa `id` na pozycję `toIndex` wśród `visible` (kolejność sekcji, ta sama co w `order`).
+ * Zakładki spoza `visible` zachowują swoje miejsca w `order`, więc sekcje nie mieszają się.
+ */
+export const reorderVisible = (
+  order: readonly string[],
+  visible: readonly string[],
+  id: string,
+  toIndex: number,
+): string[] => {
+  if (!visible.includes(id)) return [...order]
+  const next = visible.filter((x) => x !== id)
+  next.splice(Math.min(Math.max(toIndex, 0), next.length), 0, id)
+  const slots = order.flatMap((x, i) => (visible.includes(x) ? [i] : []))
+  const result = [...order]
+  slots.forEach((slot, k) => {
+    const moved = next[k]
+    if (moved !== undefined) result[slot] = moved
+  })
+  return result
 }
