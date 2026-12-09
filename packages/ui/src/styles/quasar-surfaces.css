@@ -1771,7 +1771,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 10px;
   border: 0;
   border-radius: 8px;
@@ -1858,7 +1858,7 @@ main.q-page:has(.chat-room-page) {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 10px;
   border: 0;
   border-radius: 8px;
@@ -1931,7 +1931,6 @@ main.q-page:has(.chat-room-page) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 0.95rem;
 }
 
 .chat-room-header-sub {

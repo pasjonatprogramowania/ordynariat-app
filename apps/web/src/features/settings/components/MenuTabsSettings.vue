@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Ustawienia - sekcja „Menu": ukrywanie i kolejność zakładek w szufladzie (ADR-0072, issue #436).
+ * Ustawienia - sekcja „Menu": ukrywanie i kolejność zakładek w szufladzie (ADR-0075, issue #436).
  * Stan i reguły (minimum jedna widoczna pozycja, kolejność w sekcji) żyją w store `menuTabs`.
  * Wiersze to wspólny `ReorderList`; tu są tylko przełączniki i etykiety sekcji.
  */

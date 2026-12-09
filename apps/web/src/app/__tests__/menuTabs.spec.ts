@@ -38,7 +38,7 @@ const sectionIds = (sections: ReturnType<typeof menuSections>, key: 'general' | 
 const candidateIds = (ctx: NavAccessContext): string[] =>
   menuSections(DEFAULT_MENU_ORDER, ctx).flatMap((s) => s.tabs.map((t) => t.id))
 
-describe('menu szuflady - ukrywanie (ADR-0072)', () => {
+describe('menu szuflady - ukrywanie (ADR-0075)', () => {
   it('ukryta zakładka nie wchodzi do sekcji, ale jej trasa i dostęp zostają', () => {
     expect(isMenuTabVisible(tab('plan'), member, ['plan'])).toBe(false)
     expect(isTabAvailable(tab('plan'), member)).toBe(true)
@@ -100,7 +100,7 @@ describe('menu szuflady - ukrywanie (ADR-0072)', () => {
   })
 })
 
-describe('menu szuflady - kolejność (ADR-0072)', () => {
+describe('menu szuflady - kolejność (ADR-0075)', () => {
   it('domyślna kolejność to kolejność rejestru', () => {
     expect(DEFAULT_MENU_ORDER).toEqual(NAV_TABS.map((t) => t.id))
   })

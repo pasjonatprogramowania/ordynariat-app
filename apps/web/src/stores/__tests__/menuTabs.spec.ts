@@ -45,7 +45,7 @@ beforeEach(() => {
   feedback.anonymousEnabled = false
 })
 
-describe('menuTabs store - szuflada (ADR-0072)', () => {
+describe('menuTabs store - szuflada (ADR-0075)', () => {
   it('przy pierwszym uruchomieniu menu jest w kolejności rejestru i nic nie jest ukryte', () => {
     const store = useMenuTabsStore()
     expect(drawerIds(store, 'general')).toEqual(GENERAL)

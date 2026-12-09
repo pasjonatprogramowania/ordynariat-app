@@ -1,4 +1,4 @@
-# ADR-0072: Menu szuflady — ukrywanie i kolejność zakładek
+# ADR-0075: Menu szuflady — ukrywanie i kolejność zakładek
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08

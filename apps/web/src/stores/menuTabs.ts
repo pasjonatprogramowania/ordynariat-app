@@ -1,5 +1,5 @@
 /**
- * Menu szuflady: kolejność i ukrywanie zakładek (ADR-0072, issue #436).
+ * Menu szuflady: kolejność i ukrywanie zakładek (ADR-0075, issue #436).
  *
  * Zapis jest osobny dla gościa i zalogowanego, tak jak przypięcia na pasku (#389).
  * Ukrycie dotyczy tylko szuflady: pasek i trasy zostają bez zmian (`pinnedTabs`).
