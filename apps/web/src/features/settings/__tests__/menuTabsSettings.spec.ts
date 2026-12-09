@@ -50,7 +50,7 @@ beforeEach(() => {
   feedback.anonymousEnabled = false
 })
 
-describe('MenuTabsSettings - sekcja Menu (ADR-0075)', () => {
+describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
   it('pokazuje wszystkie pozycje menu dostępne w sesji w dwóch sekcjach, w kolejności rejestru', async () => {
     const wrapper = await mountSettings()
     expect(groupIds(wrapper, 'general')).toEqual([

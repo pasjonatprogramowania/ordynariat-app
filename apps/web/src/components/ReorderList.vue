@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Lista z uchwytem do przeciągania i przyciskami „w górę / w dół” (ADR-0075, #436; wspólna z #433).
+ * Lista z uchwytem do przeciągania i przyciskami „w górę / w dół” (ADR-0074, #436; wspólna z #433).
  *
  * Komponent nie zna zapisu: emituje `move(id, toIndex)`, a rodzic zmienia kolejność w store.
  * Przeciąganie idzie zdarzeniami wskaźnika, bo przeciąganie HTML5 nie działa dotykiem

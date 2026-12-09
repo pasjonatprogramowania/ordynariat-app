@@ -188,7 +188,7 @@ export const isTabAvailable = (tab: NavTab, ctx: NavAccessContext): boolean => {
 /**
  * Szuflada zostaje bez zmian: gość widzi pozycje wymagające logowania (prowadzą
  * do ekranu logowania). Wyjątek to opinia anonimowa, pokazywana tylko przy włączonej funkcji.
- * Ukrycie w szufladzie (ADR-0075) zmienia tylko listę w menu: dostęp i trasa zostają.
+ * Ukrycie w szufladzie (ADR-0074) zmienia tylko listę w menu: dostęp i trasa zostają.
  */
 export const isMenuTabVisible = (
   tab: NavTab,
@@ -249,7 +249,7 @@ export const nextPinnedIds = (current: readonly string[], id: string, ctx: NavAc
 }
 
 /**
- * Menu szuflady (ADR-0075, issue #436): kolejność całego rejestru i ukryte pozycje.
+ * Menu szuflady (ADR-0074, issue #436): kolejność całego rejestru i ukryte pozycje.
  * `order` to pełna permutacja rejestru; zakładki niedostępne w sesji zachowują swoje miejsca.
  */
 export interface MenuPrefs {

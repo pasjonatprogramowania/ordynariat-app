@@ -57,7 +57,7 @@ const rowIds = (wrapper: ReturnType<typeof mountList>): string[] =>
     .findAll('[data-testid^="reorder-row-"]')
     .map((row) => (row.attributes('data-testid') ?? '').replace('reorder-row-', ''))
 
-describe('ReorderList - lista z uchwytem (ADR-0075)', () => {
+describe('ReorderList - lista z uchwytem (ADR-0074)', () => {
   it('pokazuje wiersze w kolejności items', () => {
     const wrapper = mountList()
     expect(rowIds(wrapper)).toEqual(['a', 'b', 'c'])

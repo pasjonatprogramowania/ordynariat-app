@@ -65,7 +65,7 @@ const mountDrawer = async (): Promise<VueWrapper> => {
   const mounted = mount(NavDrawer, {
     attachTo: document.body,
     global: {
-      // Szuflada czyta kolejność z store `menuTabs` (ADR-0075), więc potrzebuje Pinii.
+      // Szuflada czyta kolejność z store `menuTabs` (ADR-0074), więc potrzebuje Pinii.
       plugins: [Quasar, i18n, createPinia()],
       components: {
         QBtn,

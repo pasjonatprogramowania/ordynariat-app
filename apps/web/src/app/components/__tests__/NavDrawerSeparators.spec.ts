@@ -1,5 +1,5 @@
 /**
- * Separatory między sekcjami szuflady (ADR-0075): tylko między sekcjami, które coś pokazują.
+ * Separatory między sekcjami szuflady (ADR-0074): tylko między sekcjami, które coś pokazują.
  * Ukrycia mogą opróżnić sekcję. Sekcja „ogólna” renderuje też „Zainstaluj aplikację” poza APK,
  * więc bez zakładek nadal liczy się jako pokazana.
  */
@@ -84,7 +84,7 @@ const hideSection = (menu: ReturnType<typeof useMenuTabsStore>, key: 'general' |
   }
 }
 
-describe('NavDrawer: separatory między sekcjami (ADR-0075)', () => {
+describe('NavDrawer: separatory między sekcjami (ADR-0074)', () => {
   it('domyślnie: separator między sekcjami i drugi przed ustawieniami', async () => {
     const { wrapper: mounted } = await mountDrawer()
     expect(separatorCount(mounted)).toBe(2)

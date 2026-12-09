@@ -21,7 +21,7 @@ const inNativeApp = isCordovaApp()
 const confirmLogout = ref(false)
 
 /**
- * Dwie sekcje oddzielone separatorem; kolejność i ukrycia z ustawień menu (ADR-0075).
+ * Dwie sekcje oddzielone separatorem; kolejność i ukrycia z ustawień menu (ADR-0074).
  * Separator tylko między sekcjami, które coś pokazują: ukrycia mogą opróżnić sekcję.
  */
 const sections = computed(() => {

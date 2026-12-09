@@ -1,4 +1,4 @@
-// Menu szuflady: ukrywanie i kolejność zakładek w Ustawieniach (issue #436, ADR-0075).
+// Menu szuflady: ukrywanie i kolejność zakładek w Ustawieniach (issue #436, ADR-0074).
 // Gość testuje bez sesji i bez backendu; zakładki wymagające logowania są widoczne w szufladzie
 // (prowadzą do logowania), więc ukrycie i kolejność działają tak samo dla gościa i konta.
 import type { Locator, Page } from '@playwright/test'
