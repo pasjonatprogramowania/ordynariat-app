@@ -247,6 +247,31 @@ describe('decideGuard - rola opiekuna (ADR-0042)', () => {
   })
 })
 
+describe('decideGuard - trasy tylko dla administratora (ADR-0072)', () => {
+  const opiekun = {
+    authenticated: true,
+    isAdmin: false,
+    isStaff: true,
+    hasContext: false,
+    requiresAdmin: true,
+    requiresContext: false,
+    requiresFullAdmin: true,
+  }
+
+  it('opiekun nie wchodzi na trasę tylko dla administratora → lista pielgrzymek', () => {
+    expect(decideGuard(opiekun, '/opinie')).toEqual({ name: 'admin-pilgrimages' })
+  })
+
+  it('administrator wchodzi na trasę tylko dla administratora', () => {
+    expect(decideGuard({ ...opiekun, isAdmin: true }, '/opinie')).toBeNull()
+  })
+
+  it('trasa opinii anonimowych ma flagę administratora', () => {
+    const feedback = routes.find((route) => route.name === 'admin-feedback')
+    expect(feedback?.meta?.requiresFullAdmin).toBe(true)
+  })
+})
+
 describe('tabela tras - kompletność', () => {
   const titleOf = (key: string): unknown =>
     key.split('.').reduce<unknown>((acc, part) => {

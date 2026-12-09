@@ -1,4 +1,4 @@
-// Dolny pasek: przypinanie i kolejność zakładek w Ustawieniach (issue #365, #433, ADR-0072).
+// Dolny pasek: przypinanie i kolejność zakładek w Ustawieniach (issue #365, #433, ADR-0076).
 // Gość testuje zakładki publiczne bez sesji i bez backendu. Test zalogowany
 // (limit 7, zakładki wymagające logowania) działa na pełnym stosie w CI.
 import type { Locator, Page } from '@playwright/test'
@@ -58,7 +58,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page).toHaveURL(/\/tlumacz$/)
   })
 
-  test('sześć przypiętych: pasek przewija się poziomo w środku, strona nie (ADR-0072)', async ({ page }) => {
+  test('sześć przypiętych: pasek przewija się poziomo w środku, strona nie (ADR-0076)', async ({ page }) => {
     // Gość ma sześć zakładek publicznych, więc limit 7 osiągnie tylko zalogowany (test niżej).
     await page.setViewportSize({ width: 360, height: 640 })
     await page.goto('/ustawienia')
@@ -108,7 +108,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     })
   }
 
-  test('przeciągnięcie uchwytem zmienia kolejność paska od razu i zostaje po odświeżeniu (ADR-0072)', async ({
+  test('przeciągnięcie uchwytem zmienia kolejność paska od razu i zostaje po odświeżeniu (ADR-0076)', async ({
     page,
   }) => {
     await page.goto('/ustawienia')
@@ -118,7 +118,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     // Uchwyt Modlitwy może leżeć pod dolną krawędzią ekranu: przewijamy go do widoku,
     // bo współrzędne myszy poza viewportem trafiają w <html>, a nie w uchwyt.
     await page.getByTestId('settings-bottom-nav-handle-modlitwy').scrollIntoViewIfNeeded()
-    // Tylko uchwyt blokuje przewijanie dotykiem (ADR-0072, pkt 3).
+    // Tylko uchwyt blokuje przewijanie dotykiem (ADR-0076, pkt 3).
     expect(
       await page
         .getByTestId('settings-bottom-nav-handle-modlitwy')
@@ -208,13 +208,13 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   })
 })
 
-// Dotyk: osobny kontekst z hasTouch, żeby CDP wysyłał prawdziwe zdarzenia dotyku (ADR-0072, pkt 3).
+// Dotyk: osobny kontekst z hasTouch, żeby CDP wysyłał prawdziwe zdarzenia dotyku (ADR-0076, pkt 3).
 test.describe('dolny pasek - dotyk (gość)', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
   // CDP (newCDPSession) istnieje tylko w Chromium; w WebKit test pomijamy z jawnym powodem.
   test.skip(({ browserName }) => browserName !== 'chromium', 'Dotyk przez CDP wymaga Chromium')
 
-  test('przeciągnięcie palcem uchwytem zmienia kolejność paska i zostaje po odświeżeniu (ADR-0072)', async ({
+  test('przeciągnięcie palcem uchwytem zmienia kolejność paska i zostaje po odświeżeniu (ADR-0076)', async ({
     page,
   }) => {
     await page.goto('/ustawienia')
@@ -331,7 +331,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await singleLineAndNoOverflow()
   })
 
-  test('siedem przypiętych na 360 px: pasek przewija się poziomo, strona nie (ADR-0072)', async ({
+  test('siedem przypiętych na 360 px: pasek przewija się poziomo, strona nie (ADR-0076)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 })

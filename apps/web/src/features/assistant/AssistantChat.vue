@@ -216,7 +216,7 @@ const confirm = (): void => {
 }
 .assistant-chat__empty-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 24px;
   font-weight: 600;
   color: var(--q-chat-bubble-in-text);
 }

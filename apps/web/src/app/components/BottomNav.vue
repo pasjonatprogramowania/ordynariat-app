@@ -66,7 +66,7 @@ const ariaLabel = (id: string, label: string): string =>
 
 <style scoped>
 /*
- * Minimum 64 px na zakładkę (ADR-0072): pięć rozciąga się na 360 px bez przewijania. Sześć
+ * Minimum 64 px na zakładkę (ADR-0076): pięć rozciąga się na 360 px bez przewijania. Sześć
  * zakładek przewija się poniżej 383 px (6 × 64 = 384; Quasar przewija przy przekroczeniu o
  * więcej niż 1 px), siedem poniżej 447 px (7 × 64 = 448). Przy 360 px początek szóstej
  * zakładki jest widoczny przy krawędzi, więc widać, że są kolejne.

@@ -21,6 +21,10 @@ describe('formatDayMonthYear', () => {
     expect(formatDayMonthYear('2026-05-01T14:30:00')).not.toMatch(/^\d{4}-\d{2}-\d{2}/)
     expect(formatDayMonthYear('2026-05-01T14:30:00')).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
   })
+
+  it('przyjmuje format PocketBase z czasem (spacja zamiast T)', () => {
+    expect(formatDayMonthYear('2026-06-01 10:00:00.000Z')).toBe('01.06.2026')
+  })
 })
 
 describe('formatDateTime', () => {

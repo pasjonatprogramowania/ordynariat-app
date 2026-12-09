@@ -117,7 +117,7 @@ describe('BottomNav', () => {
     expect(store.togglePin('plan')).toMatchObject({ ok: true })
     expect(store.togglePin('tlumacz')).toMatchObject({ ok: true })
     await flushPromises()
-    // Nowa przypięta zakładka trafia na koniec paska, a nie w miejsce z menu (ADR-0072).
+    // Nowa przypięta zakładka trafia na koniec paska, a nie w miejsce z menu (ADR-0076).
     expect(labelsOf(wrapper)).toEqual([
       pl.nav.prayers,
       pl.nav.songbook,
@@ -153,7 +153,7 @@ describe('BottomNav', () => {
     expect(labelsOf(wrapper)).toEqual([pl.nav.prayers, pl.nav.songbook])
   })
 
-  it('pokazuje zakładki w kolejności zapisanej przez użytkownika, nie w kolejności menu (ADR-0072)', async () => {
+  it('pokazuje zakładki w kolejności zapisanej przez użytkownika, nie w kolejności menu (ADR-0076)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
       JSON.stringify(['chat', 'plan', 'modlitwy', 'spiewnik', 'mapa']),
@@ -162,7 +162,7 @@ describe('BottomNav', () => {
     expect(labelsOf(wrapper)).toEqual([pl.nav.chat, pl.nav.plan, pl.nav.prayers, pl.nav.songbook, pl.nav.map])
   })
 
-  it('siedem przypiętych zakładek: wszystkie są na pasku w kolejności zapisu (limit 7, ADR-0072)', async () => {
+  it('siedem przypiętych zakładek: wszystkie są na pasku w kolejności zapisu (limit 7, ADR-0076)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
       JSON.stringify(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan']),

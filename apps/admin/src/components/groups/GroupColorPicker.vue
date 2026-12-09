@@ -37,8 +37,8 @@ const testIdFor = (color: string): string => `admin-group-color-${color.replace(
 
 <style scoped>
 .group-color {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 2px solid rgba(0, 0, 0, 0.25);
   display: flex;

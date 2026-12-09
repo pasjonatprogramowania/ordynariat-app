@@ -4,7 +4,7 @@
  *
  * Moduł jest czysty (bez Vue i Pinii), więc limity i uprawnienia testują się
  * bez routera. Kolejność w tablicy to kolejność menu i szuflady. Kolejność paska
- * to kolejność zapisu przypięć, którą użytkownik zmienia w Ustawieniach (ADR-0072).
+ * to kolejność zapisu przypięć, którą użytkownik zmienia w Ustawieniach (ADR-0076).
  */
 
 export type TabAccess = 'public' | 'auth' | 'feedback'
@@ -31,7 +31,7 @@ export interface NavAccessContext {
 }
 
 /**
- * Limit przypięć (ADR-0072). Przy minimum 64 px na zakładkę pięć mieści się w 360 px bez
+ * Limit przypięć (ADR-0076). Przy minimum 64 px na zakładkę pięć mieści się w 360 px bez
  * przewijania; sześć i siedem przewijają pasek poziomo, gdy nie mieszczą się w szerokości
  * (sześć przewija się poniżej 383 px, siedem poniżej 447 px; Quasar przewija przy przekroczeniu o więcej niż 1 px).
  */
@@ -200,14 +200,14 @@ export const isMenuTabVisible = (tab: NavTab, ctx: NavAccessContext): boolean =>
 export const availableTabs = (ctx: NavAccessContext): NavTab[] =>
   NAV_TABS.filter((tab) => isTabAvailable(tab, ctx))
 
-/** Pasek: przypięte i dostępne, w kolejności zapisu (ADR-0072). */
+/** Pasek: przypięte i dostępne, w kolejności zapisu (ADR-0076). */
 export const barTabs = (pinnedIds: readonly string[], ctx: NavAccessContext): NavTab[] =>
   [...new Set(pinnedIds)]
     .map((id) => NAV_TABS.find((tab) => tab.id === id))
     .filter((tab): tab is NavTab => tab !== undefined && isTabAvailable(tab, ctx))
 
 /**
- * Przesuwa przypięcie z pozycji `from` na `to` (ADR-0072). Zwraca nową tablicę.
+ * Przesuwa przypięcie z pozycji `from` na `to` (ADR-0076). Zwraca nową tablicę.
  * Pozycja poza zakresem albo ta sama pozycja nie zmienia kolejności.
  */
 export const moveTab = (ids: readonly string[], from: number, to: number): string[] => {
@@ -227,7 +227,7 @@ export type PinScope = 'member' | 'guest'
 export const pinScope = (ctx: NavAccessContext): PinScope => (ctx.authenticated ? 'member' : 'guest')
 
 /**
- * Lista przypięć widoczna w sesji: tylko dostępne zakładki, w kolejności zapisu (ADR-0072).
+ * Lista przypięć widoczna w sesji: tylko dostępne zakładki, w kolejności zapisu (ADR-0076).
  * Gdy żadna nie jest dostępna, wraca do domyślnych dostępnych w tej sesji - pasek nie jest pusty.
  */
 export const effectivePinnedIds = (stored: readonly string[], ctx: NavAccessContext): string[] => {
