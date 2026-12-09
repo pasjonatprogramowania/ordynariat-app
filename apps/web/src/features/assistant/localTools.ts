@@ -3,7 +3,13 @@
  * punkty mapy, dzień planu i lista stron. Współrzędne zostają w urządzeniu; model dostaje nazwy i odległości.
  */
 import { defineTool } from 'vue-llm'
-import type { MapPoint, PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import {
+  parseNearbyArgs,
+  parseOpenPageArgs,
+  type MapPoint,
+  type PilgrimageEvent,
+  type PlanDay,
+} from '@ordynariat/shared'
 import { useLibraryStore } from '@/stores/library'
 
 export const FIND_NEARBY_POINTS_TOOL = 'find_nearby_points'
@@ -37,17 +43,22 @@ export type NearbyPointsOutput =
 const DEFAULT_LIMIT = 5
 const MAX_LIMIT = 10
 
+/** Wynik ustalenia pozycji: współrzędne albo powód, dla którego ich nie ma. */
+export type PositionFix = Coordinates | 'denied' | 'unavailable'
+
 /** Najbliższe opublikowane punkty od pozycji urządzenia. Współrzędnych nie zwraca (ADR-0072 pkt 1). */
 export function nearbyPoints(
   points: readonly MapPoint[],
-  position: Coordinates | null,
+  position: PositionFix,
   args: NearbyArgs,
 ): NearbyPointsOutput {
-  if (!position) return { error: 'Brak zgody na lokalizację.' }
+  if (position === 'denied') return { error: 'Brak zgody na lokalizację.' }
+  if (position === 'unavailable') return { error: 'Nie udało się ustalić pozycji.' }
   const published = points.filter((p) => p.isPublished)
   if (published.length === 0) return { error: 'Brak punktów na mapie.' }
   const wanted = args.category?.trim().toLowerCase()
-  const requested = Number.isFinite(args.limit) ? Math.floor(args.limit as number) : DEFAULT_LIMIT
+  const requested =
+    typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.floor(args.limit) : DEFAULT_LIMIT
   const limit = Math.min(MAX_LIMIT, Math.max(1, requested))
   const found = published
     .filter((p) => !wanted || (p.category ?? '').trim().toLowerCase() === wanted)
@@ -123,15 +134,16 @@ export function todayPlan(
 }
 
 const POSITION_TTL_MS = 2 * 60_000
+const PERMISSION_DENIED = 1 // `GeolocationPositionError.PERMISSION_DENIED`
 let lastFix: { at: number; value: Coordinates } | null = null
 
 /**
  * Pozycja urządzenia przez `navigator.geolocation`. Zgodę daje systemowy monit przeglądarki (ADR-0072 pkt 2).
- * Udana pozycja wisi w pamięci modułu 2 minuty; odmowa nie jest zapamiętywana.
+ * Udana pozycja wisi w pamięci modułu 2 minuty; odmowa i inne błędy nie są zapamiętywane.
  */
-export function devicePosition(): Promise<Coordinates | null> {
+export function devicePosition(): Promise<PositionFix> {
   if (lastFix && Date.now() - lastFix.at < POSITION_TTL_MS) return Promise.resolve(lastFix.value)
-  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null)
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve('unavailable')
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -139,19 +151,10 @@ export function devicePosition(): Promise<Coordinates | null> {
         lastFix = { at: Date.now(), value }
         resolve(value)
       },
-      () => resolve(null),
+      (error) => resolve(error.code === PERMISSION_DENIED ? 'denied' : 'unavailable'),
       { timeout: 8000, maximumAge: 0 },
     )
   })
-}
-
-/** Argumenty od modelu są nieufne: czytamy tylko znane pola o oczekiwanym typie. */
-const toNearbyArgs = (args: unknown): NearbyArgs => {
-  const input = (args ?? {}) as { category?: unknown; limit?: unknown }
-  return {
-    category: typeof input.category === 'string' ? input.category : undefined,
-    limit: typeof input.limit === 'number' ? input.limit : undefined,
-  }
 }
 
 export const findNearbyPointsTool = defineTool<NearbyArgs, NearbyPointsOutput>({
@@ -171,7 +174,7 @@ export const findNearbyPointsTool = defineTool<NearbyArgs, NearbyPointsOutput>({
     additionalProperties: false,
   },
   execute: async (args: unknown) =>
-    nearbyPoints(useLibraryStore().mapPoints, await devicePosition(), toNearbyArgs(args)),
+    nearbyPoints(useLibraryStore().mapPoints, await devicePosition(), parseNearbyArgs(args)),
 })
 
 export const todayPlanTool = defineTool<Record<string, never>, TodayPlanOutput>({
@@ -195,7 +198,10 @@ export const openPageTool = defineTool<{ page: string }, { path: string } | { er
     required: ['page'],
     additionalProperties: false,
   },
-  execute: async (args: unknown) => openPagePath(String((args as { page?: unknown } | null)?.page ?? '')),
+  execute: async (args: unknown) => {
+    const page = parseOpenPageArgs(args)
+    return page === null ? { error: 'Nieznana strona.' } : openPagePath(page)
+  },
 })
 
 /** Narzędzia lokalne asystenta (ADR-0072); w trybie lokalnym nie ma obok nich `web_search`. */

@@ -6,6 +6,7 @@ import {
   findNearbyPointsTool,
   nearbyPoints,
   openPagePath,
+  openPageTool,
   todayPlan,
 } from './localTools'
 
@@ -65,8 +66,9 @@ describe('najbliższe punkty (ADR-0072 pkt 1)', () => {
     expect(found({ limit: 0 })).toBe(1)
   })
 
-  it('bez zgody na lokalizację zwraca czytelny błąd, nie listę', () => {
-    expect(nearbyPoints([point()], null, {})).toEqual({ error: 'Brak zgody na lokalizację.' })
+  it('bez zgody albo bez pozycji zwraca czytelny błąd, nie listę', () => {
+    expect(nearbyPoints([point()], 'denied', {})).toEqual({ error: 'Brak zgody na lokalizację.' })
+    expect(nearbyPoints([point()], 'unavailable', {})).toEqual({ error: 'Nie udało się ustalić pozycji.' })
   })
 
   it('pusta mapa to komunikat, a brak dopasowania kategorii to pusta lista', () => {
@@ -150,6 +152,14 @@ describe('otwieranie stron (ADR-0072 pkt 1)', () => {
     expect(openPagePath('constructor')).toEqual({ error: 'Nieznana strona.' })
     expect(openPagePath('../ustawienia')).toEqual({ error: 'Nieznana strona.' })
   })
+
+  it('narzędzie otwórz stronę przyjmuje tylko nazwę z listy', async () => {
+    const context = { toolCallId: 'call-1', signal: new AbortController().signal }
+    expect(await openPageTool.execute?.({ page: 'mapa' }, context)).toEqual({ path: '/mapa' })
+    expect(await openPageTool.execute?.({ page: 'constructor' }, context)).toEqual({
+      error: 'Nieznana strona.',
+    })
+  })
 })
 
 describe('pozycja urządzenia (ADR-0072 pkt 2)', () => {
@@ -158,7 +168,7 @@ describe('pozycja urządzenia (ADR-0072 pkt 2)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('odmowa zgody daje null, a udana pozycja zostaje w pamięci na 2 minuty', async () => {
+  it('odmowa zgody daje „denied”, a udana pozycja zostaje w pamięci na 2 minuty', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 11, 8, 10, 0))
     let calls = 0
@@ -172,13 +182,29 @@ describe('pozycja urządzenia (ADR-0072 pkt 2)', () => {
         },
       },
     })
-    expect(await devicePosition()).toBeNull()
+    expect(await devicePosition()).toBe('denied')
     granted = true
     expect(await devicePosition()).toEqual({ lat: 50.1, lng: 19.9 })
     expect(await devicePosition()).toEqual({ lat: 50.1, lng: 19.9 })
     expect(calls).toBe(2)
     vi.setSystemTime(new Date(2026, 11, 8, 10, 3))
     granted = false
-    expect(await devicePosition()).toBeNull()
+    expect(await devicePosition()).toBe('denied')
+  })
+
+  it('timeout, brak sygnału i brak API to „unavailable”, nie odmowa', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 8, 11, 0))
+    for (const code of [2, 3]) {
+      vi.stubGlobal('navigator', {
+        geolocation: {
+          getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) =>
+            fail({ code } as GeolocationPositionError),
+        },
+      })
+      expect(await devicePosition()).toBe('unavailable')
+    }
+    vi.stubGlobal('navigator', {})
+    expect(await devicePosition()).toBe('unavailable')
   })
 })
