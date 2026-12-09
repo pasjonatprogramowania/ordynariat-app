@@ -136,17 +136,38 @@ describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
 })
 
 describe('wywołania narzędzi w odpowiedzi modelu (ADR-0072)', () => {
-  it('tekst przed wywołaniem idzie do dymka, znacznik i JSON nie, a wywołanie leci osobno', async () => {
+  const offer = (...names: string[]) =>
+    names.map((name) => ({
+      type: 'function' as const,
+      function: { name, description: name, parameters: { type: 'object', properties: {} } },
+    }))
+
+  it('po Stop tekst zostaje, znacznik i JSON nie, a wywołanie narzędzia nie wychodzi', async () => {
     const fake = fakeGenerator([
       'Sprawdzę. ',
       '<tool_c',
       'all>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
     ])
     const { runner, posted } = setup(async () => fake.generator)
-    const run = runner.chat('a', user, 64)
+    const run = runner.chat('a', user, 64, offer('find_nearby_points'))
     await tick()
     runner.stop('a')
     await run
+    expect(posted).toEqual([
+      { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
+      { type: 'assistant-done', id: 'a' },
+    ])
+  })
+
+  it('wywołanie zaoferowanego narzędzia wychodzi po naturalnym końcu generacji', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('Sprawdzę. ')
+      options.onText(
+        '<tool_call>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
+      )
+    }
+    const { runner, posted } = setup(async () => generator)
+    await runner.chat('a', user, 64, offer('find_nearby_points'))
     expect(posted).toEqual([
       { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
       {
@@ -158,6 +179,16 @@ describe('wywołania narzędzi w odpowiedzi modelu (ADR-0072)', () => {
       },
       { type: 'assistant-done', id: 'a' },
     ])
+  })
+
+  it('wywołanie spoza listy zaoferowanych narzędzi kończy się błędem, a nie wisi w pending', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('<tool_call>{"name": "web_search", "arguments": {"query": "msza"}}</tool_call>')
+    }
+    const { runner, posted, ofId } = setup(async () => generator)
+    await runner.chat('a', user, 64, offer('today_plan'))
+    expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({ type: 'assistant-error', code: 'RUNTIME_ERROR' })
   })
 
   it('niedomknięte wywołanie kończy się błędem, nie pustą odpowiedzią', async () => {

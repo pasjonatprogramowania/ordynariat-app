@@ -84,7 +84,14 @@ export function createAssistantRunner(deps: AssistantRunnerDeps) {
       })
       const parsed = parseToolCallBlocks(raw)
       if (!parsed.valid) throw new InvalidToolCallError('niepoprawne wywołanie narzędzia')
+      // Wywołanie spoza listy nie ma wykonawcy w aplikacji i zostałoby w `pending` na zawsze.
+      const offered = new Set((tools ?? []).map((tool) => tool.function.name))
+      if (parsed.calls.some((call) => !offered.has(call.name))) {
+        throw new InvalidToolCallError('wywołanie spoza listy narzędzi')
+      }
       show(cutAtToolCall(visibleAssistantText(raw)))
+      // Po Stop tekst zostaje, ale narzędzi nie uruchamiamy: użytkownik przerwał odpowiedź.
+      if (stop.interrupted) return deps.post({ type: 'assistant-done', id })
       parsed.calls.forEach((call, index) =>
         deps.post({
           type: 'assistant-tool-call',
