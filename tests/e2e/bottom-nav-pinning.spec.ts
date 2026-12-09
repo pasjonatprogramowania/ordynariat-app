@@ -72,30 +72,41 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
-  test('pięć przypiętych mieści się na 360 px bez przewijania, a żadna zakładka nie wychodzi poza pasek', async ({
-    page,
-  }) => {
-    // 360 px: pięć zakładek musi się w nim zmieścić bez przewijania. Z-22 wymaga też 320 px (nieobjęte tym testem, patrz ADR-0072).
-    await page.setViewportSize({ width: 360, height: 640 })
-    await page.goto('/ustawienia')
-    await pinToggle(page, 'tlumacz').click()
-    await pinToggle(page, 'zapisane-offline').click()
-    await pinToggle(page, 'zapis').click()
+  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03 (pięć pozycji bez przewijania).
+  for (const width of [360, 320]) {
+    test(`pięć przypiętych mieści się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 })
+      await page.goto('/ustawienia')
+      await pinToggle(page, 'tlumacz').click()
+      await pinToggle(page, 'zapisane-offline').click()
+      await pinToggle(page, 'zapis').click()
 
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
-    await expect(barTabs(page)).toHaveCount(5)
-    await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--not-scrollable/)
+      await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
+      await expect(barTabs(page)).toHaveCount(5)
+      await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--not-scrollable/)
+      // Z-22-03: scrollWidth <= clientWidth samego paska (nie tylko strony).
+      expect(await page.getByTestId('bottom-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true,
+      )
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-    // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
-    const bar = await page.getByTestId('bottom-nav').boundingBox()
-    expect(bar).not.toBeNull()
-    for (let i = 0; i < 5; i += 1) {
-      const tab = await barTabs(page).nth(i).boundingBox()
-      expect(tab, `zakładka ${i}`).not.toBeNull()
-      expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)
-      expect(tab!.x + tab!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 0.5)
-    }
-  })
+      // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
+      const bar = await page.getByTestId('bottom-nav').boundingBox()
+      expect(bar).not.toBeNull()
+      for (let i = 0; i < 5; i += 1) {
+        const tab = await barTabs(page).nth(i).boundingBox()
+        expect(tab, `zakładka ${i}`).not.toBeNull()
+        expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)
+        expect(tab!.x + tab!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 0.5)
+        // Z-22-03: każda pozycja ma pełną nazwę dla czytnika ekranu.
+        const name = ((await barTabs(page).nth(i).textContent()) ?? '').trim()
+        expect(name, `zakładka ${i} ma etykietę`).not.toBe('')
+        await expect(barTabs(page).nth(i)).toHaveAccessibleName(name)
+      }
+    })
+  }
 
   test('przeciągnięcie uchwytem zmienia kolejność paska od razu i zostaje po odświeżeniu (ADR-0072)', async ({
     page,
@@ -194,6 +205,59 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await page.getByTestId('settings-bottom-nav-reset').click()
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 2 z 7')
     await expect(barTabs(page)).toHaveCount(2)
+  })
+})
+
+// Dotyk: osobny kontekst z hasTouch, żeby CDP wysyłał prawdziwe zdarzenia dotyku (ADR-0072, pkt 3).
+test.describe('dolny pasek - dotyk (gość)', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  // CDP (newCDPSession) istnieje tylko w Chromium; w WebKit test pomijamy z jawnym powodem.
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Dotyk przez CDP wymaga Chromium')
+
+  test('przeciągnięcie palcem uchwytem zmienia kolejność paska i zostaje po odświeżeniu (ADR-0072)', async ({
+    page,
+  }) => {
+    await page.goto('/ustawienia')
+    await expect(barTabs(page)).toHaveCount(2)
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-modlitwy')
+
+    const handle = page.getByTestId('settings-bottom-nav-handle-modlitwy')
+    await handle.scrollIntoViewIfNeeded()
+    const from = await handle.boundingBox()
+    const to = await page.getByTestId('settings-bottom-nav-handle-spiewnik').boundingBox()
+    expect(from).not.toBeNull()
+    expect(to).not.toBeNull()
+    const x = from!.x + from!.width / 2
+    const startY = from!.y + from!.height / 2
+    const endY = to!.y + to!.height / 2
+
+    // Zapamiętujemy typ pierwszego zdarzenia wskaźnika, żeby test nie przeszedł jako mysz.
+    await page.evaluate(() => {
+      const w = window as Window & { __pointerType?: string }
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          w.__pointerType = e.pointerType
+        },
+        { capture: true, once: true },
+      )
+    })
+    // Start dotyku, kilka ruchów palca w dół, koniec dotyku.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: startY }] })
+    for (let step = 1; step <= 8; step += 1) {
+      const y = startY + ((endY - startY) * step) / 8
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+
+    expect(await page.evaluate(() => (window as Window & { __pointerType?: string }).__pointerType)).toBe(
+      'touch',
+    )
+
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-spiewnik')
+    await page.reload()
+    await expect(barTabs(page).nth(0)).toHaveAttribute('data-testid', 'bottom-nav-spiewnik')
   })
 })
 

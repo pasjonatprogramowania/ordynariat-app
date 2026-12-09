@@ -47,8 +47,7 @@ Przyjmujemy:
 
 ### Negatywne / koszty
 - **Zmiana zachowania dla istniejących użytkowników:** ich zapisane przypięcia zostały dopisane w kolejności przypinania. Pasek pokaże tę kolejność zamiast kolejności menu. Akceptujemy to bez migracji, bo ta kolejność jest tym, co użytkownik kliknął.
-- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Progi (pkt 5) są wyliczone z kodu Quasar i szerokości 64 px, nie zmierzone w przeglądarce. E2E sprawdza 360 px.
-- **Szerokość 320 px nie jest sprawdzona w E2E.** Z-22-03 wymaga pięciu pozycji bez przewijania przy 320 px. Wyliczenie: 5 × 64 = 320 px mieści się dokładnie. Test na 320 px nie został dodany w tym PR.
+- **Przewijanie poziome przy 6–7 zakładkach:** część zakładek jest poza ekranem i trzeba przewinąć pasek. Progi 383 px i 447 px (pkt 5) są wyliczone z kodu Quasar i szerokości 64 px, nie zmierzone w E2E. E2E sprawdza 360 px (sześć i siedem zakładek przewija się poziomo) oraz 320 px (pięć zakładek bez przewijania, Z-22-03). Przeciąganie dotykiem (CDP) jest sprawdzane tylko w Chromium; WebKit pomija ten test, więc dotyku w Safari E2E nie pokrywa.
 - **Etykiety przy 6–7 zakładkach mogą być ucinane wielokropkiem:** przy minimum 64 px na zakładkę dłuższe nazwy (np. „Zapisane offline”) mogą się nie zmieścić. Pełne nazwy są w Ustawieniach. Test E2E sprawdza jednoliniowość tylko dla pięciu zakładek.
 - **Uchwyt przeciągania jest niedostępny z klawiatury i dla czytnika ekranu** (`tabindex="-1"`, `aria-hidden`). Ta sama funkcja jest w przyciskach „w górę/w dół” (pkt 4), więc droga klawiaturowa nie ma luki.
 - **Zmiana kolejności zapisuje widoczną listę** (ten sam kompromis co przy przypinaniu w `togglePin`): zakładka chwilowo niedostępna w sesji (np. opinia anonimowa po wyłączeniu funkcji) wypada z zapisu przy przeciągnięciu. Nie ma wpływu na gościa, bo jego zakładki konta są w osobnym zapisie.
