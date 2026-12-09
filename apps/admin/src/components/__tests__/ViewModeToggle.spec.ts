@@ -1,7 +1,7 @@
 /**
  * Testy przełącznika trybu widoku Edycja / Podgląd (issue #337 — S2):
- * role ARIA, aria-pressed, emisja update:modelValue, nawigacja klawiaturą,
- * brak dense/size="sm" i minimalny obszar dotyku 44x44 px.
+ * jeden przycisk pokazujący tryb docelowy, emisja update:modelValue,
+ * nawigacja klawiaturą, brak dense/size="sm" i minimalny obszar dotyku 44x44 px.
  */
 import { mount } from '@vue/test-utils'
 import { QBtn, Quasar } from 'quasar'
@@ -20,36 +20,34 @@ function mountToggle(modelValue: 'edit' | 'preview' = 'edit') {
 }
 
 describe('ViewModeToggle (S2)', () => {
-  it('renderuje kontener role="group" z dwiema opcjami, etykietami i aria-pressed', () => {
+  it('renderuje kontener role="group" z jednym przyciskiem trybu', () => {
     const wrapper = mountToggle('edit')
     const group = wrapper.get('[data-testid="admin-view-mode-toggle"]')
     expect(group.attributes('role')).toBe('group')
     expect(group.attributes('aria-label')).toBeTruthy()
-
-    const editBtn = wrapper.get('[data-testid="admin-view-mode-edit"]')
-    const previewBtn = wrapper.get('[data-testid="admin-view-mode-preview"]')
-
-    expect(editBtn.text()).toContain('Edycja')
-    expect(previewBtn.text()).toContain('Podgląd')
-    expect(editBtn.attributes('aria-pressed')).toBe('true')
-    expect(previewBtn.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.findAll('[data-testid="admin-view-mode-switch"]')).toHaveLength(1)
     wrapper.unmount()
   })
 
-  it('odzwierciedla tryb preview w aria-pressed', () => {
-    const wrapper = mountToggle('preview')
-    expect(wrapper.get('[data-testid="admin-view-mode-edit"]').attributes('aria-pressed')).toBe('false')
-    expect(wrapper.get('[data-testid="admin-view-mode-preview"]').attributes('aria-pressed')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('kliknięcie opcji emituje update:modelValue z wybranym trybem', async () => {
+  it('w trybie edycji przycisk opisuje przełączenie na podgląd', () => {
     const wrapper = mountToggle('edit')
-    await wrapper.get('[data-testid="admin-view-mode-preview"]').trigger('click')
+    expect(wrapper.get('[data-testid="admin-view-mode-switch"]').text()).toContain('Podgląd')
+    wrapper.unmount()
+  })
+
+  it('w trybie podglądu przycisk opisuje przełączenie na edycję', () => {
+    const wrapper = mountToggle('preview')
+    expect(wrapper.get('[data-testid="admin-view-mode-switch"]').text()).toContain('Edycja')
+    wrapper.unmount()
+  })
+
+  it('kliknięcie przełącza tryb i emituje update:modelValue z wybranym trybem', async () => {
+    const wrapper = mountToggle('edit')
+    await wrapper.get('[data-testid="admin-view-mode-switch"]').trigger('click')
     expect(wrapper.emitted('update:modelValue')).toEqual([['preview']])
 
     await wrapper.setProps({ modelValue: 'preview' })
-    await wrapper.get('[data-testid="admin-view-mode-edit"]').trigger('click')
+    await wrapper.get('[data-testid="admin-view-mode-switch"]').trigger('click')
     expect(wrapper.emitted('update:modelValue')).toEqual([['preview'], ['edit']])
     wrapper.unmount()
   })
@@ -75,12 +73,12 @@ describe('ViewModeToggle (S2)', () => {
   it('nie używa dense ani size="sm" i ma klasę dotykową min 44x44 px', () => {
     const wrapper = mountToggle('edit')
     const buttons = wrapper.findAllComponents(QBtn)
-    expect(buttons).toHaveLength(2)
+    expect(buttons).toHaveLength(1)
     for (const btn of buttons) {
       expect(btn.props('dense')).toBe(false)
       expect(btn.props('size')).not.toBe('sm')
       expect(btn.props('noCaps')).toBe(true)
-      expect(btn.classes()).toContain('utd-view-mode-toggle__btn')
+      expect(btn.classes()).toContain('vm-action__btn')
     }
     wrapper.unmount()
   })

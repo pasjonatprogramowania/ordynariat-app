@@ -244,6 +244,6 @@ const remove = async (): Promise<void> => {
 }
 .assistant-docs__dialog-title {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 24px;
 }
 </style>

@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
 .map-list h2 {
   flex: none;
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 1.5rem;
 }
 
 .map-list-scroll {
