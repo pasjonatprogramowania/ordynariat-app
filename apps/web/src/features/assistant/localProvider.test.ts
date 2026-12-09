@@ -105,7 +105,7 @@ describe('dostawca lokalny nad workerem (ADR-0064 pkt 2)', () => {
     expect((await readAll(result.stream)).at(-1)).toEqual({ type: 'finish', finishReason: 'stop' })
   })
 
-  it('narzędzia z żądania trafiają do workera jako definicje funkcji (ADR-0072)', async () => {
+  it('narzędzia z żądania trafiają do workera jako definicje funkcji (ADR-0077)', async () => {
     const { port, sent } = fakePort()
     await createLocalProvider(port).chat({
       model: 'local',

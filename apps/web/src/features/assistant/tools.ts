@@ -109,7 +109,7 @@ export const searchDocumentsTool = defineTool<{ query: string }, DocumentSearchO
 
 /**
  * Narzędzia w rozmowie zależne od trybu. Model lokalny nie dostaje `web_search`: zapytanie opuściłoby telefon (ADR-0064).
- * Narzędzia na urządzeniu są tylko lokalnie, bo odległości zdradziłyby dostawcy w chmurze, gdzie jest użytkownik (ADR-0072).
+ * Narzędzia na urządzeniu są tylko lokalnie, bo odległości zdradziłyby dostawcy w chmurze, gdzie jest użytkownik (ADR-0077).
  */
 export function assistantTools(local: boolean) {
   return local ? [searchDocumentsTool, ...deviceTools] : [webSearchTool, searchDocumentsTool]

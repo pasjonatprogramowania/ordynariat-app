@@ -1,5 +1,5 @@
 /**
- * Narzędzia asystenta na danych już zsynchronizowanych w aplikacji (ADR-0072). Działają bez sieci:
+ * Narzędzia asystenta na danych już zsynchronizowanych w aplikacji (ADR-0077). Działają bez sieci:
  * punkty mapy, dzień planu i lista stron. Współrzędne zostają w urządzeniu; model dostaje nazwy i odległości.
  */
 import { defineTool } from 'vue-llm'
@@ -46,7 +46,7 @@ const MAX_LIMIT = 10
 /** Wynik ustalenia pozycji: współrzędne albo powód, dla którego ich nie ma. */
 export type PositionFix = Coordinates | 'denied' | 'unavailable'
 
-/** Najbliższe opublikowane punkty od pozycji urządzenia. Współrzędnych nie zwraca (ADR-0072 pkt 1). */
+/** Najbliższe opublikowane punkty od pozycji urządzenia. Współrzędnych nie zwraca (ADR-0077 pkt 1). */
 export function nearbyPoints(
   points: readonly MapPoint[],
   position: PositionFix,
@@ -82,7 +82,7 @@ const OPEN_PAGES = new Map<string, string>([
 /** Ścieżki, które przycisk na karcie może otworzyć. Model nie podaje adresu spoza tej listy. */
 export const OPEN_PAGE_PATHS: readonly string[] = [...OPEN_PAGES.values()]
 
-/** Ścieżka z zamkniętej listy stron. Nawigację wykonuje przycisk na karcie, nie narzędzie (ADR-0072 pkt 1). */
+/** Ścieżka z zamkniętej listy stron. Nawigację wykonuje przycisk na karcie, nie narzędzie (ADR-0077 pkt 1). */
 export function openPagePath(page: string): { path: string } | { error: string } {
   const path = OPEN_PAGES.get(page)
   return path ? { path } : { error: 'Nieznana strona.' }
@@ -109,7 +109,7 @@ const clock = (value: string): string => {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-/** Dzisiejszy dzień planu i najbliższe wydarzenie od `now` (ADR-0072 pkt 1). */
+/** Dzisiejszy dzień planu i najbliższe wydarzenie od `now` (ADR-0077 pkt 1). */
 export function todayPlan(
   days: readonly PlanDay[],
   events: readonly PilgrimageEvent[],
@@ -138,7 +138,7 @@ const PERMISSION_DENIED = 1 // `GeolocationPositionError.PERMISSION_DENIED`
 let lastFix: { at: number; value: Coordinates } | null = null
 
 /**
- * Pozycja urządzenia przez `navigator.geolocation`. Zgodę daje systemowy monit przeglądarki (ADR-0072 pkt 2).
+ * Pozycja urządzenia przez `navigator.geolocation`. Zgodę daje systemowy monit przeglądarki (ADR-0077 pkt 2).
  * Udana pozycja wisi w pamięci modułu 2 minuty; odmowa i inne błędy nie są zapamiętywane.
  */
 export function devicePosition(): Promise<PositionFix> {
@@ -204,7 +204,7 @@ export const openPageTool = defineTool<{ page: string }, { path: string } | { er
   },
 })
 
-/** Narzędzia lokalne asystenta (ADR-0072); w trybie lokalnym nie ma obok nich `web_search`. */
+/** Narzędzia lokalne asystenta (ADR-0077); w trybie lokalnym nie ma obok nich `web_search`. */
 export const deviceTools = [findNearbyPointsTool, todayPlanTool, openPageTool]
 
 /** Nazwy narzędzi na urządzeniu: czat po nich decyduje, czy pokazać kartę urządzenia. */

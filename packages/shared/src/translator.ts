@@ -124,7 +124,7 @@ export type TranslatorWorkerRequest =
       id: string
       messages: AssistantChatMessage[]
       maxNewTokens: number
-      /** Narzędzia lokalne (ADR-0072). Bez `web_search`: rozmowa w trybie lokalnym nie opuszcza urządzenia (ADR-0064). */
+      /** Narzędzia lokalne (ADR-0077). Bez `web_search`: rozmowa w trybie lokalnym nie opuszcza urządzenia (ADR-0064). */
       tools?: AssistantToolSpec[]
     }
   | { type: 'assistant-stop'; id: string }

@@ -135,7 +135,7 @@ describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
   })
 })
 
-describe('wywołania narzędzi w odpowiedzi modelu (ADR-0072)', () => {
+describe('wywołania narzędzi w odpowiedzi modelu (ADR-0077)', () => {
   const offer = (...names: string[]) =>
     names.map((name) => ({
       type: 'function' as const,

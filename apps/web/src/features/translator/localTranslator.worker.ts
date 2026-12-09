@@ -125,7 +125,7 @@ interface TextGeneratorLike {
     options: ReturnType<typeof verifierGenerationOptions> & {
       streamer?: TextStreamer
       stopping_criteria?: InterruptableStoppingCriteria
-      /** Narzędzia lokalne (ADR-0072): szablon czatu Qwen3 wkłada je do promptu. */
+      /** Narzędzia lokalne (ADR-0077): szablon czatu Qwen3 wkłada je do promptu. */
       tools?: unknown[]
     },
   ): Promise<unknown>

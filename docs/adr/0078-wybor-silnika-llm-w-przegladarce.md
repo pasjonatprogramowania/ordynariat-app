@@ -1,9 +1,9 @@
-# ADR-0073: Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany
+# ADR-0078: Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
-- **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 2, [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0072](0072-asystent-narzedzia-na-urzadzeniu-i-karty.md), issue #438, `apps/web/src/features/assistant/localProvider.ts`, `apps/web/src/features/assistant/useLocalAssistantModel.ts`
+- **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 2, [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md), issue #438, `apps/web/src/features/assistant/localProvider.ts`, `apps/web/src/features/assistant/useLocalAssistantModel.ts`
 
 ## Kontekst
 
@@ -25,14 +25,14 @@ Sprawdzono kod repo i pliki dystrybucji `@huggingface/transformers` 4.3.2 (grep 
 - **Wymuszanie JSON Schema:** w dystrybucji 4.3.2 nie znaleziono `json_schema`, `jsonSchema`, `JSONSchema`, `grammar` ani „constrained generation”. Jedyne trafienie to opcja `constraints` wyszukiwania wiązką. Wywołania narzędzi walidujemy w aplikacji (`parseToolCallBlocks`, zod); błędny format kończy się `RUNTIME_ERROR`.
 - **Cache wag i OPFS:** w 4.3.2 nie znaleziono OPFS. Wagi trzyma Cache API (`TRANSFORMERS_CACHE_NAME`), historię rozmowy IndexedDB.
 - **GGUF:** nie znaleziono w 4.3.2; stos używa ONNX.
-- **MCP:** poza zakresem ADR-0072 pkt 8.
+- **MCP:** poza zakresem ADR-0077 pkt 8.
 - **Szacunek:** wywołania narzędzi na obecnym stosie to 1–2 dni robocze (krok 1 #438, `Refs #438`). Zmiana silnika bez PoC nie ma szacunku, bo pomiarów na urządzeniu nie wykonano.
 
 ## Kryteria oceny
 
 1. **Wydajność:** obsługa WebGPU i fallbacku na CPU/WASM, kwantyzacja, zarządzanie pamięcią (VRAM/RAM), cache wag (IndexedDB/OPFS/Cache Storage), działanie w Web Workerze.
 2. **Tool calling:** natywne wywoływanie narzędzi i wymuszanie JSON Schema, a nie tylko zgodność szablonu czatu.
-3. **MCP:** gotowe wsparcie lub łatwe podpięcie. Zgodnie z ADR-0072 MCP pozostaje poza zakresem, więc to kryterium jest drugorzędne.
+3. **MCP:** gotowe wsparcie lub łatwe podpięcie. Zgodnie z ADR-0077 MCP pozostaje poza zakresem, więc to kryterium jest drugorzędne.
 4. **Formaty:** GGUF, ONNX, MLC, ich multimodalność (obrazy, PDF) i zgodność z modelami, których używamy (Qwen3).
 5. **Dojrzałość:** aktywność rozwoju, rozmiar paczki, ograniczenia przeglądarek (np. brak WebGPU na części telefonów, wymóg nagłówków COOP/COEP dla wątków WASM).
 
@@ -84,4 +84,4 @@ Przyjmujemy:
 ## Powiązane
 
 - Issues: #438
-- Dokumentacja: [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0072](0072-asystent-narzedzia-na-urzadzeniu-i-karty.md), `AGENTS.md` §10.1 i §13
+- Dokumentacja: [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md), `AGENTS.md` §10.1 i §13

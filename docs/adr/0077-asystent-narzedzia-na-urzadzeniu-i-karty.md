@@ -1,4 +1,4 @@
-# ADR-0072: Narzędzia asystenta na urządzeniu i karty wyników
+# ADR-0077: Narzędzia asystenta na urządzeniu i karty wyników
 
 - **Status:** Proponowany
 - **Data:** 2026-12-08

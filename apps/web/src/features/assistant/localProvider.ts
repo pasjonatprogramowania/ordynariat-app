@@ -19,7 +19,7 @@ let seq = 0
 
 /**
  * Dostawca `vue-llm` nad Web Workerem (ADR-0064 pkt 2): rozmowa nie opuszcza urządzenia.
- * Fragmenty `assistant-delta` stają się `text-delta`, a wywołania narzędzi (ADR-0072) fragmentami
+ * Fragmenty `assistant-delta` stają się `text-delta`, a wywołania narzędzi (ADR-0077) fragmentami
  * `tool-call-*`. Po nich vue-llm uruchamia narzędzie i wysyła wynik z powrotem do modelu.
  * Stop wysyła `assistant-stop`.
  */

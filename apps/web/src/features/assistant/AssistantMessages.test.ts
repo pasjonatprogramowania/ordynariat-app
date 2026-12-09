@@ -17,7 +17,7 @@ const toolPart = (toolName: string, toolCallId: string): ToolCallPart => ({
 
 const reply = (parts: UIMessage['parts']): UIMessage => ({ id: 'm1', role: 'assistant', parts })
 
-describe('AssistantMessages (ADR-0072)', () => {
+describe('AssistantMessages (ADR-0077)', () => {
   it('narzędzia na urządzeniu idą do karty urządzenia, a wyszukiwanie do swojej karty', () => {
     const wrapper = mount(AssistantMessages, {
       props: { messages: [reply([toolPart('today_plan', 'a'), toolPart('web_search', 'b')])] },

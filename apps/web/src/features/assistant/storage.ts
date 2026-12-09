@@ -88,7 +88,7 @@ const serial = (op: () => Promise<void>): Promise<void> => {
   return writes
 }
 
-/** Wyniki narzędzi na urządzeniu nie trafiają do historii, zostaje tekst odpowiedzi (ADR-0072 pkt 2). */
+/** Wyniki narzędzi na urządzeniu nie trafiają do historii, zostaje tekst odpowiedzi (ADR-0077 pkt 2). */
 const withoutDeviceResults = (messages: readonly UIMessage[]): UIMessage[] =>
   messages
     .map((message) => ({

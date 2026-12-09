@@ -24,7 +24,7 @@ describe('web_search (ADR-0064 pkt 3)', () => {
   })
 })
 
-describe('zestaw narzędzi wg trybu (ADR-0064, ADR-0072)', () => {
+describe('zestaw narzędzi wg trybu (ADR-0064, ADR-0077)', () => {
   it('tryb lokalny nie wystawia web_search, a narzędzia na urządzeniu zostają', () => {
     expect(assistantTools(true).map((tool) => tool.name)).toEqual([
       'search_documents',

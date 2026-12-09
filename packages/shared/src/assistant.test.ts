@@ -99,7 +99,7 @@ describe('wiadomości dla modelu lokalnego', () => {
   })
 })
 
-describe('wywołania narzędzi w modelu lokalnym (ADR-0072)', () => {
+describe('wywołania narzędzi w modelu lokalnym (ADR-0077)', () => {
   it('przekazuje wywołania modelu i wyniki zgodnie z szablonem Qwen3', () => {
     expect(
       toAssistantChatMessages([
@@ -193,7 +193,7 @@ describe('wywołania narzędzi w modelu lokalnym (ADR-0072)', () => {
   })
 })
 
-describe('argumenty narzędzi od modelu (ADR-0072, AGENTS §8.2)', () => {
+describe('argumenty narzędzi od modelu (ADR-0077, AGENTS §8.2)', () => {
   it('czyta kategorię i limit, a pole o złym typie pomija bez wyjątku', () => {
     expect(parseNearbyArgs({ category: 'toaleta', limit: 3 })).toEqual({ category: 'toaleta', limit: 3 })
     expect(parseNearbyArgs({ category: 'sklepy', limit: 'dużo' })).toEqual({ category: 'sklepy' })

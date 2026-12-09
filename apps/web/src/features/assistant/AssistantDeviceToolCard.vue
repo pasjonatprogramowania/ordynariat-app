@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Wynik narzędzi na urządzeniu w dymku: punkty w pobliżu, dzień planu i przycisk do strony (ADR-0072). */
+/** Wynik narzędzi na urządzeniu w dymku: punkty w pobliżu, dzień planu i przycisk do strony (ADR-0077). */
 import { computed } from 'vue'
 import type { ToolCallPart } from 'vue-llm'
 import { useI18n } from 'vue-i18n'

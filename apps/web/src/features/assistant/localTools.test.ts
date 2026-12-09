@@ -22,7 +22,7 @@ const point = (over: Partial<MapPoint> = {}): MapPoint => ({
   ...over,
 })
 
-describe('najbliższe punkty (ADR-0072 pkt 1)', () => {
+describe('najbliższe punkty (ADR-0077 pkt 1)', () => {
   it('liczy odległość w metrach po wielkim kole', () => {
     expect(distanceMeters(here, here)).toBe(0)
     const east = { lat: here.lat, lng: here.lng + 0.01 }
@@ -88,7 +88,7 @@ describe('najbliższe punkty (ADR-0072 pkt 1)', () => {
   })
 })
 
-describe('dzień planu na dziś (ADR-0072 pkt 1)', () => {
+describe('dzień planu na dziś (ADR-0077 pkt 1)', () => {
   const now = new Date(2026, 11, 8, 10, 0)
   const day = (over: Partial<PlanDay> = {}): PlanDay => ({
     id: 'd2',
@@ -145,7 +145,7 @@ describe('dzień planu na dziś (ADR-0072 pkt 1)', () => {
   })
 })
 
-describe('otwieranie stron (ADR-0072 pkt 1)', () => {
+describe('otwieranie stron (ADR-0077 pkt 1)', () => {
   it('zwraca ścieżkę tylko z zamkniętej listy stron', () => {
     expect(openPagePath('mapa')).toEqual({ path: '/mapa' })
     expect(openPagePath('plan')).toEqual({ path: '/plan' })
@@ -162,7 +162,7 @@ describe('otwieranie stron (ADR-0072 pkt 1)', () => {
   })
 })
 
-describe('pozycja urządzenia (ADR-0072 pkt 2)', () => {
+describe('pozycja urządzenia (ADR-0077 pkt 2)', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()

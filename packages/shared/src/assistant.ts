@@ -68,7 +68,7 @@ export interface AssistantChatMessage {
   tool_calls?: AssistantToolCall[]
 }
 
-/** Definicja narzędzia w formacie funkcji, którą szablon Qwen3 wkłada do promptu (ADR-0072). */
+/** Definicja narzędzia w formacie funkcji, którą szablon Qwen3 wkłada do promptu (ADR-0077). */
 export interface AssistantToolSpec {
   type: 'function'
   function: { name: string; description: string; parameters: Record<string, unknown> }

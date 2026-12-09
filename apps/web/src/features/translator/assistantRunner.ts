@@ -48,7 +48,7 @@ class InvalidToolCallError extends Error {}
  * Odpowiedzi asystenta w workerze (ADR-0064 pkt 2): jedna generacja naraz na wspólnym Qwen3,
  * Stop działa także przed startem (w trakcie ładowania), a każda odpowiedź kończy się
  * `assistant-done` albo `assistant-error` z jej id — strumień w UI nigdy nie wisi.
- * Wywołania narzędzi (ADR-0072) wychodzą osobno jako `assistant-tool-call`, po zakończeniu generacji.
+ * Wywołania narzędzi (ADR-0077) wychodzą osobno jako `assistant-tool-call`, po zakończeniu generacji.
  */
 export function createAssistantRunner(deps: AssistantRunnerDeps) {
   const stops = new Map<string, { interrupted: boolean; onInterrupt?: () => void }>()

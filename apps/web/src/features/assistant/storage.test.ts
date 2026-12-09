@@ -89,7 +89,7 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
     expect(await load).toBeNull()
   })
 
-  it('w historii nie ma wyników narzędzi na urządzeniu, tekst odpowiedzi zostaje (ADR-0072 pkt 2)', async () => {
+  it('w historii nie ma wyników narzędzi na urządzeniu, tekst odpowiedzi zostaje (ADR-0077 pkt 2)', async () => {
     const storage = createAssistantStorage(memoryKeyValue())
     await storage.save('local', [
       msg('q', 'Gdzie toaleta?'),

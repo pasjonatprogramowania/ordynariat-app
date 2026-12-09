@@ -20,7 +20,7 @@ const part = (patch: Partial<ToolCallPart>): ToolCallPart => ({
 const mountCard = (patch: Partial<ToolCallPart>) =>
   mount(AssistantDeviceToolCard, { props: { part: part(patch) }, global: { plugins: [i18n] } })
 
-describe('AssistantDeviceToolCard (ADR-0072)', () => {
+describe('AssistantDeviceToolCard (ADR-0077)', () => {
   beforeEach(() => push.mockClear())
 
   it('w trakcie pokazuje, że sprawdza na urządzeniu', () => {
