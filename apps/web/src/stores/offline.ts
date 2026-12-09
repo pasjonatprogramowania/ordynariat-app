@@ -80,18 +80,35 @@ const isPinnedPrayer = (value: unknown): value is PinnedPrayer => {
   return typeof pilgrimage === 'string' && typeof slug === 'string' && typeof savedAt === 'string'
 }
 
-/** Wpis osoby jest ważny, gdy ma tekstowe id i nazwę - resztę ignorujemy. */
+/**
+ * Wpis osoby jest ważny, gdy ma tekstowe id, nazwę i pielgrzymkę - resztę ignorujemy.
+ * Wpis bez pielgrzymki nie da się przypisać do ekranu, więc nie trafia do odczytu (ADR-0072 pkt 5).
+ */
 const isPerson = (value: unknown): value is Person => {
   if (typeof value !== 'object' || value === null) return false
-  const { id, name } = value as { id?: unknown; name?: unknown }
-  return typeof id === 'string' && id.length > 0 && typeof name === 'string' && name.length > 0
+  const { id, name, pilgrimage } = value as { id?: unknown; name?: unknown; pilgrimage?: unknown }
+  return (
+    typeof id === 'string' &&
+    id.length > 0 &&
+    typeof name === 'string' &&
+    name.length > 0 &&
+    typeof pilgrimage === 'string' &&
+    pilgrimage.length > 0
+  )
 }
 
-/** Wpis dokumentu jest ważny, gdy ma tekstowe id i nazwę - resztę ignorujemy. */
+/** Wpis dokumentu jest ważny, gdy ma tekstowe id, nazwę i pielgrzymkę - resztę ignorujemy. */
 const isPilgrimageDocument = (value: unknown): value is PilgrimageDocument => {
   if (typeof value !== 'object' || value === null) return false
-  const { id, name } = value as { id?: unknown; name?: unknown }
-  return typeof id === 'string' && id.length > 0 && typeof name === 'string' && name.length > 0
+  const { id, name, pilgrimage } = value as { id?: unknown; name?: unknown; pilgrimage?: unknown }
+  return (
+    typeof id === 'string' &&
+    id.length > 0 &&
+    typeof name === 'string' &&
+    name.length > 0 &&
+    typeof pilgrimage === 'string' &&
+    pilgrimage.length > 0
+  )
 }
 
 const cleanPeople = (value: unknown): Person[] =>
@@ -99,6 +116,16 @@ const cleanPeople = (value: unknown): Person[] =>
 
 const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
   Array.isArray(value) ? value.filter(isPilgrimageDocument).map((doc) => ({ ...doc })) : []
+
+/** Podmienia wpisy jednej pielgrzymki; wpisy pozostałych pielgrzymek zostają nietknięte. */
+const replaceForPilgrimage = <T extends { pilgrimage: string }>(
+  current: T[],
+  pilgrimageId: string,
+  items: T[],
+): T[] => [
+  ...current.filter((item) => item.pilgrimage !== pilgrimageId),
+  ...items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item })),
+]
 
 /** Odczyt migawek; uszkodzony albo obcy kształt to pusty stan, nie wyjątek. */
 const readSnapshot = (): OfflineSnapshot => {
@@ -233,28 +260,42 @@ export const useOfflineStore = defineStore('offline', () => {
     persist()
   }
 
+  /** Kontakty jednej pielgrzymki z migawki - kontakty obcych pielgrzymek są niewidoczne. */
+  const contactsFor = (pilgrimageId: string): Person[] =>
+    contacts.value.filter((person) => person.pilgrimage === pilgrimageId)
+
+  /** Dokumenty jednej pielgrzymki z migawki - dokumenty obcych pielgrzymek są niewidoczne. */
+  const documentsFor = (pilgrimageId: string): PilgrimageDocument[] =>
+    documents.value.filter((doc) => doc.pilgrimage === pilgrimageId)
+
   /**
-   * Zapisuje jawnie pobrane dane osobowe (kontakty, dokumenty) jako migawkę offline.
-   * Osobowy znacznik czasu jest niezależny od `lastSyncAt` (cache API treści).
+   * Zapisuje jawnie pobrane dane osobowe jednej pielgrzymki (kontakty, dokumenty) jako migawkę offline.
+   * Podmienia tylko wpisy tej pielgrzymki (ADR-0072 pkt 5). Osobowy znacznik czasu jest niezależny
+   * od `lastSyncAt` (cache API treści).
    */
-  const savePilgrimageData = (input: { contacts: Person[]; documents: PilgrimageDocument[] }): void => {
+  const savePilgrimageData = (
+    pilgrimageId: string,
+    input: { contacts: Person[]; documents: PilgrimageDocument[] },
+  ): void => {
     ensureLoaded()
-    contacts.value = input.contacts.map((person) => ({ ...person }))
-    documents.value = input.documents.map((doc) => ({ ...doc }))
+    contacts.value = replaceForPilgrimage(contacts.value, pilgrimageId, input.contacts)
+    documents.value = replaceForPilgrimage(documents.value, pilgrimageId, input.documents)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
 
-  const saveContacts = (items: Person[]): void => {
+  /** Podmienia kontakty jednej pielgrzymki; kontakty pozostałych pielgrzymek zostają. */
+  const saveContacts = (pilgrimageId: string, items: Person[]): void => {
     ensureLoaded()
-    contacts.value = items.map((person) => ({ ...person }))
+    contacts.value = replaceForPilgrimage(contacts.value, pilgrimageId, items)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
 
-  const saveDocuments = (items: PilgrimageDocument[]): void => {
+  /** Podmienia dokumenty jednej pielgrzymki; dokumenty pozostałych pielgrzymek zostają. */
+  const saveDocuments = (pilgrimageId: string, items: PilgrimageDocument[]): void => {
     ensureLoaded()
-    documents.value = items.map((doc) => ({ ...doc }))
+    documents.value = replaceForPilgrimage(documents.value, pilgrimageId, items)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
@@ -314,6 +355,8 @@ export const useOfflineStore = defineStore('offline', () => {
     isPrayerPinned,
     pinPrayer,
     unpinPrayer,
+    contactsFor,
+    documentsFor,
     savePilgrimageData,
     saveContacts,
     saveDocuments,

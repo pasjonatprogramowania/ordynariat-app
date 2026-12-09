@@ -184,7 +184,7 @@ describe('DocumentsView', () => {
   })
 
   it('błąd API z zapisanymi dokumentami pokazuje migawkę z oznaczeniem offline', async () => {
-    useOfflineStore().savePilgrimageData({
+    useOfflineStore().savePilgrimageData('p1', {
       contacts: [],
       documents: [
         {
@@ -197,7 +197,7 @@ describe('DocumentsView', () => {
         },
       ],
     })
-    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()
 
@@ -209,7 +209,7 @@ describe('DocumentsView', () => {
   })
 
   it('NEGATYWNY: błąd API bez zapisanych dokumentów pokazuje błąd bez oznaczenia offline', async () => {
-    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()
 
@@ -338,7 +338,10 @@ describe('DocumentsView', () => {
     expect(first.text()).toContain('Regulamin')
     first.unmount()
 
-    repos.documents.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValueOnce({
+      ok: false,
+      error: { message: 'Brak sieci', retryable: true },
+    })
     const offline = await mountDocumentsView()
     expect(offline.text()).toContain('Regulamin')
     expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
@@ -359,5 +362,57 @@ describe('DocumentsView', () => {
     await flushPromises()
 
     expect(useOfflineStore().documents).toEqual([])
+  })
+
+  it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki dokumentów', async () => {
+    useOfflineStore().savePilgrimageData('p1', { contacts: [], documents: [pdf] })
+    repos.documents.list.mockResolvedValue({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Brak uprawnień do dokumentów.', retryable: false },
+    })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).toContain('Brak uprawnień do dokumentów.')
+    expect(wrapper.text()).not.toContain('Regulamin')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('NEGATYWNY: migawka dokumentów innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
+    useOfflineStore().savePilgrimageData('p2', {
+      contacts: [],
+      documents: [{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }],
+    })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).not.toContain('Dokument innej pielgrzymki')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Brak sieci')
+    wrapper.unmount()
+  })
+
+  it('udany odczyt jednej pielgrzymki nie kasuje dokumentów drugiej', async () => {
+    useOfflineStore().savePilgrimageData('p2', {
+      contacts: [],
+      documents: [{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }],
+    })
+    repos.documents.list.mockResolvedValue({ ok: true, data: [pdf] })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(
+      useOfflineStore()
+        .documentsFor('p2')
+        .map((doc) => doc.id),
+    ).toEqual(['d-obcy'])
+    expect(
+      useOfflineStore()
+        .documentsFor('p1')
+        .map((doc) => doc.id),
+    ).toEqual(['d1'])
+    wrapper.unmount()
   })
 })

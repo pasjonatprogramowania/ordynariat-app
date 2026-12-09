@@ -21,10 +21,10 @@ const error = ref('')
 /** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
 const offlineFallback = ref(false)
 
-/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
-const readOfflineContacts = (): Person[] => {
+/** Kontakty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
+const readOfflineContacts = (pilgrimageId: string): Person[] => {
   try {
-    return useOfflineStore().contacts
+    return useOfflineStore().contactsFor(pilgrimageId)
   } catch {
     return []
   }
@@ -56,7 +56,8 @@ const fetchPeople = async (): Promise<void> => {
     // Po wylogowaniu odpowiedź nie może zapisać kontaktów w migawce (ADR-0010, ADR-0072 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
-      const saved = readOfflineContacts()
+      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 5xx); 403 pokazujemy jako błąd.
+      const saved = result.error.retryable ? readOfflineContacts(id) : []
       if (saved.length > 0) {
         people.value = saved
         offlineFallback.value = true
@@ -67,7 +68,7 @@ const fetchPeople = async (): Promise<void> => {
     }
     people.value = result.data
     try {
-      useOfflineStore().saveContacts(result.data)
+      useOfflineStore().saveContacts(id, result.data)
     } catch {
       /* brak aktywnej Pinii w lekkim teście */
     }

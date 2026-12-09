@@ -205,7 +205,7 @@ describe('useOfflineStore', () => {
 
   it('savePilgrimageData zapisuje kontakty i dokumenty ze znacznikiem czasu', () => {
     const offline = useOfflineStore()
-    offline.savePilgrimageData({ contacts: [person()], documents: [document()] })
+    offline.savePilgrimageData('pil-1', { contacts: [person()], documents: [document()] })
 
     expect(offline.contactCount).toBe(1)
     expect(offline.documentCount).toBe(1)
@@ -219,7 +219,7 @@ describe('useOfflineStore', () => {
   it('savePilgrimageData odtwarza się z localStorage w nowej instancji', () => {
     const first = useOfflineStore()
     first.pinSong(song())
-    first.savePilgrimageData({ contacts: [person()], documents: [document()] })
+    first.savePilgrimageData('pil-1', { contacts: [person()], documents: [document()] })
 
     setActivePinia(createPinia())
     const second = useOfflineStore()
@@ -235,7 +235,7 @@ describe('useOfflineStore', () => {
     offline.pinSong(song())
     offline.pinPrayer(prayer())
     offline.setLastSyncAt('2026-11-03T10:00:00.000Z')
-    offline.savePilgrimageData({ contacts: [person()], documents: [document()] })
+    offline.savePilgrimageData('pil-1', { contacts: [person()], documents: [document()] })
 
     offline.clearPersonal()
 
@@ -245,6 +245,54 @@ describe('useOfflineStore', () => {
     expect(offline.isSongPinned('pil-1', 'testowa-piesn')).toBe(true)
     expect(offline.isPrayerPinned('pil-1', 'ojcze-nasz')).toBe(true)
     expect(offline.lastSyncAt).toBe('2026-11-03T10:00:00.000Z')
+  })
+
+  it('zapis kontaktów i dokumentów jednej pielgrzymki nie kasuje danych drugiej', () => {
+    const offline = useOfflineStore()
+    offline.saveContacts('pil-1', [person({ id: 'c-1' })])
+    offline.saveContacts('pil-2', [person({ id: 'c-2', pilgrimage: 'pil-2', name: 'Anna Druga' })])
+    offline.saveDocuments('pil-1', [document({ id: 'd-1' })])
+    offline.saveDocuments('pil-2', [document({ id: 'd-2', pilgrimage: 'pil-2' })])
+
+    expect(offline.contactsFor('pil-1').map((p) => p.id)).toEqual(['c-1'])
+    expect(offline.contactsFor('pil-2').map((p) => p.id)).toEqual(['c-2'])
+    expect(offline.documentsFor('pil-1').map((d) => d.id)).toEqual(['d-1'])
+    expect(offline.documentsFor('pil-2').map((d) => d.id)).toEqual(['d-2'])
+  })
+
+  it('ponowny zapis tej samej pielgrzymki podmienia jej wpisy, nie dopisuje do nich', () => {
+    const offline = useOfflineStore()
+    offline.saveContacts('pil-1', [person({ id: 'c-1' })])
+    offline.saveContacts('pil-1', [person({ id: 'c-2' })])
+
+    expect(offline.contactsFor('pil-1').map((p) => p.id)).toEqual(['c-2'])
+  })
+
+  it('NEGATYWNY: kontakty innej pielgrzymki nie są widoczne dla aktywnej', () => {
+    const offline = useOfflineStore()
+    offline.saveContacts('pil-2', [person({ pilgrimage: 'pil-2' })])
+
+    expect(offline.contactsFor('pil-1')).toEqual([])
+  })
+
+  it('NEGATYWNY: wpis bez pielgrzymki w localStorage jest pomijany przy odczycie', () => {
+    localStorage.setItem(
+      OFFLINE_STORAGE_KEY,
+      JSON.stringify({
+        songs: {},
+        prayers: {},
+        lastSyncAt: null,
+        contacts: [{ id: 'c-x', name: 'Bez pielgrzymki' }],
+        documents: [{ id: 'd-x', name: 'Dokument bez pielgrzymki' }],
+        personalSavedAt: null,
+      }),
+    )
+
+    setActivePinia(createPinia())
+    const offline = useOfflineStore()
+
+    expect(offline.contactCount).toBe(0)
+    expect(offline.documentCount).toBe(0)
   })
 
   it('NEGATYWNY: obcy kształt kontaktów i dokumentów jest ignorowany', () => {

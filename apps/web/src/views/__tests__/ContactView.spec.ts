@@ -106,7 +106,7 @@ describe('ContactView', () => {
 
   it('błąd API z zapisanymi kontaktami pokazuje migawkę z oznaczeniem offline', async () => {
     sessionState.isAuthenticated = true
-    useOfflineStore().savePilgrimageData({
+    useOfflineStore().savePilgrimageData('p1', {
       contacts: [
         {
           id: 'c1',
@@ -119,7 +119,7 @@ describe('ContactView', () => {
       ],
       documents: [],
     })
-    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountContactView()
 
@@ -130,7 +130,7 @@ describe('ContactView', () => {
 
   it('NEGATYWNY: błąd API bez zapisanych kontaktów pokazuje błąd bez oznaczenia offline', async () => {
     sessionState.isAuthenticated = true
-    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountContactView()
 
@@ -157,7 +157,7 @@ describe('ContactView', () => {
     expect(first.text()).toContain('Anna Kowalska')
     first.unmount()
 
-    repos.people.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci' } })
+    repos.people.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci', retryable: true } })
     const offline = await mountContactView()
     expect(offline.text()).toContain('Anna Kowalska')
     expect(offline.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
@@ -181,5 +181,63 @@ describe('ContactView', () => {
     await flushPromises()
 
     expect(useOfflineStore().contacts).toEqual([])
+  })
+
+  it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki, nawet gdy kontakty są zapisane', async () => {
+    sessionState.isAuthenticated = true
+    useOfflineStore().savePilgrimageData('p1', {
+      contacts: [{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy' }],
+      documents: [],
+    })
+    repos.people.list.mockResolvedValue({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Brak uprawnień do kontaktów.', retryable: false },
+    })
+
+    const wrapper = await mountContactView()
+
+    expect(wrapper.text()).toContain('Brak uprawnień do kontaktów.')
+    expect(wrapper.text()).not.toContain('Jan Przykładowy')
+    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
+  })
+
+  it('NEGATYWNY: migawka innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
+    sessionState.isAuthenticated = true
+    useOfflineStore().savePilgrimageData('p2', {
+      contacts: [{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }],
+      documents: [],
+    })
+    repos.people.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
+
+    const wrapper = await mountContactView()
+
+    expect(wrapper.text()).not.toContain('Osoba z innej pielgrzymki')
+    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Brak sieci')
+  })
+
+  it('udany odczyt jednej pielgrzymki nie kasuje migawki kontaktów drugiej', async () => {
+    sessionState.isAuthenticated = true
+    useOfflineStore().savePilgrimageData('p2', {
+      contacts: [{ id: 'c9', pilgrimage: 'p2', name: 'Osoba z innej pielgrzymki' }],
+      documents: [],
+    })
+    repos.people.list.mockResolvedValue({
+      ok: true,
+      data: [{ id: 'c1', pilgrimage: 'p1', name: 'Jan Przykładowy', phone: '+48 000 000 001' }],
+    })
+
+    await mountContactView()
+
+    expect(
+      useOfflineStore()
+        .contactsFor('p2')
+        .map((p) => p.id),
+    ).toEqual(['c9'])
+    expect(
+      useOfflineStore()
+        .contactsFor('p1')
+        .map((p) => p.id),
+    ).toEqual(['c1'])
   })
 })

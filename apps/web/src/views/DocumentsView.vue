@@ -27,10 +27,10 @@ const previewDoc = ref<PilgrimageDocument | null>(null)
 /** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
 const offlineFallback = ref(false)
 
-/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
-const readOfflineDocuments = (): PilgrimageDocument[] => {
+/** Dokumenty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
+const readOfflineDocuments = (pilgrimageId: string): PilgrimageDocument[] => {
   try {
-    return useOfflineStore().documents
+    return useOfflineStore().documentsFor(pilgrimageId)
   } catch {
     return []
   }
@@ -121,7 +121,8 @@ const fetchDocuments = async (): Promise<void> => {
     // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0072 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
-      const saved = readOfflineDocuments().filter((doc) => doc.isPublished)
+      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 5xx); 403 pokazujemy jako błąd.
+      const saved = result.error.retryable ? readOfflineDocuments(id).filter((doc) => doc.isPublished) : []
       if (saved.length > 0) {
         documents.value = saved
         offlineFallback.value = true
@@ -132,7 +133,7 @@ const fetchDocuments = async (): Promise<void> => {
     }
     documents.value = result.data.filter((doc) => doc.isPublished)
     try {
-      useOfflineStore().saveDocuments(documents.value)
+      useOfflineStore().saveDocuments(id, documents.value)
     } catch {
       /* brak aktywnej Pinii w lekkim teście */
     }
