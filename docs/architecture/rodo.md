@@ -95,6 +95,7 @@ dokumentach jest opisowa i nie zmienia tego ustalenia.
 | Wiadomości i metadane czatu | zgodnie z retencją pielgrzymki (maks. 12 mies. od `end_date`) | eksport/usunięcie konta + retencja pielgrzymki |
 | `chat_push_outbox` | 24 h | zadanie cykliczne (retention) |
 | Cache czatu (IndexedDB, urządzenie) | TTL 7 dni, max 50/pokój | klient; czyszczenie przy wylogowaniu/usunięciu konta |
+| Migawka danych osobowych offline (kontakty, dokumenty; localStorage, urządzenie) | do wylogowania, usunięcia konta albo zastąpienia inną pielgrzymką; jedna pielgrzymka naraz | klient: nadpisanie przy otwarciu ekranu online, czyszczenie przy wylogowaniu |
 | Backupy | 7 dni / 4 tyg. / 12 mies. | rotacja w `infra/scripts/retention.sh` (`D-15`-`D-17`) |
 | Raporty retencyjne (`retention_reports`) | 24 mies. | raport jest nieodwracalnym dowodem procesu; usuwany zadaniem cyklicznym po 24 mies. |
 | Wnioski osób (rejestr) | 24 mies. | rejestr w panelu organizatora; wpis usuwany po 24 mies. od zamknięcia wniosku |

@@ -118,12 +118,16 @@ const cleanDocuments = (value: unknown): PilgrimageDocument[] =>
   Array.isArray(value) ? value.filter(isPilgrimageDocument).map((doc) => ({ ...doc })) : []
 
 /**
- * Zostawia wyłącznie wpisy wskazanej pielgrzymki. Zapis zastępuje migawkę jednej kategorii (kontakty
- * albo dokumenty), a nie obu naraz: na urządzeniu są co najwyżej dwie pielgrzymki, jedna na kategorię,
- * tak jak na `master` (ADR-0072 pkt 5).
+ * Zostawia wyłącznie wpisy wskazanej pielgrzymki. Na urządzeniu jest jedna
+ * pielgrzymka naraz: kontakty i dokumenty dzielą ten sam zakres, więc zapis
+ * jednej kategorii dla nowej pielgrzymki usuwa drugą kategorię (ADR-0072 pkt 5).
  */
 const onlyPilgrimage = <T extends { pilgrimage: string }>(items: T[], pilgrimageId: string): T[] =>
   items.filter((item) => item.pilgrimage === pilgrimageId).map((item) => ({ ...item }))
+
+/** Czyści listę, gdy należy do innej pielgrzymki niż zapisywana (jedna pielgrzymka naraz). */
+const withoutOtherPilgrimage = <T extends { pilgrimage: string }>(items: T[], pilgrimageId: string): T[] =>
+  items.every((item) => item.pilgrimage === pilgrimageId) ? items : []
 
 /** Odczyt migawek; uszkodzony albo obcy kształt to pusty stan, nie wyjątek. */
 const readSnapshot = (): OfflineSnapshot => {
@@ -285,18 +289,20 @@ export const useOfflineStore = defineStore('offline', () => {
     persist()
   }
 
-  /** Zastępuje kontakty migawką tej pielgrzymki; kontakty innych pielgrzymek znikają z urządzenia. */
+  /** Zastępuje kontakty migawką tej pielgrzymki; inne pielgrzymki znikają z urządzenia (także dokumenty). */
   const saveContacts = (pilgrimageId: string, items: Person[]): void => {
     ensureLoaded()
     contacts.value = onlyPilgrimage(items, pilgrimageId)
+    documents.value = withoutOtherPilgrimage(documents.value, pilgrimageId)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }
 
-  /** Zastępuje dokumenty migawką tej pielgrzymki; dokumenty innych pielgrzymek znikają z urządzenia. */
+  /** Zastępuje dokumenty migawką tej pielgrzymki; inne pielgrzymki znikają z urządzenia (także kontakty). */
   const saveDocuments = (pilgrimageId: string, items: PilgrimageDocument[]): void => {
     ensureLoaded()
     documents.value = onlyPilgrimage(items, pilgrimageId)
+    contacts.value = withoutOtherPilgrimage(contacts.value, pilgrimageId)
     personalSavedAt.value = new Date().toISOString()
     persist()
   }

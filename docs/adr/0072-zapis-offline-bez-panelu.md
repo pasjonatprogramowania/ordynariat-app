@@ -37,9 +37,8 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    i `PrayerView` znika. Udane wczytanie pieśni lub modlitwy zapisuje ją w migawce `offline`
    (`ordynariat:offline:v1`). Migawka trzyma co najwyżej **100 pieśni i 100 modlitw**; po przekroczeniu
    usuwamy wpis o najstarszym `savedAt`, a każde otwarcie go odświeża. Istniejące przypięte wpisy
-   zostają, dopóki migawka mieści się w limicie. Panel nie miał limitu, więc użytkownik z ponad 100
-   ręcznymi przypięciami straci przy pierwszym zapisie najdawniej otwarte. Przypadek jest rzadki;
-   właściciel potwierdza ten kompromis przed wdrożeniem.
+   zostają do pierwszego zapisu; użytkownik z ponad 100 ręcznymi przypięciami z panelu traci przy nim
+   najdawniej otwarte. Właściciel zaakceptował ten kompromis 2026-12-09.
 
 3. **Widoki offline czytają migawkę po slugu i pielgrzymce.** Klucz wpisu to `pielgrzymka:slug`, więc ta
    sama pieśń z dwóch pielgrzymek nie nadpisuje się. Fallback w `SongView`/`PrayerView` bierze wpis tylko
@@ -57,13 +56,11 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    zalogowany użytkownik otworzy ekran kontaktów lub dokumentów online (tak działa `ContactView`).
    Synchronizacja tła ich nie pobiera. Wylogowanie czyści je (`session.ts`). Gość ich nie zapisuje.
    **Zakres pielgrzymki:** każdy wpis ma pole `pilgrimage`, a odczyt filtruje po aktywnej pielgrzymce.
-   Kontakty i dokumenty to osobne listy w jednej migawce, więc zapis zastępuje tylko swoją listę i zostawia wyłącznie
-   wpisy zapisywanej pielgrzymki. Na urządzeniu są więc co najwyżej dwie pielgrzymki naraz: jedna z kontaktami
-   i jedna z dokumentami, tak jak na `master`. Retencja nie jest przez to szersza niż dotąd. Trzymanie więcej
-   niż jednej pielgrzymki w tej samej kategorii albo zapis danych wielu pielgrzymek naraz wymaga decyzji
-   właściciela i wpisu w `docs/architecture/rodo.md`. Migawka pojawia się wyłącznie przy błędzie przejściowym (`retryable`:
-   brak sieci, timeout, HTTP 429, 500, 502, 503, 504). Baner `offline.banner` mówi wtedy o braku
-   połączenia także przy odpowiedziach serwera; to świadome uproszczenie. Błąd nieprzejściowy (np. 403)
+   Na urządzeniu jest **jedna pielgrzymka naraz**, wspólna dla kontaktów i dokumentów: zapis jednej
+   kategorii dla innej pielgrzymki usuwa drugą kategorię. Właściciel wybrał jeden zakres 2026-12-09
+   (mniej danych osobowych na urządzeniu); retencja jest opisana w `docs/architecture/rodo.md` § 5.
+   Migawka pojawia się wyłącznie przy błędzie przejściowym (`retryable`:
+   brak sieci, timeout, HTTP 429, 500, 502, 503, 504). Błąd nieprzejściowy (np. 403)
    pokazuje komunikat, bez danych z migawki. Wpisy bez pola `pilgrimage` z dawnych migawek są pomijane
    przy odczycie i wrócą przy następnym otwarciu ekranu online.
    Decyzja zawężona celowo: automatyczne przechowywanie danych osobowych na urządzeniu bez otwarcia
@@ -76,9 +73,8 @@ Przyjmujemy wariant **A** z issue #437: treści zapisują się same, bez przycis
    „Brak połączenia - pokazujemy dane zapisane na urządzeniu”). Ekrany treści nie pokazują
    osobnego komunikatu „brak połączenia”. Wyjątek: pusty stan przy pierwszym wejściu bez wcześniejszego
    zapisu, z komunikatem zamiast pustego ekranu.
-   **Otwarte:** `ContactView`, `DocumentsView` i `DriveView` po nieudanym żądaniu pokazują jeszcze
-   baner `offline.banner` przy danych z zapisu (`offlineFallback`). Ten baner mówi o źródle danych, nie
-   o łączności, ale tekstem dubluje `NetworkStatusBar`. Usunięcie albo zostawienie to decyzja właściciela.
+   **Decyzja 2026-12-09:** banery `offline.banner` na `ContactView`, `DocumentsView` i `DriveView`
+   usunięte; źródło danych offline komunikuje wyłącznie `NetworkStatusBar`.
 
 ## Konsekwencje
 
