@@ -122,7 +122,9 @@ export const apiLogin = async (request: APIRequestContext, email: string): Promi
   try {
     writeFileSync(sessionCachePath(email), JSON.stringify(session), 'utf8')
   } catch {
-    /* brak zapisu w tmp nie blokuje testu */
+    // Bez cache każdy spec zaloguje się sam (wyścig z cooldownem). Błąd fs zawiera ścieżkę
+    // z zakodowanym e-mailem, dlatego wypisujemy tylko fakt, bez szczegółów.
+    process.stderr.write('apiLogin: nie zapisano cache sesji, specy zalogują się same\n')
   }
   return session
 }
@@ -139,8 +141,11 @@ const requestOtp = async (request: APIRequestContext, email: string) => {
     const retryAfter = Number(response.headers()['retry-after'] ?? 0)
     await new Promise((resolve) => setTimeout(resolve, Math.max(retryAfter * 1000, 5000)))
   }
-  throw new Error(`request-otp: limit żądań OTP nie pozwolił wysłać kodu na ${email}`)
+  throw new Error(`request-otp: limit żądań OTP nie pozwolił wysłać kodu na ${maskEmail(email)}`)
 }
+
+/** Adres do logów: pierwsza litera i domena (AGENTS §5, maskowanie e-maili). */
+const maskEmail = (addr: string): string => addr.replace(/^(.).*(@.*)$/, '$1***$2')
 
 /** Odtwarza sesję w przeglądarce (klucze `SessionStore`, bez ponownego OTP). */
 export const restoreSession = async (page: Page, session: TestSession): Promise<void> => {

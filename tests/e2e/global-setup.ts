@@ -16,22 +16,31 @@ import { request } from '@playwright/test'
 import { apiLogin } from './helpers/auth'
 
 const ATTEMPTS = 2
+/** Cooldown OTP na adres z zapasem (domyślnie 60 s w `onRecordRequestOTPRequest.pb.js`). */
+const COOLDOWN_MS = 65_000
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
   const email = process.env.E2E_ADMIN_EMAIL ?? ''
   if (!email) return
 
   const context = await request.newContext({ baseURL: config.projects[0]?.use.baseURL })
+  const started = Date.now()
   try {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
       try {
         await apiLogin(context, email)
         return
       } catch (error) {
-        // Drugie podejście czeka na koniec cooldownu w `requestOtp` (ponowienia do ~60 s).
+        const reason = String(error).split('\n')[0]
         process.stderr.write(
-          `globalSetup: logowanie admina, próba ${attempt}/${ATTEMPTS} nieudana: ${String(error)}\n`,
+          `globalSetup: logowanie admina, próba ${attempt}/${ATTEMPTS} nieudana: ${reason}\n`,
         )
+        // Cooldown liczy się od pierwszego request-otp, nie od końca nieudanej próby,
+        // więc przed kolejnym podejściem czekamy, aż minie. To czekanie na limit, nie sen na flaky.
+        const waitMs = COOLDOWN_MS - (Date.now() - started)
+        if (attempt < ATTEMPTS && waitMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, waitMs))
+        }
       }
     }
   } finally {
