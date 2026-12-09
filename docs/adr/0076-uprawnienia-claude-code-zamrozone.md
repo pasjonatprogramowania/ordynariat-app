@@ -1,4 +1,4 @@
-# ADR-0079: Uprawnienia Claude Code zamrożone przez właściciela
+# ADR-0076: Uprawnienia Claude Code zamrożone przez właściciela
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-09
