@@ -118,6 +118,28 @@ describe('writeQueue', () => {
     }
   })
 
+  it('po błędzie sieci sam ponawia po backoffie, bez nowego zdarzenia sieci', async () => {
+    vi.useFakeTimers()
+    try {
+      let calls = 0
+      const queue = createWriteQueue(async () => {
+        calls += 1
+        return networkFailure()
+      }, createMemoryStorage())
+      await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+      await queue.flush()
+      expect(calls).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(calls).toBe(1)
+      await vi.advanceTimersByTimeAsync(300)
+      await vi.waitFor(() => expect(calls).toBe(2))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('timeout nie zwiększa liczby prób i nie oznacza wpisu jako failed', async () => {
     vi.useFakeTimers()
     try {

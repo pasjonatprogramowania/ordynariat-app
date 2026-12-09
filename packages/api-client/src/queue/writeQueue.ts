@@ -225,6 +225,15 @@ export const createWriteQueue = (
 ): WriteQueue => {
   const listeners = new Set<(count: number) => void>()
   let inFlight: Promise<FlushReport> | null = null
+  /** Jedna automatyczna próba po backoffie - budzi kolejkę, gdy `online` wyprzedzi sieć. */
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let retryOwner: string | undefined
+
+  const clearRetryTimer = (): void => {
+    if (retryTimer === null) return
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
 
   const notify = (): void => {
     if (listeners.size === 0) return
@@ -276,7 +285,7 @@ export const createWriteQueue = (
     return write.id
   }
 
-  const runFlush = async (ownerId?: string): Promise<FlushReport> => {
+  const runFlush = async (ownerId?: string, allowRetry = true): Promise<FlushReport> => {
     const nowMs = now()
     const all = (await purgeExpired(nowMs)).filter((write) =>
       ownerId === undefined ? true : write.ownerId === ownerId,
@@ -341,19 +350,53 @@ export const createWriteQueue = (
       if (rejected) failed.push({ id: write.id, reason: error.message })
     }
 
-    const remaining = (await storage.getAll()).length
+    const remainingEntries = await storage.getAll()
     notify()
-    return { sent, remaining, failed }
+    if (allowRetry) scheduleRetry(remainingEntries, ownerId)
+    return { sent, remaining: remainingEntries.length, failed }
   }
 
-  const flush = (ownerId?: string): Promise<FlushReport> => {
+  /**
+   * Po nieudanej próbie budzi kolejkę o `nextAttemptAt`. Bez tego jeden błąd sieci
+   * przy reconnect (zdarzenie `online` wyprzedza gotowość sieci) zostawia wpis
+   * w kolejce do następnego zdarzenia. Tylko jedna automatyczna próba - kolejne
+   * czekają na `online`, powrót do karty albo start aplikacji.
+   */
+  const scheduleRetry = (entries: QueuedWrite[], ownerId?: string): void => {
+    clearRetryTimer()
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    const next = entries.reduce((earliest, write) => {
+      if (write.state === 'failed' || !write.nextAttemptAt) return earliest
+      if (ownerId !== undefined && write.ownerId !== ownerId) return earliest
+      const at = Date.parse(write.nextAttemptAt)
+      return Number.isFinite(at) && at < earliest ? at : earliest
+    }, Number.POSITIVE_INFINITY)
+    if (!Number.isFinite(next)) return
+    retryOwner = ownerId
+    retryTimer = setTimeout(
+      () => {
+        retryTimer = null
+        const owner = retryOwner
+        retryOwner = undefined
+        void startFlush(owner, false)
+      },
+      // Kilka ms zapasu: setTimeout potrafi odpalić tuż przed `nextAttemptAt`,
+      // a wtedy `runFlush` pominąłby wpis jako jeszcze w backoffie.
+      Math.max(0, next - now()) + 100,
+    )
+  }
+
+  const startFlush = (ownerId: string | undefined, allowRetry: boolean): Promise<FlushReport> => {
     if (inFlight) return inFlight
-    const promise = runFlush(ownerId).finally(() => {
+    clearRetryTimer()
+    const promise = runFlush(ownerId, allowRetry).finally(() => {
       if (inFlight === promise) inFlight = null
     })
     inFlight = promise
     return promise
   }
+
+  const flush = (ownerId?: string): Promise<FlushReport> => startFlush(ownerId, true)
 
   const update = async (id: string, patch: Partial<QueuedWrite>): Promise<void> => {
     const all = await storage.getAll()
@@ -377,6 +420,7 @@ export const createWriteQueue = (
       return () => listeners.delete(listener)
     },
     clear: async () => {
+      clearRetryTimer()
       await storage.clear()
       notify()
     },
