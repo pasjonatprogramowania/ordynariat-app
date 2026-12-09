@@ -43,6 +43,7 @@ const title = computed(() => {
   if (name === 'nagrania') return t('recordings.title')
   if (name === 'dysk') return t('driveLinks.title')
   if (name === 'tlumacz') return t('translator.title')
+  if (name === 'msza') return t('liveMass.title')
   if (name === 'asystent') return t('assistant.title')
   if (name === 'opinia-anonimowa') return t('feedback.title')
   if (name === 'ustawienia') return t('settings.title')

@@ -1,4 +1,4 @@
-import { computed, getCurrentScope, onScopeDispose, ref, type ComputedRef } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, watch, type ComputedRef } from 'vue'
 import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
@@ -13,7 +13,9 @@ import {
   type VerifiedSegment,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
+  type ModelDownloadKind,
 } from '@ordynariat/shared'
+import { useModelDownloadsStore, type ModelDownloadJob } from '@/stores/modelDownloads'
 
 /**
  * Minimalny kontrakt Web Workera używany przez kompozycję.
@@ -98,9 +100,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     status.value = 'error'
   }
 
-  const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => {
-    const msg = event.data
-
+  const applyMessage = (msg: TranslatorWorkerResponse): void => {
     switch (msg.type) {
       case 'cache-status':
         ocrCached.value = msg.ocrCached
@@ -220,6 +220,8 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     }
   }
 
+  const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => applyMessage(event.data)
+
   // Worker tworzymy leniwie: dopiero pierwsza akcja użytkownika.
   const ensureWorker = (): WorkerLike => {
     if (worker) return worker
@@ -237,13 +239,9 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   }
 
   const downloadModels = (): void => {
-    const active = ensureWorker()
     error.value = ''
     errorCode.value = null
-    status.value = 'downloading'
-    downloadProgress.value = 0
-    downloadStage.value = 'ocr'
-    active.postMessage({ type: 'download-models' })
+    downloads.start('translator')
   }
 
   const clearModels = (): void => {
@@ -258,15 +256,40 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   }
 
   const downloadVerifier = (): void => {
-    const active = ensureWorker()
     verifyError.value = ''
     error.value = ''
     errorCode.value = null
-    status.value = 'downloading'
-    downloadProgress.value = 0
-    downloadStage.value = 'verifier'
-    active.postMessage({ type: 'download-verifier' })
+    downloads.start('verifier')
   }
+
+  // Pobieranie żyje w store (ADR-0073): kompozycja tylko odzwierciedla jego stan,
+  // reagując na przejścia (nie na stan zastany przy montowaniu widoku).
+  const downloads = useModelDownloadsStore()
+  const followDownload = (kind: ModelDownloadKind, onDone: (job: ModelDownloadJob) => void): void => {
+    watch(
+      () => ({ ...downloads.jobs[kind] }),
+      (job, prev) => {
+        if (job.state === 'downloading') {
+          status.value = 'downloading'
+          downloadStage.value = kind === 'verifier' ? 'verifier' : job.stage
+          downloadFile.value = job.file
+          downloadProgress.value = job.progress
+          return
+        }
+        if (!prev || prev.state === job.state) return
+        downloadStage.value = null
+        downloadFile.value = ''
+        if (job.state === 'done') onDone(job)
+        else if (job.state === 'idle') checkModels()
+        else status.value = modelsReady.value ? 'ready' : 'idle'
+      },
+      { immediate: true, flush: 'sync' },
+    )
+  }
+  followDownload('translator', (job) =>
+    applyMessage({ type: 'models-ready', downloadedAt: job.downloadedAt ?? new Date().toISOString() }),
+  )
+  followDownload('verifier', () => applyMessage({ type: 'verifier-ready' }))
 
   const clearVerifier = (): void => {
     const active = ensureWorker()

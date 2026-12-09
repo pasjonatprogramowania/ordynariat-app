@@ -29,6 +29,15 @@ const REQUIRED_ROUTES = [
   'admin-users',
   'admin-access-log',
   'admin-not-found',
+  // Parytet z zakładkami pielgrzyma: dane w edycji, funkcje urządzenia w podglądzie.
+  'admin-contacts',
+  'admin-signup',
+  'admin-feedback',
+  'admin-account',
+  'admin-feature-msza',
+  'admin-feature-tlumacz',
+  'admin-feature-zapisane-offline',
+  'admin-feature-asystent',
 ]
 
 const titleOf = (key: string): unknown =>
@@ -113,6 +122,16 @@ describe('tabela tras panelu', () => {
   it('zakładka Osób usunięta z panelu (decyzja właściciela)', () => {
     expect(routes.find((route) => route.name === 'admin-people')).toBeUndefined()
     expect(routes.find((route) => route.path === '/osoby')).toBeUndefined()
+  })
+
+  it('cztery funkcje urządzenia przekazują nazwę funkcji do widoku podglądu', () => {
+    for (const feature of ['msza', 'tlumacz', 'zapisane-offline', 'asystent']) {
+      const route = routes.find((item) => item.name === `admin-feature-${feature}`)
+      expect(route, `trasa ${feature}`).toBeDefined()
+      expect(typeof route?.props, feature).toBe('function')
+      const props = (route?.props as (r: unknown) => Record<string, unknown>)({ params: {} })
+      expect(props).toEqual({ feature })
+    }
   })
 
   it('nieznana trasa ma własny widok, nie redirect na /', () => {

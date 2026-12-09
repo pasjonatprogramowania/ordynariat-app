@@ -236,10 +236,9 @@ const manageGroup = () => {
                 v-if="canUnpin(pin)"
                 flat
                 round
-                dense
                 icon="mdi-pin-off"
                 :aria-label="t('chat.pin.unpin', 'Odepnij')"
-                style="min-width: 36px; min-height: 36px"
+                style="min-width: 44px; min-height: 44px"
                 @click="emit('unpin', pin.id)"
               />
             </div>

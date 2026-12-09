@@ -1,7 +1,8 @@
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
 import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
 import { createLocalProvider, type AssistantPort } from './localProvider'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 /** Po tylu ms bez rozmowy model jest zwalniany z pamięci (ADR-0064 pkt 2). */
 export const ASSISTANT_IDLE_MS = 5 * 60_000
@@ -46,10 +47,7 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
 
   const onMessage = (msg: TranslatorWorkerResponse): void => {
     if (msg.type === 'cache-status') status.value = msg.verifierCached ? 'ready' : 'missing'
-    else if (msg.type === 'download-progress' && msg.stage === 'verifier')
-      progress.value = msg.overallProgress
-    else if (msg.type === 'verifier-ready') status.value = 'ready'
-    else if (msg.type === 'error' && (status.value === 'downloading' || status.value === 'checking')) {
+    else if (msg.type === 'error' && status.value === 'checking') {
       status.value = 'error'
       error.value = msg.message
     } else if (msg.type === 'assistant-done' || msg.type === 'assistant-error') {
@@ -94,12 +92,29 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
     status.value = 'checking'
     send({ type: 'check-cache' })
   }
+  // Pobieranie żyje w store (ADR-0073); tu tylko odzwierciedlamy przejścia jego stanu.
+  const downloads = useModelDownloadsStore()
   const download = (): void => {
-    status.value = 'downloading'
-    progress.value = 0
     error.value = ''
-    send({ type: 'download-verifier' })
+    downloads.start('verifier')
   }
+  watch(
+    () => ({ ...downloads.jobs.verifier }),
+    (job, prev) => {
+      if (job.state === 'downloading') {
+        status.value = 'downloading'
+        progress.value = job.progress
+        return
+      }
+      if (!prev || prev.state === job.state) return
+      if (job.state === 'done') status.value = 'ready'
+      else if (job.state === 'error') {
+        status.value = 'error'
+        error.value = job.error
+      } else status.value = 'missing'
+    },
+    { immediate: true, flush: 'sync' },
+  )
 
   onScopeDispose(() => release())
 

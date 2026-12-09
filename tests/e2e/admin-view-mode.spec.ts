@@ -55,15 +55,17 @@ const gotoPlan = async (page: Page): Promise<void> => {
   await expect(page.getByTestId('admin-view-mode-toggle')).toBeVisible()
 }
 
-/** Stan przełącznika: wybrany przycisk `aria-pressed="true"`, drugi `"false"`. */
+/**
+ * Stan przełącznika: jeden przycisk pokazuje tryb docelowy
+ * (w edycji „Podgląd”, w podglądzie „Edycja”).
+ */
 const expectMode = async (page: Page, mode: 'edit' | 'preview'): Promise<void> => {
-  const other = mode === 'edit' ? 'preview' : 'edit'
-  await expect(page.getByTestId(`admin-view-mode-${mode}`)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId(`admin-view-mode-${other}`)).toHaveAttribute('aria-pressed', 'false')
+  const target = mode === 'edit' ? 'Podgląd' : 'Edycja'
+  await expect(page.getByTestId('admin-view-mode-switch')).toContainText(target)
 }
 
 const setPreview = async (page: Page): Promise<void> => {
-  await page.getByTestId('admin-view-mode-preview').click()
+  await page.getByTestId('admin-view-mode-switch').click()
   await expectMode(page, 'preview')
 }
 
@@ -153,7 +155,7 @@ test.describe('panel: tryb widoku (edycja/podgląd)', () => {
     await setPreview(page)
     await expect(page.getByTestId('admin-plan-publish')).toBeHidden()
 
-    await page.getByTestId('admin-view-mode-edit').click()
+    await page.getByTestId('admin-view-mode-switch').click()
     await expectMode(page, 'edit')
     await expect(page.getByTestId('admin-plan-publish')).toBeVisible()
 
@@ -173,7 +175,7 @@ test.describe('panel: tryb widoku (edycja/podgląd)', () => {
     await expectMode(secondPage, 'edit')
 
     await setPreview(page)
-    await expect(secondPage.getByTestId('admin-view-mode-preview')).toHaveAttribute('aria-pressed', 'true')
+    await expectMode(secondPage, 'preview')
     await secondPage.close()
   })
 
