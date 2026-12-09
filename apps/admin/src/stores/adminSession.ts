@@ -230,6 +230,14 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     void clearApiCaches().catch(() => undefined)
   }
 
+  /** Zapis profilu: stan w pamięci i trwała kopia sesji, żeby po przeładowaniu nie wracały stare dane. */
+  const updateUser = (patch: Pick<User, 'name' | 'phone'>): void => {
+    if (!user.value) return
+    const next: User = { ...user.value, ...patch }
+    session.setUser(next)
+    user.value = next
+  }
+
   /** Reakcja na 401: sesja wygasa; przekierowanie robi warstwa routera (main.ts). */
   const handleUnauthorized = (): void => logout()
 
@@ -256,5 +264,6 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     refresh,
     logout,
     handleUnauthorized,
+    updateUser,
   }
 })

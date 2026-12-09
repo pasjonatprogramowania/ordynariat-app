@@ -100,10 +100,15 @@ const host = (url: string): string => {
   border-radius: 8px;
   background: var(--q-chat-chip-bg);
 }
-.assistant-tool__status,
-.assistant-tool__title {
+.assistant-tool__status {
   margin: 0;
   font-size: 12px;
+  color: var(--q-chat-meta);
+}
+/* Etykieta wiersza narzędzia, nie nagłówek: wielkość body + waga 600 (wyjątek od 1,5×, audyt #414). */
+.assistant-tool__title {
+  margin: 0;
+  font-size: 16px;
   color: var(--q-chat-meta);
 }
 .assistant-tool__title {

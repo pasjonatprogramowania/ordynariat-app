@@ -111,7 +111,6 @@ const sharePct = (optionId: string): number =>
       text-color="white"
       rounded
       no-caps
-      dense
       class="full-width chat-poll-votes-btn"
       data-testid="poll-view-votes"
       :label="t('chat.poll.viewVotes', 'Zobacz głosy')"
@@ -176,7 +175,6 @@ const sharePct = (optionId: string): number =>
 
 .chat-poll-votes-btn {
   font-weight: 600;
-  min-height: 34px;
 }
 
 .chat-poll-question {
@@ -282,7 +280,7 @@ const sharePct = (optionId: string): number =>
 }
 
 .chat-poll-votes-btn {
-  min-height: 38px;
+  min-height: 44px;
   font-weight: 600;
   font-size: 0.88rem;
 }

@@ -951,6 +951,68 @@ describe('anonimowe opinie (feedback)', () => {
   })
 })
 
+describe('opinie anonimowe: lista i przełącznik dla panelu admina', () => {
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    id: 'fb1',
+    source: 'anonymous_survey',
+    category: 'suggestion',
+    message: 'Więcej wody na postojach',
+    song_slug: '',
+    song_title: '',
+    university: '',
+    university_other: '',
+    gender: '',
+    age: '',
+    created: '2026-01-01 10:00:00.000Z',
+    updated: '2026-01-01 10:00:00.000Z',
+    ...overrides,
+  })
+
+  it('listuje tylko anonimowe ankiety, najnowsze pierwsze', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ page: 1, perPage: 20, totalItems: 1, totalPages: 1, items: [row()] }),
+    )
+
+    const result = await new FeedbackRepository(client()).listPage({ page: 1 })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.data.items.map((item) => item.message)).toEqual(['Więcej wody na postojach'])
+    const url = new URL(calls[0]?.url ?? '')
+    expect(url.pathname).toBe('/api/collections/feedback/records')
+    expect(url.searchParams.get('filter')).toBe('source = "anonymous_survey"')
+    expect(url.searchParams.get('sort')).toBe('-created')
+  })
+
+  it('zmienia istniejący przełącznik (PATCH na rekord ustawień)', async () => {
+    const { calls } = installFetch((call) =>
+      call.method === 'GET'
+        ? jsonResponse({ page: 1, perPage: 1, totalItems: 1, totalPages: 1, items: [{ id: 'set1' }] })
+        : jsonResponse({ id: 'set1', anonymous_enabled: true }),
+    )
+
+    const result = await new FeedbackRepository(client()).setAnonymousEnabled(true)
+
+    expect(result.ok && result.data.anonymousEnabled).toBe(true)
+    expect(calls[1]?.method).toBe('PATCH')
+    expect(new URL(calls[1]?.url ?? '').pathname).toBe('/api/collections/feedback_settings/records/set1')
+    expect(calls[1]?.body).toEqual({ anonymous_enabled: true })
+  })
+
+  it('tworzy rekord ustawień, gdy go jeszcze nie ma (POST)', async () => {
+    const { calls } = installFetch((call) =>
+      call.method === 'GET'
+        ? jsonResponse({ page: 1, perPage: 1, totalItems: 0, totalPages: 0, items: [] })
+        : jsonResponse({ id: 'set2', anonymous_enabled: true }),
+    )
+
+    const result = await new FeedbackRepository(client()).setAnonymousEnabled(true)
+
+    expect(result.ok && result.data.anonymousEnabled).toBe(true)
+    expect(calls[1]?.method).toBe('POST')
+    expect(calls[1]?.body).toEqual({ anonymous_enabled: true })
+  })
+})
+
 describe('użytkownicy (akcje zbiorcze)', () => {
   it('remove wysyła DELETE na rekord użytkownika', async () => {
     const { calls } = installFetch(() => emptyResponse(204))

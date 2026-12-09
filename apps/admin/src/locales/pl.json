@@ -103,7 +103,16 @@
     "settings": "Ustawienia",
     "documents": "Dokumenty",
     "recordings": "Nagrania",
-    "chat": "Komunikacja"
+    "chat": "Komunikacja",
+    "contacts": "Kontakt",
+    "signup": "Zapisy",
+    "feedback": "Opinie anonimowe",
+    "account": "Moje konto",
+    "features": "Funkcje aplikacji",
+    "featMsza": "Msza na żywo",
+    "featTlumacz": "Tłumacz offline",
+    "featOffline": "Zapisane offline",
+    "featAsystent": "Asystent"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -1012,5 +1021,55 @@
     "edit": "Edycja",
     "preview": "Podgląd",
     "hint": "Przełącz między edycją a podglądem uczestnika"
+  },
+  "contacts": {
+    "title": "Kontakt",
+    "hint": "Te dane widzi pielgrzym w zakładce Kontakt. Zmiany są widoczne od razu.",
+    "empty": "Brak kontaktów w tej pielgrzymce.",
+    "add": "Dodaj kontakt",
+    "edit": "Edytuj kontakt"
+  },
+  "signupAdmin": {
+    "title": "Zapisy",
+    "hint": "Okno zapisów na aktywną pielgrzymkę. Pielgrzym zapisuje się przez zakładkę Zapis.",
+    "noContext": "Wybierz pielgrzymkę, żeby zarządzać zapisami.",
+    "open": "Zapisy otwarte",
+    "opensAt": "Zapisy otwierają się",
+    "closesAt": "Zapisy zamykają się",
+    "saved": "Okno zapisów zapisane."
+  },
+  "feedbackAdmin": {
+    "title": "Opinie anonimowe",
+    "note": "Opinie są anonimowe: rekord nie zawiera identyfikatora konta ani adresu IP.",
+    "toggle": "Przyjmuj anonimowe opinie",
+    "empty": "Brak anonimowych opinii."
+  },
+  "accountAdmin": {
+    "title": "Moje konto",
+    "hint": "Logowanie działa kodem z e-maila, bez hasła.",
+    "email": "E-mail do logowania",
+    "name": "Imię i nazwisko",
+    "phone": "Telefon",
+    "nameRequired": "Podaj imię i nazwisko.",
+    "saved": "Dane konta zapisane."
+  },
+  "features": {
+    "deviceNote": "Ta funkcja działa na telefonie pielgrzyma. Panel pokazuje tylko jej opis i niczego tu nie zmienia.",
+    "msza": {
+      "title": "Msza na żywo",
+      "description": "Napisy po polsku ze słuchu mszy, wyświetlane na telefonie pielgrzyma. Po pobraniu modeli działa także w trybie samolotowym."
+    },
+    "tlumacz": {
+      "title": "Tłumacz offline",
+      "description": "Tłumaczenie dokumentów i tekstów bez zasięgu. Modele pielgrzym pobiera raz, na swoim telefonie."
+    },
+    "zapisaneOffline": {
+      "title": "Zapisane offline",
+      "description": "Pieśni i modlitwy, które pielgrzym zapisał na telefonie, żeby czytać je bez zasięgu."
+    },
+    "asystent": {
+      "title": "Asystent",
+      "description": "Asystent pielgrzyma w aplikacji. Panel nie konfiguruje go i nie zmienia jego odpowiedzi."
+    }
   }
 }
