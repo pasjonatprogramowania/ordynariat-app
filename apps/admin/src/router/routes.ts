@@ -174,7 +174,7 @@ export const routes: RouteRecordRaw[] = [
     path: '/opinie',
     name: 'admin-feedback',
     component: () => import('@/views/FeedbackAdminView.vue'),
-    meta: { titleKey: 'feedbackAdmin.title', requiresAdmin: true },
+    meta: { titleKey: 'feedbackAdmin.title', requiresAdmin: true, requiresFullAdmin: true },
   },
   {
     path: '/moje-konto',

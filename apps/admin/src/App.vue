@@ -315,7 +315,12 @@ onUnmounted(() => {
             <q-item-section>{{ t('nav.consents') }}</q-item-section>
             <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
           </q-item>
-          <q-item clickable :to="{ name: 'admin-feedback' }" data-testid="admin-nav-opinie">
+          <q-item
+            v-if="session.isAdmin"
+            clickable
+            :to="{ name: 'admin-feedback' }"
+            data-testid="admin-nav-opinie"
+          >
             <q-item-section avatar><q-icon name="mdi-comment-text-outline" /></q-item-section>
             <q-item-section>{{ t('nav.feedback') }}</q-item-section>
           </q-item>
