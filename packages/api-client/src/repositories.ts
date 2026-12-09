@@ -1594,6 +1594,31 @@ export class FeedbackRepository extends BaseRepository {
       return fail(toAppError(error))
     }
   }
+
+  /** Lista anonimowych ankiet dla panelu admina (odczyt tylko admin), najnowsze pierwsze. */
+  async listPage(options: Pick<ListOptions, 'page' | 'perPage'> = {}): Promise<Result<Paginated<Feedback>>> {
+    return this.listPageRecords('feedback', toFeedback, {
+      ...queryFrom(options, 50),
+      filter: 'source = "anonymous_survey"',
+      sort: '-created',
+    })
+  }
+
+  /** Przełącznik anonimowych opinii dla panelu admina: zmienia istniejący rekord albo tworzy pierwszy. */
+  async setAnonymousEnabled(enabled: boolean): Promise<Result<FeedbackSettings>> {
+    try {
+      const response = await this.client.list<{ id?: unknown }>('feedback_settings', {
+        query: { page: 1, perPage: 1, fields: 'id' },
+      })
+      const id = response.items[0]?.id
+      if (typeof id === 'string') {
+        return this.updateRecord('feedback_settings', id, { anonymous_enabled: enabled }, toFeedbackSettings)
+      }
+      return this.createRecord('feedback_settings', { anonymous_enabled: enabled }, toFeedbackSettings)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */

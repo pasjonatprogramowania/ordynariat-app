@@ -46,7 +46,7 @@ function fakeServer(opts: { etag?: string; breakAfter?: number; range?: boolean 
 
 const read = async (res: Response) => new Uint8Array(await res.arrayBuffer())
 
-describe('createResumableFetch (ADR-0072 pkt 7)', () => {
+describe('createResumableFetch (ADR-0074 pkt 7)', () => {
   it('po zerwaniu w połowie dociąga resztę przez Range i składa cały plik', async () => {
     const store = memoryStore()
     const server = fakeServer({ etag: '"v1"', breakAfter: 4 })

@@ -112,7 +112,7 @@ const enabled = {
   consentVersion: ASSISTANT_CONSENT_VERSION,
 }
 
-// Widoki czytają store pobierania modeli (ADR-0072).
+// Widoki czytają store pobierania modeli (ADR-0074).
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('AssistantView (ADR-0064)', () => {

@@ -364,7 +364,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     ensureWorker().postMessage({ type: 'clear-live-models' })
   }
 
-  // Pobieranie żyje w store (ADR-0072): kompozycja tylko odzwierciedla jego stan,
+  // Pobieranie żyje w store (ADR-0074): kompozycja tylko odzwierciedla jego stan,
   // reagując na przejścia (nie na stan zastany przy montowaniu widoku).
   const downloads = useModelDownloadsStore()
   watch(

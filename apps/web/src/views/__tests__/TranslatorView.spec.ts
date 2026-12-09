@@ -137,7 +137,7 @@ const mountView = () =>
     },
   })
 
-// Widoki czytają store pobierania modeli (ADR-0072).
+// Widoki czytają store pobierania modeli (ADR-0074).
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('TranslatorView', () => {

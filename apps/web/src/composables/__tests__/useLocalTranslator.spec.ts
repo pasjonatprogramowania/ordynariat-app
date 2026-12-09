@@ -52,7 +52,7 @@ function createHarness() {
   const worker = new FakeWorker()
   const storage = new MemoryStorage()
   const workerFactory = vi.fn(() => worker)
-  // Pobieranie idzie przez store z osobnym workerem (ADR-0072).
+  // Pobieranie idzie przez store z osobnym workerem (ADR-0074).
   const downloadWorker = new FakeWorker()
   setActivePinia(createPinia())
   useModelDownloadsStore().setWorkerFactory(() => downloadWorker)

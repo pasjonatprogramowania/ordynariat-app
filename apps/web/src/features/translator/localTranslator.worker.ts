@@ -293,7 +293,7 @@ async function withOcrCacheFetch<T>(offlineOnly: boolean, fn: () => Promise<T>):
   }
 }
 
-/** Kontroler trwającego pobierania modeli; `download-abort` go przerywa (ADR-0072). */
+/** Kontroler trwającego pobierania modeli; `download-abort` go przerywa (ADR-0074). */
 let downloadAbort: AbortController | null = null
 
 /**
@@ -315,7 +315,7 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
     controller.signal.aborted
       ? Promise.reject(abortError())
       : originalEnvFetch(input instanceof Request ? input.url : input, { ...init, signal: controller.signal })
-  // Przerwany plik modelu zostaje jako kawałek i jest dociągany przez Range (ADR-0072 pkt 7).
+  // Przerwany plik modelu zostaje jako kawałek i jest dociągany przez Range (ADR-0074 pkt 7).
   const partials =
     typeof caches === 'undefined' ? null : await caches.open(PARTIAL_CACHE_NAME).catch(() => null)
   if (partials) {
@@ -341,7 +341,7 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
 }
 
 /**
- * Usuwa pliki przerwanego pobierania: tylko modele danego rodzaju (ADR-0072).
+ * Usuwa pliki przerwanego pobierania: tylko modele danego rodzaju (ADR-0074).
  * Tłumacz: wagi OCR bez plików runtime (potrzebne weryfikatorowi) i m2m100 tylko wtedy,
  * gdy w cache nie ma Whispera — inaczej m2m100 należy też do mszy na żywo.
  */

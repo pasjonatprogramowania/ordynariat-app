@@ -1,5 +1,5 @@
 /**
- * E2E pobierania modeli w tle (issue #432, ADR-0072) na ekranie „Msza”.
+ * E2E pobierania modeli w tle (issue #432, ADR-0074) na ekranie „Msza”.
  *
  * Serwer modeli (huggingface.co, *.hf.co) jest atrapą, która nie odpowiada: pobieranie
  * wisi na pierwszym pliku. Test nie wychodzi do sieci i nie pobiera prawdziwych wag.

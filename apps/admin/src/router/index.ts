@@ -35,6 +35,7 @@ router.beforeEach((to) => {
       isStaff: session.isStaff,
       hasContext: context.hasContext || fromParams,
       requiresAdmin: to.meta.requiresAdmin === true,
+      requiresFullAdmin: to.meta.requiresFullAdmin === true,
       requiresContext: to.meta.requiresAdminContext === true,
       requiresPendingOtp: to.meta.requiresPendingOtp === true,
       hasPendingOtp: Boolean(session.pendingOtpId),

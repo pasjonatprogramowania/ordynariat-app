@@ -126,7 +126,7 @@ function createMicrophoneHarness(audioContext: unknown) {
 
 const RATE_ERROR = 'To urządzenie nie obsługuje nagrywania w 16 kHz, którego wymaga tryb Msza.'
 
-/** Osobny worker pobierania w store (ADR-0072). */
+/** Osobny worker pobierania w store (ADR-0074). */
 let downloadWorker: FakeWorker
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -381,7 +381,7 @@ describe('useLiveTranslation', () => {
     const { live, worker } = createHarness()
     live.downloadModels()
     downloadWorker.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Pobieranie nie powiodło się.' })
-    // Błąd pobierania pokazuje komponent postępu ze store (ADR-0072), widok wraca do idle.
+    // Błąd pobierania pokazuje komponent postępu ze store (ADR-0074), widok wraca do idle.
     expect(useModelDownloadsStore().jobs.live.state).toBe('error')
     expect(live.status.value).toBe('idle')
     expect(worker.posted.some((message) => message.type === 'live-stop')).toBe(false)

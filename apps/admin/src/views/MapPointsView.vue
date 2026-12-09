@@ -123,9 +123,9 @@ const markIcon = (icon: string | undefined, category: string | undefined): L.Div
 const clusterIcon = (count: number): L.DivIcon =>
   L.divIcon({
     className: '',
-    html: `<span style="display:flex;width:34px;height:34px;border-radius:50%;background:${MAP_COLORS.accent};color:${MAP_COLORS.halo};align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid ${MAP_COLORS.halo};box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span>`,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
+    html: `<span style="display:flex;width:44px;height:44px;align-items:center;justify-content:center"><span style="display:flex;width:34px;height:34px;border-radius:50%;background:${MAP_COLORS.accent};color:${MAP_COLORS.halo};align-items:center;justify-content:center;font:600 14px/1 Poppins,sans-serif;border:2px solid ${MAP_COLORS.halo};box-shadow:0 1px 3px rgba(0,0,0,.4)">${count}</span></span>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
   })
 
 const addMarker = (point: MapPoint): void => {
