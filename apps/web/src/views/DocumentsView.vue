@@ -24,13 +24,11 @@ const documents = ref<PilgrimageDocument[]>([])
 const loading = ref(false)
 const error = ref('')
 const previewDoc = ref<PilgrimageDocument | null>(null)
-/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
-const offlineFallback = ref(false)
 
-/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
-const readOfflineDocuments = (): PilgrimageDocument[] => {
+/** Dokumenty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
+const readOfflineDocuments = (pilgrimageId: string): PilgrimageDocument[] => {
   try {
-    return useOfflineStore().documents
+    return useOfflineStore().documentsFor(pilgrimageId)
   } catch {
     return []
   }
@@ -101,26 +99,29 @@ const isExternalWebLink = (doc: PilgrimageDocument): boolean =>
 const fileName = (doc: PilgrimageDocument): string => doc.file ?? doc.fileUrl?.split('/').pop() ?? doc.name
 
 const fetchDocuments = async (): Promise<void> => {
-  // Gość widzi bramkę logowania - żadnych żądań do API.
-  if (!session.isAuthenticated) return
-  const id = pilgrimageId.value
-  if (!id) return
+  // Każde wejście, także wylogowanie, unieważnia żądanie w locie: jego odpowiedź nie trafi do migawki.
   const current = ++requestId
+  const id = pilgrimageId.value
+  // Gość widzi bramkę logowania - żadnych żądań do API.
+  if (!session.isAuthenticated || !id) {
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = ''
-  offlineFallback.value = false
   documents.value = []
   try {
     const repos = await session.loadRepos()
     // `fresh: true` - dokumenty moga byc dodane w trakcie pielgrzymki;
     // przy braku sieci repo zwraca ostatnia wersje (stale) zamiast bledu.
     const result = await repos.documents.list(id, { fresh: true })
-    if (current !== requestId) return
+    // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0079 pkt 5).
+    if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
-      const saved = readOfflineDocuments().filter((doc) => doc.isPublished)
+      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.
+      const saved = result.error.retryable ? readOfflineDocuments(id).filter((doc) => doc.isPublished) : []
       if (saved.length > 0) {
         documents.value = saved
-        offlineFallback.value = true
         return
       }
       error.value = result.error.message || t('common.error')
@@ -128,7 +129,7 @@ const fetchDocuments = async (): Promise<void> => {
     }
     documents.value = result.data.filter((doc) => doc.isPublished)
     try {
-      useOfflineStore().saveDocuments(documents.value)
+      useOfflineStore().saveDocuments(id, documents.value)
     } catch {
       /* brak aktywnej Pinii w lekkim teście */
     }
@@ -245,15 +246,6 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchDocuments" />
         </template>
-      </q-banner>
-
-      <q-banner
-        v-if="offlineFallback"
-        data-testid="documents-offline-hint"
-        class="bg-info text-white q-mb-md"
-        role="status"
-      >
-        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !documents.length" :rows="3" />

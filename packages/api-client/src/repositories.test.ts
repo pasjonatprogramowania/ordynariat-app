@@ -542,6 +542,34 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
       expect(bySlugResult.data.title).toBe('Barka Offline')
     }
   })
+
+  it('wyszukiwanie offline znajduje pieśń po słowie z tekstu zwrotek (lines[].text)', async () => {
+    installFetch(() =>
+      pageBody([
+        songRecord({
+          id: 's-wiatr',
+          slug: 'piesn-o-drodze',
+          title: 'Pieśń o drodze',
+          lines: [{ text: 'Niesie nas wiatru podmuch', chords: '' }],
+        }),
+      ]),
+    )
+    const songs = new SongsRepository(client())
+    const warm = await songs.page('p1', { page: 1, perPage: 30 })
+    expect(warm.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    const result = await songs.page('p1', { page: 1, perPage: 30, search: 'wiatr' })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.stale).toBe(true)
+      expect(result.data.items.map((item) => item.slug)).toEqual(['piesn-o-drodze'])
+    }
+  })
 })
 
 describe('obsługa błędów', () => {

@@ -51,7 +51,6 @@ const title = computed(() => {
   if (name === 'logowanie' || name === 'logowanie-kod') return t('auth.title')
   if (name === 'zapis') return t('signup.title')
   if (name === 'moje-konto') return t('account.title')
-  if (name === 'zapisane-offline') return t('offline.title')
   if (name === 'nie-znaleziono') return t('notFound.title')
   return t('common.appTitle')
 })

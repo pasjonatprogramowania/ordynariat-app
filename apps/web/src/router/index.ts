@@ -103,11 +103,6 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
-    path: '/zapisane-offline',
-    name: 'zapisane-offline',
-    component: () => import('@/views/OfflineSavedView.vue'),
-  },
-  {
     path: '/zainstaluj',
     name: 'zainstaluj',
     component: () => import('@/views/InstallView.vue'),

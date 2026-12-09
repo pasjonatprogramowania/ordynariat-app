@@ -70,14 +70,7 @@ describe('pinnedTabs store', () => {
   it('gość dostaje w ustawieniach tylko zakładki publiczne, w kolejności menu', () => {
     session.isAuthenticated = false
     const store = usePinnedTabsStore()
-    expect(store.availableTabs.map((t) => t.id)).toEqual([
-      'zapis',
-      'tlumacz',
-      'msza',
-      'zapisane-offline',
-      'modlitwy',
-      'spiewnik',
-    ])
+    expect(store.availableTabs.map((t) => t.id)).toEqual(['zapis', 'tlumacz', 'msza', 'modlitwy', 'spiewnik'])
   })
 
   it('minimum 1: gość nie odepnie ostatniej widocznej zakładki', () => {

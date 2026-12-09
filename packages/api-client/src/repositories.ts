@@ -508,6 +508,15 @@ const OFFLINE_SEARCH_FIELDS = new Set([
   'slug',
 ])
 
+/** Tekst wpisu tablicy: zwykły string albo obiekt `{ text }` (linia pieśni z akordami). */
+const entryText = (entry: unknown): string | undefined => {
+  if (typeof entry === 'string') return entry
+  if (typeof entry === 'object' && entry !== null && 'text' in entry && typeof entry.text === 'string') {
+    return entry.text
+  }
+  return undefined
+}
+
 const matchesOfflineSearch = (item: unknown, normalizedQuery: string): boolean => {
   if (!normalizedQuery || typeof item !== 'object' || item === null) return false
   for (const [key, value] of Object.entries(item)) {
@@ -515,7 +524,10 @@ const matchesOfflineSearch = (item: unknown, normalizedQuery: string): boolean =
     if (typeof value === 'string' && normalizeSearchText(value).includes(normalizedQuery)) return true
     if (
       Array.isArray(value) &&
-      value.some((entry) => typeof entry === 'string' && normalizeSearchText(entry).includes(normalizedQuery))
+      value.some((entry) => {
+        const text = entryText(entry)
+        return text !== undefined && normalizeSearchText(text).includes(normalizedQuery)
+      })
     ) {
       return true
     }

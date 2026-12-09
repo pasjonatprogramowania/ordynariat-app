@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 test.describe('Widoki mobilne (Pixel 7)', () => {
   test.skip(({ isMobile }) => !isMobile, 'tylko projekt mobilny')
 
-  for (const path of ['/logowanie', '/spiewnik', '/modlitwy', '/zapisane-offline']) {
+  for (const path of ['/logowanie', '/spiewnik', '/modlitwy']) {
     test(`${path} renderuje się bez poziomego przewijania i z polami >= 16px`, async ({ page }) => {
       await page.goto(path)
 

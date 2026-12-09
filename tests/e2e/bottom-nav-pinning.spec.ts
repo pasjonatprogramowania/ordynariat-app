@@ -14,7 +14,7 @@ const barTabs = (page: Page): Locator => page.getByTestId('bottom-nav').locator(
 test.use({ viewport: { width: 390, height: 844 } })
 
 test.describe('dolny pasek - gość (zakładki publiczne)', () => {
-  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach sześć zakładek publicznych', async ({
+  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach pięć zakładek publicznych', async ({
     page,
   }) => {
     await page.goto('/ustawienia')
@@ -58,20 +58,6 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page).toHaveURL(/\/tlumacz$/)
   })
 
-  test('sześć przypiętych: pasek przewija się poziomo w środku, strona nie (ADR-0075)', async ({ page }) => {
-    // Gość ma sześć zakładek publicznych, więc limit 7 osiągnie tylko zalogowany (test niżej).
-    await page.setViewportSize({ width: 360, height: 640 })
-    await page.goto('/ustawienia')
-    for (const id of ['tlumacz', 'zapisane-offline', 'zapis', 'msza']) {
-      await pinToggle(page, id).click()
-    }
-
-    await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 6 z 7')
-    await expect(barTabs(page)).toHaveCount(6)
-    await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--scrollable/)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  })
-
   // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03 (pięć pozycji bez przewijania).
   for (const width of [360, 320]) {
     test(`pięć przypiętych mieści się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
@@ -80,7 +66,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
       await page.setViewportSize({ width, height: 640 })
       await page.goto('/ustawienia')
       await pinToggle(page, 'tlumacz').click()
-      await pinToggle(page, 'zapisane-offline').click()
+      await pinToggle(page, 'msza').click()
       await pinToggle(page, 'zapis').click()
 
       await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
@@ -301,7 +287,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
     // Długa nazwa z menu zamiast krótkiej domyślnej - sprawdza skracanie, nie tylko krótkie etykiety.
     await pinToggle(page, 'chat').click()
-    await pinToggle(page, 'zapisane-offline').click()
+    await pinToggle(page, 'dokumenty').click()
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
 
     const labels = page.getByTestId('bottom-nav').locator('.q-tab__label')

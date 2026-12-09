@@ -18,7 +18,6 @@ const ROUTES = [
   '/mapa',
   '/zapis',
   '/dokumenty',
-  '/zapisane-offline',
   '/moje-konto',
   '/ustawienia',
   '/msza',

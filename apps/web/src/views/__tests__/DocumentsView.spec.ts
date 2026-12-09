@@ -19,23 +19,56 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
-import { useOfflineStore } from '@/stores/offline'
+import { OFFLINE_STORAGE_KEY, useOfflineStore } from '@/stores/offline'
 import DocumentsView from '../DocumentsView.vue'
 
-const { repos } = vi.hoisted(() => ({
-  repos: { documents: { list: vi.fn() } },
-}))
+// Stan reaktywny: test może zmienić sesję albo pielgrzymkę, a widok zareaguje jak w aplikacji.
+const { repos, sessionState, pilgrimageState } = await vi.hoisted(async () => {
+  const { reactive } = await import('vue')
+  return {
+    repos: { documents: { list: vi.fn() } },
+    sessionState: reactive({ isAuthenticated: true }),
+    pilgrimageState: reactive({ id: 'p1' }),
+  }
+})
 
 vi.mock('@/stores/session', () => ({
   sessionClient: { authToken: '' },
-  useSessionStore: () => ({ isAuthenticated: true, loadRepos: async () => repos }),
+  useSessionStore: () => ({
+    get isAuthenticated() {
+      return sessionState.isAuthenticated
+    },
+    loadRepos: async () => repos,
+  }),
 }))
 
 vi.mock('@/stores/pilgrimage', () => ({
-  usePilgrimageStore: () => ({ active: { id: 'p1' } }),
+  usePilgrimageStore: () => ({
+    get active() {
+      return { id: pilgrimageState.id }
+    },
+  }),
 }))
 
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
+
+/** Zamontowane widoki - odmontowujemy po teście, żeby stare watchery nie pobierały danych. */
+const mounted: Array<{ exists: () => boolean; unmount: () => void }> = []
+
+/** Migawka w localStorage zapisana przed utworzeniem store: test widzi dokładnie to, co podano. */
+const seedSnapshot = (documents: unknown[]): void => {
+  localStorage.setItem(
+    OFFLINE_STORAGE_KEY,
+    JSON.stringify({
+      songs: {},
+      prayers: {},
+      lastSyncAt: null,
+      contacts: [],
+      documents,
+      personalSavedAt: null,
+    }),
+  )
+}
 
 async function mountDocumentsView() {
   const router = createRouter({
@@ -67,6 +100,7 @@ async function mountDocumentsView() {
       },
     },
   })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -84,12 +118,17 @@ const pdf: PilgrimageDocument = {
 
 describe('DocumentsView', () => {
   beforeEach(() => {
+    sessionState.isAuthenticated = true
+    pilgrimageState.id = 'p1'
     repos.documents.list.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
   })
 
   afterEach(() => {
+    for (const wrapper of mounted.splice(0)) {
+      if (wrapper.exists()) wrapper.unmount()
+    }
     delete (window as MutableWindow).cordova
     vi.unstubAllEnvs()
     document.body.innerHTML = ''
@@ -176,8 +215,8 @@ describe('DocumentsView', () => {
     expect(wrapper.find('a[href="https://example.com/zgoda.html"]').exists()).toBe(true)
   })
 
-  it('błąd API z zapisanymi dokumentami pokazuje migawkę z oznaczeniem offline', async () => {
-    useOfflineStore().savePilgrimageData({
+  it('błąd API z zapisanymi dokumentami pokazuje migawkę bez osobnego banera offline', async () => {
+    useOfflineStore().savePilgrimageData('p1', {
       contacts: [],
       documents: [
         {
@@ -190,19 +229,20 @@ describe('DocumentsView', () => {
         },
       ],
     })
-    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()
 
     expect(wrapper.text()).toContain('Regulamin')
     expect(wrapper.text()).toContain('Podgląd')
-    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
-    // Baner błędu (bg-warning) ukryty; widoczny jest wyłącznie baner offline (bg-info).
+    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0079 pkt 7).
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+    // Brak banera błędu: migawka zastępuje komunikat o błędzie.
     expect(wrapper.find('.bg-warning').exists()).toBe(false)
   })
 
   it('NEGATYWNY: błąd API bez zapisanych dokumentów pokazuje błąd bez oznaczenia offline', async () => {
-    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
 
     const wrapper = await mountDocumentsView()
 
@@ -331,10 +371,99 @@ describe('DocumentsView', () => {
     expect(first.text()).toContain('Regulamin')
     first.unmount()
 
-    repos.documents.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci' } })
+    repos.documents.list.mockResolvedValueOnce({
+      ok: false,
+      error: { message: 'Brak sieci', retryable: true },
+    })
     const offline = await mountDocumentsView()
     expect(offline.text()).toContain('Regulamin')
-    expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
+    expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
     offline.unmount()
+  })
+
+  it('NEGATYWNY: odpowiedź po wylogowaniu nie zapisuje dokumentów w migawce', async () => {
+    let resolveList!: (value: unknown) => void
+    repos.documents.list.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    await mountDocumentsView()
+
+    sessionState.isAuthenticated = false
+    resolveList({ ok: true, data: [pdf] })
+    await flushPromises()
+
+    expect(useOfflineStore().documents).toEqual([])
+  })
+
+  it('NEGATYWNY: błąd nieprzejściowy (403) nie pokazuje migawki dokumentów', async () => {
+    seedSnapshot([pdf])
+    expect(useOfflineStore().documentsFor('p1')).toHaveLength(1)
+    repos.documents.list.mockResolvedValue({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Brak uprawnień do dokumentów.', retryable: false },
+    })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).toContain('Brak uprawnień do dokumentów.')
+    expect(wrapper.text()).not.toContain('Regulamin')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+  })
+
+  it('NEGATYWNY: migawka dokumentów innej pielgrzymki nie jest pokazywana przy błędzie sieci', async () => {
+    seedSnapshot([{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }])
+    expect(useOfflineStore().documentsFor('p2')).toHaveLength(1)
+    repos.documents.list.mockResolvedValue({ ok: false, error: { message: 'Brak sieci', retryable: true } })
+
+    const wrapper = await mountDocumentsView()
+
+    expect(wrapper.text()).not.toContain('Dokument innej pielgrzymki')
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Brak sieci')
+  })
+
+  it('udany odczyt zastępuje migawkę poprzedniej pielgrzymki (dane osobowe nie gromadzą się)', async () => {
+    seedSnapshot([{ ...pdf, id: 'd-obcy', pilgrimage: 'p2', name: 'Dokument innej pielgrzymki' }])
+    repos.documents.list.mockResolvedValue({ ok: true, data: [pdf] })
+
+    await mountDocumentsView()
+
+    expect(useOfflineStore().documentsFor('p2')).toEqual([])
+    expect(
+      useOfflineStore()
+        .documentsFor('p1')
+        .map((doc) => doc.id),
+    ).toEqual(['d1'])
+  })
+
+  it('NEGATYWNY: odpowiedź poprzedniej pielgrzymki nie nadpisuje dokumentów po przełączeniu', async () => {
+    let resolveFirst!: (value: unknown) => void
+    repos.documents.list.mockImplementation((id: string) =>
+      id === 'p1'
+        ? new Promise((resolve) => {
+            resolveFirst = resolve
+          })
+        : Promise.resolve({
+            ok: true,
+            data: [{ ...pdf, id: 'd-druga', pilgrimage: 'p2', name: 'Dokument drugiej' }],
+          }),
+    )
+
+    const wrapper = await mountDocumentsView()
+    pilgrimageState.id = 'p2'
+    await flushPromises()
+    resolveFirst({ ok: true, data: [pdf] })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Dokument drugiej')
+    expect(wrapper.text()).not.toContain('Regulamin')
+    expect(useOfflineStore().documentsFor('p1')).toEqual([])
+    expect(
+      useOfflineStore()
+        .documentsFor('p2')
+        .map((doc) => doc.id),
+    ).toEqual(['d-druga'])
   })
 })

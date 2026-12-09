@@ -18,13 +18,11 @@ const session = useSessionStore()
 const people = ref<Person[]>([])
 const loading = ref(false)
 const error = ref('')
-/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
-const offlineFallback = ref(false)
 
-/** Store offline może nie istnieć w lekkich harnessach testowych - wtedy brak fallbacku. */
-const readOfflineContacts = (): Person[] => {
+/** Kontakty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
+const readOfflineContacts = (pilgrimageId: string): Person[] => {
   try {
-    return useOfflineStore().contacts
+    return useOfflineStore().contactsFor(pilgrimageId)
   } catch {
     return []
   }
@@ -38,24 +36,27 @@ const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId
 const telHref = (phone: string): string => `tel:${phone.replace(/\s/g, '')}`
 
 const fetchPeople = async (): Promise<void> => {
-  // Gość widzi bramkę logowania - żadnych żądań do API.
-  if (!session.isAuthenticated) return
-  const id = pilgrimageId.value
-  if (!id) return
+  // Każde wejście, także wylogowanie, unieważnia żądanie w locie: jego odpowiedź nie trafi do migawki.
   const current = ++requestId
+  const id = pilgrimageId.value
+  // Gość widzi bramkę logowania - żadnych żądań do API.
+  if (!session.isAuthenticated || !id) {
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = ''
-  offlineFallback.value = false
   people.value = []
   try {
     const repos = await session.loadRepos()
     const result = await repos.people.list(id)
-    if (current !== requestId) return
+    // Po wylogowaniu odpowiedź nie może zapisać kontaktów w migawce (ADR-0010, ADR-0079 pkt 5).
+    if (current !== requestId || !session.isAuthenticated) return
     if (!result.ok) {
-      const saved = readOfflineContacts()
+      // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.
+      const saved = result.error.retryable ? readOfflineContacts(id) : []
       if (saved.length > 0) {
         people.value = saved
-        offlineFallback.value = true
         return
       }
       error.value = result.error.message || t('common.error')
@@ -63,7 +64,7 @@ const fetchPeople = async (): Promise<void> => {
     }
     people.value = result.data
     try {
-      useOfflineStore().saveContacts(result.data)
+      useOfflineStore().saveContacts(id, result.data)
     } catch {
       /* brak aktywnej Pinii w lekkim teście */
     }
@@ -91,15 +92,6 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchPeople" />
         </template>
-      </q-banner>
-
-      <q-banner
-        v-if="offlineFallback"
-        data-testid="contact-offline-hint"
-        class="bg-info text-white q-mb-md"
-        role="status"
-      >
-        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !people.length" :rows="3" />

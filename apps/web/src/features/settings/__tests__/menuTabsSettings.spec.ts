@@ -63,7 +63,6 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
       'tlumacz',
       'msza',
       'asystent',
-      'zapisane-offline',
       'kontakt',
     ])
     expect(groupIds(wrapper, 'pilgrimage')).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
@@ -87,7 +86,6 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
       'tlumacz',
       'msza',
       'asystent',
-      'zapisane-offline',
       'kontakt',
       'plan',
       'modlitwy',
