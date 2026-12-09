@@ -120,6 +120,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Proponowany | 2026-12-08 |
 | [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Proponowany | 2026-12-08 |
 | [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zatwierdzony | 2026-12-09 |
+| [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Proponowany | 2026-12-08 |
+| [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Proponowany | 2026-12-08 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

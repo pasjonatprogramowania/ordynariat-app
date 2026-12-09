@@ -88,4 +88,73 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
     await clearing
     expect(await load).toBeNull()
   })
+
+  it('w historii nie ma wyników narzędzi na urządzeniu, tekst odpowiedzi zostaje (ADR-0077 pkt 2)', async () => {
+    const storage = createAssistantStorage(memoryKeyValue())
+    await storage.save('local', [
+      msg('q', 'Gdzie toaleta?'),
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-call',
+            toolCallId: 'a-0',
+            toolName: 'find_nearby_points',
+            args: { category: 'toaleta' },
+            state: 'result',
+            result: { points: [{ name: 'WC przy wejściu', category: 'toaleta', distanceM: 120 }] },
+          },
+          { type: 'text', text: 'Toaleta jest przy wejściu.' },
+        ],
+      },
+    ])
+    const saved = JSON.stringify(await storage.load('local'))
+    expect(saved).not.toContain('distanceM')
+    expect(saved).not.toContain('find_nearby_points')
+    expect(saved).toContain('Toaleta jest przy wejściu.')
+  })
+
+  it('wiadomość złożona tylko z wyniku narzędzia na urządzeniu znika z historii', async () => {
+    const storage = createAssistantStorage(memoryKeyValue())
+    await storage.save('local', [
+      msg('q', 'Co dziś?'),
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-call',
+            toolCallId: 'a-0',
+            toolName: 'today_plan',
+            args: {},
+            state: 'result',
+            result: { day: { title: 'Dzień drugi', dayNumber: 2 }, nextEvent: null },
+          },
+        ],
+      },
+    ])
+    expect(await storage.load('local')).toEqual([msg('q', 'Co dziś?')])
+  })
+
+  it('wyniki narzędzi spoza urządzenia (np. wyszukiwanie w sieci) zostają w historii', async () => {
+    const storage = createAssistantStorage(memoryKeyValue())
+    await storage.save('default', [
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-call',
+            toolCallId: 'a-0',
+            toolName: 'web_search',
+            args: { query: 'msza' },
+            state: 'result',
+            result: { hits: 1 },
+          },
+        ],
+      },
+    ])
+    expect(JSON.stringify(await storage.load('default'))).toContain('web_search')
+  })
 })
