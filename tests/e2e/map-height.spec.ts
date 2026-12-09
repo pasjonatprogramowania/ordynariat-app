@@ -49,9 +49,8 @@ test.describe('Wysokość mapy z Ustawień (#366)', () => {
   })
 
   test('lista punktów pozostaje widoczna nad stopką przy 60% i 90%', async ({ page }) => {
-    // loginAs czeka na kod OTP do 30 s, a fallback ma kolejne 30 s. Przy domyślnym limicie
-    // testu 30 s pierwszy poll zabija test, zanim fallback się uruchomi (wzorzec z admin-*.spec).
-    test.setTimeout(60_000)
+    // ponytail: dłuższy budżet na logowanie OTP — pierwszy poll (30 s) i fallback (30 s) nie mieszczą się w 30 s testu — issue #445
+    test.setTimeout(120_000)
     await loginAs(page, uniqueEmail('e2e-map-list'))
 
     for (const height of [60, 90]) {
