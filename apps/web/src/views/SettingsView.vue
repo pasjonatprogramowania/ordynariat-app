@@ -6,6 +6,7 @@ import { FONT_SCALES, MAP_HEIGHT_DEFAULT, MAP_HEIGHT_MAX, MAP_HEIGHT_MIN, useUiS
 import { isPushSupported } from '@/pwa/push'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
 import BottomNavSettings from '@/features/settings/components/BottomNavSettings.vue'
+import MenuTabsSettings from '@/features/settings/components/MenuTabsSettings.vue'
 
 const { t } = useI18n()
 const ui = useUiStore()
@@ -89,6 +90,8 @@ const onMapHeightInput = (value: number | null): void => {
     </q-card>
 
     <BottomNavSettings />
+
+    <MenuTabsSettings />
 
     <q-card v-if="pushAvailable && pilgrimage.active?.id" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">

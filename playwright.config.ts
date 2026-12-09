@@ -16,6 +16,8 @@ export default defineConfig({
   // OTP w CI bywa gubione przez atrapę mailera — jeden retry daje świeży adres
   // i kod, zamiast czerwonego przebiegu z powodu pojedynczej wysyłki.
   retries: 1,
+  // Konto admina logujemy raz przed workerami (cooldown OTP 60 s na adres) — patrz global-setup.ts.
+  globalSetup: './tests/e2e/global-setup.ts',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report' }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? (devServer ? 'http://127.0.0.1:5173' : 'http://localhost:8080'),
