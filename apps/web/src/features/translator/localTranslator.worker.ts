@@ -125,6 +125,8 @@ interface TextGeneratorLike {
     options: ReturnType<typeof verifierGenerationOptions> & {
       streamer?: TextStreamer
       stopping_criteria?: InterruptableStoppingCriteria
+      /** Narzędzia lokalne (ADR-0072): szablon czatu Qwen3 wkłada je do promptu. */
+      tools?: unknown[]
     },
   ): Promise<unknown>
   tokenizer: ConstructorParameters<typeof TextStreamer>[0]
@@ -696,7 +698,7 @@ const assistant = createAssistantRunner({
         : 'RUNTIME_ERROR',
   load: async () => {
     const generator = await loadVerifierPipeline(false)
-    return async (messages, { maxNewTokens, onText, stopping }) => {
+    return async (messages, { maxNewTokens, tools, onText, stopping }) => {
       const criteria = new InterruptableStoppingCriteria()
       stopping.onInterrupt = () => criteria.interrupt()
       // Bez `skip_special_tokens`: `</think>` musi przetrwać, znaczniki `<|…|>` usuwa runner.
@@ -707,6 +709,7 @@ const assistant = createAssistantRunner({
       })
       await generator(messages, {
         ...verifierGenerationOptions(maxNewTokens),
+        ...(tools?.length ? { tools } : {}),
         streamer,
         stopping_criteria: criteria,
       })
@@ -1001,7 +1004,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
   const req = event.data
   try {
     if (req.type === 'assistant-chat') {
-      await assistant.chat(req.id, req.messages, req.maxNewTokens)
+      await assistant.chat(req.id, req.messages, req.maxNewTokens, req.tools)
       return
     }
     if (req.type === 'assistant-stop') {
