@@ -9,6 +9,9 @@ import { loginAs, uniqueEmail } from './helpers/auth'
 
 test.describe('logowanie OTP', () => {
   test('pełny przepływ: e-mail → kod → plan', async ({ page }) => {
+    // Logowanie OTP czeka na kod do 30 s z fallbackiem; przy domyślnych 30 s budżetu testu
+    // pierwszy poll go zabija (CI). Mitigacja, nie usunięcie przyczyny: #445.
+    test.setTimeout(120_000)
     await loginAs(page, uniqueEmail('e2e-login'))
     await page.goto('/plan')
     await expect(page.getByTestId('plan-title')).toBeVisible()
