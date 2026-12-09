@@ -11,7 +11,7 @@ const { t } = useI18n()
 const router = useRouter()
 
 type Fields = Record<string, unknown>
-// Wynik wraca z zapisanej historii, więc każde pole czytamy z kontrolą typu (AGENTS §8.2).
+// Wynik istnieje tylko w bieżącej rozmowie; zapisana historia go nie zawiera (storage.ts), więc każde pole czytamy z kontrolą typu (AGENTS §8.2).
 const asFields = (value: unknown): Fields | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
