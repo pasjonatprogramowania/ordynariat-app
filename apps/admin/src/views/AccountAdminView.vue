@@ -22,11 +22,12 @@ const nameError = ref('')
 
 const readOnly = computed(() => viewMode.isPreview || !session.canEdit)
 
+/** Dane formularza wczytują się przy zmianie konta; ponowne wczytanie sesji tego samego konta nie kasuje wpisanego imienia. */
 watch(
-  () => session.user,
-  (user) => {
-    name.value = user?.name ?? ''
-    phone.value = user?.phone ?? ''
+  () => session.user?.id,
+  () => {
+    name.value = session.user?.name ?? ''
+    phone.value = session.user?.phone ?? ''
   },
   { immediate: true },
 )

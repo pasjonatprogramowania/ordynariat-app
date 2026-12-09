@@ -28,38 +28,82 @@ const readOnly = computed(() => viewMode.isPreview || !session.canEdit)
 /** Data z ISO (`2026-03-01T00:00:00Z`) do pola `type="date"`. */
 const toDateInput = (value: string | undefined): string => (value ? value.slice(0, 10) : '')
 
+/** Pola rekordu pielgrzymki używane przez formularz zapisów. */
+interface EnrollmentRecord {
+  id: string
+  /** Opcjonalny jak w `Pilgrimage` (packages/shared); bez niego nie ma tokenu współbieżności. */
+  updatedAt?: string
+  enrollmentOpen?: boolean
+  enrollmentOpensAt?: string
+  enrollmentClosesAt?: string
+}
+
+/** Stan z serwera, na którym oparto formularz: punkt odniesienia dla wykrycia zmian i blokady współbieżności. */
+const loaded = ref<{
+  id: string
+  updatedAt?: string
+  open: boolean
+  opensAt: string
+  closesAt: string
+} | null>(null)
+
+/** Niezapisane zmiany względem `loaded`; przeładowanie ich nie kasuje. */
+const dirty = computed(
+  () =>
+    !loaded.value ||
+    open.value !== loaded.value.open ||
+    opensAt.value !== loaded.value.opensAt ||
+    closesAt.value !== loaded.value.closesAt,
+)
+
+/** Wczytuje pola z rekordu i zapamiętuje go jako punkt odniesienia. */
+const fill = (pilgrimage: EnrollmentRecord): void => {
+  open.value = pilgrimage.enrollmentOpen ?? false
+  opensAt.value = toDateInput(pilgrimage.enrollmentOpensAt)
+  closesAt.value = toDateInput(pilgrimage.enrollmentClosesAt)
+  loaded.value = {
+    id: pilgrimage.id,
+    updatedAt: pilgrimage.updatedAt,
+    open: open.value,
+    opensAt: opensAt.value,
+    closesAt: closesAt.value,
+  }
+  error.value = ''
+}
+
+/** Przeładowanie kontekstu: ta sama pielgrzymka zachowuje niezapisane zmiany, inna ładuje się od nowa. */
 watch(
   () => context.active,
   (pilgrimage) => {
-    open.value = pilgrimage?.enrollmentOpen ?? false
-    opensAt.value = toDateInput(pilgrimage?.enrollmentOpensAt)
-    closesAt.value = toDateInput(pilgrimage?.enrollmentClosesAt)
-    error.value = ''
+    if (!pilgrimage) return
+    if (pilgrimage.id !== loaded.value?.id || !dirty.value) fill(pilgrimage)
   },
   { immediate: true },
 )
 
 const save = async (): Promise<void> => {
-  const pilgrimage = context.active
-  if (!pilgrimage) return
+  const base = loaded.value
+  if (!base) return
   busy.value = true
   error.value = ''
   try {
     const result = await adminRepos.pilgrimages.update(
-      pilgrimage.id,
+      base.id,
       {
         enrollmentOpen: open.value,
         // Pusty ciąg czyści datę na serwerze; `undefined` zostawiałoby starą wartość.
         enrollmentOpensAt: opensAt.value,
         enrollmentClosesAt: closesAt.value,
       },
-      { expectedUpdatedAt: pilgrimage.updatedAt },
+      { expectedUpdatedAt: base.updatedAt },
     )
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
     }
     Notify.create({ type: 'positive', message: t('signupAdmin.saved') })
+    // Zapisany stan jest nowym punktem odniesienia, inaczej kolejny zapis dostałby konflikt z własnym zapisem.
+    fill(result.data)
     await context.load()
   } finally {
     busy.value = false

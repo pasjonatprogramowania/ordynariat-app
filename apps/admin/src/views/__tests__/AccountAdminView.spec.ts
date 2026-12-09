@@ -14,22 +14,28 @@ vi.mock('quasar', async (importOriginal) => {
 
 const quasarComponents = { QBanner, QBtn, QInput }
 
-const { session, repos } = vi.hoisted(() => ({
-  session: {
+const { session, repos, live } = vi.hoisted(() => {
+  const session = {
     canEdit: true,
     isStaff: true,
     user: { id: 'u1', name: 'Anna Kowalska', email: 'admin@example.com', phone: '', role: 'admin' },
     updateUser: vi.fn(),
-  },
-  repos: {
-    auth: { updateProfile: vi.fn() },
-  },
-}))
+  }
+  return {
+    session,
+    repos: {
+      auth: { updateProfile: vi.fn() },
+    },
+    /** Widok dostaje proxy reaktywne (jak prawdziwa sesja Pinia); testy zmieniają przez nie `user`. */
+    live: { session },
+  }
+})
 
-vi.mock('@/stores/adminSession', () => ({
-  useAdminSessionStore: () => session,
-  adminRepos: repos,
-}))
+vi.mock('@/stores/adminSession', async () => {
+  const { reactive } = await import('vue')
+  live.session = reactive(session)
+  return { useAdminSessionStore: () => live.session, adminRepos: repos }
+})
 
 async function mountView(mode: 'edit' | 'preview') {
   setActivePinia(createPinia())
@@ -43,6 +49,13 @@ async function mountView(mode: 'edit' | 'preview') {
 
 describe('AccountAdminView - moje konto administratora', () => {
   beforeEach(() => {
+    live.session.user = {
+      id: 'u1',
+      name: 'Anna Kowalska',
+      email: 'admin@example.com',
+      phone: '',
+      role: 'admin',
+    }
     session.updateUser.mockReset()
     repos.auth.updateProfile.mockReset()
     repos.auth.updateProfile.mockResolvedValue({
@@ -81,6 +94,28 @@ describe('AccountAdminView - moje konto administratora', () => {
     await wrapper.find('[data-testid="admin-account-save"]').trigger('click')
     await flushPromises()
     expect(repos.auth.updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('ponowne wczytanie sesji tego samego konta nie kasuje wpisanego imienia', async () => {
+    const wrapper = await mountView('edit')
+    wrapper.findComponent({ name: 'QInput' }).vm.$emit('update:modelValue', 'Anna Nowak')
+    await flushPromises()
+    live.session.user = { ...live.session.user, name: 'Anna z serwera' }
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'QInput' }).props('modelValue')).toBe('Anna Nowak')
+  })
+
+  it('zmiana konta wczytuje imię nowego użytkownika', async () => {
+    const wrapper = await mountView('edit')
+    live.session.user = {
+      id: 'u2',
+      name: 'Piotr Zieliński',
+      email: 'piotr@example.com',
+      phone: '',
+      role: 'admin',
+    }
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'QInput' }).props('modelValue')).toBe('Piotr Zieliński')
   })
 
   it('w trybie podglądu pola są tylko do odczytu i nie ma przycisku zapisu', async () => {
