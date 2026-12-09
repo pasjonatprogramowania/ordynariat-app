@@ -196,12 +196,13 @@ describe('DriveView', () => {
     expect(wrapper.find('[data-testid="drive-offline-hint"]').text()).toContain('połączeniu z internetem')
   })
 
-  it('cache po TTL: pokazuje oznaczenie starych danych', async () => {
+  it('cache po TTL: pokazuje linki bez osobnego banera offline', async () => {
     harness.repos.driveLinks.list.mockResolvedValue({ ok: true, data: [link()], stale: true })
 
     const wrapper = await mountDriveView()
 
-    expect(wrapper.find('[data-testid="drive-stale-hint"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="drive-stale-hint"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="drive-list"]').exists()).toBe(true)
   })
 
   it('błąd dynamicznego importu repo pokazuje komunikat zamiast cichej pustki', async () => {

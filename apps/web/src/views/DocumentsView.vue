@@ -24,8 +24,6 @@ const documents = ref<PilgrimageDocument[]>([])
 const loading = ref(false)
 const error = ref('')
 const previewDoc = ref<PilgrimageDocument | null>(null)
-/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
-const offlineFallback = ref(false)
 
 /** Dokumenty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
 const readOfflineDocuments = (pilgrimageId: string): PilgrimageDocument[] => {
@@ -111,7 +109,6 @@ const fetchDocuments = async (): Promise<void> => {
   }
   loading.value = true
   error.value = ''
-  offlineFallback.value = false
   documents.value = []
   try {
     const repos = await session.loadRepos()
@@ -125,7 +122,6 @@ const fetchDocuments = async (): Promise<void> => {
       const saved = result.error.retryable ? readOfflineDocuments(id).filter((doc) => doc.isPublished) : []
       if (saved.length > 0) {
         documents.value = saved
-        offlineFallback.value = true
         return
       }
       error.value = result.error.message || t('common.error')
@@ -250,15 +246,6 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchDocuments" />
         </template>
-      </q-banner>
-
-      <q-banner
-        v-if="offlineFallback"
-        data-testid="documents-offline-hint"
-        class="bg-info text-white q-mb-md"
-        role="status"
-      >
-        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !documents.length" :rows="3" />

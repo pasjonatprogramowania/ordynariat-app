@@ -18,8 +18,6 @@ const session = useSessionStore()
 const people = ref<Person[]>([])
 const loading = ref(false)
 const error = ref('')
-/** Dane z jawnej migawki offline - pokazywane wyłącznie z oznaczeniem offline. */
-const offlineFallback = ref(false)
 
 /** Kontakty zapisane offline - tylko tej pielgrzymki. Store może nie istnieć w lekkich testach - wtedy brak fallbacku. */
 const readOfflineContacts = (pilgrimageId: string): Person[] => {
@@ -48,7 +46,6 @@ const fetchPeople = async (): Promise<void> => {
   }
   loading.value = true
   error.value = ''
-  offlineFallback.value = false
   people.value = []
   try {
     const repos = await session.loadRepos()
@@ -60,7 +57,6 @@ const fetchPeople = async (): Promise<void> => {
       const saved = result.error.retryable ? readOfflineContacts(id) : []
       if (saved.length > 0) {
         people.value = saved
-        offlineFallback.value = true
         return
       }
       error.value = result.error.message || t('common.error')
@@ -96,15 +92,6 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchPeople(), {
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" @click="fetchPeople" />
         </template>
-      </q-banner>
-
-      <q-banner
-        v-if="offlineFallback"
-        data-testid="contact-offline-hint"
-        class="bg-info text-white q-mb-md"
-        role="status"
-      >
-        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !people.length" :rows="3" />

@@ -215,7 +215,7 @@ describe('DocumentsView', () => {
     expect(wrapper.find('a[href="https://example.com/zgoda.html"]').exists()).toBe(true)
   })
 
-  it('błąd API z zapisanymi dokumentami pokazuje migawkę z oznaczeniem offline', async () => {
+  it('błąd API z zapisanymi dokumentami pokazuje migawkę bez osobnego banera offline', async () => {
     useOfflineStore().savePilgrimageData('p1', {
       contacts: [],
       documents: [
@@ -235,8 +235,9 @@ describe('DocumentsView', () => {
 
     expect(wrapper.text()).toContain('Regulamin')
     expect(wrapper.text()).toContain('Podgląd')
-    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
-    // Baner błędu (bg-warning) ukryty; widoczny jest wyłącznie baner offline (bg-info).
+    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0072 pkt 7).
+    expect(wrapper.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
+    // Brak banera błędu: migawka zastępuje komunikat o błędzie.
     expect(wrapper.find('.bg-warning').exists()).toBe(false)
   })
 
@@ -376,7 +377,7 @@ describe('DocumentsView', () => {
     })
     const offline = await mountDocumentsView()
     expect(offline.text()).toContain('Regulamin')
-    expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(true)
+    expect(offline.find('[data-testid="documents-offline-hint"]').exists()).toBe(false)
     offline.unmount()
   })
 

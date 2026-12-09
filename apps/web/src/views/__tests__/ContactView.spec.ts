@@ -138,7 +138,7 @@ describe('ContactView', () => {
     expect(wrapper.text()).toContain('Brak kontaktów dla tej pielgrzymki.')
   })
 
-  it('błąd API z zapisanymi kontaktami pokazuje migawkę z oznaczeniem offline', async () => {
+  it('błąd API z zapisanymi kontaktami pokazuje migawkę bez osobnego banera offline', async () => {
     sessionState.isAuthenticated = true
     useOfflineStore().savePilgrimageData('p1', {
       contacts: [
@@ -158,7 +158,8 @@ describe('ContactView', () => {
     const wrapper = await mountContactView()
 
     expect(wrapper.text()).toContain('Jan Przykładowy')
-    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
+    // Jeden wskaźnik offline w całej aplikacji: NetworkStatusBar (ADR-0072 pkt 7).
+    expect(wrapper.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
@@ -194,7 +195,7 @@ describe('ContactView', () => {
     repos.people.list.mockResolvedValueOnce({ ok: false, error: { message: 'Brak sieci', retryable: true } })
     const offline = await mountContactView()
     expect(offline.text()).toContain('Anna Kowalska')
-    expect(offline.find('[data-testid="contact-offline-hint"]').exists()).toBe(true)
+    expect(offline.find('[data-testid="contact-offline-hint"]').exists()).toBe(false)
   })
 
   it('NEGATYWNY: odpowiedź po wylogowaniu nie zapisuje kontaktów w migawce', async () => {

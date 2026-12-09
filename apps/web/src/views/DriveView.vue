@@ -25,8 +25,6 @@ const { copy } = useClipboard()
 const links = ref<DriveLink[]>([])
 const loading = ref(false)
 const error = ref('')
-/** Linki z ostatniego pobrania (cache po TTL) - pokazujemy je z oznaczeniem. */
-const offlineFallback = ref(false)
 /** Numer żądania - odpowiedź starej pielgrzymki nie nadpisze nowej listy. */
 let requestId = 0
 
@@ -52,7 +50,6 @@ const fetchLinks = async (): Promise<void> => {
   const current = ++requestId
   loading.value = true
   error.value = ''
-  offlineFallback.value = false
   links.value = []
   try {
     const repos = await session.loadRepos()
@@ -68,7 +65,6 @@ const fetchLinks = async (): Promise<void> => {
       return
     }
     links.value = result.data
-    offlineFallback.value = result.stale === true
   } catch {
     // Dynamiczny import repo może odrzucić (np. brak chunku po offline) - pokaż błąd, nie pustkę.
     if (current === requestId) error.value = t('common.error')
@@ -97,15 +93,6 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchLinks(), { 
         <template #action>
           <q-btn flat no-caps :label="t('common.retry')" data-testid="drive-retry" @click="fetchLinks" />
         </template>
-      </q-banner>
-
-      <q-banner
-        v-if="offlineFallback"
-        class="bg-info text-white q-mb-md"
-        role="status"
-        data-testid="drive-stale-hint"
-      >
-        {{ t('offline.banner') }}
       </q-banner>
 
       <ListSkeleton v-if="loading && !links.length" :rows="3" />
