@@ -116,7 +116,7 @@ const openPage = (): void => {
 .assistant-device__title,
 .assistant-device__meta {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
 }
 .assistant-device__title {
