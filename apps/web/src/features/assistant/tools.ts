@@ -7,6 +7,7 @@ import { defineTool } from 'vue-llm'
 import { request } from '@ordynariat/api-client'
 import { sessionClient } from '@/stores/session'
 import { searchDocuments } from './rag'
+import { deviceTools } from './localTools'
 
 export const WEB_SEARCH_TOOL = 'web_search'
 export const SEARCH_DOCUMENTS_TOOL = 'search_documents'
@@ -105,3 +106,11 @@ export const searchDocumentsTool = defineTool<{ query: string }, DocumentSearchO
     }
   },
 })
+
+/**
+ * Narzędzia w rozmowie zależne od trybu. Model lokalny nie dostaje `web_search`: zapytanie opuściłoby telefon (ADR-0064).
+ * Narzędzia na urządzeniu są tylko lokalnie, bo odległości zdradziłyby dostawcy w chmurze, gdzie jest użytkownik (ADR-0072).
+ */
+export function assistantTools(local: boolean) {
+  return local ? [searchDocumentsTool, ...deviceTools] : [webSearchTool, searchDocumentsTool]
+}

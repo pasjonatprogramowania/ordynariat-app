@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { splitForRetry } from './assistantRetry'
 import { retrieveContext } from './rag'
 import { createAssistantStorage } from './storage'
-import { searchDocumentsTool, webSearchTool } from './tools'
+import { assistantTools } from './tools'
 
 export interface AssistantChatOptions {
   provider: LLMProvider
@@ -30,7 +30,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
     model: options.model,
     system,
     storage,
-    tools: [webSearchTool, searchDocumentsTool],
+    tools: assistantTools(options.local),
   })
 
   const busy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming')

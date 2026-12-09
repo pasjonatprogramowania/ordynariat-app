@@ -2,8 +2,10 @@
 /** Dymki rozmowy z asystentem: pytanie jako tekst, odpowiedź jako Markdown (ADR-0066). */
 import type { ToolCallPart, UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
+import AssistantDeviceToolCard from './AssistantDeviceToolCard.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
 import AssistantToolCall from './AssistantToolCall.vue'
+import { DEVICE_TOOL_NAMES } from './localTools'
 
 defineProps<{ messages: UIMessage[] }>()
 const { t } = useI18n()
@@ -11,6 +13,7 @@ const { t } = useI18n()
 const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
 const toolParts = (m: UIMessage): ToolCallPart[] =>
   m.parts.filter((p): p is ToolCallPart => p.type === 'tool-call')
+const isDeviceTool = (name: string): boolean => DEVICE_TOOL_NAMES.includes(name)
 </script>
 
 <template>
@@ -26,7 +29,10 @@ const toolParts = (m: UIMessage): ToolCallPart[] =>
     >
       <span v-if="m.role === 'user'">{{ textOf(m) || '…' }}</span>
       <template v-else>
-        <AssistantToolCall v-for="part in toolParts(m)" :key="part.toolCallId" :part="part" />
+        <template v-for="part in toolParts(m)" :key="part.toolCallId">
+          <AssistantDeviceToolCard v-if="isDeviceTool(part.toolName)" :part="part" />
+          <AssistantToolCall v-else :part="part" />
+        </template>
         <span v-if="m.parts.length === 0">…</span>
         <AssistantMarkdown v-else :message="m" />
       </template>
