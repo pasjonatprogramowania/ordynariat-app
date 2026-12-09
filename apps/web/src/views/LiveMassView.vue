@@ -9,14 +9,14 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LIVE_MODELS_ESTIMATED_MB, type LiveSourceLang } from '@ordynariat/shared'
 import { useLiveTranslation } from '@/composables/useLiveTranslation'
+import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
 const {
   status,
   modelsReady,
   downloadStage,
-  downloadFile,
-  downloadProgress,
   subtitles,
   error,
   sourceLang,
@@ -40,6 +40,14 @@ const {
   scrollToLatest,
   handleScroll,
 } = useLiveTranslation()
+
+// Karta modeli zwija się po pobraniu; użytkownik może ją rozwinąć (zmiana języka, usuwanie).
+const modelsExpanded = ref(true)
+watch(modelsReady, (ready) => (modelsExpanded.value = !ready), { immediate: true })
+
+// Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0073).
+const downloads = useModelDownloadsStore()
+const downloadShown = computed(() => ['downloading', 'paused', 'error'].includes(downloads.jobs.live.state))
 
 const panel = ref<HTMLElement | null>(null)
 const confirmClear = ref(false)
@@ -96,80 +104,68 @@ onMounted(checkModels)
 
 <template>
   <div class="q-layout-padding utd-live">
-    <div class="row items-center justify-between q-gutter-sm q-mb-md">
-      <div>
-        <h2 class="text-h5 q-ma-none">{{ t('liveMass.title') }}</h2>
-        <p class="text-body2 q-mt-xs q-mb-none">{{ t('liveMass.intro') }}</p>
-      </div>
-      <q-btn
-        flat
-        no-caps
-        icon="mdi-translate"
-        :label="t('liveMass.documentTranslator')"
-        :to="{ name: 'tlumacz' }"
-        data-testid="live-mass-open-translator"
-      />
-    </div>
-
     <q-card bordered flat class="q-mb-md" data-testid="live-mass-models-card">
       <q-card-section>
         <div class="row items-center justify-between q-gutter-sm">
           <div class="text-h6">{{ t('liveMass.modelsTitle') }}</div>
-          <q-chip
-            :color="modelsReady ? 'positive' : 'grey-7'"
-            text-color="white"
-            data-testid="live-mass-models-status"
-          >
-            {{ modelsReady ? t('liveMass.modelsReady') : t('liveMass.modelsMissing') }}
-          </q-chip>
+          <div class="row items-center no-wrap">
+            <q-chip
+              :color="modelsReady ? 'positive' : 'grey-7'"
+              text-color="white"
+              data-testid="live-mass-models-status"
+            >
+              {{ modelsReady ? t('liveMass.modelsReady') : t('liveMass.modelsMissing') }}
+            </q-chip>
+            <q-btn
+              flat
+              round
+              class="utd-live-toggle"
+              :icon="modelsExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+              :aria-label="modelsExpanded ? t('liveMass.collapseModels') : t('liveMass.expandModels')"
+              :aria-expanded="modelsExpanded"
+              data-testid="live-mass-models-toggle"
+              @click="modelsExpanded = !modelsExpanded"
+            />
+          </div>
         </div>
-        <p class="text-body2 q-mt-sm q-mb-none">
-          {{ t('liveMass.modelsHint', { size: LIVE_MODELS_ESTIMATED_MB }) }}
-        </p>
-        <p class="text-caption q-mt-xs q-mb-none">{{ t('liveMass.privacy') }}</p>
-
-        <q-select
-          v-model="sourceLang"
-          outlined
-          emit-value
-          map-options
-          class="q-mt-md"
-          :options="languageOptions"
-          :label="t('liveMass.sourceLang')"
-          :disable="isSessionActive || isBusy"
-          data-testid="live-mass-source-lang"
-        />
-
-        <div v-if="status === 'downloading'" class="q-mt-sm">
-          <q-linear-progress
-            size="10px"
-            rounded
-            color="primary"
-            :value="downloadProgress / 100"
-            data-testid="live-mass-download-progress"
-          />
-          <p class="text-caption q-mt-sm q-mb-none">
-            {{ downloadStage === 'stt' ? t('liveMass.stageStt') : t('liveMass.stageMt') }}
-            <span v-if="downloadFile"> · {{ downloadFile }}</span>
-            · {{ downloadProgress }}%
+        <div v-show="modelsExpanded" data-testid="live-mass-models-details">
+          <p class="text-body2 q-mt-sm q-mb-none">
+            {{ t('liveMass.modelsHint', { size: LIVE_MODELS_ESTIMATED_MB }) }}
           </p>
+          <p class="text-caption q-mt-xs q-mb-none">{{ t('liveMass.privacy') }}</p>
+
+          <q-select
+            v-model="sourceLang"
+            outlined
+            emit-value
+            map-options
+            class="q-mt-md"
+            :options="languageOptions"
+            :label="t('liveMass.sourceLang')"
+            :disable="isSessionActive || isBusy"
+            data-testid="live-mass-source-lang"
+          />
         </div>
+
+        <ModelDownloadControls
+          kind="live"
+          :stage-label="downloadStage === 'stt' ? t('liveMass.stageStt') : t('liveMass.stageMt')"
+        />
       </q-card-section>
 
       <q-card-actions class="q-px-md q-pb-md q-gutter-sm">
         <q-btn
-          v-if="!modelsReady"
+          v-if="!modelsReady && !downloadShown"
           color="primary"
           no-caps
           icon="mdi-download"
           :label="t('liveMass.download')"
-          :loading="status === 'downloading'"
-          :disable="isBusy"
+          :disable="isBusy || downloads.activeKind !== null"
           data-testid="live-mass-download-btn"
           @click="downloadModels"
         />
         <q-btn
-          v-else
+          v-else-if="modelsReady"
           outline
           color="negative"
           no-caps
@@ -215,8 +211,8 @@ onMounted(checkModels)
       {{ error }}
     </q-banner>
     <q-banner
-      v-else-if="!modelsReady && status !== 'downloading'"
-      class="bg-warning text-dark q-mb-md"
+      v-else-if="!modelsReady && !downloadShown"
+      class="bg-warning text-white q-mb-md"
       role="status"
       data-testid="live-mass-missing-banner"
     >
@@ -361,10 +357,23 @@ onMounted(checkModels)
         </div>
       </div>
     </q-card>
+    <q-btn
+      flat
+      no-caps
+      icon="mdi-translate"
+      class="full-width utd-live-toggle"
+      :label="t('liveMass.documentTranslator')"
+      :to="{ name: 'tlumacz' }"
+      data-testid="live-mass-open-translator"
+    />
   </div>
 </template>
 
 <style scoped>
+.utd-live-toggle {
+  min-height: 44px;
+  min-width: 44px;
+}
 .utd-live-panel {
   border-radius: 16px;
 }

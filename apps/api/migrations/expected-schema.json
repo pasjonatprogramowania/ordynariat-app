@@ -768,8 +768,8 @@
         "updated": "autodate"
       },
       "indexes": ["CREATE INDEX `idx_people_pilgrimage` ON `people` (`pilgrimage`)"],
-      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\")",
-      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\")",
+      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\") || (@request.auth.role = \"opiekun\" && pilgrimage = @request.auth.assigned_pilgrimage)",
+      "viewRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.role = \"user\" && pilgrimage = @request.auth.assigned_pilgrimage) || (@request.auth.demo_all_pilgrimages = true && pilgrimage.status = \"published\") || (@request.auth.role = \"opiekun\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && pilgrimage = @request.auth.assigned_pilgrimage)"

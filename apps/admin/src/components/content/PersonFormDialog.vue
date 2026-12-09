@@ -19,6 +19,8 @@ const props = defineProps<{
   modelValue: boolean
   pilgrimageId: string
   person?: Person | null
+  /** Widok z jedną aktywną pielgrzymką (Kontakty): nowa osoba trafia tylko do niej, bez wyboru innych. */
+  lockTarget?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -66,9 +68,11 @@ watch(
 const messageOf = (key: string): string => (key.startsWith('validation.') ? t(key) : key)
 
 const save = async (): Promise<void> => {
-  const resolved = resolveTargets(targets.value, props.pilgrimageId)
+  // Edycja zostaje w pielgrzymce rekordu, nawet po zmianie kontekstu. Nowa osoba w lockTarget
+  // trafia do pielgrzymki aktywnej w chwili zapisu, a nie do tej z chwili otwarcia.
+  const resolved = resolveTargets(props.lockTarget ? [props.pilgrimageId] : targets.value, props.pilgrimageId)
   const parsed = personFormSchema.safeParse({
-    pilgrimage: resolved[0] ?? props.pilgrimageId,
+    pilgrimage: props.person?.pilgrimage ?? resolved[0] ?? props.pilgrimageId,
     name: name.value,
     role: role.value.trim() || undefined,
     phone: phone.value.trim() || undefined,
@@ -130,7 +134,7 @@ const save = async (): Promise<void> => {
         <q-banner v-if="errors.form" dense class="bg-negative text-white">{{ errors.form }}</q-banner>
 
         <q-select
-          v-if="!isEdit"
+          v-if="!isEdit && !lockTarget"
           v-model="targets"
           :options="targetOptions"
           emit-value

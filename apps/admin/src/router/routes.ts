@@ -157,6 +157,60 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/AccessLogView.vue'),
     meta: { titleKey: 'accessLog.title', requiresAdmin: true },
   },
+  // Parytet z zakładkami pielgrzyma: dane w edycji (kontakt, zapis, opinie, konto).
+  {
+    path: '/kontakt',
+    name: 'admin-contacts',
+    component: () => import('@/views/ContactsView.vue'),
+    meta: { titleKey: 'contacts.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/zapis',
+    name: 'admin-signup',
+    component: () => import('@/views/SignupAdminView.vue'),
+    meta: { titleKey: 'signupAdmin.title', requiresAdmin: true, requiresAdminContext: true },
+  },
+  {
+    path: '/opinie',
+    name: 'admin-feedback',
+    component: () => import('@/views/FeedbackAdminView.vue'),
+    meta: { titleKey: 'feedbackAdmin.title', requiresAdmin: true, requiresFullAdmin: true },
+  },
+  {
+    path: '/moje-konto',
+    name: 'admin-account',
+    component: () => import('@/views/AccountAdminView.vue'),
+    meta: { titleKey: 'accountAdmin.title' },
+  },
+  // Funkcje urządzenia pielgrzyma: tylko podgląd opisu, bo działają na telefonie.
+  {
+    path: '/funkcje/msza',
+    name: 'admin-feature-msza',
+    component: () => import('@/views/DeviceFeatureView.vue'),
+    props: () => ({ feature: 'msza' }),
+    meta: { titleKey: 'features.msza.title' },
+  },
+  {
+    path: '/funkcje/tlumacz',
+    name: 'admin-feature-tlumacz',
+    component: () => import('@/views/DeviceFeatureView.vue'),
+    props: () => ({ feature: 'tlumacz' }),
+    meta: { titleKey: 'features.tlumacz.title' },
+  },
+  {
+    path: '/funkcje/zapisane-offline',
+    name: 'admin-feature-zapisane-offline',
+    component: () => import('@/views/DeviceFeatureView.vue'),
+    props: () => ({ feature: 'zapisane-offline' }),
+    meta: { titleKey: 'features.zapisaneOffline.title' },
+  },
+  {
+    path: '/funkcje/asystent',
+    name: 'admin-feature-asystent',
+    component: () => import('@/views/DeviceFeatureView.vue'),
+    props: () => ({ feature: 'asystent' }),
+    meta: { titleKey: 'features.asystent.title' },
+  },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {
     path: '/:pathMatch(.*)*',

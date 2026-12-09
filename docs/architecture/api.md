@@ -587,7 +587,7 @@ curl -sS "$BASE/api/collections/news/records?perPage=1" \
 ```bash
 # api-example: people-list
 # expected: 200
-# Książka kontaktów pielgrzymki; odczyt dla przypisanego pielgrzyma i administracji.
+# Książka kontaktów pielgrzymki; odczyt dla przypisanego pielgrzyma, opiekuna (ADR-0072) i administracji.
 curl -sS "$BASE/api/collections/people/records?perPage=1" \
   --oauth2-bearer "$TOKEN"
 ```

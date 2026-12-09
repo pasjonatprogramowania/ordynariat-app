@@ -16,6 +16,7 @@ import {
 } from 'quasar'
 import type { Ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import i18n from '@/i18n'
 import LiveMassView from '../LiveMassView.vue'
 
@@ -109,6 +110,9 @@ function mountView() {
     },
   })
 }
+
+// Widoki czytają store pobierania modeli (ADR-0073).
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('LiveMassView', () => {
   beforeEach(() => {
