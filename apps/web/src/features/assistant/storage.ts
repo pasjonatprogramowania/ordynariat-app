@@ -1,4 +1,5 @@
 import type { ChatStorage, UIMessage } from 'vue-llm'
+import { DEVICE_TOOL_NAMES } from './localTools'
 import { clearAssistantSettings } from './settings'
 
 /** Baza IndexedDB asystenta (ADR-0064 pkt 5): historia rozmów i dokumenty RAG. */
@@ -87,6 +88,17 @@ const serial = (op: () => Promise<void>): Promise<void> => {
   return writes
 }
 
+/** Wyniki narzędzi na urządzeniu nie trafiają do historii, zostaje tekst odpowiedzi (ADR-0072 pkt 2). */
+const withoutDeviceResults = (messages: readonly UIMessage[]): UIMessage[] =>
+  messages
+    .map((message) => ({
+      ...message,
+      parts: message.parts.filter(
+        (part) => !(part.type === 'tool-call' && DEVICE_TOOL_NAMES.includes(part.toolName)),
+      ),
+    }))
+    .filter((message) => message.parts.length > 0)
+
 /** `ChatStorage` dla `useChat`: błąd magazynu nigdy nie przerywa rozmowy. */
 export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorage {
   return {
@@ -106,7 +118,7 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
     },
     save(id, messages) {
       // Kopia bez proxy Vue: IndexedDB nie klonuje obiektów reaktywnych.
-      const copy: unknown = JSON.parse(JSON.stringify(messages.slice(-MAX_MESSAGES)))
+      const copy: unknown = JSON.parse(JSON.stringify(withoutDeviceResults(messages).slice(-MAX_MESSAGES)))
       return serial(() => kv.set(id, copy))
     },
     remove(id) {
