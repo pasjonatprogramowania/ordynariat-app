@@ -195,9 +195,10 @@ describe('wywołania narzędzi w odpowiedzi modelu (ADR-0072)', () => {
     const generator: AssistantGenerator = async (_messages, options) => {
       options.onText('<tool_call>{"name": "today_plan", "arguments": {}}</tool_call>')
     }
-    const { runner, ofId } = setup(async () => generator)
+    const { runner, posted, ofId } = setup(async () => generator)
     await runner.chat('a', user, 64)
     expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({ type: 'assistant-error', code: 'RUNTIME_ERROR' })
   })
 
   it('niedomknięte wywołanie kończy się błędem, nie pustą odpowiedzią', async () => {
