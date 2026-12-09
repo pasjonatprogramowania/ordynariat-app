@@ -61,7 +61,6 @@ const disable = (): void => {
         <AssistantLocalCard
           v-else
           :status="local.status.value"
-          :progress="local.progress.value"
           :error="local.error.value"
           @download="local.download()"
         />
