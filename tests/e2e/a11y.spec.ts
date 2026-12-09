@@ -50,6 +50,9 @@ test.describe('a11y: skan tras', () => {
   })
 
   test('fokus jest widoczny na elementach interaktywnych /plan', async ({ page }) => {
+    // Logowanie OTP czeka na kod do 30 s i ma fallback z nowym adresem; przy domyślnych
+    // 30 s budżetu testu pierwszy poll go zabija (CI). Mitigacja, nie usunięcie przyczyny: #445.
+    test.setTimeout(120_000)
     // `/plan` wymaga sesji (guard przekierowuje gościa na logowanie).
     await loginAs(page, uniqueEmail('e2e-a11y-focus'))
     await page.goto('/plan')

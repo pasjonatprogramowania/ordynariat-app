@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatDirectoryEntry, ChatMentionGroup, ChatRoom } from '@ordynariat/shared'
 import ChatRoomPanel from './ChatRoomPanel.vue'
 
@@ -21,8 +21,11 @@ const directory: ChatDirectoryEntry[] = [
 ]
 const groups: ChatMentionGroup[] = [{ id: 'g1', room: 'r1', tag: 'autokar-1', members: ['u2', 'u3'] }]
 
-const mountPanel = (isStaff = false) =>
-  mount(ChatRoomPanel, {
+/** Zamontowane panele: odmontowujemy je po każdym teście (patrz afterEach). */
+const mounted: Array<{ unmount: () => void }> = []
+
+const mountPanel = (isStaff = false) => {
+  const wrapper = mount(ChatRoomPanel, {
     attachTo: document.body,
     props: {
       room,
@@ -40,8 +43,21 @@ const mountPanel = (isStaff = false) =>
     },
     global: { plugins: [Quasar, i18n], stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } } },
   })
+  mounted.push(wrapper)
+  return wrapper
+}
+
+beforeEach(() => {
+  // Quasar planuje timery przejść i pozycjonowania menu (setTimeout), których odmontowanie
+  // nie zawsze czyści. Fake timery pozwalają dokończyć je przed końcem testu, zanim jsdom zniknie;
+  // inaczej odpalają się po teardownie i rzucają `ReferenceError: document is not defined`.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
 
 afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount())
+  vi.runOnlyPendingTimers()
+  vi.useRealTimers()
   document.body.innerHTML = ''
 })
 

@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 /** Unikalny adres testowy — omija limit wysyłki kodu na adres. */
 export const uniqueEmail = (prefix = 'e2e'): string =>
@@ -32,6 +32,9 @@ export interface TestSession {
  * (nowy adres za każdym razem omija też cooldown 60 s).
  */
 export const loginAs = async (page: Page, email: string): Promise<void> => {
+  // Kod OTP bywa spóźniony (#445): poll czeka do 30 s, fallback kolejne 30 s.
+  // Budżet ustawiamy tutaj, żeby objął każdego wołającego, a nie tylko specy.
+  test.setTimeout(120_000)
   await page.goto('/logowanie')
   const emailInput = page.getByTestId('login-email-input')
   await expect(emailInput).toBeVisible()
@@ -122,14 +125,18 @@ export const apiLogin = async (request: APIRequestContext, email: string): Promi
   try {
     writeFileSync(sessionCachePath(email), JSON.stringify(session), 'utf8')
   } catch {
-    /* brak zapisu w tmp nie blokuje testu */
+    // Bez cache każdy spec zaloguje się sam (wyścig z cooldownem). Błąd fs zawiera ścieżkę
+    // z zakodowanym e-mailem, dlatego wypisujemy tylko fakt, bez szczegółów.
+    process.stderr.write('apiLogin: nie zapisano cache sesji, specy zalogują się same\n')
   }
   return session
 }
 
 /**
- * `request-otp` z tolerancją limitów PocketBase: `*:requestOTP` (20 / h na IP)
- * i cooldown `OTP_COOLDOWN_SECONDS` (60 s na adres). Ponawiamy do minuty.
+ * `request-otp` z tolerancją limitów: cooldown `OTP_COOLDOWN_SECONDS` (domyślnie 60 s na adres,
+ * hook `onRecordRequestOTPRequest.pb.js`) zwraca 429. Limit IP `*:requestOTP` (100 / 60 s,
+ * `settings.pb.js`) jest w CI wyłączony przez `PB_RATE_LIMITS_DISABLED=1`.
+ * Ponawiamy co najmniej co 5 s, łącznie około minuty.
  */
 const requestOtp = async (request: APIRequestContext, email: string) => {
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -139,7 +146,7 @@ const requestOtp = async (request: APIRequestContext, email: string) => {
     const retryAfter = Number(response.headers()['retry-after'] ?? 0)
     await new Promise((resolve) => setTimeout(resolve, Math.max(retryAfter * 1000, 5000)))
   }
-  throw new Error(`request-otp: limit żądań OTP nie pozwolił wysłać kodu na ${email}`)
+  throw new Error('request-otp: limit żądań OTP nie pozwolił wysłać kodu')
 }
 
 /** Odtwarza sesję w przeglądarce (klucze `SessionStore`, bez ponownego OTP). */
