@@ -19,6 +19,8 @@ import {
 } from 'quasar'
 import type { Ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import type { VerifiedSegment } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import TranslatorView from '../TranslatorView.vue'
@@ -134,6 +136,9 @@ const mountView = () =>
       },
     },
   })
+
+// Widoki czytają store pobierania modeli (ADR-0073).
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('TranslatorView', () => {
   beforeEach(() => {
@@ -366,12 +371,11 @@ describe('TranslatorView', () => {
     it('postęp pobierania weryfikatora nie pokazuje się w karcie modeli tłumacza', () => {
       harness.refs.modelsReady.value = true
       harness.refs.status.value = 'downloading'
-      harness.refs.downloadStage.value = 'verifier'
-      harness.refs.downloadProgress.value = 30
+      Object.assign(useModelDownloadsStore().jobs.verifier, { state: 'downloading', progress: 30 })
       const wrapper = mountView()
 
-      expect(wrapper.find('[data-testid="translator-download-progress"]').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="translator-verifier-progress"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="model-download-translator"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="model-download-verifier"]').text()).toContain('30%')
     })
 
     it('oznacza tylko wątpliwe fragmenty i pokazuje przekład obok propozycji', () => {

@@ -5,11 +5,19 @@
  */
 import { useI18n } from 'vue-i18n'
 import { ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
+import { computed } from 'vue'
+import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import type { LocalModelStatus } from './useLocalAssistantModel'
 
-defineProps<{ status: LocalModelStatus; progress: number; error: string }>()
+defineProps<{ status: LocalModelStatus; error: string }>()
 const emit = defineEmits<{ download: [] }>()
 const { t } = useI18n()
+// Postęp i przyciski pobierania ze wspólnego store (ADR-0073).
+const downloads = useModelDownloadsStore()
+const downloadShown = computed(() =>
+  ['downloading', 'paused', 'error'].includes(downloads.jobs.verifier.state),
+)
 </script>
 
 <template>
@@ -23,21 +31,19 @@ const { t } = useI18n()
         {{ t('assistant.localChecking') }}
       </p>
       <q-banner
-        v-if="status === 'error'"
+        v-if="status === 'error' && !downloadShown"
         role="alert"
         class="bg-negative text-white q-mb-md"
         data-testid="assistant-local-error"
       >
         {{ t('assistant.localError', { reason: error }) }}
       </q-banner>
-      <div v-if="status === 'downloading'" data-testid="assistant-local-progress">
-        <q-linear-progress :value="progress / 100" rounded size="12px" class="q-mb-sm" />
-        <span class="text-body2">{{
-          t('assistant.localDownloading', { percent: Math.round(progress) })
-        }}</span>
+      <div v-if="downloadShown" data-testid="assistant-local-progress">
+        <ModelDownloadControls kind="verifier" :stage-label="t('assistant.localStage')" />
       </div>
       <q-btn
         v-else
+        :disable="downloads.activeKind !== null"
         color="primary"
         no-caps
         unelevated
