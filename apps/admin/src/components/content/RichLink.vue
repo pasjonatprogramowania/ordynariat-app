@@ -93,7 +93,7 @@ const label = computed(() => props.title?.trim() || props.url?.trim() || '')
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   opacity: 0.7;
 }
 

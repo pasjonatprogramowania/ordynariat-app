@@ -216,13 +216,13 @@ const formatDateLabel = (iso?: string) => {
 
 /* Jednowierszowy baner: waga zamiast 1,5× body (wyjątek, audyt #414). */
 .chat-pin-title {
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--q-chat-author);
 }
 
 .chat-pin-counter {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--q-chat-chip-bg);
@@ -230,7 +230,7 @@ const formatDateLabel = (iso?: string) => {
 }
 
 .chat-pin-body {
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
   line-height: 1.35;
   white-space: pre-wrap;
   word-break: break-word;
@@ -252,7 +252,7 @@ const formatDateLabel = (iso?: string) => {
   background: transparent;
   padding: 2px 4px;
   min-height: 44px;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--q-chat-author);
   cursor: pointer;

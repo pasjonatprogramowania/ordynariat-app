@@ -29,6 +29,47 @@ describe('ChatAttendanceQrDialog / ChatAttendanceDialog', () => {
     wrapper.unmount()
   })
 
+  it('wydruk QR: do okna wydruku trafia wartość tokenu tylko jako liczba w rem/px, inaczej wartość zapasowa', async () => {
+    const written: string[] = []
+    let printed = false
+    const originalOpen = window.open
+    window.open = (() => ({
+      document: { write: (html: string) => written.push(html), close: () => {} },
+      focus: () => {},
+      print: () => {
+        printed = true
+      },
+    })) as unknown as typeof window.open
+    const printWith = async (fsMd: string): Promise<string> => {
+      document.documentElement.style.setProperty('--fs-md', fsMd)
+      written.length = 0
+      printed = false
+      const wrapper = mount(ChatAttendanceQrDialog, {
+        ...mountOpts,
+        props: { modelValue: true, title: 'Autobus 1', token: 'secret-token' },
+      })
+      try {
+        await flushPromises()
+        ;(document.body.querySelector('[data-testid="attendance-qr-print"]') as HTMLElement).click()
+        await flushPromises()
+        expect(printed).toBe(true)
+        return written[0] ?? ''
+      } finally {
+        wrapper.unmount()
+        document.body.innerHTML = ''
+      }
+    }
+    try {
+      expect(await printWith('1.125rem')).toContain(':root{--fs-md:1.125rem;--fs-lg:1.5rem}')
+      const injected = await printWith('1rem</style><script>alert(1)</script>')
+      expect(injected).toContain(':root{--fs-md:1rem;--fs-lg:1.5rem}')
+      expect(injected).not.toContain('<script>')
+    } finally {
+      window.open = originalOpen
+      document.documentElement.style.removeProperty('--fs-md')
+    }
+  })
+
   it('ChatAttendanceDialog ustawia dzisiejszą datę i otwiera picker godziny z przyciskami Anuluj/Zatwierdź', async () => {
     const wrapper = mount(ChatAttendanceDialog, {
       ...mountOpts,

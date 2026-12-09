@@ -87,7 +87,7 @@ const save = (): void => {
           dense
           clearable
           :label="t('chat.groupMembers.search', 'Szukaj osoby')"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="chat-group-members-search"
         >
           <template #prepend><QIcon name="mdi-magnify" /></template>

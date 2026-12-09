@@ -347,7 +347,7 @@ onMounted(async () => {
   padding: 2px 8px;
   border: 1px solid var(--q-border);
   border-radius: 12px;
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
 }
 .drive-admin-buttons {
   display: flex;

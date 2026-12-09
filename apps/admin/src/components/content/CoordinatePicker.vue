@@ -192,6 +192,6 @@ const useMyLocation = (): void => {
   width: 44px;
   height: 44px;
   line-height: 44px;
-  font-size: 24px;
+  font-size: var(--fs-lg);
 }
 </style>

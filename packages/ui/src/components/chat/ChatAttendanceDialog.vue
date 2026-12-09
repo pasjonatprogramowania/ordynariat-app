@@ -138,7 +138,7 @@ const submit = (): void => {
           v-model="title"
           outlined
           label="Tytuł (np. Zbiórka przy autobusie)"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="attendance-title-input"
         />
 
@@ -149,7 +149,7 @@ const submit = (): void => {
               outlined
               readonly
               label="Data (dziś)"
-              input-style="font-size:16px;"
+              input-style="font-size:max(16px, var(--fs-md));"
               data-testid="attendance-date-input"
             >
               <template #append>

@@ -180,7 +180,7 @@ const remove = async (): Promise<void> => {
   border-radius: 11px;
   background: var(--q-chat-chip-bg);
   color: var(--q-chat-bubble-in-text);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: center;
 }
 .assistant-docs__chevron {
@@ -204,7 +204,7 @@ const remove = async (): Promise<void> => {
 .assistant-docs__meta,
 .assistant-docs__empty {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--q-chat-meta);
 }
 .assistant-docs__add,
@@ -244,6 +244,6 @@ const remove = async (): Promise<void> => {
 }
 .assistant-docs__dialog-title {
   margin: 0 0 8px;
-  font-size: 24px;
+  font-size: var(--fs-lg);
 }
 </style>

@@ -49,7 +49,7 @@ defineProps<{
 
 /* Wyjątek od 1,5× body: gęsta lista kart, tytuł wiersza tabeli (audyt #414). */
 .rtc-title {
-  font-size: 1rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   flex: 1;
   min-width: 0;
@@ -67,7 +67,7 @@ defineProps<{
   justify-content: space-between;
   gap: 12px;
   padding: 4px 0;
-  font-size: 0.9375rem;
+  font-size: var(--fs-md);
 }
 
 .rtc-label {

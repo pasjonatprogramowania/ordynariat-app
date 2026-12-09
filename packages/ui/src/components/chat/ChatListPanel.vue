@@ -181,7 +181,7 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
           class="col"
           :placeholder="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
           :aria-label="t('chat.searchPlaceholder', 'Szukaj rozmowy lub osoby…')"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="chat-search-input"
         >
           <template #prepend>

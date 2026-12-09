@@ -130,7 +130,7 @@ const createNewGroup = async (): Promise<void> => {
             dense
             class="col"
             :label="t('chat.group.newName', 'Nazwa nowej podgrupy')"
-            input-style="font-size:16px;"
+            input-style="font-size:max(16px, var(--fs-md));"
             data-testid="admin-chat-group-new-name"
           />
           <QBtn

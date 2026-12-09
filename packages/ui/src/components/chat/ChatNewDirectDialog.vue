@@ -76,7 +76,7 @@ const pick = (userId: string) => {
           outlined
           rounded
           :placeholder="t('chat.direct.search', 'Szukaj uczestnika lub opiekuna…')"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="chat-directory-search"
         >
           <template #prepend>

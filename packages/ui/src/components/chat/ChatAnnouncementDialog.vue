@@ -167,7 +167,7 @@ const submit = () => {
           outlined
           dense
           :label="t('chat.pin.titleLabel', 'Tytuł (opcjonalnie)')"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
         />
 
         <QInput
@@ -176,7 +176,7 @@ const submit = () => {
           type="textarea"
           autogrow
           :label="t('chat.pin.bodyLabel', 'Treść wiadomości')"
-          input-style="font-size:16px;"
+          input-style="font-size:max(16px, var(--fs-md));"
           data-testid="chat-pin-body-input"
         />
 
