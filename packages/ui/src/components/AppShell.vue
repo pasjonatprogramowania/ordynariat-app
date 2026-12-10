@@ -114,6 +114,9 @@ const emit = defineEmits<{
   top: 8px;
   left: 8px;
   z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 8px 12px;
   border-radius: var(--q-radius, 12px);
   background: var(--q-primary);

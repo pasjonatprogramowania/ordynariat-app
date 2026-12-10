@@ -163,6 +163,14 @@ describe('ParticipantsView - opiekun read-only (ADR-0042)', () => {
     wrapper.unmount()
   })
 
+  it('grupa opiekuna spoza tej pielgrzymki: select nie pokazuje surowego id', async () => {
+    repos.groups.list.mockResolvedValue({ ok: true, data: [] })
+    const wrapper = await mountAsGuardian()
+    const selects = wrapper.findAllComponents(QSelect)
+    expect(selects.some((s) => s.props('modelValue') === 'g1')).toBe(false)
+    wrapper.unmount()
+  })
+
   it('detal uczestnika (Otwórz) zostaje dostępny', async () => {
     const wrapper = await mountAsGuardian()
     const tableButtons = wrapper.findComponent(QTable).findAllComponents(QBtn)
