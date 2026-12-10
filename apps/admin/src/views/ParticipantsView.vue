@@ -450,8 +450,10 @@ onMounted(async () => {
   await context.load()
   const groupResult = await adminRepos.groups.list(pilgrimageId.value)
   if (groupResult.ok) groups.value = groupResult.data
-  // Opiekun: filtr grupy zablokowany na własnej grupie (ADR-0042).
-  if (guardianGroupId.value) groupFilter.value = guardianGroupId.value
+  // Opiekun: filtr grupy zablokowany na własnej grupie (ADR-0042) — tylko gdy
+  // grupa należy do tej pielgrzymki, inaczej select pokazałby surowe id.
+  if (guardianGroupId.value && groups.value.some((g) => g.id === guardianGroupId.value))
+    groupFilter.value = guardianGroupId.value
   await fetchPage()
 })
 
