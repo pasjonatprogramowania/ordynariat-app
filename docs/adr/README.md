@@ -123,6 +123,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Proponowany | 2026-12-08 |
 | [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Proponowany | 2026-12-08 |
 | [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Proponowany | 2026-12-08 |
+| [0080](0080-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Proponowany | 2026-12-11 |
+| [0081](0081-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Proponowany | 2026-12-11 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
