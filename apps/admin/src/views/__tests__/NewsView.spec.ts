@@ -87,6 +87,10 @@ vi.mock('@/utils/csv', async (importOriginal) => {
 })
 
 vi.mock('@/stores/adminSession', () => ({
+  adminClient: {
+    authToken: 'session-jwt-must-not-be-used',
+    ensureFileToken: vi.fn(async () => 'file-tok-123'),
+  },
   useAdminSessionStore: () => sessionState,
   adminRepos: repos,
 }))
@@ -461,6 +465,49 @@ describe('NewsView - eksport CSV', () => {
 
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('NewsView - podgląd załącznika z tokenem', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubEnv('VITE_PB_URL', 'http://pb.test')
+    repos.news.listPage.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    document.body.innerHTML = ''
+  })
+
+  it('wykrywa obrazek i PDF w załączniku mimo ?token= w URL', async () => {
+    await setGrid(false)
+    repos.news.listPage.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        items: [
+          { ...newsItem('n-img', 'Zdjęcie'), file: 'foto.png' },
+          { ...newsItem('n-pdf', 'Dokument PDF'), file: 'plan.pdf' },
+        ],
+      },
+    })
+    const wrapper = await mountNews()
+    const previewBtns = wrapper.findAll('[data-testid="admin-news-preview"]')
+
+    await previewBtns[0]!.trigger('click')
+    await flushPromises()
+    const img = document.body.querySelector('img[alt="Załącznik"]') as HTMLImageElement | null
+    expect(img).not.toBeNull()
+    expect(img?.getAttribute('src')).toContain('/foto.png?token=file-tok-123')
+
+    await previewBtns[1]!.trigger('click')
+    await flushPromises()
+    const iframe = document.body.querySelector(
+      'iframe[title="Podgląd załącznika PDF"]',
+    ) as HTMLIFrameElement | null
+    expect(iframe).not.toBeNull()
+    expect(iframe?.getAttribute('src')).toContain('/plan.pdf?token=file-tok-123')
     wrapper.unmount()
   })
 })

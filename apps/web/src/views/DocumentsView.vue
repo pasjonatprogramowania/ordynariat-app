@@ -21,6 +21,7 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
 const documents = ref<PilgrimageDocument[]>([])
+const fileToken = ref('')
 const loading = ref(false)
 const error = ref('')
 const previewDoc = ref<PilgrimageDocument | null>(null)
@@ -77,9 +78,7 @@ const isLocalPath = (url: string): boolean => !/^[a-z][a-z0-9+.-]*:\/\//i.test(u
 const storedUrl = (doc: PilgrimageDocument): string => {
   if (!doc.file) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
-  return base
-    ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, sessionClient.authToken)
-    : ''
+  return base ? buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, fileToken.value) : ''
 }
 
 /** Efektywny adres dokumentu: storage albo fallback `fileUrl`. */
@@ -112,11 +111,19 @@ const fetchDocuments = async (): Promise<void> => {
   documents.value = []
   try {
     const repos = await session.loadRepos()
+    const tokenPromise =
+      typeof sessionClient.ensureFileToken === 'function'
+        ? sessionClient.ensureFileToken().catch(() => '')
+        : Promise.resolve('')
     // `fresh: true` - dokumenty moga byc dodane w trakcie pielgrzymki;
     // przy braku sieci repo zwraca ostatnia wersje (stale) zamiast bledu.
-    const result = await repos.documents.list(id, { fresh: true })
+    const [result, nextFileToken] = await Promise.all([
+      repos.documents.list(id, { fresh: true }),
+      tokenPromise,
+    ])
     // Po wylogowaniu odpowiedź nie może zapisać dokumentów w migawce (ADR-0010, ADR-0079 pkt 5).
     if (current !== requestId || !session.isAuthenticated) return
+    fileToken.value = nextFileToken
     if (!result.ok) {
       // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.
       const saved = result.error.retryable ? readOfflineDocuments(id).filter((doc) => doc.isPublished) : []
