@@ -19,6 +19,7 @@ import {
   type TranslatorLangCode,
 } from '@ordynariat/shared'
 import { useClipboard } from '@ordynariat/ui'
+import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import { useLocalTranslator } from '@/composables/useLocalTranslator'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
@@ -27,6 +28,7 @@ const { t } = useI18n()
 const {
   status,
   modelsReady,
+  activeStage,
   translateProgress,
   extractedText,
   translatedText,
@@ -62,6 +64,47 @@ const manualText = ref('')
 const previewUrl = ref('')
 const confirmClear = ref(false)
 const confirmClearVerifier = ref(false)
+
+const workActive = computed(
+  () => status.value === 'ocr' || status.value === 'translating' || status.value === 'verifying',
+)
+const elapsed = useElapsedSeconds(() => workActive.value)
+
+const stageStatusLabel = computed(() => {
+  const stage =
+    activeStage?.value ??
+    (status.value === 'ocr' ? 'ocr' : status.value === 'verifying' ? 'verifying' : 'translating')
+  if (stage === 'loading-ocr') return t('translator.stageLoadingOcr')
+  if (stage === 'ocr') return t('translator.stageOcr')
+  if (stage === 'loading-mt') return t('translator.stageLoadingMt')
+  if (stage === 'loading-verifier') return t('translator.stageLoadingVerifier')
+  if (stage === 'verifying') {
+    return verifyProgress.value.total > 0
+      ? t('translator.verifyProgress', {
+          current: verifyProgress.value.current,
+          total: verifyProgress.value.total,
+        })
+      : t('translator.verifyStarting')
+  }
+  return translateProgress.value.total > 0
+    ? t('translator.stageTranslatingProgress', {
+        current: translateProgress.value.current,
+        total: translateProgress.value.total,
+      })
+    : t('translator.stageTranslating')
+})
+
+const stageStatusEta = computed(() => {
+  const stage =
+    activeStage?.value ??
+    (status.value === 'ocr' ? 'ocr' : status.value === 'verifying' ? 'verifying' : 'translating')
+  if (stage === 'loading-ocr') return t('translator.etaLoadingOcr')
+  if (stage === 'ocr') return t('translator.etaOcr')
+  if (stage === 'loading-mt') return t('translator.etaLoadingMt')
+  if (stage === 'loading-verifier') return t('translator.etaLoadingVerifier')
+  if (stage === 'verifying') return t('translator.etaVerifying')
+  return t('translator.etaTranslating')
+})
 
 // „Brak problemów” tylko gdy każdy fragment jest ok; niesprawdzone (błąd modelu, nieczytelna odpowiedź)
 // pokazujemy wprost, żeby nie udawać, że przekład został sprawdzony (review r1).
@@ -341,14 +384,27 @@ const copyResult = async (): Promise<void> => {
 
     <q-banner v-if="error" class="bg-negative text-white q-mb-md" role="alert" data-testid="translator-error">
       {{ error }}
-      <template v-if="errorCode === 'OCR_UNCLEAR' && extractedText" #action>
+      <template
+        v-if="(errorCode === 'OCR_UNCLEAR' && extractedText) || (errorCode === 'RUNTIME_ERROR' && canRun)"
+        #action
+      >
         <q-btn
+          v-if="errorCode === 'OCR_UNCLEAR' && extractedText"
           flat
           no-caps
           class="utd-translator-action"
           :label="t('translator.ocrEdit')"
           data-testid="translator-ocr-edit-btn"
           @click="editRecognizedText"
+        />
+        <q-btn
+          v-else
+          flat
+          no-caps
+          class="utd-translator-action"
+          :label="t('translator.retry')"
+          data-testid="translator-retry-btn"
+          @click="runTranslation"
         />
       </template>
     </q-banner>
@@ -471,16 +527,27 @@ const copyResult = async (): Promise<void> => {
           {{ t('translator.downloadFirstHint') }}
         </p>
 
-        <q-linear-progress
+        <div
           v-if="status === 'ocr' || status === 'translating'"
           class="q-mt-md"
-          size="8px"
-          rounded
-          color="primary"
-          :indeterminate="status === 'ocr' || translateProgress.total === 0"
-          :value="translateProgress.total > 0 ? translateProgress.current / translateProgress.total : 0"
-          data-testid="translator-work-progress"
-        />
+          data-testid="translator-stage-status"
+        >
+          <div class="row items-center no-wrap q-gutter-sm q-mb-xs">
+            <q-spinner color="primary" size="18px" aria-hidden="true" />
+            <span class="text-body2" role="status" aria-live="polite">{{ stageStatusLabel }}</span>
+          </div>
+          <p class="text-caption q-mt-none q-mb-xs">
+            {{ stageStatusEta }} · {{ t('translator.elapsed', { seconds: elapsed }) }}
+          </p>
+          <q-linear-progress
+            size="8px"
+            rounded
+            color="primary"
+            :indeterminate="status === 'ocr' || translateProgress.total === 0"
+            :value="translateProgress.total > 0 ? translateProgress.current / translateProgress.total : 0"
+            data-testid="translator-work-progress"
+          />
+        </div>
       </q-card-section>
     </q-card>
 
@@ -515,14 +582,8 @@ const copyResult = async (): Promise<void> => {
             :value="verifyProgress.total > 0 ? verifyProgress.current / verifyProgress.total : 0"
           />
           <p class="text-caption q-mt-sm q-mb-none">
-            {{
-              verifyProgress.total > 0
-                ? t('translator.verifyProgress', {
-                    current: verifyProgress.current,
-                    total: verifyProgress.total,
-                  })
-                : t('translator.verifyStarting')
-            }}
+            <span role="status" aria-live="polite">{{ stageStatusLabel }}</span> · {{ stageStatusEta }} ·
+            {{ t('translator.elapsed', { seconds: elapsed }) }}
           </p>
         </div>
 

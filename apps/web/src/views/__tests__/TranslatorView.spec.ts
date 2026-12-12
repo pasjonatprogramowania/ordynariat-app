@@ -14,6 +14,7 @@ import {
   QLinearProgress,
   QSelect,
   QSeparator,
+  QSpinner,
   QToggle,
   Quasar,
 } from 'quasar'
@@ -36,6 +37,9 @@ interface TranslatorMockRefs {
   downloadStage: Ref<'ocr' | 'mt' | 'verifier' | null>
   downloadFile: Ref<string>
   downloadProgress: Ref<number>
+  activeStage: Ref<
+    'loading-ocr' | 'ocr' | 'loading-mt' | 'translating' | 'loading-verifier' | 'verifying' | null
+  >
   translateProgress: Ref<{ current: number; total: number }>
   extractedText: Ref<string>
   translatedText: Ref<string>
@@ -75,6 +79,7 @@ vi.mock('@/composables/useLocalTranslator', async () => {
     downloadStage: ref<'ocr' | 'mt' | 'verifier' | null>(null),
     downloadFile: ref(''),
     downloadProgress: ref(0),
+    activeStage: ref(null),
     translateProgress: ref({ current: 0, total: 0 }),
     extractedText: ref(''),
     translatedText: ref(''),
@@ -132,6 +137,7 @@ const mountView = () =>
         QLinearProgress,
         QSelect,
         QSeparator,
+        QSpinner,
         QToggle,
       },
     },
@@ -432,6 +438,34 @@ describe('TranslatorView', () => {
       expect(wrapper.get('[data-testid="translator-verify-error"]').text()).toContain(
         'Model sprawdzający niedostępny.',
       )
+    })
+
+    it('pokazuje etap OCR/MT, szacowany czas i przycisk ponowienia po błędzie', async () => {
+      harness.refs.modelsReady.value = true
+      harness.refs.status.value = 'ocr'
+      harness.refs.activeStage.value = 'loading-ocr'
+      const wrapper = mountView()
+
+      const stage = wrapper.get('[data-testid="translator-stage-status"]')
+      expect(stage.text()).toContain(i18n.global.t('translator.stageLoadingOcr'))
+      expect(stage.text()).toContain(i18n.global.t('translator.etaLoadingOcr'))
+
+      harness.refs.activeStage.value = 'ocr'
+      await flushPromises()
+      expect(stage.text()).toContain(i18n.global.t('translator.stageOcr'))
+
+      harness.refs.status.value = 'error'
+      harness.refs.errorCode.value = 'RUNTIME_ERROR'
+      harness.refs.error.value = 'Wątek tłumacza nie odpowiedział.'
+      await wrapper.get('[data-testid="translator-text-input"]').setValue('Bonjour')
+      await flushPromises()
+
+      await wrapper.get('[data-testid="translator-retry-btn"]').trigger('click')
+      expect(harness.translatePlainText).toHaveBeenCalledWith('Bonjour', 'fr', 'pl')
+
+      harness.refs.errorCode.value = 'OCR_EMPTY'
+      await flushPromises()
+      expect(wrapper.find('[data-testid="translator-retry-btn"]').exists()).toBe(false)
     })
   })
 })

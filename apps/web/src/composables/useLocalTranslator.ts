@@ -10,6 +10,7 @@ import {
   type OcrQualityLevel,
   type TranslatorErrorCode,
   type TranslatorLangCode,
+  type TranslatorStage,
   type VerifiedSegment,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
@@ -71,6 +72,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const downloadStage = ref<'ocr' | 'mt' | 'verifier' | 'stt' | null>(null)
   const downloadFile = ref('')
   const downloadProgress = ref(0)
+  const activeStage = ref<TranslatorStage | null>(null)
   const translateProgress = ref<{ current: number; total: number }>({ current: 0, total: 0 })
   const extractedText = ref('')
   const translatedText = ref('')
@@ -167,6 +169,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
         break
 
       case 'verify-progress':
+        activeStage.value = 'verifying'
         verifyProgress.value = { current: msg.current, total: msg.total }
         status.value = 'verifying'
         break
@@ -174,6 +177,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       case 'verify-result':
         segments.value = msg.segments
         awaitingVerification = false
+        activeStage.value = null
         status.value = 'ready'
         break
 
@@ -181,10 +185,19 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
         verifyError.value = msg.message
         if (msg.verifierUsable === false) verifierReady.value = false
         awaitingVerification = false
+        activeStage.value = null
         status.value = 'ready'
         break
 
+      case 'translator-stage':
+        activeStage.value = msg.stage
+        if (msg.stage === 'loading-ocr' || msg.stage === 'ocr') status.value = 'ocr'
+        else if (msg.stage === 'loading-mt' || msg.stage === 'translating') status.value = 'translating'
+        else status.value = 'verifying'
+        break
+
       case 'ocr-started':
+        activeStage.value = 'ocr'
         status.value = 'ocr'
         break
 
@@ -192,10 +205,12 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
         extractedText.value = msg.text
         pageCount.value = msg.pageCount
         ocrQuality.value = msg.quality ?? null
+        activeStage.value = 'translating'
         status.value = 'translating'
         break
 
       case 'translate-progress':
+        activeStage.value = 'translating'
         translateProgress.value = { current: msg.currentChunk, total: msg.totalChunks }
         translatedText.value = msg.partialText
         status.value = 'translating'
@@ -203,6 +218,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
 
       case 'translate-result':
         translatedText.value = msg.translatedText
+        activeStage.value = awaitingVerification ? 'loading-verifier' : null
         status.value = awaitingVerification ? 'verifying' : 'ready'
         break
 
@@ -215,6 +231,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
           mtCached.value = false
         }
         awaitingVerification = false
+        activeStage.value = null
         status.value = 'error'
         break
     }
@@ -326,6 +343,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     translatedText.value = ''
     error.value = ''
     errorCode.value = null
+    activeStage.value = 'loading-mt'
     status.value = 'translating'
     ensureWorker().postMessage({
       type: 'translate-text',
@@ -360,6 +378,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     translatedText.value = ''
     extractedText.value = ''
     translateProgress.value = { current: 0, total: 0 }
+    activeStage.value = 'loading-ocr'
     status.value = 'ocr'
     ensureWorker().postMessage(
       { type: 'ocr-and-translate', bytes, kind: validation.kind, sourceLang, targetLang, ...startRun() },
@@ -377,6 +396,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     pageCount.value = 0
     segments.value = []
     verifyError.value = ''
+    activeStage.value = null
     status.value = modelsReady.value ? 'ready' : 'idle'
   }
 
@@ -395,6 +415,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     downloadStage,
     downloadFile,
     downloadProgress,
+    activeStage,
     translateProgress,
     extractedText,
     translatedText,

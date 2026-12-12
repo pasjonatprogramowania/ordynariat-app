@@ -486,4 +486,44 @@ describe('useLiveTranslation', () => {
     expect(Array.from(new Float32Array(audio.samples))).toEqual([1, 2, 3])
     expect(audio.samples.byteLength).toBe(view.byteLength)
   })
+
+  it('śledzi etapy pracy Whisper + tłumacza (loading-stt, loading-mt, transcribing, translating)', async () => {
+    const { live, emit } = createHarness()
+    expect(live.activeStage.value).toBeNull()
+
+    live.start()
+    expect(live.activeStage.value).toBe('loading-stt')
+
+    emit({ type: 'live-stage', stage: 'loading-mt' })
+    expect(live.activeStage.value).toBe('loading-mt')
+
+    emit({ type: 'live-ready', sttCached: true, mtCached: true })
+    await flush()
+    expect(live.activeStage.value).toBeNull()
+
+    emit({ type: 'live-stage', stage: 'transcribing' })
+    expect(live.activeStage.value).toBe('transcribing')
+
+    emit({ type: 'live-stage', stage: 'translating' })
+    expect(live.activeStage.value).toBe('translating')
+
+    emit({
+      type: 'live-segment',
+      ...{
+        subtitle: {
+          id: 's1',
+          sourceText: 'Bonjour',
+          translatedText: 'Dzień dobry',
+          durationMs: 1200,
+          latencyMs: 300,
+        },
+      },
+    })
+    expect(live.activeStage.value).toBeNull()
+
+    emit({ type: 'live-stage', stage: 'transcribing' })
+    expect(live.activeStage.value).toBe('transcribing')
+    emit({ type: 'live-stage', stage: null })
+    expect(live.activeStage.value).toBeNull()
+  })
 })

@@ -77,6 +77,10 @@ vi.mock('@/utils/csv', async (importOriginal) => {
 })
 
 vi.mock('@/stores/adminSession', () => ({
+  adminClient: {
+    authToken: 'session-jwt-must-not-be-used',
+    ensureFileToken: vi.fn(async () => 'file-tok-123'),
+  },
   useAdminSessionStore: () => sessionState,
   adminRepos: repos,
 }))

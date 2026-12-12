@@ -6,7 +6,12 @@
  */
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
-import type { ModelDownloadKind, TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import type {
+  AssistantLocalModelKey,
+  ModelDownloadKind,
+  TranslatorWorkerRequest,
+  TranslatorWorkerResponse,
+} from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
 
 /** Etap z komunikatu `download-progress` workera. */
@@ -61,6 +66,8 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   const activeKind = ref<ModelDownloadKind | null>(null)
   let factory: () => WorkerLike = createDefaultWorker
   let worker: WorkerLike | null = null
+  /** Model asystenta ostatniego pobierania (ADR-0081); „Wznów” pobiera ten sam. */
+  let verifierModel: AssistantLocalModelKey | undefined
   /** Rodzaj, którego pliki usuwamy po potwierdzeniu `download-aborted`. */
   let discardAfterAbort: ModelDownloadKind | null = null
 
@@ -132,12 +139,20 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
     worker.postMessage(msg)
   }
 
-  /** Rozpoczyna pobieranie; nic nie robi, gdy trwa inne (jedno łącze, jeden worker). */
-  const start = (kind: ModelDownloadKind): void => {
+  /**
+   * Rozpoczyna pobieranie; nic nie robi, gdy trwa inne (jedno łącze, jeden worker).
+   * `model` wybiera model asystenta (tylko `verifier`); bez niego zostaje poprzedni.
+   */
+  const start = (kind: ModelDownloadKind, model?: AssistantLocalModelKey): void => {
     if (activeKind.value) return
     activeKind.value = kind
     discardAfterAbort = null
     Object.assign(jobs[kind], { state: 'downloading', errorCode: null, error: '' })
+    if (kind === 'verifier') {
+      verifierModel = model
+      send(verifierModel ? { type: 'download-verifier', model: verifierModel } : START_REQUEST.verifier)
+      return
+    }
     send(START_REQUEST[kind])
   }
 
@@ -147,7 +162,8 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   }
 
   /** Kontynuuje: Transformers.js bierze kompletne pliki z cache, sieć tylko dla brakujących. */
-  const resume = (kind: ModelDownloadKind): void => start(kind)
+  const resume = (kind: ModelDownloadKind): void =>
+    start(kind, kind === 'verifier' ? verifierModel : undefined)
 
   /**
    * Anuluje i usuwa pliki tego rodzaju. Wywołuj po potwierdzeniu użytkownika.

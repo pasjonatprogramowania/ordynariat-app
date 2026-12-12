@@ -22,6 +22,7 @@ describe('ustawienia asystenta (ADR-0064)', () => {
       apiKey: '',
       model: 'openrouter/auto',
       consentVersion: '',
+      localModel: 'standard',
     })
     expect(openRouterReady(DEFAULT_ASSISTANT_SETTINGS)).toBe(false)
   })
@@ -45,11 +46,17 @@ describe('ustawienia asystenta (ADR-0064)', () => {
       apiKey: 'sk-or-test',
       model: 'openrouter/auto',
       consentVersion: ASSISTANT_CONSENT_VERSION,
+      localModel: 'standard',
     })
   })
 
   it('OpenRouter gotowy tylko z kluczem i aktualną zgodą', () => {
-    const base = { mode: 'openrouter' as const, apiKey: 'sk-or-test', model: 'openrouter/auto' }
+    const base = {
+      mode: 'openrouter' as const,
+      apiKey: 'sk-or-test',
+      model: 'openrouter/auto',
+      localModel: 'standard' as const,
+    }
     expect(openRouterReady({ ...base, consentVersion: '' })).toBe(false)
     expect(openRouterReady({ ...base, consentVersion: '2020-01-01-v0' })).toBe(false)
     expect(openRouterReady({ ...base, apiKey: '  ', consentVersion: ASSISTANT_CONSENT_VERSION })).toBe(false)

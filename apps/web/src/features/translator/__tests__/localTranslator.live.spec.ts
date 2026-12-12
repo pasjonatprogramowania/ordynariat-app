@@ -267,4 +267,27 @@ describe('localTranslator.worker: sesja mszy', () => {
       message: 'Nie udało się przetłumaczyć fragmentu mszy.',
     })
   })
+
+  it('po pominięciu artefaktu transkrypcji i opróżnieniu kolejki wysyła live-stage: null', async () => {
+    const asr = Object.assign(
+      vi.fn(async () => [{ text: 'Dziękuję za obejrzenie' }]),
+      { dispose: asrDispose },
+    )
+    const translator = Object.assign(
+      vi.fn(async () => [{ translation_text: '' }]),
+      { dispose: translatorDispose },
+    )
+
+    const start = send({ type: 'live-start', sourceLang: 'fr', targetLang: 'pl' })
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(1))
+    resolvePending(asr)
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(2))
+    resolvePending(translator)
+    await start
+
+    await send({ type: 'live-audio', samples: speechFrame.buffer, sampleRate: 16000 })
+    await send({ type: 'live-audio', samples: silenceFrame.buffer, sampleRate: 16000 })
+    await vi.waitFor(() => expect(posted.some((m) => m.type === 'live-stage' && m.stage === null)).toBe(true))
+    expect(translator).not.toHaveBeenCalled()
+  })
 })

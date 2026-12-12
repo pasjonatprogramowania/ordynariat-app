@@ -67,6 +67,10 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  // Lustro modeli (ADR-0081) serwuje Caddy z Dockera; dev używa tej samej ścieżki.
+  server: {
+    proxy: { '/models': process.env.VITE_MODELS_PROXY ?? 'http://localhost:8080' },
+  },
   plugins: [
     cspPlugin(),
     demoAccountsGuard(),

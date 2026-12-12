@@ -145,6 +145,8 @@ services:
     volumes:
       - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../infra/caddy/extra:/etc/caddy/extra:ro
+      # Lustro modeli (ADR-0081): pliki dociąga usługa `models`, Caddy tylko czyta.
+      - ../../infra/models/data:/srv/models:ro
       - caddy_data:/data
       - caddy_config:/config
       - caddy_logs:/var/log/caddy
@@ -168,6 +170,24 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    logging: *default-logging
+    networks:
+      - ordynariat
+
+  # Lustro modeli (ADR-0081): przy każdym starcie dociąga z Hugging Face pliki
+  # z infra/models/manifest.txt, których brak w infra/models/data (obecne są
+  # pomijane), i kończy pracę. Caddy serwuje gotowe pliki pod /models/*.
+  # Bez zależności w drugą stronę: aplikacja działa, zanim lustro się zapełni
+  # (przeglądarka pobiera wtedy z Hugging Face).
+  models:
+    image: 'caddy:2.8.4-alpine'
+    restart: on-failure:5
+    entrypoint: ['/bin/sh', '/models/sync.sh', '/models/manifest.txt', '/models/data']
+    volumes:
+      - ../../infra/models/manifest.txt:/models/manifest.txt:ro
+      - ../../infra/models/sync.sh:/models/sync.sh:ro
+      - ../../infra/models/data:/models/data
+    mem_limit: 64m
     logging: *default-logging
     networks:
       - ordynariat

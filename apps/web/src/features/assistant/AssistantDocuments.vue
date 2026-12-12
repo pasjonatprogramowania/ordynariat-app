@@ -2,8 +2,9 @@
 /**
  * Dokumenty do lokalnego RAG (ADR-0064 pkt 4): import PDF/notatki, lista i usuwanie.
  * Plik nigdy nie idzie na serwer; tekst i fragmenty zostają w IndexedDB urządzenia.
+ * Mały przycisk z licznikiem w pasku asystenta otwiera okno z listą; `pick()` używa spinacz w polu pytania.
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { listDocuments, type AssistantDocument } from './documents'
 import { DOCUMENT_ACCEPT } from './extract'
@@ -16,6 +17,16 @@ const error = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 const pendingDelete = ref<AssistantDocument | null>(null)
 const confirming = ref(false)
+const open = ref(false)
+
+/** Otwiera systemowy wybór pliku (spinacz w polu pytania). */
+const pick = (): void => fileInput.value?.click()
+/** Otwiera okno dokumentów (pozycja w menu ☰ na telefonie). */
+const show = (): void => {
+  open.value = true
+}
+const count = computed(() => docs.value.length)
+defineExpose({ pick, show, count })
 
 const ERROR_KEYS: Record<string, string> = {
   empty: 'documentErrorEmpty',
@@ -49,6 +60,8 @@ const add = async (event: Event): Promise<void> => {
     error.value = t(`assistant.${ERROR_KEYS[code] ?? 'documentErrorFailed'}`)
   } finally {
     busy.value = false
+    // Po imporcie spinaczem okno pokazuje wynik albo błąd; inaczej zmiana byłaby niewidoczna.
+    open.value = true
   }
 }
 
@@ -71,108 +84,119 @@ const remove = async (): Promise<void> => {
 </script>
 
 <template>
-  <details class="assistant-docs">
-    <summary class="assistant-docs__summary">
-      <span class="assistant-docs__title">{{ t('assistant.documentsTitle') }}</span>
-      <span class="assistant-docs__count">{{ docs.length }}</span>
-      <q-icon name="mdi-chevron-down" size="20" class="assistant-docs__chevron" aria-hidden="true" />
-    </summary>
+  <q-btn
+    flat
+    no-caps
+    no-wrap
+    icon="mdi-file-document-outline"
+    class="assistant-docs__open"
+    :loading="busy"
+    :aria-label="t('assistant.documentsOpen', { count: docs.length })"
+    data-testid="assistant-docs-open"
+    @click="open = true"
+  >
+    <span class="gt-xs q-ml-sm">{{ t('assistant.documentsTitle') }}</span>
+    <span class="assistant-docs__count q-ml-sm" aria-hidden="true">{{ docs.length }}</span>
+  </q-btn>
+  <input
+    ref="fileInput"
+    type="file"
+    class="hidden"
+    :accept="DOCUMENT_ACCEPT"
+    multiple
+    data-testid="assistant-docs-input"
+    @change="add"
+  />
+  <p v-if="busy && !open" class="assistant-docs__sr" role="status">
+    {{ t('assistant.documentsProcessing') }}
+  </p>
 
-    <div class="assistant-docs__body">
-      <p class="assistant-docs__hint">{{ t('assistant.documentsHint') }}</p>
-      <q-btn
-        flat
-        no-caps
-        icon="mdi-paperclip"
-        class="assistant-docs__add"
-        :label="t('assistant.documentsAdd')"
-        :loading="busy"
-        data-testid="assistant-docs-add"
-        @click="fileInput?.click()"
-      />
-      <input
-        ref="fileInput"
-        type="file"
-        class="hidden"
-        :accept="DOCUMENT_ACCEPT"
-        multiple
-        data-testid="assistant-docs-input"
-        @change="add"
-      />
-      <p v-if="busy" class="assistant-docs__meta" role="status">{{ t('assistant.documentsProcessing') }}</p>
-      <p v-if="error" class="assistant-docs__error" role="alert">{{ error }}</p>
-      <p v-if="!docs.length && !busy" class="assistant-docs__empty">{{ t('assistant.documentsEmpty') }}</p>
-      <ul v-else class="assistant-docs__list">
-        <li v-for="doc in docs" :key="doc.id" class="assistant-docs__item">
-          <span class="assistant-docs__name">{{ doc.name }}</span>
-          <span class="assistant-docs__meta">{{
-            t('assistant.documentsChunks', { count: doc.chunks.length })
-          }}</span>
-          <q-btn
-            flat
-            round
-            icon="mdi-trash-can-outline"
-            class="assistant-docs__delete"
-            :aria-label="t('assistant.documentsDelete')"
-            :data-testid="`assistant-doc-delete-${doc.id}`"
-            @click="askDelete(doc)"
-          />
-        </li>
-      </ul>
-      <p class="assistant-docs__note">{{ t('assistant.documentsLocalOnly') }}</p>
-    </div>
+  <q-dialog v-model="open" position="bottom">
+    <q-card class="assistant-docs" data-testid="assistant-docs">
+      <q-card-section class="assistant-docs__body">
+        <h2 class="assistant-docs__dialog-title">{{ t('assistant.documentsTitle') }}</h2>
+        <p class="assistant-docs__hint">{{ t('assistant.documentsHint') }}</p>
+        <q-btn
+          flat
+          no-caps
+          icon="mdi-paperclip"
+          class="assistant-docs__add"
+          :label="t('assistant.documentsAdd')"
+          :loading="busy"
+          data-testid="assistant-docs-add"
+          @click="pick"
+        />
+        <p v-if="busy" class="assistant-docs__meta" role="status">{{ t('assistant.documentsProcessing') }}</p>
+        <p v-if="error" class="assistant-docs__error" role="alert">{{ error }}</p>
+        <p v-if="!docs.length && !busy" class="assistant-docs__empty">{{ t('assistant.documentsEmpty') }}</p>
+        <ul v-else class="assistant-docs__list">
+          <li v-for="doc in docs" :key="doc.id" class="assistant-docs__item">
+            <span class="assistant-docs__name">{{ doc.name }}</span>
+            <span class="assistant-docs__meta">{{
+              t('assistant.documentsChunks', { count: doc.chunks.length })
+            }}</span>
+            <q-btn
+              flat
+              round
+              icon="mdi-trash-can-outline"
+              class="assistant-docs__delete"
+              :aria-label="t('assistant.documentsDelete')"
+              :data-testid="`assistant-doc-delete-${doc.id}`"
+              @click="askDelete(doc)"
+            />
+          </li>
+        </ul>
+        <p class="assistant-docs__note">{{ t('assistant.documentsLocalOnly') }}</p>
+      </q-card-section>
+      <q-card-actions align="right">
+        <q-btn v-close-popup flat no-caps class="assistant-docs__action" :label="t('common.close')" />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
 
-    <q-dialog v-model="confirming">
-      <q-card>
-        <q-card-section>
-          <h2 class="assistant-docs__dialog-title">{{ t('assistant.documentsDeleteTitle') }}</h2>
-          <p class="q-mb-none">
-            {{ t('assistant.documentsDeleteConfirm', { name: pendingDelete?.name ?? '' }) }}
-          </p>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps class="assistant-docs__action" :label="t('common.cancel')" />
-          <q-btn
-            unelevated
-            no-caps
-            color="negative"
-            class="assistant-docs__action"
-            :label="t('assistant.documentsDelete')"
-            data-testid="assistant-doc-delete-confirm"
-            @click="remove"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-  </details>
+  <q-dialog v-model="confirming">
+    <q-card>
+      <q-card-section>
+        <h2 class="assistant-docs__dialog-title">{{ t('assistant.documentsDeleteTitle') }}</h2>
+        <p class="q-mb-none">
+          {{ t('assistant.documentsDeleteConfirm', { name: pendingDelete?.name ?? '' }) }}
+        </p>
+      </q-card-section>
+      <q-card-actions align="right">
+        <q-btn v-close-popup flat no-caps class="assistant-docs__action" :label="t('common.cancel')" />
+        <q-btn
+          unelevated
+          no-caps
+          color="negative"
+          class="assistant-docs__action"
+          :label="t('assistant.documentsDelete')"
+          data-testid="assistant-doc-delete-confirm"
+          @click="remove"
+        />
+      </q-card-actions>
+    </q-card>
+  </q-dialog>
 </template>
 
 <style scoped>
 .assistant-docs {
-  border: 1px solid var(--q-chat-poll-track);
-  border-radius: 12px;
-  background: var(--q-chat-bar);
+  width: 100%;
+  max-width: 720px;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 16px 16px 0 0;
 }
-.assistant-docs__summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.assistant-docs__open {
   min-height: 44px;
-  padding: 0 12px;
-  cursor: pointer;
-  list-style: none;
-}
-.assistant-docs__summary::-webkit-details-marker {
-  display: none;
-}
-.assistant-docs__summary:focus-visible {
-  outline: 2px solid var(--q-primary);
-  outline-offset: 2px;
+  min-width: 44px;
   border-radius: 12px;
 }
-.assistant-docs__title {
-  font-weight: 600;
-  color: var(--q-chat-bubble-in-text);
+.assistant-docs__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .assistant-docs__count {
   min-width: 22px;
@@ -183,21 +207,8 @@ const remove = async (): Promise<void> => {
   font-size: var(--fs-xs);
   text-align: center;
 }
-.assistant-docs__chevron {
-  margin-left: auto;
-  color: var(--q-chat-meta);
-  transition: transform 150ms ease-out;
-}
-.assistant-docs[open] .assistant-docs__chevron {
-  transform: rotate(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .assistant-docs__chevron {
-    transition: none;
-  }
-}
 .assistant-docs__body {
-  padding: 0 12px 12px;
+  padding: 16px 16px 8px;
 }
 .assistant-docs__hint,
 .assistant-docs__note,

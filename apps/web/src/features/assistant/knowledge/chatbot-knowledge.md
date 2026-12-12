@@ -268,18 +268,19 @@ Asystent odpowiada na pytania o aplikację. Wymaga zalogowania. Domyślnie dzia�
 1. Otwórz menu i wybierz „Asystent”.
 2. Przy pierwszym użyciu aplikacja poprosi o pobranie modelu. Pobierasz go raz, najlepiej przez Wi-Fi, a aplikacja podaje jego rozmiar.
 3. Gdy model jest gotowy, wpisz pytanie w „Twoje pytanie” i dotknij „Wyślij”.
+4. Możesz też dotknąć przykładowego pytania nad polem. Ikona spinacza w polu dodaje dokument (PDF albo notatkę), a „Moje dokumenty” pokazuje listę dodanych. „Nowa rozmowa” zapisuje bieżącą rozmowę w „Historia rozmów” (do 20 rozmów w tym telefonie); stamtąd wrócisz do niej albo usuniesz ją ikoną kosza. Na telefonie „Nowa rozmowa”, „Historia rozmów” i „Moje dokumenty” są w menu ☰ nad rozmową. Historia znika po wylogowaniu, a historia OpenRoutera także po jego wyłączeniu.
 
-Rozmowa nie wychodzi z telefonu i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.
+Rozmowa nie wychodzi z telefonu i działa też bez internetu. Do wyboru są trzy modele: Mały (ok. 570 MB), Mały+ (ok. 620 MB) i Średni (ok. 1,2 GB, najlepsza polszczyzna); model zmienia się w menu modelu w prawym górnym rogu. Na urządzeniach sprzed 2024 roku wybierz model Mały lub Mały+. Pobrany model usuniesz w tym samym menu (Usuń pobrany model).
 
 ### Przełączenie na OpenRoutera
 
-1. Na stronie asystenta dotknij „Użyj OpenRoutera (model w internecie)”.
+1. Na stronie asystenta dotknij przycisku modelu w prawym górnym rogu („Zmień model”) i wybierz „OpenRouter”.
 2. Zaznacz „Rozumiem i zgadzam się na wysyłanie rozmowy do OpenRoutera”.
 3. Wpisz „Klucz API OpenRouter”. Klucz utworzysz na openrouter.ai w ustawieniach konta.
 4. Opcjonalnie wpisz model w pole „Model (np. openrouter/auto)”.
 5. Dotknij „Włącz asystenta”.
 
-Żeby wrócić do modelu w telefonie, dotknij „Wyłącz OpenRouter”.
+Żeby wrócić do modelu w telefonie, w tym samym menu wybierz „Model w telefonie” i potwierdź „Wyłącz OpenRouter”.
 
 Ważne: treść rozmowy trafia do OpenRoutera i do wybranego modelu, czyli poza aplikację. Nie wpisuj danych, których nie chcesz przekazać. Klucz zostaje tylko w tym telefonie i znika po wylogowaniu.
 

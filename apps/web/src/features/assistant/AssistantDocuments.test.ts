@@ -54,6 +54,15 @@ const pickFile = async (wrapper: ReturnType<typeof mountDocs>, name: string) => 
   await flushPromises()
 }
 
+/** Treść okna dokumentów (QDialog teleportuje do body; bierzemy ostatnie otwarte). */
+const sheet = (): string =>
+  [...document.body.querySelectorAll('[data-testid="assistant-docs"]')].at(-1)?.textContent ?? ''
+
+const openSheet = async (wrapper: ReturnType<typeof mountDocs>) => {
+  await wrapper.get('[data-testid="assistant-docs-open"]').trigger('click')
+  await flushPromises()
+}
+
 describe('AssistantDocuments (ADR-0064 pkt 4)', () => {
   beforeEach(() => {
     state.docs = []
@@ -62,19 +71,23 @@ describe('AssistantDocuments (ADR-0064 pkt 4)', () => {
     state.fail = ''
   })
 
-  it('bez dokumentów pokazuje pusty stan i licznik', () => {
+  it('bez dokumentów: mały przycisk z licznikiem otwiera okno z pustym stanem', async () => {
     const wrapper = mountDocs()
-    expect(wrapper.text()).toContain('Dodaj PDF')
-    expect(wrapper.text()).toContain('0')
+    await flushPromises()
+    const open = wrapper.get('[data-testid="assistant-docs-open"]')
+    expect(open.attributes('aria-label')).toBe('Moje dokumenty: 0')
+    await openSheet(wrapper)
+    expect(sheet()).toContain('Dodaj PDF')
   })
 
   it('dodaje notatkę, odświeża listę i pokazuje liczbę fragmentów', async () => {
     const wrapper = mountDocs()
     await pickFile(wrapper, 'plan.txt')
 
+    // Import spinaczem (okno zamknięte) otwiera okno z wynikiem.
     expect(state.imported).toEqual(['plan.txt'])
-    expect(wrapper.text()).toContain('plan.txt')
-    expect(wrapper.text()).toContain('Fragmenty: 1')
+    expect(sheet()).toContain('plan.txt')
+    expect(sheet()).toContain('Fragmenty: 1')
   })
 
   it('błąd ekstrakcji pokazuje powód zamiast dodawać dokument', async () => {
@@ -82,7 +95,7 @@ describe('AssistantDocuments (ADR-0064 pkt 4)', () => {
     const wrapper = mountDocs()
     await pickFile(wrapper, 'skan.pdf')
 
-    expect(wrapper.text()).toContain('warstwy tekstowej')
+    expect(sheet()).toContain('warstwy tekstowej')
     expect(state.docs).toEqual([])
   })
 
@@ -92,7 +105,12 @@ describe('AssistantDocuments (ADR-0064 pkt 4)', () => {
     ]
     const wrapper = mountDocs()
     await flushPromises()
-    await wrapper.get('[data-testid="assistant-doc-delete-d1"]').trigger('click')
+    await openSheet(wrapper)
+    const remove = [
+      ...document.body.querySelectorAll<HTMLElement>('[data-testid="assistant-doc-delete-d1"]'),
+    ].at(-1)
+    remove!.click()
+    await flushPromises()
 
     const confirm = document.body.querySelector<HTMLElement>('[data-testid="assistant-doc-delete-confirm"]')
     expect(confirm).not.toBeNull()
