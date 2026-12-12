@@ -54,6 +54,7 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
 
   await loginAs(page, uniqueEmail('e2e-assistant'))
   await page.goto('/asystent')
+  await page.getByTestId('assistant-provider').click()
   await page.getByTestId('assistant-use-openrouter').click()
 
   // Bez zgody przycisk jest nieaktywny, nawet z kluczem.
@@ -69,9 +70,9 @@ test('asystent: zgoda, odpowiedź z OpenRoutera, historia w urządzeniu, czyszcz
 
   await expect(page.getByTestId('assistant-provider')).toContainText('OpenRouter')
   const newBox = await page.getByTestId('assistant-new').boundingBox()
-  const disableBox = await page.getByTestId('assistant-disable').boundingBox()
+  const modelBox = await page.getByTestId('assistant-provider').boundingBox()
   expect(newBox?.height ?? 0).toBeGreaterThanOrEqual(44)
-  expect(disableBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+  expect(modelBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 
   await page.getByTestId('assistant-input').fill('Kiedy msza?')
   await page.getByTestId('assistant-send').click()
@@ -137,6 +138,7 @@ test('asystent: potwierdza nową rozmowę i wyłączenie OpenRoutera', async ({ 
   )
   await loginAs(page, uniqueEmail('e2e-assistant-confirm'))
   await page.goto('/asystent')
+  await page.getByTestId('assistant-provider').click()
   await page.getByTestId('assistant-use-openrouter').click()
   await page.getByTestId('assistant-api-key').fill(KEY)
   await page.getByTestId('assistant-consent-check').click()
@@ -145,15 +147,15 @@ test('asystent: potwierdza nową rozmowę i wyłączenie OpenRoutera', async ({ 
   await page.getByTestId('assistant-send').click()
   await expect(page.getByTestId('assistant-msg-reply')).toContainText('Odpowiedź.')
 
+  // „Nowa rozmowa” nie pyta: bieżąca trafia do historii i można ją przywrócić (ADR-0080).
   await page.getByTestId('assistant-new').click()
-  await expect(page.getByText('Nowa rozmowa?', { exact: true })).toBeVisible()
-  await page.getByTestId('assistant-confirm-cancel').last().click()
-  await expect(page.getByTestId('assistant-msg-user')).toBeVisible()
-  await page.getByTestId('assistant-new').click()
-  await page.getByTestId('assistant-confirm').last().click()
   await expect(page.getByTestId('assistant-msg-user')).toHaveCount(0)
+  await page.getByTestId('assistant-history-open').click()
+  await page.getByTestId('assistant-history-item').filter({ hasText: 'Pytanie' }).click()
+  await expect(page.getByTestId('assistant-msg-user')).toContainText('Pytanie')
 
-  await page.getByTestId('assistant-disable').click()
+  await page.getByTestId('assistant-provider').click()
+  await page.getByTestId('assistant-use-local').click()
   await expect(page.getByText('Wyłączyć OpenRouter?', { exact: true })).toBeVisible()
   await page.getByTestId('assistant-confirm').last().click()
   await expect(page.getByTestId('assistant-local-notice')).toBeVisible()
@@ -202,6 +204,7 @@ test('asystent: błąd odpowiedzi pokazuje komunikat, „Ponów" wysyła pytanie
 
   await loginAs(page, uniqueEmail('e2e-assistant-retry'))
   await page.goto('/asystent')
+  await page.getByTestId('assistant-provider').click()
   await page.getByTestId('assistant-use-openrouter').click()
   await page.getByTestId('assistant-api-key').fill(KEY)
   await page.getByTestId('assistant-consent-check').click()

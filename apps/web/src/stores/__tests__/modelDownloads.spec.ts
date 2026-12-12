@@ -163,4 +163,19 @@ describe('useModelDownloadsStore', () => {
     second.reply({ type: 'download-discarded', kind: 'live' })
     expect(store.jobs.live.state).toBe('idle')
   })
+
+  it('wznów verifier zachowuje model z asystenta, ale nowy start bez modelu wraca do domyślnego', () => {
+    const store = useModelDownloadsStore()
+    store.start('verifier', 'medium')
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-verifier', model: 'medium' })
+    store.pause()
+    fake.reply({ type: 'download-aborted' })
+    store.resume('verifier')
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-verifier', model: 'medium' })
+    fake.reply({ type: 'verifier-ready' })
+
+    // Późniejsze pobranie z Tłumacza (bez argumentu `model`) nie może dziedziczyć `'medium'`.
+    store.start('verifier')
+    expect(fake.sent.at(-1)).toEqual({ type: 'download-verifier' })
+  })
 })

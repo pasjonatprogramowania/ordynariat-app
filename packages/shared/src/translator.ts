@@ -10,6 +10,7 @@ import type { LiveSourceLang, LiveSubtitle } from './liveTranslation.js'
 import { z } from 'zod'
 import type { OcrQualityLevel } from './ocrQuality.js'
 import type { VerifiedSegment } from './translatorVerifier.js'
+import type { AssistantLocalModelKey } from './localModels.js'
 
 /**
  * Języki tłumacza: część wspólna m2m100 (100 kodów z `tokenizer_config.json`) i Qwen3
@@ -117,7 +118,7 @@ export interface StoredModelsMeta {
 }
 
 export type TranslatorWorkerRequest =
-  | { type: 'check-cache' }
+  | { type: 'check-cache'; model?: AssistantLocalModelKey }
   /** Asystent na wspólnym Qwen3 weryfikatora (ADR-0064 pkt 2); tylko z cache, bez pobierania. */
   | {
       type: 'assistant-chat'
@@ -126,12 +127,13 @@ export type TranslatorWorkerRequest =
       maxNewTokens: number
       /** Narzędzia lokalne (ADR-0077). Bez `web_search`: rozmowa w trybie lokalnym nie opuszcza urządzenia (ADR-0064). */
       tools?: AssistantToolSpec[]
+      model?: AssistantLocalModelKey
     }
   | { type: 'assistant-stop'; id: string }
   | { type: 'download-models' }
   | { type: 'clear-models' }
-  | { type: 'download-verifier' }
-  | { type: 'clear-verifier' }
+  | { type: 'download-verifier'; model?: AssistantLocalModelKey }
+  | { type: 'clear-verifier'; model?: AssistantLocalModelKey }
   | {
       type: 'ocr-and-translate'
       bytes: ArrayBuffer

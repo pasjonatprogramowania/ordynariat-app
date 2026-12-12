@@ -1,5 +1,10 @@
 import { onScopeDispose, ref, watch } from 'vue'
-import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import {
+  DEFAULT_ASSISTANT_LOCAL_MODEL,
+  type AssistantLocalModelKey,
+  type TranslatorWorkerRequest,
+  type TranslatorWorkerResponse,
+} from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
 import { createLocalProvider, type AssistantPort } from './localProvider'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
@@ -16,8 +21,15 @@ const createDefaultWorker = (): WorkerLike =>
  * Model lokalny asystenta na wspólnym workerze tłumacza (ten sam Qwen3 i cache co weryfikator).
  * Worker powstaje przy pierwszej akcji, znika po bezczynności i przy opuszczeniu widoku.
  */
-export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLike } = {}) {
+export function useLocalAssistantModel(
+  options: {
+    workerFactory?: () => WorkerLike
+    /** Wybrany model w telefonie (ADR-0081); domyślnie Mały+. */
+    model?: () => AssistantLocalModelKey
+  } = {},
+) {
   const factory = options.workerFactory ?? createDefaultWorker
+  const model = options.model ?? (() => DEFAULT_ASSISTANT_LOCAL_MODEL)
   const status = ref<LocalModelStatus>('unknown')
   const progress = ref(0)
   const error = ref('')
@@ -47,6 +59,7 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
 
   const onMessage = (msg: TranslatorWorkerResponse): void => {
     if (msg.type === 'cache-status') status.value = msg.verifierCached ? 'ready' : 'missing'
+    else if (msg.type === 'verifier-cleared') status.value = 'missing'
     else if (msg.type === 'error' && status.value === 'checking') {
       status.value = 'error'
       error.value = msg.message
@@ -77,7 +90,12 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
       running.add(msg.id)
       scheduleRelease()
     }
-    worker.postMessage(msg)
+    // Każde żądanie dotyczące modelu niesie wybrany model (ADR-0081).
+    const withModel =
+      msg.type === 'assistant-chat' || msg.type === 'check-cache' || msg.type === 'clear-verifier'
+        ? { ...msg, model: model() }
+        : msg
+    worker.postMessage(withModel)
   }
 
   const port: AssistantPort = {
@@ -89,6 +107,8 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
   }
 
   const check = (): void => {
+    // Odpowiedź „brak w cache” przykryłaby postęp trwającego pobierania.
+    if (status.value === 'downloading') return
     status.value = 'checking'
     send({ type: 'check-cache' })
   }
@@ -96,7 +116,12 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
   const downloads = useModelDownloadsStore()
   const download = (): void => {
     error.value = ''
-    downloads.start('verifier')
+    downloads.start('verifier', model())
+  }
+  /** Usuwa z urządzenia pliki wybranego modelu; pozostałe modele zostają. */
+  const remove = (): void => {
+    if (status.value === 'downloading') return
+    send({ type: 'clear-verifier' })
   }
   watch(
     () => ({ ...downloads.jobs.verifier }),
@@ -124,6 +149,7 @@ export function useLocalAssistantModel(options: { workerFactory?: () => WorkerLi
     error,
     check,
     download,
+    remove,
     release: () => release(),
     provider: createLocalProvider(port),
   }

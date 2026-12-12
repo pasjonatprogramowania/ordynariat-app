@@ -2,7 +2,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import { effectScope } from 'vue'
-import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import type {
+  AssistantLocalModelKey,
+  TranslatorWorkerRequest,
+  TranslatorWorkerResponse,
+} from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
 import { ASSISTANT_IDLE_MS, useLocalAssistantModel } from './useLocalAssistantModel'
 
@@ -22,7 +26,7 @@ function fakeWorker() {
   return { worker, sent, emit }
 }
 
-const setup = () => {
+const setup = (choice?: () => AssistantLocalModelKey) => {
   // Pobieranie idzie przez store z osobnym workerem (ADR-0073).
   setActivePinia(createPinia())
   const downloads = fakeWorker()
@@ -31,6 +35,7 @@ const setup = () => {
   const scope = effectScope()
   const model = scope.run(() =>
     useLocalAssistantModel({
+      model: choice,
       workerFactory: () => {
         const w = fakeWorker()
         workers.push(w)
@@ -48,7 +53,7 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
     const { model, workers } = setup()
     expect(workers).toHaveLength(0)
     model.check()
-    expect(workers[0]?.sent).toEqual([{ type: 'check-cache' }])
+    expect(workers[0]?.sent).toEqual([{ type: 'check-cache', model: 'standard' }])
     workers[0]?.emit({
       type: 'cache-status',
       ocrCached: false,
@@ -62,7 +67,7 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
   it('pobranie pokazuje postęp i kończy się gotowością', () => {
     const { model, downloads: w } = setup()
     model.download()
-    expect(w.sent).toEqual([{ type: 'download-verifier' }])
+    expect(w.sent).toEqual([{ type: 'download-verifier', model: 'standard' }])
     expect(model.status.value).toBe('downloading')
     w.emit({
       type: 'download-progress',
@@ -169,5 +174,41 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
     workers[0]!.emit({ type: 'error', code: 'RUNTIME_ERROR', message: 'Brak dostępu do pamięci.' })
     expect(model.status.value).toBe('error')
     expect(model.error.value).toBe('Brak dostępu do pamięci.')
+  })
+
+  it('wybrany model idzie w sprawdzeniu, pobraniu i rozmowie (ADR-0081)', () => {
+    let choice: AssistantLocalModelKey = 'medium'
+    const { model, workers, downloads } = setup(() => choice)
+    model.check()
+    workers[0]!.emit({
+      type: 'cache-status',
+      ocrCached: false,
+      mtCached: false,
+      ready: false,
+      verifierCached: false,
+    })
+    model.download()
+    choice = 'small'
+    model.check()
+    expect(workers[0]!.sent.map((m) => ('model' in m ? m.model : null))).toEqual(['medium'])
+    expect(downloads.sent).toEqual([{ type: 'download-verifier', model: 'medium' }])
+    expect(model.status.value).toBe('downloading')
+  })
+
+  it('„Usuń model” kasuje pliki wybranego modelu i wraca karta pobrania', () => {
+    const { model, workers } = setup(() => 'small')
+    model.check()
+    workers[0]!.emit({
+      type: 'cache-status',
+      ocrCached: false,
+      mtCached: false,
+      ready: false,
+      verifierCached: true,
+    })
+    expect(model.status.value).toBe('ready')
+    model.remove()
+    expect(workers[0]!.sent.at(-1)).toEqual({ type: 'clear-verifier', model: 'small' })
+    workers[0]!.emit({ type: 'verifier-cleared' })
+    expect(model.status.value).toBe('missing')
   })
 })

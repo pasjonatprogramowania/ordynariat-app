@@ -11,7 +11,7 @@ import {
   type AssistantSettings,
 } from '@ordynariat/shared'
 
-const emit = defineEmits<{ enable: [settings: AssistantSettings]; back: [] }>()
+const emit = defineEmits<{ enable: [settings: Omit<AssistantSettings, 'localModel'>]; back: [] }>()
 const { t } = useI18n()
 
 const apiKey = ref('')

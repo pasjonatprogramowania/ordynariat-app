@@ -127,6 +127,88 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
   }
 }
 
+const MAX_ARCHIVED = 20
+const TITLE_LENGTH = 80
+
+/** Zakończona rozmowa w archiwum urządzenia (ADR-0080). */
+export interface ArchivedConversation {
+  id: string
+  title: string
+  updatedAt: number
+  messages: UIMessage[]
+}
+
+const archiveKey = (chatId: string): string => `archive:${chatId}`
+
+const readArchive = async (kv: KeyValue, chatId: string): Promise<ArchivedConversation[]> => {
+  try {
+    const raw = await kv.get(archiveKey(chatId))
+    if (!Array.isArray(raw)) return []
+    return raw.flatMap((v: unknown) => {
+      if (!v || typeof v !== 'object') return []
+      const e = v as Record<string, unknown>
+      if (typeof e.id !== 'string' || typeof e.title !== 'string' || typeof e.updatedAt !== 'number')
+        return []
+      if (!Array.isArray(e.messages)) return []
+      return [{ id: e.id, title: e.title, updatedAt: e.updatedAt, messages: e.messages.filter(isMessage) }]
+    })
+  } catch {
+    return []
+  }
+}
+
+const titleOf = (messages: UIMessage[]): string => {
+  const first = messages.find((m) => m.role === 'user')
+  const text = first?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') ?? ''
+  return text.trim().replace(/\s+/g, ' ').slice(0, TITLE_LENGTH)
+}
+
+/** Archiwum zakończonych rozmów: najwyżej 20 na tryb, najnowsze pierwsze (ADR-0080). */
+export function createAssistantArchive(kv: KeyValue = idbKeyValue()) {
+  // Operacje w kolejce czytają magazyn wprost: czekanie na `cleanup` w kolejce mogłoby ją zablokować.
+  const update = (chatId: string, fn: (list: ArchivedConversation[]) => ArchivedConversation[]) =>
+    serial(async () => kv.set(archiveKey(chatId), fn(await readArchive(kv, chatId))))
+  return {
+    async list(chatId: string): Promise<ArchivedConversation[]> {
+      let pending: Promise<void>
+      do {
+        pending = cleanup
+        await pending
+      } while (pending !== cleanup)
+      return readArchive(kv, chatId)
+    },
+    add(chatId: string, messages: UIMessage[]): Promise<void> {
+      if (!messages.some((m) => m.role !== 'system')) return Promise.resolve()
+      const entry: ArchivedConversation = {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        title: titleOf(messages),
+        updatedAt: Date.now(),
+        // Kopia bez proxy Vue: IndexedDB nie klonuje obiektów reaktywnych; bez wyników z urządzenia (ADR-0077 pkt 2).
+        messages: JSON.parse(
+          JSON.stringify(withoutDeviceResults(messages).slice(-MAX_MESSAGES)),
+        ) as UIMessage[],
+      }
+      return update(chatId, (list) => [entry, ...list].slice(0, MAX_ARCHIVED))
+    },
+    async take(chatId: string, id: string): Promise<UIMessage[] | null> {
+      let found: UIMessage[] | null = null
+      await update(chatId, (list) => {
+        found = list.find((e) => e.id === id)?.messages ?? null
+        return list.filter((e) => e.id !== id)
+      })
+      return found
+    },
+    remove(chatId: string, id: string): Promise<void> {
+      return update(chatId, (list) => list.filter((e) => e.id !== id))
+    },
+    clear(chatId: string): Promise<void> {
+      return serial(() => kv.del(archiveKey(chatId)))
+    },
+  }
+}
+
+export type AssistantArchive = ReturnType<typeof createAssistantArchive>
+
 /** Wylogowanie: klucz, zgoda, historia i dokumenty asystenta znikają z urządzenia (ADR-0064 pkt 2 i 5). */
 export async function clearAssistantData(kv: KeyValue = idbKeyValue()): Promise<void> {
   clearAssistantSettings()

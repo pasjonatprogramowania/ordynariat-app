@@ -1,0 +1,51 @@
+# Lustro modeli (ADR-0081): <repozytorium Hugging Face> <plik> [rewizja, domyślnie main].
+# Pierwszy wpis to plik pomiaru prędkości (MODEL_MIRROR_PROBE) — musi być pierwszy.
+onnx-community/Qwen3-0.6B-ONNX onnx/model_q4f16.onnx
+onnx-community/Qwen3-0.6B-ONNX config.json
+onnx-community/Qwen3-0.6B-ONNX generation_config.json
+onnx-community/Qwen3-0.6B-ONNX tokenizer.json
+onnx-community/Qwen3-0.6B-ONNX tokenizer_config.json
+onnx-community/Qwen3-0.6B-ONNX chat_template.jinja
+onnx-community/Qwen3-0.6B-ONNX onnx/model_quantized.onnx
+
+# Tłumacz dokumentów (ADR-0059), q8.
+Xenova/m2m100_418M config.json
+Xenova/m2m100_418M generation_config.json
+Xenova/m2m100_418M tokenizer.json
+Xenova/m2m100_418M tokenizer_config.json
+Xenova/m2m100_418M onnx/encoder_model_quantized.onnx
+Xenova/m2m100_418M onnx/decoder_model_merged_quantized.onnx
+
+# Msza na żywo (ADR-0070), q8.
+onnx-community/whisper-base config.json
+onnx-community/whisper-base generation_config.json
+onnx-community/whisper-base preprocessor_config.json
+onnx-community/whisper-base tokenizer.json
+onnx-community/whisper-base tokenizer_config.json
+onnx-community/whisper-base onnx/encoder_model_quantized.onnx
+onnx-community/whisper-base onnx/decoder_model_merged_quantized.onnx
+
+# Asystent: model mały (q4f16 z WebGPU, q4 bez).
+onnx-community/Qwen3.5-0.8B-Text-ONNX config.json
+onnx-community/Qwen3.5-0.8B-Text-ONNX generation_config.json
+onnx-community/Qwen3.5-0.8B-Text-ONNX tokenizer.json
+onnx-community/Qwen3.5-0.8B-Text-ONNX tokenizer_config.json
+onnx-community/Qwen3.5-0.8B-Text-ONNX chat_template.jinja
+onnx-community/Qwen3.5-0.8B-Text-ONNX onnx/model_q4f16.onnx
+onnx-community/Qwen3.5-0.8B-Text-ONNX onnx/model_q4f16.onnx_data
+onnx-community/Qwen3.5-0.8B-Text-ONNX onnx/model_q4.onnx
+onnx-community/Qwen3.5-0.8B-Text-ONNX onnx/model_q4.onnx_data
+
+# Asystent: model średni (tylko q4).
+dx0ne/Bielik-1.5B-v3.0-Instruct-onnx-q4 config.json
+dx0ne/Bielik-1.5B-v3.0-Instruct-onnx-q4 generation_config.json
+dx0ne/Bielik-1.5B-v3.0-Instruct-onnx-q4 tokenizer.json
+dx0ne/Bielik-1.5B-v3.0-Instruct-onnx-q4 tokenizer_config.json
+dx0ne/Bielik-1.5B-v3.0-Instruct-onnx-q4 onnx/model_q4.onnx
+
+# OCR tłumacza dokumentów (ADR-0059): tag v1.0.0 wpisany w @llamaindex/liteparse-wasm.
+llamaindex/OCRia-nano-1 det.onnx v1.0.0
+llamaindex/OCRia-nano-1 det.meta.json v1.0.0
+llamaindex/OCRia-nano-1 router.onnx v1.0.0
+llamaindex/OCRia-nano-1 rec_latin.onnx v1.0.0
+llamaindex/OCRia-nano-1 rec_latin.charset.json v1.0.0

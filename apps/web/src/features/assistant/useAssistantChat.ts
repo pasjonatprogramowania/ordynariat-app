@@ -3,7 +3,7 @@ import { useAutoScroll, useChat, type LLMProvider } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import { splitForRetry } from './assistantRetry'
 import { retrieveContext } from './rag'
-import { createAssistantStorage } from './storage'
+import { createAssistantArchive, createAssistantStorage, type ArchivedConversation } from './storage'
 import { assistantTools } from './tools'
 
 export interface AssistantChatOptions {
@@ -18,7 +18,14 @@ export interface AssistantChatOptions {
 export function useAssistantChat(options: AssistantChatOptions) {
   const { t } = useI18n()
   const storage = createAssistantStorage()
+  const archive = createAssistantArchive()
   const chatId = options.local ? 'local' : 'default'
+  // Zakończone rozmowy tego trybu (ADR-0080); osobno dla telefonu i OpenRoutera.
+  const history = ref<ArchivedConversation[]>([])
+  const refreshHistory = async (): Promise<void> => {
+    history.value = await archive.list(chatId)
+  }
+  void refreshHistory()
   // Fragmenty dokumentów trafiają do promptu systemowego tuż przed wysłaniem pytania;
   // model dostaje tylko pasujące fragmenty, nie całe pliki (ADR-0064 pkt 4).
   const ragContext = ref('')
@@ -68,17 +75,43 @@ export function useAssistantChat(options: AssistantChatOptions) {
     // Obiekt, nie string: vue-llm czyści `input` tylko przy wysyłce tekstu z pola — szkic zostaje.
     void chat.sendMessage({ text: plan.text })
   }
-  const newConversation = (): void => {
+  const reset = (): void => {
     chat.stop()
     chat.clearError()
     chat.setMessages([])
   }
-  // Wyłączenie usuwa też historię z urządzenia (rejestr RODO, cel 14).
+  // „Nowa rozmowa” nic nie kasuje: bieżąca (niepusta) trafia do archiwum (ADR-0080 pkt 2).
+  const newConversation = async (): Promise<void> => {
+    const current = [...chat.messages.value]
+    reset()
+    await archive.add(chatId, current)
+    await refreshHistory()
+  }
+  // Otwarcie z historii: bieżąca idzie do archiwum, wybrana wraca jako bieżąca (pkt 3).
+  const openConversation = async (id: string): Promise<void> => {
+    if (!chat.isRestored.value || disabling.value) return
+    const messages = await archive.take(chatId, id)
+    if (disabling.value) return
+    if (messages) {
+      const current = [...chat.messages.value]
+      reset()
+      await archive.add(chatId, current)
+      if (disabling.value) return
+      chat.setMessages(messages)
+    }
+    await refreshHistory()
+  }
+  const removeConversation = async (id: string): Promise<void> => {
+    await archive.remove(chatId, id)
+    await refreshHistory()
+  }
+  // Wyłączenie usuwa z urządzenia rozmowę i jej archiwum (rejestr RODO, cel 14).
   const clear = async (): Promise<void> => {
     if (disabling.value) return
     disabling.value = true
-    newConversation()
-    await storage.remove(chatId)
+    reset()
+    history.value = []
+    await Promise.all([storage.remove(chatId), archive.clear(chatId)])
   }
 
   return {
@@ -95,6 +128,9 @@ export function useAssistantChat(options: AssistantChatOptions) {
     regenerate,
     retry,
     newConversation,
+    history,
+    openConversation,
+    removeConversation,
     clear,
   }
 }
