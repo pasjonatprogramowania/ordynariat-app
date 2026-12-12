@@ -7,11 +7,20 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LLMProvider } from 'vue-llm'
+import type { AssistantLocalModelKey, AssistantPhase } from '@ordynariat/shared'
+import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import AssistantActions from './AssistantActions.vue'
 import AssistantMessages from './AssistantMessages.vue'
 import { useAssistantChat } from './useAssistantChat'
 
-const props = defineProps<{ provider: LLMProvider; model: string; local?: boolean }>()
+const props = defineProps<{
+  provider: LLMProvider
+  model: string
+  local?: boolean
+  phase?: AssistantPhase
+  phaseToolName?: string | null
+  localModelKey?: AssistantLocalModelKey
+}>()
 const emit = defineEmits<{ disable: []; attach: [] }>()
 const { t } = useI18n()
 
@@ -34,6 +43,52 @@ const {
   removeConversation,
   clear,
 } = useAssistantChat({ provider: props.provider, model: () => props.model, local: props.local === true })
+
+const elapsed = useElapsedSeconds(() => busy.value)
+
+/** Aktywne wywołanie narzędzia z ostatniej wiadomości (np. wyszukiwanie lub dane w telefonie). */
+const activeMessageTool = computed(() => {
+  const last = visible.value.at(-1)
+  if (!last || last.role !== 'assistant') return null
+  const pending = last.parts.find(
+    (part) => part.type === 'tool-call' && (part.state === 'running' || part.state === 'pending'),
+  )
+  return pending && pending.type === 'tool-call' ? pending.toolName : null
+})
+
+const effectivePhase = computed<Exclude<AssistantPhase, 'idle'>>(() => {
+  if (activeMessageTool.value) return 'tool-call'
+  if (props.phase && props.phase !== 'idle') return props.phase
+  if (chat.status.value === 'streaming') return 'responding'
+  return 'thinking'
+})
+
+const effectiveToolName = computed(() => activeMessageTool.value ?? props.phaseToolName ?? null)
+
+const phaseLabel = computed(() => {
+  if (effectivePhase.value === 'loading') return t('assistant.phaseLoading')
+  if (effectivePhase.value === 'responding') return t('assistant.phaseResponding')
+  if (effectivePhase.value === 'tool-call') {
+    if (effectiveToolName.value === 'web_search') return t('assistant.phaseToolWeb')
+    if (effectiveToolName.value === 'search_documents') return t('assistant.phaseToolDocs')
+    if (effectiveToolName.value) return t('assistant.phaseToolDevice')
+    return t('assistant.phaseTool')
+  }
+  return t('assistant.phaseThinking')
+})
+
+const phaseEta = computed(() => {
+  if (!props.local) return t('assistant.etaRemote')
+  if (effectivePhase.value === 'tool-call') return t('assistant.etaTool')
+  const medium = props.localModelKey === 'medium'
+  if (effectivePhase.value === 'loading') {
+    return t(medium ? 'assistant.etaLoadingMedium' : 'assistant.etaLoadingSmall')
+  }
+  if (effectivePhase.value === 'responding') {
+    return t(medium ? 'assistant.etaRespondingMedium' : 'assistant.etaRespondingSmall')
+  }
+  return t(medium ? 'assistant.etaThinkingMedium' : 'assistant.etaThinkingSmall')
+})
 
 // Funkcja ref: element listy dla useAutoScroll (vue-llm); szablon nie widzi typów DOM.
 const setScroll = (el: unknown): void => {
@@ -146,7 +201,15 @@ const onWheel = (e: WheelEvent): void => {
       </div>
       <AssistantMessages v-else :messages="visible" />
     </div>
-    <p v-if="busy" class="assistant-chat__status" role="status">{{ t('assistant.thinking') }}</p>
+    <div v-if="busy" class="assistant-chat__status" data-testid="assistant-status">
+      <q-spinner color="primary" size="20px" aria-hidden="true" />
+      <div class="assistant-chat__status-body">
+        <span class="assistant-chat__status-title" role="status" aria-live="polite">{{ phaseLabel }}</span>
+        <span class="assistant-chat__status-meta">
+          {{ phaseEta }} · {{ t('assistant.elapsed', { seconds: elapsed }) }}
+        </span>
+      </div>
+    </div>
 
     <AssistantActions
       :show-regenerate="showRegenerate"
@@ -161,7 +224,11 @@ const onWheel = (e: WheelEvent): void => {
       class="bg-negative text-white"
       data-testid="assistant-error"
     >
-      {{ local ? chat.error.value.message : t('assistant.error') }}
+      {{
+        local
+          ? chat.error.value.message || t('assistant.errorNoResponse')
+          : chat.error.value.message || t('assistant.error')
+      }}
       <template #action>
         <q-btn
           flat
@@ -439,12 +506,28 @@ const onWheel = (e: WheelEvent): void => {
   color: var(--q-chat-bubble-in-text);
 }
 .assistant-chat__status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--q-border);
+  border-radius: 12px;
+  background: var(--q-surface);
+  color: var(--q-text);
+}
+.assistant-chat__status-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.assistant-chat__status-title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.assistant-chat__status-meta {
+  font-size: var(--fs-xs);
+  color: var(--q-chat-meta);
 }
 .assistant-chat__action,
 .assistant-chat__send,

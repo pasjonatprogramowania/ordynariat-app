@@ -2,6 +2,7 @@ import { onScopeDispose, ref, watch } from 'vue'
 import {
   DEFAULT_ASSISTANT_LOCAL_MODEL,
   type AssistantLocalModelKey,
+  type AssistantPhase,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
@@ -31,6 +32,8 @@ export function useLocalAssistantModel(
   const factory = options.workerFactory ?? createDefaultWorker
   const model = options.model ?? (() => DEFAULT_ASSISTANT_LOCAL_MODEL)
   const status = ref<LocalModelStatus>('unknown')
+  const phase = ref<AssistantPhase>('idle')
+  const phaseToolName = ref<string | null>(null)
   const progress = ref(0)
   const error = ref('')
 
@@ -43,6 +46,8 @@ export function useLocalAssistantModel(
   const release = (message = 'Model w telefonie został zatrzymany.'): void => {
     if (idleTimer) clearTimeout(idleTimer)
     idleTimer = null
+    phase.value = 'idle'
+    phaseToolName.value = null
     worker?.terminate()
     worker = null
     const pending = [...running]
@@ -63,8 +68,15 @@ export function useLocalAssistantModel(
     else if (msg.type === 'error' && status.value === 'checking') {
       status.value = 'error'
       error.value = msg.message
+    } else if (msg.type === 'assistant-status') {
+      phase.value = msg.phase
+      phaseToolName.value = msg.toolName ?? null
     } else if (msg.type === 'assistant-done' || msg.type === 'assistant-error') {
       running.delete(msg.id)
+      if (!running.size) {
+        phase.value = 'idle'
+        phaseToolName.value = null
+      }
       scheduleRelease()
       // Wagi zniknęły z cache albo model nie wstaje: wraca karta z pobraniem / komunikatem.
       if (msg.type === 'assistant-error' && msg.code === 'NOT_DOWNLOADED') status.value = 'missing'
@@ -88,6 +100,8 @@ export function useLocalAssistantModel(
     }
     if (msg.type === 'assistant-chat') {
       running.add(msg.id)
+      phase.value = 'loading'
+      phaseToolName.value = null
       scheduleRelease()
     }
     // Każde żądanie dotyczące modelu niesie wybrany model (ADR-0081).
@@ -145,6 +159,8 @@ export function useLocalAssistantModel(
 
   return {
     status,
+    phase,
+    phaseToolName,
     progress,
     error,
     check,

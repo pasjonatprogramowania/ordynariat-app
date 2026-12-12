@@ -211,4 +211,26 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
     workers[0]!.emit({ type: 'verifier-cleared' })
     expect(model.status.value).toBe('missing')
   })
+
+  it('śledzi fazy pracy modelu (loading, thinking, tool-call, responding) i czyści je po zakończeniu', async () => {
+    const { model, workers } = setup()
+    expect(model.phase.value).toBe('idle')
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'x' }] })
+    expect(model.phase.value).toBe('loading')
+    const id = (workers[0]!.sent.find((m) => m.type === 'assistant-chat') as { id: string }).id
+
+    workers[0]!.emit({ type: 'assistant-status', id, phase: 'thinking' })
+    expect(model.phase.value).toBe('thinking')
+
+    workers[0]!.emit({ type: 'assistant-status', id, phase: 'tool-call', toolName: 'web_search' })
+    expect(model.phase.value).toBe('tool-call')
+    expect(model.phaseToolName.value).toBe('web_search')
+
+    workers[0]!.emit({ type: 'assistant-status', id, phase: 'responding' })
+    expect(model.phase.value).toBe('responding')
+    expect(model.phaseToolName.value).toBeNull()
+
+    workers[0]!.emit({ type: 'assistant-done', id })
+    expect(model.phase.value).toBe('idle')
+  })
 })

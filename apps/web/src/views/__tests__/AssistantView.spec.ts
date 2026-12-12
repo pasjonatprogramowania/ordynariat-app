@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import {
+  ClosePopup,
   QBanner,
   QBtn,
   QCard,
@@ -15,6 +16,9 @@ import {
   QLinearProgress,
   QList,
   QMenu,
+  QSeparator,
+  QSpace,
+  QSpinner,
   Quasar,
 } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,6 +35,8 @@ const local = vi.hoisted(() => ({
   chat: vi.fn(),
   state: null as null | {
     status: { value: string }
+    phase: { value: string }
+    phaseToolName: { value: string | null }
     progress: { value: number }
     error: { value: string }
     check: ReturnType<typeof vi.fn>
@@ -45,6 +51,8 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
     useLocalAssistantModel: () => {
       local.state = {
         status: ref('missing'),
+        phase: ref('idle'),
+        phaseToolName: ref(null),
         progress: ref(0),
         error: ref(''),
         check: vi.fn(),
@@ -92,6 +100,7 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [Quasar, i18n],
+      directives: { ClosePopup },
       components: {
         QBanner,
         QBtn,
@@ -108,6 +117,9 @@ const mountView = () =>
         QLinearProgress,
         QList,
         QMenu,
+        QSeparator,
+        QSpace,
+        QSpinner,
       },
     },
   })
@@ -653,5 +665,34 @@ describe('AssistantView (ADR-0064)', () => {
 
     await input.trigger('keydown', { key: 'Enter' })
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+  })
+
+  it('pokazuje widoczny status pracy modelu, szacowany czas i licznik sekund', async () => {
+    local.state!.status.value = 'ready'
+    local.chat.mockImplementation(
+      () =>
+        new Promise(() => {
+          // Celowo wisi w toku, aby sprawdzić widoczny stan ładowania/myślenia.
+        }),
+    )
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy jest Msza?')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    local.state!.phase.value = 'thinking'
+    await flushPromises()
+    const statusBox = wrapper.get('[data-testid="assistant-status"]')
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.phaseThinking'))
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.elapsed', { seconds: 0 }))
+
+    local.state!.phase.value = 'tool-call'
+    local.state!.phaseToolName.value = 'web_search'
+    await flushPromises()
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.phaseToolWeb'))
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.etaTool'))
   })
 })

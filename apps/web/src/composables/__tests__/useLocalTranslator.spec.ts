@@ -460,4 +460,27 @@ describe('useLocalTranslator — niewyraźny OCR', () => {
     translator.resetResult()
     expect(translator.ocrQuality.value).toBeNull()
   })
+
+  it('śledzi bieżący etap (activeStage) od wczytania OCR przez tłumaczenie i sprawdzanie', async () => {
+    const { worker, translator } = createHarness()
+    expect(translator.activeStage.value).toBeNull()
+
+    const image = new File([new Uint8Array([1, 2, 3])], 'kartka.png', { type: 'image/png' })
+    await translator.translateFile(image, 'fr', 'pl')
+    expect(translator.activeStage.value).toBe('loading-ocr')
+
+    worker.emit({ type: 'translator-stage', stage: 'ocr' })
+    expect(translator.activeStage.value).toBe('ocr')
+    worker.emit({ type: 'ocr-result', text: 'Bonjour', pageCount: 1, quality: 'good' })
+    expect(translator.activeStage.value).toBe('translating')
+
+    worker.emit({ type: 'translator-stage', stage: 'loading-mt' })
+    expect(translator.activeStage.value).toBe('loading-mt')
+
+    worker.emit({ type: 'translate-progress', currentChunk: 1, totalChunks: 1, partialText: 'Cześć' })
+    expect(translator.activeStage.value).toBe('translating')
+
+    worker.emit({ type: 'translate-result', translatedText: 'Cześć' })
+    expect(translator.activeStage.value).toBeNull()
+  })
 })

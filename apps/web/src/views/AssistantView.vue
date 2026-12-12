@@ -177,6 +177,9 @@ const chatOpen = computed(() => remote.value || (!showConsent.value && local.sta
         local
         :provider="local.provider"
         :model="assistantLocalModel(settings.localModel).repo"
+        :phase="local.phase?.value"
+        :phase-tool-name="local.phaseToolName?.value"
+        :local-model-key="settings.localModel"
         @attach="docsRef?.pick()"
       />
       <AssistantLocalCard

@@ -747,6 +747,7 @@ async function translateChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'loading-mt' })
   let translator: TranslatorPipelineLike
   try {
     translator = await loadTranslatorPipeline(false)
@@ -759,6 +760,7 @@ async function translateChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'translating' })
   const translatedChunks: string[] = []
   for (let i = 0; i < chunks.length; i += 1) {
     const chunk = chunks[i] ?? ''
@@ -796,6 +798,7 @@ async function verifyChunks(
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
 ): Promise<void> {
+  post({ type: 'translator-stage', stage: 'loading-verifier' })
   let generator: TextGeneratorLike
   try {
     generator = await loadVerifierPipeline(false)
@@ -812,6 +815,7 @@ async function verifyChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'verifying' })
   const segments = await verifySegments(pairs, {
     sourceLang,
     targetLang,
@@ -899,12 +903,14 @@ async function processLiveQueue(session: number): Promise<void> {
     while (session === liveSession && liveQueue.length > 0) {
       const item = liveQueue.shift()
       if (!item) break
+      post({ type: 'live-stage', stage: 'transcribing' })
       const rawText = await transcribeLiveSegment(item.samples)
       if (session !== liveSession) return
       const sourceText = normalizeLiveTranscript(rawText)
       if (!sourceText || isTranscriptArtifact(sourceText)) continue
 
       const canonicalSource = applySourceGlossary(sourceText, liveSourceLang)
+      post({ type: 'live-stage', stage: 'translating' })
       const translator = await loadTranslatorPipeline(false)
       if (session !== liveSession) return
       const output = await translator(canonicalSource, {
@@ -926,6 +932,9 @@ async function processLiveQueue(session: number): Promise<void> {
         latencyMs: Math.round(performance.now() - item.enqueuedAt),
       }
       post({ type: 'live-segment', subtitle })
+    }
+    if (session === liveSession && liveQueue.length === 0) {
+      post({ type: 'live-stage', stage: null })
     }
   } catch {
     // Wynik starej sesji (stop albo nowy start) nie trafia do UI.
@@ -968,8 +977,10 @@ async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
     return true
   }
   try {
+    post({ type: 'live-stage', stage: 'loading-stt' })
     await loadAsrPipeline(false)
     if (await releaseIfStale()) return
+    post({ type: 'live-stage', stage: 'loading-mt' })
     await loadTranslatorPipeline(false)
     if (await releaseIfStale()) return
   } catch (error) {
@@ -1095,6 +1106,7 @@ async function handleOcrAndTranslate(
   targetLang: TranslatorLangCode,
   verify: boolean,
 ): Promise<void> {
+  post({ type: 'translator-stage', stage: 'loading-ocr' })
   let engine: LocalOcrEngine
   try {
     engine = await ensureOcrLoaded(true)
@@ -1107,6 +1119,7 @@ async function handleOcrAndTranslate(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'ocr' })
   post({ type: 'ocr-started' })
   const { text: rawText, pageCount, confidences } = await engine.recognize(new Uint8Array(bytes))
 

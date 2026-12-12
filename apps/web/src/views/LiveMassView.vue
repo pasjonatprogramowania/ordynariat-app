@@ -8,6 +8,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LIVE_MODELS_ESTIMATED_MB, type LiveSourceLang } from '@ordynariat/shared'
+import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import { useLiveTranslation } from '@/composables/useLiveTranslation'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
@@ -17,6 +18,7 @@ const {
   status,
   modelsReady,
   downloadStage,
+  activeStage,
   subtitles,
   error,
   sourceLang,
@@ -60,6 +62,21 @@ const languageOptions: { value: LiveSourceLang; label: string }[] = [
   { value: 'de', label: polishNames.of('de') ?? 'niemiecki' },
   { value: 'es', label: polishNames.of('es') ?? 'hiszpański' },
 ]
+
+const loadingElapsed = useElapsedSeconds(() => status.value === 'loading')
+const loadingStageLabel = computed(() =>
+  activeStage?.value === 'loading-mt' ? t('liveMass.stageLoadingMt') : t('liveMass.stageLoadingStt'),
+)
+const processingLabel = computed(() => {
+  if (activeStage?.value === 'transcribing') return t('liveMass.stageTranscribing')
+  if (activeStage?.value === 'translating') return t('liveMass.stageTranslating')
+  return ''
+})
+const processingEta = computed(() => {
+  if (activeStage?.value === 'transcribing') return t('liveMass.etaTranscribing')
+  if (activeStage?.value === 'translating') return t('liveMass.etaTranslating')
+  return ''
+})
 
 const latest = computed(() => subtitles.value[subtitles.value.length - 1] ?? null)
 const statusLabel = computed(() => {
@@ -209,6 +226,16 @@ onMounted(checkModels)
 
     <q-banner v-if="error" class="bg-negative text-white q-mb-md" role="alert" data-testid="live-mass-error">
       {{ error }}
+      <template #action>
+        <q-btn
+          flat
+          no-caps
+          class="utd-live-toggle"
+          :label="t('liveMass.retry')"
+          data-testid="live-mass-retry-btn"
+          @click="modelsReady ? start() : downloadModels()"
+        />
+      </template>
     </q-banner>
     <q-banner
       v-else-if="!modelsReady && !downloadShown"
@@ -219,11 +246,15 @@ onMounted(checkModels)
       {{ t('liveMass.downloadFirst') }}
     </q-banner>
 
-    <q-card v-if="status === 'loading'" bordered flat class="q-mb-md">
+    <q-card v-if="status === 'loading'" bordered flat class="q-mb-md" data-testid="live-mass-loading">
       <q-card-section class="row items-center q-gutter-sm">
         <q-spinner color="primary" size="28px" />
-        <span>{{ t('liveMass.loading') }}</span>
-        <q-space />
+        <div class="col">
+          <div role="status" aria-live="polite">{{ loadingStageLabel }}</div>
+          <div class="text-caption">
+            {{ t('liveMass.etaLoading') }} · {{ t('liveMass.elapsed', { seconds: loadingElapsed }) }}
+          </div>
+        </div>
         <q-btn
           outline
           color="negative"
@@ -265,6 +296,16 @@ onMounted(checkModels)
       <p v-if="droppedCount > 0" class="text-caption q-px-md q-mb-none text-grey-5">
         {{ t('liveMass.dropped', { count: droppedCount }) }}
       </p>
+      <div
+        v-if="processingLabel && isSessionActive"
+        class="row items-center q-px-md q-pt-xs q-gutter-xs text-caption text-grey-4"
+        role="status"
+        aria-live="polite"
+        data-testid="live-mass-processing"
+      >
+        <q-spinner color="white" size="14px" aria-hidden="true" />
+        <span>{{ processingLabel }} · {{ processingEta }}</span>
+      </div>
 
       <div
         ref="panel"

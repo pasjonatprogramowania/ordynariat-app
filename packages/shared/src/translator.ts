@@ -170,7 +170,18 @@ export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLE
 /** `NOT_DOWNLOADED`: brak wag w cache; `RUNTIME_FAILED`: żaden wariant nie wstał na tym urządzeniu. */
 export type AssistantErrorCode = 'NOT_DOWNLOADED' | 'RUNTIME_FAILED' | 'RUNTIME_ERROR'
 
+/** Faza pracy asystenta AI widoczna w interfejsie użytkownika. */
+export type AssistantPhase = 'idle' | 'loading' | 'thinking' | 'tool-call' | 'responding'
+
+/** Etap pracy lokalnego tłumacza dokumentów i weryfikatora. */
+export type TranslatorStage =
+  'loading-ocr' | 'ocr' | 'loading-mt' | 'translating' | 'loading-verifier' | 'verifying'
+
+/** Etap pracy tłumacza mszy na żywo (STT + MT). */
+export type LiveStage = 'loading-stt' | 'loading-mt' | 'transcribing' | 'translating'
+
 export type TranslatorWorkerResponse =
+  | { type: 'assistant-status'; id: string; phase: Exclude<AssistantPhase, 'idle'>; toolName?: string }
   | { type: 'assistant-delta'; id: string; text: string }
   | { type: 'assistant-done'; id: string }
   | { type: 'assistant-error'; id: string; code: AssistantErrorCode; message: string }
@@ -199,6 +210,7 @@ export type TranslatorWorkerResponse =
     }
   | { type: 'models-ready'; downloadedAt: string }
   | { type: 'models-cleared' }
+  | { type: 'translator-stage'; stage: TranslatorStage }
   | { type: 'ocr-started' }
   | { type: 'ocr-result'; text: string; pageCount: number; quality?: OcrQualityLevel }
   | {
@@ -213,6 +225,7 @@ export type TranslatorWorkerResponse =
   | { type: 'verify-progress'; current: number; total: number }
   | { type: 'verify-result'; segments: VerifiedSegment[] }
   | { type: 'verify-error'; message: string; verifierUsable?: boolean }
+  | { type: 'live-stage'; stage: LiveStage | null }
   | { type: 'live-ready'; sttCached: boolean; mtCached: boolean }
   | { type: 'live-segment'; subtitle: LiveSubtitle }
   | { type: 'live-dropped'; count: number }
