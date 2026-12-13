@@ -75,7 +75,7 @@ describe('AssistantDocuments (ADR-0064 pkt 4)', () => {
     const wrapper = mountDocs()
     await flushPromises()
     const open = wrapper.get('[data-testid="assistant-docs-open"]')
-    expect(open.attributes('aria-label')).toBe('Moje dokumenty: 0')
+    expect(open.attributes('aria-label')).toBe('Moje dokumenty (0)')
     await openSheet(wrapper)
     expect(sheet()).toContain('Dodaj PDF')
   })

@@ -1,11 +1,15 @@
 #!/bin/sh
-# Lustro modeli (ADR-0081): dociąga z Hugging Face pliki z manifest.txt, których
+# Lustro modeli (ADR-0082): dociąga z Hugging Face pliki z manifest.txt, których
 # brak w katalogu danych. Pliki już obecne są pomijane (wczytane z dysku).
 # Pobieranie do <plik>.part i zmiana nazwy po sukcesie — Caddy nie serwuje .part,
 # więc przeglądarka nigdy nie dostanie połowy pliku. Wznowienie przez `wget -c`.
 # Wiersz manifestu: <repo> <plik> [rewizja]; rewizja inna niż main trafia do <repo>@<rewizja>/.
 # Użycie: sync.sh [manifest] [katalog danych]
 set -u
+if [ "${MODELS_SYNC_ENABLED:-true}" = "false" ] || [ "${MODELS_SYNC_ENABLED:-true}" = "0" ]; then
+  echo "lustro modeli: synchronizacja wyłączona (MODELS_SYNC_ENABLED=${MODELS_SYNC_ENABLED})"
+  exit 0
+fi
 MANIFEST="${1:-/models/manifest.txt}"
 DATA="${2:-/models/data}"
 HF="${HF_ENDPOINT:-https://huggingface.co}"

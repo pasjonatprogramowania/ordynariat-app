@@ -352,7 +352,9 @@ jobs:
         # ochronę brute-force pokrywają testy integracyjne z włączonym limiterem.
         # OTP_MAX_PER_HOUR: jeden e-mail administratora loguje się w kilku specach E2E
         # (apiLogin); domyślne 60/h na adres zostaje wyczerpane w jednym przebiegu.
-        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 OTP_MAX_PER_HOUR=1000 docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+        # MODELS_SYNC_ENABLED=false: testy E2E nie pobierają ~3,5 GB wag z Hugging Face;
+        # PB_MEM_LIMIT/GOMEMLIMIT: zapas pamięci dla równoległych workerów E2E i 4 pielgrzymek demo.
+        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 OTP_MAX_PER_HOUR=1000 MODELS_SYNC_ENABLED=false PB_MEM_LIMIT=1024m GOMEMLIMIT=768MiB docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
       - name: Czekaj na backend (maks. 120 s)
         run: |
           for i in $(seq 1 24); do

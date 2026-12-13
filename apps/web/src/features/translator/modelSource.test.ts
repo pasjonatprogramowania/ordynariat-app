@@ -76,4 +76,43 @@ describe('pobieranie modeli z lustra albo Hugging Face (ADR-0081)', () => {
     expect(res.status).toBe(200)
     expect(net.calls.at(-1)).toBe(HF)
   })
+
+  it('przerwanie sygnałem caller signal przerywa zawieszony pomiar natychmiast i pozwala ponowić próbę', async () => {
+    let hangHf = true
+    const calls: string[] = []
+    const fetchFn = vi.fn(
+      (input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+          calls.push(url)
+          if (url.startsWith(MIRROR)) {
+            resolve(new Response('not found', { status: 404 }))
+            return
+          }
+          if (!hangHf) {
+            resolve(new Response('ok', { status: 200 }))
+            return
+          }
+          const onAbort = () => reject(init?.signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+          if (init?.signal?.aborted) {
+            onAbort()
+            return
+          }
+          init?.signal?.addEventListener('abort', onAbort, { once: true })
+        }),
+    )
+
+    const modelFetch = createModelFetch({ fetch: fetchFn, mirrorBase: MIRROR, timeZone: 'Europe/Warsaw' })
+    const controller = new AbortController()
+    const pending = modelFetch(HF, { signal: controller.signal })
+    await vi.waitFor(() => expect(calls.some((u) => u.startsWith('https://huggingface.co/'))).toBe(true))
+    controller.abort(new DOMException('Paused', 'AbortError'))
+    await expect(pending).rejects.toThrow()
+
+    // Kolejne wywołanie po wznowieniu wykonuje nowy pomiar i kończy się sukcesem.
+    hangHf = false
+    const resumed = await modelFetch(HF)
+    expect(resumed.status).toBe(200)
+    expect(calls.at(-1)).toBe(HF)
+  })
 })
