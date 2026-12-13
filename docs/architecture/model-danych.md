@@ -570,7 +570,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji e0583e4 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 66afea3 2026-12-13 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -588,6 +588,20 @@ erDiagram
         number record_count
         autodate updated
         relation user "-> users"
+    }
+    ai_provider_settings {
+        text account_id
+        text api_token_enc
+        text api_token_mask
+        text chat_fallback_model
+        text chat_model
+        autodate created
+        bool enabled
+        text ocr_model
+        text provider "wymagane"
+        text stt_model
+        autodate updated
+        text updated_by
     }
     chat_attendance_checks {
         relation created_by "-> users"
@@ -1230,6 +1244,18 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| ai_provider_settings.account_id | text | nie | brak danych osobowych |
+| ai_provider_settings.api_token_enc | text | nie | brak danych osobowych |
+| ai_provider_settings.api_token_mask | text | nie | brak danych osobowych |
+| ai_provider_settings.chat_fallback_model | text | nie | brak danych osobowych |
+| ai_provider_settings.chat_model | text | nie | brak danych osobowych |
+| ai_provider_settings.created | autodate | nie | brak danych osobowych |
+| ai_provider_settings.enabled | bool | nie | brak danych osobowych |
+| ai_provider_settings.ocr_model | text | nie | brak danych osobowych |
+| ai_provider_settings.provider | text | nie | brak danych osobowych |
+| ai_provider_settings.stt_model | text | nie | brak danych osobowych |
+| ai_provider_settings.updated | autodate | nie | brak danych osobowych |
+| ai_provider_settings.updated_by | text | nie | brak danych osobowych |
 | chat_attendance_checks.created_by | relation | nie | brak danych osobowych |
 | chat_attendance_checks.deadline | date | nie | brak danych osobowych |
 | chat_attendance_checks.message | text | nie | brak danych osobowych |
