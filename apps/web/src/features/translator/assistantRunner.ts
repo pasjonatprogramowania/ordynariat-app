@@ -38,11 +38,17 @@ const ASSISTANT_ERRORS: Record<AssistantErrorCode, string> = {
   RUNTIME_ERROR: 'Model lokalny przerwał odpowiedź. Spróbuj ponownie albo użyj OpenRoutera.',
 }
 
+const EMPTY_RESPONSE_ERROR =
+  'Model nie wygenerował odpowiedzi. Spróbuj zadać pytanie inaczej albo wybierz inny model.'
+
 // Znaczniki czatu Qwen3 (`<|im_end|>` itd.): dekodujemy bez `skip_special_tokens`, żeby `</think>` przetrwał.
 const SPECIAL_TOKENS = /<\|[^|>]*\|>/g
 
 /** Niedomknięte albo niepoprawne `<tool_call>`: odpowiedź kończy się błędem, a nie pustym dymkiem. */
 class InvalidToolCallError extends Error {}
+
+/** Model zakończył generację bez ani jednego widocznego tokenu i bez wywołania narzędzia. */
+class EmptyAssistantResponseError extends Error {}
 
 /**
  * Odpowiedzi asystenta w workerze (ADR-0064 pkt 2): jedna generacja naraz na wspólnym Qwen3,
@@ -63,13 +69,20 @@ export function createAssistantRunner(deps: AssistantRunnerDeps) {
     const stop = stops.get(id)!
     try {
       if (stop.interrupted) return deps.post({ type: 'assistant-done', id })
+      deps.post({ type: 'assistant-status', id, phase: 'loading' })
       const generate = await deps.load()
       if (stop.interrupted) return deps.post({ type: 'assistant-done', id })
+      deps.post({ type: 'assistant-status', id, phase: 'thinking' })
       let raw = ''
       let sent = 0
+      let responded = false
       // Dymek pokazuje tekst przed wywołaniem narzędzia; znacznik i jego wstrzymany początek nie migają.
       const show = (visible: string): void => {
         if (visible.length <= sent) return
+        if (!responded) {
+          responded = true
+          deps.post({ type: 'assistant-status', id, phase: 'responding' })
+        }
         deps.post({ type: 'assistant-delta', id, text: visible.slice(sent) })
         sent = visible.length
       }
@@ -92,17 +105,26 @@ export function createAssistantRunner(deps: AssistantRunnerDeps) {
       show(cutAtToolCall(visibleAssistantText(raw)))
       // Po Stop tekst zostaje, ale narzędzi nie uruchamiamy: użytkownik przerwał odpowiedź.
       if (stop.interrupted) return deps.post({ type: 'assistant-done', id })
-      parsed.calls.forEach((call, index) =>
-        deps.post({
-          type: 'assistant-tool-call',
-          id,
-          toolCallId: `${id}-${index}`,
-          name: call.name,
-          args: call.arguments,
-        }),
-      )
+      if (parsed.calls.length > 0) {
+        deps.post({ type: 'assistant-status', id, phase: 'tool-call', toolName: parsed.calls[0]?.name })
+        parsed.calls.forEach((call, index) =>
+          deps.post({
+            type: 'assistant-tool-call',
+            id,
+            toolCallId: `${id}-${index}`,
+            name: call.name,
+            args: call.arguments,
+          }),
+        )
+      } else if (sent === 0) {
+        throw new EmptyAssistantResponseError('pusta odpowiedź')
+      }
       deps.post({ type: 'assistant-done', id })
     } catch (error) {
+      if (error instanceof EmptyAssistantResponseError) {
+        deps.post({ type: 'assistant-error', id, code: 'RUNTIME_ERROR', message: EMPTY_RESPONSE_ERROR })
+        return
+      }
       const code = error instanceof InvalidToolCallError ? 'RUNTIME_ERROR' : deps.classify(error)
       deps.post({ type: 'assistant-error', id, code, message: ASSISTANT_ERRORS[code] })
     } finally {

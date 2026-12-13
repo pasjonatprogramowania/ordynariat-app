@@ -137,6 +137,15 @@ if [ "${SEED_ON_START:-false}" = "true" ]; then
         stop_temp_server
         exit 1
     fi
+    echo "[entrypoint] seed pielgrzymek: node /app/apps/api/seed/seed-pilgrimages.mjs"
+    if node /app/apps/api/seed/seed-pilgrimages.mjs; then
+        echo "[entrypoint] seed pielgrzymek zakończony."
+    else
+        STATUS=$?
+        echo "[entrypoint] BŁĄD: seed pielgrzymek nieudany (kod $STATUS) - przerywam start." >&2
+        stop_temp_server
+        exit 1
+    fi
 fi
 
 # (e) Import treści przy KAŻDYM starcie (ADR-0022), niezależnie od SEED_ON_START.

@@ -42,8 +42,14 @@ const setup = (load: () => Promise<AssistantGenerator>) => {
     post: (m) => void posted.push(m),
     classify: (): AssistantErrorCode => 'RUNTIME_ERROR',
   })
-  const ofId = (id: string) => posted.filter((m) => 'id' in m && m.id === id).map((m) => m.type)
-  return { runner, posted, ofId }
+  const ofId = (id: string) =>
+    posted.filter((m) => 'id' in m && m.id === id && m.type !== 'assistant-status').map((m) => m.type)
+  const statusesOf = (id: string) =>
+    posted.filter(
+      (m): m is Extract<TranslatorWorkerResponse, { type: 'assistant-status' }> =>
+        m.type === 'assistant-status' && m.id === id,
+    )
+  return { runner, posted, ofId, statusesOf }
 }
 
 const user = [{ role: 'user' as const, content: 'x' }]
@@ -121,7 +127,7 @@ describe('kolejka odpowiedzi asystenta w workerze (ADR-0064 pkt 2)', () => {
     let failures = 2 // wynik i komunikat błędu — run odrzuca obietnicę
     const posted: TranslatorWorkerResponse[] = []
     const runner = createAssistantRunner({
-      load: async () => async () => {},
+      load: async () => async (_messages, options) => options.onText('ok'),
       post: (m) => {
         if (failures-- > 0) throw new Error('postMessage')
         posted.push(m)
@@ -148,15 +154,16 @@ describe('wywołania narzędzi w odpowiedzi modelu (ADR-0077)', () => {
       '<tool_c',
       'all>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
     ])
-    const { runner, posted } = setup(async () => fake.generator)
+    const { runner, posted, statusesOf } = setup(async () => fake.generator)
     const run = runner.chat('a', user, 64, offer('find_nearby_points'))
     await tick()
     runner.stop('a')
     await run
-    expect(posted).toEqual([
+    expect(posted.filter((m) => m.type !== 'assistant-status')).toEqual([
       { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
       { type: 'assistant-done', id: 'a' },
     ])
+    expect(statusesOf('a').map((m) => m.phase)).toEqual(['loading', 'thinking', 'responding'])
   })
 
   it('wywołanie zaoferowanego narzędzia wychodzi po naturalnym końcu generacji', async () => {
@@ -166,9 +173,9 @@ describe('wywołania narzędzi w odpowiedzi modelu (ADR-0077)', () => {
         '<tool_call>\n{"name": "find_nearby_points", "arguments": {"category": "toaleta"}}\n</tool_call>',
       )
     }
-    const { runner, posted } = setup(async () => generator)
+    const { runner, posted, statusesOf } = setup(async () => generator)
     await runner.chat('a', user, 64, offer('find_nearby_points'))
-    expect(posted).toEqual([
+    expect(posted.filter((m) => m.type !== 'assistant-status')).toEqual([
       { type: 'assistant-delta', id: 'a', text: 'Sprawdzę. ' },
       {
         type: 'assistant-tool-call',
@@ -179,6 +186,26 @@ describe('wywołania narzędzi w odpowiedzi modelu (ADR-0077)', () => {
       },
       { type: 'assistant-done', id: 'a' },
     ])
+    expect(statusesOf('a')).toEqual([
+      { type: 'assistant-status', id: 'a', phase: 'loading' },
+      { type: 'assistant-status', id: 'a', phase: 'thinking' },
+      { type: 'assistant-status', id: 'a', phase: 'responding' },
+      { type: 'assistant-status', id: 'a', phase: 'tool-call', toolName: 'find_nearby_points' },
+    ])
+  })
+
+  it('pusta odpowiedź modelu bez przerwania kończy się assistant-error z komunikatem', async () => {
+    const generator: AssistantGenerator = async (_messages, options) => {
+      options.onText('<think>nic nie wyszło</think>')
+    }
+    const { runner, posted, ofId } = setup(async () => generator)
+    await runner.chat('a', user, 64)
+    expect(ofId('a')).toEqual(['assistant-error'])
+    expect(posted.at(-1)).toMatchObject({
+      type: 'assistant-error',
+      code: 'RUNTIME_ERROR',
+      message: expect.stringContaining('Model nie wygenerował odpowiedzi'),
+    })
   })
 
   it('wywołanie spoza listy zaoferowanych narzędzi kończy się błędem, a nie wisi w pending', async () => {

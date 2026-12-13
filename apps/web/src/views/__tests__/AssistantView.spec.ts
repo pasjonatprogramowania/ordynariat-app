@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import {
+  ClosePopup,
   QBanner,
   QBtn,
   QCard,
@@ -9,13 +10,21 @@ import {
   QDialog,
   QIcon,
   QInput,
+  QItem,
+  QItemLabel,
+  QItemSection,
   QLinearProgress,
+  QList,
+  QMenu,
+  QSeparator,
+  QSpace,
+  QSpinner,
   Quasar,
 } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
-import { ASSISTANT_CONSENT_VERSION, ESTIMATED_VERIFIER_SIZE_MB } from '@ordynariat/shared'
+import { ASSISTANT_CONSENT_VERSION } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import { ASSISTANT_SETTINGS_KEY } from '@/features/assistant/settings'
 import { OPENROUTER_CHAT_URL } from '@/features/assistant/provider'
@@ -26,10 +35,13 @@ const local = vi.hoisted(() => ({
   chat: vi.fn(),
   state: null as null | {
     status: { value: string }
+    phase: { value: string }
+    phaseToolName: { value: string | null }
     progress: { value: number }
     error: { value: string }
     check: ReturnType<typeof vi.fn>
     download: ReturnType<typeof vi.fn>
+    remove: ReturnType<typeof vi.fn>
     release: ReturnType<typeof vi.fn>
   },
 }))
@@ -39,10 +51,13 @@ vi.mock('@/features/assistant/useLocalAssistantModel', async () => {
     useLocalAssistantModel: () => {
       local.state = {
         status: ref('missing'),
+        phase: ref('idle'),
+        phaseToolName: ref(null),
         progress: ref(0),
         error: ref(''),
         check: vi.fn(),
         download: vi.fn(),
+        remove: vi.fn(),
         release: vi.fn(),
       }
       return {
@@ -68,7 +83,11 @@ vi.mock('@/features/assistant/storage', async () => {
   )
   const kv = real.memoryKeyValue()
   historyKv.current = kv
-  return { ...real, createAssistantStorage: () => real.createAssistantStorage(kv) }
+  return {
+    ...real,
+    createAssistantStorage: () => real.createAssistantStorage(kv),
+    createAssistantArchive: () => real.createAssistantArchive(kv),
+  }
 })
 
 // Fragmenty dokumentów (RAG) są testowane osobno; tu zwracamy kontrolowany kontekst.
@@ -81,6 +100,7 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [Quasar, i18n],
+      directives: { ClosePopup },
       components: {
         QBanner,
         QBtn,
@@ -91,7 +111,15 @@ const mountView = () =>
         QDialog,
         QIcon,
         QInput,
+        QItem,
+        QItemLabel,
+        QItemSection,
         QLinearProgress,
+        QList,
+        QMenu,
+        QSeparator,
+        QSpace,
+        QSpinner,
       },
     },
   })
@@ -105,11 +133,23 @@ const sse = (...chunks: string[]) =>
     { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
   )
 
+/** Wybór z menu modelu (QMenu teleportuje listę do body). */
+const chooseModel = async (wrapper: ReturnType<typeof mountView>, testId: string): Promise<void> => {
+  await wrapper.get('[data-testid="assistant-provider"]').trigger('click')
+  await flushPromises()
+  // Ostatnie dopasowanie: menu z wcześniejszych testów zostają w body po teleportacji.
+  const item = [...document.body.querySelectorAll(`[data-testid="${testId}"]`)].at(-1)
+  expect(item, testId).not.toBeNull()
+  ;(item as HTMLElement).click()
+  await flushPromises()
+}
+
 const enabled = {
   mode: 'openrouter',
   apiKey: 'sk-or-test',
   model: 'openrouter/auto',
   consentVersion: ASSISTANT_CONSENT_VERSION,
+  localModel: 'standard',
 }
 
 // Widoki czytają store pobierania modeli (ADR-0073).
@@ -123,12 +163,157 @@ describe('AssistantView (ADR-0064)', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it('nowa rozmowa, dokumenty i wybór modelu są w jednym pasku nad rozmową', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    const bar = wrapper.get('[data-testid="assistant-toolbar"]')
+    for (const id of [
+      'assistant-new',
+      'assistant-history-open',
+      'assistant-docs-open',
+      'assistant-provider',
+    ]) {
+      expect(bar.find(`[data-testid="${id}"]`).exists(), id).toBe(true)
+    }
+    expect(wrapper.find('details').exists()).toBe(false)
+  })
+
+  it('przykładowe pytania są jednym wierszem tuż nad polem pytania, poza pustym stanem', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    const row = wrapper.get('[data-testid="assistant-suggestions"]')
+    expect(row.element.nextElementSibling?.tagName).toBe('FORM')
+    expect(
+      wrapper.get('[data-testid="assistant-empty"]').find('[data-testid="assistant-suggestion"]').exists(),
+    ).toBe(false)
+  })
+
+  it('wiersz pytań przewija się strzałkami i kółkiem myszy, gdy się nie mieści', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    const row = wrapper.get('[data-testid="assistant-suggestions-row"]')
+    const el = row.element as HTMLElement
+    Object.defineProperty(el, 'clientWidth', { value: 300, configurable: true })
+    Object.defineProperty(el, 'scrollWidth', { value: 900, configurable: true })
+    el.scrollBy = vi.fn() as unknown as HTMLElement['scrollBy']
+    await row.trigger('scroll')
+    expect(wrapper.find('[data-testid="assistant-suggestions-prev"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="assistant-suggestions-next"]').trigger('click')
+    expect(el.scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: expect.any(Number) }))
+
+    el.scrollLeft = 0
+    await row.trigger('wheel', { deltaY: 120, deltaX: 0 })
+    expect(el.scrollLeft).toBe(120)
+    await row.trigger('scroll')
+    expect(wrapper.find('[data-testid="assistant-suggestions-prev"]').exists()).toBe(true)
+  })
+
+  it('na telefonie akcje paska są w menu ☰: nowa rozmowa, historia i dokumenty', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-menu"]').trigger('click')
+    await flushPromises()
+    const last = (id: string) =>
+      [...document.body.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)].at(-1)
+    expect(last('assistant-menu-new')).toBeDefined()
+    last('assistant-menu-docs')!.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="assistant-docs"]')).not.toBeNull()
+
+    // Drugie montowanie: otwarte okno dokumentów blokuje ponowne otwarcie menu w jsdom.
+    const second = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    await second.get('[data-testid="assistant-menu"]').trigger('click')
+    await flushPromises()
+    last('assistant-menu-history')!.click()
+    await flushPromises()
+    expect(last('assistant-history')).toBeDefined()
+  })
+
+  it('menu modelu: zaznaczony model w telefonie, OpenRouter otwiera zgodę', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-provider"]').trigger('click')
+    await flushPromises()
+    const last = (id: string) => [...document.body.querySelectorAll(`[data-testid="${id}"]`)].at(-1)
+    expect(last('assistant-use-local')?.getAttribute('aria-checked')).toBe('true')
+    ;(last('assistant-use-openrouter') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(true)
+
+    // Powrót z ekranu zgody przez wybór innego modelu w telefonie zamyka zgodę.
+    await chooseModel(wrapper, 'assistant-use-local-small')
+    expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'AssistantModelMenu' }).props('current')).toBe('small')
+  })
+
+  it('menu modelu: inny model w telefonie zapisuje wybór, zwalnia poprzedni i sprawdza pliki (ADR-0081)', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    local.state!.check.mockClear()
+    await chooseModel(wrapper, 'assistant-use-local-medium')
+    expect(JSON.parse(localStorage.getItem('ordynariat:assistant:settings-v1') ?? '{}').localModel).toBe(
+      'medium',
+    )
+    expect(local.state!.release).toHaveBeenCalled()
+    expect(local.state!.check).toHaveBeenCalledTimes(1)
+    expect(wrapper.findComponent({ name: 'AssistantModelMenu' }).props('current')).toBe('medium')
+  })
+
+  it('„Usuń pobrany model” usuwa pliki dopiero po potwierdzeniu', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    await chooseModel(wrapper, 'assistant-remove-model')
+    expect(local.state!.remove).not.toHaveBeenCalled()
+    const dialog = [...document.body.querySelectorAll('[data-testid="assistant-remove-dialog"]')].at(-1)
+    expect(dialog?.textContent).toContain('Mały+')
+    const confirm = [...document.body.querySelectorAll('[data-testid="assistant-remove-confirm"]')].at(-1)
+    ;(confirm as HTMLElement).click()
+    await flushPromises()
+    expect(local.state!.remove).toHaveBeenCalledTimes(1)
+  })
+
+  it('pusta rozmowa pokazuje przykładowe pytania dla narzędzi; dotknięcie wysyła pytanie', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    const chips = wrapper.findAll('[data-testid="assistant-suggestion"]')
+    expect(chips.length).toBe(3)
+    const text = chips.map((chip) => chip.text()).join(' ')
+    expect(text).toMatch(/pielgrzym/i)
+    expect(text).toMatch(/internecie/i)
+    await chips[0]!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-msg-user"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="assistant-suggestion"]').exists()).toBe(false)
+  })
+
+  it('spinacz w polu pytania otwiera wybór dokumentu', async () => {
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
+    await wrapper.get('[data-testid="assistant-attach"]').trigger('click')
+    expect(click).toHaveBeenCalledTimes(1)
+    expect((click.mock.contexts[0] as HTMLInputElement).type).toBe('file')
+  })
+
   it('domyślnie model lokalny: rozmiar pobrania, działanie w telefonie i pobranie na żądanie', async () => {
     const wrapper = mountView()
     await flushPromises()
     expect(local.state?.check).toHaveBeenCalledTimes(1)
     const notice = wrapper.get('[data-testid="assistant-local-notice"]').text()
-    expect(notice).toContain(`${ESTIMATED_VERIFIER_SIZE_MB} MB`)
+    expect(notice).toContain('od ok. 570 MB do ok. 1,2 GB')
+    expect(notice).toContain('sprzed 2024')
+    expect(notice).toMatch(/Mały lub Mały\+/)
     expect(notice).toContain('telefon')
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
     await wrapper.get('[data-testid="assistant-local-download"]').trigger('click')
@@ -150,7 +335,7 @@ describe('AssistantView (ADR-0064)', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="assistant-input"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="assistant-empty"]').text()).toContain('telefon')
-    expect(wrapper.get('[data-testid="assistant-provider"]').text()).toContain('Model w telefonie')
+    expect(wrapper.get('[data-testid="assistant-provider"]').text()).toContain('Model')
     expect(wrapper.find('[data-testid="assistant-disable"]').exists()).toBe(false)
   })
 
@@ -194,7 +379,7 @@ describe('AssistantView (ADR-0064)', () => {
 
   it('z ekranu zgody OpenRoutera można wrócić do modelu w telefonie', async () => {
     const wrapper = mountView()
-    await wrapper.get('[data-testid="assistant-use-openrouter"]').trigger('click')
+    await chooseModel(wrapper, 'assistant-use-openrouter')
     await wrapper.get('[data-testid="assistant-consent-back"]').trigger('click')
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
@@ -206,12 +391,12 @@ describe('AssistantView (ADR-0064)', () => {
     local.state!.error.value = 'Brak sieci.'
     await flushPromises()
     expect(wrapper.get('[data-testid="assistant-local-error"]').text()).toContain('Brak sieci.')
-    expect(wrapper.find('[data-testid="assistant-use-openrouter"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="assistant-provider"]').exists()).toBe(true)
   })
 
   it('bez zgody i klucza nie da się włączyć OpenRoutera; po zgodzie ustawienia zostają w urządzeniu', async () => {
     const wrapper = mountView()
-    await wrapper.get('[data-testid="assistant-use-openrouter"]').trigger('click')
+    await chooseModel(wrapper, 'assistant-use-openrouter')
     expect(wrapper.find('[data-testid="assistant-consent-warning"]').text()).toContain('OpenRouter')
     const enable = () => wrapper.get('[data-testid="assistant-enable"]')
     expect(enable().attributes('disabled')).toBeDefined()
@@ -257,7 +442,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect(body.messages[0]?.role).toBe('system')
   })
 
-  it('nowa rozmowa pyta przed usunięciem historii i pozwala anulować', async () => {
+  it('nowa rozmowa trafia do historii bez pytania; z historii można ją przywrócić i usunąć', async () => {
     await historyKv.current!.set('local', [
       { id: 'n1', role: 'user', parts: [{ type: 'text', text: 'Stare pytanie' }] },
     ])
@@ -266,23 +451,32 @@ describe('AssistantView (ADR-0064)', () => {
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="assistant-msg-user"]').text()).toContain('Stare pytanie'),
     )
+    const last = (id: string) =>
+      [...document.body.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)].at(-1)
 
     await wrapper.get('[data-testid="assistant-new"]').trigger('click')
-    await flushPromises()
-    const cancel = document.body.querySelector('[data-testid="assistant-confirm-cancel"]')
-    expect(cancel).not.toBeNull()
-    ;(cancel as HTMLElement).click()
-    await flushPromises()
-    expect(wrapper.find('[data-testid="assistant-msg-user"]').exists()).toBe(true)
-
-    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
-    await flushPromises()
-    const confirm = document.body.querySelector('[data-testid="assistant-confirm"]')
-    expect(confirm).not.toBeNull()
-    ;(confirm as HTMLElement).click()
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-empty"]').exists()).toBe(true))
     expect(wrapper.find('[data-testid="assistant-msg-user"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="assistant-empty"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="assistant-history-open"]').trigger('click')
+    await flushPromises()
+    const item = last('assistant-history-item')
+    expect(item?.textContent).toContain('Stare pytanie')
+    item!.click()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="assistant-msg-user"]').text()).toContain('Stare pytanie'),
+    )
+    expect(await historyKv.current!.get('archive:local')).toEqual([])
+
+    await wrapper.get('[data-testid="assistant-new"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="assistant-history-open"]').trigger('click')
+    await flushPromises()
+    last('assistant-history-delete')!.click()
+    await flushPromises()
+    last('assistant-history-delete-confirm')!.click()
+    await vi.waitFor(async () => expect(await historyKv.current!.get('archive:local')).toEqual([]))
+    await vi.waitFor(() => expect(last('assistant-history-empty')).toBeDefined())
   })
 
   it('odpowiedź renderuje Markdown, a blok kodu ma działające kopiowanie', async () => {
@@ -304,8 +498,11 @@ describe('AssistantView (ADR-0064)', () => {
     await vi.waitFor(() => expect(reply().text()).toContain('Skopiowano kod'))
   })
 
-  it('wyłączenie usuwa klucz i historię rozmowy, a ponowne włączenie zaczyna od zera', async () => {
+  it('wyłączenie usuwa klucz, rozmowę i jej archiwum, a ponowne włączenie zaczyna od zera', async () => {
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
+    await historyKv.current!.set('archive:default', [
+      { id: 'a1', title: 'Stare', updatedAt: 1, messages: [] },
+    ])
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(sse('Odpowiedź.'))
     const wrapper = mountView()
     await flushPromises()
@@ -314,8 +511,7 @@ describe('AssistantView (ADR-0064)', () => {
     await vi.waitFor(() => expect(wrapper.find('[data-testid="assistant-msg-reply"]').exists()).toBe(true))
     await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeTruthy())
 
-    await wrapper.get('[data-testid="assistant-disable"]').trigger('click')
-    await flushPromises()
+    await chooseModel(wrapper, 'assistant-use-local')
     const confirm = document.body.querySelector('[data-testid="assistant-confirm"]')
     expect(confirm).not.toBeNull()
     ;(confirm as HTMLElement).click()
@@ -323,6 +519,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
     expect(localStorage.getItem(ASSISTANT_SETTINGS_KEY)).not.toContain('sk-or-test')
     await vi.waitFor(async () => expect(await historyKv.current?.get('default')).toBeUndefined())
+    await vi.waitFor(async () => expect(await historyKv.current?.get('archive:default')).toBeUndefined())
 
     localStorage.setItem(ASSISTANT_SETTINGS_KEY, JSON.stringify(enabled))
     const again = mountView()
@@ -365,8 +562,6 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.find('[data-testid="assistant-regenerate"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="assistant-new"]').trigger('click')
-    await flushPromises()
-    ;(document.body.querySelector('[data-testid="assistant-confirm"]') as HTMLElement).click()
     await flushPromises()
     expect(wrapper.find('[data-testid="assistant-error"]').exists()).toBe(false)
   })
@@ -470,5 +665,34 @@ describe('AssistantView (ADR-0064)', () => {
 
     await input.trigger('keydown', { key: 'Enter' })
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+  })
+
+  it('pokazuje widoczny status pracy modelu, szacowany czas i licznik sekund', async () => {
+    local.state!.status.value = 'ready'
+    local.chat.mockImplementation(
+      () =>
+        new Promise(() => {
+          // Celowo wisi w toku, aby sprawdzić widoczny stan ładowania/myślenia.
+        }),
+    )
+    const wrapper = mountView()
+    local.state!.status.value = 'ready'
+    await flushPromises()
+
+    await wrapper.get('[data-testid="assistant-input"]').setValue('Kiedy jest Msza?')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    local.state!.phase.value = 'thinking'
+    await flushPromises()
+    const statusBox = wrapper.get('[data-testid="assistant-status"]')
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.phaseThinking'))
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.elapsed', { seconds: 0 }))
+
+    local.state!.phase.value = 'tool-call'
+    local.state!.phaseToolName.value = 'web_search'
+    await flushPromises()
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.phaseToolWeb'))
+    expect(statusBox.text()).toContain(i18n.global.t('assistant.etaTool'))
   })
 })

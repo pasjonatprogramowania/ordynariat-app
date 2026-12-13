@@ -122,8 +122,10 @@ test.describe('baza wiedzy: po zalogowaniu', () => {
     await loginAs(page, email)
 
     await page.goto('/asystent')
-    await expect(page.getByRole('button', { name: 'Użyj OpenRoutera (model w internecie)' })).toBeVisible()
-    await page.getByRole('button', { name: 'Użyj OpenRoutera (model w internecie)' }).click()
+    await expect(page.getByTestId('assistant-provider')).toBeVisible()
+    await page.getByTestId('assistant-provider').click()
+    await expect(page.getByTestId('assistant-use-openrouter')).toBeVisible()
+    await page.getByTestId('assistant-use-openrouter').click()
     await expect(page.getByRole('button', { name: 'Włącz asystenta' })).toBeVisible()
 
     // Anonimowe opinie można wyłączyć w konfiguracji; wtedy strona mówi to wprost (sekcja „Gdy nie działa”).

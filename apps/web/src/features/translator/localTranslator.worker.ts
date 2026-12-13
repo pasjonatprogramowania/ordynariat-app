@@ -15,11 +15,11 @@ import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 import { InterruptableStoppingCriteria, TextStreamer, env, pipeline } from '@huggingface/transformers'
 import {
+  MODEL_MIRROR_PATH,
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
-  VERIFIER_MODEL_ID,
   STT_MODEL_ID,
   LOCAL_STT_MODELS,
   LIVE_SAMPLE_RATE,
@@ -38,20 +38,26 @@ import {
   normalizeOcrText,
   pushLiveVadFrame,
   rememberVerifierFailure,
-  verifierLoadPlan,
+  DEFAULT_ASSISTANT_LOCAL_MODEL,
+  assistantLocalModel,
+  localModelLoadPlan,
+  variantId,
   splitTextIntoChunks,
   verifySegments,
   type TranslatorLangCode,
   type LiveSourceLang,
   type LiveSubtitle,
   type AssistantChatMessage,
-  type VerifierRuntime,
   type ModelDownloadKind,
+  type AssistantLocalModelKey,
+  type LocalModelDtype,
+  type LocalTextModel,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
 import { createAssistantRunner } from './assistantRunner'
 import { PARTIAL_CACHE_NAME, createResumableFetch } from './resumableFetch'
+import { createModelFetch } from './modelSource'
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope
 
@@ -73,6 +79,20 @@ const LOCAL_RUNTIME_URLS = new Set([resolvedWasmUrl, resolvedOrtMjsUrl, resolved
 env.allowLocalModels = false
 env.allowRemoteModels = true
 env.useBrowserCache = true
+// Lustro modeli na naszym serwerze albo Hugging Face — szybsze źródło (ADR-0081).
+// Klucze cache zostają adresami HF, więc model działa offline niezależnie od źródła.
+// Bez znanego adresu strony (np. testy) zostaje zwykłe pobieranie z Hugging Face.
+const pageOrigin = workerScope.location?.origin
+if (pageOrigin && pageOrigin !== 'null') {
+  const modelFetch = createModelFetch({
+    fetch: globalThis.fetch.bind(globalThis),
+    mirrorBase: pageOrigin + MODEL_MIRROR_PATH,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
+  })
+  env.fetch = modelFetch
+  // OCR (liteparse) pobiera wagi zwykłym `fetch`, nie przez Transformers.js; inne adresy idą bez zmian.
+  globalThis.fetch = modelFetch
+}
 if (env.backends?.onnx?.wasm) {
   if (!workerScope.crossOriginIsolated) {
     env.backends.onnx.wasm.numThreads = 1
@@ -153,7 +173,15 @@ let activeSttModelId: string = STT_MODEL_ID
 let loadedAsrModelId: string | null = null
 const ALL_STT_MODEL_IDS = Object.values(LOCAL_STT_MODELS).map((option) => option.modelId)
 let verifierPipeline: TextGeneratorLike | null = null
-let verifierLoading: { allowDownload: boolean; promise: Promise<TextGeneratorLike> } | null = null
+/** Model załadowanego `verifierPipeline` (ADR-0081): asystent może wybrać inny niż weryfikator. */
+let verifierModel: LocalTextModel | null = null
+/** Model wybrany do bieżącej rozmowy asystenta; czyta go `assistant.load`. */
+let assistantModelKey: AssistantLocalModelKey = DEFAULT_ASSISTANT_LOCAL_MODEL
+const STANDARD_MODEL = assistantLocalModel(DEFAULT_ASSISTANT_LOCAL_MODEL)
+/** Model ostatniego pobierania asystenta: jego pliki usuwa „Przerwij” (ADR-0073). */
+let discardVerifierModel: LocalTextModel = STANDARD_MODEL
+let verifierLoading: { allowDownload: boolean; model: string; promise: Promise<TextGeneratorLike> } | null =
+  null
 let hasF16WebGpu: boolean | null = null
 /** Sesja mszy: numeracja chroni przed wynikami starej sesji po stopie. */
 let liveSession = 0
@@ -168,7 +196,12 @@ let liveSubtitleId = 0
 const MAX_LIVE_QUEUE = 4
 // Wariant, który nie wstał na tym urządzeniu (np. q4f16 na GPU z wadliwym sterownikiem), nie wraca
 // przy każdym sprawdzaniu: odczyt ~570 MB z cache i próba sesji WebGPU kosztują na telefonie (review r2).
-const failedVerifierDtypes = new Set<VerifierRuntime['dtype']>()
+const failedVariantsByModel = new Map<string, Set<string>>()
+const failedVariants = (model: LocalTextModel): Set<string> => {
+  let failed = failedVariantsByModel.get(model.repo)
+  if (!failed) failedVariantsByModel.set(model.repo, (failed = new Set()))
+  return failed
+}
 
 /**
  * `q4f16` wymaga GPU z `shader-f16` (review r1: Transformers.js nie sprawdza tego dla q4f16).
@@ -191,22 +224,19 @@ async function detectF16WebGpu(): Promise<boolean> {
 }
 
 /** Warianty wag weryfikatora zapisane w Cache Storage razem z konfiguracją i tokenizerem (bez sondowania GPU). */
-async function cachedVerifierDtypes(): Promise<Set<VerifierRuntime['dtype']>> {
-  const cached = new Set<VerifierRuntime['dtype']>()
+async function cachedVerifierDtypes(model: LocalTextModel = STANDARD_MODEL): Promise<Set<LocalModelDtype>> {
+  const cached = new Set<LocalModelDtype>()
   if (typeof caches === 'undefined') return cached
   const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
-  const urls = (await cache.keys()).map((req) => req.url).filter((url) => url.includes(VERIFIER_MODEL_ID))
-  const hasFile = (name: string): boolean => urls.some((url) => url.endsWith(`/${name}`))
+  const prefix = `/${model.repo}/resolve/main/`
+  const urls = (await cache.keys()).map((req) => req.url).filter((url) => url.includes(prefix))
+  const hasFile = (name: string): boolean => urls.some((url) => url.endsWith(prefix + name))
   if (!hasFile('config.json') || !hasFile('tokenizer.json')) return cached
-  for (const dtype of ['q4f16', 'q8'] as const) {
-    if (urls.some((url) => url.endsWith(`/${verifierWeightsFile(dtype)}`))) cached.add(dtype)
+  for (const variant of model.gpu ? [model.gpu, model.wasm] : [model.wasm]) {
+    if (variant.files.every(hasFile)) cached.add(variant.dtype)
   }
   return cached
 }
-
-/** Plik wag wariantu w repo HF (`q8` → `_quantized` w Transformers.js). */
-const verifierWeightsFile = (dtype: 'q4f16' | 'q8'): string =>
-  dtype === 'q4f16' ? 'model_q4f16.onnx' : 'model_quantized.onnx'
 
 // Jeden duży model w pamięci naraz (ADR-0061): telefon z 4 GB RAM nie uniesie obu.
 async function releaseTranslator(): Promise<void> {
@@ -228,6 +258,7 @@ async function releaseVerifier(): Promise<void> {
   if (!verifierPipeline) return
   await verifierPipeline.dispose?.()
   verifierPipeline = null
+  verifierModel = null
 }
 
 const post = (message: TranslatorWorkerResponse): void => {
@@ -353,7 +384,7 @@ async function runAbortableDownload(fn: () => Promise<void>): Promise<void> {
  * gdy w cache nie ma Whispera — inaczej m2m100 należy też do mszy na żywo.
  */
 async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
-  if (kind === 'verifier') await handleClearVerifier()
+  if (kind === 'verifier') await handleClearVerifier(discardVerifierModel)
   else if (kind === 'live') await handleClearLiveModels()
   else {
     if (ocrEngine) {
@@ -379,7 +410,7 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
   if (typeof caches !== 'undefined') {
     const ids = {
       translator: [OCR_MODEL_ID, TRANSLATION_MODEL_ID],
-      verifier: [VERIFIER_MODEL_ID],
+      verifier: [discardVerifierModel.repo],
       live: ALL_STT_MODEL_IDS,
     }[kind]
     const partials = await caches.open(PARTIAL_CACHE_NAME)
@@ -402,7 +433,10 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
   }
 }
 
-async function inspectCacheStatus(sttModelId = activeSttModelId): Promise<{
+async function inspectCacheStatus(
+  model: LocalTextModel = STANDARD_MODEL,
+  sttModelId = activeSttModelId,
+): Promise<{
   ocrCached: boolean
   mtCached: boolean
   sttCached: boolean
@@ -426,13 +460,15 @@ async function inspectCacheStatus(sttModelId = activeSttModelId): Promise<{
 
   // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
   // GPU sondujemy tylko wtedy, gdy w cache jest wyłącznie q4f16.
-  const verifierDtypes = await cachedVerifierDtypes()
+  const verifierDtypes = await cachedVerifierDtypes(model)
+  const gpuOnly =
+    model.gpu !== null && verifierDtypes.has(model.gpu.dtype) && !verifierDtypes.has(model.wasm.dtype)
   const verifierCached =
-    verifierLoadPlan({
-      hasF16WebGpu: verifierDtypes.has('q4f16') && !verifierDtypes.has('q8') && (await detectF16WebGpu()),
+    localModelLoadPlan(model, {
+      hasF16WebGpu: gpuOnly && (await detectF16WebGpu()),
       cachedDtypes: verifierDtypes,
       allowDownload: false,
-      failedDtypes: failedVerifierDtypes,
+      failedVariants: failedVariants(model),
     }).length > 0
 
   return { ocrCached, mtCached, sttCached, ready: ocrCached && mtCached, verifierCached }
@@ -517,42 +553,47 @@ async function loadTranslatorPipeline(
 async function loadVerifierPipeline(
   allowDownload: boolean,
   onProgress?: (event: ProgressEventData) => void,
+  model: LocalTextModel = STANDARD_MODEL,
 ): Promise<TextGeneratorLike> {
-  if (verifierPipeline) return verifierPipeline
+  const loaded = (): boolean => verifierPipeline !== null && verifierModel?.repo === model.repo
+  if (loaded()) return verifierPipeline!
   // Jeden model w pamięci: równoległe wywołania czekają na trwające ładowanie zamiast ładować drugą kopię.
   while (verifierLoading) {
     const pending = verifierLoading
-    if (pending.allowDownload || !allowDownload) return pending.promise
+    if (pending.model === model.repo && (pending.allowDownload || !allowDownload)) return pending.promise
     await pending.promise.catch(() => undefined)
-    if (verifierPipeline) return verifierPipeline
+    if (loaded()) return verifierPipeline!
   }
-  const promise = loadVerifierPipelineOnce(allowDownload, onProgress).finally(() => {
+  // Inny model w pamięci (ADR-0081): zwalniamy go przed załadowaniem wybranego.
+  await releaseVerifier()
+  const promise = loadVerifierPipelineOnce(allowDownload, model, onProgress).finally(() => {
     verifierLoading = null
   })
-  verifierLoading = { allowDownload, promise }
+  verifierLoading = { allowDownload, model: model.repo, promise }
   return promise
 }
 
 async function loadVerifierPipelineOnce(
   allowDownload: boolean,
+  model: LocalTextModel,
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TextGeneratorLike> {
   await releaseTranslator()
   const planInput = {
     hasF16WebGpu: await detectF16WebGpu(),
-    cachedDtypes: await cachedVerifierDtypes(),
+    cachedDtypes: await cachedVerifierDtypes(model),
     allowDownload,
   }
-  const plan = verifierLoadPlan({ ...planInput, failedDtypes: failedVerifierDtypes })
+  const plan = localModelLoadPlan(model, { ...planInput, failedVariants: failedVariants(model) })
   if (plan.length === 0) {
     // Wagi są, ale każdy wariant już zawiódł na tym urządzeniu: to nie jest brak pobrania.
-    if (verifierLoadPlan(planInput).length > 0) throw new VerifierRuntimeFailedError()
+    if (localModelLoadPlan(model, planInput).length > 0) throw new VerifierRuntimeFailedError()
     throw new VerifierNotDownloadedError()
   }
   let lastError: unknown = null
   for (const { device, dtype } of plan) {
     const load = async (): Promise<TextGeneratorLike> => {
-      const instance = await pipeline('text-generation', VERIFIER_MODEL_ID, {
+      const instance = await pipeline('text-generation', model.repo, {
         device,
         dtype,
         progress_callback: onProgress as ((data: unknown) => void) | undefined,
@@ -561,11 +602,12 @@ async function loadVerifierPipelineOnce(
     }
     try {
       verifierPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+      verifierModel = model
       return verifierPipeline
     } catch (error) {
       lastError = error // np. q4f16 nie wstał na tym GPU → następny wariant
-      rememberVerifierFailure(failedVerifierDtypes, {
-        dtype,
+      rememberVerifierFailure(failedVariants(model), {
+        dtype: variantId({ device, dtype, files: [] }),
         wasCached: planInput.cachedDtypes.has(dtype),
         error,
       })
@@ -655,27 +697,29 @@ async function handleDownloadModels(): Promise<void> {
   post({ type: 'models-ready', downloadedAt: new Date().toISOString() })
 }
 
-async function handleDownloadVerifier(): Promise<void> {
+async function handleDownloadVerifier(model: LocalTextModel): Promise<void> {
   await cacheLocalRuntimeAssets()
   post({
     type: 'download-progress',
     stage: 'verifier',
-    file: VERIFIER_MODEL_ID,
+    file: model.repo,
     fileProgress: 0,
     overallProgress: 0,
   })
-  await loadVerifierPipeline(true, trackDownloadProgress('verifier', VERIFIER_MODEL_ID, 0, 99))
+  await loadVerifierPipeline(true, trackDownloadProgress('verifier', model.repo, 0, 99), model)
+  // Bez trzymania wag w pamięci po pobraniu: model wstaje dopiero przy pierwszym pytaniu (ADR-0081).
+  await releaseVerifier()
   post({ type: 'verifier-ready' })
 }
 
 /** Usuwa tylko wpisy weryfikatora; m2m100 we wspólnym `transformers-cache` zostaje. */
-async function handleClearVerifier(): Promise<void> {
+async function handleClearVerifier(model: LocalTextModel): Promise<void> {
   await releaseVerifier()
   if (typeof caches !== 'undefined') {
     const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
     const keys = await cache.keys()
     await Promise.all(
-      keys.filter((req) => req.url.includes(VERIFIER_MODEL_ID)).map((req) => cache.delete(req)),
+      keys.filter((req) => req.url.includes(`/${model.repo}/`)).map((req) => cache.delete(req)),
     )
   }
   post({ type: 'verifier-cleared' })
@@ -711,6 +755,7 @@ async function translateChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'loading-mt' })
   let translator: TranslatorPipelineLike
   try {
     translator = await loadTranslatorPipeline(false)
@@ -723,6 +768,7 @@ async function translateChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'translating' })
   const translatedChunks: string[] = []
   for (let i = 0; i < chunks.length; i += 1) {
     const chunk = chunks[i] ?? ''
@@ -760,6 +806,7 @@ async function verifyChunks(
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
 ): Promise<void> {
+  post({ type: 'translator-stage', stage: 'loading-verifier' })
   let generator: TextGeneratorLike
   try {
     generator = await loadVerifierPipeline(false)
@@ -776,6 +823,7 @@ async function verifyChunks(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'verifying' })
   const segments = await verifySegments(pairs, {
     sourceLang,
     targetLang,
@@ -796,7 +844,7 @@ const assistant = createAssistantRunner({
         ? 'RUNTIME_FAILED'
         : 'RUNTIME_ERROR',
   load: async () => {
-    const generator = await loadVerifierPipeline(false)
+    const generator = await loadVerifierPipeline(false, undefined, assistantLocalModel(assistantModelKey))
     return async (messages, { maxNewTokens, tools, onText, stopping }) => {
       const criteria = new InterruptableStoppingCriteria()
       stopping.onInterrupt = () => criteria.interrupt()
@@ -832,7 +880,7 @@ async function loadAsrPipeline(
   if (asrPipeline && loadedAsrModelId === sttModelId) return asrPipeline
   if (asrPipeline && loadedAsrModelId !== sttModelId) await releaseAsr()
   if (!allowDownload) {
-    const status = await inspectCacheStatus(sttModelId)
+    const status = await inspectCacheStatus(STANDARD_MODEL, sttModelId)
     if (!status.sttCached) throw new Error('OFFLINE_NO_MODELS')
   } else {
     await cacheLocalRuntimeAssets()
@@ -866,12 +914,14 @@ async function processLiveQueue(session: number): Promise<void> {
     while (session === liveSession && liveQueue.length > 0) {
       const item = liveQueue.shift()
       if (!item) break
+      post({ type: 'live-stage', stage: 'transcribing' })
       const rawText = await transcribeLiveSegment(item.samples)
       if (session !== liveSession) return
       const sourceText = normalizeLiveTranscript(rawText)
       if (!sourceText || isTranscriptArtifact(sourceText)) continue
 
       const canonicalSource = applySourceGlossary(sourceText, liveSourceLang)
+      post({ type: 'live-stage', stage: 'translating' })
       const translator = await loadTranslatorPipeline(false)
       if (session !== liveSession) return
       const output = await translator(canonicalSource, {
@@ -893,6 +943,9 @@ async function processLiveQueue(session: number): Promise<void> {
         latencyMs: Math.round(performance.now() - item.enqueuedAt),
       }
       post({ type: 'live-segment', subtitle })
+    }
+    if (session === liveSession && liveQueue.length === 0) {
+      post({ type: 'live-stage', stage: null })
     }
   } catch {
     // Wynik starej sesji (stop albo nowy start) nie trafia do UI.
@@ -936,8 +989,10 @@ async function handleLiveStart(sourceLang: LiveSourceLang, sttModelId?: string):
     return true
   }
   try {
+    post({ type: 'live-stage', stage: 'loading-stt' })
     await loadAsrPipeline(false, undefined, activeSttModelId)
     if (await releaseIfStale()) return
+    post({ type: 'live-stage', stage: 'loading-mt' })
     await loadTranslatorPipeline(false)
     if (await releaseIfStale()) return
   } catch (error) {
@@ -1068,6 +1123,7 @@ async function handleOcrAndTranslate(
   targetLang: TranslatorLangCode,
   verify: boolean,
 ): Promise<void> {
+  post({ type: 'translator-stage', stage: 'loading-ocr' })
   let engine: LocalOcrEngine
   try {
     engine = await ensureOcrLoaded(true)
@@ -1080,6 +1136,7 @@ async function handleOcrAndTranslate(
     return
   }
 
+  post({ type: 'translator-stage', stage: 'ocr' })
   post({ type: 'ocr-started' })
   const { text: rawText, pageCount, confidences } = await engine.recognize(new Uint8Array(bytes))
 
@@ -1113,6 +1170,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
   const req = event.data
   try {
     if (req.type === 'assistant-chat') {
+      assistantModelKey = req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL
       await assistant.chat(req.id, req.messages, req.maxNewTokens, req.tools)
       return
     }
@@ -1121,8 +1179,11 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'check-cache') {
-      activeSttModelId = req.sttModelId || STT_MODEL_ID
-      const status = await inspectCacheStatus(activeSttModelId)
+      if (req.sttModelId) activeSttModelId = req.sttModelId
+      const status = await inspectCacheStatus(
+        assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL),
+        activeSttModelId,
+      )
       post({ type: 'cache-status', ...status })
       return
     }
@@ -1135,11 +1196,13 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'download-verifier') {
-      await runAbortableDownload(handleDownloadVerifier)
+      discardVerifierModel = assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL)
+      const model = discardVerifierModel
+      await runAbortableDownload(() => handleDownloadVerifier(model))
       return
     }
     if (req.type === 'clear-verifier') {
-      await handleClearVerifier()
+      await handleClearVerifier(assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL))
       return
     }
     if (req.type === 'translate-text') {

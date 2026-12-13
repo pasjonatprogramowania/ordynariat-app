@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import {
+  ClosePopup,
   QBanner,
   QBtn,
   QCard,
@@ -10,7 +11,15 @@ import {
   QDialog,
   QIcon,
   QInput,
+  QItem,
+  QItemLabel,
+  QItemSection,
   QLinearProgress,
+  QList,
+  QMenu,
+  QSeparator,
+  QSpace,
+  QSpinner,
   Quasar,
 } from 'quasar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,6 +85,7 @@ const mountView = () =>
   mount(AssistantView, {
     global: {
       plugins: [createPinia(), Quasar, i18n],
+      directives: { ClosePopup },
       components: {
         QBanner,
         QBtn,
@@ -86,10 +96,29 @@ const mountView = () =>
         QDialog,
         QIcon,
         QInput,
+        QItem,
+        QItemLabel,
+        QItemSection,
         QLinearProgress,
+        QList,
+        QMenu,
+        QSeparator,
+        QSpace,
+        QSpinner,
       },
     },
   })
+
+async function chooseCloudflareFromMenu(wrapper: ReturnType<typeof mountView>): Promise<void> {
+  await wrapper.get('[data-testid="assistant-provider"]').trigger('click')
+  await flushPromises()
+  const cfButton = [
+    ...document.body.querySelectorAll<HTMLElement>('[data-testid="assistant-use-cloudflare"]'),
+  ].at(-1)
+  expect(cfButton).toBeDefined()
+  cfButton!.click()
+  await flushPromises()
+}
 
 describe('AssistantView — tryb Cloudflare Workers AI (#481, #482)', () => {
   beforeEach(() => {
@@ -114,9 +143,7 @@ describe('AssistantView — tryb Cloudflare Workers AI (#481, #482)', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="assistant-local-notice"]').exists()).toBe(true)
-    const cfButton = wrapper.get('[data-testid="assistant-use-cloudflare"]')
-    await cfButton.trigger('click')
-    await flushPromises()
+    await chooseCloudflareFromMenu(wrapper)
 
     const warning = wrapper.get('[data-testid="assistant-cf-consent-warning"]').text()
     expect(warning).toContain('Zero Data Retention')
@@ -151,7 +178,7 @@ describe('AssistantView — tryb Cloudflare Workers AI (#481, #482)', () => {
 
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.get('[data-testid="assistant-use-cloudflare"]').trigger('click')
+    await chooseCloudflareFromMenu(wrapper)
     await wrapper.get('[data-testid="assistant-cf-consent-checkbox"]').trigger('click')
     await wrapper.get('[data-testid="assistant-cf-enable-btn"]').trigger('click')
     await flushPromises()

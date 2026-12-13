@@ -18,6 +18,7 @@ import {
   resolveTranscriptionProvider,
   type AiExecutionProvider,
   type LiveSourceLang,
+  type LiveStage,
   type LiveSubtitle,
   type LocalSttSize,
   type TranslatorWorkerResponse,
@@ -206,6 +207,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const downloadStage = ref<'stt' | 'mt' | null>(null)
   const downloadFile = ref('')
   const downloadProgress = ref(0)
+  const activeStage = ref<LiveStage | null>(null)
   const subtitles = ref<LiveSubtitle[]>([])
   const error = ref('')
   const fallbackNotice = ref('')
@@ -329,6 +331,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   const fail = (message: string, code: 'OFFLINE_NO_MODELS' | 'RUNTIME_ERROR' = 'RUNTIME_ERROR'): void => {
     const wasSession = sessionActive || status.value === 'loading'
+    activeStage.value = null
     error.value = message
     status.value = 'error'
     if (code === 'OFFLINE_NO_MODELS') {
@@ -375,13 +378,18 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
         modelsReady.value = false
         status.value = 'idle'
         break
+      case 'live-stage':
+        activeStage.value = msg.stage
+        break
       case 'live-ready':
         modelsReady.value = true
         sttCached.value = msg.sttCached
         mtCached.value = msg.mtCached
+        activeStage.value = null
         void beginCapture()
         break
       case 'live-segment':
+        activeStage.value = null
         subtitles.value = [...subtitles.value, msg.subtitle].slice(-200)
         latencyMs.value = msg.subtitle.latencyMs
         break
@@ -389,6 +397,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
         droppedCount.value += msg.count
         break
       case 'live-stopped':
+        activeStage.value = null
         sessionActive = false
         if (status.value !== 'error') status.value = 'idle'
         break
@@ -646,6 +655,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
       void beginCapture()
       return
     }
+    activeStage.value = 'loading-stt'
     status.value = 'loading'
     const sttId = selectedSttModel.value.modelId
     ensureWorker().postMessage(
@@ -671,6 +681,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   const stop = (): void => {
     if (!sessionActive && status.value !== 'loading') return
+    activeStage.value = null
     status.value = 'loading'
     sessionActive = false
     if (activeRunProvider === 'cloudflare') {
@@ -745,6 +756,7 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     downloadStage,
     downloadFile,
     downloadProgress,
+    activeStage,
     subtitles,
     error,
     fallbackNotice,

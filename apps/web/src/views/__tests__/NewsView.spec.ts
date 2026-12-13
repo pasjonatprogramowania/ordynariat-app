@@ -14,7 +14,10 @@ vi.mock('@/stores/pilgrimage', () => ({
 }))
 
 vi.mock('@/stores/session', () => ({
-  sessionClient: { authToken: '' },
+  sessionClient: {
+    authToken: 'session-jwt-must-not-be-used',
+    ensureFileToken: vi.fn(async () => 'file-tok-123'),
+  },
   useSessionStore: () => ({ loadRepos: async () => repos }),
 }))
 
@@ -206,5 +209,45 @@ describe('NewsView', () => {
     const dialog = document.body.querySelector('[data-testid="news-detail-dialog"]')
     expect(dialog?.textContent).not.toContain('demo@opiekun.pl')
     wrapper.unmount()
+  })
+
+  it('podpisuje chronione obrazy i załączniki tokenem plików, nie tokenem sesji', async () => {
+    vi.stubEnv('VITE_PB_URL', 'http://pb.test')
+    try {
+      repos.news.list.mockResolvedValueOnce({
+        ok: true,
+        data: [
+          {
+            id: 'news-file',
+            pilgrimage: 'pil-1',
+            title: 'Ogłoszenie ze zdjęciem',
+            body: 'Treść',
+            publishedAt: '2026-08-12 08:00:00.000Z',
+            isPublished: true,
+            image: 'foto.png',
+            file: 'ulotka.pdf',
+          },
+        ],
+      })
+
+      const wrapper = await mountNewsView()
+      await flushPromises()
+      const img = wrapper.findComponent(QImg)
+      expect(img.exists()).toBe(true)
+      expect(String(img.props('src'))).toContain('?token=file-tok-123')
+      expect(String(img.props('src'))).not.toContain('session-jwt-must-not-be-used')
+
+      await wrapper.get('[data-testid="news-open-detail"]').trigger('click')
+      await flushPromises()
+      const href = String(
+        document.body.querySelector('[data-testid="news-detail-dialog"] a[download]')?.getAttribute('href') ??
+          '',
+      )
+      expect(href).toContain('?token=file-tok-123')
+      expect(href).not.toContain('session-jwt-must-not-be-used')
+      wrapper.unmount()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

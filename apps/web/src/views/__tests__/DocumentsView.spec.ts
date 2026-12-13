@@ -33,7 +33,10 @@ const { repos, sessionState, pilgrimageState } = await vi.hoisted(async () => {
 })
 
 vi.mock('@/stores/session', () => ({
-  sessionClient: { authToken: '' },
+  sessionClient: {
+    authToken: 'session-jwt-must-not-be-used',
+    ensureFileToken: vi.fn(async () => 'file-tok-123'),
+  },
   useSessionStore: () => ({
     get isAuthenticated() {
       return sessionState.isAuthenticated
@@ -465,5 +468,33 @@ describe('DocumentsView', () => {
         .documentsFor('p2')
         .map((doc) => doc.id),
     ).toEqual(['d-druga'])
+  })
+
+  it('podpisuje chroniony plik ze storage tokenem plików, nie tokenem sesji', async () => {
+    vi.stubEnv('VITE_PB_URL', 'http://pb.test')
+    try {
+      repos.documents.list.mockResolvedValue({
+        ok: true,
+        data: [
+          {
+            id: 'd-stored',
+            pilgrimage: 'p1',
+            name: 'Regulamin PDF',
+            description: 'Zasady',
+            file: 'regulamin.pdf',
+            isPublished: true,
+          },
+        ],
+      })
+
+      const wrapper = await mountDocumentsView()
+      const links = wrapper.findAll('a[href*="/api/files/pilgrimage_documents/d-stored/regulamin.pdf"]')
+      expect(links.length).toBeGreaterThan(0)
+      const href = String(links[0]?.attributes('href') ?? '')
+      expect(href).toContain('?token=file-tok-123')
+      expect(href).not.toContain('session-jwt-must-not-be-used')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

@@ -17,12 +17,14 @@ describe('zapis ustawień asystenta w urządzeniu (ADR-0064)', () => {
       apiKey: ' sk-or-test ',
       model: 'openai/gpt-4o-mini',
       consentVersion: ASSISTANT_CONSENT_VERSION,
+      localModel: 'standard',
     })
     expect(loadAssistantSettings()).toEqual({
       mode: 'openrouter',
       apiKey: 'sk-or-test',
       model: 'openai/gpt-4o-mini',
       consentVersion: ASSISTANT_CONSENT_VERSION,
+      localModel: 'standard',
     })
     clearAssistantSettings()
     expect(localStorage.getItem(ASSISTANT_SETTINGS_KEY)).toBeNull()

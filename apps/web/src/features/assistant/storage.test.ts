@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { clearAssistantData, createAssistantStorage, memoryKeyValue, type KeyValue } from './storage'
+import {
+  clearAssistantData,
+  createAssistantArchive,
+  createAssistantStorage,
+  memoryKeyValue,
+  type KeyValue,
+} from './storage'
 
 const msg = (id: string, text: string) => ({
   id,
@@ -156,5 +162,105 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
       },
     ])
     expect(JSON.stringify(await storage.load('default'))).toContain('web_search')
+  })
+})
+
+describe('archiwum rozmów w urządzeniu (ADR-0080)', () => {
+  const reply = (id: string, text: string) => ({ ...msg(id, text), role: 'assistant' as const })
+
+  it('dodaje rozmowę z tytułem z pierwszego pytania; najnowsza pierwsza', async () => {
+    const archive = createAssistantArchive(memoryKeyValue())
+    expect(await archive.list('default')).toEqual([])
+    await archive.add('default', [msg('a', 'Kiedy msza?'), reply('b', 'O 9:00')])
+    await archive.add('default', [msg('c', 'x'.repeat(120))])
+    const list = await archive.list('default')
+    expect(list.map((e) => e.title)).toEqual(['x'.repeat(80), 'Kiedy msza?'])
+    expect(list[1]?.messages).toHaveLength(2)
+    expect(typeof list[0]?.updatedAt).toBe('number')
+  })
+
+  it('pusta rozmowa nie trafia do archiwum; tryby mają osobne archiwa', async () => {
+    const archive = createAssistantArchive(memoryKeyValue())
+    await archive.add('default', [])
+    await archive.add('local', [msg('a', 'lokalnie')])
+    expect(await archive.list('default')).toEqual([])
+    expect(await archive.list('local')).toHaveLength(1)
+  })
+
+  it('trzyma najwyżej 20 rozmów, starsze wypadają', async () => {
+    const archive = createAssistantArchive(memoryKeyValue())
+    for (let i = 0; i < 22; i++) await archive.add('default', [msg(`m${i}`, `pytanie ${i}`)])
+    const list = await archive.list('default')
+    expect(list).toHaveLength(20)
+    expect(list[0]?.title).toBe('pytanie 21')
+    expect(list.at(-1)?.title).toBe('pytanie 2')
+  })
+
+  it('take zwraca wiadomości i usuwa wpis; remove i clear usuwają', async () => {
+    const archive = createAssistantArchive(memoryKeyValue())
+    await archive.add('default', [msg('a', 'pierwsza')])
+    await archive.add('default', [msg('b', 'druga')])
+    const [second, first] = await archive.list('default')
+    expect(await archive.take('default', first!.id)).toEqual([msg('a', 'pierwsza')])
+    expect(await archive.take('default', first!.id)).toBeNull()
+    await archive.remove('default', second!.id)
+    expect(await archive.list('default')).toEqual([])
+    await archive.add('default', [msg('c', 'trzecia')])
+    await archive.clear('default')
+    expect(await archive.list('default')).toEqual([])
+  })
+
+  it('uszkodzone wpisy są pomijane, a błąd magazynu daje pustą listę', async () => {
+    const kv = memoryKeyValue()
+    await kv.set('archive:default', [
+      { id: 1 },
+      'śmieci',
+      { id: 'ok', title: 't', updatedAt: 1, messages: [msg('a', 't')] },
+    ])
+    expect((await createAssistantArchive(kv).list('default')).map((e) => e.id)).toEqual(['ok'])
+    const broken: KeyValue = {
+      get: () => Promise.reject(new Error('idb')),
+      set: () => Promise.reject(new Error('idb')),
+      del: () => Promise.reject(new Error('idb')),
+      clear: () => Promise.reject(new Error('idb')),
+    }
+    const archive = createAssistantArchive(broken)
+    expect(await archive.list('default')).toEqual([])
+    await expect(archive.add('default', [msg('a', 'x')])).resolves.toBeUndefined()
+  })
+
+  it('wylogowanie czyści archiwum', async () => {
+    const kv = memoryKeyValue()
+    const archive = createAssistantArchive(kv)
+    await archive.add('default', [msg('a', 'tajne')])
+    await clearAssistantData(kv)
+    expect(await archive.list('default')).toEqual([])
+  })
+
+  it('archiwum nie zapisuje wyników narzędzi na urządzeniu (ADR-0077 pkt 2)', async () => {
+    const kv = memoryKeyValue()
+    const archive = createAssistantArchive(kv)
+    await archive.add('local', [
+      msg('q', 'Gdzie toaleta?'),
+      {
+        id: 'a',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-call',
+            toolCallId: 'a-0',
+            toolName: 'find_nearby_points',
+            args: { category: 'toaleta' },
+            state: 'result',
+            result: { points: [{ name: 'WC przy wejściu', category: 'toaleta', distanceM: 120 }] },
+          },
+          { type: 'text', text: 'Toaleta jest przy wejściu.' },
+        ],
+      },
+    ])
+    const saved = JSON.stringify(await archive.list('local'))
+    expect(saved).not.toContain('distanceM')
+    expect(saved).not.toContain('find_nearby_points')
+    expect(saved).toContain('Toaleta jest przy wejściu.')
   })
 })

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Asystent AI (ADR-0064, ADR-0080, issue #358, #481).
- * Domyślnie model w telefonie (wspólny Qwen3 weryfikatora), opcjonalnie Cloudflare Workers AI
- * lub OpenRouter z kluczem użytkownika — zawsze po jawnej zgodzie.
+ * Asystent AI (ADR-0064, ADR-0080, ADR-0081, ADR-0082, issue #358, #481).
+ * Domyślnie model w telefonie (wspólny Qwen3 weryfikatora lub inne warianty), opcjonalnie Cloudflare Workers AI
+ * lub OpenRouter z kluczem użytkownika — zawsze po jawnej zgodzie. Widok wypełnia ekran od paska do stopki.
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { getActivePinia } from 'pinia'
@@ -10,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 import {
   CLOUDFLARE_CONSENT_VERSION,
   CLOUDFLARE_DEFAULT_MODELS,
-  VERIFIER_MODEL_ID,
+  assistantLocalModel,
   cloudflareAssistantReady,
   openRouterReady,
   type AssistantSettings,
@@ -21,6 +21,7 @@ import AssistantCloudflareConsentCard from '@/features/assistant/AssistantCloudf
 import AssistantConsentCard from '@/features/assistant/AssistantConsentCard.vue'
 import AssistantDocuments from '@/features/assistant/AssistantDocuments.vue'
 import AssistantLocalCard from '@/features/assistant/AssistantLocalCard.vue'
+import AssistantModelMenu, { type ModelChoice } from '@/features/assistant/AssistantModelMenu.vue'
 import { createCloudflareProvider } from '@/features/assistant/cloudflareProvider'
 import { createOpenRouterProvider } from '@/features/assistant/provider'
 import { loadAssistantSettings, saveAssistantSettings } from '@/features/assistant/settings'
@@ -34,7 +35,10 @@ const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine 
 const cloudflareStatus = ref<CloudflareAiStatus | null>(null)
 const showConsent = ref(false)
 const showCloudflareConsent = ref(false)
-const local = useLocalAssistantModel()
+const local = useLocalAssistantModel({ model: () => settings.value.localModel })
+const confirmRemove = ref(false)
+const chatRef = ref<InstanceType<typeof AssistantChat> | null>(null)
+const docsRef = ref<InstanceType<typeof AssistantDocuments> | null>(null)
 
 const remote = computed(() => openRouterReady(settings.value))
 const remoteProvider = computed(() => createOpenRouterProvider(settings.value.apiKey))
@@ -120,6 +124,55 @@ const disable = (): void => {
   update({ ...settings.value, mode: 'local', apiKey: '', cloudflareConsentVersion: '' })
   local.check()
 }
+/** OpenRouter i Cloudflare wymagają zgody; powrót do telefonu czyści rozmowę zdalną po potwierdzeniu. */
+const selectModel = (choice: ModelChoice): void => {
+  if (choice === 'openrouter') {
+    showCloudflareConsent.value = false
+    showConsent.value = true
+    return
+  }
+  if (choice === 'cloudflare') {
+    showConsent.value = false
+    showCloudflareConsent.value = true
+    return
+  }
+  const changed = choice !== settings.value.localModel
+  if (changed) update({ ...settings.value, localModel: choice })
+  if (remote.value || cloudflareActive.value) {
+    chatRef.value?.askDisable()
+    return
+  }
+  if (settings.value.mode === 'cloudflare') {
+    update({ ...settings.value, mode: 'local', cloudflareConsentVersion: '' })
+    local.check()
+    return
+  }
+  if (changed) {
+    // Jeden model w pamięci (ADR-0082): poprzedni znika, wybrany wstaje przy pierwszym pytaniu.
+    local.release()
+    local.check()
+  }
+  showConsent.value = false
+  showCloudflareConsent.value = false
+}
+
+const modelLabels = {
+  small: 'assistant.localModelSmall',
+  standard: 'assistant.localModelStandard',
+  medium: 'assistant.localModelMedium',
+} as const
+const currentModelName = computed(() => t(modelLabels[settings.value.localModel]))
+const currentMenuChoice = computed<ModelChoice>(() => {
+  if (remote.value || showConsent.value) return 'openrouter'
+  if (cloudflareActive.value || showCloudflareConsent.value) return 'cloudflare'
+  return settings.value.localModel
+})
+const chatOpen = computed(
+  () =>
+    remote.value ||
+    cloudflareActive.value ||
+    (!showConsent.value && !showCloudflareConsent.value && local.status.value === 'ready'),
+)
 
 const switchToLocalFromCloudflare = (): void => {
   update({ ...settings.value, mode: 'local' })
@@ -133,24 +186,120 @@ const switchToOpenRouterFromCloudflare = (): void => {
 </script>
 
 <template>
-  <div class="q-pa-md">
-    <div class="q-mx-auto column q-gutter-y-md" style="max-width: 720px">
-      <AssistantDocuments />
+  <div class="assistant-page">
+    <div class="assistant-page__inner">
+      <div class="assistant-page__toolbar" data-testid="assistant-toolbar">
+        <!-- Telefon: akcje w menu ☰; komputer: przyciski obok siebie. -->
+        <q-btn
+          flat
+          round
+          icon="mdi-menu"
+          class="xs assistant-page__btn"
+          :aria-label="t('assistant.actionsMenu')"
+          data-testid="assistant-menu"
+        >
+          <q-menu anchor="bottom left" self="top left">
+            <q-list>
+              <q-item
+                v-if="chatOpen"
+                v-close-popup
+                clickable
+                class="assistant-page__menu-item"
+                :disable="chatRef?.disabling"
+                data-testid="assistant-menu-new"
+                @click="chatRef?.newConversation()"
+              >
+                <q-item-section avatar><q-icon name="mdi-plus" aria-hidden="true" /></q-item-section>
+                <q-item-section>{{ t('assistant.newConversation') }}</q-item-section>
+              </q-item>
+              <q-item
+                v-if="chatOpen"
+                v-close-popup
+                clickable
+                class="assistant-page__menu-item"
+                data-testid="assistant-menu-history"
+                @click="chatRef?.showHistory()"
+              >
+                <q-item-section avatar><q-icon name="mdi-history" aria-hidden="true" /></q-item-section>
+                <q-item-section>{{ t('assistant.history') }}</q-item-section>
+              </q-item>
+              <q-item
+                v-close-popup
+                clickable
+                class="assistant-page__menu-item"
+                data-testid="assistant-menu-docs"
+                @click="docsRef?.show()"
+              >
+                <q-item-section avatar>
+                  <q-icon name="mdi-file-document-outline" aria-hidden="true" />
+                </q-item-section>
+                <q-item-section>{{ t('assistant.documentsTitle') }}</q-item-section>
+                <q-item-section side>{{ docsRef?.count ?? 0 }}</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+        </q-btn>
+        <div class="gt-xs assistant-page__actions">
+          <q-btn
+            v-if="chatOpen"
+            flat
+            no-caps
+            no-wrap
+            icon="mdi-plus"
+            class="assistant-page__btn"
+            :label="t('assistant.newConversation')"
+            :disable="chatRef?.disabling"
+            data-testid="assistant-new"
+            @click="chatRef?.newConversation()"
+          />
+          <q-btn
+            v-if="chatOpen"
+            flat
+            no-caps
+            no-wrap
+            icon="mdi-history"
+            class="assistant-page__btn"
+            :label="t('assistant.history')"
+            data-testid="assistant-history-open"
+            @click="chatRef?.showHistory()"
+          />
+          <AssistantDocuments ref="docsRef" />
+        </div>
+        <q-space />
+        <AssistantModelMenu
+          :current="currentMenuChoice"
+          :disable="chatRef?.disabling || local.status.value === 'downloading'"
+          :can-remove="
+            !remote &&
+            !showConsent &&
+            !cloudflareActive &&
+            !showCloudflareConsent &&
+            local.status.value === 'ready'
+          "
+          :show-cloudflare="Boolean(cloudflareAvailable || session?.isAuthenticated)"
+          @select="selectModel"
+          @remove="confirmRemove = true"
+        />
+      </div>
+
       <AssistantChat
         v-if="remote"
+        ref="chatRef"
         :key="`openrouter:${settings.apiKey}:${settings.model}`"
         :provider="remoteProvider"
         :model="settings.model"
         @disable="disable"
+        @attach="docsRef?.pick()"
       />
       <AssistantChat
         v-else-if="cloudflareActive"
+        ref="chatRef"
         :key="`cloudflare:${cloudflareStatus?.chatModel || CLOUDFLARE_DEFAULT_MODELS.chat}`"
         :provider="cloudflareProvider"
         :model="cloudflareStatus?.chatModel || CLOUDFLARE_DEFAULT_MODELS.chat"
-        :provider-label="t('assistant.modeCloudflare')"
         :empty-hint="t('assistant.emptyCloudflare')"
         @disable="disable"
+        @attach="docsRef?.pick()"
         @switch-local="switchToLocalFromCloudflare"
         @switch-open-router="switchToOpenRouterFromCloudflare"
       />
@@ -162,7 +311,11 @@ const switchToOpenRouterFromCloudflare = (): void => {
         @enable="enableCloudflare"
         @back="showCloudflareConsent = false"
       />
-      <AssistantConsentCard v-else-if="showConsent" @enable="update" @back="showConsent = false" />
+      <AssistantConsentCard
+        v-else-if="showConsent"
+        @enable="(next) => update({ ...settings, ...next })"
+        @back="showConsent = false"
+      />
       <template v-else>
         <q-banner
           v-if="settings.mode === 'cloudflare' && !cloudflareActive"
@@ -183,46 +336,91 @@ const switchToOpenRouterFromCloudflare = (): void => {
         </q-banner>
         <AssistantChat
           v-if="local.status.value === 'ready'"
+          ref="chatRef"
           key="local"
           local
           :provider="local.provider"
-          :model="VERIFIER_MODEL_ID"
+          :model="assistantLocalModel(settings.localModel).repo"
+          :phase="local.phase?.value"
+          :phase-tool-name="local.phaseToolName?.value"
+          :local-model-key="settings.localModel"
+          @attach="docsRef?.pick()"
         />
         <AssistantLocalCard
           v-else
           :status="local.status.value"
           :error="local.error.value"
+          :size-mb="assistantLocalModel(settings.localModel).sizeMb"
           @download="local.download()"
         />
-        <div class="row justify-center q-gutter-sm">
-          <q-btn
-            v-if="cloudflareAvailable || session?.isAuthenticated"
-            flat
-            no-caps
-            icon="mdi-cloud-outline"
-            class="assistant-view__switch"
-            :label="t('assistant.useCloudflare')"
-            data-testid="assistant-use-cloudflare"
-            @click="showCloudflareConsent = true"
-          />
-          <q-btn
-            flat
-            no-caps
-            icon="mdi-cloud-outline"
-            class="assistant-view__switch"
-            :label="t('assistant.useOpenRouter')"
-            data-testid="assistant-use-openrouter"
-            @click="showConsent = true"
-          />
-        </div>
       </template>
+
+      <q-dialog v-model="confirmRemove">
+        <q-card class="assistant-page__dialog" data-testid="assistant-remove-dialog">
+          <q-card-section>
+            <p class="text-subtitle1 q-mb-sm">{{ t('assistant.removeModelTitle') }}</p>
+            <p class="text-body2 q-mb-none">
+              {{ t('assistant.removeModelConfirm', { name: currentModelName }) }}
+            </p>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn v-close-popup flat no-caps class="assistant-page__btn" :label="t('common.cancel')" />
+            <q-btn
+              v-close-popup
+              unelevated
+              no-caps
+              color="negative"
+              class="assistant-page__btn"
+              :label="t('assistant.removeModelAction')"
+              data-testid="assistant-remove-confirm"
+              @click="local.remove()"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
     </div>
   </div>
 </template>
 
 <style scoped>
-.assistant-view__switch {
+.assistant-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 16px 8px;
+}
+.assistant-page__inner {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  min-height: 0;
+  margin: 0 auto;
+  /* Karty zgody i pobrania modelu mogą być wyższe niż ekran; rozmowa wypełnia go dokładnie. */
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.assistant-page__toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.assistant-page__btn {
   min-height: 44px;
-  align-self: center;
+  min-width: 44px;
+  border-radius: 12px;
+}
+.assistant-page__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.assistant-page__menu-item {
+  min-height: 48px;
 }
 </style>

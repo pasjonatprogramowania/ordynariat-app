@@ -177,9 +177,9 @@ export type VerifierRuntime = ReturnType<typeof pickVerifierRuntime>
  * w cache przed próbą: przerwane pobieranie (sieć) i brak pliku offline to nie awaria wariantu, więc ponowne
  * „Pobierz” musi go spróbować jeszcze raz.
  */
-export function rememberVerifierFailure(
-  failed: Set<VerifierRuntime['dtype']>,
-  attempt: { dtype: VerifierRuntime['dtype']; wasCached: boolean; error: unknown },
+export function rememberVerifierFailure<D extends string>(
+  failed: Set<D>,
+  attempt: { dtype: D; wasCached: boolean; error: unknown },
 ): void {
   if (!attempt.wasCached) return
   if (attempt.error instanceof Error && attempt.error.message === 'OFFLINE_NO_MODELS') return

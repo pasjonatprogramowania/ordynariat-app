@@ -22,6 +22,7 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
 const items = ref<NewsItem[]>([])
+const fileToken = ref('')
 const loading = ref(false)
 const error = ref('')
 const lightboxOpen = ref(false)
@@ -68,7 +69,7 @@ const storedUrl = (item: NewsItem, field: 'image' | 'file'): string => {
   const filename = field === 'image' ? item.image : item.file
   if (!filename) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
-  return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename, sessionClient.authToken) : ''
+  return base ? buildFileUrl(base, COLLECTIONS.news, item.id, filename, fileToken.value) : ''
 }
 
 /** Efektywny adres zdjęcia / pliku: storage albo fallback URL. */
@@ -122,12 +123,20 @@ const fetchNews = async (): Promise<void> => {
   items.value = []
   try {
     const repos = await session.loadRepos()
+    const tokenPromise =
+      typeof sessionClient.ensureFileToken === 'function'
+        ? sessionClient.ensureFileToken().catch(() => '')
+        : Promise.resolve('')
     // `fresh: true` - aktualnosci zmieniaja sie w trakcie pielgrzymki
     // (zmiana zbiórki, odwolanie). Bez tego pielgrzym widzi wersje sprzed
     // 10 minut, bo lista jest z cache; przy braku sieci repo zwraca wersje
     // ostatnia (stale) zamiast bledu.
-    const result = await repos.news.list(id, { sort: '-published_at', fresh: true })
+    const [result, nextFileToken] = await Promise.all([
+      repos.news.list(id, { sort: '-published_at', fresh: true }),
+      tokenPromise,
+    ])
     if (current !== requestId) return
+    fileToken.value = nextFileToken
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return

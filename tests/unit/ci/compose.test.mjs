@@ -21,9 +21,14 @@ const nadpisanie = YAML.parse(readFileSync(OVERRIDE_SCIEZKA, 'utf8'))
 const USLUGI = ['api', 'web', 'admin', 'caddy']
 // Procesy robocze bez portu HTTP: nie mają healthcheck, ale mają te same limity co usługi.
 const USLUGI_BEZ_HEALTHCHECK = ['push-worker', 'media-worker']
+// Usługi jednorazowe (uruchamiają się przy starcie, kończą po zadaniu): limit pamięci i logowania, bez portów.
+const USLUGI_JEDNORAZOWE = ['models']
 
-test('są dokładnie usługi api, web, admin, caddy, push-worker i media-worker', () => {
-  assert.deepEqual(Object.keys(baza.services).sort(), [...USLUGI, ...USLUGI_BEZ_HEALTHCHECK].sort())
+test('są dokładnie usługi api, web, admin, caddy, push-worker, media-worker i models', () => {
+  assert.deepEqual(
+    Object.keys(baza.services).sort(),
+    [...USLUGI, ...USLUGI_BEZ_HEALTHCHECK, ...USLUGI_JEDNORAZOWE].sort(),
+  )
 })
 
 for (const nazwa of USLUGI) {
@@ -57,9 +62,20 @@ for (const nazwa of USLUGI_BEZ_HEALTHCHECK) {
   })
 }
 
+for (const nazwa of USLUGI_JEDNORAZOWE) {
+  test(`usługa jednorazowa ${nazwa} ma limit pamięci, restart on-failure i logowanie`, () => {
+    const usluga = baza.services[nazwa]
+    assert.ok(usluga?.mem_limit, `brak mem_limit w usłudze ${nazwa}`)
+    assert.match(String(usluga?.restart ?? ''), /^on-failure/)
+    assert.equal(usluga?.logging?.driver, 'json-file')
+    assert.equal(usluga?.logging?.options?.['max-size'], '10m')
+    assert.ok(!usluga?.ports, `usługa ${nazwa} nie może publikować portów`)
+  })
+}
+
 test('w bazie TYLKO caddy publikuje porty', () => {
   assert.ok((baza.services.caddy?.ports ?? []).length > 0, 'caddy ma publikować porty')
-  for (const nazwa of ['api', 'web', 'admin', ...USLUGI_BEZ_HEALTHCHECK]) {
+  for (const nazwa of ['api', 'web', 'admin', ...USLUGI_BEZ_HEALTHCHECK, ...USLUGI_JEDNORAZOWE]) {
     assert.ok(!baza.services[nazwa]?.ports, `usługa ${nazwa} nie może publikować portów w bazie`)
   }
 })

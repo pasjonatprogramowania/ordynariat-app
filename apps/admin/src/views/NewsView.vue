@@ -44,18 +44,21 @@ const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 const chat = useAdminChatStore()
 const announcing = ref<string | null>(null)
 const preview = ref<NewsItem | null>(null)
+const fileToken = ref('')
 
 /** Podgląd aktualności: zdjęcie i załącznik ze storage albo z URL. */
 const storedUrl = (item: NewsItem | null, field: 'image' | 'file'): string => {
   if (!item) return ''
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   const filename = field === 'image' ? item.image : item.file
-  if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename, adminClient.authToken)
+  if (filename && base) return buildFileUrl(base, COLLECTIONS.news, item.id, filename, fileToken.value)
   return (field === 'image' ? item.imageUrl : item.fileUrl) || ''
 }
 const previewImage = computed(() => storedUrl(preview.value, 'image'))
 const previewFile = computed(() => storedUrl(preview.value, 'file'))
-const isPreviewImage = (url: string): boolean => /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(url)
+const cleanMediaUrl = (url: string): string => url.split(/[?#]/)[0] ?? ''
+const isPreviewImage = (url: string): boolean => /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(cleanMediaUrl(url))
+const isPreviewPdf = (url: string): boolean => /\.pdf$/i.test(cleanMediaUrl(url))
 
 /**
  * Integracja Aktualności ↔ czat (Z-24/A): przypina ogłoszenie w pokoju
@@ -156,13 +159,18 @@ const fetchList = async (): Promise<void> => {
   selected.value = []
   resetProgressive()
   try {
+    const tokenPromise =
+      typeof adminClient.ensureFileToken === 'function'
+        ? adminClient.ensureFileToken().catch(() => '')
+        : Promise.resolve('')
     const load = () =>
       adminRepos.news.listPage(pilgrimageId.value, {
         page: pagination.value.page,
         perPage: pagination.value.rowsPerPage,
         ...(sortParam() ? { sort: sortParam() } : {}),
       })
-    let result = await load()
+    let [result, nextFileToken] = await Promise.all([load(), tokenPromise])
+    fileToken.value = nextFileToken
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return
@@ -682,7 +690,7 @@ useRefreshOnResume(() => {
                 style="max-width: 100%; border-radius: 12px"
               />
               <iframe
-                v-else-if="/\.pdf$/i.test(previewFile)"
+                v-else-if="isPreviewPdf(previewFile)"
                 :src="previewFile"
                 title="Podgląd załącznika PDF"
                 style="width: 100%; height: 60vh; border: 0; border-radius: 12px"

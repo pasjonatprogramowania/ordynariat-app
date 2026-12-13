@@ -3,6 +3,7 @@
  * (localStorage) — nigdy w PocketBase, logach ani kolejce offline.
  */
 import { z } from 'zod'
+import { DEFAULT_ASSISTANT_LOCAL_MODEL, type AssistantLocalModelKey } from './localModels.js'
 
 /** Zmiana treści ostrzeżenia o wysyłce danych = nowa wersja = ponowna zgoda. */
 export const ASSISTANT_CONSENT_VERSION = '2026-12-05-v1'
@@ -15,6 +16,8 @@ export interface AssistantSettings {
   apiKey: string
   model: string
   consentVersion: string
+  /** Model w telefonie (ADR-0082). */
+  localModel: AssistantLocalModelKey
   cloudflareConsentVersion?: string
 }
 
@@ -23,6 +26,7 @@ export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
   apiKey: '',
   model: DEFAULT_OPENROUTER_MODEL,
   consentVersion: '',
+  localModel: DEFAULT_ASSISTANT_LOCAL_MODEL,
 }
 
 const settingsSchema = z.object({
@@ -36,6 +40,7 @@ const settingsSchema = z.object({
     .max(200)
     .transform((s) => s.trim() || DEFAULT_OPENROUTER_MODEL),
   consentVersion: z.string().max(40),
+  localModel: z.enum(['small', 'standard', 'medium']).catch(DEFAULT_ASSISTANT_LOCAL_MODEL),
   cloudflareConsentVersion: z.string().max(40).optional(),
 })
 

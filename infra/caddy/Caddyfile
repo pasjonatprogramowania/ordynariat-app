@@ -101,6 +101,17 @@
 
 	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
 	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
+	# Lustro modeli (ADR-0081). Pliki niezmienne dla danej ścieżki w manifeście;
+	# brak pliku = 404, przeglądarka pobiera wtedy z Hugging Face. `.part` to
+	# pobieranie w toku — nigdy nie serwowane.
+	handle_path /models/* {
+		@partial path *.part
+		respond @partial 404
+		root * /srv/models
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
 	handle /api/* {
 		# Demo za basic-auth: przeglądarka wysyła Authorization: Basic, a PocketBase
 		# potrzebuje tam własnego tokenu. Frontend wysyła token w X-PB-Token,

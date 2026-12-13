@@ -69,6 +69,7 @@ vi.mock('@/composables/useResponsiveTable', async () => {
 vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => sessionState,
   adminRepos: repos,
+  adminClient: { authToken: '', ensureFileToken: vi.fn(async () => 'file-tok-123') },
 }))
 
 vi.mock('@/stores/adminContext', () => ({

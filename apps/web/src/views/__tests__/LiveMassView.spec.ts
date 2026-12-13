@@ -31,12 +31,15 @@ interface Subtitle {
 
 interface LiveMockRefs {
   status: Ref<LiveStatus>
+  activeStage: Ref<'loading-stt' | 'loading-mt' | 'transcribing' | 'translating' | null>
+  error: Ref<string>
   subtitles: Ref<Subtitle[]>
 }
 
 const harness = vi.hoisted(() => ({
   refs: null as unknown as LiveMockRefs,
   checkModels: vi.fn(),
+  downloadModels: vi.fn(),
   start: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
@@ -48,6 +51,8 @@ vi.mock('@/composables/useLiveTranslation', async () => {
   const { computed, ref } = await import('vue')
   const refs: LiveMockRefs = {
     status: ref<LiveStatus>('idle'),
+    activeStage: ref(null),
+    error: ref(''),
     subtitles: ref<Subtitle[]>([]),
   }
   harness.refs = refs
@@ -58,6 +63,7 @@ vi.mock('@/composables/useLiveTranslation', async () => {
   return {
     useLiveTranslation: () => ({
       status: refs.status,
+      activeStage: refs.activeStage,
       subtitles: refs.subtitles,
       isSessionActive,
       isBusy,
@@ -65,7 +71,7 @@ vi.mock('@/composables/useLiveTranslation', async () => {
       downloadStage: ref(null),
       downloadFile: ref(''),
       downloadProgress: ref(0),
-      error: ref(''),
+      error: refs.error,
       sourceLang: ref('fr'),
       fontScale: ref(1),
       showOriginal: ref(false),
@@ -74,7 +80,7 @@ vi.mock('@/composables/useLiveTranslation', async () => {
       droppedCount: ref(0),
       wakeLockActive: ref(false),
       checkModels: harness.checkModels,
-      downloadModels: vi.fn(),
+      downloadModels: harness.downloadModels,
       clearModels: vi.fn(),
       start: harness.start,
       pause: harness.pause,
@@ -191,6 +197,31 @@ describe('LiveMassView', () => {
     const paused = mountView()
 
     expect(paused.find('[data-testid="live-mass-resume-btn"]').classes()).toContain('q-btn--outline')
+  })
+
+  it('pokazuje podetap ładowania Whisper/tłumacza, aktywne rozpoznawanie mowy i przycisk ponowienia błędu', async () => {
+    harness.refs.status.value = 'loading'
+    harness.refs.activeStage.value = 'loading-stt'
+    const wrapper = mountView()
+
+    const loadingCard = wrapper.get('[data-testid="live-mass-loading"]')
+    expect(loadingCard.text()).toContain(i18n.global.t('liveMass.stageLoadingStt'))
+    expect(loadingCard.text()).toContain(i18n.global.t('liveMass.etaLoading'))
+
+    harness.refs.status.value = 'listening'
+    harness.refs.activeStage.value = 'transcribing'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="live-mass-processing"]').text()).toContain(
+      i18n.global.t('liveMass.stageTranscribing'),
+    )
+
+    harness.refs.status.value = 'error'
+    harness.refs.activeStage.value = null
+    harness.refs.error.value = 'Nie udało się wczytać modeli mszy.'
+    await flushPromises()
+
+    await wrapper.get('[data-testid="live-mass-retry-btn"]').trigger('click')
+    expect(harness.start).toHaveBeenCalled()
   })
 
   it('renderuje wybór rozmiaru lokalnego Whispera i tryb dostawcy bez automatycznego pobierania', () => {

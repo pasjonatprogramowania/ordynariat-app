@@ -76,11 +76,13 @@ const moveTitle = computed(
   () => `${t('bulk.moveTitle')} — ${t('bulk.selected', { count: selected.value.length })}`,
 )
 
+const fileToken = ref('')
+
 /** Plik ze storage (ADR-0038) ma pierwszeństwo przed linkiem zewnętrznym. */
 const docHref = (doc: PilgrimageDocument): string | undefined => {
   const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
   if (doc.file && base)
-    return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, adminClient.authToken)
+    return buildFileUrl(base, COLLECTIONS.pilgrimageDocuments, doc.id, doc.file, fileToken.value)
   return doc.fileUrl
 }
 
@@ -106,13 +108,18 @@ const fetchList = async (): Promise<void> => {
   selected.value = []
   resetProgressive()
   try {
+    const tokenPromise =
+      typeof adminClient.ensureFileToken === 'function'
+        ? adminClient.ensureFileToken().catch(() => '')
+        : Promise.resolve('')
     const load = () =>
       adminRepos.documents.listPage(pilgrimageId.value, {
         page: pagination.value.page,
         perPage: pagination.value.rowsPerPage,
         ...(sortParam() ? { sort: sortParam() } : {}),
       })
-    let result = await load()
+    let [result, nextFileToken] = await Promise.all([load(), tokenPromise])
+    fileToken.value = nextFileToken
     if (!result.ok) {
       error.value = result.error.message || t('common.error')
       return

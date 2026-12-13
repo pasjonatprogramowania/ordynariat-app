@@ -86,6 +86,7 @@ test('Cloudflare AI: asystent, msza na żywo i tłumacz z fallbackiem oraz bez w
 
   // 1. Asystent: zgoda ZDR -> odpowiedź -> 429 fallback
   await page.goto('/asystent')
+  await page.getByTestId('assistant-provider').click()
   await page.getByTestId('assistant-use-cloudflare').click()
   await expect(page.getByTestId('assistant-cf-consent-warning')).toContainText('Zero Data Retention')
   await page.getByTestId('assistant-cf-consent-checkbox').click()
