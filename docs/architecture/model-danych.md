@@ -520,6 +520,14 @@ Jeden rekord `{ anonymous_enabled: bool }`; odczyt publiczny, zapis admin.
 Brak rekordu oznacza `false` (opinia domyślnie wyłączona). Administrator
 włącza ją, tworząc lub edytując rekord w panelu PocketBase.
 
+### 3.21 `ai_provider_settings` — konfiguracja providera AI po stronie serwera (ADR-0080)
+
+Kolekcja wewnętrzna (`listRule`/`viewRule`/`createRule`/`updateRule`/`deleteRule` = `null`, brak dostępu przez REST klienta).
+Przechowuje po jednym rekordzie per `provider` (np. `cloudflare`): `enabled` (bool), `account_id` (text),
+`api_token_enc` (text, `hidden: true`, szyfrowany AES-256-GCM przez `$security.encrypt`), `api_token_mask` (text, np. `cf_***1234`),
+`chat_model`, `chat_fallback_model`, `stt_model`, `ocr_model`, `updated_by`. Odczyt maskowany oraz zapis wyłącznie przez
+endpointy hooka `cloudflareAi.pb.js` dla roli `admin` / superadmina.
+
 ## 4. Reguły dostępu (API rules)
 
 Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-05`).
@@ -562,7 +570,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji e0583e4 2026-12-05 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji aaea648 2026-12-13 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -580,6 +588,20 @@ erDiagram
         number record_count
         autodate updated
         relation user "-> users"
+    }
+    ai_provider_settings {
+        text account_id
+        text api_token_enc
+        text api_token_mask
+        text chat_fallback_model
+        text chat_model
+        autodate created
+        bool enabled
+        text ocr_model
+        text provider "wymagane"
+        text stt_model
+        autodate updated
+        text updated_by
     }
     chat_attendance_checks {
         relation created_by "-> users"
@@ -1222,6 +1244,18 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
 | access_logs.user | relation | tak | 12 mies. |
+| ai_provider_settings.account_id | text | nie | brak danych osobowych |
+| ai_provider_settings.api_token_enc | text | nie | brak danych osobowych |
+| ai_provider_settings.api_token_mask | text | nie | brak danych osobowych |
+| ai_provider_settings.chat_fallback_model | text | nie | brak danych osobowych |
+| ai_provider_settings.chat_model | text | nie | brak danych osobowych |
+| ai_provider_settings.created | autodate | nie | brak danych osobowych |
+| ai_provider_settings.enabled | bool | nie | brak danych osobowych |
+| ai_provider_settings.ocr_model | text | nie | brak danych osobowych |
+| ai_provider_settings.provider | text | nie | brak danych osobowych |
+| ai_provider_settings.stt_model | text | nie | brak danych osobowych |
+| ai_provider_settings.updated | autodate | nie | brak danych osobowych |
+| ai_provider_settings.updated_by | text | nie | brak danych osobowych |
 | chat_attendance_checks.created_by | relation | nie | brak danych osobowych |
 | chat_attendance_checks.deadline | date | nie | brak danych osobowych |
 | chat_attendance_checks.message | text | nie | brak danych osobowych |

@@ -49,6 +49,7 @@ export interface RequestOptions {
   tokenHeader?: string
   query?: Record<string, string | number | boolean | undefined>
   timeout?: number
+  signal?: AbortSignal
   /** Dodatkowe nagłówki, np. `X-Idempotency-Key` dla kolejki offline. */
   headers?: Record<string, string>
   /**
@@ -158,6 +159,11 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
     )
   }
   const controller = new AbortController()
+  const onExternalAbort = (): void => controller.abort()
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort()
+    else options.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
   const timer = setTimeout(() => controller.abort(), options.timeout ?? REQUEST_TIMEOUT)
   try {
     const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData
@@ -192,6 +198,7 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
     throw new ApiError('Brak połączenia z internetem. Spróbuj ponownie.', 0, 'network', 0, '', '', true)
   } finally {
     clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onExternalAbort)
   }
 }
 

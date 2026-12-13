@@ -1,8 +1,11 @@
 <script setup lang="ts">
 /** Ustawienia panelu: motyw, rozmiar tekstu i wersja (odpowiednik ustawień pielgrzyma, tylko lokalne). */
 import { computed, ref } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { Dark } from 'quasar'
+import CloudflareAiSettingsCard from '@/components/CloudflareAiSettingsCard.vue'
+import { useAdminSessionStore } from '@/stores/adminSession'
 import {
   FONT_SCALES,
   applyAdminTextScale,
@@ -39,6 +42,11 @@ const setFontScale = (value: number): void => {
 
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
 const themeLabel = computed(() => (dark.value ? t('settings.themeDark') : t('settings.themeLight')))
+const canManageCloudflare = computed(() => {
+  if (!getActivePinia()) return false
+  const session = useAdminSessionStore()
+  return session.isAdmin || session.isSuperadmin
+})
 
 applyTheme()
 applyTextScale()
@@ -82,5 +90,7 @@ applyTextScale()
         />
       </div>
     </q-card>
+
+    <CloudflareAiSettingsCard v-if="canManageCloudflare" />
   </div>
 </template>

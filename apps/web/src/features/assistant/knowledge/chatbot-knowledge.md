@@ -231,9 +231,9 @@ Inaczej mówiąc: PDF, plik, wydruk, papiery.
 
 route: /tlumacz
 
-Tłumacz przetłumaczy zdjęcie, PDF albo tekst bez internetu. Najpierw trzeba jednorazowo pobrać modele, a to wymaga internetu.
+Tłumacz przetłumaczy zdjęcie, PDF albo tekst. Zalogowany użytkownik z zasięgiem może korzystać z trybu „Chmura (Cloudflare AI)” po zaznaczeniu zgody, albo przełączyć się na tryb „Lokalnie (offline)” bez internetu (po pobraniu modeli).
 
-### Jak pobrać modele
+### Jak pobrać modele offline
 
 1. Otwórz menu i wybierz „Tłumacz offline”.
 2. W części „Modele offline” dotknij „Pobierz modele”. Aplikacja podaje rozmiar pobierania.
@@ -261,7 +261,7 @@ Inaczej mówiąc: tłumacz, skan, zdjęcie dokumentu.
 
 route: /asystent
 
-Asystent odpowiada na pytania o aplikację. Wymaga zalogowania. Domyślnie działa w tym telefonie. Możesz też przełączyć go na OpenRoutera, czyli usługę w internecie.
+Asystent odpowiada na pytania o aplikację. Wymaga zalogowania. Domyślnie działa w tym telefonie. Możesz też przełączyć go na „Użyj Cloudflare AI (chmura)” albo na OpenRoutera (usługi w internecie).
 
 ### Asystent w tym telefonie
 
@@ -270,6 +270,12 @@ Asystent odpowiada na pytania o aplikację. Wymaga zalogowania. Domyślnie dzia�
 3. Gdy model jest gotowy, wpisz pytanie w „Twoje pytanie” i dotknij „Wyślij”.
 
 Rozmowa nie wychodzi z telefonu i działa też bez internetu. Na starszym telefonie odpowiedzi mogą być wolne i krótkie.
+
+### Przełączenie na Cloudflare AI
+
+1. Na stronie asystenta dotknij „Użyj Cloudflare AI (chmura)”.
+2. Zapoznaj się z informacją o ZDR i zaznacz „Rozumiem i zgadzam się na wysyłanie pytań do Cloudflare Workers AI (ZDR, bez trenowania)”.
+3. Dotknij „Włącz Cloudflare AI”. Tryb działa wyłącznie z internetem po zalogowaniu; przy braku zasięgu lub limicie wrócisz do modelu w telefonie.
 
 ### Przełączenie na OpenRoutera
 
@@ -427,13 +433,13 @@ Dysk to lista linków do materiałów zewnętrznych (dokumenty, nagrania, strony
 
 route: /msza
 
-Msza na żywo pokazuje na ekranie tłumaczenie mszy na język polski. Dźwięk nie jest wysyłany z telefonu, tłumaczenie działa na urządzeniu.
+Msza na żywo pokazuje na ekranie tłumaczenie mszy na język polski. Zalogowany użytkownik online może korzystać z trybu „Chmura (Cloudflare AI)” po wyrażeniu zgody, albo z trybu „Lokalnie (offline)”, gdzie dźwięk nie jest wysyłany z telefonu i dostępne są rozmiary modelu mowy.
 
 ### Jak włączyć napisy
 
 1. Otwórz stronę Msza.
-2. Przy pierwszym uruchomieniu pobierz modele mowy i tłumaczenia. Pobierają się tylko po Twoim kliknięciu.
-3. Włącz tryb na żywo. Przewinięcie ręczne zatrzymuje automatyczne przewijanie.
+2. W trybie lokalnym przy pierwszym uruchomieniu wybierz rozmiar w „Rozmiar lokalnego modelu mowy” i pobierz modele mowy i tłumaczenia. Pobierają się tylko po Twoim kliknięciu.
+3. Włącz tryb na żywo przyciskiem „Zacznij tłumaczenie”. Przewinięcie ręczne zatrzymuje automatyczne przewijanie.
 
 ### Bez zasięgu
 

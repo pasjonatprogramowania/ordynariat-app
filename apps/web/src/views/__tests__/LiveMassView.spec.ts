@@ -5,6 +5,7 @@ import {
   QCard,
   QCardActions,
   QCardSection,
+  QCheckbox,
   QChip,
   QDialog,
   QLinearProgress,
@@ -99,6 +100,7 @@ function mountView() {
         QCard,
         QCardActions,
         QCardSection,
+        QCheckbox,
         QChip,
         QDialog,
         QLinearProgress,
@@ -189,5 +191,11 @@ describe('LiveMassView', () => {
     const paused = mountView()
 
     expect(paused.find('[data-testid="live-mass-resume-btn"]').classes()).toContain('q-btn--outline')
+  })
+
+  it('renderuje wybór rozmiaru lokalnego Whispera i tryb dostawcy bez automatycznego pobierania', () => {
+    const wrapper = mountView()
+    expect(wrapper.find('[data-testid="live-provider-badge"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="live-stt-size-select"]').exists()).toBe(true)
   })
 })

@@ -1075,3 +1075,17 @@ Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_p
 - **Push:** worker wysyła wpisy z `chat_push_outbox` (per odbiorca, treść skrócona, retencja 24 h); odbiorcy z `chat_room_prefs.muted = true` są pomijani.
 
 Uwagi: reguły izolacji pokojów `direct` oraz dostępu do grup podlegają weryfikacji integracyjnej w `tests/integration/chat.test.mjs`.
+
+## 11. Cloudflare Workers AI (ADR-0080)
+
+### ai_provider_settings
+
+Kolekcja `ai_provider_settings` przechowuje konfigurację dostawcy AI (zaszyfrowany AES-256-GCM token API, Account ID i wybrane modele). Reguły API są **deny-all** dla klientów (`403`/`404`) — panel admina korzysta wyłącznie z endpointów `/api/ordynariat/admin/cloudflare-ai` (maskowany klucz, tylko rola `admin`/`superadmin`), a aplikacja pielgrzyma wywołuje `/api/ordynariat/ai/cloudflare/{status,chat,transcribe,ocr}`.
+
+```bash
+# api-example: ai-provider-settings-list
+# expected: 200
+# Kolekcja wewnętrzna (deny-all dla klientów); token superusera omija reguły.
+curl -sS "$BASE/api/collections/ai_provider_settings/records?perPage=10" \
+  --oauth2-bearer "$TOKEN"
+```

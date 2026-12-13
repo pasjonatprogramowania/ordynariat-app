@@ -16,6 +16,7 @@ import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_LANGUAGES,
+  type AiExecutionProvider,
   type TranslatorLangCode,
 } from '@ordynariat/shared'
 import { useClipboard } from '@ordynariat/ui'
@@ -24,6 +25,7 @@ import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
+const translator = useLocalTranslator()
 const {
   status,
   modelsReady,
@@ -48,7 +50,22 @@ const {
   setVerifyEnabled,
   downloadVerifier,
   clearVerifier,
-} = useLocalTranslator()
+} = translator
+const providerPreference = translator.providerPreference ?? ref<AiExecutionProvider>('auto')
+const activeProvider = translator.activeProvider ?? computed<'cloudflare' | 'local'>(() => 'local')
+const cloudflareAvailable = translator.cloudflareAvailable ?? ref(false)
+const cloudflareConsent = translator.cloudflareConsent ?? ref(false)
+const fallbackNotice = translator.fallbackNotice ?? ref('')
+const setProviderPreference =
+  translator.setProviderPreference ?? ((pref: AiExecutionProvider) => (providerPreference.value = pref))
+const acceptCloudflareConsent = translator.acceptCloudflareConsent ?? (() => (cloudflareConsent.value = true))
+const revokeCloudflareConsent =
+  translator.revokeCloudflareConsent ?? (() => (cloudflareConsent.value = false))
+
+const onConsentToggle = (val: boolean): void => {
+  if (val) acceptCloudflareConsent()
+  else revokeCloudflareConsent()
+}
 
 // Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0073).
 const downloads = useModelDownloadsStore()
@@ -124,7 +141,9 @@ const filterTarget = languageFilter(targetOptions)
 
 const canRun = computed(
   () =>
-    modelsReady.value && !isBusy.value && (selectedFile.value !== null || manualText.value.trim().length > 0),
+    (activeProvider.value === 'cloudflare' ? cloudflareConsent.value : modelsReady.value) &&
+    !isBusy.value &&
+    (selectedFile.value !== null || manualText.value.trim().length > 0),
 )
 
 const runButtonLabel = computed(() =>
@@ -204,6 +223,73 @@ const copyResult = async (): Promise<void> => {
           :to="{ name: 'msza' }"
         />
       </div>
+    </q-banner>
+
+    <q-card bordered flat class="q-mb-md" data-testid="translator-provider-card">
+      <q-card-section>
+        <div class="row items-center justify-between q-gutter-sm q-mb-sm">
+          <div class="text-subtitle1 text-weight-medium">{{ t('translator.providerTitle') }}</div>
+          <q-chip
+            :color="activeProvider === 'cloudflare' ? 'primary' : 'grey-7'"
+            text-color="white"
+            :icon="activeProvider === 'cloudflare' ? 'mdi-cloud-outline' : 'mdi-phone'"
+            data-testid="translator-provider-badge"
+          >
+            {{ activeProvider === 'cloudflare' ? t('liveMass.badgeCloud') : t('liveMass.badgeLocal') }}
+          </q-chip>
+        </div>
+
+        <div class="row q-gutter-sm q-mb-sm">
+          <q-btn
+            :outline="providerPreference !== 'auto'"
+            :unelevated="providerPreference === 'auto'"
+            color="primary"
+            no-caps
+            class="utd-translator-action"
+            :disable="isBusy"
+            :label="t('liveMass.providerAuto')"
+            data-testid="translator-provider-auto"
+            @click="setProviderPreference('auto')"
+          />
+          <q-btn
+            :outline="providerPreference !== 'local'"
+            :unelevated="providerPreference === 'local'"
+            color="primary"
+            no-caps
+            class="utd-translator-action"
+            :disable="isBusy"
+            :label="t('liveMass.providerLocal')"
+            data-testid="translator-provider-local"
+            @click="setProviderPreference('local')"
+          />
+        </div>
+
+        <p v-if="!cloudflareAvailable" class="text-caption q-mb-none" data-testid="translator-provider-hint">
+          {{ t('translator.providerLocalHint') }}
+        </p>
+
+        <div v-if="activeProvider === 'cloudflare'" class="q-mt-sm">
+          <p class="text-body2 q-mb-xs" data-testid="translator-cf-zdr-notice">
+            {{ t('translator.cloudflareNotice') }}
+          </p>
+          <q-checkbox
+            :model-value="cloudflareConsent"
+            class="utd-translator-action"
+            :label="t('translator.cloudflareConsentLabel')"
+            data-testid="translator-cf-consent-checkbox"
+            @update:model-value="onConsentToggle"
+          />
+        </div>
+      </q-card-section>
+    </q-card>
+
+    <q-banner
+      v-if="fallbackNotice"
+      class="bg-warning text-dark q-mb-md"
+      role="status"
+      data-testid="translator-fallback-banner"
+    >
+      {{ fallbackNotice }}
     </q-banner>
 
     <q-card bordered flat class="q-mb-md" data-testid="translator-models-card">
@@ -467,7 +553,7 @@ const copyResult = async (): Promise<void> => {
           @click="runTranslation"
         />
 
-        <p v-if="!modelsReady" class="text-caption q-mt-sm q-mb-none">
+        <p v-if="activeProvider === 'local' && !modelsReady" class="text-caption q-mt-sm q-mb-none">
           {{ t('translator.downloadFirstHint') }}
         </p>
 

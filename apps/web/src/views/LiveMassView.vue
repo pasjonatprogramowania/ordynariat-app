@@ -7,12 +7,19 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LIVE_MODELS_ESTIMATED_MB, type LiveSourceLang } from '@ordynariat/shared'
+import {
+  LIVE_MODELS_ESTIMATED_MB,
+  LOCAL_STT_MODELS,
+  type AiExecutionProvider,
+  type LiveSourceLang,
+  type LocalSttSize,
+} from '@ordynariat/shared'
 import { useLiveTranslation } from '@/composables/useLiveTranslation'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
+const live = useLiveTranslation()
 const {
   status,
   modelsReady,
@@ -39,11 +46,30 @@ const {
   toggleOriginal,
   scrollToLatest,
   handleScroll,
-} = useLiveTranslation()
+} = live
+const fallbackNotice = live.fallbackNotice ?? ref('')
+const sttSize = live.sttSize ?? ref<LocalSttSize>('fast')
+const selectedSttModel =
+  live.selectedSttModel ?? computed(() => LOCAL_STT_MODELS[sttSize.value] ?? LOCAL_STT_MODELS.fast)
+const providerPreference = live.providerPreference ?? ref<AiExecutionProvider>('auto')
+const activeProvider = live.activeProvider ?? computed<'cloudflare' | 'local'>(() => 'local')
+const cloudflareAvailable = live.cloudflareAvailable ?? ref(false)
+const cloudflareConsent = live.cloudflareConsent ?? ref(false)
+const setSttSize = live.setSttSize ?? ((size: LocalSttSize) => (sttSize.value = size))
+const setProviderPreference =
+  live.setProviderPreference ?? ((pref: AiExecutionProvider) => (providerPreference.value = pref))
+const acceptCloudflareConsent = live.acceptCloudflareConsent ?? (() => (cloudflareConsent.value = true))
+const revokeCloudflareConsent = live.revokeCloudflareConsent ?? (() => (cloudflareConsent.value = false))
 
-// Karta modeli zwija się po pobraniu; użytkownik może ją rozwinąć (zmiana języka, usuwanie).
+// Karta modeli zwija się po pobraniu lub gdy aktywny jest tryb Cloudflare (nie blokuje ekranu).
 const modelsExpanded = ref(true)
-watch(modelsReady, (ready) => (modelsExpanded.value = !ready), { immediate: true })
+watch(
+  [modelsReady, activeProvider],
+  ([ready, provider]) => {
+    modelsExpanded.value = provider === 'cloudflare' ? false : !ready
+  },
+  { immediate: true },
+)
 
 // Pobieranie modeli żyje w store i trwa po zmianie zakładki (ADR-0073).
 const downloads = useModelDownloadsStore()
@@ -60,6 +86,39 @@ const languageOptions: { value: LiveSourceLang; label: string }[] = [
   { value: 'de', label: polishNames.of('de') ?? 'niemiecki' },
   { value: 'es', label: polishNames.of('es') ?? 'hiszpański' },
 ]
+
+const providerOptions = computed(() => [
+  { value: 'auto' as const, label: t('liveMass.providerAuto') },
+  { value: 'local' as const, label: t('liveMass.providerLocal') },
+])
+
+const sttSizeOptions = computed(() => [
+  {
+    value: 'fast' as const,
+    label: t('liveMass.sttFast', { mb: LOCAL_STT_MODELS.fast.estimatedMb }),
+  },
+  {
+    value: 'accurate' as const,
+    label: t('liveMass.sttAccurate', { mb: LOCAL_STT_MODELS.accurate.estimatedMb }),
+  },
+  {
+    value: 'precise' as const,
+    label: t('liveMass.sttPrecise', { mb: LOCAL_STT_MODELS.precise.estimatedMb }),
+  },
+])
+
+const estimatedDownloadMb = computed(() => selectedSttModel.value.estimatedMb + 455)
+const canStartLive = computed(
+  () =>
+    (activeProvider.value === 'cloudflare' ? cloudflareConsent.value : modelsReady.value) &&
+    !isSessionActive.value &&
+    status.value !== 'loading',
+)
+
+function onConsentToggle(val: boolean): void {
+  if (val) acceptCloudflareConsent()
+  else revokeCloudflareConsent()
+}
 
 const latest = computed(() => subtitles.value[subtitles.value.length - 1] ?? null)
 const statusLabel = computed(() => {
@@ -104,6 +163,87 @@ onMounted(checkModels)
 
 <template>
   <div class="q-layout-padding utd-live">
+    <q-card bordered flat class="q-mb-md" data-testid="live-provider-card">
+      <q-card-section>
+        <div class="row items-center justify-between q-gutter-sm q-mb-sm">
+          <div class="text-subtitle1 text-weight-medium">{{ t('liveMass.providerTitle') }}</div>
+          <q-chip
+            :color="activeProvider === 'cloudflare' ? 'primary' : 'grey-7'"
+            text-color="white"
+            :icon="activeProvider === 'cloudflare' ? 'mdi-cloud-outline' : 'mdi-phone'"
+            data-testid="live-provider-badge"
+          >
+            {{ activeProvider === 'cloudflare' ? t('liveMass.badgeCloud') : t('liveMass.badgeLocal') }}
+          </q-chip>
+        </div>
+
+        <q-select
+          :model-value="providerPreference"
+          outlined
+          emit-value
+          map-options
+          class="q-mb-sm"
+          :options="providerOptions"
+          :label="t('liveMass.providerSelect')"
+          :disable="isSessionActive || isBusy"
+          data-testid="live-provider-select"
+          @update:model-value="(val: AiExecutionProvider) => setProviderPreference(val)"
+        />
+
+        <p v-if="!cloudflareAvailable" class="text-caption q-mb-none" data-testid="live-provider-hint">
+          {{ t('liveMass.providerLocalHint') }}
+        </p>
+
+        <div v-if="activeProvider === 'cloudflare'" class="q-mt-sm">
+          <p class="text-body2 q-mb-xs" data-testid="live-cf-zdr-notice">
+            {{ t('liveMass.cloudflareNotice') }}
+          </p>
+          <q-checkbox
+            :model-value="cloudflareConsent"
+            class="utd-live-toggle"
+            :label="t('liveMass.cloudflareConsentLabel')"
+            data-testid="live-cf-consent-checkbox"
+            @update:model-value="onConsentToggle"
+          />
+        </div>
+
+        <q-select
+          v-model="sourceLang"
+          outlined
+          emit-value
+          map-options
+          class="q-mt-sm"
+          :options="languageOptions"
+          :label="t('liveMass.sourceLang')"
+          :disable="isSessionActive || isBusy"
+          data-testid="live-mass-source-lang"
+        />
+      </q-card-section>
+
+      <q-card-actions v-if="activeProvider === 'cloudflare'" class="q-px-md q-pb-md q-gutter-sm">
+        <q-btn
+          v-if="!isSessionActive && status !== 'loading'"
+          color="primary"
+          no-caps
+          icon="mdi-microphone"
+          class="utd-live-toggle"
+          :label="t('liveMass.start')"
+          :disable="isBusy || !canStartLive"
+          data-testid="live-mass-start-btn"
+          @click="start"
+        />
+      </q-card-actions>
+    </q-card>
+
+    <q-banner
+      v-if="fallbackNotice"
+      class="bg-warning text-dark q-mb-md"
+      role="status"
+      data-testid="live-fallback-banner"
+    >
+      {{ fallbackNotice }}
+    </q-banner>
+
     <q-card bordered flat class="q-mb-md" data-testid="live-mass-models-card">
       <q-card-section>
         <div class="row items-center justify-between q-gutter-sm">
@@ -130,21 +270,29 @@ onMounted(checkModels)
         </div>
         <div v-show="modelsExpanded" data-testid="live-mass-models-details">
           <p class="text-body2 q-mt-sm q-mb-none">
-            {{ t('liveMass.modelsHint', { size: LIVE_MODELS_ESTIMATED_MB }) }}
+            {{ t('liveMass.modelsHint', { size: estimatedDownloadMb || LIVE_MODELS_ESTIMATED_MB }) }}
           </p>
           <p class="text-caption q-mt-xs q-mb-none">{{ t('liveMass.privacy') }}</p>
 
           <q-select
-            v-model="sourceLang"
+            :model-value="sttSize"
             outlined
             emit-value
             map-options
             class="q-mt-md"
-            :options="languageOptions"
-            :label="t('liveMass.sourceLang')"
+            :options="sttSizeOptions"
+            :label="t('liveMass.sttSizeLabel')"
             :disable="isSessionActive || isBusy"
-            data-testid="live-mass-source-lang"
+            data-testid="live-stt-size-select"
+            @update:model-value="(val: LocalSttSize) => setSttSize(val)"
           />
+          <p
+            v-if="selectedSttModel.requiresHighMemory"
+            class="text-caption text-warning q-mt-xs q-mb-none"
+            data-testid="live-stt-ram-warning"
+          >
+            {{ t('liveMass.sttHighRamWarning') }}
+          </p>
         </div>
 
         <ModelDownloadControls
@@ -176,7 +324,7 @@ onMounted(checkModels)
           @click="confirmClear = true"
         />
         <q-btn
-          v-if="modelsReady && !isSessionActive && status !== 'loading'"
+          v-if="activeProvider === 'local' && modelsReady && !isSessionActive && status !== 'loading'"
           color="primary"
           no-caps
           icon="mdi-microphone"
@@ -211,7 +359,7 @@ onMounted(checkModels)
       {{ error }}
     </q-banner>
     <q-banner
-      v-else-if="!modelsReady && !downloadShown"
+      v-else-if="activeProvider === 'local' && !modelsReady && !downloadShown"
       class="bg-warning text-white q-mb-md"
       role="status"
       data-testid="live-mass-missing-banner"

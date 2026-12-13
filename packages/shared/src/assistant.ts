@@ -8,13 +8,14 @@ import { z } from 'zod'
 export const ASSISTANT_CONSENT_VERSION = '2026-12-05-v1'
 export const DEFAULT_OPENROUTER_MODEL = 'openrouter/auto'
 
-export type AssistantMode = 'local' | 'openrouter'
+export type AssistantMode = 'local' | 'openrouter' | 'cloudflare'
 
 export interface AssistantSettings {
   mode: AssistantMode
   apiKey: string
   model: string
   consentVersion: string
+  cloudflareConsentVersion?: string
 }
 
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
@@ -25,7 +26,7 @@ export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
 }
 
 const settingsSchema = z.object({
-  mode: z.enum(['local', 'openrouter']),
+  mode: z.enum(['local', 'openrouter', 'cloudflare']),
   apiKey: z
     .string()
     .max(500)
@@ -35,6 +36,7 @@ const settingsSchema = z.object({
     .max(200)
     .transform((s) => s.trim() || DEFAULT_OPENROUTER_MODEL),
   consentVersion: z.string().max(40),
+  cloudflareConsentVersion: z.string().max(40).optional(),
 })
 
 /** Odczyt zapisu z urządzenia; cokolwiek niepoprawnego daje ustawienia domyślne. */
@@ -53,6 +55,25 @@ export function parseAssistantSettings(raw: string | null): AssistantSettings {
 /** OpenRouter wolno wywołać tylko w trybie OpenRouter, z kluczem i aktualną zgodą. */
 export function openRouterReady(s: AssistantSettings): boolean {
   return s.mode === 'openrouter' && s.apiKey.trim() !== '' && s.consentVersion === ASSISTANT_CONSENT_VERSION
+}
+
+/** Cloudflare Workers AI wolno wywołać tylko w trybie cloudflare, po zalogowaniu, online, ze zgodą i aktywną konfiguracją serwera. */
+export function cloudflareAssistantReady(
+  s: AssistantSettings,
+  ctx: {
+    isAuthenticated: boolean
+    isOnline: boolean
+    serverAvailable: boolean
+    expectedConsentVersion: string
+  },
+): boolean {
+  return (
+    s.mode === 'cloudflare' &&
+    ctx.isAuthenticated &&
+    ctx.isOnline &&
+    ctx.serverAvailable &&
+    s.cloudflareConsentVersion === ctx.expectedConsentVersion
+  )
 }
 
 /** Wywołanie narzędzia w formacie szablonu Qwen3 (`tool_calls` w wiadomości asystenta). */

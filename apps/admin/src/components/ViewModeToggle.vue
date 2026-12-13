@@ -2,7 +2,7 @@
 /**
  * Przełącznik trybu widoku panelu: edycja albo podgląd uczestnika (issue #337).
  * Widoczny w nagłówku każdego ekranu roboczego, więc organizator nie zgubi trybu.
- * Jeden przycisk pokazuje tryb, do którego przełączy (np. „Podgląd” w edycji).
+ * Przycisk pokazuje AKTUALNY tryb (np. „Podgląd” w podglądzie), a nie docelowy.
  */
 import { useI18n } from 'vue-i18n'
 import { QBtn } from 'quasar'
@@ -46,8 +46,9 @@ const onKeydown = (event: KeyboardEvent): void => {
       no-caps
       unelevated
       class="vm-action__btn"
-      :icon="props.modelValue === 'edit' ? 'mdi-eye-outline' : 'mdi-pencil-outline'"
-      :label="props.modelValue === 'edit' ? t('viewMode.preview') : t('viewMode.edit')"
+      :icon="props.modelValue === 'preview' ? 'mdi-eye-outline' : 'mdi-pencil-outline'"
+      :label="props.modelValue === 'preview' ? t('viewMode.preview') : t('viewMode.edit')"
+      :aria-pressed="props.modelValue === 'preview'"
       data-testid="admin-view-mode-switch"
       @click="select(props.modelValue === 'edit' ? 'preview' : 'edit')"
     />
