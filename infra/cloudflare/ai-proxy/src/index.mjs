@@ -255,7 +255,9 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
                 extractedText = String(parsed.extractedText || parsed.translatedText)
                 translatedText = String(parsed.translatedText || parsed.extractedText)
               }
-            } catch {}
+            } catch {
+              /* surowy tekst zamiast JSON */
+            }
             return json(200, { extractedText, translatedText, model }, headers)
           }
           if (sourceLang === targetLang) {

@@ -17,7 +17,9 @@ const mockServer = http.createServer(async (req, res) => {
   let body = {}
   try {
     body = raw ? JSON.parse(raw) : {}
-  } catch {}
+  } catch {
+    /* pusty lub niepoprawny JSON */
+  }
   lastAuthHeader = String(req.headers.authorization || '')
   mockCalls.push({ url: req.url, body })
 
@@ -85,7 +87,9 @@ async function api(method, path, token, body) {
   let parsed = null
   try {
     parsed = await r.json()
-  } catch {}
+  } catch {
+    /* pusta lub nie-JSON odpowiedź */
+  }
   return { status: r.status, body: parsed, rawText: JSON.stringify(parsed || '') }
 }
 
