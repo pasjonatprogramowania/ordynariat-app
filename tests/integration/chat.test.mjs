@@ -97,6 +97,53 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
     assert.equal(u1Rooms.body.items.length, 2, 'uczestnik widzi pokój pielgrzymki i swojej grupy')
     assert.equal(u2Rooms.body.items.length, 0, 'osoba spoza pielgrzymki nie widzi pokoi')
 
+    // Regresja: cudzy cancelled uczestnik nie moze ukrywac pokoi innym (reguly
+    // @collection z `status != "cancelled"` dzialaly globalnie w PocketBase).
+    const u3 = await loginAs(base, `chat-u3-${uid()}@example.com`)
+    const cancelledOther = await api('POST', '/api/collections/participants/records', su, {
+      user: u3.user.id,
+      pilgrimage: pilgrimage.id,
+      group: groupA.body.id,
+      first_name: 'Anna',
+      last_name: 'Anulowana',
+      email: u3.user.email,
+      phone: '600100201',
+      consent_processing: true,
+      consent_version: '2026-10-11-v1',
+      status: 'cancelled',
+    })
+    assert.equal(cancelledOther.status, 200)
+    const u1RoomsAfterCancel = await api(
+      'GET',
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(
+        `pilgrimage="${pilgrimage.id}"`,
+      )}&perPage=50`,
+      u1.token,
+    )
+    assert.equal(u1RoomsAfterCancel.body.items.length, 2, 'cudzy cancelled nie ukrywa pokoi u1')
+    // Kontrola negatywna: wlasny cancelled zabiera dostep (korelacja warunkow @collection).
+    const cancelOwn = await api('PATCH', `/api/collections/participants/records/${participant.body.id}`, su, {
+      status: 'cancelled',
+    })
+    assert.equal(cancelOwn.status, 200)
+    const u1RoomsCancelled = await api(
+      'GET',
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(
+        `pilgrimage="${pilgrimage.id}"`,
+      )}&perPage=50`,
+      u1.token,
+    )
+    assert.equal(u1RoomsCancelled.body.items.length, 0, 'wlasny cancelled ukrywa pokoje')
+    const restoreOwn = await api(
+      'PATCH',
+      `/api/collections/participants/records/${participant.body.id}`,
+      su,
+      {
+        status: 'confirmed',
+      },
+    )
+    assert.equal(restoreOwn.status, 200)
+
     const message = await api('POST', '/api/collections/chat_messages/records', u1.token, {
       room: pilgrimageRoom.id,
       ...(await enc(base, su, pilgrimageRoom.id, u1.user.id, 'm1')),

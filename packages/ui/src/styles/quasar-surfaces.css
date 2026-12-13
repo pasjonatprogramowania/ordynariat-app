@@ -881,6 +881,15 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   left: 0;
 }
 
+/* Bąbelek przy górnej krawędzi listy: picker pod bąbelek zamiast nad nim,
+   inaczej overflow kontenera scrolla przycina przyciski reakcji. */
+.chat-reaction-picker--below {
+  bottom: auto;
+  top: 100%;
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
 .chat-reaction-picker-btn {
   min-width: 44px;
   min-height: 44px;

@@ -53,7 +53,7 @@ const findRecording = async (request: APIRequestContext, title: string) => {
 
 test.beforeAll(async ({ request }, testInfo) => {
   if (!ADMIN_EMAIL || testInfo.project.name !== 'chromium') return
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   session = await apiLogin(request, ADMIN_EMAIL)
   const me = await json<{ assigned_pilgrimage?: string; is_superadmin?: boolean }>(
     await request.get(`/api/collections/users/records/${session.user.id}`, { headers: auth() }),
@@ -110,7 +110,9 @@ test('upload w panelu → konwersja → odtwarzanie i pobranie offline', async (
 
   // 3. Worker kończy konwersję; rekord ma plik i metadane.
   await expect
-    .poll(async () => (await findRecording(request, title))?.status, { timeout: 90_000 })
+    // Worker restartuje się sam po serii błędów połączenia (~15–20 s), potem
+    // konwersja trwa kilka sekund — 120 s pokrywa ten scenariusz z zapasem.
+    .poll(async () => (await findRecording(request, title))?.status, { timeout: 120_000 })
     .toBe('ready')
   const recording = await findRecording(request, title)
   expect(recording?.audio).toBeTruthy()

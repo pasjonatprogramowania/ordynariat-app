@@ -93,9 +93,10 @@ const seedPilgrimSession = async (page: Page, session: TestSession): Promise<voi
 }
 
 test.describe.serial('Dysk: linki do zasobów per grupa (ADR-0068)', () => {
-  test.beforeAll(async ({ request }, testInfo) => {
+  test.beforeAll(async ({ request }) => {
     test.skip(!ADMIN_EMAIL, 'ustaw E2E_ADMIN_EMAIL (konto z rolą admin)')
-    if (testInfo.project.name !== 'chromium') return
+    // Setup biegnie w każdym projekcie Chromium (chromium, pixel-7, chromium-offline);
+    // wcześniejszy warunek `project.name === 'chromium'` zostawiał pixel-7 bez sesji.
     test.setTimeout(180_000)
 
     admin = await apiLogin(request, ADMIN_EMAIL)

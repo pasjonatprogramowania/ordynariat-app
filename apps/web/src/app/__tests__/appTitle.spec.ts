@@ -64,3 +64,17 @@ describe('App.vue: tytuł strony czatu', () => {
     expect(wrapper.get('[data-testid="shell-title"]').text()).toBe('Czat')
   })
 })
+
+describe('App.vue: tytuł strony mszy na żywo', () => {
+  it('pokazuje tytuł strony /msza w górnym pasku zamiast nazwy aplikacji', async () => {
+    routeState.name = 'msza'
+    const wrapper = mount(App, {
+      global: {
+        plugins: [i18n],
+        stubs: { RouterView: true, QBtn: true, QSeparator: true },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="shell-title"]').text()).toBe('Tłumaczenie mszy na żywo')
+  })
+})

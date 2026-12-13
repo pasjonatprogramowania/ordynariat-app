@@ -39,7 +39,10 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
    * @param {{ json?: unknown, form?: FormData, auth?: boolean }} [options]
    */
   async function request(method, path, { json, form, auth = true } = {}) {
-    const headers = {}
+    // PocketBase potrafi zamknąć połączenie po multipart PATCH (upload audio);
+    // undici wtedy wielokrotnie ponawia martwe keep-alive i każdy cykl kończy się
+    // `fetch failed`. Nowe gniazdo na żądanie eliminuje zatrutą pulę.
+    const headers = { Connection: 'close' }
     if (auth && token) headers.Authorization = token
     let body
     if (form) {
@@ -48,14 +51,24 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
       headers['Content-Type'] = 'application/json'
       body = JSON.stringify(json)
     }
-    const res = await fetch(`${base}${path}`, {
-      method,
-      headers,
-      body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
+    // Twardy deadline również na odczyt ciała: zdarzało się, że `fetch` zwracał
+    // nagłówki, a strumień nigdy się nie kończył i pętla wisiała bez logu.
+    let res
+    try {
+      res = await withTimeout(
+        fetch(`${base}${path}`, {
+          method,
+          headers,
+          body,
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        }),
+        REQUEST_TIMEOUT_MS + 5_000,
+      )
+    } catch (error) {
+      throw error?.code === 'cycle_timeout' ? new Error(`GET ${path} → przekroczono czas połączenia`) : error
+    }
     if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`)
-    return res.status === 204 ? null : res.json()
+    return res.status === 204 ? null : withTimeout(res.json(), REQUEST_TIMEOUT_MS)
   }
 
   return {
@@ -118,10 +131,16 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
     async downloadSource(source, destination) {
       const fileToken = (await request('POST', '/api/files/token')).token
       const url = `${base}/api/files/recording_sources/${source.id}/${encodeURIComponent(source.file)}?token=${encodeURIComponent(fileToken)}`
-      const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
+      const res = await withTimeout(
+        fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) }),
+        DOWNLOAD_TIMEOUT_MS,
+      )
       // Strumień zamiast `arrayBuffer`: oryginał może mieć 200 MB, a kontener ma 512 MB.
       if (!res.ok || !res.body) throw new Error(`pobranie oryginału → ${res.status}`)
-      await pipeline(Readable.fromWeb(res.body), createWriteStream(destination))
+      await withTimeout(
+        pipeline(Readable.fromWeb(res.body), createWriteStream(destination)),
+        DOWNLOAD_TIMEOUT_MS,
+      )
     },
   }
 }
@@ -165,6 +184,34 @@ export async function processRecording(client, recording, { workDir, convert = c
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * Odrzuca po `ms`, gdy obietnica nie zdąży (zawieszony strumień/ffmpeg nie może
+ * zablokować pętli na zawsze). Oryginalna obietnica kończy się w tle.
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @returns {Promise<T>}
+ */
+export function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const error = new Error(`cykl przekroczył ${Math.round(ms / 1000)} s`)
+      error.code = 'cycle_timeout'
+      reject(error)
+    }, ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
 }
 
 /**
