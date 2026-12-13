@@ -38,4 +38,6 @@ regexes = [
   '''sekret-tajny-123''',
   # Atrapy tokenów w teście porównania kodu QR (apps/api/tests/attendance-qr.test.mjs).
   '''abc123def45[67]''',
+  # Atrapa klucza API w teście walidacji proxy Cloudflare (apps/api/tests/cloudflare-ai.test.mjs).
+  '''cf_live_test_123456''',
 ]
