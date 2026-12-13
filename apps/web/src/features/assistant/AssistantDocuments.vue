@@ -95,8 +95,8 @@ const remove = async (): Promise<void> => {
     data-testid="assistant-docs-open"
     @click="open = true"
   >
-    <span class="gt-xs q-ml-sm">{{ t('assistant.documentsTitle') }}</span>
-    <span class="assistant-docs__count q-ml-sm" aria-hidden="true">{{ docs.length }}</span>
+    <span class="gt-xs q-ml-sm">{{ t('assistant.documentsTitle') }}</span
+    >{{ ' ' }}<span class="assistant-docs__count q-ml-sm" aria-hidden="true">{{ docs.length }}</span>
   </q-btn>
   <input
     ref="fileInput"

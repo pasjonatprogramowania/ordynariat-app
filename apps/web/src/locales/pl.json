@@ -766,7 +766,7 @@
     "suggestionsLabel": "Przykładowe pytania",
     "suggestionsPrev": "Poprzednie pytania",
     "suggestionsNext": "Następne pytania",
-    "documentsOpen": "Moje dokumenty ({count})",
+    "documentsOpen": "Moje dokumenty: {count}",
     "attach": "Dodaj dokument (PDF albo notatkę)",
     "suggestKnowledgeLabel": "Wiedza o pielgrzymce",
     "suggestKnowledge": "Jak sprawdzić plan dnia pielgrzymki?",
