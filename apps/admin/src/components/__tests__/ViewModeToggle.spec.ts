@@ -1,6 +1,6 @@
 /**
  * Testy przełącznika trybu widoku Edycja / Podgląd (issue #337 — S2):
- * jeden przycisk pokazujący tryb docelowy, emisja update:modelValue,
+ * jeden przycisk pokazujący AKTUALNY tryb, emisja update:modelValue,
  * nawigacja klawiaturą, brak dense/size="sm" i minimalny obszar dotyku 44x44 px.
  */
 import { mount } from '@vue/test-utils'
@@ -29,15 +29,19 @@ describe('ViewModeToggle (S2)', () => {
     wrapper.unmount()
   })
 
-  it('w trybie edycji przycisk opisuje przełączenie na podgląd', () => {
+  it('w trybie edycji przycisk pokazuje aktualny tryb Edycja', () => {
     const wrapper = mountToggle('edit')
-    expect(wrapper.get('[data-testid="admin-view-mode-switch"]').text()).toContain('Podgląd')
+    const btn = wrapper.get('[data-testid="admin-view-mode-switch"]')
+    expect(btn.text()).toContain('Edycja')
+    expect(btn.attributes('aria-pressed')).toBe('false')
     wrapper.unmount()
   })
 
-  it('w trybie podglądu przycisk opisuje przełączenie na edycję', () => {
+  it('w trybie podglądu przycisk pokazuje aktualny tryb Podgląd', () => {
     const wrapper = mountToggle('preview')
-    expect(wrapper.get('[data-testid="admin-view-mode-switch"]').text()).toContain('Edycja')
+    const btn = wrapper.get('[data-testid="admin-view-mode-switch"]')
+    expect(btn.text()).toContain('Podgląd')
+    expect(btn.attributes('aria-pressed')).toBe('true')
     wrapper.unmount()
   })
 
