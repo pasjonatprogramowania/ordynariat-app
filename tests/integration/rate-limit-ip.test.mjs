@@ -68,9 +68,10 @@ test('rate-limit-ip — kontrola: /api/settings pokazuje rateLimits.enabled=true
   assert.equal(otp.length, 1, 'dokładnie jedna reguła *:requestOTP (bez duplikatów)')
   assert.equal(auth.length, 1, 'dokładnie jedna reguła *:authWithOTP (bez duplikatów)')
   assert.equal(otp[0].maxRequests, 2)
-  assert.equal(otp[0].duration, 3600)
+  // ADR-0056: okno limitera IP to 60 s (nie godzina) — nazwa PB_RATE_*_PER_HOUR historyczna.
+  assert.equal(otp[0].duration, 60)
   assert.equal(auth[0].maxRequests, 2)
-  assert.equal(auth[0].duration, 3600)
+  assert.equal(auth[0].duration, 60)
 })
 
 test('rate-limit-ip NEGATYWNY — czwarte żądanie z tego IP to 429 mimo różnych adresów (B-02)', async () => {
