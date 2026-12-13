@@ -403,6 +403,7 @@
     "ocrPoorVerifyHint": "Włącz sprawdzanie tłumaczenia, żeby oznaczyć wątpliwe fragmenty.",
     "ocrEdit": "Popraw rozpoznany tekst",
     "providerTitle": "Tryb tłumaczenia",
+    "providerLocalHint": "Gość, brak sieci lub brak konfiguracji Cloudflare na serwerze: tłumaczenie działa lokalnie na telefonie.",
     "cloudflareNotice": "Zdjęcie lub tekst trafia do modelu chmurowego Cloudflare Workers AI (treść opuszcza urządzenie). Zgodnie z deklaracją Cloudflare dane nie są zatrzymywane ani używane do trenowania (Zero Data Retention — ZDR). Tryb wymaga internetu; przy limicie lub braku sieci działa tryb lokalny.",
     "cloudflareConsentLabel": "Rozumiem i zgadzam się na przetwarzanie tłumaczeń w Cloudflare Workers AI"
   },

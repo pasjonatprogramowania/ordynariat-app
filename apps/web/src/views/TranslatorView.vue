@@ -265,7 +265,7 @@ const copyResult = async (): Promise<void> => {
         </div>
 
         <p v-if="!cloudflareAvailable" class="text-caption q-mb-none" data-testid="translator-provider-hint">
-          {{ t('liveMass.providerLocalHint') }}
+          {{ t('translator.providerLocalHint') }}
         </p>
 
         <div v-if="activeProvider === 'cloudflare'" class="q-mt-sm">
