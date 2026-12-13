@@ -123,6 +123,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Proponowany | 2026-12-08 |
 | [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Proponowany | 2026-12-08 |
 | [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Proponowany | 2026-12-08 |
+| [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zatwierdzony | 2026-12-13 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
