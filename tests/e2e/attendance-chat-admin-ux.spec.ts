@@ -203,7 +203,9 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
       ),
       adminPage.getByTestId('attendance-create-submit').click(),
     ])
-    expect(createAttRes.status(), 'POST /api/ordynariat/chat/attendance bez błędu 400').toBe(200)
+    const createAttStatus = createAttRes.status()
+    const createAttBody = createAttStatus === 200 ? '' : await createAttRes.text()
+    expect(createAttStatus, `POST /api/ordynariat/chat/attendance bez błędu 400: ${createAttBody}`).toBe(200)
 
     const adminCard = adminPage.getByTestId('chat-attendance-card').filter({ hasText: uniqueTitle }).last()
     await expect(adminCard).toBeVisible({ timeout: 10_000 })
@@ -422,6 +424,9 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     browser,
     request,
   }) => {
+    // Dwa własne konteksty (desktop 1280 + mobile 390) i pełny audyt tabel —
+    // 30 s budżetu wystarcza tylko na chromium; na pixel-7 test się nie mieścił.
+    test.slow()
     const adminAuth = await resolveAdminAuth(request)
     test.skip(!adminAuth, 'Brak konta admina demo/E2E_ADMIN_EMAIL')
     if (!adminAuth) return

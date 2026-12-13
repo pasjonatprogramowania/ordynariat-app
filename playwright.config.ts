@@ -10,6 +10,10 @@ const devServer = process.env.E2E_DEV_SERVER === '1'
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
+  // Pliki jadą na jednym workerze: wszystkie scenariusze dzielą jedną bazę demo,
+  // a np. chat-e2ee przenosi uczestnika między grupami i usuwa swoje pokoje —
+  // równoległe pliki dawały room_not_found/no_valid_users w attendance (2026-12-10).
+  workers: 1,
   forbidOnly: wCi,
   timeout: 30_000,
   expect: { timeout: 5_000 },

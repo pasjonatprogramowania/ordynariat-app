@@ -43,7 +43,9 @@ test.describe('Śpiewnik', () => {
   test('akordy są przy wersie, kliknięcie zmienia tonację', async ({ page }) => {
     await page.goto('/spiewnik/nie-ma-problemu')
     const first = page.locator('button.utd-chord').first()
-    await expect(first).toBeVisible()
+    // Detal pieśni doładowuje się z API po nawigacji; 15 s pokrywa zimny start
+    // dużego katalogu (wcześniej 5 s dawało fałszywe czerwone przy obciążeniu).
+    await expect(first).toBeVisible({ timeout: 15_000 })
     const before = ((await first.textContent()) ?? '').trim()
 
     await first.click()
@@ -54,12 +56,14 @@ test.describe('Śpiewnik', () => {
 
   test('kliknięcie diagramu przełącza instrument', async ({ page }) => {
     await page.goto('/spiewnik/nie-ma-problemu')
+    await expect(page.locator('[title*="ukulele"]').first()).toBeVisible({ timeout: 15_000 })
     await page.locator('[title*="ukulele"]').first().click()
     await expect(page.locator('[title*="wrócić"]').first()).toBeVisible()
   })
 
   test('udostępnianie pokazuje link do konkretnego utworu', async ({ page }) => {
     await page.goto('/spiewnik/nie-ma-problemu')
+    await expect(page.getByRole('button', { name: 'Udostępnij' })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Udostępnij' }).click()
     await expect(page.getByText('Link do utworu')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Link do utworu' })).toHaveValue(
