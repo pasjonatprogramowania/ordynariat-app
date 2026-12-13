@@ -5,6 +5,7 @@ import {
   QCard,
   QCardActions,
   QCardSection,
+  QCheckbox,
   QChip,
   QDialog,
   QExpansionItem,
@@ -128,6 +129,7 @@ const mountView = () =>
         QCard,
         QCardActions,
         QCardSection,
+        QCheckbox,
         QChip,
         QDialog,
         QExpansionItem,
@@ -466,6 +468,12 @@ describe('TranslatorView', () => {
       harness.refs.errorCode.value = 'OCR_EMPTY'
       await flushPromises()
       expect(wrapper.find('[data-testid="translator-retry-btn"]').exists()).toBe(false)
+    })
+
+    it('wyświetla kartę wyboru dostawcy tłumaczenia', () => {
+      const wrapper = mountView()
+      expect(wrapper.find('[data-testid="translator-provider-card"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="translator-provider-badge"]').exists()).toBe(true)
     })
   })
 })

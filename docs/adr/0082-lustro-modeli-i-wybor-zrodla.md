@@ -1,4 +1,4 @@
-# ADR-0081: Własne lustro modeli i automatyczny wybór źródła pobierania
+# ADR-0082: Własne lustro modeli i automatyczny wybór źródła pobierania
 
 - **Status:** Proponowany
 - **Data:** 2026-12-11

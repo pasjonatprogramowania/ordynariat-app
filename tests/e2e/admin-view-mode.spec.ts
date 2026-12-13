@@ -56,11 +56,11 @@ const gotoPlan = async (page: Page): Promise<void> => {
 }
 
 /**
- * Stan przełącznika: jeden przycisk pokazuje tryb docelowy
- * (w edycji „Podgląd”, w podglądzie „Edycja”).
+ * Stan przełącznika: jeden przycisk pokazuje aktualny tryb
+ * (w edycji „Edycja”, w podglądzie „Podgląd”).
  */
 const expectMode = async (page: Page, mode: 'edit' | 'preview'): Promise<void> => {
-  const target = mode === 'edit' ? 'Podgląd' : 'Edycja'
+  const target = mode === 'edit' ? 'Edycja' : 'Podgląd'
   await expect(page.getByTestId('admin-view-mode-switch')).toContainText(target)
 }
 

@@ -70,6 +70,7 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   let verifierModel: AssistantLocalModelKey | undefined
   /** Rodzaj, którego pliki usuwamy po potwierdzeniu `download-aborted`. */
   let discardAfterAbort: ModelDownloadKind | null = null
+  let lastLiveSttModelId: string | undefined
 
   const fail = (kind: ModelDownloadKind, message: string): void => {
     // `state` na końcu: obserwatorzy (flush sync) widzą już komunikat błędu.
@@ -141,16 +142,27 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
 
   /**
    * Rozpoczyna pobieranie; nic nie robi, gdy trwa inne (jedno łącze, jeden worker).
-   * `model` wybiera model asystenta (tylko `verifier`); bez niego zostaje poprzedni.
+   * `modelOrStt` wybiera model asystenta (`verifier`) albo rozmiar Whispera (`live`); bez niego zostaje poprzedni.
    */
-  const start = (kind: ModelDownloadKind, model?: AssistantLocalModelKey): void => {
+  const start = (kind: ModelDownloadKind, modelOrStt?: AssistantLocalModelKey | string): void => {
     if (activeKind.value) return
     activeKind.value = kind
     discardAfterAbort = null
+    if (kind === 'live' && typeof modelOrStt === 'string') lastLiveSttModelId = modelOrStt
     Object.assign(jobs[kind], { state: 'downloading', errorCode: null, error: '' })
     if (kind === 'verifier') {
-      verifierModel = model
+      verifierModel =
+        modelOrStt === 'small' || modelOrStt === 'standard' || modelOrStt === 'medium'
+          ? modelOrStt
+          : undefined
       send(verifierModel ? { type: 'download-verifier', model: verifierModel } : START_REQUEST.verifier)
+      return
+    }
+    if (kind === 'live' && (typeof modelOrStt === 'string' || lastLiveSttModelId)) {
+      send({
+        type: 'download-live-models',
+        sttModelId: (typeof modelOrStt === 'string' ? modelOrStt : undefined) || lastLiveSttModelId,
+      })
       return
     }
     send(START_REQUEST[kind])

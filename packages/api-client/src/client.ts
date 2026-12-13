@@ -197,6 +197,16 @@ export class PocketBaseClient {
     })
   }
 
+  /** Dowolne PUT na ścieżkę API (np. konfiguracja administratora). */
+  async put<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+    return this.send<T>(path, {
+      ...options,
+      method: 'PUT',
+      body,
+      token: options.token ?? this.token,
+    })
+  }
+
   /** Żądanie kodu OTP - odpowiedź nigdy nie zawiera kodu (ADR-0010 § 9). */
   async requestOtp(body: { email: string; name?: string; phone?: string }): Promise<{ otpId: string }> {
     const response = await this.send<{ otpId?: string } | null>('/api/collections/users/request-otp', {

@@ -273,6 +273,23 @@ const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: stri
   body: '',
 })
 const scrollContainer = ref<HTMLElement | null>(null)
+/** Picker reakcji przy górnej krawędzi listy flipuje pod bąbelek — overflow kontenera scrolla przycinał przyciski nad bąbelkiem. */
+const pickerBelow = ref(false)
+watch(activePickerId, (msgId) => {
+  if (!msgId) {
+    pickerBelow.value = false
+    return
+  }
+  void nextTick(() => {
+    const root = scrollContainer.value
+    const bubble = root?.querySelector<HTMLElement>(`[data-testid="chat-msg-${msgId}"]`)
+    if (!root || !bubble) {
+      pickerBelow.value = false
+      return
+    }
+    pickerBelow.value = bubble.getBoundingClientRect().top - root.getBoundingClientRect().top < 60
+  })
+})
 const fileInput = ref<HTMLInputElement | null>(null)
 
 // Formularz ankiety
@@ -1293,6 +1310,7 @@ const toggleSystemDetails = (id: string) => {
                   <div
                     v-if="activePickerId === m.id"
                     class="chat-reaction-picker"
+                    :class="{ 'chat-reaction-picker--below': pickerBelow }"
                     data-testid="reaction-picker"
                     @click.stop
                   >

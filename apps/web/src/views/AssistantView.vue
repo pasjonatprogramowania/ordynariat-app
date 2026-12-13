@@ -1,69 +1,188 @@
 <script setup lang="ts">
 /**
- * Asystent AI (ADR-0064, issue #358). Domyślnie model w telefonie (wspólny Qwen3 weryfikatora),
- * opcjonalnie OpenRouter z kluczem użytkownika po zgodzie. Widok wypełnia ekran od paska do stopki;
- * w jednym wierszu: nowa rozmowa, historia rozmów, dokumenty i menu modelu.
+ * Asystent AI (ADR-0064, ADR-0080, ADR-0081, ADR-0082, issue #358, #481).
+ * Domyślnie model w telefonie (wspólny Qwen3 weryfikatora lub inne warianty), opcjonalnie Cloudflare Workers AI
+ * lub OpenRouter z kluczem użytkownika — zawsze po jawnej zgodzie. Widok wypełnia ekran od paska do stopki.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { assistantLocalModel, openRouterReady, type AssistantSettings } from '@ordynariat/shared'
+import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_DEFAULT_MODELS,
+  assistantLocalModel,
+  cloudflareAssistantReady,
+  openRouterReady,
+  type AssistantSettings,
+  type CloudflareAiStatus,
+} from '@ordynariat/shared'
 import AssistantChat from '@/features/assistant/AssistantChat.vue'
+import AssistantCloudflareConsentCard from '@/features/assistant/AssistantCloudflareConsentCard.vue'
 import AssistantConsentCard from '@/features/assistant/AssistantConsentCard.vue'
 import AssistantDocuments from '@/features/assistant/AssistantDocuments.vue'
 import AssistantLocalCard from '@/features/assistant/AssistantLocalCard.vue'
 import AssistantModelMenu, { type ModelChoice } from '@/features/assistant/AssistantModelMenu.vue'
+import { createCloudflareProvider } from '@/features/assistant/cloudflareProvider'
 import { createOpenRouterProvider } from '@/features/assistant/provider'
 import { loadAssistantSettings, saveAssistantSettings } from '@/features/assistant/settings'
 import { useLocalAssistantModel } from '@/features/assistant/useLocalAssistantModel'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
+const session = getActivePinia() ? useSessionStore() : null
 const settings = ref<AssistantSettings>(loadAssistantSettings())
-const remote = computed(() => openRouterReady(settings.value))
-const remoteProvider = computed(() => createOpenRouterProvider(settings.value.apiKey))
+const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+const cloudflareStatus = ref<CloudflareAiStatus | null>(null)
 const showConsent = ref(false)
+const showCloudflareConsent = ref(false)
 const local = useLocalAssistantModel({ model: () => settings.value.localModel })
 const confirmRemove = ref(false)
 const chatRef = ref<InstanceType<typeof AssistantChat> | null>(null)
 const docsRef = ref<InstanceType<typeof AssistantDocuments> | null>(null)
 
+const remote = computed(() => openRouterReady(settings.value))
+const remoteProvider = computed(() => createOpenRouterProvider(settings.value.apiKey))
+
+const cloudflareAvailable = computed(
+  () => Boolean(session?.isAuthenticated) && isOnline.value && cloudflareStatus.value?.enabled === true,
+)
+const cloudflareActive = computed(() =>
+  cloudflareAssistantReady(settings.value, {
+    isAuthenticated: Boolean(session?.isAuthenticated),
+    isOnline: isOnline.value,
+    serverAvailable: cloudflareStatus.value?.enabled === true,
+    expectedConsentVersion: CLOUDFLARE_CONSENT_VERSION,
+  }),
+)
+
+let cfRepoPromise: Promise<
+  InstanceType<(typeof import('@ordynariat/api-client'))['CloudflareAiRepository']>
+> | null = null
+const getCloudflareRepo = () => {
+  cfRepoPromise ??= import('@ordynariat/api-client').then((m) => new m.CloudflareAiRepository(sessionClient))
+  return cfRepoPromise
+}
+
+const cloudflareProvider = computed(() =>
+  createCloudflareProvider({
+    client: {
+      chat: async (input, signal) => (await getCloudflareRepo()).chat(input, signal),
+    },
+    isOnline: () => isOnline.value,
+  }),
+)
+
+const refreshCloudflareStatus = async (): Promise<void> => {
+  if (!session?.isAuthenticated || !isOnline.value) {
+    cloudflareStatus.value = null
+    return
+  }
+  const repo = await getCloudflareRepo()
+  const res = await repo.getStatus()
+  cloudflareStatus.value = res.ok ? res.data : null
+}
+
+const syncOnline = (): void => {
+  isOnline.value = typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  if (isOnline.value) void refreshCloudflareStatus()
+}
+
 onMounted(() => {
-  if (!remote.value) local.check()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', syncOnline)
+    window.addEventListener('offline', syncOnline)
+  }
+  if (!remote.value && !cloudflareActive.value) local.check()
+  void refreshCloudflareStatus()
+})
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('online', syncOnline)
+    window.removeEventListener('offline', syncOnline)
+  }
 })
 
 const update = (next: AssistantSettings): void => {
   saveAssistantSettings(next)
   settings.value = loadAssistantSettings()
   showConsent.value = false
-  // Jeden duży model w pamięci (ADR-0064 pkt 2): OpenRouter nie potrzebuje modelu w telefonie.
-  if (remote.value) local.release()
+  showCloudflareConsent.value = false
+  // Jeden duży model w pamięci (ADR-0064 pkt 2): tryb chmurowy nie potrzebuje modelu w telefonie.
+  if (remote.value || cloudflareActive.value) local.release()
 }
+
+const enableCloudflare = (): void => {
+  update({
+    ...settings.value,
+    mode: 'cloudflare',
+    cloudflareConsentVersion: CLOUDFLARE_CONSENT_VERSION,
+  })
+}
+
 const disable = (): void => {
-  update({ ...settings.value, mode: 'local', apiKey: '' })
+  update({ ...settings.value, mode: 'local', apiKey: '', cloudflareConsentVersion: '' })
   local.check()
 }
-/** OpenRouter wymaga zgody; powrót do telefonu usuwa klucz i historię po potwierdzeniu w rozmowie. */
+/** OpenRouter i Cloudflare wymagają zgody; powrót do telefonu czyści rozmowę zdalną po potwierdzeniu. */
 const selectModel = (choice: ModelChoice): void => {
   if (choice === 'openrouter') {
+    showCloudflareConsent.value = false
     showConsent.value = true
+    return
+  }
+  if (choice === 'cloudflare') {
+    showConsent.value = false
+    showCloudflareConsent.value = true
     return
   }
   const changed = choice !== settings.value.localModel
   if (changed) update({ ...settings.value, localModel: choice })
-  if (remote.value) chatRef.value?.askDisable()
-  else if (changed) {
-    // Jeden model w pamięci (ADR-0081): poprzedni znika, wybrany wstaje przy pierwszym pytaniu.
+  if (remote.value || cloudflareActive.value) {
+    chatRef.value?.askDisable()
+    return
+  }
+  if (settings.value.mode === 'cloudflare') {
+    update({ ...settings.value, mode: 'local', cloudflareConsentVersion: '' })
+    local.check()
+    return
+  }
+  if (changed) {
+    // Jeden model w pamięci (ADR-0082): poprzedni znika, wybrany wstaje przy pierwszym pytaniu.
     local.release()
     local.check()
   }
-  if (!remote.value) showConsent.value = false
+  showConsent.value = false
+  showCloudflareConsent.value = false
 }
+
 const modelLabels = {
   small: 'assistant.localModelSmall',
   standard: 'assistant.localModelStandard',
   medium: 'assistant.localModelMedium',
 } as const
 const currentModelName = computed(() => t(modelLabels[settings.value.localModel]))
-const chatOpen = computed(() => remote.value || (!showConsent.value && local.status.value === 'ready'))
+const currentMenuChoice = computed<ModelChoice>(() => {
+  if (remote.value || showConsent.value) return 'openrouter'
+  if (cloudflareActive.value || showCloudflareConsent.value) return 'cloudflare'
+  return settings.value.localModel
+})
+const chatOpen = computed(
+  () =>
+    remote.value ||
+    cloudflareActive.value ||
+    (!showConsent.value && !showCloudflareConsent.value && local.status.value === 'ready'),
+)
+
+const switchToLocalFromCloudflare = (): void => {
+  update({ ...settings.value, mode: 'local' })
+  local.check()
+}
+
+const switchToOpenRouterFromCloudflare = (): void => {
+  update({ ...settings.value, mode: 'local' })
+  showConsent.value = true
+}
 </script>
 
 <template>
@@ -148,9 +267,16 @@ const chatOpen = computed(() => remote.value || (!showConsent.value && local.sta
         </div>
         <q-space />
         <AssistantModelMenu
-          :current="remote || showConsent ? 'openrouter' : settings.localModel"
+          :current="currentMenuChoice"
           :disable="chatRef?.disabling || local.status.value === 'downloading'"
-          :can-remove="!remote && !showConsent && local.status.value === 'ready'"
+          :can-remove="
+            !remote &&
+            !showConsent &&
+            !cloudflareActive &&
+            !showCloudflareConsent &&
+            local.status.value === 'ready'
+          "
+          :show-cloudflare="Boolean(cloudflareAvailable || session?.isAuthenticated)"
           @select="selectModel"
           @remove="confirmRemove = true"
         />
@@ -159,36 +285,75 @@ const chatOpen = computed(() => remote.value || (!showConsent.value && local.sta
       <AssistantChat
         v-if="remote"
         ref="chatRef"
-        :key="`${settings.apiKey}:${settings.model}`"
+        :key="`openrouter:${settings.apiKey}:${settings.model}`"
         :provider="remoteProvider"
         :model="settings.model"
         @disable="disable"
         @attach="docsRef?.pick()"
+      />
+      <AssistantChat
+        v-else-if="cloudflareActive"
+        ref="chatRef"
+        :key="`cloudflare:${cloudflareStatus?.chatModel || CLOUDFLARE_DEFAULT_MODELS.chat}`"
+        :provider="cloudflareProvider"
+        :model="cloudflareStatus?.chatModel || CLOUDFLARE_DEFAULT_MODELS.chat"
+        :empty-hint="t('assistant.emptyCloudflare')"
+        @disable="disable"
+        @attach="docsRef?.pick()"
+        @switch-local="switchToLocalFromCloudflare"
+        @switch-open-router="switchToOpenRouterFromCloudflare"
+      />
+      <AssistantCloudflareConsentCard
+        v-else-if="showCloudflareConsent"
+        :is-authenticated="Boolean(session?.isAuthenticated)"
+        :is-online="isOnline"
+        :server-configured="cloudflareStatus?.enabled === true"
+        @enable="enableCloudflare"
+        @back="showCloudflareConsent = false"
       />
       <AssistantConsentCard
         v-else-if="showConsent"
         @enable="(next) => update({ ...settings, ...next })"
         @back="showConsent = false"
       />
-      <AssistantChat
-        v-else-if="local.status.value === 'ready'"
-        ref="chatRef"
-        key="local"
-        local
-        :provider="local.provider"
-        :model="assistantLocalModel(settings.localModel).repo"
-        :phase="local.phase?.value"
-        :phase-tool-name="local.phaseToolName?.value"
-        :local-model-key="settings.localModel"
-        @attach="docsRef?.pick()"
-      />
-      <AssistantLocalCard
-        v-else
-        :status="local.status.value"
-        :error="local.error.value"
-        :size-mb="assistantLocalModel(settings.localModel).sizeMb"
-        @download="local.download()"
-      />
+      <template v-else>
+        <q-banner
+          v-if="settings.mode === 'cloudflare' && !cloudflareActive"
+          dense
+          rounded
+          class="bg-warning text-dark"
+          data-testid="assistant-cf-fallback-banner"
+        >
+          {{
+            !isOnline
+              ? t('assistant.cloudflareOffline')
+              : !session?.isAuthenticated
+                ? t('assistant.cloudflareNeedLogin')
+                : settings.cloudflareConsentVersion !== CLOUDFLARE_CONSENT_VERSION
+                  ? t('assistant.cloudflareConsentNeeded')
+                  : t('assistant.cloudflareNotConfigured')
+          }}
+        </q-banner>
+        <AssistantChat
+          v-if="local.status.value === 'ready'"
+          ref="chatRef"
+          key="local"
+          local
+          :provider="local.provider"
+          :model="assistantLocalModel(settings.localModel).repo"
+          :phase="local.phase?.value"
+          :phase-tool-name="local.phaseToolName?.value"
+          :local-model-key="settings.localModel"
+          @attach="docsRef?.pick()"
+        />
+        <AssistantLocalCard
+          v-else
+          :status="local.status.value"
+          :error="local.error.value"
+          :size-mb="assistantLocalModel(settings.localModel).sizeMb"
+          @download="local.download()"
+        />
+      </template>
 
       <q-dialog v-model="confirmRemove">
         <q-card class="assistant-page__dialog" data-testid="assistant-remove-dialog">

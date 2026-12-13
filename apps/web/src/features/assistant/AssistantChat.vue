@@ -11,6 +11,7 @@ import type { AssistantLocalModelKey, AssistantPhase } from '@ordynariat/shared'
 import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import AssistantActions from './AssistantActions.vue'
 import AssistantMessages from './AssistantMessages.vue'
+import { CloudflareAiClientError } from './cloudflareProvider'
 import { useAssistantChat } from './useAssistantChat'
 
 const props = defineProps<{
@@ -20,8 +21,9 @@ const props = defineProps<{
   phase?: AssistantPhase
   phaseToolName?: string | null
   localModelKey?: AssistantLocalModelKey
+  emptyHint?: string
 }>()
-const emit = defineEmits<{ disable: []; attach: [] }>()
+const emit = defineEmits<{ disable: []; attach: []; switchLocal: []; switchOpenRouter: [] }>()
 const { t } = useI18n()
 
 const {
@@ -99,8 +101,28 @@ const disable = async (): Promise<void> => {
   await clear()
   emit('disable')
 }
-// Wyłączenie OpenRoutera usuwa rozmowę i archiwum, więc wymaga potwierdzenia.
+const isCloudflare = computed(() => props.provider.id === 'cloudflare')
+const cloudflareFallbackText = computed(() => {
+  const err = chat.error.value
+  if (!err || !isCloudflare.value) return ''
+  if (err instanceof CloudflareAiClientError) {
+    if (err.code === 'RATE_LIMITED') return t('assistant.cloudflareRateLimited')
+    if (err.code === 'OFFLINE') return t('assistant.cloudflareOffline')
+  }
+  return err.message || t('assistant.error')
+})
+
+// Wyłączenie trybu zdalnego usuwa rozmowę (i w OpenRouterze klucz), więc wymaga potwierdzenia.
 const confirmOpen = ref(false)
+const confirmTitle = computed(() =>
+  isCloudflare.value ? t('assistant.disableCloudflareTitle') : t('assistant.disableTitle'),
+)
+const confirmBody = computed(() =>
+  isCloudflare.value ? t('assistant.disableCloudflareConfirm') : t('assistant.disableConfirm'),
+)
+const confirmLabel = computed(() =>
+  isCloudflare.value ? t('assistant.disableCloudflare') : t('assistant.disable'),
+)
 const askDisable = (): void => {
   confirmOpen.value = true
 }
@@ -196,7 +218,7 @@ const onWheel = (e: WheelEvent): void => {
         <q-icon name="mdi-chat-question-outline" size="40" aria-hidden="true" />
         <p class="assistant-chat__empty-title">{{ t('assistant.emptyTitle') }}</p>
         <p class="text-body2 q-mb-none">
-          {{ local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter') }}
+          {{ props.emptyHint || (local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter')) }}
         </p>
       </div>
       <AssistantMessages v-else :messages="visible" />
@@ -219,7 +241,42 @@ const onWheel = (e: WheelEvent): void => {
     />
 
     <q-banner
-      v-if="chat.error.value"
+      v-if="chat.error.value && isCloudflare"
+      role="alert"
+      class="bg-warning text-dark"
+      data-testid="assistant-cf-fallback-banner"
+    >
+      {{ cloudflareFallbackText }}
+      <template #action>
+        <q-btn
+          flat
+          no-caps
+          class="assistant-chat__action"
+          :label="t('assistant.backToLocal')"
+          data-testid="assistant-fallback-local-btn"
+          @click="emit('switchLocal')"
+        />
+        <q-btn
+          flat
+          no-caps
+          class="assistant-chat__action"
+          :label="t('assistant.modeOpenRouter')"
+          data-testid="assistant-fallback-openrouter-btn"
+          @click="emit('switchOpenRouter')"
+        />
+        <q-btn
+          flat
+          no-caps
+          class="assistant-chat__action"
+          :label="t('assistant.retry')"
+          data-testid="assistant-retry"
+          @click="retry"
+        />
+      </template>
+    </q-banner>
+
+    <q-banner
+      v-else-if="chat.error.value"
       role="alert"
       class="bg-negative text-white"
       data-testid="assistant-error"
@@ -326,8 +383,8 @@ const onWheel = (e: WheelEvent): void => {
 
     <q-dialog v-model="confirmOpen">
       <q-card>
-        <q-card-section class="text-h6">{{ t('assistant.disableTitle') }}</q-card-section>
-        <q-card-section>{{ t('assistant.disableConfirm') }}</q-card-section>
+        <q-card-section class="text-h6">{{ confirmTitle }}</q-card-section>
+        <q-card-section>{{ confirmBody }}</q-card-section>
         <q-card-actions align="right">
           <q-btn
             v-close-popup
@@ -341,7 +398,7 @@ const onWheel = (e: WheelEvent): void => {
             color="primary"
             no-caps
             class="assistant-chat__dialog-btn"
-            :label="t('assistant.disable')"
+            :label="confirmLabel"
             data-testid="assistant-confirm"
             @click="confirm"
           />

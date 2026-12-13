@@ -2,6 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_STORAGE_KEY,
@@ -482,5 +484,90 @@ describe('useLocalTranslator — niewyraźny OCR', () => {
 
     worker.emit({ type: 'translate-result', translatedText: 'Cześć' })
     expect(translator.activeStage.value).toBeNull()
+  })
+})
+
+describe('useLocalTranslator — Cloudflare AI i fallback (#481, #486)', () => {
+  it('dla zalogowanego online ustawia Cloudflare domyślnie, a bez zgody nie wysyła żądania', async () => {
+    const worker = new FakeWorker()
+    const storage = new MemoryStorage()
+    setActivePinia(createPinia())
+    const ocr = vi.fn()
+    const translator = useLocalTranslator({
+      workerFactory: () => worker,
+      storage,
+      isAuthenticated: () => true,
+      isOnline: () => true,
+      cloudflareClient: {
+        getStatus: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            configured: true,
+            enabled: true,
+            chatModel: 'm',
+            sttModel: 's',
+            ocrModel: 'o',
+          },
+        }),
+        ocr,
+      },
+    })
+
+    translator.checkModels()
+    await vi.waitFor(() => expect(translator.activeProvider.value).toBe('cloudflare'))
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    expect(translator.status.value).toBe('error')
+    expect(ocr).not.toHaveBeenCalled()
+  })
+
+  it('po zgodzie tłumaczy przez Cloudflare i przy 429 wykonuje fallback na lokalny worker', async () => {
+    const worker = new FakeWorker()
+    const storage = new MemoryStorage()
+    storage.setItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY, CLOUDFLARE_CONSENT_VERSION)
+    setActivePinia(createPinia())
+
+    const ocr = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { extractedText: 'Bonjour', translatedText: 'Dzień dobry' },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: 'rate_limit', message: 'Limit', status: 429 },
+      })
+
+    const translator = useLocalTranslator({
+      workerFactory: () => worker,
+      storage,
+      isAuthenticated: () => true,
+      isOnline: () => true,
+      cloudflareClient: {
+        getStatus: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            configured: true,
+            enabled: true,
+            chatModel: 'm',
+            sttModel: 's',
+            ocrModel: 'o',
+          },
+        }),
+        ocr,
+      },
+    })
+
+    translator.checkModels()
+    worker.emit({ type: 'cache-status', ocrCached: true, mtCached: true, ready: true })
+    await vi.waitFor(() => expect(translator.activeProvider.value).toBe('cloudflare'))
+
+    translator.translatePlainText('Bonjour', 'fr', 'pl')
+    await vi.waitFor(() => expect(translator.translatedText.value).toBe('Dzień dobry'))
+
+    translator.translatePlainText('Merci', 'fr', 'pl')
+    await vi.waitFor(() => expect(translator.activeProvider.value).toBe('local'))
+    expect(translator.fallbackNotice.value).toContain('limit')
+    expect(worker.posted.at(-1)?.message).toMatchObject({ type: 'translate-text', text: 'Merci' })
   })
 })

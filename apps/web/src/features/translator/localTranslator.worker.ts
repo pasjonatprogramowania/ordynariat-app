@@ -21,6 +21,7 @@ import {
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   STT_MODEL_ID,
+  LOCAL_STT_MODELS,
   LIVE_SAMPLE_RATE,
   applySourceGlossary,
   applyTargetGlossary,
@@ -168,6 +169,9 @@ let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
 let asrPipeline: AsrPipelineLike | null = null
+let activeSttModelId: string = STT_MODEL_ID
+let loadedAsrModelId: string | null = null
+const ALL_STT_MODEL_IDS = Object.values(LOCAL_STT_MODELS).map((option) => option.modelId)
 let verifierPipeline: TextGeneratorLike | null = null
 /** Model załadowanego `verifierPipeline` (ADR-0081): asystent może wybrać inny niż weryfikator. */
 let verifierModel: LocalTextModel | null = null
@@ -245,6 +249,7 @@ async function releaseAsr(): Promise<void> {
   if (!asrPipeline) return
   await asrPipeline.dispose?.()
   asrPipeline = null
+  loadedAsrModelId = null
 }
 
 async function releaseVerifier(): Promise<void> {
@@ -395,7 +400,7 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
       )
       const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
       const keys = await cache.keys()
-      if (!keys.some((req) => req.url.includes(STT_MODEL_ID))) {
+      if (!keys.some((req) => ALL_STT_MODEL_IDS.some((id) => req.url.includes(id)))) {
         await Promise.all(
           keys.filter((req) => req.url.includes(TRANSLATION_MODEL_ID)).map((req) => cache.delete(req)),
         )
@@ -406,7 +411,7 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
     const ids = {
       translator: [OCR_MODEL_ID, TRANSLATION_MODEL_ID],
       verifier: [discardVerifierModel.repo],
-      live: [STT_MODEL_ID],
+      live: ALL_STT_MODEL_IDS,
     }[kind]
     const partials = await caches.open(PARTIAL_CACHE_NAME)
     const keys = await partials.keys()
@@ -428,7 +433,10 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
   }
 }
 
-async function inspectCacheStatus(model: LocalTextModel = STANDARD_MODEL): Promise<{
+async function inspectCacheStatus(
+  model: LocalTextModel = STANDARD_MODEL,
+  sttModelId = activeSttModelId,
+): Promise<{
   ocrCached: boolean
   mtCached: boolean
   sttCached: boolean
@@ -446,7 +454,7 @@ async function inspectCacheStatus(model: LocalTextModel = STANDARD_MODEL): Promi
   const mtCache = await caches.open(TRANSFORMERS_CACHE_NAME)
   const mtUrls = (await mtCache.keys()).map((req) => req.url)
   const { sttCached, mtCached } = liveModelCacheStatus(mtUrls, {
-    sttModelId: STT_MODEL_ID,
+    sttModelId,
     mtModelId: TRANSLATION_MODEL_ID,
   })
 
@@ -863,26 +871,29 @@ function extractAsrText(output: AsrItem | AsrItem[]): string {
   return typeof first?.text === 'string' ? first.text : ''
 }
 
-/** Ładuje Whisper-base (q8) z cache; offline nigdy nie wychodzi do sieci. */
+/** Ładuje wybrany wariant Whispera (q8) z cache; offline nigdy nie wychodzi do sieci. */
 async function loadAsrPipeline(
   allowDownload: boolean,
   onProgress?: (event: ProgressEventData) => void,
+  sttModelId = activeSttModelId,
 ): Promise<AsrPipelineLike> {
-  if (asrPipeline) return asrPipeline
+  if (asrPipeline && loadedAsrModelId === sttModelId) return asrPipeline
+  if (asrPipeline && loadedAsrModelId !== sttModelId) await releaseAsr()
   if (!allowDownload) {
-    const status = await inspectCacheStatus()
+    const status = await inspectCacheStatus(STANDARD_MODEL, sttModelId)
     if (!status.sttCached) throw new Error('OFFLINE_NO_MODELS')
   } else {
     await cacheLocalRuntimeAssets()
   }
   const load = async (): Promise<AsrPipelineLike> => {
-    const instance = await pipeline('automatic-speech-recognition', STT_MODEL_ID, {
+    const instance = await pipeline('automatic-speech-recognition', sttModelId, {
       dtype: 'q8',
       progress_callback: onProgress as ((data: unknown) => void) | undefined,
     })
     return instance as unknown as AsrPipelineLike
   }
   asrPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+  loadedAsrModelId = sttModelId
   return asrPipeline
 }
 
@@ -962,7 +973,8 @@ function enqueueLiveSegment(samples: Float32Array): void {
   liveProcessing ??= processLiveQueue(liveSession)
 }
 
-async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
+async function handleLiveStart(sourceLang: LiveSourceLang, sttModelId?: string): Promise<void> {
+  if (sttModelId) activeSttModelId = sttModelId
   liveSession += 1
   const session = liveSession
   liveSourceLang = sourceLang
@@ -978,7 +990,7 @@ async function handleLiveStart(sourceLang: LiveSourceLang): Promise<void> {
   }
   try {
     post({ type: 'live-stage', stage: 'loading-stt' })
-    await loadAsrPipeline(false)
+    await loadAsrPipeline(false, undefined, activeSttModelId)
     if (await releaseIfStale()) return
     post({ type: 'live-stage', stage: 'loading-mt' })
     await loadTranslatorPipeline(false)
@@ -1044,21 +1056,23 @@ async function handleLiveStop(): Promise<void> {
   post({ type: 'live-stopped' })
 }
 
-async function handleDownloadLiveModels(): Promise<void> {
+async function handleDownloadLiveModels(sttModelId?: string): Promise<void> {
+  const modelId = sttModelId || activeSttModelId
+  activeSttModelId = modelId
   try {
     await cacheLocalRuntimeAssets()
     post({
       type: 'download-progress',
       stage: 'stt',
-      file: STT_MODEL_ID,
+      file: modelId,
       fileProgress: 0,
       overallProgress: 1,
     })
-    await loadAsrPipeline(true, trackDownloadProgress('stt', STT_MODEL_ID, 1, 40))
+    await loadAsrPipeline(true, trackDownloadProgress('stt', modelId, 1, 40), modelId)
     post({
       type: 'download-progress',
       stage: 'stt',
-      file: STT_MODEL_ID,
+      file: modelId,
       fileProgress: 100,
       overallProgress: 40,
     })
@@ -1087,14 +1101,17 @@ async function handleDownloadLiveModels(): Promise<void> {
   }
 }
 
-/** Usuwa tylko Whispera; m2m100 zostaje dla tłumacza dokumentów. */
-async function handleClearLiveModels(): Promise<void> {
+/** Usuwa wybrany (lub wszystkie) lokalne modele mowy; m2m100 zostaje dla tłumacza dokumentów. */
+async function handleClearLiveModels(sttModelId?: string): Promise<void> {
   await releaseAsr()
   if (typeof caches !== 'undefined') {
     const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
     const keys = await cache.keys()
+    const targets = sttModelId ? [sttModelId] : ALL_STT_MODEL_IDS
     await Promise.all(
-      keys.filter((request) => request.url.includes(STT_MODEL_ID)).map((request) => cache.delete(request)),
+      keys
+        .filter((request) => targets.some((target) => request.url.includes(target)))
+        .map((request) => cache.delete(request)),
     )
   }
   post({ type: 'live-models-cleared' })
@@ -1162,7 +1179,11 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'check-cache') {
-      const status = await inspectCacheStatus(assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL))
+      if (req.sttModelId) activeSttModelId = req.sttModelId
+      const status = await inspectCacheStatus(
+        assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL),
+        activeSttModelId,
+      )
       post({ type: 'cache-status', ...status })
       return
     }
@@ -1193,7 +1214,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'live-start') {
-      await handleLiveStart(req.sourceLang)
+      await handleLiveStart(req.sourceLang, req.sttModelId || STT_MODEL_ID)
       return
     }
     if (req.type === 'live-audio') {
@@ -1205,7 +1226,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'download-live-models') {
-      await runAbortableDownload(handleDownloadLiveModels)
+      await runAbortableDownload(() => handleDownloadLiveModels(req.sttModelId || STT_MODEL_ID))
       return
     }
     if (req.type === 'download-abort') {
@@ -1217,7 +1238,7 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'clear-live-models') {
-      await handleClearLiveModels()
+      await handleClearLiveModels(req.sttModelId || STT_MODEL_ID)
       return
     }
   } catch (err) {

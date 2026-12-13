@@ -182,6 +182,10 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     const groupRow = page.locator('[data-testid^="chat-room-"]', { hasText: 'Grupa' }).first()
     await groupRow.click()
     await expect(page).toHaveURL(/\/chat\//)
+    // Dialog odzyskiwania E2EE moze pojawic sie dopiero przy pierwszym pokoju
+    // z kluczem (init,tozsamosc serwera demo) — zamykamy go jak w innych specach czatu,
+    // inaczej backdrop blokuje klikniecia w naglowek pokoju.
+    await ackE2eeDialog(page, 10_000)
 
     // Przypięte ogłoszenie + Czytaj więcej + pobranie .ics + brak słuchawki w nagłówku (tel: w szczegółach)
     await expect(page.getByTestId('chat-pin-banner')).toBeVisible({ timeout: 10_000 })

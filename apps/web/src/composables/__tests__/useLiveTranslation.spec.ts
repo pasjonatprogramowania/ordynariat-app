@@ -1,7 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
-import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynariat/shared'
+import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
+  LOCAL_STT_MODELS,
+  type TranslatorWorkerRequest,
+  type TranslatorWorkerResponse,
+} from '@ordynariat/shared'
 import { useLiveTranslation, type LiveCapture, type WakeLockLike } from '../useLiveTranslation'
 import type { WorkerLike } from '../useLocalTranslator'
 
@@ -525,5 +531,184 @@ describe('useLiveTranslation', () => {
     expect(live.activeStage.value).toBe('transcribing')
     emit({ type: 'live-stage', stage: null })
     expect(live.activeStage.value).toBeNull()
+  })
+})
+
+describe('useLiveTranslation — rozmiar Whispera i provider Cloudflare (#486)', () => {
+  const createMemoryStorage = () => {
+    const map = new Map<string, string>()
+    return {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v)
+      },
+      removeItem: (k: string) => {
+        map.delete(k)
+      },
+    }
+  }
+
+  it('wybór rozmiaru lokalnego Whispera (accurate/precise) zmienia model bez automatycznego pobierania', () => {
+    setActivePinia(createPinia())
+    const worker = new FakeWorker()
+    const dlWorker = new FakeWorker()
+    useModelDownloadsStore().setWorkerFactory(() => dlWorker)
+    const storage = createMemoryStorage()
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      storage,
+      isAuthenticated: () => false,
+    })
+
+    live.setSttSize('accurate')
+    expect(live.selectedSttModel.value.modelId).toBe(LOCAL_STT_MODELS.accurate.modelId)
+    expect(worker.posted.at(-1)).toEqual({
+      type: 'check-cache',
+      sttModelId: LOCAL_STT_MODELS.accurate.modelId,
+    })
+    expect(dlWorker.posted).toHaveLength(0)
+
+    worker.emit({ type: 'cache-status', ocrCached: false, mtCached: false, sttCached: false, ready: false })
+    live.downloadModels()
+    expect(dlWorker.posted.at(-1)).toEqual({
+      type: 'download-live-models',
+      sttModelId: LOCAL_STT_MODELS.accurate.modelId,
+    })
+  })
+
+  it('zalogowany online ze skonfigurowanym Cloudflare dostaje tryb chmurowy domyślnie i wymaga zgody', async () => {
+    setActivePinia(createPinia())
+    const worker = new FakeWorker()
+    const transcribe = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        sourceText: 'Bonjour',
+        translatedText: 'Dzień dobry',
+        sourceLang: 'fr',
+        targetLang: 'pl',
+      },
+    })
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      storage: createMemoryStorage(),
+      isAuthenticated: () => true,
+      isOnline: () => true,
+      cloudflareClient: {
+        getStatus: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            configured: true,
+            enabled: true,
+            chatModel: '@cf/google/gemma-4-26b-a4b-it',
+            sttModel: '@cf/openai/whisper-large-v3-turbo',
+            ocrModel: '@cf/google/gemma-4-26b-a4b-it',
+          },
+        }),
+        transcribe,
+      },
+    })
+
+    live.checkModels()
+    worker.emit({ type: 'cache-status', ocrCached: false, mtCached: false, sttCached: false, ready: false })
+    await flush()
+    expect(live.activeProvider.value).toBe('cloudflare')
+
+    // Bez zgody start nie uruchamia przechwytywania ani wysyłki do chmury.
+    live.start()
+    expect(live.error.value).toMatch(/zgod/i)
+    expect(transcribe).not.toHaveBeenCalled()
+  })
+
+  it('gość lub offline przełącza automatycznie na tryb lokalny', async () => {
+    setActivePinia(createPinia())
+    const worker = new FakeWorker()
+    const storage = createMemoryStorage()
+    storage.setItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY, CLOUDFLARE_CONSENT_VERSION)
+
+    const guestLive = useLiveTranslation({
+      workerFactory: () => worker,
+      storage,
+      isAuthenticated: () => false,
+      isOnline: () => true,
+      cloudflareClient: {
+        getStatus: vi.fn(),
+        transcribe: vi.fn(),
+      },
+    })
+    guestLive.checkModels()
+    await flush()
+    expect(guestLive.activeProvider.value).toBe('local')
+
+    const offlineLive = useLiveTranslation({
+      workerFactory: () => worker,
+      storage,
+      isAuthenticated: () => true,
+      isOnline: () => false,
+      cloudflareClient: {
+        getStatus: vi.fn(),
+        transcribe: vi.fn(),
+      },
+    })
+    offlineLive.checkModels()
+    await flush()
+    expect(offlineLive.activeProvider.value).toBe('local')
+  })
+
+  it('błąd 429 z Cloudflare wykonuje fallback na tryb lokalny z komunikatem', async () => {
+    setActivePinia(createPinia())
+    const worker = new FakeWorker()
+    const storage = createMemoryStorage()
+    storage.setItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY, CLOUDFLARE_CONSENT_VERSION)
+    const frameHolder: { send?: (samples: Float32Array) => void } = {}
+    const capture: LiveCapture = {
+      pause: vi.fn(async () => undefined),
+      resume: vi.fn(async () => undefined),
+      stop: vi.fn(async () => undefined),
+    }
+
+    const transcribe = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: 'rate_limit', message: 'Limit exceeded', status: 429 },
+    })
+
+    const live = useLiveTranslation({
+      workerFactory: () => worker,
+      createCapture: async (cb) => {
+        frameHolder.send = cb
+        return capture
+      },
+      storage,
+      isAuthenticated: () => true,
+      isOnline: () => true,
+      cloudflareClient: {
+        getStatus: vi.fn().mockResolvedValue({
+          ok: true,
+          data: {
+            configured: true,
+            enabled: true,
+            chatModel: 'm',
+            sttModel: 's',
+            ocrModel: 'o',
+          },
+        }),
+        transcribe,
+      },
+    })
+
+    live.checkModels()
+    await flush()
+    worker.emit({ type: 'cache-status', ocrCached: false, mtCached: true, sttCached: true, ready: true })
+    live.start()
+    await flush()
+    expect(live.status.value).toBe('listening')
+
+    // Nakarmimy VAD głośnym sygnałem + ciszą kończącą, by wysłać 1 segment.
+    const speech = new Float32Array(1024).fill(0.2)
+    for (let i = 0; i < 10; i++) frameHolder.send?.(speech)
+    const silence = new Float32Array(1024).fill(0)
+    for (let i = 0; i < 12; i++) frameHolder.send?.(silence)
+    await vi.waitFor(() => expect(transcribe).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(live.activeProvider.value).toBe('local'))
+    expect(live.fallbackNotice.value).toContain('limit')
   })
 })

@@ -1,20 +1,28 @@
 <script setup lang="ts">
 /**
- * Wybór modelu asystenta (ADR-0064, ADR-0081): modele w telefonie od najmniejszego i OpenRouter,
- * menu jak w innych czatbotach. Emituje wybór i prośbę o usunięcie pobranego modelu; zgodę,
- * potwierdzenie i czyszczenie obsługuje widok.
+ * Wybór modelu asystenta (ADR-0064, ADR-0080, ADR-0082): modele w telefonie od najmniejszego,
+ * Cloudflare Workers AI i OpenRouter, menu jak w innych czatbotach. Emituje wybór i prośbę o usunięcie
+ * pobranego modelu; zgodę, potwierdzenie i czyszczenie obsługuje widok.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssistantLocalModelKey } from '@ordynariat/shared'
 
-export type ModelChoice = AssistantLocalModelKey | 'openrouter'
+export type ModelChoice = AssistantLocalModelKey | 'cloudflare' | 'openrouter'
 
-const props = defineProps<{ current: ModelChoice; disable?: boolean; canRemove?: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    current: ModelChoice
+    disable?: boolean
+    canRemove?: boolean
+    showCloudflare?: boolean
+  }>(),
+  { showCloudflare: true },
+)
 const emit = defineEmits<{ select: [choice: ModelChoice]; remove: [] }>()
 const { t } = useI18n()
 
-const options: { value: ModelChoice; icon: string; label: string; caption: string; testId: string }[] = [
+const allOptions: { value: ModelChoice; icon: string; label: string; caption: string; testId: string }[] = [
   {
     value: 'small',
     icon: 'mdi-signal-cellular-1',
@@ -37,6 +45,13 @@ const options: { value: ModelChoice; icon: string; label: string; caption: strin
     testId: 'assistant-use-local-medium',
   },
   {
+    value: 'cloudflare',
+    icon: 'mdi-cloud-check-outline',
+    label: 'assistant.modeCloudflare',
+    caption: 'assistant.modeCloudflareCaption',
+    testId: 'assistant-use-cloudflare',
+  },
+  {
     value: 'openrouter',
     icon: 'mdi-cloud-outline',
     label: 'assistant.modeOpenRouter',
@@ -45,10 +60,16 @@ const options: { value: ModelChoice; icon: string; label: string; caption: strin
   },
 ]
 
-const currentOption = computed(() => options.find((o) => o.value === props.current) ?? options[1]!)
-const currentLabel = computed(() =>
-  props.current === 'openrouter' ? t('assistant.modeOpenRouter') : t('assistant.modeLocalShort'),
+const options = computed(() => allOptions.filter((o) => o.value !== 'cloudflare' || props.showCloudflare))
+
+const currentOption = computed(
+  () => options.value.find((o) => o.value === props.current) ?? options.value[1] ?? options.value[0]!,
 )
+const currentLabel = computed(() => {
+  if (props.current === 'openrouter') return t('assistant.modeOpenRouter')
+  if (props.current === 'cloudflare') return t('assistant.modeCloudflare')
+  return t('assistant.modeLocalShort')
+})
 
 const choose = (value: ModelChoice): void => {
   if (value !== props.current) emit('select', value)

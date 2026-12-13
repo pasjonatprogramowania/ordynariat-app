@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createPbClient, isAuthError } from '../src/worker.mjs'
+import { createPbClient, isAuthError, withTimeout } from '../src/worker.mjs'
 
 test('isAuthError: 401/403 to wygasłe poświadczenie, inne błędy nie', () => {
   assert.equal(isAuthError(new Error('GET /api/collections/recordings/records → 401')), true)
@@ -13,6 +13,14 @@ test('isAuthError: 401/403 to wygasłe poświadczenie, inne błędy nie', () => 
   assert.equal(isAuthError(new Error('GET /api/collections/recordings/records → 500')), false)
   assert.equal(isAuthError(new Error('pobranie oryginału → 404')), false)
   assert.equal(isAuthError(undefined), false)
+})
+
+test('withTimeout: zwraca wynik i odrzuca po terminie z kodem cycle_timeout', async () => {
+  assert.equal(await withTimeout(Promise.resolve('ok'), 50), 'ok')
+  await assert.rejects(withTimeout(new Promise(() => {}), 30), (error) => {
+    assert.equal(error.code, 'cycle_timeout')
+    return true
+  })
 })
 
 test('downloadSource: zapisuje strumień odpowiedzi do pliku', async () => {

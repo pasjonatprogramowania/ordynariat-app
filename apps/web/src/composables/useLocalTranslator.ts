@@ -1,12 +1,18 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch, type ComputedRef } from 'vue'
+import { getActivePinia } from 'pinia'
 import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
+  TRANSLATOR_PROVIDER_STORAGE_KEY,
   TRANSLATOR_STORAGE_KEY,
   VERIFIER_TOGGLE_STORAGE_KEY,
   normalizeOcrText,
   parseStoredModelsMeta,
+  resolveTranscriptionProvider,
   validateTranslatorFile,
+  type AiExecutionProvider,
   type OcrQualityLevel,
   type TranslatorErrorCode,
   type TranslatorLangCode,
@@ -16,7 +22,9 @@ import {
   type TranslatorWorkerResponse,
   type ModelDownloadKind,
 } from '@ordynariat/shared'
+import type { CloudflareAiRepository } from '@ordynariat/api-client'
 import { useModelDownloadsStore, type ModelDownloadJob } from '@/stores/modelDownloads'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 /**
  * Minimalny kontrakt Web Workera używany przez kompozycję.
@@ -35,6 +43,10 @@ export type TranslatorStatus =
 export interface UseLocalTranslatorOptions {
   workerFactory?: () => WorkerLike
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+  cloudflareClient?: Pick<CloudflareAiRepository, 'getStatus' | 'ocr'>
+  isAuthenticated?: () => boolean
+  isOnline?: () => boolean
+  fileToBase64?: (file: File) => Promise<string>
 }
 
 const BUSY_STATUSES: TranslatorStatus[] = ['checking', 'downloading', 'ocr', 'translating', 'verifying']
@@ -53,8 +65,20 @@ const createDefaultWorker = (): WorkerLike =>
 const resolveDefaultStorage = (): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null =>
   typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : null
 
+async function encodeImageFileAsBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize))
+  }
+  const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg'
+  return `data:${mime};base64,${btoa(binary)}`
+}
+
 /**
- * Steruje lokalnym tłumaczeniem dokumentów ONNX (ADR-0059).
+ * Steruje tłumaczeniem dokumentów (ADR-0059, ADR-0080):
+ * lokalny worker ONNX oraz opcjonalnie/domyślnie dla zalogowanych online proxy Cloudflare Workers AI.
  *
  * Worker powstaje dopiero przy pierwszej akcji użytkownika — kompozycja nie
  * pobiera modeli ani nie sprawdza cache przy starcie aplikacji.
@@ -62,6 +86,30 @@ const resolveDefaultStorage = (): Pick<Storage, 'getItem' | 'setItem' | 'removeI
 export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const workerFactory = options.workerFactory ?? createDefaultWorker
   const storage = options.storage !== undefined ? options.storage : resolveDefaultStorage()
+  const session = getActivePinia() ? useSessionStore() : null
+
+  const checkOnline = (): boolean =>
+    options.isOnline
+      ? options.isOnline()
+      : typeof navigator === 'undefined'
+        ? true
+        : navigator.onLine !== false
+  const checkAuth = (): boolean =>
+    options.isAuthenticated ? options.isAuthenticated() : Boolean(session?.isAuthenticated)
+
+  const readProviderPref = (): AiExecutionProvider => {
+    const saved = storage?.getItem(TRANSLATOR_PROVIDER_STORAGE_KEY)
+    return saved === 'cloudflare' || saved === 'local' || saved === 'auto' ? saved : 'auto'
+  }
+
+  let cfRepoPromise: Promise<Pick<CloudflareAiRepository, 'getStatus' | 'ocr'>> | null = null
+  const getCloudflareClient = (): Promise<Pick<CloudflareAiRepository, 'getStatus' | 'ocr'>> => {
+    if (options.cloudflareClient) return Promise.resolve(options.cloudflareClient)
+    cfRepoPromise ??= import('@ordynariat/api-client').then(
+      (m) => new m.CloudflareAiRepository(sessionClient),
+    )
+    return cfRepoPromise
+  }
 
   const storedMeta = parseStoredModelsMeta(storage?.getItem(TRANSLATOR_STORAGE_KEY) ?? null)
 
@@ -69,6 +117,21 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const modelsReady = ref(false)
   const ocrCached = ref(false)
   const mtCached = ref(false)
+  const providerPreference = ref<AiExecutionProvider>(readProviderPref())
+  const isOnlineState = ref(checkOnline())
+  const cloudflareAvailable = ref(false)
+  const cloudflareConsent = ref(
+    storage?.getItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY) === CLOUDFLARE_CONSENT_VERSION,
+  )
+  const activeProvider = computed<'cloudflare' | 'local'>(() =>
+    resolveTranscriptionProvider({
+      isAuthenticated: checkAuth(),
+      isOnline: isOnlineState.value,
+      cloudflareAvailable: cloudflareAvailable.value,
+      preference: providerPreference.value,
+    }),
+  )
+  const fallbackNotice = ref('')
   const downloadStage = ref<'ocr' | 'mt' | 'verifier' | 'stt' | null>(null)
   const downloadFile = ref('')
   const downloadProgress = ref(0)
@@ -249,10 +312,52 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     return created
   }
 
+  const refreshCloudflareStatus = async (): Promise<void> => {
+    isOnlineState.value = checkOnline()
+    if (!checkAuth() || !isOnlineState.value) {
+      cloudflareAvailable.value = false
+      return
+    }
+    try {
+      const res = await (await getCloudflareClient()).getStatus()
+      cloudflareAvailable.value = res.ok && res.data.enabled
+    } catch {
+      cloudflareAvailable.value = false
+    }
+  }
+
+  const handleOnlineChange = (): void => {
+    void refreshCloudflareStatus()
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnlineChange)
+    window.addEventListener('offline', handleOnlineChange)
+  }
+
+  const setProviderPreference = (pref: AiExecutionProvider): void => {
+    providerPreference.value = pref
+    storage?.setItem(TRANSLATOR_PROVIDER_STORAGE_KEY, pref)
+    fallbackNotice.value = ''
+    error.value = ''
+  }
+
+  const acceptCloudflareConsent = (): void => {
+    cloudflareConsent.value = true
+    storage?.setItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY, CLOUDFLARE_CONSENT_VERSION)
+    error.value = ''
+  }
+
+  const revokeCloudflareConsent = (): void => {
+    cloudflareConsent.value = false
+    storage?.removeItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY)
+  }
+
   const checkModels = (): void => {
     const active = ensureWorker()
     status.value = 'checking'
     active.postMessage({ type: 'check-cache' })
+    void refreshCloudflareStatus()
   }
 
   const downloadModels = (): void => {
@@ -326,19 +431,11 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     return awaitingVerification ? { verify: true } : {}
   }
 
-  const translatePlainText = (
-    text: string,
+  const translatePlainTextLocal = (
+    normalized: string,
     sourceLang: TranslatorLangCode,
     targetLang: TranslatorLangCode,
   ): void => {
-    const normalized = normalizeOcrText(text)
-    if (!normalized) {
-      error.value = 'Wpisz lub wczytaj tekst do przetłumaczenia.'
-      errorCode.value = null
-      status.value = 'error'
-      return
-    }
-
     extractedText.value = normalized
     translatedText.value = ''
     error.value = ''
@@ -352,6 +449,149 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       targetLang,
       ...startRun(),
     })
+  }
+
+  const handleCloudFallbackText = (
+    reason: string,
+    normalized: string,
+    sourceLang: TranslatorLangCode,
+    targetLang: TranslatorLangCode,
+  ): void => {
+    providerPreference.value = 'local'
+    storage?.setItem(TRANSLATOR_PROVIDER_STORAGE_KEY, 'local')
+    fallbackNotice.value = reason
+    if (modelsReady.value) {
+      translatePlainTextLocal(normalized, sourceLang, targetLang)
+      return
+    }
+    status.value = 'error'
+    errorCode.value = 'OFFLINE_NO_MODELS'
+    error.value = `${reason} Pobierz modele offline, aby przetłumaczyć na urządzeniu.`
+  }
+
+  const translatePlainText = (
+    text: string,
+    sourceLang: TranslatorLangCode,
+    targetLang: TranslatorLangCode,
+  ): void => {
+    const normalized = normalizeOcrText(text)
+    if (!normalized) {
+      error.value = 'Wpisz lub wczytaj tekst do przetłumaczenia.'
+      errorCode.value = null
+      status.value = 'error'
+      return
+    }
+
+    if (activeProvider.value === 'local') {
+      translatePlainTextLocal(normalized, sourceLang, targetLang)
+      return
+    }
+
+    if (!cloudflareConsent.value) {
+      error.value =
+        'Potwierdź zgodę na wysyłanie tekstu do Cloudflare Workers AI lub przełącz na tryb lokalny.'
+      errorCode.value = null
+      status.value = 'error'
+      return
+    }
+
+    if (!checkOnline()) {
+      handleCloudFallbackText(
+        'Brak połączenia z internetem — przełączono na tryb lokalny.',
+        normalized,
+        sourceLang,
+        targetLang,
+      )
+      return
+    }
+
+    fallbackNotice.value = ''
+    extractedText.value = normalized
+    translatedText.value = ''
+    error.value = ''
+    errorCode.value = null
+    activeStage.value = 'loading-mt'
+    status.value = 'translating'
+
+    void getCloudflareClient()
+      .then((client) => client.ocr({ text: normalized, sourceLang, targetLang }))
+      .then((res) => {
+        if (!res.ok) {
+          if (res.error.status === 429) {
+            handleCloudFallbackText(
+              'Wyczerpano dzienny limit Cloudflare AI — przełączono na tryb lokalny.',
+              normalized,
+              sourceLang,
+              targetLang,
+            )
+            return
+          }
+          if (!checkOnline() || res.error.status === 0 || res.error.status === 503) {
+            handleCloudFallbackText(
+              'Cloudflare AI jest niedostępne — przełączono na tryb lokalny.',
+              normalized,
+              sourceLang,
+              targetLang,
+            )
+            return
+          }
+          error.value = res.error.message || 'Nie udało się przetłumaczyć tekstu w Cloudflare AI.'
+          errorCode.value = 'RUNTIME_ERROR'
+          activeStage.value = null
+          status.value = 'error'
+          return
+        }
+        translatedText.value = res.data.translatedText
+        activeStage.value = null
+        status.value = 'ready'
+      })
+      .catch(() => {
+        handleCloudFallbackText(
+          'Cloudflare AI jest niedostępne — przełączono na tryb lokalny.',
+          normalized,
+          sourceLang,
+          targetLang,
+        )
+      })
+  }
+
+  const translateFileLocal = async (
+    file: File,
+    kind: 'image' | 'pdf',
+    sourceLang: TranslatorLangCode,
+    targetLang: TranslatorLangCode,
+  ): Promise<void> => {
+    const bytes = await file.arrayBuffer()
+    error.value = ''
+    errorCode.value = null
+    translatedText.value = ''
+    extractedText.value = ''
+    translateProgress.value = { current: 0, total: 0 }
+    activeStage.value = 'loading-ocr'
+    status.value = 'ocr'
+    ensureWorker().postMessage(
+      { type: 'ocr-and-translate', bytes, kind, sourceLang, targetLang, ...startRun() },
+      [bytes],
+    )
+  }
+
+  const handleCloudFallbackFile = async (
+    reason: string,
+    file: File,
+    kind: 'image' | 'pdf',
+    sourceLang: TranslatorLangCode,
+    targetLang: TranslatorLangCode,
+  ): Promise<void> => {
+    providerPreference.value = 'local'
+    storage?.setItem(TRANSLATOR_PROVIDER_STORAGE_KEY, 'local')
+    fallbackNotice.value = reason
+    if (modelsReady.value) {
+      await translateFileLocal(file, kind, sourceLang, targetLang)
+      return
+    }
+    status.value = 'error'
+    errorCode.value = 'OFFLINE_NO_MODELS'
+    error.value = `${reason} Pobierz modele offline, aby przetłumaczyć plik na urządzeniu.`
   }
 
   const translateFile = async (
@@ -372,7 +612,42 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       return
     }
 
-    const bytes = await file.arrayBuffer()
+    if (activeProvider.value === 'local') {
+      await translateFileLocal(file, validation.kind, sourceLang, targetLang)
+      return
+    }
+
+    if (validation.kind === 'pdf') {
+      await handleCloudFallbackFile(
+        'Rozpoznawanie PDF działa lokalnie na urządzeniu.',
+        file,
+        'pdf',
+        sourceLang,
+        targetLang,
+      )
+      return
+    }
+
+    if (!cloudflareConsent.value) {
+      error.value =
+        'Potwierdź zgodę na wysyłanie obrazu do Cloudflare Workers AI lub przełącz na tryb lokalny.'
+      errorCode.value = null
+      status.value = 'error'
+      return
+    }
+
+    if (!checkOnline()) {
+      await handleCloudFallbackFile(
+        'Brak połączenia z internetem — przełączono na tryb lokalny.',
+        file,
+        'image',
+        sourceLang,
+        targetLang,
+      )
+      return
+    }
+
+    fallbackNotice.value = ''
     error.value = ''
     errorCode.value = null
     translatedText.value = ''
@@ -380,10 +655,51 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     translateProgress.value = { current: 0, total: 0 }
     activeStage.value = 'loading-ocr'
     status.value = 'ocr'
-    ensureWorker().postMessage(
-      { type: 'ocr-and-translate', bytes, kind: validation.kind, sourceLang, targetLang, ...startRun() },
-      [bytes],
-    )
+
+    try {
+      const encode = options.fileToBase64 ?? encodeImageFileAsBase64
+      const imageBase64 = await encode(file)
+      const client = await getCloudflareClient()
+      const res = await client.ocr({ imageBase64, sourceLang, targetLang })
+      if (!res.ok) {
+        if (res.error.status === 429) {
+          await handleCloudFallbackFile(
+            'Wyczerpano dzienny limit Cloudflare AI — przełączono na tryb lokalny.',
+            file,
+            'image',
+            sourceLang,
+            targetLang,
+          )
+          return
+        }
+        if (!checkOnline() || res.error.status === 0 || res.error.status === 503) {
+          await handleCloudFallbackFile(
+            'Cloudflare AI jest niedostępne — przełączono na tryb lokalny.',
+            file,
+            'image',
+            sourceLang,
+            targetLang,
+          )
+          return
+        }
+        error.value = res.error.message || 'Nie udało się rozpoznać obrazu w Cloudflare AI.'
+        errorCode.value = 'RUNTIME_ERROR'
+        status.value = 'error'
+        return
+      }
+      extractedText.value = res.data.extractedText
+      translatedText.value = res.data.translatedText
+      pageCount.value = 1
+      status.value = 'ready'
+    } catch {
+      await handleCloudFallbackFile(
+        'Cloudflare AI jest niedostępne — przełączono na tryb lokalny.',
+        file,
+        'image',
+        sourceLang,
+        targetLang,
+      )
+    }
   }
 
   const resetResult = (): void => {
@@ -401,6 +717,10 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   }
 
   const dispose = (): void => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnlineChange)
+      window.removeEventListener('offline', handleOnlineChange)
+    }
     worker?.terminate()
     worker = null
   }
@@ -412,6 +732,11 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     modelsReady,
     ocrCached,
     mtCached,
+    providerPreference,
+    cloudflareAvailable,
+    cloudflareConsent,
+    activeProvider,
+    fallbackNotice,
     downloadStage,
     downloadFile,
     downloadProgress,
@@ -431,6 +756,10 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     verifyError,
     isBusy,
     checkModels,
+    refreshCloudflareStatus,
+    setProviderPreference,
+    acceptCloudflareConsent,
+    revokeCloudflareConsent,
     downloadModels,
     clearModels,
     setVerifyEnabled,

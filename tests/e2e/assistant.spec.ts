@@ -147,7 +147,7 @@ test('asystent: potwierdza nową rozmowę i wyłączenie OpenRoutera', async ({ 
   await page.getByTestId('assistant-send').click()
   await expect(page.getByTestId('assistant-msg-reply')).toContainText('Odpowiedź.')
 
-  // „Nowa rozmowa” nie pyta: bieżąca trafia do historii i można ją przywrócić (ADR-0080).
+  // „Nowa rozmowa” nie pyta: bieżąca trafia do historii i można ją przywrócić (ADR-0081).
   await page.getByTestId('assistant-new').click()
   await expect(page.getByTestId('assistant-msg-user')).toHaveCount(0)
   await page.getByTestId('assistant-history-open').click()
@@ -175,7 +175,7 @@ test('asystent: domyślnie model w telefonie z rozmiarem pobrania, wejście z me
   await expect(notice).toContainText(/\d+ MB/)
   await expect(notice).toContainText('telefon')
   await expect(page.getByTestId('assistant-local-download')).toBeVisible()
-  await expect(page.getByTestId('assistant-use-openrouter')).toBeVisible()
+  await expect(page.getByTestId('assistant-provider')).toBeVisible()
   for (const theme of ['light', 'dark'] as const) {
     await setTheme(page, theme)
     expectNoSeriousViolations(await scanPage(page))

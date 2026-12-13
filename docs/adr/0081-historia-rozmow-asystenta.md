@@ -1,4 +1,4 @@
-# ADR-0080: Historia rozmów asystenta w urządzeniu
+# ADR-0081: Historia rozmów asystenta w urządzeniu
 
 - **Status:** Proponowany
 - **Data:** 2026-12-11

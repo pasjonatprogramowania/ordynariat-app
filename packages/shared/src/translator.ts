@@ -118,7 +118,7 @@ export interface StoredModelsMeta {
 }
 
 export type TranslatorWorkerRequest =
-  | { type: 'check-cache'; model?: AssistantLocalModelKey }
+  | { type: 'check-cache'; model?: AssistantLocalModelKey; sttModelId?: string }
   /** Asystent na wspólnym Qwen3 weryfikatora (ADR-0064 pkt 2); tylko z cache, bez pobierania. */
   | {
       type: 'assistant-chat'
@@ -151,11 +151,11 @@ export type TranslatorWorkerRequest =
       verify?: true
     }
   /** Tryb mszy (ADR-0069): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
-  | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl' }
+  | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl'; sttModelId?: string }
   | { type: 'live-audio'; samples: ArrayBuffer; sampleRate: number }
   | { type: 'live-stop' }
-  | { type: 'download-live-models' }
-  | { type: 'clear-live-models' }
+  | { type: 'download-live-models'; sttModelId?: string }
+  | { type: 'clear-live-models'; sttModelId?: string }
   /** Zatrzymuje trwające pobieranie (ADR-0073); kompletne pliki zostają w cache. */
   | { type: 'download-abort' }
   /** Usuwa pliki przerwanego pobierania danego rodzaju (ADR-0073). */

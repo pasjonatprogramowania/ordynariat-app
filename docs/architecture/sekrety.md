@@ -30,6 +30,8 @@
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `CLOUDFLARE_API_TOKEN` | baza PocketBase (`ai_provider_settings`, szyfrowane AES-256-GCM) lub `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | wywołania Workers AI na koncie Cloudflare (limit 10k neuronów/dzień) oraz opcjonalny deploy Workera | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `AI_SETTINGS_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | odszyfrowanie tokenu `CLOUDFLARE_API_TOKEN` z `ai_provider_settings` (wymaga ponownego zapisu klucza w panelu po rotacji) | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 
 **Uwaga o nazwach:** `CONSENT_IP_PEPPER` i `OTP_IP_SALT` oznaczają tę samą sól
 skrótu adresu IP. W `.env.example` występuje `OTP_IP_SALT`; w zadaniu `R-02`
@@ -75,6 +77,8 @@ blokować build, gdy data następnej rotacji minie.
 | `VAPID_PUBLIC_KEY` | razem z parą VAPID | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `PB_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `PB_MEDIA_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `CLOUDFLARE_API_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `AI_SETTINGS_ENCRYPTION_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 
 ## 4. Procedury wymiany
 
@@ -288,6 +292,18 @@ Worker loguje się do kolekcji `media_worker` i widzi tylko `recordings` oraz
 Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
 `PB_ADMIN_PASSWORD`** (nowa wartość w `.env` + restart API). Entrypoint robi
 `superuser upsert`, więc stare poświadczenie superusera przestaje działać.
+
+### 4.14 `CLOUDFLARE_API_TOKEN` i `AI_SETTINGS_ENCRYPTION_KEY` (ADR-0080)
+
+```bash
+# 1. W panelu Cloudflare (My Profile -> API Tokens) utwórz nowy token (Workers AI:Edit, Workers Scripts:Edit, Account Settings:Read)
+# 2. Zapisz nowy token w panelu admina (/ustawienia -> Cloudflare Workers AI) albo w .env na serwerze
+# 3. Unieważnij (Revoke) stary token w panelu Cloudflare
+# 4. Przy rotacji AI_SETTINGS_ENCRYPTION_KEY wygeneruj nowy klucz (openssl rand -base64 32),
+#    ustaw go w .env, zrestartuj API i wpisz ponownie token w panelu admina
+```
+
+**Weryfikacja:** wywołanie testowe starym tokenem zwraca `401`/`403`; nowy token przechodzi test statusu/czatu w aplikacji, a w bazie i odpowiedzi API token pozostaje zamaskowany.
 
 ## 5. Rejestr rotacji
 
