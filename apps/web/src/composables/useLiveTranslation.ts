@@ -1,16 +1,31 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
   LIVE_FRAME_SAMPLES,
+  LIVE_PROVIDER_STORAGE_KEY,
   LIVE_SAMPLE_RATE,
   LIVE_SOURCE_LANGUAGES,
+  LIVE_STT_SIZE_STORAGE_KEY,
   STT_MODEL_ID,
   TRANSLATION_MODEL_ID,
+  createLiveVadState,
+  encodePcm16WavBase64,
+  flushLiveVad,
+  pushLiveVadFrame,
+  resolveLocalSttModel,
+  resolveTranscriptionProvider,
+  type AiExecutionProvider,
   type LiveSourceLang,
   type LiveSubtitle,
+  type LocalSttSize,
   type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
+import type { CloudflareAiRepository } from '@ordynariat/api-client'
 import type { WorkerLike } from './useLocalTranslator'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
+import { sessionClient, useSessionStore } from '@/stores/session'
 
 export type LiveStatus = 'idle' | 'checking' | 'downloading' | 'loading' | 'listening' | 'paused' | 'error'
 
@@ -30,6 +45,10 @@ export interface UseLiveTranslationOptions {
   workerFactory?: () => WorkerLike
   createCapture?: (onFrame: (samples: Float32Array) => void) => Promise<LiveCapture>
   requestWakeLock?: () => Promise<WakeLockLike | null>
+  cloudflareClient?: Pick<CloudflareAiRepository, 'getStatus' | 'transcribe'>
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+  isAuthenticated?: () => boolean
+  isOnline?: () => boolean
 }
 
 interface NavigatorWithWakeLock {
@@ -145,6 +164,40 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const workerFactory = options.workerFactory ?? createDefaultWorker
   const createCapture = options.createCapture ?? createMicrophoneCapture
   const requestWakeLock = options.requestWakeLock ?? requestScreenWakeLock
+  const storage =
+    options.storage !== undefined
+      ? options.storage
+      : typeof globalThis.localStorage !== 'undefined'
+        ? globalThis.localStorage
+        : null
+  const session = getActivePinia() ? useSessionStore() : null
+
+  const readSttSize = (): LocalSttSize => {
+    const saved = storage?.getItem(LIVE_STT_SIZE_STORAGE_KEY)
+    return saved === 'accurate' || saved === 'precise' || saved === 'fast' ? saved : 'fast'
+  }
+  const readProviderPref = (): AiExecutionProvider => {
+    const saved = storage?.getItem(LIVE_PROVIDER_STORAGE_KEY)
+    return saved === 'cloudflare' || saved === 'local' || saved === 'auto' ? saved : 'auto'
+  }
+
+  let cfRepoPromise: Promise<Pick<CloudflareAiRepository, 'getStatus' | 'transcribe'>> | null = null
+  const getCloudflareClient = (): Promise<Pick<CloudflareAiRepository, 'getStatus' | 'transcribe'>> => {
+    if (options.cloudflareClient) return Promise.resolve(options.cloudflareClient)
+    cfRepoPromise ??= import('@ordynariat/api-client').then(
+      (m) => new m.CloudflareAiRepository(sessionClient),
+    )
+    return cfRepoPromise
+  }
+
+  const checkOnline = (): boolean =>
+    options.isOnline
+      ? options.isOnline()
+      : typeof navigator === 'undefined'
+        ? true
+        : navigator.onLine !== false
+  const checkAuth = (): boolean =>
+    options.isAuthenticated ? options.isAuthenticated() : Boolean(session?.isAuthenticated)
 
   const status = ref<LiveStatus>('idle')
   const modelsReady = ref(false)
@@ -155,7 +208,24 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const downloadProgress = ref(0)
   const subtitles = ref<LiveSubtitle[]>([])
   const error = ref('')
+  const fallbackNotice = ref('')
   const sourceLang = ref<LiveSourceLang>('fr')
+  const sttSize = ref<LocalSttSize>(readSttSize())
+  const selectedSttModel = computed(() => resolveLocalSttModel(sttSize.value))
+  const providerPreference = ref<AiExecutionProvider>(readProviderPref())
+  const isOnlineState = ref(checkOnline())
+  const cloudflareAvailable = ref(false)
+  const cloudflareConsent = ref(
+    storage?.getItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY) === CLOUDFLARE_CONSENT_VERSION,
+  )
+  const activeProvider = computed<'cloudflare' | 'local'>(() =>
+    resolveTranscriptionProvider({
+      isAuthenticated: checkAuth(),
+      isOnline: isOnlineState.value,
+      cloudflareAvailable: cloudflareAvailable.value,
+      preference: providerPreference.value,
+    }),
+  )
   const fontScale = ref(1)
   const showOriginal = ref(false)
   const autoScroll = ref(true)
@@ -174,6 +244,12 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   let detachWakeLockRelease: (() => void) | null = null
   let sessionActive = false
   let captureToken = 0
+  let cloudVad = createLiveVadState()
+  let cloudQueue: Array<{ samples: Float32Array; enqueuedAt: number }> = []
+  let cloudProcessing: Promise<void> | null = null
+  let cloudAbort: AbortController | null = null
+  let cloudSegmentId = 0
+  let activeRunProvider: 'cloudflare' | 'local' = 'local'
 
   const releaseWakeLock = async (): Promise<void> => {
     const current = wakeLock
@@ -210,14 +286,36 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     wakeLockActive.value = true
   }
 
+  const refreshCloudflareStatus = async (): Promise<void> => {
+    isOnlineState.value = checkOnline()
+    if (!checkAuth() || !isOnlineState.value) {
+      cloudflareAvailable.value = false
+      return
+    }
+    try {
+      const res = await (await getCloudflareClient()).getStatus()
+      cloudflareAvailable.value = res.ok && res.data.enabled
+    } catch {
+      cloudflareAvailable.value = false
+    }
+  }
+
   const handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return
     if (document.visibilityState !== 'visible' || status.value !== 'listening') return
     void acquireWakeLock()
   }
 
+  const handleOnlineChange = (): void => {
+    void refreshCloudflareStatus()
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnlineChange)
+    window.addEventListener('offline', handleOnlineChange)
   }
 
   const stopCapture = async (): Promise<void> => {
@@ -239,8 +337,11 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     }
     sessionActive = false
     captureToken += 1
+    cloudAbort?.abort()
+    cloudAbort = null
+    cloudQueue = []
     void stopCapture()
-    if (wasSession) worker?.postMessage({ type: 'live-stop' })
+    if (wasSession && activeRunProvider === 'local') worker?.postMessage({ type: 'live-stop' })
   }
 
   const handleMessage = (event: MessageEvent<TranslatorWorkerResponse>): void => applyMessage(event.data)
@@ -315,11 +416,114 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     return created
   }
 
+  const fallbackToLocalFromCloud = async (reason: string): Promise<void> => {
+    if (activeRunProvider !== 'cloudflare') return
+    activeRunProvider = 'local'
+    cloudAbort?.abort()
+    cloudAbort = null
+    cloudQueue = []
+    providerPreference.value = 'local'
+    storage?.setItem(LIVE_PROVIDER_STORAGE_KEY, 'local')
+    fallbackNotice.value = reason
+    sessionActive = false
+    captureToken += 1
+    await stopCapture()
+    if (modelsReady.value) {
+      status.value = 'loading'
+      const sttId = selectedSttModel.value.modelId
+      ensureWorker().postMessage(
+        sttId === STT_MODEL_ID
+          ? { type: 'live-start', sourceLang: sourceLang.value, targetLang: 'pl' }
+          : { type: 'live-start', sourceLang: sourceLang.value, targetLang: 'pl', sttModelId: sttId },
+      )
+      return
+    }
+    status.value = 'idle'
+    error.value = `${reason} Pobierz modele offline, aby kontynuować lokalnie.`
+  }
+
+  const processCloudQueue = async (token: number): Promise<void> => {
+    try {
+      while (token === captureToken && activeRunProvider === 'cloudflare' && cloudQueue.length > 0) {
+        const item = cloudQueue.shift()
+        if (!item) break
+        if (!checkOnline()) {
+          await fallbackToLocalFromCloud('Brak połączenia z internetem — przełączono na tryb lokalny.')
+          return
+        }
+        cloudAbort = new AbortController()
+        const client = await getCloudflareClient()
+        const audioBase64 = encodePcm16WavBase64(item.samples, LIVE_SAMPLE_RATE)
+        const res = await client.transcribe(
+          {
+            audioBase64,
+            sourceLang: sourceLang.value,
+            targetLang: 'pl',
+          },
+          cloudAbort.signal,
+        )
+        if (token !== captureToken || activeRunProvider !== 'cloudflare') return
+        if (!res.ok) {
+          if (res.error.status === 429) {
+            await fallbackToLocalFromCloud(
+              'Wyczerpano dzienny limit Cloudflare AI — przełączono na tryb lokalny.',
+            )
+            return
+          }
+          if (!checkOnline() || res.error.status === 0 || res.error.status === 503) {
+            await fallbackToLocalFromCloud(
+              'Cloudflare AI jest chwilowo niedostępne — przełączono na tryb lokalny.',
+            )
+            return
+          }
+          fail(res.error.message || 'Nie udało się przetłumaczyć fragmentu mowy.')
+          return
+        }
+        if (res.data.translatedText) {
+          cloudSegmentId += 1
+          const latency = Math.max(1, Math.round(performance.now() - item.enqueuedAt))
+          subtitles.value = [
+            ...subtitles.value,
+            {
+              id: `cf-live-${cloudSegmentId}`,
+              sourceText: res.data.sourceText,
+              translatedText: res.data.translatedText,
+              durationMs: Math.round((item.samples.length / LIVE_SAMPLE_RATE) * 1000),
+              latencyMs: latency,
+            },
+          ].slice(-200)
+          latencyMs.value = latency
+        }
+      }
+    } finally {
+      cloudProcessing = null
+      if (token === captureToken && activeRunProvider === 'cloudflare' && cloudQueue.length > 0) {
+        cloudProcessing = processCloudQueue(token)
+      }
+    }
+  }
+
+  const enqueueCloudSegment = (samples: Float32Array, token: number): void => {
+    cloudQueue.push({ samples, enqueuedAt: performance.now() })
+    if (cloudQueue.length > 4) {
+      const dropped = cloudQueue.length - 4
+      cloudQueue.splice(0, dropped)
+      droppedCount.value += dropped
+    }
+    cloudProcessing ??= processCloudQueue(token)
+  }
+
   async function beginCapture(): Promise<void> {
     const token = ++captureToken
     try {
       const nextCapture = await createCapture((samples) => {
         if (token !== captureToken) return
+        if (activeRunProvider === 'cloudflare') {
+          for (const segment of pushLiveVadFrame(cloudVad, samples)) {
+            enqueueCloudSegment(segment, token)
+          }
+          return
+        }
         const frame =
           samples.byteOffset === 0 && samples.byteLength === samples.buffer.byteLength
             ? samples
@@ -348,20 +552,55 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   const checkModels = (): void => {
     status.value = 'checking'
-    ensureWorker().postMessage({ type: 'check-cache' })
+    const sttId = selectedSttModel.value.modelId
+    ensureWorker().postMessage(
+      sttId === STT_MODEL_ID ? { type: 'check-cache' } : { type: 'check-cache', sttModelId: sttId },
+    )
+    void refreshCloudflareStatus()
+  }
+
+  const setSttSize = (size: LocalSttSize): void => {
+    sttSize.value = size
+    storage?.setItem(LIVE_STT_SIZE_STORAGE_KEY, size)
+    checkModels()
+  }
+
+  const setProviderPreference = (pref: AiExecutionProvider): void => {
+    providerPreference.value = pref
+    storage?.setItem(LIVE_PROVIDER_STORAGE_KEY, pref)
+    fallbackNotice.value = ''
+    error.value = ''
+  }
+
+  const acceptCloudflareConsent = (): void => {
+    cloudflareConsent.value = true
+    storage?.setItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY, CLOUDFLARE_CONSENT_VERSION)
+    error.value = ''
+  }
+
+  const revokeCloudflareConsent = (): void => {
+    cloudflareConsent.value = false
+    storage?.removeItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY)
   }
 
   const downloadModels = (): void => {
     if (isBusy.value) return
     error.value = ''
-    downloads.start('live')
+    const sttId = selectedSttModel.value.modelId
+    if (sttId === STT_MODEL_ID) downloads.start('live')
+    else downloads.start('live', sttId)
   }
 
   const clearModels = (): void => {
     if (isBusy.value) return
     error.value = ''
     status.value = 'checking'
-    ensureWorker().postMessage({ type: 'clear-live-models' })
+    const sttId = selectedSttModel.value.modelId
+    ensureWorker().postMessage(
+      sttId === STT_MODEL_ID
+        ? { type: 'clear-live-models' }
+        : { type: 'clear-live-models', sttModelId: sttId },
+    )
   }
 
   // Pobieranie żyje w store (ADR-0073): kompozycja tylko odzwierciedla jego stan,
@@ -390,11 +629,30 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
   const start = (): void => {
     if (isBusy.value || isSessionActive.value) return
     error.value = ''
+    fallbackNotice.value = ''
+    const chosen = activeProvider.value
+    if (chosen === 'cloudflare' && !cloudflareConsent.value) {
+      error.value = 'Potwierdź zgodę na wysyłanie dźwięku do Cloudflare Workers AI lub wybierz tryb lokalny.'
+      return
+    }
     subtitles.value = []
     latencyMs.value = 0
     droppedCount.value = 0
+    activeRunProvider = chosen
+    if (chosen === 'cloudflare') {
+      cloudVad = createLiveVadState()
+      cloudQueue = []
+      status.value = 'loading'
+      void beginCapture()
+      return
+    }
     status.value = 'loading'
-    ensureWorker().postMessage({ type: 'live-start', sourceLang: sourceLang.value, targetLang: 'pl' })
+    const sttId = selectedSttModel.value.modelId
+    ensureWorker().postMessage(
+      sttId === STT_MODEL_ID
+        ? { type: 'live-start', sourceLang: sourceLang.value, targetLang: 'pl' }
+        : { type: 'live-start', sourceLang: sourceLang.value, targetLang: 'pl', sttModelId: sttId },
+    )
   }
 
   const pause = (): void => {
@@ -415,6 +673,17 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     if (!sessionActive && status.value !== 'loading') return
     status.value = 'loading'
     sessionActive = false
+    if (activeRunProvider === 'cloudflare') {
+      const token = captureToken
+      for (const segment of flushLiveVad(cloudVad)) enqueueCloudSegment(segment, token)
+      void stopCapture().then(async () => {
+        if (cloudProcessing) await cloudProcessing.catch(() => undefined)
+        captureToken += 1
+        cloudAbort = null
+        if (status.value !== 'error') status.value = 'idle'
+      })
+      return
+    }
     captureToken += 1
     void stopCapture()
     ensureWorker().postMessage({ type: 'live-stop' })
@@ -452,9 +721,15 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   const dispose = (): void => {
     captureToken += 1
+    cloudAbort?.abort()
+    cloudAbort = null
     void stopCapture()
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnlineChange)
+      window.removeEventListener('offline', handleOnlineChange)
     }
     worker?.terminate()
     worker = null
@@ -472,7 +747,14 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     downloadProgress,
     subtitles,
     error,
+    fallbackNotice,
     sourceLang,
+    sttSize,
+    selectedSttModel,
+    providerPreference,
+    cloudflareAvailable,
+    cloudflareConsent,
+    activeProvider,
     fontScale,
     showOriginal,
     autoScroll,
@@ -485,6 +767,11 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     sttModelId: STT_MODEL_ID,
     translationModelId: TRANSLATION_MODEL_ID,
     checkModels,
+    refreshCloudflareStatus,
+    setSttSize,
+    setProviderPreference,
+    acceptCloudflareConsent,
+    revokeCloudflareConsent,
     downloadModels,
     clearModels,
     start,

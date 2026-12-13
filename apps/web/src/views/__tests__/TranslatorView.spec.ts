@@ -5,6 +5,7 @@ import {
   QCard,
   QCardActions,
   QCardSection,
+  QCheckbox,
   QChip,
   QDialog,
   QExpansionItem,
@@ -123,6 +124,7 @@ const mountView = () =>
         QCard,
         QCardActions,
         QCardSection,
+        QCheckbox,
         QChip,
         QDialog,
         QExpansionItem,
@@ -432,6 +434,12 @@ describe('TranslatorView', () => {
       expect(wrapper.get('[data-testid="translator-verify-error"]').text()).toContain(
         'Model sprawdzający niedostępny.',
       )
+    })
+
+    it('wyświetla kartę wyboru dostawcy tłumaczenia', () => {
+      const wrapper = mountView()
+      expect(wrapper.find('[data-testid="translator-provider-card"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="translator-provider-badge"]').exists()).toBe(true)
     })
   })
 })

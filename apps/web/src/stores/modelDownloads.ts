@@ -63,6 +63,7 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   let worker: WorkerLike | null = null
   /** Rodzaj, którego pliki usuwamy po potwierdzeniu `download-aborted`. */
   let discardAfterAbort: ModelDownloadKind | null = null
+  let lastLiveSttModelId: string | undefined
 
   const fail = (kind: ModelDownloadKind, message: string): void => {
     // `state` na końcu: obserwatorzy (flush sync) widzą już komunikat błędu.
@@ -133,11 +134,16 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   }
 
   /** Rozpoczyna pobieranie; nic nie robi, gdy trwa inne (jedno łącze, jeden worker). */
-  const start = (kind: ModelDownloadKind): void => {
+  const start = (kind: ModelDownloadKind, sttModelId?: string): void => {
     if (activeKind.value) return
     activeKind.value = kind
     discardAfterAbort = null
+    if (kind === 'live' && sttModelId) lastLiveSttModelId = sttModelId
     Object.assign(jobs[kind], { state: 'downloading', errorCode: null, error: '' })
+    if (kind === 'live' && (sttModelId || lastLiveSttModelId)) {
+      send({ type: 'download-live-models', sttModelId: sttModelId || lastLiveSttModelId })
+      return
+    }
     send(START_REQUEST[kind])
   }
 
