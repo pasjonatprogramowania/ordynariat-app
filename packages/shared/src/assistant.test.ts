@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ASSISTANT_CONSENT_VERSION,
   DEFAULT_ASSISTANT_SETTINGS,
+  cloudflareAssistantReady,
   cutAtToolCall,
   holdPartialToolTag,
   openRouterReady,
@@ -55,6 +56,49 @@ describe('ustawienia asystenta (ADR-0064)', () => {
     expect(openRouterReady({ ...base, apiKey: '  ', consentVersion: ASSISTANT_CONSENT_VERSION })).toBe(false)
     expect(openRouterReady({ ...base, mode: 'local', consentVersion: ASSISTANT_CONSENT_VERSION })).toBe(false)
     expect(openRouterReady({ ...base, consentVersion: ASSISTANT_CONSENT_VERSION })).toBe(true)
+  })
+
+  it('Cloudflare gotowy tylko dla zalogowanego online przy zgodzie i aktywnej konfiguracji', () => {
+    const base = {
+      ...DEFAULT_ASSISTANT_SETTINGS,
+      mode: 'cloudflare' as const,
+      cloudflareConsentVersion: '2026-12-13-v1',
+    }
+    expect(
+      cloudflareAssistantReady(base, {
+        isAuthenticated: true,
+        isOnline: true,
+        serverAvailable: true,
+        expectedConsentVersion: '2026-12-13-v1',
+      }),
+    ).toBe(true)
+    expect(
+      cloudflareAssistantReady(base, {
+        isAuthenticated: false,
+        isOnline: true,
+        serverAvailable: true,
+        expectedConsentVersion: '2026-12-13-v1',
+      }),
+    ).toBe(false)
+    expect(
+      cloudflareAssistantReady(base, {
+        isAuthenticated: true,
+        isOnline: false,
+        serverAvailable: true,
+        expectedConsentVersion: '2026-12-13-v1',
+      }),
+    ).toBe(false)
+    expect(
+      cloudflareAssistantReady(
+        { ...base, cloudflareConsentVersion: '' },
+        {
+          isAuthenticated: true,
+          isOnline: true,
+          serverAvailable: true,
+          expectedConsentVersion: '2026-12-13-v1',
+        },
+      ),
+    ).toBe(false)
   })
 })
 

@@ -120,6 +120,7 @@ import type {
 import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor } from './cache.js'
 import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
+import { CloudflareAiRepository } from './repositories/cloudflareAiRepo.js'
 import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
@@ -2030,6 +2031,7 @@ export interface Repositories {
   consents: ConsentsAdminRepository
   auth: AuthRepository
   gdpr: GdprRepository
+  cloudflareAi: CloudflareAiRepository
 }
 
 /** Jedno wywołanie daje aplikacji komplet repozytoriów z cache swojej aplikacji. */
@@ -2063,6 +2065,7 @@ export const createRepositories = (
   consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
   gdpr: new GdprRepository(client),
+  cloudflareAi: new CloudflareAiRepository(client),
 })
 
 /* ------------------------------------------------------------------ */
