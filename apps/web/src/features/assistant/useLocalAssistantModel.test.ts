@@ -233,4 +233,37 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
     workers[0]!.emit({ type: 'assistant-done', id })
     expect(model.phase.value).toBe('idle')
   })
+
+  it('wybiera wariant Duży+ i przy błędzie OOM_FALLBACK wywołuje bezpieczny powrót do domyślnego', async () => {
+    const onOomFallback = vi.fn()
+    setActivePinia(createPinia())
+    const downloads = fakeWorker()
+    useModelDownloadsStore().setWorkerFactory(() => downloads.worker)
+    const workers: ReturnType<typeof fakeWorker>[] = []
+    const scope = effectScope()
+    const model = scope.run(() =>
+      useLocalAssistantModel({
+        model: () => 'largePlus',
+        onOomFallback,
+        workerFactory: () => {
+          const w = fakeWorker()
+          workers.push(w)
+          return w.worker
+        },
+      }),
+    )!
+
+    model.download()
+    expect(downloads.sent).toEqual([{ type: 'download-verifier', model: 'largePlus' }])
+    await model.provider.chat({ model: 'local', messages: [{ role: 'user', content: 'Cześć' }] })
+    const id = (workers[0]!.sent.find((m) => m.type === 'assistant-chat') as { id: string }).id
+    workers[0]!.emit({
+      type: 'assistant-error',
+      id,
+      code: 'OOM_FALLBACK',
+      message: 'Brak pamięci lub wsparcia WebGPU.',
+    })
+    expect(model.oomFallbackNotice.value).toBe(true)
+    expect(onOomFallback).toHaveBeenCalledTimes(1)
+  })
 })

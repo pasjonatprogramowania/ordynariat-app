@@ -35,6 +35,8 @@ export interface AssistantRunnerDeps {
 const ASSISTANT_ERRORS: Record<AssistantErrorCode, string> = {
   NOT_DOWNLOADED: 'Model asystenta nie jest pobrany na tym urządzeniu. Pobierz go na ekranie asystenta.',
   RUNTIME_FAILED: 'Model asystenta nie działa na tym urządzeniu.',
+  OOM_FALLBACK:
+    'Brak pamięci lub wsparcia WebGPU dla większego modelu — przywrócono bezpieczny model domyślny.',
   RUNTIME_ERROR: 'Model lokalny przerwał odpowiedź. Spróbuj ponownie albo użyj OpenRoutera.',
 }
 

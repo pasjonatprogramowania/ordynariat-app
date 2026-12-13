@@ -58,7 +58,11 @@ describe('cloudflareAi kontrakty i pomocniki (ADR-0080, #486)', () => {
   it('resolveLocalSttModel zwraca rozmiar i flagę pamięci, nieznane kieruje na fast', () => {
     expect(resolveLocalSttModel('fast')).toEqual(LOCAL_STT_MODELS.fast)
     expect(resolveLocalSttModel('accurate').modelId).toBe('onnx-community/whisper-small')
+    expect(resolveLocalSttModel('precise').modelId).toBe('Xenova/whisper-medium')
     expect(resolveLocalSttModel('precise').requiresHighMemory).toBe(true)
+    expect(resolveLocalSttModel('large').modelId).toBe('onnx-community/whisper-large-v3-turbo')
+    expect(resolveLocalSttModel('largePlus').modelId).toBe('Xenova/whisper-large-v3')
+    expect(resolveLocalSttModel('largePlus').estimatedRamMb).toBeGreaterThan(2000)
     expect(resolveLocalSttModel('other').size).toBe('fast')
   })
 

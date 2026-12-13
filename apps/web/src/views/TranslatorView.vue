@@ -11,15 +11,22 @@ import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { QSelect } from 'quasar'
 import {
+  DEFAULT_LOCAL_MT_MODEL,
+  DEFAULT_LOCAL_OCR_MODEL,
   ESTIMATED_MODELS_SIZE_MB,
   ESTIMATED_VERIFIER_SIZE_MB,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_LANGUAGES,
+  localMtModel,
+  localOcrModel,
   type AiExecutionProvider,
+  type LocalMtModelKey,
+  type LocalOcrModelKey,
   type TranslatorLangCode,
 } from '@ordynariat/shared'
 import { useClipboard } from '@ordynariat/ui'
+import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import { useLocalTranslator } from '@/composables/useLocalTranslator'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
@@ -58,8 +65,66 @@ const activeProvider = translator.activeProvider ?? computed<'cloudflare' | 'loc
 const cloudflareAvailable = translator.cloudflareAvailable ?? ref(false)
 const cloudflareConsent = translator.cloudflareConsent ?? ref(false)
 const fallbackNotice = translator.fallbackNotice ?? ref('')
+const ocrModelKey = translator.ocrModelKey ?? ref<LocalOcrModelKey>(DEFAULT_LOCAL_OCR_MODEL)
+const mtModelKey = translator.mtModelKey ?? ref<LocalMtModelKey>(DEFAULT_LOCAL_MT_MODEL)
+const selectedOcrModel = translator.selectedOcrModel ?? computed(() => localOcrModel(ocrModelKey.value))
+const selectedMtModel = translator.selectedMtModel ?? computed(() => localMtModel(mtModelKey.value))
+const setOcrModelKey = translator.setOcrModelKey ?? ((next: LocalOcrModelKey) => (ocrModelKey.value = next))
+const setMtModelKey = translator.setMtModelKey ?? ((next: LocalMtModelKey) => (mtModelKey.value = next))
 const setProviderPreference =
   translator.setProviderPreference ?? ((pref: AiExecutionProvider) => (providerPreference.value = pref))
+
+const { assess: assessTranslatorCompat } = useDeviceCapabilities()
+const ocrModelOptions = computed(() => [
+  { value: 'standard' as const, label: t('translator.ocrStandard') },
+  { value: 'large' as const, label: t('translator.ocrLarge', { mb: localOcrModel('large').sizeMb }) },
+  {
+    value: 'largePlus' as const,
+    label: t('translator.ocrLargePlus', { mb: localOcrModel('largePlus').sizeMb }),
+  },
+])
+const mtModelOptions = computed(() => [
+  { value: 'standard' as const, label: t('translator.mtStandard') },
+  { value: 'large' as const, label: t('translator.mtLarge', { mb: localMtModel('large').sizeMb }) },
+  {
+    value: 'largePlus' as const,
+    label: t('translator.mtLargePlus', { mb: localMtModel('largePlus').sizeMb }),
+  },
+])
+const estimatedDownloadSizeMb = computed(() =>
+  ocrModelKey.value === 'standard' && mtModelKey.value === 'standard'
+    ? ESTIMATED_MODELS_SIZE_MB
+    : selectedOcrModel.value.sizeMb + selectedMtModel.value.sizeMb,
+)
+const activeOcrRepo = computed(() =>
+  ocrModelKey.value === 'standard' ? OCR_MODEL_ID : selectedOcrModel.value.repo,
+)
+const activeMtRepo = computed(() =>
+  mtModelKey.value === 'standard' ? TRANSLATION_MODEL_ID : selectedMtModel.value.repo,
+)
+const translatorPeakRamMb = computed(() =>
+  Math.max(selectedOcrModel.value.estimatedRamMb, selectedMtModel.value.estimatedRamMb),
+)
+const translatorCompatibility = computed(() => {
+  const ocrCompat = assessTranslatorCompat(selectedOcrModel.value)
+  const mtCompat = assessTranslatorCompat(selectedMtModel.value)
+  if (ocrCompat.level === 'warning' || mtCompat.level === 'warning') return 'warning'
+  if (ocrCompat.level === 'caution' || mtCompat.level === 'caution') return 'caution'
+  return 'ok'
+})
+const translatorSpecSummary = computed(() => {
+  const recBackend =
+    selectedOcrModel.value.recommendedBackend === 'webgpu' ||
+    selectedMtModel.value.recommendedBackend === 'webgpu'
+      ? 'WebGPU'
+      : 'WASM'
+  const licenses = [...new Set([selectedOcrModel.value.license, selectedMtModel.value.license])].join(' / ')
+  return t('translator.modelSpecSummary', {
+    ram: (translatorPeakRamMb.value / 1000).toFixed(1).replace('.', ','),
+    backend: recBackend,
+    license: licenses,
+  })
+})
 const acceptCloudflareConsent = translator.acceptCloudflareConsent ?? (() => (cloudflareConsent.value = true))
 const revokeCloudflareConsent =
   translator.revokeCloudflareConsent ?? (() => (cloudflareConsent.value = false))
@@ -348,11 +413,63 @@ const copyResult = async (): Promise<void> => {
           </q-chip>
         </div>
         <p class="text-body2 q-mt-sm q-mb-none">
-          {{ t('translator.modelsHint', { size: ESTIMATED_MODELS_SIZE_MB }) }}
+          {{ t('translator.modelsHint', { size: estimatedDownloadSizeMb }) }}
         </p>
         <p class="text-caption q-mt-sm q-mb-none">
-          {{ t('translator.modelsList', { ocr: OCR_MODEL_ID, mt: TRANSLATION_MODEL_ID }) }}
+          {{ t('translator.modelsList', { ocr: activeOcrRepo, mt: activeMtRepo }) }}
         </p>
+        <p class="text-caption q-mt-xs q-mb-none" data-testid="translator-model-spec">
+          {{ translatorSpecSummary }}
+        </p>
+
+        <div class="row q-col-gutter-sm q-mt-sm">
+          <div class="col-12 col-sm-6">
+            <q-select
+              :model-value="ocrModelKey"
+              outlined
+              emit-value
+              map-options
+              :options="ocrModelOptions"
+              :label="t('translator.ocrModelLabel')"
+              :disable="isBusy"
+              data-testid="translator-ocr-model-select"
+              @update:model-value="(val: LocalOcrModelKey) => setOcrModelKey(val)"
+            />
+          </div>
+          <div class="col-12 col-sm-6">
+            <q-select
+              :model-value="mtModelKey"
+              outlined
+              emit-value
+              map-options
+              :options="mtModelOptions"
+              :label="t('translator.mtModelLabel')"
+              :disable="isBusy"
+              data-testid="translator-mt-model-select"
+              @update:model-value="(val: LocalMtModelKey) => setMtModelKey(val)"
+            />
+          </div>
+        </div>
+
+        <q-banner
+          v-if="translatorCompatibility !== 'ok'"
+          dense
+          rounded
+          class="bg-warning text-dark q-mt-sm"
+          role="status"
+          data-testid="translator-model-warning"
+        >
+          {{
+            t('translator.modelCompatibilityWarning', {
+              ram: (translatorPeakRamMb / 1000).toFixed(1).replace('.', ','),
+              backend:
+                selectedOcrModel.recommendedBackend === 'webgpu' ||
+                selectedMtModel.recommendedBackend === 'webgpu'
+                  ? 'WebGPU'
+                  : 'WASM',
+            })
+          }}
+        </q-banner>
 
         <ModelDownloadControls
           kind="translator"

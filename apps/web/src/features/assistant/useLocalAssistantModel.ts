@@ -25,8 +25,9 @@ const createDefaultWorker = (): WorkerLike =>
 export function useLocalAssistantModel(
   options: {
     workerFactory?: () => WorkerLike
-    /** Wybrany model w telefonie (ADR-0081); domyślnie Mały+. */
+    /** Wybrany model w telefonie (ADR-0083); domyślnie Mały+. */
     model?: () => AssistantLocalModelKey
+    onOomFallback?: () => void
   } = {},
 ) {
   const factory = options.workerFactory ?? createDefaultWorker
@@ -36,6 +37,7 @@ export function useLocalAssistantModel(
   const phaseToolName = ref<string | null>(null)
   const progress = ref(0)
   const error = ref('')
+  const oomFallbackNotice = ref(false)
 
   let worker: WorkerLike | null = null
   let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -80,6 +82,10 @@ export function useLocalAssistantModel(
       scheduleRelease()
       // Wagi zniknęły z cache albo model nie wstaje: wraca karta z pobraniem / komunikatem.
       if (msg.type === 'assistant-error' && msg.code === 'NOT_DOWNLOADED') status.value = 'missing'
+      if (msg.type === 'assistant-error' && msg.code === 'OOM_FALLBACK') {
+        oomFallbackNotice.value = true
+        options.onOomFallback?.()
+      }
       if (msg.type === 'assistant-error' && msg.code === 'RUNTIME_FAILED') {
         status.value = 'error'
         error.value = msg.message
@@ -163,6 +169,7 @@ export function useLocalAssistantModel(
     phaseToolName,
     progress,
     error,
+    oomFallbackNotice,
     check,
     download,
     remove,

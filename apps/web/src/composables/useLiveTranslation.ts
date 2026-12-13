@@ -12,6 +12,7 @@ import {
   TRANSLATION_MODEL_ID,
   createLiveVadState,
   encodePcm16WavBase64,
+  fallbackSttSize,
   flushLiveVad,
   pushLiveVadFrame,
   resolveLocalSttModel,
@@ -175,7 +176,13 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
 
   const readSttSize = (): LocalSttSize => {
     const saved = storage?.getItem(LIVE_STT_SIZE_STORAGE_KEY)
-    return saved === 'accurate' || saved === 'precise' || saved === 'fast' ? saved : 'fast'
+    return saved === 'accurate' ||
+      saved === 'precise' ||
+      saved === 'large' ||
+      saved === 'largePlus' ||
+      saved === 'fast'
+      ? saved
+      : 'fast'
   }
   const readProviderPref = (): AiExecutionProvider => {
     const saved = storage?.getItem(LIVE_PROVIDER_STORAGE_KEY)
@@ -329,7 +336,10 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     await released
   }
 
-  const fail = (message: string, code: 'OFFLINE_NO_MODELS' | 'RUNTIME_ERROR' = 'RUNTIME_ERROR'): void => {
+  const fail = (
+    message: string,
+    code: 'OFFLINE_NO_MODELS' | 'OOM_FALLBACK' | 'RUNTIME_ERROR' = 'RUNTIME_ERROR',
+  ): void => {
     const wasSession = sessionActive || status.value === 'loading'
     activeStage.value = null
     error.value = message
@@ -337,6 +347,11 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
     if (code === 'OFFLINE_NO_MODELS') {
       modelsReady.value = false
       sttCached.value = false
+    } else if (code === 'OOM_FALLBACK') {
+      const safe = fallbackSttSize(sttSize.value)
+      sttSize.value = safe
+      storage?.setItem(LIVE_STT_SIZE_STORAGE_KEY, safe)
+      fallbackNotice.value = message
     }
     sessionActive = false
     captureToken += 1
@@ -402,10 +417,24 @@ export function useLiveTranslation(options: UseLiveTranslationOptions = {}) {
         if (status.value !== 'error') status.value = 'idle'
         break
       case 'live-error':
-        fail(msg.message, msg.code === 'OFFLINE_NO_MODELS' ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR')
+        fail(
+          msg.message,
+          msg.code === 'OFFLINE_NO_MODELS'
+            ? 'OFFLINE_NO_MODELS'
+            : msg.code === 'OOM_FALLBACK'
+              ? 'OOM_FALLBACK'
+              : 'RUNTIME_ERROR',
+        )
         break
       case 'error':
-        fail(msg.message, msg.code === 'OFFLINE_NO_MODELS' ? 'OFFLINE_NO_MODELS' : 'RUNTIME_ERROR')
+        fail(
+          msg.message,
+          msg.code === 'OFFLINE_NO_MODELS'
+            ? 'OFFLINE_NO_MODELS'
+            : msg.code === 'OOM_FALLBACK'
+              ? 'OOM_FALLBACK'
+              : 'RUNTIME_ERROR',
+        )
         break
     }
   }

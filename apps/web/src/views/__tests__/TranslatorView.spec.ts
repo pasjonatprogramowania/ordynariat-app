@@ -179,6 +179,16 @@ describe('TranslatorView', () => {
     refs.verifyError.value = ''
   })
 
+  const findSelectByTestId = (wrapper: ReturnType<typeof mountView>, testId: string) => {
+    const match = wrapper
+      .findAllComponents(QSelect)
+      .find((s) => s.attributes('data-testid') === testId || s.find(`[data-testid="${testId}"]`).exists())
+    if (!match) {
+      throw new Error(`expected QSelect with data-testid="${testId}"`)
+    }
+    return match
+  }
+
   it('sprawdza cache modeli po montażu i nie pobiera modeli automatycznie', async () => {
     const wrapper = mountView()
     await flushPromises()
@@ -208,8 +218,8 @@ describe('TranslatorView', () => {
   })
 
   it('wybór języka obejmuje wszystkie 80 języków z polskimi nazwami', () => {
-    const [source] = mountView().findAllComponents(QSelect)
-    const options = source?.props('options') as { label: string; value: string }[]
+    const source = findSelectByTestId(mountView(), 'translator-source-lang')
+    const options = source.props('options') as { label: string; value: string }[]
 
     expect(options).toHaveLength(80)
     expect(options).toContainEqual({ label: 'Francuski', value: 'fr' })
@@ -219,22 +229,23 @@ describe('TranslatorView', () => {
 
   it('wyszukiwanie zawęża listę języków w obu polach', async () => {
     const wrapper = mountView()
-    const [source, target] = wrapper.findAllComponents(QSelect)
+    const source = findSelectByTestId(wrapper, 'translator-source-lang')
+    const target = findSelectByTestId(wrapper, 'translator-target-lang')
 
-    source?.vm.$emit('filter', 'czes', (apply: () => void) => apply())
+    source.vm.$emit('filter', 'czes', (apply: () => void) => apply())
     await flushPromises()
-    expect(source?.props('options')).toEqual([{ label: 'Czeski', value: 'cs' }])
+    expect(source.props('options')).toEqual([{ label: 'Czeski', value: 'cs' }])
 
-    target?.vm.$emit('filter', '', (apply: () => void) => apply())
+    target.vm.$emit('filter', '', (apply: () => void) => apply())
     await flushPromises()
-    expect(target?.props('options')).toHaveLength(80)
+    expect(target.props('options')).toHaveLength(80)
   })
 
   it('po wyszukaniu podświetla pierwszy wynik, żeby Enter go wybrał', async () => {
-    const [source] = mountView().findAllComponents(QSelect)
+    const source = findSelectByTestId(mountView(), 'translator-source-lang')
     const select = { options: [{}], setOptionIndex: vi.fn(), moveOptionSelection: vi.fn() }
 
-    source?.vm.$emit('filter', 'wło', (apply: () => void, after: (ref: typeof select) => void) => {
+    source.vm.$emit('filter', 'wło', (apply: () => void, after: (ref: typeof select) => void) => {
       apply()
       after(select)
     })
@@ -245,15 +256,16 @@ describe('TranslatorView', () => {
 
   it('zamienia język źródłowy z docelowym', async () => {
     const wrapper = mountView()
-    const selects = wrapper.findAllComponents(QSelect)
+    const source = findSelectByTestId(wrapper, 'translator-source-lang')
+    const target = findSelectByTestId(wrapper, 'translator-target-lang')
 
-    expect(selects[0]?.props('modelValue')).toBe('fr')
-    expect(selects[1]?.props('modelValue')).toBe('pl')
+    expect(source.props('modelValue')).toBe('fr')
+    expect(target.props('modelValue')).toBe('pl')
 
     await wrapper.get('[data-testid="translator-swap-btn"]').trigger('click')
 
-    expect(selects[0]?.props('modelValue')).toBe('pl')
-    expect(selects[1]?.props('modelValue')).toBe('fr')
+    expect(source.props('modelValue')).toBe('pl')
+    expect(target.props('modelValue')).toBe('fr')
   })
 
   it('tłumaczy wklejony tekst z francuskiego na polski', async () => {
@@ -470,10 +482,13 @@ describe('TranslatorView', () => {
       expect(wrapper.find('[data-testid="translator-retry-btn"]').exists()).toBe(false)
     })
 
-    it('wyświetla kartę wyboru dostawcy tłumaczenia', () => {
+    it('wyświetla kartę wyboru dostawcy tłumaczenia i selektory rozmiaru OCR oraz MT', () => {
       const wrapper = mountView()
       expect(wrapper.find('[data-testid="translator-provider-card"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="translator-provider-badge"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="translator-ocr-model-select"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="translator-mt-model-select"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="translator-model-spec"]').exists()).toBe(true)
     })
   })
 })

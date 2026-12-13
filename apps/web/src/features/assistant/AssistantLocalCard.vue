@@ -1,22 +1,34 @@
 <script setup lang="ts">
 /**
- * Model lokalny przed pierwszym użyciem (ADR-0064 pkt 6): rozmiar pobrania, działanie w telefonie
- * bez wysyłania rozmowy, możliwa powolność; pobranie tylko na żądanie, z postępem.
+ * Model lokalny przed pierwszym użyciem (ADR-0064 pkt 6, ADR-0083): rozmiar pobrania, szacowany RAM,
+ * zalecany backend (WebGPU / WASM), licencja i ostrzeżenie o wydajności; pobranie na żądanie.
  */
 import { useI18n } from 'vue-i18n'
 import { computed } from 'vue'
+import { assistantLocalModel, type AssistantLocalModelKey } from '@ordynariat/shared'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 import type { LocalModelStatus } from './useLocalAssistantModel'
 
-defineProps<{ status: LocalModelStatus; error: string; sizeMb: number }>()
+const props = defineProps<{
+  status: LocalModelStatus
+  error: string
+  sizeMb: number
+  modelKey?: AssistantLocalModelKey
+}>()
 const emit = defineEmits<{ download: [] }>()
 const { t } = useI18n()
 // Postęp i przyciski pobierania ze wspólnego store (ADR-0073).
 const downloads = useModelDownloadsStore()
+const { assess } = useDeviceCapabilities()
 const downloadShown = computed(() =>
   ['downloading', 'paused', 'error'].includes(downloads.jobs.verifier.state),
 )
+const spec = computed(() => assistantLocalModel(props.modelKey ?? 'standard'))
+const compatibility = computed(() => assess(spec.value))
+const backendLabel = computed(() => (spec.value.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM'))
+const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed(1).replace('.', ','))
 </script>
 
 <template>
@@ -26,6 +38,31 @@ const downloadShown = computed(() =>
       <p class="text-body2 q-mb-md" data-testid="assistant-local-notice">
         {{ t('assistant.localNotice') }}
       </p>
+      <p class="text-caption q-mb-md" data-testid="assistant-local-spec">
+        {{
+          t('translator.modelSpecSummary', {
+            ram: estimatedRamGb,
+            backend: backendLabel,
+            license: spec.license,
+          })
+        }}
+      </p>
+      <q-banner
+        v-if="compatibility.level !== 'ok'"
+        dense
+        rounded
+        class="bg-warning text-dark q-mb-md"
+        role="status"
+        data-testid="assistant-model-warning"
+      >
+        {{
+          t('assistant.localCompatibilityWarning', {
+            ram: estimatedRamGb,
+            backend: backendLabel,
+            license: spec.license,
+          })
+        }}
+      </q-banner>
       <p v-if="status === 'checking'" class="text-body2 q-mb-md" data-testid="assistant-local-checking">
         {{ t('assistant.localChecking') }}
       </p>

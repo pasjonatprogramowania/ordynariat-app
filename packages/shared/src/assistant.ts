@@ -40,7 +40,9 @@ const settingsSchema = z.object({
     .max(200)
     .transform((s) => s.trim() || DEFAULT_OPENROUTER_MODEL),
   consentVersion: z.string().max(40),
-  localModel: z.enum(['small', 'standard', 'medium']).catch(DEFAULT_ASSISTANT_LOCAL_MODEL),
+  localModel: z
+    .enum(['small', 'standard', 'medium', 'mediumPlus', 'large', 'largePlus'])
+    .catch(DEFAULT_ASSISTANT_LOCAL_MODEL),
   cloudflareConsentVersion: z.string().max(40).optional(),
 })
 

@@ -10,12 +10,16 @@ import { useI18n } from 'vue-i18n'
 import {
   CLOUDFLARE_CONSENT_VERSION,
   CLOUDFLARE_DEFAULT_MODELS,
+  DEFAULT_ASSISTANT_LOCAL_MODEL,
   assistantLocalModel,
   cloudflareAssistantReady,
+  fallbackAssistantModelKey,
   openRouterReady,
+  type AssistantLocalModelKey,
   type AssistantSettings,
   type CloudflareAiStatus,
 } from '@ordynariat/shared'
+import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import AssistantChat from '@/features/assistant/AssistantChat.vue'
 import AssistantCloudflareConsentCard from '@/features/assistant/AssistantCloudflareConsentCard.vue'
 import AssistantConsentCard from '@/features/assistant/AssistantConsentCard.vue'
@@ -35,7 +39,22 @@ const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine 
 const cloudflareStatus = ref<CloudflareAiStatus | null>(null)
 const showConsent = ref(false)
 const showCloudflareConsent = ref(false)
-const local = useLocalAssistantModel({ model: () => settings.value.localModel })
+const local = useLocalAssistantModel({
+  model: () => settings.value.localModel,
+  onOomFallback: () => {
+    const safe = fallbackAssistantModelKey(settings.value.localModel)
+    if (settings.value.localModel !== safe) {
+      update({ ...settings.value, localModel: safe })
+    } else if (settings.value.localModel !== DEFAULT_ASSISTANT_LOCAL_MODEL) {
+      update({ ...settings.value, localModel: DEFAULT_ASSISTANT_LOCAL_MODEL })
+    }
+    local.release()
+    local.check()
+  },
+})
+const { assess: assessLocalCompat } = useDeviceCapabilities()
+const currentLocalSpec = computed(() => assistantLocalModel(settings.value.localModel))
+const localCompatibility = computed(() => assessLocalCompat(currentLocalSpec.value))
 const confirmRemove = ref(false)
 const chatRef = ref<InstanceType<typeof AssistantChat> | null>(null)
 const docsRef = ref<InstanceType<typeof AssistantDocuments> | null>(null)
@@ -148,7 +167,8 @@ const selectModel = (choice: ModelChoice): void => {
     return
   }
   if (changed) {
-    // Jeden model w pamięci (ADR-0082): poprzedni znika, wybrany wstaje przy pierwszym pytaniu.
+    // Jeden model w pamięci (ADR-0083): poprzedni znika, wybrany wstaje przy pierwszym pytaniu.
+    if (local.oomFallbackNotice) local.oomFallbackNotice.value = false
     local.release()
     local.check()
   }
@@ -156,11 +176,14 @@ const selectModel = (choice: ModelChoice): void => {
   showCloudflareConsent.value = false
 }
 
-const modelLabels = {
+const modelLabels: Record<AssistantLocalModelKey, string> = {
   small: 'assistant.localModelSmall',
   standard: 'assistant.localModelStandard',
   medium: 'assistant.localModelMedium',
-} as const
+  mediumPlus: 'assistant.localModelMediumPlus',
+  large: 'assistant.localModelLarge',
+  largePlus: 'assistant.localModelLargePlus',
+}
 const currentModelName = computed(() => t(modelLabels[settings.value.localModel]))
 const currentMenuChoice = computed<ModelChoice>(() => {
   if (remote.value || showConsent.value) return 'openrouter'
@@ -334,6 +357,32 @@ const switchToOpenRouterFromCloudflare = (): void => {
                   : t('assistant.cloudflareNotConfigured')
           }}
         </q-banner>
+        <q-banner
+          v-if="local.oomFallbackNotice?.value"
+          dense
+          rounded
+          class="bg-warning text-dark"
+          role="status"
+          data-testid="assistant-oom-fallback-banner"
+        >
+          {{ t('assistant.localOomFallbackNotice') }}
+        </q-banner>
+        <q-banner
+          v-else-if="local.status.value === 'ready' && localCompatibility.level !== 'ok'"
+          dense
+          rounded
+          class="bg-warning text-dark"
+          role="status"
+          data-testid="assistant-model-warning"
+        >
+          {{
+            t('assistant.localCompatibilityWarning', {
+              ram: (currentLocalSpec.estimatedRamMb / 1000).toFixed(1).replace('.', ','),
+              backend: currentLocalSpec.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM',
+              license: currentLocalSpec.license,
+            })
+          }}
+        </q-banner>
         <AssistantChat
           v-if="local.status.value === 'ready'"
           ref="chatRef"
@@ -351,6 +400,7 @@ const switchToOpenRouterFromCloudflare = (): void => {
           :status="local.status.value"
           :error="local.error.value"
           :size-mb="assistantLocalModel(settings.localModel).sizeMb"
+          :model-key="settings.localModel"
           @download="local.download()"
         />
       </template>

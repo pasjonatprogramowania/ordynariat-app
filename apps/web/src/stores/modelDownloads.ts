@@ -6,11 +6,14 @@
  */
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
-import type {
-  AssistantLocalModelKey,
-  ModelDownloadKind,
-  TranslatorWorkerRequest,
-  TranslatorWorkerResponse,
+import {
+  ASSISTANT_LOCAL_MODELS,
+  type AssistantLocalModelKey,
+  type LocalMtModelKey,
+  type LocalOcrModelKey,
+  type ModelDownloadKind,
+  type TranslatorWorkerRequest,
+  type TranslatorWorkerResponse,
 } from '@ordynariat/shared'
 import type { WorkerLike } from '@/composables/useLocalTranslator'
 
@@ -66,11 +69,12 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
   const activeKind = ref<ModelDownloadKind | null>(null)
   let factory: () => WorkerLike = createDefaultWorker
   let worker: WorkerLike | null = null
-  /** Model asystenta ostatniego pobierania (ADR-0081); „Wznów” pobiera ten sam. */
+  /** Model asystenta ostatniego pobierania (ADR-0082); „Wznów” pobiera ten sam. */
   let verifierModel: AssistantLocalModelKey | undefined
   /** Rodzaj, którego pliki usuwamy po potwierdzeniu `download-aborted`. */
   let discardAfterAbort: ModelDownloadKind | null = null
   let lastLiveSttModelId: string | undefined
+  let lastTranslatorSelection: { ocrModel?: LocalOcrModelKey; mtModel?: LocalMtModelKey } = {}
 
   const fail = (kind: ModelDownloadKind, message: string): void => {
     // `state` na końcu: obserwatorzy (flush sync) widzą już komunikat błędu.
@@ -142,27 +146,38 @@ export const useModelDownloadsStore = defineStore('modelDownloads', () => {
 
   /**
    * Rozpoczyna pobieranie; nic nie robi, gdy trwa inne (jedno łącze, jeden worker).
-   * `modelOrStt` wybiera model asystenta (`verifier`) albo rozmiar Whispera (`live`); bez niego zostaje poprzedni.
+   * `modelOrOptions` wybiera model asystenta (`verifier`), rozmiar Whispera (`live`) albo parę OCR/MT (`translator`).
    */
-  const start = (kind: ModelDownloadKind, modelOrStt?: AssistantLocalModelKey | string): void => {
+  const start = (
+    kind: ModelDownloadKind,
+    modelOrOptions?:
+      AssistantLocalModelKey | string | { ocrModel?: LocalOcrModelKey; mtModel?: LocalMtModelKey },
+  ): void => {
     if (activeKind.value) return
     activeKind.value = kind
     discardAfterAbort = null
-    if (kind === 'live' && typeof modelOrStt === 'string') lastLiveSttModelId = modelOrStt
+    if (kind === 'live' && typeof modelOrOptions === 'string') lastLiveSttModelId = modelOrOptions
+    if (kind === 'translator' && modelOrOptions && typeof modelOrOptions === 'object') {
+      lastTranslatorSelection = { ...modelOrOptions }
+    }
     Object.assign(jobs[kind], { state: 'downloading', errorCode: null, error: '' })
     if (kind === 'verifier') {
       verifierModel =
-        modelOrStt === 'small' || modelOrStt === 'standard' || modelOrStt === 'medium'
-          ? modelOrStt
+        typeof modelOrOptions === 'string'
+          ? ASSISTANT_LOCAL_MODELS.find((m) => m.key === modelOrOptions)?.key
           : undefined
       send(verifierModel ? { type: 'download-verifier', model: verifierModel } : START_REQUEST.verifier)
       return
     }
-    if (kind === 'live' && (typeof modelOrStt === 'string' || lastLiveSttModelId)) {
+    if (kind === 'live' && (typeof modelOrOptions === 'string' || lastLiveSttModelId)) {
       send({
         type: 'download-live-models',
-        sttModelId: (typeof modelOrStt === 'string' ? modelOrStt : undefined) || lastLiveSttModelId,
+        sttModelId: (typeof modelOrOptions === 'string' ? modelOrOptions : undefined) || lastLiveSttModelId,
       })
+      return
+    }
+    if (kind === 'translator' && (lastTranslatorSelection.ocrModel || lastTranslatorSelection.mtModel)) {
+      send({ type: 'download-models', ...lastTranslatorSelection })
       return
     }
     send(START_REQUEST[kind])

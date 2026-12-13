@@ -14,6 +14,7 @@ import {
   type LiveSourceLang,
   type LocalSttSize,
 } from '@ordynariat/shared'
+import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import { useLiveTranslation } from '@/composables/useLiveTranslation'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
@@ -122,7 +123,25 @@ const sttSizeOptions = computed(() => [
     value: 'precise' as const,
     label: t('liveMass.sttPrecise', { mb: LOCAL_STT_MODELS.precise.estimatedMb }),
   },
+  {
+    value: 'large' as const,
+    label: t('liveMass.sttLarge', { mb: LOCAL_STT_MODELS.large.estimatedMb }),
+  },
+  {
+    value: 'largePlus' as const,
+    label: t('liveMass.sttLargePlus', { mb: LOCAL_STT_MODELS.largePlus.estimatedMb }),
+  },
 ])
+
+const { assess: assessSttCompat } = useDeviceCapabilities()
+const sttCompatibility = computed(() => assessSttCompat(selectedSttModel.value))
+const sttSpecSummary = computed(() =>
+  t('translator.modelSpecSummary', {
+    ram: (selectedSttModel.value.estimatedRamMb / 1000).toFixed(1).replace('.', ','),
+    backend: selectedSttModel.value.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM',
+    license: selectedSttModel.value.license,
+  }),
+)
 
 const estimatedDownloadMb = computed(() => selectedSttModel.value.estimatedMb + 455)
 const canStartLive = computed(
@@ -303,12 +322,21 @@ onMounted(checkModels)
             data-testid="live-stt-size-select"
             @update:model-value="(val: LocalSttSize) => setSttSize(val)"
           />
+          <p class="text-caption q-mt-xs q-mb-none" data-testid="live-stt-spec">
+            {{ sttSpecSummary }}
+          </p>
           <p
-            v-if="selectedSttModel.requiresHighMemory"
+            v-if="selectedSttModel.requiresHighMemory || sttCompatibility.level !== 'ok'"
             class="text-caption text-warning q-mt-xs q-mb-none"
             data-testid="live-stt-ram-warning"
           >
-            {{ t('liveMass.sttHighRamWarning') }}
+            {{
+              t('liveMass.sttCompatibilityWarning', {
+                ram: (selectedSttModel.estimatedRamMb / 1000).toFixed(1).replace('.', ','),
+                backend: selectedSttModel.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM',
+                license: selectedSttModel.license,
+              })
+            }}
           </p>
         </div>
 
