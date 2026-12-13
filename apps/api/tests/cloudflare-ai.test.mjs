@@ -117,6 +117,24 @@ test('mapCloudflareError: mapuje 429/limit neuronów i czyta odpowiedzi Workers 
     'Odpowiedź Gemma',
   )
   assert.equal(lib.extractTranscriptText({ result: { text: 'Bonjour à tous' } }), 'Bonjour à tous')
+  assert.equal(lib.extractTranslatedText({ result: { translated_text: 'Dzień dobry' } }), 'Dzień dobry')
+})
+
+test('buildChatPayload: wyłącza reasoning w Gemma 4 i nie dokleja go do Llama', () => {
+  const gemma = lib.buildChatPayload(
+    [{ role: 'user', content: 'Cześć' }],
+    '@cf/google/gemma-4-26b-a4b-it',
+    384,
+  )
+  assert.deepEqual(gemma.chat_template_kwargs, { enable_thinking: false })
+  assert.equal(gemma.max_tokens, 384)
+
+  const llama = lib.buildChatPayload(
+    [{ role: 'user', content: 'Cześć' }],
+    '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
+    384,
+  )
+  assert.equal(llama.chat_template_kwargs, undefined)
 })
 
 test('base64ToBytes i parseOcrResponse: dekoduje bajty i parsuje JSON lub zwykły tekst', () => {

@@ -291,10 +291,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/chat', (e) => {
         Authorization: 'Bearer ' + creds.token,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messages: messages,
-        max_tokens: maxTokens,
-      }),
+      body: JSON.stringify(lib.buildChatPayload(messages, model, maxTokens)),
     })
     return res
   }
@@ -427,6 +424,23 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/transcribe', (e) => {
     return e.json(200, { sourceText: sourceText, translatedText: sourceText, model: sttModel })
   }
 
+  // Optymalizacja Neuronów (#481/#486): dedykowany m2m100-1.2b kosztuje ~1.24 Neuronów vs ~4.5+ na LLM czatu.
+  const translateM2m = () =>
+    $http.send({
+      url: apiBase + '/accounts/' + encodeURIComponent(accountId) + '/ai/run/' + lib.DEFAULT_MODELS.mt,
+      method: 'POST',
+      timeout: 20,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text: sourceText,
+        source_lang: validated.value.sourceLang,
+        target_lang: validated.value.targetLang,
+      }),
+    })
+
   const translateWith = (model) =>
     $http.send({
       url: apiBase + '/accounts/' + encodeURIComponent(accountId) + '/ai/run/' + model,
@@ -436,31 +450,32 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/transcribe', (e) => {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Przetłumacz wiernie poniższą wypowiedź z języka ' +
-              validated.value.sourceLang +
-              ' na język ' +
-              validated.value.targetLang +
-              '. Zwróć wyłącznie samo tłumaczenie, bez komentarzy.',
-          },
-          { role: 'user', content: sourceText },
-        ],
-        max_tokens: 512,
-      }),
+      body: JSON.stringify(
+        lib.buildChatPayload(
+          [
+            {
+              role: 'system',
+              content:
+                'Przetłumacz z ' +
+                validated.value.sourceLang +
+                ' na ' +
+                validated.value.targetLang +
+                '. Zwróć samo tłumaczenie.',
+            },
+            { role: 'user', content: sourceText },
+          ],
+          model,
+          256,
+        ),
+      ),
     })
 
-  let mtRes = translateWith(chatModel)
-  if (
-    mtRes &&
-    (mtRes.statusCode === 400 || mtRes.statusCode === 403 || mtRes.statusCode === 404) &&
-    chatFallbackModel &&
-    chatFallbackModel !== chatModel
-  ) {
-    mtRes = translateWith(chatFallbackModel)
+  let mtRes = translateM2m()
+  if (!mtRes || mtRes.statusCode < 200 || mtRes.statusCode >= 300) {
+    const firstCode = mtRes ? mtRes.statusCode : 0
+    if (firstCode !== 429) {
+      mtRes = translateWith(chatFallbackModel || chatModel)
+    }
   }
   let mtPayload = null
   try {
@@ -477,7 +492,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/transcribe', (e) => {
     const mapped = lib.mapCloudflareError(mtRes ? mtRes.statusCode : 502, mtPayload)
     return e.json(mapped.status, { error: mapped.code })
   }
-  const translatedText = lib.extractChatText(mtPayload) || sourceText
+  const translatedText = lib.extractTranslatedText(mtPayload) || sourceText
   return e.json(200, { sourceText: sourceText, translatedText: translatedText, model: sttModel })
 })
 
@@ -548,24 +563,27 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/ocr', (e) => {
     lib.DEFAULT_MODELS.chatFallback
   const apiBase = lib.resolveApiBase($os.getenv('CLOUDFLARE_AI_API_BASE'), appEnv)
   const v = validated.value
+  if (v.kind === 'text' && v.sourceLang === v.targetLang) {
+    return e.json(200, { extractedText: v.text, translatedText: v.text, model: 'noop' })
+  }
 
-  let model = v.kind === 'image' ? ocrModel : chatModel
+  let model = v.kind === 'image' ? ocrModel : lib.DEFAULT_MODELS.mt
   let messages
   if (v.kind === 'image') {
     messages = [
       {
         role: 'system',
         content:
-          'Odczytaj cały tekst ze zdjęcia w języku ' +
+          'Odczytaj tekst (' +
           v.sourceLang +
-          ' i przetłumacz go wiernie na język ' +
+          ') i przetłumacz na ' +
           v.targetLang +
-          '. Zwróć wyłącznie JSON: {"extractedText":"...","translatedText":"..."}.',
+          '. Zwróć JSON: {"extractedText":"...","translatedText":"..."}.',
       },
       {
         role: 'user',
         content: [
-          { type: 'text', text: 'Odczytaj tekst ze zdjęcia i przetłumacz.' },
+          { type: 'text', text: 'Odczytaj tekst i przetłumacz.' },
           {
             type: 'image_url',
             image_url: { url: 'data:' + v.mimeType + ';base64,' + v.imageBase64 },
@@ -577,12 +595,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/ocr', (e) => {
     messages = [
       {
         role: 'system',
-        content:
-          'Przetłumacz wiernie poniższy tekst z języka ' +
-          v.sourceLang +
-          ' na język ' +
-          v.targetLang +
-          '. Zwróć wyłącznie przetłumaczony tekst, bez komentarzy.',
+        content: 'Przetłumacz z ' + v.sourceLang + ' na ' + v.targetLang + '. Zwróć samo tłumaczenie.',
       },
       { role: 'user', content: v.text },
     ]
@@ -597,14 +610,15 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/ocr', (e) => {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messages: messages,
-        max_tokens: 768,
-      }),
+      body: JSON.stringify(
+        targetModel === lib.DEFAULT_MODELS.mt
+          ? { text: v.text, source_lang: v.sourceLang, target_lang: v.targetLang }
+          : lib.buildChatPayload(messages, targetModel, 512),
+      ),
     })
 
   let res = run(model)
-  const fallbackModel = v.kind === 'image' ? lib.DEFAULT_MODELS.ocrFallback : chatFallbackModel
+  const fallbackModel = v.kind === 'image' ? lib.DEFAULT_MODELS.ocrFallback : chatFallbackModel || chatModel
   if (
     res &&
     (res.statusCode === 400 || res.statusCode === 403 || res.statusCode === 404) &&
@@ -624,7 +638,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/ocr', (e) => {
     const mapped = lib.mapCloudflareError(res ? res.statusCode : 502, payload)
     return e.json(mapped.status, { error: mapped.code })
   }
-  const rawText = lib.extractChatText(payload)
+  const rawText = v.kind === 'image' ? lib.extractChatText(payload) : lib.extractTranslatedText(payload)
   if (!rawText) return e.json(502, { error: 'cloudflare.emptyResponse' })
   if (v.kind === 'image') {
     const parsed = lib.parseOcrResponse(rawText)

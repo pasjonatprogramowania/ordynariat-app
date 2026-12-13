@@ -5,8 +5,9 @@
 const DEFAULT_CHAT_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const DEFAULT_CHAT_FALLBACK = '@cf/meta/llama-3.1-8b-instruct-fp8-fast'
 const DEFAULT_STT_MODEL = '@cf/openai/whisper-large-v3-turbo'
+const DEFAULT_MT_MODEL = '@cf/meta/m2m100-1.2b'
 const DEFAULT_OCR_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-const DEFAULT_OCR_FALLBACK = '@cf/meta/llama-3.2-11b-vision-instruct'
+const DEFAULT_OCR_FALLBACK = '@cf/google/gemma-4-26b-a4b-it'
 const RATE_LIMIT = 60
 const RATE_WINDOW_MS = 60 * 60 * 1000
 
@@ -91,6 +92,7 @@ function trimMessages(messages, limit = 6) {
 
 function extractText(res) {
   if (!res || typeof res !== 'object') return ''
+  if (typeof res.translated_text === 'string') return res.translated_text.trim()
   if (typeof res.response === 'string') return res.response.trim()
   if (Array.isArray(res.choices) && res.choices[0]?.message?.content) {
     return String(res.choices[0].message.content).trim()
@@ -99,17 +101,29 @@ function extractText(res) {
   return ''
 }
 
+function buildChatRunPayload(messages, model, maxTokens) {
+  const body = { messages, max_tokens: maxTokens }
+  if (String(model || '').includes('gemma-4')) {
+    body.chat_template_kwargs = { enable_thinking: false }
+  }
+  return body
+}
+
 function isQuotaError(err) {
   const msg = String(err?.message || err || '').toLowerCase()
   return err?.status === 429 || msg.includes('limit') || msg.includes('quota') || msg.includes('neuron')
 }
 
-async function runWithFallback(ai, primary, fallback, payload) {
+async function runWithFallback(ai, primary, fallback, payloadOrMessages, maxTokens) {
+  const build = (m) =>
+    Array.isArray(payloadOrMessages)
+      ? buildChatRunPayload(payloadOrMessages, m, maxTokens)
+      : payloadOrMessages
   try {
-    return { model: primary, result: await ai.run(primary, payload) }
+    return { model: primary, result: await ai.run(primary, build(primary)) }
   } catch (err) {
     if (isQuotaError(err) || !fallback || fallback === primary) throw err
-    return { model: fallback, result: await ai.run(fallback, payload) }
+    return { model: fallback, result: await ai.run(fallback, build(fallback)) }
   }
 }
 
@@ -151,11 +165,14 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           const messages = trimMessages(body?.messages)
           if (!messages.length) return json(400, { error: 'cloudflare.emptyMessages' }, headers)
           const rawMax = Number(body?.maxTokens)
-          const maxTokens = Number.isFinite(rawMax) ? Math.min(1024, Math.max(16, Math.floor(rawMax))) : 512
-          const { model, result } = await runWithFallback(env.AI, chatModel, chatFallback, {
+          const maxTokens = Number.isFinite(rawMax) ? Math.min(1024, Math.max(16, Math.floor(rawMax))) : 384
+          const { model, result } = await runWithFallback(
+            env.AI,
+            chatModel,
+            chatFallback,
             messages,
-            max_tokens: maxTokens,
-          })
+            maxTokens,
+          )
           const text = extractText(result)
           if (!text) return json(502, { error: 'cloudflare.emptyResponse' }, headers)
           return json(200, { text, model }, headers)
@@ -171,16 +188,30 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           if (!sourceText || sourceLang === targetLang) {
             return json(200, { sourceText, translatedText: sourceText, model: sttModel }, headers)
           }
-          const { result: mtRes } = await runWithFallback(env.AI, chatModel, chatFallback, {
-            messages: [
-              {
-                role: 'system',
-                content: `Przetłumacz wiernie z ${sourceLang} na ${targetLang}. Zwróć samo tłumaczenie.`,
-              },
-              { role: 'user', content: sourceText },
-            ],
-            max_tokens: 512,
-          })
+          let mtRes
+          try {
+            mtRes = await env.AI.run(DEFAULT_MT_MODEL, {
+              text: sourceText,
+              source_lang: sourceLang,
+              target_lang: targetLang,
+            })
+          } catch (err) {
+            if (isQuotaError(err)) throw err
+            const fallback = await runWithFallback(
+              env.AI,
+              chatFallback || chatModel,
+              chatModel,
+              [
+                {
+                  role: 'system',
+                  content: `Przetłumacz z ${sourceLang} na ${targetLang}. Zwróć samo tłumaczenie.`,
+                },
+                { role: 'user', content: sourceText },
+              ],
+              256,
+            )
+            mtRes = fallback.result
+          }
           return json(
             200,
             { sourceText, translatedText: extractText(mtRes) || sourceText, model: sttModel },
@@ -196,8 +227,11 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           if (!imageBase64 && !text) return json(400, { error: 'cloudflare.emptyInput' }, headers)
           if (imageBase64) {
             const mimeType = String(body?.mimeType || 'image/jpeg').trim()
-            const { model, result } = await runWithFallback(env.AI, ocrModel, DEFAULT_OCR_FALLBACK, {
-              messages: [
+            const { model, result } = await runWithFallback(
+              env.AI,
+              ocrModel,
+              DEFAULT_OCR_FALLBACK,
+              [
                 {
                   role: 'system',
                   content: `Odczytaj tekst (${sourceLang}) i przetłumacz na ${targetLang}. Zwróć JSON {"extractedText":"...","translatedText":"..."}.`,
@@ -210,8 +244,8 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
                   ],
                 },
               ],
-              max_tokens: 768,
-            })
+              512,
+            )
             const raw = extractText(result)
             let extractedText = raw
             let translatedText = raw
@@ -224,17 +258,40 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
             } catch {}
             return json(200, { extractedText, translatedText, model }, headers)
           }
-          const { model, result } = await runWithFallback(env.AI, chatModel, chatFallback, {
-            messages: [
-              {
-                role: 'system',
-                content: `Przetłumacz wiernie z ${sourceLang} na ${targetLang}. Zwróć samo tłumaczenie.`,
-              },
-              { role: 'user', content: text },
-            ],
-            max_tokens: 768,
-          })
-          return json(200, { extractedText: text, translatedText: extractText(result), model }, headers)
+          if (sourceLang === targetLang) {
+            return json(200, { extractedText: text, translatedText: text, model: 'noop' }, headers)
+          }
+          let mtResult
+          let mtModel = DEFAULT_MT_MODEL
+          try {
+            mtResult = await env.AI.run(DEFAULT_MT_MODEL, {
+              text,
+              source_lang: sourceLang,
+              target_lang: targetLang,
+            })
+          } catch (err) {
+            if (isQuotaError(err)) throw err
+            const fallback = await runWithFallback(
+              env.AI,
+              chatFallback || chatModel,
+              chatModel,
+              [
+                {
+                  role: 'system',
+                  content: `Przetłumacz z ${sourceLang} na ${targetLang}. Zwróć samo tłumaczenie.`,
+                },
+                { role: 'user', content: text },
+              ],
+              512,
+            )
+            mtModel = fallback.model
+            mtResult = fallback.result
+          }
+          return json(
+            200,
+            { extractedText: text, translatedText: extractText(mtResult), model: mtModel },
+            headers,
+          )
         }
 
         return json(404, { error: 'cloudflare.notFound' }, headers)

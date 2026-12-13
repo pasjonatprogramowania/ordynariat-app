@@ -8,8 +8,9 @@ var DEFAULT_MODELS = {
   chat: '@cf/google/gemma-4-26b-a4b-it',
   chatFallback: '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
   stt: '@cf/openai/whisper-large-v3-turbo',
+  mt: '@cf/meta/m2m100-1.2b',
   ocr: '@cf/google/gemma-4-26b-a4b-it',
-  ocrFallback: '@cf/meta/llama-3.2-11b-vision-instruct',
+  ocrFallback: '@cf/google/gemma-4-26b-a4b-it',
 }
 
 var RATE_LIMIT = 60
@@ -272,6 +273,30 @@ function extractTranscriptText(payload) {
   return ''
 }
 
+function extractTranslatedText(payload) {
+  if (!payload || typeof payload !== 'object') return ''
+  var res = payload.result !== undefined ? payload.result : payload
+  if (!res || typeof res !== 'object') return ''
+  if (typeof res.translated_text === 'string') return res.translated_text.trim()
+  return extractChatText(payload)
+}
+
+/**
+ * Buduje payload żądania czatu/OCR z wyłączeniem ukrytych tokenów rozumowania dla Gemma 4.
+ * Bez `enable_thinking: false` Gemma 4 zużywa do 100% limitu `max_tokens` na `reasoning_content`
+ * (~2x koszt Neuronów i wolniejsza odpowiedź), zwracając pusty `content`.
+ */
+function buildChatPayload(messages, model, maxTokens) {
+  var body = {
+    messages: messages,
+    max_tokens: maxTokens,
+  }
+  if (String(model || '').indexOf('gemma-4') >= 0) {
+    body.chat_template_kwargs = { enable_thinking: false }
+  }
+  return body
+}
+
 var B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
 function base64ToBytes(b64) {
@@ -338,6 +363,8 @@ module.exports = {
   mapCloudflareError: mapCloudflareError,
   extractChatText: extractChatText,
   extractTranscriptText: extractTranscriptText,
+  extractTranslatedText: extractTranslatedText,
+  buildChatPayload: buildChatPayload,
   base64ToBytes: base64ToBytes,
   parseOcrResponse: parseOcrResponse,
 }
