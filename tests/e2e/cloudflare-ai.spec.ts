@@ -8,6 +8,9 @@
 import { expect, test } from '@playwright/test'
 import { loginAs, uniqueEmail } from './helpers/auth'
 
+// Blokujemy Service Workera, aby page.route() deterministycznie przechwytywał /api/* w buildzie produkcyjnym.
+test.use({ serviceWorkers: 'block' })
+
 const STATUS_URL = '**/api/ordynariat/ai/cloudflare/status'
 const CHAT_URL = '**/api/ordynariat/ai/cloudflare/chat'
 const OCR_URL = '**/api/ordynariat/ai/cloudflare/ocr'
