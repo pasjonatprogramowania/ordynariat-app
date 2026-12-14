@@ -7,13 +7,14 @@ import AssistantMarkdown from './AssistantMarkdown.vue'
 import AssistantToolCall from './AssistantToolCall.vue'
 import { DEVICE_TOOL_NAMES } from './deviceToolNames'
 
-defineProps<{ messages: UIMessage[] }>()
+const props = withDefaults(defineProps<{ messages: UIMessage[]; local?: boolean }>(), { local: false })
 const { t } = useI18n()
 
 const textOf = (m: UIMessage): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
 const toolParts = (m: UIMessage): ToolCallPart[] =>
   m.parts.filter((p): p is ToolCallPart => p.type === 'tool-call')
-const isDeviceTool = (name: string): boolean => DEVICE_TOOL_NAMES.includes(name)
+/** Karta urządzenia tylko w trybie lokalnym (#447): w OpenRouter takie wywołanie to zwykłe narzędzie z błędem. */
+const isDeviceTool = (name: string): boolean => props.local && DEVICE_TOOL_NAMES.includes(name)
 </script>
 
 <template>
