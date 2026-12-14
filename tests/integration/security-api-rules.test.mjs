@@ -393,7 +393,7 @@ test('ADR-0085: samoobsługowe usunięcie konta jest wyłączone (zwraca 404)', 
   assert.equal(requested.status, 404, JSON.stringify(requested.body))
   const confirmed = await api('POST', '/api/ordynariat/gdpr/deletion-confirm', appSuper.token, {
     token: 'tok',
-    otpCode: '123456',
+    otpCode: 'atrapa-kodu',
   })
   assert.equal(confirmed.status, 404, JSON.stringify(confirmed.body))
   const still = await api('GET', `/api/collections/users/records/${appSuper.id}`, su)

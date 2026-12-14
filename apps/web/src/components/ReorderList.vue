@@ -54,10 +54,22 @@ const rowCenters = (): number[] =>
     return rect ? rect.top + rect.height / 2 : 0
   })
 
-/** Liczba wierszy, których środek leży powyżej przeciąganego środka = docelowy indeks. */
+/** Próg przesunięcia to środek odstępu między sąsiednimi wierszami, więc upuszczenie na środku sąsiada zawsze go mija. */
 const targetIndex = (current: Drag, dy: number): number => {
   const center = (current.centers[current.index] ?? 0) + dy
-  return current.centers.reduce((count, c, j) => (j !== current.index && c < center ? count + 1 : count), 0)
+  if (dy === 0) return current.index
+  return current.centers.reduce((count, c, j) => {
+    if (j === current.index) return count
+    if (dy > 0 && j > current.index) {
+      const threshold = ((current.centers[j - 1] ?? c) + c) / 2
+      return center >= threshold ? count + 1 : count
+    }
+    if (dy < 0 && j < current.index) {
+      const threshold = (c + (current.centers[j + 1] ?? c)) / 2
+      return center > threshold ? count + 1 : count
+    }
+    return j < current.index ? count + 1 : count
+  }, 0)
 }
 
 const onPointerDown = (item: ReorderItem, index: number, event: PointerEvent): void => {

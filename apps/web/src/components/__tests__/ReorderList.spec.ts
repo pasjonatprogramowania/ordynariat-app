@@ -107,6 +107,31 @@ describe('ReorderList - lista z uchwytem (ADR-0074)', () => {
     expect(wrapper.emitted('move')).toEqual([['a', 1]])
   })
 
+  it('upuszczenie dokładnie na środku sąsiedniego wiersza (w dół i w górę) zmienia pozycję (ADR-0075)', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    await wrapper
+      .get('[data-testid="reorder-handle-a"]')
+      .trigger('pointerdown', { clientY: 22, pointerId: 1 })
+    await wrapper
+      .get('[data-testid="reorder-handle-a"]')
+      .trigger('pointermove', { clientY: 82, pointerId: 1 })
+    await wrapper.get('[data-testid="reorder-handle-a"]').trigger('pointerup', { clientY: 82, pointerId: 1 })
+
+    await wrapper
+      .get('[data-testid="reorder-handle-c"]')
+      .trigger('pointerdown', { clientY: 142, pointerId: 2 })
+    await wrapper
+      .get('[data-testid="reorder-handle-c"]')
+      .trigger('pointermove', { clientY: 82, pointerId: 2 })
+    await wrapper.get('[data-testid="reorder-handle-c"]').trigger('pointerup', { clientY: 82, pointerId: 2 })
+
+    expect(wrapper.emitted('move')).toEqual([
+      ['a', 1],
+      ['c', 1],
+    ])
+  })
+
   it('przeciągnięcie bez przekroczenia połowy sąsiada nic nie zmienia', async () => {
     mockRowGeometry()
     const wrapper = mountList()

@@ -71,7 +71,7 @@ const yesNo = (value: boolean | undefined): string => {
         <div class="row items-center q-gutter-md">
           <q-icon name="mdi-account-circle" color="primary" size="40px" />
           <div>
-            <p class="text-body1 text-weight-bold">{{ session.user?.name ?? session.user?.email }}</p>
+            <p class="text-body1 text-weight-bold">{{ session.user?.name || session.user?.email }}</p>
             <p v-if="session.user?.name" class="text-body2 text-grey-7">{{ session.user?.email }}</p>
           </div>
         </div>

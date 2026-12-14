@@ -81,7 +81,7 @@ test('ADR-0085: usunięte samoobsługowe endpointy RODO zwracają 404', async ()
 
   const delConfirm = await api('/api/ordynariat/gdpr/deletion-confirm', user.token, {
     method: 'POST',
-    body: JSON.stringify({ token: 'tok', otpCode: '123456' }),
+    body: JSON.stringify({ token: 'tok', otpCode: 'atrapa-kodu' }),
   })
   assert.equal(delConfirm.status, 404)
 

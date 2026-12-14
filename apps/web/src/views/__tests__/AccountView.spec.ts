@@ -142,4 +142,16 @@ describe('AccountView', () => {
     expect(wrapper.find('[data-testid="account-signup"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="account-contact-card"]').exists()).toBe(false)
   })
+
+  it('gdy nazwa użytkownika z API jest pustym ciągiem, nagłówek nadal wyświetla e-mail', async () => {
+    const prevUser = sessionState.user
+    sessionState.user = { ...prevUser, name: '' } as typeof prevUser
+    repos.participants.getMine.mockResolvedValue({ ok: true, data: [] })
+    try {
+      const wrapper = await mountAccount()
+      expect(wrapper.text()).toContain('jan@example.com')
+    } finally {
+      sessionState.user = prevUser
+    }
+  })
 })
