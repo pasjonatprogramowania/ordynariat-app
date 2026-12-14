@@ -128,7 +128,7 @@ services:
       - ordynariat
 
   caddy:
-    image: 'caddy:2.8.4-alpine'
+    image: 'caddy:2.11.9-alpine'
     restart: unless-stopped
     ports:
       - '80:80'
@@ -180,7 +180,7 @@ services:
   # Bez zależności w drugą stronę: aplikacja działa, zanim lustro się zapełni
   # (przeglądarka pobiera wtedy z Hugging Face).
   models:
-    image: 'caddy:2.8.4-alpine'
+    image: 'caddy:2.11.9-alpine'
     restart: on-failure:5
     environment:
       MODELS_SYNC_ENABLED: '${MODELS_SYNC_ENABLED:-true}'
