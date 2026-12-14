@@ -159,7 +159,7 @@ PB_SHA256="$(sed -n 's/^PB_SHA256=//p' "$ROOT/.env.example" | head -n 1)"
 [ -n "$PB_VERSION" ] || fail "brak PB_VERSION w .env.example"
 [ -n "$PB_SHA256" ] || fail "brak PB_SHA256 w .env.example"
 
-BASIC_HASH="$(docker run --rm caddy:2.8.4-alpine caddy hash-password --plaintext "$BASIC_PASS")"
+BASIC_HASH="$(docker run --rm caddy:2.11.9-alpine caddy hash-password --plaintext "$BASIC_PASS")"
 [ -n "$BASIC_HASH" ] || fail "nie udało się wygenerować hasha Basic Auth"
 
 if command -v age-keygen >/dev/null 2>&1; then
