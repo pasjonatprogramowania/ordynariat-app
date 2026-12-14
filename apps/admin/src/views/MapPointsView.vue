@@ -184,6 +184,7 @@ type MapRoutesRepo = {
   update: (
     id: string,
     patch: Partial<import('@ordynariat/shared').MapRouteFormInput>,
+    options?: { expectedUpdatedAt?: string },
   ) => Promise<{ ok: true; data: MapRoute } | { ok: false; error: { message: string } }>
 }
 

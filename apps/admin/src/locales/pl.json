@@ -350,7 +350,8 @@
     "publish": "Opublikuj",
     "unpublish": "Wycofaj",
     "saved": "Modlitwa zapisana.",
-    "htmlStripped": "Znaczniki HTML zostały usunięte - treść zapisujemy jako tekst."
+    "htmlStripped": "Znaczniki HTML zostały usunięte - treść zapisujemy jako tekst.",
+    "provenanceLocked": "Publikacja wymaga kompletnej proweniencji i recenzji. Uzupełnij rejestr treści (import), a następnie wróć do edycji."
   },
   "plan": {
     "title": "Plan pielgrzymki",
@@ -1079,7 +1080,12 @@
     "name": "Imię i nazwisko",
     "phone": "Telefon",
     "nameRequired": "Podaj imię i nazwisko.",
-    "saved": "Dane konta zapisane."
+    "saved": "Dane konta zapisane.",
+    "logoutAllTitle": "Wyloguj ze wszystkich urządzeń",
+    "logoutAllHint": "Unieważnia wszystkie aktywne sesje tego konta na innych urządzeniach.",
+    "logoutAllButton": "Wyloguj wszędzie",
+    "logoutAllConfirm": "Wszystkie aktywne sesje tego konta zostaną natychmiast zamknięte. Na tym urządzeniu także wylogujesz się od razu.",
+    "logoutAllDone": "Wylogowano ze wszystkich urządzeń."
   },
   "features": {
     "deviceNote": "Ta funkcja działa na telefonie pielgrzyma. Panel pokazuje tylko jej opis i niczego tu nie zmienia.",

@@ -575,7 +575,7 @@ useRefreshOnResume(() => {
       <div class="lt-md q-py-xl" aria-hidden="true" />
 
       <DocumentFormDialog
-        v-if="canEdit"
+        v-if="canCreate || canEdit"
         v-model="formOpen"
         :pilgrimage-id="pilgrimageId"
         :document="editTarget"

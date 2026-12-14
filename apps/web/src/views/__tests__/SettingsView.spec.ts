@@ -1,9 +1,10 @@
 /** Ustawienia - suwak wysokości mapy w procentach (#366). */
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBtn, QCard, QIcon, QSelect, QSlider, Quasar } from 'quasar'
+import { QBtn, QCard, QCardActions, QCardSection, QDialog, QIcon, QSelect, QSlider, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
+import { useSessionStore } from '@/stores/session'
 import { useUiStore } from '@/stores/ui'
 import SettingsView from '../SettingsView.vue'
 
@@ -17,7 +18,7 @@ async function mountSettings() {
   const wrapper = mount(SettingsView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBtn, QCard, QIcon, QSelect, QSlider },
+      components: { QBtn, QCard, QCardActions, QCardSection, QDialog, QIcon, QSelect, QSlider },
     },
   })
   await flushPromises()
@@ -28,6 +29,10 @@ describe('SettingsView - wysokość mapy (#366)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
   })
 
   it('suwak zaczyna od zapisanej wartości i ma zakres 30-90%', async () => {
@@ -84,6 +89,25 @@ describe('SettingsView - wysokość mapy (#366)', () => {
 
     const titles = wrapper.findAll('h2').map((title) => title.text())
     expect(titles).toEqual(['Motyw', 'Rozmiar tekstu', 'Wysokość mapy'])
+    wrapper.unmount()
+  })
+
+  it('przycisk wylogowania ze wszystkich urządzeń po potwierdzeniu wywołuje logoutAllDevices', async () => {
+    localStorage.setItem('ordynariat:web:token', 'tok-test')
+    const wrapper = await mountSettings()
+    const session = useSessionStore()
+    const spy = vi.spyOn(session, 'logoutAllDevices').mockResolvedValue({ ok: true, data: { ok: true } })
+
+    await wrapper.find('[data-testid="settings-logout-all"]').trigger('click')
+    await flushPromises()
+    const confirmBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="settings-logout-all-confirm"]',
+    )
+    expect(confirmBtn).not.toBeNull()
+    confirmBtn?.click()
+    await flushPromises()
+
+    expect(spy).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 })

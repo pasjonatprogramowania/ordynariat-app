@@ -314,6 +314,14 @@ export const useSessionStore = defineStore('session', () => {
       .catch(() => undefined)
   }
 
+  /** Wylogowanie ze wszystkich urządzeń (S-07): unieważnia tokeny na serwerze i czyści lokalną sesję. */
+  const logoutAllDevices = async (): Promise<Result<{ ok: boolean }>> => {
+    const repos = await loadRepos()
+    const result = await repos.auth.logoutAll()
+    if (result.ok) logout()
+    return result
+  }
+
   // 401 z API kończy sesję (F-08).
   sessionClient.onUnauthorized = () => logout()
 
@@ -335,6 +343,7 @@ export const useSessionStore = defineStore('session', () => {
     refresh,
     refreshUser,
     handoffToAdmin,
+    logoutAllDevices,
     logout,
   }
 })

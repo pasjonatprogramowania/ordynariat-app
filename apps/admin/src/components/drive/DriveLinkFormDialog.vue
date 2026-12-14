@@ -92,7 +92,9 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const result = props.target
-      ? await adminRepos.driveLinks.update(props.target.id, parsed.data)
+      ? await adminRepos.driveLinks.update(props.target.id, parsed.data, {
+          expectedUpdatedAt: props.target.updatedAt,
+        })
       : await adminRepos.driveLinks.create(parsed.data)
     if (!result.ok) {
       formError.value = result.error.message || t('common.error')

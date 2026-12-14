@@ -6,11 +6,13 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 
 const { t } = useI18n()
+const router = useRouter()
 const session = useAdminSessionStore()
 const viewMode = useAdminViewModeStore()
 
@@ -19,6 +21,8 @@ const phone = ref('')
 const busy = ref(false)
 const error = ref('')
 const nameError = ref('')
+const logoutAllDialogOpen = ref(false)
+const logoutAllBusy = ref(false)
 
 const readOnly = computed(() => viewMode.isPreview || !session.canEdit)
 
@@ -52,6 +56,24 @@ const save = async (): Promise<void> => {
     Notify.create({ type: 'positive', message: t('accountAdmin.saved') })
   } finally {
     busy.value = false
+  }
+}
+
+const confirmLogoutAll = async (): Promise<void> => {
+  if (logoutAllBusy.value) return
+  logoutAllBusy.value = true
+  error.value = ''
+  try {
+    const result = await session.logoutAllDevices()
+    if (!result.ok) {
+      error.value = result.error.message || t('common.error')
+      return
+    }
+    logoutAllDialogOpen.value = false
+    Notify.create({ type: 'positive', message: t('accountAdmin.logoutAllDone') })
+    await router?.replace({ name: 'admin-login' })
+  } finally {
+    logoutAllBusy.value = false
   }
 }
 </script>
@@ -105,6 +127,47 @@ const save = async (): Promise<void> => {
         @click="save"
       />
     </div>
+
+    <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-lg">
+      <div class="text-subtitle1 text-weight-medium">{{ t('accountAdmin.logoutAllTitle') }}</div>
+      <p class="text-body2 q-mt-xs q-mb-md">{{ t('accountAdmin.logoutAllHint') }}</p>
+      <q-btn
+        outline
+        color="negative"
+        no-caps
+        class="full-width account-touch"
+        :label="t('accountAdmin.logoutAllButton')"
+        data-testid="admin-account-logout-all"
+        @click="logoutAllDialogOpen = true"
+      />
+    </q-card>
+
+    <q-dialog v-model="logoutAllDialogOpen" persistent data-testid="admin-account-logout-all-dialog">
+      <q-card style="min-width: 320px; max-width: 440px">
+        <q-card-section>
+          <div class="text-h6">{{ t('accountAdmin.logoutAllTitle') }}</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">{{ t('accountAdmin.logoutAllConfirm') }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            no-caps
+            class="account-touch"
+            :label="t('common.cancel')"
+            @click="logoutAllDialogOpen = false"
+          />
+          <q-btn
+            color="negative"
+            no-caps
+            class="account-touch"
+            :label="t('accountAdmin.logoutAllButton')"
+            :loading="logoutAllBusy"
+            data-testid="admin-account-logout-all-confirm"
+            @click="confirmLogoutAll"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 

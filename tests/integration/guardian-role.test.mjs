@@ -390,3 +390,65 @@ test('ADR-0042a: promocja z grupą obcą i na admina odrzucone (403)', async () 
   })
   assert.ok([400, 403, 404].includes(toAdmin.status), `eskalacja: ${toAdmin.status}`)
 })
+
+test('ADR-0042 (#496): opiekun tworzy szkic news i dokumentu (200), bez edycji (403/404); pielgrzym nie widzi szkiców', async () => {
+  const s = await setup()
+  const pilgrimEmail = `gp-${uid()}@example.com`
+  await api('POST', '/api/collections/users/records', su, {
+    email: pilgrimEmail,
+    role: 'user',
+    assigned_pilgrimage: s.pgA.id,
+    password: 'Testowe-haslo-12345',
+    passwordConfirm: 'Testowe-haslo-12345',
+  })
+  const pilgrim = await loginAs(base, pilgrimEmail)
+
+  const draftNews = await api('POST', '/api/collections/news/records', s.guardian.token, {
+    pilgrimage: s.pgA.id,
+    title: `Szkic aktualności ${uid()}`,
+    body: 'Treść szkicu.',
+    is_published: false,
+  })
+  assert.equal(draftNews.status, 200, JSON.stringify(draftNews.body))
+  assert.equal(draftNews.body.is_published, false)
+
+  const pilgrimDraftNews = await api(
+    'GET',
+    `/api/collections/news/records/${draftNews.body.id}`,
+    pilgrim.token,
+  )
+  assert.ok([403, 404].includes(pilgrimDraftNews.status))
+
+  const draftDoc = await api('POST', '/api/collections/pilgrimage_documents/records', s.guardian.token, {
+    pilgrimage: s.pgA.id,
+    name: `Szkic dokumentu ${uid()}`,
+    description: 'Opis dokumentu.',
+    file_url: 'https://example.org/szkic.pdf',
+    is_published: false,
+  })
+  assert.equal(draftDoc.status, 200, JSON.stringify(draftDoc.body))
+  assert.equal(draftDoc.body.is_published, false)
+
+  const guardianPatchDoc = await api(
+    'PATCH',
+    `/api/collections/pilgrimage_documents/records/${draftDoc.body.id}`,
+    s.guardian.token,
+    { name: 'Próba zmiany' },
+  )
+  assert.ok([403, 404].includes(guardianPatchDoc.status), `PATCH doc: ${guardianPatchDoc.status}`)
+
+  const foreignDoc = await api('POST', '/api/collections/pilgrimage_documents/records', s.guardian.token, {
+    pilgrimage: s.pgB.id,
+    name: `Obcy dokument ${uid()}`,
+    file_url: 'https://example.org/obcy.pdf',
+    is_published: false,
+  })
+  assert.ok([400, 403, 404].includes(foreignDoc.status), `POST doc obcej: ${foreignDoc.status}`)
+
+  const pilgrimDraftDoc = await api(
+    'GET',
+    `/api/collections/pilgrimage_documents/records/${draftDoc.body.id}`,
+    pilgrim.token,
+  )
+  assert.ok([403, 404].includes(pilgrimDraftDoc.status))
+})

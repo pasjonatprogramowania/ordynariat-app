@@ -93,7 +93,11 @@ onRecordUpdateRequest(
   'plan_days',
   'events',
   'map_points',
+  'map_routes',
   'news',
   'people',
   'pilgrimage_documents',
+  'recordings',
+  'recording_categories',
+  'drive_links',
 )

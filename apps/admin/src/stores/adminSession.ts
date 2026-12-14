@@ -230,6 +230,13 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     void clearApiCaches().catch(() => undefined)
   }
 
+  /** Wylogowanie ze wszystkich urządzeń (S-07): rotuje `tokenKey` w API i czyści lokalną sesję panelu. */
+  const logoutAllDevices = async (): Promise<Result<{ ok: boolean }>> => {
+    const result = await adminRepos.auth.logoutAll()
+    if (result.ok) logout()
+    return result
+  }
+
   /** Zapis profilu: stan w pamięci i trwała kopia sesji, żeby po przeładowaniu nie wracały stare dane. */
   const updateUser = (patch: Pick<User, 'name' | 'phone'>): void => {
     if (!user.value) return
@@ -263,6 +270,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     verifyOtp,
     refresh,
     logout,
+    logoutAllDevices,
     handleUnauthorized,
     updateUser,
   }

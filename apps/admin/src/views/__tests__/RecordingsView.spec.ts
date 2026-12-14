@@ -73,6 +73,7 @@ const category = (id: string, name: string, sortOrder: number) => ({
   pilgrimage: 'p1',
   name,
   sortOrder,
+  updatedAt: '2026-12-01T00:00:00Z',
 })
 
 const recording = (id: string, title: string, status: string, sortOrder: number, error = '') => ({
@@ -82,6 +83,7 @@ const recording = (id: string, title: string, status: string, sortOrder: number,
   status,
   sortOrder,
   error,
+  updatedAt: '2026-12-01T00:00:00Z',
 })
 
 const ok = <T>(data: T) => ({ ok: true as const, data })
@@ -197,8 +199,16 @@ describe('RecordingsView (panel organizatora)', () => {
     await wrapper.find('[data-testid="admin-recording-move-up-n2"]').trigger('click')
     await flushPromises()
 
-    expect(repos.recordings.updateRecording).toHaveBeenCalledWith('n2', { sortOrder: 0 })
-    expect(repos.recordings.updateRecording).toHaveBeenCalledWith('n1', { sortOrder: 1 })
+    expect(repos.recordings.updateRecording).toHaveBeenCalledWith(
+      'n2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.recordings.updateRecording).toHaveBeenCalledWith(
+      'n1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
   })
 
   it('zaznaczone nagrania usuwa po potwierdzeniu, każde osobno', async () => {
@@ -232,10 +242,14 @@ describe('RecordingsView (panel organizatora)', () => {
     document.body.querySelector<HTMLButtonElement>('[data-testid="admin-recording-edit-save"]')?.click()
     await flushPromises()
 
-    expect(repos.recordings.updateRecording).toHaveBeenCalledWith('n1', {
-      title: 'Stacja I nowa',
-      description: '',
-    })
+    expect(repos.recordings.updateRecording).toHaveBeenCalledWith(
+      'n1',
+      {
+        title: 'Stacja I nowa',
+        description: '',
+      },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
   })
 
   it('kategorię wspólną zwykły admin widzi tylko do odczytu', async () => {
