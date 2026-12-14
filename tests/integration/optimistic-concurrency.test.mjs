@@ -151,3 +151,89 @@ test('A-15: dwa równoległe zapisy z tą samą wersją - spójny stan końcowy 
   assert.ok(['Wersja A', 'Wersja B'].includes(current.body.name))
   assert.notEqual(current.body.updated, group.updated)
 })
+
+test('A-15: konflikt 409 dla map_routes, recording_categories, recordings i drive_links', async () => {
+  await setup()
+
+  const pointA = await post(su, 'map_points', {
+    pilgrimage: pilgrimage.id,
+    name: 'Start',
+    lat: 52.1,
+    lng: 21.0,
+    is_published: true,
+  })
+  const pointB = await post(su, 'map_points', {
+    pilgrimage: pilgrimage.id,
+    name: 'Meta',
+    lat: 52.2,
+    lng: 21.1,
+    is_published: true,
+  })
+  assert.equal(pointA.status, 200)
+  assert.equal(pointB.status, 200)
+
+  const route = await post(su, 'map_routes', {
+    pilgrimage: pilgrimage.id,
+    name: `Trasa ${uid()}`,
+    from: pointA.body.id,
+    to: pointB.body.id,
+    is_published: false,
+  })
+  assert.equal(route.status, 200, JSON.stringify(route.body))
+  assert.equal(
+    (await patch(su, 'map_routes', route.body.id, { name: 'Trasa A' }, route.body.updated)).status,
+    200,
+  )
+  assert.equal(
+    (await patch(su, 'map_routes', route.body.id, { name: 'Trasa B' }, route.body.updated)).status,
+    409,
+  )
+
+  const category = await post(su, 'recording_categories', {
+    pilgrimage: pilgrimage.id,
+    name: `Kategoria ${uid()}`,
+    sort_order: 0,
+  })
+  assert.equal(category.status, 200, JSON.stringify(category.body))
+  assert.equal(
+    (await patch(su, 'recording_categories', category.body.id, { name: 'Kat A' }, category.body.updated))
+      .status,
+    200,
+  )
+  assert.equal(
+    (await patch(su, 'recording_categories', category.body.id, { name: 'Kat B' }, category.body.updated))
+      .status,
+    409,
+  )
+
+  const rec = await post(su, 'recordings', {
+    category: category.body.id,
+    title: `Nagranie ${uid()}`,
+    status: 'pending',
+    sort_order: 0,
+  })
+  assert.equal(rec.status, 200, JSON.stringify(rec.body))
+  assert.equal(
+    (await patch(su, 'recordings', rec.body.id, { title: 'Nagranie A' }, rec.body.updated)).status,
+    200,
+  )
+  assert.equal(
+    (await patch(su, 'recordings', rec.body.id, { title: 'Nagranie B' }, rec.body.updated)).status,
+    409,
+  )
+
+  const link = await post(su, 'drive_links', {
+    pilgrimage: pilgrimage.id,
+    description: `Dysk ${uid()}`,
+    url: 'https://example.org/dysk',
+  })
+  assert.equal(link.status, 200, JSON.stringify(link.body))
+  assert.equal(
+    (await patch(su, 'drive_links', link.body.id, { description: 'Dysk A' }, link.body.updated)).status,
+    200,
+  )
+  assert.equal(
+    (await patch(su, 'drive_links', link.body.id, { description: 'Dysk B' }, link.body.updated)).status,
+    409,
+  )
+})

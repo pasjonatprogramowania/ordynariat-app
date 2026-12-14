@@ -20,7 +20,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
   const storage = createAssistantStorage()
   const archive = createAssistantArchive()
   const chatId = options.local ? 'local' : 'default'
-  // Zakończone rozmowy tego trybu (ADR-0080); osobno dla telefonu i OpenRoutera.
+  // Zakończone rozmowy tego trybu (ADR-0081); osobno dla telefonu i OpenRoutera.
   const history = ref<ArchivedConversation[]>([])
   const refreshHistory = async (): Promise<void> => {
     history.value = await archive.list(chatId)
@@ -80,7 +80,7 @@ export function useAssistantChat(options: AssistantChatOptions) {
     chat.clearError()
     chat.setMessages([])
   }
-  // „Nowa rozmowa” nic nie kasuje: bieżąca (niepusta) trafia do archiwum (ADR-0080 pkt 2).
+  // „Nowa rozmowa” nic nie kasuje: bieżąca (niepusta) trafia do archiwum (ADR-0081 pkt 2).
   const newConversation = async (): Promise<void> => {
     const current = [...chat.messages.value]
     reset()

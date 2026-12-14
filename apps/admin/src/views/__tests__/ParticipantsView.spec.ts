@@ -303,7 +303,7 @@ describe('ParticipantsView - import CSV', () => {
     expect(byKey.firstName).toBe('tekst')
     expect(byKey.lastName).toBe('tekst')
     expect(byKey.email).toBe('e-mail')
-    expect(byKey.phone).toBe('telefon (min. 6 znaków)')
+    expect(byKey.phone).toBe('telefon (9 cyfr)')
     wrapper.unmount()
   })
 

@@ -64,7 +64,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0015](0015-quasar-zamiast-vuetify.md) | Quasar zamiast Vuetify jako warstwa UI | Zatwierdzony | 2026-10-22 |
 | [0016](0016-lokalne-fonty-i-ikony.md) | Lokalne hostowanie fontów i ikon (bez Google Fonts) | Zatwierdzony | 2026-10-25 |
 | [0017](0017-kolejka-offline-natywny-indexeddb.md) | Kolejka zapisów offline na natywnym IndexedDB | Zatwierdzony | 2026-10-25 |
-| [0018](0018-proweniencja-tresci-spiewnika-i-modlitw.md) | Proweniencja treści śpiewnika i modlitw | Zatwierdzony | 2026-10-25 |
+| [0018](0018-proweniencja-tresci-spiewnika-i-modlitw.md) | Proweniencja treści śpiewnika i modlitw | Zastąpiony przez ADR-0086 | 2026-10-25 |
 | [0019](0019-srodowisko-staging.md) | Środowisko staging na tym samym serwerze co produkcja | Zatwierdzony | 2026-10-25 |
 | [0020](0020-vite-8-vue-devtools-mcp.md) | Vite 8 i Vue DevTools MCP w środowisku developerskim | Zatwierdzony | 2026-10-31 |
 | [0021](0021-pwa-auto-update.md) | Automatyczna aktualizacja PWA w tle | Zatwierdzony | 2026-10-31 |
@@ -78,8 +78,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0029](0029-demo-pielgrzym-wszystkie-pielgrzymki.md) | Konto demo pielgrzyma widzi wszystkie opublikowane pielgrzymki | Zatwierdzony | 2026-11-03 |
 | [0030](0030-hardening-bezpieczenstwa-api.md) | Hardening bezpieczeństwa API po audycie | Zatwierdzony | 2026-11-05 |
 | [0031](0031-nawigacja-natywne-aplikacje-map.md) | Cel przycisku „Nawiguj" — natywne aplikacje map | Zatwierdzony | 2026-11-06 |
-| [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zatwierdzony | 2026-11-06 |
-| [0033](0033-android-audit.md) | Audyt zgodności wersji Android (Cordova) — bramka jakości i zakres napraw | Zatwierdzony | 2026-11-06 |
+| [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zastąpiony przez ADR-0087 | 2026-11-06 |
+| [0033](0033-android-audit.md) | Audyt zgodności wersji Android (Cordova) — bramka jakości i zakres napraw | Zastąpiony przez ADR-0087 | 2026-11-06 |
 | [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Zatwierdzony | 2026-11-06 |
 | [0035](0035-audyt-bezpieczenstwa.md) | Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw | Zatwierdzony | 2026-11-06 |
 | [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Zatwierdzony | 2026-11-06 |
@@ -93,7 +93,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0044](0044-funkcja-uczestnika-i-opiekun-grupy.md) | Funkcja uczestnika i opiekun grupy jako rola konta | Zatwierdzony | 2026-11-09 |
 | [0045](0045-wylaczenie-bramki-rodo-w-ci.md) | Wyłączenie bramki RODO z GitHub Actions | Zatwierdzony | 2026-11-09 |
 | [0046](0046-panel-uzytkownicy-personel.md) | Panel Użytkownicy: personel, filtr funkcji i widoczność e-maili | Zatwierdzony | 2026-11-09 |
-| [0047](0047-konta-demo-w-produkcji.md) | Konta demo w produkcji i w wydaniu publicznym | Zatwierdzony | 2026-11-11 |
+| [0047](0047-konta-demo-w-produkcji.md) | Konta demo w produkcji i w wydaniu publicznym | Zastąpiony przez ADR-0088 | 2026-11-11 |
 | [0048](0048-czat-pielgrzymki.md) | Czat pielgrzymki (pokoje, realtime, załączniki, ankiety, reakcje) | Zatwierdzony | 2026-11-12 |
 | [0049](0049-komunikacja-admin-i-rozszerzenia-czatu.md) | Panel komunikacji organizatora oraz rozszerzenia czatu pielgrzymów | Zatwierdzony | 2026-11-12 |
 | [0050](0050-webchat-legacy.md) | Webchat jako funkcja legacy — zamrożony i możliwy do usunięcia | Zastąpiony przez ADR-0051 | 2026-11-14 |
@@ -122,7 +122,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Zatwierdzony | 2026-12-08 |
 | [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Zatwierdzony | 2026-12-08 |
 | [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Zatwierdzony | 2026-12-08 |
-| [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zatwierdzony | 2026-12-09 |
+| [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zastąpiony przez ADR-0089 | 2026-12-09 |
 | [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Zatwierdzony | 2026-12-08 |
 | [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Zatwierdzony | 2026-12-08 |
 | [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Zatwierdzony | 2026-12-08 |
@@ -130,6 +130,13 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Zatwierdzony | 2026-12-11 |
 | [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Zatwierdzony | 2026-12-11 |
 | [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Zatwierdzony | 2026-12-13 |
+| [0084](0084-stylizacja-ui-paleta-i-quasar-surfaces.md) | Stylizacja UI — paleta kolorów, miękka geometria i `quasar-surfaces.css` | Zatwierdzony | 2026-12-14 |
+| [0085](0085-brak-samoobslugowej-edycji-i-usuwania-konta.md) | Brak samoobsługowej edycji danych i usuwania konta oraz lekka retencja eventowa | Zatwierdzony | 2026-12-14 |
+| [0086](0086-proweniencja-formularzy-panelu-i-pola-licencji.md) | Spójna bramka proweniencji i pola licencyjne treści (`songs` i `prayers`) | Zatwierdzony | 2026-12-14 |
+| [0087](0087-wycofanie-toru-cordova-android-legacy.md) | Wycofanie i zamrożenie toru Android/Cordova (`[LEGACY]`) | Zatwierdzony | 2026-12-14 |
+| [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
+| [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
+| [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
@@ -166,14 +173,8 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 | Przechowywanie treści jako markdown zamiast HTML | R-07 („Ryzyka"): rich text w bazie to dług (XSS, pokusa `v-html`); zmiana formatu treści wymaga decyzji | R-07; przed pierwszym użyciem (nie blokuje v1) | zespół R-07 |
 | Litestream / replikacja ciągła | ADR-0011 pkt 3 wspomina Litestream jako opcję; decyzja wymaga porównania z backupem dwuwariantowym (Backups API + kopia wolumenu) | D-15; przed pierwszym użyciem (nie blokuje v1) | zespół D-15 |
 | MFA dla organizatorów | `docs/architecture/rodo.md` § 7.1 wymienia jako dług: przejęcie skrzynki organizatora = dostęp do listy uczestników, a OTP jest jedynym czynnikiem | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
-| Nowy wygląd i stylizacja UI (rekompozycja ADR-0015) | Paleta `#34474D`/`#D2D1CB`/`#D9D8D2`, `border-radius` 12–16 px oraz `quasar-surfaces.css` zastąpiły zapisy z ADR-0015 bez osobnego ADR-a | #498 | zespół UI |
-| Samoobsługowe RODO (rekompozycja ADR-0010 § 5) | `gdpr.pb.js` i `gdprRepo.ts` wdrożyły eksport/usunięcie mimo zakazu samoobsługi w ADR-0010; do uzgodnienia z `AccountView.vue` | #495, #498 | zespół API/web |
-| Proweniencja i 18 pól licencyjnych (ADR-0018) | Formalny ADR zastępujący notę z 2026-11-07 oraz niespójność `SongFormDialog` vs `PrayerFormDialog` | #496, #498 | zespół treści/admin |
-| Formalne wycofanie toru Android/Cordova (`[LEGACY]`) | Zastąpienie ADR-0032, ADR-0033 i ADR-0040 stanem faktycznym z CI i `src-cordova/` | #498 | zespół mobile/CI |
-| Konta demo w produkcji i wydaniach (korekta ADR-0047) | Kod (`demoLogin.pb.js`, `build-mobile.mjs`, `release.yml`) przywrócił blokadę demo na produkcji wbrew ADR-0047 | #498 | zespół bezpieczeństwa |
-| Uprawnienia Claude Code (korekta ADR-0076) | `master` i `claude-settings.test.mjs` wymuszają brak sekcji `allow` w `.claude/settings.json` | #498 | właściciel repozytorium |
 
-> **Zrealizowane poza tabelą:** powiadomienia push (ADR-0012, C-03) — hook `apps/api/hooks/pushNotifications.pb.js`, worker `apps/push-worker` i migracja `1751001000_push_notifications.js` istnieją; temat nie jest kandydatem na nowy ADR.
+> **Zrealizowane poza tabelą:** powiadomienia push (ADR-0012, C-03) — hook `apps/api/hooks/pushNotifications.pb.js`, worker `apps/push-worker` i migracja `1751001000_push_notifications.js` istnieją; temat nie jest kandydatem na nowy ADR. Rozbieżności z audytu #474 zostały domknięte przez ADR-0084..ADR-0089 (#498).
 
 ## Utrzymanie aktualności ADR-ów
 

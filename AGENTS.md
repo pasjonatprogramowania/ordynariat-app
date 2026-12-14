@@ -159,21 +159,22 @@ Nie umieszczasz: logiki biznesowej w komponencie Vue (→ `packages/shared`/stor
 
 ## 7. Stack i zależności
 
-| Element    | Wersja/decyzja                                               | ADR  |
-| ---------- | ------------------------------------------------------------ | ---- |
-| Node.js    | `>=22` LTS, `.nvmrc` 22                                      | —    |
-| Pakiety    | `npm` workspaces (nie pnpm/yarn)                             | 0001 |
-| Vue        | 3.5+, Composition API, `<script setup>`                      | —    |
-| Quasar     | 2.x, `@quasar/vite-plugin`, styl tylko z Quasara             | 0015 |
-| Vite       | 8.3+, `@vitejs/devtools`, `vite-plugin-vue-devtools@9` (dev) | 0020 |
-| TypeScript | 5.6+, `strict: true`                                         | —    |
-| Pinia      | 4.x (setup stores)                                           | —    |
-| Vue Router | 4.x, history mode                                            | 0007 |
-| vue-i18n   | 10.x, `legacy: false`                                        | 0008 |
-| PocketBase | 0.40.5 (`PB_VERSION`)                                        | 0002 |
-| Testy      | Vitest, `@vue/test-utils`, MSW, Playwright                   | 0006 |
-| PWA        | `vite-plugin-pwa` (Workbox)                                  | 0005 |
-| CI/CD      | GitHub Actions + Docker Compose                              | 0009 |
+| Element    | Wersja/decyzja                                                     | ADR  |
+| ---------- | ------------------------------------------------------------------ | ---- |
+| Node.js    | `>=22` LTS, `.nvmrc` 22                                            | —    |
+| Pakiety    | `npm` workspaces (nie pnpm/yarn)                                   | 0001 |
+| Vue        | 3.5+, Composition API, `<script setup>`                            | —    |
+| Quasar     | 2.x, `@quasar/vite-plugin`, styl tylko z Quasara                   | 0015 |
+| vue-llm    | 1.x, wyłącznie czat asystenta w `apps/web/src/features/assistant/` | 0066 |
+| Vite       | 8.3+, `@vitejs/devtools`, `vite-plugin-vue-devtools@9` (dev)       | 0020 |
+| TypeScript | 5.6+, `strict: true`                                               | —    |
+| Pinia      | 4.x (setup stores)                                                 | —    |
+| Vue Router | 4.x, history mode                                                  | 0007 |
+| vue-i18n   | 10.x, `legacy: false`                                              | 0008 |
+| PocketBase | 0.40.5 (`PB_VERSION`)                                              | 0002 |
+| Testy      | Vitest, `@vue/test-utils`, MSW, Playwright                         | 0006 |
+| PWA        | `vite-plugin-pwa` (Workbox)                                        | 0005 |
+| CI/CD      | GitHub Actions + Docker Compose                                    | 0009 |
 
 Zawsze dokumentacja dla wersji z repo, nie najnowszej i nie z pamięci (Quasar 2 ≠ 1; PocketBase zmienia API między minorami).
 
@@ -183,7 +184,7 @@ Nowa zależność — odpowiedz w PR: (1) czy da się bez niej (własny kod < 50
 
 ### 8.1 Vue
 
-`<script setup lang="ts">` + typowane `defineProps`/`defineEmits`; kolejność `<script setup>`, `<template>`, `<style>`; `PascalCase.vue` i `<PascalCase />`; kompozycje `useXxx.ts`; `<style>` domyślnie `scoped` (globalne tylko `assets/styles/`); zakaz `v-html` na treści użytkownika; `v-for` zawsze z unikalnym `:key` (nie indeksem); bez Options API; logika w komponencie tylko prezentacyjna.
+`<script setup lang="ts">` + typowane `defineProps`/`defineEmits`; kolejność `<script setup>`, `<template>`, `<style>`; `PascalCase.vue` i `<PascalCase />`; kompozycje `useXxx.ts`; `<style>` domyślnie `scoped` (globalne tylko `assets/styles/` oraz stylizowanie klas `vue-llm-*` w asystencie wg ADR-0066); zakaz `v-html` na treści użytkownika (wyjątek ADR-0066: sanityzowane wyjście `MessageParts`/`renderMarkdown` z `vue-llm`); `v-for` zawsze z unikalnym `:key` (nie indeksem); bez Options API; logika w komponencie tylko prezentacyjna.
 
 ### 8.2 TypeScript
 

@@ -117,6 +117,7 @@ export const useSessionStore = defineStore('session', () => {
     () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
   )
   const isAdmin = computed(() => user.value?.role === 'admin')
+  const isStaff = computed(() => user.value?.role === 'admin' || user.value?.role === 'opiekun')
   const userId = computed(() => user.value?.id ?? null)
   /** Token wygasł - sesję trzeba odnowić albo wylogować (F-08). */
   const isExpired = computed(() => {
@@ -280,16 +281,6 @@ export const useSessionStore = defineStore('session', () => {
     return result
   }
 
-  /** Zapis własnego profilu (imię, telefon) - whitelist pól po stronie API. */
-  const saveProfile = async (input: {
-    name?: string
-    phone?: string
-  }): Promise<Result<{ id: string; name: string; phone: string }>> => {
-    const repos = await loadRepos()
-    const result = await repos.auth.updateProfile(input)
-    if (result.ok) await refreshUser()
-    return result
-  }
   /**
    * Przekazanie sesji organizatora do panelu (A-05). Panel ma osobne klucze,
    * więc po przejściu z aplikacji pielgrzyma nie trzeba logować się drugi raz.
@@ -324,6 +315,14 @@ export const useSessionStore = defineStore('session', () => {
       .catch(() => undefined)
   }
 
+  /** Wylogowanie ze wszystkich urządzeń (S-07): unieważnia tokeny na serwerze i czyści lokalną sesję. */
+  const logoutAllDevices = async (): Promise<Result<{ ok: boolean }>> => {
+    const repos = await loadRepos()
+    const result = await repos.auth.logoutAll()
+    if (result.ok) logout()
+    return result
+  }
+
   // 401 z API kończy sesję (F-08).
   sessionClient.onUnauthorized = () => logout()
 
@@ -337,6 +336,7 @@ export const useSessionStore = defineStore('session', () => {
     isAuthenticated,
     isDemoPending,
     isAdmin,
+    isStaff,
     isExpired,
     userId,
     restore,
@@ -344,8 +344,8 @@ export const useSessionStore = defineStore('session', () => {
     verifyOtp,
     refresh,
     refreshUser,
-    saveProfile,
     handoffToAdmin,
+    logoutAllDevices,
     logout,
   }
 })

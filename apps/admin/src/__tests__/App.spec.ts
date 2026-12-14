@@ -13,6 +13,7 @@ const {
   pushRouter,
   routeState,
   sessionState,
+  handoffToWeb,
   setMode,
   installStorageSync,
   disposeStorageSync,
@@ -20,6 +21,7 @@ const {
   const dispose = vi.fn()
   return {
     logoutSession: vi.fn(),
+    handoffToWeb: vi.fn(),
     clearContext: vi.fn(),
     loadContext: vi.fn().mockResolvedValue(undefined),
     stopRealtimeChat: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => ({
     ...sessionState,
     logout: logoutSession,
+    handoffToWeb,
   }),
 }))
 
@@ -173,5 +176,19 @@ describe('Admin App.vue', () => {
     expect(installStorageSync).toHaveBeenCalledTimes(1)
     wrapper.unmount()
     expect(disposeStorageSync).toHaveBeenCalledTimes(1)
+  })
+
+  it('usuwa Zapisane offline i uruchamia funkcje aplikacji 1 kliknięciem z przekazaniem sesji (ADR-0090)', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign } as unknown as Location)
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(wrapper.find('[data-testid="admin-nav-funkcje-offline"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="admin-nav-funkcje-msza"]').trigger('click')
+
+    expect(handoffToWeb).toHaveBeenCalledWith('p1')
+    expect(assign).toHaveBeenCalledWith('/msza')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 })

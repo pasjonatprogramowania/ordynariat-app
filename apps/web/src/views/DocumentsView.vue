@@ -8,7 +8,7 @@ import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
 import type { PilgrimageDocument } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage } from '@ordynariat/shared'
-import { buildFileUrl } from '@ordynariat/api-client'
+import { buildFileUrl, fetchFileBlob } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { useOfflineStore } from '@/stores/offline'
@@ -200,14 +200,8 @@ const downloadDocument = async (doc: PilgrimageDocument): Promise<void> => {
   busyDocId.value = doc.id
   try {
     // WebView nie ma DownloadListenera - próbujemy systemowego arkusza.
-    let result: Awaited<ReturnType<typeof shareFile>> = 'failed'
-    try {
-      const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(3000) : undefined
-      const response = await fetch(url, { signal })
-      if (response.ok) result = await shareFile(fileName(doc), await response.blob())
-    } catch {
-      result = 'failed'
-    }
+    const blob = await fetchFileBlob(url)
+    const result = blob ? await shareFile(fileName(doc), blob) : 'failed'
     if (result === 'shared') {
       notifyLater({ type: 'positive', message: t('documents.shared') })
       return

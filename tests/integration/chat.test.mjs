@@ -307,34 +307,20 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
     )
     assert.equal(cancelledRooms.body.items.length, 0, 'uczestnik cancelled nie widzi pokoi')
 
-    // B-2: RODO usunięcie konta autora wiadomości, ankiety, głosu i reakcji
+    // B-2: usunięcie konta autora wiadomości, ankiety, głosu i reakcji przez administratora
     // Przepiszmy ankietę groupBPoll na innego autora (guardian), żeby sprawdzić usunięcie u1
     await api('PATCH', `/api/collections/chat_polls/records/${groupBPoll.body.id}`, su, {
       author: guardian.user.id,
     })
     await api('DELETE', `/api/collections/chat_poll_votes/records/${groupBVote.body.id}`, su)
 
-    const delReq = await api('POST', '/api/ordynariat/gdpr/deletion-request', u1.token, {
-      email: u1.user.email,
-      confirmText: u1.user.email,
-    })
-    assert.equal(delReq.status, 200, 'żądanie usunięcia konta u1')
-    const codeRes = await api(
-      'GET',
-      `/api/ordynariat/test/last-deletion-code?token=${encodeURIComponent(delReq.body.token)}`,
-      '',
-    )
-    assert.equal(codeRes.status, 200)
-    const delConfirm = await api('POST', '/api/ordynariat/gdpr/deletion-confirm', u1.token, {
-      token: delReq.body.token,
-      otpCode: codeRes.body.code,
-    })
-    assert.equal(delConfirm.status, 204, 'B-2: usunięcie konta u1 z ankietą i wiadomością poll')
+    const delUser = await api('DELETE', `/api/collections/users/records/${u1.user.id}`, su)
+    assert.equal(delUser.status, 204, 'B-2: usunięcie konta u1 przez superusera')
 
     const u1After = await api('GET', `/api/collections/users/records/${u1.user.id}`, su)
     assert.equal(u1After.status, 404, 'B-2: rekord użytkownika u1 usunięty')
     const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)
-    assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po wiadomości poll')
+    assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po kaskadzie')
   } finally {
     if (server) await server.cleanup()
     await sink.stop()

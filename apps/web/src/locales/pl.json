@@ -54,7 +54,8 @@
     "chat": "Czat",
     "assistant": "Asystent",
     "drive": "Dysk",
-    "install": "Zainstaluj aplikację"
+    "install": "Zainstaluj aplikację",
+    "adminPanel": "Panel organizatora"
   },
   "pilgrimage": {
     "label": "Pielgrzymka",
@@ -459,8 +460,6 @@
     "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
     "bottomNavReset": "Przywróć domyślne",
     "bottomNavOrderHint": "Kolejność na pasku: przeciągnij uchwyt albo użyj strzałek.",
-    "bottomNavMoveUp": "Przesuń w górę: {title}",
-    "bottomNavMoveDown": "Przesuń w dół: {title}",
     "menuTitle": "Menu",
     "menuHint": "Odznacz zakładkę, aby ukryć ją w szufladzie menu. Zakładka przypięta na dolnym pasku zostaje na pasku. Kolejność zmienisz strzałkami albo przeciągnięciem uchwytu.",
     "menuGroupGeneral": "Ogólne",
@@ -471,7 +470,12 @@
     "menuReset": "Przywróć domyślne menu",
     "mapHeight": "Wysokość mapy",
     "mapHeightHint": "Mapa zajmuje wybrany procent ekranu (30–90%). Lista zawsze zachowuje miejsce na widoczny punkt.",
-    "mapHeightReset": "Przywróć {value}%"
+    "mapHeightReset": "Przywróć {value}%",
+    "logoutAllTitle": "Wyloguj ze wszystkich urządzeń",
+    "logoutAllHint": "Unieważnia wszystkie aktywne logowania tego konta na innych telefonach i przeglądarkach.",
+    "logoutAllButton": "Wyloguj wszędzie",
+    "logoutAllConfirm": "Wszystkie aktywne sesje tego konta zostaną natychmiast zamknięte. Trzeba będzie zalogować się ponownie kodem z e-maila.",
+    "logoutAllDone": "Wylogowano ze wszystkich urządzeń."
   },
   "auth": {
     "title": "Logowanie kodem",

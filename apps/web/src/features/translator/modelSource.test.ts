@@ -25,7 +25,7 @@ const fakeNetwork = (
   return { fetchFn, calls }
 }
 
-describe('pobieranie modeli z lustra albo Hugging Face (ADR-0081)', () => {
+describe('pobieranie modeli z lustra albo Hugging Face (ADR-0082)', () => {
   it('szybsze lustro: pliki modeli idą z lustra, pomiar tylko raz', async () => {
     const net = fakeNetwork({
       [MIRROR]: { status: 206 },

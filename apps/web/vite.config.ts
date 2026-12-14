@@ -67,7 +67,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  // Lustro modeli (ADR-0081) serwuje Caddy z Dockera; dev używa tej samej ścieżki.
+  // Lustro modeli (ADR-0082) serwuje Caddy z Dockera; dev używa tej samej ścieżki.
   server: {
     proxy: { '/models': process.env.VITE_MODELS_PROXY ?? 'http://localhost:8080' },
   },
@@ -81,9 +81,8 @@ export default defineConfig({
     quasar({ sassVariables: fileURLToPath(new URL('./src/quasar-variables.sass', import.meta.url)) }),
     vueDevTools(),
     VitePWA({
-      // Nowy SW instaluje się automatycznie (`autoUpdate`, ADR-0021); pasek
-      // aktualizacji tylko informuje i pozwala przeładować. Rejestracją zajmuje
-      // się `src/pwa/registerServiceWorker.ts`.
+      // Nowy SW instaluje się automatycznie (`autoUpdate`, ADR-0021); rejestracją
+      // zajmuje się `src/pwa/registerServiceWorker.ts`.
       registerType: 'autoUpdate',
       // Własne źródło SW (ADR-0012 § 8): strategie cache i handlery push
       // są w `src/pwa/sw.ts`, Workbox nie generuje ich z konfiguracji.

@@ -165,7 +165,7 @@ describe('historia asystenta w urządzeniu (ADR-0064 pkt 5)', () => {
   })
 })
 
-describe('archiwum rozmów w urządzeniu (ADR-0080)', () => {
+describe('archiwum rozmów w urządzeniu (ADR-0081)', () => {
   const reply = (id: string, text: string) => ({ ...msg(id, text), role: 'assistant' as const })
 
   it('dodaje rozmowę z tytułem z pierwszego pytania; najnowsza pierwsza', async () => {

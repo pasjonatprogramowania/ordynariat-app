@@ -202,7 +202,11 @@ const saveCategory = async (): Promise<void> => {
   }
   const editing = categoryEditing.value
   const result = editing
-    ? await adminRepos.recordings.updateCategory(editing.id, { name })
+    ? await adminRepos.recordings.updateCategory(
+        editing.id,
+        { name },
+        { expectedUpdatedAt: editing.updatedAt },
+      )
     : await adminRepos.recordings.createCategory({
         name,
         pilgrimage: categoryShared.value ? undefined : pilgrimageId.value,
@@ -229,11 +233,11 @@ const confirmDeleteCategory = async (): Promise<void> => {
   await loadAll()
 }
 
-type Update = (id: string, sortOrder: number) => Promise<{ ok: boolean }>
+type Update = (id: string, sortOrder: number, expectedUpdatedAt?: string) => Promise<{ ok: boolean }>
 
 /** Przesuwa pozycję o jedno miejsce i zapisuje spójne `sortOrder` dla całej listy. */
 const swapWithNeighbour = async (
-  list: Array<{ id: string }>,
+  list: Array<{ id: string; updatedAt?: string }>,
   index: number,
   direction: -1 | 1,
   update: Update,
@@ -250,7 +254,7 @@ const swapWithNeighbour = async (
     for (let position = 0; position < reordered.length; position += 1) {
       const item = reordered[position]
       if (!item || item.id === list[position]?.id) continue
-      const result = await update(item.id, position)
+      const result = await update(item.id, position, item.updatedAt)
       if (!result.ok) {
         notify('negative', t('recordings.failed'))
         break
@@ -263,13 +267,13 @@ const swapWithNeighbour = async (
 }
 
 const moveRecording = (index: number, direction: -1 | 1): Promise<void> =>
-  swapWithNeighbour(recordings.value, index, direction, (id, sortOrder) =>
-    adminRepos.recordings.updateRecording(id, { sortOrder }),
+  swapWithNeighbour(recordings.value, index, direction, (id, sortOrder, expectedUpdatedAt) =>
+    adminRepos.recordings.updateRecording(id, { sortOrder }, { expectedUpdatedAt }),
   )
 
 const moveCategory = (index: number, direction: -1 | 1): Promise<void> =>
-  swapWithNeighbour(categories.value, index, direction, (id, sortOrder) =>
-    adminRepos.recordings.updateCategory(id, { sortOrder }),
+  swapWithNeighbour(categories.value, index, direction, (id, sortOrder, expectedUpdatedAt) =>
+    adminRepos.recordings.updateCategory(id, { sortOrder }, { expectedUpdatedAt }),
   )
 
 const retry = async (recording: Recording): Promise<void> => {
@@ -307,10 +311,14 @@ const saveEdit = async (): Promise<void> => {
     notify('negative', t('recordings.descriptionTooLong'))
     return
   }
-  const result = await adminRepos.recordings.updateRecording(target.id, {
-    title,
-    description,
-  })
+  const result = await adminRepos.recordings.updateRecording(
+    target.id,
+    {
+      title,
+      description,
+    },
+    { expectedUpdatedAt: target.updatedAt },
+  )
   if (!result.ok) {
     notify('negative', result.error.message || t('recordings.failed'))
     return

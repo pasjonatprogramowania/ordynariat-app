@@ -1,4 +1,4 @@
-/** Lustro modeli na własnym serwerze i wybór źródła pobierania (ADR-0081). */
+/** Lustro modeli na własnym serwerze i wybór źródła pobierania (ADR-0082). */
 
 /** Ścieżka lustra na serwerze aplikacji. */
 export const MODEL_MIRROR_PATH = '/models'

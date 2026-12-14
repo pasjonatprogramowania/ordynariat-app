@@ -18,8 +18,25 @@ import type { FeedbackInput, User } from './types.js'
 /* Elementy wspólne                                                    */
 /* ------------------------------------------------------------------ */
 
+const PHONE_ALLOWED_CHARS_RE = /^[+\d\s()-]+$/
+
+/** Polskie numery: 9 cyfr po usunięciu białych znaków/myślników i opcjonalnego prefiksu `+48`/`0048`/`0`. */
+const hasValidPlPhoneDigits = (value: string): boolean => {
+  if (!PHONE_ALLOWED_CHARS_RE.test(value)) return false
+  let digits = value.replace(/\D/g, '')
+  if (digits.startsWith('0048')) digits = digits.slice(4)
+  else if (digits.startsWith('48') && digits.length > 9) digits = digits.slice(2)
+  else if (digits.startsWith('0') && digits.length === 10) digits = digits.slice(1)
+  return digits.length === 9
+}
+
 export const emailSchema = z.string().trim().min(1, 'validation.email').email('validation.email')
-export const phoneSchema = z.string().trim().min(6, 'validation.phone').max(40, 'validation.phone')
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(1, 'validation.phone')
+  .max(40, 'validation.phone')
+  .refine(hasValidPlPhoneDigits, 'validation.phone')
 export const otpCodeSchema = z
   .string()
   .trim()

@@ -132,7 +132,7 @@ const confirm = (): void => {
   void disable()
 }
 
-// Historia rozmów (ADR-0080): lista archiwum, otwarcie i usunięcie z potwierdzeniem.
+// Historia rozmów (ADR-0081): lista archiwum, otwarcie i usunięcie z potwierdzeniem.
 const historyOpen = ref(false)
 const showHistory = (): void => {
   historyOpen.value = true

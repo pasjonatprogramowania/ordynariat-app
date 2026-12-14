@@ -176,7 +176,7 @@ describe('model lokalny asystenta (ADR-0064 pkt 2 i 6)', () => {
     expect(model.error.value).toBe('Brak dostępu do pamięci.')
   })
 
-  it('wybrany model idzie w sprawdzeniu, pobraniu i rozmowie (ADR-0081)', () => {
+  it('wybrany model idzie w sprawdzeniu, pobraniu i rozmowie (ADR-0082)', () => {
     let choice: AssistantLocalModelKey = 'medium'
     const { model, workers, downloads } = setup(() => choice)
     model.check()

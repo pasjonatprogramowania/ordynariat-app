@@ -45,13 +45,20 @@ describe('granice zod (audyt)', () => {
     expect(signupSchema.safeParse({ ...validSignup, firstName: 'a'.repeat(80) }).success).toBe(true)
   })
 
-  it('rozjazd limitu telefonu: 5 i 41 odrzucone, 6 i 40 przyjęte — jeden klucz na oba końce', () => {
+  it('walidacja polskiego numeru telefonu: 9 cyfr (opcjonalnie +48/0048/0), max 40 znaków', () => {
     expect(signupSchema.safeParse({ ...validSignup, phone: '12345' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '123456' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '12345678' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '1234567890' }).success).toBe(false)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '123-abc-789' }).success).toBe(false)
     expect(signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(41) }).success).toBe(false)
-    expect(signupSchema.safeParse({ ...validSignup, phone: '123456' }).success).toBe(true)
-    expect(signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(40) }).success).toBe(true)
 
-    // Ten sam klucz za krótki i za długi — stąd `validation.phoneTooLong`.
+    expect(signupSchema.safeParse({ ...validSignup, phone: '123456789' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '+48 600-100-200' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '0048600100200' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '0600100200' }).success).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, phone: '+48 000 000 000' }).success).toBe(true)
+
     const tooShort = signupSchema.safeParse({ ...validSignup, phone: '12345' })
     const tooLong = signupSchema.safeParse({ ...validSignup, phone: '1'.repeat(41) })
     expect(issueKeys(tooShort)).toContain('validation.phone')

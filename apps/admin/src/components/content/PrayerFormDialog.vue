@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
-import { prayerFormSchema, slugify } from '@ordynariat/shared'
+import { canPublishContent, prayerFormSchema, slugify } from '@ordynariat/shared'
 import type { Prayer } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import { stripHtml } from '@/utils/gdpr'
@@ -30,6 +30,8 @@ const open = computed({
 })
 
 const isEdit = computed(() => Boolean(props.prayer))
+/** Bramka publikacji (ADR-0086) - formularz nie edytuje pól proweniencji. */
+const provenanceReady = computed(() => canPublishContent(props.prayer?.provenance))
 
 const title = ref('')
 const slug = ref('')
@@ -99,7 +101,7 @@ watch(
     subtitle.value = prayer?.subtitle ?? ''
     body.value = prayer?.body ?? ''
     sortOrder.value = prayer?.sortOrder ?? null
-    isPublished.value = prayer?.isPublished ?? false
+    isPublished.value = canPublishContent(prayer?.provenance) ? (prayer?.isPublished ?? false) : false
     errors.value = {}
     void loadOptions()
   },
@@ -231,7 +233,10 @@ const save = async (): Promise<void> => {
           :error="Boolean(errors.sortOrder)"
           :error-message="errors.sortOrder"
         />
-        <q-toggle v-model="isPublished" :label="t('prayers.status')" />
+        <q-toggle v-model="isPublished" :label="t('prayers.status')" :disable="!provenanceReady" />
+        <div v-if="!provenanceReady" class="text-caption text-grey-7">
+          {{ t('prayers.provenanceLocked') }}
+        </div>
       </q-card-section>
       <q-card-actions class="admin-dialog-actions" align="right">
         <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />

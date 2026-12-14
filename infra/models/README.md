@@ -1,4 +1,4 @@
-# Lustro modeli (ADR-0081)
+# Lustro modeli (ADR-0082)
 
 Pliki modeli (tłumacz, msza na żywo, asystent) serwowane z naszego serwera pod `/models/*`.
 Przeglądarka mierzy szybkość lustra i Hugging Face i pobiera z szybszego; brak pliku w lustrze =

@@ -96,13 +96,47 @@ afterEach(() => {
 })
 
 describe('PrayerFormDialog', () => {
-  it('pokazuje przełącznik Status (publikacja edytowalna z dialogu)', async () => {
-    const wrapper = mountPrayerDialog()
+  it('blokuje przełącznik Status bez pełnej proweniencji i odblokowuje z kompletną proweniencją (ADR-0086)', async () => {
+    const withoutProvenance = mountPrayerDialog()
     await flushPromises()
 
     expect(document.body.querySelector('.q-dialog')).not.toBeNull()
-    expect(document.body.querySelector('.q-toggle')).not.toBeNull()
-    wrapper.unmount()
+    const lockedToggle = withoutProvenance.findComponent(QToggle)
+    expect(lockedToggle.exists()).toBe(true)
+    expect(lockedToggle.props('disable')).toBe(true)
+    expect(document.body.textContent).toContain('ZABLOKOWANE')
+    withoutProvenance.unmount()
+
+    const withProvenance = mount(PrayerFormDialog, {
+      props: {
+        modelValue: true,
+        pilgrimageId: 'p1',
+        prayer: {
+          id: 'pr1',
+          pilgrimage: 'p1',
+          slug: 'modlitwa-poranna',
+          title: 'Modlitwa poranna',
+          body: 'Treść modlitwy',
+          isPublished: false,
+          provenance: {
+            deathDates: 'autor nieznany; wyd. 1920',
+            sourceName: 'Modlitewnik',
+            sourceUrl: 'https://example.org/modlitewnik',
+            sourceAccessedAt: '2026-12-01',
+            verifiedAt: '2026-12-02',
+            verifiedBy: 'Redaktor',
+            licenseStatus: 'public_domain',
+          },
+        },
+      },
+      global: { plugins: [Quasar, i18n], components: quasarComponents },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const unlockedToggle = withProvenance.findComponent(QToggle)
+    expect(unlockedToggle.props('disable')).toBe(false)
+    expect(document.body.textContent).not.toContain('ZABLOKOWANE')
+    withProvenance.unmount()
   })
 
   it('kategoria i podtytuł to QSelect z istniejącymi wartościami i wpisem własnym', async () => {

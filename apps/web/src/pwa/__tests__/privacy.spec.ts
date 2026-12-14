@@ -91,7 +91,7 @@ describe('runtimeCaching - prywatność (issue #186)', () => {
     for (const path of [
       '/api/ordynariat/profile',
       '/api/ordynariat/log-export',
-      '/api/ordynariat/gdpr/export',
+      '/api/ordynariat/auth/logout-all',
       '/api/ordynariat/ical/link/p1',
     ]) {
       expect(AUTH_API_PATTERN.test(`https://api.example.org${path}`)).toBe(true)

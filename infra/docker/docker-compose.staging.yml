@@ -30,6 +30,7 @@ services:
     volumes: !override
       - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../infra/caddy/staging.caddy:/etc/caddy/extra/staging.caddy:ro
+      - ../../infra/models/data:/srv/models:ro
       - caddy_data_staging:/data
       - caddy_config_staging:/config
       - caddy_logs_staging:/var/log/caddy

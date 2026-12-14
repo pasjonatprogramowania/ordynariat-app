@@ -37,9 +37,6 @@ const pilgrimageState = {
 vi.mock('@/stores/session', () => ({ useSessionStore: () => sessionState }))
 vi.mock('@/stores/pilgrimage', () => ({ usePilgrimageStore: () => pilgrimageState }))
 vi.mock('@/app/queue', () => ({ writeQueue: { enqueue: vi.fn() } }))
-vi.mock('@/app/composables/useUpdatePrompt', () => ({
-  useUpdatePrompt: () => ({ registerDirtyGuard: () => () => undefined }),
-}))
 
 const { scrollToElement } = vi.hoisted(() => ({ scrollToElement: vi.fn() }))
 vi.mock('@/utils/scroll', () => ({ scrollToElement }))

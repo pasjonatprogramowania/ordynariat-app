@@ -3,6 +3,7 @@
  * Treść odpowiedzi modelu: `MessageParts` z `vue-llm` renderuje Markdown przez `renderMarkdown`
  * (escapuje HTML), a każdy blok kodu dostaje przycisk kopiowania (ADR-0066).
  */
+import { copyText } from '@ordynariat/ui'
 import { MessageParts, renderMarkdown } from 'vue-llm/components'
 import type { UIMessage } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
@@ -27,14 +28,11 @@ const copy = async (event: MouseEvent): Promise<void> => {
   const button = event.target instanceof Element ? event.target.closest('[data-assistant-copy]') : null
   const code = button?.parentElement?.querySelector('code')?.textContent
   if (!button || !code) return
-  try {
-    await navigator.clipboard.writeText(code)
-    copied.value = true
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => (copied.value = false), 2000)
-  } catch {
-    // Schowek zablokowany przez przeglądarkę: użytkownik może zaznaczyć kod ręcznie.
-  }
+  const ok = await copyText(code)
+  if (!ok) return
+  copied.value = true
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => (copied.value = false), 2000)
 }
 </script>
 

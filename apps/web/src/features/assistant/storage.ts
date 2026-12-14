@@ -130,7 +130,7 @@ export function createAssistantStorage(kv: KeyValue = idbKeyValue()): ChatStorag
 const MAX_ARCHIVED = 20
 const TITLE_LENGTH = 80
 
-/** Zakończona rozmowa w archiwum urządzenia (ADR-0080). */
+/** Zakończona rozmowa w archiwum urządzenia (ADR-0081). */
 export interface ArchivedConversation {
   id: string
   title: string
@@ -163,7 +163,7 @@ const titleOf = (messages: UIMessage[]): string => {
   return text.trim().replace(/\s+/g, ' ').slice(0, TITLE_LENGTH)
 }
 
-/** Archiwum zakończonych rozmów: najwyżej 20 na tryb, najnowsze pierwsze (ADR-0080). */
+/** Archiwum zakończonych rozmów: najwyżej 20 na tryb, najnowsze pierwsze (ADR-0081). */
 export function createAssistantArchive(kv: KeyValue = idbKeyValue()) {
   // Operacje w kolejce czytają magazyn wprost: czekanie na `cleanup` w kolejce mogłoby ją zablokować.
   const update = (chatId: string, fn: (list: ArchivedConversation[]) => ArchivedConversation[]) =>

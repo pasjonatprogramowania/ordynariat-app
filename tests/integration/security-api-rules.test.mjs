@@ -275,12 +275,22 @@ test('S-04: pielgrzym nie widzi szkicu dokumentu, admin pielgrzymki widzi', asyn
 
 test('S-05: admin pielgrzymki A nie widzi wniosków RODO pielgrzymki B', async () => {
   await setup()
-  const requestA = await api('POST', '/api/ordynariat/gdpr/request', userA.token, {
+  const now = new Date().toISOString()
+  const due = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+  const requestA = await api('POST', '/api/collections/data_requests/records', su, {
+    user: userA.id,
     kind: 'access',
+    status: 'open',
+    received_at: now,
+    due_at: due,
     notes: `wniosek A ${uid()}`,
   })
-  const requestB = await api('POST', '/api/ordynariat/gdpr/request', userB.token, {
+  const requestB = await api('POST', '/api/collections/data_requests/records', su, {
+    user: userB.id,
     kind: 'access',
+    status: 'open',
+    received_at: now,
+    due_at: due,
     notes: `wniosek B ${uid()}`,
   })
   assert.equal(requestA.status, 200, JSON.stringify(requestA.body))
@@ -374,24 +384,18 @@ test('S-06: ostatni superadministrator nie może zostać usunięty', async () =>
   assert.equal(still.status, 200)
 })
 
-test('S-06: proces RODO nie usuwa ostatniego superadministratora', async () => {
+test('ADR-0085: samoobsługowe usunięcie konta jest wyłączone (zwraca 404)', async () => {
   await setup()
   const requested = await api('POST', '/api/ordynariat/gdpr/deletion-request', appSuper.token, {
     email: appSuper.email,
     confirmText: appSuper.email,
   })
-  assert.equal(requested.status, 200, JSON.stringify(requested.body))
-  const codeResponse = await fetch(
-    `${base}/api/ordynariat/test/last-deletion-code?token=${encodeURIComponent(requested.body.token)}`,
-  )
-  assert.equal(codeResponse.status, 200)
-  const { code } = await codeResponse.json()
+  assert.equal(requested.status, 404, JSON.stringify(requested.body))
   const confirmed = await api('POST', '/api/ordynariat/gdpr/deletion-confirm', appSuper.token, {
-    token: requested.body.token,
-    otpCode: code,
+    token: 'tok',
+    otpCode: 'atrapa-kodu',
   })
-  assert.equal(confirmed.status, 403, JSON.stringify(confirmed.body))
-  assert.equal(confirmed.body.code, 'last_superadmin')
+  assert.equal(confirmed.status, 404, JSON.stringify(confirmed.body))
   const still = await api('GET', `/api/collections/users/records/${appSuper.id}`, su)
   assert.equal(still.status, 200)
 })

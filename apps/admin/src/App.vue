@@ -20,6 +20,7 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { type AppFeaturePath, userAppFeatureHref } from '@/utils/userAppHref'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -61,6 +62,12 @@ const logout = () => {
   chat.stopRealtime()
   chat.resetState()
   void router.replace({ name: 'admin-login' })
+}
+
+const openAppFeature = (feature: AppFeaturePath) => {
+  drawerOpen.value = false
+  session.handoffToWeb(context.activeId)
+  window.location.assign(userAppFeatureHref(feature))
 }
 
 const verifySessionIfExpired = () => {
@@ -279,23 +286,15 @@ onUnmounted(() => {
 
         <q-separator class="q-my-sm" />
         <q-item-label header>{{ t('nav.features') }}</q-item-label>
-        <q-item clickable :to="{ name: 'admin-feature-msza' }" data-testid="admin-nav-funkcje-msza">
+        <q-item clickable data-testid="admin-nav-funkcje-msza" @click="openAppFeature('msza')">
           <q-item-section avatar><q-icon name="mdi-microphone-outline" /></q-item-section>
           <q-item-section>{{ t('nav.featMsza') }}</q-item-section>
         </q-item>
-        <q-item clickable :to="{ name: 'admin-feature-tlumacz' }" data-testid="admin-nav-funkcje-tlumacz">
+        <q-item clickable data-testid="admin-nav-funkcje-tlumacz" @click="openAppFeature('tlumacz')">
           <q-item-section avatar><q-icon name="mdi-translate" /></q-item-section>
           <q-item-section>{{ t('nav.featTlumacz') }}</q-item-section>
         </q-item>
-        <q-item
-          clickable
-          :to="{ name: 'admin-feature-zapisane-offline' }"
-          data-testid="admin-nav-funkcje-offline"
-        >
-          <q-item-section avatar><q-icon name="mdi-cloud-off-outline" /></q-item-section>
-          <q-item-section>{{ t('nav.featOffline') }}</q-item-section>
-        </q-item>
-        <q-item clickable :to="{ name: 'admin-feature-asystent' }" data-testid="admin-nav-funkcje-asystent">
+        <q-item clickable data-testid="admin-nav-funkcje-asystent" @click="openAppFeature('asystent')">
           <q-item-section avatar><q-icon name="mdi-robot-outline" /></q-item-section>
           <q-item-section>{{ t('nav.featAsystent') }}</q-item-section>
         </q-item>

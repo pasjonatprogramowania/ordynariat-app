@@ -294,6 +294,14 @@ export class PocketBaseClient {
       token: this.token,
     })
   }
+
+  /** S-07: unieważnienie wszystkich aktywnych sesji zalogowanego konta (rotacja tokenKey). */
+  async logoutAll(): Promise<{ ok: boolean }> {
+    return this.send<{ ok: boolean }>('/api/ordynariat/auth/logout-all', {
+      method: 'POST',
+      token: this.token,
+    })
+  }
 }
 
 /** Fabryka klienta - adres podaje caller, klient nie czyta `import.meta.env`. */

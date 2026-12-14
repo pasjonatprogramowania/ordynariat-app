@@ -14,7 +14,6 @@ import {
   type AppError,
   type PublicPilgrimage,
 } from '@ordynariat/shared'
-import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 import { writeQueue } from '@/app/queue'
 import { scrollToElement } from '@/utils/scroll'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -25,7 +24,6 @@ const { t } = useI18n()
 const route = useRoute()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
-const updatePrompt = useUpdatePrompt()
 
 type SignupForm = {
   pilgrimageId: string
@@ -158,9 +156,6 @@ const clearDraft = (): void => {
   }
 }
 
-// „Odśwież" w pasku aktualizacji nie może zgubić wypełnionego formularza (P-05).
-const initialForm = JSON.stringify(form)
-let unregisterDirtyGuard: (() => void) | null = null
 watch(form, saveDraft, { deep: true })
 onMounted(() => {
   try {
@@ -174,13 +169,9 @@ onMounted(() => {
   } catch {
     /* uszkodzony szkic ignorujemy */
   }
-  unregisterDirtyGuard = updatePrompt.registerDirtyGuard(() => JSON.stringify(form) !== initialForm)
   void loadPublicPilgrimages()
 })
 onUnmounted(() => {
-  unregisterDirtyGuard?.()
-  // Wyjście z widoku kasuje szkic (przeładowanie strony nie wywołuje
-  // onUnmounted, więc szkic P-05 przeżywa „Odśwież" przy aktualizacji).
   clearDraft()
 })
 

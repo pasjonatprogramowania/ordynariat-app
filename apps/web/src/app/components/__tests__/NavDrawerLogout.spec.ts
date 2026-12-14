@@ -25,12 +25,18 @@ import pl from '@/locales/pl.json'
 import NavDrawer from '../NavDrawer.vue'
 
 const logoutMock = vi.fn()
+const handoffToAdminMock = vi.fn()
 const stopRealtimeMock = vi.fn()
 const resetStateMock = vi.fn()
 const pushMock = vi.fn()
 const replaceMock = vi.fn()
 
-const sessionState = reactive({ isAuthenticated: true, logout: logoutMock })
+const sessionState = reactive({
+  isAuthenticated: true,
+  isStaff: false,
+  logout: logoutMock,
+  handoffToAdmin: handoffToAdminMock,
+})
 
 vi.mock('@/stores/chat', () => ({
   useChatStore: () => ({ stopRealtime: stopRealtimeMock, resetState: resetStateMock }),
@@ -48,7 +54,9 @@ let wrapper: VueWrapper | null = null
 
 beforeEach(() => {
   sessionState.isAuthenticated = true
+  sessionState.isStaff = false
   logoutMock.mockClear()
+  handoffToAdminMock.mockClear()
   stopRealtimeMock.mockClear()
   resetStateMock.mockClear()
   pushMock.mockClear()
@@ -113,5 +121,25 @@ describe('NavDrawer: instalacja aplikacji', () => {
 
     const item = wrapper.get('[data-testid="nav-install"]')
     expect(item.text()).toContain('Zainstaluj aplikację')
+  })
+})
+
+describe('NavDrawer: powrót do panelu organizatora (ADR-0090)', () => {
+  it('ukrywa skrót dla zwykłego pielgrzyma, a dla personelu przekazuje sesję do panelu', async () => {
+    wrapper = await mountDrawer()
+    expect(wrapper.find('[data-testid="nav-admin-panel"]').exists()).toBe(false)
+
+    sessionState.isStaff = true
+    await flushPromises()
+
+    const assign = vi.fn()
+    vi.stubGlobal('location', { assign } as unknown as Location)
+    try {
+      await wrapper.get('[data-testid="nav-admin-panel"]').trigger('click')
+      expect(handoffToAdminMock).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledWith('/admin/')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

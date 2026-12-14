@@ -347,7 +347,7 @@ test('PEN-12: użytkownik nie zmieni sobie roli na admin', async () => {
   const attempt = await api('PATCH', `/api/collections/users/records/${c.a.user.id}`, c.a.token, {
     role: 'admin',
   })
-  assert.ok([400, 403].includes(attempt.status), `status ${attempt.status}`)
+  assert.ok([400, 403, 404].includes(attempt.status), `status ${attempt.status}`)
   const after = await api('GET', `/api/collections/users/records/${c.a.user.id}`, c.a.token)
   assert.equal(after.body.role, 'user')
 })

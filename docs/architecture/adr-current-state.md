@@ -1,8 +1,8 @@
 # Aktualny stan ADR-ów w kodzie (`adr-current-state`)
 
-> Jedno miejsce opisujące **aktualny stan kodu** dla każdego ADR-a (0001–0083) bez nadpisywania historii zamrożonych decyzji ([zasady utrzymania](../adr/README.md#utrzymanie-aktualności-adr-ów)).
+> Jedno miejsce opisujące **aktualny stan kodu** dla każdego ADR-a (0001–0090) bez nadpisywania historii zamrożonych decyzji ([zasady utrzymania](../adr/README.md#utrzymanie-aktualności-adr-ów)).
 >
-> - **Źródło prawdy dla implementacji:** kod w repozytorium na gałęzi `master` (stan zweryfikowany: `2026-12-14`, commit `662341f`, audyt [#474](https://github.com/pasjonatprogramowania/ordynariat-app/issues/474)).
+> - **Źródło prawdy dla implementacji:** kod w repozytorium na gałęzi `master` (stan wyjściowy: `2026-12-14`, commit `662341f`, audyt [#474](https://github.com/pasjonatprogramowania/ordynariat-app/issues/474); wdrożenia po audycie: `#494`–`#498` + ADR-0084–ADR-0090).
 > - **Źródło prawdy dla uzasadnienia decyzji:** pliki `docs/adr/NNNN-*.md` i [indeks ADR](../adr/README.md).
 > - **Decyzja architektoniczna (#480):** utrzymujemy **jeden centralny plik** (`adr-current-state.md`) zamiast powielanych sekcji „Stan w kodzie” wewnątrz zamrożonych ADR-ów.
 
@@ -147,22 +147,24 @@
 
 ---
 
-## ADR-y wymagające nowego ADR-a zastępującego
+## ADR 0084–0090 — domknięcie po audycie (`#494`–`#498`)
 
-Zamiast cichej edycji zatwierdzonych decyzji poniżej zebrano zmiany decyzji, które nastąpiły w kodzie i wymagają osobnego ADR-a z rozważonymi alternatywami — śledzone w issue [#498](https://github.com/pasjonatprogramowania/ordynariat-app/issues/498):
+| ADR | Temat | Status w indeksie | Zgodność | Zweryfikowano | Stan w kodzie | Odstępstwa / uwagi | Kod / testy |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [0084](../adr/0084-stylizacja-ui-paleta-i-quasar-surfaces.md) | Stylizacja UI, paleta i `quasar-surfaces.css` | Zatwierdzony | Zgodny | 2026-12-14 | Tokeny `quasar-surfaces.css` (`#34474D`, `#D2D1CB`, `#D9D8D2`), miękka geometria `12–16 px`, reguły kolorów i powierzchni UI. | Zastępuje wizualne założenia ADR-0015; domknięte w `#498`. | `packages/ui/src/styles/quasar-surfaces.css`, `docs/reference/design-ordynariat-portal.md` |
+| [0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md) | Brak samoobsługowej edycji i usuwania konta (odchudzone RODO) | Zatwierdzony | Zgodny | 2026-12-14 | `docs/architecture/rodo.md` v2.0 (automatyczne czyszczenie danych po pielgrzymce, brak samoobsługowego eksportu/usuwania/edycji konta — zmiany wyłącznie w panelu organizatora). | Zastępuje rozbudowane procedury z ADR-0010 § 5 i wcześniejszego `#495`. | `docs/architecture/rodo.md`, `apps/api/hooks/profile.pb.js`, `apps/api/migrations/1751009700_admin_only_user_participant_edit.js` |
+| [0086](../adr/0086-proweniencja-formularzy-panelu-i-pola-licencji.md) | Proweniencja formularzy panelu i pola licencji | Zatwierdzony | Zgodny | 2026-12-14 | 18 pól proweniencji (`SongFormDialog`, `PrayerFormDialog`, `PROVENANCE_GATE`), uzupełnienie S-07 (`POST /api/ordynariat/auth/logout-all`). | Domknięte w `#496` i `#498`. | `packages/shared/src/provenance.ts`, `apps/admin/src/components/content/PrayerFormDialog.vue`, `apps/api/hooks/sessionRevoke.pb.js` |
+| [0087](../adr/0087-wycofanie-toru-cordova-android-legacy.md) | Wycofanie toru Cordova/Android (`[LEGACY]`) | Zatwierdzony | Zgodny | 2026-12-14 | Tor Android/Cordova oznaczony jako `[LEGACY]` bez modyfikacji `src-cordova/` w zadaniach PWA. | Usunięto martwy moduł `cordovaPush.ts` (`#497`). | `docs/adr/0087-wycofanie-toru-cordova-android-legacy.md` |
+| [0088](../adr/0088-blokada-kont-demo-na-produkcji.md) | Blokada kont demo na produkcji | Zatwierdzony | Zgodny | 2026-12-14 | `demoLogin.pb.js` blokuje konta demo na `APP_ENV=production` i przy wyłączonej fladze. | Zastępuje ADR-0047; domknięte w `#498`. | `apps/api/hooks/demoLogin.pb.js`, `tests/integration/demo-login.test.mjs` |
+| [0089](../adr/0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code bez sekcji `allow` | Zatwierdzony | Zgodny | 2026-12-14 | `.claude/settings.json` (`51 deny`, `22 ask`, `0 allow`) + wyjątek `vue-llm` w `AGENTS.md` § 7/§ 8.1. | Uzgadnia ADR-0066 i ADR-0076 (`#498`). | `.claude/settings.json`, `tests/unit/security/claude-settings.test.mjs`, `AGENTS.md` |
+| [0090](../adr/0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie „Zapisane offline” i funkcje aplikacji dla personelu | Zatwierdzony | Zgodny | 2026-12-14 | Usunięta trasa i pozycja „Zapisane offline” z `apps/admin`; `Msza na żywo`, `Tłumacz offline` i `Asystent` dostępne dla `admin`/`opiekun` z 1-kliknięciem + `handoffToWeb`. | Domknięte w tej serii zmian. | `apps/admin/src/{App.vue,views/DeviceFeatureView.vue,stores/adminSession.ts,utils/userAppHref.ts}`, `apps/web/src/{app/components/NavDrawer.vue,app/appData.ts,utils/postLoginRedirect.ts}` |
 
-1. **ADR-0015 (wygląd UI):** zmiana palety (`#34474D` / `#D2D1CB` / `#D9D8D2`), miękka geometria (`12–16 px` zamiast `0 px`) oraz warstwa `quasar-surfaces.css`.
-2. **ADR-0010 § 5 (samoobsługowe RODO):** wdrożenie endpointów eksportu/usunięcia konta w `gdpr.pb.js` i uzgodnienie z `AccountView.vue`.
-3. **ADR-0018 (proweniencja i pola licencji):** formalny ADR zastępujący notę z `2026-11-07`, obejmujący 18 pól licencyjnych i bramkę w formularzach.
-4. **ADR-0032, ADR-0033, ADR-0040 (tor Android/Cordova):** formalne wycofanie i oznaczenie toru Android/Cordova jako `[LEGACY]`.
-5. **ADR-0047 (konta demo na produkcji):** przywrócenie blokady demo na `APP_ENV=production` i w APK `--release` w `demoLogin.pb.js` i CI.
-6. **ADR-0076 (`.claude/settings.json`):** zastąpienie wzorca z sekcją `allow` stanem faktycznym z `master` (`51 deny`, `22 ask`, `0 allow`) + dopisanie wyjątku `vue-llm` w `AGENTS.md` § 7/§ 8.1 (ADR-0066).
+---
 
-## Rozbieżności „kod do poprawy” (osobne issues)
+## Zrealizowane issues naprawcze (`#494`–`#498`)
 
-Audyt nie modyfikuje kodu aplikacji. Wykryte usterki i długi zgrupowano w 4 osobnych zgłoszeniach:
-
-- [#494](https://github.com/pasjonatprogramowania/ordynariat-app/issues/494) — `fix(web)`: wymuszenie `DEFAULT_LOCAL_MT_MODEL` w `processLiveQueue` (Msza na żywo vs NLLB-200), weryfikacja licencji `OCRia-nano-1` (`Apache-2.0` vs `Open RAIL-M`), korekta błędnych numerów ADR w komentarzach (`0070`, `0081`, `0082`).
-- [#495](https://github.com/pasjonatprogramowania/ordynariat-app/issues/495) — `fix(web,docs)`: brakujący `maps.ts`, wpis OSM w `rodo.md` i powiadomienie w `MapView.vue` (ADR-0013), uzgodnienie `AccountView.vue` z `gdpr.pb.js`/`gdprRepo.ts` (ADR-0010) oraz eksport RODO dla czatu E2EE (ADR-0060).
-- [#496](https://github.com/pasjonatprogramowania/ordynariat-app/issues/496) — `fix(api,admin)`: walidacja 9-cyfrowego telefonu (`phoneSchema`), brak `map_routes`/`recordings`/`drive_links` w `optimisticConcurrency.pb.js` + `MapRouteFormDialog.vue`, brak S-07 rotacji `tokenKey`, sprzeczność `SongFormDialog` vs `PrayerFormDialog` przy `PROVENANCE_GATE` oraz reguły szkiców `pilgrimage_documents` dla `opiekun`.
-- [#497](https://github.com/pasjonatprogramowania/ordynariat-app/issues/497) — `chore(infra,web)`: `apps/media-worker` poza `workspaces`, brak `/srv/models` i literówka w `docker-compose.staging.yml`/`.env.staging.example`, `node-version: '22'` w `security.yml`, stare liczby OTP w `operacje.md` § 7.2, martwy kod po ADR-0021/0040, bezpośredni `fetch()`/`navigator.clipboard` i duplikat `usePinDrag.ts`.
+- [#494](https://github.com/pasjonatprogramowania/ordynariat-app/issues/494) — **Zrealizowano:** wymuszenie `DEFAULT_LOCAL_MT_MODEL` w `processLiveQueue`, licencja `OCRia-nano-1` (`Open RAIL-M`), korekta odsyłaczy ADR (`0070`, `0081`, `0082`).
+- [#495](https://github.com/pasjonatprogramowania/ordynariat-app/issues/495) — **Zrealizowano (wariant zmodyfikowany wg decyzji właściciela / ADR-0085):** wspólne stałe `packages/shared/src/constants/maps.ts`, bezpieczny DOM popup + offline info OSM w `MapView.vue`, edycja profilu/danych i usuwanie kont tylko dla organizatora, odchudzone `rodo.md` v2.0.
+- [#496](https://github.com/pasjonatprogramowania/ordynariat-app/issues/496) — **Zrealizowano:** ścisła walidacja 9-cyfrowego numeru w `phoneSchema`, `expectedUpdatedAt` dla `map_routes`/`recordings`/`recording_categories`/`drive_links`, `POST /api/ordynariat/auth/logout-all` (S-07), spójność `PROVENANCE_GATE` w `PrayerFormDialog.vue`, widoczność szkiców `DocumentsView.vue` dla `opiekun`.
+- [#497](https://github.com/pasjonatprogramowania/ordynariat-app/issues/497) — **Zrealizowano:** `apps/media-worker` w `workspaces`, wolumen `/srv/models` i aktualizacja `ADR-0019` na stagingu, `node-version: '24'` w `security.yml`, spójne limity OTP w `operacje.md` § 7.2, usunięcie martwego kodu po ADR-0021 i `cordovaPush.ts`, współdzielenie `fetchFileBlob`, `ReorderList` i `copyText`.
+- [#498](https://github.com/pasjonatprogramowania/ordynariat-app/issues/498) — **Zrealizowano:** ADR-0084–ADR-0089 oraz uzgodnienie `AGENTS.md`.

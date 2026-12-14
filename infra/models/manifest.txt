@@ -1,4 +1,4 @@
-# Lustro modeli (ADR-0081): <repozytorium Hugging Face> <plik> [rewizja, domyślnie main].
+# Lustro modeli (ADR-0082): <repozytorium Hugging Face> <plik> [rewizja, domyślnie main].
 # Pierwszy wpis to plik pomiaru prędkości (MODEL_MIRROR_PROBE) — musi być pierwszy.
 onnx-community/Qwen3-0.6B-ONNX onnx/model_q4f16.onnx
 onnx-community/Qwen3-0.6B-ONNX config.json

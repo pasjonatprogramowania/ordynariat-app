@@ -395,4 +395,30 @@ describe('initAppData', () => {
     expect(localStorage.getItem('ordynariat:assistant:settings-v1')).toBeNull()
     dispose()
   })
+
+  it('demo@admin.pl w funkcji aplikacji (/msza) nie wraca do panelu, ale na /plan tak (ADR-0090)', async () => {
+    const replace = vi.fn()
+    vi.stubGlobal('location', { pathname: '/msza', hash: '', replace } as unknown as Location)
+    try {
+      state.session.isAuthenticated = true
+      state.session.user = { email: 'demo@admin.pl' }
+      const disposeOnFeature = initAppData(() => {})
+      await flushPromises()
+
+      expect(state.session.handoffToAdmin).not.toHaveBeenCalled()
+      expect(replace).not.toHaveBeenCalled()
+      disposeOnFeature()
+
+      vi.stubGlobal('location', { pathname: '/plan', hash: '', replace } as unknown as Location)
+      const disposeElsewhere = initAppData(() => {})
+      await flushPromises()
+
+      expect(state.session.handoffToAdmin).toHaveBeenCalledTimes(1)
+      expect(replace).toHaveBeenCalledWith('/admin/')
+      disposeElsewhere()
+    } finally {
+      state.session.user = null
+      vi.unstubAllGlobals()
+    }
+  })
 })

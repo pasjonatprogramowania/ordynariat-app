@@ -22,7 +22,11 @@ export interface MapRoutePointOption {
 
 interface MapRoutesRepo {
   create: (input: MapRouteFormInput) => Promise<Result<MapRoute>>
-  update: (id: string, patch: Partial<MapRouteFormInput>) => Promise<Result<MapRoute>>
+  update: (
+    id: string,
+    patch: Partial<MapRouteFormInput>,
+    options?: { expectedUpdatedAt?: string },
+  ) => Promise<Result<MapRoute>>
 }
 
 const props = defineProps<{
@@ -116,7 +120,7 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const result = props.route
-      ? await repo.update(props.route.id, parsed.data)
+      ? await repo.update(props.route.id, parsed.data, { expectedUpdatedAt: props.route.updatedAt })
       : await repo.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }

@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import L from 'leaflet'
 import type { DivIcon, Map as LeafletMap, Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { MAP_GEOLOCATION_OPTIONS, OSM_ATTRIBUTION, OSM_TILE_URL } from '@ordynariat/shared'
 import { markerHtml } from '@/utils/mapPoints'
 
 type Coords = { lat: number | null; lng: number | null }
@@ -75,8 +76,8 @@ onMounted(() => {
     withCoords ? [props.modelValue.lat as number, props.modelValue.lng as number] : FALLBACK_CENTER,
     withCoords ? 13 : 6,
   )
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  L.tileLayer(OSM_TILE_URL, {
+    attribution: OSM_ATTRIBUTION,
   }).addTo(map)
   syncMarker(props.modelValue.lat, props.modelValue.lng)
   // Kliknięcie na mapie przestawia marker i formularz.
@@ -135,6 +136,7 @@ const useMyLocation = (): void => {
     () => {
       geoError.value = t('mapPoints.locationDenied')
     },
+    MAP_GEOLOCATION_OPTIONS,
   )
 }
 </script>

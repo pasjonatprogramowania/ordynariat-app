@@ -6,7 +6,6 @@
 // fałszywy wpis w logu oraz blokada prób OTP.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { loginAs, superToken, uid, makePilgrimageApi } from './_auth.mjs'
@@ -167,35 +166,14 @@ test('#1 anonim nie tworzy konta przez publiczny POST', async () => {
   assert.equal(stored.body.totalItems, 0, 'konto powstało mimo zamkniętej rejestracji')
 })
 
-test('#2 kod usunięcia konta nie jest wyliczalny z tokenu i expiresAt', async () => {
+test('ADR-0085: samoobsługowa edycja profilu zablokowana dla userA', async () => {
   await setup()
-  const requested = await api('POST', '/api/ordynariat/gdpr/deletion-request', userA.token, {
-    email: userA.email,
-    confirmText: userA.email,
+  const denied = await api('POST', '/api/ordynariat/profile', userA.token, {
+    name: 'Próba zmiany',
   })
-  assert.equal(requested.status, 200, JSON.stringify(requested.body))
-  const codeResponse = await fetch(
-    `${base}/api/ordynariat/test/last-deletion-code?token=${encodeURIComponent(requested.body.token)}`,
-  )
-  assert.equal(codeResponse.status, 200)
-  const { code } = await codeResponse.json()
-  assert.match(code, /^\d{6}$/)
-
-  const createdAt = Date.parse(requested.body.expiresAt) - 15 * 60 * 1000
-  let oldStyle = null
-  for (let offset = 0; offset <= 50; offset += 1) {
-    const candidate = String(
-      parseInt(
-        createHash('sha256')
-          .update(`${requested.body.token}:${createdAt + offset}`)
-          .digest('hex')
-          .slice(0, 8),
-        16,
-      ) % 1000000,
-    ).padStart(6, '0')
-    if (candidate === code) oldStyle = candidate
-  }
-  assert.equal(oldStyle, null, 'kod nadal wynika z tokenu i znacznika czasu')
+  assert.equal(denied.status, 403)
+  const testEndpoint = await api('GET', '/api/ordynariat/test/last-deletion-code?token=abc', '')
+  assert.equal(testEndpoint.status, 404)
 })
 
 test('#3 uczestnik nie ustawia statusu confirmed ani grupy przy tworzeniu', async () => {
@@ -370,21 +348,14 @@ test('push nie kolejkuje wydarzenia z nieopublikowanego dnia', async () => {
   assert.equal(after.body.totalItems, before.body.totalItems)
 })
 
-test('wnioski RODO mają limit 10 na dobę na konto', async () => {
+test('ADR-0085: samoobsługowy endpoint /api/ordynariat/gdpr/request jest wyłączony', async () => {
   await setup()
   const user = await createUserViaSuperuser(su)
-  for (let i = 0; i < 10; i += 1) {
-    const created = await api('POST', '/api/ordynariat/gdpr/request', user.token, {
-      kind: 'access',
-      notes: `wniosek ${i}`,
-    })
-    assert.equal(created.status, 200, `wniosek ${i}: ${JSON.stringify(created.body)}`)
-  }
-  const blocked = await api('POST', '/api/ordynariat/gdpr/request', user.token, {
+  const res = await api('POST', '/api/ordynariat/gdpr/request', user.token, {
     kind: 'access',
-    notes: 'wniosek 11',
+    notes: 'wniosek testowy',
   })
-  assert.equal(blocked.status, 429)
+  assert.equal(res.status, 404)
 })
 
 test('#OTP blokuje kolejne próby po pięciu błędnych kodach dla tego samego otpId', async () => {

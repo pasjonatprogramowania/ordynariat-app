@@ -9,6 +9,7 @@ import type { TranslatorWorkerRequest, TranslatorWorkerResponse } from '@ordynar
 
 interface PipelineCall {
   task: string
+  model: string
   resolve(value: unknown): void
   reject(error: unknown): void
 }
@@ -17,9 +18,9 @@ const pipelineCalls: PipelineCall[] = []
 
 vi.mock('@huggingface/transformers', () => ({
   env: { allowLocalModels: false, allowRemoteModels: true, useBrowserCache: true, backends: {} },
-  pipeline: (task: string) =>
+  pipeline: (task: string, model = '') =>
     new Promise((resolve, reject) => {
-      pipelineCalls.push({ task, resolve, reject })
+      pipelineCalls.push({ task, model, resolve, reject })
     }),
   InterruptableStoppingCriteria: class {},
   TextStreamer: class {},
@@ -289,5 +290,35 @@ describe('localTranslator.worker: sesja mszy', () => {
     await send({ type: 'live-audio', samples: silenceFrame.buffer, sampleRate: 16000 })
     await vi.waitFor(() => expect(posted.some((m) => m.type === 'live-stage' && m.stage === null)).toBe(true))
     expect(translator).not.toHaveBeenCalled()
+  })
+
+  it('msza na żywo wymusza m2m100_418M nawet gdy tłumacz dokumentów używa NLLB-200 (large)', async () => {
+    const asr = Object.assign(
+      vi.fn(async () => [{ text: 'Loué soit Jésus-Christ' }]),
+      { dispose: asrDispose },
+    )
+    const translator = Object.assign(
+      vi.fn(async () => [{ translation_text: 'Niech będzie pochwalony Jezus Chrystus' }]),
+      { dispose: translatorDispose },
+    )
+
+    await send({ type: 'check-cache', mtModel: 'large' })
+    const start = send({ type: 'live-start', sourceLang: 'fr', targetLang: 'pl' })
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(1))
+    resolvePending(asr)
+    await vi.waitFor(() => expect(pipelineCalls.length).toBe(2))
+    resolvePending(translator)
+    await start
+
+    expect(pipelineCalls[1]).toMatchObject({
+      task: 'translation',
+      model: 'Xenova/m2m100_418M',
+    })
+
+    await send({ type: 'live-audio', samples: speechFrame.buffer, sampleRate: 16000 })
+    await send({ type: 'live-audio', samples: silenceFrame.buffer, sampleRate: 16000 })
+    await vi.waitFor(() => expect(posted.some((m) => m.type === 'live-segment')).toBe(true))
+
+    expect(translator).toHaveBeenCalledWith('Loué soit Jésus-Christ', { src_lang: 'fr', tgt_lang: 'pl' })
   })
 })

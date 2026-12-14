@@ -1,3 +1,7 @@
+// ADR-0085 (#495): wyłączenie samoobsługowej edycji danych, eksportu i usuwania konta.
+// Wszystkie usunięte endpointy `/api/ordynariat/gdpr/*` zwracają 404, zwykły użytkownik
+// ani opiekun nie edytują rekordów `users` / `participants`, a edycję i usunięcie konta
+// może wykonać wyłącznie administrator pielgrzymki.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
@@ -62,112 +66,110 @@ async function createParticipant(token, pilgrimageId, userId, email, firstName) 
   return result.body
 }
 
-test('R-04: eksport zawiera tylko dane właściciela', async () => {
-  const admin = await superToken(base)
-  const pilgrimage = await makePilgrimageApi(base, admin)
-  const tag = uid()
-  const emailA = `gdpr-a-${tag}@example.com`
-  const emailB = `gdpr-b-${tag}@example.com`
-  const a = await loginAs(base, emailA)
-  const b = await loginAs(base, emailB)
-  await createParticipant(a.token, pilgrimage.id, a.user.id, emailA, 'Ala')
-  await createParticipant(b.token, pilgrimage.id, b.user.id, emailB, 'Bogdan')
-
-  const exported = await api('/api/ordynariat/gdpr/export', a.token)
-  assert.equal(exported.status, 200, JSON.stringify(exported.body))
-  assert.equal(exported.body.formatVersion, 1)
-  assert.equal(exported.body.subject, 'user')
-  assert.match(String(exported.body.exportedAt), /Z$/)
-  assert.equal(JSON.stringify(exported.body).includes(emailB), false)
-  assert.equal(JSON.stringify(exported.body).includes('token'), false)
-  assert.equal(exported.body.participants.length, 1)
-  assert.equal(exported.body.participants[0].email, emailA)
-
-  const requests = await api('/api/collections/data_requests/records?perPage=50', admin)
-  assert.equal(requests.status, 200)
-  assert.ok(requests.body.items.some((row) => row.kind === 'export' && row.user === a.user.id))
-})
-
-test('R-04: usunięcie wymaga dwóch kroków i nie dotyczy innego użytkownika', async () => {
-  const admin = await superToken(base)
-  const tag = uid()
-  const emailA = `gdpr-del-a-${tag}@example.com`
-  const emailB = `gdpr-del-b-${tag}@example.com`
-  const a = await loginAs(base, emailA)
-  const b = await loginAs(base, emailB)
-  const pilgrimage = await makePilgrimageApi(base, admin)
-  const participantA = await createParticipant(a.token, pilgrimage.id, a.user.id, emailA, 'Ala')
-  void (await createParticipant(b.token, pilgrimage.id, b.user.id, emailB, 'Bogdan'))
-
-  // A nie może zażądać usunięcia konta B.
-  const foreign = await api('/api/ordynariat/gdpr/deletion-request', a.token, {
-    method: 'POST',
-    body: JSON.stringify({ email: emailB, confirmText: emailB }),
-  })
-  assert.equal(foreign.status, 400)
-
-  const mismatch = await api('/api/ordynariat/gdpr/deletion-request', a.token, {
-    method: 'POST',
-    body: JSON.stringify({ email: emailA, confirmText: 'inne' }),
-  })
-  assert.equal(mismatch.status, 400)
-
-  const requested = await api('/api/ordynariat/gdpr/deletion-request', a.token, {
-    method: 'POST',
-    body: JSON.stringify({ email: emailA, confirmText: emailA }),
-  })
-  assert.equal(requested.status, 200, JSON.stringify(requested.body))
-  assert.ok(requested.body.token)
-
-  // Po samym kroku 1 konto i rekord nadal istnieją.
-  const stillUser = await api(`/api/collections/users/records/${a.user.id}`, admin)
-  assert.equal(stillUser.status, 200)
-  const stillParticipant = await api(`/api/collections/participants/records/${participantA.id}`, admin)
-  assert.equal(stillParticipant.status, 200)
-
-  const wrong = await api('/api/ordynariat/gdpr/deletion-confirm', a.token, {
-    method: 'POST',
-    body: JSON.stringify({ token: requested.body.token, otpCode: '000000' }),
-  })
-  assert.equal(wrong.status, 400)
-
-  const codeResponse = await api(
-    `/api/ordynariat/test/last-deletion-code?token=${encodeURIComponent(requested.body.token)}`,
-    '',
-  )
-  assert.equal(codeResponse.status, 200)
-  assert.match(codeResponse.body.code, /^\d{6}$/)
-
-  const confirmed = await api('/api/ordynariat/gdpr/deletion-confirm', a.token, {
-    method: 'POST',
-    body: JSON.stringify({ token: requested.body.token, otpCode: codeResponse.body.code }),
-  })
-  assert.equal(confirmed.status, 204)
-
-  const goneUser = await api(`/api/collections/users/records/${a.user.id}`, admin)
-  assert.equal(goneUser.status, 404)
-  const goneParticipant = await api(`/api/collections/participants/records/${participantA.id}`, admin)
-  assert.equal(goneParticipant.status, 404)
-  const otherUser = await api(`/api/collections/users/records/${b.user.id}`, admin)
-  assert.equal(otherUser.status, 200)
-
-  const logs = await api('/api/collections/access_logs/records?perPage=100', admin)
-  assert.ok(logs.body.items.some((row) => row.action === 'export_own_data'))
-  assert.ok(logs.body.items.some((row) => row.action === 'delete_data'))
-
-  const requests = await api('/api/collections/data_requests/records?perPage=100', admin)
-  assert.ok(requests.body.items.some((row) => row.kind === 'erasure' && row.status === 'done'))
-})
-
-test('R-04: wniosek o inne prawo ma termin 30 dni', async () => {
-  const email = `gdpr-right-${uid()}@example.com`
+test('ADR-0085: usunięte samoobsługowe endpointy RODO zwracają 404', async () => {
+  const email = `gdpr-removed-${uid()}@example.com`
   const user = await loginAs(base, email)
-  const response = await api('/api/ordynariat/gdpr/request', user.token, {
+
+  const exp = await api('/api/ordynariat/gdpr/export', user.token)
+  assert.equal(exp.status, 404)
+
+  const delReq = await api('/api/ordynariat/gdpr/deletion-request', user.token, {
     method: 'POST',
-    body: JSON.stringify({ kind: 'restriction', notes: 'proszę o ograniczenie' }),
+    body: JSON.stringify({ email, confirmText: email }),
   })
-  assert.equal(response.status, 200, JSON.stringify(response.body))
-  const due = Date.parse(response.body.dueAt)
-  const days = (due - Date.now()) / (24 * 60 * 60 * 1000)
-  assert.ok(days > 29 && days <= 31, `termin ${days} dni`)
+  assert.equal(delReq.status, 404)
+
+  const delConfirm = await api('/api/ordynariat/gdpr/deletion-confirm', user.token, {
+    method: 'POST',
+    body: JSON.stringify({ token: 'tok', otpCode: 'atrapa-kodu' }),
+  })
+  assert.equal(delConfirm.status, 404)
+
+  const reqOther = await api('/api/ordynariat/gdpr/request', user.token, {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'restriction', notes: 'test' }),
+  })
+  assert.equal(reqOther.status, 404)
+
+  const testCode = await api('/api/ordynariat/test/last-deletion-code?token=cokolwiek', '')
+  assert.equal(testCode.status, 404)
+})
+
+test('ADR-0085: edycja własnych danych i usunięcie konta tylko przez administratora', async () => {
+  const su = await superToken(base)
+  const pilgrimage = await makePilgrimageApi(base, su)
+  const tag = uid()
+  const pilgrim = await loginAs(base, `pilgrim-${tag}@example.com`)
+  const guardian = await loginAs(base, `guardian-${tag}@example.com`)
+  const admin = await loginAs(base, `admin-${tag}@example.com`)
+
+  await api(`/api/collections/users/records/${guardian.user.id}`, su, {
+    method: 'PATCH',
+    body: JSON.stringify({ role: 'opiekun', assigned_pilgrimage: pilgrimage.id }),
+  })
+  await api(`/api/collections/users/records/${admin.user.id}`, su, {
+    method: 'PATCH',
+    body: JSON.stringify({ role: 'admin', assigned_pilgrimage: pilgrimage.id }),
+  })
+  const participant = await createParticipant(
+    pilgrim.token,
+    pilgrimage.id,
+    pilgrim.user.id,
+    pilgrim.user.email,
+    'Jan',
+  )
+
+  // Zwykły użytkownik i opiekun nie mogą edytować profilu ani rekordów users/participants.
+  const pilgrimProfile = await api('/api/ordynariat/profile', pilgrim.token, {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Próba Pielgrzyma', phone: '600100200' }),
+  })
+  assert.equal(pilgrimProfile.status, 403)
+
+  const guardianProfile = await api('/api/ordynariat/profile', guardian.token, {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Próba Opiekuna' }),
+  })
+  assert.equal(guardianProfile.status, 403)
+
+  const userPatch = await api(`/api/collections/users/records/${pilgrim.user.id}`, pilgrim.token, {
+    method: 'PATCH',
+    body: JSON.stringify({ name: 'Samodzielna zmiana' }),
+  })
+  assert.ok([403, 404].includes(userPatch.status), `users PATCH status: ${userPatch.status}`)
+
+  const partPatch = await api(`/api/collections/participants/records/${participant.id}`, pilgrim.token, {
+    method: 'PATCH',
+    body: JSON.stringify({ phone: '600999888' }),
+  })
+  assert.ok([403, 404].includes(partPatch.status), `participants PATCH status: ${partPatch.status}`)
+
+  const selfDelete = await api(`/api/collections/users/records/${pilgrim.user.id}`, pilgrim.token, {
+    method: 'DELETE',
+  })
+  assert.ok([403, 404].includes(selfDelete.status), `users DELETE status: ${selfDelete.status}`)
+
+  // Administrator zmienia swój profil przez POST /api/ordynariat/profile i zarządza uczestnikiem.
+  const adminProfile = await api('/api/ordynariat/profile', admin.token, {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Organizator Jan', phone: '600200300' }),
+  })
+  assert.equal(adminProfile.status, 200, JSON.stringify(adminProfile.body))
+  assert.equal(adminProfile.body.name, 'Organizator Jan')
+
+  const adminPartPatch = await api(`/api/collections/participants/records/${participant.id}`, admin.token, {
+    method: 'PATCH',
+    body: JSON.stringify({ first_name: 'Janusz' }),
+  })
+  assert.equal(adminPartPatch.status, 200, JSON.stringify(adminPartPatch.body))
+  assert.equal(adminPartPatch.body.first_name, 'Janusz')
+
+  const adminDelete = await api('/api/ordynariat/delete-participant', admin.token, {
+    method: 'POST',
+    body: JSON.stringify({ participantId: participant.id, confirmationName: 'Testowy' }),
+  })
+  assert.equal(adminDelete.status, 200, JSON.stringify(adminDelete.body))
+
+  const goneUser = await api(`/api/collections/users/records/${pilgrim.user.id}`, su)
+  assert.equal(goneUser.status, 404)
 })

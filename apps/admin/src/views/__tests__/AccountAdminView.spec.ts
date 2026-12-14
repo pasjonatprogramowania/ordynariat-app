@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QInput, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import AccountAdminView from '../AccountAdminView.vue'
@@ -12,14 +12,16 @@ vi.mock('quasar', async (importOriginal) => {
   return { ...actual, Notify: { create: vi.fn() } }
 })
 
-const quasarComponents = { QBanner, QBtn, QInput }
+const quasarComponents = { QBanner, QBtn, QCard, QCardActions, QCardSection, QDialog, QInput }
 
 const { session, repos, live } = vi.hoisted(() => {
   const session = {
+    isAuthenticated: true,
     canEdit: true,
     isStaff: true,
     user: { id: 'u1', name: 'Anna Kowalska', email: 'admin@example.com', phone: '', role: 'admin' },
     updateUser: vi.fn(),
+    logoutAllDevices: vi.fn(),
   }
   return {
     session,
@@ -57,6 +59,8 @@ describe('AccountAdminView - moje konto administratora', () => {
       role: 'admin',
     }
     session.updateUser.mockReset()
+    session.logoutAllDevices.mockReset()
+    session.logoutAllDevices.mockResolvedValue({ ok: true, data: { ok: true } })
     repos.auth.updateProfile.mockReset()
     repos.auth.updateProfile.mockResolvedValue({
       ok: true,
@@ -118,9 +122,27 @@ describe('AccountAdminView - moje konto administratora', () => {
     expect(wrapper.findComponent({ name: 'QInput' }).props('modelValue')).toBe('Piotr Zieliński')
   })
 
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
   it('w trybie podglądu pola są tylko do odczytu i nie ma przycisku zapisu', async () => {
     const wrapper = await mountView('preview')
     expect(wrapper.find('[data-testid="admin-account-save"]').exists()).toBe(false)
     expect(wrapper.findAllComponents(QInput).every((input) => input.props('readonly') === true)).toBe(true)
+  })
+
+  it('wylogowanie ze wszystkich urządzeń po potwierdzeniu wywołuje logoutAllDevices', async () => {
+    const wrapper = await mountView('edit')
+    await wrapper.find('[data-testid="admin-account-logout-all"]').trigger('click')
+    await flushPromises()
+    const confirmBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-testid="admin-account-logout-all-confirm"]',
+    )
+    expect(confirmBtn).not.toBeNull()
+    confirmBtn?.click()
+    await flushPromises()
+    expect(session.logoutAllDevices).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 })

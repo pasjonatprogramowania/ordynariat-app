@@ -40,4 +40,6 @@ regexes = [
   '''abc123def45[67]''',
   # Atrapa klucza API w teście walidacji proxy Cloudflare (apps/api/tests/cloudflare-ai.test.mjs).
   '''cf_live_test_123456''',
+  # Atrapa wywołania usuniętego endpointu RODO w historii testów integracyjnych (#495).
+  '''(?i)otpCode:\s*['"]123456['"]''',
 ]

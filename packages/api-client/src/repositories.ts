@@ -121,7 +121,6 @@ import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor
 import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { CloudflareAiRepository } from './repositories/cloudflareAiRepo.js'
-import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -1121,12 +1120,14 @@ export class RecordingsRepository extends BaseRepository {
   async updateCategory(
     id: string,
     patch: Partial<RecordingCategoryInput>,
+    options: RequestOptions = {},
   ): Promise<Result<RecordingCategory>> {
     return this.updateRecord(
       COLLECTIONS.recordingCategories,
       id,
       toRawRecordingCategory(patch),
       toRecordingCategory,
+      options,
     )
   }
 
@@ -1143,8 +1144,12 @@ export class RecordingsRepository extends BaseRepository {
     )
   }
 
-  async updateRecording(id: string, patch: Partial<RecordingInput>): Promise<Result<Recording>> {
-    return this.updateRecord(COLLECTIONS.recordings, id, toRawRecording(patch), toRecording)
+  async updateRecording(
+    id: string,
+    patch: Partial<RecordingInput>,
+    options: RequestOptions = {},
+  ): Promise<Result<Recording>> {
+    return this.updateRecord(COLLECTIONS.recordings, id, toRawRecording(patch), toRecording, options)
   }
 
   /** Ponowna konwersja po błędzie: status wraca do `pending`, a worker podejmuje zadanie (ADR-0069). */
@@ -1984,6 +1989,15 @@ export class AuthRepository {
       return fail(toAppError(error))
     }
   }
+  /** S-07: unieważnienie wszystkich tokenów sesji użytkownika na serwerze. */
+  async logoutAll(): Promise<Result<{ ok: boolean }>> {
+    try {
+      return ok(await this.client.logoutAll())
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
   async refresh(): Promise<Result<AuthSession>> {
     try {
       const response = await this.client.authRefresh()
@@ -2030,7 +2044,6 @@ export interface Repositories {
   system: SystemRepository
   consents: ConsentsAdminRepository
   auth: AuthRepository
-  gdpr: GdprRepository
   cloudflareAi: CloudflareAiRepository
 }
 
@@ -2064,7 +2077,6 @@ export const createRepositories = (
   system: new SystemRepository(client),
   consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
-  gdpr: new GdprRepository(client),
   cloudflareAi: new CloudflareAiRepository(client),
 })
 

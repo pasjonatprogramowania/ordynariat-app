@@ -14,7 +14,7 @@ import { escapeHtml } from '@ordynariat/ui'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import type { MapPoint } from '@ordynariat/shared'
 import { mapPointFormSchema } from '@ordynariat/shared'
-import { MAP_COLORS } from '@ordynariat/shared'
+import { MAP_COLORS, OSM_ATTRIBUTION, OSM_MAX_ZOOM, OSM_TILE_URL } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
@@ -184,6 +184,7 @@ type MapRoutesRepo = {
   update: (
     id: string,
     patch: Partial<import('@ordynariat/shared').MapRouteFormInput>,
+    options?: { expectedUpdatedAt?: string },
   ) => Promise<{ ok: true; data: MapRoute } | { ok: false; error: { message: string } }>
 }
 
@@ -364,9 +365,9 @@ onMounted(async () => {
   if (mapEl.value) {
     map = L.map(mapEl.value, { zoomControl: false }).setView([52.23, 21.01], 10)
     L.control.zoom({ position: 'topright' }).addTo(map)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    L.tileLayer(OSM_TILE_URL, {
+      maxZoom: OSM_MAX_ZOOM,
+      attribution: OSM_ATTRIBUTION,
     }).addTo(map)
     markersLayer = L.layerGroup().addTo(map)
     spiderLayer = L.layerGroup().addTo(map)

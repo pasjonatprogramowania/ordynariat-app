@@ -1,7 +1,11 @@
 <script setup lang="ts">
 /** Ustawienia - motyw, rozmiar tekstu i powiadomienia (P-05). */
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { notifyLater } from '@/app/notifyLater'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useSessionStore } from '@/stores/session'
 import { FONT_SCALES, MAP_HEIGHT_DEFAULT, MAP_HEIGHT_MAX, MAP_HEIGHT_MIN, useUiStore } from '@/stores/ui'
 import { isPushSupported } from '@/pwa/push'
 import PushToggle from '@/features/settings/components/PushToggle.vue'
@@ -9,15 +13,36 @@ import BottomNavSettings from '@/features/settings/components/BottomNavSettings.
 import MenuTabsSettings from '@/features/settings/components/MenuTabsSettings.vue'
 
 const { t } = useI18n()
+const router = useRouter()
 const ui = useUiStore()
 const pilgrimage = usePilgrimageStore()
+const session = useSessionStore()
 /** W APK push webowy nie działa - karta z samym tytułem byłaby martwa (A-11). */
 const pushAvailable = isPushSupported()
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
+const logoutAllDialogOpen = ref(false)
+const logoutAllBusy = ref(false)
 
 /** Suwak emituje null, gdy nie ma wartości - wtedy zostaje zapisana wysokość (#366). */
 const onMapHeightInput = (value: number | null): void => {
   if (value !== null) ui.setMapHeight(value)
+}
+
+const confirmLogoutAll = async (): Promise<void> => {
+  if (logoutAllBusy.value) return
+  logoutAllBusy.value = true
+  try {
+    const result = await session.logoutAllDevices()
+    if (!result.ok) {
+      notifyLater({ type: 'negative', message: result.error.message || t('common.error') })
+      return
+    }
+    logoutAllDialogOpen.value = false
+    notifyLater({ type: 'positive', message: t('settings.logoutAllDone') })
+    await router?.replace({ name: 'logowanie' })
+  } finally {
+    logoutAllBusy.value = false
+  }
 }
 </script>
 
@@ -105,6 +130,52 @@ const onMapHeightInput = (value: number | null): void => {
         :privacy-policy-url="pilgrimage.active.privacyPolicyUrl"
       />
     </q-card>
+
+    <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-md">
+      <div class="row items-center q-gutter-md">
+        <q-icon name="mdi-logout" color="negative" size="28px" />
+        <div class="col">
+          <p class="text-body1 text-weight-bold q-ma-none">{{ t('settings.logoutAllTitle') }}</p>
+          <p class="text-body2 text-grey-8 q-ma-none">{{ t('settings.logoutAllHint') }}</p>
+        </div>
+        <q-btn
+          outline
+          color="negative"
+          no-caps
+          class="q-btn--action"
+          :label="t('settings.logoutAllButton')"
+          data-testid="settings-logout-all"
+          @click="logoutAllDialogOpen = true"
+        />
+      </div>
+    </q-card>
+
+    <q-dialog v-model="logoutAllDialogOpen" persistent data-testid="settings-logout-all-dialog">
+      <q-card style="min-width: 320px; max-width: 440px">
+        <q-card-section>
+          <div class="text-h6">{{ t('settings.logoutAllTitle') }}</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">{{ t('settings.logoutAllConfirm') }}</q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            no-caps
+            class="q-btn--action"
+            :label="t('common.cancel')"
+            @click="logoutAllDialogOpen = false"
+          />
+          <q-btn
+            color="negative"
+            no-caps
+            class="q-btn--action"
+            :label="t('settings.logoutAllButton')"
+            :loading="logoutAllBusy"
+            data-testid="settings-logout-all-confirm"
+            @click="confirmLogoutAll"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 

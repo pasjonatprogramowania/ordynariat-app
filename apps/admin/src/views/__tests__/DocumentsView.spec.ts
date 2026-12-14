@@ -471,4 +471,21 @@ describe('DocumentsView - eksport CSV', () => {
     expect(wrapper.text()).toContain(String(i18n.global.t('common.no')))
     wrapper.unmount()
   })
+
+  it('opiekun (canCreate=true, canEdit=false) może otworzyć formularz nowego dokumentu', async () => {
+    await setGrid(false)
+    sessionState.canEdit = false
+    sessionState.isStaff = true
+    try {
+      const wrapper = await mountDocuments()
+      await wrapper.find('[data-testid="admin-documents-create"]').trigger('click')
+      await flushPromises()
+      const dialog = wrapper.findComponent({ name: 'DocumentFormDialog' })
+      expect(dialog.exists()).toBe(true)
+      expect(dialog.props('modelValue')).toBe(true)
+      wrapper.unmount()
+    } finally {
+      sessionState.canEdit = true
+    }
+  })
 })

@@ -368,7 +368,7 @@ const importColumns = computed(() => [
   { key: 'firstName', label: t('participants.firstName'), required: true, format: 'tekst' },
   { key: 'lastName', label: t('participants.lastName'), required: true, format: 'tekst' },
   { key: 'email', label: t('participants.email'), required: true, format: 'e-mail' },
-  { key: 'phone', label: t('participants.phone'), required: true, format: 'telefon (min. 6 znaków)' },
+  { key: 'phone', label: t('participants.phone'), required: true, format: 'telefon (9 cyfr)' },
   { key: 'militaryUnit', label: t('participants.militaryUnit'), required: true, format: 'tekst' },
   { key: 'rank', label: t('participants.rank'), required: true, format: 'tekst' },
   { key: 'position', label: t('participants.position'), required: true, format: 'tekst' },

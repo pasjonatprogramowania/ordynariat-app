@@ -243,7 +243,7 @@ export const LOCAL_OCR_MODELS: readonly LocalOcrModel[] = [
     maxShardMb: 2,
     recommendedBackend: 'wasm',
     warningLevel: 'none',
-    license: 'Apache-2.0',
+    license: 'Open RAIL-M',
     supportedPipeline: 'ocr-wasm',
   },
   {
