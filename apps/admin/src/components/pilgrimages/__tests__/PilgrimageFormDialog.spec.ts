@@ -2,7 +2,7 @@
  * Odchudzony dialog pielgrzymki: w DOM nie ma pól contactEmail,
  * privacyPolicyUrl ani icalToken, a payload zapisu nie zawiera usuniętych pól.
  * Sekcja dataPolicy (collectPesel/retentionMonths) usunięta z GUI -
- * schemat zod dokleja defaulty (false/12), edycja zachowuje wartości rekordu.
+ * schemat zod dokleja defaulty (false/0), edycja zachowuje wartości rekordu.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import {
@@ -127,9 +127,9 @@ describe('PilgrimageFormDialog - odchudzenie', () => {
     expect(payload.contactEmail, 'payload zawiera contactEmail').toBeUndefined()
     expect(payload.privacyPolicyUrl, 'payload zawiera privacyPolicyUrl').toBeUndefined()
     expect(payload.name).toBe('Pielgrzymka Testowa')
-    // Defaulty ze schematu (false/12) dla nowych rekordów.
+    // Defaulty ze schematu (false/0 - bez przesunięcia czystki) dla nowych rekordów.
     expect(payload.collectPesel).toBe(false)
-    expect(payload.retentionMonths).toBe(12)
+    expect(payload.retentionMonths).toBe(0)
     wrapper.unmount()
   })
 
