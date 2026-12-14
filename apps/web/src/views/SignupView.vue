@@ -59,6 +59,8 @@ const form = reactive<SignupForm>({
 })
 
 const errors = ref<Record<string, string>>({})
+/** Błąd ładowania listy pielgrzymek (z ponowieniem); osobno od błędów zapisu. */
+const listError = ref('')
 const formRoot = ref<HTMLElement | null>(null)
 const done = ref(false)
 const queued = ref(false)
@@ -102,12 +104,12 @@ const readableError = (error: AppError): string => {
 /** Lista publiczna działa też dla zalogowanego bez przypisania. */
 const loadPublicPilgrimages = async (): Promise<void> => {
   publicLoading.value = true
-  delete errors.value.form
+  listError.value = ''
   try {
     const repos = await session.loadRepos()
     const result = await repos.pilgrimages.publicSignupOptions()
     if (!result.ok) {
-      errors.value = { form: readableError(result.error) }
+      listError.value = readableError(result.error)
       return
     }
     publicPilgrimages.value = result.data
@@ -272,22 +274,26 @@ const submit = async (): Promise<void> => {
         {{ t('signup.queued') }}
       </q-banner>
 
-      <q-banner
-        v-if="errors['form']"
-        dense
-        class="bg-negative text-white q-mb-md"
-        data-testid="signup-load-error"
-      >
-        {{ errors['form'] }}
+      <q-banner v-if="listError" dense class="bg-negative text-white q-mb-md" data-testid="signup-load-error">
+        {{ listError }}
         <template #action>
           <q-btn
             flat
             no-caps
+            class="q-btn--action"
             :label="t('common.retry')"
             data-testid="signup-retry"
             @click="retryPublicPilgrimages"
           />
         </template>
+      </q-banner>
+      <q-banner
+        v-if="errors['form']"
+        dense
+        class="bg-negative text-white q-mb-md"
+        data-testid="signup-submit-error"
+      >
+        {{ errors['form'] }}
       </q-banner>
 
       <q-banner
@@ -299,7 +305,7 @@ const submit = async (): Promise<void> => {
         {{ t('common.loading') }}
       </q-banner>
       <q-banner
-        v-else-if="!selected && !errors['form']"
+        v-else-if="!selected && !listError"
         dense
         class="bg-warning text-black q-mb-md"
         data-testid="signup-no-pilgrimage"

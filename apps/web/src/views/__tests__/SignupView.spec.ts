@@ -319,6 +319,24 @@ describe('SignupView', () => {
     expect(wrapper.text()).not.toContain('Boom')
   })
 
+  it('błąd zapisu nie pokazuje przycisku ponowienia listy i nie przeładowuje listy', async () => {
+    sessionState.isAuthenticated = true
+    sessionState.userId = 'u1'
+    repos.participants.create.mockResolvedValue({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Forbidden', status: 403, retryable: false },
+    })
+    const wrapper = await mountView()
+
+    await fillRequired(wrapper, 'jan@example.com')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Zapisy na tę pielgrzymkę są zamknięte lub nie masz do niej dostępu.')
+    expect(wrapper.find('[data-testid="signup-retry"]').exists()).toBe(false)
+    expect(repos.pilgrimages.publicSignupOptions).toHaveBeenCalledTimes(1)
+  })
+
   it('nie dubluje nazwy pielgrzymki, gdy widoczny jest picker', async () => {
     const wrapper = await mountView()
 

@@ -25,7 +25,9 @@ Poprawione, Bezpieczeństwo, Wydajność.
 
 ### Poprawione
 
-- Zapis na pielgrzymkę: polskie komunikaty walidacji, przewijanie do pierwszego błędu i ponowienie po błędzie listy; dolna nawigacja mieści 5 zakładek na 360 px i przy powiększonym tekście; zgody mają tekst 16 px i link 44 px (#401).
+- Zapis na pielgrzymkę: polskie komunikaty walidacji i przewijanie do pierwszego błędu (#401).
+- Zapis na pielgrzymkę: ponowienie po błędzie listy pielgrzymek i neutralny komunikat kolejki (#401).
+- Zgody przy zapisie: tekst 16 px i link klauzuli 44 px wysokości (#401).
 
 ### Bezpieczeństwo
 

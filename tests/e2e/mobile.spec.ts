@@ -1,6 +1,7 @@
 // Widoki mobilne na Pixel 7 (Chromium): sygnał wczesny przed testem APK.
 // Projekt `pixel-7` w playwright.config.ts; na desktopie test jest pomijany.
 import { test, expect } from '@playwright/test'
+import { loginAs, uniqueEmail } from './helpers/auth'
 
 test.describe('Widoki mobilne (Pixel 7)', () => {
   test.skip(({ isMobile }) => !isMobile, 'tylko projekt mobilny')
@@ -35,6 +36,8 @@ test.describe('Widoki mobilne (Pixel 7)', () => {
 
   test('dolna nawigacja mieści 5 zakładek na 360 px, także przy 118% tekstu', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 })
+    // Gość widzi 2 zakładki (plan, mapa i czat wymagają konta), więc 5 mierzymy po zalogowaniu.
+    await loginAs(page, uniqueEmail('e2e-nav'))
     const measure = () =>
       page.evaluate(() => {
         const nav = document.querySelector('[data-testid="bottom-nav"]')
