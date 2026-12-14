@@ -113,6 +113,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `color` | text | nie | kolor identyfikacyjny (hex) |
 | `capacity` | number | nie | limit miejsc w grupie |
 | `sort_order` | number | nie | kolejność prezentacji |
+| `disabled_features` | select (wiele) | nie | wyłączone funkcje aplikacji dla grupy (ADR-0093); puste = wszystko włączone; zapis tylko admin |
 
 ### 3.4 `participants` — zapis na pielgrzymkę
 
@@ -572,7 +573,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 6b85668 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 2e3b737 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -872,6 +873,7 @@ erDiagram
         text color
         autodate created
         text created_by
+        select disabled_features
         text leader_name
         relation leader_participant "-> participants"
         text leader_phone
@@ -1474,6 +1476,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
 | groups.created_by | text | nie | brak danych osobowych |
+| groups.disabled_features | select | nie | brak danych osobowych |
 | groups.leader_name | text | tak | okres pielgrzymki + 14 dni |
 | groups.leader_participant | relation | nie | brak danych osobowych |
 | groups.leader_phone | text | tak | okres pielgrzymki + 14 dni |

@@ -786,6 +786,24 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
     expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
   })
 
+  it('updateDisabledFeatures wysyła tylko flagi grupy z wersją rekordu (ADR-0093)', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'g1', pilgrimage: 'p1', name: 'A', disabled_features: ['asystent'] }),
+    )
+
+    const result = await new GroupsRepository(client()).updateDisabledFeatures(
+      'g1',
+      ['asystent'],
+      '2026-02-02 10:00:00.000Z',
+    )
+
+    expect(result.ok && result.data.disabledFeatures).toEqual(['asystent'])
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.url).toContain('/api/collections/groups/records/g1')
+    expect(calls[0]?.body).toEqual({ disabled_features: ['asystent'] })
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
+  })
+
   it('po udanym zapisie unieważnia cache kolekcji w swojej aplikacji', async () => {
     installFetch(() =>
       jsonResponse({

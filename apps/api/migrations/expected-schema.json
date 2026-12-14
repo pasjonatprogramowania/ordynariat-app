@@ -603,6 +603,7 @@
         "color": "text",
         "created": "autodate",
         "created_by": "text",
+        "disabled_features": "select",
         "leader_name": "text",
         "leader_participant": "relation",
         "leader_phone": "text",

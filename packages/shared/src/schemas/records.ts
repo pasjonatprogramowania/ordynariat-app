@@ -118,6 +118,8 @@ export const groupRecordSchema = z.object({
   color: optionalText(32),
   capacity: optionalNumber,
   sort_order: optionalNumber,
+  /** ADR-0093: nieznane wartości pomija mapper, więc tu zwykła lista tekstów. */
+  disabled_features: stringList.nullable().optional(),
   updated: optionalText(64),
 })
 
