@@ -222,7 +222,7 @@ const onWheel = (e: WheelEvent): void => {
           {{ props.emptyHint || (local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter')) }}
         </p>
       </div>
-      <AssistantMessages v-else :messages="visible" />
+      <AssistantMessages v-else :messages="visible" :local="local" />
     </div>
     <div v-if="busy" class="assistant-chat__status" data-testid="assistant-status">
       <q-spinner color="primary" size="20px" aria-hidden="true" />
