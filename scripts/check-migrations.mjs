@@ -22,10 +22,16 @@ const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || 'check-check-12345'
 const PORT = process.env.PB_CHECK_PORT || '8097'
 const BASE = `http://127.0.0.1:${PORT}`
 
+// PocketBase uruchomiony z katalogu tymczasowego (np. /tmp w CI) włącza tryb dev
+// i loguje każde zapytanie SQL — `migrate up` wypisuje wtedy ponad 1 MiB, czyli
+// więcej niż domyślny `maxBuffer` spawnSync (ENOBUFS przerywa proces, #502).
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+
 function run(bin, args) {
-  const r = spawnSync(bin, args, { encoding: 'utf8' })
+  const r = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
   if (r.status !== 0) {
-    console.error(`BŁĄD: ${bin} ${args.join(' ')}\n${r.stdout}\n${r.stderr}`)
+    const cause = r.error ? `\nPrzyczyna: ${r.error.code ?? r.error.message}` : ''
+    console.error(`BŁĄD: ${bin} ${args.join(' ')}${cause}\n${r.stdout}\n${r.stderr}`)
     process.exit(1)
   }
   return r.stdout
