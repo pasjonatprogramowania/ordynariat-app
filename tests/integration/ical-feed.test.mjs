@@ -142,7 +142,10 @@ async function userToken(patch) {
     body: JSON.stringify(patch),
   })
   assert.equal(p.status, 200, await p.text())
-  const imp = await fetch(`${base}/api/collections/users/impersonate/${created.id}`, { method: 'POST', headers })
+  const imp = await fetch(`${base}/api/collections/users/impersonate/${created.id}`, {
+    method: 'POST',
+    headers,
+  })
   assert.equal(imp.status, 200)
   return (await imp.json()).token
 }
