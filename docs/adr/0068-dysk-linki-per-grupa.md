@@ -1,6 +1,6 @@
 # ADR-0068: Dysk - linki do zasobów zewnętrznych per grupa i jedno kopiowanie w aplikacji
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-05
 - **Decydenci:** właściciel repozytorium (do zatwierdzenia), agent wdrażający issue #360
 - **Dotyczy:** [issue #360](https://github.com/pasjonatprogramowania/ordynariat-app/issues/360), `apps/api/migrations/1751008600_drive_links.js`, `packages/ui/src/composables/useClipboard.ts`, ADR-0028, ADR-0041, ADR-0044, ADR-0048, ADR-0026

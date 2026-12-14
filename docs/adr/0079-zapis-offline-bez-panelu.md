@@ -1,6 +1,6 @@
 # ADR-0079: Zapis offline bez panelu „Zapisane offline”
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-08
 - **Decydenci:** agent AI na zlecenie właściciela repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue [#437](https://github.com/pasjonatprogramowania/ordynariat-app/issues/437), [ADR-0005](0005-pwa-offline-first.md) (PWA offline-first), [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) (dane osobowe), [ADR-0017](0017-kolejka-offline-natywny-indexeddb.md) (kolejka zapisów), `apps/web/src/stores/offline.ts`, `apps/web/src/views/OfflineSavedView.vue`

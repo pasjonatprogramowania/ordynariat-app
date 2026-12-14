@@ -1,6 +1,6 @@
 # ADR-0062: Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości)
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-04
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue #354, [ADR-0060](0060-szyfrowanie-e2e-czatu.md), `packages/shared/src/crypto/`, `packages/api-client/src/e2ee/`, `apps/web/src/stores/chat.ts`, `apps/admin/src/stores/chat.ts`, `packages/ui/src/components/chat/`, `apps/api/hooks/chatMessages.pb.js`

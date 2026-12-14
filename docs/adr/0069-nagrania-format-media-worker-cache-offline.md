@@ -1,6 +1,6 @@
 # ADR-0069: Nagrania — format AAC m4a, konwersja w `media-worker` i cache offline
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-05
 - **Decydenci:** zespół; zatwierdza właściciel produktu
 - **Dotyczy:** issue [#357](https://github.com/pasjonatprogramowania/ordynariat-app/issues/357); `apps/api/migrations/` (kolekcje `recording_categories`, `recordings`, `recording_sources`, `media_worker`), `apps/api/hooks/recordingsScope.pb.js`, `apps/media-worker/` (proces konwersji), `infra/docker/` (usługa `media-worker`), `apps/web/src/pwa/` (cache `recordings-audio`), `apps/web/package.json` (`workbox-range-requests`)

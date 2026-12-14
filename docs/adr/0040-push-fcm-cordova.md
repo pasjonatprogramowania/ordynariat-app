@@ -1,6 +1,6 @@
 # ADR-0040: Push natywny w APK Cordova przez FCM
 
-- **Status:** Proponowany
+- **Status:** Odrzucony
 - **Data:** 2026-11-08
 - **Decydenci:** właściciel produktu
 - **Dotyczy:** `src-cordova/config.xml`, `src-cordova/package.json`, `apps/web/src/pwa/cordovaPush.ts`, `apps/push-worker` (przyszła wysyłka FCM), `docs/architecture/rodo.md` (wpis wymagany przed produkcją)

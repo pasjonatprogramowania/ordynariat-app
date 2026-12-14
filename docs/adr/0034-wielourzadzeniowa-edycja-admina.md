@@ -1,6 +1,6 @@
 # ADR-0034: Wiele urządzeń i współbieżna edycja w panelu organizatora
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-11-06
 - **Decydenci:** właściciel produktu, zespół backendu i panelu organizatora
 - **Dotyczy:** `packages/api-client`, `apps/admin`, `apps/web`, `apps/api/hooks`, model danych PocketBase, [ADR-0033](0033-android-audit.md)

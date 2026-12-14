@@ -1,6 +1,6 @@
 # ADR-0074: Menu szuflady — ukrywanie i kolejność zakładek
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue #436, rozszerza rejestr `apps/web/src/app/navTabs.ts` (#365) i przypięcia na pasku (#389); wspólny komponent listy z uchwytem dla #433

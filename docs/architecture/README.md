@@ -1,7 +1,8 @@
 # Architektura systemu — Ordynariat App
 
 > Dokument opisuje **jak system jest zbudowany i dlaczego**. Decyzje wraz z odrzuconymi
-> alternatywami są w [`docs/adr/`](../adr/README.md). Model danych w
+> alternatywami są w [`docs/adr/`](../adr/README.md), a ich bieżące odwzorowanie
+> w kodzie w [`adr-current-state.md`](adr-current-state.md). Model danych w
 > [`model-danych.md`](model-danych.md). Ten plik nie zastępuje ADR-ów — linkuje do nich.
 
 ## 1. Po co istnieje ten system

@@ -1,6 +1,6 @@
 # ADR-0078: Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 2, [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md), issue #438, `apps/web/src/features/assistant/localProvider.ts`, `apps/web/src/features/assistant/useLocalAssistantModel.ts`

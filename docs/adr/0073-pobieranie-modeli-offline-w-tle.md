@@ -1,6 +1,6 @@
 # ADR-0073: Pobieranie modeli offline w tle (Zatrzymaj, Wznów, Przerwij)
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (issue #432)
 - **Dotyczy:** issue #432, [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), [ADR-0061](0061-weryfikator-tlumaczen-maly-model.md), [ADR-0070](0070-tlumaczenie-mszy-na-zywo-offline.md), `apps/web/src/stores/modelDownloads.ts`, `apps/web/src/components/ModelDownloadControls.vue`, `apps/web/src/features/translator/localTranslator.worker.ts`

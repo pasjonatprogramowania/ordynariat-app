@@ -1,6 +1,6 @@
 # ADR-0065: Obraz budowania web/admin na `node:24-alpine` (LTS)
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-07
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** PR #410, `infra/docker/web.Dockerfile`, `infra/docker/admin.Dockerfile`, `.github/workflows/security.yml`, [ADR-0009](0009-cicd-github-actions.md) pkt 5, [ADR-0058](0058-latka-cross-spawn-w-obrazie-node.md)

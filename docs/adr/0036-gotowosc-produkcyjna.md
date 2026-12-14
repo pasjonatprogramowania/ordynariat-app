@@ -1,6 +1,6 @@
 # ADR-0036: Gotowość produkcyjna — funkcjonalność i operacje
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-11-06
 - **Decydenci:** właściciel produktu, zespół wdrożeniowy
 - **Dotyczy:** `apps/web`, `apps/admin`, `infra/`, `.github/workflows/`, `docs/architecture/`, [ADR-0009](0009-cicd-github-actions.md), [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md), [ADR-0033](0033-android-audit.md), [ADR-0035](0035-audyt-bezpieczenstwa.md)

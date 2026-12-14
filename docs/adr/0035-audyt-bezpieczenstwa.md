@@ -1,6 +1,6 @@
 # ADR-0035: Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-11-06
 - **Decydenci:** właściciel produktu, zespół bezpieczeństwa
 - **Dotyczy:** `apps/api`, `apps/web`, `apps/admin`, `packages/api-client`, `infra/`, `src-cordova`, [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md), [ADR-0030](0030-hardening-bezpieczenstwa-api.md), [ADR-0033](0033-android-audit.md)

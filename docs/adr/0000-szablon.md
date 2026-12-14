@@ -4,8 +4,9 @@
 > w tabeli w `docs/adr/README.md`. ADR-y są **niemodyfikowalne po zatwierdzeniu** —
 > zmianę decyzji zapisuje się nowym ADR-em, który oznacza poprzedni jako `Zastąpiony przez ADR-YYYY`.
 
-- **Status:** Proponowany | Zatwierdzony | Odrzucony | Zastąpiony przez ADR-YYYY | Wycofany
+- **Status:** Proponowany | Zatwierdzony | Odrzucony | Zastąpiony przez ADR-YYYY
 - **Data:** RRRR-MM-DD
+- **Zweryfikowano z kodem:** RRRR-MM-DD (aktualny stan w `docs/architecture/adr-current-state.md`; opcjonalnie przed audytem)
 - **Decydenci:** <kto podjął decyzję>
 - **Dotyczy:** <linki do plików, issues, innych ADR-ów>
 

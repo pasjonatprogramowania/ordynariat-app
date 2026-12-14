@@ -41,6 +41,9 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 
 ## Indeks
 
+> **Zweryfikowano z kodem:** 2026-12-14 (audyt [#474](https://github.com/pasjonatprogramowania/ordynariat-app/issues/474)).
+> **Aktualny stan każdego ADR-a (0001–0083) i odnotowane rozbieżności:** [`docs/architecture/adr-current-state.md`](../architecture/adr-current-state.md).
+
 | Nr | Tytuł | Status | Data |
 | --- | --- | --- | --- |
 | [0000](0000-szablon.md) | Szablon ADR | — | — |
@@ -77,13 +80,13 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0031](0031-nawigacja-natywne-aplikacje-map.md) | Cel przycisku „Nawiguj" — natywne aplikacje map | Zatwierdzony | 2026-11-06 |
 | [0032](0032-cordova-android.md) | Aplikacja Android przez Cordova | Zatwierdzony | 2026-11-06 |
 | [0033](0033-android-audit.md) | Audyt zgodności wersji Android (Cordova) — bramka jakości i zakres napraw | Zatwierdzony | 2026-11-06 |
-| [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Proponowany | 2026-11-06 |
-| [0035](0035-audyt-bezpieczenstwa.md) | Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw | Proponowany | 2026-11-06 |
-| [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Proponowany | 2026-11-06 |
+| [0034](0034-wielourzadzeniowa-edycja-admina.md) | Wiele urządzeń i współbieżna edycja w panelu organizatora | Zatwierdzony | 2026-11-06 |
+| [0035](0035-audyt-bezpieczenstwa.md) | Audyt bezpieczeństwa przed produkcją — bramka i zakres napraw | Zatwierdzony | 2026-11-06 |
+| [0036](0036-gotowosc-produkcyjna.md) | Gotowość produkcyjna — funkcjonalność i operacje | Zatwierdzony | 2026-11-06 |
 | [0037](0037-rozszerzenie-modelu-map.md) | Trasy mapy i wycofanie `map_points.distance_km` | Zatwierdzony | 2026-11-07 |
 | [0038](0038-zalaczniki-file-upload.md) | Załączniki jako pliki PocketBase (file picker w panelu) | Zatwierdzony | 2026-11-07 |
 | [0039](0039-macierz-wsparcia-przegladarek.md) | Macierz wsparcia przeglądarek (floor Quasara 2.35.2) | Zatwierdzony | 2026-11-07 |
-| [0040](0040-push-fcm-cordova.md) | Push natywny w APK Cordova przez FCM | Proponowany | 2026-11-08 |
+| [0040](0040-push-fcm-cordova.md) | Push natywny w APK Cordova przez FCM | Odrzucony | 2026-11-08 |
 | [0041](0041-opiekun-grupy-jako-relacja.md) | Opiekun grupy jako relacja do uczestnika | Zatwierdzony | 2026-11-08 |
 | [0042](0042-rola-opiekuna-grupy.md) | Rola opiekuna grupy (read-only + aktualności) | Zatwierdzony | 2026-11-08 |
 | [0043](0043-latka-brotli-w-obrazie-nginx.md) | Łatka bezpieczeństwa `brotli-libs` w obrazie nginx | Zatwierdzony | 2026-11-09 |
@@ -104,29 +107,29 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0058](0058-latka-cross-spawn-w-obrazie-node.md) | Łatka `cross-spawn` w obrazie node (etap budowania) | Zatwierdzony | 2026-12-03 |
 | [0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md) | Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline) | Zatwierdzony | 2026-12-03 |
 | [0060](0060-szyfrowanie-e2e-czatu.md) | Szyfrowanie end-to-end wiadomości czatu (WebCrypto, klucz pokoju, odzysk frazą) | Zatwierdzony | 2026-12-04 |
-| [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Proponowany | 2026-12-04 |
-| [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Proponowany | 2026-12-04 |
+| [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Zatwierdzony | 2026-12-04 |
+| [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Zatwierdzony | 2026-12-04 |
 | [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Zatwierdzony | 2026-12-05 |
-| [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Proponowany | 2026-12-05 |
-| [0065](0065-obraz-budowania-node-24-lts.md) | Obraz budowania web/admin na `node:24-alpine` (LTS) | Proponowany | 2026-12-07 |
-| [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Proponowany | 2026-12-05 |
+| [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Zatwierdzony | 2026-12-05 |
+| [0065](0065-obraz-budowania-node-24-lts.md) | Obraz budowania web/admin na `node:24-alpine` (LTS) | Zatwierdzony | 2026-12-07 |
+| [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Zatwierdzony | 2026-12-05 |
 | [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
-| [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Proponowany | 2026-12-05 |
-| [0069](0069-nagrania-format-media-worker-cache-offline.md) | Nagrania: format AAC m4a, konwersja w `media-worker` i cache offline | Proponowany | 2026-12-05 |
+| [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Zatwierdzony | 2026-12-05 |
+| [0069](0069-nagrania-format-media-worker-cache-offline.md) | Nagrania: format AAC m4a, konwersja w `media-worker` i cache offline | Zatwierdzony | 2026-12-05 |
 | [0070](0070-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Zatwierdzony | 2026-12-07 |
-| [0071](0071-rag-v1-indeks-pelnotekstowy.md) | RAG v1 — indeks pełnotekstowy Orama bez embeddingów | Proponowany | 2026-12-06 |
+| [0071](0071-rag-v1-indeks-pelnotekstowy.md) | RAG v1 — indeks pełnotekstowy Orama bez embeddingów | Zatwierdzony | 2026-12-06 |
 | [0072](0072-opiekun-odczyt-kontaktow-pielgrzymki.md) | Opiekun grupy czyta książkę kontaktów pielgrzymki | Zatwierdzony | 2026-12-09 |
-| [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Proponowany | 2026-12-08 |
-| [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Proponowany | 2026-12-08 |
-| [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Proponowany | 2026-12-08 |
+| [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Zatwierdzony | 2026-12-08 |
+| [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Zatwierdzony | 2026-12-08 |
+| [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Zatwierdzony | 2026-12-08 |
 | [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zatwierdzony | 2026-12-09 |
-| [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Proponowany | 2026-12-08 |
-| [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Proponowany | 2026-12-08 |
-| [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Proponowany | 2026-12-08 |
+| [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Zatwierdzony | 2026-12-08 |
+| [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Zatwierdzony | 2026-12-08 |
+| [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Zatwierdzony | 2026-12-08 |
 | [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zatwierdzony | 2026-12-13 |
-| [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Proponowany | 2026-12-11 |
-| [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Proponowany | 2026-12-11 |
-| [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Proponowany | 2026-12-13 |
+| [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Zatwierdzony | 2026-12-11 |
+| [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Zatwierdzony | 2026-12-11 |
+| [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Zatwierdzony | 2026-12-13 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
@@ -163,8 +166,31 @@ i nie wolno ich implementować „przy okazji" (AGENTS.md § 2.1, YAGNI).
 | Przechowywanie treści jako markdown zamiast HTML | R-07 („Ryzyka"): rich text w bazie to dług (XSS, pokusa `v-html`); zmiana formatu treści wymaga decyzji | R-07; przed pierwszym użyciem (nie blokuje v1) | zespół R-07 |
 | Litestream / replikacja ciągła | ADR-0011 pkt 3 wspomina Litestream jako opcję; decyzja wymaga porównania z backupem dwuwariantowym (Backups API + kopia wolumenu) | D-15; przed pierwszym użyciem (nie blokuje v1) | zespół D-15 |
 | MFA dla organizatorów | `docs/architecture/rodo.md` § 7.1 wymienia jako dług: przejęcie skrzynki organizatora = dostęp do listy uczestników, a OTP jest jedynym czynnikiem | przed pierwszym użyciem (nie blokuje v1) | właściciel produktu |
+| Nowy wygląd i stylizacja UI (rekompozycja ADR-0015) | Paleta `#34474D`/`#D2D1CB`/`#D9D8D2`, `border-radius` 12–16 px oraz `quasar-surfaces.css` zastąpiły zapisy z ADR-0015 bez osobnego ADR-a | #498 | zespół UI |
+| Samoobsługowe RODO (rekompozycja ADR-0010 § 5) | `gdpr.pb.js` i `gdprRepo.ts` wdrożyły eksport/usunięcie mimo zakazu samoobsługi w ADR-0010; do uzgodnienia z `AccountView.vue` | #495, #498 | zespół API/web |
+| Proweniencja i 18 pól licencyjnych (ADR-0018) | Formalny ADR zastępujący notę z 2026-11-07 oraz niespójność `SongFormDialog` vs `PrayerFormDialog` | #496, #498 | zespół treści/admin |
+| Formalne wycofanie toru Android/Cordova (`[LEGACY]`) | Zastąpienie ADR-0032, ADR-0033 i ADR-0040 stanem faktycznym z CI i `src-cordova/` | #498 | zespół mobile/CI |
+| Konta demo w produkcji i wydaniach (korekta ADR-0047) | Kod (`demoLogin.pb.js`, `build-mobile.mjs`, `release.yml`) przywrócił blokadę demo na produkcji wbrew ADR-0047 | #498 | zespół bezpieczeństwa |
+| Uprawnienia Claude Code (korekta ADR-0076) | `master` i `claude-settings.test.mjs` wymuszają brak sekcji `allow` w `.claude/settings.json` | #498 | właściciel repozytorium |
 
 > **Zrealizowane poza tabelą:** powiadomienia push (ADR-0012, C-03) — hook `apps/api/hooks/pushNotifications.pb.js`, worker `apps/push-worker` i migracja `1751001000_push_notifications.js` istnieją; temat nie jest kandydatem na nowy ADR.
+
+## Utrzymanie aktualności ADR-ów
+
+### Kiedy errata w `adr-current-state.md`, a kiedy nowy ADR
+
+| Sytuacja | Co robisz | Czego NIE robisz |
+| --- | --- | --- |
+| **Drift faktograficzny** (zmiana wersji paczki, ścieżki pliku, progu liczbowego, nazwy kolumny/kolekcji przy zachowaniu tej samej decyzji) | Aktualizujesz wiersz w [`adr-current-state.md`](../architecture/adr-current-state.md) i datę `Zweryfikowano`, ewentualnie dopisujesz przypis/erratę nawigacyjną. | Nie przepisujesz po cichu treści zatwierdzonego ADR-a. |
+| **Zmiana decyzji** (wybór innej technologii, zniesienie lub dodanie ograniczenia bezpieczeństwa, zmiana kontraktu API/reguł) | Tworzysz nowy `docs/adr/NNNN-temat.md` **przed** kodem, oznaczasz stary ADR jako `Zastąpiony przez ADR-NNNN` i aktualizujesz [`adr-current-state.md`](../architecture/adr-current-state.md). | Nie chowasz zmiany decyzji w opisie PR ani w sekcji erraty. |
+| **Wycofanie funkcji / toru** | Dodajesz nowy ADR wycofujący (albo oznaczasz w indeksie jako `Odrzucony` / `Zastąpiony przez ADR-NNNN`) oraz wpisujesz stan `Wycofany` w [`adr-current-state.md`](../architecture/adr-current-state.md). | Nie usuwasz pliku ADR-a i nie zostawiasz luki w numeracji. |
+
+### Checklista dla przyszłych PR
+
+1. Sprawdź w [`adr-current-state.md`](../architecture/adr-current-state.md), czy zmieniany moduł ma powiązany ADR.
+2. Gdy zmiana wprowadza tylko drift faktograficzny → zaktualizuj wpis w `adr-current-state.md` w tym samym PR.
+3. Gdy zmiana odwraca lub modyfikuje decyzję → dodaj osobny commit `docs(adr): ...` z nowym ADR-em przed implementacją.
+4. Przed pushem uruchom `node scripts/check-adr-index.mjs`, `npm run docs:check` oraz `npm run format:check`.
 
 ## Jak zgłosić nowy ADR w cyklu pracy
 
@@ -203,3 +229,4 @@ git commit -m "docs(adr): 0011 moj temat"
 - Zasady pracy agentów: [`AGENTS.md`](../../AGENTS.md)
 - Zasady pracy ludzi: [`CONTRIBUTING.md`](../../CONTRIBUTING.md)
 - Opis architektury: [`docs/architecture/`](../architecture/README.md)
+- Aktualny stan ADR-ów w kodzie: [`docs/architecture/adr-current-state.md`](../architecture/adr-current-state.md)
