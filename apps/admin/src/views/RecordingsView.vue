@@ -7,12 +7,15 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify, useQuasar } from 'quasar'
 import type { Recording, RecordingCategory } from '@ordynariat/shared'
+import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
+import ReorderDialog from '@/components/ReorderDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import { uploadRecordings } from '@/features/recordings/uploadRecordings'
+import { moveItem, nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 
 /** Co ile sekund odświeżać listę, gdy któreś nagranie czeka na konwersję lub jest w toku. */
 const POLL_INTERVAL_MS = 5000
@@ -70,8 +73,24 @@ const bulkBusy = ref(false)
 const byOrder = (a: { sortOrder?: number }, b: { sortOrder?: number }): number =>
   (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
 
+type RecordingCategoryItem = RecordingCategory & ReorderItem
+
+const reorderCategories = computed<RecordingCategoryItem[]>(() =>
+  categories.value.map((category) => ({ ...category, label: category.name })),
+)
+const canReorderCategories = computed(
+  () =>
+    canEdit.value &&
+    (isSuperadmin.value || categories.value.every((category) => Boolean(category.pilgrimage))),
+)
+const recordingsReorderOpen = ref(false)
+const recordingsReorderSaving = ref(false)
+const reorderRecordingItems = computed<ReorderItem[]>(() =>
+  recordings.value.map((item) => ({ id: item.id, label: item.title })),
+)
+
 const recordings = computed<Recording[]>(() =>
-  [...(recordingsByCategory.value[selectedCategoryId.value ?? ''] ?? [])].sort(byOrder),
+  sortByOrder(recordingsByCategory.value[selectedCategoryId.value ?? ''] ?? [], byOrder),
 )
 
 const countOf = (categoryId: string): number => recordingsByCategory.value[categoryId]?.length ?? 0
@@ -271,10 +290,52 @@ const moveRecording = (index: number, direction: -1 | 1): Promise<void> =>
     adminRepos.recordings.updateRecording(id, { sortOrder }, { expectedUpdatedAt }),
   )
 
-const moveCategory = (index: number, direction: -1 | 1): Promise<void> =>
-  swapWithNeighbour(categories.value, index, direction, (id, sortOrder, expectedUpdatedAt) =>
-    adminRepos.recordings.updateCategory(id, { sortOrder }, { expectedUpdatedAt }),
-  )
+const onMoveCategory = async (id: string, toIndex: number): Promise<void> => {
+  if (!canReorderCategories.value || sortBusy.value) return
+  const prev = categories.value
+  const next = moveItem(prev, id, toIndex)
+  if (next.every((item, index) => item.id === prev[index]?.id)) return
+  categories.value = next
+  sortBusy.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (itemId, sortOrder, expectedUpdatedAt) =>
+      adminRepos.recordings.updateCategory(itemId, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      notify('negative', t('reorder.failed'))
+      await loadAll(true)
+      return
+    }
+    notify('positive', t('reorder.saved'))
+    await loadAll(true)
+  } finally {
+    sortBusy.value = false
+  }
+}
+
+const saveRecordingsOrder = async (orderedIds: string[]): Promise<void> => {
+  if (!canManageRecordings.value || recordingsReorderSaving.value) return
+  const prev = recordings.value
+  const byId = new Map(prev.map((item) => [item.id, item]))
+  const next = orderedIds.map((id) => byId.get(id)).filter((item): item is Recording => Boolean(item))
+  if (next.length !== prev.length) return
+  recordingsReorderSaving.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (itemId, sortOrder, expectedUpdatedAt) =>
+      adminRepos.recordings.updateRecording(itemId, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      notify('negative', t('reorder.failed'))
+      await loadAll(true)
+      return
+    }
+    recordingsReorderOpen.value = false
+    notify('positive', t('reorder.saved'))
+    await loadAll(true)
+  } finally {
+    recordingsReorderSaving.value = false
+  }
+}
 
 const retry = async (recording: Recording): Promise<void> => {
   const result = await adminRepos.recordings.retry(recording.id)
@@ -359,9 +420,8 @@ const upload = async (): Promise<void> => {
   if (!categoryId || pendingFiles.value.length === 0) return
   uploading.value = true
   try {
-    const nextSortOrder = recordings.value.reduce((max, r) => Math.max(max, (r.sortOrder ?? 0) + 1), 0)
     const outcomes = await uploadRecordings(adminRepos.recordings, categoryId, pendingFiles.value, {
-      nextSortOrder,
+      nextSortOrder: nextSortOrder(recordings.value),
     })
     const failedOutcomes = outcomes.filter((outcome) => outcome.status === 'failed')
     notify(
@@ -437,79 +497,73 @@ onBeforeUnmount(() => {
         <p v-if="!loading && categories.length === 0" class="text-body2 text-grey-7">
           {{ t('recordings.noCategories') }}
         </p>
-        <q-list bordered separator data-testid="admin-recording-categories">
-          <q-item
-            v-for="(category, index) in categories"
-            :key="category.id"
-            :active="category.id === selectedCategoryId"
-            :data-testid="`admin-recording-category-${category.id}`"
+        <p
+          v-if="canReorderCategories && categories.length > 1"
+          class="text-body2 text-grey-7 q-mb-xs"
+          data-testid="admin-recording-categories-reorder-hint"
+        >
+          {{ t('reorder.hint') }}
+        </p>
+        <q-list v-if="categories.length > 0" bordered separator data-testid="admin-recording-categories">
+          <ReorderList
+            :items="reorderCategories"
+            test-id-prefix="admin-recording-category-reorder"
+            separator
+            :readonly="!canReorderCategories"
+            :disabled="sortBusy"
+            :move-up-label="(item: RecordingCategoryItem) => t('reorder.moveUp', { title: item.label })"
+            :move-down-label="(item: RecordingCategoryItem) => t('reorder.moveDown', { title: item.label })"
+            @move="onMoveCategory"
           >
-            <q-item-section>
-              <q-btn
-                flat
-                no-caps
-                align="left"
-                class="category-select full-width touch-target"
-                :aria-pressed="category.id === selectedCategoryId ? 'true' : 'false'"
-                :data-testid="`admin-recording-category-select-${category.id}`"
-                @click="selectedCategoryId = category.id"
-              >
-                <span class="column items-start">
-                  <span class="text-body1">{{ category.name }}</span>
-                  <span class="text-caption">
-                    {{ t('recordings.categoryCount', { count: countOf(category.id) }, countOf(category.id)) }}
+            <template #default="{ item }">
+              <div :data-testid="`admin-recording-category-${item.id}`">
+                <q-btn
+                  flat
+                  no-caps
+                  align="left"
+                  class="category-select full-width touch-target"
+                  :color="item.id === selectedCategoryId ? 'primary' : undefined"
+                  :aria-pressed="item.id === selectedCategoryId ? 'true' : 'false'"
+                  :data-testid="`admin-recording-category-select-${item.id}`"
+                  @click="selectedCategoryId = item.id"
+                >
+                  <span class="column items-start">
+                    <span class="text-body1">{{ item.name }}</span>
+                    <span class="text-caption">
+                      {{ t('recordings.categoryCount', { count: countOf(item.id) }, countOf(item.id)) }}
+                    </span>
                   </span>
-                </span>
-              </q-btn>
-            </q-item-section>
-            <q-item-section v-if="canManageCategory(category)" side>
-              <div class="row">
-                <q-btn
-                  flat
-                  round
-                  class="touch-target"
-                  icon="mdi-chevron-up"
-                  :disable="index === 0"
-                  :aria-label="t('recordings.moveUp')"
-                  :data-testid="`admin-recording-category-move-up-${category.id}`"
-                  @click.stop="moveCategory(index, -1)"
-                />
-                <q-btn
-                  flat
-                  round
-                  class="touch-target"
-                  icon="mdi-chevron-down"
-                  :disable="index === categories.length - 1"
-                  :aria-label="t('recordings.moveDown')"
-                  :data-testid="`admin-recording-category-move-down-${category.id}`"
-                  @click.stop="moveCategory(index, 1)"
-                />
+                </q-btn>
+              </div>
+            </template>
+            <template #actions="{ item }">
+              <template v-if="canManageCategory(item)">
                 <q-btn
                   flat
                   round
                   class="touch-target"
                   icon="mdi-pencil-outline"
                   :aria-label="t('recordings.renameCategory')"
-                  :data-testid="`admin-recording-category-edit-${category.id}`"
-                  @click.stop="openCategoryDialog(category)"
+                  :data-testid="`admin-recording-category-edit-${item.id}`"
+                  @click.stop="openCategoryDialog(item)"
                 />
                 <q-btn
                   flat
                   round
                   class="touch-target"
                   icon="mdi-delete-outline"
-                  :disable="countOf(category.id) > 0"
+                  :disable="countOf(item.id) > 0"
                   :aria-label="
-                    countOf(category.id) > 0
-                      ? t('recordings.deleteCategoryBlocked', { count: countOf(category.id) })
+                    countOf(item.id) > 0
+                      ? t('recordings.deleteCategoryBlocked', { count: countOf(item.id) })
                       : t('recordings.deleteCategory')
                   "
-                  :data-testid="`admin-recording-category-delete-${category.id}`"
-                  @click.stop="categoryDeleteTarget = category"
+                  :data-testid="`admin-recording-category-delete-${item.id}`"
+                  @click.stop="categoryDeleteTarget = item"
                 />
-              </div>
-            </q-item-section>
-          </q-item>
+              </template>
+            </template>
+          </ReorderList>
         </q-list>
       </section>
 
@@ -545,12 +599,24 @@ onBeforeUnmount(() => {
           {{ t('recordings.sharedSuperadminOnly') }}
         </q-banner>
 
-        <div v-if="canManageRecordings && isGrid" class="row items-center q-mb-sm">
+        <div class="row items-center justify-between q-gutter-sm q-mb-sm">
           <q-checkbox
+            v-if="canManageRecordings && isGrid"
             v-model="allSelected"
             :label="t('common.selectAll')"
             style="min-height: 44px"
             data-testid="admin-recordings-select-all"
+          />
+          <q-btn
+            v-if="canManageRecordings && recordings.length > 1"
+            outline
+            no-caps
+            color="primary"
+            icon="mdi-swap-vertical"
+            class="touch-target"
+            :label="t('reorder.button')"
+            data-testid="admin-recordings-reorder-open"
+            @click="recordingsReorderOpen = true"
           />
         </div>
 
@@ -843,6 +909,14 @@ onBeforeUnmount(() => {
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <ReorderDialog
+      v-model="recordingsReorderOpen"
+      :title="t('reorder.title')"
+      :items="reorderRecordingItems"
+      :saving="recordingsReorderSaving"
+      @save="saveRecordingsOrder"
+    />
   </div>
 </template>
 

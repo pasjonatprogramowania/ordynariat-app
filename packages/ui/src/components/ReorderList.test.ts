@@ -1,12 +1,8 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { QBtn, QIcon, QItem, QItemSection, QList, Quasar } from 'quasar'
-import { createI18n } from 'vue-i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import pl from '@/locales/pl.json'
-import ReorderList from '../ReorderList.vue'
-
-const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
+import ReorderList from './ReorderList.vue'
 
 const items = [
   { id: 'a', label: 'Alfa' },
@@ -23,8 +19,8 @@ afterEach(() => {
 
 const mockRowGeometry = (): void => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const testId = this.getAttribute('data-testid') ?? ''
-    const index = ['a', 'b', 'c'].findIndex((id) => testId === `reorder-row-${id}`)
+    const id = this.getAttribute('data-reorder-id') ?? ''
+    const index = ['a', 'b', 'c'].findIndex((rowId) => rowId === id)
     const top = index < 0 ? 0 : index * ROW_STEP
     return {
       top,
@@ -40,38 +36,41 @@ const mockRowGeometry = (): void => {
   })
 }
 
-const mountList = () =>
+const mountList = (extraProps: Record<string, unknown> = {}) =>
   mount(ReorderList, {
-    props: { items },
+    props: { items, ...extraProps },
     slots: {
+      prepend: ({ item }: { item: { id: string } }) => h('span', { class: 'prepend' }, item.id),
       default: ({ item }: { item: { label: string } }) => h('span', { class: 'content' }, item.label),
+      actions: ({ item }: { item: { id: string } }) =>
+        h('button', { 'data-testid': `act-${item.id}` }, 'Edytuj'),
     },
     global: {
-      plugins: [Quasar, i18n],
+      plugins: [Quasar],
       components: { QBtn, QIcon, QItem, QItemSection, QList },
     },
   })
 
 const rowIds = (wrapper: ReturnType<typeof mountList>): string[] =>
-  wrapper
-    .findAll('[data-testid^="reorder-row-"]')
-    .map((row) => (row.attributes('data-testid') ?? '').replace('reorder-row-', ''))
+  wrapper.findAll('[data-reorder-id]').map((row) => row.attributes('data-reorder-id') ?? '')
 
-describe('ReorderList - lista z uchwytem (ADR-0074)', () => {
-  it('pokazuje wiersze w kolejności items', () => {
+describe('ReorderList - lista z uchwytem (ADR-0074, #500)', () => {
+  it('pokazuje wiersze w kolejności items oraz obsługuje sloty prepend/default/actions', () => {
     const wrapper = mountList()
     expect(rowIds(wrapper)).toEqual(['a', 'b', 'c'])
     expect(wrapper.get('[data-testid="reorder-row-b"] .content').text()).toBe('Beta')
+    expect(wrapper.get('[data-testid="reorder-row-b"] .prepend').text()).toBe('b')
+    expect(wrapper.get('[data-testid="act-b"]').text()).toBe('Edytuj')
   })
 
-  it('uchwyt jest ukryty przed czytnikiem i poza kolejnością Tab (sterowanie klawiaturą = przyciski)', () => {
+  it('uchwyt jest ukryty przed czytnikiem i poza kolejnością Tab', () => {
     const wrapper = mountList()
     const handle = wrapper.get('[data-testid="reorder-handle-b"]')
     expect(handle.attributes('aria-hidden')).toBe('true')
     expect(handle.attributes('tabindex')).toBe('-1')
   })
 
-  it('przyciski góra / dół mają etykietę z nazwą zakładki dla czytnika ekranu', () => {
+  it('przyciski góra / dół mają etykietę z nazwą wiersza dla czytnika ekranu', () => {
     const wrapper = mountList()
     expect(wrapper.get('[data-testid="reorder-up-b"]').attributes('aria-label')).toBe('Przesuń w górę: Beta')
     expect(wrapper.get('[data-testid="reorder-down-b"]').attributes('aria-label')).toBe('Przesuń w dół: Beta')
@@ -96,11 +95,22 @@ describe('ReorderList - lista z uchwytem (ADR-0074)', () => {
     expect(wrapper.get('[data-testid="reorder-down-a"]').attributes('aria-disabled')).not.toBe('true')
   })
 
+  it('readonly ukrywa uchwyt i strzałki, a disabled blokuje przesuwanie', async () => {
+    const readOnlyWrapper = mountList({ readonly: true })
+    expect(readOnlyWrapper.find('[data-testid="reorder-handle-a"]').exists()).toBe(false)
+    expect(readOnlyWrapper.find('[data-testid="reorder-up-b"]').exists()).toBe(false)
+    expect(readOnlyWrapper.find('[data-testid="act-a"]').exists()).toBe(true)
+
+    const disabledWrapper = mountList({ disabled: true })
+    expect(disabledWrapper.get('[data-testid="reorder-up-b"]').attributes('aria-disabled')).toBe('true')
+    await disabledWrapper.get('[data-testid="reorder-up-b"]').trigger('click')
+    expect(disabledWrapper.emitted('move')).toBeUndefined()
+  })
+
   it('przeciągnięcie uchwytem w dół emituje move na nowy indeks', async () => {
     mockRowGeometry()
     const wrapper = mountList()
     const handle = wrapper.get('[data-testid="reorder-handle-a"]')
-    // Środek „Alfa” to 22 px; przesunięcie o 70 px stawia go za „Betą” (środek 82 px).
     await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
     await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
     await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
@@ -149,30 +159,19 @@ describe('ReorderList - lista z uchwytem (ADR-0074)', () => {
     await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
     await handle.trigger('pointermove', { clientY: 120, pointerId: 1 })
     await handle.trigger('pointercancel', { clientY: 120, pointerId: 1 })
-    // Po anulowaniu stan gestu jest wyczyszczony: późne pointerup nie emituje move.
     await handle.trigger('pointerup', { clientY: 120, pointerId: 1 })
     expect(wrapper.emitted('move')).toBeUndefined()
   })
 
-  it('pointerup z innego palca nie kończy gestu; właściwy pointerup emituje move', async () => {
-    mockRowGeometry()
-    const wrapper = mountList()
-    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
-    await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
-    await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
-    await handle.trigger('pointerup', { clientY: 22, pointerId: 2 })
-    expect(wrapper.emitted('move')).toBeUndefined()
-    await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
-    expect(wrapper.emitted('move')).toEqual([['a', 1]])
-  })
-
-  it('pointercancel z innego palca nie anuluje gestu', async () => {
+  it('pointerup i pointercancel z innego palca nie kończą ani nie anulują gestu', async () => {
     mockRowGeometry()
     const wrapper = mountList()
     const handle = wrapper.get('[data-testid="reorder-handle-a"]')
     await handle.trigger('pointerdown', { clientY: 22, pointerId: 1 })
     await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
     await handle.trigger('pointercancel', { clientY: 92, pointerId: 2 })
+    await handle.trigger('pointerup', { clientY: 22, pointerId: 2 })
+    expect(wrapper.emitted('move')).toBeUndefined()
     await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
     expect(wrapper.emitted('move')).toEqual([['a', 1]])
   })
@@ -204,7 +203,7 @@ const mountReordering = () => {
   })
   return mount(Harness, {
     attachTo: document.body,
-    global: { plugins: [Quasar, i18n], components: { QBtn, QIcon, QItem, QItemSection, QList } },
+    global: { plugins: [Quasar], components: { QBtn, QIcon, QItem, QItemSection, QList } },
   })
 }
 

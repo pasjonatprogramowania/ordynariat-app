@@ -8,6 +8,8 @@ import {
   EventsRepository,
   FavoritesRepository,
   FeedbackRepository,
+  GroupsRepository,
+  MapRoutesRepository,
   NewsRepository,
   ParticipantsRepository,
   PeopleRepository,
@@ -1178,5 +1180,31 @@ describe('drive_links', () => {
     if (result.ok) expect(result.data).toHaveLength(201)
     expect(calls).toHaveLength(2)
     expect(new URL(calls[1]?.url ?? '').searchParams.get('page')).toBe('2')
+  })
+})
+
+describe('domyślne sortowanie po sort_order (#500)', () => {
+  it('dodaje domyślny sort po sort_order i pozwala go nadpisać', async () => {
+    const { calls } = installFetch(() => listBody([]))
+    const pb = client()
+
+    await new SongsRepository(pb).page('p1')
+    await new PrayersRepository(pb).page('p1')
+    await new EventsRepository(pb).list('p1')
+    await new MapRoutesRepository(pb).list('p1')
+    await new PeopleRepository(pb).list('p1')
+    await new GroupsRepository(pb).list('p1')
+    await new SongsRepository(pb).page('p1', { sort: 'title' })
+
+    const sorts = calls.map((call) => new URL(call.url).searchParams.get('sort'))
+    expect(sorts).toEqual([
+      'sort_order,title',
+      'sort_order,title',
+      'sort_order,starts_at',
+      'sort_order,name',
+      'sort_order,name',
+      'sort_order,name',
+      'title',
+    ])
   })
 })

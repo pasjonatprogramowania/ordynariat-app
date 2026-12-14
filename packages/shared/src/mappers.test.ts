@@ -206,6 +206,21 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.isPublished).toBe(false)
   })
 
+  it('mapuje pieśń z tags: null na undefined (nie odrzuca rekordu z PocketBase)', () => {
+    const result = toSong({
+      id: 's-null-tags',
+      pilgrimage: 'p1',
+      slug: 'null-tags',
+      title: 'Pieśń bez tagów',
+      tags: null,
+      lines: [{ text: 'Zwrotka', chords: '' }],
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.tags).toBeUndefined()
+  })
+
   it('mapuje proweniencję pieśni i domyślnie ustawia unknown', () => {
     const result = toSong({
       id: 's1',

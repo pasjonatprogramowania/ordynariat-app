@@ -221,7 +221,8 @@ export const pilgrimageFormSchema = z.object({
   contactEmail: emailSchema.optional(),
   privacyPolicyUrl: httpUrl('validation.sourceUrl'),
   collectPesel: z.boolean().default(false),
-  retentionMonths: z.number({ error: 'validation.retentionMonths' }).default(12),
+  // Przesunięcie czystki danych w miesiącach ponad `end_date + 14 dni` (ADR-0085).
+  retentionMonths: z.number({ error: 'validation.retentionMonths' }).default(0),
   icalToken: z.string().optional(),
 })
 export type PilgrimageFormInput = z.infer<typeof pilgrimageFormSchema>

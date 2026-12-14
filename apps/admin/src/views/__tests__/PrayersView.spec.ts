@@ -480,4 +480,41 @@ describe('PrayersView - eksport CSV', () => {
     expect(downloadCsv).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('zmiana kolejności modlitw przez ReorderDialog zapisuje spójne sortOrder', async () => {
+    repos.prayers.page.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...prayer('p1', 'Ojcze nasz'), sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z' },
+          { ...prayer('p2', 'Zdrowaś'), sortOrder: 1, updatedAt: '2026-12-01T00:00:00Z' },
+        ],
+        page: 1,
+        perPage: 10,
+        totalItems: 2,
+        totalPages: 1,
+      },
+    })
+    repos.prayers.update.mockResolvedValue({ ok: true, data: prayer('p1', 'Ojcze nasz') })
+    const wrapper = await mountPrayers()
+
+    await wrapper.find('[data-testid="admin-prayers-reorder-open"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-up-p2"]') as HTMLElement | null)?.click()
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-save"]') as HTMLElement | null)?.click()
+    await flushPromises()
+
+    expect(repos.prayers.update).toHaveBeenCalledWith(
+      'p2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.prayers.update).toHaveBeenCalledWith(
+      'p1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    wrapper.unmount()
+  })
 })

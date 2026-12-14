@@ -174,9 +174,17 @@ const mapRoutesLayer = L.layerGroup()
 
 const mapRoutes = ref<MapRoute[]>([])
 
-/** Tylko opublikowane trasy przy opublikowanej pielgrzymce. */
+/** Tylko opublikowane trasy przy opublikowanej pielgrzymce, zgodnie z kolejnością z panelu. */
 const publishedRoutes = computed(() =>
-  pilgrimage.active?.status === 'published' ? mapRoutes.value.filter((route) => route.isPublished) : [],
+  pilgrimage.active?.status === 'published'
+    ? mapRoutes.value
+        .filter((route) => route.isPublished)
+        .sort(
+          (a, b) =>
+            (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+            a.name.localeCompare(b.name, 'pl'),
+        )
+    : [],
 )
 
 /** Trasy ładujemy bezpośrednio - store biblioteki nie zna kolekcji `map_routes`. */

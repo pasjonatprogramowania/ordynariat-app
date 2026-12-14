@@ -1,16 +1,20 @@
 /**
- * Czysta logika retencji (R-03) - testowana bez bazy (ADR-0006 pkt 1).
+ * Czysta logika retencji (ADR-0085) - testowana bez bazy (ADR-0006 pkt 1).
  *
  * Hook PocketBase nie może importować TypeScript, więc tę samą regułę
- * (koniec pielgrzymki + retention_months, maks. 12) powtarza w JS.
+ * (koniec pielgrzymki + 14 dni + przesunięcie retention_months, maks. 12)
+ * powtarza w JS (`apps/api/hooks/lib/retention.js`).
  * Ten plik jest kontraktem i źródłem przypadku brzegowego.
  */
 import type { RetentionScope } from '../types.js'
 
-export const DEFAULT_RETENTION_MONTHS = 12
+/** Dni po `end_date`, po których dane pielgrzymki są czyszczone. */
+export const RETENTION_DAYS_AFTER_END = 14
+/** `retention_months`: przesunięcie czystki w miesiącach (0 = standard). */
+export const DEFAULT_RETENTION_MONTHS = 0
 export const MAX_RETENTION_MONTHS = 12
-export const ACCESS_LOG_RETENTION_MONTHS = 12
-export const EMAIL_QUEUE_RETENTION_DAYS = 90
+export const ACCESS_LOG_RETENTION_DAYS = 14
+export const EMAIL_QUEUE_RETENTION_DAYS = 14
 
 export interface RetentionPilgrimage {
   id: string
@@ -60,7 +64,8 @@ export const addDaysUtc = (date: Date, days: number): Date => {
 
 /**
  * Wylicza zakres retencji. Nie usuwa niczego - zwraca identyfikatory i ostrzeżenia.
- * `retention_months` > 12 jest odrzucane (przycinane do 12) i raportowane.
+ * Termin: `end_date + 14 dni + retention_months`; przesunięcie > 12 jest
+ * przycinane do 12 i raportowane.
  */
 export function computeDueRecords(source: RetentionSource, now: Date): RetentionScope {
   const warnings: string[] = []
@@ -83,7 +88,7 @@ export function computeDueRecords(source: RetentionSource, now: Date): Retention
       months = MAX_RETENTION_MONTHS
     }
     if (months < 0) months = 0
-    const dueAt = addMonthsUtc(end, months)
+    const dueAt = addMonthsUtc(addDaysUtc(end, RETENTION_DAYS_AFTER_END), months)
     if (now.getTime() > dueAt.getTime()) {
       pilgrimageIds.push(pilgrimage.id)
       duePilgrimage.add(pilgrimage.id)
@@ -94,7 +99,7 @@ export function computeDueRecords(source: RetentionSource, now: Date): Retention
     .filter((participant) => duePilgrimage.has(participant.pilgrimage))
     .map((participant) => participant.id)
 
-  const accessCutoff = addMonthsUtc(now, -ACCESS_LOG_RETENTION_MONTHS).getTime()
+  const accessCutoff = addDaysUtc(now, -ACCESS_LOG_RETENTION_DAYS).getTime()
   const accessLogIds = source.accessLogs
     .filter((record) => {
       const created = toDate(record.createdAt)
@@ -129,12 +134,3 @@ export function computeDueRecords(source: RetentionSource, now: Date): Retention
     warnings,
   }
 }
-
-/** Idempotencja: ten sam zakres = ten sam skrót (bez daty wykonania). */
-export const scopeHashInput = (scope: RetentionScope): string =>
-  JSON.stringify({
-    p: [...scope.participantIds].sort(),
-    a: [...scope.accessLogIds].sort(),
-    e: [...scope.emailMessageIds].sort(),
-    g: [...scope.pilgrimageIds].sort(),
-  })

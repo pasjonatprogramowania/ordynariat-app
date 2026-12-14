@@ -20,6 +20,8 @@ const B = await ensureTestServer({
     OTP_COOLDOWN_SECONDS: '0',
     // Mechanizm limitu godzinowego testujemy małym progiem (domyślnie 60, ADR-0056).
     OTP_MAX_PER_HOUR: '5',
+    // #289: test współbieżny nie może zależeć od limitera IP (dozwolone tylko przy APP_ENV=test).
+    PB_RATE_LIMITS_DISABLED: '1',
   },
 })
 after(() => B.cleanup())
@@ -130,4 +132,34 @@ test('limity — szóste żądanie w godzinie to 429, wierszy jest 5 (B-08)', as
   })
   assert.equal(r6.status, 429)
   assert.equal(await countOtpRows(B.base, email), 5)
+})
+
+// #289: sprawdzenie limitu i zapis licznika muszą być atomowe. Równoległe
+// żądania nie mogą razem zobaczyć „brak wysyłki” i przejść ponad limit.
+const requestOtp = (base, email) =>
+  fetch(`${base}/api/collections/users/request-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  }).then((r) => r.status)
+
+test('limity NEGATYWNY — 40 równoległych żądań przy limicie 5/h: przechodzą dokładnie 4 po pierwszym (#289)', async () => {
+  // Trzy rundy: pojedyncza runda bywa szczęśliwie sekwencyjna, wyścig widać statystycznie.
+  for (let round = 0; round < 3; round++) {
+    const email = `lim-par-h${round}-${uid()}@example.com`
+    // Pierwsze żądanie zakłada konto, żeby wyścig dotyczył limitu, nie rejestracji.
+    assert.equal(await requestOtp(B.base, email), 200)
+    const statuses = await Promise.all(Array.from({ length: 40 }, () => requestOtp(B.base, email)))
+    const ok = statuses.filter((s) => s === 200).length
+    assert.equal(ok, 4, `runda ${round}: przeszło ${ok} z 40 równoległych`)
+    assert.equal(await countOtpRows(B.base, email), 5)
+  }
+})
+
+test('limity NEGATYWNY — 40 równoległych żądań w oknie 60 s: przechodzi najwyżej jedno (#289)', async () => {
+  const email = `lim-par-c-${uid()}@example.com`
+  const statuses = await Promise.all(Array.from({ length: 40 }, () => requestOtp(A.base, email)))
+  const ok = statuses.filter((s) => s === 200).length
+  assert.ok(ok <= 1, `przeszło ${ok} z 40 równoległych: ${statuses.join(',')}`)
+  assert.ok((await countOtpRows(A.base, email)) <= 1, 'więcej niż jeden wiersz licznika w oknie 60 s')
 })

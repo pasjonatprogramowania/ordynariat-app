@@ -21,6 +21,7 @@ const props = defineProps<{
   person?: Person | null
   /** Widok z jedną aktywną pielgrzymką (Kontakty): nowa osoba trafia tylko do niej, bez wyboru innych. */
   lockTarget?: boolean
+  defaultSortOrder?: number
 }>()
 
 const emit = defineEmits<{
@@ -43,7 +44,6 @@ const role = ref('')
 const phone = ref('')
 const email = ref('')
 const notes = ref('')
-const sortOrder = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
@@ -57,7 +57,6 @@ watch(
     phone.value = person?.phone ?? ''
     email.value = person?.email ?? ''
     notes.value = person?.notes ?? ''
-    sortOrder.value = person?.sortOrder ?? null
     if (!person) targets.value = [props.pilgrimageId]
     else targets.value = []
     errors.value = {}
@@ -78,7 +77,7 @@ const save = async (): Promise<void> => {
     phone: phone.value.trim() || undefined,
     email: email.value.trim() || undefined,
     notes: notes.value.trim() || undefined,
-    sortOrder: sortOrder.value ?? undefined,
+    sortOrder: props.person?.sortOrder ?? props.defaultSortOrder,
   })
   if (!parsed.success) {
     const next: Record<string, string> = {}
@@ -200,16 +199,6 @@ const save = async (): Promise<void> => {
           stack-label
           :error="Boolean(errors.notes)"
           :error-message="errors.notes"
-        />
-        <q-input
-          v-model.number="sortOrder"
-          type="number"
-          :label="t('common.sortOrder')"
-          outlined
-          stack-label
-          clearable
-          :error="Boolean(errors.sortOrder)"
-          :error-message="errors.sortOrder"
         />
       </q-card-section>
 

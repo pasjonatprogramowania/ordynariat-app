@@ -517,7 +517,7 @@ export const toSong = (record: unknown): Result<Song> => {
     title: raw.title,
     author: text(raw.author),
     category: text(raw.category),
-    tags: raw.tags,
+    tags: raw.tags ?? undefined,
     youtubeUrl: text(raw.youtube_url),
     lines,
     sortOrder: number(raw.sort_order),

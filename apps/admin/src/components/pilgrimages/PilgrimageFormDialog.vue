@@ -127,7 +127,7 @@ const save = async (): Promise<void> => {
 
   busy.value = true
   try {
-    // Tworzenie: defaulty collectPesel/retentionMonths ze schematu zod (false/12).
+    // Tworzenie: defaulty collectPesel/retentionMonths ze schematu zod (false/0).
     // Edycja: zachowaj wartości historyczne rekordu - formularz ich nie pokazuje
     // (semantyka update bez zmian: nadal pełny obiekt, bez resetu do defaultów).
     const payload = { ...parsed.data }
