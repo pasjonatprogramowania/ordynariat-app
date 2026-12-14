@@ -85,7 +85,7 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
       lines: [{ text: 'Zwrotka A', chords: '' }],
       is_published: false,
       sort_order: -100,
-      license_status: 'own',
+      license_status: 'unknown',
     })
     songBId = await createRecord(request, headers, 'songs', {
       pilgrimage: pilgrimage.id,
@@ -96,7 +96,7 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
       lines: [{ text: 'Zwrotka B', chords: '' }],
       is_published: false,
       sort_order: -99,
-      license_status: 'own',
+      license_status: 'unknown',
     })
   })
 
