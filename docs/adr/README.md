@@ -137,6 +137,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
 | [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
 | [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
+| [0093](0093-flagi-funkcji-per-grupa.md) | Flagi funkcji aplikacji per grupa (wyłączanie zakładek) | Zatwierdzony | 2026-12-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
