@@ -171,6 +171,14 @@ describe('SongFormDialog', () => {
     expect(actions?.textContent).toContain('Zapisz')
     expect(document.body.querySelector('.admin-dialog-card')).not.toBeNull()
     expect(document.body.querySelector('.admin-dialog-body')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('Kolejność')
+    wrapper.unmount()
+  })
+
+  it('PrayerFormDialog też nie wyświetla numerycznego pola Kolejność (#500)', async () => {
+    const wrapper = mountPrayerDialog()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Kolejność')
     wrapper.unmount()
   })
 })

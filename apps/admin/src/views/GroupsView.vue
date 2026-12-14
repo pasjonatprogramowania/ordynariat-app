@@ -20,7 +20,10 @@ import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import AdminMobileSort from '@/components/AdminMobileSort.vue'
+import ReorderDialog from '@/components/ReorderDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
+import type { ReorderItem } from '@ordynariat/ui/ReorderList.vue'
+import { nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -89,6 +92,13 @@ const deleteMoveTo = ref<string | null>(null)
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
 const bulkMoveTo = ref<string | null>(null)
+const reorderOpen = ref(false)
+const reorderLoading = ref(false)
+const reorderSaving = ref(false)
+const reorderRecords = ref<Group[]>([])
+const reorderItems = computed<ReorderItem[]>(() =>
+  reorderRecords.value.map((group) => ({ id: group.id, label: group.name })),
+)
 
 /** Cele przenosin przy kasowaniu zbiorczym: grupy spoza zaznaczenia. */
 const bulkMoveOptions = computed(() =>
@@ -119,6 +129,10 @@ const sortedGroups = computed(() => {
       const ca = memberCount.value[a.id] ?? 0
       const cb = memberCount.value[b.id] ?? 0
       if (ca !== cb) return (ca - cb) * dir
+    }
+    if (!sortBy) {
+      const orderDiff = (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+      if (orderDiff !== 0) return orderDiff
     }
     return a.name.localeCompare(b.name, 'pl') * (sortBy === 'name' ? dir : 1)
   })
@@ -152,7 +166,7 @@ const fetchAll = async (): Promise<void> => {
       adminRepos.groups.listPage(pilgrimageId.value, {
         page: pagination.value.page,
         perPage: pagination.value.rowsPerPage,
-        sort: 'name',
+        sort: 'sort_order,name',
       })
     let groupResult = await load()
     if (!groupResult.ok) {
@@ -219,6 +233,50 @@ const openCreate = (): void => {
 const openEdit = (row: Group): void => {
   formGroup.value = row
   formOpen.value = true
+}
+
+const openReorder = async (): Promise<void> => {
+  if (!canEdit.value) return
+  reorderOpen.value = true
+  reorderLoading.value = true
+  try {
+    const result = await adminRepos.groups.listPage(pilgrimageId.value, {
+      page: 1,
+      perPage: 500,
+      sort: 'sort_order,name',
+    })
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      reorderOpen.value = false
+      return
+    }
+    reorderRecords.value = sortByOrder(result.data.items, (a, b) => a.name.localeCompare(b.name, 'pl'))
+  } finally {
+    reorderLoading.value = false
+  }
+}
+
+const saveReorder = async (orderedIds: string[]): Promise<void> => {
+  if (!canEdit.value || reorderSaving.value) return
+  const prev = reorderRecords.value
+  const byId = new Map(prev.map((group) => [group.id, group]))
+  const next = orderedIds.map((id) => byId.get(id)).filter((group): group is Group => Boolean(group))
+  if (next.length !== prev.length) return
+  reorderSaving.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (id, sortOrder, expectedUpdatedAt) =>
+      adminRepos.groups.update(id, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: t('reorder.failed') })
+      return
+    }
+    reorderOpen.value = false
+    Notify.create({ type: 'positive', message: t('reorder.saved') })
+    await fetchAll()
+  } finally {
+    reorderSaving.value = false
+  }
 }
 
 const deleteOptions = computed(() =>
@@ -438,6 +496,18 @@ useRefreshOnResume(() => {
         class="utd-admin-bar__button"
         @click="openCreate"
       />
+      <q-btn
+        v-if="canEdit && total > 1"
+        outline
+        color="primary"
+        no-caps
+        icon="mdi-swap-vertical"
+        :label="t('reorder.button')"
+        class="utd-admin-bar__button"
+        data-testid="admin-groups-reorder-open"
+        style="min-height: 44px"
+        @click="openReorder"
+      />
       <div class="utd-admin-bar__io">
         <q-btn
           v-if="canEdit"
@@ -610,7 +680,18 @@ useRefreshOnResume(() => {
       v-model="formOpen"
       :pilgrimage-id="pilgrimageId"
       :group="formGroup"
+      :default-sort-order="Math.max(nextSortOrder(groups), total)"
       @saved="fetchAll"
+    />
+
+    <ReorderDialog
+      v-if="canEdit"
+      v-model="reorderOpen"
+      :title="t('reorder.title')"
+      :items="reorderItems"
+      :loading="reorderLoading"
+      :saving="reorderSaving"
+      @save="saveReorder"
     />
 
     <GroupAddParticipantsDialog

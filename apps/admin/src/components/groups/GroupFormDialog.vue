@@ -21,7 +21,12 @@ import GroupColorPicker from './GroupColorPicker.vue'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: boolean; pilgrimageId: string; group?: Group | null }>()
+const props = defineProps<{
+  modelValue: boolean
+  pilgrimageId: string
+  group?: Group | null
+  defaultSortOrder?: number
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
 const form = ref({
@@ -84,7 +89,7 @@ const resetFromGroup = async (): Promise<void> => {
     name: props.group?.leaderName ?? '',
     phone: props.group?.leaderPhone ?? '',
   }
-  sortOrder.value = props.group?.sortOrder
+  sortOrder.value = props.group?.sortOrder ?? props.defaultSortOrder
   errors.value = {}
   guardianId.value = null
   storedGuardianId.value = null

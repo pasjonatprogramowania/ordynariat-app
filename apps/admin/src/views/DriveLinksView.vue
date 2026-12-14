@@ -6,10 +6,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
+import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import type { DriveLink, Group } from '@ordynariat/shared'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
+import { moveItem, nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 import DriveLinkFormDialog from '@/components/drive/DriveLinkFormDialog.vue'
 
 const { t } = useI18n()
@@ -21,10 +23,13 @@ const canEdit = computed(() => session.canEdit && !viewMode.isPreview)
 const pilgrimageId = computed(() => context.activeId)
 const activeName = computed(() => context.available.find((p) => p.id === pilgrimageId.value)?.name ?? '')
 
+type DriveLinkItem = DriveLink & ReorderItem
+
 const links = ref<DriveLink[]>([])
 const groups = ref<Group[]>([])
 const selectedIds = ref<string[]>([])
 const loading = ref(false)
+const reorderBusy = ref(false)
 const error = ref('')
 const formOpen = ref(false)
 const formTarget = ref<DriveLink | null>(null)
@@ -33,6 +38,10 @@ const deleteTarget = ref<DriveLink | null>(null)
 const bulkOpen = ref(false)
 const bulkDone = ref(0)
 const busy = ref(false)
+
+const reorderItems = computed<DriveLinkItem[]>(() =>
+  links.value.map((link) => ({ ...link, label: link.description })),
+)
 
 const allSelected = computed(() => links.value.length > 0 && selectedIds.value.length === links.value.length)
 
@@ -56,9 +65,9 @@ const toggleAll = (on: boolean): void => {
   selectedIds.value = on ? links.value.map((link) => link.id) : []
 }
 
-const fetchAll = async (): Promise<void> => {
+const fetchAll = async (silent = false): Promise<void> => {
   if (!pilgrimageId.value) return
-  loading.value = true
+  if (!silent) loading.value = true
   error.value = ''
   selectedIds.value = []
   try {
@@ -73,10 +82,33 @@ const fetchAll = async (): Promise<void> => {
       error.value = linksResult.error.message || t('common.error')
       return
     }
-    links.value = linksResult.data
+    links.value = sortByOrder(linksResult.data, (a, b) => a.description.localeCompare(b.description, 'pl'))
     if (groupsResult.ok) groups.value = groupsResult.data.items
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
+  }
+}
+
+const onMove = async (id: string, toIndex: number): Promise<void> => {
+  if (!canEdit.value || reorderBusy.value) return
+  const prev = links.value
+  const next = moveItem(prev, id, toIndex)
+  if (next.every((item, index) => item.id === prev[index]?.id)) return
+  links.value = next
+  reorderBusy.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (itemId, sortOrder, expectedUpdatedAt) =>
+      adminRepos.driveLinks.update(itemId, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: t('reorder.failed'), position: 'top' })
+      await fetchAll(true)
+      return
+    }
+    Notify.create({ type: 'positive', message: t('reorder.saved'), position: 'top' })
+    await fetchAll(true)
+  } finally {
+    reorderBusy.value = false
   }
 }
 
@@ -175,52 +207,72 @@ onMounted(async () => {
       {{ t('driveLinks.empty') }}
     </p>
 
-    <ul v-else class="drive-admin-list">
-      <li v-for="link in links" :key="link.id" class="drive-admin-row" data-testid="drive-admin-row">
-        <q-checkbox
-          v-if="canEdit"
-          :model-value="selectedIds.includes(link.id)"
-          :aria-label="link.description"
-          class="drive-admin-action"
-          data-testid="drive-admin-select"
-          @update:model-value="toggleOne(link.id, Boolean($event))"
-        />
-        <div class="drive-admin-info">
-          <div class="text-weight-bold">{{ link.description }}</div>
-          <div class="text-caption text-grey-7">{{ hostOf(link.url) }}</div>
-          <div class="drive-admin-groups">
-            <span v-if="!link.groups.length" class="drive-admin-chip">{{ t('driveLinks.allGroups') }}</span>
-            <span v-for="id in link.groups" :key="id" class="drive-admin-chip">{{ groupName(id) }}</span>
-            <span class="text-caption text-grey-7">{{
-              t('driveLinks.order', { n: link.sortOrder ?? 0 })
-            }}</span>
+    <template v-else>
+      <p
+        v-if="canEdit && links.length > 1"
+        class="text-body2 text-grey-7 q-mb-sm"
+        data-testid="drive-admin-reorder-hint"
+      >
+        {{ t('reorder.hint') }}
+      </p>
+      <ReorderList
+        :items="reorderItems"
+        test-id-prefix="drive-admin-reorder"
+        row-test-id="drive-admin-row"
+        row-class="drive-admin-row"
+        separator
+        :readonly="!canEdit"
+        :disabled="reorderBusy"
+        :move-up-label="(item: DriveLinkItem) => t('reorder.moveUp', { title: item.label })"
+        :move-down-label="(item: DriveLinkItem) => t('reorder.moveDown', { title: item.label })"
+        @move="onMove"
+      >
+        <template v-if="canEdit" #prepend="{ item }">
+          <q-checkbox
+            :model-value="selectedIds.includes(item.id)"
+            :aria-label="item.description"
+            class="drive-admin-action"
+            data-testid="drive-admin-select"
+            @update:model-value="toggleOne(item.id, Boolean($event))"
+          />
+        </template>
+        <template #default="{ item }">
+          <div class="drive-admin-info">
+            <div class="text-weight-bold">{{ item.description }}</div>
+            <div class="text-caption text-grey-7">{{ hostOf(item.url) }}</div>
+            <div class="drive-admin-groups">
+              <span v-if="!item.groups.length" class="drive-admin-chip">{{ t('driveLinks.allGroups') }}</span>
+              <span v-for="id in item.groups" :key="id" class="drive-admin-chip">{{ groupName(id) }}</span>
+            </div>
           </div>
-        </div>
-        <div v-if="canEdit" class="drive-admin-buttons">
-          <q-btn
-            flat
-            no-caps
-            icon="mdi-pencil-outline"
-            :label="t('common.edit')"
-            class="drive-admin-action"
-            :aria-label="`${t('common.edit')}: ${link.description}`"
-            data-testid="drive-admin-edit"
-            @click="openEdit(link)"
-          />
-          <q-btn
-            flat
-            no-caps
-            icon="mdi-delete-outline"
-            :label="t('common.delete')"
-            color="negative"
-            class="drive-admin-action"
-            :aria-label="`${t('common.delete')}: ${link.description}`"
-            data-testid="drive-admin-delete"
-            @click="askDelete(link)"
-          />
-        </div>
-      </li>
-    </ul>
+        </template>
+        <template v-if="canEdit" #actions="{ item }">
+          <div class="drive-admin-buttons">
+            <q-btn
+              flat
+              no-caps
+              icon="mdi-pencil-outline"
+              :label="t('common.edit')"
+              class="drive-admin-action"
+              :aria-label="`${t('common.edit')}: ${item.description}`"
+              data-testid="drive-admin-edit"
+              @click="openEdit(item)"
+            />
+            <q-btn
+              flat
+              no-caps
+              icon="mdi-delete-outline"
+              :label="t('common.delete')"
+              color="negative"
+              class="drive-admin-action"
+              :aria-label="`${t('common.delete')}: ${item.description}`"
+              data-testid="drive-admin-delete"
+              @click="askDelete(item)"
+            />
+          </div>
+        </template>
+      </ReorderList>
+    </template>
 
     <div v-if="canEdit" class="utd-admin-bar">
       <q-btn
@@ -252,6 +304,7 @@ onMounted(async () => {
       :pilgrimage-id="pilgrimageId"
       :target="formTarget"
       :groups="groups"
+      :default-sort-order="nextSortOrder(links)"
       @saved="onSaved"
     />
 
