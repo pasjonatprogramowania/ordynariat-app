@@ -35,6 +35,13 @@ const pilgrimageId = computed(() => pilgrimage.active?.id || pilgrimage.activeId
 
 const telHref = (phone: string): string => `tel:${phone.replace(/\s/g, '')}`
 
+const sortByOrder = (items: readonly Person[]): Person[] =>
+  [...items].sort(
+    (a, b) =>
+      (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+      a.name.localeCompare(b.name, 'pl'),
+  )
+
 const fetchPeople = async (): Promise<void> => {
   // Każde wejście, także wylogowanie, unieważnia żądanie w locie: jego odpowiedź nie trafi do migawki.
   const current = ++requestId
@@ -56,13 +63,13 @@ const fetchPeople = async (): Promise<void> => {
       // Migawka tylko przy błędzie przejściowym (sieć, timeout, 429, 500, 502, 503, 504); 403 to błąd.
       const saved = result.error.retryable ? readOfflineContacts(id) : []
       if (saved.length > 0) {
-        people.value = saved
+        people.value = sortByOrder(saved)
         return
       }
       error.value = result.error.message || t('common.error')
       return
     }
-    people.value = result.data
+    people.value = sortByOrder(result.data)
     try {
       useOfflineStore().saveContacts(id, result.data)
     } catch {

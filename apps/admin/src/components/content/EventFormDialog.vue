@@ -20,6 +20,7 @@ const props = defineProps<{
   dayId: string
   dayDate: string
   event?: PilgrimageEvent | null
+  defaultSortOrder?: number
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
@@ -42,7 +43,6 @@ const form = ref({
   contactName: '',
   contactRole: '',
   contactPhone: '',
-  sortOrder: null as number | null,
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -156,7 +156,6 @@ watch(
       contactName: e?.contactName ?? '',
       contactRole: e?.contactRole ?? '',
       contactPhone: e?.contactPhone ?? '',
-      sortOrder: e?.sortOrder ?? null,
     }
     void loadSavedPoints()
   },
@@ -215,7 +214,7 @@ const save = async (): Promise<void> => {
     contactName: form.value.contactName.trim() || undefined,
     contactRole: form.value.contactRole.trim() || undefined,
     contactPhone: form.value.contactPhone.trim() || undefined,
-    sortOrder: form.value.sortOrder ?? undefined,
+    sortOrder: props.event?.sortOrder ?? props.defaultSortOrder,
   })
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -421,16 +420,6 @@ const close = (): void => emit('update:modelValue', false)
             clearable
             :error="Boolean(errors.groups)"
             :error-message="errors.groups"
-          />
-          <q-input
-            v-model.number="form.sortOrder"
-            type="number"
-            :label="t('common.sortOrder')"
-            outlined
-            stack-label
-            clearable
-            :error="Boolean(errors.sortOrder)"
-            :error-message="errors.sortOrder"
           />
 
           <PersonSelect

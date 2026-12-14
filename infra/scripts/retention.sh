@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# retention.sh — rotacja zaszyfrowanych kopii 7 dziennych / 4 tygodniowe / 12 miesięcznych (D-16).
+# retention.sh — rotacja zaszyfrowanych kopii: zostają tylko kopie z ostatnich
+# BACKUP_KEEP_DAYS dni (domyślnie 14), niezależnie od rodzaju (ADR-0085, D-16).
+# Kopia z danymi pielgrzymki wygasa więc najpóźniej 14 dni po czystce w bazie.
 # Użycie: retention.sh [--dry-run] [--now RRRR-MM-DD] [--dest KAT]
 # Pliki: backup-<RRRR-MM-DD_HHMM>-<daily|weekly|monthly>.tar.gz.age
 # Kody: 0 sukces, 1 błąd, 2 naruszenie polityki (tylko gdy RETENTION_REQUIRE_FULL=1
-# i brakuje którejś kategorii; domyślnie pierwszy tydzień nie blokuje).
+# i w oknie retencji nie ma żadnej kopii; wtedy nic nie jest usuwane).
 # Usuwa dopiero po wypisaniu planu; plików spoza wzorca nigdy nie rusza.
 set -euo pipefail
 umask 077
@@ -38,7 +40,11 @@ rlog() {
 }
 
 NOW_MSG="${NOW:-$(date -u +%F)}"
-rlog "INFO" "start (now=$NOW_MSG, dry-run=$DRY_RUN, dest=$DEST)"
+KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
+[[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] || { echo "retention FAIL reason=bad-keep-days"; exit 1; }
+# Kopie z datą <= CUTOFF są starsze niż KEEP_DAYS dni i idą do usunięcia.
+CUTOFF="$(date -u -d "$NOW_MSG - $KEEP_DAYS days" +%F 2>/dev/null)" || { echo "retention FAIL reason=bad-now"; exit 1; }
+rlog "INFO" "start (now=$NOW_MSG, keep-days=$KEEP_DAYS, dry-run=$DRY_RUN, dest=$DEST)"
 
 # Lista: "TS kind pełna_ścieżka", posortowana od najnowszej.
 LIST="$(mktemp)" || { echo "retention FAIL reason=tmp"; exit 1; }
@@ -52,9 +58,6 @@ for f in "$DEST"/backup-*.tar.gz.age; do
 done
 sort -r -o "$LIST" "$LIST"
 
-DAILY_KEEP=7; WEEKLY_KEEP=4; MONTHLY_KEEP=12
-daily_n=0; weekly_n=0; monthly_n=0
-daily_total=0; weekly_total=0; monthly_total=0
 TO_DELETE="$(mktemp)" || { echo "retention FAIL reason=tmp"; exit 1; }
 trap 'rm -f "$LIST" "$TO_DELETE"' EXIT
 KEPT=0
@@ -63,12 +66,7 @@ PLAN="$(mktemp)" || { echo "retention FAIL reason=tmp"; exit 1; }
 trap 'rm -f "$LIST" "$TO_DELETE" "$PLAN"' EXIT
 while read -r ts kind path; do
   [ -n "$ts" ] || continue
-  case "$kind" in
-    daily) daily_total=$((daily_total + 1)); daily_n=$((daily_n + 1)); n=$daily_n; lim=$DAILY_KEEP ;;
-    weekly) weekly_total=$((weekly_total + 1)); weekly_n=$((weekly_n + 1)); n=$weekly_n; lim=$WEEKLY_KEEP ;;
-    monthly) monthly_total=$((monthly_total + 1)); monthly_n=$((monthly_n + 1)); n=$monthly_n; lim=$MONTHLY_KEEP ;;
-  esac
-  if [ "$n" -le "$lim" ]; then
+  if [[ "${ts:0:10}" > "$CUTOFF" ]]; then
     printf 'KEEP %s (%s)\n' "$(basename "$path")" "$kind" >>"$PLAN"
     KEPT=$((KEPT + 1))
   else
@@ -81,13 +79,11 @@ done <"$LIST"
 cat "$PLAN"
 while IFS= read -r line; do rlog "INFO" "$line"; done <"$PLAN"
 
-# Polityka: kategoria pusta to naruszenie tylko w trybie pełnym.
-if [ "${RETENTION_REQUIRE_FULL:-0}" = "1" ]; then
-  if [ "$daily_total" -eq 0 ] || [ "$weekly_total" -eq 0 ] || [ "$monthly_total" -eq 0 ]; then
-    rlog "ERROR" "naruszenie polityki: daily=$daily_total weekly=$weekly_total monthly=$monthly_total"
-    echo "retention FAIL reason=policy-violation daily=$daily_total weekly=$weekly_total monthly=$monthly_total"
-    exit 2
-  fi
+# Polityka: brak świeżej kopii to naruszenie tylko w trybie pełnym.
+if [ "${RETENTION_REQUIRE_FULL:-0}" = "1" ] && [ "$KEPT" -eq 0 ]; then
+  rlog "ERROR" "naruszenie polityki: brak kopii z ostatnich $KEEP_DAYS dni"
+  echo "retention FAIL reason=policy-violation kept=0 keep-days=$KEEP_DAYS"
+  exit 2
 fi
 
 DELETED=0

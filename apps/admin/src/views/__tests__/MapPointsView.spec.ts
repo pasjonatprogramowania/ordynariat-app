@@ -10,6 +10,8 @@ import {
   QDialog,
   QIcon,
   QInput,
+  QItem,
+  QItemSection,
   QSelect,
   QSeparator,
   QTable,
@@ -161,6 +163,8 @@ async function mountPoints() {
         QDialog,
         QIcon,
         QInput,
+        QItem,
+        QItemSection,
         QSelect,
         QSeparator,
         QTable,
@@ -609,6 +613,41 @@ describe('MapPointsView - eksport CSV (tylko punkty, trasy pominięte)', () => {
 
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('zmiana kolejności tras przez ReorderDialog zapisuje spójne sortOrder', async () => {
+    repos.mapRoutes.listPage.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...routeRow('r1', 'Trasa A'), sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z' },
+          { ...routeRow('r2', 'Trasa B'), sortOrder: 1, updatedAt: '2026-12-01T00:00:00Z' },
+        ],
+        totalItems: 2,
+        page: 1,
+      },
+    })
+    repos.mapRoutes.update.mockResolvedValue({ ok: true, data: routeRow('r1', 'Trasa A') })
+    const wrapper = await mountPoints()
+
+    await wrapper.find('[data-testid="admin-maproutes-reorder-open"]').trigger('click')
+    await flushPromises()
+    bodyBtn('reorder-dialog-up-r2').click()
+    await flushPromises()
+    bodyBtn('reorder-dialog-save').click()
+    await flushPromises()
+
+    expect(repos.mapRoutes.update).toHaveBeenCalledWith(
+      'r2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.mapRoutes.update).toHaveBeenCalledWith(
+      'r1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
     wrapper.unmount()
   })
 })

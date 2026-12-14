@@ -554,4 +554,41 @@ describe('SongsView - eksport CSV', () => {
     expect(downloadCsv).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('zmiana kolejności pieśni przez ReorderDialog zapisuje spójne sortOrder', async () => {
+    repos.songs.page.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...song('s1', 'Barka'), sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z' },
+          { ...song('s2', 'Abba Ojcze'), sortOrder: 1, updatedAt: '2026-12-01T00:00:00Z' },
+        ],
+        page: 1,
+        perPage: 10,
+        totalItems: 2,
+        totalPages: 1,
+      },
+    })
+    repos.songs.update.mockResolvedValue({ ok: true, data: song('s1', 'Barka') })
+    const wrapper = await mountSongs()
+
+    await wrapper.find('[data-testid="admin-songs-reorder-open"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-up-s2"]') as HTMLElement | null)?.click()
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-save"]') as HTMLElement | null)?.click()
+    await flushPromises()
+
+    expect(repos.songs.update).toHaveBeenCalledWith(
+      's2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.songs.update).toHaveBeenCalledWith(
+      's1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    wrapper.unmount()
+  })
 })

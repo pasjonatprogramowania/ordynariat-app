@@ -22,6 +22,7 @@ import PlanAdminView from '@/views/PlanAdminView.vue'
 
 const harness = vi.hoisted(() => ({
   removeEvent: vi.fn(),
+  updateEvent: vi.fn(),
   listDays: vi.fn(),
   listEvents: vi.fn(),
 }))
@@ -45,7 +46,7 @@ vi.mock('@/stores/adminContext', () => ({
 vi.mock('@/stores/adminSession', () => {
   const repos = {
     planDays: { list: harness.listDays, setPlanPublished: vi.fn(), remove: vi.fn() },
-    events: { list: harness.listEvents, remove: harness.removeEvent },
+    events: { list: harness.listEvents, update: harness.updateEvent, remove: harness.removeEvent },
     accessLogs: { logClientEvent: vi.fn() },
   }
   return {
@@ -101,7 +102,46 @@ describe('PlanAdminView (PR-11)', () => {
       ],
     })
     harness.removeEvent.mockResolvedValue({ ok: true, data: undefined })
+    harness.updateEvent.mockResolvedValue({ ok: true, data: { id: 'ev-1' } })
     document.body.innerHTML = ''
+  })
+
+  it('przesunięcie wydarzenia strzałką zapisuje spójne sortOrder', async () => {
+    harness.listEvents.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'ev-1',
+          day: 'day-1',
+          title: 'Msza poranna',
+          type: 'mass',
+          startsAt: '2026-08-01T06:00:00.000Z',
+          sortOrder: 0,
+        },
+        {
+          id: 'ev-2',
+          day: 'day-1',
+          title: 'Śniadanie',
+          type: 'meal',
+          startsAt: '2026-08-01T07:00:00.000Z',
+          sortOrder: 1,
+        },
+      ],
+    })
+    const wrapper = await mountView()
+    await wrapper.find('[data-testid="admin-plan-event-reorder-up-ev-2"]').trigger('click')
+    await flushPromises()
+
+    expect(harness.updateEvent).toHaveBeenCalledWith(
+      'ev-2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: undefined },
+    )
+    expect(harness.updateEvent).toHaveBeenCalledWith(
+      'ev-1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: undefined },
+    )
   })
 
   it('usunięcie wydarzenia wymaga potwierdzenia', async () => {

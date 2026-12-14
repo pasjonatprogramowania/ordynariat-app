@@ -26,10 +26,13 @@ import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
 import MapPointFormDialog from '@/components/content/MapPointFormDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import MapRouteFormDialog from '@/components/content/MapRouteFormDialog.vue'
+import ReorderDialog from '@/components/ReorderDialog.vue'
 import type { MapRoute } from '@ordynariat/shared'
+import type { ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import { clusterPoints, markerHtml } from '@/utils/mapPoints'
 import { downloadCsv, toCsv } from '@/utils/csv'
+import { nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 
 const { t, te } = useI18n()
 const route = useRoute()
@@ -194,6 +197,13 @@ const routesRepo = (): MapRoutesRepo | null =>
 const routes = ref<MapRoute[]>([])
 const routesTotal = ref(0)
 const routesLayer: { current: L.LayerGroup | null } = { current: null }
+const routesReorderOpen = ref(false)
+const routesReorderLoading = ref(false)
+const routesReorderSaving = ref(false)
+const routesReorderRecords = ref<MapRoute[]>([])
+const routesReorderItems = computed<ReorderItem[]>(() =>
+  routesReorderRecords.value.map((route) => ({ id: route.id, label: route.name })),
+)
 
 /** Podgląd pokazuje tylko opublikowane punkty i trasy (issue #337). */
 const publishedPoints = computed(() => points.value.filter((point) => point.isPublished))
@@ -347,15 +357,57 @@ const fetchRoutes = async (): Promise<void> => {
     }
   }
   if (result.ok) {
-    routes.value = [...result.data.items].sort(
-      (a, b) =>
-        (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
-        a.name.localeCompare(b.name, 'pl'),
-    )
+    routes.value = sortByOrder(result.data.items, (a, b) => a.name.localeCompare(b.name, 'pl'))
     routesTotal.value = result.data.totalItems
     routesPagination.value.rowsNumber = result.data.totalItems
     selectedRoutes.value = []
     syncRoutes()
+  }
+}
+
+const openRoutesReorder = async (): Promise<void> => {
+  const repo = routesRepo()
+  if (!repo || !canEdit.value) return
+  routesReorderOpen.value = true
+  routesReorderLoading.value = true
+  try {
+    const result = await repo.listPage(pilgrimageId.value, {
+      page: 1,
+      perPage: 500,
+      sort: 'sort_order,name',
+    })
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error'), position: 'top' })
+      routesReorderOpen.value = false
+      return
+    }
+    routesReorderRecords.value = sortByOrder(result.data.items, (a, b) => a.name.localeCompare(b.name, 'pl'))
+  } finally {
+    routesReorderLoading.value = false
+  }
+}
+
+const saveRoutesOrder = async (orderedIds: string[]): Promise<void> => {
+  const repo = routesRepo()
+  if (!repo || !canEdit.value || routesReorderSaving.value) return
+  const prev = routesReorderRecords.value
+  const byId = new Map(prev.map((route) => [route.id, route]))
+  const next = orderedIds.map((id) => byId.get(id)).filter((route): route is MapRoute => Boolean(route))
+  if (next.length !== prev.length) return
+  routesReorderSaving.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (id, sortOrder, expectedUpdatedAt) =>
+      repo.update(id, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: t('reorder.failed'), position: 'top' })
+      return
+    }
+    routesReorderOpen.value = false
+    Notify.create({ type: 'positive', message: t('reorder.saved'), position: 'top' })
+    await fetchRoutes()
+  } finally {
+    routesReorderSaving.value = false
   }
 }
 
@@ -914,7 +966,20 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         <q-skeleton type="rect" height="56px" />
       </div>
 
-      <h2 class="text-subtitle1 q-mt-lg q-mb-sm">{{ t('mapRoutes.title') }}</h2>
+      <div class="row items-center justify-between q-gutter-sm q-mt-lg q-mb-sm">
+        <h2 class="text-subtitle1 q-my-none">{{ t('mapRoutes.title') }}</h2>
+        <q-btn
+          v-if="canEdit && routesTotal > 1"
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-swap-vertical"
+          :label="t('reorder.button')"
+          style="min-height: 44px"
+          data-testid="admin-maproutes-reorder-open"
+          @click="openRoutesReorder"
+        />
+      </div>
 
       <div v-if="isGrid" class="row items-center q-mb-sm">
         <q-checkbox
@@ -1064,7 +1129,18 @@ const confirmBulkPublishRoutes = async (): Promise<void> => {
         :pilgrimage-id="pilgrimageId"
         :points="points"
         :route="routeFormTarget"
+        :default-sort-order="Math.max(nextSortOrder(routes), routesTotal)"
         @saved="fetchRoutes"
+      />
+
+      <ReorderDialog
+        v-if="canEdit"
+        v-model="routesReorderOpen"
+        :title="t('reorder.title')"
+        :items="routesReorderItems"
+        :loading="routesReorderLoading"
+        :saving="routesReorderSaving"
+        @save="saveRoutesOrder"
       />
 
       <q-dialog v-model="deleteOpen" persistent>

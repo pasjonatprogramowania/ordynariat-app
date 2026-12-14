@@ -96,7 +96,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `contact_email` | email | nie | e-mail kontaktowy |
 | `privacy_policy_url` | url | nie | link do klauzuli informacyjnej |
 | `collect_pesel` | bool | tak (domyślnie `false`) | czy zbierać PESEL (patrz ADR-0010 § 2) |
-| `retention_months` | number | tak (domyślnie `12`) | retencja danych po zakończeniu |
+| `retention_months` | number | nie (domyślnie `0`) | przesunięcie czystki danych w miesiącach (0–12) ponad `end_date` + 14 dni (ADR-0085) |
 | `ical_token` | text (unikalny) | nie | nieodgadywalny token (min. 32 znaki) do publicznego feedu ICS — kalendarze w telefonach nie obsługują logowania OTP (zadanie C-01) |
 
 > `status` decyduje o publicznym widoku treści. `enrollment_open` **i** okno dat
@@ -450,6 +450,8 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 
 ### 3.14 `retention_reports` — raporty retencji (R-03)
 
+> Od #507 czystka nie tworzy raportów (ADR-0085); kolekcja czeka na usunięcie (#508).
+
 | Pole | Typ | Opis |
 | --- | --- | --- |
 | `scope_hash` | text (unikalny) | idempotencja raportu dla tego samego zakresu |
@@ -570,7 +572,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 2169048 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 6b85668 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -1243,7 +1245,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | access_logs.pilgrimage | relation | nie | brak danych osobowych |
 | access_logs.record_count | number | nie | brak danych osobowych |
 | access_logs.updated | autodate | nie | brak danych osobowych |
-| access_logs.user | relation | tak | 12 mies. |
+| access_logs.user | relation | tak | 14 dni |
 | ai_provider_settings.account_id | text | nie | brak danych osobowych |
 | ai_provider_settings.api_token_enc | text | nie | brak danych osobowych |
 | ai_provider_settings.api_token_mask | text | nie | brak danych osobowych |
@@ -1269,7 +1271,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_entries.method | select | nie | brak danych osobowych |
 | chat_attendance_entries.room | relation | nie | brak danych osobowych |
 | chat_attendance_entries.status | select | nie | brak danych osobowych |
-| chat_attendance_entries.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_attendance_entries.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_attendance_tokens.check | relation | nie | brak danych osobowych |
 | chat_attendance_tokens.created | autodate | nie | brak danych osobowych |
 | chat_attendance_tokens.created_by | relation | nie | brak danych osobowych |
@@ -1279,7 +1281,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_key_backups.blob | text | nie | brak danych osobowych |
 | chat_key_backups.created | autodate | nie | brak danych osobowych |
 | chat_key_backups.updated | autodate | nie | brak danych osobowych |
-| chat_key_backups.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_key_backups.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_mention_groups.created | autodate | nie | brak danych osobowych |
 | chat_mention_groups.created_by | relation | nie | brak danych osobowych |
 | chat_mention_groups.members | relation | nie | brak danych osobowych |
@@ -1335,7 +1337,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_poll_votes.option_id | text | nie | brak danych osobowych |
 | chat_poll_votes.poll | relation | nie | brak danych osobowych |
 | chat_poll_votes.updated | autodate | nie | brak danych osobowych |
-| chat_poll_votes.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_poll_votes.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_polls.author | relation | nie | brak danych osobowych |
 | chat_polls.closes_at | date | nie | brak danych osobowych |
 | chat_polls.created | autodate | nie | brak danych osobowych |
@@ -1355,26 +1357,26 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_push_outbox.title | text | nie | brak danych osobowych |
 | chat_push_outbox.updated | autodate | nie | brak danych osobowych |
 | chat_push_outbox.url | text | nie | brak danych osobowych |
-| chat_push_outbox.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_push_outbox.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_reactions.created | autodate | nie | brak danych osobowych |
 | chat_reactions.emoji | text | nie | brak danych osobowych |
 | chat_reactions.message | relation | nie | brak danych osobowych |
 | chat_reactions.updated | autodate | nie | brak danych osobowych |
-| chat_reactions.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_reactions.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_room_keys.created | autodate | nie | brak danych osobowych |
 | chat_room_keys.created_by | text | nie | brak danych osobowych |
 | chat_room_keys.epoch_root | bool | nie | brak danych osobowych |
 | chat_room_keys.key_version | number | nie | brak danych osobowych |
 | chat_room_keys.room | relation | nie | brak danych osobowych |
 | chat_room_keys.updated | autodate | nie | brak danych osobowych |
-| chat_room_keys.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_keys.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_room_keys.wrapped_key | text | nie | brak danych osobowych |
 | chat_room_prefs.color | text | nie | brak danych osobowych |
 | chat_room_prefs.folder | text | nie | brak danych osobowych |
 | chat_room_prefs.last_shared_at | date | nie | brak danych osobowych |
 | chat_room_prefs.muted | bool | nie | brak danych osobowych |
 | chat_room_prefs.room | relation | nie | brak danych osobowych |
-| chat_room_prefs.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_room_prefs.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_rooms.created | autodate | nie | brak danych osobowych |
 | chat_rooms.description | text | nie | brak danych osobowych |
 | chat_rooms.dm_labels | json | nie | brak danych osobowych |
@@ -1382,14 +1384,14 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_rooms.dm_participants | relation | nie | brak danych osobowych |
 | chat_rooms.group | relation | nie | brak danych osobowych |
 | chat_rooms.last_message_at | date | nie | brak danych osobowych |
-| chat_rooms.name | text | tak | okres pielgrzymki + 12 mies. |
+| chat_rooms.name | text | tak | okres pielgrzymki + 14 dni |
 | chat_rooms.pilgrimage | relation | nie | brak danych osobowych |
 | chat_rooms.room_type | select | nie | brak danych osobowych |
 | chat_rooms.updated | autodate | nie | brak danych osobowych |
 | chat_user_keys.created | autodate | nie | brak danych osobowych |
 | chat_user_keys.public_key | text | nie | brak danych osobowych |
 | chat_user_keys.updated | autodate | nie | brak danych osobowych |
-| chat_user_keys.user | relation | tak | okres pielgrzymki + 12 mies. |
+| chat_user_keys.user | relation | tak | okres pielgrzymki + 14 dni |
 | content_imports.created | autodate | nie | brak danych osobowych |
 | content_imports.imported_at | date | nie | brak danych osobowych |
 | content_imports.items | number | nie | brak danych osobowych |
@@ -1400,11 +1402,11 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | data_requests.due_at | date | nie | brak danych osobowych |
 | data_requests.evidence_url | url | nie | brak danych osobowych |
 | data_requests.kind | select | nie | brak danych osobowych |
-| data_requests.notes | text | tak | okres pielgrzymki + 12 mies. |
+| data_requests.notes | text | tak | okres pielgrzymki + 14 dni |
 | data_requests.received_at | date | nie | brak danych osobowych |
 | data_requests.status | select | nie | brak danych osobowych |
 | data_requests.updated | autodate | nie | brak danych osobowych |
-| data_requests.user | relation | tak | okres pielgrzymki + 12 mies. |
+| data_requests.user | relation | tak | okres pielgrzymki + 14 dni |
 | deletion_tokens.attempts | number | nie | brak danych osobowych |
 | deletion_tokens.code_hash | text | nie | brak danych osobowych |
 | deletion_tokens.confirmed | bool | nie | brak danych osobowych |
@@ -1412,7 +1414,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | deletion_tokens.expires_at | date | nie | brak danych osobowych |
 | deletion_tokens.token_hash | text | nie | brak danych osobowych |
 | deletion_tokens.updated | autodate | nie | brak danych osobowych |
-| deletion_tokens.user | relation | tak | okres pielgrzymki + 12 mies. |
+| deletion_tokens.user | relation | tak | okres pielgrzymki + 14 dni |
 | drive_links.created | autodate | nie | brak danych osobowych |
 | drive_links.description | text | nie | brak danych osobowych |
 | drive_links.groups | relation | nie | brak danych osobowych |
@@ -1426,11 +1428,11 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | email_messages.pilgrimage | relation | nie | brak danych osobowych |
 | email_messages.status | select | nie | brak danych osobowych |
 | email_messages.template | text | nie | brak danych osobowych |
-| email_messages.to | email | tak | 90 dni |
+| email_messages.to | email | tak | 14 dni |
 | email_messages.updated | autodate | nie | brak danych osobowych |
-| events.address | text | tak | okres pielgrzymki + 12 mies. |
-| events.contact_name | text | tak | okres pielgrzymki + 12 mies. |
-| events.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| events.address | text | tak | okres pielgrzymki + 14 dni |
+| events.contact_name | text | tak | okres pielgrzymki + 14 dni |
+| events.contact_phone | text | tak | okres pielgrzymki + 14 dni |
 | events.contact_role | text | nie | brak danych osobowych |
 | events.created | autodate | nie | brak danych osobowych |
 | events.day | relation | nie | brak danych osobowych |
@@ -1453,7 +1455,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | favorites.item_type | select | nie | brak danych osobowych |
 | favorites.pilgrimage | relation | nie | brak danych osobowych |
 | favorites.updated | autodate | nie | brak danych osobowych |
-| favorites.user | relation | tak | okres pielgrzymki + 12 mies. |
+| favorites.user | relation | tak | okres pielgrzymki + 14 dni |
 | feedback.age | select | nie | brak danych osobowych |
 | feedback.category | select | nie | brak danych osobowych |
 | feedback.created | autodate | nie | brak danych osobowych |
@@ -1472,10 +1474,10 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | groups.color | text | nie | brak danych osobowych |
 | groups.created | autodate | nie | brak danych osobowych |
 | groups.created_by | text | nie | brak danych osobowych |
-| groups.leader_name | text | tak | okres pielgrzymki + 12 mies. |
+| groups.leader_name | text | tak | okres pielgrzymki + 14 dni |
 | groups.leader_participant | relation | nie | brak danych osobowych |
-| groups.leader_phone | text | tak | okres pielgrzymki + 12 mies. |
-| groups.name | text | tak | okres pielgrzymki + 12 mies. |
+| groups.leader_phone | text | tak | okres pielgrzymki + 14 dni |
+| groups.name | text | tak | okres pielgrzymki + 14 dni |
 | groups.pilgrimage | relation | nie | brak danych osobowych |
 | groups.sort_order | number | nie | brak danych osobowych |
 | groups.updated | autodate | nie | brak danych osobowych |
@@ -1492,17 +1494,17 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | map_points.is_published | bool | nie | brak danych osobowych |
 | map_points.lat | number | nie | brak danych osobowych |
 | map_points.lng | number | nie | brak danych osobowych |
-| map_points.name | text | tak | okres pielgrzymki + 12 mies. |
+| map_points.name | text | tak | okres pielgrzymki + 14 dni |
 | map_points.pilgrimage | relation | nie | brak danych osobowych |
 | map_points.updated | autodate | nie | brak danych osobowych |
 | map_routes.created | autodate | nie | brak danych osobowych |
 | map_routes.description | text | nie | brak danych osobowych |
 | map_routes.from | relation | nie | brak danych osobowych |
 | map_routes.is_published | bool | nie | brak danych osobowych |
-| map_routes.name | text | tak | okres pielgrzymki + 12 mies. |
+| map_routes.name | text | tak | okres pielgrzymki + 14 dni |
 | map_routes.pilgrimage | relation | nie | brak danych osobowych |
 | map_routes.sort_order | number | nie | brak danych osobowych |
-| map_routes.to | relation | tak | okres pielgrzymki + 12 mies. |
+| map_routes.to | relation | tak | okres pielgrzymki + 14 dni |
 | map_routes.updated | autodate | nie | brak danych osobowych |
 | news.author_name | text | nie | brak danych osobowych |
 | news.author_phone | text | nie | brak danych osobowych |
@@ -1522,41 +1524,41 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | news.sort_order | number | nie | brak danych osobowych |
 | news.title | text | nie | brak danych osobowych |
 | news.updated | autodate | nie | brak danych osobowych |
-| participants.address | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.birth_date | date | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.address | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.birth_date | date | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.consent_at | date | nie | brak danych osobowych |
 | participants.consent_custom_type | text | nie | brak danych osobowych |
 | participants.consent_health | bool | nie | brak danych osobowych |
 | participants.consent_image | bool | nie | brak danych osobowych |
-| participants.consent_ip_hash | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.consent_ip_hash | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.consent_processing | bool | nie | brak danych osobowych |
 | participants.consent_source | select | nie | brak danych osobowych |
 | participants.consent_version | text | nie | brak danych osobowych |
 | participants.created | autodate | nie | brak danych osobowych |
 | participants.deletion_requested_at | date | nie | brak danych osobowych |
-| participants.email | email | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.emergency_contact_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.emergency_contact_phone | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.first_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.email | email | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.emergency_contact_name | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.emergency_contact_phone | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.first_name | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.group | relation | nie | brak danych osobowych |
-| participants.health_notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.last_name | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.health_notes | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.last_name | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.military_unit | text | nie | brak danych osobowych |
-| participants.notes | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.pesel | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
-| participants.phone | text | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.notes | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.pesel | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
+| participants.phone | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.pilgrimage | relation | nie | brak danych osobowych |
 | participants.position | text | nie | brak danych osobowych |
 | participants.rank | text | nie | brak danych osobowych |
 | participants.shirt_size | select | nie | brak danych osobowych |
 | participants.status | select | nie | brak danych osobowych |
 | participants.updated | autodate | nie | brak danych osobowych |
-| participants.user | relation | tak | `retention_months` pielgrzymki (domyślnie 12 mies.) |
+| participants.user | relation | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | people.created | autodate | nie | brak danych osobowych |
-| people.email | email | tak | okres pielgrzymki + 12 mies. |
-| people.name | text | tak | okres pielgrzymki + 12 mies. |
-| people.notes | text | tak | okres pielgrzymki + 12 mies. |
-| people.phone | text | tak | okres pielgrzymki + 12 mies. |
+| people.email | email | tak | okres pielgrzymki + 14 dni |
+| people.name | text | tak | okres pielgrzymki + 14 dni |
+| people.notes | text | tak | okres pielgrzymki + 14 dni |
+| people.phone | text | tak | okres pielgrzymki + 14 dni |
 | people.pilgrimage | relation | nie | brak danych osobowych |
 | people.role | text | nie | brak danych osobowych |
 | people.sort_order | number | nie | brak danych osobowych |
@@ -1566,15 +1568,15 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | pilgrimage_documents.file | file | nie | brak danych osobowych |
 | pilgrimage_documents.file_url | text | nie | brak danych osobowych |
 | pilgrimage_documents.is_published | bool | nie | brak danych osobowych |
-| pilgrimage_documents.name | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimage_documents.name | text | tak | okres pielgrzymki + 14 dni |
 | pilgrimage_documents.pilgrimage | relation | nie | brak danych osobowych |
 | pilgrimage_documents.sort_order | number | nie | brak danych osobowych |
 | pilgrimage_documents.updated | autodate | nie | brak danych osobowych |
 | pilgrimages.capacity | number | nie | brak danych osobowych |
 | pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
-| pilgrimages.contact_email | email | tak | okres pielgrzymki + 12 mies. |
-| pilgrimages.contact_name | text | tak | okres pielgrzymki + 12 mies. |
-| pilgrimages.contact_phone | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.contact_email | email | tak | okres pielgrzymki + 14 dni |
+| pilgrimages.contact_name | text | tak | okres pielgrzymki + 14 dni |
+| pilgrimages.contact_phone | text | tak | okres pielgrzymki + 14 dni |
 | pilgrimages.created | autodate | nie | brak danych osobowych |
 | pilgrimages.description | editor | nie | brak danych osobowych |
 | pilgrimages.edition | number | nie | brak danych osobowych |
@@ -1584,7 +1586,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | pilgrimages.enrollment_opens_at | date | nie | brak danych osobowych |
 | pilgrimages.hero_image | file | nie | brak danych osobowych |
 | pilgrimages.ical_token | text | nie | brak danych osobowych |
-| pilgrimages.name | text | tak | okres pielgrzymki + 12 mies. |
+| pilgrimages.name | text | tak | okres pielgrzymki + 14 dni |
 | pilgrimages.privacy_policy_url | url | nie | brak danych osobowych |
 | pilgrimages.retention_months | number | nie | brak danych osobowych |
 | pilgrimages.slug | text | nie | brak danych osobowych |
@@ -1621,19 +1623,19 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | push_outbox.title | text | nie | brak danych osobowych |
 | push_outbox.updated | autodate | nie | brak danych osobowych |
 | push_outbox.url | text | nie | brak danych osobowych |
-| push_subscriptions.auth | text | tak | do wycofania subskrypcji |
+| push_subscriptions.auth | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
 | push_subscriptions.consent_at | date | nie | brak danych osobowych |
 | push_subscriptions.consent_version | text | nie | brak danych osobowych |
 | push_subscriptions.created | autodate | nie | brak danych osobowych |
-| push_subscriptions.endpoint | text | tak | do wycofania subskrypcji |
-| push_subscriptions.p256dh | text | tak | do wycofania subskrypcji |
+| push_subscriptions.endpoint | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
+| push_subscriptions.p256dh | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
 | push_subscriptions.pilgrimage | relation | nie | brak danych osobowych |
 | push_subscriptions.updated | autodate | nie | brak danych osobowych |
-| push_subscriptions.user | relation | tak | do wycofania subskrypcji |
-| push_subscriptions.user_agent | text | tak | do wycofania subskrypcji |
+| push_subscriptions.user | relation | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
+| push_subscriptions.user_agent | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
 | recording_categories.created | autodate | nie | brak danych osobowych |
 | recording_categories.description | text | nie | brak danych osobowych |
-| recording_categories.name | text | tak | okres pielgrzymki + 12 mies. |
+| recording_categories.name | text | tak | okres pielgrzymki + 14 dni |
 | recording_categories.pilgrimage | relation | nie | brak danych osobowych |
 | recording_categories.sort_order | number | nie | brak danych osobowych |
 | recording_categories.updated | autodate | nie | brak danych osobowych |
@@ -1689,19 +1691,19 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | user_points.created | autodate | nie | brak danych osobowych |
 | user_points.lat | number | nie | brak danych osobowych |
 | user_points.lng | number | nie | brak danych osobowych |
-| user_points.name | text | tak | okres pielgrzymki + 12 mies. |
+| user_points.name | text | tak | okres pielgrzymki + 14 dni |
 | user_points.note | text | nie | brak danych osobowych |
 | user_points.pilgrimage | relation | nie | brak danych osobowych |
 | user_points.updated | autodate | nie | brak danych osobowych |
-| user_points.user | relation | tak | okres pielgrzymki + 12 mies. |
+| user_points.user | relation | tak | okres pielgrzymki + 14 dni |
 | users.active_pilgrimage | relation | nie | brak danych osobowych |
 | users.assigned_pilgrimage | relation | nie | brak danych osobowych |
 | users.consent_marketing | bool | nie | brak danych osobowych |
 | users.demo_all_pilgrimages | bool | nie | brak danych osobowych |
 | users.guardian_group | relation | nie | brak danych osobowych |
 | users.is_superadmin | bool | nie | brak danych osobowych |
-| users.last_login_at | date | tak | okres pielgrzymki + 12 mies. |
-| users.phone | text | tak | okres pielgrzymki + 12 mies. |
+| users.last_login_at | date | tak | okres pielgrzymki + 14 dni |
+| users.phone | text | tak | okres pielgrzymki + 14 dni |
 | users.role | select | nie | brak danych osobowych |
 
 **Legenda:**

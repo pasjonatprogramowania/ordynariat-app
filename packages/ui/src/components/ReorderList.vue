@@ -1,13 +1,12 @@
 <script setup lang="ts" generic="T extends ReorderItem">
 /**
- * Lista z uchwytem do przeciągania i przyciskami „w górę / w dół” (ADR-0074, #436; wspólna z #433).
+ * Lista z uchwytem do przeciągania i przyciskami „w górę / w dół” (ADR-0074, #436, #500).
  *
- * Komponent nie zna zapisu: emituje `move(id, toIndex)`, a rodzic zmienia kolejność w store.
+ * Komponent nie zna zapisu: emituje `move(id, toIndex)`, a rodzic zmienia kolejność.
  * Przeciąganie idzie zdarzeniami wskaźnika, bo przeciąganie HTML5 nie działa dotykiem
  * na iOS Safari ani w Android WebView. Przyciski są drogą dla klawiatury i czytnika ekranu.
  */
 import { nextTick, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 export interface ReorderItem {
   id: string
@@ -29,28 +28,49 @@ const props = withDefaults(
   defineProps<{
     items: readonly T[]
     testIdPrefix?: string
+    rowTestId?: string
+    rowClass?: string
     handleIcon?: string
     upIcon?: string
     downIcon?: string
+    moveUpLabel?: (item: T) => string
+    moveDownLabel?: (item: T) => string
+    readonly?: boolean
+    disabled?: boolean
+    separator?: boolean
   }>(),
   {
     testIdPrefix: 'reorder',
+    rowTestId: undefined,
+    rowClass: undefined,
     handleIcon: 'mdi-drag-vertical',
     upIcon: 'mdi-chevron-up',
     downIcon: 'mdi-chevron-down',
+    moveUpLabel: (item: ReorderItem) => `Przesuń w górę: ${item.label}`,
+    moveDownLabel: (item: ReorderItem) => `Przesuń w dół: ${item.label}`,
+    readonly: false,
+    disabled: false,
+    separator: false,
   },
 )
 const emit = defineEmits<{ move: [id: string, toIndex: number] }>()
-const { t } = useI18n()
 
 const rootRef = ref<HTMLElement | null>(null)
 const drag = ref<Drag | null>(null)
 
+const findRow = (id: string): Element | null => {
+  const rows = rootRef.value?.querySelectorAll<HTMLElement>('[data-reorder-id]')
+  if (rows) {
+    for (const el of rows) {
+      if (el.dataset.reorderId === id) return el
+    }
+  }
+  return rootRef.value?.querySelector(`[data-testid="${props.testIdPrefix}-row-${id}"]`) ?? null
+}
+
 const rowCenters = (): number[] =>
   props.items.map((item) => {
-    const rect = rootRef.value
-      ?.querySelector(`[data-testid="${props.testIdPrefix}-row-${item.id}"]`)
-      ?.getBoundingClientRect()
+    const rect = findRow(item.id)?.getBoundingClientRect()
     return rect ? rect.top + rect.height / 2 : 0
   })
 
@@ -73,6 +93,7 @@ const targetIndex = (current: Drag, dy: number): number => {
 }
 
 const onPointerDown = (item: ReorderItem, index: number, event: PointerEvent): void => {
+  if (props.readonly || props.disabled || props.items.length < 2) return
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture(event.pointerId)
   drag.value = {
     id: item.id,
@@ -112,6 +133,7 @@ const rowStyle = (id: string): Record<string, string> | undefined =>
  * na przycisk w przeciwnym kierunku.
  */
 const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void => {
+  if (props.readonly || props.disabled) return
   emit('move', id, toIndex)
   const opposite = direction === 'up' ? 'down' : 'up'
   void nextTick(() => {
@@ -125,21 +147,26 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
 </script>
 
 <template>
-  <div ref="rootRef">
+  <div ref="rootRef" :class="separator ? 'q-list q-list--separator' : undefined">
     <q-item
       v-for="(item, index) in items"
       :key="item.id"
-      :data-testid="`${testIdPrefix}-row-${item.id}`"
+      :data-reorder-id="item.id"
+      :data-testid="rowTestId ?? `${testIdPrefix}-row-${item.id}`"
       class="reorder-row"
-      :class="{ 'reorder-row--dragging shadow-4': drag?.id === item.id }"
+      :class="[rowClass, { 'reorder-row--dragging shadow-4': drag?.id === item.id }]"
       :style="rowStyle(item.id)"
     >
-      <q-item-section side>
+      <q-item-section v-if="$slots.prepend" side>
+        <slot name="prepend" :item="item" />
+      </q-item-section>
+      <q-item-section v-if="!readonly" side>
         <q-btn
           flat
           round
           no-caps
           :icon="handleIcon"
+          :disable="disabled || items.length < 2"
           class="reorder-touch reorder-handle"
           tabindex="-1"
           aria-hidden="true"
@@ -153,30 +180,33 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
       <q-item-section>
         <slot :item="item" />
       </q-item-section>
-      <q-item-section side>
-        <div class="row no-wrap">
-          <q-btn
-            flat
-            round
-            no-caps
-            :icon="upIcon"
-            class="reorder-touch"
-            :disable="index === 0"
-            :aria-label="t('settings.menuMoveUp', { title: item.label })"
-            :data-testid="`${testIdPrefix}-up-${item.id}`"
-            @click="moveRow(item.id, index - 1, 'up')"
-          />
-          <q-btn
-            flat
-            round
-            no-caps
-            :icon="downIcon"
-            class="reorder-touch"
-            :disable="index === items.length - 1"
-            :aria-label="t('settings.menuMoveDown', { title: item.label })"
-            :data-testid="`${testIdPrefix}-down-${item.id}`"
-            @click="moveRow(item.id, index + 1, 'down')"
-          />
+      <q-item-section v-if="!readonly || $slots.actions" side>
+        <div class="row no-wrap items-center">
+          <template v-if="!readonly">
+            <q-btn
+              flat
+              round
+              no-caps
+              :icon="upIcon"
+              class="reorder-touch"
+              :disable="disabled || index === 0"
+              :aria-label="moveUpLabel(item)"
+              :data-testid="`${testIdPrefix}-up-${item.id}`"
+              @click="moveRow(item.id, index - 1, 'up')"
+            />
+            <q-btn
+              flat
+              round
+              no-caps
+              :icon="downIcon"
+              class="reorder-touch"
+              :disable="disabled || index === items.length - 1"
+              :aria-label="moveDownLabel(item)"
+              :data-testid="`${testIdPrefix}-down-${item.id}`"
+              @click="moveRow(item.id, index + 1, 'down')"
+            />
+          </template>
+          <slot name="actions" :item="item" />
         </div>
       </q-item-section>
     </q-item>
@@ -202,5 +232,8 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
   z-index: 1;
   opacity: 0.92;
   background: var(--q-surface);
+}
+.reorder-row--dragging .reorder-handle {
+  cursor: grabbing;
 }
 </style>

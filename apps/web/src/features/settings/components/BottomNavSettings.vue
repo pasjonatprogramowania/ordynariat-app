@@ -8,7 +8,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PINNED_TABS_MAX, PINNED_TABS_MIN } from '@/app/navTabs'
-import ReorderList from '@/components/ReorderList.vue'
+import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import { usePinnedTabsStore } from '@/stores/pinnedTabs'
 
 const { t } = useI18n()
@@ -82,6 +82,8 @@ const changePin = (id: string): void => {
         handle-icon="mdi-drag"
         up-icon="mdi-arrow-up"
         down-icon="mdi-arrow-down"
+        :move-up-label="(item: ReorderItem) => t('settings.menuMoveUp', { title: item.label })"
+        :move-down-label="(item: ReorderItem) => t('settings.menuMoveDown', { title: item.label })"
         @move="movePinnedTab"
       >
         <template #default="{ item }">
