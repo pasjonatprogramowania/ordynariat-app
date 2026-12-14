@@ -488,6 +488,13 @@ const onWheel = (e: WheelEvent): void => {
   min-height: 0;
   overflow-y: auto;
 }
+/* Na wąskim ekranie dolna nawigacja (lt-md, ok. 56 px) zakrywa dół listy. Dopełnienie z zapasem i pasek
+   bezpieczeństwa pozwalają przewinąć ostatnią pozycję, np. „Otwórz stronę”, ponad nawigację (#448). */
+@media (max-width: 1023.98px) {
+  .assistant-chat__scroll {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
 /* Jeden wiersz nad polem pytania; na wąskim ekranie przewija się w poziomie. */
 .assistant-chat__suggestions {
   position: relative;
