@@ -29,7 +29,7 @@ async function createParticipant(token, pilgrimageId, email) {
       phone: '500100100',
       status: 'confirmed',
       consent_processing: true,
-      consent_version: '2026-10-11-v1',
+      consent_version: '2026-12-14-v2',
     }),
   })
   const text = await response.text()

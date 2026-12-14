@@ -55,7 +55,7 @@ test('czat: wzmianki filtrowane do członków, grupy wzmianek tylko dla sztabu (
         email: u.user.email,
         phone: '600100200',
         consent_processing: true,
-        consent_version: '2026-10-11-v1',
+        consent_version: '2026-12-14-v2',
         status: 'confirmed',
       })
       assert.equal(p.status, 200, JSON.stringify(p.body))

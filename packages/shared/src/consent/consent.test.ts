@@ -4,7 +4,7 @@ import { consentSchema, consentSchemaFor } from './consentSchema.js'
 
 describe('zgody (R-02)', () => {
   it('wersja treści jest stałą', () => {
-    expect(CONSENT_VERSION).toBe('2026-10-11-v1')
+    expect(CONSENT_VERSION).toBe('2026-12-14-v2')
   })
 
   it('zgoda na przetwarzanie jest wymagana', () => {
@@ -37,6 +37,12 @@ describe('zgody (R-02)', () => {
       version: CONSENT_VERSION,
     })
     expect(result.success).toBe(true)
+  })
+
+  it('zgoda na wizerunek jest wymagana, a treść mówi, że to warunek zapisu', () => {
+    expect(CONSENT_TEXTS.image.required).toBe(true)
+    expect(CONSENT_TEXTS.image.body).toContain('Zgoda jest warunkiem zapisu')
+    expect(CONSENT_TEXTS.image.body).not.toContain('dobrowoln')
   })
 
   it('treści klauzul nie zawierają domyślnego true', () => {

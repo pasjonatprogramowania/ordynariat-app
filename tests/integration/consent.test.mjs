@@ -4,7 +4,7 @@ import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { loginAs, superToken, makePilgrimageApi } from './_auth.mjs'
 
-const VERSION = '2026-10-11-v1'
+const VERSION = '2026-12-14-v2'
 const { base, cleanup } = await ensureTestServer({
   port: 8092,
   env: {

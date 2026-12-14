@@ -71,7 +71,7 @@ services:
       MAIL_FROM_NAME: '${MAIL_FROM_NAME:-Przewodnik Pielgrzyma}'
       CONSENT_IP_PEPPER: '${CONSENT_IP_PEPPER:-}'
       OTP_IP_SALT: '${OTP_IP_SALT:-}'
-      CONSENT_VERSION: '${CONSENT_VERSION:-2026-10-11-v1}'
+      CONSENT_VERSION: '${CONSENT_VERSION:-2026-12-14-v2}'
       # Retencja: cron tworzy raport, ale usuwa tylko przy RETENTION_EXECUTE=true.
       RETENTION_EXECUTE: '${RETENTION_EXECUTE:-false}'
       RETENTION_REPORT_TO: '${RETENTION_REPORT_TO:-}'

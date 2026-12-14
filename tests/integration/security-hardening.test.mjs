@@ -21,7 +21,7 @@ const { base, cleanup } = await ensureTestServer({
     PB_RATE_OTP_PER_HOUR: '1000',
     PB_RATE_AUTH_OTP_PER_HOUR: '1000',
     RETENTION_EXECUTE: 'false',
-    CONSENT_VERSION: '2026-10-11-v1',
+    CONSENT_VERSION: '2026-12-14-v2',
     PB_RATE_LIMITS_DISABLED: '1',
     APP_ENV: 'test',
     OTP_TEST_ENDPOINT_ENABLED: 'true',
@@ -115,7 +115,7 @@ const participantPayload = (pgId, extra = {}) => ({
   position: 'dowódca drużyny',
   consent_processing: true,
   consent_image: true,
-  consent_version: '2026-10-11-v1',
+  consent_version: '2026-12-14-v2',
   ...extra,
 })
 

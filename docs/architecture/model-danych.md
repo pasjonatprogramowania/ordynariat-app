@@ -141,7 +141,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | --- | --- | --- |
 | `consent_processing` | bool | zgoda na przetwarzanie danych — **wymagana do zapisu** |
 | `consent_health` | bool | **osobna** zgoda na dane o zdrowiu (art. 9) — wymagana, jeśli `health_notes` niepuste |
-| `consent_image` | bool | zgoda na wykorzystanie wizerunku |
+| `consent_image` | bool | zgoda na wykorzystanie wizerunku — **wymagana do zapisu** |
 | `consent_version` | text | wersja treści klauzuli, np. `2026-01` |
 | `consent_at` | date | znacznik czasu wyrażenia zgód |
 | `consent_source` | select | `web` (formularz) albo `paper` (zgoda papierowa wprowadzona przez organizatora) |

@@ -189,7 +189,7 @@ const participantRulesHandler = () => (e) => {
     }
     // Wersja zgody musi być aktualna; dowody (data/IP) ustawiamy na końcu,
     // po sprawdzeniu pól niezmiennych dla właściciela (reguła 10).
-    const currentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-10-11-v1'
+    const currentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-12-14-v2'
     const sentVersion = str(get('consent_version')).trim()
     if (sentVersion && sentVersion !== currentVersion) {
       fail('Wersja zgody jest nieaktualna. Odśwież stronę i spróbuj ponownie.')
@@ -391,7 +391,7 @@ const participantRulesHandler = () => (e) => {
   // Dowody zgody ustawia serwer (data z przeglądarki jest niezaufana).
   // Dopiero tutaj, po regule 10, żeby właściciel nie został odrzucony.
   if (!isAdmin) {
-    const consentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-10-11-v1'
+    const consentVersion = String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-12-14-v2'
     try {
       rec.set('consent_at', new Date().toISOString())
     } catch (err) {}
