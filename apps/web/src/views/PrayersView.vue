@@ -195,10 +195,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 </template>
 
 <style scoped>
-.utd-search-status,
-.utd-result__secondary {
+.utd-search-status {
   font-size: var(--fs-md);
   line-height: 1.45;
+}
+
+/* Fragment wyniku (lub podtytuł): mniejszy niż tytuł i w kolorze tekstu drugorzędnego (issue #434). */
+.utd-result__secondary {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--q-text-secondary);
 }
 
 /*
