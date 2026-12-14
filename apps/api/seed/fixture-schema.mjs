@@ -67,7 +67,6 @@ const participantEntry = z
     consent_version: z.string().max(32).nullish(),
     consent_at: isoDate.nullish(),
     consent_source: z.enum(['web', 'paper']).nullish(),
-    consent_ip_hash: z.string().max(128).nullish(),
   })
   .strict()
 

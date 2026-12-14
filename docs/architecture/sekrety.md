@@ -18,7 +18,7 @@
 | Klucz podpisu tokenów PocketBase (w `pb_data/data.db`) | `pb_data` na serwerze + backup; wartość w menedżerze haseł | administrator systemu | 12 mies. lub natychmiast po incydencie | podszycie się pod dowolnego użytkownika; rotacja wylogowuje wszystkich | § 4.3 | § 4.3 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `SMTP_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości z domeny systemu, phishing, zużycie limitu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `MAIL_API_KEY` | `.env` na serwerze + panel dostawcy + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości i zużycie planu w imieniu systemu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `CONSENT_IP_PEPPER` (w `.env.example`: `OTP_IP_SALT`) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | odwrócenie skrótów IP z `consent_ip_hash` i częściowa re-identyfikacja | § 4.5 | § 4.5 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `CONSENT_IP_PEPPER` (w `.env.example`: `OTP_IP_SALT`) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | odwrócenie skrótów IP z limitów OTP i opinii oraz częściowa re-identyfikacja | § 4.5 | § 4.5 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `OTP_IP_SALT` | j.w. — ta sama wartość co `CONSENT_IP_PEPPER`; docelowo jedna nazwa | administrator systemu | 12 mies. lub po incydencie | j.w. | § 4.5 | § 4.5 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | Klucz prywatny `age` do backupów | offline (menedżer haseł + kopia poza serwerem); publiczny klucz w skrypcie backupu | administrator systemu + osoba backupu | 24 mies. | odszyfrowanie **wszystkich** backupów | § 4.6 | § 4.6 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `DEPLOY_SSH_KEY` | GitHub Secrets + menedżer haseł; klucz publiczny w `authorized_keys` serwera | administrator systemu | 12 mies. lub po zmianie personelu | wdrożenie i wykonanie poleceń na serwerze | § 4.7 | § 4.7 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -161,9 +161,8 @@ docker compose up -d --force-recreate api
 node -e "const c=require('crypto');console.log(c.createHash('sha256').update('203.0.113.10'+process.env.CONSENT_IP_PEPPER).digest('hex'))"
 ```
 
-**Weryfikacja:** nowy skrót różni się od skrótu policzonego starą solą; historia
-`consent_ip_hash` pozostaje nieodwracalna dla nowej soli. **Uwaga:** rotacja
-uniemożliwia porównanie nowych zgód z historycznymi skrótami — zapisz decyzję
+**Weryfikacja:** nowy skrót różni się od skrótu policzonego starą solą. **Uwaga:** rotacja
+zeruje okna limitów liczonych po skrócie IP — zapisz decyzję
 w rejestrze rotacji. Nie loguj soli ani skrótu razem z identyfikatorem użytkownika.
 
 ### 4.6 Klucz `age` do backupów

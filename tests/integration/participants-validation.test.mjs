@@ -182,7 +182,7 @@ test('NEGATYWNY — eskalacja roli: PATCH role=admin → 403, rola bez zmian', a
   assert.equal(me.role, 'user')
 })
 
-test('NEGATYWNY — pola serwerowe: consent_ip_hash z klienta nadpisane skrótem', async () => {
+test('NEGATYWNY — pola serwerowe: IP z klienta nie jest zapisywane (ADR-0092)', async () => {
   await setup()
   const fresh = await loginAs(base, `rule-s-${uid()}@example.com`)
   const r = await postParticipant(
@@ -190,8 +190,8 @@ test('NEGATYWNY — pola serwerowe: consent_ip_hash z klienta nadpisane skrótem
     fresh.token,
   )
   assert.equal(r.status, 200)
-  assert.ok(!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(r.body.consent_ip_hash || '')), 'brak pełnego IP')
-  assert.ok(String(r.body.consent_ip_hash || '').length >= 32, 'skrót zapisany')
+  assert.equal(r.body.consent_ip_hash, undefined, 'pole consent_ip_hash usunięte')
+  assert.equal(JSON.stringify(r.body).includes('1.2.3.4'), false, 'brak IP w rekordzie')
   assert.ok(r.body.consent_version, 'wersja zgody ustawiona')
   assert.ok(r.body.consent_at, 'czas zgody ustawiony')
 })

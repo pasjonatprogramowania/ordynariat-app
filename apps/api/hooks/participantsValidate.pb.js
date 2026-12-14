@@ -271,7 +271,6 @@ const participantRulesHandler = () => (e) => {
           'consent_image',
           'consent_version',
           'consent_at',
-          'consent_ip_hash',
         ]
         for (const n of names) {
           if (
@@ -397,20 +396,6 @@ const participantRulesHandler = () => (e) => {
     } catch (err) {}
     try {
       rec.set('consent_version', consentVersion)
-    } catch (err) {}
-    const consentIp = (() => {
-      try {
-        return typeof e.realIP === 'function' ? String(e.realIP()) : String(e.realIP || '')
-      } catch (err) {
-        return ''
-      }
-    })()
-    const consentPepper =
-      String($os.getenv('CONSENT_IP_PEPPER') || '').trim() ||
-      String($os.getenv('OTP_IP_SALT') || '').trim() ||
-      'ordynariat-dev-pepper'
-    try {
-      rec.set('consent_ip_hash', $security.sha256(consentIp + ':' + consentPepper))
     } catch (err) {}
   }
 
