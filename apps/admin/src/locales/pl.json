@@ -111,7 +111,6 @@
     "features": "Funkcje aplikacji",
     "featMsza": "Msza na żywo",
     "featTlumacz": "Tłumacz offline",
-    "featOffline": "Zapisane offline",
     "featAsystent": "Asystent"
   },
   "auth": {
@@ -1088,7 +1087,8 @@
     "logoutAllDone": "Wylogowano ze wszystkich urządzeń."
   },
   "features": {
-    "deviceNote": "Ta funkcja działa na telefonie pielgrzyma. Panel pokazuje tylko jej opis i niczego tu nie zmienia.",
+    "deviceNote": "Ta funkcja otwiera się w aplikacji pielgrzyma z Twoją aktywną sesją i wybraną pielgrzymką (w menu bocznym wrócisz do panelu).",
+    "openAction": "Otwórz funkcję w aplikacji",
     "msza": {
       "title": "Msza na żywo",
       "description": "Napisy po polsku ze słuchu mszy, wyświetlane na telefonie pielgrzyma. Po pobraniu modeli działa także w trybie samolotowym."
@@ -1096,10 +1096,6 @@
     "tlumacz": {
       "title": "Tłumacz offline",
       "description": "Tłumaczenie dokumentów i tekstów bez zasięgu. Modele pielgrzym pobiera raz, na swoim telefonie."
-    },
-    "zapisaneOffline": {
-      "title": "Zapisane offline",
-      "description": "Pieśni i modlitwy, które pielgrzym zapisał na telefonie, żeby czytać je bez zasięgu."
     },
     "asystent": {
       "title": "Asystent",

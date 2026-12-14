@@ -16,6 +16,7 @@ export { describeChord, normalizePolishChord, transposeChord, ukuleleShape } fro
 export type { ChordDescription, UkuleleShape } from './chords.js'
 export { useClipboard } from './composables/useClipboard.js'
 export type { CopyOptions } from './composables/useClipboard.js'
+export { copyText } from './utils/clipboard.js'
 export { sanitizeRichText } from './utils/sanitizeHtml.js'
 export { escapeHtml } from './utils/escapeText.js'
 export {

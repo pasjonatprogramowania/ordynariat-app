@@ -146,8 +146,7 @@ wyłączony z Basic Auth (healthcheck). Deploy na staging czyta `.env.staging`
 (`DEPLOY_ENV=staging`) i domyślnie bierze dane z wolumenu `pb_data_staging`.
 **Zakaz kopiowania bazy produkcyjnej na staging** — nawet zanonimizowanej (ADR-0019).
 
-Testowe endpointy OTP (`/api/ordynariat/test/last-otp`,
-`/api/ordynariat/test/last-deletion-code`) i `demo-login` działają **tylko
+Testowe endpointy OTP (`/api/ordynariat/test/last-otp`) i `demo-login` działają **tylko
 lokalnie**: wymagają jednocześnie `APP_ENV=development|local|test` **oraz**
 `OTP_TEST_ENDPOINT_ENABLED=true` (demo dodatkowo `DEMO_LOGIN_ENABLED=true`).
 Włączaj je wyłącznie w lokalnym `.env`; na stagingu i produkcji zostaw
@@ -612,9 +611,9 @@ przy wysyłce kodu, bo dzielą jeden publiczny adres IP.
 2. **Nie wyłączaj limitera.** Wyłączenie „na wyjazd" zostawia endpoint OTP bez
    ochrony i jest incydentem procesu.
 3. **Podnieś próg czasowo w migracji** (nie w panelu): dla okna wyjazdu ustaw
-   `*:requestOTP` na `100/h` i `*:authWithOTP` na `150/h`, zachowując limity
-   per e-mail (1/60 s, 5/h) i limit prób 5/180 s.
-4. **Wdróż i sprawdź:** 21. żądanie z tego samego IP powinno przejść; test NAT
+   `*:requestOTP` z `100/60 s` na np. `200/60 s` i `*:authWithOTP` z `200/60 s`
+   na np. `300/60 s`, zachowując limity per e-mail (`1/60 s`, `60/h`) i limit prób `5/180 s`.
+4. **Wdróż i sprawdź:** 101. żądanie z tego samego IP powinno przejść; test NAT
    (dwa konta z jednego IP) musi nadal działać.
 5. **Przywróć wartości po wyjeździe** nową migracją — nie edytuj migracji, która
    trafiła już na produkcję.

@@ -15,7 +15,7 @@ import { useChatStore } from '@/stores/chat'
 import { markSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
-import { adminPanelHref, DEMO_ADMIN_EMAIL } from '@/utils/postLoginRedirect'
+import { adminPanelHref, DEMO_ADMIN_EMAIL, isDemoAdminAllowedLocation } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 import { clearAssistantSettings } from '@/features/assistant/settings'
 import { useOfflineStore } from '@/stores/offline'
@@ -35,11 +35,17 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   // Od tego momentu wolno opróżniać kolejkę - request ma już token (A-04).
   markSessionReady()
 
-  // Konto demo organizatora ma wgląd tylko w panelu `/admin/`.
+  // Konto demo organizatora ma wgląd głównie w panelu `/admin/`, ale może korzystać z funkcji aplikacji (ADR-0090).
   const stopDemoAdminGuard = watch(
     () => session.user?.email,
     (email) => {
       if (email?.trim().toLowerCase() !== DEMO_ADMIN_EMAIL) return
+      if (
+        typeof window !== 'undefined' &&
+        isDemoAdminAllowedLocation(window.location.pathname, window.location.hash)
+      ) {
+        return
+      }
       // Panel ma osobne klucze sesji (A-05) - przekazujemy ją przed przejściem.
       session.handoffToAdmin()
       window.location.replace(adminPanelHref())

@@ -207,6 +207,6 @@ export const bootstrap = async (): Promise<void> => {
     measureFirstRender()
   })
 
-  // Aktualizacja czeka na zgodę użytkownika - `skipWaiting` gwałciłaby pracę w trakcie (ADR-0005 § 5).
+  // Aktualizacja SW działa automatycznie (`autoUpdate`, ADR-0021).
   scheduleServiceWorker()
 }

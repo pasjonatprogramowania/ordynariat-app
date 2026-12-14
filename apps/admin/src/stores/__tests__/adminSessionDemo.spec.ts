@@ -79,4 +79,17 @@ describe('adminSession: konto demo organizatora', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(session.isAuthenticated).toBe(false)
   })
+
+  it('handoffToWeb zapisuje sesję web i kontekst pielgrzymki bez zmiany sesji panelu (ADR-0090)', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ token: 'demo-jwt', record: demoRecord }))
+    const session = useAdminSessionStore()
+    await session.requestOtp('demo@admin.pl')
+    await session.verifyOtp('12345')
+
+    session.handoffToWeb('pil-42')
+
+    expect(localStorage.getItem('ordynariat:web:token')).toBe('demo-jwt')
+    expect(JSON.parse(localStorage.getItem('ordynariat:web:user') ?? 'null')?.email).toBe('demo@admin.pl')
+    expect(localStorage.getItem('ordynariat:pilgrimage')).toBe('pil-42')
+  })
 })

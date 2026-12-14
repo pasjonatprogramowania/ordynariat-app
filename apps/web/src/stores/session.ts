@@ -117,6 +117,7 @@ export const useSessionStore = defineStore('session', () => {
     () => pendingOtpId.value === DEMO_OTP_ID && import.meta.env.VITE_DEMO_ACCOUNTS === 'true',
   )
   const isAdmin = computed(() => user.value?.role === 'admin')
+  const isStaff = computed(() => user.value?.role === 'admin' || user.value?.role === 'opiekun')
   const userId = computed(() => user.value?.id ?? null)
   /** Token wygasł - sesję trzeba odnowić albo wylogować (F-08). */
   const isExpired = computed(() => {
@@ -335,6 +336,7 @@ export const useSessionStore = defineStore('session', () => {
     isAuthenticated,
     isDemoPending,
     isAdmin,
+    isStaff,
     isExpired,
     userId,
     restore,

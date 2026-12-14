@@ -6,7 +6,6 @@
 // fałszywy wpis w logu oraz blokada prób OTP.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { loginAs, superToken, uid, makePilgrimageApi } from './_auth.mjs'

@@ -12,6 +12,7 @@
   "workspaces": [
     "apps/web",
     "apps/admin",
+    "apps/media-worker",
     "apps/push-worker",
     "packages/*"
   ],

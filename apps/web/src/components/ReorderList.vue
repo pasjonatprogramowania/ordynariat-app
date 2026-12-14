@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends ReorderItem">
 /**
  * Lista z uchwytem do przeciągania i przyciskami „w górę / w dół” (ADR-0074, #436; wspólna z #433).
  *
@@ -25,7 +25,21 @@ interface Drag {
   offset: number
 }
 
-const props = defineProps<{ items: readonly ReorderItem[] }>()
+const props = withDefaults(
+  defineProps<{
+    items: readonly T[]
+    testIdPrefix?: string
+    handleIcon?: string
+    upIcon?: string
+    downIcon?: string
+  }>(),
+  {
+    testIdPrefix: 'reorder',
+    handleIcon: 'mdi-drag-vertical',
+    upIcon: 'mdi-chevron-up',
+    downIcon: 'mdi-chevron-down',
+  },
+)
 const emit = defineEmits<{ move: [id: string, toIndex: number] }>()
 const { t } = useI18n()
 
@@ -35,7 +49,7 @@ const drag = ref<Drag | null>(null)
 const rowCenters = (): number[] =>
   props.items.map((item) => {
     const rect = rootRef.value
-      ?.querySelector(`[data-testid="reorder-row-${item.id}"]`)
+      ?.querySelector(`[data-testid="${props.testIdPrefix}-row-${item.id}"]`)
       ?.getBoundingClientRect()
     return rect ? rect.top + rect.height / 2 : 0
   })
@@ -90,8 +104,8 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
   const opposite = direction === 'up' ? 'down' : 'up'
   void nextTick(() => {
     const root = rootRef.value
-    const same = root?.querySelector<HTMLElement>(`[data-testid="reorder-${direction}-${id}"]`)
-    const other = root?.querySelector<HTMLElement>(`[data-testid="reorder-${opposite}-${id}"]`)
+    const same = root?.querySelector<HTMLElement>(`[data-testid="${props.testIdPrefix}-${direction}-${id}"]`)
+    const other = root?.querySelector<HTMLElement>(`[data-testid="${props.testIdPrefix}-${opposite}-${id}"]`)
     const target = same?.getAttribute('aria-disabled') === 'true' ? other : same
     target?.focus()
   })
@@ -103,9 +117,9 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
     <q-item
       v-for="(item, index) in items"
       :key="item.id"
-      :data-testid="`reorder-row-${item.id}`"
+      :data-testid="`${testIdPrefix}-row-${item.id}`"
       class="reorder-row"
-      :class="{ 'reorder-row--dragging': drag?.id === item.id }"
+      :class="{ 'reorder-row--dragging shadow-4': drag?.id === item.id }"
       :style="rowStyle(item.id)"
     >
       <q-item-section side>
@@ -113,11 +127,11 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
           flat
           round
           no-caps
-          icon="mdi-drag-vertical"
+          :icon="handleIcon"
           class="reorder-touch reorder-handle"
           tabindex="-1"
           aria-hidden="true"
-          :data-testid="`reorder-handle-${item.id}`"
+          :data-testid="`${testIdPrefix}-handle-${item.id}`"
           @pointerdown="onPointerDown(item, index, $event)"
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
@@ -133,22 +147,22 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
             flat
             round
             no-caps
-            icon="mdi-chevron-up"
+            :icon="upIcon"
             class="reorder-touch"
             :disable="index === 0"
             :aria-label="t('settings.menuMoveUp', { title: item.label })"
-            :data-testid="`reorder-up-${item.id}`"
+            :data-testid="`${testIdPrefix}-up-${item.id}`"
             @click="moveRow(item.id, index - 1, 'up')"
           />
           <q-btn
             flat
             round
             no-caps
-            icon="mdi-chevron-down"
+            :icon="downIcon"
             class="reorder-touch"
             :disable="index === items.length - 1"
             :aria-label="t('settings.menuMoveDown', { title: item.label })"
-            :data-testid="`reorder-down-${item.id}`"
+            :data-testid="`${testIdPrefix}-down-${item.id}`"
             @click="moveRow(item.id, index + 1, 'down')"
           />
         </div>
@@ -175,5 +189,6 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
   position: relative;
   z-index: 1;
   opacity: 0.92;
+  background: var(--q-surface);
 }
 </style>

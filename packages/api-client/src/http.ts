@@ -230,3 +230,32 @@ export async function request<T>(base: string, path: string, options: RequestOpt
   }
   throw lastError ?? new ApiError('Nie udało się wykonać operacji.', 0, 'unknown')
 }
+
+export interface FetchFileBlobOptions {
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+/**
+ * Pobiera zasób binarny (np. załącznik do udostępnienia) z limitem czasu (domyślnie `REQUEST_TIMEOUT`).
+ * Błąd sieci, timeout lub status HTTP != 2xx zwraca `null`, aby UI mogło przejść do fallbacku.
+ */
+export async function fetchFileBlob(url: string, options: FetchFileBlobOptions = {}): Promise<Blob | null> {
+  const controller = new AbortController()
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT
+  const onExternalAbort = () => controller.abort(options.signal?.reason)
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort(options.signal.reason)
+    else options.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    return response.ok ? await response.blob() : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onExternalAbort)
+  }
+}

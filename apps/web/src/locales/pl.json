@@ -54,7 +54,8 @@
     "chat": "Czat",
     "assistant": "Asystent",
     "drive": "Dysk",
-    "install": "Zainstaluj aplikację"
+    "install": "Zainstaluj aplikację",
+    "adminPanel": "Panel organizatora"
   },
   "pilgrimage": {
     "label": "Pielgrzymka",
@@ -459,8 +460,6 @@
     "bottomNavMinHint": "Musi zostać co najmniej jedna zakładka.",
     "bottomNavReset": "Przywróć domyślne",
     "bottomNavOrderHint": "Kolejność na pasku: przeciągnij uchwyt albo użyj strzałek.",
-    "bottomNavMoveUp": "Przesuń w górę: {title}",
-    "bottomNavMoveDown": "Przesuń w dół: {title}",
     "menuTitle": "Menu",
     "menuHint": "Odznacz zakładkę, aby ukryć ją w szufladzie menu. Zakładka przypięta na dolnym pasku zostaje na pasku. Kolejność zmienisz strzałkami albo przeciągnięciem uchwytu.",
     "menuGroupGeneral": "Ogólne",

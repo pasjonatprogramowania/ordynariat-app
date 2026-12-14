@@ -36,7 +36,6 @@ const REQUIRED_ROUTES = [
   'admin-account',
   'admin-feature-msza',
   'admin-feature-tlumacz',
-  'admin-feature-zapisane-offline',
   'admin-feature-asystent',
 ]
 
@@ -124,8 +123,13 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/osoby')).toBeUndefined()
   })
 
-  it('cztery funkcje urządzenia przekazują nazwę funkcji do widoku podglądu', () => {
-    for (const feature of ['msza', 'tlumacz', 'zapisane-offline', 'asystent']) {
+  it('zakładka Zapisane offline usunięta z panelu (ADR-0090)', () => {
+    expect(routes.find((route) => route.name === 'admin-feature-zapisane-offline')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/funkcje/zapisane-offline')).toBeUndefined()
+  })
+
+  it('trzy funkcje urządzenia przekazują nazwę funkcji do widoku', () => {
+    for (const feature of ['msza', 'tlumacz', 'asystent']) {
       const route = routes.find((item) => item.name === `admin-feature-${feature}`)
       expect(route, `trasa ${feature}`).toBeDefined()
       expect(typeof route?.props, feature).toBe('function')

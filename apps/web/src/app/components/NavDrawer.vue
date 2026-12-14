@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useMenuTabsStore } from '@/stores/menuTabs'
 import { useSessionStore } from '@/stores/session'
+import { adminPanelHref } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
 const { t } = useI18n()
@@ -33,6 +34,11 @@ const sections = computed(() => {
     return { ...section, showSeparator }
   })
 })
+
+const openAdminPanel = (): void => {
+  session.handoffToAdmin()
+  window.location.assign(adminPanelHref())
+}
 
 const logout = async (): Promise<void> => {
   confirmLogout.value = false
@@ -76,6 +82,15 @@ const logout = async (): Promise<void> => {
       </q-item>
     </template>
     <q-separator class="q-my-sm" />
+    <q-item
+      v-if="session.isAuthenticated && session.isStaff"
+      clickable
+      data-testid="nav-admin-panel"
+      @click="openAdminPanel"
+    >
+      <q-item-section avatar><q-icon name="mdi-cog-outline" /></q-item-section>
+      <q-item-section>{{ t('nav.adminPanel') }}</q-item-section>
+    </q-item>
     <q-item clickable :to="{ name: 'ustawienia' }">
       <q-item-section avatar><q-icon name="mdi-cog" /></q-item-section>
       <q-item-section>{{ t('nav.settings') }}</q-item-section>

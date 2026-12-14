@@ -200,7 +200,9 @@ describe('DriveLinksView (panel admina)', () => {
     await doc('[data-testid="drive-form-save"]')?.click()
     await flushPromises()
 
-    expect(repos.driveLinks.update).toHaveBeenCalledWith('dl1', expect.objectContaining({ groups: [] }))
+    expect(repos.driveLinks.update).toHaveBeenCalledWith('dl1', expect.objectContaining({ groups: [] }), {
+      expectedUpdatedAt: undefined,
+    })
   })
 
   it('usunięcie linku wymaga potwierdzenia', async () => {

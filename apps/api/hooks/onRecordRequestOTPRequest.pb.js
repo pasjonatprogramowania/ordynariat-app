@@ -1,5 +1,5 @@
 // B-07: samodzielna rejestracja przy pierwszym żądaniu kodu.
-// B-08: limity wysyłki (1 kod / 60 s, 5 kodów / godzinę na adres).
+// B-08: limity wysyłki (1 kod / 60 s, 60 kodów / godzinę na adres — ADR-0056).
 // Jeden plik, jeden łańcuch: rejestracja → limity → wiersz licznika → e.next().
 // (Rozdzielenie na dwa pliki groziłoby odwrotną kolejnością hooków;
 // epik B-08 krok 6 dopuszcza połączenie.)

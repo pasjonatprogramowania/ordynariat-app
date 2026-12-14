@@ -198,13 +198,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'features.tlumacz.title' },
   },
   {
-    path: '/funkcje/zapisane-offline',
-    name: 'admin-feature-zapisane-offline',
-    component: () => import('@/views/DeviceFeatureView.vue'),
-    props: () => ({ feature: 'zapisane-offline' }),
-    meta: { titleKey: 'features.zapisaneOffline.title' },
-  },
-  {
     path: '/funkcje/asystent',
     name: 'admin-feature-asystent',
     component: () => import('@/views/DeviceFeatureView.vue'),

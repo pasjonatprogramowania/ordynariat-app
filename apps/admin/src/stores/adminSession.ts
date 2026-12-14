@@ -237,6 +237,20 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     return result
   }
 
+  /** Przekazanie sesji personelu i kontekstu pielgrzymki do aplikacji pielgrzyma (ADR-0090). */
+  const handoffToWeb = (pilgrimageId?: string | null): void => {
+    if (!token.value) return
+    const web = new SessionStore(adminClient, { namespace: 'web' })
+    web.setSession(token.value, user.value)
+    if (pilgrimageId) {
+      try {
+        browserLocalStorage()?.setItem('ordynariat:pilgrimage', pilgrimageId)
+      } catch {
+        /* tryb prywatny / brak storage */
+      }
+    }
+  }
+
   /** Zapis profilu: stan w pamięci i trwała kopia sesji, żeby po przeładowaniu nie wracały stare dane. */
   const updateUser = (patch: Pick<User, 'name' | 'phone'>): void => {
     if (!user.value) return
@@ -271,6 +285,7 @@ export const useAdminSessionStore = defineStore('adminSession', () => {
     refresh,
     logout,
     logoutAllDevices,
+    handoffToWeb,
     handleUnauthorized,
     updateUser,
   }

@@ -1,20 +1,14 @@
 /**
- * Rejestracja service workera wyłącznie w buildzie produkcyjnym (ADR-0005 § 5).
+ * Rejestracja service workera wyłącznie w buildzie produkcyjnym (ADR-0005 § 5, ADR-0021).
  *
- * `registerType: 'autoUpdate'` oznacza, że nowy SW instaluje się automatycznie;
- * ten moduł go rejestruje i ogłasza zdarzenia, a pasek aktualizacji
- * (`useUpdatePrompt`) decyduje, kiedy przeładować stronę.
+ * `registerType: 'autoUpdate'` instaluje nową wersję automatycznie; ten moduł
+ * ogłasza jednorazowo gotowość do pracy offline (`PWA_OFFLINE_READY_EVENT`).
  */
 import { registerSW } from 'virtual:pwa-register'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
-export const PWA_NEED_REFRESH_EVENT = 'ordynariat:pwa:need-refresh'
 export const PWA_OFFLINE_READY_EVENT = 'ordynariat:pwa:offline-ready'
 
-type UpdateServiceWorker = (reloadPage?: boolean) => Promise<void>
-
-let updateServiceWorker: UpdateServiceWorker | null = null
-let registration: ServiceWorkerRegistration | null = null
 let registered = false
 
 const dispatch = (name: string): void => {
@@ -34,29 +28,13 @@ export const registerServiceWorker = async (isProd = import.meta.env.PROD): Prom
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
 
   registered = true
-  updateServiceWorker = registerSW({
+  registerSW({
     immediate: true,
-    onNeedRefresh: () => dispatch(PWA_NEED_REFRESH_EVENT),
     onOfflineReady: () => dispatch(PWA_OFFLINE_READY_EVENT),
-    onRegisteredSW: (_swUrl, swRegistration) => {
-      registration = swRegistration ?? null
-    },
   })
-}
-
-/** Wysyła do oczekującego SW polecenie przejęcia kontroli i przeładowuje stronę. */
-export const applyServiceWorkerUpdate = async (): Promise<void> => {
-  await updateServiceWorker?.(true)
-}
-
-/** Ręczne sprawdzenie nowej wersji (ekran ustawień). Nie przeładowuje strony. */
-export const checkForServiceWorkerUpdate = async (): Promise<void> => {
-  await registration?.update()
 }
 
 /** Tylko testy - przywraca stan modułu między przypadkami. */
 export const resetServiceWorkerForTests = (): void => {
   registered = false
-  updateServiceWorker = null
-  registration = null
 }

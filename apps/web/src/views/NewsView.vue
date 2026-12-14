@@ -7,7 +7,7 @@ import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import type { NewsItem } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage, parseTimestamp } from '@ordynariat/shared'
 import { isCordovaApp, shareFile } from '@ordynariat/shared/cordova/files'
-import { buildFileUrl } from '@ordynariat/api-client'
+import { buildFileUrl, fetchFileBlob } from '@ordynariat/api-client'
 import { notifyLater } from '@/app/notifyLater'
 import { resolveRedistributableUrl } from '@/utils/publicLinks'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
@@ -87,14 +87,8 @@ const downloadAttachment = async (item: NewsItem): Promise<void> => {
   if (!url || !cordova || busyNewsId.value) return
   busyNewsId.value = item.id
   try {
-    let result: Awaited<ReturnType<typeof shareFile>> = 'failed'
-    try {
-      const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(3000) : undefined
-      const response = await fetch(url, { signal })
-      if (response.ok) result = await shareFile(attachmentName(item), await response.blob())
-    } catch {
-      result = 'failed'
-    }
+    const blob = await fetchFileBlob(url)
+    const result = blob ? await shareFile(attachmentName(item), blob) : 'failed'
     if (result === 'shared') {
       notifyLater({ type: 'positive', message: t('documents.shared') })
       return
