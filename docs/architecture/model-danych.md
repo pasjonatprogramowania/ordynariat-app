@@ -570,7 +570,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji aaea648 2026-12-13 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 2169048 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram

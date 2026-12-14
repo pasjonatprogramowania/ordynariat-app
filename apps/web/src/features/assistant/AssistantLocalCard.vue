@@ -5,7 +5,7 @@
  */
 import { useI18n } from 'vue-i18n'
 import { computed } from 'vue'
-import { assistantLocalModel, type AssistantLocalModelKey } from '@ordynariat/shared'
+import { assistantLocalModel, isLocalModelSupported, type AssistantLocalModelKey } from '@ordynariat/shared'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
 import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
@@ -21,12 +21,14 @@ const emit = defineEmits<{ download: [] }>()
 const { t } = useI18n()
 // Postęp i przyciski pobierania ze wspólnego store (ADR-0073).
 const downloads = useModelDownloadsStore()
-const { assess } = useDeviceCapabilities()
+const { assess, capabilities } = useDeviceCapabilities()
 const downloadShown = computed(() =>
   ['downloading', 'paused', 'error'].includes(downloads.jobs.verifier.state),
 )
 const spec = computed(() => assistantLocalModel(props.modelKey ?? 'standard'))
 const compatibility = computed(() => assess(spec.value))
+// Model, którego urządzenie nie uruchomi (#460), nie jest pobierany: pokazujemy powód zamiast przycisku.
+const supported = computed(() => isLocalModelSupported(spec.value, capabilities.value))
 const backendLabel = computed(() => (spec.value.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM'))
 const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed(1).replace('.', ','))
 </script>
@@ -63,6 +65,14 @@ const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed
           })
         }}
       </q-banner>
+      <q-banner
+        v-if="!supported"
+        role="alert"
+        class="bg-warning text-dark q-mb-md"
+        data-testid="assistant-local-unsupported"
+      >
+        {{ t('assistant.localNeedsWebGpuF16') }}
+      </q-banner>
       <p v-if="status === 'checking'" class="text-body2 q-mb-md" data-testid="assistant-local-checking">
         {{ t('assistant.localChecking') }}
       </p>
@@ -78,7 +88,7 @@ const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed
         <ModelDownloadControls kind="verifier" :stage-label="t('assistant.localStage')" />
       </div>
       <q-btn
-        v-else
+        v-else-if="supported"
         :disable="downloads.activeKind !== null"
         color="primary"
         no-caps

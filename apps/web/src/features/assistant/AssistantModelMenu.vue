@@ -6,7 +6,8 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { AssistantLocalModelKey } from '@ordynariat/shared'
+import { assistantLocalModel, isLocalModelSupported, type AssistantLocalModelKey } from '@ordynariat/shared'
+import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 
 export type ModelChoice = AssistantLocalModelKey | 'cloudflare' | 'openrouter'
 
@@ -21,6 +22,12 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ select: [choice: ModelChoice]; remove: [] }>()
 const { t } = useI18n()
+const { capabilities } = useDeviceCapabilities()
+/** Model lokalny, którego urządzenie nie uruchomi (#460: mały Qwen wymaga WebGPU z shader-f16): pozycja wyszarzona. */
+const isUnsupported = (value: ModelChoice): boolean =>
+  value !== 'cloudflare' &&
+  value !== 'openrouter' &&
+  !isLocalModelSupported(assistantLocalModel(value), capabilities.value)
 
 const allOptions: { value: ModelChoice; icon: string; label: string; caption: string; testId: string }[] = [
   {
@@ -93,7 +100,7 @@ const currentLabel = computed(() => {
 })
 
 const choose = (value: ModelChoice): void => {
-  if (value !== props.current) emit('select', value)
+  if (value !== props.current && !isUnsupported(value)) emit('select', value)
 }
 </script>
 
@@ -121,6 +128,7 @@ const choose = (value: ModelChoice): void => {
           role="menuitemradio"
           :aria-checked="option.value === current ? 'true' : 'false'"
           :active="option.value === current"
+          :disable="isUnsupported(option.value)"
           class="assistant-model__item"
           :data-testid="option.testId"
           @click="choose(option.value)"
@@ -130,7 +138,9 @@ const choose = (value: ModelChoice): void => {
           </q-item-section>
           <q-item-section>
             <q-item-label>{{ t(option.label) }}</q-item-label>
-            <q-item-label caption>{{ t(option.caption) }}</q-item-label>
+            <q-item-label caption>{{
+              isUnsupported(option.value) ? t('assistant.localModelNeedsWebGpuF16') : t(option.caption)
+            }}</q-item-label>
           </q-item-section>
           <q-item-section side>
             <q-icon v-if="option.value === current" name="mdi-check" aria-hidden="true" />
