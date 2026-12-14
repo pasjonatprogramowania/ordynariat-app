@@ -126,6 +126,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zatwierdzony | 2026-12-13 |
 | [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Proponowany | 2026-12-11 |
 | [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Proponowany | 2026-12-11 |
+| [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Proponowany | 2026-12-13 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

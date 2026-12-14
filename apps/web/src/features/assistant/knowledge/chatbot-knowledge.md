@@ -270,7 +270,7 @@ Asystent odpowiada na pytania o aplikację. Wymaga zalogowania. Domyślnie dzia�
 3. Gdy model jest gotowy, wpisz pytanie w „Twoje pytanie” i dotknij „Wyślij”.
 4. Możesz też dotknąć przykładowego pytania nad polem. Ikona spinacza w polu dodaje dokument (PDF albo notatkę), a „Moje dokumenty” pokazuje listę dodanych. „Nowa rozmowa” zapisuje bieżącą rozmowę w „Historia rozmów” (do 20 rozmów w tym telefonie); stamtąd wrócisz do niej albo usuniesz ją ikoną kosza. Na telefonie „Nowa rozmowa”, „Historia rozmów” i „Moje dokumenty” są w menu ☰ nad rozmową. Historia znika po wylogowaniu, a historia OpenRoutera także po jego wyłączeniu.
 
-Rozmowa nie wychodzi z telefonu i działa też bez internetu. Do wyboru są trzy modele: Mały (ok. 570 MB), Mały+ (ok. 620 MB) i Średni (ok. 1,2 GB, najlepsza polszczyzna); model zmienia się w menu modelu w prawym górnym rogu. Na urządzeniach sprzed 2024 roku wybierz model Mały lub Mały+. Pobrany model usuniesz w tym samym menu (Usuń pobrany model).
+Rozmowa nie wychodzi z telefonu i działa też bez internetu. Do wyboru są modele: Mały (ok. 570 MB), Mały+ (ok. 620 MB), Średni (ok. 1,2 GB), Średni+ (ok. 1,3–1,5 GB), Duży (ok. 2,8–3,8 GB) oraz Duży+ (ok. 4,7–5,4 GB); model zmienia się w menu modelu w prawym górnym rogu. Na urządzeniach sprzed 2024 roku wybierz model Mały lub Mały+, a warianty Duży i Duży+ wymagają dużo pamięci RAM/WebGPU. Pobrany model usuniesz w tym samym menu (Usuń pobrany model).
 
 ### Przełączenie na Cloudflare AI
 

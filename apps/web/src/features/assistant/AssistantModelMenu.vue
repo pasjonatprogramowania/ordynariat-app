@@ -45,6 +45,27 @@ const allOptions: { value: ModelChoice; icon: string; label: string; caption: st
     testId: 'assistant-use-local-medium',
   },
   {
+    value: 'mediumPlus',
+    icon: 'mdi-chip',
+    label: 'assistant.localModelMediumPlus',
+    caption: 'assistant.localModelMediumPlusCaption',
+    testId: 'assistant-use-local-medium-plus',
+  },
+  {
+    value: 'large',
+    icon: 'mdi-memory',
+    label: 'assistant.localModelLarge',
+    caption: 'assistant.localModelLargeCaption',
+    testId: 'assistant-use-local-large',
+  },
+  {
+    value: 'largePlus',
+    icon: 'mdi-creation-outline',
+    label: 'assistant.localModelLargePlus',
+    caption: 'assistant.localModelLargePlusCaption',
+    testId: 'assistant-use-local-large-plus',
+  },
+  {
     value: 'cloudflare',
     icon: 'mdi-cloud-check-outline',
     label: 'assistant.modeCloudflare',

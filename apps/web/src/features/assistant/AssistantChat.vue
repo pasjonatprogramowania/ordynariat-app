@@ -82,14 +82,15 @@ const phaseLabel = computed(() => {
 const phaseEta = computed(() => {
   if (!props.local) return t('assistant.etaRemote')
   if (effectivePhase.value === 'tool-call') return t('assistant.etaTool')
-  const medium = props.localModelKey === 'medium'
+  const heavy =
+    props.localModelKey !== undefined && props.localModelKey !== 'small' && props.localModelKey !== 'standard'
   if (effectivePhase.value === 'loading') {
-    return t(medium ? 'assistant.etaLoadingMedium' : 'assistant.etaLoadingSmall')
+    return t(heavy ? 'assistant.etaLoadingMedium' : 'assistant.etaLoadingSmall')
   }
   if (effectivePhase.value === 'responding') {
-    return t(medium ? 'assistant.etaRespondingMedium' : 'assistant.etaRespondingSmall')
+    return t(heavy ? 'assistant.etaRespondingMedium' : 'assistant.etaRespondingSmall')
   }
-  return t(medium ? 'assistant.etaThinkingMedium' : 'assistant.etaThinkingSmall')
+  return t(heavy ? 'assistant.etaThinkingMedium' : 'assistant.etaThinkingSmall')
 })
 
 // Funkcja ref: element listy dla useAutoScroll (vue-llm); szablon nie widzi typów DOM.

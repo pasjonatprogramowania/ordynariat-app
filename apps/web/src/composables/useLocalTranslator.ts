@@ -3,16 +3,24 @@ import { getActivePinia } from 'pinia'
 import {
   CLOUDFLARE_CONSENT_VERSION,
   CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
+  DEFAULT_LOCAL_MT_MODEL,
+  DEFAULT_LOCAL_OCR_MODEL,
   OCR_MODEL_ID,
   TRANSLATION_MODEL_ID,
   TRANSLATOR_PROVIDER_STORAGE_KEY,
   TRANSLATOR_STORAGE_KEY,
   VERIFIER_TOGGLE_STORAGE_KEY,
+  fallbackMtModelKey,
+  fallbackOcrModelKey,
+  localMtModel,
+  localOcrModel,
   normalizeOcrText,
   parseStoredModelsMeta,
   resolveTranscriptionProvider,
   validateTranslatorFile,
   type AiExecutionProvider,
+  type LocalMtModelKey,
+  type LocalOcrModelKey,
   type OcrQualityLevel,
   type TranslatorErrorCode,
   type TranslatorLangCode,
@@ -101,6 +109,22 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     const saved = storage?.getItem(TRANSLATOR_PROVIDER_STORAGE_KEY)
     return saved === 'cloudflare' || saved === 'local' || saved === 'auto' ? saved : 'auto'
   }
+  const OCR_KEY_STORAGE = 'ordynariat:local-translator:ocr-model-v1'
+  const MT_KEY_STORAGE = 'ordynariat:local-translator:mt-model-v1'
+  const readOcrModelKey = (): LocalOcrModelKey => {
+    const saved = storage?.getItem(OCR_KEY_STORAGE)
+    return saved === 'large' || saved === 'largePlus' || saved === 'standard'
+      ? saved
+      : DEFAULT_LOCAL_OCR_MODEL
+  }
+  const readMtModelKey = (): LocalMtModelKey => {
+    const saved = storage?.getItem(MT_KEY_STORAGE)
+    return saved === 'large' || saved === 'largePlus' || saved === 'standard' ? saved : DEFAULT_LOCAL_MT_MODEL
+  }
+  const ocrModelKey = ref<LocalOcrModelKey>(readOcrModelKey())
+  const mtModelKey = ref<LocalMtModelKey>(readMtModelKey())
+  const selectedOcrModel = computed(() => localOcrModel(ocrModelKey.value))
+  const selectedMtModel = computed(() => localMtModel(mtModelKey.value))
 
   let cfRepoPromise: Promise<Pick<CloudflareAiRepository, 'getStatus' | 'ocr'>> | null = null
   const getCloudflareClient = (): Promise<Pick<CloudflareAiRepository, 'getStatus' | 'ocr'>> => {
@@ -198,8 +222,8 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
           storage.setItem(
             TRANSLATOR_STORAGE_KEY,
             JSON.stringify({
-              ocrModel: OCR_MODEL_ID,
-              mtModel: TRANSLATION_MODEL_ID,
+              ocrModel: selectedOcrModel.value.repo || OCR_MODEL_ID,
+              mtModel: selectedMtModel.value.repo || TRANSLATION_MODEL_ID,
               downloadedAt: msg.downloadedAt,
             }),
           )
@@ -292,6 +316,12 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
           modelsReady.value = false
           ocrCached.value = false
           mtCached.value = false
+        } else if (msg.code === 'OOM_FALLBACK') {
+          ocrModelKey.value = fallbackOcrModelKey(ocrModelKey.value)
+          mtModelKey.value = fallbackMtModelKey(mtModelKey.value)
+          storage?.setItem(OCR_KEY_STORAGE, ocrModelKey.value)
+          storage?.setItem(MT_KEY_STORAGE, mtModelKey.value)
+          fallbackNotice.value = msg.message
         }
         awaitingVerification = false
         activeStage.value = null
@@ -356,14 +386,34 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
   const checkModels = (): void => {
     const active = ensureWorker()
     status.value = 'checking'
-    active.postMessage({ type: 'check-cache' })
+    active.postMessage({
+      type: 'check-cache',
+      ...(ocrModelKey.value === 'standard' ? {} : { ocrModel: ocrModelKey.value }),
+      ...(mtModelKey.value === 'standard' ? {} : { mtModel: mtModelKey.value }),
+    })
     void refreshCloudflareStatus()
+  }
+
+  const setOcrModelKey = (next: LocalOcrModelKey): void => {
+    ocrModelKey.value = next
+    storage?.setItem(OCR_KEY_STORAGE, next)
+    checkModels()
+  }
+
+  const setMtModelKey = (next: LocalMtModelKey): void => {
+    mtModelKey.value = next
+    storage?.setItem(MT_KEY_STORAGE, next)
+    checkModels()
   }
 
   const downloadModels = (): void => {
     error.value = ''
     errorCode.value = null
-    downloads.start('translator')
+    if (ocrModelKey.value === 'standard' && mtModelKey.value === 'standard') {
+      downloads.start('translator')
+    } else {
+      downloads.start('translator', { ocrModel: ocrModelKey.value, mtModel: mtModelKey.value })
+    }
   }
 
   const clearModels = (): void => {
@@ -447,6 +497,7 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
       text: normalized,
       sourceLang,
       targetLang,
+      ...(mtModelKey.value === 'standard' ? {} : { mtModel: mtModelKey.value }),
       ...startRun(),
     })
   }
@@ -570,7 +621,16 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     activeStage.value = 'loading-ocr'
     status.value = 'ocr'
     ensureWorker().postMessage(
-      { type: 'ocr-and-translate', bytes, kind, sourceLang, targetLang, ...startRun() },
+      {
+        type: 'ocr-and-translate',
+        bytes,
+        kind,
+        sourceLang,
+        targetLang,
+        ...(ocrModelKey.value === 'standard' ? {} : { ocrModel: ocrModelKey.value }),
+        ...(mtModelKey.value === 'standard' ? {} : { mtModel: mtModelKey.value }),
+        ...startRun(),
+      },
       [bytes],
     )
   }
@@ -737,6 +797,10 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     cloudflareConsent,
     activeProvider,
     fallbackNotice,
+    ocrModelKey,
+    mtModelKey,
+    selectedOcrModel,
+    selectedMtModel,
     downloadStage,
     downloadFile,
     downloadProgress,
@@ -756,6 +820,8 @@ export function useLocalTranslator(options: UseLocalTranslatorOptions = {}) {
     verifyError,
     isBusy,
     checkModels,
+    setOcrModelKey,
+    setMtModelKey,
     refreshCloudflareStatus,
     setProviderPreference,
     acceptCloudflareConsent,

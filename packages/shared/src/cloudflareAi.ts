@@ -17,13 +17,24 @@ export const CLOUDFLARE_DEFAULT_MODELS = {
   ocr: '@cf/google/gemma-4-26b-a4b-it',
 } as const
 
-export type LocalSttSize = 'fast' | 'accurate' | 'precise'
+export type LocalSttSize = 'fast' | 'accurate' | 'precise' | 'large' | 'largePlus'
 export type AiExecutionProvider = 'auto' | 'cloudflare' | 'local'
 
 export interface LocalSttModelOption {
   size: LocalSttSize
   modelId: string
+  /** Alias spójny z rejestrem modeli (`repo`). */
+  repo: string
+  dtypeGpu: 'q4f16' | 'q8' | null
+  dtypeWasm: 'q8'
   estimatedMb: number
+  sizeMb: number
+  estimatedRamMb: number
+  maxShardMb: number
+  recommendedBackend: 'webgpu' | 'wasm'
+  warningLevel: 'none' | 'medium' | 'high'
+  license: string
+  supportedPipeline: 'automatic-speech-recognition'
   requiresHighMemory: boolean
 }
 
@@ -31,19 +42,81 @@ export const LOCAL_STT_MODELS: Record<LocalSttSize, LocalSttModelOption> = {
   fast: {
     size: 'fast',
     modelId: 'onnx-community/whisper-base',
+    repo: 'onnx-community/whisper-base',
+    dtypeGpu: 'q8',
+    dtypeWasm: 'q8',
     estimatedMb: 150,
+    sizeMb: 150,
+    estimatedRamMb: 550,
+    maxShardMb: 100,
+    recommendedBackend: 'wasm',
+    warningLevel: 'none',
+    license: 'Apache-2.0',
+    supportedPipeline: 'automatic-speech-recognition',
     requiresHighMemory: false,
   },
   accurate: {
     size: 'accurate',
     modelId: 'onnx-community/whisper-small',
+    repo: 'onnx-community/whisper-small',
+    dtypeGpu: 'q8',
+    dtypeWasm: 'q8',
     estimatedMb: 480,
+    sizeMb: 480,
+    estimatedRamMb: 1200,
+    maxShardMb: 294,
+    recommendedBackend: 'wasm',
+    warningLevel: 'none',
+    license: 'MIT',
+    supportedPipeline: 'automatic-speech-recognition',
     requiresHighMemory: false,
   },
   precise: {
     size: 'precise',
-    modelId: 'onnx-community/whisper-medium',
+    modelId: 'Xenova/whisper-medium',
+    repo: 'Xenova/whisper-medium',
+    dtypeGpu: 'q4f16',
+    dtypeWasm: 'q8',
     estimatedMb: 1450,
+    sizeMb: 1571,
+    estimatedRamMb: 2800,
+    maxShardMb: 441,
+    recommendedBackend: 'webgpu',
+    warningLevel: 'medium',
+    license: 'Apache-2.0',
+    supportedPipeline: 'automatic-speech-recognition',
+    requiresHighMemory: true,
+  },
+  large: {
+    size: 'large',
+    modelId: 'onnx-community/whisper-large-v3-turbo',
+    repo: 'onnx-community/whisper-large-v3-turbo',
+    dtypeGpu: 'q4f16',
+    dtypeWasm: 'q8',
+    estimatedMb: 1861,
+    sizeMb: 1861,
+    estimatedRamMb: 3200,
+    maxShardMb: 615,
+    recommendedBackend: 'webgpu',
+    warningLevel: 'high',
+    license: 'MIT',
+    supportedPipeline: 'automatic-speech-recognition',
+    requiresHighMemory: true,
+  },
+  largePlus: {
+    size: 'largePlus',
+    modelId: 'Xenova/whisper-large-v3',
+    repo: 'Xenova/whisper-large-v3',
+    dtypeGpu: 'q8',
+    dtypeWasm: 'q8',
+    estimatedMb: 3129,
+    sizeMb: 3129,
+    estimatedRamMb: 5600,
+    maxShardMb: 873,
+    recommendedBackend: 'webgpu',
+    warningLevel: 'high',
+    license: 'Apache-2.0',
+    supportedPipeline: 'automatic-speech-recognition',
     requiresHighMemory: true,
   },
 }
@@ -51,7 +124,13 @@ export const LOCAL_STT_MODELS: Record<LocalSttSize, LocalSttModelOption> = {
 export const DEFAULT_LOCAL_STT_SIZE: LocalSttSize = 'fast'
 
 export function resolveLocalSttModel(size: unknown): LocalSttModelOption {
-  if (size === 'accurate' || size === 'precise' || size === 'fast') {
+  if (
+    size === 'accurate' ||
+    size === 'precise' ||
+    size === 'large' ||
+    size === 'largePlus' ||
+    size === 'fast'
+  ) {
     return LOCAL_STT_MODELS[size]
   }
   return LOCAL_STT_MODELS[DEFAULT_LOCAL_STT_SIZE]

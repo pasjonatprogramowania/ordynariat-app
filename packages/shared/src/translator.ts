@@ -10,7 +10,7 @@ import type { LiveSourceLang, LiveSubtitle } from './liveTranslation.js'
 import { z } from 'zod'
 import type { OcrQualityLevel } from './ocrQuality.js'
 import type { VerifiedSegment } from './translatorVerifier.js'
-import type { AssistantLocalModelKey } from './localModels.js'
+import type { AssistantLocalModelKey, LocalMtModelKey, LocalOcrModelKey } from './localModels.js'
 
 /**
  * Języki tłumacza: część wspólna m2m100 (100 kodów z `tokenizer_config.json`) i Qwen3
@@ -118,7 +118,13 @@ export interface StoredModelsMeta {
 }
 
 export type TranslatorWorkerRequest =
-  | { type: 'check-cache'; model?: AssistantLocalModelKey; sttModelId?: string }
+  | {
+      type: 'check-cache'
+      model?: AssistantLocalModelKey
+      sttModelId?: string
+      ocrModel?: LocalOcrModelKey
+      mtModel?: LocalMtModelKey
+    }
   /** Asystent na wspólnym Qwen3 weryfikatora (ADR-0064 pkt 2); tylko z cache, bez pobierania. */
   | {
       type: 'assistant-chat'
@@ -130,8 +136,8 @@ export type TranslatorWorkerRequest =
       model?: AssistantLocalModelKey
     }
   | { type: 'assistant-stop'; id: string }
-  | { type: 'download-models' }
-  | { type: 'clear-models' }
+  | { type: 'download-models'; ocrModel?: LocalOcrModelKey; mtModel?: LocalMtModelKey }
+  | { type: 'clear-models'; ocrModel?: LocalOcrModelKey; mtModel?: LocalMtModelKey }
   | { type: 'download-verifier'; model?: AssistantLocalModelKey }
   | { type: 'clear-verifier'; model?: AssistantLocalModelKey }
   | {
@@ -142,6 +148,8 @@ export type TranslatorWorkerRequest =
       targetLang: TranslatorLangCode
       /** Tylko gdy przełącznik włączony i weryfikator pobrany (ADR-0061). */
       verify?: true
+      ocrModel?: LocalOcrModelKey
+      mtModel?: LocalMtModelKey
     }
   | {
       type: 'translate-text'
@@ -149,6 +157,7 @@ export type TranslatorWorkerRequest =
       sourceLang: TranslatorLangCode
       targetLang: TranslatorLangCode
       verify?: true
+      mtModel?: LocalMtModelKey
     }
   /** Tryb mszy (ADR-0069): jeden strumień audio 16 kHz mono, bez zapisu na dysk. */
   | { type: 'live-start'; sourceLang: LiveSourceLang; targetLang: 'pl'; sttModelId?: string }
@@ -165,10 +174,11 @@ export type TranslatorWorkerRequest =
 export type ModelDownloadKind = 'translator' | 'verifier' | 'live'
 
 /** Kody błędów workera; `OCR_UNCLEAR` — tekst nieczytelny, tłumaczenie wstrzymane (ADR-0061). */
-export type TranslatorErrorCode = 'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'RUNTIME_ERROR'
+export type TranslatorErrorCode =
+  'OFFLINE_NO_MODELS' | 'OCR_EMPTY' | 'OCR_UNCLEAR' | 'OOM_FALLBACK' | 'RUNTIME_ERROR'
 
 /** `NOT_DOWNLOADED`: brak wag w cache; `RUNTIME_FAILED`: żaden wariant nie wstał na tym urządzeniu. */
-export type AssistantErrorCode = 'NOT_DOWNLOADED' | 'RUNTIME_FAILED' | 'RUNTIME_ERROR'
+export type AssistantErrorCode = 'NOT_DOWNLOADED' | 'RUNTIME_FAILED' | 'OOM_FALLBACK' | 'RUNTIME_ERROR'
 
 /** Faza pracy asystenta AI widoczna w interfejsie użytkownika. */
 export type AssistantPhase = 'idle' | 'loading' | 'thinking' | 'tool-call' | 'responding'

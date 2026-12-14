@@ -13,7 +13,15 @@ import initLiteParse, { LiteParse, OcriaNano } from '@llamaindex/liteparse-wasm'
 import wasmUrl from '@llamaindex/liteparse-wasm/liteparse_wasm_bg.wasm?url'
 import ortMjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
-import { InterruptableStoppingCriteria, TextStreamer, env, pipeline } from '@huggingface/transformers'
+import {
+  AutoModelForImageTextToText,
+  AutoProcessor,
+  InterruptableStoppingCriteria,
+  RawImage,
+  TextStreamer,
+  env,
+  pipeline,
+} from '@huggingface/transformers'
 import {
   MODEL_MIRROR_PATH,
   OCR_CACHE_NAME,
@@ -32,15 +40,21 @@ import {
   verifierGenerationOptions,
   formatPercent,
   isAllowedModelUrl,
+  isOomOrGpuError,
   isTranscriptArtifact,
   liveModelCacheStatus,
+  localMtModel,
+  localOcrModel,
   normalizeLiveTranscript,
   normalizeOcrText,
   pushLiveVadFrame,
   rememberVerifierFailure,
   DEFAULT_ASSISTANT_LOCAL_MODEL,
+  DEFAULT_LOCAL_MT_MODEL,
+  DEFAULT_LOCAL_OCR_MODEL,
   assistantLocalModel,
   localModelLoadPlan,
+  toNllbLangCode,
   variantId,
   splitTextIntoChunks,
   verifySegments,
@@ -51,6 +65,10 @@ import {
   type ModelDownloadKind,
   type AssistantLocalModelKey,
   type LocalModelDtype,
+  type LocalMtModel,
+  type LocalMtModelKey,
+  type LocalOcrModel,
+  type LocalOcrModelKey,
   type LocalTextModel,
   type TranslatorWorkerRequest,
   type TranslatorWorkerResponse,
@@ -113,7 +131,7 @@ interface OcrOutput {
 /** Cienki interfejs silnika OCR (ADR-0059) ułatwiający ewentualną podmianę wag. */
 interface LocalOcrEngine {
   recognize(bytes: Uint8Array): Promise<OcrOutput>
-  dispose(): void
+  dispose(): void | Promise<void>
 }
 
 type TranslationItem = { translation_text?: unknown }
@@ -167,13 +185,17 @@ interface ProgressEventData {
 
 let wasmInitialized = false
 let ocrEngine: LocalOcrEngine | null = null
+let activeOcrModelKey: LocalOcrModelKey = DEFAULT_LOCAL_OCR_MODEL
+let loadedOcrModelKey: LocalOcrModelKey | null = null
 let translatorPipeline: TranslatorPipelineLike | null = null
+let activeMtModelKey: LocalMtModelKey = DEFAULT_LOCAL_MT_MODEL
+let loadedMtModelRepo: string | null = null
 let asrPipeline: AsrPipelineLike | null = null
 let activeSttModelId: string = STT_MODEL_ID
 let loadedAsrModelId: string | null = null
 const ALL_STT_MODEL_IDS = Object.values(LOCAL_STT_MODELS).map((option) => option.modelId)
 let verifierPipeline: TextGeneratorLike | null = null
-/** Model załadowanego `verifierPipeline` (ADR-0081): asystent może wybrać inny niż weryfikator. */
+/** Model załadowanego `verifierPipeline` (ADR-0082): asystent może wybrać inny niż weryfikator. */
 let verifierModel: LocalTextModel | null = null
 /** Model wybrany do bieżącej rozmowy asystenta; czyta go `assistant.load`. */
 let assistantModelKey: AssistantLocalModelKey = DEFAULT_ASSISTANT_LOCAL_MODEL
@@ -238,11 +260,19 @@ async function cachedVerifierDtypes(model: LocalTextModel = STANDARD_MODEL): Pro
   return cached
 }
 
-// Jeden duży model w pamięci naraz (ADR-0061): telefon z 4 GB RAM nie uniesie obu.
+async function releaseOcr(): Promise<void> {
+  if (!ocrEngine) return
+  await ocrEngine.dispose()
+  ocrEngine = null
+  loadedOcrModelKey = null
+}
+
+// Jeden duży model w pamięci naraz (ADR-0061, ADR-0083): telefon nie uniesie dwóch sesji naraz.
 async function releaseTranslator(): Promise<void> {
   if (!translatorPipeline) return
   await translatorPipeline.dispose?.()
   translatorPipeline = null
+  loadedMtModelRepo = null
 }
 
 async function releaseAsr(): Promise<void> {
@@ -259,6 +289,13 @@ async function releaseVerifier(): Promise<void> {
   await verifierPipeline.dispose?.()
   verifierPipeline = null
   verifierModel = null
+}
+
+async function releaseAllModels(): Promise<void> {
+  await releaseOcr()
+  await releaseTranslator()
+  await releaseAsr()
+  await releaseVerifier()
 }
 
 const post = (message: TranslatorWorkerResponse): void => {
@@ -387,10 +424,7 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
   if (kind === 'verifier') await handleClearVerifier(discardVerifierModel)
   else if (kind === 'live') await handleClearLiveModels()
   else {
-    if (ocrEngine) {
-      ocrEngine.dispose()
-      ocrEngine = null
-    }
+    await releaseOcr()
     await releaseTranslator()
     if (typeof caches !== 'undefined') {
       const ocrCache = await caches.open(OCR_CACHE_NAME)
@@ -398,18 +432,26 @@ async function handleDownloadDiscard(kind: ModelDownloadKind): Promise<void> {
       await Promise.all(
         ocrKeys.filter((req) => !LOCAL_RUNTIME_URLS.has(req.url)).map((req) => ocrCache.delete(req)),
       )
+      const mtRepo = localMtModel(activeMtModelKey).repo
       const cache = await caches.open(TRANSFORMERS_CACHE_NAME)
       const keys = await cache.keys()
       if (!keys.some((req) => ALL_STT_MODEL_IDS.some((id) => req.url.includes(id)))) {
-        await Promise.all(
-          keys.filter((req) => req.url.includes(TRANSLATION_MODEL_ID)).map((req) => cache.delete(req)),
-        )
+        await Promise.all(keys.filter((req) => req.url.includes(mtRepo)).map((req) => cache.delete(req)))
+      }
+      if (activeOcrModelKey !== DEFAULT_LOCAL_OCR_MODEL) {
+        const ocrRepo = localOcrModel(activeOcrModelKey).repo
+        await Promise.all(keys.filter((req) => req.url.includes(ocrRepo)).map((req) => cache.delete(req)))
       }
     }
   }
   if (typeof caches !== 'undefined') {
     const ids = {
-      translator: [OCR_MODEL_ID, TRANSLATION_MODEL_ID],
+      translator: [
+        OCR_MODEL_ID,
+        localOcrModel(activeOcrModelKey).repo,
+        TRANSLATION_MODEL_ID,
+        localMtModel(activeMtModelKey).repo,
+      ],
       verifier: [discardVerifierModel.repo],
       live: ALL_STT_MODEL_IDS,
     }[kind]
@@ -436,6 +478,8 @@ async function cacheLocalRuntimeAssets(): Promise<void> {
 async function inspectCacheStatus(
   model: LocalTextModel = STANDARD_MODEL,
   sttModelId = activeSttModelId,
+  ocrKey: LocalOcrModelKey = activeOcrModelKey,
+  mtKey: LocalMtModelKey = activeMtModelKey,
 ): Promise<{
   ocrCached: boolean
   mtCached: boolean
@@ -446,16 +490,27 @@ async function inspectCacheStatus(
   if (typeof caches === 'undefined') {
     return { ocrCached: false, mtCached: false, sttCached: false, ready: false, verifierCached: false }
   }
-  const ocrCache = await caches.open(OCR_CACHE_NAME)
-  const ocrUrls = (await ocrCache.keys()).map((req) => req.url)
-  const ocrCached =
-    ocrUrls.some((url) => url.includes('det.onnx')) && ocrUrls.some((url) => url.includes('rec_latin.onnx'))
-
   const mtCache = await caches.open(TRANSFORMERS_CACHE_NAME)
   const mtUrls = (await mtCache.keys()).map((req) => req.url)
+
+  const ocrSpec: LocalOcrModel = localOcrModel(ocrKey)
+  let ocrCached = false
+  if (ocrSpec.key === 'standard') {
+    const ocrCache = await caches.open(OCR_CACHE_NAME)
+    const ocrUrls = (await ocrCache.keys()).map((req) => req.url)
+    ocrCached =
+      ocrUrls.some((url) => url.includes('det.onnx')) && ocrUrls.some((url) => url.includes('rec_latin.onnx'))
+  } else {
+    const prefix = `/${ocrSpec.repo}/resolve/`
+    const repoUrls = mtUrls.filter((url) => url.includes(prefix))
+    ocrCached =
+      repoUrls.some((url) => url.endsWith('/config.json')) && repoUrls.some((url) => url.includes('.onnx'))
+  }
+
+  const mtSpec: LocalMtModel = localMtModel(mtKey)
   const { sttCached, mtCached } = liveModelCacheStatus(mtUrls, {
     sttModelId,
-    mtModelId: TRANSLATION_MODEL_ID,
+    mtModelId: mtSpec.repo,
   })
 
   // Ten sam plan co przy ładowaniu (review r2): sam q4f16 w cache bez GPU z `shader-f16` nie jest „pobrany”.
@@ -500,8 +555,72 @@ function createLiteParseOcrEngine(ocria: OcriaNano): LocalOcrEngine {
   }
 }
 
-async function ensureOcrLoaded(offlineOnly: boolean): Promise<LocalOcrEngine> {
-  if (ocrEngine) return ocrEngine
+async function createVlmOcrEngine(
+  ocrSpec: LocalOcrModel,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<LocalOcrEngine> {
+  const useGpu = ocrSpec.dtypeGpu !== null && (await detectF16WebGpu())
+  const device = useGpu ? 'webgpu' : 'wasm'
+  const dtype = useGpu && ocrSpec.dtypeGpu ? ocrSpec.dtypeGpu : ocrSpec.dtypeWasm
+  const processor = await AutoProcessor.from_pretrained(ocrSpec.repo, {
+    progress_callback: onProgress as ((data: unknown) => void) | undefined,
+  })
+  const model = await AutoModelForImageTextToText.from_pretrained(ocrSpec.repo, {
+    device,
+    dtype: dtype === 'fp32' ? undefined : dtype,
+    progress_callback: onProgress as ((data: unknown) => void) | undefined,
+  })
+  const prompt = ocrSpec.promptTask ?? '<OCR>'
+  return {
+    async recognize(bytes: Uint8Array): Promise<OcrOutput> {
+      const image = await RawImage.fromBlob(new Blob([bytes.slice().buffer]))
+      const inputs = await (
+        processor as unknown as (img: unknown, text: string) => Promise<Record<string, unknown>>
+      )(image, prompt)
+      const generatedIds = await (
+        model as unknown as {
+          generate: (
+            args: Record<string, unknown>,
+          ) => Promise<{ slice: (s: unknown, e: unknown[]) => unknown }>
+        }
+      ).generate({ ...inputs, max_new_tokens: 1024 })
+      const decoded = (
+        processor as unknown as {
+          batch_decode: (ids: unknown, opts: { skip_special_tokens: boolean }) => string[]
+        }
+      ).batch_decode(generatedIds, { skip_special_tokens: true })
+      const text = (decoded[0] ?? '').replace(prompt, '').trim()
+      return { text, pageCount: 1, confidences: text ? [0.9] : [] }
+    },
+    async dispose(): Promise<void> {
+      await (model as unknown as { dispose?: () => Promise<void> }).dispose?.()
+    },
+  }
+}
+
+async function ensureOcrLoaded(
+  offlineOnly: boolean,
+  ocrKey: LocalOcrModelKey = activeOcrModelKey,
+  onProgress?: (event: ProgressEventData) => void,
+): Promise<LocalOcrEngine> {
+  if (ocrEngine && loadedOcrModelKey === ocrKey) return ocrEngine
+  await releaseOcr()
+  const ocrSpec = localOcrModel(ocrKey)
+  if (ocrSpec.key !== 'standard') {
+    await releaseTranslator()
+    await releaseAsr()
+    await releaseVerifier()
+    if (offlineOnly) {
+      const status = await inspectCacheStatus(STANDARD_MODEL, activeSttModelId, ocrKey, activeMtModelKey)
+      if (!status.ocrCached) throw new Error('OFFLINE_NO_MODELS')
+    } else {
+      await cacheLocalRuntimeAssets()
+    }
+    const loadVlm = () => createVlmOcrEngine(ocrSpec, onProgress)
+    ocrEngine = offlineOnly ? await withOcrCacheFetch(true, loadVlm) : await loadVlm()
+    loadedOcrModelKey = ocrKey
+    return ocrEngine
+  }
   return withOcrCacheFetch(offlineOnly, async () => {
     if (!wasmInitialized) {
       await initLiteParse({ module_or_path: wasmUrl })
@@ -513,6 +632,7 @@ async function ensureOcrLoaded(offlineOnly: boolean): Promise<LocalOcrEngine> {
       verify: true,
     })
     ocrEngine = createLiteParseOcrEngine(ocria)
+    loadedOcrModelKey = 'standard'
     return ocrEngine
   })
 }
@@ -520,11 +640,15 @@ async function ensureOcrLoaded(offlineOnly: boolean): Promise<LocalOcrEngine> {
 async function loadTranslatorPipeline(
   allowDownload: boolean,
   onProgress?: (event: ProgressEventData) => void,
+  mtKey: LocalMtModelKey = activeMtModelKey,
 ): Promise<TranslatorPipelineLike> {
-  if (translatorPipeline) return translatorPipeline
+  const mtSpec = localMtModel(mtKey)
+  if (translatorPipeline && loadedMtModelRepo === mtSpec.repo) return translatorPipeline
+  await releaseTranslator()
   await releaseVerifier()
+  if (loadedOcrModelKey !== 'standard') await releaseOcr()
   if (!allowDownload) {
-    const status = await inspectCacheStatus()
+    const status = await inspectCacheStatus(STANDARD_MODEL, activeSttModelId, activeOcrModelKey, mtKey)
     if (!status.mtCached) {
       throw new Error('OFFLINE_NO_MODELS')
     }
@@ -537,15 +661,21 @@ async function loadTranslatorPipeline(
   // Gdy `!allowDownload`, `withOcrCacheFetch(true)` przechwytuje również
   // `env.fetch`, gwarantując zero wyjść do sieci i brak cichego pobierania.
   env.allowRemoteModels = true
+  const useGpu = mtSpec.dtypeGpu !== null && (await detectF16WebGpu())
+  const device = useGpu ? 'webgpu' : 'wasm'
+  const dtype = useGpu && mtSpec.dtypeGpu ? mtSpec.dtypeGpu : mtSpec.dtypeWasm
   const load = async (): Promise<TranslatorPipelineLike> => {
-    const instance = await pipeline('translation', TRANSLATION_MODEL_ID, {
-      dtype: 'q8',
+    const instance = await pipeline('translation', mtSpec.repo, {
+      ...(mtSpec.repo === TRANSLATION_MODEL_ID
+        ? { dtype: 'q8' }
+        : { device, dtype: dtype === 'fp32' ? undefined : dtype }),
       progress_callback: onProgress as ((data: unknown) => void) | undefined,
     })
     return instance as unknown as TranslatorPipelineLike
   }
 
   translatorPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
+  loadedMtModelRepo = mtSpec.repo
   return translatorPipeline
 }
 
@@ -578,7 +708,9 @@ async function loadVerifierPipelineOnce(
   model: LocalTextModel,
   onProgress?: (event: ProgressEventData) => void,
 ): Promise<TextGeneratorLike> {
+  await releaseOcr()
   await releaseTranslator()
+  await releaseAsr()
   const planInput = {
     hasF16WebGpu: await detectF16WebGpu(),
     cachedDtypes: await cachedVerifierDtypes(model),
@@ -595,7 +727,7 @@ async function loadVerifierPipelineOnce(
     const load = async (): Promise<TextGeneratorLike> => {
       const instance = await pipeline('text-generation', model.repo, {
         device,
-        dtype,
+        dtype: dtype === 'fp32' ? undefined : dtype,
         progress_callback: onProgress as ((data: unknown) => void) | undefined,
       })
       return instance as unknown as TextGeneratorLike
@@ -628,7 +760,7 @@ class VerifierRuntimeFailedError extends Error {
 
 /** Callback postępu pobierania: sumuje pliki i mapuje udział na zakres `from..to` paska. */
 function trackDownloadProgress(
-  stage: 'mt' | 'verifier' | 'stt',
+  stage: 'ocr' | 'mt' | 'verifier' | 'stt',
   fallbackFile: string,
   from: number,
   to: number,
@@ -666,34 +798,48 @@ function extractTranslatedText(output: TranslationItem | TranslationItem[]): str
   return typeof first?.translation_text === 'string' ? first.translation_text.trim() : ''
 }
 
-async function handleDownloadModels(): Promise<void> {
+async function handleDownloadModels(
+  ocrKey: LocalOcrModelKey = activeOcrModelKey,
+  mtKey: LocalMtModelKey = activeMtModelKey,
+): Promise<void> {
+  activeOcrModelKey = ocrKey
+  activeMtModelKey = mtKey
+  const ocrSpec = localOcrModel(ocrKey)
+  const mtSpec = localMtModel(mtKey)
+  const ocrShare = ocrSpec.key === 'standard' ? 8 : 45
   post({
     type: 'download-progress',
     stage: 'ocr',
-    file: 'OCRia-nano-1 (latin)',
-    fileProgress: 10,
+    file: ocrSpec.repo,
+    fileProgress: 5,
     overallProgress: 2,
   })
 
-  await ensureOcrLoaded(false)
+  await ensureOcrLoaded(
+    false,
+    ocrKey,
+    ocrSpec.key === 'standard' ? undefined : trackDownloadProgress('ocr', ocrSpec.repo, 2, ocrShare),
+  )
 
   post({
     type: 'download-progress',
     stage: 'ocr',
-    file: 'OCRia-nano-1 (latin)',
+    file: ocrSpec.repo,
     fileProgress: 100,
-    overallProgress: 8,
+    overallProgress: ocrShare,
   })
 
-  await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 8, 99))
+  await releaseOcr()
+  await loadTranslatorPipeline(true, trackDownloadProgress('mt', mtSpec.repo, ocrShare, 99), mtKey)
 
   post({
     type: 'download-progress',
     stage: 'mt',
-    file: TRANSLATION_MODEL_ID,
+    file: mtSpec.repo,
     fileProgress: 100,
     overallProgress: 100,
   })
+  await releaseTranslator()
   post({ type: 'models-ready', downloadedAt: new Date().toISOString() })
 }
 
@@ -726,13 +872,7 @@ async function handleClearVerifier(model: LocalTextModel): Promise<void> {
 }
 
 async function handleClearModels(): Promise<void> {
-  if (ocrEngine) {
-    ocrEngine.dispose()
-    ocrEngine = null
-  }
-  await releaseTranslator()
-  await releaseAsr()
-  await releaseVerifier()
+  await releaseAllModels()
   if (typeof caches !== 'undefined') {
     await Promise.all([caches.delete(OCR_CACHE_NAME), caches.delete(TRANSFORMERS_CACHE_NAME)])
   }
@@ -744,7 +884,9 @@ async function translateChunks(
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
   verify: boolean,
+  mtKey: LocalMtModelKey = activeMtModelKey,
 ): Promise<void> {
+  activeMtModelKey = mtKey
   const chunks = splitTextIntoChunks(text, 420)
   if (!chunks.length) {
     post({
@@ -756,10 +898,21 @@ async function translateChunks(
   }
 
   post({ type: 'translator-stage', stage: 'loading-mt' })
+  const mtSpec = localMtModel(mtKey)
   let translator: TranslatorPipelineLike
   try {
-    translator = await loadTranslatorPipeline(false)
-  } catch {
+    translator = await loadTranslatorPipeline(false, undefined, mtKey)
+  } catch (err) {
+    if (isOomOrGpuError(err)) {
+      await releaseAllModels()
+      post({
+        type: 'error',
+        code: 'OOM_FALLBACK',
+        message:
+          'Brak pamięci lub wsparcia WebGPU dla większego modelu tłumaczenia — przywrócono model domyślny.',
+      })
+      return
+    }
     post({
       type: 'error',
       code: 'OFFLINE_NO_MODELS',
@@ -769,12 +922,14 @@ async function translateChunks(
   }
 
   post({ type: 'translator-stage', stage: 'translating' })
+  const srcCode = mtSpec.langScheme === 'nllb200' ? toNllbLangCode(sourceLang) : sourceLang
+  const tgtCode = mtSpec.langScheme === 'nllb200' ? toNllbLangCode(targetLang) : targetLang
   const translatedChunks: string[] = []
   for (let i = 0; i < chunks.length; i += 1) {
     const chunk = chunks[i] ?? ''
     const output = await translator(chunk, {
-      src_lang: sourceLang,
-      tgt_lang: targetLang,
+      src_lang: srcCode,
+      tgt_lang: tgtCode,
     })
     const part = extractTranslatedText(output)
     translatedChunks.push(part || chunk)
@@ -840,11 +995,14 @@ const assistant = createAssistantRunner({
   classify: (error) =>
     error instanceof VerifierNotDownloadedError
       ? 'NOT_DOWNLOADED'
-      : error instanceof VerifierRuntimeFailedError
-        ? 'RUNTIME_FAILED'
-        : 'RUNTIME_ERROR',
+      : isOomOrGpuError(error)
+        ? 'OOM_FALLBACK'
+        : error instanceof VerifierRuntimeFailedError
+          ? 'RUNTIME_FAILED'
+          : 'RUNTIME_ERROR',
   load: async () => {
-    const generator = await loadVerifierPipeline(false, undefined, assistantLocalModel(assistantModelKey))
+    const selected = assistantLocalModel(assistantModelKey)
+    const generator = await loadVerifierPipeline(false, undefined, selected)
     return async (messages, { maxNewTokens, tools, onText, stopping }) => {
       const criteria = new InterruptableStoppingCriteria()
       stopping.onInterrupt = () => criteria.interrupt()
@@ -854,9 +1012,10 @@ const assistant = createAssistantRunner({
         skip_special_tokens: false,
         callback_function: onText,
       })
+      const passTools = selected.supportsTools && tools?.length ? tools : undefined
       await generator(messages, {
         ...verifierGenerationOptions(maxNewTokens),
-        ...(tools?.length ? { tools } : {}),
+        ...(passTools ? { tools: passTools } : {}),
         streamer,
         stopping_criteria: criteria,
       })
@@ -871,7 +1030,7 @@ function extractAsrText(output: AsrItem | AsrItem[]): string {
   return typeof first?.text === 'string' ? first.text : ''
 }
 
-/** Ładuje wybrany wariant Whispera (q8) z cache; offline nigdy nie wychodzi do sieci. */
+/** Ładuje wybrany wariant Whispera z cache (GPU q4f16 lub WASM q8); jeden model w pamięci. */
 async function loadAsrPipeline(
   allowDownload: boolean,
   onProgress?: (event: ProgressEventData) => void,
@@ -879,18 +1038,32 @@ async function loadAsrPipeline(
 ): Promise<AsrPipelineLike> {
   if (asrPipeline && loadedAsrModelId === sttModelId) return asrPipeline
   if (asrPipeline && loadedAsrModelId !== sttModelId) await releaseAsr()
+  await releaseOcr()
+  await releaseVerifier()
   if (!allowDownload) {
     const status = await inspectCacheStatus(STANDARD_MODEL, sttModelId)
     if (!status.sttCached) throw new Error('OFFLINE_NO_MODELS')
   } else {
     await cacheLocalRuntimeAssets()
   }
-  const load = async (): Promise<AsrPipelineLike> => {
+  const sttSpec = Object.values(LOCAL_STT_MODELS).find((item) => item.modelId === sttModelId)
+  const useGpu = sttSpec?.dtypeGpu === 'q4f16' && (await detectF16WebGpu())
+  const loadWith = async (device: 'webgpu' | 'wasm', dtype: 'q4f16' | 'q8'): Promise<AsrPipelineLike> => {
     const instance = await pipeline('automatic-speech-recognition', sttModelId, {
-      dtype: 'q8',
+      ...(device === 'webgpu' ? { device, dtype } : { dtype }),
       progress_callback: onProgress as ((data: unknown) => void) | undefined,
     })
     return instance as unknown as AsrPipelineLike
+  }
+  const load = async (): Promise<AsrPipelineLike> => {
+    if (useGpu) {
+      try {
+        return await loadWith('webgpu', 'q4f16')
+      } catch (gpuError) {
+        if (!isOomOrGpuError(gpuError)) throw gpuError
+      }
+    }
+    return loadWith('wasm', sttSpec?.dtypeWasm ?? 'q8')
   }
   asrPipeline = allowDownload ? await load() : await withOcrCacheFetch(true, load)
   loadedAsrModelId = sttModelId
@@ -997,7 +1170,15 @@ async function handleLiveStart(sourceLang: LiveSourceLang, sttModelId?: string):
     if (await releaseIfStale()) return
   } catch (error) {
     if (await releaseIfStale()) return
-    await releaseAsr()
+    await releaseAllModels()
+    if (isOomOrGpuError(error)) {
+      post({
+        type: 'live-error',
+        code: 'OOM_FALLBACK',
+        message: 'Brak pamięci lub wsparcia WebGPU dla większego modelu mowy — przywrócono model Mały.',
+      })
+      return
+    }
     const offline = error instanceof Error && error.message === 'OFFLINE_NO_MODELS'
     post({
       type: 'live-error',
@@ -1122,12 +1303,25 @@ async function handleOcrAndTranslate(
   sourceLang: TranslatorLangCode,
   targetLang: TranslatorLangCode,
   verify: boolean,
+  ocrKey: LocalOcrModelKey = activeOcrModelKey,
+  mtKey: LocalMtModelKey = activeMtModelKey,
 ): Promise<void> {
+  activeOcrModelKey = ocrKey
+  activeMtModelKey = mtKey
   post({ type: 'translator-stage', stage: 'loading-ocr' })
   let engine: LocalOcrEngine
   try {
-    engine = await ensureOcrLoaded(true)
-  } catch {
+    engine = await ensureOcrLoaded(true, ocrKey)
+  } catch (err) {
+    if (isOomOrGpuError(err)) {
+      await releaseAllModels()
+      post({
+        type: 'error',
+        code: 'OOM_FALLBACK',
+        message: 'Brak pamięci lub wsparcia WebGPU dla większego modelu OCR — przywrócono model domyślny.',
+      })
+      return
+    }
     post({
       type: 'error',
       code: 'OFFLINE_NO_MODELS',
@@ -1163,7 +1357,7 @@ async function handleOcrAndTranslate(
     return
   }
 
-  await translateChunks(normalized, sourceLang, targetLang, verify)
+  await translateChunks(normalized, sourceLang, targetLang, verify, mtKey)
 }
 
 workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Promise<void> => {
@@ -1180,15 +1374,21 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
     }
     if (req.type === 'check-cache') {
       if (req.sttModelId) activeSttModelId = req.sttModelId
+      if (req.ocrModel) activeOcrModelKey = req.ocrModel
+      if (req.mtModel) activeMtModelKey = req.mtModel
       const status = await inspectCacheStatus(
         assistantLocalModel(req.model ?? DEFAULT_ASSISTANT_LOCAL_MODEL),
         activeSttModelId,
+        activeOcrModelKey,
+        activeMtModelKey,
       )
       post({ type: 'cache-status', ...status })
       return
     }
     if (req.type === 'download-models') {
-      await runAbortableDownload(handleDownloadModels)
+      await runAbortableDownload(() =>
+        handleDownloadModels(req.ocrModel ?? activeOcrModelKey, req.mtModel ?? activeMtModelKey),
+      )
       return
     }
     if (req.type === 'clear-models') {
@@ -1206,11 +1406,24 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
     if (req.type === 'translate-text') {
-      await translateChunks(req.text, req.sourceLang, req.targetLang, req.verify === true)
+      await translateChunks(
+        req.text,
+        req.sourceLang,
+        req.targetLang,
+        req.verify === true,
+        req.mtModel ?? activeMtModelKey,
+      )
       return
     }
     if (req.type === 'ocr-and-translate') {
-      await handleOcrAndTranslate(req.bytes, req.sourceLang, req.targetLang, req.verify === true)
+      await handleOcrAndTranslate(
+        req.bytes,
+        req.sourceLang,
+        req.targetLang,
+        req.verify === true,
+        req.ocrModel ?? activeOcrModelKey,
+        req.mtModel ?? activeMtModelKey,
+      )
       return
     }
     if (req.type === 'live-start') {
@@ -1242,6 +1455,15 @@ workerScope.onmessage = async (event: MessageEvent<TranslatorWorkerRequest>): Pr
       return
     }
   } catch (err) {
+    if (isOomOrGpuError(err)) {
+      await releaseAllModels()
+      post({
+        type: 'error',
+        code: 'OOM_FALLBACK',
+        message: 'Brak pamięci lub wsparcia WebGPU dla wybranego modelu — przywrócono model domyślny.',
+      })
+      return
+    }
     const message = err instanceof Error ? err.message : 'Wystąpił nieoczekiwany błąd lokalnego tłumacza.'
     if (message === 'OFFLINE_NO_MODELS') {
       post({

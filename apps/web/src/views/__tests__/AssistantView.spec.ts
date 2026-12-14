@@ -695,4 +695,16 @@ describe('AssistantView (ADR-0064)', () => {
     expect(statusBox.text()).toContain(i18n.global.t('assistant.phaseToolWeb'))
     expect(statusBox.text()).toContain(i18n.global.t('assistant.etaTool'))
   })
+
+  it('wybór modelu Duży pokazuje ostrzeżenie o pamięci/backendzie i dane licencji bez usuwania małych', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await chooseModel(wrapper, 'assistant-use-local-large')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="assistant-use-local-small"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="assistant-local-spec"]').text()).toContain('Apache-2.0')
+    expect(wrapper.get('[data-testid="assistant-model-warning"]').text()).toContain('6,2 GB RAM')
+    expect(local.state!.release).toHaveBeenCalled()
+    expect(local.state!.check).toHaveBeenCalled()
+  })
 })

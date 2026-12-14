@@ -228,5 +228,6 @@ describe('LiveMassView', () => {
     const wrapper = mountView()
     expect(wrapper.find('[data-testid="live-provider-badge"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="live-stt-size-select"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="live-stt-spec"]').exists()).toBe(true)
   })
 })
