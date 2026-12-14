@@ -34,7 +34,7 @@ Każdy model przeszedł weryfikację na desktopie w `@huggingface/transformers@4
 | STT (Msza) | `precise` (Precyzyjny) | `Xenova/whisper-medium` | `automatic-speech-recognition` | `q4f16` | `q8` | 1107 / 1571 | 2800 | 441 | `Apache-2.0` | `medium` |
 | STT (Msza) | `large` (Duży) | `onnx-community/whisper-large-v3-turbo` | `automatic-speech-recognition` | `q4f16` | `q8` | 899 / 1861 | 3200 | 615 | `MIT` | `high` |
 | STT (Msza) | `largePlus` (Duży+) | `Xenova/whisper-large-v3` | `automatic-speech-recognition` | `q8` | `q8` | 3129 | 5600 | 873 | `Apache-2.0` | `high` |
-| OCR | `standard` (Mały, domyślny) | `llamaindex/OCRia-nano-1` | `ocr-wasm` | — | `fp32` | 2 | 120 | 2 | `Apache-2.0` | `none` |
+| OCR | `standard` (Mały, domyślny) | `llamaindex/OCRia-nano-1` | `ocr-wasm` | — | `fp32` | 2 | 120 | 2 | `Open RAIL-M` | `none` |
 | OCR | `large` (Duży) | `onnx-community/Florence-2-large-ft` | `image-text-to-text` | `q4f16` | `q8` | 820 / 1257 | 2600 | 349 | `MIT` | `high` |
 | OCR | `largePlus` (Duży+) | `onnx-community/Qwen2-VL-2B-Instruct` | `image-text-to-text` | `q4f16` | `q8` | 2545 / 2334 | 5200 | 1474 | `Apache-2.0` | `high` |
 | Tłumaczenie | `standard` (Mały, domyślny) | `Xenova/m2m100_418M` | `translation` | `q8` | `q8` | 600 | 1400 | 600 | `MIT` | `none` |

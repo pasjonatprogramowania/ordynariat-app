@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pickModelSource, toMirrorUrl } from './modelMirror'
 
-describe('lustro modeli (ADR-0081)', () => {
+describe('lustro modeli (ADR-0082)', () => {
   const mirror = 'https://pielgrzym.example.org/models'
 
   it('adres pliku z Hugging Face (gałąź main) trafia pod /models/<repo>/<plik>', () => {

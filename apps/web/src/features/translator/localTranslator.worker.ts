@@ -97,7 +97,7 @@ const LOCAL_RUNTIME_URLS = new Set([resolvedWasmUrl, resolvedOrtMjsUrl, resolved
 env.allowLocalModels = false
 env.allowRemoteModels = true
 env.useBrowserCache = true
-// Lustro modeli na naszym serwerze albo Hugging Face — szybsze źródło (ADR-0081).
+// Lustro modeli na naszym serwerze albo Hugging Face — szybsze źródło (ADR-0082).
 // Klucze cache zostają adresami HF, więc model działa offline niezależnie od źródła.
 // Bez znanego adresu strony (np. testy) zostaje zwykłe pobieranie z Hugging Face.
 const pageOrigin = workerScope.location?.origin
@@ -694,7 +694,7 @@ async function loadVerifierPipeline(
     await pending.promise.catch(() => undefined)
     if (loaded()) return verifierPipeline!
   }
-  // Inny model w pamięci (ADR-0081): zwalniamy go przed załadowaniem wybranego.
+  // Inny model w pamięci (ADR-0082): zwalniamy go przed załadowaniem wybranego.
   await releaseVerifier()
   const promise = loadVerifierPipelineOnce(allowDownload, model, onProgress).finally(() => {
     verifierLoading = null
@@ -853,7 +853,7 @@ async function handleDownloadVerifier(model: LocalTextModel): Promise<void> {
     overallProgress: 0,
   })
   await loadVerifierPipeline(true, trackDownloadProgress('verifier', model.repo, 0, 99), model)
-  // Bez trzymania wag w pamięci po pobraniu: model wstaje dopiero przy pierwszym pytaniu (ADR-0081).
+  // Bez trzymania wag w pamięci po pobraniu: model wstaje dopiero przy pierwszym pytaniu (ADR-0082).
   await releaseVerifier()
   post({ type: 'verifier-ready' })
 }
@@ -1041,7 +1041,12 @@ async function loadAsrPipeline(
   await releaseOcr()
   await releaseVerifier()
   if (!allowDownload) {
-    const status = await inspectCacheStatus(STANDARD_MODEL, sttModelId)
+    const status = await inspectCacheStatus(
+      STANDARD_MODEL,
+      sttModelId,
+      activeOcrModelKey,
+      DEFAULT_LOCAL_MT_MODEL,
+    )
     if (!status.sttCached) throw new Error('OFFLINE_NO_MODELS')
   } else {
     await cacheLocalRuntimeAssets()
@@ -1095,7 +1100,7 @@ async function processLiveQueue(session: number): Promise<void> {
 
       const canonicalSource = applySourceGlossary(sourceText, liveSourceLang)
       post({ type: 'live-stage', stage: 'translating' })
-      const translator = await loadTranslatorPipeline(false)
+      const translator = await loadTranslatorPipeline(false, undefined, DEFAULT_LOCAL_MT_MODEL)
       if (session !== liveSession) return
       const output = await translator(canonicalSource, {
         src_lang: liveSourceLang,
@@ -1166,7 +1171,7 @@ async function handleLiveStart(sourceLang: LiveSourceLang, sttModelId?: string):
     await loadAsrPipeline(false, undefined, activeSttModelId)
     if (await releaseIfStale()) return
     post({ type: 'live-stage', stage: 'loading-mt' })
-    await loadTranslatorPipeline(false)
+    await loadTranslatorPipeline(false, undefined, DEFAULT_LOCAL_MT_MODEL)
     if (await releaseIfStale()) return
   } catch (error) {
     if (await releaseIfStale()) return
@@ -1259,7 +1264,11 @@ async function handleDownloadLiveModels(sttModelId?: string): Promise<void> {
     })
     // Jeden duży model w pamięci naraz (ADR-0061): Whisper zwalniamy przed wczytaniem m2m100.
     await releaseAsr()
-    await loadTranslatorPipeline(true, trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 40, 99))
+    await loadTranslatorPipeline(
+      true,
+      trackDownloadProgress('mt', TRANSLATION_MODEL_ID, 40, 99),
+      DEFAULT_LOCAL_MT_MODEL,
+    )
     post({
       type: 'download-progress',
       stage: 'mt',

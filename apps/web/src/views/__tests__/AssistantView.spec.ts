@@ -254,7 +254,7 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.findComponent({ name: 'AssistantModelMenu' }).props('current')).toBe('small')
   })
 
-  it('menu modelu: inny model w telefonie zapisuje wybór, zwalnia poprzedni i sprawdza pliki (ADR-0081)', async () => {
+  it('menu modelu: inny model w telefonie zapisuje wybór, zwalnia poprzedni i sprawdza pliki (ADR-0082)', async () => {
     const wrapper = mountView()
     local.state!.status.value = 'ready'
     await flushPromises()

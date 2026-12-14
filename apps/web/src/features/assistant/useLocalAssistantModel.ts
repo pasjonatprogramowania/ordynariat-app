@@ -110,7 +110,7 @@ export function useLocalAssistantModel(
       phaseToolName.value = null
       scheduleRelease()
     }
-    // Każde żądanie dotyczące modelu niesie wybrany model (ADR-0081).
+    // Każde żądanie dotyczące modelu niesie wybrany model (ADR-0082).
     const withModel =
       msg.type === 'assistant-chat' || msg.type === 'check-cache' || msg.type === 'clear-verifier'
         ? { ...msg, model: model() }
