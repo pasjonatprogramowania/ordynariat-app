@@ -136,6 +136,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0087](0087-wycofanie-toru-cordova-android-legacy.md) | Wycofanie i zamrożenie toru Android/Cordova (`[LEGACY]`) | Zatwierdzony | 2026-12-14 |
 | [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
 | [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
+| [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
