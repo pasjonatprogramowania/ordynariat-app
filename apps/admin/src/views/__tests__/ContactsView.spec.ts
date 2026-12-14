@@ -192,5 +192,6 @@ describe('ContactsView - kontakty pielgrzymki', () => {
       { sortOrder: 1 },
       { expectedUpdatedAt: '2026-01-01T10:00:00.000Z' },
     )
+    wrapper.unmount()
   })
 })

@@ -53,4 +53,47 @@ describe('admin reorder utils (#500)', () => {
     expect(failResult).toEqual({ ok: false, updatedCount: 0 })
     expect(failing).toHaveBeenCalledTimes(1)
   })
+
+  it('persistSortOrder używa istniejących unikalnych slotów w zmienionym oknie bez ruszania reszty listy', async () => {
+    const prev = [
+      { id: 'a', sortOrder: -100, updatedAt: 't1' },
+      { id: 'b', sortOrder: -99, updatedAt: 't2' },
+      { id: 'c', sortOrder: -10, updatedAt: 't3' },
+      { id: 'd', sortOrder: 0, updatedAt: 't4' },
+      { id: 'e', sortOrder: 0, updatedAt: 't5' },
+    ]
+    const next = [prev[1]!, prev[0]!, prev[2]!, prev[3]!, prev[4]!]
+    const update = vi.fn(async () => ({ ok: true }))
+
+    const result = await persistSortOrder(prev, next, update)
+    expect(result).toEqual({ ok: true, updatedCount: 2 })
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(update).toHaveBeenNthCalledWith(1, 'b', -100, 't2')
+    expect(update).toHaveBeenNthCalledWith(2, 'a', -99, 't1')
+  })
+
+  it('persistSortOrder przechodzi na gęste 0..N-1 przy duplikatach lub braku sortOrder i pomija identyczną kolejność', async () => {
+    const identical = [
+      { id: 'a', sortOrder: 5 },
+      { id: 'b', sortOrder: 9 },
+    ]
+    const noopUpdate = vi.fn(async () => ({ ok: true }))
+    expect(await persistSortOrder(identical, [...identical], noopUpdate)).toEqual({
+      ok: true,
+      updatedCount: 0,
+    })
+    expect(noopUpdate).not.toHaveBeenCalled()
+
+    const tied = [
+      { id: 'a', sortOrder: 0, updatedAt: 't1' },
+      { id: 'b', sortOrder: 0, updatedAt: 't2' },
+      { id: 'c', updatedAt: 't3' },
+    ]
+    const update = vi.fn(async () => ({ ok: true }))
+    const res = await persistSortOrder(tied, [tied[1]!, tied[0]!, tied[2]!], update)
+    expect(res).toEqual({ ok: true, updatedCount: 3 })
+    expect(update).toHaveBeenNthCalledWith(1, 'b', 0, 't2')
+    expect(update).toHaveBeenNthCalledWith(2, 'a', 1, 't1')
+    expect(update).toHaveBeenNthCalledWith(3, 'c', 2, 't3')
+  })
 })

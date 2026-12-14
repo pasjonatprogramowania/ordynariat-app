@@ -303,5 +303,6 @@ describe('RecordingsView (panel organizatora)', () => {
       { sortOrder: 1 },
       { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
     )
+    wrapper.unmount()
   })
 })

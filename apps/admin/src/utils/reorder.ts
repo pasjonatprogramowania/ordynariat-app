@@ -45,16 +45,72 @@ export const sortByOrder = <T extends { sortOrder?: number }>(
       (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) || tieBreak(a, b),
   )
 
+const hasFiniteSortOrder = (
+  record: OrderedRecord | undefined,
+): record is OrderedRecord & { sortOrder: number } =>
+  typeof record?.sortOrder === 'number' && Number.isFinite(record.sortOrder)
+
 /**
- * Zapisuje spójne wartości `sortOrder` (0..N-1) dla listy `next`, pomijając elementy,
- * których pozycja i numer są już zgodne z `prev`. Zatrzymuje się na pierwszym błędzie.
+ * Sprawdza, czy zmieniony przedział `[first..last]` ma ściśle rosnące, istniejące sloty `sortOrder`
+ * oddzielone od sąsiednich pozycji (np. prefix `-100, -99, -10` przed resztą z `0`).
+ */
+const canReuseExistingSlots = (prev: readonly OrderedRecord[], first: number, last: number): boolean => {
+  for (let i = first; i <= last; i += 1) {
+    const current = prev[i]
+    if (!hasFiniteSortOrder(current)) return false
+    if (i > first) {
+      const previous = prev[i - 1]
+      if (!hasFiniteSortOrder(previous) || current.sortOrder <= previous.sortOrder) return false
+    }
+  }
+  const firstItem = prev[first]
+  const lastItem = prev[last]
+  if (!hasFiniteSortOrder(firstItem) || !hasFiniteSortOrder(lastItem)) return false
+  if (first > 0) {
+    const before = prev[first - 1]
+    if (!hasFiniteSortOrder(before) || firstItem.sortOrder <= before.sortOrder) return false
+  }
+  if (last + 1 < prev.length) {
+    const after = prev[last + 1]
+    if (!hasFiniteSortOrder(after) || lastItem.sortOrder >= after.sortOrder) return false
+  }
+  return true
+}
+
+/**
+ * Zapisuje kolejność dla listy `next`: jeśli zmienione okno ma ściśle rosnące istniejące sloty `sortOrder`
+ * oddzielone od sąsiadów, zamienia tylko wartości w tym oknie (bez zbędnych PATCH-y na setkach rekordów).
+ * W przeciwnym razie zapisuje spójne `0..N-1` z pominięciem już zgodnych pozycji. Zatrzymuje się na pierwszym błędzie.
  */
 export const persistSortOrder = async <T extends OrderedRecord>(
   prev: readonly T[],
   next: readonly T[],
   update: (id: string, sortOrder: number, expectedUpdatedAt?: string) => Promise<{ ok: boolean }>,
 ): Promise<{ ok: boolean; updatedCount: number }> => {
+  let first = -1
+  let last = -1
+  for (let i = 0; i < next.length; i += 1) {
+    if (prev[i]?.id !== next[i]?.id) {
+      if (first === -1) first = i
+      last = i
+    }
+  }
+  if (first === -1) return { ok: true, updatedCount: 0 }
+
   let updatedCount = 0
+  if (canReuseExistingSlots(prev, first, last)) {
+    for (let position = first; position <= last; position += 1) {
+      const target = prev[position]?.sortOrder
+      const item = next[position]
+      if (!item || typeof target !== 'number') continue
+      if (prev[position]?.id === item.id && item.sortOrder === target) continue
+      const result = await update(item.id, target, item.updatedAt)
+      if (!result.ok) return { ok: false, updatedCount }
+      updatedCount += 1
+    }
+    return { ok: true, updatedCount }
+  }
+
   for (let position = 0; position < next.length; position += 1) {
     const item = next[position]
     if (!item) continue

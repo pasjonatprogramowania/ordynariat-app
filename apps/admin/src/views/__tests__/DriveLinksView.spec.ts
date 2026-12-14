@@ -334,13 +334,14 @@ describe('DriveLinksView (panel admina)', () => {
 
     expect(repos.driveLinks.update).toHaveBeenCalledWith(
       'dl2',
-      { sortOrder: 0 },
+      { sortOrder: 1 },
       { expectedUpdatedAt: undefined },
     )
     expect(repos.driveLinks.update).toHaveBeenCalledWith(
       'dl1',
-      { sortOrder: 1 },
+      { sortOrder: 2 },
       { expectedUpdatedAt: undefined },
     )
+    wrapper.unmount()
   })
 })

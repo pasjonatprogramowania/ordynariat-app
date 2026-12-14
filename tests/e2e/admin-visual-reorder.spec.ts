@@ -80,19 +80,23 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
       pilgrimage: pilgrimage.id,
       slug: `e2e-song-a-${SUFFIX}`,
       title: SONG_A_TITLE,
+      category: 'Pielgrzymkowe',
+      tags: [],
       lines: [{ text: 'Zwrotka A', chords: '' }],
       is_published: false,
       sort_order: -100,
-      provenance: 'own',
+      license_status: 'own',
     })
     songBId = await createRecord(request, headers, 'songs', {
       pilgrimage: pilgrimage.id,
       slug: `e2e-song-b-${SUFFIX}`,
       title: SONG_B_TITLE,
+      category: 'Pielgrzymkowe',
+      tags: [],
       lines: [{ text: 'Zwrotka B', chords: '' }],
       is_published: false,
       sort_order: -99,
-      provenance: 'own',
+      license_status: 'own',
     })
   })
 
@@ -202,15 +206,19 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
     await page.getByTestId('admin-songs-reorder-open').click()
     await expect(page.getByTestId('reorder-dialog')).toBeVisible()
 
+    const dialogUpBtn = page.getByTestId(`reorder-dialog-up-${songBId}`)
+    await expect(dialogUpBtn).toBeVisible({ timeout: 15_000 })
+
     const dialogOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     )
     expect(dialogOverflow).toBe(true)
 
-    const dialogUpBox = await page.getByTestId(`reorder-dialog-up-${songBId}`).boundingBox()
+    await dialogUpBtn.scrollIntoViewIfNeeded()
+    const dialogUpBox = await dialogUpBtn.boundingBox()
     expect(dialogUpBox && dialogUpBox.width >= 44 && dialogUpBox.height >= 44).toBe(true)
 
-    await page.getByTestId(`reorder-dialog-up-${songBId}`).click()
+    await dialogUpBtn.click()
     await page.getByTestId('reorder-dialog-save').click()
     await expect(page.getByTestId('reorder-dialog')).toBeHidden({ timeout: 20_000 })
     await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 20_000 })

@@ -162,7 +162,7 @@ export const songRecordSchema = z.object({
   title: text(200),
   author: optionalText(120),
   category: optionalText(80),
-  tags: stringList.optional(),
+  tags: stringList.nullable().optional(),
   youtube_url: optionalText(512),
   lines: z.array(songLineRecordSchema),
   sort_order: optionalNumber,
