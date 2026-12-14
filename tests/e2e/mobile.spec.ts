@@ -32,4 +32,31 @@ test.describe('Widoki mobilne (Pixel 7)', () => {
     expect(response?.status()).toBe(200)
     await expect(page.locator('#app')).toBeVisible()
   })
+
+  test('dolna nawigacja mieści 5 zakładek na 360 px, także przy 118% tekstu', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    const measure = () =>
+      page.evaluate(() => {
+        const nav = document.querySelector('[data-testid="bottom-nav"]')
+        if (!nav) return { count: 0, clipped: ['brak nawigacji'] }
+        const tabs = [...nav.querySelectorAll('.q-tab')]
+        return {
+          count: tabs.length,
+          clipped: tabs
+            .filter((tab) => tab.getBoundingClientRect().right > window.innerWidth + 1)
+            .map((tab) => tab.textContent?.trim() ?? ''),
+        }
+      })
+
+    await page.goto('/zapis')
+    await expect(page.getByTestId('bottom-nav')).toBeVisible()
+    expect(await measure()).toEqual({ count: 5, clipped: [] })
+
+    await page.addInitScript(() =>
+      localStorage.setItem('ordynariat:prefs', JSON.stringify({ dark: false, fontScale: 118, locale: 'pl' })),
+    )
+    await page.reload()
+    await expect(page.getByTestId('bottom-nav')).toBeVisible()
+    expect(await measure()).toEqual({ count: 5, clipped: [] })
+  })
 })

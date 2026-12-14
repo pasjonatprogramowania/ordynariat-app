@@ -23,6 +23,10 @@ Poprawione, Bezpieczeństwo, Wydajność.
 - Serwer odrzuca jawny tekst wiadomości czatu; stare wiadomości są oznaczone „Sprzed szyfrowania”. Powiadomienia push mają ogólną treść „Nowa wiadomość”.
 - Quasar podniesiony do 2.36.0 w aplikacjach i pakiecie UI (#369).
 
+### Poprawione
+
+- Zapis na pielgrzymkę: polskie komunikaty walidacji, przewijanie do pierwszego błędu i ponowienie po błędzie listy; dolna nawigacja mieści 5 zakładek na 360 px i przy powiększonym tekście; zgody mają tekst 16 px i link 44 px (#401).
+
 ### Bezpieczeństwo
 
 - Treść czatu jest nieczytelna dla serwera, bazy i kopii zapasowych. Załączniki zostają jawne do osobnego zadania.
