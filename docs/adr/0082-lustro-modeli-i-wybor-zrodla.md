@@ -1,6 +1,6 @@
 # ADR-0082: Własne lustro modeli i automatyczny wybór źródła pobierania
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-11
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0070](0070-tlumaczenie-mszy-na-zywo-offline.md), [ADR-0073](0073-pobieranie-modeli-offline-w-tle.md), `infra/models/`, `infra/caddy/Caddyfile`, `apps/web/src/features/translator/localTranslator.worker.ts`

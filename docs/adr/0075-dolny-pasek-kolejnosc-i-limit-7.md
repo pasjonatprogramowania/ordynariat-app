@@ -1,6 +1,6 @@
 # ADR-0075: Dolny pasek — kolejność przypiętych zakładek i limit 7
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue #433, issue #365 (przypinanie); `apps/web/src/app/navTabs.ts`, `apps/web/src/stores/pinnedTabs.ts`, `apps/web/src/app/components/BottomNav.vue`, `apps/web/src/features/settings/components/BottomNavSettings.vue`

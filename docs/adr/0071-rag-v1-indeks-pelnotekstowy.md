@@ -1,6 +1,6 @@
 # ADR-0071: RAG v1 — indeks pełnotekstowy Orama bez embeddingów
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-06
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 4, issue #358, `apps/web/src/features/assistant/`
