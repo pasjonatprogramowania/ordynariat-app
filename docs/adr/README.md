@@ -137,6 +137,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
 | [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
 | [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
+| [0092](0092-usuniecie-kolekcji-rodo.md) | Usunięcie kolekcji RODO bez celu (`data_requests`, `deletion_tokens`, `retention_reports`, `consent_ip_hash`) | Zatwierdzony | 2026-12-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
