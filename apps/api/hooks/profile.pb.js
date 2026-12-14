@@ -1,20 +1,25 @@
-// Profil pielgrzyma: edycja wyłącznie własnych pól `name` i `phone`.
+// Profil administratora: edycja wyłącznie własnych pól `name` i `phone`.
 //
-// Reguła `users.updateRule` jest pusta (zmiany tylko przez panel admina), więc
-// użytkownik nie może sam zmienić roli ani innych pól. Endpoint przyjmuje
-// wyłącznie whitelistę i zapisuje rekord zalogowanego użytkownika.
+// ADR-0085 (#495): samoobsługowa edycja danych zwykłego użytkownika oraz opiekuna
+// została trwale wyłączona (`403`). Reguła `users.updateRule` nie dopuszcza zapisu
+// przez `id = @request.auth.id`; endpoint obsługuje wyłącznie administratorów.
 routerAdd('POST', '/api/ordynariat/profile', (e) => {
   const normStr = (v) => (v === null || v === undefined ? '' : String(v))
   let user = null
+  let isSU = false
   let body = {}
   try {
     const ri = e.requestInfo()
     user = e.auth || (ri && ri.auth) || null
     body = (ri && ri.body) || {}
+    if (typeof e.hasSuperuserAuth === 'function') isSU = !!e.hasSuperuserAuth()
   } catch (err) {
     user = null
   }
   if (!user || !user.id) return e.noContent(401)
+  const role = normStr(user.get('role'))
+  const isSuperadmin = user.get('is_superadmin') === true
+  if (!isSU && role !== 'admin' && !isSuperadmin) return e.noContent(403)
 
   try {
     const record = $app.findRecordById('users', normStr(user.id))

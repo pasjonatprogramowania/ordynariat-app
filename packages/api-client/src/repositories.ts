@@ -121,7 +121,6 @@ import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor
 import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { CloudflareAiRepository } from './repositories/cloudflareAiRepo.js'
-import { GdprRepository } from './repositories/gdprRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -2030,7 +2029,6 @@ export interface Repositories {
   system: SystemRepository
   consents: ConsentsAdminRepository
   auth: AuthRepository
-  gdpr: GdprRepository
   cloudflareAi: CloudflareAiRepository
 }
 
@@ -2064,7 +2062,6 @@ export const createRepositories = (
   system: new SystemRepository(client),
   consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
-  gdpr: new GdprRepository(client),
   cloudflareAi: new CloudflareAiRepository(client),
 })
 

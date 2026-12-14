@@ -280,16 +280,6 @@ export const useSessionStore = defineStore('session', () => {
     return result
   }
 
-  /** Zapis własnego profilu (imię, telefon) - whitelist pól po stronie API. */
-  const saveProfile = async (input: {
-    name?: string
-    phone?: string
-  }): Promise<Result<{ id: string; name: string; phone: string }>> => {
-    const repos = await loadRepos()
-    const result = await repos.auth.updateProfile(input)
-    if (result.ok) await refreshUser()
-    return result
-  }
   /**
    * Przekazanie sesji organizatora do panelu (A-05). Panel ma osobne klucze,
    * więc po przejściu z aplikacji pielgrzyma nie trzeba logować się drugi raz.
@@ -344,7 +334,6 @@ export const useSessionStore = defineStore('session', () => {
     verifyOtp,
     refresh,
     refreshUser,
-    saveProfile,
     handoffToAdmin,
     logout,
   }

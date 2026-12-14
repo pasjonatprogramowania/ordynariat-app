@@ -13,7 +13,14 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import { notifyLater } from '@/app/notifyLater'
 import type { MapRoute } from '@ordynariat/shared'
-import { MAP_COLORS } from '@ordynariat/shared'
+import {
+  MAP_COLORS,
+  MAP_GEOLOCATION_OPTIONS,
+  OSM_ATTRIBUTION,
+  OSM_HOME_URL,
+  OSM_MAX_ZOOM,
+  OSM_TILE_URL,
+} from '@ordynariat/shared'
 import { mapPilgrimIcon } from '@/icon-set'
 import { buildNavigationUrl, navigationTarget } from '@/utils/navigation'
 import { scrollToElement } from '@/utils/scroll'
@@ -211,7 +218,7 @@ const drawMapRoutes = (): void => {
           [to.lat, to.lng],
         ],
         { color: MAP_COLORS.ink, weight: 3, opacity: 0.7 },
-      ).bindPopup(`<strong>${escapeHtml(route.name)}</strong>`),
+      ).bindPopup(buildPopupElement([route.name])),
     )
   }
 }
@@ -332,11 +339,36 @@ const retryLoad = (): void => {
 /** „Nawiguj" otwiera natywną aplikację map (Apple Maps / geo: / Google fallback). */
 const navUrl = (lat: number, lng: number, label?: string): string => buildNavigationUrl(lat, lng, { label })
 
-/** Kotwica do popupu Leafleta: target tylko dla linków http(s), geo: bez target. */
-const navAnchor = (lat: number, lng: number, label: string, text: string): string => {
-  const url = navUrl(lat, lng, label)
-  const target = navigationTarget(url) === '_blank' ? ' target="_blank" rel="noopener"' : ''
-  return `<a href="${url}"${target}>${text}</a>`
+/** Bezpieczny popup Leafleta przez węzły DOM (`textContent`, bez składania HTML). */
+const buildPopupElement = (
+  titles: readonly string[],
+  subtitle?: string,
+  nav?: { lat: number; lng: number; label: string; text: string },
+): HTMLElement => {
+  const root = document.createElement('div')
+  const strong = document.createElement('strong')
+  titles.forEach((line, index) => {
+    if (index > 0) strong.appendChild(document.createElement('br'))
+    strong.appendChild(document.createTextNode(line))
+  })
+  root.appendChild(strong)
+  if (subtitle) {
+    root.appendChild(document.createElement('br'))
+    root.appendChild(document.createTextNode(subtitle))
+  }
+  if (nav) {
+    root.appendChild(document.createElement('br'))
+    const url = navUrl(nav.lat, nav.lng, nav.label)
+    const link = document.createElement('a')
+    link.href = url
+    if (navigationTarget(url) === '_blank') {
+      link.target = '_blank'
+      link.rel = 'noopener'
+    }
+    link.textContent = nav.text
+    root.appendChild(link)
+  }
+  return root
 }
 
 /** Od tego zoomu pokazujemy pojedyncze ikony zamiast numerów skupisk. */
@@ -356,7 +388,7 @@ interface MapMarker {
   lat: number
   lng: number
   icon: L.DivIcon
-  popup: string
+  popup: HTMLElement
   /** Nazwa dostępna dla czytników ekranu (Leaflet daje markerom rolę `button`). */
   title: string
 }
@@ -450,13 +482,18 @@ const draw = (): void => {
     routeLayer,
     [...eventsByPlace.values()].map((group) => {
       const first = group[0] as (typeof events)[number]
-      const titles = group.map((event) => escapeHtml(event.title)).join('<br>')
+      const titles = group.map((event) => event.title)
       return {
         lat: first.lat as number,
         lng: first.lng as number,
         icon: eventIcon(),
-        title: group.map((event) => event.title).join(', '),
-        popup: `<strong>${titles}</strong><br>${escapeHtml(first.placeName ?? '')}<br>${navAnchor(first.lat as number, first.lng as number, first.placeName ?? '', escapeHtml(t('plan.navigate')))}`,
+        title: titles.join(', '),
+        popup: buildPopupElement(titles, first.placeName ?? undefined, {
+          lat: first.lat as number,
+          lng: first.lng as number,
+          label: first.placeName ?? '',
+          text: t('plan.navigate'),
+        }),
       }
     }),
   )
@@ -479,14 +516,24 @@ const draw = (): void => {
       lng: point.lng,
       icon: categoryIcon(point.category, point.icon),
       title: point.name,
-      popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.description ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
+      popup: buildPopupElement([point.name], point.description ?? undefined, {
+        lat: point.lat,
+        lng: point.lng,
+        label: point.name,
+        text: t('plan.navigate'),
+      }),
     })),
     ...userPoints.points.map((point) => ({
       lat: point.lat,
       lng: point.lng,
       icon: divIcon('mdi-bookmark', MAP_COLORS.warning),
       title: point.name,
-      popup: `<strong>${escapeHtml(point.name)}</strong><br>${escapeHtml(point.note ?? '')}<br>${navAnchor(point.lat, point.lng, point.name, escapeHtml(t('plan.navigate')))}`,
+      popup: buildPopupElement([point.name], point.note ?? undefined, {
+        lat: point.lat,
+        lng: point.lng,
+        label: point.name,
+        text: t('plan.navigate'),
+      }),
     })),
   ])
 
@@ -541,9 +588,8 @@ const locate = (): void => {
         message: error.code === error.PERMISSION_DENIED ? t('map.locationDenied') : t('map.locationError'),
       })
     },
-    // GPS zamiast providera sieciowego: bez Wi-Fi (emulator, teren) sieć
-    // nie ma lokalizacji i sam timeout kończy się błędem.
-    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+    // Wspólne opcje geolokalizacji dla mapy i formularzy w terenie (#495).
+    MAP_GEOLOCATION_OPTIONS,
   )
 }
 
@@ -564,9 +610,9 @@ const initMap = (): void => {
   if (map || !session.isAuthenticated || !mapElement.value) return
   map = L.map(mapElement.value, { zoomControl: false }).setView([52.2, 21.1], 10)
   L.control.zoom({ position: 'topright' }).addTo(map)
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  L.tileLayer(OSM_TILE_URL, {
+    maxZoom: OSM_MAX_ZOOM,
+    attribution: OSM_ATTRIBUTION,
   }).addTo(map)
   spiderLayer.addTo(map)
   mapRoutesLayer.addTo(map)
@@ -670,6 +716,15 @@ onBeforeUnmount(() => {
             <q-icon name="mdi-wifi-off" color="dark" />
           </template>
           {{ t('map.offlineHint') }}
+          <a
+            :href="OSM_HOME_URL"
+            target="_blank"
+            rel="noopener"
+            class="text-dark text-weight-medium q-ml-xs"
+            data-testid="map-offline-osm-link"
+          >
+            OpenStreetMap
+          </a>
         </q-banner>
 
         <div class="map-toolbar">
