@@ -135,6 +135,7 @@ beforeEach(() => {
       : ok([]),
   )
   repos.recordings.retry.mockResolvedValue(ok(recording('n2', 'Stacja II', 'pending', 1)))
+  repos.recordings.updateCategory.mockResolvedValue(ok(category('c1', 'Droga Krzyżowa', 0)))
   repos.recordings.updateRecording.mockResolvedValue(ok(recording('n1', 'Stacja I', 'ready', 0)))
   repos.recordings.createCategory.mockResolvedValue(ok(category('c3', 'Nowa', 2)))
   repos.recordings.removeRecording.mockResolvedValue(ok(undefined))
@@ -284,5 +285,23 @@ describe('RecordingsView (panel organizatora)', () => {
     expect(wrapper.find('[data-testid="admin-recording-category-add"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="admin-recordings-upload"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="admin-recording-edit-n1"]').exists()).toBe(false)
+  })
+
+  it('przesunięcie kategorii przez ReorderList zapisuje spójne sortOrder', async () => {
+    const wrapper = await mountView()
+
+    await wrapper.find('[data-testid="admin-recording-category-reorder-up-c2"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.recordings.updateCategory).toHaveBeenCalledWith(
+      'c2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.recordings.updateCategory).toHaveBeenCalledWith(
+      'c1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
   })
 })

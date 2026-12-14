@@ -7,6 +7,11 @@ import i18n from '@/i18n'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import ContactsView from '../ContactsView.vue'
 
+vi.mock('quasar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('quasar')>()
+  return { ...actual, Notify: { create: vi.fn() } }
+})
+
 const quasarComponents = { QBanner, QBtn, QItem, QItemLabel, QItemSection, QList }
 
 const { contextState, repos } = vi.hoisted(() => ({
@@ -18,7 +23,7 @@ const { contextState, repos } = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
   },
   repos: {
-    people: { listPage: vi.fn() },
+    people: { listPage: vi.fn(), update: vi.fn() },
   },
 }))
 
@@ -69,6 +74,7 @@ describe('ContactsView - kontakty pielgrzymki', () => {
     contextState.activeId = 'p1'
     sessionState.canEdit = true
     repos.people.listPage.mockReset()
+    repos.people.update.mockReset().mockResolvedValue({ ok: true, data: person('c1', 'Ks. Jan') })
     repos.people.listPage.mockResolvedValue({
       ok: true,
       data: { items: [person('c1', 'Ks. Jan')], totalItems: 1 },
@@ -159,5 +165,32 @@ describe('ContactsView - kontakty pielgrzymki', () => {
     expect(wrapper.find('[data-testid="admin-contacts-item-c1"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="admin-contacts-add"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="admin-contacts-edit-c1"]').exists()).toBe(false)
+  })
+
+  it('przesunięcie kontaktu strzałką zapisuje spójne sortOrder', async () => {
+    repos.people.listPage.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...person('c1', 'Ks. Jan'), sortOrder: 0 },
+          { ...person('c2', 'Ks. Piotr'), sortOrder: 1 },
+        ],
+        totalItems: 2,
+      },
+    })
+    const wrapper = await mountView('edit')
+    await wrapper.find('[data-testid="admin-contacts-reorder-up-c2"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.people.update).toHaveBeenCalledWith(
+      'c2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-01-01T10:00:00.000Z' },
+    )
+    expect(repos.people.update).toHaveBeenCalledWith(
+      'c1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-01-01T10:00:00.000Z' },
+    )
   })
 })

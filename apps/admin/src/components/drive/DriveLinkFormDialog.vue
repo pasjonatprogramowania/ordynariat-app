@@ -15,6 +15,7 @@ const props = defineProps<{
   /** `null` = nowy link. */
   target: DriveLink | null
   groups: Group[]
+  defaultSortOrder?: number
 }>()
 
 const emit = defineEmits<{
@@ -26,10 +27,9 @@ const { t } = useI18n()
 const description = ref('')
 const url = ref('')
 const groupIds = ref<string[]>([])
-const sortOrder = ref<number | null>(null)
 const busy = ref(false)
 const formError = ref('')
-const fieldErrors = reactive<{ description?: string; url?: string; sortOrder?: string }>({})
+const fieldErrors = reactive<{ description?: string; url?: string }>({})
 const isEdit = computed(() => props.target !== null)
 /** Do ustawienia fokusu na pierwszym błędnym polu po walidacji. */
 const descriptionRef = ref<{ focus: () => void } | null>(null)
@@ -39,11 +39,9 @@ const reset = (): void => {
   description.value = props.target?.description ?? ''
   url.value = props.target?.url ?? ''
   groupIds.value = [...(props.target?.groups ?? [])]
-  sortOrder.value = props.target?.sortOrder ?? null
   formError.value = ''
   delete fieldErrors.description
   delete fieldErrors.url
-  delete fieldErrors.sortOrder
 }
 
 watch(
@@ -65,16 +63,15 @@ const save = async (): Promise<void> => {
     description: description.value,
     url: url.value,
     groups: groupIds.value,
-    sortOrder: typeof sortOrder.value === 'number' ? sortOrder.value : undefined,
+    sortOrder: props.target?.sortOrder ?? props.defaultSortOrder,
   })
   if (!parsed.success) {
     formError.value = ''
     delete fieldErrors.description
     delete fieldErrors.url
-    delete fieldErrors.sortOrder
     for (const issue of parsed.error.issues) {
       const field = String(issue.path[0] ?? '')
-      if (field === 'description' || field === 'url' || field === 'sortOrder') {
+      if (field === 'description' || field === 'url') {
         fieldErrors[field] = t(issue.message)
       } else {
         formError.value = t(issue.message)
@@ -165,17 +162,6 @@ const save = async (): Promise<void> => {
             @update:model-value="(on) => toggleGroup(group.id, Boolean(on))"
           />
         </div>
-        <q-input
-          v-model.number="sortOrder"
-          outlined
-          type="number"
-          inputmode="numeric"
-          :label="t('driveLinks.sortOrder')"
-          :error="Boolean(fieldErrors.sortOrder)"
-          :error-message="fieldErrors.sortOrder"
-          input-style="font-size:max(16px, var(--fs-md));"
-          data-testid="drive-form-order"
-        />
         <p v-if="formError" class="text-negative" role="alert">{{ formError }}</p>
       </q-card-section>
 

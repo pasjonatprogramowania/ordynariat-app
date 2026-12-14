@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ReorderList from '@/components/ReorderList.vue'
+import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import type { TabSection } from '@/app/navTabs'
 import { useMenuTabsStore } from '@/stores/menuTabs'
 
@@ -55,7 +55,12 @@ const setVisible = (id: string, visible: boolean): void => {
       :data-testid="`settings-menu-group-${group.key}`"
     >
       <p class="text-body1 text-weight-bold q-mb-xs">{{ group.title }}</p>
-      <ReorderList :items="group.items" @move="(id, toIndex) => menu.moveTo(group.key, id, toIndex)">
+      <ReorderList
+        :items="group.items"
+        :move-up-label="(item: ReorderItem) => t('settings.menuMoveUp', { title: item.label })"
+        :move-down-label="(item: ReorderItem) => t('settings.menuMoveDown', { title: item.label })"
+        @move="(id, toIndex) => menu.moveTo(group.key, id, toIndex)"
+      >
         <template #default="{ item }">
           <!-- Bez tag="label" na QItem: przełącznik ma własną etykietę; góra / dół to druga droga klawiatury. -->
           <q-toggle

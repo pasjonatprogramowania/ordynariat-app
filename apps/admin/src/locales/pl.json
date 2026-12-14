@@ -4,14 +4,12 @@
     "add": "Dodaj link",
     "empty": "Brak linków do dysku. Dodaj pierwszy link.",
     "allGroups": "Wszyscy",
-    "order": "Kolejność: {n}",
     "createTitle": "Nowy link do dysku",
     "editTitle": "Edytuj link do dysku",
     "description": "Opis",
     "url": "Adres (https://…)",
     "groups": "Grupy (nie zaznaczaj żadnej = wszyscy w pielgrzymce)",
     "noGroups": "Ta pielgrzymka nie ma jeszcze grup. Link będzie widoczny dla wszystkich.",
-    "sortOrder": "Kolejność (mniejsza = wyżej)",
     "saved": "Zapisano link",
     "removed": "Usunięto link",
     "deleteTitle": "Usunąć ten link?",
@@ -45,7 +43,6 @@
     "refresh": "Odśwież",
     "confirm": "Potwierdź",
     "actions": "Akcje",
-    "sortOrder": "Kolejność",
     "search": "Szukaj",
     "yes": "Tak",
     "no": "Nie",
@@ -1101,5 +1098,15 @@
       "title": "Asystent",
       "description": "Asystent pielgrzyma w aplikacji. Panel nie konfiguruje go i nie zmienia jego odpowiedzi."
     }
+  },
+  "reorder": {
+    "button": "Zmień kolejność",
+    "title": "Ustaw kolejność",
+    "hint": "Przeciągnij uchwyt lub użyj strzałek, aby zmienić kolejność.",
+    "saved": "Kolejność zapisana.",
+    "failed": "Nie udało się zapisać kolejności.",
+    "moveUp": "Przesuń w górę: {title}",
+    "moveDown": "Przesuń w dół: {title}",
+    "empty": "Brak elementów do ustawienia kolejności."
   }
 }

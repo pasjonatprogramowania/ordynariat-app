@@ -166,12 +166,15 @@ describe('DriveLinksView (panel admina)', () => {
     await doc('[data-testid="drive-form-save"]')?.click()
     await flushPromises()
 
-    expect(repos.driveLinks.create).toHaveBeenCalledWith({
-      pilgrimage: 'p1',
-      description: 'Nuty grupy B',
-      url: 'https://drive.google.com/drive/folders/b',
-      groups: ['gB'],
-    })
+    expect(repos.driveLinks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pilgrimage: 'p1',
+        description: 'Nuty grupy B',
+        url: 'https://drive.google.com/drive/folders/b',
+        groups: ['gB'],
+        sortOrder: expect.any(Number),
+      }),
+    )
     expect(repos.driveLinks.list).toHaveBeenCalledTimes(2)
   })
 
@@ -322,5 +325,22 @@ describe('DriveLinksView (panel admina)', () => {
     expect(doc('[data-testid="drive-bulk-progress"]')?.textContent).toContain('0 z 2')
     release?.({ ok: true, data: undefined })
     await flushPromises()
+  })
+
+  it('przesunięcie linku strzałką zapisuje spójne sortOrder bez pola numerycznego', async () => {
+    const wrapper = await mountView()
+    await wrapper.find('[data-testid="drive-admin-reorder-up-dl2"]').trigger('click')
+    await flushPromises()
+
+    expect(repos.driveLinks.update).toHaveBeenCalledWith(
+      'dl2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: undefined },
+    )
+    expect(repos.driveLinks.update).toHaveBeenCalledWith(
+      'dl1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: undefined },
+    )
   })
 })

@@ -10,12 +10,14 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import PilgrimPlanPreview from '@ordynariat/ui/PilgrimPlanPreview.vue'
+import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
+import { moveItem, nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
 import EventFormDialog from '@/components/content/EventFormDialog.vue'
 
@@ -34,8 +36,11 @@ const days = ref<PlanDay[]>([])
 const { visibleItems: visibleDays, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(days)
 /** Podgląd pielgrzyma: tylko dni opublikowane. */
 const publishedDays = computed(() => days.value.filter((day) => day.isPublished))
+type PlanEventItem = PilgrimageEvent & ReorderItem
+
 const events = ref<PilgrimageEvent[]>([])
 const loading = ref(false)
+const reorderBusy = ref(false)
 const error = ref('')
 const busy = ref(false)
 
@@ -46,6 +51,12 @@ const eventsByDay = computed(() => {
     list.push(event)
     grouped.set(event.day, list)
   }
+  for (const [dayId, list] of grouped.entries()) {
+    grouped.set(
+      dayId,
+      sortByOrder(list, (a, b) => a.startsAt.localeCompare(b.startsAt)),
+    )
+  }
   return grouped
 })
 
@@ -55,10 +66,12 @@ const allPublished = computed(() => days.value.length > 0 && days.value.every((d
 const eventsCount = computed(() => events.value.length)
 
 const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
+const reorderEventsOf = (dayId: string): PlanEventItem[] =>
+  eventsOf(dayId).map((event) => ({ ...event, label: event.title }))
 
-const fetchAll = async (): Promise<void> => {
+const fetchAll = async (silent = false): Promise<void> => {
   error.value = ''
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     resetProgressive()
     const daysResult = await adminRepos.planDays.list(pilgrimageId.value, { sort: 'day_number' })
@@ -67,14 +80,40 @@ const fetchAll = async (): Promise<void> => {
       return
     }
     days.value = daysResult.data
-    const eventsResult = await adminRepos.events.list(pilgrimageId.value, { sort: 'starts_at' })
+    const eventsResult = await adminRepos.events.list(pilgrimageId.value, { sort: 'sort_order,starts_at' })
     if (!eventsResult.ok) {
       error.value = eventsResult.error.message
       return
     }
     events.value = eventsResult.data
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
+  }
+}
+
+const onMoveEvent = async (dayId: string, id: string, toIndex: number): Promise<void> => {
+  if (!canEdit.value || reorderBusy.value) return
+  const prev = eventsOf(dayId)
+  const next = moveItem(prev, id, toIndex)
+  if (next.every((item, index) => item.id === prev[index]?.id)) return
+  events.value = [
+    ...events.value.filter((event) => event.day !== dayId),
+    ...next.map((event, index) => ({ ...event, sortOrder: index })),
+  ]
+  reorderBusy.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (itemId, sortOrder, expectedUpdatedAt) =>
+      adminRepos.events.update(itemId, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: t('reorder.failed'), position: 'top' })
+      await fetchAll(true)
+      return
+    }
+    Notify.create({ type: 'positive', message: t('reorder.saved'), position: 'top' })
+    await fetchAll(true)
+  } finally {
+    reorderBusy.value = false
   }
 }
 
@@ -273,7 +312,7 @@ useRefreshOnResume(() => {
     <q-banner v-if="error" dense class="bg-negative text-white q-mb-md">
       {{ error }}
       <template #action>
-        <q-btn flat no-caps :label="t('common.retry')" @click="fetchAll" />
+        <q-btn flat no-caps :label="t('common.retry')" @click="() => fetchAll()" />
       </template>
     </q-banner>
 
@@ -335,41 +374,53 @@ useRefreshOnResume(() => {
               />
             </div>
           </q-card-section>
-          <q-list separator>
-            <q-item
-              v-for="event in eventsOf(day.id)"
-              :key="event.id"
-              :data-testid="`admin-plan-event-${event.id}`"
-            >
-              <q-item-section>
-                <q-item-label>{{ event.title }}</q-item-label>
+          <p
+            v-if="canEdit && eventsOf(day.id).length > 1"
+            class="text-body2 text-grey-7 q-px-md q-pt-sm q-mb-none"
+            data-testid="admin-plan-reorder-hint"
+          >
+            {{ t('reorder.hint') }}
+          </p>
+          <ReorderList
+            :items="reorderEventsOf(day.id)"
+            test-id-prefix="admin-plan-event-reorder"
+            separator
+            :readonly="!canEdit"
+            :disabled="reorderBusy"
+            :move-up-label="(item: PlanEventItem) => t('reorder.moveUp', { title: item.label })"
+            :move-down-label="(item: PlanEventItem) => t('reorder.moveDown', { title: item.label })"
+            @move="(id: string, toIndex: number) => onMoveEvent(day.id, id, toIndex)"
+          >
+            <template #default="{ item }">
+              <div :data-testid="`admin-plan-event-${item.id}`">
+                <q-item-label>{{ item.title }}</q-item-label>
                 <q-item-label caption>
-                  {{ t(`plan.eventTypes.${event.type}`) }} · {{ formatDateTime(event.startsAt)
-                  }}<span v-if="event.endsAt"> – {{ formatDateTime(event.endsAt) }}</span>
+                  {{ t(`plan.eventTypes.${item.type}`) }} · {{ formatDateTime(item.startsAt)
+                  }}<span v-if="item.endsAt"> – {{ formatDateTime(item.endsAt) }}</span>
                 </q-item-label>
-                <q-item-label v-if="event.placeName" caption>{{ event.placeName }}</q-item-label>
-                <div v-if="canEdit" class="row justify-end q-gutter-xs q-mt-sm">
-                  <q-btn
-                    flat
-                    round
-                    icon="mdi-pencil"
-                    style="min-width: 44px; min-height: 44px"
-                    :aria-label="t('common.edit')"
-                    @click="openEditEvent(day, event)"
-                  />
-                  <q-btn
-                    flat
-                    round
-                    icon="mdi-delete"
-                    color="negative"
-                    style="min-width: 44px; min-height: 44px"
-                    :aria-label="t('plan.removeEvent')"
-                    @click="askDeleteEvent(event)"
-                  />
-                </div>
-              </q-item-section>
-            </q-item>
-          </q-list>
+                <q-item-label v-if="item.placeName" caption>{{ item.placeName }}</q-item-label>
+              </div>
+            </template>
+            <template v-if="canEdit" #actions="{ item }">
+              <q-btn
+                flat
+                round
+                icon="mdi-pencil"
+                style="min-width: 44px; min-height: 44px"
+                :aria-label="t('common.edit')"
+                @click="openEditEvent(day, item)"
+              />
+              <q-btn
+                flat
+                round
+                icon="mdi-delete"
+                color="negative"
+                style="min-width: 44px; min-height: 44px"
+                :aria-label="t('plan.removeEvent')"
+                @click="askDeleteEvent(item)"
+              />
+            </template>
+          </ReorderList>
           <q-card-section v-if="canEdit" class="q-pt-none">
             <q-btn
               outline
@@ -429,6 +480,7 @@ useRefreshOnResume(() => {
         :day-id="eventDay?.id ?? ''"
         :day-date="eventDay?.date.slice(0, 10) ?? ''"
         :event="eventTarget"
+        :default-sort-order="nextSortOrder(eventDay ? eventsOf(eventDay.id) : [])"
         @saved="onSaved"
       />
 
