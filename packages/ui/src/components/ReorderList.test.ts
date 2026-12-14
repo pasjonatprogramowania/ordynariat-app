@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { QBtn, QIcon, QItem, QItemSection, QList, Quasar } from 'quasar'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,8 @@ const items = [
 /** Wiersz ma wysokość 44 px, odstęp 60 px: środki na 22, 82, 142 (happy-dom nie liczy układu). */
 const ROW_STEP = 60
 const ROW_HEIGHT = 44
+// Wrappery odmontowują się po każdym teście, także gdy asercja padła (wcześniej zostawały w DOM).
+enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -53,6 +55,13 @@ const mountList = (extraProps: Record<string, unknown> = {}) =>
 
 const rowIds = (wrapper: ReturnType<typeof mountList>): string[] =>
   wrapper.findAll('[data-reorder-id]').map((row) => row.attributes('data-reorder-id') ?? '')
+
+/** Syntetyczny Enter; Quasar rozpoznaje klawisze po `keyCode`, więc ustawiamy go ręcznie. */
+const enterKey = (type: 'keydown' | 'keyup', init: KeyboardEventInit = {}): KeyboardEvent => {
+  const event = new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true, ...init })
+  Object.defineProperty(event, 'keyCode', { value: 13 })
+  return event
+}
 
 describe('ReorderList - lista z uchwytem (ADR-0074, #500)', () => {
   it('pokazuje wiersze w kolejności items oraz obsługuje sloty prepend/default/actions', () => {
@@ -115,6 +124,16 @@ describe('ReorderList - lista z uchwytem (ADR-0074, #500)', () => {
     await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
     await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
     expect(wrapper.emitted('move')).toEqual([['a', 1]])
+  })
+
+  it('prawy przycisk myszy nie rozpoczyna przeciągania uchwytem', async () => {
+    mockRowGeometry()
+    const wrapper = mountList()
+    const handle = wrapper.get('[data-testid="reorder-handle-a"]')
+    await handle.trigger('pointerdown', { button: 2, clientY: 22, pointerId: 1 })
+    await handle.trigger('pointermove', { clientY: 92, pointerId: 1 })
+    await handle.trigger('pointerup', { clientY: 92, pointerId: 1 })
+    expect(wrapper.emitted('move')).toBeUndefined()
   })
 
   it('upuszczenie dokładnie na środku sąsiedniego wiersza (w dół i w górę) zmienia pozycję (ADR-0075)', async () => {
@@ -215,7 +234,6 @@ describe('ReorderList - fokus po przestawieniu (klawiatura, czytnik ekranu)', ()
     await up.trigger('click')
     await nextTick()
     expect(document.activeElement?.getAttribute('data-testid')).toBe('reorder-up-c')
-    wrapper.unmount()
   })
 
   it('gdy przycisk na krawędzi się wyłącza, fokus przechodzi na przeciwny przycisk tego wiersza', async () => {
@@ -226,6 +244,22 @@ describe('ReorderList - fokus po przestawieniu (klawiatura, czytnik ekranu)', ()
     await nextTick()
     expect(wrapper.get('[data-testid="reorder-up-b"]').attributes('aria-disabled')).toBe('true')
     expect(document.activeElement?.getAttribute('data-testid')).toBe('reorder-down-b')
-    wrapper.unmount()
+  })
+
+  it('przytrzymany Enter nie powtarza przestawienia: jedno naciśnięcie przesuwa wiersz o jedno miejsce', async () => {
+    const wrapper = mountReordering()
+    const up = wrapper.get('[data-testid="reorder-up-c"]').element as HTMLElement
+    up.focus()
+    up.dispatchEvent(enterKey('keydown'))
+    const repeated = enterKey('keydown', { repeat: true })
+    up.dispatchEvent(repeated)
+    expect(repeated.defaultPrevented).toBe(true)
+    up.dispatchEvent(enterKey('keyup'))
+    await nextTick()
+    expect(wrapper.findAll('[data-reorder-id]').map((row) => row.attributes('data-reorder-id'))).toEqual([
+      'a',
+      'c',
+      'b',
+    ])
   })
 })
