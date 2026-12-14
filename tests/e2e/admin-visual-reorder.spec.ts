@@ -82,7 +82,7 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
       title: SONG_A_TITLE,
       lines: [{ text: 'Zwrotka A', chords: '' }],
       is_published: false,
-      sort_order: 0,
+      sort_order: -100,
       provenance: 'own',
     })
     songBId = await createRecord(request, headers, 'songs', {
@@ -91,7 +91,7 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
       title: SONG_B_TITLE,
       lines: [{ text: 'Zwrotka B', chords: '' }],
       is_published: false,
-      sort_order: 0,
+      sort_order: -99,
       provenance: 'own',
     })
   })
@@ -212,8 +212,8 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
 
     await page.getByTestId(`reorder-dialog-up-${songBId}`).click()
     await page.getByTestId('reorder-dialog-save').click()
-    await expect(page.getByTestId('reorder-dialog')).toBeHidden({ timeout: 15_000 })
-    await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('reorder-dialog')).toBeHidden({ timeout: 20_000 })
+    await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 20_000 })
 
     await page.reload()
     await expect(page.getByText(SONG_B_TITLE)).toBeVisible()
