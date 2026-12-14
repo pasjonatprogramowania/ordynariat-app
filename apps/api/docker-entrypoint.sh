@@ -22,19 +22,28 @@ if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
     exit 1
 fi
 if [ "$APP_ENV_NORM" = "production" ]; then
-    for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM; do
+    for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM PB_ADMIN_PASSWORD; do
         eval "value=\${$var:-}"
         if [ -z "$value" ]; then
             echo "[entrypoint] BŁĄD: $var jest wymagane w produkcji." >&2
             exit 1
         fi
         case "$value" in
-            *zmien-mnie*|ordynariat-dev-pepper)
+            *zmien-mnie*|ordynariat-dev-pepper|changeme|password)
                 echo "[entrypoint] BŁĄD: $var zawiera wartość deweloperską." >&2
                 exit 1
                 ;;
         esac
     done
+    # #402: hasło superadmina ma min. 16 znaków i nie może być adresem e-mail.
+    if [ "${#PB_ADMIN_PASSWORD}" -lt 16 ]; then
+        echo "[entrypoint] BŁĄD: PB_ADMIN_PASSWORD musi mieć co najmniej 16 znaków." >&2
+        exit 1
+    fi
+    if [ "$PB_ADMIN_PASSWORD" = "${PB_ADMIN_EMAIL:-}" ]; then
+        echo "[entrypoint] BŁĄD: PB_ADMIN_PASSWORD nie może być takie samo jak PB_ADMIN_EMAIL." >&2
+        exit 1
+    fi
     case "${MAIL_FROM:-}" in
         *@example.com|*@example.org)
             echo "[entrypoint] BŁĄD: MAIL_FROM nie może używać domeny example.com/example.org." >&2
