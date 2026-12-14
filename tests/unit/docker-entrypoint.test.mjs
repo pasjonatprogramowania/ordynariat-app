@@ -86,3 +86,32 @@ test('produkcja nie odrzuca poprawnego hasła administratora (regresja)', () => 
   assert.doesNotMatch(wynik.stderr, /BŁĄD: PB_ADMIN_PASSWORD/)
   assert.match(wynik.stdout, /zakładanie konta superadministratora/)
 })
+
+test('produkcja ustawia --origins PocketBase na adres aplikacji i origin Cordovy', () => {
+  const wynik = uruchom(produkcja({}))
+  assert.match(wynik.stdout, /--origins=https:\/\/ordynariat\.example,https:\/\/localhost\b/)
+})
+
+test('APP_ADDRESS z portem i ukośnikiem daje origin bez ścieżki', () => {
+  const wynik = uruchom(produkcja({ APP_ADDRESS: 'https://ordynariat.example:8443/aplikacja/' }))
+  assert.match(wynik.stdout, /--origins=https:\/\/ordynariat\.example:8443,https:\/\/localhost\b/)
+})
+
+test('APP_ADDRESS bez schematu jest traktowany jako https', () => {
+  const wynik = uruchom(produkcja({ APP_ADDRESS: 'ordynariat.example' }))
+  assert.match(wynik.stdout, /--origins=https:\/\/ordynariat\.example,https:\/\/localhost\b/)
+})
+
+test('pusty lub nieobsługiwany APP_ADDRESS przerywa start w produkcji', () => {
+  for (const adres of ['', 'ftp://ordynariat.example']) {
+    const wynik = uruchom(produkcja({ APP_ADDRESS: adres }))
+    assert.equal(wynik.status, 1, `APP_ADDRESS='${adres}'`)
+    assert.match(wynik.stderr, /APP_ADDRESS/, `APP_ADDRESS='${adres}'`)
+  }
+})
+
+test('poza produkcją nie dokłada --origins (zachowanie dev bez zmian)', () => {
+  const wynik = uruchom(produkcja({ APP_ENV: 'development', DEPLOY_PROFILE: 'local' }))
+  assert.doesNotMatch(wynik.stdout, /--origins=/)
+  assert.doesNotMatch(wynik.stderr, /BŁĄD/)
+})
