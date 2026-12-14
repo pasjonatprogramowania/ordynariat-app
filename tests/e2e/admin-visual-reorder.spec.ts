@@ -147,13 +147,12 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
     expect(before.idxA).toBeGreaterThanOrEqual(0)
     expect(before.idxB).toBeGreaterThan(before.idxA)
 
+    const handleA = page.getByTestId(`drive-admin-reorder-handle-${linkAId}`)
     for (let step = 0; step < 5; step += 1) {
-      const patchPromise = page.waitForResponse(
-        (res) =>
-          res.url().includes('/api/collections/drive_links/records/') && res.request().method() === 'PATCH',
-      )
+      await upBtn.scrollIntoViewIfNeeded()
       await upBtn.click()
-      await patchPromise
+      await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 15_000 })
+      await expect(handleA).toBeEnabled({ timeout: 15_000 })
       const current = await orderOfLinks()
       if (current.idxB >= 0 && current.idxB < current.idxA) break
     }
@@ -182,20 +181,20 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
     )
     expect(noHorizontalOverflow).toBe(true)
 
+    await handleA.scrollIntoViewIfNeeded()
+    await handleB.scrollIntoViewIfNeeded()
     const boxA = await handleA.boundingBox()
     const boxB = await handleB.boundingBox()
     if (!boxA || !boxB) throw new Error('brak uchwytów przeciągania')
 
-    // Poprzedni test postawił B przed A; przeciągnięcie B poniżej A przywraca kolejność A przed B.
-    const patchOnDrag = page.waitForResponse(
-      (res) =>
-        res.url().includes('/api/collections/drive_links/records/') && res.request().method() === 'PATCH',
-    )
-    await page.mouse.move(boxB.x + boxB.width / 2, boxB.y + boxB.height / 2)
+    const startY = boxB.y + boxB.height / 2
+    const targetY = boxB.y < boxA.y ? boxA.y + boxA.height / 2 + 16 : boxA.y + boxA.height / 2 - 16
+    await page.mouse.move(boxB.x + boxB.width / 2, startY)
     await page.mouse.down()
-    await page.mouse.move(boxA.x + boxA.width / 2, boxA.y + boxA.height / 2 + 24, { steps: 6 })
+    await page.mouse.move(boxA.x + boxA.width / 2, targetY, { steps: 10 })
     await page.mouse.up()
-    await patchOnDrag
+    await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 15_000 })
+    await expect(handleA).toBeEnabled({ timeout: 15_000 })
 
     await page.goto('/admin/piesni')
     await expect(page.getByText(SONG_A_TITLE)).toBeVisible()
@@ -213,7 +212,8 @@ test.describe.serial('Panel organizatora: wizualna kolejność (#500)', () => {
 
     await page.getByTestId(`reorder-dialog-up-${songBId}`).click()
     await page.getByTestId('reorder-dialog-save').click()
-    await expect(page.getByTestId('reorder-dialog')).toBeHidden()
+    await expect(page.getByTestId('reorder-dialog')).toBeHidden({ timeout: 15_000 })
+    await expect(page.getByText('Kolejność zapisana.').first()).toBeVisible({ timeout: 15_000 })
 
     await page.reload()
     await expect(page.getByText(SONG_B_TITLE)).toBeVisible()
