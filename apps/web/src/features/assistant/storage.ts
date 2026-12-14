@@ -1,5 +1,5 @@
 import type { ChatStorage, UIMessage } from 'vue-llm'
-import { DEVICE_TOOL_NAMES } from './localTools'
+import { DEVICE_TOOL_NAMES } from './deviceToolNames'
 import { clearAssistantSettings } from './settings'
 
 /** Baza IndexedDB asystenta (ADR-0064 pkt 5): historia rozmów i dokumenty RAG. */

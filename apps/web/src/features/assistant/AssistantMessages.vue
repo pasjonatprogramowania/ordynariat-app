@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import AssistantDeviceToolCard from './AssistantDeviceToolCard.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
 import AssistantToolCall from './AssistantToolCall.vue'
-import { DEVICE_TOOL_NAMES } from './localTools'
+import { DEVICE_TOOL_NAMES } from './deviceToolNames'
 
 defineProps<{ messages: UIMessage[] }>()
 const { t } = useI18n()
