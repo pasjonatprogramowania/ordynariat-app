@@ -1,0 +1,38 @@
+[
+  {
+    "file": "1751009900_remove_rodo_collections.js",
+    "collection": "deletion_tokens",
+    "field": null,
+    "kind": "collection-removed",
+    "adr": "ADR-0092",
+    "issue": 508,
+    "reason": "Usunięcie zbędnych zbiorów RODO; dane i tak usuwane po pielgrzymce"
+  },
+  {
+    "file": "1751009900_remove_rodo_collections.js",
+    "collection": "data_requests",
+    "field": null,
+    "kind": "collection-removed",
+    "adr": "ADR-0092",
+    "issue": 508,
+    "reason": "Usunięcie zbędnych zbiorów RODO; dane i tak usuwane po pielgrzymce"
+  },
+  {
+    "file": "1751009900_remove_rodo_collections.js",
+    "collection": "retention_reports",
+    "field": null,
+    "kind": "collection-removed",
+    "adr": "ADR-0092",
+    "issue": 508,
+    "reason": "Usunięcie zbędnych zbiorów RODO; dane i tak usuwane po pielgrzymce"
+  },
+  {
+    "file": "1751009900_remove_rodo_collections.js",
+    "collection": "participants",
+    "field": "consent_ip_hash",
+    "kind": "field-removed",
+    "adr": "ADR-0092",
+    "issue": 508,
+    "reason": "Usunięcie zbędnych zbiorów RODO; dane i tak usuwane po pielgrzymce"
+  }
+]

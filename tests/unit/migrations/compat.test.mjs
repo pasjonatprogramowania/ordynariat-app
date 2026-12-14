@@ -5,7 +5,7 @@
 // dostosuj wywołania po przeczytaniu pliku — bez osłabiania asercji.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeMigrations } from '../../../scripts/check-migration-compat.mjs'
+import { analyzeMigrations, applyExceptions } from '../../../scripts/check-migration-compat.mjs'
 
 const migracja = (file, content) => ({ file, content })
 
@@ -69,4 +69,61 @@ test('kolekcja bez zmian to 0 naruszeń', () => {
   )
   const naruszenia = analyzeMigrations([bezZmian])
   assert.deepEqual(naruszenia, [])
+})
+
+const usunieciePola = [
+  { name: '1759000001_dodaj_nickname.js', content: DODANIE_POLA.content },
+  {
+    name: '1759000002_usun_nickname.js',
+    content: `migrate((app) => {
+      const users = app.findCollectionByNameOrId('users')
+      users.fields.removeByName('nickname')
+      return app.save(users)
+    })`,
+  },
+]
+
+const wyjatek = (overrides = {}) => ({
+  file: '1759000002_usun_nickname.js',
+  collection: 'users',
+  field: 'nickname',
+  kind: 'field-removed',
+  adr: 'ADR-0092',
+  issue: 508,
+  reason: 'Usunięcie pola testowego',
+  ...overrides,
+})
+
+test('wyjątek dopasowany dokładnie usuwa naruszenie', () => {
+  const naruszenia = analyzeMigrations(usunieciePola)
+  const { remaining, accepted } = applyExceptions(naruszenia, [wyjatek()])
+  assert.equal(accepted.length, 1)
+  assert.equal(remaining.length, 0)
+})
+
+test('wyjątek z innym field/kind/file nie usuwa naruszenia', () => {
+  const naruszenia = analyzeMigrations(usunieciePola)
+  for (const mismatch of [
+    { field: 'inne_pole' },
+    { kind: 'field-type-changed' },
+    { file: '1759000009_inny.js' },
+  ]) {
+    const { remaining, accepted } = applyExceptions(naruszenia, [wyjatek(mismatch)])
+    assert.equal(accepted.length, 0)
+    assert.equal(remaining.length, 1)
+  }
+})
+
+test('wpis bez adr albo z issue 0 rzuca błąd', () => {
+  const naruszenia = analyzeMigrations(usunieciePola)
+  assert.throws(() => applyExceptions(naruszenia, [wyjatek({ adr: '' })]), /adr/)
+  assert.throws(() => applyExceptions(naruszenia, [wyjatek({ adr: undefined })]), /adr/)
+  assert.throws(() => applyExceptions(naruszenia, [wyjatek({ issue: 0 })]), /issue/)
+})
+
+test('field null w wyjątku nie pasuje do naruszenia field-removed', () => {
+  const naruszenia = analyzeMigrations(usunieciePola)
+  const { remaining, accepted } = applyExceptions(naruszenia, [wyjatek({ field: null })])
+  assert.equal(accepted.length, 0)
+  assert.equal(remaining.length, 1)
 })
