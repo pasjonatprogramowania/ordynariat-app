@@ -139,16 +139,17 @@ export function isPersonal(fieldName) {
 export function retentionFor(collection, fieldName) {
   if (!isPersonal(fieldName)) return 'brak danych osobowych'
   switch (collection) {
+    // ADR-0085: czystka `end_date` + 14 dni, logi i kolejka e-maili 14 dni.
     case 'participants':
-      return '`retention_months` pielgrzymki (domyślnie 12 mies.)'
+      return '`end_date` + 14 dni (+ przesunięcie `retention_months`)'
     case 'access_logs':
-      return '12 mies.'
+      return '14 dni'
     case 'email_messages':
-      return '90 dni'
+      return '14 dni'
     case 'push_subscriptions':
-      return 'do wycofania subskrypcji'
+      return 'do wycofania subskrypcji, maks. `end_date` + 14 dni'
     default:
-      return 'okres pielgrzymki + 12 mies.'
+      return 'okres pielgrzymki + 14 dni'
   }
 }
 

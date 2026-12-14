@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { generate, parseMigrations, renderErd } from '../../../scripts/gen-erd.mjs'
+import { generate, parseMigrations, renderErd, retentionFor } from '../../../scripts/gen-erd.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..', '..', '..')
@@ -65,6 +65,13 @@ describe('gen-erd', () => {
     const block = renderErd(parseMigrations(dir))
     expect(block).toMatch('groups }o--o{ events : groups')
     expect(block).toMatch('pilgrimages ||--o{ participants : pilgrimage')
+  })
+
+  it('(i) retencja danych osobowych: end_date + 14 dni, logi 14 dni (ADR-0085)', () => {
+    expect(retentionFor('participants', 'pesel')).toContain('`end_date` + 14 dni')
+    expect(retentionFor('access_logs', 'user')).toBe('14 dni')
+    expect(retentionFor('email_messages', 'to')).toBe('14 dni')
+    expect(retentionFor('participants', 'status')).toBe('brak danych osobowych')
   })
 
   it('(b) pole email jest oznaczone jako dane osobowe', () => {

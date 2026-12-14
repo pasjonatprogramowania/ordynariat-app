@@ -24,7 +24,6 @@
 | `DEPLOY_SSH_KEY` | GitHub Secrets + menedżer haseł; klucz publiczny w `authorized_keys` serwera | administrator systemu | 12 mies. lub po zmianie personelu | wdrożenie i wykonanie poleceń na serwerze | § 4.7 | § 4.7 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | Token odczytu raportów DMARC (`DMARC_REPORT_TOKEN`) | menedżer haseł + konto dostawcy raportów | administrator systemu | 12 mies. | odczyt raportów agregowanych (adresy IP, wyniki uwierzytelnienia) | § 4.8 | § 4.8 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `GHCR_TOKEN` | GitHub Secrets + menedżer haseł | administrator systemu | 12 mies. | publikacja lub podmiana obrazów w rejestrze (łańcuch dostaw) | § 4.9 | § 4.9 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `RETENTION_REPORT_TO` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | raporty usunięcia danych trafiają do niewłaściwej osoby | § 4.10 | § 4.10 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | Token feedu iCal (`pilgrimages.ical_token`) | baza PocketBase (pole rekordu pielgrzymki) | organizator pielgrzymki | 12 mies. lub po incydencie | dostęp do publicznego feedu planu; rotacja unieważnia subskrypcję | § 4.11 | § 4.11 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -71,7 +70,6 @@ blokować build, gdy data następnej rotacji minie.
 | `DEPLOY_SSH_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | Token DMARC | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `GHCR_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
-| `RETENTION_REPORT_TO` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | Token feedu iCal (`pilgrimages.ical_token`) | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `VAPID_PRIVATE_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `VAPID_PUBLIC_KEY` | razem z parą VAPID | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
@@ -223,19 +221,9 @@ nie ma pełnych adresów e-mail (tylko metadane). Token nie trafia do repo.
 **Weryfikacja:** `docker login ghcr.io` starym tokenem kończy się błędem; nowy token
 pozwala na `docker pull`/`push`; obrazy mają nowy tag.
 
-### 4.10 `RETENTION_REPORT_TO`
+### 4.10 `RETENTION_REPORT_TO` (wycofany)
 
-```bash
-# 1. Ustal nowy adres odbiorcy raportów retencyjnych (example.org w testach)
-# 2. Wstaw do .env na serwerze
-docker compose up -d --force-recreate api
-
-# 3. Uruchom zadanie w trybie raportu (bez usuwania)
-RETENTION_EXECUTE=false <komenda_crona_lub_skryptu>
-```
-
-**Weryfikacja:** nowy odbiorca dostaje raport; stary nie dostaje; raport nie zawiera
-danych osobowych, tylko liczby i identyfikatory pielgrzymek.
+Wycofany w #507: czystka danych po pielgrzymce ([ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md)) nie tworzy raportu ani nie wysyła e-maila, więc sekret nie istnieje. Zmienną można usunąć z `.env` na serwerze.
 
 ### 4.11 Token feedu iCal (`pilgrimages.ical_token`)
 

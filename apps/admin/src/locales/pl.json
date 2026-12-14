@@ -171,7 +171,7 @@
     "enrollmentOpensAt": "Zapisy od",
     "enrollmentClosesAt": "Zapisy do",
     "collectPesel": "Zbieraj numer PESEL",
-    "retentionMonths": "Retencja danych (miesiące)",
+    "retentionMonths": "Przesunięcie czystki danych (miesiące)",
     "dataPolicy": "Konfiguracja zbieranych danych",
     "dataPolicyHint": "Zmiana konfiguracji nie modyfikuje już zebranych danych; wpływa na formularz zapisu i wymagane zgody.",
     "dataPolicyWarning": "Ta pielgrzymka ma już zebrane dane, których dotyczy zmiana. Istniejące rekordy pozostaną bez zmian.",
