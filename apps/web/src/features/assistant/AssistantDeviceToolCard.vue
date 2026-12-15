@@ -4,7 +4,8 @@ import { computed } from 'vue'
 import type { ToolCallPart } from 'vue-llm'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { FIND_NEARBY_POINTS_TOOL, OPEN_PAGE_PATHS, OPEN_PAGE_TOOL, TODAY_PLAN_TOOL } from './localTools'
+import { OPEN_PAGE_PATHS } from './localTools'
+import { FIND_NEARBY_POINTS_TOOL, OPEN_PAGE_TOOL, TODAY_PLAN_TOOL } from './deviceToolNames'
 
 const props = defineProps<{ part: ToolCallPart }>()
 const { t } = useI18n()

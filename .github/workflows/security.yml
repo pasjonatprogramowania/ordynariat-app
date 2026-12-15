@@ -98,6 +98,8 @@ jobs:
         # (ADR-0043), a nie surowy obraz z krytyczną podatnością.
         image:
           - alpine:3.24
+          # Front TLS z compose (infra/docker/docker-compose.yml, #403).
+          - caddy:2.11.9-alpine
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

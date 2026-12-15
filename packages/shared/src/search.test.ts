@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   highlightSegments,
+  matchesSearchText,
   matchSnippet,
   normalizeSearchTerm,
   rankSearchHits,
@@ -150,6 +151,22 @@ describe('matchSnippet', () => {
   })
 })
 
+describe('matchesSearchText', () => {
+  it('znajduje frazę przechodzącą przez koniec wersu, jak w search_text na serwerze', () => {
+    expect(matchesSearchText(['Pan kiedyś stanął,', 'nad brzegiem jeziora'], 'stanal nad')).toBe(true)
+  })
+
+  it('ignoruje interpunkcję i wielkość liter po obu stronach', () => {
+    expect(matchesSearchText(['Pan kiedyś stanął, a potem'], 'Stanął a potem')).toBe(true)
+  })
+
+  it('pusta fraza, brak trafienia i brak tekstów dają false', () => {
+    expect(matchesSearchText(['Barka'], '')).toBe(false)
+    expect(matchesSearchText(['Barka'], 'różaniec')).toBe(false)
+    expect(matchesSearchText([], 'barka')).toBe(false)
+  })
+})
+
 interface Song {
   id: string
   title: string
@@ -239,5 +256,17 @@ describe('rankSearchHits', () => {
     expect(hit?.titleSegments.filter((segment) => segment.hit).map((segment) => segment.text)).toEqual([
       'Żółty',
     ])
+  })
+
+  it('fraza przechodząca przez koniec wersu daje trafienie w treści z fragmentem, a nie bez fragmentu', () => {
+    const songs: Song[] = [
+      { id: 'barka', title: 'Barka', lines: ['Pan kiedyś stanął,', 'nad brzegiem jeziora'] },
+    ]
+
+    const [hit] = rankSearchHits(songs, 'stanal nad', fields)
+
+    expect(hit?.tier).toBe(2)
+    expect(joined(hit?.snippet ?? [])).toBe('Pan kiedyś stanął, nad brzegiem jeziora')
+    expect(hitTexts(hit?.snippet ?? [])).toEqual(['stanął, nad'])
   })
 })

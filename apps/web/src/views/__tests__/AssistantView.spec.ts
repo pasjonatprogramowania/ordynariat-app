@@ -249,9 +249,10 @@ describe('AssistantView (ADR-0064)', () => {
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(true)
 
     // Powrót z ekranu zgody przez wybór innego modelu w telefonie zamyka zgodę.
-    await chooseModel(wrapper, 'assistant-use-local-small')
+    // Mały Qwen (#460) wymaga WebGPU z shader-f16, a happy-dom go nie ma, więc wybieramy Średni.
+    await chooseModel(wrapper, 'assistant-use-local-medium')
     expect(wrapper.find('[data-testid="assistant-consent"]').exists()).toBe(false)
-    expect(wrapper.findComponent({ name: 'AssistantModelMenu' }).props('current')).toBe('small')
+    expect(wrapper.findComponent({ name: 'AssistantModelMenu' }).props('current')).toBe('medium')
   })
 
   it('menu modelu: inny model w telefonie zapisuje wybór, zwalnia poprzedni i sprawdza pliki (ADR-0082)', async () => {
