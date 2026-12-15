@@ -8,14 +8,14 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAdminContextStore } from '@/stores/adminContext'
 
-const props = defineProps<{
-  modelValue: boolean
+defineProps<{
   /** Nadpisanie tytułu (domyślnie bulk.moveTitle). */
   title?: string
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'save', pilgrimageId: string): void
 }>()
 
@@ -29,14 +29,16 @@ const options = computed(() =>
 )
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) target.value = null
   },
   { immediate: true },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = (): void => {
   if (!target.value) return
@@ -46,7 +48,7 @@ const save = (): void => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" data-testid="move-dialog" @update:model-value="close">
+  <q-dialog :model-value="model" data-testid="move-dialog" @update:model-value="close">
     <q-card style="min-width: 320px">
       <q-card-section>
         <div class="text-h6">{{ title ?? t('bulk.moveTitle') }}</div>

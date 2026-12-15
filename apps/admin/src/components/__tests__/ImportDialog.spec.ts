@@ -169,6 +169,17 @@ describe('ImportDialog', () => {
     wrapper.unmount()
   })
 
+  it('zamknięcie przyciskiem Zamknij emituje update:modelValue z false (v-model)', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    byTestId('import-close').click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
   it('przycisk wzoru pobiera template i nie rusza importu', async () => {
     const importRow = vi.fn(async () => ({ ok: true as const }))
     const wrapper = mountDialog({ importRow })

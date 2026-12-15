@@ -61,6 +61,22 @@ afterEach(() => {
   mocks.changeEmail.mockReset()
 })
 
+describe('UserEmailDialog — v-model', () => {
+  it('anulowanie emituje update:modelValue z false', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Anuluj'),
+    )
+    cancel?.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+})
+
 describe('UserEmailDialog — błąd przy polu', () => {
   it('zły adres pokazuje błąd na q-input i nie woła API', async () => {
     const wrapper = mountDialog()
