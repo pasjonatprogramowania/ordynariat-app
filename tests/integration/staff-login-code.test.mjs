@@ -209,7 +209,7 @@ test('ADR-0097: wygenerowany kod loguje przez standardowe auth-with-otp', async 
     otpId: r.body.otpId,
     password: r.body.code,
   })
-  assert.equal(auth.status, 200, JSON.stringify(auth.body))
+  assert.equal(auth.status, 200)
   assert.equal(auth.body.record.id, s.userA1.id)
   assert.ok(auth.body.token)
 })
@@ -261,7 +261,7 @@ test('ADR-0097: błąd zapisu audytu nie tworzy ani nie zwraca kodu → 500', as
   const otpPath =
     '/api/collections/_otps/records?perPage=1&filter=' + encodeURIComponent(`recordRef = "${s.userA2.id}"`)
   const before = await api('GET', otpPath, su)
-  assert.equal(before.status, 200, JSON.stringify(before.body))
+  assert.equal(before.status, 200)
   const collection = await api('GET', '/api/collections/access_logs', su)
   assert.equal(collection.status, 200)
   const originalFields = collection.body.fields
