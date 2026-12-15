@@ -31,6 +31,7 @@
     "updated": "Zaktualizowano"
   },
   "nav": {
+    "featureDisabled": "Ta funkcja jest wyłączona dla Twojej grupy.",
     "plan": "Plan",
     "prayers": "Modlitwa",
     "songbook": "Śpiewnik",
