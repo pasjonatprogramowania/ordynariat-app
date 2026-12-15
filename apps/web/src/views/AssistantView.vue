@@ -4,7 +4,7 @@
  * Domyślnie model w telefonie (wspólny Qwen3 weryfikatora lub inne warianty), opcjonalnie Cloudflare Workers AI
  * lub OpenRouter z kluczem użytkownika — zawsze po jawnej zgodzie. Widok wypełnia ekran od paska do stopki.
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import {
@@ -13,6 +13,7 @@ import {
   DEFAULT_ASSISTANT_LOCAL_MODEL,
   assistantLocalModel,
   cloudflareAssistantReady,
+  decideAssistantFallback,
   fallbackAssistantModelKey,
   openRouterReady,
   type AssistantLocalModelKey,
@@ -52,7 +53,7 @@ const local = useLocalAssistantModel({
     local.check()
   },
 })
-const { assess: assessLocalCompat } = useDeviceCapabilities()
+const { capabilities, assess: assessLocalCompat } = useDeviceCapabilities()
 const currentLocalSpec = computed(() => assistantLocalModel(settings.value.localModel))
 const localCompatibility = computed(() => assessLocalCompat(currentLocalSpec.value))
 const confirmRemove = ref(false)
@@ -73,6 +74,35 @@ const cloudflareActive = computed(() =>
     expectedConsentVersion: CLOUDFLARE_CONSENT_VERSION,
   }),
 )
+
+// ADR-0099: lokalny model za słaby/niedostępny → chmura, gdy włączona; inaczej komunikat w UI.
+const fallbackDecision = computed(() =>
+  decideAssistantFallback({
+    model: currentLocalSpec.value,
+    device: capabilities.value,
+    cloudflareEnabled: cloudflareStatus.value?.enabled === true,
+    isAuthenticated: Boolean(session?.isAuthenticated),
+    isOnline: isOnline.value,
+  }),
+)
+const showCloudFallback = computed(
+  () =>
+    settings.value.mode === 'local' &&
+    !remote.value &&
+    !showConsent.value &&
+    !showCloudflareConsent.value &&
+    fallbackDecision.value.provider === 'cloudflare',
+)
+const cloudFallbackNoticeKey = computed(() => {
+  if (settings.value.mode !== 'local' || remote.value || showConsent.value) return ''
+  // Status chmury ładuje się asynchronicznie — bez tego baner migałby „wyłączone u administratora”.
+  if (session?.isAuthenticated && isOnline.value && cloudflareStatus.value === null) return ''
+  const notice = fallbackDecision.value.notice
+  if (notice === 'cloudflare-disabled') return 'assistant.cloudFallbackDisabled'
+  if (notice === 'cloudflare-offline') return 'assistant.cloudFallbackOffline'
+  if (notice === 'cloudflare-login') return 'assistant.cloudFallbackLogin'
+  return ''
+})
 
 let cfRepoPromise: Promise<
   InstanceType<(typeof import('@ordynariat/api-client'))['CloudflareAiRepository']>
@@ -111,8 +141,12 @@ onMounted(() => {
     window.addEventListener('online', syncOnline)
     window.addEventListener('offline', syncOnline)
   }
-  if (!remote.value && !cloudflareActive.value) local.check()
+  if (!remote.value && !cloudflareActive.value && !showCloudFallback.value) local.check()
   void refreshCloudflareStatus()
+})
+
+watch(showCloudFallback, (active) => {
+  if (active) local.release()
 })
 
 onUnmounted(() => {
@@ -128,7 +162,7 @@ const update = (next: AssistantSettings): void => {
   showConsent.value = false
   showCloudflareConsent.value = false
   // Jeden duży model w pamięci (ADR-0064 pkt 2): tryb chmurowy nie potrzebuje modelu w telefonie.
-  if (remote.value || cloudflareActive.value) local.release()
+  if (remote.value || cloudflareActive.value || showCloudFallback.value) local.release()
 }
 
 const enableCloudflare = (): void => {
@@ -339,7 +373,39 @@ const switchToOpenRouterFromCloudflare = (): void => {
         @enable="(next) => update({ ...settings, ...next })"
         @back="showConsent = false"
       />
+      <template v-else-if="showCloudFallback">
+        <q-banner
+          dense
+          rounded
+          class="bg-warning text-dark"
+          role="status"
+          data-testid="assistant-cloud-fallback-banner"
+        >
+          {{ t('assistant.cloudFallbackBanner') }}
+        </q-banner>
+        <AssistantChat
+          ref="chatRef"
+          key="cloudflare-fallback"
+          :provider="cloudflareProvider"
+          :model="cloudflareStatus?.chatModel || CLOUDFLARE_DEFAULT_MODELS.chat"
+          :empty-hint="t('assistant.emptyCloudflareFallback')"
+          @disable="disable"
+          @attach="docsRef?.pick()"
+          @switch-local="switchToLocalFromCloudflare"
+          @switch-open-router="switchToOpenRouterFromCloudflare"
+        />
+      </template>
       <template v-else>
+        <q-banner
+          v-if="cloudFallbackNoticeKey"
+          dense
+          rounded
+          class="bg-warning text-dark"
+          role="status"
+          data-testid="assistant-cloud-fallback-notice"
+        >
+          {{ t(cloudFallbackNoticeKey) }}
+        </q-banner>
         <q-banner
           v-if="settings.mode === 'cloudflare' && !cloudflareActive"
           dense

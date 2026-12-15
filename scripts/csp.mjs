@@ -33,9 +33,26 @@ export const apiOrigin = (rawUrl) => {
   return url.origin
 }
 
+/** Origin lustra modeli z `VITE_MODEL_MIRROR_URL` (ADR-0099); pusta zmienna = brak zewnętrznego lustra. */
+export const mirrorOrigin = (rawUrl) => {
+  const value = (rawUrl ?? '').trim()
+  if (!value) return ''
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('VITE_MODEL_MIRROR_URL musi być pełnym adresem http(s).')
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('VITE_MODEL_MIRROR_URL musi używać protokołu http lub https.')
+  }
+  return url.origin
+}
+
 /** Pełna polityka CSP; bez JS `unsafe-eval` i bez `unsafe-inline` w script-src (ADR-0059: dopuszczone wyłącznie `wasm-unsafe-eval` oraz pobranie wag z HF na żądanie). */
-export const buildCsp = (rawApiUrl) => {
+export const buildCsp = (rawApiUrl, rawMirrorUrl = '') => {
   const origin = apiOrigin(rawApiUrl)
+  const mirror = mirrorOrigin(rawMirrorUrl)
   return [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
@@ -44,7 +61,7 @@ export const buildCsp = (rawApiUrl) => {
     `media-src 'self' blob: ${origin}`,
     "frame-src 'self' blob:",
     "font-src 'self'",
-    `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co https://openrouter.ai`,
+    `connect-src 'self' ${origin} https://huggingface.co https://*.hf.co https://openrouter.ai${mirror ? ` ${mirror}` : ''}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -53,11 +70,11 @@ export const buildCsp = (rawApiUrl) => {
 }
 
 /** Zamienia znacznik CSP w HTML na gotową meta tagę (tylko build). */
-export const renderCspMeta = (html, rawApiUrl) => {
+export const renderCspMeta = (html, rawApiUrl, rawMirrorUrl = '') => {
   if (!html.includes(CSP_MARKER)) {
     throw new Error(`Brak znacznika ${CSP_MARKER} w index.html.`)
   }
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${buildCsp(rawApiUrl)}" />`
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${buildCsp(rawApiUrl, rawMirrorUrl)}" />`
   return html.replace(CSP_MARKER, meta)
 }
 
@@ -82,15 +99,17 @@ export const assertCspMeta = (html, rawApiUrl) => {
 /** Plugin Vite: meta CSP tylko w buildzie, z originem API z env. */
 export const cspPlugin = () => {
   let apiUrl = ''
+  let mirrorUrl = ''
   return {
     name: 'ordynariat-csp',
     apply: 'build',
     configResolved(config) {
       const env = loadEnv(config.mode, config.envDir, '')
       apiUrl = process.env.VITE_PB_URL || env.VITE_PB_URL
+      mirrorUrl = process.env.VITE_MODEL_MIRROR_URL || env.VITE_MODEL_MIRROR_URL || ''
     },
     transformIndexHtml(html) {
-      return renderCspMeta(html, apiUrl)
+      return renderCspMeta(html, apiUrl, mirrorUrl)
     },
   }
 }

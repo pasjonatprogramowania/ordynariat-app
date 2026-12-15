@@ -73,6 +73,10 @@ ENV VITE_VAPID_PUBLIC_KEY=${VITE_VAPID_PUBLIC_KEY}
 ARG VITE_PB_TOKEN_HEADER=
 ENV VITE_PB_TOKEN_HEADER=${VITE_PB_TOKEN_HEADER}
 
+# Zewnętrzne lustro modeli (Cloudflare R2, ADR-0099); puste = /models na tym serwerze.
+ARG VITE_MODEL_MIRROR_URL=
+ENV VITE_MODEL_MIRROR_URL=${VITE_MODEL_MIRROR_URL}
+
 RUN npm run build -w @ordynariat/web
 
 # --- etap serwowania ------------------------------------------------------

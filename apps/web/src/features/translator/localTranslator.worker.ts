@@ -23,7 +23,6 @@ import {
   pipeline,
 } from '@huggingface/transformers'
 import {
-  MODEL_MIRROR_PATH,
   OCR_CACHE_NAME,
   TRANSFORMERS_CACHE_NAME,
   OCR_MODEL_ID,
@@ -54,6 +53,7 @@ import {
   DEFAULT_LOCAL_OCR_MODEL,
   assistantLocalModel,
   localModelLoadPlan,
+  resolveModelMirrorBase,
   toNllbLangCode,
   variantId,
   splitTextIntoChunks,
@@ -101,10 +101,11 @@ env.useBrowserCache = true
 // Klucze cache zostają adresami HF, więc model działa offline niezależnie od źródła.
 // Bez znanego adresu strony (np. testy) zostaje zwykłe pobieranie z Hugging Face.
 const pageOrigin = workerScope.location?.origin
-if (pageOrigin && pageOrigin !== 'null') {
+const mirrorBase = resolveModelMirrorBase(import.meta.env.VITE_MODEL_MIRROR_URL, pageOrigin)
+if (mirrorBase) {
   const modelFetch = createModelFetch({
     fetch: globalThis.fetch.bind(globalThis),
-    mirrorBase: pageOrigin + MODEL_MIRROR_PATH,
+    mirrorBase,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
   })
   env.fetch = modelFetch
