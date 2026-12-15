@@ -25,7 +25,7 @@ test('featuresForPath: wspólne trasy AI mają wszystkie funkcje, które z nich 
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/rooms/abc/members'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/assistant/search'), ['asystent'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/chat'), ['asystent'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/transcribe'), ['msza'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/transcribe'), ['msza', 'tlumacz'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/ocr'), ['tlumacz'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/status'), [
     'asystent',
@@ -138,10 +138,20 @@ test('isPathBlocked: wspólna trasa jest zablokowana dopiero, gdy wszystkie jej 
   assert.equal(lib.isPathBlocked(onlyAssistant, guardian, ocr), false)
   assert.equal(lib.isPathBlocked(onlyAssistant, guardian, '/api/ordynariat/ai/cloudflare/chat'), true)
 
-  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, transcribe), true)
+  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, transcribe), false)
   assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, status), false)
+  assert.equal(
+    lib.isPathBlocked(appWith(['tlumacz']), guardian, transcribe),
+    false,
+    'wyłączona msza, włączony tłumacz: transcribe dozwolone',
+  )
   assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, ocr), true)
   assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, status), false)
+  assert.equal(
+    lib.isPathBlocked(appWith(['msza', 'tlumacz']), guardian, transcribe),
+    true,
+    'wyłączone obie funkcje: transcribe 403',
+  )
   assert.equal(lib.isPathBlocked(appWith(['asystent', 'tlumacz', 'msza']), guardian, status), true)
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/chat/directory'), true)
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/profile'), false)

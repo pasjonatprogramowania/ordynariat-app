@@ -49,12 +49,14 @@ bez zmian reguł kolekcji i bez migracji.
    | `dysk` | `drive_links` | — |
    | `dokumenty` | `pilgrimage_documents` | — |
    | `asystent` | — | `/api/ordynariat/assistant/*`, `/api/ordynariat/ai/cloudflare/chat`, `/status`* |
-   | `msza` | — | `/api/ordynariat/ai/cloudflare/transcribe`, `/status`* |
-   | `tlumacz` | — | `/api/ordynariat/ai/cloudflare/ocr`, `/status`* |
+   | `msza` | — | `/api/ordynariat/ai/cloudflare/transcribe`*, `/status`* |
+   | `tlumacz` | — | `/api/ordynariat/ai/cloudflare/ocr`, `/api/ordynariat/ai/cloudflare/transcribe`*, `/status`* |
 
-   \* `/status` jest skrótem `/api/ordynariat/ai/cloudflare/status`. Trasa wspólna jest blokowana
-   dopiero, gdy wyłączono **wszystkie** funkcje, które z niej korzystają. Dlatego wyłączenie samego
-   `asystent` nie przerywa transkrypcji mszy ani OCR tłumacza, a `status` działa, póki działa choć
+   \* `/status` jest skrótem `/api/ordynariat/ai/cloudflare/status`, a `transcribe` to
+   `/api/ordynariat/ai/cloudflare/transcribe` (korzystają z niej msza i tryb rozmowy tłumacza).
+   Trasa wspólna jest blokowana dopiero, gdy wyłączono **wszystkie** funkcje, które z niej
+   korzystają. Dlatego wyłączenie samego `asystent` nie przerywa transkrypcji mszy ani OCR tłumacza,
+   wyłączenie samej `msza` nie blokuje transkrypcji tłumacza, a `status` działa, póki działa choć
    jedna z tych trzech funkcji. Panel admina (`/api/ordynariat/admin/*`) nie jest objęty.
 3. **Punkty kontroli.** Dla kolekcji z tabeli (jawna lista `FEATURE_COLLECTIONS`, zgodność
    z migracjami pilnuje test): `onRecordsListRequest`, `onRecordViewRequest`,

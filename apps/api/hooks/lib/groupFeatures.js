@@ -34,7 +34,7 @@ var COLLECTION_FEATURES = {
 // maszyn JSVM i psuł testowy mailbox OTP. Panel admina celowo poza listą.
 var PATH_FEATURES = [
   ['/api/ordynariat/ai/cloudflare/status', ['asystent', 'tlumacz', 'msza']],
-  ['/api/ordynariat/ai/cloudflare/transcribe', ['msza']],
+  ['/api/ordynariat/ai/cloudflare/transcribe', ['msza', 'tlumacz']],
   ['/api/ordynariat/ai/cloudflare/ocr', ['tlumacz']],
   ['/api/ordynariat/chat/', ['chat']],
   ['/api/ordynariat/assistant/', ['asystent']],
