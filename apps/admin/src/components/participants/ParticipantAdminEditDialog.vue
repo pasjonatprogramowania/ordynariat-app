@@ -3,7 +3,7 @@
  * Edycja administracyjna uczestnika - status, grupa, telefon, notatki,
  * rozmiar koszulki, kontakty i dane o zdrowiu. Zapis przez `updateAdmin`.
  */
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Group, Participant, ParticipantStatus, ShirtSize } from '@ordynariat/shared'
 import { participantAdminEditSchema } from '@ordynariat/shared'
@@ -11,13 +11,13 @@ import { adminRepos } from '@/stores/adminSession'
 import { PARTICIPANT_STATUSES, SHIRT_SIZES, participantStatusKey } from '@/utils/participants'
 
 const props = defineProps<{
-  modelValue: boolean
   participant: Participant | null
   groups: Group[]
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: [participant: Participant]
 }>()
 
@@ -34,11 +34,6 @@ const emergencyContactPhone = ref('')
 const busy = ref(false)
 const error = ref('')
 const fieldErrors = ref<Record<string, string>>({})
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
 
 watch(
   () => props.participant,
@@ -106,7 +101,7 @@ const save = async (): Promise<void> => {
       return
     }
     emit('saved', result.data)
-    open.value = false
+    model.value = false
   } finally {
     busy.value = false
   }
@@ -114,7 +109,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog v-model="open" persistent>
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('participants.editTitle') }}</div>
@@ -203,7 +198,7 @@ const save = async (): Promise<void> => {
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">
-        <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
+        <q-btn flat no-caps :label="t('common.cancel')" @click="model = false" />
         <q-btn
           color="primary"
           no-caps

@@ -83,10 +83,13 @@ const mountDialog = () =>
     attachTo: document.body,
   })
 
-const saveButton = (wrapper: ReturnType<typeof mountDialog>) =>
-  wrapper
+const saveButton = (wrapper: ReturnType<typeof mountDialog>) => {
+  const button = wrapper
     .findAllComponents(QBtn)
     .find((button) => button.attributes('data-testid') === 'admin-participant-create-save')
+  if (!button) throw new Error('brak przycisku zapisu')
+  return button
+}
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -102,7 +105,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     const wrapper = mountDialog()
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.create).not.toHaveBeenCalled()
@@ -118,7 +121,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     const wrapper = mountDialog()
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     const qInputs = wrapper.findAllComponents(QInput)
@@ -141,7 +144,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     await inputs[3]?.setValue('+48 000 000 000')
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.create).not.toHaveBeenCalled()
@@ -168,7 +171,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     group.vm.$emit('update:modelValue', 'g1')
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.usersCreate).toHaveBeenCalledWith(
@@ -192,6 +195,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { userId: 'u1' }, created.updatedAt)
     expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { groupId: 'g1' }, created.updatedAt)
     expect(wrapper.emitted('created')).toHaveLength(1)
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
 
     wrapper.unmount()
   })
@@ -209,7 +213,7 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
     role?.vm.$emit('update:modelValue', 'opiekun')
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.usersCreate).not.toHaveBeenCalled()

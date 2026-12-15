@@ -17,12 +17,11 @@ regex = '''(?i)(otp|kod)[_-]?(code)?\s*[:=]\s*["']?\d{6}["']?'''
 tags = ["otp"]
 
 [allowlist]
-description = "Fikcyjne dane, dokumentacja, przykłady curl i atrapy haseł testowych"
+description = "Fikcyjne dane, przykłady curl i atrapy haseł testowych"
 regexTarget = "match"
 paths = [
   '''tests/fixtures/.*''',
   '''tests/factories/.*''',
-  '''docs/.*\.md''',
   '''apps/api/seed/.*''',
   '''\.gitleaks\.toml$''',
   # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
@@ -35,6 +34,8 @@ regexes = [
   '''Authorization:\s*"?nie-prawdziwy-token"?''',
   '''(?i)testowe-haslo-12345''',
   '''(?i)haslo-testowe-12345''',
+  # Fikcyjne hasło w teście push-worker (historia: b73897e, #257).
+  '''inne-haslo-12345''',
   '''sekret-tajny-123''',
   # Atrapy tokenów w teście porównania kodu QR (apps/api/tests/attendance-qr.test.mjs).
   '''abc123def45[67]''',
@@ -42,4 +43,6 @@ regexes = [
   '''cf_live_test_123456''',
   # Atrapa wywołania usuniętego endpointu RODO w historii testów integracyjnych (#495).
   '''(?i)otpCode:\s*['"]123456['"]''',
+  # Atrapa kodu OTP w teście błędnego potwierdzenia RODO (historia: fd120807, #257).
+  '''(?i)otpCode:\s*['"]000000['"]''',
 ]

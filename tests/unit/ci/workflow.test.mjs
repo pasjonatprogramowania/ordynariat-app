@@ -101,6 +101,17 @@ test('job e2e zależy od build', () => {
   assert.ok(needs.includes('build'), 'e2e needs ma zawierać build')
 })
 
+test('job e2e włącza demo-login i failuje przy pominięciu wymaganego scenariusza (#395)', () => {
+  const { ci } = wczytajCi()
+  const job = ci.jobs.e2e
+  assert.equal(job?.env?.DEMO_LOGIN_ENABLED, 'true', 'e2e ma ustawiać DEMO_LOGIN_ENABLED=true')
+  const steps = krokiJaba(job)
+  const runIndex = steps.findIndex((s) => /npx playwright test --project=chromium/.test(String(s.run ?? '')))
+  const gateIndex = steps.findIndex((s) => /check-e2e-required\.mjs/.test(String(s.run ?? '')))
+  assert.ok(runIndex >= 0, 'brak kroku Testy E2E (Chromium)')
+  assert.ok(gateIndex > runIndex, 'bramka check-e2e-required.mjs musi być po przebiegu Chromium')
+})
+
 test('job lint uruchamia npm run lint', () => {
   const { ci } = wczytajCi()
   assert.match(tekstKrokow(ci.jobs.lint), /npm run lint/)
@@ -179,6 +190,18 @@ test('brak sekretów poza GITHUB_TOKEN (ten test dotyczy tylko ci.yml)', () => {
   const uzycia = [...tekst.matchAll(/\$\{\{\s*secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1])
   const niedozwolone = [...new Set(uzycia)].filter((nazwa) => nazwa !== 'GITHUB_TOKEN')
   assert.deepEqual(niedozwolone, [], `niedozwolone sekrety w ci.yml: ${niedozwolone.join(', ')}`)
+})
+
+test('job build uruchamia bramkę PWA (check:pwa) po npm run build (#398)', () => {
+  const { ci } = wczytajCi()
+  const steps = krokiJaba(ci.jobs.build)
+  const buildIndex = steps.findIndex((s) => String(s.run ?? '').trim() === 'npm run build')
+  const pwaIndex = steps.findIndex((s) => /check:pwa|check-pwa-build\.mjs/.test(String(s.run ?? '')))
+  assert.ok(buildIndex >= 0, 'brak kroku npm run build w job build')
+  assert.ok(pwaIndex > buildIndex, 'brak bramki PWA (check:pwa) po kroku npm run build (#398)')
+  const pwaStep = steps[pwaIndex]
+  assert.equal(pwaStep['continue-on-error'], undefined, 'bramka PWA nie może być nieblokująca (#398)')
+  assert.equal(pwaStep.if, undefined, 'bramka PWA nie może mieć warunku if (#398)')
 })
 
 test('bramka migracji (job quality) instaluje PocketBase w $RUNNER_TEMP, nie w /tmp (#504)', () => {

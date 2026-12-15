@@ -26,7 +26,7 @@ type Fixture = ReturnType<typeof validateFixture>
 const here = dirname(fileURLToPath(import.meta.url))
 const FIXTURE_PATH = join(here, '..', '..', 'fixtures', 'seed.fixture.json')
 
-export const pbBase = (): string => process.env.PB_TEST_URL ?? 'http://127.0.0.1:8090'
+export const pbBase = (): string => process.env.PB_TEST_URL ?? 'http://127.0.0.1:8091'
 
 export async function serverUp(base: string = pbBase()): Promise<boolean> {
   try {

@@ -20,21 +20,16 @@ import SongLinesEditor from './SongLinesEditor.vue'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   song?: Song | null
   defaultSortOrder?: number
 }>()
 
+const open = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (v: boolean) => emit('update:modelValue', v),
-})
 
 const isEdit = computed(() => Boolean(props.song))
 /** Bramka publikacji (ADR-0018) - formularz nie edytuje pól proweniencji. */
@@ -74,7 +69,7 @@ const onNewCategory = (
 
 /** Przepisanie danych pieśni do formularza przy otwarciu. */
 watch(
-  () => [props.modelValue, props.song] as const,
+  () => [open.value, props.song] as const,
   ([isOpen]) => {
     if (!isOpen) return
     const song = props.song

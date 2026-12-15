@@ -22,20 +22,15 @@ const { t } = useI18n()
 const session = useAdminSessionStore()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   news?: NewsItem | null
 }>()
 
+const open = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
 
 const isEdit = computed(() => Boolean(props.news))
 
@@ -48,7 +43,7 @@ const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
 watch(
-  () => [props.modelValue, props.news] as const,
+  () => [open.value, props.news] as const,
   ([isOpen]) => {
     if (!isOpen) return
     const item = props.news

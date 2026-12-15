@@ -57,7 +57,8 @@ body.body--dark {
   --q-input: #242b31;
   --q-input-border: rgba(255, 255, 255, 0.22);
   --q-list: #171c20;
-  --q-hover: #242c33;
+  /* Ten sam token co --q-input: wcześniej dwie szarości różniły się o 0,4 pkt L (audyt #414). */
+  --q-hover: var(--q-input);
   --q-badge: #2a3238;
   --q-badge-border: rgba(255, 255, 255, 0.25);
   --q-chat-bg: #121212;
@@ -864,6 +865,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   position: absolute;
   bottom: 100%;
   display: inline-flex;
+  /* Szerokość z treści, nie z bąbelka: przy krótkiej wiadomości przyciski układały się w kolumnę (#371). */
+  width: max-content;
   flex-wrap: nowrap;
   align-items: center;
   gap: 2px;

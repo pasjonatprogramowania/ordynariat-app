@@ -18,12 +18,11 @@ import type { AdminUser, Group, Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   groups: Group[]
 }>()
+const model = defineModel<boolean>({ required: true })
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'created', participant: Participant): void
 }>()
 
@@ -49,7 +48,7 @@ const groupOptions = computed(() => [
 ])
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) {
       firstName.value = ''
@@ -64,7 +63,9 @@ watch(
   },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 /** Mapuje błąd serwera (pole z `error.details[0].path`) na pole formularza. */
 const mapServerError = (error: {
@@ -194,7 +195,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('participants.createTitle') }}</div>

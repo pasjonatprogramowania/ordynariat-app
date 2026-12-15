@@ -1,8 +1,11 @@
 {
-  "lcpMs": 2500,
-  "cls": 0.1,
-  "tbtMs": 300,
-  "ttiMs": 3500,
-  "initialJsKb": 250,
-  "measuredAt": "2026-10-25T00:00:00.000Z"
+  "routes": {
+    "/plan": {
+      "lcpMs": 604.2,
+      "cls": 0.0088,
+      "tbtMs": 5,
+      "startJsKb": 238.1,
+      "measuredAt": "2026-12-15T16:23:26.000Z"
+    }
+  }
 }
