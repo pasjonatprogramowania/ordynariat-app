@@ -29,6 +29,8 @@ const spec = computed(() => assistantLocalModel(props.modelKey ?? 'standard'))
 const compatibility = computed(() => assess(spec.value))
 // Model, którego urządzenie nie uruchomi (#460), nie jest pobierany: pokazujemy powód zamiast przycisku.
 const supported = computed(() => isLocalModelSupported(spec.value, capabilities.value))
+// Za mało pamięci (#462): osobny, wyraźny komunikat z rozmiarem, pamięcią i czasem zamiast ogólnej uwagi.
+const lowMemory = computed(() => compatibility.value.reasons.includes('low-memory'))
 const backendLabel = computed(() => (spec.value.recommendedBackend === 'webgpu' ? 'WebGPU' : 'WASM'))
 const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed(1).replace('.', ','))
 </script>
@@ -50,7 +52,16 @@ const estimatedRamGb = computed(() => (spec.value.estimatedRamMb / 1000).toFixed
         }}
       </p>
       <q-banner
-        v-if="compatibility.level !== 'ok'"
+        v-if="lowMemory"
+        rounded
+        role="alert"
+        class="bg-warning text-dark q-mb-md"
+        data-testid="assistant-local-low-memory"
+      >
+        {{ t('assistant.localLowMemoryWarning', { mb: spec.sizeMb, ram: estimatedRamGb }) }}
+      </q-banner>
+      <q-banner
+        v-else-if="compatibility.level !== 'ok'"
         dense
         rounded
         class="bg-warning text-dark q-mb-md"
