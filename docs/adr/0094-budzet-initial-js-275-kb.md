@@ -19,8 +19,12 @@ w związku z rozbudową aplikacji.
 
 Przyjmujemy budżet initial JS **< 275 kB gzip** (281 600 B) w miejsce 250 kB z ADR-0005 pkt 7.
 Pozostałe wskaźniki ADR-0005 pkt 7 i `AGENTS.md` § 8.4 bez zmian: LCP < 2,5 s na 4G, CLS < 0,1.
-Limit obowiązuje w `scripts/check-bundle-size.mjs` (`INITIAL_JS_LIMIT_BYTES`), w asercji Lighthouse
-`resource-summary:script:size` i w `tests/lighthouse/budgets.json`.
+Limit obowiązuje w `scripts/check-bundle-size.mjs` (`INITIAL_JS_LIMIT_BYTES`) i w `tests/lighthouse/budgets.json`.
+
+Asercja Lighthouse `resource-summary:script:size` mierzy coś innego: wszystkie skrypty pobrane
+na `/plan` (initial JS i leniwy chunk widoku). Dostaje limit **300 kB** (307 200 B), czyli 25 kB
+zapasu ponad budżet initial JS, żeby szum pomiaru i chunk widoku nie czerwieniły bramki.
+Pomiar na 2026-12-15: 250,9 kB.
 
 ## Konsekwencje
 

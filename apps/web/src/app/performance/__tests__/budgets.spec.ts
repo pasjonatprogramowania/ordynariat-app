@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import budgets from '../../../../../../tests/lighthouse/budgets.json'
+import lighthouserc from '../../../../../../tests/lighthouse/lighthouserc.json'
 
 describe('budżety wydajności', () => {
   it('zawiera wszystkie progi z ADR-0005 § 7 (initial JS: ADR-0094)', () => {
@@ -19,5 +20,13 @@ describe('budżety wydajności', () => {
   it('suma zasobów mieści się w 1,5 MB', () => {
     expect(budgets.totalBytes).toBe(1500000)
     expect(budgets.fontsBytes).toBeLessThanOrEqual(budgets.totalBytes)
+  })
+})
+
+describe('asercja Lighthouse (ADR-0094)', () => {
+  it('limit skryptów na /plan ma zapas 25 kB ponad budżet initial JS', () => {
+    const [, options] = lighthouserc.ci.assert.assertions['resource-summary:script:size']
+    expect(options).toEqual({ maxNumericValue: 300 * 1024 })
+    expect(options).toEqual({ maxNumericValue: budgets.initialJsBytes + 25 * 1024 })
   })
 })
