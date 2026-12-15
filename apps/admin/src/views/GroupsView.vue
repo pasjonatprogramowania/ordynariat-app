@@ -16,6 +16,7 @@ import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useResponsiveTable } from '@/composables/useResponsiveTable'
 import GroupFormDialog from '@/components/groups/GroupFormDialog.vue'
 import GroupAddParticipantsDialog from '@/components/groups/GroupAddParticipantsDialog.vue'
+import GroupFeaturesDialog from '@/components/groups/GroupFeaturesDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
@@ -83,6 +84,21 @@ const openMembers = (row: Group): void => {
   membersOpen.value = true
 }
 
+/* ------------------------- funkcje aplikacji (ADR-0093) ------------------------- */
+
+const featuresOpen = ref(false)
+const featuresTarget = ref<Group | null>(null)
+
+const openFeatures = (row: Group): void => {
+  featuresTarget.value = row
+  featuresOpen.value = true
+}
+
+const featuresLabel = (row: Group): string => {
+  const count = row.disabledFeatures?.length ?? 0
+  return count > 0 ? t('groupFeatures.disabledCount', { count }) : t('groupFeatures.allEnabled')
+}
+
 const deleteOpen = ref(false)
 const deleteTarget = ref<Group | null>(null)
 const deleteCount = ref(0)
@@ -118,6 +134,7 @@ const columns = computed(() => [
     sortable: true,
     align: 'left' as const,
   },
+  { name: 'features', label: t('groupFeatures.column'), field: 'id', align: 'left' as const },
   { name: 'actions', label: t('common.actions'), field: 'id', align: 'right' as const },
 ])
 
@@ -568,8 +585,24 @@ useRefreshOnResume(() => {
           />
         </q-td>
       </template>
+      <template #body-cell-features="props">
+        <q-td :props="props" :data-testid="`admin-group-features-count-${props.row.id}`">
+          {{ featuresLabel(props.row) }}
+        </q-td>
+      </template>
       <template #body-cell-actions="props">
         <q-td :props="props" class="text-right">
+          <q-btn
+            v-if="canEdit"
+            flat
+            no-caps
+            color="primary"
+            icon="mdi-toggle-switch-outline"
+            :label="t('groupFeatures.action')"
+            style="min-height: 44px"
+            :data-testid="`admin-group-features-${props.row.id}`"
+            @click="openFeatures(props.row)"
+          />
           <q-btn
             v-if="canEdit"
             flat
@@ -637,7 +670,23 @@ useRefreshOnResume(() => {
             <span class="rtc-label">{{ t('groups.participantsCount') }}</span>
             <span class="rtc-value">{{ memberCount[props.row.id] ?? 0 }}</span>
           </div>
+          <div class="rtc-field">
+            <span class="rtc-label">{{ t('groupFeatures.column') }}</span>
+            <span class="rtc-value" :data-testid="`admin-group-features-count-${props.row.id}`">
+              {{ featuresLabel(props.row) }}
+            </span>
+          </div>
           <template #actions>
+            <q-btn
+              v-if="canEdit"
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-toggle-switch-outline"
+              :label="t('groupFeatures.action')"
+              :data-testid="`admin-group-features-${props.row.id}`"
+              @click="openFeatures(props.row)"
+            />
             <q-btn
               v-if="canEdit"
               flat
@@ -700,6 +749,13 @@ useRefreshOnResume(() => {
       :pilgrimage-id="pilgrimageId"
       :group-id="membersTarget.id"
       :group-name="membersTarget.name"
+      @saved="fetchAll"
+    />
+
+    <GroupFeaturesDialog
+      v-if="featuresTarget && canEdit"
+      v-model="featuresOpen"
+      :group="featuresTarget"
       @saved="fetchAll"
     />
 

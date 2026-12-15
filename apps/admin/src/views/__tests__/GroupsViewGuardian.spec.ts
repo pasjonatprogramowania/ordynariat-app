@@ -134,6 +134,7 @@ describe('GroupsView - opiekun read-only (ADR-0042)', () => {
     expect(wrapper.find('[data-testid="admin-groups-import-open"]').exists()).toBe(false)
     expect(wrapper.findComponent(BulkActionsBar).exists()).toBe(false)
     expect(wrapper.find('[data-testid="admin-group-members-g1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-group-features-g1"]').exists()).toBe(false)
     const tableButtons = wrapper.findComponent(QTable).findAllComponents(QBtn)
     expect(tableButtons.filter((b) => b.props('icon') === 'mdi-pencil')).toHaveLength(0)
     expect(tableButtons.filter((b) => b.props('icon') === 'mdi-delete')).toHaveLength(0)

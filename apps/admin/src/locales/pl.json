@@ -302,6 +302,25 @@
     "colorRequired": "Wybierz kolor z palety.",
     "assignDone": "Przypisano {count} uczestników."
   },
+  "groupFeatures": {
+    "action": "Funkcje",
+    "column": "Funkcje",
+    "title": "Funkcje aplikacji: {name}",
+    "hint": "Wyłączona funkcja znika z menu i dolnego paska u uczestników i opiekuna tej grupy. Plan, modlitwy, śpiewnik i mapa są zawsze dostępne.",
+    "allEnabled": "Wszystkie włączone",
+    "disabledCount": "Wyłączone: {count}",
+    "saved": "Zapisano funkcje grupy.",
+    "saveFailed": "Nie udało się zapisać funkcji grupy. Lista została odświeżona — spróbuj ponownie.",
+    "features": {
+      "asystent": "Asystent",
+      "msza": "Msza na żywo",
+      "tlumacz": "Tłumacz",
+      "chat": "Czat",
+      "nagrania": "Nagrania",
+      "dysk": "Dysk",
+      "dokumenty": "Dokumenty"
+    }
+  },
   "songs": {
     "title": "Pieśni",
     "songTitle": "Tytuł",
