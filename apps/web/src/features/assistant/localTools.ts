@@ -11,6 +11,7 @@ import {
   type PlanDay,
 } from '@ordynariat/shared'
 import { useLibraryStore } from '@/stores/library'
+import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { FIND_NEARBY_POINTS_TOOL, OPEN_PAGE_TOOL, TODAY_PLAN_TOOL } from './deviceToolNames'
 
 export interface Coordinates {
@@ -88,7 +89,7 @@ export function openPagePath(page: string): { path: string } | { error: string }
 export type TodayPlanOutput =
   | { error: string }
   | {
-      day: { title: string; dayNumber: number }
+      day: { title: string; dayNumber: number; route?: string }
       nextEvent: { title: string; time: string; place?: string } | null
     }
 
@@ -119,7 +120,7 @@ export function todayPlan(
     .filter((e) => e.day === day.id && toMs(e.startsAt) >= now.getTime())
     .sort((a, b) => toMs(a.startsAt) - toMs(b.startsAt))[0]
   return {
-    day: { title: day.title ?? '', dayNumber: day.dayNumber },
+    day: { title: day.title ?? '', dayNumber: day.dayNumber, ...(day.route ? { route: day.route } : {}) },
     nextEvent: next
       ? {
           title: next.title,
@@ -154,6 +155,21 @@ export function devicePosition(): Promise<PositionFix> {
   })
 }
 
+/**
+ * Store treści pielgrzymki dla narzędzi (#438, ADR-0077 konsekwencje): przy wejściu prosto na /asystent
+ * store bywa jeszcze pusty, więc najpierw wczytujemy dane aktywnej pielgrzymki. `library.load` czyta
+ * cache repozytoriów, więc działa też bez sieci.
+ */
+async function loadedLibrary(isEmpty: (library: ReturnType<typeof useLibraryStore>) => boolean) {
+  const library = useLibraryStore()
+  if (isEmpty(library)) {
+    const pilgrimage = usePilgrimageStore()
+    const id = pilgrimage.active?.id || pilgrimage.activeId
+    if (id) await library.load(id)
+  }
+  return library
+}
+
 export const findNearbyPointsTool = defineTool<NearbyArgs, NearbyPointsOutput>({
   name: FIND_NEARBY_POINTS_TOOL,
   description:
@@ -170,16 +186,18 @@ export const findNearbyPointsTool = defineTool<NearbyArgs, NearbyPointsOutput>({
     },
     additionalProperties: false,
   },
-  execute: async (args: unknown) =>
-    nearbyPoints(useLibraryStore().mapPoints, await devicePosition(), parseNearbyArgs(args)),
+  execute: async (args: unknown) => {
+    const library = await loadedLibrary((store) => store.mapPoints.length === 0)
+    return nearbyPoints(library.mapPoints, await devicePosition(), parseNearbyArgs(args))
+  },
 })
 
 export const todayPlanTool = defineTool<Record<string, never>, TodayPlanOutput>({
   name: TODAY_PLAN_TOOL,
-  description: 'Dzisiejszy dzień planu pielgrzymki i najbliższe wydarzenie. Bez argumentów.',
+  description: 'Dzisiejszy dzień planu pielgrzymki, opis trasy i najbliższe wydarzenie. Bez argumentów.',
   parameters: { type: 'object', properties: {}, additionalProperties: false },
   execute: async () => {
-    const library = useLibraryStore()
+    const library = await loadedLibrary((store) => store.planDays.length === 0)
     return todayPlan(library.planDays, library.events, new Date())
   },
 })

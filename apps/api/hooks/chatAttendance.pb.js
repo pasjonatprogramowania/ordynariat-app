@@ -2,6 +2,9 @@
 console.log('HOOKLOAD chatAttendance.pb.js')
 
 routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var att = require(__hooks + '/lib/chatAttendance.js')
   var info = null
@@ -194,6 +197,9 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
 })
 
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var att = require(__hooks + '/lib/chatAttendance.js')
   var info = null
@@ -259,6 +265,9 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var att = require(__hooks + '/lib/chatAttendance.js')
   var qr = require(__hooks + '/lib/attendanceQr.js')
   var info = null

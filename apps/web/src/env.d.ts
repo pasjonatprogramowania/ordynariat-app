@@ -59,15 +59,16 @@ declare module '*/scripts/check-bundle-size.mjs' {
 
 declare module '*/tests/lighthouse/report.mjs' {
   export const LCP_REGRESSION_LIMIT: number
+  export const BASELINE_MAX_AGE_DAYS: number
+  export function isBaselineFresh(baseline: { measuredAt: string }, now?: Date): boolean
   export function metricsFromLighthouse(report: unknown): {
     lcpMs: number
     cls: number
     tbtMs: number
-    scriptBytes: number | null
   }
   export function compareReports(
-    current: { lcpMs: number; cls: number; tbtMs: number; initialJsKb: number },
-    baseline: { lcpMs: number; cls: number; tbtMs: number; initialJsKb: number },
+    current: { lcpMs: number; cls: number; tbtMs: number; startJsKb: number },
+    baseline: { lcpMs: number; cls: number; tbtMs: number; startJsKb: number },
   ): {
     rows: Array<{ name: string; current: number; baseline: number; change: string }>
     lcpRegressed: boolean

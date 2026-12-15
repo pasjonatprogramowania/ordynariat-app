@@ -322,6 +322,7 @@ export const accessLogRecordSchema = z.object({
     'export_consents',
     'create_consent',
     'request_deletion',
+    'staff_login_code',
     'access_log.view',
   ]),
   record_count: optionalNumber,

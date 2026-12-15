@@ -137,6 +137,8 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     await expect(roomRows.first()).toBeVisible({ timeout: 15_000 })
     const initialCount = await roomRows.count()
     expect(initialCount).toBeGreaterThanOrEqual(2)
+    const groupRows = roomRows.filter({ hasText: 'Grupa' })
+    await expect(groupRows.first(), 'Seed musi utworzyć pokój grupowy widoczny dla pielgrzyma').toBeVisible()
 
     await expect(page.locator('.chat-status-dot').first()).toBeVisible()
 
@@ -362,7 +364,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
   test('panel admina (/admin/komunikacja): wszystkie grupy, przypięcie, share-history i SSE dla nowej grupy', async ({
     page,
     request,
-  }) => {
+  }, testInfo) => {
     test.slow()
     const auth = await tryDemoLogin(request, 'admin')
     test.skip(!auth, 'demo-login admina wyłączone poza developmentem (CI)')
@@ -423,8 +425,28 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
         return { before: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
       })
       expect(scrollDims.scrollHeight).toBeGreaterThan(scrollDims.clientHeight)
-      await msgPane.hover()
-      await page.mouse.wheel(0, -300)
+      // Projekt z device presetem nie ustawia jawnie browserName — Playwright
+      // rozwiązuje go z defaultBrowserType (jak fixture browserName).
+      const browserName = testInfo.project.use.browserName ?? testInfo.project.use.defaultBrowserType
+      if (browserName === 'webkit' && testInfo.project.use.isMobile) {
+        // Playwright nie obsługuje mouse.wheel na mobile WebKit (iPhone 13).
+        // Sprawdź, że kontener da się przewinąć gestem: overflow-y pozwala na scroll,
+        // a touch-action nie blokuje pionowego panowania.
+        const scrollStyle = await msgPane.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return { overflowY: style.overflowY, touchAction: style.touchAction }
+        })
+        expect(['auto', 'scroll']).toContain(scrollStyle.overflowY)
+        const allowsVerticalPan =
+          scrollStyle.touchAction === 'auto' ||
+          scrollStyle.touchAction === 'manipulation' ||
+          /(?:^|\s)pan-(?:y|up|down)(?:\s|$)/.test(scrollStyle.touchAction)
+        expect(allowsVerticalPan).toBe(true)
+        await msgPane.evaluate((el) => el.scrollBy(0, -300))
+      } else {
+        await msgPane.hover()
+        await page.mouse.wheel(0, -300)
+      }
       await expect
         .poll(async () => msgPane.evaluate((el) => el.scrollTop), { timeout: 5_000 })
         .toBeLessThan(scrollDims.before)

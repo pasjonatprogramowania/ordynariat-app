@@ -97,9 +97,9 @@ jobs:
         # po CVE-2026-111497, więc skanujemy nasz etap `nginx-base` z łatką
         # (ADR-0043), a nie surowy obraz z krytyczną podatnością.
         image:
-          - alpine:3.24
+          - alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
           # Front TLS z compose (infra/docker/docker-compose.yml, #403).
-          - caddy:2.11.9-alpine
+          - caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

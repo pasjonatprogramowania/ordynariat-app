@@ -20,6 +20,7 @@
 | 3 | Logowanie kodem OTP i bezpieczeństwo | użytkownicy i personel | e-mail, rola, znacznik logowania, logi dostępu oraz techniczny skrót nadużyć OTP | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | dostawca poczty e-mail (UE / DPA), host aplikacji | usunięcie konta po pielgrzymce (`end_date + 14 dni`); logi techniczne rotowane po 14 dniach |
 | 4 | Czat pielgrzymki i powiadomienia push | zalogowani uczestnicy i personel | wiadomości czatu szyfrowane E2E (`chat_messages`, załączniki) oraz subskrypcje push (`push_subscriptions`) | zgoda / komunikacja organizacyjna (art. 6 ust. 1 lit. a, f) | uczestnicy pokoju (w DM wyłącznie para rozmówców); dostawcy Web Push (metadane transportowe) | automatyczne usunięcie po pielgrzymce (`end_date + 14 dni`) |
 | 5 | Asystent AI, tłumacz i transkrypcja przez Cloudflare Workers AI (opcjonalnie) | zalogowani użytkownicy po włączeniu funkcji | treść pytania, tekst/zdjęcie OCR lub krótki segment audio przesyłane przez serwerowe proxy PocketBase bez trwałego zapisu po stronie serwera | zgoda użytkownika (art. 6 ust. 1 lit. a) | Cloudflare, Inc. (Workers AI — Zero Data Retention, bez trenowania modeli; wymagana umowa DPA) | brak retencji promptów, obrazów i audio po stronie serwera; lokalna historia w urządzeniu znika przy wylogowaniu |
+| 6 | Pogoda w asystencie | zalogowani użytkownicy po wyrażeniu zgody | zaokrąglona pozycja (~1 km) wysyłana przez proxy aplikacji | zgoda (art. 6 ust. 1 lit. a) | Open-Meteo (przez proxy aplikacji) | brak przechowywania |
 
 > **Uwaga dotycząca art. 9 RODO:** sama obecność na liście uczestników pielgrzymki religijnej może pośrednio wskazywać na wyznanie. Dlatego system nie buduje wieloletnich baz i usuwa dane uczestników, konta oraz kopie zapasowe po zakończeniu wydarzenia.
 
@@ -35,6 +36,7 @@
 Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md):
 - aplikacja pielgrzyma prezentuje dane konta wyłącznie do odczytu (bez samoobsługowej edycji profilu, eksportu JSON i samoobsługowego usuwania konta w UI),
 - **sprostowanie danych (art. 16)** oraz **wcześniejsze usunięcie konta i danych (art. 17)** realizuje **wyłącznie administrator / organizator** w panelu (`POST /api/ordynariat/delete-participant` lub edycja rekordu w panelu) na kontakt podany przy pielgrzymce,
+- twarde usunięcie uczestnika (`POST /api/ordynariat/delete-participant`) działa w jednej transakcji: wiadomości czatu autora zostają jako nagrobki z szyfrogramem w archiwum (ADR-0063), jego ankiety, głosy, reakcje i przypięcia są usuwane, następnie dane konta i konto `users`; błąd wycofuje całość (żaden stan częściowy),
 - na starcie formularza zapisu użytkownik nie dostaje domyślnie zaznaczonych zgód, a treść klauzuli informacyjnej wskazuje `pilgrimages.privacy_policy_url`,
 - system nie prowadzi rejestru wniosków, kodów potwierdzenia usunięcia ani raportów retencji; dowodem zgody są `participants.consent_at` i `consent_version`, bez skrótu adresu IP ([ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md)).
 

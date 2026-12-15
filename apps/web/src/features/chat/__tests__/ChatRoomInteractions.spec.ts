@@ -204,4 +204,16 @@ describe('ChatRoomView: motyw i reakcje po kliknięciu / przytrzymaniu', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="reaction-picker"]').exists()).toBe(true)
   })
+
+  it('ignoruje ruch innego wskaźnika (np. myszy przy przewijaniu WebKit) podczas długiego przytrzymania palcem', async () => {
+    const wrapper = mountRoom()
+    await flushPromises()
+
+    const bubble = wrapper.get('[data-testid="chat-msg-msg-1"]')
+    await bubble.trigger('pointerdown', { pointerId: 7, pointerType: 'touch', clientX: 50, clientY: 100 })
+    await bubble.trigger('pointermove', { pointerId: 1, pointerType: 'mouse', clientX: 50, clientY: 130 })
+    vi.advanceTimersByTime(460)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="reaction-picker"]').exists()).toBe(true)
+  })
 })

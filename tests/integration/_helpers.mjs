@@ -1,17 +1,8 @@
 // Wspólny helper testów integracyjnych E1 (B-02..B-05).
-// Serwer: PB_TEST_URL (domyślnie http://127.0.0.1:8090).
+// Serwer: PB_TEST_URL (run-all) albo własny PocketBase z _server.mjs (ensureTestServer, port 8091).
+// Port 8091 jest izolowany od portu dev/Docker, więc testy nie dotykają danych deweloperskich.
 // Auth superusera: PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD.
-// Gdy serwer nie odpowiada, testy oznaczają się jako POMINIĘTE (skip), nie przechodzą na sucho.
-export const BASE = process.env.PB_TEST_URL || 'http://127.0.0.1:8090'
-
-export async function serverUp() {
-  try {
-    const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5000) })
-    return r.status === 200
-  } catch {
-    return false
-  }
-}
+export const BASE = process.env.PB_TEST_URL || 'http://127.0.0.1:8091'
 
 let cachedAdminToken = null
 export async function adminToken() {
