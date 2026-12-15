@@ -180,3 +180,12 @@ test('brak sekretów poza GITHUB_TOKEN (ten test dotyczy tylko ci.yml)', () => {
   const niedozwolone = [...new Set(uzycia)].filter((nazwa) => nazwa !== 'GITHUB_TOKEN')
   assert.deepEqual(niedozwolone, [], `niedozwolone sekrety w ci.yml: ${niedozwolone.join(', ')}`)
 })
+
+test('job build uruchamia bramkę PWA (check:pwa) po npm run build (#398)', () => {
+  const { ci } = wczytajCi()
+  const steps = krokiJaba(ci.jobs.build)
+  const buildIndex = steps.findIndex((s) => String(s.run ?? '').trim() === 'npm run build')
+  const pwaIndex = steps.findIndex((s) => /check:pwa|check-pwa-build\.mjs/.test(String(s.run ?? '')))
+  assert.ok(buildIndex >= 0, 'brak kroku npm run build w job build')
+  assert.ok(pwaIndex > buildIndex, 'brak bramki PWA (check:pwa) po kroku npm run build (#398)')
+})

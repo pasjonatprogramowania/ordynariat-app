@@ -166,6 +166,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build frontendów
         run: npm run build
+      # Bramka PWA (#398): precache musi zawierać JS, CSS i woff2, inaczej offline bez fontów.
+      - name: Bramka PWA (check:pwa)
+        run: npm run check:pwa
       - name: Budżet initial JS
         run: node scripts/check-bundle-size.mjs apps/web/dist
       - name: Artefakt web
