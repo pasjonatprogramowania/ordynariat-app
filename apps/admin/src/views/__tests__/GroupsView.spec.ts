@@ -167,6 +167,27 @@ describe('GroupsView - multi-select', () => {
     expect(wrapper.findAllComponents(QCheckbox).length).toBeGreaterThanOrEqual(3)
   })
 
+  it('akcja „Funkcje” otwiera dialog funkcji grupy; karta pokazuje liczbę wyłączonych (ADR-0093)', async () => {
+    repos.groups.listPage.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...group('g1', 'Grupa A'), disabledFeatures: ['asystent', 'msza'] },
+          group('g2', 'Grupa B'),
+        ],
+        totalItems: 2,
+        page: 1,
+      },
+    })
+    const wrapper = await mountGroups()
+    expect(wrapper.find('[data-testid="admin-group-features-count-g1"]').text()).toContain('2')
+    expect(wrapper.find('[data-testid="admin-group-features-count-g2"]').text()).toContain('Wszystkie')
+    await wrapper.find('[data-testid="admin-group-features-g1"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="admin-group-features"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('desktopowe akcje mają podpisy tekstowe', async () => {
     const wrapper = await mountGroups()
     expect(wrapper.html()).toContain('Edytuj')

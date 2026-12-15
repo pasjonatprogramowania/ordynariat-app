@@ -22,9 +22,10 @@ const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || 'check-check-12345'
 const PORT = process.env.PB_CHECK_PORT || '8097'
 const BASE = `http://127.0.0.1:${PORT}`
 
-// PocketBase uruchomiony z katalogu tymczasowego (np. /tmp w CI) włącza tryb dev
-// i loguje każde zapytanie SQL — `migrate up` wypisuje wtedy ponad 1 MiB, czyli
-// więcej niż domyślny `maxBuffer` spawnSync (ENOBUFS przerywa proces, #502).
+// Tryb dev PocketBase włącza się sam, gdy binarka leży w katalogu tymczasowym (os.TempDir),
+// i loguje każde zapytanie SQL: `migrate up` wypisuje wtedy ponad 1 MiB, czyli więcej niż
+// domyślny `maxBuffer` spawnSync (ENOBUFS przerywa proces, #502). Wywołania mają więc jawne
+// `--dev=false`, a limit zostaje jako zabezpieczenie.
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 
 function run(bin, args) {
@@ -171,15 +172,22 @@ console.log(`Katalog danych: ${dataDir}`)
 let server = null
 try {
   console.log('1/4 migrate up na czystej bazie...')
-  run(PB_BIN, ['migrate', 'up', `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`])
+  run(PB_BIN, ['migrate', 'up', '--dev=false', `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`])
   console.log('   migracje OK')
 
   console.log('2/4 superuser upsert + serve...')
-  run(PB_BIN, ['superuser', 'upsert', ADMIN_EMAIL, ADMIN_PASSWORD, `--dir=${dataDir}`])
+  run(PB_BIN, ['superuser', 'upsert', '--dev=false', ADMIN_EMAIL, ADMIN_PASSWORD, `--dir=${dataDir}`])
+  // Wyjście serwera nie jest czytane: `pipe` bez odczytu zapełniłby bufor potoku i zablokował PocketBase (#504).
   server = spawn(
     PB_BIN,
-    ['serve', `--http=127.0.0.1:${PORT}`, `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`],
-    { stdio: 'pipe', env: process.env },
+    [
+      'serve',
+      '--dev=false',
+      `--http=127.0.0.1:${PORT}`,
+      `--dir=${dataDir}`,
+      `--migrationsDir=${MIGRATIONS_DIR}`,
+    ],
+    { stdio: 'ignore', env: process.env },
   )
   await waitForHealth(server)
   console.log('   serwer healthy')
