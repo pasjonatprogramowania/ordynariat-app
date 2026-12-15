@@ -8,6 +8,7 @@
  */
 import type { ContentProvenance } from './provenance.js'
 import type { EncryptedFileMeta } from './crypto/chatCrypto.js'
+import type { AppFeatureId } from './features.js'
 
 export type UserRole = 'user' | 'admin' | 'opiekun'
 export type PilgrimageStatus = 'draft' | 'published' | 'archived'
@@ -154,6 +155,8 @@ export interface Group {
   color?: string
   capacity?: number
   sortOrder?: number
+  /** Wyłączone funkcje aplikacji dla tej grupy (ADR-0093); pusta lista = wszystko włączone. */
+  disabledFeatures?: AppFeatureId[]
   updatedAt?: string
 }
 
