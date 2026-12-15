@@ -423,8 +423,23 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
         return { before: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
       })
       expect(scrollDims.scrollHeight).toBeGreaterThan(scrollDims.clientHeight)
-      if (testInfo.project.use.isMobile) {
+      // Projekt z device presetem nie ustawia jawnie browserName — Playwright
+      // rozwiązuje go z defaultBrowserType (jak fixture browserName).
+      const browserName = testInfo.project.use.browserName ?? testInfo.project.use.defaultBrowserType
+      if (browserName === 'webkit' && testInfo.project.use.isMobile) {
         // Playwright nie obsługuje mouse.wheel na mobile WebKit (iPhone 13).
+        // Sprawdź, że kontener da się przewinąć gestem: overflow-y pozwala na scroll,
+        // a touch-action nie blokuje pionowego panowania.
+        const scrollStyle = await msgPane.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return { overflowY: style.overflowY, touchAction: style.touchAction }
+        })
+        expect(['auto', 'scroll']).toContain(scrollStyle.overflowY)
+        const allowsVerticalPan =
+          scrollStyle.touchAction === 'auto' ||
+          scrollStyle.touchAction === 'manipulation' ||
+          /(?:^|\s)pan-(?:y|up|down)(?:\s|$)/.test(scrollStyle.touchAction)
+        expect(allowsVerticalPan).toBe(true)
         await msgPane.evaluate((el) => el.scrollBy(0, -300))
       } else {
         await msgPane.hover()
