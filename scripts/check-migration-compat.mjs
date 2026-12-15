@@ -21,6 +21,7 @@ import { execFileSync } from 'node:child_process'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MIGRATIONS_REL = join('apps', 'api', 'migrations')
 const MIGRATIONS_DIR = join(ROOT, MIGRATIONS_REL)
+const EXCEPTIONS_FILE = join(ROOT, 'scripts', 'migration-compat-exceptions.json')
 
 // Treść sekcji `up`: wszystko przed drugim wystąpieniem `(app) =>`
 // (pierwsze to up, drugie to down w migrate(up, down)).
@@ -181,6 +182,59 @@ export function analyzeMigrations(files) {
   return violations
 }
 
+const ALLOWED_KINDS = ['collection-removed', 'field-removed', 'field-type-changed']
+const ADR_RE = /^ADR-\d{4}$/
+
+function validateException(entry, index) {
+  const where = `wyjątek #${index}`
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    throw new Error(`${where}: wpis musi być obiektem`)
+  }
+  if (typeof entry.file !== 'string' || !entry.file.endsWith('.js')) {
+    throw new Error(`${where}: 'file' musi być nazwą pliku .js`)
+  }
+  if (typeof entry.adr !== 'string' || !ADR_RE.test(entry.adr)) {
+    throw new Error(`${where}: 'adr' musi mieć format ADR-NNNN`)
+  }
+  if (!Number.isInteger(entry.issue) || entry.issue <= 0) {
+    throw new Error(`${where}: 'issue' musi być dodatnią liczbą całkowitą`)
+  }
+  if (typeof entry.reason !== 'string' || entry.reason.trim() === '') {
+    throw new Error(`${where}: 'reason' nie może być pusty`)
+  }
+  if (!ALLOWED_KINDS.includes(entry.kind)) {
+    throw new Error(`${where}: 'kind' spoza dozwolonej listy (${ALLOWED_KINDS.join(', ')})`)
+  }
+}
+
+// Czysta funkcja (bez I/O) do testów.
+// Zwraca { remaining, accepted }; accepted zawiera dopasowane naruszenia z adr.
+export function applyExceptions(violations, exceptions) {
+  if (!Array.isArray(exceptions)) {
+    throw new Error('rejestr wyjątków musi być tablicą')
+  }
+  exceptions.forEach(validateException)
+  const remaining = []
+  const accepted = []
+  for (const v of violations) {
+    const match = exceptions.find(
+      (e) => e.file === v.file && e.collection === v.collection && e.field === v.field && e.kind === v.kind,
+    )
+    if (match) accepted.push({ ...v, adr: match.adr })
+    else remaining.push(v)
+  }
+  return { remaining, accepted }
+}
+
+function loadExceptions() {
+  try {
+    return JSON.parse(readFileSync(EXCEPTIONS_FILE, 'utf8'))
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return []
+    throw err
+  }
+}
+
 function loadFromWorkdir() {
   return readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.js'))
@@ -244,11 +298,21 @@ if (IS_MAIN) {
   }
 
   const violations = analyzeMigrations(files)
-  if (violations.length > 0) {
-    for (const v of violations) console.error(`[naruszenie] ${v.message}`)
-    console.error(`Wynik: ${violations.length} naruszeń kompatybilności wstecz.`)
+  let result
+  try {
+    result = applyExceptions(violations, loadExceptions())
+  } catch (err) {
+    console.error(`BŁĄD rejestru wyjątków: ${err.message}`)
+    process.exit(1)
+  }
+  const { remaining, accepted } = result
+  for (const a of accepted) console.log(`[wyjątek ${a.adr}] ${a.message}`)
+  if (remaining.length > 0) {
+    for (const v of remaining) console.error(`[naruszenie] ${v.message}`)
+    console.error(`Wynik: ${remaining.length} naruszeń kompatybilności wstecz.`)
     process.exit(1)
   } else {
-    console.log(`OK: brak naruszeń kompatybilności (${files.length} plików migracji).`)
+    const suffix = accepted.length > 0 ? ` — zaakceptowane wyjątki: ${accepted.length}` : ''
+    console.log(`OK: brak naruszeń kompatybilności (${files.length} plików migracji).${suffix}`)
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CONSENT_TEXTS } from './consent/consentTexts.js'
 import {
   eventFormSchema,
   feedbackFormSchema,
@@ -49,6 +50,11 @@ describe('signupSchema', () => {
     if (!result.success) {
       expect(result.error.issues.some((issue) => issue.message === 'validation.consentImage')).toBe(true)
     }
+  })
+
+  it('zgoda na wizerunek wymagana w CONSENT_TEXTS jest wymuszana przez signupSchema', () => {
+    expect(CONSENT_TEXTS.image.required).toBe(true)
+    expect(signupSchema.safeParse({ ...validSignup, consentImage: false }).success).toBe(false)
   })
 
   it('odrzuca zapis bez pól wojskowych', () => {

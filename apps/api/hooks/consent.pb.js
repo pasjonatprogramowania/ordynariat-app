@@ -7,7 +7,7 @@ console.log('HOOKLOAD consent.pb.js')
 
 // Wycofanie zgody bez kontaktu z organizatorem (rodo.md § 4 pkt 5).
 routerAdd('POST', '/api/ordynariat/consent/withdraw', (e) => {
-  const currentVersion = () => String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-10-11-v1'
+  const currentVersion = () => String($os.getenv('CONSENT_VERSION') || '').trim() || '2026-12-14-v2'
   const norm = (value) => (value === null || value === undefined ? '' : String(value))
   let info = null
   try {

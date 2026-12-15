@@ -108,7 +108,6 @@
     "consent_version": "string|null",
     "consent_at": "string|null",
     "consent_source": "string|null",
-    "consent_ip_hash": "string|null",
     "deletion_requested_at": "string|null"
   },
   "users": {

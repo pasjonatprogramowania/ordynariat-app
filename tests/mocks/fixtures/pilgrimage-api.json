@@ -189,7 +189,6 @@
         "consent_version": "2026-01",
         "consent_at": "",
         "consent_source": "web",
-        "consent_ip_hash": "",
         "deletion_requested_at": "",
         "created": "2027-01-01 10:00:00.000Z",
         "updated": "2027-01-01 10:00:00.000Z"

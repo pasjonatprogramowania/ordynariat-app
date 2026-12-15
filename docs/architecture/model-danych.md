@@ -113,7 +113,6 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `color` | text | nie | kolor identyfikacyjny (hex) |
 | `capacity` | number | nie | limit miejsc w grupie |
 | `sort_order` | number | nie | kolejność prezentacji |
-| `disabled_features` | select (wiele) | nie | wyłączone funkcje aplikacji dla grupy (ADR-0093); puste = wszystko włączone; zapis tylko admin |
 
 ### 3.4 `participants` — zapis na pielgrzymkę
 
@@ -142,11 +141,10 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | --- | --- | --- |
 | `consent_processing` | bool | zgoda na przetwarzanie danych — **wymagana do zapisu** |
 | `consent_health` | bool | **osobna** zgoda na dane o zdrowiu (art. 9) — wymagana, jeśli `health_notes` niepuste |
-| `consent_image` | bool | zgoda na wykorzystanie wizerunku |
+| `consent_image` | bool | zgoda na wykorzystanie wizerunku — **wymagana do zapisu** |
 | `consent_version` | text | wersja treści klauzuli, np. `2026-01` |
 | `consent_at` | date | znacznik czasu wyrażenia zgód |
 | `consent_source` | select | `web` (formularz) albo `paper` (zgoda papierowa wprowadzona przez organizatora) |
-| `consent_ip_hash` | text | **skrót** adresu IP (nie pełny adres) |
 | `deletion_requested_at` | date | znacznik wniosku o usunięcie danych; termin 30 dni liczony od tej daty |
 
 **Reguły biznesowe (walidowane w hooku, nie tylko w UI):**
@@ -449,18 +447,9 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 > Kolekcja `email_messages` służy **wyłącznie** do diagnostyki dostarczalności
 > i ponowień — nigdy nie zawiera kodu.
 
-### 3.14 `retention_reports` — raporty retencji (R-03)
+### 3.14 `retention_reports` — usunięta
 
-> Od #507 czystka nie tworzy raportów (ADR-0085); kolekcja czeka na usunięcie (#508).
-
-| Pole | Typ | Opis |
-| --- | --- | --- |
-| `scope_hash` | text (unikalny) | idempotencja raportu dla tego samego zakresu |
-| `planned_for` | date | data wykonania po 30-dniowej karencji |
-| `record_count` / `anonymized_count` | number | ile rekordów do usunięcia / anonimizacji |
-| `scope_json` | json | identyfikatory rekordów objętych raportem (dowód procesu) |
-| `status` | select | `planned` \| `approved` \| `executed` \| `cancelled` |
-| `executed_at` / `executed_by` | date / text | kiedy i przez kogo wykonano |
+Kolekcję usunięto razem z danymi w [ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md) (#508).
 
 ### 3.15 `security_events` — zdarzenia bezpieczeństwa (R-08)
 
@@ -474,25 +463,13 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `occurred_at` | date | znacznik UTC |
 | `details` | text | opis bez kodu OTP i danych osobowych |
 
-### 3.16 `data_requests` — rejestr wniosków osób (R-04)
+### 3.16 `data_requests` — usunięta
 
-| Pole | Typ | Opis |
-| --- | --- | --- |
-| `user` | relation → `users` | wnioskodawca (puste dla wniosku papierowego) |
-| `kind` | select | `access` \| `rectification` \| `export` \| `erasure` \| `restriction` \| `objection` |
-| `received_at` / `due_at` | date | data wpływu i termin 30 dni |
-| `status` | select | `open` \| `done` \| `overdue` |
-| `evidence_url` / `notes` | url / text | dowód odpowiedzi, uwagi |
+Kolekcję usunięto razem z danymi w [ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md) (#508).
 
-### 3.17 `deletion_tokens` — potwierdzenie usunięcia konta (R-04)
+### 3.17 `deletion_tokens` — usunięta
 
-| Pole | Typ | Opis |
-| --- | --- | --- |
-| `user` | relation → `users` | właściciel wniosku |
-| `token_hash` / `code_hash` | text (unikalny) | skróty tokenu i kodu (nigdy jawnie) |
-| `expires_at` | date | ważność 15 minut |
-| `attempts` | number | liczba błędnych prób (max 5) |
-| `confirmed` | bool | czy kod został potwierdzony |
+Kolekcję usunięto razem z danymi w [ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md) (#508).
 
 ### 3.13.1 Zachowanie wbudowanego OTP, które wpływa na model
 
@@ -551,10 +528,7 @@ Poniżej **projekt intencji**. Składnia wymaga weryfikacji testem (`B-04`, `T-0
 | `content_imports` | brak dostępu (`null`) | tylko backend (import) | brak dostępu (`null`) |
 | `access_logs` | admin | tylko backend (hook) | zakaz edycji i usuwania |
 | `email_messages` | admin | tylko backend (hook) | admin |
-| `retention_reports` | superadministrator | tylko backend | superadministrator (bez usuwania) |
 | `security_events` | superadministrator | tylko backend | zakaz edycji i usuwania |
-| `data_requests` | superadministrator, admin własnej pielgrzymki (przez `user.assigned_pilgrimage`) lub właściciel | tylko backend | superadministrator lub admin własnej pielgrzymki (zmiana statusu) |
-| `deletion_tokens` | brak | tylko backend | brak |
 
 **Zasady, których nie wolno złamać:**
 
@@ -573,7 +547,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 2e3b737 2026-12-14 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 3afe358 2026-12-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -780,27 +754,6 @@ erDiagram
         autodate updated
         text version "wymagane"
     }
-    data_requests {
-        autodate created
-        date due_at "wymagane"
-        url evidence_url
-        select kind "wymagane"
-        text notes
-        date received_at "wymagane"
-        select status "wymagane"
-        autodate updated
-        relation user "-> users"
-    }
-    deletion_tokens {
-        number attempts
-        text code_hash "wymagane"
-        bool confirmed
-        autodate created
-        date expires_at "wymagane"
-        text token_hash "wymagane"
-        autodate updated
-        relation user "-> users"
-    }
     drive_links {
         autodate created
         text description "wymagane"
@@ -942,7 +895,6 @@ erDiagram
         text consent_custom_type
         bool consent_health
         bool consent_image
-        text consent_ip_hash
         bool consent_processing
         select consent_source
         text consent_version
@@ -1087,18 +1039,6 @@ erDiagram
         text title "wymagane"
         autodate updated
     }
-    retention_reports {
-        number anonymized_count
-        autodate created
-        date executed_at
-        text executed_by
-        date planned_for "wymagane"
-        number record_count
-        text scope_hash "wymagane"
-        json scope_json "wymagane"
-        select status "wymagane"
-        autodate updated
-    }
     security_events {
         number count
         autodate created
@@ -1223,8 +1163,6 @@ erDiagram
     users ||--o{ chat_room_keys : user
     users ||--o{ chat_room_prefs : user
     users ||--o{ chat_user_keys : user
-    users ||--o{ data_requests : user
-    users ||--o{ deletion_tokens : user
     users ||--o{ favorites : user
     users ||--o{ participants : user
     users ||--o{ push_subscriptions : user
@@ -1400,23 +1338,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | content_imports.pilgrimage | relation | nie | brak danych osobowych |
 | content_imports.updated | autodate | nie | brak danych osobowych |
 | content_imports.version | text | nie | brak danych osobowych |
-| data_requests.created | autodate | nie | brak danych osobowych |
-| data_requests.due_at | date | nie | brak danych osobowych |
-| data_requests.evidence_url | url | nie | brak danych osobowych |
-| data_requests.kind | select | nie | brak danych osobowych |
-| data_requests.notes | text | tak | okres pielgrzymki + 14 dni |
-| data_requests.received_at | date | nie | brak danych osobowych |
-| data_requests.status | select | nie | brak danych osobowych |
-| data_requests.updated | autodate | nie | brak danych osobowych |
-| data_requests.user | relation | tak | okres pielgrzymki + 14 dni |
-| deletion_tokens.attempts | number | nie | brak danych osobowych |
-| deletion_tokens.code_hash | text | nie | brak danych osobowych |
-| deletion_tokens.confirmed | bool | nie | brak danych osobowych |
-| deletion_tokens.created | autodate | nie | brak danych osobowych |
-| deletion_tokens.expires_at | date | nie | brak danych osobowych |
-| deletion_tokens.token_hash | text | nie | brak danych osobowych |
-| deletion_tokens.updated | autodate | nie | brak danych osobowych |
-| deletion_tokens.user | relation | tak | okres pielgrzymki + 14 dni |
 | drive_links.created | autodate | nie | brak danych osobowych |
 | drive_links.description | text | nie | brak danych osobowych |
 | drive_links.groups | relation | nie | brak danych osobowych |
@@ -1533,7 +1454,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | participants.consent_custom_type | text | nie | brak danych osobowych |
 | participants.consent_health | bool | nie | brak danych osobowych |
 | participants.consent_image | bool | nie | brak danych osobowych |
-| participants.consent_ip_hash | text | tak | `end_date` + 14 dni (+ przesunięcie `retention_months`) |
 | participants.consent_processing | bool | nie | brak danych osobowych |
 | participants.consent_source | select | nie | brak danych osobowych |
 | participants.consent_version | text | nie | brak danych osobowych |
@@ -1657,16 +1577,6 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | recordings.status | select | nie | brak danych osobowych |
 | recordings.title | text | nie | brak danych osobowych |
 | recordings.updated | autodate | nie | brak danych osobowych |
-| retention_reports.anonymized_count | number | nie | brak danych osobowych |
-| retention_reports.created | autodate | nie | brak danych osobowych |
-| retention_reports.executed_at | date | nie | brak danych osobowych |
-| retention_reports.executed_by | text | nie | brak danych osobowych |
-| retention_reports.planned_for | date | nie | brak danych osobowych |
-| retention_reports.record_count | number | nie | brak danych osobowych |
-| retention_reports.scope_hash | text | nie | brak danych osobowych |
-| retention_reports.scope_json | json | nie | brak danych osobowych |
-| retention_reports.status | select | nie | brak danych osobowych |
-| retention_reports.updated | autodate | nie | brak danych osobowych |
 | security_events.count | number | nie | brak danych osobowych |
 | security_events.created | autodate | nie | brak danych osobowych |
 | security_events.details | text | nie | brak danych osobowych |

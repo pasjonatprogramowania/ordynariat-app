@@ -4,7 +4,7 @@ import { ensureTestServer } from './_server.mjs'
 import { startSink } from './_smtp-sink.mjs'
 import { loginAs, superToken, makePilgrimageApi } from './_auth.mjs'
 
-const VERSION = '2026-10-11-v1'
+const VERSION = '2026-12-14-v2'
 const { base, cleanup } = await ensureTestServer({
   port: 8092,
   env: {
@@ -92,8 +92,8 @@ test('R-02: health_notes bez consent_health → 400, ze zgodą → 200', async (
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
   assert.equal(accepted.body.consent_version, VERSION)
   assert.match(String(accepted.body.consent_at), /Z$/)
-  assert.match(String(accepted.body.consent_ip_hash), /^[a-f0-9]{64}$/)
-  assert.notEqual(accepted.body.consent_ip_hash, '127.0.0.1')
+  // ADR-0092: bez skrótu IP; dowodem zgody są consent_at i consent_version.
+  assert.equal(accepted.body.consent_ip_hash, undefined)
   assert.equal(JSON.stringify(accepted.body).includes('127.0.0.1'), false)
 })
 
