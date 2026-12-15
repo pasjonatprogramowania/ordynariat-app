@@ -25,7 +25,7 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
   })
 
   test(`${nazwa} buduje na node:24-alpine (LTS, ADR-0065)`, () => {
-    assert.match(tresc, /FROM node:24-alpine AS node-base/)
+    assert.match(tresc, /FROM node:24-alpine@sha256:[0-9a-f]{64} AS node-base/)
   })
 
   test(`${nazwa} serwuje przez przypięty nginx 1.31.7-alpine`, () => {

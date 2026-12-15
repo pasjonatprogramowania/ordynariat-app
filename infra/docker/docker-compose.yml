@@ -27,6 +27,10 @@ services:
   api:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-api:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       TZ: UTC
       # Profil wdrożenia pilnuje, żeby baza produkcyjna nie wystartowała
@@ -101,6 +105,13 @@ services:
   web:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-web:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
     mem_limit: 64m
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/healthz']
@@ -115,6 +126,13 @@ services:
   admin:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-admin:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
     mem_limit: 64m
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/healthz']
@@ -127,8 +145,14 @@ services:
       - ordynariat
 
   caddy:
-    image: 'caddy:2.11.9-alpine'
+    image: 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     ports:
       - '80:80'
       - '443:443'
@@ -179,8 +203,10 @@ services:
   # Bez zależności w drugą stronę: aplikacja działa, zanim lustro się zapełni
   # (przeglądarka pobiera wtedy z Hugging Face).
   models:
-    image: 'caddy:2.11.9-alpine'
+    image: 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
     restart: on-failure:5
+    security_opt:
+      - no-new-privileges:true
     environment:
       MODELS_SYNC_ENABLED: '${MODELS_SYNC_ENABLED:-true}'
     entrypoint: ['/bin/sh', '/models/sync.sh', '/models/manifest.txt', '/models/data']
@@ -198,6 +224,10 @@ services:
   push-worker:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-push-worker:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -208,6 +238,9 @@ services:
       VAPID_SUBJECT: '${VAPID_SUBJECT:-}'
       PB_WORKER_EMAIL: '${PB_WORKER_EMAIL:-}'
       PB_WORKER_PASSWORD: '${PB_WORKER_PASSWORD:-}'
+    read_only: true
+    tmpfs:
+      - /tmp
     mem_limit: 256m
     logging: *default-logging
     networks:
@@ -218,6 +251,10 @@ services:
   media-worker:
     image: '${IMAGE_REGISTRY:-ghcr.io/pasjonatprogramowania}/ordynariat-media-worker:${IMAGE_TAG:?Ustaw IMAGE_TAG w .env}'
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       api:
         condition: service_healthy
@@ -225,6 +262,11 @@ services:
       PB_URL: http://api:8090
       PB_MEDIA_WORKER_EMAIL: '${PB_MEDIA_WORKER_EMAIL:-}'
       PB_MEDIA_WORKER_PASSWORD: '${PB_MEDIA_WORKER_PASSWORD:-}'
+    read_only: true
+    # Katalog roboczy na dysku, nie w RAM (tmpfs) — oryginał (do 200 MB) i wynik m4a
+    # w RAM liczyłyby się do mem_limit i kończyły OOM-killem.
+    volumes:
+      - media_work:/tmp
     mem_limit: 512m
     logging: *default-logging
     networks:
@@ -241,6 +283,8 @@ volumes:
     name: caddy_config
   caddy_logs:
     name: caddy_logs
+  media_work:
+    name: media_work
 
 networks:
   # Most domyślny (nie `internal: true`) - API musi mieć wyjście na zewnątrz

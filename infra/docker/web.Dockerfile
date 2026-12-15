@@ -10,7 +10,7 @@
 # CRITICAL). Poprawka 1.2.1-r0 jest w repo Alpine v3.24, ale upstream nie
 # przebudował obrazu - podnosimy pakiet jawnie (ADR-0043). Ten sam etap
 # buduje i skanuje security.yml (`--target nginx-base`).
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS nginx-base
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS nginx-base
 USER root
 RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
 USER 101
@@ -20,7 +20,7 @@ USER 101
 # (node:22 dołączał w npm 10 cross-spawn 7.0.6, CVE-2026-137199, CRITICAL).
 # Pin npm 11 trzyma wersję pod kontrolą (ADR-0058). Ten sam etap
 # buduje i skanuje security.yml (`--target node-base`).
-FROM node:24-alpine AS node-base
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS node-base
 RUN npm install -g npm@11.21.3
 
 # --- etap budowania -------------------------------------------------------
