@@ -686,7 +686,7 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
           email: s.user.email,
           phone: '600100200',
           consent_processing: true,
-          consent_version: '2026-10-11-v1',
+          consent_version: '2026-12-14-v2',
           status: 'confirmed',
         },
       })

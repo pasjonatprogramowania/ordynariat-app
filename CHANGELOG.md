@@ -20,6 +20,7 @@ Poprawione, Bezpieczeństwo, Wydajność.
 
 ### Zmienione
 
+- Zgoda na wizerunek jest wymagana do zapisu; treść klauzuli i wersja zgody (`2026-12-14-v2`) zaktualizowane (#456).
 - Serwer odrzuca jawny tekst wiadomości czatu; stare wiadomości są oznaczone „Sprzed szyfrowania”. Powiadomienia push mają ogólną treść „Nowa wiadomość”.
 - Quasar podniesiony do 2.36.0 w aplikacjach i pakiecie UI (#369).
 

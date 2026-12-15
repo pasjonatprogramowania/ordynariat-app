@@ -7,7 +7,7 @@
  * `pilgrimages.privacy_policy_url` - system nie wymyśla treści prawnych.
  */
 
-export const CONSENT_VERSION = '2026-10-11-v1'
+export const CONSENT_VERSION = '2026-12-14-v2'
 
 export interface ConsentText {
   /** Krótki tytuł sekcji w formularzu. */
@@ -31,8 +31,8 @@ export const CONSENT_TEXTS = {
   },
   image: {
     title: 'Wizerunek',
-    body: 'Wyrażam zgodę na wykorzystanie mojego wizerunku w materiałach dokumentacyjnych i promocyjnych pielgrzymki. Zgoda jest dobrowolna i niezależna od zgody na przetwarzanie danych.',
-    required: false,
+    body: 'Wyrażam zgodę na wykorzystanie mojego wizerunku w materiałach dokumentacyjnych i promocyjnych pielgrzymki. Zgoda jest warunkiem zapisu na pielgrzymkę.',
+    required: true,
   },
 } as const satisfies Record<string, ConsentText>
 

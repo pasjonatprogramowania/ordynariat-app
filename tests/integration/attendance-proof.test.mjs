@@ -94,7 +94,7 @@ test('obecnosc: uczestnik nie ustawi statusu i nie utworzy sprawdzenia', async (
       email: `ucz-${uid()}@example.com`,
       phone: '600100200',
       consent_processing: true,
-      consent_version: '2026-10-11-v1',
+      consent_version: '2026-12-14-v2',
       consent_marketing: false,
     })
     assert.equal(r.status, 200, JSON.stringify(r.body))

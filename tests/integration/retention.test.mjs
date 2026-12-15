@@ -55,7 +55,7 @@ async function createParticipant(token, pilgrimageId, userId) {
     status: 'confirmed',
     consent_processing: true,
     consent_health: true,
-    consent_version: '2026-10-11-v1',
+    consent_version: '2026-12-14-v2',
   })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   return r.body
