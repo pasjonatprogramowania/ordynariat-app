@@ -19,7 +19,7 @@ telefonach i dokumentach papierowych. System ma to zastąpić trzema zdolnościa
 
 ## 2. Widok z lotu ptaka — Poziom 2: kontenery
 
-<!-- zweryfikowano: 2026-12-07 · b2697f8 · źródło: infra/docker/docker-compose.yml -->
+<!-- zweryfikowano: 2026-12-15 · 918181f · źródło: infra/docker/docker-compose.yml -->
 
 Źródło prawdy: `infra/docker/docker-compose.yml` (nazwy usług) oraz
 [ADR-0002](../adr/0002-backend-pocketbase.md) i [ADR-0009](../adr/0009-cicd-github-actions.md).
@@ -32,18 +32,23 @@ flowchart TB
   web["web<br/>SPA pielgrzyma<br/>pliki statyczne"]
   admin["admin<br/>panel organizatora<br/>pliki statyczne"]
   api["api<br/>PocketBase 0.40.5<br/>port 8090 wewnatrz sieci"]
+  magazyn["models<br/>lustro modeli<br/>synchronizacja plikow"]
   push["push-worker<br/>powiadomienia push"]
+  kolejka["media-worker<br/>konwersja nagran do AAC m4a"]
   pb_data["pb_data<br/>wolumen SQLite"]
   internet-->caddy
   caddy-->web
   caddy-->admin
   caddy-->api
+  magazyn-->caddy
   api-->pb_data
   push-->api
+  kolejka-->api
 ```
 
-**Pięć usług** na jednym serwerze, jeden plik `docker-compose.yml`: `caddy`,
-`web`, `admin`, `api` i `push-worker`. Kopie zapasowe wykonują skrypty z
+**Siedem usług** na jednym serwerze, jeden plik `docker-compose.yml`: `caddy`,
+`web`, `admin`, `api`, `models`, `push-worker` i `media-worker`. Usługa `models`
+synchronizuje pliki modeli i kończy pracę. Kopie zapasowe wykonują skrypty z
 `infra/scripts/` (poza Compose), a wolumenem trwałym jest `pb_data`
 ([ADR-0002](../adr/0002-backend-pocketbase.md), [ADR-0009](../adr/0009-cicd-github-actions.md)).
 
@@ -150,14 +155,13 @@ flowchart TB
   access_logs-->pilgrimages
 ```
 
-Wysyłka powiadomień push [PLANOWANE] —
-[ADR-0012](../adr/0012-powiadomienia-push.md), zadanie C-03
-([E5-kalendarz-powiadomienia.md](../backlog/epiki/E5-kalendarz-powiadomienia.md)):
-kolekcja `push_subscriptions` istnieje w modelu, ale nie ma workera ani hooka wysyłki.
+Wysyłka powiadomień push działa zgodnie z [ADR-0012](../adr/0012-powiadomienia-push.md).
+Hook `apps/api/hooks/pushNotifications.pb.js` dopisuje zmiany planu do kolejki
+`push_outbox`. Usługa `apps/push-worker` wysyła powiadomienia przez Web Push.
 
-Publiczny feed ICS [PLANOWANE] — zadanie C-01
-([E5-kalendarz-powiadomienia.md](../backlog/epiki/E5-kalendarz-powiadomienia.md)):
-pole `pilgrimages.ical_token` istnieje w modelu, ale nie ma endpointu feedu.
+Publiczny feed ICS jest zaimplementowany w `apps/api/hooks/icalFeed.pb.js`.
+Endpoint `/api/ordynariat/ical/{token}/feed.ics` udostępnia kalendarz opublikowanej
+pielgrzymki. Adres jest chroniony tokenem `pilgrimages.ical_token`.
 
 ### Komponent → odpowiedzialność → pliki → ADR
 

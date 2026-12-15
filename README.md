@@ -34,7 +34,7 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 | ------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
 | Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                           | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
 | Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
-| Frontend      | Vue 3 + Vite 7 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
+| Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
 | Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
 | Routing       | Vue Router 4 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
 | Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |
@@ -55,7 +55,9 @@ ordynariat-app/
 ├── apps/
 │   ├── api/          # PocketBase: migracje kolekcji, hooki, seed, Dockerfile
 │   ├── web/          # SPA/PWA pielgrzyma (Vue 3 + Quasar)
-│   └── admin/        # panel administracyjny (Vue 3 + Quasar, data-grid)
+│   ├── admin/        # panel administracyjny (Vue 3 + Quasar, data-grid)
+│   ├── media-worker/ # konwersja nagrań do AAC m4a
+│   └── push-worker/  # wysyłka powiadomień Web Push
 ├── packages/
 │   ├── shared/       # typy domenowe, walidacja (zod), stałe — wspólne dla appek
 │   ├── api-client/   # klient PocketBase + typowane repozytoria
@@ -153,7 +155,7 @@ Plik `.env` jest ignorowany przez git — nigdy go nie commituj.
 
 ### 4.5 Krok 4 — kontenery
 
-Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy, push-worker i media-worker.
+Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy, models, push-worker i media-worker.
 
 ```bash
 docker compose --env-file .env \
@@ -163,7 +165,8 @@ docker compose --env-file .env \
 ```
 
 Oczekiwany wynik: sześć usług w stanie `running` (cztery ze statusem
-`healthy`, push-worker i media-worker bez healthchecku). Sprawdź:
+`healthy`, push-worker i media-worker bez healthchecku). Usługa `models`
+kończy pracę po synchronizacji plików. Sprawdź:
 
 ```bash
 docker compose --env-file .env \
