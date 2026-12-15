@@ -16,7 +16,6 @@ import type { CsvColumn, CsvValue } from '@/utils/csv'
 import { participantStatusKey } from '@/utils/participants'
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   pilgrimageSlug: string
   selectedIds: string[]
@@ -25,7 +24,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   exported: [count: number]
 }>()
 
@@ -80,13 +78,10 @@ const confirmDisabled = computed(
   (): boolean => busy.value || (includeHealth.value && purpose.value.trim().length < 10),
 )
 
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
+const open = defineModel<boolean>({ required: true })
 
 watch(
-  () => props.modelValue,
+  () => open.value,
   (value: boolean) => {
     if (value) {
       error.value = ''
