@@ -273,7 +273,8 @@ jobs:
             tests/integration/chat-realtime.test.mjs \
             tests/integration/media-worker.test.mjs \
             tests/integration/recordings-rules.test.mjs \
-            tests/integration/group-feature-flags.test.mjs
+            tests/integration/group-feature-flags.test.mjs \
+            tests/integration/push-subscription-validation.test.mjs
           do
             echo "::group::${plik}"
             node --test "$plik"
