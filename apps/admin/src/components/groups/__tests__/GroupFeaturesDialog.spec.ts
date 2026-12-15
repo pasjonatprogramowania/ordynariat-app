@@ -71,7 +71,18 @@ const mountDialog = () =>
     props: { modelValue: true, group },
     global: {
       plugins: [Quasar, i18n],
-      components: { QBtn, QCard, QCardActions, QCardSection, QDialog, QItem, QItemLabel, QItemSection, QList, QToggle },
+      components: {
+        QBtn,
+        QCard,
+        QCardActions,
+        QCardSection,
+        QDialog,
+        QItem,
+        QItemLabel,
+        QItemSection,
+        QList,
+        QToggle,
+      },
     },
     attachTo: document.body,
   })

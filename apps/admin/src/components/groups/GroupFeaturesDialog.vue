@@ -40,7 +40,11 @@ const save = async (): Promise<void> => {
   busy.value = true
   try {
     const ordered = APP_FEATURE_IDS.filter((id) => disabled.value.includes(id))
-    const result = await adminRepos.groups.updateDisabledFeatures(props.group.id, ordered, props.group.updatedAt)
+    const result = await adminRepos.groups.updateDisabledFeatures(
+      props.group.id,
+      ordered,
+      props.group.updatedAt,
+    )
     if (!result.ok) {
       Notify.create({ type: 'negative', message: t('groupFeatures.saveFailed') })
       emit('saved')

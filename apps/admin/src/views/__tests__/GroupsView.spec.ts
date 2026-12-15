@@ -171,7 +171,10 @@ describe('GroupsView - multi-select', () => {
     repos.groups.listPage.mockResolvedValue({
       ok: true,
       data: {
-        items: [{ ...group('g1', 'Grupa A'), disabledFeatures: ['asystent', 'msza'] }, group('g2', 'Grupa B')],
+        items: [
+          { ...group('g1', 'Grupa A'), disabledFeatures: ['asystent', 'msza'] },
+          group('g2', 'Grupa B'),
+        ],
         totalItems: 2,
         page: 1,
       },
