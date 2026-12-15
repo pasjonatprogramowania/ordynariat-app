@@ -1,6 +1,7 @@
 // ADR-0093 (#470): rejestr wyłączalnych funkcji i mapowanie `groups.disabled_features`.
 import { describe, expect, it } from 'vitest'
-import { APP_FEATURE_IDS, disabledFeaturesSchema, isFeatureDisabled } from './features.js'
+import { APP_FEATURE_IDS, isFeatureDisabled, parseDisabledFeatures } from './features.js'
+import { disabledFeaturesSchema } from './featureSchemas.js'
 import { toGroup, toRawGroup } from './mappers/index.js'
 
 describe('APP_FEATURE_IDS', () => {
@@ -53,5 +54,18 @@ describe('toGroup / toRawGroup: disabled_features', () => {
   it('wysyła pustą listę (ponowne włączenie wszystkich funkcji)', () => {
     expect(toRawGroup({ disabledFeatures: [] })).toEqual({ disabled_features: [] })
     expect(toRawGroup({ name: 'A' })).toEqual({ name: 'A' })
+  })
+})
+
+describe('parseDisabledFeatures', () => {
+  it('przyjmuje pustą listę i znane identyfikatory', () => {
+    expect(parseDisabledFeatures([])).toEqual([])
+    expect(parseDisabledFeatures(['asystent', 'msza'])).toEqual(['asystent', 'msza'])
+  })
+  it('NEGATYWNY: odrzuca zakładki rdzeniowe, nieznane wartości i nie-tablice', () => {
+    expect(parseDisabledFeatures(['plan'])).toBeNull()
+    expect(parseDisabledFeatures(['asystent', 1])).toBeNull()
+    expect(parseDisabledFeatures('asystent')).toBeNull()
+    expect(parseDisabledFeatures(null)).toBeNull()
   })
 })

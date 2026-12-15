@@ -8,7 +8,8 @@
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { disabledFeaturesSchema, type AppFeatureId } from '@ordynariat/shared'
+// Podścieżka zamiast głównego wejścia: store jest w ścieżce startowej (initial JS).
+import { parseDisabledFeatures, type AppFeatureId } from '@ordynariat/shared/features'
 import { useSessionStore } from '@/stores/session'
 
 const KEY = 'ordynariat:web:group-features:v1'
@@ -23,9 +24,9 @@ const read = (): CachedFeatures | null => {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (typeof raw !== 'object' || raw === null) return null
     const groupId = (raw as Record<string, unknown>).groupId
-    const disabled = disabledFeaturesSchema.safeParse((raw as Record<string, unknown>).disabled)
-    if (typeof groupId !== 'string' || !disabled.success) return null
-    return { groupId, disabled: disabled.data }
+    const disabled = parseDisabledFeatures((raw as Record<string, unknown>).disabled)
+    if (typeof groupId !== 'string' || disabled === null) return null
+    return { groupId, disabled }
   } catch {
     return null
   }
