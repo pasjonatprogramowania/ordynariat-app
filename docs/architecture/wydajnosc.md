@@ -72,7 +72,7 @@ zmiany pliku **i** nowego ADR-a.
 | Start JS (do interaktywności) | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
 | Fonty | ≤ 38,4 kB | Lighthouse (`resource-summary:font:size`) |
-| Obrazy | ≤ 8 kB | Lighthouse (`resource-summary:image:size`) |
+| Obrazy | 0 B (ADR-0100) | Lighthouse (`resource-summary:image:size`) |
 | Suma zasobów | ≤ 1,5 MB | Lighthouse |
 | LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
 | TTI | ≤ 3 500 ms | Lighthouse CI |
