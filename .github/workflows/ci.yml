@@ -237,8 +237,8 @@ jobs:
   integration:
     name: Testy integracyjne (PocketBase)
     runs-on: ubuntu-latest
-    # Pełny zestaw serialnie: lokalnie ~33 min wall-clock (2026-12-14), stąd zapas do 50 min.
-    timeout-minutes: 50
+    # Pełny zestaw serialnie: pomiar CI 11 min 35 s (2026-12-15), zapas do 20 min.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

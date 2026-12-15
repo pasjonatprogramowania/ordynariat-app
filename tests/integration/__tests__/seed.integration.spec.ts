@@ -119,6 +119,7 @@ describe('seed — fikstura i walidacja (bez serwera)', () => {
   })
 })
 
+// ponytail: lokalne pominięcie bez działającego PocketBase — issue #394
 describe.skipIf(!gate.ready)('seed — idempotencja i dry-run (wymaga PB)', () => {
   it('dwa seedy dają te same liczby rekordów', async () => {
     const index = await seedDatabase()

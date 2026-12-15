@@ -9,9 +9,7 @@ import { startSink } from './_smtp-sink.mjs'
 import { loginAs, makePilgrimageApi, superToken, uid } from './_auth.mjs'
 import { cipherFields, enc } from './_e2ee.mjs'
 
-// ponytail: cały test wyłączony, bo krok B-2 (usunięcie konta z danymi czatu) kończy się błędem produktu — issue #525
-const B2_SKIP = 'ponytail: test wyłączony, krok B-2 kończy się błędem produktu — issue #525'
-test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', { skip: B2_SKIP }, async () => {
+test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async (t) => {
   const sink = await startSink(1039)
   let server = null
   let su = ''
@@ -309,20 +307,26 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', { skip: B2_SKIP 
     )
     assert.equal(cancelledRooms.body.items.length, 0, 'uczestnik cancelled nie widzi pokoi')
 
-    // B-2: usunięcie konta autora wiadomości, ankiety, głosu i reakcji przez administratora
-    // Przepiszmy ankietę groupBPoll na innego autora (guardian), żeby sprawdzić usunięcie u1
-    await api('PATCH', `/api/collections/chat_polls/records/${groupBPoll.body.id}`, su, {
-      author: guardian.user.id,
-    })
-    await api('DELETE', `/api/collections/chat_poll_votes/records/${groupBVote.body.id}`, su)
+    // ponytail: usunięcie konta z danymi czatu kończy się błędem produktu — issue #525
+    await t.test(
+      'B-2: usunięcie konta autora wiadomości, ankiety, głosu i reakcji przez administratora',
+      { skip: 'ponytail: usunięcie konta z danymi czatu kończy się błędem produktu — issue #525' },
+      async () => {
+        // Przepiszmy ankietę groupBPoll na innego autora (guardian), żeby sprawdzić usunięcie u1
+        await api('PATCH', `/api/collections/chat_polls/records/${groupBPoll.body.id}`, su, {
+          author: guardian.user.id,
+        })
+        await api('DELETE', `/api/collections/chat_poll_votes/records/${groupBVote.body.id}`, su)
 
-    const delUser = await api('DELETE', `/api/collections/users/records/${u1.user.id}`, su)
-    assert.equal(delUser.status, 204, 'B-2: usunięcie konta u1 przez superusera')
+        const delUser = await api('DELETE', `/api/collections/users/records/${u1.user.id}`, su)
+        assert.equal(delUser.status, 204, 'B-2: usunięcie konta u1 przez superusera')
 
-    const u1After = await api('GET', `/api/collections/users/records/${u1.user.id}`, su)
-    assert.equal(u1After.status, 404, 'B-2: rekord użytkownika u1 usunięty')
-    const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)
-    assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po kaskadzie')
+        const u1After = await api('GET', `/api/collections/users/records/${u1.user.id}`, su)
+        assert.equal(u1After.status, 404, 'B-2: rekord użytkownika u1 usunięty')
+        const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)
+        assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po kaskadzie')
+      },
+    )
   } finally {
     if (server) await server.cleanup()
     await sink.stop()
