@@ -18,8 +18,8 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 5_000 },
   // OTP w CI bywa gubione przez atrapę mailera — jeden retry daje świeży adres
-  // i kod, zamiast czerwonego przebiegu z powodu pojedynczej wysyłki.
-  retries: 1,
+  // i kod. Lokalnie nie ukrywamy niestabilności ponowieniem.
+  retries: wCi ? 1 : 0,
   // Konto admina logujemy raz przed workerami (cooldown OTP 60 s na adres) — patrz global-setup.ts.
   globalSetup: './tests/e2e/global-setup.ts',
   // JSON jest wejściem bramki wymaganych scenariuszy (#395).
