@@ -188,4 +188,7 @@ test('job build uruchamia bramkę PWA (check:pwa) po npm run build (#398)', () =
   const pwaIndex = steps.findIndex((s) => /check:pwa|check-pwa-build\.mjs/.test(String(s.run ?? '')))
   assert.ok(buildIndex >= 0, 'brak kroku npm run build w job build')
   assert.ok(pwaIndex > buildIndex, 'brak bramki PWA (check:pwa) po kroku npm run build (#398)')
+  const pwaStep = steps[pwaIndex]
+  assert.equal(pwaStep['continue-on-error'], undefined, 'bramka PWA nie może być nieblokująca (#398)')
+  assert.equal(pwaStep.if, undefined, 'bramka PWA nie może mieć warunku if (#398)')
 })

@@ -39,7 +39,7 @@ test('bramka PWA przechodzi dla precache z JS, CSS i woff2 (#398)', () => {
 
 for (const [label, urls, message] of [
   ['brak woff2', ['assets/app-1.js', 'assets/app-1.css'], /woff2/],
-  ['brak JS', ['assets/app-1.css', 'fonts/inter-1.woff2'], /\.js/],
+  ['brak JS', ['assets/app-1.css', 'fonts/inter-1.woff2'], /nie zawiera żadnego pliku \.js\./],
   ['brak CSS', ['assets/app-1.js', 'fonts/inter-1.woff2'], /\.css/],
 ]) {
   test(`bramka PWA failuje (kod 1), gdy precache nie ma: ${label} (#398)`, () => {
@@ -48,6 +48,22 @@ for (const [label, urls, message] of [
     assert.match(result.stderr, message)
   })
 }
+
+test('bramka PWA czyta precache w formacie generateSW (url:"..." bez cudzysłowów) (#398)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pwa-dist-'))
+  try {
+    writeFileSync(
+      join(dir, 'sw.js'),
+      'precacheAndRoute([{url:"assets/app-1.js",revision:"abc"},{url:"assets/app-1.css",revision:"abc"},{url:"fonts/inter-1.woff2",revision:"abc"}])',
+    )
+    writeFileSync(join(dir, 'manifest.webmanifest'), '{}')
+    const result = spawnSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /PWA OK/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 test('bramka PWA failuje (kod 1), gdy brakuje dist/sw.js (#398)', () => {
   const result = checkDist([], { withSw: false })
