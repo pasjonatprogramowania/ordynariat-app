@@ -110,6 +110,8 @@ test('job lighthouse mierzy /plan z danymi: buduje web z VITE_PB_URL i seeduje t
   const tekst = tekstKrokow(job)
   assert.match(tekst, /migrate up/)
   assert.match(tekst, /seed\.mjs/)
+  // puppeteerScript + healthcheck LHCI wymaga jawnego CHROME_PATH (bug 0.15.0).
+  assert.match(tekst, /CHROME_PATH=/)
 })
 
 test('lighthouseci loguje sesję przed pomiarem /plan i zbiera medianę z min. 3 przebiegów', () => {

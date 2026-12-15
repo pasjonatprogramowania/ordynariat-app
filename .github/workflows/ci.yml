@@ -472,6 +472,16 @@ jobs:
         env:
           VITE_PB_URL: http://127.0.0.1:8091
         run: npm run build --workspace @ordynariat/web
+      # LHCI 0.15 z puppeteerScript woła puppeteer-core.executablePath() w healthcheck
+      # i bez jawnej ścieżki failuje; CHROME_PATH omija ten błąd.
+      - name: Ustal ścieżkę Chrome dla Lighthouse
+        run: |
+          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME" ]; then
+            echo "Brak Chrome w środowisku runnera"
+            exit 1
+          fi
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
       # Zimny start runnera daje pojedynczy długi task >1 s. Rozgrzewka poza
       # medianą usuwa ten outlier bez zmiany progów i throttlingu.
       - name: Rozgrzewka Lighthouse (poza medianą)
