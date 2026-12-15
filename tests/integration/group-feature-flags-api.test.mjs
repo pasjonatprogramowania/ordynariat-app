@@ -210,6 +210,24 @@ test('realtime: subskrypcja kolekcji czatu odrzucona dla grupy z wyłączonym cz
   assert.equal(core.status, 204, 'temat rdzeniowy bez zmian')
 })
 
+test('expand z kolekcji rdzeniowej nie ujawnia danych wyłączonej funkcji', async () => {
+  await setFlags(['dysk'])
+  const path = `/api/collections/pilgrimages/records/${pid}?expand=drive_links_via_pilgrimage`
+  const asB = await api('GET', path, pilgrimB)
+  assert.equal(asB.status, 200, JSON.stringify(asB.body))
+  const linksB = asB.body.expand?.drive_links_via_pilgrimage || []
+  assert.ok(
+    linksB.some((l) => l.url === 'https://drive.google.com/drive/folders/flagi'),
+    `pielgrzym B widzi link w expand: ${JSON.stringify(asB.body.expand)}`,
+  )
+  const asA = await api('GET', path, pilgrimA)
+  assert.equal(asA.status, 200, JSON.stringify(asA.body))
+  for (const l of asA.body.expand?.drive_links_via_pilgrimage || []) {
+    assert.equal(l.url, undefined, `expand ujawnia link pielgrzymowi A: ${JSON.stringify(l)}`)
+    assert.equal(l.description, undefined)
+  }
+})
+
 test('ponowne włączenie funkcji przywraca dostęp', async () => {
   await setFlags([])
   for (const feature of ALL_WITH_API) {

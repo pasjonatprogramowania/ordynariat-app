@@ -2,6 +2,7 @@
 // wyłączonych funkcji użytkownika. Integracja z PocketBase: tests/integration/group-feature-flags-api.test.mjs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
 import lib from '../hooks/lib/groupFeatures.js'
 
 test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji', () => {
@@ -141,4 +142,36 @@ test('disabledFeaturesFor: błąd odczytu grupy = wszystko włączone (ADR-0093:
   const app = fakeApp({ groups: { gA: ['chat'] }, failGroups: true })
   const guardian = record('users', { id: 'o1', role: 'opiekun', guardian_group: 'gA' })
   assert.deepEqual(lib.disabledFeaturesFor(app, guardian), [])
+})
+
+const ROOT = new URL('../../../', import.meta.url)
+
+test('FEATURE_COLLECTIONS obejmuje każdą kolekcję chat_* z migracji i tylko istniejące kolekcje', () => {
+  const schema = JSON.parse(readFileSync(new URL('apps/api/migrations/expected-schema.json', ROOT), 'utf8'))
+  const names = Object.keys(schema.collections)
+  for (const name of names.filter((n) => n.startsWith('chat_'))) {
+    assert.ok(lib.FEATURE_COLLECTIONS.includes(name), `brak ${name} w FEATURE_COLLECTIONS`)
+  }
+  for (const name of lib.FEATURE_COLLECTIONS) {
+    assert.ok(names.includes(name), `${name} nie istnieje w expected-schema.json`)
+  }
+})
+
+test('każda trasa własna czatu i asystenta sprawdza flagę grupy na początku handlera', () => {
+  const dir = new URL('apps/api/hooks/', ROOT)
+  let checked = 0
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.pb.js'))) {
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    const routes = [...source.matchAll(/^routerAdd\('[A-Z]+', '([^']+)', \(e\) => \{\n([^\n]*\n[^\n]*\n)/gm)]
+    for (const [, path, head] of routes) {
+      const feature = lib.featureForPath(path)
+      if (!feature) continue
+      checked++
+      assert.ok(
+        head.includes('groupFeatures.js') && head.includes(`isFeatureBlocked($app, e.auth, '${feature}')`),
+        `${file} ${path}: brak sprawdzenia flagi '${feature}' na początku handlera`,
+      )
+    }
+  }
+  assert.ok(checked >= 16, `sprawdzono tylko ${checked} tras`)
 })

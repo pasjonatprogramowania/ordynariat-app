@@ -3,7 +3,25 @@
 // (require(__hooks + '/lib/groupFeatures.js')) i testy Node (apps/api/tests/group-features.test.mjs).
 'use strict'
 
+// Jawna lista (a nie prefiks), bo hooki rejestrujemy tylko dla tych kolekcji: hook bez filtra
+// zajmowałby maszynę JSVM przy każdym żądaniu. Zgodność z migracjami pilnuje test jednostkowy.
 var COLLECTION_FEATURES = {
+  chat_attendance_checks: 'chat',
+  chat_attendance_entries: 'chat',
+  chat_attendance_tokens: 'chat',
+  chat_key_backups: 'chat',
+  chat_mention_groups: 'chat',
+  chat_message_archive: 'chat',
+  chat_messages: 'chat',
+  chat_pins: 'chat',
+  chat_poll_votes: 'chat',
+  chat_polls: 'chat',
+  chat_push_outbox: 'chat',
+  chat_reactions: 'chat',
+  chat_room_keys: 'chat',
+  chat_room_prefs: 'chat',
+  chat_rooms: 'chat',
+  chat_user_keys: 'chat',
   recordings: 'nagrania',
   recording_categories: 'nagrania',
   recording_sources: 'nagrania',
@@ -11,7 +29,10 @@ var COLLECTION_FEATURES = {
   pilgrimage_documents: 'dokumenty',
 }
 
-// Trasy własne (routerAdd). Panel admina (/api/ordynariat/admin/*) celowo poza listą.
+// Prefiksy tras własnych (routerAdd). Każdy handler pod tym prefiksem sprawdza flagę sam
+// (isFeatureBlocked na początku), co pilnuje test jednostkowy. Globalny middleware JS
+// (routerUse) zmieniał przydział maszyn JSVM i psuł testowy mailbox OTP.
+// Panel admina (/api/ordynariat/admin/*) celowo poza listą.
 var PATH_FEATURES = [
   ['/api/ordynariat/chat/', 'chat'],
   ['/api/ordynariat/assistant/', 'asystent'],
@@ -23,7 +44,6 @@ var DENIED_MESSAGE = 'Ta funkcja jest wyłączona dla Twojej grupy.'
 /** Funkcja, do której należy kolekcja; '' = kolekcja rdzeniowa (nie da się jej wyłączyć). */
 function featureForCollection(name) {
   var n = String(name || '')
-  if (n.indexOf('chat_') === 0) return 'chat'
   return Object.prototype.hasOwnProperty.call(COLLECTION_FEATURES, n) ? COLLECTION_FEATURES[n] : ''
 }
 
@@ -86,6 +106,7 @@ function isFeatureBlocked(app, auth, feature) {
 
 module.exports = {
   DENIED_MESSAGE: DENIED_MESSAGE,
+  FEATURE_COLLECTIONS: Object.keys(COLLECTION_FEATURES),
   featureForCollection: featureForCollection,
   featureForPath: featureForPath,
   featureForTopic: featureForTopic,

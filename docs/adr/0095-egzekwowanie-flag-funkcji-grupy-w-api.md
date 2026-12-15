@@ -48,12 +48,17 @@ bez zmian reguł kolekcji i bez migracji.
    | `msza`, `tlumacz` | — | — (brak własnego API; ukrycie w UI wystarcza) |
 
    Panel admina (`/api/ordynariat/admin/*`) nie jest objęty.
-3. **Punkty kontroli.** Dla kolekcji z tabeli: `onRecordsListRequest`, `onRecordViewRequest`,
+3. **Punkty kontroli.** Dla kolekcji z tabeli (jawna lista `FEATURE_COLLECTIONS`, zgodność
+   z migracjami pilnuje test): `onRecordsListRequest`, `onRecordViewRequest`,
    `onRecordCreateRequest`, `onRecordUpdateRequest`, `onRecordDeleteRequest` (obejmują też
-   `/api/batch`) oraz `onFileDownloadRequest`. Dla tras własnych: globalny middleware
-   `routerUse` po prefiksie ścieżki. Realtime: `onRealtimeSubscribeRequest` odrzuca subskrypcję
-   tematu kolekcji wyłączonej funkcji, a `onRealtimeMessageSend` nie wysyła zdarzeń takiej
-   kolekcji do klienta, któremu funkcję wyłączono po subskrypcji.
+   `/api/batch`) oraz `onFileDownloadRequest`. Trasy własne: sprawdzenie na początku każdego
+   handlera `routerAdd` pod prefiksem z tabeli (test jednostkowy wykrywa trasę bez sprawdzenia).
+   Globalnego middleware JS (`routerUse`) nie używamy: obejmowałby każde żądanie i zmieniał
+   przydział maszyn JSVM, co psuło testowy mailbox OTP. Realtime: `onRealtimeSubscribeRequest`
+   odrzuca subskrypcję tematu kolekcji wyłączonej funkcji. `onRecordEnrich` (te same kolekcje)
+   ukrywa wszystkie pola poza `id` rekordu wyłączonej funkcji, gdy trafia on do odpowiedzi inną
+   drogą: `expand` z kolekcji rdzeniowej (np. `pilgrimages?expand=drive_links_via_pilgrimage`)
+   albo zdarzenie realtime.
 4. **Odpowiedź.** `403` z komunikatem „Ta funkcja jest wyłączona dla Twojej grupy.” — także
    dla listy (zamiast pustej listy), żeby klient odróżnił wyłączenie od braku danych.
    Aplikacja pielgrzyma i tak nie wywołuje tych endpointów, bo ukrywa zakładki (ADR-0093 pkt 6).
@@ -68,17 +73,20 @@ bez zmian reguł kolekcji i bez migracji.
 
 - Reguły kolekcji zostają czytelne; `dump-rules`, `expected-schema.json` i ERD bez zmian.
 - Jedno miejsce z mapowaniem funkcja → kolekcje/trasy; nowa funkcja z API = wpis w mapowaniu.
-- Blokada obejmuje REST, batch, pliki, trasy własne i realtime.
+- Blokada obejmuje REST, batch, pliki, `expand`, trasy własne i subskrypcje realtime.
 
 ### Negatywne / koszty
 
 - Hook dokłada do każdego żądania pielgrzyma/opiekuna do tych kolekcji dwa odczyty (zapis
-  w `participants`, rekord grupy), a w realtime — na każde zdarzenie kolekcji funkcji i klienta.
+  w `participants`, rekord grupy).
   Przy skali pielgrzymki (setki osób) to akceptowalne; przy problemach — cache w pamięci VM.
+- Subskrypcja realtime założona przed wyłączeniem funkcji trwa do ponownego połączenia klienta;
+  zdarzenia przychodzą z rekordem bez pól (`onRecordEnrich`), więc ujawniają tylko, że coś się zmieniło.
+- `onRecordEnrich` wyznacza flagi dla każdego rekordu w odpowiedzi (lista 50 wiadomości = 50 odczytów
+  zapisu i grupy). Przy problemach z wydajnością — cache w `$app.store()` z unieważnianiem.
+- Nowa trasa własna czatu lub asystenta musi zacząć się od sprawdzenia flagi (pilnuje test).
 - Reguły kolekcji nie mówią już całej prawdy o dostępie: przegląd reguł musi uwzględniać ten hook
   (nota w `docs/architecture/reguly-dostepu.md`).
-- `expand` relacji wskazującej kolekcję wyłączonej funkcji z kolekcji spoza tabeli nie jest
-  blokowany. Dziś żadna kolekcja rdzeniowa nie ma takiej relacji.
 - Pielgrzym zapisany na kilka pielgrzymek podlega flagom grupy z `assigned_pilgrimage` — tej samej,
   której dane widzi zgodnie z regułami kolekcji.
 
