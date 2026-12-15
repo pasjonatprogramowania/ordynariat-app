@@ -77,6 +77,21 @@ describe('PaperConsentDialog - własny typ zgody', () => {
     document.body.innerHTML = ''
   })
 
+  it('anulowanie emituje update:modelValue z false', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Anuluj'),
+    )
+    if (!cancel) throw new Error('brak przycisku Anuluj')
+    cancel.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
   it('wybór typu other pokazuje input własnej nazwy', async () => {
     const wrapper = mountDialog()
     await flushPromises()

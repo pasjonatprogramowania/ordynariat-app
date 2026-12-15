@@ -79,10 +79,10 @@ zmiany pliku **i** nowego ADR-a.
 | TBT | ≤ 300 ms | Lighthouse CI |
 | CLS | ≤ 0,1 | Lighthouse CI |
 | Performance score | ≥ 0,9 | Lighthouse CI |
-| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; [PLANOWANE] krok CI — #398 |
+| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; krok CI `build` (#398) |
 
-**Stan egzekwowania (2026-12-07):** fonty i obrazy nie mają jeszcze asercji
-w Lighthouse (#393), a `check:pwa` nie jest uruchamiane w CI (#398). Wiersze
+**Stan egzekwowania (2026-12-15):** fonty i obrazy nie mają jeszcze asercji
+w Lighthouse (#393). `check:pwa` działa jako krok w jobie `build` (#398). Wiersze
 oznaczone `[PLANOWANE]` nie są aktywną bramką, dopóki issue nie zostaną zamknięte.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)

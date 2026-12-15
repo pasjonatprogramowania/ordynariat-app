@@ -168,6 +168,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build frontendów
         run: npm run build
+      # Bramka PWA (#398): precache musi zawierać JS, CSS i woff2, inaczej offline bez fontów.
+      - name: Bramka PWA (check:pwa)
+        run: npm run check:pwa
       - name: Budżet initial JS
         run: node scripts/check-bundle-size.mjs apps/web/dist
       - name: Artefakt web
@@ -328,6 +331,9 @@ jobs:
       APP_ENV: test
       # E2E loguje się kodem z testowego endpointu OTP (S-01).
       OTP_TEST_ENDPOINT_ENABLED: 'true'
+      # Czat E2EE i inne scenariusze używają demo-login zamiast wysyłki OTP.
+      # Endpoint zostaje za trzema bramkami (APP_ENV=test, OTP, demo) - hook bez zmian.
+      DEMO_LOGIN_ENABLED: 'true'
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: 1025
       SMTP_TLS: 'false'
@@ -410,6 +416,10 @@ jobs:
           PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
       - name: Testy E2E (Playwright, Chromium)
         run: npx playwright test --project=chromium
+      # Pominięty test daje kod 0 - wymagane scenariusze (czat E2EE, OTP, offline,
+      # admin, bezpieczeństwo) muszą być wykonane, inaczej job jest czerwony (#395).
+      - name: Bramka wymaganych scenariuszy E2E
+        run: node scripts/check-e2e-required.mjs test-results/playwright.json
       - name: Testy E2E (Playwright, Pixel 7)
         run: npx playwright test --project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts
       - name: Zbierz logi compose (przy niepowodzeniu)

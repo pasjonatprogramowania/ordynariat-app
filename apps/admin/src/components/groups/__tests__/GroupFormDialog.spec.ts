@@ -126,6 +126,24 @@ afterEach(() => {
   update.mockReset()
 })
 
+describe('GroupFormDialog - v-model', () => {
+  it('anulowanie emituje update:modelValue z false', async () => {
+    usersListPage.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } })
+    const wrapper = mountDialog(null)
+    await openDialog(wrapper)
+
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Anuluj'),
+    )
+    if (!cancel) throw new Error('brak przycisku Anuluj')
+    cancel.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+})
+
 describe('GroupFormDialog - opiekun z rolą (ADR-0044)', () => {
   it('pokazuje kontakt opiekuna z konta i ukrywa stary tekst', async () => {
     usersListPage.mockResolvedValue({ ok: true, data: { items: [guardian], totalItems: 1, page: 1 } })
