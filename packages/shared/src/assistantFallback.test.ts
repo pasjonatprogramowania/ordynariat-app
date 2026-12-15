@@ -10,7 +10,7 @@ const device = (overrides: Partial<Parameters<typeof localAssistantFallbackReaso
   ...overrides,
 })
 
-describe('fallback inferencji asystenta do Cloudflare Workers AI (ADR-0099)', () => {
+describe('fallback inferencji asystenta do Cloudflare Workers AI (ADR-0098)', () => {
   it('lokalny model działa i mieści się w pamięci → zostaje lokalny', () => {
     const decision = decideAssistantFallback({
       model: assistantLocalModel('standard'),

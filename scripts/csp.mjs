@@ -33,7 +33,7 @@ export const apiOrigin = (rawUrl) => {
   return url.origin
 }
 
-/** Origin lustra modeli z `VITE_MODEL_MIRROR_URL` (ADR-0099); pusta zmienna = brak zewnętrznego lustra. */
+/** Origin lustra modeli z `VITE_MODEL_MIRROR_URL` (ADR-0098); pusta zmienna = brak zewnętrznego lustra. */
 export const mirrorOrigin = (rawUrl) => {
   const value = (rawUrl ?? '').trim()
   if (!value) return ''

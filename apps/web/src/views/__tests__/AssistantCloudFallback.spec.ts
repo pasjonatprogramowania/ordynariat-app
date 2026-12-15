@@ -140,7 +140,7 @@ const status = (enabled: boolean) => ({
   },
 })
 
-describe('AssistantView — fallback inferencji do Cloudflare (ADR-0099)', () => {
+describe('AssistantView — fallback inferencji do Cloudflare (ADR-0098)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()

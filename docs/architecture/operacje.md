@@ -904,11 +904,11 @@ inicjalizujący repozytorium, wykonany przez właściciela. Zmiana nazwy joba be
 aktualizacji tej listy cicho znosi bramkę — pilnuje tego
 tests/unit/ci/branch-protection.test.mjs.
 
-## 15. Lustro modeli na Cloudflare R2 i fallback Workers AI (ADR-0099)
+## 15. Lustro modeli na Cloudflare R2 i fallback Workers AI (ADR-0098)
 
 > Zweryfikowano: 2026-12-15 · 70a3ec7 · utrzymujący system (skrypt i konfiguracja przygotowane, nieuruchomione na Cloudflare)
 
-Pliki modeli mogą być serwowane z Cloudflare R2 przez custom domain (ADR-0099).
+Pliki modeli mogą być serwowane z Cloudflare R2 przez custom domain (ADR-0098).
 Bez `VITE_MODEL_MIRROR_URL` nadal działa dotychczasowe lustro `/models` z ADR-0082 —
 zmienna jest opcjonalna i pusta nie zmienia zachowania aplikacji.
 

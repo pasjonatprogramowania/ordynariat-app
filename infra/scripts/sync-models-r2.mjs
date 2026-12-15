@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ADR-0099: wgrywa obecne lustro modeli (`infra/models`, ADR-0082) do Cloudflare R2
+ * ADR-0098: wgrywa obecne lustro modeli (`infra/models`, ADR-0082) do Cloudflare R2
  * przez `wrangler r2 object put`. Skrypt wymaga już zalogowanego wranglera lub
  * `CLOUDFLARE_API_TOKEN` w środowisku użytkownika — sam nie przechowuje sekretów.
  * Nie uruchamia się automatycznie; instrukcja: docs/architecture/operacje.md.

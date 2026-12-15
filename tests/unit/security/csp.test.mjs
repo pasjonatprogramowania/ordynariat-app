@@ -29,7 +29,7 @@ test('CSP: domyślnie dopuszcza lokalne API dev-servera', () => {
   assert.equal(apiOrigin('http://localhost:8090/api'), 'http://localhost:8090')
 })
 
-test('CSP: VITE_MODEL_MIRROR_URL dopuszcza origin lustra modeli w connect-src (ADR-0099)', () => {
+test('CSP: VITE_MODEL_MIRROR_URL dopuszcza origin lustra modeli w connect-src (ADR-0098)', () => {
   const csp = buildCsp('https://api.example.org', 'https://models.example.org/models')
   assert.match(csp, /connect-src [^;]*https:\/\/models\.example\.org(;|$)/)
 

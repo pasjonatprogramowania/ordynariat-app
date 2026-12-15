@@ -1,5 +1,5 @@
 /**
- * Wybór inferencji asystenta: lokalny model, a gdy jest niedostępny lub za słaby — chmura (ADR-0099).
+ * Wybór inferencji asystenta: lokalny model, a gdy jest niedostępny lub za słaby — chmura (ADR-0098).
  * Zero zależności od Vue; decyzja jest czysta, żeby dała się testować bez przeglądarki.
  */
 import {

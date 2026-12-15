@@ -29,7 +29,7 @@ async function collectText(stream: ReadableStream<unknown>): Promise<string[]> {
   return out
 }
 
-describe('fallback Cloudflare przez proxy PocketBase (MSW, ADR-0099)', () => {
+describe('fallback Cloudflare przez proxy PocketBase (MSW, ADR-0098)', () => {
   beforeAll(() => server.listen(listenOptions))
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())

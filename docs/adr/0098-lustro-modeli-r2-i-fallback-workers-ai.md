@@ -1,4 +1,4 @@
-# ADR-0099: Lustro modeli na Cloudflare R2 i fallback inferencji Workers AI
+# ADR-0098: Lustro modeli na Cloudflare R2 i fallback inferencji Workers AI
 
 - **Status:** Zatwierdzony (zaakceptowany przez właściciela 2026-12-15)
 - **Data:** 2026-12-15

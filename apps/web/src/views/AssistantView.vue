@@ -75,7 +75,7 @@ const cloudflareActive = computed(() =>
   }),
 )
 
-// ADR-0099: lokalny model za słaby/niedostępny → chmura, gdy włączona; inaczej komunikat w UI.
+// ADR-0098: lokalny model za słaby/niedostępny → chmura, gdy włączona; inaczej komunikat w UI.
 const fallbackDecision = computed(() =>
   decideAssistantFallback({
     model: currentLocalSpec.value,

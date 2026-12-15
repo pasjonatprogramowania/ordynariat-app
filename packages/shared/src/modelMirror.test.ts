@@ -83,7 +83,7 @@ describe('lustro modeli (ADR-0082)', () => {
     )
   })
 
-  it('resolveModelMirrorBase: VITE_MODEL_MIRROR_URL wygrywa z lokalnym lustrem (R2, ADR-0099)', () => {
+  it('resolveModelMirrorBase: VITE_MODEL_MIRROR_URL wygrywa z lokalnym lustrem (R2, ADR-0098)', () => {
     expect(resolveModelMirrorBase('https://models.example.org/', 'https://pielgrzym.example.org')).toBe(
       'https://models.example.org',
     )

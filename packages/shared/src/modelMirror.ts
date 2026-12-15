@@ -4,7 +4,7 @@
 export const MODEL_MIRROR_PATH = '/models'
 
 /**
- * Adres lustra modeli: `VITE_MODEL_MIRROR_URL` (np. Cloudflare R2, ADR-0099), a gdy pusta —
+ * Adres lustra modeli: `VITE_MODEL_MIRROR_URL` (np. Cloudflare R2, ADR-0098), a gdy pusta —
  * dotychczasowe lustro na własnym serwerze (`<origin>/models`, ADR-0082). `null` = brak źródła.
  */
 export function resolveModelMirrorBase(

@@ -1,4 +1,4 @@
-// ADR-0099: skrypt sync-modeli na Cloudflare R2 — testujemy tylko czystą logikę (bez sieci i wranglera).
+// ADR-0098: skrypt sync-modeli na Cloudflare R2 — testujemy tylko czystą logikę (bez sieci i wranglera).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
