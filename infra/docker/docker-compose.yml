@@ -72,10 +72,9 @@ services:
       CONSENT_IP_PEPPER: '${CONSENT_IP_PEPPER:-}'
       OTP_IP_SALT: '${OTP_IP_SALT:-}'
       CONSENT_VERSION: '${CONSENT_VERSION:-2026-10-11-v1}'
-      # Retencja: cron tworzy raport, ale usuwa tylko przy RETENTION_EXECUTE=true.
+      # Retencja (ADR-0085): cron czyści dane `end_date + 14 dni`, ale usuwa
+      # tylko przy RETENTION_EXECUTE=true.
       RETENTION_EXECUTE: '${RETENTION_EXECUTE:-false}'
-      RETENTION_REPORT_TO: '${RETENTION_REPORT_TO:-}'
-      RETENTION_GRACE_DAYS: '${RETENTION_GRACE_DAYS:-30}'
       SECURITY_ALERT_TO: '${SECURITY_ALERT_TO:-}'
       # Konto techniczne workera push (S-09). API zakłada/aktualizuje rekord
       # w kolekcji push_worker przy starcie; worker nie jest superuserem.
@@ -128,7 +127,7 @@ services:
       - ordynariat
 
   caddy:
-    image: 'caddy:2.8.4-alpine'
+    image: 'caddy:2.11.9-alpine'
     restart: unless-stopped
     ports:
       - '80:80'
@@ -180,7 +179,7 @@ services:
   # Bez zależności w drugą stronę: aplikacja działa, zanim lustro się zapełni
   # (przeglądarka pobiera wtedy z Hugging Face).
   models:
-    image: 'caddy:2.8.4-alpine'
+    image: 'caddy:2.11.9-alpine'
     restart: on-failure:5
     environment:
       MODELS_SYNC_ENABLED: '${MODELS_SYNC_ENABLED:-true}'

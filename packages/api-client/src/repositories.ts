@@ -15,6 +15,7 @@ import {
   COLLECTIONS,
   DEFAULT_PER_PAGE,
   maskEmail,
+  matchesSearchText,
   normalizeCustomConsentType,
   normalizeSearchText,
 } from '@ordynariat/shared'
@@ -421,7 +422,7 @@ export class GroupsRepository extends BaseRepository {
       pilgrimageId,
       async () =>
         this.listRecords(COLLECTIONS.groups, toGroup, {
-          ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
+          ...queryFrom({ sort: 'sort_order,name', ...options }, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
           filter: options.filter ?? pilgrimageFilter(pilgrimageId),
         }),
       this.cacheNamespace,
@@ -430,7 +431,7 @@ export class GroupsRepository extends BaseRepository {
 
   async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Group>>> {
     return this.listPageRecords(COLLECTIONS.groups, toGroup, {
-      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
+      ...queryFrom({ sort: 'sort_order,name', ...options }, DEFAULT_PER_PAGE[COLLECTIONS.groups] ?? 100),
       filter: options.filter ?? pilgrimageFilter(pilgrimageId),
     })
   }
@@ -517,19 +518,15 @@ const entryText = (entry: unknown): string | undefined => {
   return undefined
 }
 
+/** Dopasowanie offline jak na serwerze: wersy jednego pola łączone spacją (fraza może przejść przez koniec wersu). */
 const matchesOfflineSearch = (item: unknown, normalizedQuery: string): boolean => {
   if (!normalizedQuery || typeof item !== 'object' || item === null) return false
   for (const [key, value] of Object.entries(item)) {
     if (!OFFLINE_SEARCH_FIELDS.has(key)) continue
-    if (typeof value === 'string' && normalizeSearchText(value).includes(normalizedQuery)) return true
-    if (
-      Array.isArray(value) &&
-      value.some((entry) => {
-        const text = entryText(entry)
-        return text !== undefined && normalizeSearchText(text).includes(normalizedQuery)
-      })
-    ) {
-      return true
+    if (typeof value === 'string' && matchesSearchText([value], normalizedQuery)) return true
+    if (Array.isArray(value)) {
+      const texts = value.map(entryText).filter((text): text is string => text !== undefined)
+      if (matchesSearchText(texts, normalizedQuery)) return true
     }
   }
   return false
@@ -543,16 +540,18 @@ const recordIdOf = (item: unknown): string | undefined =>
 abstract class PilgrimageContentRepository<T, TInput extends object> extends BaseRepository {
   protected abstract readonly collection: string
   protected abstract readonly decoder: Decoder<T>
+  protected readonly defaultSort?: string
   protected abstract toRaw(input: Partial<TInput>): Record<string, unknown>
 
   /** Lista treści pielgrzymki - filtr i paginacja idą do zapytania. */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<T[]>> {
+    const withSort = this.defaultSort && !options.sort ? { ...options, sort: this.defaultSort } : options
     return cachedResult(
       this.collection,
       pilgrimageId,
       async () =>
         this.listRecords(this.collection, this.decoder, {
-          ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
+          ...queryFrom(withSort, DEFAULT_PER_PAGE[this.collection] ?? 100),
           filter: options.filter ?? pilgrimageFilter(pilgrimageId),
         }),
       this.cacheNamespace,
@@ -562,8 +561,9 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
 
   /** Lista ze metadanymi paginacji (panel organizatora) - bez cache. */
   async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<T>>> {
+    const withSort = this.defaultSort && !options.sort ? { ...options, sort: this.defaultSort } : options
     return this.listPageRecords(this.collection, this.decoder, {
-      ...queryFrom(options, DEFAULT_PER_PAGE[this.collection] ?? 100),
+      ...queryFrom(withSort, DEFAULT_PER_PAGE[this.collection] ?? 100),
       filter: options.filter ?? pilgrimageFilter(pilgrimageId),
     })
   }
@@ -624,7 +624,8 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     const perPage = options.perPage ?? 30
     const search = (options.search ?? '').trim()
     const category = (options.category ?? '').trim()
-    const sort = options.sort ?? ''
+    const sort = (options.sort ?? this.defaultSort ?? '').trim()
+    const sortScope = (options.sort ?? '').trim()
     // Pusty identyfikator = tryb publiczny (śpiewnik i modlitwy, ADR-0027):
     // reguła API ogranicza wynik do opublikowanych treści.
     const conditions = pilgrimageId ? [escapedPilgrimageFilter(pilgrimageId)] : []
@@ -643,7 +644,14 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     if (search) {
       const live = await this.listPageRecords(this.collection, this.decoder, query)
       if (live.ok || !live.error.retryable) return live
-      const matched = this.readCachedSearchMatches(pilgrimageId, perPage, sort, category, filterScope, search)
+      const matched = this.readCachedSearchMatches(
+        pilgrimageId,
+        perPage,
+        sortScope,
+        category,
+        filterScope,
+        search,
+      )
       if (!matched) return live
       return {
         ok: true,
@@ -653,7 +661,7 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     }
     return cachedResultOnce(
       this.collection,
-      `${pilgrimageId}:p${page}:n${perPage}:s${sort || 'default'}:c${category || 'all'}${filterScope}`,
+      `${pilgrimageId}:p${page}:n${perPage}:s${sortScope || 'default'}:c${category || 'all'}${filterScope}`,
       () => this.listPageRecords(this.collection, this.decoder, query),
       this.cacheNamespace,
       { fresh: options.fresh === true },
@@ -790,6 +798,7 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
 export class SongsRepository extends PilgrimageContentRepository<Song, SongFormInput> {
   protected readonly collection = COLLECTIONS.songs
   protected readonly decoder = toSong
+  protected override readonly defaultSort = 'sort_order,title'
   protected toRaw(input: Partial<SongFormInput>): Record<string, unknown> {
     return toRawSong(input)
   }
@@ -819,6 +828,7 @@ export class SongsRepository extends PilgrimageContentRepository<Song, SongFormI
 export class PrayersRepository extends PilgrimageContentRepository<Prayer, PrayerFormInput> {
   protected readonly collection = COLLECTIONS.prayers
   protected readonly decoder = toPrayer
+  protected override readonly defaultSort = 'sort_order,title'
   protected toRaw(input: Partial<PrayerFormInput>): Record<string, unknown> {
     return toRawPrayer(input)
   }
@@ -874,6 +884,7 @@ export class PlanDaysRepository extends PilgrimageContentRepository<PlanDay, Pla
 export class EventsRepository extends PilgrimageContentRepository<PilgrimageEvent, EventFormInput> {
   protected readonly collection = COLLECTIONS.events
   protected readonly decoder = toEvent
+  protected override readonly defaultSort = 'sort_order,starts_at'
   protected toRaw(input: Partial<EventFormInput>): Record<string, unknown> {
     return toRawEvent(input)
   }
@@ -891,6 +902,7 @@ export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, M
 export class MapRoutesRepository extends PilgrimageContentRepository<MapRoute, MapRouteFormInput> {
   protected readonly collection = COLLECTIONS.mapRoutes
   protected readonly decoder = toMapRoute
+  protected override readonly defaultSort = 'sort_order,name'
   protected toRaw(input: Partial<MapRouteFormInput>): Record<string, unknown> {
     return toRawMapRoute(input)
   }
@@ -1184,7 +1196,7 @@ export class RecordingsRepository extends BaseRepository {
 export class PeopleRepository extends BaseRepository {
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Person[]>> {
     return this.listRecords(COLLECTIONS.people, toPerson, {
-      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
+      ...queryFrom({ sort: 'sort_order,name', ...options }, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
       filter: options.filter ?? pilgrimageFilter(pilgrimageId),
     })
   }
@@ -1192,7 +1204,7 @@ export class PeopleRepository extends BaseRepository {
   /** Lista ze metadanymi paginacji (tabela osób w panelu) - BEZ cache (dane osobowe). */
   async listPage(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Paginated<Person>>> {
     return this.listPageRecords(COLLECTIONS.people, toPerson, {
-      ...queryFrom(options, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
+      ...queryFrom({ sort: 'sort_order,name', ...options }, DEFAULT_PER_PAGE[COLLECTIONS.people] ?? 100),
       filter: options.filter ?? pilgrimageFilter(pilgrimageId),
     })
   }

@@ -33,11 +33,14 @@ test('compose przekazuje sole, nadawcę poczty i przełączniki retencji/demo', 
     'MAIL_FROM',
     'MAIL_FROM_NAME',
     'RETENTION_EXECUTE',
-    'RETENTION_REPORT_TO',
     'DEMO_LOGIN_ENABLED',
     'OTP_TEST_ENDPOINT_ENABLED',
   ]) {
     assert.match(compose, new RegExp(`${name}:`), `compose bez ${name}`)
+  }
+  // ADR-0085: czystka bez raportu i bez karencji.
+  for (const name of ['RETENTION_REPORT_TO', 'RETENTION_GRACE_DAYS']) {
+    assert.doesNotMatch(compose, new RegExp(`${name}:`), `compose nadal przekazuje ${name}`)
   }
 })
 

@@ -17,6 +17,7 @@ const props = defineProps<{
   modelValue: boolean
   pilgrimageId: string
   prayer?: Prayer | null
+  defaultSortOrder?: number
 }>()
 
 const emit = defineEmits<{
@@ -39,7 +40,6 @@ const slugTouched = ref(false)
 const category = ref('')
 const subtitle = ref('')
 const body = ref('')
-const sortOrder = ref<number | null>(null)
 const isPublished = ref(false)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -100,7 +100,6 @@ watch(
     category.value = prayer?.category ?? ''
     subtitle.value = prayer?.subtitle ?? ''
     body.value = prayer?.body ?? ''
-    sortOrder.value = prayer?.sortOrder ?? null
     isPublished.value = canPublishContent(prayer?.provenance) ? (prayer?.isPublished ?? false) : false
     errors.value = {}
     void loadOptions()
@@ -128,7 +127,7 @@ const save = async (): Promise<void> => {
     category: (category.value ?? '').trim() || undefined,
     subtitle: (subtitle.value ?? '').trim() || undefined,
     body: cleaned,
-    sortOrder: sortOrder.value ?? undefined,
+    sortOrder: props.prayer?.sortOrder ?? props.defaultSortOrder,
     isPublished: isPublished.value,
     provenance: props.prayer?.provenance,
   }
@@ -222,16 +221,6 @@ const save = async (): Promise<void> => {
           outlined
           :error="Boolean(errors.body)"
           :error-message="errors.body"
-        />
-        <q-input
-          v-model.number="sortOrder"
-          type="number"
-          :label="t('common.sortOrder')"
-          outlined
-          dense
-          clearable
-          :error="Boolean(errors.sortOrder)"
-          :error-message="errors.sortOrder"
         />
         <q-toggle v-model="isPublished" :label="t('prayers.status')" :disable="!provenanceReady" />
         <div v-if="!provenanceReady" class="text-caption text-grey-7">

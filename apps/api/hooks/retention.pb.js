@@ -1,10 +1,11 @@
-// R-03: retencja danych - raport PRZED usunięciem i 30 dni karencji.
+// Retencja (ADR-0085): dane pielgrzymki znikają `end_date + 14 dni`, bez
+// karencji i bez raportu; logi dostępu i kolejka e-maili rotują po 14 dniach.
 //
 // Logika żyje w `hooks/lib/retention.js` (CommonJS), bo w JSVM PocketBase
 // deklaracje z góry pliku hooka nie są widoczne w callbackach. Moduł jest
 // współdzielony przez cron i ręczne uruchomienie:
-//   POST /api/ordynariat/retention/run            -> tylko raport
-//   POST /api/ordynariat/retention/run?execute=1  -> raport + egzekucja po karencji
+//   POST /api/ordynariat/retention/run            -> podgląd zakresu
+//   POST /api/ordynariat/retention/run?execute=1  -> czystka (gdy RETENTION_EXECUTE=true)
 console.log('HOOKLOAD retention.pb.js')
 
 $app.cron().add('retention-daily', '0 3 * * *', () => {
@@ -31,9 +32,7 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
       chatPinsDeleted = 0
     }
     console.log(
-      'retention: raport=' +
-        (result.reportId || 'brak') +
-        ' rekordy=' +
+      'retention: rekordy=' +
         result.recordCount +
         ' usunieto=' +
         result.executed.total +

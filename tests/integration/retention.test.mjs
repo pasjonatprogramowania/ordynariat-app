@@ -1,3 +1,6 @@
+// Retencja (ADR-0085, rodo.md § 3): dane pielgrzymki znikają `end_date + 14 dni`,
+// bez karencji i bez raportu. Organizator może przesunąć czystkę polem
+// `retention_months` (miesiące, 0-12).
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
@@ -7,145 +10,157 @@ const { base, cleanup } = await ensureTestServer({
   port: 8093,
   env: {
     RETENTION_EXECUTE: 'true',
-    RETENTION_REPORT_TO: 'retencja@example.com',
-    RETENTION_GRACE_DAYS: '30',
     APP_ENV: 'development',
   },
 })
 after(() => cleanup())
 
+const DAY = 24 * 60 * 60 * 1000
+const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString()
 const uid = () =>
   `${Date.now().toString(36)}${process.pid.toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-async function createParticipant(token, pilgrimageId, email) {
-  const response = await fetch(`${base}/api/collections/participants/records`, {
-    method: 'POST',
+async function api(method, path, token, body) {
+  const response = await fetch(`${base}${path}`, {
+    method,
     headers: { Authorization: token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      pilgrimage: pilgrimageId,
-      first_name: 'Jan',
-      last_name: 'Retencyjny',
-      email,
-      phone: '500100100',
-      status: 'confirmed',
-      consent_processing: true,
-      consent_version: '2026-10-11-v1',
-    }),
+    body: body ? JSON.stringify(body) : undefined,
   })
   const text = await response.text()
-  assert.equal(response.status, 200, text)
-  return JSON.parse(text)
+  return { status: response.status, body: text ? JSON.parse(text) : null }
 }
 
-async function runRetention(token, execute = true) {
-  const response = await fetch(`${base}/api/ordynariat/retention/run${execute ? '?execute=1' : ''}`, {
-    method: 'POST',
-    headers: { Authorization: token },
+async function createPilgrim(token) {
+  const r = await api('POST', '/api/collections/users/records', token, {
+    email: `ret-user-${uid()}@example.com`,
+    password: 'x'.repeat(12),
+    passwordConfirm: 'x'.repeat(12),
+    role: 'user',
+    name: 'Jan Retencyjny',
   })
-  return { status: response.status, body: await response.json() }
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  return r.body
 }
 
-async function list(token, collection, filter = '') {
-  const query = filter ? `?filter=${encodeURIComponent(filter)}&perPage=200` : '?perPage=200'
-  const response = await fetch(`${base}/api/collections/${collection}/records${query}`, {
-    headers: { Authorization: token },
+async function createParticipant(token, pilgrimageId, userId) {
+  const r = await api('POST', '/api/collections/participants/records', token, {
+    pilgrimage: pilgrimageId,
+    user: userId || '',
+    first_name: 'Jan',
+    last_name: 'Retencyjny',
+    email: `ret-${uid()}@example.com`,
+    phone: '500100100',
+    pesel: '44051401359',
+    health_notes: 'Alergia (fikcja)',
+    status: 'confirmed',
+    consent_processing: true,
+    consent_health: true,
+    consent_version: '2026-10-11-v1',
   })
-  return response.json()
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  return r.body
 }
 
-const oldDate = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString()
+async function createPushSubscription(token, userId, pilgrimageId) {
+  const r = await api('POST', '/api/collections/push_subscriptions/records', token, {
+    user: userId,
+    pilgrimage: pilgrimageId,
+    endpoint: `https://push.example.com/sub/${uid()}`,
+    p256dh: 'p256dh-test-value',
+    auth: 'auth-test-value',
+  })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  return r.body
+}
 
-test('R-03: raport przed usunięciem i 30 dni karencji', async () => {
+const runRetention = (token, execute) =>
+  api('POST', `/api/ordynariat/retention/run${execute ? '?execute=1' : ''}`, token)
+
+const exists = async (token, collection, id) =>
+  (await api('GET', `/api/collections/${collection}/records/${id}`, token)).status === 200
+
+test('czystka: pielgrzymka zakończona 15 dni temu traci uczestników, konta i subskrypcje', async () => {
   const admin = await superToken(base)
-  const tag = uid()
-  const pilgrimage = await makePilgrimageApi(base, admin, {
-    end_date: oldDate,
-    retention_months: 12,
-    status: 'published',
-  })
-  const participant = await createParticipant(admin, pilgrimage.id, `ret-${tag}@example.com`)
+  const pilgrimage = await makePilgrimageApi(base, admin, { end_date: daysAgo(15), retention_months: 0 })
+  const pilgrim = await createPilgrim(admin)
+  const participant = await createParticipant(admin, pilgrimage.id, pilgrim.id)
+  const sub = await createPushSubscription(admin, pilgrim.id, pilgrimage.id)
 
-  const first = await runRetention(admin, true)
-  assert.equal(first.status, 200, JSON.stringify(first.body))
-  assert.ok(first.body.reportId)
-  assert.ok(first.body.recordCount >= 1)
+  // Bez execute=1 to tylko podgląd zakresu - nic nie znika.
+  const preview = await runRetention(admin, false)
+  assert.equal(preview.status, 200, JSON.stringify(preview.body))
+  assert.ok(preview.body.scope.pilgrimageIds.includes(pilgrimage.id), JSON.stringify(preview.body))
+  assert.ok(await exists(admin, 'participants', participant.id), 'podgląd niczego nie usuwa')
 
-  // Przed upływem karencji nic nie znika.
-  const stillThere = await fetch(`${base}/api/collections/participants/records/${participant.id}`, {
-    headers: { Authorization: admin },
-  })
-  assert.equal(stillThere.status, 200)
+  const run = await runRetention(admin, true)
+  assert.equal(run.status, 200, JSON.stringify(run.body))
+  assert.ok(run.body.executed.participants >= 1, JSON.stringify(run.body))
+  assert.equal(
+    await exists(admin, 'participants', participant.id),
+    false,
+    'uczestnik (PESEL, zdrowie) usunięty',
+  )
+  assert.equal(await exists(admin, 'users', pilgrim.id), false, 'konto pielgrzyma usunięte')
+  assert.equal(await exists(admin, 'push_subscriptions', sub.id), false, 'subskrypcja push usunięta')
 
-  // Symulujemy upływ 30 dni: raport staje się wymagalny.
-  const patch = await fetch(`${base}/api/collections/retention_reports/records/${first.body.reportId}`, {
-    method: 'PATCH',
-    headers: { Authorization: admin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ planned_for: '2020-01-01T00:00:00.000Z' }),
-  })
-  assert.equal(patch.status, 200, await patch.text())
-
-  const second = await runRetention(admin, true)
-  assert.equal(second.status, 200, JSON.stringify(second.body))
-  assert.ok(second.body.executed.total >= 1, JSON.stringify(second.body))
-
-  const gone = await fetch(`${base}/api/collections/participants/records/${participant.id}`, {
-    headers: { Authorization: admin },
-  })
-  assert.equal(gone.status, 404)
-
-  const reports = await list(admin, 'retention_reports')
-  const executed = reports.items.filter((row) => row.id === first.body.reportId)[0]
-  assert.equal(executed.status, 'executed')
-  assert.ok(executed.executed_at)
-
-  const logs = await list(admin, 'access_logs', "action = 'delete_data'")
-  assert.ok(logs.items.some((row) => row.record_count >= 1))
+  const logs = await api(
+    'GET',
+    `/api/collections/access_logs/records?perPage=200&filter=${encodeURIComponent("action = 'delete_data'")}`,
+    admin,
+  )
+  assert.ok(
+    logs.body.items.some((row) => row.record_count >= 1),
+    'czystka zostawia wpis delete_data',
+  )
 })
 
-test('R-03: ponowne uruchomienie nie tworzy drugiego raportu (idempotencja)', async () => {
+test('NEGATYWNY: pielgrzymka zakończona 13 dni temu zostaje nietknięta', async () => {
   const admin = await superToken(base)
-  const first = await runRetention(admin, false)
-  assert.equal(first.status, 200, JSON.stringify(first.body))
-  const before = await list(admin, 'retention_reports')
-  const second = await runRetention(admin, false)
-  assert.equal(second.status, 200, JSON.stringify(second.body))
-  const after = await list(admin, 'retention_reports')
-  assert.equal(after.totalItems, before.totalItems)
-  assert.equal(second.body.created, false)
+  const pilgrimage = await makePilgrimageApi(base, admin, { end_date: daysAgo(13), retention_months: 0 })
+  const pilgrim = await createPilgrim(admin)
+  const participant = await createParticipant(admin, pilgrimage.id, pilgrim.id)
+
+  const run = await runRetention(admin, true)
+  assert.equal(run.status, 200, JSON.stringify(run.body))
+  assert.ok(!run.body.scope.pilgrimageIds.includes(pilgrimage.id))
+  assert.ok(await exists(admin, 'participants', participant.id), 'uczestnik zostaje')
+  assert.ok(await exists(admin, 'users', pilgrim.id), 'konto zostaje')
 })
 
-test('R-03: retention_months=24 jest odrzucone i zgłoszone', async () => {
+test('NEGATYWNY: przesunięcie czystki (retention_months=1) chroni pielgrzymkę sprzed 15 dni', async () => {
   const admin = await superToken(base)
-  const pilgrimage = await makePilgrimageApi(base, admin, {
-    end_date: oldDate,
-    retention_months: 24,
-    status: 'published',
-  })
-  void pilgrimage
+  const pilgrimage = await makePilgrimageApi(base, admin, { end_date: daysAgo(15), retention_months: 1 })
+  const participant = await createParticipant(admin, pilgrimage.id)
+
+  const run = await runRetention(admin, true)
+  assert.equal(run.status, 200, JSON.stringify(run.body))
+  assert.ok(await exists(admin, 'participants', participant.id), 'przesunięta czystka nie usuwa')
+})
+
+test('NEGATYWNY: konto zapisane także na trwającą pielgrzymkę zostaje', async () => {
+  const admin = await superToken(base)
+  const old = await makePilgrimageApi(base, admin, { end_date: daysAgo(30), retention_months: 0 })
+  const current = await makePilgrimageApi(base, admin, { end_date: daysAgo(-10), retention_months: 0 })
+  const pilgrim = await createPilgrim(admin)
+  const oldParticipant = await createParticipant(admin, old.id, pilgrim.id)
+  const currentParticipant = await createParticipant(admin, current.id, pilgrim.id)
+
+  const run = await runRetention(admin, true)
+  assert.equal(run.status, 200, JSON.stringify(run.body))
+  assert.equal(await exists(admin, 'participants', oldParticipant.id), false, 'stary zapis usunięty')
+  assert.ok(await exists(admin, 'participants', currentParticipant.id), 'bieżący zapis zostaje')
+  assert.ok(await exists(admin, 'users', pilgrim.id), 'konto z bieżącym zapisem zostaje')
+})
+
+test('przesunięcie > 12 miesięcy jest przycinane i zgłaszane', async () => {
+  const admin = await superToken(base)
+  await makePilgrimageApi(base, admin, { end_date: daysAgo(15), retention_months: 24 })
   const result = await runRetention(admin, false)
   assert.equal(result.status, 200)
   assert.match(result.body.warnings.join(' '), /24/)
 })
 
-test('R-03 NEGATYWNY: rekord spoza raportu nie jest usuwany', async () => {
-  const admin = await superToken(base)
-  const pilgrimage = await makePilgrimageApi(base, admin, {
-    end_date: oldDate,
-    retention_months: 12,
-    status: 'published',
-  })
-  const first = await runRetention(admin, false)
-  const newcomer = await createParticipant(admin, pilgrimage.id, `ret-new-${uid()}@example.com`)
-  const patch = await fetch(`${base}/api/collections/retention_reports/records/${first.body.reportId}`, {
-    method: 'PATCH',
-    headers: { Authorization: admin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ planned_for: '2020-01-01T00:00:00.000Z' }),
-  })
-  assert.equal(patch.status, 200)
-  await runRetention(admin, true)
-  // Nowy rekord nie był w scope_json żadnego raportu - musi pozostać.
-  const response = await fetch(`${base}/api/collections/participants/records/${newcomer.id}`, {
-    headers: { Authorization: admin },
-  })
-  assert.equal(response.status, 200)
+test('NEGATYWNY: retencję uruchamia tylko superadministrator', async () => {
+  const response = await fetch(`${base}/api/ordynariat/retention/run`, { method: 'POST' })
+  assert.equal(response.status, 403)
 })

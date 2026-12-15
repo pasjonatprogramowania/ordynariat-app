@@ -130,29 +130,37 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/*
+ * Cel dotykowy 44x44 px (AGENTS § 14) jest na przycisku, nie na rysunku: rysunek
+ * jest o połowę mniejszy (issue #435), a obszar kliknięcia ma co najmniej 44 px.
+ */
 .utd-chord-diagram-hit {
+  min-width: 44px;
   min-height: 44px;
 }
 /*
  * Responsywność: svguitar nie ma opcji width/height (ChordSettings ich nie
  * definiuje, a rozmiar SVG jest liczony z układu strun/progów), więc skalowanie
- * odbywa się w CSS. Item ma `width: 100%` z płynnym `max-width`, dzięki czemu
- * wiersz diagramów w SongView (`row q-gutter-md`) zawija się: na 360 px
- * mieszczą się co najmniej 2 kolumny, na szerszych więcej. SVG wypełnia
- * wrapper (`width: 100%`), a `height: auto` zachowuje proporcje diagramu.
- * Proporcje gitara/ukulele 4:3 utrzymują ograniczenia max-width (96/72 px).
+ * odbywa się w CSS. Element diagramu ma `width: 100%` i `max-width` nie mniejszy
+ * niż cel dotykowy, dzięki czemu wiersz w SongView (`row q-gutter-md`) zawija
+ * się i jest wyśrodkowany. Rysunek ma własny `max-width`: gitara 28-48 px,
+ * ukulele 21-36 px (dotychczas 56-96 i 42-72 px). SVG wypełnia wrapper
+ * (`width: 100%`), a `height: auto` zachowuje proporcje diagramu.
  */
 .utd-chord-diagram-item {
   width: 100%;
-  max-width: clamp(56px, 18vw, 96px);
+  max-width: clamp(44px, 9vw, 48px);
 }
 .utd-chord-diagram-item--ukulele {
-  max-width: clamp(42px, 13.5vw, 72px);
+  max-width: 44px;
 }
 .utd-chord-diagram {
   width: 100%;
-  max-width: 100%;
+  max-width: clamp(28px, 9vw, 48px);
   margin: 0 auto;
+}
+.utd-chord-diagram-item--ukulele .utd-chord-diagram {
+  max-width: clamp(21px, 6.75vw, 36px);
 }
 .utd-chord-diagram :deep(svg) {
   display: block;

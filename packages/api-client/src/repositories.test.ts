@@ -8,6 +8,8 @@ import {
   EventsRepository,
   FavoritesRepository,
   FeedbackRepository,
+  GroupsRepository,
+  MapRoutesRepository,
   NewsRepository,
   ParticipantsRepository,
   PeopleRepository,
@@ -568,6 +570,37 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
     if (result.ok) {
       expect(result.stale).toBe(true)
       expect(result.data.items.map((item) => item.slug)).toEqual(['piesn-o-drodze'])
+    }
+  })
+
+  it('wyszukiwanie offline znajduje frazę przez przecinek i koniec wersu, jak serwer', async () => {
+    installFetch(() =>
+      pageBody([
+        songRecord({
+          id: 's-stanal',
+          slug: 'pan-kiedys',
+          title: 'Pan kiedyś',
+          lines: [
+            { text: 'Pan kiedyś stanął,', chords: '' },
+            { text: 'nad brzegiem jeziora', chords: '' },
+          ],
+        }),
+      ]),
+    )
+    const songs = new SongsRepository(client())
+    const warm = await songs.page('p1', { page: 1, perPage: 30 })
+    expect(warm.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    const result = await songs.page('p1', { page: 1, perPage: 30, search: 'stanął nad' })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.stale).toBe(true)
+      expect(result.data.items.map((item) => item.slug)).toEqual(['pan-kiedys'])
     }
   })
 })
@@ -1178,5 +1211,31 @@ describe('drive_links', () => {
     if (result.ok) expect(result.data).toHaveLength(201)
     expect(calls).toHaveLength(2)
     expect(new URL(calls[1]?.url ?? '').searchParams.get('page')).toBe('2')
+  })
+})
+
+describe('domyślne sortowanie po sort_order (#500)', () => {
+  it('dodaje domyślny sort po sort_order i pozwala go nadpisać', async () => {
+    const { calls } = installFetch(() => listBody([]))
+    const pb = client()
+
+    await new SongsRepository(pb).page('p1')
+    await new PrayersRepository(pb).page('p1')
+    await new EventsRepository(pb).list('p1')
+    await new MapRoutesRepository(pb).list('p1')
+    await new PeopleRepository(pb).list('p1')
+    await new GroupsRepository(pb).list('p1')
+    await new SongsRepository(pb).page('p1', { sort: 'title' })
+
+    const sorts = calls.map((call) => new URL(call.url).searchParams.get('sort'))
+    expect(sorts).toEqual([
+      'sort_order,title',
+      'sort_order,title',
+      'sort_order,starts_at',
+      'sort_order,name',
+      'sort_order,name',
+      'sort_order,name',
+      'title',
+    ])
   })
 })

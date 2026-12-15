@@ -195,7 +195,7 @@ test('negatywny: odczyt .age bez klucza i restore bez klucza kończą się błę
   assert.ok(!r.stderr.includes('nie-ma-klucza'), 'ścieżka klucza nie wycieka do błędu')
 })
 
-test('retention: --dry-run nie usuwa, pełny przebieg zostawia 7/4/12', () => {
+test('retention: --dry-run nie usuwa, pełny przebieg zostawia kopie z ostatnich 14 dni', () => {
   const dest = tempDir('ord-ret-')
   // Fixture: 30 dni 2026-09-26..2026-10-25; 10-01 (czw) monthly, poniedziałki weekly.
   for (let i = 0; i < 30; i++) {
@@ -211,33 +211,38 @@ test('retention: --dry-run nie usuwa, pełny przebieg zostawia 7/4/12', () => {
   assert.equal(dry.status, 0, `dry-run: ${dry.stdout} ${dry.stderr}`)
   assert.equal(readdirSync(dest).filter((f) => f.endsWith('.tar.gz.age')).length, 30, 'dry-run nic nie usuwa')
   const planned = dry.stdout.split('\n').filter((l) => l.startsWith('DELETE')).length
-  assert.equal(planned, 18, `plan usuwa 18 starych daily, jest: ${planned}`)
+  assert.equal(planned, 16, `plan usuwa 16 kopii starszych niż 14 dni, jest: ${planned}`)
 
   const real = runBash(RETENTION_SH, ['--now', '2026-10-25', '--dest', dest])
   assert.equal(real.status, 0, `retention: ${real.stdout} ${real.stderr}`)
-  assert.match(real.stdout, /retention OK kept=12 deleted=18/)
+  assert.match(real.stdout, /retention OK kept=14 deleted=16/)
   const rest = readdirSync(dest).filter((f) => f.endsWith('.tar.gz.age'))
-  assert.equal(rest.length, 12)
-  assert.equal(rest.filter((f) => f.includes('-daily.')).length, 7)
-  assert.equal(rest.filter((f) => f.includes('-weekly.')).length, 4)
-  assert.equal(rest.filter((f) => f.includes('-monthly.')).length, 12 - 7 - 4)
+  assert.equal(rest.length, 14)
+  assert.equal(
+    rest.filter((f) => f.includes('-monthly.')).length,
+    0,
+    'kopia miesięczna nie przedłuża retencji',
+  )
   assert.ok(existsSync(join(dest, 'notatki.txt')), 'plik spoza wzorca nietknięty')
-  assert.ok(!existsSync(join(dest, 'backup-2026-09-26_1200-daily.tar.gz.age')), 'stary daily usunięty')
-  assert.ok(existsSync(join(dest, 'backup-2026-10-25_1200-daily.tar.gz.age')), 'najnowszy daily zostaje')
-  assert.ok(existsSync(join(dest, 'backup-2026-10-01_1200-monthly.tar.gz.age')), 'monthly zostaje')
+  assert.ok(
+    !existsSync(join(dest, 'backup-2026-10-11_1200-daily.tar.gz.age')),
+    'kopia sprzed 14 dni usunięta',
+  )
+  assert.ok(existsSync(join(dest, 'backup-2026-10-12_1200-weekly.tar.gz.age')), 'kopia sprzed 13 dni zostaje')
+  assert.ok(existsSync(join(dest, 'backup-2026-10-25_1200-daily.tar.gz.age')), 'najnowsza kopia zostaje')
 
-  const full = runBash(RETENTION_SH, ['--dest', dest], {
-    env: { ...process.env, RETENTION_REQUIRE_FULL: '1' },
+  const full = runBash(RETENTION_SH, ['--now', '2026-10-25', '--dest', dest], {
+    env: bashEnv({ RETENTION_REQUIRE_FULL: '1' }),
   })
-  assert.equal(full.status, 0, 'pełne kategorie + REQUIRE_FULL => 0')
+  assert.equal(full.status, 0, 'świeże kopie + REQUIRE_FULL => 0')
 
   const dest2 = tempDir('ord-ret2-')
   for (const n of ['2026-10-23', '2026-10-24', '2026-10-25'])
     writeFileSync(join(dest2, `backup-${n}_1200-daily.tar.gz.age`), 'fikcja')
-  const viol = runBash(RETENTION_SH, ['--dest', dest2], {
-    env: { ...process.env, RETENTION_REQUIRE_FULL: '1' },
+  const viol = runBash(RETENTION_SH, ['--now', '2026-12-01', '--dest', dest2], {
+    env: bashEnv({ RETENTION_REQUIRE_FULL: '1' }),
   })
-  assert.equal(viol.status, 2, `brak kategorii + REQUIRE_FULL => 2, jest: ${viol.status}`)
+  assert.equal(viol.status, 2, `brak świeżej kopii + REQUIRE_FULL => 2, jest: ${viol.status}`)
   assert.equal(
     readdirSync(dest2).filter((f) => f.endsWith('.age')).length,
     3,
@@ -251,7 +256,7 @@ test('retention: etykieta w nazwie nie chroni pliku przed rotacją', () => {
     const ymd = `2026-10-0${day}`
     writeFileSync(join(dest, `backup-${ymd}_1200-daily-przed-migracja.tar.gz.age`), 'fikcja')
   }
-  const r = runBash(RETENTION_SH, ['--dest', dest])
+  const r = runBash(RETENTION_SH, ['--now', '2026-10-16', '--dest', dest])
   assert.equal(r.status, 0, `retention: ${r.stdout} ${r.stderr}`)
   assert.match(r.stdout, /kept=7 deleted=2/)
   assert.ok(!existsSync(join(dest, 'backup-2026-10-01_1200-daily-przed-migracja.tar.gz.age')))

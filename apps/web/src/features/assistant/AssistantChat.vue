@@ -222,7 +222,7 @@ const onWheel = (e: WheelEvent): void => {
           {{ props.emptyHint || (local ? t('assistant.emptyLocal') : t('assistant.emptyOpenRouter')) }}
         </p>
       </div>
-      <AssistantMessages v-else :messages="visible" />
+      <AssistantMessages v-else :messages="visible" :local="local" />
     </div>
     <div v-if="busy" class="assistant-chat__status" data-testid="assistant-status">
       <q-spinner color="primary" size="20px" aria-hidden="true" />
@@ -487,6 +487,13 @@ const onWheel = (e: WheelEvent): void => {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+}
+/* Na wąskim ekranie dolna nawigacja (lt-md, ok. 56 px) zakrywa dół listy. Dopełnienie z zapasem i pasek
+   bezpieczeństwa pozwalają przewinąć ostatnią pozycję, np. „Otwórz stronę”, ponad nawigację (#448). */
+@media (max-width: 1023.98px) {
+  .assistant-chat__scroll {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
 }
 /* Jeden wiersz nad polem pytania; na wąskim ekranie przewija się w poziomie. */
 .assistant-chat__suggestions {

@@ -22,19 +22,28 @@ if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
     exit 1
 fi
 if [ "$APP_ENV_NORM" = "production" ]; then
-    for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM; do
+    for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM PB_ADMIN_PASSWORD; do
         eval "value=\${$var:-}"
         if [ -z "$value" ]; then
             echo "[entrypoint] BŁĄD: $var jest wymagane w produkcji." >&2
             exit 1
         fi
         case "$value" in
-            *zmien-mnie*|ordynariat-dev-pepper)
+            *zmien-mnie*|ordynariat-dev-pepper|changeme|password)
                 echo "[entrypoint] BŁĄD: $var zawiera wartość deweloperską." >&2
                 exit 1
                 ;;
         esac
     done
+    # #402: hasło superadmina ma min. 16 znaków i nie może być adresem e-mail.
+    if [ "${#PB_ADMIN_PASSWORD}" -lt 16 ]; then
+        echo "[entrypoint] BŁĄD: PB_ADMIN_PASSWORD musi mieć co najmniej 16 znaków." >&2
+        exit 1
+    fi
+    if [ "$PB_ADMIN_PASSWORD" = "${PB_ADMIN_EMAIL:-}" ]; then
+        echo "[entrypoint] BŁĄD: PB_ADMIN_PASSWORD nie może być takie samo jak PB_ADMIN_EMAIL." >&2
+        exit 1
+    fi
     case "${MAIL_FROM:-}" in
         *@example.com|*@example.org)
             echo "[entrypoint] BŁĄD: MAIL_FROM nie może używać domeny example.com/example.org." >&2
@@ -42,6 +51,42 @@ if [ "$APP_ENV_NORM" = "production" ]; then
             ;;
     esac
 fi
+
+# (0b) CORS API (#258). PocketBase bez --origins odpowiada `*`. W produkcji
+# dozwolony jest tylko publiczny adres aplikacji (same-origin za Caddy) oraz
+# origin WebView Cordovy w release (ADR-0032, src-cordova/config.xml).
+# Środowiska dev (development/local/test) zostają bez zmian.
+CORDOVA_ORIGIN=https://localhost
+
+# Wypisuje origin (schemat://host[:port]) z APP_ADDRESS. Bez schematu: https.
+# Zwraca niezerowy kod dla pustego lub nieobsługiwanego adresu.
+app_origin() {
+    case "${APP_ADDRESS:-}" in
+        *://*) scheme=${APP_ADDRESS%%://*}; rest=${APP_ADDRESS#*://} ;;
+        "") return 1 ;;
+        *) scheme=https; rest=$APP_ADDRESS ;;
+    esac
+    case "$scheme" in
+        http|https) ;;
+        *) return 1 ;;
+    esac
+    host=${rest%%/*}
+    [ -n "$host" ] || return 1
+    printf '%s://%s\n' "$scheme" "$host"
+}
+
+CORS_FLAG=""
+case "$APP_ENV_NORM" in
+    development|local|test) ;;
+    *)
+        if ! APP_ORIGIN=$(app_origin); then
+            echo "[entrypoint] BŁĄD: nie da się wyliczyć originu z APP_ADDRESS='${APP_ADDRESS:-}' (oczekiwano https://domena)." >&2
+            exit 1
+        fi
+        CORS_FLAG="--origins=$APP_ORIGIN,$CORDOVA_ORIGIN"
+        echo "[entrypoint] CORS: PocketBase $CORS_FLAG"
+        ;;
+esac
 
 PB_BIN=/pb/pocketbase
 DATA_DIR=/pb/pb_data
@@ -70,7 +115,7 @@ echo "[entrypoint] migracje: plików w obrazie: $COUNT - stosowanie..."
 "$PB_BIN" migrate up --dir="$DATA_DIR" --migrationsDir="$MIGRATIONS_DIR" --encryptionEnv=PB_ENCRYPTION_KEY
 echo "[entrypoint] migracje zastosowane."
 
-SERVE_ARGS="serve --http=0.0.0.0:8090 --dir=$DATA_DIR --migrationsDir=$MIGRATIONS_DIR --hooksDir=$HOOKS_DIR --encryptionEnv=PB_ENCRYPTION_KEY"
+SERVE_ARGS="serve --http=0.0.0.0:8090 --dir=$DATA_DIR --migrationsDir=$MIGRATIONS_DIR --hooksDir=$HOOKS_DIR --encryptionEnv=PB_ENCRYPTION_KEY $CORS_FLAG"
 
 # (c) Tymczasowe API dla seeda i importu treści.
 start_temp_server() {

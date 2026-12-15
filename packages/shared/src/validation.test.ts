@@ -225,7 +225,7 @@ describe('formularze organizatora', () => {
     expect(pilgrimageFormSchema.safeParse(pilgrimage).success).toBe(true)
   })
 
-  it('uzupełnia brakujące collectPesel/retentionMonths defaultami (false/12)', () => {
+  it('uzupełnia brakujące collectPesel/retentionMonths defaultami (false/0)', () => {
     const bezPolityki: Record<string, unknown> = { ...pilgrimage }
     delete bezPolityki.collectPesel
     delete bezPolityki.retentionMonths
@@ -233,7 +233,7 @@ describe('formularze organizatora', () => {
     expect(result.success).toBe(true)
     if (!result.success) return
     expect(result.data.collectPesel).toBe(false)
-    expect(result.data.retentionMonths).toBe(12)
+    expect(result.data.retentionMonths).toBe(0)
   })
 
   it('przepuszcza jawne wartości collectPesel/retentionMonths', () => {

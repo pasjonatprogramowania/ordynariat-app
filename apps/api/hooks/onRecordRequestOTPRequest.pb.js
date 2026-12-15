@@ -214,62 +214,70 @@ onRecordRequestOTPRequest((e) => {
   // 2. Limity (B-08): licznikiem są wiersze email_messages (template otp).
   //    Porównanie dat robi baza (kolumna created, UTC) — format daty MUSI mieć
   //    spację zamiast 'T' (tak zapisuje PB), inaczej porównanie leksykalne kłamie.
+  //    #289: sprawdzenie i zapis licznika (krok 3) idą w JEDNEJ transakcji.
+  //    Transakcje PocketBase używają jednego połączenia zapisu, więc równoległe
+  //    żądania wykonują ten blok po kolei i każde widzi wiersze poprzednich
+  //    (bez tego N równoległych żądań widziało „brak wysyłki” i przechodziło).
   const pbDate = (ms) => new Date(ms).toISOString().replace('T', ' ')
   const since60 = pbDate(nowMs - cooldownSeconds() * 1000)
-  let recent = []
-  try {
-    recent = $app.findRecordsByFilter(
-      'email_messages',
-      "to = {:email} && created > {:since} && template = 'otp'",
-      '-created',
-      1,
-      0,
-      { email: email, since: since60 },
-    )
-  } catch (err) {
-    recent = []
-  }
-  if (recent && recent.length > 0) {
-    const leftSec = cooldownSeconds() - (nowMs - createdMs(recent[0])) / 1000
-    throw new ApiError(
-      429,
-      'Odczekaj ' +
-        waitText(leftSec) +
-        ' i poproś o nowy kod. Możesz też użyć kodu z poprzedniej wiadomości.',
-    )
-  }
   const sinceHour = pbDate(nowMs - 3600 * 1000)
   let hourly = []
+  let blockedMessage = ''
   try {
-    hourly = $app.findRecordsByFilter(
-      'email_messages',
-      "to = {:email} && created > {:since} && template = 'otp'",
-      'created',
-      maxPerHour() + 1,
-      0,
-      { email: email, since: sinceHour },
-    )
-  } catch (err) {
-    hourly = []
-  }
-  if (hourly && hourly.length >= maxPerHour()) {
-    const freeAt = createdMs(hourly[hourly.length - maxPerHour()]) + 3600 * 1000
-    throw new ApiError(429, 'Odczekaj ' + waitText((freeAt - nowMs) / 1000) + ' i poproś o nowy kod.')
-  }
+    $app.runInTransaction((txApp) => {
+      let recent = []
+      try {
+        recent = txApp.findRecordsByFilter(
+          'email_messages',
+          "to = {:email} && created > {:since} && template = 'otp'",
+          '-created',
+          1,
+          0,
+          { email: email, since: since60 },
+        )
+      } catch (err) {
+        recent = []
+      }
+      if (recent && recent.length > 0) {
+        const leftSec = cooldownSeconds() - (nowMs - createdMs(recent[0])) / 1000
+        blockedMessage =
+          'Odczekaj ' +
+          waitText(leftSec) +
+          ' i poproś o nowy kod. Możesz też użyć kodu z poprzedniej wiadomości.'
+        return
+      }
+      try {
+        hourly = txApp.findRecordsByFilter(
+          'email_messages',
+          "to = {:email} && created > {:since} && template = 'otp'",
+          'created',
+          maxPerHour() + 1,
+          0,
+          { email: email, since: sinceHour },
+        )
+      } catch (err) {
+        hourly = []
+      }
+      if (hourly && hourly.length >= maxPerHour()) {
+        const freeAt = createdMs(hourly[hourly.length - maxPerHour()]) + 3600 * 1000
+        blockedMessage = 'Odczekaj ' + waitText((freeAt - nowMs) / 1000) + ' i poproś o nowy kod.'
+        return
+      }
 
-  // 3. Wiersz licznika PRZED wysyłką (liczy się nawet awaria SMTP).
-  try {
-    const counter = new Record($app.findCollectionByNameOrId('email_messages'), {
-      to: email,
-      template: 'otp',
-      status: 'queued',
-      attempts: 0,
+      // 3. Wiersz licznika PRZED wysyłką (liczy się nawet awaria SMTP).
+      const counter = new Record(txApp.findCollectionByNameOrId('email_messages'), {
+        to: email,
+        template: 'otp',
+        status: 'queued',
+        attempts: 0,
+      })
+      txApp.save(counter)
     })
-    $app.save(counter)
   } catch (err) {
     // Brak wiersza nie blokuje logowania; limit zadziała przy kolejnym żądaniu.
     console.log('OTP counter zapis nieudany dla ' + maskEmail(email))
   }
+  if (blockedMessage) throw new ApiError(429, blockedMessage)
 
   // 3b. Monitoring nadużycia (R-08): 15 żądań kodu dla jednego adresu w godzinie
   // to sygnał nadużycia. Zdarzenie nie zawiera kodu ani pełnego adresu (R-05).
