@@ -258,18 +258,18 @@ test('#push subskrypcja nie może wskazywać obcej pielgrzymki', async () => {
   const foreign = await api('POST', '/api/collections/push_subscriptions/records', userA.token, {
     user: userA.id,
     pilgrimage: pgB.id,
-    endpoint: `https://push.example.org/sub/${uid()}`,
-    p256dh: 'p256dh-test',
-    auth: 'auth-test',
+    endpoint: `https://fcm.googleapis.com/fcm/send/${uid()}`,
+    p256dh: 'BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq',
+    auth: 'k7Qm2k7Qm2k7Qm2k7Qm2xY',
   })
   assert.ok([400, 403, 404].includes(foreign.status), `obca pielgrzymka: ${foreign.status}`)
 
   const own = await api('POST', '/api/collections/push_subscriptions/records', userA.token, {
     user: userA.id,
     pilgrimage: pgA.id,
-    endpoint: `https://push.example.org/sub/${uid()}`,
-    p256dh: 'p256dh-test',
-    auth: 'auth-test',
+    endpoint: `https://fcm.googleapis.com/fcm/send/${uid()}`,
+    p256dh: 'BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq',
+    auth: 'k7Qm2k7Qm2k7Qm2k7Qm2xY',
   })
   assert.equal(own.status, 200, JSON.stringify(own.body))
 })

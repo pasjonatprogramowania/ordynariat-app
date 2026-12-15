@@ -2,6 +2,9 @@
 console.log('HOOKLOAD chatDirectory.pb.js')
 
 routerAdd('GET', '/api/ordynariat/chat/directory', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var dirLib = require(__hooks + '/lib/chatDirectory.js')
   var info = null
@@ -29,6 +32,9 @@ routerAdd('GET', '/api/ordynariat/chat/directory', (e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/direct', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var dirLib = require(__hooks + '/lib/chatDirectory.js')
   var info = null
@@ -135,6 +141,9 @@ routerAdd('POST', '/api/ordynariat/chat/direct', (e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/rooms/{id}/share-history', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var info = null
   try {

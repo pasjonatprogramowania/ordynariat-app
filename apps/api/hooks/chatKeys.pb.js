@@ -70,6 +70,9 @@ onRecordCreateRequest((e) => {
 // Członek pokoju dostaje: bieżącą wersję, czy potrzebna rotacja oraz listę członków
 // z kluczem publicznym i wersjami, które już posiadają (żeby wiedzieć komu opakować klucz).
 routerAdd('GET', '/api/ordynariat/chat/rooms/{id}/keys/status', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var lib = require(__hooks + '/lib/chatE2ee.js')
   var info = null

@@ -765,9 +765,9 @@
     "body": {
       "user": "$USER_ID",
       "pilgrimage": "$PILGRIMAGE_ID",
-      "endpoint": "https://push.example.com/subskrypcja-testowa",
-      "p256dh": "testowy-klucz-p256dh",
-      "auth": "testowy-sekret-auth"
+      "endpoint": "https://fcm.googleapis.com/fcm/send/subskrypcja-testowa",
+      "p256dh": "BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq",
+      "auth": "k7Qm2k7Qm2k7Qm2k7Qm2xY"
     },
     "expectedStatus": 200
   },

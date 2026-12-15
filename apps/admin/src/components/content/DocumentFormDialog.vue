@@ -17,20 +17,15 @@ const { t } = useI18n()
 const context = useAdminContextStore()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   document?: PilgrimageDocument | null
 }>()
 
+const open = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
 
 const isEdit = computed(() => Boolean(props.document))
 
@@ -59,7 +54,7 @@ const onFilePicked = (value: File | File[] | null): void => {
 }
 
 watch(
-  () => [props.modelValue, props.document] as const,
+  () => [open.value, props.document] as const,
   ([isOpen]) => {
     if (!isOpen) return
     const doc = props.document
