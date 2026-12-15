@@ -56,7 +56,7 @@ test('plik czatu jest chroniony: anonimowy dostęp kończy się 404', async () =
       phone: '500100100',
       status: 'confirmed',
       consent_processing: true,
-      consent_version: '2026-10-11-v1',
+      consent_version: '2026-12-14-v2',
     }),
   })
   assert.equal(participantRes.status, 200, await participantRes.text())

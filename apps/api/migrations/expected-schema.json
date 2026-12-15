@@ -418,51 +418,6 @@
       "updateRule": null,
       "deleteRule": null
     },
-    "data_requests": {
-      "type": "base",
-      "fields": {
-        "created": "autodate",
-        "due_at": "date",
-        "evidence_url": "url",
-        "kind": "select",
-        "notes": "text",
-        "received_at": "date",
-        "status": "select",
-        "updated": "autodate",
-        "user": "relation"
-      },
-      "indexes": [
-        "CREATE INDEX `idx_data_requests_status_due` ON `data_requests` (`status`, `due_at`)",
-        "CREATE INDEX `idx_data_requests_user` ON `data_requests` (`user`)"
-      ],
-      "listRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && user.assigned_pilgrimage = @request.auth.assigned_pilgrimage)",
-      "viewRule": "@request.auth.is_superadmin = true || user = @request.auth.id || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && user.assigned_pilgrimage = @request.auth.assigned_pilgrimage)",
-      "createRule": null,
-      "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && user.assigned_pilgrimage = @request.auth.assigned_pilgrimage)",
-      "deleteRule": null
-    },
-    "deletion_tokens": {
-      "type": "base",
-      "fields": {
-        "attempts": "number",
-        "code_hash": "text",
-        "confirmed": "bool",
-        "created": "autodate",
-        "expires_at": "date",
-        "token_hash": "text",
-        "updated": "autodate",
-        "user": "relation"
-      },
-      "indexes": [
-        "CREATE INDEX `idx_deletion_tokens_user` ON `deletion_tokens` (`user`)",
-        "CREATE UNIQUE INDEX `idx_deletion_tokens_hash` ON `deletion_tokens` (`token_hash`)"
-      ],
-      "listRule": null,
-      "viewRule": null,
-      "createRule": null,
-      "updateRule": null,
-      "deleteRule": null
-    },
     "drive_links": {
       "type": "base",
       "fields": {
@@ -740,7 +695,6 @@
         "consent_custom_type": "text",
         "consent_health": "bool",
         "consent_image": "bool",
-        "consent_ip_hash": "text",
         "consent_processing": "bool",
         "consent_source": "select",
         "consent_version": "text",
@@ -1045,31 +999,6 @@
       "createRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && category.pilgrimage = @request.auth.assigned_pilgrimage)",
       "updateRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && category.pilgrimage = @request.auth.assigned_pilgrimage) || @request.auth.collectionName = \"media_worker\"",
       "deleteRule": "@request.auth.is_superadmin = true || (@request.auth.role = \"admin\" && @request.auth.assigned_pilgrimage != \"\" && category.pilgrimage = @request.auth.assigned_pilgrimage)"
-    },
-    "retention_reports": {
-      "type": "base",
-      "fields": {
-        "anonymized_count": "number",
-        "created": "autodate",
-        "executed_at": "date",
-        "executed_by": "text",
-        "planned_for": "date",
-        "record_count": "number",
-        "scope_hash": "text",
-        "scope_json": "json",
-        "status": "select",
-        "updated": "autodate"
-      },
-      "indexes": [
-        "CREATE INDEX `idx_retention_reports_planned` ON `retention_reports` (`planned_for`)",
-        "CREATE INDEX `idx_retention_reports_status` ON `retention_reports` (`status`)",
-        "CREATE UNIQUE INDEX `idx_retention_reports_hash` ON `retention_reports` (`scope_hash`)"
-      ],
-      "listRule": "@request.auth.is_superadmin = true",
-      "viewRule": "@request.auth.is_superadmin = true",
-      "createRule": null,
-      "updateRule": "@request.auth.is_superadmin = true",
-      "deleteRule": null
     },
     "security_events": {
       "type": "base",

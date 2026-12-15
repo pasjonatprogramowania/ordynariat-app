@@ -286,4 +286,61 @@ describe('SignupView', () => {
     expect(errors.length).toBeGreaterThan(0)
     expect(scrollToElement).toHaveBeenCalledWith(errors[0]!.element, expect.any(Number))
   })
+
+  it('błąd formatu telefonu jest po polsku, bez surowego klucza i18n', async () => {
+    const wrapper = await mountView()
+
+    await fillRequired(wrapper, 'jan@example.com')
+    await wrapper.get('input[name="phone"]').setValue('123')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Podaj numer telefonu')
+    expect(wrapper.text()).not.toContain('validation.phone')
+    expect(repos.participants.create).not.toHaveBeenCalled()
+  })
+
+  it('błąd listy pielgrzymek daje ponowienie zamiast komunikatu o braku pielgrzymek', async () => {
+    repos.pilgrimages.publicSignupOptions.mockResolvedValue({
+      ok: false,
+      error: { kind: 'network', message: 'Boom', status: 500, retryable: true },
+    })
+    const wrapper = await mountView()
+
+    expect(wrapper.text()).toContain('Boom')
+    expect(wrapper.text()).not.toContain('Brak dostępnych pielgrzymek')
+    const retry = wrapper.get('[data-testid="signup-retry"]')
+
+    repos.pilgrimages.publicSignupOptions.mockResolvedValue({ ok: true, data: [openPilgrimage] })
+    await retry.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="registration-form"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Boom')
+  })
+
+  it('błąd zapisu nie pokazuje przycisku ponowienia listy i nie przeładowuje listy', async () => {
+    sessionState.isAuthenticated = true
+    sessionState.userId = 'u1'
+    repos.participants.create.mockResolvedValue({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Forbidden', status: 403, retryable: false },
+    })
+    const wrapper = await mountView()
+
+    await fillRequired(wrapper, 'jan@example.com')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Zapisy na tę pielgrzymkę są zamknięte lub nie masz do niej dostępu.')
+    expect(wrapper.find('[data-testid="signup-retry"]').exists()).toBe(false)
+    expect(repos.pilgrimages.publicSignupOptions).toHaveBeenCalledTimes(1)
+  })
+
+  it('nie dubluje nazwy pielgrzymki, gdy widoczny jest picker', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="signup-pilgrimage"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="signup-pilgrimage-name"]').exists()).toBe(false)
+  })
 })

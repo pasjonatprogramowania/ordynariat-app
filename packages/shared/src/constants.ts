@@ -28,10 +28,7 @@ export const COLLECTIONS = {
   pushSubscriptions: 'push_subscriptions',
   accessLogs: 'access_logs',
   emailMessages: 'email_messages',
-  retentionReports: 'retention_reports',
   securityEvents: 'security_events',
-  dataRequests: 'data_requests',
-  deletionTokens: 'deletion_tokens',
   chatRooms: 'chat_rooms',
   chatMessages: 'chat_messages',
   chatReactions: 'chat_reactions',
@@ -155,10 +152,7 @@ export const DEFAULT_PER_PAGE: Record<string, number> = {
   push_subscriptions: 100,
   access_logs: 100,
   email_messages: 100,
-  retention_reports: 50,
   security_events: 100,
-  data_requests: 100,
-  deletion_tokens: 20,
 }
 
 /** Limit czasu na przesyłanie plików (wideo, audio, PDF, załączniki czatu). */

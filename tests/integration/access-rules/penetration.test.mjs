@@ -16,7 +16,7 @@ const { base, cleanup } = await ensureTestServer({
     OTP_MAX_PER_HOUR: '1000',
     PB_RATE_OTP_PER_HOUR: '1000',
     PB_RATE_AUTH_OTP_PER_HOUR: '1000',
-    CONSENT_VERSION: '2026-10-11-v1',
+    CONSENT_VERSION: '2026-12-14-v2',
   },
 })
 after(() => cleanup())
@@ -43,7 +43,7 @@ const participantPayload = (userId, pilgrimageId, extra = {}) => ({
   email: `pen-${uid()}@example.com`,
   phone: '600100200',
   consent_processing: true,
-  consent_version: '2026-10-11-v1',
+  consent_version: '2026-12-14-v2',
   status: 'pending',
   ...extra,
 })
@@ -183,7 +183,7 @@ test('PEN-05: anonim nie widzi participants, ale może się zapisać przy otwart
     position: 'dowódca plutonu',
     consent_processing: true,
     consent_image: true,
-    consent_version: '2026-10-11-v1',
+    consent_version: '2026-12-14-v2',
   })
   assert.equal(created.status, 200, JSON.stringify(created.body))
 })

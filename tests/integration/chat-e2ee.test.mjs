@@ -57,7 +57,7 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
         email: u.user.email,
         phone: '600100200',
         consent_processing: true,
-        consent_version: '2026-10-11-v1',
+        consent_version: '2026-12-14-v2',
         status,
       })
       assert.equal(p.status, 200, JSON.stringify(p.body))

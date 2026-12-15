@@ -319,26 +319,6 @@
     "expectedStatus": 200
   },
   {
-    "name": "data-requests-list",
-    "method": "GET",
-    "path": "/api/collections/data_requests/records?sort=-received_at&perPage=100",
-    "headers": {
-      "Authorization": "Bearer $TOKEN"
-    },
-    "body": null,
-    "expectedStatus": 200
-  },
-  {
-    "name": "deletion-tokens-list",
-    "method": "GET",
-    "path": "/api/collections/deletion_tokens/records?perPage=10",
-    "headers": {
-      "Authorization": "Bearer $TOKEN"
-    },
-    "body": null,
-    "expectedStatus": 200
-  },
-  {
     "name": "drive-links-list",
     "method": "GET",
     "path": "/api/collections/drive_links/records?filter=pilgrimage%3D%22$PILGRIMAGE_ID%22&perPage=100",
@@ -875,16 +855,6 @@
     "body": {
       "email": "nieznany-czytelnik@example.com"
     },
-    "expectedStatus": 200
-  },
-  {
-    "name": "retention-reports-list",
-    "method": "GET",
-    "path": "/api/collections/retention_reports/records?sort=-planned_for&perPage=100",
-    "headers": {
-      "Authorization": "Bearer $TOKEN"
-    },
-    "body": null,
     "expectedStatus": 200
   },
   {

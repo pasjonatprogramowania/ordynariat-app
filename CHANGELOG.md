@@ -20,8 +20,15 @@ Poprawione, Bezpieczeństwo, Wydajność.
 
 ### Zmienione
 
+- Zgoda na wizerunek jest wymagana do zapisu; treść klauzuli i wersja zgody (`2026-12-14-v2`) zaktualizowane (#456).
 - Serwer odrzuca jawny tekst wiadomości czatu; stare wiadomości są oznaczone „Sprzed szyfrowania”. Powiadomienia push mają ogólną treść „Nowa wiadomość”.
 - Quasar podniesiony do 2.36.0 w aplikacjach i pakiecie UI (#369).
+
+### Poprawione
+
+- Zapis na pielgrzymkę: polskie komunikaty walidacji i przewijanie do pierwszego błędu (#401).
+- Zapis na pielgrzymkę: ponowienie po błędzie listy pielgrzymek i neutralny komunikat kolejki (#401).
+- Zgody przy zapisie: tekst 16 px i link klauzuli 44 px wysokości (#401).
 
 ### Bezpieczeństwo
 

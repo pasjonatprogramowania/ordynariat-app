@@ -109,7 +109,6 @@ describe('mapowanie snake_case -> camelCase', () => {
       consent_image: false,
       consent_version: '2026-01',
       consent_at: '2026-02-01T10:00:00Z',
-      consent_ip_hash: 'hash',
     })
 
     expect(result.ok).toBe(true)

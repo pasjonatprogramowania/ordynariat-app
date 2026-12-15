@@ -28,7 +28,7 @@ test('X-Idempotency-Key: drugi identyczny zapis dostaje 200 z tym samym id, reko
     phone: '500100100',
     status: 'confirmed',
     consent_processing: true,
-    consent_version: '2026-10-11-v1',
+    consent_version: '2026-12-14-v2',
   }
   const key = `idem-key-${uid()}`
   const first = await post('/api/collections/participants/records', admin, body, key)

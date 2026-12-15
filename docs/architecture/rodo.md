@@ -15,7 +15,7 @@
 
 | # | Cel | Kategorie osób | Kategorie danych | Podstawa prawna | Odbiorcy | Retencja |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Zapisy i organizacja udziału, opieka medyczna | uczestnicy pielgrzymki | dane kontaktowe i identyfikacyjne (`participants`, `users`: imię, nazwisko, e-mail, telefon, jednostka/grupa, opcjonalny wizerunek) oraz dane o zdrowiu (`health_notes`, kontakt alarmowy) | zgoda (art. 6 ust. 1 lit. a); dla zdrowia wyraźna zgoda (art. 9 ust. 2 lit. a) | organizator pielgrzymki, opiekun grupy, służby medyczne na trasie | automatyczne usunięcie po pielgrzymce (`end_date + 14 dni`) |
+| 1 | Zapisy i organizacja udziału, opieka medyczna | uczestnicy pielgrzymki | dane kontaktowe i identyfikacyjne (`participants`, `users`: imię, nazwisko, e-mail, telefon, jednostka/grupa, opcjonalny wizerunek) oraz dane o zdrowiu (`health_notes`, kontakt alarmowy) | zgoda (art. 6 ust. 1 lit. a); dla zdrowia wyraźna zgoda (art. 9 ust. 2 lit. a); zgoda na wykorzystanie wizerunku (`consent_image`) wymagana do zapisu | organizator pielgrzymki, opiekun grupy, służby medyczne na trasie | automatyczne usunięcie po pielgrzymce (`end_date + 14 dni`) |
 | 2 | Ubezpieczenie uczestników (opcjonalne) | uczestnicy objęci polisą | PESEL, imię, nazwisko, data urodzenia, adres — wyłącznie gdy `pilgrimages.collect_pesel = true` | zgoda / realizacja ubezpieczenia (art. 6 ust. 1 lit. a/b) | ubezpieczyciel wydarzenia | automatyczne usunięcie z bazą po pielgrzymce (`end_date + 14 dni`) |
 | 3 | Logowanie kodem OTP i bezpieczeństwo | użytkownicy i personel | e-mail, rola, znacznik logowania, logi dostępu oraz techniczny skrót nadużyć OTP | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | dostawca poczty e-mail (UE / DPA), host aplikacji | usunięcie konta po pielgrzymce (`end_date + 14 dni`); logi techniczne rotowane po 14 dniach |
 | 4 | Czat pielgrzymki i powiadomienia push | zalogowani uczestnicy i personel | wiadomości czatu szyfrowane E2E (`chat_messages`, załączniki) oraz subskrypcje push (`push_subscriptions`) | zgoda / komunikacja organizacyjna (art. 6 ust. 1 lit. a, f) | uczestnicy pokoju (w DM wyłącznie para rozmówców); dostawcy Web Push (metadane transportowe) | automatyczne usunięcie po pielgrzymce (`end_date + 14 dni`) |
@@ -35,7 +35,8 @@
 Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md):
 - aplikacja pielgrzyma prezentuje dane konta wyłącznie do odczytu (bez samoobsługowej edycji profilu, eksportu JSON i samoobsługowego usuwania konta w UI),
 - **sprostowanie danych (art. 16)** oraz **wcześniejsze usunięcie konta i danych (art. 17)** realizuje **wyłącznie administrator / organizator** w panelu (`POST /api/ordynariat/delete-participant` lub edycja rekordu w panelu) na kontakt podany przy pielgrzymce,
-- na starcie formularza zapisu użytkownik nie dostaje domyślnie zaznaczonych zgód, a treść klauzuli informacyjnej wskazuje `pilgrimages.privacy_policy_url`.
+- na starcie formularza zapisu użytkownik nie dostaje domyślnie zaznaczonych zgód, a treść klauzuli informacyjnej wskazuje `pilgrimages.privacy_policy_url`,
+- system nie prowadzi rejestru wniosków, kodów potwierdzenia usunięcia ani raportów retencji; dowodem zgody są `participants.consent_at` i `consent_version`, bez skrótu adresu IP ([ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md)).
 
 ## 5. Środki techniczne i incydenty
 
