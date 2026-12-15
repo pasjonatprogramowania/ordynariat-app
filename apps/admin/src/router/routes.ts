@@ -157,6 +157,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/AccessLogView.vue'),
     meta: { titleKey: 'accessLog.title', requiresAdmin: true },
   },
+  {
+    path: '/kod-logowania',
+    name: 'admin-staff-login-code',
+    component: () => import('@/views/StaffLoginCodeView.vue'),
+    meta: { titleKey: 'staffLoginCode.title', requiresAdmin: true },
+  },
   // Parytet z zakładkami pielgrzyma: dane w edycji (kontakt, zapis, opinie, konto).
   {
     path: '/kontakt',

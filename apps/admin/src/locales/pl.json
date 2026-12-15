@@ -93,6 +93,7 @@
     "news": "Aktualności",
     "users": "Użytkownicy",
     "accessLog": "Log dostępu",
+    "loginCode": "Kod logowania",
     "consents": "Zgody",
     "status": "Status",
     "logout": "Wyloguj",
@@ -667,8 +668,22 @@
       "export_consents": "Eksport zgód",
       "create_consent": "Dodanie zgody",
       "request_deletion": "Wniosek o usunięcie",
+      "staff_login_code": "Wygenerowanie kodu logowania",
       "access_log.view": "Wejście do logu dostępu"
     }
+  },
+  "staffLoginCode": {
+    "title": "Kod logowania",
+    "hint": "Wygeneruj jednorazowy kod dla osoby, która nie może odebrać e-maila. Kod działa jak zwykły kod logowania i wygasa automatycznie.",
+    "search": "Szukaj osoby",
+    "empty": "Brak osób do wyświetlenia.",
+    "noPilgrimage": "Konto nie ma przypisanej pielgrzymki.",
+    "generate": "Wygeneruj kod",
+    "codeFor": "Kod logowania dla: {person}",
+    "expiresAt": "Ważny do: {at}",
+    "copy": "Kopiuj kod",
+    "copied": "Kod skopiowany.",
+    "copyFailed": "Nie udało się skopiować kodu."
   },
   "status": {
     "title": "Status systemu",

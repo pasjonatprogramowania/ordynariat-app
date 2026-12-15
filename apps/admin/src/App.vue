@@ -309,6 +309,10 @@ onUnmounted(() => {
             <q-item-section avatar><q-icon name="mdi-file-document-multiple-outline" /></q-item-section>
             <q-item-section>{{ t('nav.accessLog') }}</q-item-section>
           </q-item>
+          <q-item clickable :to="{ name: 'admin-staff-login-code' }" data-testid="admin-nav-kod-logowania">
+            <q-item-section avatar><q-icon name="mdi-key-variant" /></q-item-section>
+            <q-item-section>{{ t('nav.loginCode') }}</q-item-section>
+          </q-item>
           <q-item clickable :to="{ name: 'admin-consents' }" data-testid="admin-nav-zgody">
             <q-item-section avatar><q-icon name="mdi-check-decagram-outline" /></q-item-section>
             <q-item-section>{{ t('nav.consents') }}</q-item-section>

@@ -57,6 +57,7 @@ export type AccessLogAction =
   | 'export_consents'
   | 'create_consent'
   | 'request_deletion'
+  | 'staff_login_code'
   | 'access_log.view'
 export type ShirtSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'XXXL'
 export type EmailTemplate = 'otp' | 'enrollment_confirmation' | 'reminder'

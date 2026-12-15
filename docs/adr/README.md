@@ -143,6 +143,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0094](0094-budzet-initial-js-275-kb.md) | Budżet initial JS 275 kB gzip (zmienia ADR-0005 pkt 7) | Zatwierdzony | 2026-12-15 |
 | [0095](0095-egzekwowanie-flag-funkcji-grupy-w-api.md) | Egzekwowanie flag funkcji grupy w API (hooki zamiast reguł kolekcji) | Proponowany | 2026-12-15 |
 | [0096](0096-asystent-pogoda-trasa-geokodowanie.md) | Asystent: pogoda, trasa i geokodowanie przez zewnętrzne usługi | Zatwierdzony | 2026-12-15 |
+| [0097](0097-kod-logowania-generowany-przez-personel.md) | Kod logowania generowany przez personel | Zatwierdzony | 2026-12-15 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
