@@ -99,6 +99,7 @@ describe('PersonFormDialog - pielgrzymka zapisu', () => {
     await clickSave(wrapper)
     expect(repos.people.create).toHaveBeenCalledTimes(1)
     expect(repos.people.create.mock.calls[0]?.[0]).toMatchObject({ pilgrimage: 'p1' })
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     wrapper.unmount()
   })
 

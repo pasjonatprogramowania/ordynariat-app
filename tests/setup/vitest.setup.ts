@@ -3,12 +3,17 @@
  *
  * - Atrapa `window.matchMedia` (m.in. dla komponentów Quasara).
  * - Atrapa `IntersectionObserver` i `visualViewport`, gdy brak.
+ * - `enableAutoUnmount(afterEach)`: odmontowuje wszystkie wrappery `mount`
+ *   po każdym teście. Quasar planuje timery przejść popupów (`finishTransition`),
+ *   które kasuje dopiero odmontowanie; bez tego timer przeżywa teardown happy-dom
+ *   i rzuca `ReferenceError: document is not defined` (#528).
  * - `resetBrowserState()`: czyści localStorage, sessionStorage, indexedDB
  *   i ciasteczka; wywoływana w `beforeEach`, żeby testy były izolowane.
  *
  * Bez `globals: true` — testy importują API jawnie z `vitest`.
  */
-import { beforeEach } from 'vitest'
+import { enableAutoUnmount } from '@vue/test-utils'
+import { afterEach, beforeEach } from 'vitest'
 
 /** Minimalny kształt wpisu bazy zwracany przez `indexedDB.databases()`. */
 interface DatabaseInfoLike {
@@ -153,6 +158,8 @@ export async function resetBrowserState(): Promise<void> {
 }
 
 ensureBrowserStubs()
+
+enableAutoUnmount(afterEach)
 
 beforeEach(async () => {
   await resetBrowserState()

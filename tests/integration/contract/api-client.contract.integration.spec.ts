@@ -2,8 +2,9 @@
  * Test kontraktu api-client ↔ API (T-09, projekt integracyjny Vitest, node).
  *
  * - Gdy PocketBase nie odpowiada pod `PB_TEST_URL` (domyślnie
- *   `http://127.0.0.1:8090`), cały plik jest POMIJANY (`describe.skip`) -
- *   testy jednostkowe (`npm run test`) nigdy nie wymagają Dockera.
+ *   `http://127.0.0.1:8091`), lokalnie cały plik jest POMIJANY (`describe.skipIf`) -
+ *   testy jednostkowe (`npm run test`) nigdy nie wymagają Dockera. W CI brak
+ *   serwera albo logowania superusera jest błędem, nie zielonym pominięciem.
  * - Każda reprezentatywna metoda repozytorium dostaje PRAWDZIWE dane z API
  *   i musi zwrócić `ok: true` (zod przyjmuje prawdziwy kształt).
  * - `response-shape.json` opisuje klucze i typy skalarne per kolekcja
@@ -21,7 +22,7 @@ import { createPocketBaseClient } from '../../../packages/api-client/src/client.
 import { createRepositories } from '../../../packages/api-client/src/repositories.js'
 import shape from './response-shape.json'
 
-const BASE = process.env.PB_TEST_URL ?? 'http://127.0.0.1:8090'
+const BASE = process.env.PB_TEST_URL ?? 'http://127.0.0.1:8091'
 
 const serverUp = async (): Promise<boolean> => {
   try {
@@ -75,14 +76,19 @@ const shapeMatches = (expected: string, value: unknown): boolean => {
 const UP = await serverUp()
 
 let adminToken: string | null = null
+let readinessError: unknown = null
 if (UP) {
   try {
     adminToken = await superToken()
-  } catch {
-    adminToken = null
+  } catch (error) {
+    readinessError = error
   }
 }
 const READY = adminToken !== null
+if (!READY && process.env.CI !== undefined) {
+  const detail = readinessError instanceof Error ? `: ${readinessError.message}` : ''
+  throw new Error(`[kontrakt] PocketBase lub logowanie superusera niedostępne w CI (${BASE})${detail}`)
+}
 if (!UP) {
   // eslint-disable-next-line no-console
   console.log(`[kontrakt] pomijam: PocketBase nie odpowiada pod ${BASE} (ustaw PB_TEST_URL)`)
@@ -93,6 +99,7 @@ if (!UP) {
   )
 }
 
+// ponytail: lokalne pominięcie bez PB chroni cudzy serwer przed zapisem — issue #394
 describe.skipIf(!READY)('kontrakt api-client ↔ API (T-09)', () => {
   const token = (): string => {
     if (adminToken === null) throw new Error('brak tokenu superusera')

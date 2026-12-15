@@ -9,13 +9,13 @@ import { adminRepos } from '@/stores/adminSession'
 import { dateRangeError, uniqueSlug } from '@/utils/pilgrimages'
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimage?: Pilgrimage | null
   takenSlugs?: string[]
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
 
@@ -50,7 +50,7 @@ const statusOptions = computed(() => [
 
 /** Otwarcie dialogu przepisuje formularz z rekordu albo czyści pod tworzenie. */
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (!open) return
     errors.value = {}
@@ -92,7 +92,7 @@ watch(
 )
 
 const close = (): void => {
-  emit('update:modelValue', false)
+  model.value = false
 }
 
 /** Slug tylko przy tworzeniu; przy edycji zostaje oryginalny. */
@@ -166,7 +166,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">

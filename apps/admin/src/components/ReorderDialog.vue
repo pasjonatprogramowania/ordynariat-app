@@ -11,7 +11,6 @@ import { moveItem } from '@/utils/reorder'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     title: string
     items: readonly ReorderItem[]
     loading?: boolean
@@ -23,8 +22,9 @@ const props = withDefaults(
   },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   save: [orderedIds: string[]]
 }>()
 
@@ -32,7 +32,7 @@ const { t } = useI18n()
 const localItems = ref<ReorderItem[]>([])
 
 watch(
-  () => [props.modelValue, props.items] as const,
+  () => [model.value, props.items] as const,
   ([open, items]) => {
     if (open) localItems.value = items.map((item) => ({ ...item }))
   },
@@ -45,11 +45,7 @@ const onMove = (id: string, toIndex: number): void => {
 </script>
 
 <template>
-  <q-dialog
-    :model-value="modelValue"
-    :persistent="saving"
-    @update:model-value="emit('update:modelValue', $event)"
-  >
+  <q-dialog :model-value="model" :persistent="saving" @update:model-value="model = $event">
     <q-card class="reorder-dialog__card column no-wrap" data-testid="reorder-dialog">
       <q-card-section class="row items-center justify-between q-pb-sm">
         <div class="text-h6">{{ title }}</div>
@@ -98,7 +94,7 @@ const onMove = (id: string, toIndex: number): void => {
           :label="t('common.cancel')"
           :disable="saving"
           data-testid="reorder-dialog-cancel"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
         <q-btn
           color="primary"

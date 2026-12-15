@@ -33,6 +33,7 @@ describe('narzędzia na urządzeniu przy pustym store (#438)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
   it('najbliższe punkty: pusty store wczytuje dane aktywnej pielgrzymki (cache) przed odpowiedzią', async () => {
@@ -55,26 +56,32 @@ describe('narzędzia na urządzeniu przy pustym store (#438)', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
-  it('plan na dziś: pusty store wczytuje dane aktywnej pielgrzymki przed odpowiedzią', async () => {
-    usePilgrimageStore().activeId = 'pg'
-    const library = useLibraryStore()
-    const now = new Date()
-    const pad = (n: number): string => String(n).padStart(2, '0')
-    const day: PlanDay = {
-      id: 'd1',
-      pilgrimage: 'pg',
-      date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} 00:00:00.000Z`,
-      dayNumber: 1,
-      title: 'Dzień pierwszy',
-      isPublished: true,
-    }
-    const load = vi.spyOn(library, 'load').mockImplementation(async () => {
-      library.planDays = [day]
-    })
-    const result = await todayPlanTool.execute?.({}, context)
-    expect(load).toHaveBeenCalledWith('pg')
-    expect(result).toEqual({ day: { title: 'Dzień pierwszy', dayNumber: 1 }, nextEvent: null })
-  })
+  it.each([
+    { label: 'o 12:00 UTC', now: new Date('2026-06-15T12:00:00.000Z'), date: '2026-06-15' },
+    { label: 'o 23:30 czasu lokalnego', now: new Date(2026, 11, 15, 23, 30), date: '2026-12-15' },
+  ])(
+    'plan na dziś: $label, pusty store wczytuje dane aktywnej pielgrzymki przed odpowiedzią',
+    async ({ now, date }) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(now)
+      usePilgrimageStore().activeId = 'pg'
+      const library = useLibraryStore()
+      const day: PlanDay = {
+        id: 'd1',
+        pilgrimage: 'pg',
+        date: `${date} 00:00:00.000Z`,
+        dayNumber: 1,
+        title: 'Dzień pierwszy',
+        isPublished: true,
+      }
+      const load = vi.spyOn(library, 'load').mockImplementation(async () => {
+        library.planDays = [day]
+      })
+      const result = await todayPlanTool.execute?.({}, context)
+      expect(load).toHaveBeenCalledWith('pg')
+      expect(result).toEqual({ day: { title: 'Dzień pierwszy', dayNumber: 1 }, nextEvent: null })
+    },
+  )
 
   it('bez aktywnej pielgrzymki nie wczytuje niczego i zwraca dotychczasowy komunikat', async () => {
     usePilgrimageStore().activeId = ''

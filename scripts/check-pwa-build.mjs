@@ -3,14 +3,15 @@
  * Bramka PWA: sprawdza, że build wygenerował service worker i manifest
  * oraz że precache zawiera assety JS, CSS i fonty (P-01, P-02).
  *
- * Uruchomienie: `npm run build -w @ordynariat/web && node scripts/check-pwa-build.mjs`
+ * Uruchomienie: `npm run build -w @ordynariat/web && node scripts/check-pwa-build.mjs [katalog-dist]`
+ * Bez argumentu sprawdza apps/web/dist; argument pozwala testować fixturami (#398).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const dist = join(root, 'apps', 'web', 'dist')
+const dist = process.argv[2] ? resolve(process.argv[2]) : join(root, 'apps', 'web', 'dist')
 
 const fail = (message) => {
   console.error(`BŁĄD PWA: ${message}`)

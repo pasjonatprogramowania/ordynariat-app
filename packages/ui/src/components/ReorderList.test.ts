@@ -1,4 +1,4 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { QBtn, QIcon, QItem, QItemSection, QList, Quasar } from 'quasar'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,8 +13,6 @@ const items = [
 /** Wiersz ma wysokość 44 px, odstęp 60 px: środki na 22, 82, 142 (happy-dom nie liczy układu). */
 const ROW_STEP = 60
 const ROW_HEIGHT = 44
-// Wrappery odmontowują się po każdym teście, także gdy asercja padła (wcześniej zostawały w DOM).
-enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.restoreAllMocks()
 })

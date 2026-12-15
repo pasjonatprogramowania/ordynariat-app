@@ -722,18 +722,18 @@ Dotyczy wyłącznie buildów — w dev service worker nie jest rejestrowany.
 
 ### Procedura 5 — Testy integracyjne lokalnie
 
-**Cel:** Uruchomić testy przeciwko prawdziwemu PocketBase w kontenerze i zdiagnozować porażkę bez zgadywania.
+**Cel:** Uruchomić testy przeciwko prawdziwemu PocketBase (bez Dockera) i zdiagnozować porażkę bez zgadywania.
 
-1. Podnieś stack (`npm run docker:up`), sprawdź
-   `docker compose -f infra/docker/docker-compose.yml ps` (wszystkie usługi
-   `running`), potem uruchom `npm run test:integration` (to
-   `node --test tests/integration/**/*.test.mjs` — bez Dockera nie działa).
-2. Gdy kontener nie wstaje albo test pada na połączeniu, czytaj logi:
-   `docker compose -f infra/docker/docker-compose.yml logs --tail=200 api` (tam są
-   błędy migracji i OTP/SMTP); nie zmieniaj portów ani konfiguracji (`AGENTS.md` § 11).
-3. Do diagnostyki zostaw kontener włączony (`docker:down` dopiero po zebraniu
-   logów); do issue wklej pełny log, nie skrót.
-4. Nie używaj `sleep` ani `waitForTimeout` — czekaj na gotowość (np. odpytanie
+1. Ustaw `PB_BIN` na binarkę PocketBase 0.40.5 (w PowerShell `$env:PB_BIN = "C:\...\pocketbase.exe"`,
+   w bash `export PB_BIN=...`).
+2. Uruchom `npm run test:integration`. `tests/integration/run-all.mjs` stawia świeży PocketBase
+   na porcie 8091 (katalog tymczasowy, bez danych deweloperskich), uruchamia wszystkie pliki
+   `*.test.mjs` po kolei i na końcu zestaw Vitest. Port 8090 (dev/Docker) nie jest używany.
+3. Pojedynczy plik: `node --test tests/integration/<plik>.test.mjs`. Bez `PB_TEST_URL` plik sam
+   stawia serwer na porcie 8091 (`tests/integration/_server.mjs`).
+4. Gdy test pada na połączeniu albo PocketBase nie startuje, czytaj pełny komunikat i log
+   z konsoli; nie zmieniaj portów ani konfiguracji (`AGENTS.md` § 11).
+5. Nie używaj `sleep` ani `waitForTimeout` — czekaj na gotowość (np. odpytanie
    `/api/health`) albo asercję z limitem (`ADR-0006`); test ze `sleep` nie
    przechodzi review.
 

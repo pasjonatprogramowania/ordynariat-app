@@ -11,13 +11,11 @@ import { Notify } from 'quasar'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
-  modelValue: boolean
   participantId: string
   lastName: string
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: []
 }>()
 
@@ -28,10 +26,7 @@ const statement = ref(false)
 const busy = ref(false)
 const error = ref('')
 
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
+const open = defineModel<boolean>({ required: true })
 
 const canDelete = computed(
   (): boolean =>
@@ -42,7 +37,7 @@ const canDelete = computed(
 )
 
 watch(
-  () => props.modelValue,
+  () => open.value,
   (value: boolean) => {
     if (value) {
       confirmation.value = ''

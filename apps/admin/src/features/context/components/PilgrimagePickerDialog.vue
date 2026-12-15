@@ -5,19 +5,21 @@ import type { Pilgrimage } from '@ordynariat/shared'
 import { formatDayMonthYear as formatDate } from '@/utils/dates'
 
 defineProps<{
-  modelValue: boolean
   pilgrimages: Pilgrimage[]
   activeId: string | null
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'select', id: string): void
 }>()
 
 const { t } = useI18n()
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const choose = (id: string): void => {
   emit('select', id)
@@ -26,7 +28,7 @@ const choose = (id: string): void => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model">
     <q-card class="admin-dialog-card pilgrimage-picker">
       <q-card-section class="row items-center justify-between">
         <div class="text-h6">{{ t('context.choose') }}</div>
