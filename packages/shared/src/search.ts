@@ -224,8 +224,21 @@ const placeHit = (record: IndexedRecord, query: string, needle: string): Placeme
   if (record.normalizedTitle.startsWith(needle)) return { tier: 0, snippet: null }
   if (record.normalizedTitle.includes(needle)) return { tier: 1, snippet: null }
   const lineIndex = normalizedLinesOf(record).findIndex((line) => line.includes(needle))
-  if (lineIndex < 0) return { tier: 3, snippet: null }
-  return { tier: 2, snippet: matchSnippet(record.lines[lineIndex] ?? '', query) }
+  if (lineIndex >= 0) return { tier: 2, snippet: matchSnippet(record.lines[lineIndex] ?? '', query) }
+  // Fraza może przechodzić przez koniec wersu (serwer łączy wersy spacją): fragment liczymy z całej treści.
+  if (!normalizedLinesOf(record).filter(Boolean).join(' ').includes(needle)) return { tier: 3, snippet: null }
+  return { tier: 2, snippet: matchSnippet(record.lines.join(' '), query) }
+}
+
+/**
+ * Czy fraza występuje w tekstach pola (np. wersy pieśni). Teksty łączy spacja, tak jak
+ * `search_text` na serwerze, więc fraza może przechodzić przez koniec wersu.
+ * Interpunkcja i wielkość liter nie mają znaczenia (jak w `normalizeSearchTerm`).
+ */
+export const matchesSearchText = (texts: readonly string[], query: string): boolean => {
+  const needle = normalizeSearchTerm(query)
+  if (!needle) return false
+  return normalizeSearchTerm(texts.join(' ')).includes(needle)
 }
 
 /**
