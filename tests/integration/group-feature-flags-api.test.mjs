@@ -114,8 +114,10 @@ const setFlags = async (list) => {
   assert.equal(r.status, 200, JSON.stringify(r.body))
 }
 
-const admin = (await makeUser('admin', pid)).token
-const guardianA = (await makeUser('opiekun', pid, { guardian_group: gA })).token
+const adminUser = await makeUser('admin', pid)
+const guardianUser = await makeUser('opiekun', pid, { guardian_group: gA })
+const admin = adminUser.token
+const guardianA = guardianUser.token
 const userA = await makeUser('user', pid)
 const userB = await makeUser('user', pid)
 await makeParticipant(userA, pid, gA)
@@ -137,8 +139,9 @@ const probes = {
   chat: [
     (t) => api('GET', '/api/collections/chat_rooms/records', t),
     (t) => api('GET', '/api/collections/chat_messages/records', t),
-    // createRule wymaga tylko logowania, więc żądanie dociera do guarda; brak innych hooków tworzenia.
-    (t) => api('POST', '/api/collections/chat_attendance_checks/records', t, {}),
+    // Poprawne user i blob przechodzą createRule, które PocketBase sprawdza przed hookiem żądania.
+    (t, authId) =>
+      api('POST', '/api/collections/chat_key_backups/records', t, { user: authId, blob: 'blob' }),
     (t) => api('GET', '/api/ordynariat/chat/directory', t),
   ],
   nagrania: [
@@ -156,9 +159,9 @@ const probes = {
   ],
 }
 
-const expectAll = async (who, token, feature, denied) => {
+const expectAll = async (who, token, feature, denied, authId) => {
   for (const probe of probes[feature]) {
-    const r = await probe(token)
+    const r = await probe(token, authId)
     assert.equal(
       isFeatureDenied(r),
       denied,
@@ -170,16 +173,16 @@ const expectAll = async (who, token, feature, denied) => {
 test('pielgrzym i opiekun grupy z wyłączonymi funkcjami dostają 403 dla każdej funkcji z API', async () => {
   await setFlags(ALL_WITH_API)
   for (const feature of ALL_WITH_API) {
-    await expectAll('pielgrzym A', pilgrimA, feature, true)
-    await expectAll('opiekun A', guardianA, feature, true)
+    await expectAll('pielgrzym A', pilgrimA, feature, true, userA.id)
+    await expectAll('opiekun A', guardianA, feature, true, guardianUser.id)
   }
 })
 
 test('pielgrzym grupy bez flag i admin pielgrzymki bez zmian', async () => {
   await setFlags(ALL_WITH_API)
   for (const feature of ALL_WITH_API) {
-    await expectAll('pielgrzym B', pilgrimB, feature, false)
-    await expectAll('admin', admin, feature, false)
+    await expectAll('pielgrzym B', pilgrimB, feature, false, userB.id)
+    await expectAll('admin', admin, feature, false, adminUser.id)
   }
   const view = await api('GET', `/api/collections/drive_links/records/${link.body.id}`, pilgrimB)
   assert.equal(view.status, 200, 'pielgrzym B widzi link dysku')
@@ -195,9 +198,9 @@ test('kolekcje rdzeniowe działają dla grupy z wyłączonymi funkcjami', async 
 
 test('wyłączona tylko jedna funkcja: pozostałe działają', async () => {
   await setFlags(['chat'])
-  await expectAll('pielgrzym A', pilgrimA, 'chat', true)
+  await expectAll('pielgrzym A', pilgrimA, 'chat', true, userA.id)
   for (const feature of ['nagrania', 'dysk', 'dokumenty', 'asystent']) {
-    await expectAll('pielgrzym A', pilgrimA, feature, false)
+    await expectAll('pielgrzym A', pilgrimA, feature, false, userA.id)
   }
 })
 
@@ -232,6 +235,6 @@ test('expand z kolekcji rdzeniowej nie ujawnia danych wyłączonej funkcji', asy
 test('ponowne włączenie funkcji przywraca dostęp', async () => {
   await setFlags([])
   for (const feature of ALL_WITH_API) {
-    await expectAll('pielgrzym A', pilgrimA, feature, false)
+    await expectAll('pielgrzym A', pilgrimA, feature, false, userA.id)
   }
 })
