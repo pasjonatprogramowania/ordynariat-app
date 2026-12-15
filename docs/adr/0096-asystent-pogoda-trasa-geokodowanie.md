@@ -24,9 +24,9 @@ Przyjmujemy:
 
 1. **Pogoda (`weather`) przez proxy API do Open-Meteo.**
    - Endpoint `GET /api/ordynariat/assistant/weather` w PocketBase, wzorem `assistantSearch.pb.js`: stały host docelowy (bez SSRF), tylko dla zalogowanych, limit zapytań na użytkownika, cache 30 min, timeout 3 s, bez zapisu zapytań w bazie i logach.
-   - **Domyślnie miejsce z planu, nie pozycja telefonu:** współrzędne miejsca dzisiejszego wydarzenia albo punktu mapy, które są danymi pielgrzymki, a nie danymi osobowymi.
-   - Pozycja telefonu tylko po osobnej, jednorazowej zgodzie w UI („Pogoda dla mojej okolicy”), z możliwością cofnięcia w ustawieniach asystenta. Współrzędne zaokrąglone na urządzeniu do 2 miejsc po przecinku (ok. 1 km) przed wysłaniem do proxy.
-   - Dostawca widzi adres serwera aplikacji, nie adres IP pielgrzyma.
+   - **Domyślnie miejsce z planu:** współrzędne miejsca dzisiejszego wydarzenia albo punktu mapy, które są danymi pielgrzymki, a nie danymi osobowymi.
+   - **Pozycja telefonu po zgodzie (decyzja z 2026-12-15):** osobna zgoda w ustawieniach asystenta („Pogoda dla mojej okolicy”), domyślnie wyłączona, odwołalna w ustawieniach asystenta. Współrzędne zaokrąglone na urządzeniu do 2 miejsc po przecinku (ok. 1 km) przed wysłaniem do Open-Meteo przez proxy API.
+   - Proxy API nie loguje współrzędnych ani IP w powiązaniu z kontem; dostawca widzi adres serwera aplikacji, nie adres IP pielgrzyma.
    - Karta „pogoda” w stanach `streaming` / `pending` / `running` / `result` / `error`, tekst bez `v-html` (jak `AssistantDeviceToolCard.vue`).
 2. **Trasa (`route`) bez publicznego serwera OSRM.**
    - Publiczny serwer demonstracyjny OSRM nie jest przeznaczony do ruchu produkcyjnego, więc go nie używamy.
@@ -51,10 +51,10 @@ W ADR-0064 zastąpiony zostaje zapis pkt 6 („nic nie wychodzi z urządzenia”
 
 ## Decyzje do podjęcia przez właściciela
 
-| Pytanie | Opcje | Rekomendacja |
+| Pytanie | Opcje | Rekomendacja / decyzja |
 | --- | --- | --- |
 | Czy wolno wysyłać współrzędne miejsca z planu do Open-Meteo przez proxy? | tak / nie | tak (dane pielgrzymki, nie osobowe) |
-| Czy wolno, po zgodzie pielgrzyma, wysyłać jego zaokrągloną pozycję? | tak / nie / tylko miejsce z planu | tylko miejsce z planu w pierwszym kroku |
+| Czy wolno, po zgodzie pielgrzyma, wysyłać jego zaokrągloną pozycję? | tak / nie / tylko miejsce z planu | **Rozstrzygnięte (2026-12-15): tak** — po jednorazowej zgodzie pielgrzyma jego pozycja zaokrąglona na urządzeniu do ok. 1 km (2 miejsca po przecinku) jest wysyłana do Open-Meteo przez proxy API; zgoda osobna, domyślnie wyłączona, odwołalna w ustawieniach asystenta; proxy API nie loguje współrzędnych ani IP w powiązaniu z kontem |
 | Licencja Open-Meteo: darmowy plan jest niekomercyjny, dane CC BY 4.0 z atrybucją | darmowy plan / plan płatny / inny dostawca (np. IMGW) | potwierdzić status niekomercyjny Ordynariatu |
 | Trasa | tylko krok 1 / własny serwer routingu | krok 1 |
 | Geokodowanie | odroczyć / Nominatim przez proxy | odroczyć |
@@ -71,7 +71,7 @@ W ADR-0064 zastąpiony zostaje zapis pkt 6 („nic nie wychodzi z urządzenia”
 
 - Obietnica „tryb lokalny = nic nie opuszcza telefonu” przestaje być prawdziwa dla pogody i geokodowania. Do wykonania (poza tym ADR): zaktualizować tekst w UI i ustawieniach asystenta (ekran zgody, opis trybu lokalnego) oraz dokumentację prywatności (m.in. `docs/architecture/rodo.md`).
 - Nowa zależność od usługi zewnętrznej (Open-Meteo): dostępność, zmiany API, warunki licencji.
-- Rejestr czynności przetwarzania (`docs/architecture/rodo.md`) trzeba uzupełnić, jeśli właściciel zgodzi się na pozycję pielgrzyma.
+- Zaokrąglona pozycja pielgrzyma (po zgodzie) trafia do Open-Meteo; rejestr czynności przetwarzania (`docs/architecture/rodo.md`) zawiera pozycję „Pogoda w asystencie”.
 - Krok 1 trasy nie zna ścieżek ani przeszkód: odległość w linii prostej bywa myląca w mieście.
 
 ### Neutralne
