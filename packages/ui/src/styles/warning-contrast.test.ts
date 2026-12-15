@@ -43,18 +43,34 @@ const tokenHex = (css: string, token: string): string =>
 describe('tekst na bg-warning (issue #446)', () => {
   const surfaces = readUi('src/styles/quasar-surfaces.css')
   const brand = readUi('src/quasar-brand.ts')
-  // Pierwsza deklaracja `warning` w marce to paleta jasna (#8A6D1F); ciemna jest niżej.
-  const warningLight = brand.match(/warning:\s*'(#[0-9a-fA-F]{6})'/)?.[1] ?? ''
+  // Jasna paleta to blok `ordinariatBrand`, przed `ordinariatDarkBrand` (tam #D8B96A).
+  const lightBrand = brand.slice(
+    brand.indexOf('export const ordinariatBrand'),
+    brand.indexOf('export const ordinariatDarkBrand'),
+  )
+  const warningLight = lightBrand.match(/warning:\s*'(#[0-9a-fA-F]{6})'/)?.[1] ?? ''
 
   it('w jasnym motywie tekst na ostrzeżeniu ma co najmniej 4,5:1 (WCAG AA)', () => {
-    const declared = colorOf(ruleBody(surfaces, 'body.body--light .bg-warning'), 'color')
+    const rule = ruleBody(surfaces, 'body.body--light .bg-warning')
+    const declared = colorOf(rule, 'color')
     const token = declared.match(/^var\((--[\w-]+)\)$/)?.[1] ?? ''
     const text = token ? tokenHex(surfaces, token) : declared
 
     expect(declared, 'brak reguły body.body--light .bg-warning z kolorem tekstu').not.toBe('')
+    expect(rule, 'bez !important kolor przegrywa z text-dark na tym samym elemencie').toMatch(
+      /color:[^;]*!important/,
+    )
     expect(text, `brak wartości hex dla ${token || 'koloru tekstu'}`).not.toBe('')
     expect(warningLight).not.toBe('')
     expect(contrast(text, warningLight)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('tekst na ostrzeżeniu nie jest czystą bielą (DESIGN.md: No-Pure-White Rule)', () => {
+    const declared = colorOf(ruleBody(surfaces, 'body.body--light .bg-warning'), 'color')
+    const token = declared.match(/^var\((--[\w-]+)\)$/)?.[1] ?? ''
+    const text = token ? tokenHex(surfaces, token) : declared
+
+    expect(text.toLowerCase()).not.toBe('#ffffff')
   })
 
   it('w ciemnym motywie tekst na ostrzeżeniu nadal ma co najmniej 4,5:1', () => {
