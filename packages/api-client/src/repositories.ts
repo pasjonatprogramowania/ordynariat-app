@@ -83,6 +83,7 @@ import type {
   Feedback,
   FeedbackInput,
   FeedbackSettings,
+  AppFeatureId,
   Group,
   MapPoint,
   MapPointFormInput,
@@ -446,6 +447,15 @@ export class GroupsRepository extends BaseRepository {
 
   async update(id: string, patch: Partial<Group>, options: RequestOptions = {}): Promise<Result<Group>> {
     return this.updateRecord(COLLECTIONS.groups, id, toRawGroup(patch), toGroup, options)
+  }
+
+  /** Zapis wyłączonych funkcji grupy (ADR-0093); `[]` włącza wszystko. Tylko admin pielgrzymki. */
+  async updateDisabledFeatures(
+    id: string,
+    disabledFeatures: AppFeatureId[],
+    expectedUpdatedAt?: string,
+  ): Promise<Result<Group>> {
+    return this.update(id, { disabledFeatures }, { expectedUpdatedAt })
   }
 
   async remove(id: string): Promise<Result<void>> {
