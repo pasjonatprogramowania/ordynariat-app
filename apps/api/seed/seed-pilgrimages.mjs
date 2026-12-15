@@ -1453,36 +1453,6 @@ async function seedAdminAndRodoDemo(token, demoUserId) {
     })
     tally('created', 'access_logs')
   }
-
-  const existingReq = await listAll('data_requests', token, '')
-  const reqNotes = new Set(existingReq.map((r) => r.notes))
-  const now = Date.now()
-  const samples = [
-    {
-      kind: 'export',
-      status: 'done',
-      received_at: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
-      due_at: new Date(now + 25 * 24 * 60 * 60 * 1000).toISOString(),
-      evidence_url: 'https://example.org/rodo/eksport-demo',
-      notes: 'Przykładowy zrealizowany wniosek o eksport danych (demo RODO).',
-    },
-    {
-      kind: 'rectification',
-      status: 'open',
-      received_at: new Date(now - 1 * 24 * 60 * 60 * 1000).toISOString(),
-      due_at: new Date(now + 29 * 24 * 60 * 60 * 1000).toISOString(),
-      evidence_url: 'https://example.org/rodo/sprostowanie-demo',
-      notes: 'Przykładowy otwarty wniosek o sprostowanie danych kontaktowych (demo RODO).',
-    },
-  ]
-  for (const req of samples) {
-    if (reqNotes.has(req.notes)) continue
-    await api('/api/collections/data_requests/records', 'POST', token, {
-      user: demoUserId || '',
-      ...req,
-    })
-    tally('created', 'data_requests')
-  }
 }
 
 async function main() {

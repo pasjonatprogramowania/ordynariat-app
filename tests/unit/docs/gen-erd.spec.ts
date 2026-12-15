@@ -74,6 +74,29 @@ describe('gen-erd', () => {
     expect(retentionFor('participants', 'status')).toBe('brak danych osobowych')
   })
 
+  it('(j) usunięcie kolekcji i pola w sekcji up znika z ERD, down tego nie cofa', () => {
+    const dir = fixtureDir({
+      ...BASE_FIXTURE,
+      '1751000300_drop.js': `migrate((app) => {
+  const events = app.findCollectionByNameOrId('events')
+  app.delete(events)
+  const participants = app.findCollectionByNameOrId('participants')
+  participants.fields.removeByName('email')
+  app.save(participants)
+}, (app) => {
+  const events = new Collection({ type: 'base', name: 'events' })
+  app.save(events)
+  const participants = app.findCollectionByNameOrId('participants')
+  participants.fields.add(new EmailField({ name: 'email', required: false }))
+  app.save(participants)
+})`,
+    })
+    const block = renderErd(parseMigrations(dir))
+    expect(block).not.toMatch('events {')
+    expect(block).not.toMatch('participants.email')
+    expect(block).toMatch('participants.pilgrimage')
+  })
+
   it('(b) pole email jest oznaczone jako dane osobowe', () => {
     const dir = fixtureDir(BASE_FIXTURE)
     const block = renderErd(parseMigrations(dir))

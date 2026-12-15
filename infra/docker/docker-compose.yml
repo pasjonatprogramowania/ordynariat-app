@@ -71,7 +71,7 @@ services:
       MAIL_FROM_NAME: '${MAIL_FROM_NAME:-Przewodnik Pielgrzyma}'
       CONSENT_IP_PEPPER: '${CONSENT_IP_PEPPER:-}'
       OTP_IP_SALT: '${OTP_IP_SALT:-}'
-      CONSENT_VERSION: '${CONSENT_VERSION:-2026-10-11-v1}'
+      CONSENT_VERSION: '${CONSENT_VERSION:-2026-12-14-v2}'
       # Retencja (ADR-0085): cron czyści dane `end_date + 14 dni`, ale usuwa
       # tylko przy RETENTION_EXECUTE=true.
       RETENTION_EXECUTE: '${RETENTION_EXECUTE:-false}'

@@ -1,6 +1,7 @@
 // Widoki mobilne na Pixel 7 (Chromium): sygnał wczesny przed testem APK.
 // Projekt `pixel-7` w playwright.config.ts; na desktopie test jest pomijany.
 import { test, expect } from '@playwright/test'
+import { loginAs, uniqueEmail } from './helpers/auth'
 
 test.describe('Widoki mobilne (Pixel 7)', () => {
   test.skip(({ isMobile }) => !isMobile, 'tylko projekt mobilny')
@@ -31,5 +32,34 @@ test.describe('Widoki mobilne (Pixel 7)', () => {
 
     expect(response?.status()).toBe(200)
     await expect(page.locator('#app')).toBeVisible()
+  })
+
+  test('dolna nawigacja mieści 5 zakładek na 360 px, także przy 118% tekstu', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    // Gość widzi 2 zakładki (plan, mapa i czat wymagają konta), więc 5 mierzymy po zalogowaniu.
+    await loginAs(page, uniqueEmail('e2e-nav'))
+    const measure = () =>
+      page.evaluate(() => {
+        const nav = document.querySelector('[data-testid="bottom-nav"]')
+        if (!nav) return { count: 0, clipped: ['brak nawigacji'] }
+        const tabs = [...nav.querySelectorAll('.q-tab')]
+        return {
+          count: tabs.length,
+          clipped: tabs
+            .filter((tab) => tab.getBoundingClientRect().right > window.innerWidth + 1)
+            .map((tab) => tab.textContent?.trim() ?? ''),
+        }
+      })
+
+    await page.goto('/zapis')
+    await expect(page.getByTestId('bottom-nav')).toBeVisible()
+    expect(await measure()).toEqual({ count: 5, clipped: [] })
+
+    await page.addInitScript(() =>
+      localStorage.setItem('ordynariat:prefs', JSON.stringify({ dark: false, fontScale: 118, locale: 'pl' })),
+    )
+    await page.reload()
+    await expect(page.getByTestId('bottom-nav')).toBeVisible()
+    expect(await measure()).toEqual({ count: 5, clipped: [] })
   })
 })

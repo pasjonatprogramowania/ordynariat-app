@@ -14,7 +14,6 @@ export const REDACTED_KEYS: readonly string[] = [
   'otpId',
   'authorization',
   'cookie',
-  'consent_ip_hash',
   'ip_hash',
 ]
 

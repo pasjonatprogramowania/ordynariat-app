@@ -75,7 +75,7 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
       email: u1.user.email,
       phone: '600100200',
       consent_processing: true,
-      consent_version: '2026-10-11-v1',
+      consent_version: '2026-12-14-v2',
       status: 'confirmed',
     })
     assert.equal(participant.status, 200)
@@ -109,7 +109,7 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
       email: u3.user.email,
       phone: '600100201',
       consent_processing: true,
-      consent_version: '2026-10-11-v1',
+      consent_version: '2026-12-14-v2',
       status: 'cancelled',
     })
     assert.equal(cancelledOther.status, 200)
@@ -451,7 +451,7 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
         email: u.user.email,
         phone: ph,
         consent_processing: true,
-        consent_version: '2026-10-11-v1',
+        consent_version: '2026-12-14-v2',
         status: 'confirmed',
       })
       assert.equal(part.status, 200)
