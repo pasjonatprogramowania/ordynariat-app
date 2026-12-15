@@ -362,7 +362,7 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
   test('panel admina (/admin/komunikacja): wszystkie grupy, przypięcie, share-history i SSE dla nowej grupy', async ({
     page,
     request,
-  }) => {
+  }, testInfo) => {
     test.slow()
     const auth = await tryDemoLogin(request, 'admin')
     test.skip(!auth, 'demo-login admina wyłączone poza developmentem (CI)')
@@ -423,8 +423,13 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
         return { before: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
       })
       expect(scrollDims.scrollHeight).toBeGreaterThan(scrollDims.clientHeight)
-      await msgPane.hover()
-      await page.mouse.wheel(0, -300)
+      if (testInfo.project.use.isMobile) {
+        // Playwright nie obsługuje mouse.wheel na mobile WebKit (iPhone 13).
+        await msgPane.evaluate((el) => el.scrollBy(0, -300))
+      } else {
+        await msgPane.hover()
+        await page.mouse.wheel(0, -300)
+      }
       await expect
         .poll(async () => msgPane.evaluate((el) => el.scrollTop), { timeout: 5_000 })
         .toBeLessThan(scrollDims.before)
