@@ -13,6 +13,7 @@ import {
   fallbackMtModelKey,
   fallbackOcrModelKey,
   fallbackSttSize,
+  isLocalModelSupported,
   isOomOrGpuError,
   localModelLoadPlan,
   localMtModel,
@@ -120,19 +121,52 @@ describe('modele lokalne asystenta i rozszerzenia ONNX (#484, ADR-0083)', () => 
   })
 
   it('GPU z shader-f16: najpierw wariant GPU, potem WASM; bez GPU tylko WASM', () => {
-    const small = assistantLocalModel('small')
-    const plan = localModelLoadPlan(small, {
+    const standard = assistantLocalModel('standard')
+    const plan = localModelLoadPlan(standard, {
       hasF16WebGpu: true,
       cachedDtypes: new Set(),
       allowDownload: true,
     })
-    expect(plan.map((v) => `${v.device}:${v.dtype}`)).toEqual(['webgpu:q4f16', 'wasm:q4'])
-    const cpu = localModelLoadPlan(small, {
+    expect(plan.map(variantId)).toEqual(['webgpu:q4f16', 'wasm:q8'])
+    const cpu = localModelLoadPlan(standard, {
       hasF16WebGpu: false,
       cachedDtypes: new Set(),
       allowDownload: true,
     })
-    expect(cpu.map((v) => v.dtype)).toEqual(['q4'])
+    expect(cpu.map(variantId)).toEqual(['wasm:q8'])
+  })
+
+  it('mały Qwen (#460) działa tylko na WebGPU z shader-f16: bez f16 nie ma planu, także z cache', () => {
+    const small = assistantLocalModel('small')
+    expect(small.requiresF16WebGpu).toBe(true)
+    expect(
+      localModelLoadPlan(small, { hasF16WebGpu: false, cachedDtypes: new Set(), allowDownload: true }),
+    ).toEqual([])
+    expect(
+      localModelLoadPlan(small, { hasF16WebGpu: false, cachedDtypes: new Set(['q4']), allowDownload: false }),
+    ).toEqual([])
+    expect(
+      localModelLoadPlan(small, { hasF16WebGpu: true, cachedDtypes: new Set(), allowDownload: true }).map(
+        variantId,
+      ),
+    ).toEqual(['webgpu:q4f16'])
+  })
+
+  it('mały Qwen po awarii GPU nie wraca do WASM (GatherBlockQuantized), plan jest pusty', () => {
+    const small = assistantLocalModel('small')
+    const input = {
+      hasF16WebGpu: true,
+      cachedDtypes: new Set<'q4f16' | 'q4'>(),
+      allowDownload: true,
+      failedVariants: new Set(['webgpu:q4f16']),
+    }
+    expect(localModelLoadPlan(small, input)).toEqual([])
+  })
+
+  it('isLocalModelSupported: mały Qwen wymaga shader-f16, standard działa też bez WebGPU', () => {
+    expect(isLocalModelSupported(assistantLocalModel('small'), { hasF16WebGpu: false })).toBe(false)
+    expect(isLocalModelSupported(assistantLocalModel('small'), { hasF16WebGpu: true })).toBe(true)
+    expect(isLocalModelSupported(assistantLocalModel('standard'), { hasF16WebGpu: false })).toBe(true)
   })
 
   it('te same wagi q4 na GPU i procesorze: awaria GPU nie blokuje procesora', () => {
