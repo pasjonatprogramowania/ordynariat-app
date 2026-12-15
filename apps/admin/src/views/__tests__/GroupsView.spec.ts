@@ -37,6 +37,7 @@ const { contextState, repos } = vi.hoisted(() => ({
       remove: vi.fn(),
       assignParticipants: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
     },
     participants: { listPage: vi.fn() },
     users: {
@@ -379,6 +380,41 @@ describe('GroupsView - eksport CSV', () => {
 
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('zmiana kolejności grup przez ReorderDialog zapisuje spójne sortOrder', async () => {
+    repos.groups.listPage.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          { ...group('g1', 'Grupa 1'), sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z' },
+          { ...group('g2', 'Grupa 2'), sortOrder: 1, updatedAt: '2026-12-01T00:00:00Z' },
+        ],
+        totalItems: 2,
+        page: 1,
+      },
+    })
+    repos.groups.update.mockResolvedValue({ ok: true, data: group('g1', 'Grupa 1') })
+    const wrapper = await mountGroups()
+
+    await wrapper.find('[data-testid="admin-groups-reorder-open"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-up-g2"]') as HTMLElement | null)?.click()
+    await flushPromises()
+    ;(document.body.querySelector('[data-testid="reorder-dialog-save"]') as HTMLElement | null)?.click()
+    await flushPromises()
+
+    expect(repos.groups.update).toHaveBeenCalledWith(
+      'g2',
+      { sortOrder: 0 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
+    expect(repos.groups.update).toHaveBeenCalledWith(
+      'g1',
+      { sortOrder: 1 },
+      { expectedUpdatedAt: '2026-12-01T00:00:00Z' },
+    )
     wrapper.unmount()
   })
 })

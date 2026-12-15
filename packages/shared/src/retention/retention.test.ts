@@ -1,10 +1,12 @@
 /**
- * Testy czystej logiki retencji (R-03) - przypadki brzegowe.
+ * Testy czystej logiki retencji (ADR-0085, rodo.md § 3) - przypadki brzegowe.
+ * Czystka: `end_date + 14 dni` (+ opcjonalne przesunięcie w miesiącach).
  */
 import { describe, expect, it } from 'vitest'
 import { addMonthsUtc, computeDueRecords, type RetentionSource } from './retention.js'
 
 const now = new Date('2026-10-25T03:00:00.000Z')
+const daysAgo = (days: number): string => new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString()
 
 const source = (overrides: Partial<RetentionSource> = {}): RetentionSource => ({
   pilgrimages: [],
@@ -15,33 +17,46 @@ const source = (overrides: Partial<RetentionSource> = {}): RetentionSource => ({
 })
 
 describe('computeDueRecords', () => {
-  it('zwraca uczestników pielgrzymki zakończonej 13 miesięcy temu', () => {
+  it('czyści uczestników pielgrzymki zakończonej 15 dni temu', () => {
     const scope = computeDueRecords(
       source({
-        pilgrimages: [{ id: 'p1', endDate: '2025-09-20T18:00:00.000Z', retentionMonths: 12 }],
+        pilgrimages: [{ id: 'p1', endDate: daysAgo(15), retentionMonths: 0 }],
         participants: [
-          { id: 'u1', pilgrimage: 'p1', createdAt: '2025-08-01T10:00:00.000Z' },
-          { id: 'u2', pilgrimage: 'p2', createdAt: '2025-08-01T10:00:00.000Z' },
+          { id: 'u1', pilgrimage: 'p1', createdAt: '2026-08-01T10:00:00.000Z' },
+          { id: 'u2', pilgrimage: 'p2', createdAt: '2026-08-01T10:00:00.000Z' },
         ],
       }),
       now,
     )
+    expect(scope.pilgrimageIds).toEqual(['p1'])
     expect(scope.participantIds).toEqual(['u1'])
     expect(scope.participantCount).toBe(1)
   })
 
-  it('nie obejmuje pielgrzymki kończącej się dziś', () => {
+  it('NEGATYWNY: nie czyści pielgrzymki zakończonej 13 dni temu', () => {
     const scope = computeDueRecords(
       source({
-        pilgrimages: [{ id: 'p1', endDate: '2026-10-25T03:00:00.000Z', retentionMonths: 12 }],
-        participants: [{ id: 'u1', pilgrimage: 'p1', createdAt: '2025-08-01T10:00:00.000Z' }],
+        pilgrimages: [{ id: 'p1', endDate: daysAgo(13), retentionMonths: 0 }],
+        participants: [{ id: 'u1', pilgrimage: 'p1', createdAt: '2026-08-01T10:00:00.000Z' }],
+      }),
+      now,
+    )
+    expect(scope.pilgrimageIds).toEqual([])
+    expect(scope.participantIds).toEqual([])
+  })
+
+  it('NEGATYWNY: przesunięcie czystki o 1 miesiąc chroni pielgrzymkę sprzed 15 dni', () => {
+    const scope = computeDueRecords(
+      source({
+        pilgrimages: [{ id: 'p1', endDate: daysAgo(15), retentionMonths: 1 }],
+        participants: [{ id: 'u1', pilgrimage: 'p1', createdAt: '2026-08-01T10:00:00.000Z' }],
       }),
       now,
     )
     expect(scope.participantIds).toEqual([])
   })
 
-  it('odrzuca retention_months > 12 i raportuje ostrzeżenie', () => {
+  it('przycina przesunięcie > 12 miesięcy i raportuje ostrzeżenie', () => {
     const scope = computeDueRecords(
       source({
         pilgrimages: [{ id: 'p1', endDate: '2024-01-01T00:00:00.000Z', retentionMonths: 24 }],
@@ -49,6 +64,7 @@ describe('computeDueRecords', () => {
       now,
     )
     expect(scope.warnings.join(' ')).toContain('24')
+    expect(scope.pilgrimageIds).toEqual(['p1'])
   })
 
   it('obsługuje 29 lutego bez przesunięcia strefy', () => {
@@ -56,16 +72,16 @@ describe('computeDueRecords', () => {
     expect(result.toISOString()).toBe('2025-02-28T12:00:00.000Z')
   })
 
-  it('liczy logi dostępu starsze niż 12 miesięcy i e-maile starsze niż 90 dni', () => {
+  it('rotuje logi dostępu i kolejkę e-maili starsze niż 14 dni', () => {
     const scope = computeDueRecords(
       source({
         accessLogs: [
-          { id: 'a-old', createdAt: '2025-01-01T00:00:00.000Z' },
-          { id: 'a-new', createdAt: '2026-10-01T00:00:00.000Z' },
+          { id: 'a-old', createdAt: daysAgo(15) },
+          { id: 'a-new', createdAt: daysAgo(13) },
         ],
         emailMessages: [
-          { id: 'e-old', createdAt: '2026-01-01T00:00:00.000Z' },
-          { id: 'e-new', createdAt: '2026-10-01T00:00:00.000Z' },
+          { id: 'e-old', createdAt: daysAgo(15) },
+          { id: 'e-new', createdAt: daysAgo(13) },
         ],
       }),
       now,

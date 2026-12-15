@@ -11,10 +11,7 @@ import {
   type PlanDay,
 } from '@ordynariat/shared'
 import { useLibraryStore } from '@/stores/library'
-
-export const FIND_NEARBY_POINTS_TOOL = 'find_nearby_points'
-export const TODAY_PLAN_TOOL = 'today_plan'
-export const OPEN_PAGE_TOOL = 'open_page'
+import { FIND_NEARBY_POINTS_TOOL, OPEN_PAGE_TOOL, TODAY_PLAN_TOOL } from './deviceToolNames'
 
 export interface Coordinates {
   lat: number
@@ -206,6 +203,3 @@ export const openPageTool = defineTool<{ page: string }, { path: string } | { er
 
 /** Narzędzia lokalne asystenta (ADR-0077); w trybie lokalnym nie ma obok nich `web_search`. */
 export const deviceTools = [findNearbyPointsTool, todayPlanTool, openPageTool]
-
-/** Nazwy narzędzi na urządzeniu: czat po nich decyduje, czy pokazać kartę urządzenia. */
-export const DEVICE_TOOL_NAMES: readonly string[] = [FIND_NEARBY_POINTS_TOOL, TODAY_PLAN_TOOL, OPEN_PAGE_TOOL]

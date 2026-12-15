@@ -250,7 +250,7 @@ test('#5 retencję uruchamia tylko superuser', async () => {
   assert.equal(asAdmin.status, 403)
   const asSuper = await api('POST', '/api/ordynariat/retention/run?execute=1', su)
   assert.equal(asSuper.status, 200, JSON.stringify(asSuper.body))
-  assert.ok(asSuper.body.reportId)
+  assert.ok(asSuper.body.scope, JSON.stringify(asSuper.body))
 })
 
 test('#push subskrypcja nie może wskazywać obcej pielgrzymki', async () => {

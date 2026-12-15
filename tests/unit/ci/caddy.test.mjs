@@ -2,8 +2,8 @@
 // Caddyfile tworzy inny agent równolegle — ten test go tylko sprawdza.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, dirname, extname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
@@ -72,4 +72,41 @@ test('brak oczywistych sekretów w treści', () => {
   assert.ok(!male.includes('passwd'), 'słowo passwd w Caddyfile')
   assert.ok(!/token\s*[:=]/.test(male), 'przypisanie tokena w Caddyfile')
   assert.ok(!/secret\s*[:=]/.test(male), 'przypisanie sekretu w Caddyfile')
+})
+
+// Wersja obrazu Caddy przypięta we wszystkich miejscach infra i CI (#403).
+const WERSJA_CADDY = '2.11.9'
+const ROZSZERZENIA_TEKSTOWE = new Set(['.yml', '.yaml', '.sh', '.md', '.example', '.caddy'])
+
+/** Rekurencyjnie zwraca pliki tekstowe z katalogu (pomija dane modeli). */
+function plikiTekstowe(katalog) {
+  const wynik = []
+  for (const wpis of readdirSync(katalog, { withFileTypes: true })) {
+    const sciezka = join(katalog, wpis.name)
+    if (wpis.isDirectory()) {
+      if (wpis.name !== 'data') wynik.push(...plikiTekstowe(sciezka))
+    } else if (ROZSZERZENIA_TEKSTOWE.has(extname(wpis.name))) {
+      wynik.push(sciezka)
+    }
+  }
+  return wynik
+}
+
+test(`wszystkie przypięcia caddy:<wersja>-alpine w infra i .github mają wersję ${WERSJA_CADDY}`, () => {
+  const trafienia = []
+  for (const katalog of [join(ROOT, 'infra'), join(ROOT, '.github')]) {
+    for (const plik of plikiTekstowe(katalog)) {
+      for (const m of readFileSync(plik, 'utf8').matchAll(/caddy:(\d+\.\d+\.\d+)-alpine/g)) {
+        trafienia.push({ plik: relative(ROOT, plik), wersja: m[1] })
+      }
+    }
+  }
+  assert.ok(trafienia.length >= 3, `za mało przypięć obrazu caddy: ${trafienia.length}`)
+  const inne = trafienia.filter((t) => t.wersja !== WERSJA_CADDY)
+  assert.deepEqual(inne, [], `przypięcia z inną wersją niż ${WERSJA_CADDY}`)
+})
+
+test(`macierz Trivy w security.yml skanuje obraz caddy:${WERSJA_CADDY}-alpine`, () => {
+  const security = readFileSync(join(ROOT, '.github', 'workflows', 'security.yml'), 'utf8')
+  assert.match(security, new RegExp(`^\\s*- caddy:${WERSJA_CADDY.replaceAll('.', '\\.')}-alpine\\s*$`, 'm'))
 })

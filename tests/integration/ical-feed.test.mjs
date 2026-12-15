@@ -118,3 +118,70 @@ test('link (e): z auth → 200, url absolutny z tokenem', async () => {
   assert.ok(body.url.includes(tokenA))
   assert.ok(body.url.endsWith(`/api/ordynariat/ical/${tokenA}/feed.ics`))
 })
+
+// #254: token feedu nie wychodzi przez REST kolekcji `pilgrimages`, także do
+// uczestnika tej pielgrzymki ani konta demo; wydaje go tylko /ical/link (auth).
+async function userToken(patch) {
+  const headers = { Authorization: token, 'Content-Type': 'application/json' }
+  const c = await fetch(`${base}/api/collections/users/records`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      email: `ical-${uid()}-${Math.random().toString(36).slice(2, 8)}@example.com`,
+      password: 'haslo-testowe-12345',
+      passwordConfirm: 'haslo-testowe-12345',
+      verified: true,
+      role: 'user',
+    }),
+  })
+  const created = await c.json()
+  assert.equal(c.status, 200, JSON.stringify(created))
+  const p = await fetch(`${base}/api/collections/users/records/${created.id}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(patch),
+  })
+  assert.equal(p.status, 200, await p.text())
+  const imp = await fetch(`${base}/api/collections/users/impersonate/${created.id}`, {
+    method: 'POST',
+    headers,
+  })
+  assert.equal(imp.status, 200)
+  return (await imp.json()).token
+}
+
+test('token (f) NEGATYWNY: anonim nie dostaje ical_token z listingu ani widoku', async () => {
+  const list = await fetch(`${base}/api/collections/pilgrimages/records?perPage=200`)
+  const listText = await list.text()
+  assert.ok(!listText.includes('ical_token'), 'anonimowy listing ujawnia ical_token')
+  assert.ok(!listText.includes(tokenA))
+  const view = await fetch(`${base}/api/collections/pilgrimages/records/${pgA.id}`)
+  assert.ok(!(await view.text()).includes(tokenA))
+})
+
+test('token (g) NEGATYWNY: uczestnik i konto demo nie dostają ical_token z REST', async () => {
+  for (const patch of [{ assigned_pilgrimage: pgA.id }, { demo_all_pilgrimages: true }]) {
+    const t = await userToken(patch)
+    const view = await fetch(`${base}/api/collections/pilgrimages/records/${pgA.id}`, {
+      headers: { Authorization: t },
+    })
+    assert.equal(view.status, 200, JSON.stringify(patch))
+    const body = await view.json()
+    assert.equal(body.id, pgA.id)
+    assert.equal(body.ical_token, undefined, `ical_token widoczny dla ${JSON.stringify(patch)}`)
+    const list = await fetch(`${base}/api/collections/pilgrimages/records?perPage=200`, {
+      headers: { Authorization: t },
+    })
+    assert.ok(!(await list.text()).includes(tokenA), `listing ujawnia token dla ${JSON.stringify(patch)}`)
+  }
+})
+
+test('link (h): uczestnik pielgrzymki dostaje adres feedu przez /ical/link', async () => {
+  const t = await userToken({ assigned_pilgrimage: pgA.id })
+  const r = await fetch(`${base}/api/ordynariat/ical/link/${pgA.id}`, { headers: { Authorization: t } })
+  assert.equal(r.status, 200)
+  const body = await r.json()
+  assert.ok(body.url.endsWith(`/api/ordynariat/ical/${tokenA}/feed.ics`))
+  const feed = await fetch(body.url.replace(/^https?:\/\/[^/]+/, base))
+  assert.equal(feed.status, 200)
+})

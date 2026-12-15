@@ -269,13 +269,16 @@ w kolekcji `push_worker`; worker **nie** loguje się już jako superuser (S-09).
 
 | Typ | Częstotliwość | Retencja | Miejsce |
 | --- | --- | --- | --- |
-| Codzienny | 02:00 UTC | 7 kopii | serwer (dysk) |
-| Tygodniowy | poniedziałek 02:00 UTC | 4 kopie | serwer + magazyn zewnętrzny (UE) |
-| Miesięczny | 1. dzień miesiąca 02:00 UTC | 12 kopii | magazyn zewnętrzny (UE) |
+| Codzienny | 02:00 UTC | 14 dni | serwer (dysk) |
+| Tygodniowy | poniedziałek 02:00 UTC | 14 dni | serwer + magazyn zewnętrzny (UE) |
+| Miesięczny | 1. dzień miesiąca 02:00 UTC | 14 dni | magazyn zewnętrzny (UE) |
 | Przed wdrożeniem | przy każdym deploy | 5 ostatnich | serwer |
 
 Rodzaj kopii wynika z daty: 1. dzień miesiąca → `monthly`, poniedziałek → `weekly`,
-pozostałe dni → `daily`. Wszystkie kopie opuszczające serwer są **szyfrowane**
+pozostałe dni → `daily`. Rodzaj nie wydłuża retencji: każda kopia żyje 14 dni
+(`BACKUP_KEEP_DAYS`), więc kopia z danymi pielgrzymki wygasa najpóźniej 14 dni
+po czystce w bazie ([ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md)).
+Kopie w magazynie zewnętrznym podlegają tej samej granicy 14 dni. Wszystkie kopie opuszczające serwer są **szyfrowane**
 kluczem publicznym `age` ([`infra/age/README.md`](../../infra/age/README.md)).
 
 > **Uwaga zweryfikowana na kodzie PocketBase 0.40.5: podkomenda `pocketbase backup`
@@ -335,9 +338,17 @@ Po zaszyfrowaniu jawny katalog jest usuwany (`shred`, jeśli dostępny).
 # Plan bez usuwania — uruchamiaj przed każdym przebiegiem produkcyjnym
 ./infra/scripts/retention.sh --dry-run
 
-# Właściwa rotacja: 7 daily / 4 weekly / 12 monthly
+# Właściwa rotacja: zostają kopie z ostatnich 14 dni (BACKUP_KEEP_DAYS)
 ./infra/scripts/retention.sh
 ```
+
+Czystka danych w bazie działa osobno: cron API `retention-daily` (03:00 UTC)
+usuwa dane pielgrzymki `end_date + 14 dni` (uczestnicy z PESEL i zdrowiem,
+konta pielgrzymów, czat z załącznikami, subskrypcje push) oraz logi dostępu
+i kolejkę e-maili starsze niż 14 dni. Bez karencji i bez raportu; usuwa tylko
+przy `RETENTION_EXECUTE=true`. Organizator przesuwa czystkę jednej pielgrzymki
+polem `retention_months` (miesiące, 0–12). Podgląd zakresu:
+`POST /api/ordynariat/retention/run` (superadministrator).
 
 Pliki spoza wzorca `backup-*.tar.gz.age` nigdy nie są usuwane. `--dry-run`
 nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
@@ -436,7 +447,7 @@ w miejscu wskazanym w § 12.
 | Liczba żądań OTP na IP | > 100/h | logi limitera i Caddy | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 (429) i ADR-0011 |
 | Nieudane weryfikacje OTP | > 20/h | tabela `security_events` i logi | utrzymujący system, e-mail z listy kontaktów | tego samego dnia | § 7 (OTP) i przegląd `security_events` |
 | Nowa podatność krytyczna | CVSS ≥ 9,0 lub `critical` | `security.yml` i Dependabot | administrator systemu, e-mail z listy kontaktów | 7 dni | rejestr wyjątków R-12 i `security.md` |
-| Zaległy raport retencyjny | raport `planned` po terminie > 24 h | tabela `retention_reports` | administrator danych, e-mail z listy kontaktów | tego samego dnia | § 12.6 i procedura R-03 |
+| Nieudana czystka retencyjna | brak linii `retention:` w logu API po 03:00 UTC albo wpis `zadanie nieudane` | logi kontenera `api` | administrator danych, e-mail z listy kontaktów | tego samego dnia | § 3.5 (podgląd `retention/run`) |
 | Rozmiar `data.db` | wzrost > 50% w tydzień bez wyjaśnienia | cron | utrzymujący system, e-mail z listy kontaktów | w tym samym tygodniu | § 7 i uzgodnienie z organizatorem |
 
 Progi techniczne `healthcheck.sh` są w jednym pliku:
@@ -734,7 +745,7 @@ du -sh /var/lib/docker/containers/* | sort -h | tail -5
 docker system prune -f --volumes=false   # tylko nieużywane obrazy i sieci
 ls -lt /var/backups/ordynariat/ | tail -10
 # usuń backupy starsze niż retencja z § 3.2, np.:
-find /var/backups/ordynariat/ -name "*.age" -mtime +7 -delete
+find /var/backups/ordynariat/ -name "*.age" -mtime +14 -delete
 df -h /
 ```
 

@@ -108,6 +108,15 @@ export const searchDocumentsTool = defineTool<{ query: string }, DocumentSearchO
 })
 
 /**
+ * Wywołanie narzędzia, którego nie zaoferowano w rozmowie (#447). vue-llm wywołuje `onToolCall` tylko dla narzędzi
+ * bez `execute`, czyli dla nieznanych nazw. Wyjątek zamyka wywołanie w stanie `error` i wraca do modelu jako wynik-błąd,
+ * zamiast zostawić kartę w `pending` na zawsze.
+ */
+export function rejectUnofferedToolCall(call: { toolName: string }): never {
+  throw new Error(`Narzędzie „${call.toolName}” nie jest dostępne w tej rozmowie.`)
+}
+
+/**
  * Narzędzia w rozmowie zależne od trybu. Model lokalny nie dostaje `web_search`: zapytanie opuściłoby telefon (ADR-0064).
  * Narzędzia na urządzeniu są tylko lokalnie, bo odległości zdradziłyby dostawcy w chmurze, gdzie jest użytkownik (ADR-0077).
  */

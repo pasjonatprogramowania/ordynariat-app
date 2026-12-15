@@ -22,7 +22,10 @@ import { downloadCsv, toCsv } from '@/utils/csv'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import MoveDialog from '@/components/MoveDialog.vue'
+import ReorderDialog from '@/components/ReorderDialog.vue'
 import ResponsiveTableCard from '@/components/ResponsiveTableCard.vue'
+import type { ReorderItem } from '@ordynariat/ui/ReorderList.vue'
+import { nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -68,6 +71,13 @@ const bulkBusy = ref(false)
 const bulkDeleteOpen = ref(false)
 const bulkPublishOpen = ref(false)
 const moveOpen = ref(false)
+const reorderOpen = ref(false)
+const reorderLoading = ref(false)
+const reorderSaving = ref(false)
+const reorderRecords = ref<Prayer[]>([])
+const reorderItems = computed<ReorderItem[]>(() =>
+  reorderRecords.value.map((prayer) => ({ id: prayer.id, label: prayer.title })),
+)
 
 const allSelected = computed(() => items.value.length > 0 && selected.value.length >= items.value.length)
 
@@ -116,8 +126,10 @@ const statusLabel = (row: Prayer): string => (row.isPublished ? t('prayers.publi
 const canPublish = (row: Prayer): boolean => canPublishContent(row.provenance)
 
 /** Sortowanie trafia do serwera, nie do q-table (PR-05). */
-const sortParam = (): string | undefined =>
-  pagination.value.sortBy ? `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy}` : undefined
+const sortParam = (): string =>
+  pagination.value.sortBy
+    ? `${pagination.value.descending ? '-' : ''}${pagination.value.sortBy}`
+    : 'sort_order,title'
 
 const fetchList = async (): Promise<void> => {
   error.value = ''
@@ -198,6 +210,50 @@ const openCreate = (): void => {
 const openEdit = (row: Prayer): void => {
   editTarget.value = row
   formOpen.value = true
+}
+
+const openReorder = async (): Promise<void> => {
+  if (!canEdit.value) return
+  reorderOpen.value = true
+  reorderLoading.value = true
+  try {
+    const result = await adminRepos.prayers.page(pilgrimageId.value, {
+      page: 1,
+      perPage: 500,
+      sort: 'sort_order,title',
+    })
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+      reorderOpen.value = false
+      return
+    }
+    reorderRecords.value = sortByOrder(result.data.items, (a, b) => a.title.localeCompare(b.title, 'pl'))
+  } finally {
+    reorderLoading.value = false
+  }
+}
+
+const saveReorder = async (orderedIds: string[]): Promise<void> => {
+  if (!canEdit.value || reorderSaving.value) return
+  const prev = reorderRecords.value
+  const byId = new Map(prev.map((prayer) => [prayer.id, prayer]))
+  const next = orderedIds.map((id) => byId.get(id)).filter((prayer): prayer is Prayer => Boolean(prayer))
+  if (next.length !== prev.length) return
+  reorderSaving.value = true
+  try {
+    const result = await persistSortOrder(prev, next, (id, sortOrder, expectedUpdatedAt) =>
+      adminRepos.prayers.update(id, { sortOrder }, { expectedUpdatedAt }),
+    )
+    if (!result.ok) {
+      Notify.create({ type: 'negative', message: t('reorder.failed') })
+      return
+    }
+    reorderOpen.value = false
+    Notify.create({ type: 'positive', message: t('reorder.saved') })
+    await fetchList()
+  } finally {
+    reorderSaving.value = false
+  }
 }
 
 /** Publikacja/wycofanie - jedna flaga `isPublished`. */
@@ -492,6 +548,18 @@ useRefreshOnResume(() => {
           class="utd-admin-bar__button"
           @click="openCreate"
         />
+        <q-btn
+          v-if="canEdit && total > 1"
+          outline
+          color="primary"
+          no-caps
+          icon="mdi-swap-vertical"
+          :label="t('reorder.button')"
+          class="utd-admin-bar__button"
+          data-testid="admin-prayers-reorder-open"
+          style="min-height: 44px"
+          @click="openReorder"
+        />
         <div class="utd-admin-bar__io">
           <q-btn
             v-if="canEdit"
@@ -655,7 +723,18 @@ useRefreshOnResume(() => {
         v-model="formOpen"
         :pilgrimage-id="pilgrimageId"
         :prayer="editTarget"
+        :default-sort-order="Math.max(nextSortOrder(items), total)"
         @saved="fetchList"
+      />
+
+      <ReorderDialog
+        v-if="canEdit"
+        v-model="reorderOpen"
+        :title="t('reorder.title')"
+        :items="reorderItems"
+        :loading="reorderLoading"
+        :saving="reorderSaving"
+        @save="saveReorder"
       />
 
       <ImportDialog
