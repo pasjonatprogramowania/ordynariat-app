@@ -48,7 +48,7 @@ const ariaLabel = (id: string, label: string): string =>
       :icon="tab.icon"
       :label="t(tab.titleKey)"
       :aria-label="ariaLabel(tab.id, t(tab.titleKey))"
-      style="min-height: 44px"
+      style="min-height: 48px"
       :data-testid="`bottom-nav-${tab.id}`"
     >
       <q-badge

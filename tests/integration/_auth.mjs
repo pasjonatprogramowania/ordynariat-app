@@ -24,7 +24,9 @@ export async function loginAs(base, email) {
   const r = await postAuth(`${base}/api/collections/users/request-otp`, { email })
   if (r.status !== 200) throw new Error(`request-otp dla ${email}: ${r.status}`)
   const { otpId } = await r.json()
-  const deadline = Date.now() + 10000
+  // Wysyłka OTP jest asynchroniczna (kod trafia do mailboxa po odpowiedzi HTTP): pomiar lokalny
+  // 0,4–2,9 s od startu żądania. Okno 10 s było zbyt ciasne pod obciążeniem (flaky cloudflare-ai, #394).
+  const deadline = Date.now() + 30000
   let mb = null
   while (Date.now() < deadline) {
     const lr = await fetch(`${base}/api/ordynariat/test/last-otp?email=${encodeURIComponent(email)}`)

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { compareReports, metricsFromLighthouse } from '../../../../../../tests/lighthouse/report.mjs'
 
-const baseline = { lcpMs: 2000, cls: 0.05, tbtMs: 200, initialJsKb: 250 }
+const baseline = { lcpMs: 2000, cls: 0.05, tbtMs: 200, startJsKb: 250 }
 
-const current = (lcpMs: number) => ({ lcpMs, cls: 0.05, tbtMs: 200, initialJsKb: 240 })
+const current = (lcpMs: number) => ({ lcpMs, cls: 0.05, tbtMs: 200, startJsKb: 240 })
 
 describe('porównanie raportu Lighthouse z bazą', () => {
   it('LCP gorsze o 20% oznacza regresję', () => {
@@ -17,8 +17,9 @@ describe('porównanie raportu Lighthouse z bazą', () => {
   it('zwraca tabelę zmian dla wszystkich metryk', () => {
     const { rows } = compareReports(current(2100), baseline)
 
-    expect(rows.map((row) => row.name)).toEqual(['LCP (ms)', 'CLS', 'TBT (ms)', 'initial JS (kB)'])
+    expect(rows.map((row) => row.name)).toEqual(['LCP (ms)', 'CLS', 'TBT (ms)', 'Start JS (gzip, kB)'])
     expect(rows[0]?.change).toBe('+5.0%')
+    expect(rows[3]?.change).toBe('-4.0%')
   })
 
   it('wyciąga metryki z formatu Lighthouse', () => {
@@ -31,6 +32,6 @@ describe('porównanie raportu Lighthouse z bazą', () => {
       },
     })
 
-    expect(metrics).toEqual({ lcpMs: 1234, cls: 0.02, tbtMs: 90, scriptBytes: 150000 })
+    expect(metrics).toEqual({ lcpMs: 1234, cls: 0.02, tbtMs: 90 })
   })
 })

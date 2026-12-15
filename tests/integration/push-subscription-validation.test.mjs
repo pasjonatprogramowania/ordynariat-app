@@ -58,7 +58,7 @@ test('adres spoza usług push, w sieci wewnętrznej albo bez HTTPS jest odrzucon
     'https://127.0.0.1/hook',
     'https://10.0.0.5/hook',
     'https://localhost/hook',
-    'http://api:8090/api/health',
+    'https://api/api/health',
     'http://fcm.googleapis.com/fcm/send/x',
     'https://push.example.org/sub/1',
     'https://fcm.googleapis.com.evil.example/x',
