@@ -112,7 +112,7 @@ const save = async (): Promise<void> => {
     const found = await adminRepos.users.listPage({
       page: 1,
       perPage: 1,
-      filter: `email = "${mail.replace(/"/g, '\\"')}"`,
+      filter: `email = "${mail.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
     })
     const existing = found.ok ? found.data.items[0] : undefined
     if (existing) {

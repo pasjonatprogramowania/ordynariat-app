@@ -79,8 +79,8 @@ const roleTarget = ref<AdminUser | null>(null)
 const emailTarget = ref<AdminUser | null>(null)
 const pilgrimageTarget = ref<AdminUser | null>(null)
 
-/** Escapowanie cudzysłowu w filtrze PocketBase. */
-const esc = (value: string): string => value.replace(/"/g, '\\"')
+/** Escapowanie backslashu i cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 const columns = computed(() => [
   { name: 'email', label: t('users.email'), field: 'email', sortable: true, align: 'left' as const },
