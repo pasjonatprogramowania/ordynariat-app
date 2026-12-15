@@ -3,7 +3,7 @@
  * Skala jest wspólna z aplikacją pielgrzyma (50–150%, co 10%).
  */
 import { Dark, setCssVar } from 'quasar'
-import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui'
+import { ordinariatBrand, ordinariatDarkBrand, themeBackground } from '@ordynariat/ui'
 
 export const ADMIN_PREFS_KEY = 'ordynariat-admin:prefs'
 export const FONT_SCALES = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150] as const
@@ -46,7 +46,7 @@ export const applyAdminTheme = (dark: boolean): void => {
     if (typeof value === 'string') setCssVar(name, value)
   }
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document.documentElement.style.backgroundColor = dark ? '#121212' : '#D2D1CB'
+  document.documentElement.style.backgroundColor = themeBackground(dark)
 }
 
 export const applyAdminTextScale = (fontScale: number): void => {
