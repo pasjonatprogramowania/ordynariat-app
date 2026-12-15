@@ -45,6 +45,11 @@ export interface LocalTextModel extends LocalModelMetadata {
   wasm: LocalModelVariant
   /** Czy szablon czatu modelu obsługuje znaczniki `<tool_call>` z workerowego runnera. */
   supportsTools: boolean
+  /**
+   * Model działa wyłącznie na WebGPU z shader-f16 (#460, ADR-0083): wariant WASM nie ma kernela
+   * GatherBlockQuantized, więc bez f16 nie oferujemy go do pobrania ani ładowania.
+   */
+  requiresF16WebGpu?: boolean
 }
 
 export interface LocalOcrModel extends LocalModelMetadata {
@@ -97,6 +102,7 @@ export const ASSISTANT_LOCAL_MODELS: readonly LocalTextModel[] = [
     license: 'Apache-2.0',
     supportedPipeline: 'text-generation',
     supportsTools: true,
+    requiresF16WebGpu: true,
     gpu: { device: 'webgpu', dtype: 'q4f16', files: ['onnx/model_q4f16.onnx', 'onnx/model_q4f16.onnx_data'] },
     wasm: { device: 'wasm', dtype: 'q4', files: ['onnx/model_q4.onnx', 'onnx/model_q4.onnx_data'] },
   },
@@ -378,10 +384,19 @@ export function localModelLoadPlan(
     failedVariants?: ReadonlySet<string>
   },
 ): LocalModelVariant[] {
-  const plan = (input.hasF16WebGpu && model.gpu ? [model.gpu, model.wasm] : [model.wasm]).filter(
-    (variant) => !input.failedVariants?.has(variantId(variant)),
-  )
+  const gpuVariants: LocalModelVariant[] = input.hasF16WebGpu && model.gpu ? [model.gpu] : []
+  // Model z requiresF16WebGpu (#460) nie ma bezpiecznego wariantu WASM: po awarii GPU nie wracamy do procesora.
+  const candidates = model.requiresF16WebGpu ? gpuVariants : [...gpuVariants, model.wasm]
+  const plan = candidates.filter((variant) => !input.failedVariants?.has(variantId(variant)))
   return input.allowDownload ? plan : plan.filter((variant) => input.cachedDtypes.has(variant.dtype))
+}
+
+/** Czy model da się uruchomić na urządzeniu (#460): mały Qwen wymaga WebGPU z shader-f16. */
+export function isLocalModelSupported(
+  model: Pick<LocalTextModel, 'requiresF16WebGpu'>,
+  device: Pick<DeviceCompatibilityInput, 'hasF16WebGpu'>,
+): boolean {
+  return !model.requiresF16WebGpu || device.hasF16WebGpu
 }
 
 /** Ocenia ryzyko pamięci i wolnej pracy modelu na danym urządzeniu (#484). */
