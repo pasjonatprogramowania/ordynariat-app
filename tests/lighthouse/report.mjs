@@ -2,33 +2,34 @@
 /**
  * Porównanie raportu Lighthouse z bazą (P-10).
  *
- * Wyjście: tabela zmian LCP/CLS/TBT/rozmiaru JS. Kod 1, gdy LCP pogorszy się
- * o więcej niż 15% względem `baseline.json` - regresja blokuje merge.
+ * Wyjście: tabela zmian LCP/CLS/TBT/Start JS. Kod 1, gdy LCP pogorszy się
+ * o więcej niż 15% względem `baseline.json` albo baza przekroczy 90 dni.
  *
- * Użycie: node tests/lighthouse/report.mjs [raport-lighthouse.json] [baseline.json]
+ * Użycie: node tests/lighthouse/report.mjs [raport-lighthouse.json] [baseline.json] [katalog-dist]
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { computeStartJs } from '../../scripts/check-bundle-size.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BASELINE = join(HERE, 'baseline.json')
 const REPORT_DIR = join(HERE, 'reports')
 export const LCP_REGRESSION_LIMIT = 0.15
+export const BASELINE_MAX_AGE_DAYS = 90
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const isBaselineFresh = (baseline, now = new Date()) => {
+  const measuredAt = Date.parse(baseline.measuredAt)
+  return Number.isFinite(measuredAt) && now.getTime() - measuredAt <= BASELINE_MAX_AGE_DAYS * DAY_MS
+}
 
 /** Wyciąga metryki z formatu raportu Lighthouse. */
-export const metricsFromLighthouse = (report) => {
-  const scriptSummary = report.audits['resource-summary']?.details?.items?.find(
-    (item) => item.resourceType === 'script',
-  )
-  return {
-    lcpMs: report.audits['largest-contentful-paint'].numericValue,
-    cls: report.audits['cumulative-layout-shift'].numericValue,
-    tbtMs: report.audits['total-blocking-time'].numericValue,
-    scriptBytes:
-      report.audits['resource-summary:script:size']?.numericValue ?? scriptSummary?.transferSize ?? null,
-  }
-}
+export const metricsFromLighthouse = (report) => ({
+  lcpMs: report.audits['largest-contentful-paint'].numericValue,
+  cls: report.audits['cumulative-layout-shift'].numericValue,
+  tbtMs: report.audits['total-blocking-time'].numericValue,
+})
 
 const pct = (current, base) => {
   if (!base) return '—'
@@ -45,7 +46,7 @@ export const compareReports = (current, baseline) => {
     { name: 'LCP (ms)', current: current.lcpMs, baseline: baseline.lcpMs },
     { name: 'CLS', current: current.cls, baseline: baseline.cls },
     { name: 'TBT (ms)', current: current.tbtMs, baseline: baseline.tbtMs },
-    { name: 'initial JS (kB)', current: current.initialJsKb, baseline: baseline.initialJsKb },
+    { name: 'Start JS (gzip, kB)', current: current.startJsKb, baseline: baseline.startJsKb },
   ].map((row) => ({ ...row, change: pct(row.current, row.baseline) }))
 
   return {
@@ -72,19 +73,35 @@ const main = () => {
     return
   }
   const report = JSON.parse(readFileSync(reportPath, 'utf8'))
-  const baseline = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
+  const baselineFile = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
+  const reportUrl = report.finalDisplayedUrl ?? report.finalUrl ?? report.requestedUrl
+  const route = decodeURIComponent(new URL(reportUrl).pathname)
+  const baseline = baselineFile.routes?.[route]
+  if (!baseline) {
+    console.error(`Brak baseline dla trasy ${route}.`)
+    process.exitCode = 1
+    return
+  }
+
   const measured = metricsFromLighthouse(report)
   const current = {
     ...measured,
-    initialJsKb: measured.scriptBytes === null ? baseline.initialJsKb : measured.scriptBytes / 1024,
+    startJsKb: computeStartJs(process.argv[4]).totalBytes / 1024,
   }
   const { rows, lcpRegressed } = compareReports(current, baseline)
 
-  console.log('Metryka            bieżąco      baza      zmiana')
+  console.log(`Trasa: ${route}`)
+  console.log(`${'Metryka'.padEnd(24)}  bieżąco      baza      zmiana`)
   for (const row of rows) {
     console.log(
-      `${row.name.padEnd(18)} ${String(row.current.toFixed(1)).padStart(9)} ${String(row.baseline.toFixed(1)).padStart(9)} ${row.change.padStart(10)}`,
+      `${row.name.padEnd(24)} ${String(row.current.toFixed(1)).padStart(9)} ${String(row.baseline.toFixed(1)).padStart(9)} ${row.change.padStart(10)}`,
     )
+  }
+  if (!isBaselineFresh(baseline)) {
+    console.error(
+      `NIEAKTUALNA BAZA: pomiar dla ${route} przekroczył ${BASELINE_MAX_AGE_DAYS} dni lub ma błędną datę.`,
+    )
+    process.exitCode = 1
   }
   if (lcpRegressed) {
     console.error('REGRESJA: LCP pogorszone o więcej niż 15% względem bazy.')

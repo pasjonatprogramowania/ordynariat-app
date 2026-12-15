@@ -5,7 +5,8 @@ i dlaczego, oraz jak mierzymy budżety startu. Źródło decyzji:
 [ADR-0005](../adr/0005-pwa-offline-first.md),
 [ADR-0006](../adr/0006-strategia-testow.md),
 [ADR-0010](../adr/0010-lokalizacja-bezpieczenstwo-danych.md),
-[ADR-0016](../adr/0016-lokalne-fonty-i-ikony.md).
+[ADR-0016](../adr/0016-lokalne-fonty-i-ikony.md),
+[ADR-0094](../adr/0094-budzet-initial-js-275-kb.md).
 
 ## Dwa poziomy cache — nie duplikują się
 
@@ -89,6 +90,20 @@ uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
 Pomiar to **mediana z 5 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
 przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
+
+### Baseline regresji
+
+[`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
+trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To mediana
+z 5 przebiegów, nie budżet - budżety są w `lighthouserc.json`. Baseline starszy
+niż **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
+nieaktualnego pomiaru.
+
+Aktualizacja: uruchom Lighthouse na zbudowanej aplikacji (5 przebiegów), weź
+medianę każdej metryki dla trasy i wpisz ją do `baseline.json` z datą
+`measuredAt`. Baseline aktualizuj w tym samym PR co świadoma zmiana progów
+(nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po to, żeby przepuścić
+regresję.
 
 ## Start aplikacji (P-09)
 
