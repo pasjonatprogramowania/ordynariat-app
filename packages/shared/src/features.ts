@@ -8,7 +8,15 @@
  */
 import { z } from 'zod'
 
-export const APP_FEATURE_IDS = ['asystent', 'msza', 'tlumacz', 'chat', 'nagrania', 'dysk', 'dokumenty'] as const
+export const APP_FEATURE_IDS = [
+  'asystent',
+  'msza',
+  'tlumacz',
+  'chat',
+  'nagrania',
+  'dysk',
+  'dokumenty',
+] as const
 
 export type AppFeatureId = (typeof APP_FEATURE_IDS)[number]
 
