@@ -113,10 +113,17 @@ describe('modele lokalne asystenta i rozszerzenia ONNX (#484, ADR-0083)', () => 
   it('Bielik 1.5B (medium): ostrzega przy małej pamięci i na iOS, gdzie karta ma ok. 2 GB (#462)', () => {
     const medium = assistantLocalModel('medium')
     const gpu = { hasWebGpu: true, hasF16WebGpu: true, isMobile: true }
-    expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 3 }).reasons).toContain('low-memory')
+    expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 2 }).reasons).toContain('low-memory')
+    expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 4 }).reasons).not.toContain(
+      'low-memory',
+    )
     expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 8 }).reasons).not.toContain(
       'low-memory',
     )
+    // Firefox i Safari poza iOS nie podają deviceMemory — na telefonie przyjmujemy ostrożny budżet.
+    expect(assessModelCompatibility(medium, gpu).reasons).toContain('low-memory')
+    // Na desktopie nieznany deviceMemory nie wywołuje ostrzeżenia o małej pamięci.
+    expect(assessModelCompatibility(medium, { ...gpu, isMobile: false }).reasons).not.toContain('low-memory')
     // Safari nie podaje deviceMemory, a limit pamięci karty na iOS to ok. 2 GB (ORT #33793).
     const onIos = assessModelCompatibility(medium, { ...gpu, isIos: true })
     expect(onIos.level).toBe('warning')

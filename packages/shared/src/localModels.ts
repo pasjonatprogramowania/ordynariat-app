@@ -87,6 +87,8 @@ export interface ModelCompatibilityAssessment {
 
 /** Przybliżony limit pamięci jednej karty Safari na iOS (#462, ORT #33793). */
 export const IOS_TAB_MEMORY_MB = 2048
+/** Konserwatywny budżet na Androidzie, gdy przeglądarka nie podaje deviceMemory (#462). */
+const ANDROID_UNKNOWN_MEMORY_MB = 2048
 
 export const DEFAULT_ASSISTANT_LOCAL_MODEL: AssistantLocalModelKey = 'standard'
 export const DEFAULT_LOCAL_OCR_MODEL: LocalOcrModelKey = 'standard'
@@ -418,8 +420,11 @@ export function assessModelCompatibility(
     reasons.push('slow-wasm')
   }
   const deviceMb = typeof device.deviceMemoryGb === 'number' ? device.deviceMemoryGb * 1024 : undefined
+  const unknownMobileMb = device.isMobile ? ANDROID_UNKNOWN_MEMORY_MB : undefined
   // Na iOS decyduje limit karty, nie RAM telefonu (Safari i tak nie podaje deviceMemory).
-  const availableMb = device.isIos ? Math.min(deviceMb ?? IOS_TAB_MEMORY_MB, IOS_TAB_MEMORY_MB) : deviceMb
+  const availableMb = device.isIos
+    ? Math.min(deviceMb ?? IOS_TAB_MEMORY_MB, IOS_TAB_MEMORY_MB)
+    : (deviceMb ?? unknownMobileMb)
   if (availableMb !== undefined && model.estimatedRamMb > availableMb * 0.75) {
     reasons.push('low-memory')
   }
