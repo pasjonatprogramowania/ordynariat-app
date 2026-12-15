@@ -1,0 +1,57 @@
+// ADR-0093 (#470): rejestr wyłączalnych funkcji i mapowanie `groups.disabled_features`.
+import { describe, expect, it } from 'vitest'
+import { APP_FEATURE_IDS, disabledFeaturesSchema, isFeatureDisabled } from './features.js'
+import { toGroup, toRawGroup } from './mappers/index.js'
+
+describe('APP_FEATURE_IDS', () => {
+  it('zawiera wyłączalne zakładki i nie zawiera zakładek rdzeniowych', () => {
+    expect(APP_FEATURE_IDS).toEqual(['asystent', 'msza', 'tlumacz', 'chat', 'nagrania', 'dysk', 'dokumenty'])
+    for (const core of ['plan', 'modlitwy', 'spiewnik', 'mapa', 'zapis', 'moje-konto']) {
+      expect(APP_FEATURE_IDS).not.toContain(core)
+    }
+  })
+})
+
+describe('disabledFeaturesSchema', () => {
+  it('przyjmuje znane funkcje i pustą listę', () => {
+    expect(disabledFeaturesSchema.safeParse([]).success).toBe(true)
+    expect(disabledFeaturesSchema.safeParse(['asystent', 'msza']).success).toBe(true)
+  })
+
+  it('odrzuca zakładkę rdzeniową i nieznaną wartość', () => {
+    expect(disabledFeaturesSchema.safeParse(['plan']).success).toBe(false)
+    expect(disabledFeaturesSchema.safeParse(['x']).success).toBe(false)
+  })
+})
+
+describe('isFeatureDisabled', () => {
+  it('brak danych = funkcja włączona', () => {
+    expect(isFeatureDisabled(undefined, 'asystent')).toBe(false)
+    expect(isFeatureDisabled([], 'asystent')).toBe(false)
+  })
+
+  it('wyłączona tylko funkcja z listy; zakładka spoza rejestru nigdy', () => {
+    expect(isFeatureDisabled(['asystent'], 'asystent')).toBe(true)
+    expect(isFeatureDisabled(['asystent'], 'msza')).toBe(false)
+    expect(isFeatureDisabled(['asystent'], 'plan')).toBe(false)
+  })
+})
+
+describe('toGroup / toRawGroup: disabled_features', () => {
+  it('mapuje listę wyłączonych funkcji; brak pola = pusta lista', () => {
+    const withFlags = toGroup({ id: 'g1', pilgrimage: 'p1', name: 'A', disabled_features: ['chat'] })
+    expect(withFlags.ok && withFlags.data.disabledFeatures).toEqual(['chat'])
+    const without = toGroup({ id: 'g1', pilgrimage: 'p1', name: 'A' })
+    expect(without.ok && without.data.disabledFeatures).toEqual([])
+  })
+
+  it('pomija nieznane wartości z serwera zamiast odrzucać cały rekord', () => {
+    const group = toGroup({ id: 'g1', pilgrimage: 'p1', name: 'A', disabled_features: ['chat', 'stara'] })
+    expect(group.ok && group.data.disabledFeatures).toEqual(['chat'])
+  })
+
+  it('wysyła pustą listę (ponowne włączenie wszystkich funkcji)', () => {
+    expect(toRawGroup({ disabledFeatures: [] })).toEqual({ disabled_features: [] })
+    expect(toRawGroup({ name: 'A' })).toEqual({ name: 'A' })
+  })
+})

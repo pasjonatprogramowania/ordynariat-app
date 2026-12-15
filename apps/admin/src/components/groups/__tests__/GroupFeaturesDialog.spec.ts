@@ -1,0 +1,151 @@
+/**
+ * GroupFeaturesDialog (ADR-0093, #471): przełączniki funkcji per grupa.
+ * Render listy APP_FEATURE_IDS, toggle, zapis z expectedUpdatedAt, błąd → Notify + reload.
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import {
+  Notify,
+  QBtn,
+  QCard,
+  QCardActions,
+  QCardSection,
+  QDialog,
+  QItem,
+  QItemLabel,
+  QItemSection,
+  QList,
+  QToggle,
+  Quasar,
+} from 'quasar'
+import { createI18n } from 'vue-i18n'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Group } from '@ordynariat/shared'
+import GroupFeaturesDialog from '../GroupFeaturesDialog.vue'
+
+const { updateDisabledFeatures } = vi.hoisted(() => ({ updateDisabledFeatures: vi.fn() }))
+
+vi.mock('quasar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('quasar')>()
+  return { ...actual, Notify: { create: vi.fn() } }
+})
+
+vi.mock('@/stores/adminSession', () => ({
+  adminRepos: { groups: { updateDisabledFeatures } },
+}))
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'pl',
+  messages: {
+    pl: {
+      groupFeatures: {
+        title: 'Funkcje: {name}',
+        hint: 'Wyłączone zakładki znikną z aplikacji tej grupy.',
+        saved: 'Zapisano funkcje grupy.',
+        saveFailed: 'Nie udało się zapisać.',
+        features: {
+          asystent: 'Asystent',
+          msza: 'Msza na żywo',
+          tlumacz: 'Tłumacz',
+          chat: 'Czat',
+          nagrania: 'Nagrania',
+          dysk: 'Dysk',
+          dokumenty: 'Dokumenty',
+        },
+      },
+      common: { cancel: 'Anuluj', save: 'Zapisz' },
+    },
+  },
+})
+
+const group: Group = {
+  id: 'g1',
+  pilgrimage: 'p1',
+  name: 'Grupa A',
+  disabledFeatures: ['msza'],
+  updatedAt: '2026-12-14 10:00:00.000Z',
+}
+
+const mountDialog = () =>
+  mount(GroupFeaturesDialog, {
+    props: { modelValue: true, group },
+    global: {
+      plugins: [Quasar, i18n],
+      components: {
+        QBtn,
+        QCard,
+        QCardActions,
+        QCardSection,
+        QDialog,
+        QItem,
+        QItemLabel,
+        QItemSection,
+        QList,
+        QToggle,
+      },
+    },
+    attachTo: document.body,
+  })
+
+const toggle = (id: string): HTMLElement => {
+  const el = document.body.querySelector(`[data-testid="admin-group-feature-${id}"]`)
+  if (!el) throw new Error(`brak przełącznika ${id}`)
+  return el as HTMLElement
+}
+
+const save = (): HTMLElement => {
+  const el = document.body.querySelector('[data-testid="admin-group-features-save"]')
+  if (!el) throw new Error('brak przycisku Zapisz')
+  return el as HTMLElement
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+describe('GroupFeaturesDialog', () => {
+  it('pokazuje przełącznik dla każdej funkcji; wyłączona funkcja ma przełącznik wyłączony', async () => {
+    mountDialog()
+    await flushPromises()
+
+    for (const id of ['asystent', 'msza', 'tlumacz', 'chat', 'nagrania', 'dysk', 'dokumenty']) {
+      expect(toggle(id)).toBeTruthy()
+    }
+    expect(toggle('msza').getAttribute('aria-checked')).toBe('false')
+    expect(toggle('asystent').getAttribute('aria-checked')).toBe('true')
+    expect(document.body.textContent).not.toContain('Plan')
+  })
+
+  it('zapisuje wyłączone funkcje z wersją rekordu i zamyka dialog', async () => {
+    updateDisabledFeatures.mockResolvedValue({ ok: true, data: { ...group, disabledFeatures: ['asystent'] } })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    toggle('asystent').click()
+    toggle('msza').click()
+    await flushPromises()
+    save().click()
+    await flushPromises()
+
+    expect(updateDisabledFeatures).toHaveBeenCalledWith('g1', ['asystent'], '2026-12-14 10:00:00.000Z')
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])
+  })
+
+  it('błąd zapisu: komunikat, przeładowanie listy, dialog zostaje otwarty', async () => {
+    updateDisabledFeatures.mockResolvedValue({ ok: false, error: { code: 'conflict', message: 'x' } })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    toggle('chat').click()
+    await flushPromises()
+    save().click()
+    await flushPromises()
+
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+})

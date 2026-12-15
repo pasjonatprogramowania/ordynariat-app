@@ -139,6 +139,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
 | [0091](0091-maly-qwen-tylko-webgpu-f16.md) | Mały Qwen asystenta tylko na WebGPU z shader-f16 (zmienia wiersz `small` ADR-0083) | Zatwierdzony | 2026-12-14 |
 | [0092](0092-usuniecie-kolekcji-rodo.md) | Usunięcie kolekcji RODO bez celu (`data_requests`, `deletion_tokens`, `retention_reports`, `consent_ip_hash`) | Zatwierdzony | 2026-12-14 |
+| [0093](0093-flagi-funkcji-per-grupa.md) | Flagi funkcji aplikacji per grupa (wyłączanie zakładek) | Zatwierdzony | 2026-12-14 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
