@@ -1,9 +1,8 @@
 // ADR-0095 (#529): API odmawia funkcji wyłączonych w `groups.disabled_features` (ADR-0093).
 // Mapowanie funkcja → kolekcje/trasy i wyznaczanie grupy użytkownika: lib/groupFeatures.js.
 // Trasy własne czatu i asystenta sprawdzają flagę na początku handlera (routerAdd).
-// Podkreślnik w nazwie: PocketBase ładuje pliki hooków alfabetycznie, a hooki tego samego
-// zdarzenia wykonują się w kolejności rejestracji — odmowa ma zadziałać przed hookami
-// walidacji i skutkami ubocznymi (np. czatu, idempotencji, rejestru dostępu).
+// Kolejność względem hooków z innych plików nie jest gwarantowana; zapis i tak wymaga
+// przejścia przez ten hook przed e.next() kończącym łańcuch, więc odmowa blokuje zapis.
 //
 // UWAGA JSVM: callbacki nie widzą deklaracji z góry pliku (zob. recordingsScope.pb.js),
 // więc każdy handler ładuje bibliotekę sam. Lista kolekcji jest potrzebna tylko przy rejestracji.

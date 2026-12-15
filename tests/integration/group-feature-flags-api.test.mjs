@@ -137,7 +137,8 @@ const probes = {
   chat: [
     (t) => api('GET', '/api/collections/chat_rooms/records', t),
     (t) => api('GET', '/api/collections/chat_messages/records', t),
-    (t) => api('POST', '/api/collections/chat_messages/records', t, { body: 'x' }),
+    // Zapis: kolekcja bez innych hooków tworzenia (kolejność hooków między plikami nie jest stała).
+    (t) => api('POST', '/api/collections/chat_key_backups/records', t, {}),
     (t) => api('GET', '/api/ordynariat/chat/directory', t),
   ],
   nagrania: [
