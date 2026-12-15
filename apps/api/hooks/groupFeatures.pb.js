@@ -64,9 +64,8 @@ onRecordEnrich(
     const lib = require(`${__hooks}/lib/groupFeatures.js`)
     const collection = e.record.collection()
     const feature = lib.featureForCollection(collection.name)
-    const info = e.requestInfo || null
-    const auth = (info && info.auth) || null
-    if (feature && lib.isFeatureBlocked($app, auth, feature, info)) {
+    const auth = (e.requestInfo && e.requestInfo.auth) || null
+    if (feature && lib.isFeatureBlocked($app, auth, feature)) {
       const names = []
       const fields = collection.fields
       for (let i = 0; i < fields.length; i++) {

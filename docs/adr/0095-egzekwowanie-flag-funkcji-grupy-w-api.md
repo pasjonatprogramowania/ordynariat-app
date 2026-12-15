@@ -94,8 +94,10 @@ bez zmian reguł kolekcji i bez migracji.
   rekord grupy). Przy skali pielgrzymki (setki osób) to akceptowalne.
 - Subskrypcja realtime założona przed wyłączeniem funkcji trwa do ponownego połączenia klienta;
   zdarzenia przychodzą z rekordem bez pól (`onRecordEnrich`), więc ujawniają tylko, że coś się zmieniło.
-- `onRecordEnrich` zapamiętuje flagi w `requestInfo` pod kluczem z `auth.id`, więc kolejne rekordy
-  tego samego żądania nie powtarzają odczytów, a cache nie przenosi flag między żądaniami ani kontami.
+- `onRecordEnrich` wyznacza flagi dla każdego rekordu w odpowiedzi (lista 50 wiadomości = 50 odczytów
+  zapisu i grupy). Cache w `requestInfo` odrzucono: dla `expand` PocketBase przekazuje strukturę Go,
+  której nie można dopisać pola z JS, a błąd zapisu cicho wracał jako „wszystko włączone". Globalny
+  cache z TTL byłby z kolei nieświeży zaraz po zmianie flag przez organizatora.
 - Nowa trasa własna czatu lub asystenta musi zacząć się od sprawdzenia flagi (pilnuje test).
 - Reguły kolekcji nie mówią już całej prawdy o dostępie: przegląd reguł musi uwzględniać ten hook
   (nota w `docs/architecture/reguly-dostepu.md`).

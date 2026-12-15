@@ -86,12 +86,8 @@ function groupIdFor(app, auth) {
  * opiekun — `guardian_group`. Superadmin, admin, superuser, konta techniczne i anonim: [].
  * Brak grupy lub błąd odczytu = [] (ADR-0093: brak danych = funkcja włączona).
  */
-function disabledFeaturesFor(app, auth, cache) {
+function disabledFeaturesFor(app, auth) {
   if (!auth) return []
-  var cacheKey = auth.id ? '__groupFeatures_' + String(auth.id) : ''
-  if (cacheKey && cache && Object.prototype.hasOwnProperty.call(cache, cacheKey)) {
-    return cache[cacheKey]
-  }
   try {
     if (auth.collection().name !== 'users' || auth.getBool('is_superadmin')) return []
     var groupId = groupIdFor(app, auth)
@@ -99,16 +95,15 @@ function disabledFeaturesFor(app, auth, cache) {
     var list = app.findRecordById('groups', groupId).getStringSlice('disabled_features') || []
     var out = []
     for (var i = 0; i < list.length; i++) out.push(String(list[i]))
-    if (cacheKey && cache) cache[cacheKey] = out
     return out
   } catch (_err) {
     return []
   }
 }
 
-function isFeatureBlocked(app, auth, feature, cache) {
+function isFeatureBlocked(app, auth, feature) {
   if (!feature) return false
-  return disabledFeaturesFor(app, auth, cache).indexOf(feature) >= 0
+  return disabledFeaturesFor(app, auth).indexOf(feature) >= 0
 }
 
 /** Trasa wspólna jest zamknięta tylko wtedy, gdy zamknięto wszystkie korzystające z niej funkcje. */

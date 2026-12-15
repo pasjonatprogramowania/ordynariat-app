@@ -221,44 +221,6 @@ test('strażnik plików rozpoznaje konto z tokenu query przy wyłączonej funkcj
   assert.equal(nextCalls, 0)
 })
 
-test('onRecordEnrich: cache w żądaniu ogranicza odczyty i rozdziela użytkowników', () => {
-  const app = fakeApp({ groups: { gA: ['dysk'], gB: [] } })
-  let groupReads = 0
-  const findRecordById = app.findRecordById
-  app.findRecordById = (...args) => {
-    groupReads++
-    return findRecordById(...args)
-  }
-  const handlers = loadGroupFeatureHooks(app)
-  const guardianA = record('users', { id: 'oA', role: 'opiekun', guardian_group: 'gA' })
-  const guardianB = record('users', { id: 'oB', role: 'opiekun', guardian_group: 'gB' })
-  const requestInfo = { auth: guardianA }
-  const collection = {
-    name: 'drive_links',
-    fields: [{ getName: () => 'id' }, { getName: () => 'url' }],
-  }
-  const enrich = () => {
-    const hidden = []
-    handlers.enrich({
-      record: {
-        collection: () => collection,
-        hide: (...names) => hidden.push(...names),
-      },
-      requestInfo,
-      next: () => {},
-    })
-    return hidden
-  }
-
-  assert.deepEqual(enrich(), ['url'])
-  assert.deepEqual(enrich(), ['url'])
-  assert.equal(groupReads, 1, 'drugi rekord używa flag z tego samego żądania')
-
-  requestInfo.auth = guardianB
-  assert.deepEqual(enrich(), [], 'cache użytkownika A nie ukrywa pól użytkownikowi B')
-  assert.equal(groupReads, 2)
-})
-
 test('FEATURE_COLLECTIONS obejmuje każdą kolekcję chat_* z migracji i tylko istniejące kolekcje', () => {
   const schema = JSON.parse(readFileSync(new URL('apps/api/migrations/expected-schema.json', ROOT), 'utf8'))
   const names = Object.keys(schema.collections)
