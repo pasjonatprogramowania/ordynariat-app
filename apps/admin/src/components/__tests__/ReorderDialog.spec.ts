@@ -55,6 +55,17 @@ describe('ReorderDialog (#500)', () => {
     wrapper.unmount()
   })
 
+  it('anulowanie emituje update:modelValue z false i nie emituje save', async () => {
+    const wrapper = await mountDialog()
+
+    document.body.querySelector<HTMLElement>('[data-testid="reorder-dialog-cancel"]')?.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    expect(wrapper.emitted('save')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('pokazuje komunikat pustego stanu, gdy lista jest pusta', async () => {
     const wrapper = await mountDialog([])
     expect(document.body.textContent).toContain('Brak elementów')
