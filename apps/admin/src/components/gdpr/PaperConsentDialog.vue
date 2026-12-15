@@ -11,12 +11,12 @@ import { normalizeCustomConsentType } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: []
 }>()
 
@@ -32,11 +32,6 @@ const consentType = ref<ConsentType>('processing')
 const customType = ref('')
 const signedAt = ref(new Date().toISOString().slice(0, 10))
 const textVersion = ref('')
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
 
 const typeOptions = computed(() => [
   { value: 'processing', label: t('consents.types.processing') },
@@ -86,7 +81,7 @@ const loadParticipants = async (): Promise<void> => {
 }
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (value: boolean) => {
     if (value) {
       error.value = ''
@@ -124,7 +119,7 @@ const save = async (): Promise<void> => {
     })
     Notify.create({ type: 'positive', message: t('consents.paperSaved') })
     emit('saved')
-    open.value = false
+    model.value = false
   } finally {
     busy.value = false
   }
@@ -132,7 +127,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog v-model="open" persistent data-testid="admin-consent-paper">
+  <q-dialog v-model="model" persistent data-testid="admin-consent-paper">
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('consents.paperTitle') }}</div>
@@ -177,7 +172,7 @@ const save = async (): Promise<void> => {
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">
-        <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
+        <q-btn flat no-caps :label="t('common.cancel')" @click="model = false" />
         <q-btn
           color="primary"
           no-caps

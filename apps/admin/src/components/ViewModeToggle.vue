@@ -8,14 +8,12 @@ import { useI18n } from 'vue-i18n'
 import { QBtn } from 'quasar'
 import type { AdminViewMode } from '@/stores/viewMode'
 
-const props = defineProps<{ modelValue: AdminViewMode }>()
-
-const emit = defineEmits<{ 'update:modelValue': [value: AdminViewMode] }>()
+const model = defineModel<AdminViewMode>({ required: true })
 
 const { t } = useI18n()
 
 const select = (mode: AdminViewMode): void => {
-  emit('update:modelValue', mode)
+  model.value = mode
 }
 
 const onKeydown = (event: KeyboardEvent): void => {
@@ -46,11 +44,11 @@ const onKeydown = (event: KeyboardEvent): void => {
       no-caps
       unelevated
       class="vm-action__btn"
-      :icon="props.modelValue === 'preview' ? 'mdi-eye-outline' : 'mdi-pencil-outline'"
-      :label="props.modelValue === 'preview' ? t('viewMode.preview') : t('viewMode.edit')"
-      :aria-pressed="props.modelValue === 'preview'"
+      :icon="model === 'preview' ? 'mdi-eye-outline' : 'mdi-pencil-outline'"
+      :label="model === 'preview' ? t('viewMode.preview') : t('viewMode.edit')"
+      :aria-pressed="model === 'preview'"
       data-testid="admin-view-mode-switch"
-      @click="select(props.modelValue === 'edit' ? 'preview' : 'edit')"
+      @click="select(model === 'edit' ? 'preview' : 'edit')"
     />
   </div>
 </template>

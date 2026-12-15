@@ -72,10 +72,13 @@ type Wrapper = ReturnType<typeof mountDialog>
 const inputs = (wrapper: Wrapper) => wrapper.findAllComponents(QInput)
 const selects = (wrapper: Wrapper) => wrapper.findAllComponents(QSelect)
 const roleSelect = (wrapper: Wrapper) => selects(wrapper)[0]
-const saveButton = (wrapper: Wrapper) =>
-  wrapper
+const saveButton = (wrapper: Wrapper) => {
+  const button = wrapper
     .findAllComponents(QBtn)
     .find((button) => button.attributes('data-testid') === 'admin-user-create-save')
+  if (!button) throw new Error('brak przycisku zapisu')
+  return button
+}
 
 beforeEach(() => {
   mocks.groupsList.mockResolvedValue({ ok: true, data: [] })
@@ -88,6 +91,21 @@ afterEach(() => {
 })
 
 describe('UserCreateDialog', () => {
+  it('anulowanie emituje update:modelValue z false', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Anuluj'),
+    )
+    if (!cancel) throw new Error('brak przycisku Anuluj')
+    cancel.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
   it('zły adres pokazuje błąd na polu i nie woła API', async () => {
     const wrapper = mountDialog()
     await flushPromises()
@@ -95,9 +113,7 @@ describe('UserCreateDialog', () => {
     await inputs(wrapper)[0]?.setValue('nie-email')
     await flushPromises()
 
-    const save = saveButton(wrapper)
-    expect(save).toBeDefined()
-    await save?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.create).not.toHaveBeenCalled()
@@ -129,7 +145,7 @@ describe('UserCreateDialog', () => {
     await groupSelect?.setValue('g1')
     await flushPromises()
 
-    await saveButton(wrapper)?.trigger('click')
+    await saveButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(mocks.create).toHaveBeenCalledTimes(1)

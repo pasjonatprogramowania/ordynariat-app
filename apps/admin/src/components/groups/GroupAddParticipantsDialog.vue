@@ -16,14 +16,14 @@ import { buildParticipantFilter } from '@/utils/participants'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   groupId: string
   groupName: string
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
 
@@ -88,7 +88,7 @@ const reset = async (): Promise<void> => {
 }
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) void reset()
   },
@@ -111,7 +111,7 @@ const toggle = (id: string, value: boolean): void => {
 }
 
 const close = (): void => {
-  if (!busy.value) emit('update:modelValue', false)
+  if (!busy.value) model.value = false
 }
 
 const save = async (): Promise<void> => {
@@ -149,7 +149,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="close">
+  <q-dialog :model-value="model" persistent @update:model-value="close">
     <q-card class="admin-dialog-card" data-testid="admin-group-members">
       <q-card-section>
         <div class="text-h6">{{ t('participants.assignTitle') }} — {{ groupName }}</div>
