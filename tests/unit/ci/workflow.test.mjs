@@ -192,3 +192,27 @@ test('job build uruchamia bramkę PWA (check:pwa) po npm run build (#398)', () =
   assert.equal(pwaStep['continue-on-error'], undefined, 'bramka PWA nie może być nieblokująca (#398)')
   assert.equal(pwaStep.if, undefined, 'bramka PWA nie może mieć warunku if (#398)')
 })
+
+test('bramka migracji (job quality) instaluje PocketBase w $RUNNER_TEMP, nie w /tmp (#504)', () => {
+  const { ci } = wczytajCi()
+  const step = krokiJaba(ci.jobs.quality).find((s) => /PocketBase/.test(String(s.name ?? '')))
+  assert.ok(step, 'brak kroku instalacji PocketBase w job quality')
+  const script = String(step.run ?? '')
+  // PocketBase uruchomiony z os.TempDir() włącza tryb dev (logi SQL ~1 MB na run).
+  assert.doesNotMatch(script, /\/tmp\b/, 'bramka migracji nie może instalować PocketBase w /tmp')
+  assert.match(script, /PB_BIN=\$RUNNER_TEMP\/pb\/pocketbase/)
+})
+
+test('bramka migracji (job quality): PB_BIN trafia do GITHUB_ENV przed krokiem check-migrations (#504)', () => {
+  const { ci } = wczytajCi()
+  const steps = krokiJaba(ci.jobs.quality)
+  const installIndex = steps.findIndex((s) => /PocketBase/.test(String(s.name ?? '')))
+  const migrationIndex = steps.findIndex((s) => /check-migrations\.mjs/.test(String(s.run ?? '')))
+  assert.ok(installIndex >= 0, 'brak kroku instalacji PocketBase w job quality')
+  assert.ok(migrationIndex > installIndex, 'check-migrations.mjs musi być po instalacji PocketBase')
+  assert.match(
+    String(steps[installIndex].run ?? ''),
+    /PB_BIN=.*>>\s*"?\$GITHUB_ENV"?/,
+    'PB_BIN nie trafia do GITHUB_ENV, więc krok migracji użyje pocketbase.exe',
+  )
+})
