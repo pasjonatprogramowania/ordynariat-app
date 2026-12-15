@@ -119,7 +119,7 @@ Lokalne gałęzie i commity, testy/lint/build/`docker compose up`, odczyt zdalne
 [stopki: Closes #123, Refs #456, BREAKING CHANGE: ...]
 ```
 
-Typy: `feat fix docs style refactor perf test build ci chore revert`. Zakresy: `api web admin ui shared api-client infra ci docs adr deps`. Zasady: jeden commit = jedna logiczna zmiana (poprawki po review = `--amend` albo osobny commit z opisem); zawsze zielony build (`lint`, `typecheck`, `test`); nie commitujesz plików generowanych, `node_modules`, `dist`, `pb_data`, `.env`; `git add .` tylko po `git status` i `git diff --staged`; plik binarny > 1 MB wymaga zgody.
+Typy: `feat fix docs style refactor perf test build ci chore revert`. Zakresy: `api web admin ui shared api-client infra ci docs adr deps e2e`. Zasady: jeden commit = jedna logiczna zmiana (poprawki po review = `--amend` albo osobny commit z opisem); zawsze zielony build (`lint`, `typecheck`, `test`); nie commitujesz plików generowanych, `node_modules`, `dist`, `pb_data`, `.env`; `git add .` tylko po `git status` i `git diff --staged`; plik binarny > 1 MB wymaga zgody.
 
 ### 4.3 Cordova / Android
 
