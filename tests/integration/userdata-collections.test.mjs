@@ -1,8 +1,8 @@
 // B-05: kolekcje użytkownika user_points / favorites / push_subscriptions / access_logs / email_messages.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
+import { ensureTestServer } from './_server.mjs'
 import assert from 'node:assert/strict'
 import {
-  serverUp,
   adminToken,
   getCollection,
   createRecord,
@@ -12,9 +12,11 @@ import {
   uid,
 } from './_helpers.mjs'
 
-const UP = await serverUp()
+// Serwer: PB_TEST_URL (run-all) albo własny PocketBase na porcie 8091; brak serwera to błąd, nie cichy skip.
+const server = await ensureTestServer({ port: 8091 })
+after(() => server.cleanup())
 
-test('userdata — pięć kolekcji z kompletem pól (B-05)', { skip: !UP && 'brak serwera PB' }, async () => {
+test('userdata — pięć kolekcji z kompletem pól (B-05)', async () => {
   const token = await adminToken()
   const { body: up } = await getCollection('user_points', token)
   for (const f of ['user', 'pilgrimage', 'name', 'lat', 'lng', 'note']) {
@@ -38,7 +40,7 @@ test('userdata — pięć kolekcji z kompletem pól (B-05)', { skip: !UP && 'bra
   }
 })
 
-test('userdata — indeksy i wartości select (B-05)', { skip: !UP && 'brak serwera PB' }, async () => {
+test('userdata — indeksy i wartości select (B-05)', async () => {
   const token = await adminToken()
   const { body: up } = await getCollection('user_points', token)
   assert.ok(up.indexes.some((x) => x.includes('idx_user_points_user')))
@@ -67,7 +69,7 @@ test('userdata — indeksy i wartości select (B-05)', { skip: !UP && 'brak serw
   assert.ok(em.indexes.some((x) => x.includes('idx_email_messages_to_created')))
 })
 
-test('userdata — zapis ulubionego 200 (B-05 pozytywny)', { skip: !UP && 'brak serwera PB' }, async () => {
+test('userdata — zapis ulubionego 200 (B-05 pozytywny)', async () => {
   const token = await adminToken()
   const pg = await makePilgrimage(token)
   assert.equal(pg.status, 200)
@@ -96,81 +98,65 @@ test('userdata — zapis ulubionego 200 (B-05 pozytywny)', { skip: !UP && 'brak 
   assert.equal(status, 200)
 })
 
-test(
-  'userdata — NEGATYWNY: duplikat ulubionego odrzucony 400 (B-05)',
-  { skip: !UP && 'brak serwera PB' },
-  async () => {
-    const token = await adminToken()
-    const pg = await makePilgrimage(token)
-    assert.equal(pg.status, 200)
-    const user = await createRecord(
-      'users',
-      {
-        email: `dup-${uid()}@example.com`,
-        password: 'x'.repeat(12),
-        passwordConfirm: 'x'.repeat(12),
-        role: 'user',
-        consent_marketing: false,
-      },
-      token,
-    )
-    assert.equal(user.status, 200)
-    const payload = {
-      user: user.body.id,
-      pilgrimage: pg.body.id,
-      item_type: 'prayer',
-      item_id: 'abcdefghijklmno',
-    }
-    assert.equal((await createRecord('favorites', payload, token)).status, 200)
-    assert.equal((await createRecord('favorites', payload, token)).status, 400)
-  },
-)
+test('userdata — NEGATYWNY: duplikat ulubionego odrzucony 400 (B-05)', async () => {
+  const token = await adminToken()
+  const pg = await makePilgrimage(token)
+  assert.equal(pg.status, 200)
+  const user = await createRecord(
+    'users',
+    {
+      email: `dup-${uid()}@example.com`,
+      password: 'x'.repeat(12),
+      passwordConfirm: 'x'.repeat(12),
+      role: 'user',
+      consent_marketing: false,
+    },
+    token,
+  )
+  assert.equal(user.status, 200)
+  const payload = {
+    user: user.body.id,
+    pilgrimage: pg.body.id,
+    item_type: 'prayer',
+    item_id: 'abcdefghijklmno',
+  }
+  assert.equal((await createRecord('favorites', payload, token)).status, 200)
+  assert.equal((await createRecord('favorites', payload, token)).status, 400)
+})
 
-test(
-  'userdata — NEGATYWNY: brak pól z kodem OTP w email_messages (B-05)',
-  { skip: !UP && 'brak serwera PB' },
-  async () => {
-    const token = await adminToken()
-    const { body: em } = await getCollection('email_messages', token)
-    const names = fieldNames(em)
-    for (const forbidden of ['otp', 'code', 'otp_id', 'otpId']) {
-      assert.ok(!names.includes(forbidden), `email_messages zawiera pole ${forbidden}`)
-    }
-  },
-)
+test('userdata — NEGATYWNY: brak pól z kodem OTP w email_messages (B-05)', async () => {
+  const token = await adminToken()
+  const { body: em } = await getCollection('email_messages', token)
+  const names = fieldNames(em)
+  for (const forbidden of ['otp', 'code', 'otp_id', 'otpId']) {
+    assert.ok(!names.includes(forbidden), `email_messages zawiera pole ${forbidden}`)
+  }
+})
 
-test(
-  'userdata — NEGATYWNY: nieznana akcja access_logs odrzucona 400 (B-05)',
-  { skip: !UP && 'brak serwera PB' },
-  async () => {
-    const token = await adminToken()
-    const { status } = await createRecord('access_logs', { action: 'read' }, token)
-    assert.equal(status, 400)
-  },
-)
+test('userdata — NEGATYWNY: nieznana akcja access_logs odrzucona 400 (B-05)', async () => {
+  const token = await adminToken()
+  const { status } = await createRecord('access_logs', { action: 'read' }, token)
+  assert.equal(status, 400)
+})
 
-test(
-  'userdata — NEGATYWNY: duplikat endpoint push odrzucony 400 (B-05)',
-  { skip: !UP && 'brak serwera PB' },
-  async () => {
-    const token = await adminToken()
-    const pg = await makePilgrimage(token)
-    assert.equal(pg.status, 200)
-    const user = await createRecord(
-      'users',
-      {
-        email: `push-${uid()}@example.com`,
-        password: 'x'.repeat(12),
-        passwordConfirm: 'x'.repeat(12),
-        role: 'user',
-        consent_marketing: false,
-      },
-      token,
-    )
-    assert.equal(user.status, 200)
-    const endpoint = `https://push.example.com/${uid()}`
-    const payload = { user: user.body.id, pilgrimage: pg.body.id, endpoint, p256dh: 'k', auth: 'a' }
-    assert.equal((await createRecord('push_subscriptions', payload, token)).status, 200)
-    assert.equal((await createRecord('push_subscriptions', payload, token)).status, 400)
-  },
-)
+test('userdata — NEGATYWNY: duplikat endpoint push odrzucony 400 (B-05)', async () => {
+  const token = await adminToken()
+  const pg = await makePilgrimage(token)
+  assert.equal(pg.status, 200)
+  const user = await createRecord(
+    'users',
+    {
+      email: `push-${uid()}@example.com`,
+      password: 'x'.repeat(12),
+      passwordConfirm: 'x'.repeat(12),
+      role: 'user',
+      consent_marketing: false,
+    },
+    token,
+  )
+  assert.equal(user.status, 200)
+  const endpoint = `https://push.example.com/${uid()}`
+  const payload = { user: user.body.id, pilgrimage: pg.body.id, endpoint, p256dh: 'k', auth: 'a' }
+  assert.equal((await createRecord('push_subscriptions', payload, token)).status, 200)
+  assert.equal((await createRecord('push_subscriptions', payload, token)).status, 400)
+})

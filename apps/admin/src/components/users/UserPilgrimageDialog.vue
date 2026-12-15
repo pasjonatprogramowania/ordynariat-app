@@ -7,14 +7,14 @@ import type { AdminUser, Pilgrimage } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const props = defineProps<{
-  modelValue: boolean
   user: AdminUser | null
   pilgrimages: Pilgrimage[]
   canClear: boolean
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
 
@@ -28,14 +28,16 @@ const options = computed(() =>
 )
 
 watch(
-  () => [props.modelValue, props.user] as const,
+  () => [model.value, props.user] as const,
   ([open]) => {
     if (open) selected.value = props.user?.assignedPilgrimage ?? null
   },
   { immediate: true },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const user = props.user
@@ -59,7 +61,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('users.assignTitle') }}</div>

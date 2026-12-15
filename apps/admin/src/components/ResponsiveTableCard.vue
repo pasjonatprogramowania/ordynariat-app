@@ -71,7 +71,7 @@ defineProps<{
 }
 
 .rtc-label {
-  color: var(--q-secondary, #666);
+  color: var(--q-text-secondary);
   flex-shrink: 0;
 }
 

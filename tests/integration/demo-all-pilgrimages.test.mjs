@@ -268,7 +268,8 @@ test('demo nie zmienia flagi demo — ani swojej, ani cudzej (ADR-0029)', async 
   const own = await api('PATCH', `/api/collections/users/records/${demoD.id}`, demoD.token, {
     demo_all_pilgrimages: false,
   })
-  assert.equal(own.status, 403, `oczekiwano 403, jest ${own.status}`)
+  // ADR-0085: updateRule tylko dla admina, więc własny rekord poza regułą daje 404 (nie 403).
+  assert.equal(own.status, 404, `oczekiwano 404, jest ${own.status}`)
   const foreign = await api('PATCH', `/api/collections/users/records/${userU.id}`, demoD.token, {
     demo_all_pilgrimages: true,
   })
