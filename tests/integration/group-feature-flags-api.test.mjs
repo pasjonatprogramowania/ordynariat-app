@@ -137,8 +137,8 @@ const probes = {
   chat: [
     (t) => api('GET', '/api/collections/chat_rooms/records', t),
     (t) => api('GET', '/api/collections/chat_messages/records', t),
-    // Zapis: kolekcja bez innych hooków tworzenia (kolejność hooków między plikami nie jest stała).
-    (t) => api('POST', '/api/collections/chat_key_backups/records', t, {}),
+    // createRule wymaga tylko logowania, więc żądanie dociera do guarda; brak innych hooków tworzenia.
+    (t) => api('POST', '/api/collections/chat_attendance_checks/records', t, {}),
     (t) => api('GET', '/api/ordynariat/chat/directory', t),
   ],
   nagrania: [
