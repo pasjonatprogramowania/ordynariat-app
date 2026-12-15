@@ -71,8 +71,8 @@ zmiany pliku **i** nowego ADR-a.
 | Initial JS w HTML | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs`, Lighthouse |
 | Start JS (do interaktywności) | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
-| Fonty | ≤ 400 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |
-| Obrazy | ≤ 300 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |
+| Fonty | ≤ 400 kB | Lighthouse (`resource-summary:font:size`) |
+| Obrazy | ≤ 300 kB | Lighthouse (`resource-summary:image:size`) |
 | Suma zasobów | ≤ 1,5 MB | Lighthouse |
 | LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
 | TTI | ≤ 3 500 ms | Lighthouse CI |
@@ -81,9 +81,13 @@ zmiany pliku **i** nowego ADR-a.
 | Performance score | ≥ 0,9 | Lighthouse CI |
 | Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; [PLANOWANE] krok CI — #398 |
 
-**Stan egzekwowania (2026-12-07):** fonty i obrazy nie mają jeszcze asercji
-w Lighthouse (#393), a `check:pwa` nie jest uruchamiane w CI (#398). Wiersze
-oznaczone `[PLANOWANE]` nie są aktywną bramką, dopóki issue nie zostaną zamknięte.
+**Stan egzekwowania (2026-12-15):** wszystkie wiersze powyżej poza `[PLANOWANE]`
+mają asercję w Lighthouse albo `check-bundle-size`. `check:pwa` nie jest
+uruchamiane w CI (#398), a pomiar Lighthouse obejmuje tylko `/plan` (#393).
+
+Panel admina (`apps/admin`) nie ma budżetu JS: to narzędzie organizatora na
+desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma. Osobny budżet dla admina
+wymaga nowego ADR-a.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
