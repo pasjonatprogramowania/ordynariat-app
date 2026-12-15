@@ -38,7 +38,7 @@ test('WebKit działa cyklicznie, ręcznie i tylko dla PR z etykietą test:webkit
   const triggers = workflow.true ?? workflow.on
   assert.ok(triggers.schedule.length > 0, 'brak harmonogramu')
   assert.ok('workflow_dispatch' in triggers, 'brak uruchomienia ręcznego')
-  assert.deepEqual(triggers.pull_request.types.sort(), ['labeled', 'synchronize'])
+  assert.deepEqual(triggers.pull_request.types.sort(), ['labeled', 'opened', 'reopened', 'synchronize'])
 
   const condition = String(workflow.jobs['e2e-webkit'].if)
   assert.match(condition, /github\.event_name != 'pull_request'/)
@@ -86,4 +86,15 @@ test('poza CI Playwright nie ponawia testów', () => {
 
 test('CI zachowuje jedno ponowienie', () => {
   assert.equal(webkitRetries('1'), 1)
+})
+
+test('WebKit włącza demo-login, żeby scenariusze czatu nie były pomijane', () => {
+  const job = readWorkflow('e2e-webkit.yml').jobs['e2e-webkit']
+  assert.equal(job.env.DEMO_LOGIN_ENABLED, 'true')
+})
+
+test('inna etykieta na PR nie anuluje trwającego przebiegu WebKit', () => {
+  const workflow = readWorkflow('e2e-webkit.yml')
+  assert.equal(workflow.concurrency, undefined)
+  assert.equal(workflow.jobs['e2e-webkit'].concurrency['cancel-in-progress'], true)
 })
