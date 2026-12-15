@@ -28,6 +28,13 @@ test('wszystkie wymagane scenariusze wykonane - brak problemów', () => {
   assert.equal(counts.passed, REQUIRED_FILES.length)
 })
 
+test('raport Playwrighta zapisuje ścieżkę względem tests/e2e (basename) - dopasowanie działa', () => {
+  const { problems } = checkRequired(
+    report(REQUIRED_FILES.map((file) => spec(file.replace('tests/e2e/', ''), 'ok', 'expected'))),
+  )
+  assert.deepEqual(problems, [])
+})
+
 test('pominięty scenariusz w wymaganym pliku failuje', () => {
   const { counts, problems } = checkRequired(
     report([spec(REQUIRED_FILES[0], 'czat E2EE', 'skipped'), spec(REQUIRED_FILES[1], 'ok', 'expected')]),

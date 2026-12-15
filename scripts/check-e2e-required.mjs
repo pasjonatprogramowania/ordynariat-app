@@ -25,6 +25,10 @@ export const REQUIRED_FILES = [
 
 const normalize = (file) => String(file ?? '').replaceAll('\\', '/')
 
+// Raport Playwrighta zapisuje ścieżkę względem rootDir (tests/e2e), np. "chat-e2ee.spec.ts".
+const matchRequired = (file, requiredFiles) =>
+  requiredFiles.find((required) => required === file || required.endsWith(`/${file}`))
+
 const collectSpecs = (suites, specs = []) => {
   for (const suite of suites ?? []) {
     specs.push(...(suite.specs ?? []))
@@ -42,8 +46,8 @@ export const checkRequired = (report, requiredFiles = REQUIRED_FILES) => {
   const problems = []
   const seen = new Set()
   for (const spec of collectSpecs(report.suites)) {
-    const file = normalize(spec.file)
-    if (!requiredFiles.includes(file)) continue
+    const file = matchRequired(normalize(spec.file), requiredFiles)
+    if (!file) continue
     seen.add(file)
     for (const test of spec.tests ?? []) {
       const where = `${file} :: ${spec.title} [${test.projectName ?? '?'}]`
