@@ -143,7 +143,7 @@ Automat: `tests/e2e/group-feature-flags.spec.ts` **[auto]** (Chromium, 390×844)
 
 | ID   | Kroki                                  | Oczekiwany wynik                                 |
 | ---- | -------------------------------------- | ------------------------------------------------ |
-| Q-01 | `npm run build`, sprawdź initial JS    | ≤ 250 kB gzip; raport w PR                       |
+| Q-01 | `npm run build`, sprawdź initial JS    | ≤ 275 kB gzip (ADR-0094); raport w PR            |
 | Q-02 | Lighthouse mobile                      | LCP < 2,5 s, CLS < 0,1, a11y ≥ 90                |
 | Q-03 | Klawiatura: przejdź przez formularz    | Focus widoczny, kolejność logiczna, Enter wysyła |
 | Q-04 | Czytnik ekranu: skeleton i empty state | Skeleton `aria-hidden`, empty state ogłoszony    |

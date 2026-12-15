@@ -14,7 +14,7 @@ import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-export const INITIAL_JS_LIMIT_BYTES = 250 * 1024
+export const INITIAL_JS_LIMIT_BYTES = 275 * 1024 // ADR-0094
 
 const collectFiles = (manifest, key, seen, files) => {
   if (seen.has(key)) return
