@@ -67,7 +67,7 @@ describe('check-bundle-size', () => {
     ])
   })
 
-  it('kończy się kodem 1 przy przekroczeniu 250 kB', () => {
+  it('kończy się kodem 1 przy przekroczeniu 275 kB', () => {
     const dist = makeDist(incompressible(200 * 1024), incompressible(80 * 1024))
 
     const result = spawnSync(process.execPath, [SCRIPT, dist], { encoding: 'utf8' })
