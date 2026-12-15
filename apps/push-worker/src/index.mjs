@@ -5,6 +5,7 @@
 // przez wstrzykiwanie, zero importów sieciowych w tej funkcji.
 
 import { fileURLToPath } from 'node:url'
+import { guardSender } from './pushEndpoint.mjs'
 
 const THROTTLE_MS = 15 * 60 * 1000
 const SEND_TTL_SECONDS = 43200
@@ -313,9 +314,10 @@ async function main() {
 
   const pb = new PocketBase(PB_URL)
   const client = createPocketBaseClient(pb)
-  const sender = {
+  // S-12: adres spoza usług push nie wychodzi z workera (subskrypcje sprzed walidacji w API).
+  const sender = guardSender({
     sendNotification: (sub, payload, opts) => webPush.sendNotification(sub, payload, opts),
-  }
+  })
 
   if (!PB_WORKER_EMAIL || !PB_WORKER_PASSWORD) {
     console.error('push-worker: brak PB_WORKER_EMAIL/PB_WORKER_PASSWORD - funkcja wyłączona.')

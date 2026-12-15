@@ -22,7 +22,7 @@ import router from './router'
 import { installAuthGuard, installFeatureGuard } from './router/guards'
 import { notifyLater } from './app/notifyLater'
 import i18n from './i18n'
-import { ordinariatBrand, ordinariatNotify } from './quasar-brand'
+import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui/quasar-brand'
 import { mapPilgrimIcon, pilgrimIconSet } from './icon-set'
 import App from './App.vue'
 import { setNotifyApp } from './app/notifyRegistry'
@@ -132,7 +132,7 @@ export const bootstrap = async (): Promise<void> => {
   // `QuasarUIConfiguration` - dokładamy bez rzutowania typu.
   const quasarConfig = {
     brand: ordinariatBrand,
-    notify: ordinariatNotify,
+    notify: ordinariatNotifyOptions,
   }
   Object.assign(quasarConfig, { iconMapFn: mapPilgrimIcon })
 

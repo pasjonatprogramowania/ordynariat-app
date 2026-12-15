@@ -344,9 +344,9 @@ test('songs i prayers — anonim widzi opublikowane treści (ADR-0027)', async (
 
 const subPayload = (userId, extra = {}) => ({
   user: userId,
-  endpoint: `https://push.example.com/sub/${uid()}`,
-  p256dh: 'p256dh-test-value',
-  auth: 'auth-test-value',
+  endpoint: `https://fcm.googleapis.com/fcm/send/${uid()}`,
+  p256dh: 'BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq',
+  auth: 'k7Qm2k7Qm2k7Qm2k7Qm2xY',
   ...extra,
 })
 

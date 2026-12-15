@@ -36,6 +36,7 @@
 Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md):
 - aplikacja pielgrzyma prezentuje dane konta wyłącznie do odczytu (bez samoobsługowej edycji profilu, eksportu JSON i samoobsługowego usuwania konta w UI),
 - **sprostowanie danych (art. 16)** oraz **wcześniejsze usunięcie konta i danych (art. 17)** realizuje **wyłącznie administrator / organizator** w panelu (`POST /api/ordynariat/delete-participant` lub edycja rekordu w panelu) na kontakt podany przy pielgrzymce,
+- twarde usunięcie uczestnika (`POST /api/ordynariat/delete-participant`) działa w jednej transakcji: wiadomości czatu autora zostają jako nagrobki z szyfrogramem w archiwum (ADR-0063), jego ankiety, głosy, reakcje i przypięcia są usuwane, następnie dane konta i konto `users`; błąd wycofuje całość (żaden stan częściowy),
 - na starcie formularza zapisu użytkownik nie dostaje domyślnie zaznaczonych zgód, a treść klauzuli informacyjnej wskazuje `pilgrimages.privacy_policy_url`,
 - system nie prowadzi rejestru wniosków, kodów potwierdzenia usunięcia ani raportów retencji; dowodem zgody są `participants.consent_at` i `consent_version`, bez skrótu adresu IP ([ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md)).
 

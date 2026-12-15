@@ -141,12 +141,13 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
       { headers: { Authorization: userAuth.token } },
     )
     expect(roomsRes.ok()).toBe(true)
-    const roomsJson = (await roomsRes.json()) as { items: Array<{ id: string; name: string; kind?: string }> }
+    const roomsJson = (await roomsRes.json()) as {
+      items: Array<{ id: string; name: string; room_type?: string }>
+    }
     const targetRoom =
-      roomsJson.items.find((r) => r.name.includes('Krzysztofa')) ??
-      roomsJson.items.find((r) => r.kind === 'group' || r.name.startsWith('Grupa')) ??
-      roomsJson.items[0]
-    expect(targetRoom, 'Docelowy pokój grupowy istnieje').toBeTruthy()
+      roomsJson.items.find((room) => room.room_type === 'group' && room.name.includes('Krzysztofa')) ??
+      roomsJson.items.find((room) => room.room_type === 'group')
+    expect(targetRoom, 'Seed musi udostępnić pielgrzymowi pokój grupowy').toBeTruthy()
 
     const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const adminPage = await adminCtx.newPage()
@@ -492,7 +493,7 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     await seedAdminSession(mobilePage, adminAuth, pilgrimageId)
     await mobilePage.goto(`/admin/pielgrzymki/${pilgrimageId}/uczestnicy`)
 
-    const mobileSort = mobilePage.getByTestId('admin-mobile-sort')
+    const mobileSort = mobilePage.getByTestId('admin-shell').getByTestId('admin-mobile-sort')
     await expect(mobileSort).toBeVisible({ timeout: 15_000 })
 
     const mobileLayout = await mobilePage.evaluate(() => {
@@ -519,7 +520,8 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
 
     // Zmiana sortowania w dropdownie mobilnym aktualizuje stan i nie powoduje błędów
     await mobileSort.click()
-    await mobilePage.locator('.q-menu .q-item').nth(1).click()
+    await mobilePage.getByRole('option', { name: 'Nazwisko (malejąco)' }).click()
+    await expect(mobileSort).toHaveValue('Nazwisko (malejąco)')
     await expect(mobilePage.locator('.q-table__grid-content')).toBeVisible()
 
     expect(mobileErrors).toEqual([])

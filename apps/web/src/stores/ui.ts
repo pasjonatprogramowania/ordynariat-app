@@ -8,7 +8,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { Dark, setCssVar } from 'quasar'
-import { ordinariatBrand, ordinariatDarkBrand } from '@ordynariat/ui/quasar-brand'
+import { ordinariatBrand, ordinariatDarkBrand, themeBackground } from '@ordynariat/ui/quasar-brand'
 
 const KEY = 'ordynariat:prefs'
 
@@ -104,7 +104,7 @@ export const useUiStore = defineStore('ui', () => {
     // `data-theme` steruje tłem `body` z reguły w index.html; bez tej linii
     // po powrocie z ciemnego motywu tło zostaje czarne do odświeżenia.
     document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
-    document.documentElement.style.backgroundColor = dark.value ? '#121212' : '#D2D1CB'
+    document.documentElement.style.backgroundColor = themeBackground(dark.value)
   }
 
   function toggleDark(): void {

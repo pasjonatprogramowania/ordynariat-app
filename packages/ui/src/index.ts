@@ -24,11 +24,12 @@ export {
   ordinariatDarkBrand,
   ordinariatNotifyOptions,
   ordinariatDialogOptions,
+  themeBackground,
 } from './quasar-brand.js'
 
 /**
  * Ścieżka do pliku ze zmiennymi SASS Quasara - jedynego miejsca zmiany
- * wyglądu (promień 0, krój Poppins). Używana w `vite.config` aplikacji
+ * wyglądu (promień 12 px, krój Poppins). Używana w `vite.config` aplikacji
  * jako `quasar({ sassVariables: quasarSassVariables })`.
  */
 export const quasarSassVariables = 'src/quasar-variables.sass'

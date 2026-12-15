@@ -33,10 +33,13 @@ import {
 
 // Na telefonie w sieci lokalnej `localhost` z builda oznacza sam telefon,
 // a API jest pod tym samym originem co strona (Caddy proxuje `/api/*`).
-const apiUrl = (): string =>
-  import.meta.env.VITE_PB_URL
-    ? apiBaseForPage(import.meta.env.VITE_PB_URL, globalThis.location?.origin ?? '')
-    : 'http://localhost:8090'
+const apiUrl = (): string => {
+  const configured = import.meta.env.VITE_PB_URL
+  if (configured) return apiBaseForPage(configured, globalThis.location?.origin ?? '')
+  // Dev korzysta z lokalnego API; build produkcyjny bez VITE_PB_URL jest błędem (S-12).
+  if (import.meta.env.DEV) return 'http://localhost:8090'
+  throw new Error('Brak VITE_PB_URL w buildzie produkcyjnym')
+}
 
 /** Konta demo - wyłącznie development, włączane `VITE_DEMO_ACCOUNTS=true`. */
 const DEMO_OTP_ID = 'demo'

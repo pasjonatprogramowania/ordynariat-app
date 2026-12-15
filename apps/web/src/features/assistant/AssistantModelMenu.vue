@@ -22,12 +22,22 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ select: [choice: ModelChoice]; remove: [] }>()
 const { t } = useI18n()
-const { capabilities } = useDeviceCapabilities()
+const { capabilities, assess } = useDeviceCapabilities()
 /** Model lokalny, którego urządzenie nie uruchomi (#460: mały Qwen wymaga WebGPU z shader-f16): pozycja wyszarzona. */
 const isUnsupported = (value: ModelChoice): boolean =>
   value !== 'cloudflare' &&
   value !== 'openrouter' &&
   !isLocalModelSupported(assistantLocalModel(value), capabilities.value)
+/** Za mało pamięci na model (#462, np. Bielik 1.5B na iOS lub telefonie z 3 GB RAM): pozycja z ostrzeżeniem. */
+const isLowMemory = (value: ModelChoice): boolean =>
+  value !== 'cloudflare' &&
+  value !== 'openrouter' &&
+  assess(assistantLocalModel(value)).reasons.includes('low-memory')
+const captionKey = (option: { value: ModelChoice; caption: string }): string => {
+  if (isUnsupported(option.value)) return 'assistant.localModelNeedsWebGpuF16'
+  if (isLowMemory(option.value)) return 'assistant.localModelLowMemory'
+  return option.caption
+}
 
 const allOptions: { value: ModelChoice; icon: string; label: string; caption: string; testId: string }[] = [
   {
@@ -138,9 +148,7 @@ const choose = (value: ModelChoice): void => {
           </q-item-section>
           <q-item-section>
             <q-item-label>{{ t(option.label) }}</q-item-label>
-            <q-item-label caption>{{
-              isUnsupported(option.value) ? t('assistant.localModelNeedsWebGpuF16') : t(option.caption)
-            }}</q-item-label>
+            <q-item-label caption>{{ t(captionKey(option)) }}</q-item-label>
           </q-item-section>
           <q-item-section side>
             <q-icon v-if="option.value === current" name="mdi-check" aria-hidden="true" />
