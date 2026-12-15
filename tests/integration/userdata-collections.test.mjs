@@ -155,8 +155,15 @@ test('userdata — NEGATYWNY: duplikat endpoint push odrzucony 400 (B-05)', asyn
     token,
   )
   assert.equal(user.status, 200)
-  const endpoint = `https://push.example.com/${uid()}`
-  const payload = { user: user.body.id, pilgrimage: pg.body.id, endpoint, p256dh: 'k', auth: 'a' }
+  // Endpoint i klucze muszą przejść walidację subskrypcji push (S-12).
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${uid()}`
+  const payload = {
+    user: user.body.id,
+    pilgrimage: pg.body.id,
+    endpoint,
+    p256dh: 'BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq',
+    auth: 'k7Qm2k7Qm2k7Qm2k7Qm2xY',
+  }
   assert.equal((await createRecord('push_subscriptions', payload, token)).status, 200)
   assert.equal((await createRecord('push_subscriptions', payload, token)).status, 400)
 })

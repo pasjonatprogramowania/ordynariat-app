@@ -655,7 +655,7 @@ curl -sS -X DELETE "$BASE/api/collections/favorites/records/$FAV_DELETE_ID" \
 curl -sS -X POST "$BASE/api/collections/push_subscriptions/records" \
   -H "Content-Type: application/json" \
   --oauth2-bearer "$TOKEN" \
-  -d '{"user": "$USER_ID", "pilgrimage": "$PILGRIMAGE_ID", "endpoint": "https://push.example.com/subskrypcja-testowa", "p256dh": "testowy-klucz-p256dh", "auth": "testowy-sekret-auth"}'
+  -d '{"user": "$USER_ID", "pilgrimage": "$PILGRIMAGE_ID", "endpoint": "https://fcm.googleapis.com/fcm/send/subskrypcja-testowa", "p256dh": "BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq", "auth": "k7Qm2k7Qm2k7Qm2k7Qm2xY"}'
 ```
 
 ### push_outbox
