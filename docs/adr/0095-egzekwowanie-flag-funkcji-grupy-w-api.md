@@ -3,7 +3,7 @@
 - **Status:** Proponowany
 - **Data:** 2026-12-15
 - **Decydenci:** agent (ścieżka B fali 3), do akceptacji właściciela w PR
-- **Dotyczy:** #529, [ADR-0093](0093-flagi-funkcji-per-grupa.md) pkt 6, [ADR-0041](0041-opiekun-grupy-jako-relacja.md), [ADR-0042](0042-rola-opiekuna-grupy.md), `apps/api/hooks/groupFeatures.pb.js`, `apps/api/hooks/lib/groupFeatures.js`
+- **Dotyczy:** #529, [ADR-0093](0093-flagi-funkcji-per-grupa.md) pkt 6, [ADR-0041](0041-opiekun-grupy-jako-relacja.md), [ADR-0042](0042-rola-opiekuna-grupy.md), `apps/api/hooks/_groupFeatures.pb.js`, `apps/api/hooks/lib/groupFeatures.js`
 
 ## Kontekst
 
@@ -24,7 +24,7 @@ Ograniczenia:
 
 ## Decyzja
 
-Przyjmujemy egzekwowanie flag w hookach JSVM (`groupFeatures.pb.js` + `lib/groupFeatures.js`),
+Przyjmujemy egzekwowanie flag w hookach JSVM (`_groupFeatures.pb.js` + `lib/groupFeatures.js`; podkreślnik = plik ładowany przed innymi hookami, więc odmowa poprzedza walidację i skutki uboczne),
 bez zmian reguł kolekcji i bez migracji.
 
 1. **Kogo dotyczy.** Konto z kolekcji `users`:

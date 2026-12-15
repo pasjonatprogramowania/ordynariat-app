@@ -1,0 +1,94 @@
+// ADR-0095 (#529): egzekwowanie `groups.disabled_features` (ADR-0093) po stronie API.
+// Czysty CommonJS: ten sam plik ładuje JSVM PocketBase
+// (require(__hooks + '/lib/groupFeatures.js')) i testy Node (apps/api/tests/group-features.test.mjs).
+'use strict'
+
+var COLLECTION_FEATURES = {
+  recordings: 'nagrania',
+  recording_categories: 'nagrania',
+  recording_sources: 'nagrania',
+  drive_links: 'dysk',
+  pilgrimage_documents: 'dokumenty',
+}
+
+// Trasy własne (routerAdd). Panel admina (/api/ordynariat/admin/*) celowo poza listą.
+var PATH_FEATURES = [
+  ['/api/ordynariat/chat/', 'chat'],
+  ['/api/ordynariat/assistant/', 'asystent'],
+  ['/api/ordynariat/ai/cloudflare/', 'asystent'],
+]
+
+var DENIED_MESSAGE = 'Ta funkcja jest wyłączona dla Twojej grupy.'
+
+/** Funkcja, do której należy kolekcja; '' = kolekcja rdzeniowa (nie da się jej wyłączyć). */
+function featureForCollection(name) {
+  var n = String(name || '')
+  if (n.indexOf('chat_') === 0) return 'chat'
+  return Object.prototype.hasOwnProperty.call(COLLECTION_FEATURES, n) ? COLLECTION_FEATURES[n] : ''
+}
+
+/** Funkcja trasy własnej po prefiksie ścieżki; '' = trasa nieobjęta flagami. */
+function featureForPath(path) {
+  var p = String(path || '')
+  for (var i = 0; i < PATH_FEATURES.length; i++) {
+    if (p.indexOf(PATH_FEATURES[i][0]) === 0) return PATH_FEATURES[i][1]
+  }
+  return ''
+}
+
+/** Temat realtime: `kolekcja`, `kolekcja/idRekordu`, opcjonalnie z `?options=`. */
+function featureForTopic(topic) {
+  var t = String(topic || '')
+  return featureForCollection(t.split('?')[0].split('/')[0])
+}
+
+function groupIdFor(app, auth) {
+  var role = auth.getString('role')
+  if (role === 'opiekun') return auth.getString('guardian_group')
+  if (role !== 'user') return ''
+  var pilgrimage = auth.getString('assigned_pilgrimage')
+  if (!pilgrimage) return ''
+  var rows = app.findRecordsByFilter(
+    'participants',
+    'user = {:user} && pilgrimage = {:pilgrimage} && status != "cancelled" && group != ""',
+    '',
+    1,
+    0,
+    { user: auth.id, pilgrimage: pilgrimage },
+  )
+  return rows && rows.length > 0 ? rows[0].getString('group') : ''
+}
+
+/**
+ * Wyłączone funkcje użytkownika: pielgrzym — grupa z zapisu na `assigned_pilgrimage`,
+ * opiekun — `guardian_group`. Superadmin, admin, superuser, konta techniczne i anonim: [].
+ * Brak grupy lub błąd odczytu = [] (ADR-0093: brak danych = funkcja włączona).
+ */
+function disabledFeaturesFor(app, auth) {
+  if (!auth) return []
+  try {
+    if (auth.collection().name !== 'users' || auth.getBool('is_superadmin')) return []
+    var groupId = groupIdFor(app, auth)
+    if (!groupId) return []
+    var list = app.findRecordById('groups', groupId).getStringSlice('disabled_features') || []
+    var out = []
+    for (var i = 0; i < list.length; i++) out.push(String(list[i]))
+    return out
+  } catch (_err) {
+    return []
+  }
+}
+
+function isFeatureBlocked(app, auth, feature) {
+  if (!feature) return false
+  return disabledFeaturesFor(app, auth).indexOf(feature) >= 0
+}
+
+module.exports = {
+  DENIED_MESSAGE: DENIED_MESSAGE,
+  featureForCollection: featureForCollection,
+  featureForPath: featureForPath,
+  featureForTopic: featureForTopic,
+  disabledFeaturesFor: disabledFeaturesFor,
+  isFeatureBlocked: isFeatureBlocked,
+}
