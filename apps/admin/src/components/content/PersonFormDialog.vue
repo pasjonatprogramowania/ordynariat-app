@@ -16,7 +16,6 @@ const { t } = useI18n()
 const context = useAdminContextStore()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   person?: Person | null
   /** Widok z jedną aktywną pielgrzymką (Kontakty): nowa osoba trafia tylko do niej, bez wyboru innych. */
@@ -24,15 +23,11 @@ const props = defineProps<{
   defaultSortOrder?: number
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
 
 const isEdit = computed(() => Boolean(props.person))
 
@@ -48,7 +43,7 @@ const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 
 watch(
-  () => [props.modelValue, props.person] as const,
+  () => [model.value, props.person] as const,
   ([isOpen]) => {
     if (!isOpen) return
     const person = props.person
@@ -115,7 +110,7 @@ const save = async (): Promise<void> => {
     }
     Notify.create({ type: 'positive', message: t('people.saved') })
     emit('saved')
-    open.value = false
+    model.value = false
   } finally {
     busy.value = false
   }
@@ -123,7 +118,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog v-model="open" persistent data-testid="admin-person-form">
+  <q-dialog v-model="model" persistent data-testid="admin-person-form">
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ isEdit ? t('people.edit') : t('people.create') }}</div>
@@ -203,7 +198,7 @@ const save = async (): Promise<void> => {
       </q-card-section>
 
       <q-card-actions class="admin-dialog-actions" align="right">
-        <q-btn flat no-caps :label="t('common.cancel')" @click="open = false" />
+        <q-btn flat no-caps :label="t('common.cancel')" @click="model = false" />
         <q-btn color="primary" no-caps :label="t('common.save')" :loading="busy" @click="save" />
       </q-card-actions>
     </q-card>

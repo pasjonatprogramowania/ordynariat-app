@@ -275,21 +275,37 @@ const pinDialogDefaults = ref<{ kind: ChatPinKind; messageId: string; body: stri
 const scrollContainer = ref<HTMLElement | null>(null)
 /** Picker reakcji przy górnej krawędzi listy flipuje pod bąbelek — overflow kontenera scrolla przycinał przyciski nad bąbelkiem. */
 const pickerBelow = ref(false)
+/** Minimalne miejsce nad bąbelkiem, gdy wysokości pickera nie da się zmierzyć (jeden rząd 44 px + odstępy). */
+const PICKER_MIN_SPACE_PX = 60
+/** Odstęp pickera od bąbelka (`margin-bottom` w `.chat-reaction-picker`). */
+const PICKER_GAP_PX = 4
+/**
+ * Picker nad bąbelkiem tylko wtedy, gdy mieści się w widocznej części listy (#371): miejsce liczymy
+ * z rzeczywistej wysokości pickera (na wąskim ekranie zawija się do dwóch rzędów), nie ze stałej.
+ */
+const updatePickerPlacement = (): void => {
+  const msgId = activePickerId.value
+  const root = scrollContainer.value
+  const bubble = msgId ? root?.querySelector<HTMLElement>(`[data-testid="chat-msg-${msgId}"]`) : null
+  if (!root || !bubble) {
+    pickerBelow.value = false
+    return
+  }
+  const picker = bubble.querySelector<HTMLElement>('[data-testid="reaction-picker"]')
+  const needed = Math.max(PICKER_MIN_SPACE_PX, (picker?.offsetHeight ?? 0) + PICKER_GAP_PX)
+  pickerBelow.value = bubble.getBoundingClientRect().top - root.getBoundingClientRect().top < needed
+}
 watch(activePickerId, (msgId) => {
   if (!msgId) {
     pickerBelow.value = false
     return
   }
-  void nextTick(() => {
-    const root = scrollContainer.value
-    const bubble = root?.querySelector<HTMLElement>(`[data-testid="chat-msg-${msgId}"]`)
-    if (!root || !bubble) {
-      pickerBelow.value = false
-      return
-    }
-    pickerBelow.value = bubble.getBoundingClientRect().top - root.getBoundingClientRect().top < 60
-  })
+  void nextTick(updatePickerPlacement)
 })
+/** Przewijanie przy otwartym pickerze (np. trwające płynne przewijanie do cytatu) zmienia miejsce nad bąbelkiem. */
+const onMessagesScroll = (): void => {
+  if (activePickerId.value) updatePickerPlacement()
+}
 const fileInput = ref<HTMLInputElement | null>(null)
 
 // Formularz ankiety
@@ -1262,7 +1278,12 @@ const toggleSystemDetails = (id: string) => {
       {{ t('chat.offlineBanner', 'Tryb offline — wiadomość zostanie wysłana po odzyskaniu sieci.') }}
     </QBanner>
 
-    <div v-if="tab === 'messages'" ref="scrollContainer" class="chat-room-messages">
+    <div
+      v-if="tab === 'messages'"
+      ref="scrollContainer"
+      class="chat-room-messages"
+      @scroll.passive="onMessagesScroll"
+    >
       <div v-if="loading && !messages.length" class="row justify-center q-pa-lg">
         <QSpinner color="primary" size="36px" />
       </div>

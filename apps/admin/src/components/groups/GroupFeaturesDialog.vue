@@ -13,14 +13,15 @@ import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: boolean; group: Group }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const props = defineProps<{ group: Group }>()
+const model = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const disabled = ref<AppFeatureId[]>([])
 const busy = ref(false)
 
 watch(
-  () => [props.modelValue, props.group] as const,
+  () => [model.value, props.group] as const,
   ([open]) => {
     if (open) disabled.value = [...(props.group.disabledFeatures ?? [])]
   },
@@ -33,7 +34,9 @@ const setEnabled = (id: AppFeatureId, enabled: boolean): void => {
   disabled.value = enabled ? disabled.value.filter((item) => item !== id) : [...disabled.value, id]
 }
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   if (busy.value) return
@@ -60,7 +63,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog :model-value="model" persistent @update:model-value="close">
     <q-card class="admin-dialog-card" data-testid="admin-group-features">
       <q-card-section>
         <div class="text-h6">{{ t('groupFeatures.title', { name: props.group.name }) }}</div>

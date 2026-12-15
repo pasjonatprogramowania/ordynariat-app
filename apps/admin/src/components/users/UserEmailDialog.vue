@@ -13,15 +13,16 @@ import { normalizeEmail } from '@/utils/users'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: boolean; user: AdminUser | null }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const props = defineProps<{ user: AdminUser | null }>()
+const model = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const email = ref('')
 const error = ref('')
 const busy = ref(false)
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) {
       email.value = ''
@@ -31,7 +32,9 @@ watch(
   },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const target = props.user
@@ -61,7 +64,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog :model-value="model" persistent @update:model-value="model = $event">
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('users.emailTitle') }}</div>
