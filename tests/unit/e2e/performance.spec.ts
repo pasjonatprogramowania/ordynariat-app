@@ -33,7 +33,11 @@ describe('assertBudgets', () => {
     expect(() => assertBudgets(okMetrics({ ttiMs: 5000 }))).toThrow(/TTI/)
   })
 
-  it('failuje przy initial JS powyżej 250 kB', () => {
+  it('przepuszcza initial JS 260 kB (budżet 275 kB, ADR-0094)', () => {
+    expect(() => assertBudgets(okMetrics({ initialJsKb: 260 }))).not.toThrow()
+  })
+
+  it('failuje przy initial JS powyżej 275 kB', () => {
     expect(() => assertBudgets(okMetrics({ initialJsKb: 300 }))).toThrow(/initial JS/)
   })
 

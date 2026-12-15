@@ -93,6 +93,8 @@ const targetIndex = (current: Drag, dy: number): number => {
 }
 
 const onPointerDown = (item: ReorderItem, index: number, event: PointerEvent): void => {
+  // Gest rozpoczyna tylko główny przycisk (lewy w myszy, dotyk, pióro); prawy nie przeciąga.
+  if (event.button !== 0) return
   if (props.readonly || props.disabled || props.items.length < 2) return
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture(event.pointerId)
   drag.value = {
@@ -144,6 +146,14 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
     target?.focus()
   })
 }
+
+/**
+ * Przytrzymany Enter powtarza kliknięcie. Po przestawieniu na krawędzi fokus wraca na przycisk
+ * w przeciwnym kierunku, więc powtórki przerzucałyby wiersz tam i z powrotem; je blokujemy.
+ */
+const onMoveKeydown = (event: KeyboardEvent): void => {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault()
+}
 </script>
 
 <template>
@@ -193,6 +203,7 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
               :aria-label="moveUpLabel(item)"
               :data-testid="`${testIdPrefix}-up-${item.id}`"
               @click="moveRow(item.id, index - 1, 'up')"
+              @keydown="onMoveKeydown"
             />
             <q-btn
               flat
@@ -204,6 +215,7 @@ const moveRow = (id: string, toIndex: number, direction: 'up' | 'down'): void =>
               :aria-label="moveDownLabel(item)"
               :data-testid="`${testIdPrefix}-down-${item.id}`"
               @click="moveRow(item.id, index + 1, 'down')"
+              @keydown="onMoveKeydown"
             />
           </template>
           <slot name="actions" :item="item" />

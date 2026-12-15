@@ -19,7 +19,8 @@ import '@ordynariat/ui/styles/quasar-surfaces.css'
 import './assets/fonts/fonts.css'
 
 import router from './router'
-import { installAuthGuard } from './router/guards'
+import { installAuthGuard, installFeatureGuard } from './router/guards'
+import { notifyLater } from './app/notifyLater'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotify } from './quasar-brand'
 import { mapPilgrimIcon, pilgrimIconSet } from './icon-set'
@@ -157,6 +158,15 @@ export const bootstrap = async (): Promise<void> => {
     },
   )
   installAuthGuard(router, () => session)
+  // ADR-0093: zakładki wyłączone dla grupy - deep link i trasa po odświeżeniu listy kończą na planie.
+  const { useGroupFeaturesStore } = await import('./stores/groupFeatures')
+  const groupFeatures = useGroupFeaturesStore()
+  const recheckFeatures = installFeatureGuard(
+    router,
+    () => (session.isAuthenticated ? groupFeatures.disabled : []),
+    () => notifyLater({ type: 'warning', message: i18n.global.t('nav.featureDisabled') }),
+  )
+  watch(() => groupFeatures.disabled, recheckFeatures)
   app.use(router)
   app.use(i18n)
   await yieldToMain()

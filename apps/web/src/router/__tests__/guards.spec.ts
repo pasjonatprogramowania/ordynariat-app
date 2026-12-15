@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { decideAuthGuard, safeRedirectPath } from '../guards'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { decideAuthGuard, decideFeatureGuard, installFeatureGuard, safeRedirectPath } from '../guards'
 
 describe('safeRedirectPath', () => {
   it('zachowuje lokalną ścieżkę z zapytaniem i fragmentem', () => {
@@ -59,5 +61,55 @@ describe('decideAuthGuard', () => {
 
   it('zalogowany na chronionej trasie przechodzi', () => {
     expect(decideAuthGuard({ authenticated: true, requiresAuth: true, guestOnly: false }, '/plan')).toBeNull()
+  })
+})
+
+describe('decideFeatureGuard (ADR-0093)', () => {
+  it('wyłączona funkcja grupy przekierowuje na plan; trasa podrzędna też', () => {
+    expect(decideFeatureGuard('asystent', ['asystent'])).toEqual({ name: 'plan' })
+    expect(decideFeatureGuard('chat-room', ['chat'])).toEqual({ name: 'plan' })
+  })
+
+  it('włączona funkcja, inna grupa (pusta lista) i trasa spoza rejestru przechodzą', () => {
+    expect(decideFeatureGuard('asystent', ['msza'])).toBeNull()
+    expect(decideFeatureGuard('asystent', [])).toBeNull()
+    expect(decideFeatureGuard('ustawienia', ['asystent'])).toBeNull()
+    expect(decideFeatureGuard(undefined, ['asystent'])).toBeNull()
+  })
+})
+
+describe('installFeatureGuard (ADR-0093)', () => {
+  const makeRouter = () =>
+    createRouter({
+      history: createMemoryHistory(),
+      routes: ['plan', 'asystent', 'msza'].map((name) => ({
+        path: `/${name}`,
+        name,
+        component: { render: () => null },
+      })),
+    })
+
+  it('deep link do wyłączonej zakładki kończy się na planie z komunikatem', async () => {
+    const router = makeRouter()
+    const onBlocked = vi.fn()
+    installFeatureGuard(router, () => ['asystent'], onBlocked)
+    await router.push('/asystent')
+    expect(router.currentRoute.value.name).toBe('plan')
+    expect(onBlocked).toHaveBeenCalledTimes(1)
+    await router.push('/msza')
+    expect(router.currentRoute.value.name).toBe('msza')
+  })
+
+  it('recheck po odświeżeniu listy opuszcza zakładkę wyłączoną w międzyczasie', async () => {
+    const router = makeRouter()
+    let disabled: string[] = []
+    const onBlocked = vi.fn()
+    const recheck = installFeatureGuard(router, () => disabled, onBlocked)
+    await router.push('/msza')
+    disabled = ['msza']
+    recheck()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('plan')
+    expect(onBlocked).toHaveBeenCalledTimes(1)
   })
 })

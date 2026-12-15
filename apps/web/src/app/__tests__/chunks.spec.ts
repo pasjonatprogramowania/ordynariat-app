@@ -46,7 +46,7 @@ describe('podział na chunki (P-09)', () => {
     expect(files.some((file) => file.includes('svguitar'))).toBe(false)
   })
 
-  it.skipIf(!hasDist)('initial JS mieści się w budżecie 250 kB gzip', () => {
+  it.skipIf(!hasDist)('initial JS mieści się w budżecie 275 kB gzip (ADR-0094)', () => {
     const { totalBytes } = computeStartJs(DIST)
 
     expect(totalBytes).toBeLessThanOrEqual(INITIAL_JS_LIMIT_BYTES)

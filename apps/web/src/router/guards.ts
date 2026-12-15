@@ -3,6 +3,7 @@
  * Funkcja jest czysta, więc test nie potrzebuje routera ani Pinii.
  */
 import type { Router } from 'vue-router'
+import { tabIdForRoute } from '@/app/navTabs'
 
 export interface AuthGuardState {
   authenticated: boolean
@@ -80,4 +81,38 @@ export const installAuthGuard = (router: Router, getSession: () => AuthGuardSess
       ) ?? true
     )
   })
+}
+
+export type FeatureGuardDecision = { name: 'plan' } | null
+
+/**
+ * Funkcja wyłączona dla grupy (ADR-0093): trasa zakładki i jej trasy podrzędne kończą się
+ * na planie. To ukrycie interfejsu, nie zabezpieczenie danych (ADR-0093 pkt 6).
+ */
+export const decideFeatureGuard = (routeName: unknown, disabled: readonly string[]): FeatureGuardDecision => {
+  const tabId = tabIdForRoute(routeName)
+  return tabId !== null && disabled.includes(tabId) ? { name: 'plan' } : null
+}
+
+/**
+ * Rejestruje bramkę funkcji grupy. `getDisabled` czyta ostatnią znaną listę (cache offline).
+ * Zwraca `recheck` - po odświeżeniu listy z API bieżąca trasa też musi zniknąć (zimny start z deep linku).
+ */
+export const installFeatureGuard = (
+  router: Router,
+  getDisabled: () => readonly string[],
+  onBlocked: () => void,
+): (() => void) => {
+  router.beforeEach((to) => {
+    const decision = decideFeatureGuard(to.name, getDisabled())
+    if (!decision) return true
+    onBlocked()
+    return decision
+  })
+  return () => {
+    const decision = decideFeatureGuard(router.currentRoute.value.name, getDisabled())
+    if (!decision) return
+    onBlocked()
+    void router.replace(decision)
+  }
 }

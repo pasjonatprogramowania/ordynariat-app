@@ -12,6 +12,7 @@
     "./cordova": "./src/cordova/links.ts",
     "./cordova/backButton": "./src/cordova/backButton.ts",
     "./cordova/files": "./src/cordova/files.ts",
+    "./features": "./src/features.ts",
     "./i18n": "./src/i18n.ts",
     "./runtime": "./src/runtime.ts",
     "./locales/pl.json": "./src/locales/pl.json"
