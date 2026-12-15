@@ -211,6 +211,12 @@ test('usługi compose mają no-new-privileges i cap_drop ALL; Caddy tylko NET_BI
   // Statyczny nginx i workery nie zapisują poza /tmp.
   for (const name of ['web', 'admin', 'push-worker', 'media-worker']) {
     assert.match(byName[name], /read_only: true/, `${name}: brak read_only`)
+  }
+  for (const name of ['web', 'admin', 'push-worker']) {
     assert.match(byName[name], /tmpfs:\s*\n\s+- \/tmp/, `${name}: brak tmpfs /tmp`)
   }
+  // media-worker trzyma nagrania do 200 MB w /tmp — tmpfs liczyłby się do
+  // mem_limit 512m i kończył OOM-killem, więc /tmp to wolumen na dysku.
+  assert.match(byName['media-worker'], /- media_work:\/tmp/, 'media-worker: /tmp nie jest wolumenem')
+  assert.doesNotMatch(byName['media-worker'], /tmpfs:/, 'media-worker: tmpfs zamiast wolumenu')
 })

@@ -263,8 +263,10 @@ services:
       PB_MEDIA_WORKER_EMAIL: '${PB_MEDIA_WORKER_EMAIL:-}'
       PB_MEDIA_WORKER_PASSWORD: '${PB_MEDIA_WORKER_PASSWORD:-}'
     read_only: true
-    tmpfs:
-      - /tmp
+    # Katalog roboczy na dysku, nie w RAM (tmpfs) — oryginał (do 200 MB) i wynik m4a
+    # w RAM liczyłyby się do mem_limit i kończyły OOM-killem.
+    volumes:
+      - media_work:/tmp
     mem_limit: 512m
     logging: *default-logging
     networks:
@@ -281,6 +283,8 @@ volumes:
     name: caddy_config
   caddy_logs:
     name: caddy_logs
+  media_work:
+    name: media_work
 
 networks:
   # Most domyślny (nie `internal: true`) - API musi mieć wyjście na zewnątrz
