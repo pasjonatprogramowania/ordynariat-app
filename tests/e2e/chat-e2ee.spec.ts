@@ -34,6 +34,14 @@ const demoLogin = async (
   return res.ok() ? ((await res.json()) as DemoAuthResult) : null
 }
 
+/** Wymagana zależność scenariusza: brak ma być błędem, nie pominięciem (#395). */
+const requireDemo = <T>(value: T | null, what: string): T => {
+  if (value === null) {
+    throw new Error(`${what} niedostępne - włącz DEMO_LOGIN_ENABLED w środowisku testowym`)
+  }
+  return value
+}
+
 const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
   await page.addInitScript(
     ([token, user, pgId]) => {
@@ -221,15 +229,14 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
 
     const secret = `TEST-E2E-${Date.now().toString(36)}`
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
@@ -311,15 +318,14 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
 
     const secret = `TEST-E2E-USUN-${Date.now().toString(36)}`
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
@@ -386,16 +392,14 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
-    const admin = await demoLogin(request, 'admin')
-    if (!admin) return
+    const admin = requireDemo(await demoLogin(request, 'admin'), 'demo-login admina')
     const tag = `autokar-${Date.now().toString(36).slice(-4)}`
     const created = await request.post('/api/collections/chat_mention_groups/records', {
       headers: { Authorization: admin.token },
@@ -444,13 +448,12 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
@@ -508,13 +511,12 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
         'CDP push tylko w Chromium',
       )
       test.slow()
-      const auth = await demoLogin(request)
-      test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-      if (!auth) return
+      const auth = requireDemo(await demoLogin(request), 'demo-login')
       const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-      const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-      test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-      if (!isolated) return
+      const isolated = requireDemo(
+        await createIsolatedRoom(request, auth, pilgrimageId),
+        'izolowany pokój E2EE (demo admin)',
+      )
       cleanupRoom = isolated.cleanup
 
       await seedWebSession(page, auth, pilgrimageId)
@@ -599,13 +601,13 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     page,
     request,
   }) => {
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     expect(isolated).toBeTruthy()
-    if (!isolated) return
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
@@ -639,13 +641,13 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
   }) => {
     test.skip(browserName !== 'chromium', 'scenariusz wielu kontekstów tylko w Chromium')
     test.setTimeout(300_000)
-    const auth = await demoLogin(request)
-    const adminAuth = await demoLogin(request, 'admin')
-    test.skip(!auth || !adminAuth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth || !adminAuth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
+    const adminAuth = requireDemo(await demoLogin(request, 'admin'), 'demo-login admina')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     const admin = { Authorization: adminAuth.token }
     const roomRec = (await (
@@ -794,15 +796,15 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    const adminAuth = await demoLogin(request, 'admin')
-    test.skip(!auth || !adminAuth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth || !adminAuth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
+    const adminAuth = requireDemo(await demoLogin(request, 'admin'), 'demo-login admina')
 
     const secret = `TEST-E2E-DWIE-OSOBY-${Date.now().toString(36)}`
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     const adminHeaders = { Authorization: adminAuth.token }
     // Punkt wyjścia: admin to superadmin BEZ przypisania, więc nie jest członkiem pokoi.
@@ -870,16 +872,15 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     request,
   }) => {
     test.slow()
-    const auth = await demoLogin(request)
-    test.skip(!auth, 'demo-login wyłączone poza developmentem (CI)')
-    if (!auth) return
+    const auth = requireDemo(await demoLogin(request), 'demo-login')
 
     const marker = `TEST-E2E-ATT-${Date.now().toString(36)}`
     const fileName = `Notatka ${marker}.txt`
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    const isolated = await createIsolatedRoom(request, auth, pilgrimageId)
-    test.skip(!isolated, 'demo-login admina wyłączone poza developmentem (CI)')
-    if (!isolated) return
+    const isolated = requireDemo(
+      await createIsolatedRoom(request, auth, pilgrimageId),
+      'izolowany pokój E2EE (demo admin)',
+    )
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })

@@ -90,6 +90,23 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+describe('PilgrimageFormDialog - emisja zamknięcia', () => {
+  it('anulowanie emituje update:modelValue z false', async () => {
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('common.cancel'),
+    )
+    if (!cancel) throw new Error('brak przycisku anulowania')
+    cancel.click()
+    await flushPromises()
+
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    wrapper.unmount()
+  })
+})
+
 describe('PilgrimageFormDialog - odchudzenie', () => {
   it('DOM nie zawiera usuniętych pól ani sekcji dataPolicy', async () => {
     const wrapper = mountDialog()
