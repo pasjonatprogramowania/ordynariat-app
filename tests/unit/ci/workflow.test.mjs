@@ -101,6 +101,17 @@ test('job e2e zależy od build', () => {
   assert.ok(needs.includes('build'), 'e2e needs ma zawierać build')
 })
 
+test('job e2e włącza demo-login i failuje przy pominięciu wymaganego scenariusza (#395)', () => {
+  const { ci } = wczytajCi()
+  const job = ci.jobs.e2e
+  assert.equal(job?.env?.DEMO_LOGIN_ENABLED, 'true', 'e2e ma ustawiać DEMO_LOGIN_ENABLED=true')
+  const steps = krokiJaba(job)
+  const runIndex = steps.findIndex((s) => /npx playwright test --project=chromium/.test(String(s.run ?? '')))
+  const gateIndex = steps.findIndex((s) => /check-e2e-required\.mjs/.test(String(s.run ?? '')))
+  assert.ok(runIndex >= 0, 'brak kroku Testy E2E (Chromium)')
+  assert.ok(gateIndex > runIndex, 'bramka check-e2e-required.mjs musi być po przebiegu Chromium')
+})
+
 test('job lint uruchamia npm run lint', () => {
   const { ci } = wczytajCi()
   assert.match(tekstKrokow(ci.jobs.lint), /npm run lint/)
