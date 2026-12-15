@@ -572,6 +572,37 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
       expect(result.data.items.map((item) => item.slug)).toEqual(['piesn-o-drodze'])
     }
   })
+
+  it('wyszukiwanie offline znajduje frazę przez przecinek i koniec wersu, jak serwer', async () => {
+    installFetch(() =>
+      pageBody([
+        songRecord({
+          id: 's-stanal',
+          slug: 'pan-kiedys',
+          title: 'Pan kiedyś',
+          lines: [
+            { text: 'Pan kiedyś stanął,', chords: '' },
+            { text: 'nad brzegiem jeziora', chords: '' },
+          ],
+        }),
+      ]),
+    )
+    const songs = new SongsRepository(client())
+    const warm = await songs.page('p1', { page: 1, perPage: 30 })
+    expect(warm.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    const result = await songs.page('p1', { page: 1, perPage: 30, search: 'stanął nad' })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.stale).toBe(true)
+      expect(result.data.items.map((item) => item.slug)).toEqual(['pan-kiedys'])
+    }
+  })
 })
 
 describe('obsługa błędów', () => {
