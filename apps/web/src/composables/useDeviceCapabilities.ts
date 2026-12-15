@@ -34,6 +34,13 @@ function detectIsMobile(): boolean {
 }
 
 /**
+ * iPhone/iPad (#462): iPadOS podaje się jako Mac, więc rozpoznajemy go po ekranie dotykowym.
+ */
+export function isIosDevice(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>): boolean {
+  return /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+}
+
+/**
  * Lekka ocena możliwości urządzenia (WebGPU, `deviceMemory`, telefon) bez blokowania startu widoku.
  */
 export function useDeviceCapabilities() {
@@ -45,6 +52,7 @@ export function useDeviceCapabilities() {
         ? (navigator as Navigator & NavigatorDeviceInfo).deviceMemory
         : undefined,
     isMobile: detectIsMobile(),
+    isIos: typeof navigator !== 'undefined' && isIosDevice(navigator),
   })
 
   onMounted(async () => {

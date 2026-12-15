@@ -14,21 +14,16 @@ import { stripHtml } from '@/utils/gdpr'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   prayer?: Prayer | null
   defaultSortOrder?: number
 }>()
 
+const open = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'saved'): void
 }>()
-
-const open = computed({
-  get: () => props.modelValue,
-  set: (v: boolean) => emit('update:modelValue', v),
-})
 
 const isEdit = computed(() => Boolean(props.prayer))
 /** Bramka publikacji (ADR-0086) - formularz nie edytuje pól proweniencji. */
@@ -90,7 +85,7 @@ const onNewSubtitle = (
 
 /** Przepisanie danych modlitwy do formularza przy otwarciu. */
 watch(
-  () => [props.modelValue, props.prayer] as const,
+  () => [open.value, props.prayer] as const,
   ([isOpen]) => {
     if (!isOpen) return
     const prayer = props.prayer

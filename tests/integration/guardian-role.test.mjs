@@ -204,7 +204,7 @@ test('ADR-0044: admin zakłada uczestnika (role=user) w swojej pielgrzymce', asy
   assert.equal(created.body.assigned_pilgrimage, s.pgA.id)
 })
 
-test('ADR-0042: opiekun nie zmienia własnej grupy (hook→403), admin tak', async () => {
+test('ADR-0042: opiekun nie zmienia własnej grupy (404 z reguły update), admin tak', async () => {
   const s = await setup()
   const selfPatch = await api(
     'PATCH',
@@ -212,7 +212,8 @@ test('ADR-0042: opiekun nie zmienia własnej grupy (hook→403), admin tak', asy
     s.guardian.token,
     { guardian_group: s.groupA2.id },
   )
-  assert.equal(selfPatch.status, 403)
+  // ADR-0085: updateRule zawężona do admina, więc rekord spoza reguły update daje 404 (nie 403).
+  assert.equal(selfPatch.status, 404)
   const adminEmail = `guard-adm2-${uid()}@example.com`
   await api('POST', '/api/collections/users/records', su, {
     email: adminEmail,

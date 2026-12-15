@@ -2,7 +2,7 @@
 // Test czyta źródła (bez renderowania), bo style są scoped i nie da się ich sprawdzić w jsdom.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..', '..')
@@ -134,4 +134,44 @@ test('linia statusu narzędzia w czacie zostaje 12 px (nie należy do etykiety)'
 
 test('tytuł przypiętej wiadomości ma wagę 600 (wyjątek od 1,5×: jednowierszowy baner)', () => {
   assert.deepEqual(values(bodies(read(PIN), '.chat-pin-title'), 'font-weight'), ['600'])
+})
+
+test('ciemny motyw: hover używa tego samego tokenu co pole (bez dwóch zbliżonych szarości)', () => {
+  const dark = bodies(read(SURFACES), 'body.body--dark')[0]
+  assert.ok(dark, 'brak bloku body.body--dark')
+  const prop = (name) => dark.match(new RegExp(`${name}:\\s*([^;]+)`))?.[1]?.trim()
+  const hover = prop('--q-hover')
+  const input = prop('--q-input')
+  assert.ok(hover && input, 'brak tokenów --q-hover / --q-input')
+  assert.ok(hover === 'var(--q-input)' || hover === input, `hover=${hover}, input=${input}`)
+})
+
+test('etykieta karty tabeli używa tokenu tekstu drugorzędnego, bez heksu w fallbacku', () => {
+  const blocks = bodies(read('apps/admin/src/components/ResponsiveTableCard.vue'), '.rtc-label')
+  assert.ok(blocks.length > 0, 'brak selektora .rtc-label')
+  for (const value of values(blocks, 'color')) {
+    assert.equal(value, 'var(--q-text-secondary)')
+    assert.doesNotMatch(value, /#[0-9a-fA-F]{3,8}/)
+  }
+})
+
+test('tło dokumentu w JS nie powtarza heksów palety (jedno źródło w packages/ui)', () => {
+  for (const rel of [
+    'apps/web/src/stores/ui.ts',
+    'apps/web/src/app/plugins/earlyTheme.ts',
+    'apps/admin/src/utils/uiPrefs.ts',
+  ]) {
+    assert.doesNotMatch(read(rel), /#[0-9a-fA-F]{6}/, `heks w ${rel}`)
+  }
+})
+
+test('aplikacja pielgrzyma nie duplikuje palety marki z packages/ui', () => {
+  assert.equal(existsSync(resolve(root, 'apps/web/src/quasar-brand.ts')), false)
+  assert.match(read('apps/web/src/bootstrap.ts'), /@ordynariat\/ui\/quasar-brand/)
+})
+
+test('dolny pasek: zakładki mają tę samą wysokość co pasek (48 px)', () => {
+  const src = read('apps/web/src/app/components/BottomNav.vue')
+  assert.match(src, /class="bottom-nav"[\s\S]*?min-height:\s*48px/)
+  assert.match(src, /<q-route-tab[\s\S]*?min-height:\s*48px/)
 })

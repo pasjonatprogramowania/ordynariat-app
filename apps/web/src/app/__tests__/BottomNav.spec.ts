@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 
 describe('BottomNav', () => {
-  it('umieszcza Modlitwy bezpośrednio obok Śpiewnika z zachowaniem 44px pola dotykowego', async () => {
+  it('umieszcza Modlitwy bezpośrednio obok Śpiewnika z zachowaniem 48px pola dotykowego', async () => {
     const wrapper = await mountNav()
 
     const tabs = wrapper.findAll('[data-testid="bottom-nav"] .q-tab')
@@ -70,7 +70,7 @@ describe('BottomNav', () => {
     expect(labels[labels.length - 1]).toBe(pl.nav.chat)
 
     for (const tab of tabs) {
-      expect(tab.attributes('style') || '').toContain('min-height: 44px')
+      expect(tab.attributes('style') || '').toContain('min-height: 48px')
     }
   })
 
