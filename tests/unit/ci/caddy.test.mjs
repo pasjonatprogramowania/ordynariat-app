@@ -108,5 +108,8 @@ test(`wszystkie przypięcia caddy:<wersja>-alpine w infra i .github mają wersj�
 
 test(`macierz Trivy w security.yml skanuje obraz caddy:${WERSJA_CADDY}-alpine`, () => {
   const security = readFileSync(join(ROOT, '.github', 'workflows', 'security.yml'), 'utf8')
-  assert.match(security, new RegExp(`^\\s*- caddy:${WERSJA_CADDY.replaceAll('.', '\\.')}-alpine\\s*$`, 'm'))
+  assert.match(
+    security,
+    new RegExp(`^\\s*- caddy:${WERSJA_CADDY.replaceAll('.', '\\.')}-alpine@sha256:[0-9a-f]{64}\\s*$`, 'm'),
+  )
 })

@@ -9,7 +9,7 @@ import { startSink } from './_smtp-sink.mjs'
 import { loginAs, makePilgrimageApi, superToken, uid } from './_auth.mjs'
 import { cipherFields, enc } from './_e2ee.mjs'
 
-test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async (t) => {
+test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
   const sink = await startSink(1039)
   let server = null
   let su = ''
@@ -307,25 +307,60 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async (t) => {
     )
     assert.equal(cancelledRooms.body.items.length, 0, 'uczestnik cancelled nie widzi pokoi')
 
-    // ponytail: usunięcie konta z danymi czatu kończy się błędem produktu — issue #525
-    await t.test(
-      'B-2: usunięcie konta autora wiadomości, ankiety, głosu i reakcji przez administratora',
-      { skip: 'ponytail: usunięcie konta z danymi czatu kończy się błędem produktu — issue #525' },
-      async () => {
-        // Przepiszmy ankietę groupBPoll na innego autora (guardian), żeby sprawdzić usunięcie u1
-        await api('PATCH', `/api/collections/chat_polls/records/${groupBPoll.body.id}`, su, {
-          author: guardian.user.id,
-        })
-        await api('DELETE', `/api/collections/chat_poll_votes/records/${groupBVote.body.id}`, su)
+    // B-2 (#525): twarde usunięcie uczestnika z czatem kaskaduje dane i konto atomowo.
+    const delParticipant = await api('POST', '/api/ordynariat/delete-participant', adminUser.token, {
+      participantId: participant.body.id,
+      confirmationName: 'Kowalski',
+    })
+    assert.equal(delParticipant.status, 200, JSON.stringify(delParticipant.body))
+    assert.equal(delParticipant.body.deleted, true)
 
-        const delUser = await api('DELETE', `/api/collections/users/records/${u1.user.id}`, su)
-        assert.equal(delUser.status, 204, 'B-2: usunięcie konta u1 przez superusera')
+    const participantAfter = await api(
+      'GET',
+      `/api/collections/participants/records/${participant.body.id}`,
+      su,
+    )
+    assert.equal(participantAfter.status, 404, 'B-2: rekord uczestnika usunięty')
+    const u1After = await api('GET', `/api/collections/users/records/${u1.user.id}`, su)
+    assert.equal(u1After.status, 404, 'B-2: rekord użytkownika u1 usunięty')
+    const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)
+    assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po kaskadzie')
+    const groupBPollAfter = await api('GET', `/api/collections/chat_polls/records/${groupBPoll.body.id}`, su)
+    assert.equal(groupBPollAfter.status, 404, 'B-2: ankieta u1 w grupie B usunięta po kaskadzie')
+    const voteAfter = await api('GET', `/api/collections/chat_poll_votes/records/${vote.body.id}`, su)
+    assert.equal(voteAfter.status, 404, 'B-2: głos u1 usunięty')
+    const groupBVoteAfter = await api(
+      'GET',
+      `/api/collections/chat_poll_votes/records/${groupBVote.body.id}`,
+      su,
+    )
+    assert.equal(groupBVoteAfter.status, 404, 'B-2: głos u1 w grupie B usunięty')
+    const reactionAfter = await api('GET', `/api/collections/chat_reactions/records/${reaction.body.id}`, su)
+    assert.equal(reactionAfter.status, 404, 'B-2: reakcja u1 usunięta')
 
-        const u1After = await api('GET', `/api/collections/users/records/${u1.user.id}`, su)
-        assert.equal(u1After.status, 404, 'B-2: rekord użytkownika u1 usunięty')
-        const pollAfter = await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)
-        assert.equal(pollAfter.status, 404, 'B-2: ankieta u1 usunięta po kaskadzie')
-      },
+    const msgAfter = await api('GET', `/api/collections/chat_messages/records/${message.body.id}`, su)
+    assert.equal(msgAfter.status, 200, 'B-2: nagrobek wiadomości zostaje (ADR-0063)')
+    assert.ok(msgAfter.body.deleted_at, 'B-2: deleted_at ustawione')
+    assert.equal(msgAfter.body.deleted_by, adminUser.user.id)
+    assert.equal(msgAfter.body.body ?? '', '', 'B-2: treść wiadomości wyczyszczona')
+    assert.equal(msgAfter.body.ciphertext ?? '', '', 'B-2: szyfrogram wyczyszczony')
+    assert.equal(msgAfter.body.iv ?? '', '', 'B-2: IV wyczyszczone')
+    assert.equal(msgAfter.body.author ?? '', '', 'B-2: relacja autora wyczyszczona z usuniętym kontem')
+    const pollMsgAfter = await api('GET', `/api/collections/chat_messages/records/${pollMessage.body.id}`, su)
+    assert.equal(pollMsgAfter.status, 200)
+    assert.ok(pollMsgAfter.body.deleted_at, 'B-2: wiadomość ankiety to nagrobek')
+    assert.equal(pollMsgAfter.body.body ?? '', '', 'B-2: treść wiadomości ankiety wyczyszczona')
+
+    const archAfter = await api(
+      'GET',
+      `/api/collections/chat_message_archive/records?filter=${encodeURIComponent(`message="${message.body.id}"`)}`,
+      su,
+    )
+    assert.equal(archAfter.status, 200)
+    assert.equal(
+      archAfter.body.items?.[0]?.ciphertext,
+      message.body.ciphertext,
+      'B-2: szyfrogram w archiwum superusera',
     )
   } finally {
     if (server) await server.cleanup()
@@ -831,6 +866,236 @@ test('czat v2 (ADR-0049): admin grupy, izolacja DM, katalog RODO, przypięcia, c
       assert.ok(savedDoc.file.length > 0, `zapisano plik ${fileName}`)
       assert.equal(savedDoc.file_url, 'https://example.org/materialy')
     }
+  } finally {
+    if (server) await server.cleanup()
+    await sink.stop()
+  }
+})
+
+test('czat RODO (#525): delete-participant kaskaduje czat, blokuje obcą pielgrzymkę i jest atomowy', async () => {
+  const sink = await startSink(1047)
+  let server = null
+  try {
+    server = await ensureTestServer({
+      port: 8132,
+      env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1047', SMTP_TLS: 'false' },
+    })
+    const base = server.base
+    const su = await superToken(base)
+    const api = async (method, path, token, body) => {
+      const r = await fetch(base + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: token } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      const txt = await r.text()
+      return { status: r.status, body: txt ? JSON.parse(txt) : null }
+    }
+
+    const pgA = await makePilgrimageApi(base, su, { name: 'Pielgrzymka A' })
+    const pgB = await makePilgrimageApi(base, su, { name: 'Pielgrzymka B' })
+    const roomsA = await api(
+      'GET',
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pgA.id}"`)}&perPage=50`,
+      su,
+    )
+    const roomA = roomsA.body.items.find((r) => !r.group)
+    assert.ok(roomA, 'pokój pielgrzymki A istnieje')
+
+    const adminA = await loginAs(base, `del-admin-${uid()}@example.com`)
+    const promote = await api('PATCH', `/api/collections/users/records/${adminA.user.id}`, su, {
+      role: 'admin',
+      assigned_pilgrimage: pgA.id,
+    })
+    assert.equal(promote.status, 200, JSON.stringify(promote.body))
+
+    const uA = await loginAs(base, `del-a-${uid()}@example.com`)
+    const partA = await api('POST', '/api/collections/participants/records', su, {
+      user: uA.user.id,
+      pilgrimage: pgA.id,
+      first_name: 'Jan',
+      last_name: 'Testowy',
+      email: uA.user.email,
+      phone: '600100200',
+      consent_processing: true,
+      consent_version: '2026-12-14-v2',
+      status: 'confirmed',
+    })
+    assert.equal(partA.status, 200, JSON.stringify(partA.body))
+
+    const uB = await loginAs(base, `del-b-${uid()}@example.com`)
+    const partB = await api('POST', '/api/collections/participants/records', su, {
+      user: uB.user.id,
+      pilgrimage: pgB.id,
+      first_name: 'Anna',
+      last_name: 'Obca',
+      email: uB.user.email,
+      phone: '600100201',
+      consent_processing: true,
+      consent_version: '2026-12-14-v2',
+      status: 'confirmed',
+    })
+    assert.equal(partB.status, 200, JSON.stringify(partB.body))
+
+    // Negatywny: admin pielgrzymki A nie usuwa uczestnika pielgrzymki B.
+    const denied = await api('POST', '/api/ordynariat/delete-participant', adminA.token, {
+      participantId: partB.body.id,
+      confirmationName: 'Obca',
+    })
+    assert.equal(denied.status, 403)
+    assert.equal(
+      (await api('GET', `/api/collections/participants/records/${partB.body.id}`, su)).status,
+      200,
+      'uczestnik obcej pielgrzymki zostaje',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/users/records/${uB.user.id}`, su)).status,
+      200,
+      'konto uczestnika obcej pielgrzymki zostaje',
+    )
+
+    const message = await api('POST', '/api/collections/chat_messages/records', uA.token, {
+      room: roomA.id,
+      ...(await enc(base, su, roomA.id, uA.user.id, 'delete-a')),
+      type: 'text',
+      pilgrimage: pgA.id,
+      group: '',
+      author_name: '',
+    })
+    assert.equal(message.status, 200, JSON.stringify(message.body))
+    const poll = await api('POST', '/api/collections/chat_polls/records', uA.token, {
+      room: roomA.id,
+      question: 'Kawa czy herbata?',
+      options: [
+        { id: 'o1', label: 'Kawa' },
+        { id: 'o2', label: 'Herbata' },
+      ],
+      multi: false,
+    })
+    assert.equal(poll.status, 200, JSON.stringify(poll.body))
+    const pollMessage = await api('POST', '/api/collections/chat_messages/records', uA.token, {
+      room: roomA.id,
+      body: 'Kawa czy herbata?',
+      type: 'poll',
+      poll: poll.body.id,
+      pilgrimage: pgA.id,
+      group: '',
+      author_name: '',
+    })
+    assert.equal(pollMessage.status, 200, JSON.stringify(pollMessage.body))
+    const vote = await api('POST', '/api/collections/chat_poll_votes/records', uA.token, {
+      poll: poll.body.id,
+      option_id: 'o1',
+      user: uA.user.id,
+    })
+    assert.equal(vote.status, 200, JSON.stringify(vote.body))
+    const reaction = await api('POST', '/api/collections/chat_reactions/records', uA.token, {
+      message: message.body.id,
+      user: uA.user.id,
+      emoji: '🙏',
+    })
+    assert.equal(reaction.status, 200, JSON.stringify(reaction.body))
+
+    // Atomowość: kolizja unikalnego archiwum przerywa transakcję i nic nie znika.
+    const blocker = await api('POST', '/api/collections/chat_message_archive/records', su, {
+      message: message.body.id,
+      ciphertext: message.body.ciphertext,
+      iv: message.body.iv,
+      key_version: message.body.key_version,
+    })
+    assert.equal(blocker.status, 200, JSON.stringify(blocker.body))
+    const failed = await api('POST', '/api/ordynariat/delete-participant', adminA.token, {
+      participantId: partA.body.id,
+      confirmationName: 'Testowy',
+    })
+    assert.equal(failed.status, 500)
+    assert.equal(
+      (await api('GET', `/api/collections/participants/records/${partA.body.id}`, su)).status,
+      200,
+      'po błędzie uczestnik zostaje',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/users/records/${uA.user.id}`, su)).status,
+      200,
+      'po błędzie konto zostaje',
+    )
+    const msgBefore = await api('GET', `/api/collections/chat_messages/records/${message.body.id}`, su)
+    assert.equal(msgBefore.body.deleted_at ?? '', '', 'po błędzie wiadomość nie jest nagrobkiem')
+    assert.equal(msgBefore.body.ciphertext, message.body.ciphertext)
+    assert.equal(
+      (await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)).status,
+      200,
+      'po błędzie ankieta zostaje',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/chat_poll_votes/records/${vote.body.id}`, su)).status,
+      200,
+      'po błędzie głos zostaje',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/chat_reactions/records/${reaction.body.id}`, su)).status,
+      200,
+      'po błędzie reakcja zostaje',
+    )
+
+    await api('DELETE', `/api/collections/chat_message_archive/records/${blocker.body.id}`, su)
+    const deleted = await api('POST', '/api/ordynariat/delete-participant', adminA.token, {
+      participantId: partA.body.id,
+      confirmationName: 'Testowy',
+    })
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body))
+    assert.equal(deleted.body.deleted, true)
+
+    assert.equal(
+      (await api('GET', `/api/collections/participants/records/${partA.body.id}`, su)).status,
+      404,
+      'rekord uczestnika usunięty',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/users/records/${uA.user.id}`, su)).status,
+      404,
+      'konto uczestnika usunięte',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/chat_polls/records/${poll.body.id}`, su)).status,
+      404,
+      'ankieta usunięta',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/chat_poll_votes/records/${vote.body.id}`, su)).status,
+      404,
+      'głos usunięty',
+    )
+    assert.equal(
+      (await api('GET', `/api/collections/chat_reactions/records/${reaction.body.id}`, su)).status,
+      404,
+      'reakcja usunięta',
+    )
+
+    const msgAfter = await api('GET', `/api/collections/chat_messages/records/${message.body.id}`, su)
+    assert.equal(msgAfter.status, 200, 'nagrobek wiadomości zostaje')
+    assert.ok(msgAfter.body.deleted_at, 'deleted_at ustawione')
+    assert.equal(msgAfter.body.deleted_by, adminA.user.id)
+    assert.equal(msgAfter.body.body ?? '', '')
+    assert.equal(msgAfter.body.ciphertext ?? '', '')
+    assert.equal(msgAfter.body.iv ?? '', '')
+    assert.equal(msgAfter.body.author ?? '', '', 'relacja autora wyczyszczona')
+    const pollMsgAfter = await api('GET', `/api/collections/chat_messages/records/${pollMessage.body.id}`, su)
+    assert.equal(pollMsgAfter.status, 200)
+    assert.ok(pollMsgAfter.body.deleted_at, 'wiadomość ankiety to nagrobek')
+    assert.equal(pollMsgAfter.body.body ?? '', '')
+
+    const arch = await api(
+      'GET',
+      `/api/collections/chat_message_archive/records?filter=${encodeURIComponent(`message="${message.body.id}"`)}`,
+      su,
+    )
+    assert.equal(arch.status, 200)
+    assert.equal(arch.body.items.length, 1)
+    assert.equal(arch.body.items[0].ciphertext, message.body.ciphertext)
   } finally {
     if (server) await server.cleanup()
     await sink.stop()
