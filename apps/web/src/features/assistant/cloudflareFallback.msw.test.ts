@@ -1,8 +1,11 @@
 import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CloudflareAiRepository, PocketBaseClient } from '@ordynariat/api-client'
-import { listenOptions, server } from '../../../../../tests/mocks/server'
 import { createCloudflareProvider } from './cloudflareProvider'
+
+const server = setupServer()
+const listenOptions = { onUnhandledFrame: 'error' } as const
 
 // Ten sam origin co strona (happy-dom) — bez preflightu CORS; żądanie nadal przechwytuje MSW.
 const BASE = window.location.origin
