@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Tryb rozmowy na żywo w tłumaczu (ADR-0100): dwa przyciski mówcy, nagrywanie
+ * Tryb rozmowy na żywo w tłumaczu (ADR-0099): dwa przyciski mówcy, nagrywanie
  * fragmentu wypowiedzi i dymki z transkrypcją oraz tłumaczeniem.
  */
 import { computed, ref } from 'vue'
@@ -22,6 +22,7 @@ const ERROR_KEYS: Record<ConversationErrorCode, string> = {
   MIC_UNAVAILABLE: 'micUnavailable',
   LIMIT: 'limit',
   UNAVAILABLE: 'unavailable',
+  DISABLED: 'disabled',
   EMPTY: 'empty',
   FAILED: 'failed',
 }

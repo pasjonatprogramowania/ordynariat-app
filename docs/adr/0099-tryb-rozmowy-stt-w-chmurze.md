@@ -1,4 +1,4 @@
-# ADR-0100: Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper)
+# ADR-0099: Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper)
 
 - **Status:** Zatwierdzony
 - **Data:** 2026-12-15

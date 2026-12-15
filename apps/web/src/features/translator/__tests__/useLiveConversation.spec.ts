@@ -1,8 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CloudflareAiRepository } from '@ordynariat/api-client'
 import { PocketBaseClient } from '@ordynariat/api-client/client'
-import { CLOUDFLARE_CONSENT_VERSION, CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY } from '@ordynariat/shared'
-import { useLiveConversation } from '../useLiveConversation'
+import {
+  CLOUDFLARE_CONSENT_VERSION,
+  CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
+  encodePcm16WavBase64,
+} from '@ordynariat/shared'
+import { recordingToWavBlob, useLiveConversation } from '../useLiveConversation'
+
+const DECODED_SAMPLES = new Float32Array([0, 0.5, -0.5])
+
+function stubAudioContext(buffer: {
+  numberOfChannels: number
+  sampleRate: number
+  length: number
+  getChannelData: (channel: number) => Float32Array
+}): void {
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      decodeAudioData = vi.fn(async () => buffer)
+      close = vi.fn(async () => undefined)
+    },
+  )
+}
+
+const defaultAudioBuffer = () => ({
+  numberOfChannels: 1,
+  sampleRate: 16000,
+  length: DECODED_SAMPLES.length,
+  getChannelData: () => DECODED_SAMPLES,
+})
 
 class FakeTrack {
   stop = vi.fn()
@@ -64,6 +92,7 @@ function createHarness(
   const fetchMock = vi.fn()
   vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
   vi.stubGlobal('fetch', fetchMock)
+  stubAudioContext(defaultAudioBuffer())
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: { getUserMedia },
@@ -97,7 +126,7 @@ const flush = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-describe('useLiveConversation (ADR-0100)', () => {
+describe('useLiveConversation (ADR-0099)', () => {
   beforeEach(() => {
     FakeMediaRecorder.instances = []
     localStorage.clear()
@@ -127,7 +156,7 @@ describe('useLiveConversation (ADR-0100)', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('http://api.test/api/ordynariat/ai/cloudflare/transcribe')
     expect(JSON.parse(String(init.body))).toEqual({
-      audioBase64: btoa('audio-bytes'),
+      audioBase64: encodePcm16WavBase64(DECODED_SAMPLES, 16000),
       sourceLang: 'pl',
       targetLang: 'fr',
     })
@@ -205,6 +234,38 @@ describe('useLiveConversation (ADR-0100)', () => {
     expect(storage.getItem(CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY)).toBeNull()
   })
 
+  it('wysyła nagranie jako blob audio/wav zakodowany tą samą ścieżką co Msza', async () => {
+    stubAudioContext(defaultAudioBuffer())
+    const wav = await recordingToWavBlob(new Blob(['audio-bytes'], { type: 'audio/webm' }))
+    expect(wav.type).toBe('audio/wav')
+    const actual = new Uint8Array(await wav.arrayBuffer())
+    const expected = Uint8Array.from(atob(encodePcm16WavBase64(DECODED_SAMPLES, 16000)), (char) =>
+      char.charCodeAt(0),
+    )
+    const ascii = (bytes: Uint8Array): string => String.fromCharCode(...bytes)
+    expect(ascii(actual.subarray(0, 4))).toBe('RIFF')
+    expect(ascii(actual.subarray(8, 12))).toBe('WAVE')
+    expect(Array.from(actual)).toEqual(Array.from(expected))
+  })
+
+  it('przerabia nagranie 48 kHz stereo na mono 16 kHz WAV', async () => {
+    const left = new Float32Array([1, 1, 1, 1, 1, 1])
+    const right = new Float32Array([-1, -1, -1, -1, -1, -1])
+    stubAudioContext({
+      numberOfChannels: 2,
+      sampleRate: 48000,
+      length: 6,
+      getChannelData: (channel) => (channel === 0 ? left : right),
+    })
+    const wav = await recordingToWavBlob(new Blob(['audio-bytes'], { type: 'audio/webm' }))
+    const bytes = new Uint8Array(await wav.arrayBuffer())
+    const view = new DataView(bytes.buffer)
+    expect(view.getUint32(24, true)).toBe(16000)
+    expect(view.getUint32(40, true)).toBe(2 * 2)
+    expect(view.getInt16(44, true)).toBe(0)
+    expect(view.getInt16(46, true)).toBe(0)
+  })
+
   it('mapuje błędy mikrofonu, 401, 429, 503 i brak sieci na kody komunikatów', async () => {
     const denied = createHarness()
     denied.getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
@@ -235,6 +296,18 @@ describe('useLiveConversation (ADR-0100)', () => {
     await network.conversation.stopRecording()
     await flush()
     expect(network.conversation.errorCode.value).toBe('OFFLINE')
+  })
+
+  it('mapuje 403 na osobny stan wyłączonej funkcji dla grupy, nie ogólny błąd', async () => {
+    const { conversation, fetchMock } = createHarness()
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'feature.disabled' }, 403))
+    await conversation.startRecording('pl')
+    await conversation.stopRecording()
+    await flush()
+    expect(conversation.status.value).toBe('error')
+    expect(conversation.errorCode.value).toBe('DISABLED')
+    expect(conversation.errorCode.value).not.toBe('FAILED')
+    expect(conversation.utterances.value).toHaveLength(0)
   })
 
   it('pusta transkrypcja nie tworzy dymka i pokazuje komunikat', async () => {

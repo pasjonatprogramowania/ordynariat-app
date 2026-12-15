@@ -60,7 +60,7 @@ const mountCard = () =>
     },
   })
 
-describe('LiveConversationCard (ADR-0100)', () => {
+describe('LiveConversationCard (ADR-0099)', () => {
   beforeEach(() => {
     harness.startRecording.mockClear()
     harness.stopRecording.mockClear()
@@ -151,6 +151,15 @@ describe('LiveConversationCard (ADR-0100)', () => {
     const wrapper = mountCard()
     expect(wrapper.find('[data-testid="translator-conversation-error"]').text()).toContain(
       'wymaga zalogowania',
+    )
+  })
+
+  it('pokazuje komunikat o funkcji wyłączonej dla grupy', () => {
+    harness.refs.status.value = 'error'
+    harness.refs.errorCode.value = 'DISABLED'
+    const wrapper = mountCard()
+    expect(wrapper.find('[data-testid="translator-conversation-error"]').text()).toContain(
+      'Funkcja wyłączona dla Twojej grupy',
     )
   })
 

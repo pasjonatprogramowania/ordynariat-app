@@ -3,6 +3,8 @@ import { getActivePinia } from 'pinia'
 import {
   CLOUDFLARE_CONSENT_VERSION,
   CLOUDFLARE_TRANSCRIPTION_CONSENT_KEY,
+  LIVE_SAMPLE_RATE,
+  encodePcm16WavBytes,
   type CloudflareTranscribeResponse,
   type Result,
   type TranslatorLangCode,
@@ -20,6 +22,7 @@ export type ConversationErrorCode =
   | 'MIC_UNAVAILABLE'
   | 'LIMIT'
   | 'UNAVAILABLE'
+  | 'DISABLED'
   | 'EMPTY'
   | 'FAILED'
 
@@ -45,6 +48,41 @@ export interface UseLiveConversationOptions {
   isOnline?: () => boolean
   now?: () => number
   createRecorder?: () => Promise<ConversationRecording>
+}
+
+/** Dekoduje nagranie MediaRecorder (webm/opus lub mp4) do próbek mono 16 kHz. */
+async function decodeRecordingSamples(recording: Blob): Promise<Float32Array> {
+  const context = new AudioContext()
+  try {
+    const buffer = await context.decodeAudioData(await recording.arrayBuffer())
+    if (buffer.length === 0) return new Float32Array(0)
+    const mono = new Float32Array(buffer.length)
+    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+      const data = buffer.getChannelData(channel)
+      for (let i = 0; i < buffer.length; i += 1)
+        mono[i] = (mono[i] ?? 0) + (data[i] ?? 0) / buffer.numberOfChannels
+    }
+    if (buffer.sampleRate === LIVE_SAMPLE_RATE) return mono
+    const ratio = buffer.sampleRate / LIVE_SAMPLE_RATE
+    const length = Math.max(1, Math.round(buffer.length / ratio))
+    const resampled = new Float32Array(length)
+    for (let i = 0; i < length; i += 1) {
+      const pos = i * ratio
+      const i0 = Math.min(buffer.length - 1, Math.floor(pos))
+      const i1 = Math.min(buffer.length - 1, i0 + 1)
+      const frac = pos - i0
+      resampled[i] = (mono[i0] ?? 0) * (1 - frac) + (mono[i1] ?? 0) * frac
+    }
+    return resampled
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}
+
+/** Zamienia nagranie przeglądarki na WAV kodowany tą samą ścieżką co tryb Msza (`/transcribe`). */
+export async function recordingToWavBlob(recording: Blob): Promise<Blob> {
+  const samples = await decodeRecordingSamples(recording)
+  return new Blob([encodePcm16WavBytes(samples, LIVE_SAMPLE_RATE)], { type: 'audio/wav' })
 }
 
 /** Wspólne nagrywanie jednego fragmentu wypowiedzi (MediaRecorder) — dźwięk żyje tylko w pamięci. */
@@ -97,7 +135,7 @@ async function createMediaRecorder(): Promise<ConversationRecording> {
           if (cancelled) reject(new Error('RECORDING_CANCELLED'))
           else {
             const type = recorder.mimeType || chunks[0]?.type || 'audio/webm'
-            resolve(new Blob(chunks, { type }))
+            recordingToWavBlob(new Blob(chunks, { type })).then(resolve, reject)
           }
         }
         if (recorder.state === 'inactive') {
@@ -146,7 +184,7 @@ interface ActiveRecording {
 }
 
 /**
- * Tryb rozmowy na żywo (ADR-0100): MediaRecorder nagrywa fragment wypowiedzi,
+ * Tryb rozmowy na żywo (ADR-0099): MediaRecorder nagrywa fragment wypowiedzi,
  * a istniejąca trasa Cloudflare `/transcribe` zwraca transkrypcję i tłumaczenie.
  * Nagranie nie jest nigdzie zapisywane trwale; kolejka wysyła wypowiedzi po kolei.
  */
@@ -209,6 +247,7 @@ export function useLiveConversation(options: UseLiveConversationOptions = {}) {
   const handleApiError = (error: { status?: number; kind?: string }): void => {
     if (!checkOnline() || error.status === 0 || error.kind === 'network') fail('OFFLINE')
     else if (error.status === 401) fail('AUTH')
+    else if (error.status === 403) fail('DISABLED')
     else if (error.status === 429) fail('LIMIT')
     else if (error.status === 503 || error.status === undefined) fail('UNAVAILABLE')
     else fail('FAILED')

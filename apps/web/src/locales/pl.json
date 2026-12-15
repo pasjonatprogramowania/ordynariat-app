@@ -457,6 +457,7 @@
         "micUnavailable": "Nie udało się uruchomić mikrofonu na tym urządzeniu.",
         "limit": "Wyczerpano dzienny limit Cloudflare AI. Spróbuj ponownie później.",
         "unavailable": "Tłumaczenie chmurowe jest chwilowo niedostępne na serwerze.",
+        "disabled": "Funkcja wyłączona dla Twojej grupy.",
         "empty": "Nie rozpoznano mowy. Spróbuj mówić bliżej mikrofonu.",
         "failed": "Nie udało się przetworzyć wypowiedzi. Spróbuj ponownie."
       }
