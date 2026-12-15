@@ -135,6 +135,13 @@ describe('dzień planu na dziś (ADR-0077 pkt 1)', () => {
     })
   })
 
+  it('zwraca opis trasy zapisany w dniu planu, bez wywoływania usługi routingu', () => {
+    expect(todayPlan([day({ route: 'Sanktuarium — Las — Nocleg' })], [], now)).toEqual({
+      day: { title: 'Dzień drugi', dayNumber: 2, route: 'Sanktuarium — Las — Nocleg' },
+      nextEvent: null,
+    })
+  })
+
   it('brak dnia na dziś albo niepublikowany dzień zwraca komunikat', () => {
     expect(todayPlan([day({ date: '2026-12-09 00:00:00.000Z' })], [], now)).toEqual({
       error: 'Na dziś nie ma dnia w planie.',
