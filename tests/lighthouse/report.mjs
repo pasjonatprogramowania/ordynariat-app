@@ -7,8 +7,8 @@
  *
  * Użycie: node tests/lighthouse/report.mjs [raport-lighthouse.json] [baseline.json] [katalog-dist]
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { computeStartJs } from '../../scripts/check-bundle-size.mjs'
 
@@ -55,14 +55,52 @@ export const compareReports = (current, baseline) => {
   }
 }
 
-/** Szuka najnowszego raportu JSON w katalogu artefaktów LHCI. */
+const resolveManifestReportPath = (dir, jsonPath) => {
+  if (typeof jsonPath !== 'string' || !jsonPath) return null
+  const candidates = isAbsolute(jsonPath) ? [jsonPath, join(dir, basename(jsonPath))] : [join(dir, jsonPath)]
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+const readLcpMs = (path) => {
+  try {
+    const report = JSON.parse(readFileSync(path, 'utf8'))
+    const value = report.audits?.['largest-contentful-paint']?.numericValue
+    return typeof value === 'number' && Number.isFinite(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Wybiera reprezentatywny raport JSON z katalogu artefaktów LHCI: z manifestu
+ * (`isRepresentativeRun`), a bez manifestu przebieg z medianą LCP.
+ */
 export const findLatestReport = (dir = REPORT_DIR) => {
   if (!existsSync(dir)) return null
-  const files = readdirSync(dir)
+  const manifestPath = join(dir, 'manifest.json')
+  if (existsSync(manifestPath)) {
+    try {
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      if (Array.isArray(manifest)) {
+        const representative = manifest.find((entry) => entry?.isRepresentativeRun === true)
+        const representativePath = representative && resolveManifestReportPath(dir, representative.jsonPath)
+        if (representativePath) return representativePath
+      }
+    } catch {
+      // uszkodzony manifest -> wybór po medianie LCP
+    }
+  }
+  const runs = readdirSync(dir)
     .filter((name) => name.endsWith('.json') && name !== 'manifest.json')
-    .map((name) => ({ path: join(dir, name), mtime: statSync(join(dir, name)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime)
-  return files[0]?.path ?? null
+    .sort()
+    .map((name) => {
+      const path = join(dir, name)
+      return { path, lcpMs: readLcpMs(path) }
+    })
+    .filter((run) => run.lcpMs !== null)
+    .sort((a, b) => a.lcpMs - b.lcpMs || a.path.localeCompare(b.path))
+  if (!runs.length) return null
+  return runs[Math.floor((runs.length - 1) / 2)].path
 }
 
 const main = () => {
