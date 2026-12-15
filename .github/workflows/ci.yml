@@ -271,6 +271,7 @@ jobs:
             tests/integration/restore-volume.test.mjs \
             tests/integration/push-worker-account.test.mjs \
             tests/integration/chat-realtime.test.mjs \
+            tests/integration/chat.test.mjs \
             tests/integration/media-worker.test.mjs \
             tests/integration/recordings-rules.test.mjs \
             tests/integration/group-feature-flags.test.mjs

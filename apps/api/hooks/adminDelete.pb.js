@@ -74,44 +74,39 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
     }
   }
 
+  const chatCascade = require(__hooks + '/lib/participantChatCascade.js')
+  let accountDeleted = false
   try {
-    $app.delete(participant)
-  } catch (err) {
-    return e.json(500, { message: 'Nie udalo sie usunac uczestnika.' })
-  }
-
-  let accountDeleteFailed = false
-  if (userId && targetUser) {
-    try {
-      // Konto bez innych zapisow: usuwamy je razem z danymi uzytkownika.
-      let otherRegistrations = 0
-      try {
-        const rows = $app.findRecordsByFilter('participants', 'user = {:user}', '', 1, 0, { user: userId })
-        otherRegistrations = rows ? rows.length : 0
-      } catch (err) {}
-      if (otherRegistrations === 0) {
-        const related = ['favorites', 'push_subscriptions', 'user_points']
-        for (let i = 0; i < related.length; i++) {
-          try {
-            const records = $app.findRecordsByFilter(related[i], 'user = {:user}', '', 1000, 0, {
+    // #525: wszystko w jednej transakcji - przy bledzie zadnej czesciowej zmiany.
+    $app.runInTransaction((txApp) => {
+      txApp.delete(participant)
+      if (userId && targetUser) {
+        // Konto bez innych zapisow: usuwamy je razem z danymi uzytkownika.
+        let otherRegistrations = 0
+        try {
+          const rows = txApp.findRecordsByFilter('participants', 'user = {:user}', '', 1, 0, {
+            user: userId,
+          })
+          otherRegistrations = rows ? rows.length : 0
+        } catch (err) {}
+        if (otherRegistrations === 0) {
+          chatCascade.cascadeUserChatData(txApp, userId, who.id)
+          const related = ['favorites', 'push_subscriptions', 'user_points']
+          for (let i = 0; i < related.length; i++) {
+            const records = txApp.findRecordsByFilter(related[i], 'user = {:user}', '', 0, 0, {
               user: userId,
             })
             if (records && records.length) {
-              for (let j = 0; j < records.length; j++) $app.delete(records[j])
+              for (let j = 0; j < records.length; j++) txApp.delete(records[j])
             }
-          } catch (err) {}
+          }
+          txApp.delete(targetUser)
+          accountDeleted = true
         }
-        $app.delete(targetUser)
       }
-    } catch (err) {
-      accountDeleteFailed = true
-    }
-  }
-  if (accountDeleteFailed) {
-    return e.json(500, {
-      deleted: false,
-      message: 'Uczestnik usunięty, ale konta nie udało się usunąć. Zgłoś to administratorowi.',
     })
+  } catch (err) {
+    return e.json(500, { message: 'Nie udalo sie usunac uczestnika.' })
   }
 
   try {
@@ -120,7 +115,7 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
       pilgrimage: pilgrimageId,
       action: 'delete_data',
       record_count: 1,
-      details: targetUser ? 'konto usuniete' : 'uczestnik usuniety',
+      details: accountDeleted ? 'konto usuniete' : 'uczestnik usuniety',
     })
     $app.save(log)
   } catch (err) {
