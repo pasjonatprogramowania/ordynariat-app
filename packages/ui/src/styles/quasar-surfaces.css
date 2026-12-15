@@ -864,6 +864,8 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   position: absolute;
   bottom: 100%;
   display: inline-flex;
+  /* Szerokość z treści, nie z bąbelka: przy krótkiej wiadomości przyciski układały się w kolumnę (#371). */
+  width: max-content;
   flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
