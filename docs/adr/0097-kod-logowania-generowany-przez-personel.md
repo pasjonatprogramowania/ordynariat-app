@@ -15,10 +15,10 @@ Potrzebna jest ograniczona ścieżka dla personelu, która nie tworzy własnego 
 
 Przyjmujemy świadomy, zatwierdzony przez właściciela wyjątek od zakazu zwracania kodu OTP w API wyłącznie dla chronionego endpointu `POST /api/ordynariat/staff/login-code` z treścią `{ userId }`.
 
-1. Odpowiedź `{ otpId, code, expiresAt }` zawiera kod tylko dla zalogowanego personelu uprawnionego do wskazanego konta. Administrator może wybrać dowolne konto; opiekun wyłącznie konto ze swojej grupy i pielgrzymki. Pielgrzym otrzymuje 403, a żądanie bez uwierzytelnienia 401.
+1. Odpowiedź `{ otpId, code, expiresAt }` zawiera kod tylko dla zalogowanego personelu uprawnionego do wskazanego konta. Administrator bez uprawnień superadmina może wybrać wyłącznie konto `user` lub `opiekun` ze swojej `assigned_pilgrimage`. Opiekun może wybrać wyłącznie konto `user` ze swojej grupy i pielgrzymki, które nie jest superadminem. Kod dla konta `admin` lub superadmina może wygenerować tylko superadmin albo superuser PocketBase. Pielgrzym otrzymuje 403, a żądanie bez uwierzytelnienia 401.
 2. Hook tworzy rekord w systemowej kolekcji `_otps` dokładnie z długością kodu i czasem ważności skonfigurowanymi dla kolekcji `users` w PocketBase 0.40.5. Kod przechodzi standardową weryfikację `auth-with-otp`. Nie powstaje własny mechanizm hashowania, porównywania ani unieważniania kodów.
 3. Ścieżka nie wywołuje publicznego `request-otp`, nie wysyła e-maila, nie tworzy publicznego licznika wiadomości i nie stosuje cooldownu ani limitów per e-mail/IP. Nie zmienia limitów publicznych endpointów z ADR-0056.
-4. Każde wygenerowanie zapisuje w `access_logs` aktora, identyfikator konta docelowego i automatyczny czas rekordu. Kod i jego identyfikator nie trafiają do wpisu audytu ani do logów serwera, przeglądarki lub telemetrii.
+4. Przed utworzeniem OTP hook zapisuje w `access_logs` aktora, identyfikator konta docelowego i automatyczny czas rekordu. Błąd zapisu audytu przerywa operację odpowiedzią 500 bez utworzenia i zwrócenia kodu. Dla superusera PocketBase pole `user` pozostaje puste, a jego identyfikator trafia do `details`. Kod i jego identyfikator nie trafiają do wpisu audytu ani do logów serwera, przeglądarki lub telemetrii.
 5. Panel udostępnia widok „Kod logowania” adminowi i opiekunowi przez istniejące bramki ról. Kod jest wyświetlany tylko po udanym żądaniu, z czasem wygaśnięcia i przyciskiem kopiowania.
 6. Słownik `access_logs.action` zostaje rozszerzony migracją o akcję `staff_login_code`. Nie zmieniamy reguł dostępu kolekcji ani schematu kont.
 
@@ -32,7 +32,7 @@ Przyjmujemy świadomy, zatwierdzony przez właściciela wyjątek od zakazu zwrac
 
 ### Negatywne / koszty
 
-- Przejęcie sesji personelu umożliwia wygenerowanie kodu do kont w zakresie tej sesji; szczególnie wrażliwe są konta administratorów. Ograniczeniem są istniejące uwierzytelnienie sesji, zakres opiekuna i audyt.
+- Przejęcie sesji personelu umożliwia wygenerowanie kodu do zwykłych kont w zakresie tej sesji. Konta administratorów i superadministratorów są dostępne wyłącznie dla superadmina, a zakres zwykłego admina i opiekuna oraz wymagany audyt ograniczają nadużycia.
 - Kod pojawia się w jednej odpowiedzi API i na ekranie personelu. Nie wolno umieszczać go w URL, logach, historii edycji ani wpisie audytu.
 - Brak limitu wywołań zwiększa możliwość nadużycia przez uprawnione konto; kompensacją jest ograniczenie ról i zakresu oraz audyt każdej operacji.
 

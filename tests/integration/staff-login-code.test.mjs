@@ -145,9 +145,9 @@ test('ADR-0097: opiekun poza własną grupą → 403', async () => {
 test('ADR-0097: opiekun w swojej grupie → 200 (kod 6 cyfr i ważność)', async () => {
   const s = await setup()
   const r = await loginCode(s.guardian.token, s.userA1.id)
-  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.status, 200)
   assert.ok(r.body.otpId, 'brak otpId')
-  assert.match(r.body.code, /^\d{6}$/)
+  assert.ok(/^\d{6}$/.test(r.body.code), 'kod nie ma 6 cyfr')
   const ttl = new Date(r.body.expiresAt).getTime() - Date.now()
   assert.ok(ttl > 850_000 && ttl <= 910_000, `ważność ${ttl} ms poza zakresem 15 min`)
 })
@@ -155,8 +155,8 @@ test('ADR-0097: opiekun w swojej grupie → 200 (kod 6 cyfr i ważność)', asyn
 test('ADR-0097: admin może wygenerować kod dla użytkownika własnej pielgrzymki → 200', async () => {
   const s = await setup()
   const r = await loginCode(s.admin.token, s.userA2.id)
-  assert.equal(r.status, 200, JSON.stringify(r.body))
-  assert.match(r.body.code, /^\d{6}$/)
+  assert.equal(r.status, 200)
+  assert.ok(/^\d{6}$/.test(r.body.code), 'kod nie ma 6 cyfr')
 })
 
 test('ADR-0097: admin nie może wygenerować kodu dla użytkownika innej pielgrzymki → 403', async () => {
@@ -186,8 +186,8 @@ test('ADR-0097: opiekun nie może wygenerować kodu dla admina ze swojej grupy �
 test('ADR-0097: superadmin może wygenerować kod dla admina → 200', async () => {
   const s = await setup()
   const r = await loginCode(s.superadmin.token, s.otherAdminAccount.id)
-  assert.equal(r.status, 200, JSON.stringify(r.body))
-  assert.match(r.body.code, /^\d{6}$/)
+  assert.equal(r.status, 200)
+  assert.ok(/^\d{6}$/.test(r.body.code), 'kod nie ma 6 cyfr')
 })
 
 test('ADR-0097: pięć wywołań z rzędu przechodzi (bez cooldownu i limitu)', async () => {
@@ -195,7 +195,7 @@ test('ADR-0097: pięć wywołań z rzędu przechodzi (bez cooldownu i limitu)', 
   const codes = new Set()
   for (let i = 0; i < 5; i++) {
     const r = await loginCode(s.admin.token, s.userA1.id)
-    assert.equal(r.status, 200, `próba ${i + 1}: ${JSON.stringify(r.body)}`)
+    assert.equal(r.status, 200, `próba ${i + 1} nie powiodła się`)
     codes.add(r.body.otpId)
   }
   assert.equal(codes.size, 5, 'każde wywołanie ma tworzyć nowy OTP')
@@ -240,7 +240,7 @@ test('ADR-0097: superuser PocketBase ma audyt bez relacji do users → 200', asy
   assert.equal(superusers.status, 200)
   const actorId = superusers.body.items[0].id
   const r = await loginCode(su, s.userA2.id)
-  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.equal(r.status, 200)
   const logs = await api(
     'GET',
     '/api/collections/access_logs/records?perPage=50&sort=-created&filter=' +
@@ -253,6 +253,7 @@ test('ADR-0097: superuser PocketBase ma audyt bez relacji do users → 200', asy
   )
   assert.ok(entry, 'brak wpisu audytu z identyfikatorem superusera')
   assert.equal(entry.user, '', 'superuser nie może być relacją do users')
+  assert.ok(!String(entry.details || '').includes(r.body.code), 'kod wyciekł do audytu superusera')
 })
 
 test('ADR-0097: błąd zapisu audytu nie tworzy ani nie zwraca kodu → 500', async () => {
@@ -273,9 +274,9 @@ test('ADR-0097: błąd zapisu audytu nie tworzy ani nie zwraca kodu → 500', as
     const invalidated = await api('PATCH', '/api/collections/access_logs', su, { fields: invalidFields })
     assert.equal(invalidated.status, 200, JSON.stringify(invalidated.body))
     const r = await loginCode(s.admin.token, s.userA2.id)
-    assert.equal(r.status, 500, JSON.stringify(r.body))
-    assert.equal(r.body.code, undefined)
-    assert.equal(r.body.otpId, undefined)
+    assert.equal(r.status, 500)
+    assert.ok(!Object.hasOwn(r.body, 'code'), 'odpowiedź błędu zawiera kod')
+    assert.ok(!Object.hasOwn(r.body, 'otpId'), 'odpowiedź błędu zawiera otpId')
     const after = await api('GET', otpPath, su)
     assert.equal(after.status, 200)
     assert.equal(after.body.totalItems, before.body.totalItems, 'bez audytu nie wolno utworzyć OTP')

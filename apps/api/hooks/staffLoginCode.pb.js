@@ -6,9 +6,10 @@
 // Ścieżka tworzy OTP wbudowanym mechanizmem PocketBase (rekord `_otps`,
 // hashowany polem `password`), bez wysyłki e-maila i bez limitów publicznego
 // `request-otp`. Kod weryfikuje standardowy `auth-with-otp`.
-// Uprawnienia: admin - dowolne konto; opiekun - konto uczestnika własnej
-// grupy i pielgrzymki; pielgrzym - 403; brak sesji - 401.
-// Kod NIGDY nie trafia do logów ani wpisu audytu.
+// Uprawnienia: admin - konto user/opiekun własnej pielgrzymki; opiekun -
+// konto user uczestnika własnej grupy i pielgrzymki. Konta admin/superadmin
+// obsługuje tylko superadmin lub superuser PocketBase. Pielgrzym - 403.
+// Audyt powstaje przed OTP; kod NIGDY nie trafia do logów ani wpisu audytu.
 console.log('HOOKLOAD staffLoginCode.pb.js')
 
 routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
@@ -23,9 +24,13 @@ routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
 
   const actorId = str(auth.id)
   const role = str(auth.get('role'))
+  let isSuperuser = false
   let isSU = false
   try {
-    if (typeof e.hasSuperuserAuth === 'function' && e.hasSuperuserAuth()) isSU = true
+    if (typeof e.hasSuperuserAuth === 'function' && e.hasSuperuserAuth()) {
+      isSuperuser = true
+      isSU = true
+    }
   } catch (err) {}
   try {
     if (auth.get('is_superadmin') === true || str(auth.get('is_superadmin')) === 'true') isSU = true
@@ -53,10 +58,29 @@ routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
       return ''
     }
   })()
+  const targetRole = str(target.get('role'))
+  const targetIsSuperadmin =
+    target.get('is_superadmin') === true || str(target.get('is_superadmin')) === 'true'
 
-  // Opiekun: wyłącznie konto uczestnika jego grupy w jego pielgrzymce -
+  if (!isSU && (targetRole === 'admin' || targetIsSuperadmin)) {
+    return e.json(403, { message: 'Kod dla konta administracyjnego może wygenerować tylko superadmin.' })
+  }
+
+  // Administrator bez uprawnień superadmina działa tylko we własnej pielgrzymce.
+  if (!isSU && role === 'admin') {
+    const assigned = str(auth.get('assigned_pilgrimage'))
+    const ordinaryRole = targetRole === 'user' || targetRole === 'opiekun'
+    if (!assigned || targetPilgrimage !== assigned || !ordinaryRole) {
+      return e.json(403, { message: 'Ta osoba jest poza zakresem Twojej pielgrzymki.' })
+    }
+  }
+
+  // Opiekun: wyłącznie zwykłe konto uczestnika jego grupy w jego pielgrzymce -
   // ta sama klauzula zakresu co reguły `participants` (ADR-0042).
-  if (!isSU && role !== 'admin' && role === 'opiekun') {
+  if (!isSU && role === 'opiekun') {
+    if (targetRole !== 'user') {
+      return e.json(403, { message: 'Opiekun może wygenerować kod tylko dla pielgrzyma.' })
+    }
     const assigned = str(auth.get('assigned_pilgrimage'))
     const group = str(auth.get('guardian_group'))
     if (!assigned || !group) {
@@ -80,6 +104,21 @@ routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
     }
   }
 
+  // Bez zapisanego audytu nie wolno utworzyć ani zwrócić kodu.
+  try {
+    const log = new Record($app.findCollectionByNameOrId('access_logs'), {
+      user: isSuperuser ? '' : actorId,
+      pilgrimage: targetPilgrimage,
+      action: 'staff_login_code',
+      record_count: 1,
+      details: 'konto docelowe: ' + userId + (isSuperuser ? '; aktor _superusers: ' + actorId : ''),
+    })
+    $app.save(log)
+  } catch (err) {
+    console.log('access_log_write_failed')
+    return e.json(500, { message: 'Nie udało się zapisać audytu. Kod nie został wygenerowany.' })
+  }
+
   const usersCol = $app.findCollectionByNameOrId('users')
   const length = parseInt(str(usersCol.otp.length), 10) || 6
   const durationSeconds = parseInt(str(usersCol.otp.duration), 10) || 900
@@ -96,20 +135,6 @@ routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
   } catch (err) {
     console.log('staff_login_code_create_failed')
     return e.json(500, { message: 'Nie udało się wygenerować kodu.' })
-  }
-
-  // Audyt: aktor, konto docelowe (id), czas rekordu automatyczny. Bez kodu.
-  try {
-    const log = new Record($app.findCollectionByNameOrId('access_logs'), {
-      user: actorId,
-      pilgrimage: targetPilgrimage,
-      action: 'staff_login_code',
-      record_count: 1,
-      details: 'konto docelowe: ' + userId,
-    })
-    $app.save(log)
-  } catch (err) {
-    console.log('access_log_write_failed')
   }
 
   return e.json(200, {
