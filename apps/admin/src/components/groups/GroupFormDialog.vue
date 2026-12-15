@@ -22,12 +22,14 @@ import GroupColorPicker from './GroupColorPicker.vue'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   group?: Group | null
   defaultSortOrder?: number
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+
+const model = defineModel<boolean>({ required: true })
+
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const form = ref({
   name: '',
@@ -98,13 +100,15 @@ const resetFromGroup = async (): Promise<void> => {
 
 // Otwarcie dialogu zawsze startuje ze świeżych danych edytowanej grupy.
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) void resetFromGroup()
   },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const parsed = groupFormSchema.safeParse({
@@ -172,7 +176,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog :model-value="model" persistent @update:model-value="close">
     <q-card class="admin-dialog-card" data-testid="admin-group-form">
       <q-card-section>
         <div class="text-h6">{{ props.group ? t('groups.edit') : t('groups.create') }}</div>

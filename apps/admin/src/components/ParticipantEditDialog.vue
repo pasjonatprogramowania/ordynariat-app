@@ -22,13 +22,13 @@ import {
 import type { ParticipantAdminForm } from '@/utils/participants'
 
 const props = defineProps<{
-  modelValue: boolean
   participant: Participant
   groups: Group[]
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: [participant: Participant]
   refresh: []
 }>()
@@ -41,7 +41,7 @@ const conflict = ref(false)
 const busy = ref(false)
 
 watch(
-  () => [props.modelValue, props.participant] as const,
+  () => [model.value, props.participant] as const,
   ([open]) => {
     if (!open) return
     form.value = toParticipantForm(props.participant)
@@ -52,7 +52,7 @@ watch(
 )
 
 const close = (): void => {
-  if (!busy.value) emit('update:modelValue', false)
+  if (!busy.value) model.value = false
 }
 
 const validate = (): ParticipantAdminForm | null => {
@@ -106,7 +106,7 @@ const save = async (): Promise<void> => {
       return
     }
     emit('saved', result.data)
-    emit('update:modelValue', false)
+    model.value = false
     Notify.create({ type: 'positive', message: t('participants.saved') })
   } finally {
     busy.value = false
@@ -115,7 +115,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="close">
+  <q-dialog :model-value="model" persistent @update:model-value="close">
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('participants.editTitle') }}</div>
