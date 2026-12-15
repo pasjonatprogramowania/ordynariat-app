@@ -146,3 +146,71 @@ test('users-guard odrzuca verified/email na podstawie treści żądania', () => 
   assert.match(guard, /sent\('email'\) \|\| sent\('verified'\)/)
   assert.match(guard, /onRecordDeleteRequest/)
 })
+
+// S-12 (#290): obrazy bazowe przypięte digestem (tag dla czytelnika i Dependabota),
+// kontenery bez nowych uprawnień i bez zbędnych capabilities.
+test('każdy obraz bazowy w Dockerfile i compose jest przypięty digestem', () => {
+  const dockerfiles = [
+    'apps/api/Dockerfile',
+    'apps/push-worker/Dockerfile',
+    'apps/media-worker/Dockerfile',
+    'infra/docker/web.Dockerfile',
+    'infra/docker/admin.Dockerfile',
+  ]
+  for (const file of dockerfiles) {
+    for (const line of read(file)
+      .split(/\r?\n/)
+      .filter((l) => /^FROM\s/.test(l))) {
+      const image = line.split(/\s+/)[1]
+      // Etap z tego samego pliku (FROM node-base AS build) nie jest obrazem z rejestru.
+      if (!image.includes(':') && !image.includes('/')) continue
+      assert.match(image, /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/, `${file}: ${line}`)
+    }
+  }
+  for (const file of ['infra/docker/docker-compose.yml', 'infra/docker/docker-compose.backup.yml']) {
+    for (const match of read(file).matchAll(/^\s+image:\s*'?([^'\s]+)'?/gm)) {
+      const image = match[1]
+      // Obrazy aplikacji z własnego rejestru wdraża się tagiem wydania (images.md).
+      if (image.includes('${IMAGE_TAG')) continue
+      assert.match(image, /:[\w.-]+@sha256:[0-9a-f]{64}$/, `${file}: ${image}`)
+    }
+  }
+})
+
+test('kopia zapasowa używa wspieranej linii Alpine (jak API)', () => {
+  const backup = read('infra/docker/docker-compose.backup.yml')
+  assert.match(backup, /image: '?alpine:3\.24@sha256:/)
+})
+
+test('Trivy skanuje dokładne digesty Alpine i Caddy używane w wdrożeniu', () => {
+  const workflow = read('.github/workflows/security.yml')
+  for (const image of [
+    'alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf',
+    'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0',
+  ]) {
+    assert.ok(workflow.includes(`- ${image}`), `Trivy nie skanuje ${image}`)
+  }
+})
+
+test('usługi compose mają no-new-privileges i cap_drop ALL; Caddy tylko NET_BIND_SERVICE', () => {
+  const compose = read('infra/docker/docker-compose.yml')
+  const services = compose
+    .split(/^volumes:/m)[0]
+    .split(/^ {2}(?=[a-z-]+:\s*$)/m)
+    .slice(1)
+  const byName = Object.fromEntries(services.map((s) => [s.split(':')[0], s]))
+  for (const name of ['api', 'web', 'admin', 'caddy', 'models', 'push-worker', 'media-worker']) {
+    assert.ok(byName[name], `brak usługi ${name}`)
+    assert.match(byName[name], /no-new-privileges:true/, `${name}: brak no-new-privileges`)
+  }
+  // `models` zapisuje do katalogu hosta jako root — bez CAP_DAC_OVERRIDE nie mógłby.
+  for (const name of ['api', 'web', 'admin', 'caddy', 'push-worker', 'media-worker']) {
+    assert.match(byName[name], /cap_drop:\s*\n\s+- ALL/, `${name}: brak cap_drop ALL`)
+  }
+  assert.match(byName.caddy, /cap_add:\s*\n\s+- NET_BIND_SERVICE/)
+  // Statyczny nginx i workery nie zapisują poza /tmp.
+  for (const name of ['web', 'admin', 'push-worker', 'media-worker']) {
+    assert.match(byName[name], /read_only: true/, `${name}: brak read_only`)
+    assert.match(byName[name], /tmpfs:\s*\n\s+- \/tmp/, `${name}: brak tmpfs /tmp`)
+  }
+})
