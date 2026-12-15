@@ -104,6 +104,7 @@ const participantPayload = (pgId, extra = {}) => ({
   consent_processing: true,
   consent_image: true,
   consent_version: '2026-12-14-v2',
+  status: 'pending',
   ...extra,
 })
 
@@ -152,23 +153,24 @@ async function setup() {
   adminB = await createUserViaSuperuser(su, { role: 'admin', assigned_pilgrimage: pgB.id })
   userA = await createUserViaSuperuser(su, { assigned_pilgrimage: pgA.id })
 
-  participantA = (
-    await api(
-      'POST',
-      '/api/collections/participants/records',
-      su,
-      participantPayload(pgA.id, { first_name: 'Alicja', last_name: 'Jawna' }),
-    )
-  ).body
-  participantB = (
-    await api(
-      'POST',
-      '/api/collections/participants/records',
-      su,
-      participantPayload(pgB.id, { first_name: 'Tajna', last_name: 'Obca' }),
-    )
-  ).body
-  assert.ok(participantA?.id && participantB?.id, 'setup: uczestnicy muszą powstać')
+  const createdA = await api(
+    'POST',
+    '/api/collections/participants/records',
+    su,
+    participantPayload(pgA.id, { first_name: 'Alicja', last_name: 'Jawna' }),
+  )
+  const createdB = await api(
+    'POST',
+    '/api/collections/participants/records',
+    su,
+    participantPayload(pgB.id, { first_name: 'Tajna', last_name: 'Obca' }),
+  )
+  participantA = createdA.body
+  participantB = createdB.body
+  assert.ok(
+    participantA?.id && participantB?.id,
+    `setup: uczestnicy muszą powstać (${JSON.stringify({ createdA, createdB })})`,
+  )
 
   songA = (await api('POST', '/api/collections/songs/records', su, songPayload(pgA.id))).body
   songB = (await api('POST', '/api/collections/songs/records', su, songPayload(pgB.id))).body
