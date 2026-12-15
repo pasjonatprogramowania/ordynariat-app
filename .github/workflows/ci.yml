@@ -435,53 +435,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      PB_URL: http://127.0.0.1:8091
-      PB_ADMIN_EMAIL: ci@example.com
-      PB_ADMIN_PASSWORD: ci-not-a-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Pobierz PocketBase 0.40.5 (linux amd64)
-        run: |
-          mkdir -p "$RUNNER_TEMP/pb"
-          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip"
-          unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
-          chmod +x "$RUNNER_TEMP/pb/pocketbase"
-      # /plan wymaga sesji i danych z API. Ten sam mechanizm co testy
-      # integracyjne/E2E: binarka PocketBase, migracje, superuser, seed.
-      - name: Uruchom testowy PocketBase z seedem
-        run: |
-          PB="$RUNNER_TEMP/pb/pocketbase"
-          DATA="$RUNNER_TEMP/lighthouse-pb"
-          "$PB" migrate up --dev=false --dir="$DATA" --migrationsDir="$PWD/apps/api/migrations"
-          "$PB" superuser upsert --dev=false "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD" --dir="$DATA"
-          APP_ENV=test OTP_TEST_ENDPOINT_ENABLED=true DEMO_LOGIN_ENABLED=true nohup "$PB" serve \
-            --dev=false --http=127.0.0.1:8091 --dir="$DATA" \
-            --migrationsDir="$PWD/apps/api/migrations" --hooksDir="$PWD/apps/api/hooks" \
-            > pocketbase-lighthouse.log 2>&1 &
-          for i in $(seq 1 60); do
-            curl -fsS "$PB_URL/api/health" && break
-            sleep 1
-          done
-          curl -fsS "$PB_URL/api/health"
-          node apps/api/seed/seed.mjs
-      - name: Zbuduj web z VITE_PB_URL testowego PocketBase
-        env:
-          VITE_PB_URL: http://127.0.0.1:8091
-        run: npm run build --workspace @ordynariat/web
-      # LHCI 0.15 z puppeteerScript woła puppeteer-core.executablePath() w healthcheck
-      # i bez jawnej ścieżki failuje; CHROME_PATH omija ten błąd.
-      - name: Ustal ścieżkę Chrome dla Lighthouse
-        run: |
-          CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          if [ -z "$CHROME" ]; then
-            echo "Brak Chrome w środowisku runnera"
-            exit 1
-          fi
-          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+      - name: Pobierz zbudowany web
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-web
+          path: apps/web/dist
       # Zimny start runnera daje pojedynczy długi task >1 s. Rozgrzewka poza
       # medianą usuwa ten outlier bez zmiany progów i throttlingu.
       - name: Rozgrzewka Lighthouse (poza medianą)

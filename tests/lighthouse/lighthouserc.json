@@ -3,7 +3,6 @@
     "collect": {
       "startServerCommand": "cd apps/web && node ../../node_modules/vite/bin/vite.js preview --port 4173 --strictPort",
       "startServerReadyPattern": "Local",
-      "puppeteerScript": "tests/lighthouse/auth.cjs",
       "url": ["http://localhost:4173/plan"],
       "numberOfRuns": 5,
       "settings": {

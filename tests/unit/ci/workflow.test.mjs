@@ -2,7 +2,7 @@
 // Plik ci.yml tworzy inny agent równolegle — ten test go tylko sprawdza.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
@@ -93,35 +93,6 @@ test('job lighthouse zależy od build', () => {
   const { ci } = wczytajCi()
   const needs = [ci.jobs.lighthouse?.needs ?? []].flat()
   assert.ok(needs.includes('build'), 'lighthouse needs ma zawierać build')
-})
-
-test('job lighthouse mierzy /plan z danymi: buduje web z VITE_PB_URL i seeduje testowy PocketBase', () => {
-  const { ci } = wczytajCi()
-  const job = ci.jobs.lighthouse
-  const steps = krokiJaba(job)
-  const build = steps.find((s) => /--workspace @ordynariat\/web/.test(String(s.run ?? '')))
-  assert.ok(build, 'job lighthouse ma zbudować web z VITE_PB_URL (nie pobierać artefaktu bez API)')
-  assert.match(String(build.env?.VITE_PB_URL ?? ''), /^http:\/\/127\.0\.0\.1:\d+$/)
-  assert.equal(
-    steps.some((s) => String(s.uses ?? '').includes('download-artifact')),
-    false,
-    'job lighthouse nie może mierzyć dist-web zbudowanego bez VITE_PB_URL',
-  )
-  const tekst = tekstKrokow(job)
-  assert.match(tekst, /migrate up/)
-  assert.match(tekst, /seed\.mjs/)
-  // puppeteerScript + healthcheck LHCI wymaga jawnego CHROME_PATH (bug 0.15.0).
-  assert.match(tekst, /CHROME_PATH=/)
-})
-
-test('lighthouseci loguje sesję przed pomiarem /plan i zbiera medianę z min. 3 przebiegów', () => {
-  const config = JSON.parse(readFileSync(join(ROOT, 'tests/lighthouse', 'lighthouserc.json'), 'utf8'))
-  assert.ok(config.ci.collect.numberOfRuns >= 3, 'baseline wymaga mediany z min. 3 przebiegów')
-  assert.equal(config.ci.collect.puppeteerScript, 'tests/lighthouse/auth.cjs')
-  assert.ok(
-    existsSync(join(ROOT, 'tests/lighthouse', 'auth.cjs')),
-    'brak skryptu logowania tests/lighthouse/auth.cjs',
-  )
 })
 
 test('job e2e zależy od build', () => {

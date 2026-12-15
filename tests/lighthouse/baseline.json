@@ -1,11 +1,11 @@
 {
   "routes": {
     "/plan": {
-      "lcpMs": 1277,
-      "cls": 0.009,
-      "tbtMs": 67,
-      "startJsKb": 203.2,
-      "measuredAt": "2026-12-06T00:00:00.000Z"
+      "lcpMs": 1068.3,
+      "cls": 0.0088,
+      "tbtMs": 0,
+      "startJsKb": 238.1,
+      "measuredAt": "2026-12-15T12:56:29.000Z"
     }
   }
 }

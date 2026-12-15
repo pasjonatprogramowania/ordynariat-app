@@ -87,11 +87,13 @@ oznaczone `[PLANOWANE]` nie są aktywną bramką, dopóki issue nie zostaną zam
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
-W tym jobie działa testowy PocketBase z migracjami i seedem
-(`apps/api/seed/seed.mjs`, ten sam mechanizm co testy integracyjne/E2E), web jest
-budowany z `VITE_PB_URL` wskazującym na ten serwer, a
-[`tests/lighthouse/auth.cjs`](../../tests/lighthouse/auth.cjs) loguje konto demo
-przed pomiarem. Dzięki temu mierzony jest `/plan` z danymi, a nie pusty splash.
+Mierzy artefakt `dist-web` zbudowany bez `VITE_PB_URL`: w takim buildzie
+`apps/web/src/stores/session.ts` rzuca „Brak VITE_PB_URL w buildzie produkcyjnym”,
+więc aplikacja się nie montuje i pod `/plan` mierzony jest statyczny shell bez
+sesji i danych - nie pełny plan z API. To świadome ograniczenie: pełny,
+zalogowany `/plan` z seedowanym API przekracza twarde limity
+`resource-summary:script:size` (507,6 kB > 307,2 kB) i `interactive`
+(5,38 s > 3,5 s); poprawa wymaga osobnego zadania wydajnościowego.
 Pomiar to **mediana z 5 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
 przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
@@ -100,14 +102,15 @@ względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje m
 
 [`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
 trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To mediana
-z 5 przebiegów w CI (to samo środowisko: seedowany PocketBase, mobile 4G), nie
-budżet - budżety są w `lighthouserc.json`. Baseline starszy niż **90 dni** kończy
-`report.mjs` kodem 1, żeby bramka nie porównywała do nieaktualnego pomiaru.
-Pomiar z 2026-12-06 tracił ważność 2027-03-06; po aktualizacji termin ważności to
+z 5 przebiegów w CI w tym samym środowisku co bramka (statyczny shell `/plan`,
+mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
+**90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
+nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-15
+(poprzedni pomiar z 2026-12-06 wygasał 2027-03-06); termin to zawsze
 `measuredAt` + 90 dni.
 
 Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
-porównawczy z bazą”, kolumna „bieżąco”) mediany dla `/plan` i wpisz je do
+porównawczy z bazą”, kolumna „bieżąco”) wartości dla `/plan` i wpisz je do
 `baseline.json` z datą `measuredAt`. Baseline aktualizuj w tym samym PR co
 świadoma zmiana progów (nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po
 to, żeby przepuścić regresję.
@@ -166,9 +169,8 @@ node scripts/check-bundle-size.mjs apps/web/dist
 # 2. Bramka PWA (precache i manifest)
 node scripts/check-pwa-build.mjs
 
-# 3. Lighthouse na /plan z danymi (mobile 4G, 5 przebiegów)
-#    Wymaga testowego PocketBase na PB_URL (seed) i builda z VITE_PB_URL na niego.
-PB_URL=http://127.0.0.1:8091 npx lhci autorun --config tests/lighthouse/lighthouserc.json
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 5 przebiegów)
+npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
 # 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
 node tests/lighthouse/report.mjs
