@@ -253,6 +253,8 @@ describe('ReorderList - fokus po przestawieniu (klawiatura, czytnik ekranu)', ()
     up.dispatchEvent(enterKey('keydown'))
     const repeated = enterKey('keydown', { repeat: true })
     up.dispatchEvent(repeated)
+    // Gdy keydown nie został anulowany, przeglądarka kliknęłaby przycisk (keypress → click); symulujemy to.
+    if (!repeated.defaultPrevented) up.click()
     expect(repeated.defaultPrevented).toBe(true)
     up.dispatchEvent(enterKey('keyup'))
     await nextTick()
