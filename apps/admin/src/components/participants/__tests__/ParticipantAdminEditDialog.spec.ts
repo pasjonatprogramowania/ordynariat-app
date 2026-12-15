@@ -92,8 +92,8 @@ describe('ParticipantAdminEditDialog — walidacja zod', () => {
     const saveButton = wrapper
       .findAllComponents(QBtn)
       .find((button) => button.attributes('data-testid') === 'admin-participant-edit')
-    expect(saveButton).toBeDefined()
-    await saveButton?.trigger('click')
+    if (!saveButton) throw new Error('brak przycisku zapisu')
+    await saveButton.trigger('click')
     await flushPromises()
 
     expect(mocks.updateAdmin).not.toHaveBeenCalled()
@@ -116,10 +116,12 @@ describe('ParticipantAdminEditDialog — walidacja zod', () => {
     const saveButton = wrapper
       .findAllComponents(QBtn)
       .find((button) => button.attributes('data-testid') === 'admin-participant-edit')
-    await saveButton?.trigger('click')
+    if (!saveButton) throw new Error('brak przycisku zapisu')
+    await saveButton.trigger('click')
     await flushPromises()
 
     expect(mocks.updateAdmin).toHaveBeenCalledTimes(1)
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     wrapper.unmount()
   })
 })
