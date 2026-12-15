@@ -175,6 +175,8 @@ jobs:
         with:
           name: dist-web
           path: apps/web/dist
+          # .vite/manifest.json jest ukrytym katalogiem, a report.mjs liczy z niego start JS.
+          include-hidden-files: true
           retention-days: 7
       - name: Artefakt admin
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
