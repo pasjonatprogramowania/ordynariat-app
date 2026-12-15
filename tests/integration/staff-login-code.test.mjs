@@ -1,7 +1,8 @@
 // ADR-0097: personel generuje kod logowania dla osoby.
-// Zakres: admin dowolne konto, opiekun własna grupa i pielgrzymka, pielgrzym 403,
-// brak sesji 401. Kod działa w standardowym `auth-with-otp`, a wpis audytu
-// (`access_logs`) nie zawiera kodu. Bez limitów publicznego `request-otp`.
+// Zakres: admin tylko zwykłe konta własnej pielgrzymki, opiekun tylko konto
+// `user` z własnej grupy, konta personelu wyłącznie dla superadmina. Pielgrzym
+// dostaje 403, brak sesji 401. Kod działa w standardowym `auth-with-otp`.
+// Audyt (`access_logs`) powstaje przed OTP i nigdy nie zawiera kodu.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
@@ -88,15 +89,19 @@ async function setup() {
   const userA1 = await mkUser('staff-a1', 'user', pgA.id)
   const userA2 = await mkUser('staff-a2', 'user', pgA.id)
   const userB = await mkUser('staff-b', 'user', pgB.id)
+  const otherAdminAccount = await mkUser('staff-adm-target', 'admin', pgA.id)
+  const superadminAccount = await mkUser('staff-super', 'admin', pgA.id, { is_superadmin: true })
   await mkParticipant(pgA.id, groupA1.id, userA1.id, 'a1')
   await mkParticipant(pgA.id, groupA2.id, userA2.id, 'a2')
   await mkParticipant(pgB.id, groupB.id, userB.id, 'b1')
+  await mkParticipant(pgA.id, groupA1.id, otherAdminAccount.id, 'adm')
 
   const guardianAccount = await mkUser('staff-op', 'opiekun', pgA.id, { guardian_group: groupA1.id })
   const adminAccount = await mkUser('staff-adm', 'admin', pgA.id)
 
   const guardian = await loginAs(base, guardianAccount.email)
   const admin = await loginAs(base, adminAccount.email)
+  const superadmin = await loginAs(base, superadminAccount.email)
   const pilgrim = await loginAs(base, userA1.email)
   state = {
     pgA,
@@ -105,10 +110,13 @@ async function setup() {
     userA1,
     userA2,
     userB,
+    otherAdminAccount,
+    superadminAccount,
     guardianAccount,
     adminAccount,
     guardian,
     admin,
+    superadmin,
     pilgrim,
   }
   return state
@@ -144,9 +152,40 @@ test('ADR-0097: opiekun w swojej grupie → 200 (kod 6 cyfr i ważność)', asyn
   assert.ok(ttl > 850_000 && ttl <= 910_000, `ważność ${ttl} ms poza zakresem 15 min`)
 })
 
-test('ADR-0097: admin może wygenerować kod dla dowolnego konta → 200', async () => {
+test('ADR-0097: admin może wygenerować kod dla użytkownika własnej pielgrzymki → 200', async () => {
+  const s = await setup()
+  const r = await loginCode(s.admin.token, s.userA2.id)
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.match(r.body.code, /^\d{6}$/)
+})
+
+test('ADR-0097: admin nie może wygenerować kodu dla użytkownika innej pielgrzymki → 403', async () => {
   const s = await setup()
   const r = await loginCode(s.admin.token, s.userB.id)
+  assert.equal(r.status, 403)
+})
+
+test('ADR-0097: admin nie może wygenerować kodu dla admina własnej pielgrzymki → 403', async () => {
+  const s = await setup()
+  const r = await loginCode(s.admin.token, s.otherAdminAccount.id)
+  assert.equal(r.status, 403)
+})
+
+test('ADR-0097: admin nie może wygenerować kodu dla superadmina → 403', async () => {
+  const s = await setup()
+  const r = await loginCode(s.admin.token, s.superadminAccount.id)
+  assert.equal(r.status, 403)
+})
+
+test('ADR-0097: opiekun nie może wygenerować kodu dla admina ze swojej grupy → 403', async () => {
+  const s = await setup()
+  const r = await loginCode(s.guardian.token, s.otherAdminAccount.id)
+  assert.equal(r.status, 403)
+})
+
+test('ADR-0097: superadmin może wygenerować kod dla admina → 200', async () => {
+  const s = await setup()
+  const r = await loginCode(s.superadmin.token, s.otherAdminAccount.id)
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.match(r.body.code, /^\d{6}$/)
 })
@@ -192,5 +231,56 @@ test('ADR-0097: wpis audytu ma aktora i konto docelowe, nigdy kod', async () => 
   assert.equal(entry.record_count, 1)
   for (const item of logs.body.items) {
     assert.ok(!String(item.details || '').includes(r.body.code), 'kod wyciekł do audytu')
+  }
+})
+
+test('ADR-0097: superuser PocketBase ma audyt bez relacji do users → 200', async () => {
+  const s = await setup()
+  const superusers = await api('GET', '/api/collections/_superusers/records?perPage=1', su)
+  assert.equal(superusers.status, 200)
+  const actorId = superusers.body.items[0].id
+  const r = await loginCode(su, s.userA2.id)
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const logs = await api(
+    'GET',
+    '/api/collections/access_logs/records?perPage=50&sort=-created&filter=' +
+      encodeURIComponent('action = "staff_login_code"'),
+    su,
+  )
+  const entry = logs.body.items.find(
+    (item) =>
+      String(item.details || '').includes(s.userA2.id) && String(item.details || '').includes(actorId),
+  )
+  assert.ok(entry, 'brak wpisu audytu z identyfikatorem superusera')
+  assert.equal(entry.user, '', 'superuser nie może być relacją do users')
+})
+
+test('ADR-0097: błąd zapisu audytu nie tworzy ani nie zwraca kodu → 500', async () => {
+  const s = await setup()
+  const otpPath =
+    '/api/collections/_otps/records?perPage=1&filter=' + encodeURIComponent(`recordRef = "${s.userA2.id}"`)
+  const before = await api('GET', otpPath, su)
+  assert.equal(before.status, 200, JSON.stringify(before.body))
+  const collection = await api('GET', '/api/collections/access_logs', su)
+  assert.equal(collection.status, 200)
+  const originalFields = collection.body.fields
+  const invalidFields = originalFields.map((field) =>
+    field.name === 'action'
+      ? { ...field, values: field.values.filter((value) => value !== 'staff_login_code') }
+      : field,
+  )
+  try {
+    const invalidated = await api('PATCH', '/api/collections/access_logs', su, { fields: invalidFields })
+    assert.equal(invalidated.status, 200, JSON.stringify(invalidated.body))
+    const r = await loginCode(s.admin.token, s.userA2.id)
+    assert.equal(r.status, 500, JSON.stringify(r.body))
+    assert.equal(r.body.code, undefined)
+    assert.equal(r.body.otpId, undefined)
+    const after = await api('GET', otpPath, su)
+    assert.equal(after.status, 200)
+    assert.equal(after.body.totalItems, before.body.totalItems, 'bez audytu nie wolno utworzyć OTP')
+  } finally {
+    const restored = await api('PATCH', '/api/collections/access_logs', su, { fields: originalFields })
+    assert.equal(restored.status, 200, JSON.stringify(restored.body))
   }
 })
