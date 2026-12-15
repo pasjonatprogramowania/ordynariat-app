@@ -110,6 +110,27 @@ describe('modele lokalne asystenta i rozszerzenia ONNX (#484, ADR-0083)', () => 
     expect(standardOnMobile.reasons).toEqual([])
   })
 
+  it('Bielik 1.5B (medium): ostrzega przy małej pamięci i na iOS, gdzie karta ma ok. 2 GB (#462)', () => {
+    const medium = assistantLocalModel('medium')
+    const gpu = { hasWebGpu: true, hasF16WebGpu: true, isMobile: true }
+    expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 3 }).reasons).toContain('low-memory')
+    expect(assessModelCompatibility(medium, { ...gpu, deviceMemoryGb: 8 }).reasons).not.toContain(
+      'low-memory',
+    )
+    // Safari nie podaje deviceMemory, a limit pamięci karty na iOS to ok. 2 GB (ORT #33793).
+    const onIos = assessModelCompatibility(medium, { ...gpu, isIos: true })
+    expect(onIos.level).toBe('warning')
+    expect(onIos.reasons).toContain('low-memory')
+    // Mocny iPhone nie zmienia limitu karty.
+    expect(assessModelCompatibility(medium, { ...gpu, isIos: true, deviceMemoryGb: 8 }).reasons).toContain(
+      'low-memory',
+    )
+    // Standard (domyślny) zostaje bez ostrzeżeń również na iOS.
+    expect(assessModelCompatibility(assistantLocalModel('standard'), { ...gpu, isIos: true }).level).toBe(
+      'ok',
+    )
+  })
+
   it('wykrywa błędy OOM / WebGPU i wskazuje bezpieczny model awaryjny', () => {
     expect(isOomOrGpuError(new RangeError('Array buffer allocation failed'))).toBe(true)
     expect(isOomOrGpuError(new Error('WebGPU createBuffer out of memory'))).toBe(true)

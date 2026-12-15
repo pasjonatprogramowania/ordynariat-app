@@ -74,6 +74,8 @@ export interface DeviceCompatibilityInput {
   hasF16WebGpu: boolean
   deviceMemoryGb?: number
   isMobile: boolean
+  /** iOS/iPadOS (WebKit): karta ma ok. 2 GB pamięci niezależnie od RAM telefonu (#462, ORT #33793). */
+  isIos?: boolean
 }
 
 export type CompatibilityReason = 'mobile' | 'no-webgpu' | 'low-memory' | 'slow-wasm'
@@ -82,6 +84,9 @@ export interface ModelCompatibilityAssessment {
   level: 'ok' | 'caution' | 'warning'
   reasons: CompatibilityReason[]
 }
+
+/** Przybliżony limit pamięci jednej karty Safari na iOS (#462, ORT #33793). */
+export const IOS_TAB_MEMORY_MB = 2048
 
 export const DEFAULT_ASSISTANT_LOCAL_MODEL: AssistantLocalModelKey = 'standard'
 export const DEFAULT_LOCAL_OCR_MODEL: LocalOcrModelKey = 'standard'
@@ -412,7 +417,9 @@ export function assessModelCompatibility(
     reasons.push('no-webgpu')
     reasons.push('slow-wasm')
   }
-  const availableMb = typeof device.deviceMemoryGb === 'number' ? device.deviceMemoryGb * 1024 : undefined
+  const deviceMb = typeof device.deviceMemoryGb === 'number' ? device.deviceMemoryGb * 1024 : undefined
+  // Na iOS decyduje limit karty, nie RAM telefonu (Safari i tak nie podaje deviceMemory).
+  const availableMb = device.isIos ? Math.min(deviceMb ?? IOS_TAB_MEMORY_MB, IOS_TAB_MEMORY_MB) : deviceMb
   if (availableMb !== undefined && model.estimatedRamMb > availableMb * 0.75) {
     reasons.push('low-memory')
   }
