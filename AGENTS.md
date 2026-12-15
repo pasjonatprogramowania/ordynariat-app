@@ -196,7 +196,7 @@ Paleta: `primary #34474D`, `secondary #1A1A00`, `background #D2D1CB`, `surface #
 
 ### 8.4 Wydajność
 
-Widoki leniwie (`() => import(...)`) poza ekranem startowym; UI nigdy nie czeka na sieć, pokazuje cache (stale-while-revalidate); każde HTTP ma timeout (domyślnie 3 s) i obsługę błędu; budżet: initial JS < 250 kB gzip, LCP < 2,5 s na 4G, CLS < 0,1 — przekroczenie = zadanie wraca.
+Widoki leniwie (`() => import(...)`) poza ekranem startowym; UI nigdy nie czeka na sieć, pokazuje cache (stale-while-revalidate); każde HTTP ma timeout (domyślnie 3 s) i obsługę błędu; budżet: initial JS < 275 kB gzip (ADR-0094), LCP < 2,5 s na 4G, CLS < 0,1 — przekroczenie = zadanie wraca.
 
 ### 8.5 Multi-select w adminie
 

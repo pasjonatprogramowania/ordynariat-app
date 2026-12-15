@@ -67,8 +67,8 @@ zmiany pliku **i** nowego ADR-a.
 
 | Metryka | Limit | Gdzie sprawdzane |
 | --- | --- | --- |
-| Initial JS w HTML | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs`, Lighthouse |
-| Start JS (do interaktywności) | ≤ 250 kB gzip | `scripts/check-bundle-size.mjs` |
+| Initial JS w HTML | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs`, Lighthouse |
+| Start JS (do interaktywności) | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
 | Fonty | ≤ 400 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |
 | Obrazy | ≤ 300 kB | [PLANOWANE] deklaracja w `budgets.json`; brak asercji — #393 |

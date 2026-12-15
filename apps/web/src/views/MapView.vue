@@ -719,16 +719,16 @@ onBeforeUnmount(() => {
       >
         <div ref="mapElement" class="map-canvas" data-testid="map-canvas" />
 
-        <q-banner v-if="!isOnline" dense class="map-offline bg-warning text-dark" role="status">
+        <q-banner v-if="!isOnline" dense class="map-offline bg-warning" role="status">
           <template #avatar>
-            <q-icon name="mdi-wifi-off" color="dark" />
+            <q-icon name="mdi-wifi-off" />
           </template>
           {{ t('map.offlineHint') }}
           <a
             :href="OSM_HOME_URL"
             target="_blank"
             rel="noopener"
-            class="text-dark text-weight-medium q-ml-xs"
+            class="text-weight-medium q-ml-xs"
             data-testid="map-offline-osm-link"
           >
             OpenStreetMap
@@ -828,7 +828,7 @@ onBeforeUnmount(() => {
           <q-banner
             v-if="library.error && pilgrimage.active?.id"
             dense
-            class="bg-warning text-dark q-mb-sm"
+            class="bg-warning q-mb-sm"
             role="alert"
             data-testid="map-list-error"
           >
@@ -1033,6 +1033,11 @@ onBeforeUnmount(() => {
   right: 8px;
   left: 8px;
   z-index: 10;
+}
+
+/* Link dziedziczy kolor tekstu banera (biały w jasnym, ciemny w ciemnym motywie). */
+.map-offline a {
+  color: inherit;
 }
 
 .map-list {

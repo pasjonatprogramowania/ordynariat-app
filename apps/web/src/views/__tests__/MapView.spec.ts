@@ -3,6 +3,8 @@
  * pojawia się po zamontowaniu widoku. Leaflet jest atrapą - test liczy
  * instancje, nie renderuje kafelków.
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,
@@ -199,6 +201,39 @@ describe('MapView - inicjalizacja po sesji', () => {
     await flushPromises()
     expect(leaflet.map).toHaveBeenCalledTimes(2)
     wrapper.unmount()
+  })
+})
+
+describe('MapView - baner offline (issue #446)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+  })
+
+  it('link i ikona nie mają ciemnej klasy tekstu, więc dziedziczą kolor banera', async () => {
+    const wrapper = await mountMap()
+    window.dispatchEvent(new Event('offline'))
+    await flushPromises()
+
+    const banner = wrapper.get('.map-offline')
+    expect(banner.classes()).not.toContain('text-dark')
+    expect(banner.get('[data-testid="map-offline-osm-link"]').classes()).not.toContain('text-dark')
+    expect(banner.get('.q-icon').classes()).not.toContain('text-dark')
+
+    window.dispatchEvent(new Event('online'))
+    wrapper.unmount()
+  })
+
+  it('link w banerze ma jawnie dziedziczony kolor, bo przeglądarka nadałaby niebieski', () => {
+    // Vitest uruchamia się z korzenia repo albo z apps/web; import.meta.url nie zawsze jest plikiem.
+    const path = [
+      resolve(process.cwd(), 'apps/web/src/views/MapView.vue'),
+      resolve(process.cwd(), 'src/views/MapView.vue'),
+    ].find((candidate) => existsSync(candidate))
+    expect(path, 'brak MapView.vue').toBeDefined()
+    expect(readFileSync(path ?? '', 'utf8')).toMatch(/\.map-offline a\s*\{[^}]*color:\s*inherit/)
   })
 })
 

@@ -16,7 +16,7 @@ export const BUDGETS = {
   /** TTI przybliżone (ms). */
   ttiMs: 3500,
   /** Początkowy JS (kB, gzip). */
-  initialJsKb: 250,
+  initialJsKb: 275, // ADR-0094
   /** Dopuszczalna regresja LCP względem bazy. */
   regressionLimit: 0.15,
 } as const

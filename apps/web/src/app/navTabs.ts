@@ -28,6 +28,11 @@ export interface NavTab {
 export interface NavAccessContext {
   authenticated: boolean
   feedbackEnabled: boolean
+  /**
+   * Funkcje wyłączone dla grupy użytkownika (ADR-0093). Lista jest już zwalidowana
+   * rejestrem APP_FEATURE_IDS w store, więc zakładek rdzeniowych tu nie ma. Brak = wszystko włączone.
+   */
+  disabledFeatures?: readonly string[]
 }
 
 /**
@@ -175,8 +180,12 @@ export const NAV_TABS: readonly NavTab[] = [
   },
 ]
 
+const isDisabledForGroup = (tab: NavTab, ctx: NavAccessContext): boolean =>
+  ctx.disabledFeatures?.includes(tab.id) === true
+
 /** Zakładka dostępna dla bieżącej sesji (uprawnienia, nie tylko widoczność). */
 export const isTabAvailable = (tab: NavTab, ctx: NavAccessContext): boolean => {
+  if (isDisabledForGroup(tab, ctx)) return false
   if (tab.access === 'public') return true
   if (tab.access === 'auth') return ctx.authenticated
   return ctx.authenticated && ctx.feedbackEnabled
@@ -191,7 +200,16 @@ export const isMenuTabVisible = (
   tab: NavTab,
   ctx: NavAccessContext,
   hidden: readonly string[] = [],
-): boolean => (tab.access !== 'feedback' || isTabAvailable(tab, ctx)) && !hidden.includes(tab.id)
+): boolean =>
+  !isDisabledForGroup(tab, ctx) &&
+  (tab.access !== 'feedback' || isTabAvailable(tab, ctx)) &&
+  !hidden.includes(tab.id)
+
+/** Zakładka, do której należy trasa (id albo trasa podrzędna z `activeRoutes`); `null` poza rejestrem. */
+export const tabIdForRoute = (name: unknown): string | null => {
+  if (typeof name !== 'string') return null
+  return NAV_TABS.find((tab) => tab.id === name || tab.activeRoutes?.includes(name))?.id ?? null
+}
 
 export const availableTabs = (ctx: NavAccessContext): NavTab[] =>
   NAV_TABS.filter((tab) => isTabAvailable(tab, ctx))

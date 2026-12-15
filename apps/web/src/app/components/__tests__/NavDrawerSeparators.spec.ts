@@ -90,7 +90,7 @@ describe('NavDrawer: separatory między sekcjami (ADR-0074)', () => {
     expect(separatorCount(mounted)).toBe(2)
   })
 
-  it('ukrycie wszystkich pozycji sekcji wyższej zostawia tylko separator przed ustawieniami', async () => {
+  it('ukrycie wszystkich pozycji sekcji niższej (pielgrzymki) zostawia tylko separator przed ustawieniami', async () => {
     const { wrapper: mounted, menu } = await mountDrawer()
     hideSection(menu, 'pilgrimage')
     await flushPromises()

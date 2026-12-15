@@ -32,6 +32,7 @@ const state = vi.hoisted(() => {
     },
     favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     userPoints: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
+    groupFeatures: { refresh: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
     chat: { stopRealtime: vi.fn(), resetState: vi.fn() },
     queue: {
@@ -78,6 +79,11 @@ vi.mock('@/stores/favorites', async () => {
 vi.mock('@/stores/userPoints', async () => {
   const { reactive } = await import('vue')
   return { useUserPointsStore: () => reactive(state.userPoints) }
+})
+
+vi.mock('@/stores/groupFeatures', async () => {
+  const { reactive } = await import('vue')
+  return { useGroupFeaturesStore: () => reactive(state.groupFeatures) }
 })
 
 vi.mock('@/stores/feedback', async () => {
@@ -264,6 +270,19 @@ describe('initAppData', () => {
 
     expect(state.userPoints.clear).toHaveBeenCalled()
     expect(state.chat.resetState).toHaveBeenCalled()
+    // ADR-0093: następna osoba na urządzeniu nie dziedziczy wyłączonych funkcji grupy.
+    expect(state.groupFeatures.clear).toHaveBeenCalled()
+    dispose()
+  })
+
+  it('zalogowany: odświeża wyłączone funkcje grupy dla aktywnej pielgrzymki (ADR-0093)', async () => {
+    state.session.isAuthenticated = true
+    state.pilgrimage.activeId = 'p1'
+    state.groupFeatures.refresh.mockClear()
+    const dispose = initAppData(() => {})
+    await flushPromises()
+
+    expect(state.groupFeatures.refresh).toHaveBeenCalledWith('p1')
     dispose()
   })
 
