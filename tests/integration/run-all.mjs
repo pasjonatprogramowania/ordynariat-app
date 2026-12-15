@@ -1,5 +1,5 @@
 // Uruchamia cały zestaw integracyjny na jednym, świeżym PocketBase (T-02).
-// Serwer stoi na 8091 (nie koliduje z dev 8090) na katalogu w temp OS.
+// Serwer stoi na 8091 (port izolowany od dev/Docker) na katalogu w temp OS.
 // Dzieci dostają PB_TEST_URL, więc żaden test nie dotknie danych deweloperskich.
 import { spawn } from 'node:child_process'
 import { ensureTestServer } from './_server.mjs'

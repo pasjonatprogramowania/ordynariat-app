@@ -166,14 +166,14 @@ test('reguła 2c — brak danych wojskowych → 400 (exploit odrzucony)', async 
   }
 })
 
-test('NEGATYWNY — eskalacja roli: PATCH role=admin → 403, rola bez zmian', async () => {
+test('NEGATYWNY — eskalacja roli: PATCH role=admin → 404 (reguła update, ADR-0085), rola bez zmian', async () => {
   await setup()
   const r = await fetch(`${base}/api/collections/users/records/${userB.user.id}`, {
     method: 'PATCH',
     headers: { Authorization: userB.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ role: 'admin' }),
   })
-  assert.equal(r.status, 403)
+  assert.equal(r.status, 404)
   const me = await (
     await fetch(`${base}/api/collections/users/records/${userB.user.id}`, {
       headers: { Authorization: userB.token },
