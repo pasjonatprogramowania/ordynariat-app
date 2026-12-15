@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import type { Barre, Finger } from 'svguitar'
@@ -66,5 +68,51 @@ describe('ChordDiagram', () => {
     expect(item.classes()).toContain('utd-chord-diagram-item--ukulele')
     expect(wrapper.find('.utd-chord-diagram--ukulele').exists()).toBe(true)
     expect(wrapper.find('.utd-chord-diagram svg').exists()).toBe(true)
+  })
+})
+
+/*
+ * Rozmiary są w CSS, którego jsdom nie liczy, więc sprawdzamy deklaracje w bloku
+ * `<style scoped>` komponentu (tak samo jak w SongView.spec.ts).
+ */
+/** Testy działają z katalogu repo i z packages/ui, więc szukamy pliku w obu miejscach. */
+const componentSource = [
+  resolve(process.cwd(), 'src/components/ChordDiagram.vue'),
+  resolve(process.cwd(), 'packages/ui/src/components/ChordDiagram.vue'),
+].find((path) => existsSync(path))
+const componentStyles =
+  (componentSource ? readFileSync(componentSource, 'utf8') : '')
+    .split('<style scoped>')[1]
+    ?.replace(/\/\*[\s\S]*?\*\//g, '') ?? ''
+
+/** Deklaracje CSS jednego selektora z bloku stylu (dopasowanie dokładne, bez komentarzy). */
+function declarationsFor(selector: string): string {
+  return [...componentStyles.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, rule]) => rule?.trim() === selector)
+    .map(([, , body]) => body ?? '')
+    .join(';')
+}
+
+describe('rozmiar diagramu i cel dotykowy (issue #435)', () => {
+  it('rysunek gitary jest o połowę mniejszy: max 48 px zamiast 96 px', () => {
+    expect(declarationsFor('.utd-chord-diagram')).toMatch(/max-width:\s*clamp\(28px,\s*9vw,\s*48px\)/)
+  })
+
+  it('rysunek ukulele jest o połowę mniejszy: max 36 px zamiast 72 px', () => {
+    expect(declarationsFor('.utd-chord-diagram-item--ukulele .utd-chord-diagram')).toMatch(
+      /max-width:\s*clamp\(21px,\s*6\.75vw,\s*36px\)/,
+    )
+  })
+
+  it('obszar kliknięcia ma co najmniej 44x44 px, także gdy rysunek jest mniejszy', () => {
+    const hit = declarationsFor('.utd-chord-diagram-hit')
+
+    expect(hit).toMatch(/min-width:\s*44px/)
+    expect(hit).toMatch(/min-height:\s*44px/)
+  })
+
+  it('element diagramu nie zwęża obszaru kliknięcia poniżej 44 px', () => {
+    expect(declarationsFor('.utd-chord-diagram-item')).toMatch(/max-width:\s*clamp\(44px,\s*9vw,\s*48px\)/)
+    expect(declarationsFor('.utd-chord-diagram-item--ukulele')).toMatch(/max-width:\s*44px/)
   })
 })
