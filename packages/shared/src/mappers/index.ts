@@ -331,7 +331,6 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentAt: text(raw.consent_at),
     consentSource: raw.consent_source === '' ? undefined : (raw.consent_source ?? undefined),
     consentCustomType: text(raw.consent_custom_type),
-    consentIpHash: text(raw.consent_ip_hash),
     deletionRequestedAt: text(raw.deletion_requested_at),
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),

@@ -65,20 +65,16 @@ async function createAccount(su, overrides = {}) {
 
 let su
 let pgA
-let pgB
 let adminA
 let userA
-let userB
 let appSuper
 
 async function setup() {
   if (su) return
   su = await superToken(base)
   pgA = await makePilgrimageApi(base, su, { name: 'Audyt A' })
-  pgB = await makePilgrimageApi(base, su, { name: 'Audyt B' })
   adminA = await createAccount(su, { role: 'admin', assigned_pilgrimage: pgA.id })
   userA = await createAccount(su, { assigned_pilgrimage: pgA.id })
-  userB = await createAccount(su, { assigned_pilgrimage: pgB.id })
   appSuper = await createAccount(su, {
     role: 'admin',
     assigned_pilgrimage: '',
@@ -273,97 +269,43 @@ test('S-04: pielgrzym nie widzi szkicu dokumentu, admin pielgrzymki widzi', asyn
   assert.ok(adminIds.includes(draft.body.id), 'admin nie widzi szkicu')
 })
 
-test('S-05: admin pielgrzymki A nie widzi wniosków RODO pielgrzymki B', async () => {
+test('ADR-0092: kolekcje RODO bez celu nie istnieją', async () => {
   await setup()
-  const now = new Date().toISOString()
-  const due = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-  const requestA = await api('POST', '/api/collections/data_requests/records', su, {
-    user: userA.id,
-    kind: 'access',
-    status: 'open',
-    received_at: now,
-    due_at: due,
-    notes: `wniosek A ${uid()}`,
-  })
-  const requestB = await api('POST', '/api/collections/data_requests/records', su, {
-    user: userB.id,
-    kind: 'access',
-    status: 'open',
-    received_at: now,
-    due_at: due,
-    notes: `wniosek B ${uid()}`,
-  })
-  assert.equal(requestA.status, 200, JSON.stringify(requestA.body))
-  assert.equal(requestB.status, 200, JSON.stringify(requestB.body))
-
-  const asAdmin = await api('GET', '/api/collections/data_requests/records?perPage=100', adminA.token)
-  assert.equal(asAdmin.status, 200)
-  const adminIds = asAdmin.body.items.map((row) => row.id)
-  assert.ok(adminIds.includes(requestA.body.id), 'admin A nie widzi wniosku A')
-  assert.equal(adminIds.includes(requestB.body.id), false, 'admin A widzi wniosek B')
-
-  const viewForeign = await api(
-    'GET',
-    `/api/collections/data_requests/records/${requestB.body.id}`,
-    adminA.token,
-  )
-  assert.ok([403, 404].includes(viewForeign.status), `odczyt wniosku B: ${viewForeign.status}`)
-  const updateForeign = await api(
-    'PATCH',
-    `/api/collections/data_requests/records/${requestB.body.id}`,
-    adminA.token,
-    { status: 'done' },
-  )
-  assert.ok([403, 404].includes(updateForeign.status), `edycja wniosku B: ${updateForeign.status}`)
-
-  const own = await api('GET', `/api/collections/data_requests/records/${requestA.body.id}`, userA.token)
-  assert.equal(own.status, 200, JSON.stringify(own.body))
-  const foreign = await api('GET', `/api/collections/data_requests/records/${requestB.body.id}`, userA.token)
-  assert.ok([403, 404].includes(foreign.status), `user A odczytuje wniosek B: ${foreign.status}`)
-
-  const asSuper = await api('GET', '/api/collections/data_requests/records?perPage=100', appSuper.token)
-  assert.equal(asSuper.status, 200)
-  const superIds = asSuper.body.items.map((row) => row.id)
-  assert.ok(superIds.includes(requestA.body.id))
-  assert.ok(superIds.includes(requestB.body.id))
+  for (const collection of ['data_requests', 'deletion_tokens', 'retention_reports']) {
+    const asSuper = await api('GET', `/api/collections/${collection}/records?perPage=1`, su)
+    assert.equal(asSuper.status, 404, `${collection} nadal istnieje: ${asSuper.status}`)
+  }
+  const participants = await api('GET', '/api/collections/participants', su)
+  assert.equal(participants.status, 200)
+  const names = participants.body.fields.map((field) => field.name)
+  assert.equal(names.includes('consent_ip_hash'), false, 'participants.consent_ip_hash nadal istnieje')
+  assert.ok(names.includes('consent_at') && names.includes('consent_version'), 'dowód zgody zostaje')
 })
 
-test('S-05: security_events i retention_reports są tylko dla superadministratora', async () => {
+test('S-05: security_events są tylko dla superadministratora', async () => {
   await setup()
   const event = await api('POST', '/api/collections/security_events/records', su, {
     type: 'incident',
     occurred_at: new Date().toISOString(),
     details: `test ${uid()}`,
   })
-  const report = await api('POST', '/api/collections/retention_reports/records', su, {
-    scope_hash: `scope-${uid()}`,
-    planned_for: new Date().toISOString(),
-    scope_json: { scope: 'test' },
-    status: 'planned',
-  })
   assert.equal(event.status, 200, JSON.stringify(event.body))
-  assert.equal(report.status, 200, JSON.stringify(report.body))
 
-  for (const [collection, id] of [
-    ['security_events', event.body.id],
-    ['retention_reports', report.body.id],
-  ]) {
-    const asAdmin = await api('GET', `/api/collections/${collection}/records?perPage=100`, adminA.token)
-    assert.equal(asAdmin.status, 200)
-    assert.equal(
-      asAdmin.body.items.some((row) => row.id === id),
-      false,
-      `admin A widzi ${collection}`,
-    )
-    const view = await api(`GET`, `/api/collections/${collection}/records/${id}`, adminA.token)
-    assert.ok([403, 404].includes(view.status), `admin A odczytuje ${collection}: ${view.status}`)
-    const asSuper = await api(`GET`, `/api/collections/${collection}/records?perPage=100`, appSuper.token)
-    assert.equal(asSuper.status, 200)
-    assert.ok(
-      asSuper.body.items.some((row) => row.id === id),
-      `superadministrator nie widzi ${collection}`,
-    )
-  }
+  const asAdmin = await api('GET', '/api/collections/security_events/records?perPage=100', adminA.token)
+  assert.equal(asAdmin.status, 200)
+  assert.equal(
+    asAdmin.body.items.some((row) => row.id === event.body.id),
+    false,
+    'admin A widzi security_events',
+  )
+  const view = await api('GET', `/api/collections/security_events/records/${event.body.id}`, adminA.token)
+  assert.ok([403, 404].includes(view.status), `admin A odczytuje security_events: ${view.status}`)
+  const asSuper = await api('GET', '/api/collections/security_events/records?perPage=100', appSuper.token)
+  assert.equal(asSuper.status, 200)
+  assert.ok(
+    asSuper.body.items.some((row) => row.id === event.body.id),
+    'superadministrator nie widzi security_events',
+  )
 })
 
 test('S-06: zwykły użytkownik nie usuwa konta przez DELETE', async () => {
