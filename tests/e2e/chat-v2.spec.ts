@@ -137,6 +137,8 @@ test.describe('BottomNav i czat v2 (ADR-0049)', () => {
     await expect(roomRows.first()).toBeVisible({ timeout: 15_000 })
     const initialCount = await roomRows.count()
     expect(initialCount).toBeGreaterThanOrEqual(2)
+    const groupRows = roomRows.filter({ hasText: 'Grupa' })
+    await expect(groupRows.first(), 'Seed musi utworzyć pokój grupowy widoczny dla pielgrzyma').toBeVisible()
 
     await expect(page.locator('.chat-status-dot').first()).toBeVisible()
 

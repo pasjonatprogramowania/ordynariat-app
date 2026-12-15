@@ -5,6 +5,8 @@
  * zamontuje, `data-theme` i tło dokumentu są już ustawione. Czyta wyłącznie
  * `ordynariat:prefs` - zero żądań sieciowych. Uszkodzony wpis nie rzuca.
  */
+import { themeBackground } from '@ordynariat/ui/quasar-brand'
+
 const KEY = 'ordynariat:prefs'
 
 const prefersDark = (): boolean => {
@@ -37,5 +39,5 @@ export const applyEarlyPrefs = (): void => {
   root.dataset.theme = prefs.dark ? 'dark' : 'light'
   root.dataset.fontScale = prefs.bigText ? 'big' : 'normal'
   root.style.fontSize = prefs.bigText ? '118%' : ''
-  root.style.backgroundColor = prefs.dark ? '#121212' : '#D2D1CB'
+  root.style.backgroundColor = themeBackground(prefs.dark)
 }

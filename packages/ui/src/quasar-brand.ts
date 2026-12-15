@@ -6,6 +6,14 @@
  */
 import type { QDialogOptions, QuasarUIConfiguration } from 'quasar'
 
+/** Tło dokumentu - jedno źródło dla obu aplikacji i early theme (audyt #414). */
+const BRAND_BACKGROUND_LIGHT = '#D2D1CB'
+const BRAND_BACKGROUND_DARK = '#121212'
+
+/** Kolor tła dokumentu (`html`/`body`) dla wybranego motywu. */
+export const themeBackground = (dark: boolean): string =>
+  dark ? BRAND_BACKGROUND_DARK : BRAND_BACKGROUND_LIGHT
+
 /** Motyw jasny - paleta bazowa Ordynariatu. */
 export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   primary: '#34474D',
@@ -17,7 +25,7 @@ export const ordinariatBrand: NonNullable<QuasarUIConfiguration['brand']> = {
   info: '#516169',
   warning: '#8A6D1F',
   // Kolory własne (poza paletą Quasara) - dostępne jako `bg-*` / `text-*`.
-  background: '#D2D1CB',
+  background: BRAND_BACKGROUND_LIGHT,
   // Karty i szuflada: przygaszona biel zamiast #fff (czysta biel męczy oczy).
   surface: '#D9D8D2',
 }
@@ -39,7 +47,7 @@ export const ordinariatDarkBrand: NonNullable<QuasarUIConfiguration['brand']> = 
   negative: '#E08585',
   info: '#9DB4BE',
   warning: '#D8B96A',
-  background: '#121212',
+  background: BRAND_BACKGROUND_DARK,
   surface: '#1D2328',
 }
 
