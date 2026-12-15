@@ -77,14 +77,15 @@ describe('PaperConsentDialog - własny typ zgody', () => {
     document.body.innerHTML = ''
   })
 
-  it('anulowanie emituje update:modelValue z false (v-model)', async () => {
+  it('anulowanie emituje update:modelValue z false', async () => {
     const wrapper = mountDialog()
     await flushPromises()
 
     const cancel = Array.from(document.body.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Anuluj'),
     )
-    cancel?.click()
+    if (!cancel) throw new Error('brak przycisku Anuluj')
+    cancel.click()
     await flushPromises()
 
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])

@@ -169,7 +169,7 @@ describe('ImportDialog', () => {
     wrapper.unmount()
   })
 
-  it('zamknięcie przyciskiem Zamknij emituje update:modelValue z false (v-model)', async () => {
+  it('zamknięcie przyciskiem Zamknij emituje update:modelValue z false', async () => {
     const wrapper = mountDialog()
     await flushPromises()
 
