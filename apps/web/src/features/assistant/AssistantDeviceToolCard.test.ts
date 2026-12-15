@@ -75,6 +75,20 @@ describe('AssistantDeviceToolCard (ADR-0077)', () => {
     expect(wrapper.text()).toContain('Dziś nie ma już wydarzeń')
   })
 
+  it('plan dnia pokazuje opis trasy z danych pielgrzymki', () => {
+    const wrapper = mountCard({
+      toolName: 'today_plan',
+      state: 'result',
+      result: {
+        day: { title: 'Dzień drugi', dayNumber: 2, route: 'Sanktuarium — Las — Nocleg' },
+        nextEvent: null,
+      },
+    })
+    expect(wrapper.get('[data-testid="assistant-day-route"]').text()).toBe(
+      'Trasa: Sanktuarium — Las — Nocleg',
+    )
+  })
+
   it('przycisk otwiera stronę z listy dozwolonych ścieżek', async () => {
     const wrapper = mountCard({ toolName: 'open_page', state: 'result', result: { path: '/plan' } })
     await wrapper.get('button').trigger('click')

@@ -872,6 +872,7 @@
       "distanceMeters": "{value} m",
       "distanceKm": "{value} km",
       "dayLabel": "Dziś: dzień {day}",
+      "dayRoute": "Trasa: {route}",
       "nextEvent": "Następne: {title} o {time}",
       "noNextEvent": "Dziś nie ma już wydarzeń w planie.",
       "openPage": "Otwórz stronę"
