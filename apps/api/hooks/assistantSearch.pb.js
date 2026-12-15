@@ -5,6 +5,9 @@
 console.log('HOOKLOAD assistantSearch.pb.js')
 
 routerAdd('GET', '/api/ordynariat/assistant/search', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'asystent'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var deny = function (status, code) {
     try {
       e.response.header().set('Cache-Control', 'no-store')

@@ -18,7 +18,6 @@ export interface ImportColumn {
 }
 
 const props = defineProps<{
-  modelValue: boolean
   title: string
   templateFilename: string
   columns: ImportColumn[]
@@ -27,8 +26,9 @@ const props = defineProps<{
   importRow: (row: Record<string, string>) => Promise<{ ok: boolean; error?: string }>
 }>()
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'imported', count: number): void
 }>()
 
@@ -55,13 +55,15 @@ const reset = (): void => {
 }
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) reset()
   },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const onFile = async (file: File | File[] | null): Promise<void> => {
   const single = Array.isArray(file) ? (file[0] ?? null) : file
@@ -112,7 +114,7 @@ const onConfirm = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" data-testid="import-dialog" @update:model-value="close">
+  <q-dialog :model-value="model" data-testid="import-dialog" @update:model-value="close">
     <q-card style="min-width: min(560px, 94vw)">
       <q-card-section>
         <div class="text-h6">{{ title }}</div>

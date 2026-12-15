@@ -71,26 +71,35 @@ zmiany pliku **i** nowego ADR-a.
 | Initial JS w HTML | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs`, Lighthouse |
 | Start JS (do interaktywności) | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
-| Fonty | ≤ 400 kB | Lighthouse (`resource-summary:font:size`) |
-| Obrazy | ≤ 300 kB | Lighthouse (`resource-summary:image:size`) |
+| Fonty | ≤ 38,4 kB | Lighthouse (`resource-summary:font:size`) |
+| Obrazy | ≤ 8 kB | Lighthouse (`resource-summary:image:size`) |
 | Suma zasobów | ≤ 1,5 MB | Lighthouse |
 | LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
 | TTI | ≤ 3 500 ms | Lighthouse CI |
 | TBT | ≤ 300 ms | Lighthouse CI |
 | CLS | ≤ 0,1 | Lighthouse CI |
 | Performance score | ≥ 0,9 | Lighthouse CI |
-| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; [PLANOWANE] krok CI — #398 |
+| Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; krok CI `build` (#398) |
 
-**Stan egzekwowania (2026-12-15):** wszystkie wiersze powyżej poza `[PLANOWANE]`
-mają asercję w Lighthouse albo `check-bundle-size`. `check:pwa` nie jest
-uruchamiane w CI (#398), a pomiar Lighthouse obejmuje tylko `/plan` (#393).
+**Stan egzekwowania (2026-12-15):** wszystkie wiersze powyżej mają asercję
+w Lighthouse albo `check-bundle-size`. Pomiar Lighthouse obejmuje tylko `/plan`
+(#393), a mierzona strona to statyczny ekran startowy bez API (akapit niżej) -
+budżety fontów i obrazów odnoszą się do tego ekranu, nie do pełnego planu
+z danymi. Wartości progów fontów i obrazów pochodzą z pomiaru w CI
+(mediana z 5 przebiegów): 30 548 B fontów, 0 B obrazów.
 
-Panel admina (`apps/admin`) nie ma budżetu JS: to narzędzie organizatora na
-desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma. Osobny budżet dla admina
-wymaga nowego ADR-a.
+Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0100): to narzędzie
+organizatora na desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
+Mierzy artefakt `dist-web` zbudowany bez `VITE_PB_URL`: w takim buildzie
+`apps/web/src/stores/session.ts` rzuca „Brak VITE_PB_URL w buildzie produkcyjnym”,
+więc aplikacja się nie montuje i pod `/plan` mierzony jest statyczny shell bez
+sesji i danych - nie pełny plan z API. To świadome ograniczenie: pełny,
+zalogowany `/plan` z seedowanym API przekracza twarde limity
+`resource-summary:script:size` (507,6 kB > 307,2 kB) i `interactive`
+(5,38 s > 3,5 s); poprawa wymaga osobnego zadania wydajnościowego.
 Pomiar to **mediana z 5 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
 przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
@@ -99,15 +108,18 @@ względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje m
 
 [`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
 trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To mediana
-z 5 przebiegów, nie budżet - budżety są w `lighthouserc.json`. Baseline starszy
-niż **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
-nieaktualnego pomiaru.
+z 5 przebiegów w CI w tym samym środowisku co bramka (statyczny shell `/plan`,
+mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
+**90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
+nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-15
+(poprzedni pomiar z 2026-12-06 wygasał 2027-03-06); termin to zawsze
+`measuredAt` + 90 dni.
 
-Aktualizacja: uruchom Lighthouse na zbudowanej aplikacji (5 przebiegów), weź
-medianę każdej metryki dla trasy i wpisz ją do `baseline.json` z datą
-`measuredAt`. Baseline aktualizuj w tym samym PR co świadoma zmiana progów
-(nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po to, żeby przepuścić
-regresję.
+Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
+porównawczy z bazą”, kolumna „bieżąco”) wartości dla `/plan` i wpisz je do
+`baseline.json` z datą `measuredAt`. Baseline aktualizuj w tym samym PR co
+świadoma zmiana progów (nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po
+to, żeby przepuścić regresję.
 
 ## Start aplikacji (P-09)
 

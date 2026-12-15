@@ -65,9 +65,9 @@ async function createPushSubscription(token, userId, pilgrimageId) {
   const r = await api('POST', '/api/collections/push_subscriptions/records', token, {
     user: userId,
     pilgrimage: pilgrimageId,
-    endpoint: `https://push.example.com/sub/${uid()}`,
-    p256dh: 'p256dh-test-value',
-    auth: 'auth-test-value',
+    endpoint: `https://fcm.googleapis.com/fcm/send/${uid()}`,
+    p256dh: 'BPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq3xPq',
+    auth: 'k7Qm2k7Qm2k7Qm2k7Qm2xY',
   })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   return r.body
