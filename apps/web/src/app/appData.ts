@@ -9,6 +9,7 @@ import { useFavoritesStore } from '@/stores/favorites'
 import { useFeedbackStore } from '@/stores/feedback'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { useChatStore } from '@/stores/chat'
@@ -29,6 +30,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
   const userPoints = useUserPointsStore()
   const feedback = useFeedbackStore()
   const chat = useChatStore()
+  const groupFeatures = useGroupFeaturesStore()
 
   // Sesja odtwarza się z localStorage, zanim widoki poproszą o dane.
   session.restore()
@@ -92,6 +94,8 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     if (fresh) await library.load(activeId, { fresh: true })
     else await library.load(activeId)
     if (session.isAuthenticated) {
+      // ADR-0093: błąd sieci zostawia ostatnią znaną listę wyłączonych funkcji.
+      void groupFeatures.refresh(activeId).catch(() => undefined)
       await loadPersonalData(activeId)
     }
     void syncOfflineContent(activeId)
@@ -222,6 +226,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         .catch(() => {})
       favorites.clear()
       userPoints.clear()
+      groupFeatures.clear()
       if ('resetState' in chat && typeof chat.resetState === 'function') {
         chat.resetState()
       }
@@ -237,7 +242,10 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     (id) => {
       if (!id) return
       void library.load(id)
-      if (session.isAuthenticated) void favorites.load(id)
+      if (session.isAuthenticated) {
+        void favorites.load(id)
+        void groupFeatures.refresh(id).catch(() => undefined)
+      }
     },
   )
 

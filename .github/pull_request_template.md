@@ -42,7 +42,7 @@ $ npm run build
 
 ## Wynik Lighthouse
 
-<!-- Z-14/D-05: wpisz zmierzone wartości. Budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 250 kB gzip. -->
+<!-- Z-14/D-05: wpisz zmierzone wartości. Budżet: LCP <= 2500 ms, CLS <= 0.1, JS <= 275 kB gzip (ADR-0094). -->
 
 - LCP: ___ ms
 - CLS: ___

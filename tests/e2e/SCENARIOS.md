@@ -124,11 +124,26 @@
 | R-05 | Popupy Leaflet z danymi API          | HTML escapowany                         |
 | R-06 | Eksport danych                       | Tylko na żądanie, po potwierdzeniu      |
 
+### 10.1 Funkcje aplikacji per grupa (ADR-0093)
+
+Automat: `tests/e2e/group-feature-flags.spec.ts` **[auto]** (Chromium, 390×844), reguły API: `tests/integration/group-feature-flags.test.mjs` **[auto]**.
+
+| ID   | Kroki                                                              | Oczekiwany wynik                                                      |
+| ---- | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| G-01 | Admin: `/admin/grupy` → „Funkcje” grupy A, wyłącz Asystenta i Mszę | Zapis; w wierszu grupy A „Wyłączone: 2”, grupa B „Wszystkie włączone” |
+| G-02 | Pielgrzym A: otwórz szufladę                                       | Brak Asystenta i Mszy; Plan widoczny                                  |
+| G-03 | Pielgrzym A: wejdź na `/asystent` i `/msza` z adresu               | Przekierowanie na `/plan` i komunikat „wyłączona dla Twojej grupy”    |
+| G-04 | Pielgrzym A: przypięte tylko Asystent i Msza                       | Pasek pokazuje domyślne zakładki (Plan…), nie jest pusty              |
+| G-05 | Pielgrzym B (inna grupa): szuflada i `/msza`                       | Obie zakładki widoczne, trasa działa                                  |
+| G-06 | Opiekun A: `/admin/grupy`; PATCH `disabled_features` przez API     | Brak akcji „Funkcje”; API odmawia                                     |
+| G-07 | Admin włącza z powrotem; pielgrzym A odświeża                      | Zakładki wracają                                                      |
+| G-08 | Pielgrzym A offline po wcześniejszym wczytaniu flag                | Ostatnia znana konfiguracja (cache); test jednostkowy store'u         |
+
 ## 11. Wydajność i dostępność
 
 | ID   | Kroki                                  | Oczekiwany wynik                                 |
 | ---- | -------------------------------------- | ------------------------------------------------ |
-| Q-01 | `npm run build`, sprawdź initial JS    | ≤ 250 kB gzip; raport w PR                       |
+| Q-01 | `npm run build`, sprawdź initial JS    | ≤ 275 kB gzip (ADR-0094); raport w PR            |
 | Q-02 | Lighthouse mobile                      | LCP < 2,5 s, CLS < 0,1, a11y ≥ 90                |
 | Q-03 | Klawiatura: przejdź przez formularz    | Focus widoczny, kolejność logiczna, Enter wysyła |
 | Q-04 | Czytnik ekranu: skeleton i empty state | Skeleton `aria-hidden`, empty state ogłoszony    |

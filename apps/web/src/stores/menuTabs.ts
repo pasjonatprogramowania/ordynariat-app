@@ -22,6 +22,7 @@ import {
   type TabSection,
 } from '@/app/navTabs'
 import { useFeedbackStore } from '@/stores/feedback'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { useSessionStore } from '@/stores/session'
 
 const KEYS: Record<PinScope, string> = {
@@ -48,9 +49,12 @@ const read = (scope: PinScope): MenuPrefs => {
 export const useMenuTabsStore = defineStore('menuTabs', () => {
   const session = useSessionStore()
   const feedback = useFeedbackStore()
+  const groupFeatures = useGroupFeaturesStore()
   const ctx = computed<NavAccessContext>(() => ({
     authenticated: session.isAuthenticated,
     feedbackEnabled: feedback.anonymousEnabled,
+    // ADR-0093: funkcje wyłączone dla grupy znikają z paska, szuflady i ustawień.
+    disabledFeatures: session.isAuthenticated ? groupFeatures.disabled : [],
   }))
   const scope = computed<PinScope>(() => pinScope(ctx.value))
 
