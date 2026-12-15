@@ -1,0 +1,133 @@
+# E2E na WebKit (Safari desktop) i iPhone 13 (mobile-safari), ADR-0006.
+# Osobny przebieg poza główną bramką ci.yml: instalacja zależności WebKit
+# jest długa, a PR-y nie mogą czekać na nią za każdym razem.
+# Uruchamia się: co tydzień (cron), ręcznie (workflow_dispatch) i na PR
+# z etykietą `test:webkit` (także po każdym nowym pushu na taki PR).
+# Wynik jest informacyjny dla PR; czerwony przebieg zgłaszamy jako bug.
+name: E2E WebKit
+
+on:
+  schedule:
+    # poniedziałek 05:00 UTC
+    - cron: '0 5 * * 1'
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-webkit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: UTC
+  NODE_VERSION: 22
+
+jobs:
+  e2e-webkit:
+    name: E2E WebKit i iPhone 13 (Playwright, docker compose)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'test:webkit')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PB_VERSION: 0.40.5
+      PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+      PB_ADMIN_EMAIL: ci@example.com
+      PB_ADMIN_PASSWORD: ci-not-a-secret
+      APP_ADDRESS: http://localhost
+      APP_ENV: test
+      # E2E loguje się kodem z testowego endpointu OTP (S-01).
+      OTP_TEST_ENDPOINT_ENABLED: 'true'
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1025
+      SMTP_TLS: 'false'
+      VITE_PB_URL: http://localhost:8080
+      IMAGE_TAG: ci
+      E2E_BASE_URL: http://localhost:8080
+      CADDY_EMAIL: admin@example.com
+      PB_MEDIA_WORKER_EMAIL: media-worker@example.com
+      PB_MEDIA_WORKER_PASSWORD: ci-media-worker-not-a-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Instaluj przeglądarki WebKit (Playwright)
+        run: npx playwright install --with-deps webkit
+      - name: Sprawdź porty przed startem (A-16)
+        run: node scripts/check-ports.mjs
+      - name: Podnieś stos (docker compose)
+        # Te same flagi co w ci.yml (job e2e): limity OTP wyłączone tylko w APP_ENV=test.
+        run: APP_ENV=test SEED_ON_START=true PB_RATE_LIMITS_DISABLED=1 OTP_MAX_PER_HOUR=1000 MODELS_SYNC_ENABLED=false PB_MEM_LIMIT=1024m GOMEMLIMIT=768MiB docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml up -d --build
+      - name: Czekaj na backend (maks. 120 s)
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS http://localhost:8090/api/health; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Backend nie odpowiada na http://localhost:8090/api/health"
+          exit 1
+      - name: Seed danych demonstracyjnych
+        run: node apps/api/seed/seed.mjs
+        env:
+          PB_URL: http://localhost:8090
+          PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
+      - name: Utwórz konto organizatora dla E2E panelu
+        run: |
+          node -e "
+            const { randomBytes } = require('node:crypto');
+            const base = process.env.PB_URL;
+            (async () => {
+              const auth = await fetch(base + '/api/collections/_superusers/auth-with-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ identity: process.env.PB_ADMIN_EMAIL, password: process.env.PB_ADMIN_PASSWORD }),
+              }).then((r) => r.json());
+              const headers = { 'Content-Type': 'application/json', Authorization: auth.token };
+              const email = 'e2e-admin@example.com';
+              const found = await fetch(base + '/api/collections/users/records?filter=' + encodeURIComponent('email = \"' + email + '\"'), { headers }).then((r) => r.json());
+              if (!found.items?.length) {
+                const secret = randomBytes(16).toString('hex') + 'A1!';
+                const res = await fetch(base + '/api/collections/users/records', {
+                  method: 'POST',
+                  headers,
+                  body: JSON.stringify({ email, password: secret, passwordConfirm: secret, name: 'Organizator E2E', role: 'admin', is_superadmin: true, verified: true, emailVisibility: true }),
+                });
+                if (!res.ok) throw new Error('create e2e admin failed: ' + res.status + ' ' + await res.text());
+              }
+            })();
+          "
+          echo "E2E_ADMIN_EMAIL=e2e-admin@example.com" >> "$GITHUB_ENV"
+        env:
+          PB_URL: http://localhost:8090
+          PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
+          PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
+      # Zestaw krytyczny (issue #397): OTP, plan (zakładki menu), czat, layout mobilny.
+      # Pomijane na WebKit świadomie: offline.spec.ts (setOffline niewspierane), testy CDP.
+      - name: Testy E2E (Playwright, WebKit i iPhone 13)
+        run: >-
+          npx playwright test --project=webkit --project=mobile-safari
+          tests/e2e/login-otp.spec.ts tests/e2e/smoke.spec.ts tests/e2e/mobile.spec.ts
+          tests/e2e/responsive.spec.ts tests/e2e/chat-v2.spec.ts tests/e2e/menu-tabs.spec.ts
+      - name: Zbierz logi compose (przy niepowodzeniu)
+        if: failure()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml logs --no-color > compose-logs.txt 2>&1
+      - name: Raport Playwright (przy niepowodzeniu)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-webkit
+          path: |
+            playwright-report
+            test-results
+            compose-logs.txt
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Sprzątnij stos
+        if: always()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml down -v

@@ -343,7 +343,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Chromium w CI: instalacja zależności WebKit przekracza limit joba.
-      # WebKit pozostaje w playwright.config.ts do uruchomień lokalnych/pełnych.
+      # WebKit i iPhone 13 działają osobno w e2e-webkit.yml (cron, etykieta test:webkit).
       - name: Instaluj przeglądarki Playwright
         run: npx playwright install --with-deps chromium
       - name: Sprawdź porty przed startem (A-16)
