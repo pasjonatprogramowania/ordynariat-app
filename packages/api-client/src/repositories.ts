@@ -18,6 +18,7 @@ import {
   matchesSearchText,
   normalizeCustomConsentType,
   normalizeSearchText,
+  staffLoginCodeSchema,
 } from '@ordynariat/shared'
 import {
   toAccessLog,
@@ -115,6 +116,7 @@ import type {
   Result,
   Song,
   SongFormInput,
+  StaffLoginCode,
   SystemStatus,
   User,
   UserPoint,
@@ -1747,6 +1749,27 @@ export class UsersRepository extends BaseRepository {
   /** Usunięcie konta (akcje zbiorcze w UsersView). */
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.users, id)
+  }
+
+  /**
+   * Wygenerowanie kodu logowania dla osoby przez personel (ADR-0097).
+   * Serwer sam sprawdza rolę i zakres; odpowiedź zawiera kod tylko raz.
+   */
+  async staffLoginCode(userId: string): Promise<Result<StaffLoginCode>> {
+    try {
+      const raw = await this.client.post<unknown>('/api/ordynariat/staff/login-code', { userId })
+      const parsed = staffLoginCodeSchema.safeParse(raw)
+      if (!parsed.success) {
+        return fail({
+          kind: 'unknown',
+          message: 'Nieprawidłowa odpowiedź serwera dla kodu logowania.',
+          retryable: false,
+        })
+      }
+      return ok(parsed.data)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 }
 

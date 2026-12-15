@@ -1075,6 +1075,34 @@ describe('użytkownicy (akcje zbiorcze)', () => {
     expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/collections/users/records/u1')
   })
 
+  it('staffLoginCode wysyła POST z userId i mapuje odpowiedź (ADR-0097)', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ otpId: 'otp1', code: '123456', expiresAt: '2026-12-15T12:15:00.000Z' }),
+    )
+
+    const result = await new UsersRepository(client()).staffLoginCode('u1')
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.data).toEqual({
+        otpId: 'otp1',
+        code: '123456',
+        expiresAt: '2026-12-15T12:15:00.000Z',
+      })
+    }
+    expect(calls[0]?.method).toBe('POST')
+    expect(new URL(calls[0]?.url ?? '').pathname).toBe('/api/ordynariat/staff/login-code')
+    expect(calls[0]?.body).toEqual({ userId: 'u1' })
+  })
+
+  it('staffLoginCode odrzuca uszkodzoną odpowiedź serwera', async () => {
+    installFetch(() => jsonResponse({ otpId: 'otp1', code: 'nie-kod' }))
+
+    const result = await new UsersRepository(client()).staffLoginCode('u1')
+
+    expect(result.ok).toBe(false)
+  })
+
   it('create wysyła POST z e-mailem i domyślną rolą user', async () => {
     const { calls } = installFetch(() =>
       jsonResponse({ id: 'u9', email: 'n@example.com', role: 'user', assigned_pilgrimage: '' }),
