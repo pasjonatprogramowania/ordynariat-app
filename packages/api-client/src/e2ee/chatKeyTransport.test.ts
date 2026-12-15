@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { COLLECTIONS } from '@ordynariat/shared'
+import { COLLECTIONS, restoreIdentity } from '@ordynariat/shared'
 import { PocketBaseClient } from '../client'
 import { ApiError } from '../http'
 import { createChatKeyTransport } from './chatKeyTransport'
@@ -217,6 +217,35 @@ describe('createChatKeyTransport (ADR-0060)', () => {
       totalPages: 0,
     })
     expect(await transport.getBackup()).toBeNull()
+  })
+
+  it.each([
+    {
+      format: 'nie-JSON',
+      blob: '{uszkodzony',
+      code: 'unsupported',
+    },
+    {
+      format: 'zła długość zaszyfrowanego klucza',
+      blob: JSON.stringify({ v: 1, iter: 100_000, salt: 'AA', iv: 'AA', ct: 'AA' }),
+      code: 'bad_passphrase',
+    },
+  ])('getBackup przekazuje $format, a restoreIdentity zgłasza $code', async ({ blob, code }) => {
+    const client = makeClient()
+    vi.spyOn(client, 'list').mockResolvedValueOnce({
+      items: [{ id: 'bk-1', blob }],
+      page: 1,
+      perPage: 1,
+      totalItems: 1,
+      totalPages: 1,
+    })
+    const transport = createChatKeyTransport(client, 'user-1')
+
+    expect(await transport.getBackup()).toBe(blob)
+    await expect(restoreIdentity(blob, 'AAAAA-BBBBB-CCCCC-DDDDD')).rejects.toMatchObject({
+      name: 'ChatCryptoError',
+      code,
+    })
   })
 
   it('publishPublicKey aktualizuje istniejący rekord lub tworzy nowy', async () => {

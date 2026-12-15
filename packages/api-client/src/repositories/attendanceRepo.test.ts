@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatAttendanceCheck, ChatAttendanceEntry } from '@ordynariat/shared'
 import { PocketBaseClient } from '../client'
-import { ApiError } from '../http'
+import { ApiError, errorFromResponse } from '../http'
 import { ChatAttendanceRepository } from './attendanceRepo'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const entry: ChatAttendanceEntry = {
   id: 'entry-1',
@@ -77,6 +83,107 @@ describe('ChatAttendanceRepository (Z-24)', () => {
 
     const res = await repo.create({ room: 'room-1', title: 'x', deadline: '', userIds: [] })
     expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatchObject({ status: 500, kind: 'server', retryable: false })
+  })
+
+  it.each([
+    {
+      status: 403,
+      kind: 'forbidden',
+      message: 'Brak uprawnień do tej operacji.',
+      retryable: false,
+    },
+    {
+      status: 404,
+      kind: 'server',
+      message: 'Nie znaleziono żądanego rekordu.',
+      retryable: false,
+    },
+    {
+      status: 409,
+      kind: 'server',
+      message: 'Rekord zmienił się na innym urządzeniu. Odśwież dane i spróbuj ponownie.',
+      retryable: false,
+    },
+    {
+      status: 429,
+      kind: 'server',
+      message: 'Zbyt wiele prób. Odczekaj do 1 minuty i spróbuj ponownie.',
+      retryable: true,
+    },
+  ])('create mapuje błąd $status na pełny AppError', async ({ status, kind, message, retryable }) => {
+    const client = new PocketBaseClient('https://api.example.com', { token: 'jwt-user' })
+    vi.spyOn(client, 'post').mockRejectedValueOnce(errorFromResponse(status, null))
+    const repo = new ChatAttendanceRepository(client)
+
+    const res = await repo.create({ room: 'room-1', title: 'Obecność', deadline: '', userIds: [] })
+
+    expect(res).toEqual({ ok: false, error: { kind, message, status, retryable } })
+  })
+
+  it('create mapuje domyślny timeout 3 s bez realnego oczekiwania', async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              const error = new Error('Przerwano żądanie')
+              error.name = 'AbortError'
+              reject(error)
+            },
+            { once: true },
+          )
+        }),
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+    const client = new PocketBaseClient('https://api.example.com', { token: 'jwt-user' })
+    const repo = new ChatAttendanceRepository(client)
+    let settled = false
+    const pending = repo.create({ room: 'room-1', title: 'Obecność', deadline: '', userIds: [] })
+    void pending.finally(() => {
+      settled = true
+    })
+
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const res = await pending
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({
+      ok: false,
+      error: {
+        kind: 'timeout',
+        message: 'Serwer nie odpowiedział w czasie. Spróbuj ponownie.',
+        status: undefined,
+        retryable: true,
+      },
+    })
+  })
+
+  it('create mapuje błąd sieci na kind:network', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed')
+      }),
+    )
+    const client = new PocketBaseClient('https://api.example.com', { token: 'jwt-user' })
+    const repo = new ChatAttendanceRepository(client)
+
+    const res = await repo.create({ room: 'room-1', title: 'Obecność', deadline: '', userIds: [] })
+
+    expect(res).toEqual({
+      ok: false,
+      error: {
+        kind: 'network',
+        message: 'Brak połączenia z internetem. Spróbuj ponownie.',
+        status: undefined,
+        retryable: true,
+      },
+    })
   })
 
   it('confirm koduje id i wysyła { code }', async () => {
