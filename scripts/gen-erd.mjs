@@ -48,7 +48,6 @@ export const PERSONAL_FIELDS = new Set(
     'emergency_contact_name',
     'emergency_contact_phone',
     'notes',
-    'consent_ip_hash',
     'last_login_at',
     'user',
     'to',
@@ -309,6 +308,17 @@ export function parseMigrations(migrationsDir = DEFAULT_MIGRATIONS_DIR) {
         field.multi = ms ? Number(ms[1]) > 1 : false
       }
       for (const coll of colls) addField(coll, field)
+    }
+
+    // Usunięcia działają tylko w sekcji up (treść przed drugim `(app) =>`);
+    // `down` odtwarza schemat przy rollbacku i nie zmienia stanu docelowego.
+    const arrows = [...text.matchAll(/\(app\)\s*=>/g)]
+    const up = arrows.length > 1 ? text.slice(0, arrows[1].index) : text
+    for (const d of up.matchAll(/app\.delete\(\s*(\w+)\s*\)/g)) {
+      for (const coll of vars.get(d[1]) || []) collections.delete(coll)
+    }
+    for (const r of up.matchAll(/(\w+)\.fields\.removeByName\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      for (const coll of vars.get(r[1]) || []) collections.get(coll)?.fields.delete(r[2])
     }
   }
 

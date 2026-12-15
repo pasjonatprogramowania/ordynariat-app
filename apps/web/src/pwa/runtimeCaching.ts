@@ -40,7 +40,6 @@ export const PERSONAL_COLLECTIONS = [
   'drive_links',
   'email_messages',
   'access_logs',
-  'data_requests',
   'chat_rooms',
   'chat_messages',
   'chat_reactions',

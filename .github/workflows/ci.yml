@@ -129,12 +129,14 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # PocketBase poza /tmp: binarka z os.TempDir() włącza tryb dev (logi SQL ~1 MB na run), #504.
       - name: PocketBase 0.40.5 (bramka migracji)
         run: |
-          curl -fsSL -o /tmp/pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
-          unzip -q /tmp/pb.zip -d /tmp/pb
-          chmod +x /tmp/pb/pocketbase
-          echo "PB_BIN=/tmp/pb/pocketbase" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/pb"
+          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          unzip -q "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
+          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
       # Bramka RODO (scripts/check-rodo.mjs) nie jest uruchamiana w Actions —

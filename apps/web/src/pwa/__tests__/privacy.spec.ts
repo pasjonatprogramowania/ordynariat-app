@@ -39,7 +39,6 @@ const PRIVATE_COLLECTIONS = [
   'consents',
   'email_messages',
   'access_logs',
-  'data_requests',
 ] as const
 
 const PRECACHE_NAME = 'workbox-precache-v2-https://app.example.org/'

@@ -52,7 +52,7 @@ test('czat: usunięcie wiadomości to nagrobek bez szyfrogramu w API (ADR-0063)'
         email: u.user.email,
         phone: '600100200',
         consent_processing: true,
-        consent_version: '2026-10-11-v1',
+        consent_version: '2026-12-14-v2',
         status: 'confirmed',
       })
       assert.equal(p.status, 200, JSON.stringify(p.body))
@@ -245,7 +245,7 @@ test('czat: nagrobek nie przecieka filtrem, plikiem ani realtime; uprawnienia wg
         email: u.user.email,
         phone: '600100200',
         consent_processing: true,
-        consent_version: '2026-10-11-v1',
+        consent_version: '2026-12-14-v2',
         status: 'confirmed',
         ...(group ? { group } : {}),
       })

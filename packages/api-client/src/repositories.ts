@@ -15,6 +15,7 @@ import {
   COLLECTIONS,
   DEFAULT_PER_PAGE,
   maskEmail,
+  matchesSearchText,
   normalizeCustomConsentType,
   normalizeSearchText,
 } from '@ordynariat/shared'
@@ -82,6 +83,7 @@ import type {
   Feedback,
   FeedbackInput,
   FeedbackSettings,
+  AppFeatureId,
   Group,
   MapPoint,
   MapPointFormInput,
@@ -447,6 +449,15 @@ export class GroupsRepository extends BaseRepository {
     return this.updateRecord(COLLECTIONS.groups, id, toRawGroup(patch), toGroup, options)
   }
 
+  /** Zapis wyłączonych funkcji grupy (ADR-0093); `[]` włącza wszystko. Tylko admin pielgrzymki. */
+  async updateDisabledFeatures(
+    id: string,
+    disabledFeatures: AppFeatureId[],
+    expectedUpdatedAt?: string,
+  ): Promise<Result<Group>> {
+    return this.update(id, { disabledFeatures }, { expectedUpdatedAt })
+  }
+
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.groups, id)
   }
@@ -517,19 +528,15 @@ const entryText = (entry: unknown): string | undefined => {
   return undefined
 }
 
+/** Dopasowanie offline jak na serwerze: wersy jednego pola łączone spacją (fraza może przejść przez koniec wersu). */
 const matchesOfflineSearch = (item: unknown, normalizedQuery: string): boolean => {
   if (!normalizedQuery || typeof item !== 'object' || item === null) return false
   for (const [key, value] of Object.entries(item)) {
     if (!OFFLINE_SEARCH_FIELDS.has(key)) continue
-    if (typeof value === 'string' && normalizeSearchText(value).includes(normalizedQuery)) return true
-    if (
-      Array.isArray(value) &&
-      value.some((entry) => {
-        const text = entryText(entry)
-        return text !== undefined && normalizeSearchText(text).includes(normalizedQuery)
-      })
-    ) {
-      return true
+    if (typeof value === 'string' && matchesSearchText([value], normalizedQuery)) return true
+    if (Array.isArray(value)) {
+      const texts = value.map(entryText).filter((text): text is string => text !== undefined)
+      if (matchesSearchText(texts, normalizedQuery)) return true
     }
   }
   return false

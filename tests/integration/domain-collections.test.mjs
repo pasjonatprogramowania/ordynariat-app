@@ -72,7 +72,6 @@ test('domain — trzy kolekcje istnieją z kompletem pól (B-03)', async () => {
     'consent_image',
     'consent_version',
     'consent_at',
-    'consent_ip_hash',
   ]) {
     assert.ok(fieldNames(pp).includes(f), `participants: brak pola ${f}`)
   }

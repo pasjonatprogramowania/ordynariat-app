@@ -8,6 +8,7 @@
  */
 import type { ContentProvenance } from './provenance.js'
 import type { EncryptedFileMeta } from './crypto/chatCrypto.js'
+import type { AppFeatureId } from './features.js'
 
 export type UserRole = 'user' | 'admin' | 'opiekun'
 export type PilgrimageStatus = 'draft' | 'published' | 'archived'
@@ -154,6 +155,8 @@ export interface Group {
   color?: string
   capacity?: number
   sortOrder?: number
+  /** Wyłączone funkcje aplikacji dla tej grupy (ADR-0093); pusta lista = wszystko włączone. */
+  disabledFeatures?: AppFeatureId[]
   updatedAt?: string
 }
 
@@ -189,7 +192,6 @@ export interface Participant {
   consentSource?: ConsentSource
   /** Własna nazwa typu zgody `other` (E3-14); pusta = brak zgody własnej. */
   consentCustomType?: string
-  consentIpHash?: string
   deletionRequestedAt?: string
   /** Znaczniki czasu z bazy - potrzebne do wykrycia konfliktu edycji. */
   createdAt?: string
@@ -634,10 +636,8 @@ export interface ListQuery {
 }
 
 /* ------------------------------------------------------------------ */
-/* RODO: retencja, wnioski osób, zdarzenia bezpieczeństwa (R-03/R-04)  */
+/* RODO: retencja i zdarzenia bezpieczeństwa (ADR-0085, R-08)          */
 /* ------------------------------------------------------------------ */
-
-export type RetentionStatus = 'planned' | 'approved' | 'executed' | 'cancelled'
 
 export interface RetentionScope {
   pilgrimageIds: string[]
@@ -650,33 +650,6 @@ export interface RetentionScope {
   oldestRecordAt: string | null
   newestRecordAt: string | null
   warnings: string[]
-}
-
-export interface RetentionReport {
-  id: string
-  plannedFor: string
-  scopeHash: string
-  recordCount: number
-  anonymizedCount: number
-  scopes: RetentionScope
-  status: RetentionStatus
-  executedAt: string | null
-  executedBy: string | null
-}
-
-export type DataRequestKind = 'access' | 'rectification' | 'export' | 'erasure' | 'restriction' | 'objection'
-
-export type DataRequestStatus = 'open' | 'done' | 'overdue'
-
-export interface DataRequest {
-  id: string
-  user?: string
-  kind: DataRequestKind
-  receivedAt: string
-  dueAt: string
-  status: DataRequestStatus
-  evidenceUrl?: string
-  notes?: string
 }
 
 export type SecurityEventType = 'otp_abuse' | 'otp_lockout' | 'rate_limit' | 'incident'

@@ -47,7 +47,6 @@ const COLLECTIONS = [
   'favorites',
   'user_points',
   'access_logs',
-  'data_requests',
   'feedback_settings',
   'feedback',
 ]
@@ -124,7 +123,6 @@ test('seed-pilgrimages — zasiewa bogate, unikalne dane dla wszystkich 4 pielgr
   assert.ok(firstCounts.favorites >= 20)
   assert.ok(firstCounts.user_points >= 12)
   assert.ok(firstCounts.access_logs >= 4)
-  assert.ok(firstCounts.data_requests >= 2)
   assert.ok(firstCounts.feedback_settings >= 1)
   assert.ok(firstCounts.feedback >= 8)
 

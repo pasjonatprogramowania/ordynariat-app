@@ -572,6 +572,37 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
       expect(result.data.items.map((item) => item.slug)).toEqual(['piesn-o-drodze'])
     }
   })
+
+  it('wyszukiwanie offline znajduje frazę przez przecinek i koniec wersu, jak serwer', async () => {
+    installFetch(() =>
+      pageBody([
+        songRecord({
+          id: 's-stanal',
+          slug: 'pan-kiedys',
+          title: 'Pan kiedyś',
+          lines: [
+            { text: 'Pan kiedyś stanął,', chords: '' },
+            { text: 'nad brzegiem jeziora', chords: '' },
+          ],
+        }),
+      ]),
+    )
+    const songs = new SongsRepository(client())
+    const warm = await songs.page('p1', { page: 1, perPage: 30 })
+    expect(warm.ok).toBe(true)
+
+    installFetch(() => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    const result = await songs.page('p1', { page: 1, perPage: 30, search: 'stanął nad' })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.stale).toBe(true)
+      expect(result.data.items.map((item) => item.slug)).toEqual(['pan-kiedys'])
+    }
+  })
 })
 
 describe('obsługa błędów', () => {
@@ -783,6 +814,24 @@ describe('tabela i edycja uczestnika (E3-04/E3-05)', () => {
 
     expect(result.ok).toBe(true)
     expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
+  })
+
+  it('updateDisabledFeatures wysyła tylko flagi grupy z wersją rekordu (ADR-0093)', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ id: 'g1', pilgrimage: 'p1', name: 'A', disabled_features: ['asystent'] }),
+    )
+
+    const result = await new GroupsRepository(client()).updateDisabledFeatures(
+      'g1',
+      ['asystent'],
+      '2026-02-02 10:00:00.000Z',
+    )
+
+    expect(result.ok && result.data.disabledFeatures).toEqual(['asystent'])
+    expect(calls[0]?.method).toBe('PATCH')
+    expect(calls[0]?.url).toContain('/api/collections/groups/records/g1')
+    expect(calls[0]?.body).toEqual({ disabled_features: ['asystent'] })
     expect(calls[0]?.headers['X-Expected-Updated-At']).toBe('2026-02-02 10:00:00.000Z')
   })
 

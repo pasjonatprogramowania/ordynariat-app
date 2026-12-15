@@ -26,9 +26,15 @@ export async function serverUp(base) {
   }
 }
 
-function sh(bin, args, extraEnv) {
+// `migrate up` w trybie dev PocketBase wypisuje ~1 MB (tryb dev włącza się sam, gdy binarka
+// leży w os.TempDir), a domyślny maxBuffer spawnSync to 1 MiB (ENOBUFS, #502/#504).
+// Wywołania niżej mają jawne --dev=false; limit zostaje jako zabezpieczenie (jak w check-migrations).
+const PB_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+
+export function sh(bin, args, extraEnv) {
   const r = spawnSync(bin, args, {
     encoding: 'utf8',
+    maxBuffer: PB_MAX_OUTPUT_BYTES,
     env: { ...process.env, ...extraEnv },
   })
   if (r.status !== 0) throw new Error(`${bin} ${args.join(' ')}\n${r.stdout}\n${r.stderr}`)
@@ -43,12 +49,13 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
   if (!dedicated && (await serverUp(base))) return { base, dataDir: null, cleanup: () => {} }
   mkdirSync(TEMP_ROOT, { recursive: true })
   const data = mkdtempSync(join(TEMP_ROOT, 'ordynariat-hooks-'))
-  sh(PB_BIN, ['migrate', 'up', `--dir=${data}`, `--migrationsDir=${MIGRATIONS_DIR}`], env)
+  sh(PB_BIN, ['migrate', 'up', '--dev=false', `--dir=${data}`, `--migrationsDir=${MIGRATIONS_DIR}`], env)
   sh(
     PB_BIN,
     [
       'superuser',
       'upsert',
+      '--dev=false',
       process.env.PB_ADMIN_EMAIL || 'admin@example.com',
       process.env.PB_ADMIN_PASSWORD || 'admin-admin-12345',
       `--dir=${data}`,

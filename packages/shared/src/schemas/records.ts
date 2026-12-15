@@ -118,6 +118,8 @@ export const groupRecordSchema = z.object({
   color: optionalText(32),
   capacity: optionalNumber,
   sort_order: optionalNumber,
+  /** ADR-0093: nieznane wartości pomija mapper, więc tu zwykła lista tekstów. */
+  disabled_features: stringList.nullable().optional(),
   updated: optionalText(64),
 })
 
@@ -149,7 +151,6 @@ export const participantRecordSchema = z.object({
   consent_at: optionalText(64),
   consent_source: z.union([z.enum(['web', 'paper']), z.literal(''), z.null()]).optional(),
   consent_custom_type: optionalText(120),
-  consent_ip_hash: optionalText(128),
   deletion_requested_at: optionalText(64),
   created: optionalText(64),
   updated: optionalText(64),

@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { fail, ok } from '../result.js'
 import { maskEmail, normalizeTimestamp } from '../utils.js'
 import { LICENSE_STATUSES } from '../provenance.js'
+import { isAppFeatureId } from '../features.js'
 import type { ContentProvenance, LicenseStatus } from '../provenance.js'
 import { CHAT_ROOM_COLORS } from '../types.js'
 import type { AppError, ChatRoomColor, Result } from '../types.js'
@@ -279,6 +280,7 @@ export const toGroup = (record: unknown): Result<Group> => {
     color: text(raw.color),
     capacity: number(raw.capacity),
     sortOrder: number(raw.sort_order),
+    disabledFeatures: (raw.disabled_features ?? []).filter(isAppFeatureId),
     updatedAt: text(raw.updated),
   })
 }
@@ -293,6 +295,7 @@ export const toRawGroup = (group: Partial<Group>): RawRecord =>
     color: group.color,
     capacity: group.capacity,
     sort_order: group.sortOrder,
+    disabled_features: group.disabledFeatures,
   })
 
 /* ------------------------------------------------------------------ */
@@ -331,7 +334,6 @@ export const toParticipant = (record: unknown): Result<Participant> => {
     consentAt: text(raw.consent_at),
     consentSource: raw.consent_source === '' ? undefined : (raw.consent_source ?? undefined),
     consentCustomType: text(raw.consent_custom_type),
-    consentIpHash: text(raw.consent_ip_hash),
     deletionRequestedAt: text(raw.deletion_requested_at),
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
