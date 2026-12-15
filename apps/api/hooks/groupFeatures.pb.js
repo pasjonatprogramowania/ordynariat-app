@@ -22,7 +22,7 @@ const groupFeatureRecordGuard = (e) => {
       auth = null
     }
   }
-  // Pobieranie pliku z ?token= nie ustawia e.auth; błędny token zostaje anonimowym żądaniem.
+  // Pobieranie pliku z tokenem w query stringu nie ustawia e.auth; błędny token zostaje anonimowym żądaniem.
   if (!auth && info && info.query && info.query.token) {
     try {
       auth = $app.findAuthRecordByToken(String(info.query.token), 'file')
