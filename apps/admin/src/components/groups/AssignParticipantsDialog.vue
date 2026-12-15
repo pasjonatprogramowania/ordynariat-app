@@ -12,12 +12,12 @@ import { adminRepos } from '@/stores/adminSession'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   participantIds: string[]
   groups: Group[]
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const model = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 type AssignMode = 'set' | 'move' | 'clear'
 
@@ -27,7 +27,7 @@ const busy = ref(false)
 const error = ref('')
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) {
       mode.value = 'set'
@@ -45,7 +45,9 @@ const modeOptions = computed(() => [
 
 const groupOptions = computed(() => props.groups.map((g) => ({ label: g.name, value: g.id })))
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   // Tryby przypisz i przenieś to ten sam zapis (nadpisanie pola group);
@@ -89,7 +91,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card" data-testid="admin-group-assign">
       <q-card-section>
         <div class="text-h6">{{ t('participants.assignTitle') }}</div>

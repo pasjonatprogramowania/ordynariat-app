@@ -6,6 +6,7 @@ import {
   ordinariatDarkBrand,
   ordinariatDialogOptions,
   ordinariatNotifyOptions,
+  themeBackground,
 } from './quasar-brand.js'
 
 describe('paleta marki', () => {
@@ -26,6 +27,11 @@ describe('paleta marki', () => {
     for (const key of keys) {
       expect(ordinariatDarkBrand?.[key]).not.toBe(ordinariatBrand?.[key])
     }
+  })
+
+  it('tło dokumentu pochodzi z palety marki (jedno źródło)', () => {
+    expect(themeBackground(false)).toBe(ordinariatBrand.background)
+    expect(themeBackground(true)).toBe(ordinariatDarkBrand.background)
   })
 
   it('motyw ciemny ma ciemne tło i ciemne powierzchnie (q-dark)', () => {
@@ -61,9 +67,9 @@ describe('zmienne SASS Quasara', () => {
   const fromRoot = resolve(process.cwd(), 'packages/ui/src/quasar-variables.sass')
   const sass = readFileSync(existsSync(fromPackage) ? fromPackage : fromRoot, 'utf-8')
 
-  it('zeruje promień zaokrągleń', () => {
-    expect(sass).toMatch(/\$button-border-radius:\s*0px/)
-    expect(sass).toMatch(/\$generic-border-radius:\s*0px/)
+  it('ustawia promień zaokrągleń 12 px (AGENTS.md § 8.3)', () => {
+    expect(sass).toMatch(/\$button-border-radius:\s*12px/)
+    expect(sass).toMatch(/\$generic-border-radius:\s*12px/)
   })
 
   it('ustawia krój Poppins', () => {

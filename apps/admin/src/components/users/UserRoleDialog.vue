@@ -13,8 +13,9 @@ import { canRevokeAdmin, confirmationMatches } from '@/utils/users'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: boolean; user: AdminUser | null; currentUserId: string | null }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const props = defineProps<{ user: AdminUser | null; currentUserId: string | null }>()
+const model = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const confirmation = ref('')
 const busy = ref(false)
@@ -39,7 +40,7 @@ const canSave = computed(() => {
 })
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) {
       confirmation.value = ''
@@ -48,7 +49,9 @@ watch(
   },
 )
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const target = props.user
@@ -72,7 +75,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ isRevoke ? t('users.revokeTitle') : t('users.grantTitle') }}</div>

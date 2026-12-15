@@ -178,6 +178,8 @@ jobs:
         with:
           name: dist-web
           path: apps/web/dist
+          # .vite/manifest.json jest ukrytym katalogiem, a report.mjs liczy z niego start JS.
+          include-hidden-files: true
           retention-days: 7
       - name: Artefakt admin
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -240,7 +242,8 @@ jobs:
   integration:
     name: Testy integracyjne (PocketBase)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Pełny zestaw serialnie: pomiar CI 11 min 35 s (2026-12-15), zapas do 20 min.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -255,34 +258,10 @@ jobs:
           unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
           chmod +x "$RUNNER_TEMP/pb/pocketbase"
           echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
-      # Zakres D-07: reguły dostępu + OTP. Pełny zestaw (access-log, backup,
-      # consent, GDPR, ...) uruchamiamy lokalnie: część plików współdzieli
-      # stałe porty i przy równoległym ładowaniu modułów jest niestabilna.
-      - name: Testy integracyjne (zakres D-07)
-        run: |
-          # Osobny proces na plik: PocketBase zwalnia port dopiero po wyjściu,
-          # a kilka plików współdzieli stałe porty (np. 8098).
-          for plik in \
-            tests/integration/access-rules.test.mjs \
-            tests/integration/access-rules/penetration.test.mjs \
-            tests/integration/otp-registration.test.mjs \
-            tests/integration/otp-limits.test.mjs \
-            tests/integration/otp-abuse.test.mjs \
-            tests/integration/otp-rate-limit.test.mjs \
-            tests/integration/otp-test-endpoint.test.mjs \
-            tests/integration/no-enumeration.test.mjs \
-            tests/integration/restore-volume.test.mjs \
-            tests/integration/push-worker-account.test.mjs \
-            tests/integration/chat-realtime.test.mjs \
-            tests/integration/media-worker.test.mjs \
-            tests/integration/recordings-rules.test.mjs \
-            tests/integration/group-feature-flags.test.mjs \
-            tests/integration/group-feature-flags-api.test.mjs
-          do
-            echo "::group::${plik}"
-            node --test "$plik"
-            echo "::endgroup::"
-          done
+      # Pełny zestaw testów (#394): run-all stawia jeden PocketBase na porcie 8091
+      # i uruchamia pliki seryjnie, bo PocketBase limituje auth per IP.
+      - name: Testy integracyjne (pełny zestaw)
+        run: npm run test:integration
         env:
           PB_ADMIN_EMAIL: test@example.com
           PB_ADMIN_PASSWORD: test-not-a-secret
