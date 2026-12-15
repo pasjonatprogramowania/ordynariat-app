@@ -31,10 +31,10 @@ const api = async (method, path, token, body) => {
 }
 const isFeatureDenied = (r) => r.status === 403 && r.body?.message === DENIED
 
-const uploadFile = async (path, token, fields, fileField) => {
+const uploadFile = async (path, token, fields, fileField, fileName = 'flagi.pdf') => {
   const form = new FormData()
   for (const [key, value] of Object.entries(fields)) form.append(key, String(value))
-  form.append(fileField, new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'flagi.pdf')
+  form.append(fileField, new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), fileName)
   const response = await fetch(base + path, {
     method: 'POST',
     headers: { Authorization: token },
@@ -166,18 +166,35 @@ const rooms = await api(
 )
 assert.equal(rooms.status, 200, JSON.stringify(rooms.body))
 assert.ok(rooms.body.items?.[0], 'pokój pielgrzymki istnieje')
+const roomId = rooms.body.items[0].id
+// Czat przyjmuje załączniki tylko zaszyfrowane (ADR-0060/0062): klucz użytkownika i pokoju,
+// szyfrogram z IV oraz plik o nazwie `file<n>.bin` (wzorzec z chat-tombstone.test.mjs).
+const userKey = await api('POST', '/api/collections/chat_user_keys/records', pilgrimA, {
+  user: userA.id,
+  public_key: Buffer.from('pub-flag'.padEnd(65, 'x')).toString('base64'),
+})
+assert.equal(userKey.status, 200, JSON.stringify(userKey.body))
+const roomKey = await api('POST', '/api/collections/chat_room_keys/records', pilgrimA, {
+  room: roomId,
+  user: userA.id,
+  key_version: 1,
+  wrapped_key: Buffer.from('wrapped-flag'.padEnd(120, 'y')).toString('base64'),
+  epoch_root: true,
+})
+assert.equal(roomKey.status, 200, JSON.stringify(roomKey.body))
 const chatWithFile = await uploadFile(
   '/api/collections/chat_messages/records',
-  admin,
+  pilgrimA,
   {
-    room: rooms.body.items[0].id,
-    pilgrimage: pid,
-    author: userA.id,
-    author_name: 'Jan Testowy',
+    room: roomId,
     type: 'file',
     body: '',
+    key_version: 1,
+    ciphertext: Buffer.from(`ct-flag-${'z'.repeat(40)}`).toString('base64'),
+    iv: Buffer.from('123456789012').toString('base64'),
   },
   'attachments',
+  'file0.bin',
 )
 assert.ok(chatWithFile.attachments?.[0], 'wiadomość ma zapisany załącznik')
 
