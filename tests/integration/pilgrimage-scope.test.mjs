@@ -170,16 +170,17 @@ test('admin nie zmienia ról ani flagi superadministratora', async () => {
   assert.equal(flag.status, 403, `oczekiwano 403, jest ${flag.status}`)
 })
 
-test('użytkownik nie zmienia własnego przypisania ani roli', async () => {
+test('użytkownik nie zmienia własnego przypisania ani roli (404 z reguły update, ADR-0085)', async () => {
   await setup()
+  // updateRule zawężona do admina: rekord spoza reguły daje 404 zanim zadziała hook (nie 403).
   const assign = await api('PATCH', `/api/collections/users/records/${userA.id}`, userA.token, {
     assigned_pilgrimage: pgB.id,
   })
-  assert.equal(assign.status, 403, `oczekiwano 403, jest ${assign.status}`)
+  assert.equal(assign.status, 404, `oczekiwano 404, jest ${assign.status}`)
   const role = await api('PATCH', `/api/collections/users/records/${userA.id}`, userA.token, {
     role: 'admin',
   })
-  assert.equal(role.status, 403, `oczekiwano 403, jest ${role.status}`)
+  assert.equal(role.status, 404, `oczekiwano 404, jest ${role.status}`)
 })
 
 test('admin pielgrzymki nie tworzy pielgrzymki', async () => {
