@@ -17,6 +17,7 @@
   --q-border: #b6b8b5;
   --q-text: #171a1b;
   --q-text-secondary: #555957;
+  --q-on-warning: #ffffff;
   --q-input: #d9d8d2;
   --q-input-border: #b6b8b5;
   --q-badge: #cecdc7;
@@ -243,6 +244,15 @@ body.body--dark .bg-info {
 body.body--dark .bg-warning {
   background-color: #d8b96a !important;
   color: #121212 !important;
+}
+
+/*
+ * Tekst na `bg-warning` w jasnym motywie: token `--q-on-warning` (biały, 4,90:1
+ * na #8A6D1F). Ciemny tekst (#000 albo `text-dark`) daje 4,29:1, a WCAG AA wymaga
+ * 4,5:1. Reguła jest symetryczna do ciemnego motywu, więc obejmuje wszystkie banery naraz.
+ */
+body.body--light .bg-warning {
+  color: var(--q-on-warning) !important;
 }
 
 /* Klawiatura: Quasar usuwa domyślny obrys (`.no-outline` ma !important),
