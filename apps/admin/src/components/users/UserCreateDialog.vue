@@ -22,7 +22,6 @@ import { normalizeEmail } from '@/utils/users'
 const { t } = useI18n()
 
 const props = defineProps<{
-  modelValue: boolean
   pilgrimages: Pilgrimage[]
   canGrantAdmin: boolean
   /** Kontekst pielgrzymki - do listy grup przy wyborze opiekuna. */
@@ -30,7 +29,8 @@ const props = defineProps<{
   /** Pielgrzymka przypisana do konta zalogowanego administratora. */
   assignedPilgrimage?: string
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const model = defineModel<boolean>({ required: true })
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 type CreateRole = 'opiekun' | 'admin'
 
@@ -91,7 +91,7 @@ const reset = (): void => {
 }
 
 watch(
-  () => props.modelValue,
+  () => model.value,
   (open) => {
     if (open) {
       reset()
@@ -112,7 +112,9 @@ watch(role, (next) => {
   }
 })
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   if (blockedByAssignment.value) {
@@ -169,7 +171,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ t('users.createTitle') }}</div>
