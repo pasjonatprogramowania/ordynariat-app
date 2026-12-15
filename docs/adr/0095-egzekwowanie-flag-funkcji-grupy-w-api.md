@@ -29,9 +29,13 @@ bez zmian reguł kolekcji i bez migracji.
 
 1. **Kogo dotyczy.** Konto z kolekcji `users`:
    - rola `user` (pielgrzym): grupa z `participants` dla `user = auth.id`,
-     `pilgrimage = auth.assigned_pilgrimage`, `status != "cancelled"` — to ta sama pielgrzymka,
-     którą reguły kolekcji udostępniają pielgrzymowi;
+     `pilgrimage = auth.assigned_pilgrimage`, `status != "cancelled"`;
    - rola `opiekun`: `users.guardian_group` (tak jak w aplikacji, `stores/groupFeatures.ts`).
+
+   To odpowiada regułom kolekcji opartym na `assigned_pilgrimage`, ale nie wszystkim regułom czatu.
+   Czat dopuszcza też udział przez `participants` z dowolnej pielgrzymki oraz rozmowy prywatne przez
+   `dm_participants`, podczas gdy flaga zawsze pochodzi z grupy przy `assigned_pilgrimage`. Konto
+   `demo_all_pilgrimages` bez `assigned_pilgrimage` nie ma wyznaczonej grupy i nie podlega flagom.
 
    Superadmin (`is_superadmin`), admin pielgrzymki, superuser PocketBase, konta techniczne
    (`push_worker`, `media_worker`) i anonim nie podlegają flagom. Brak grupy, brak zapisu albo
@@ -44,15 +48,22 @@ bez zmian reguł kolekcji i bez migracji.
    | `nagrania` | `recordings`, `recording_categories`, `recording_sources` | — |
    | `dysk` | `drive_links` | — |
    | `dokumenty` | `pilgrimage_documents` | — |
-   | `asystent` | — | `/api/ordynariat/assistant/*`, `/api/ordynariat/ai/cloudflare/*` |
-   | `msza`, `tlumacz` | — | — (brak własnego API; ukrycie w UI wystarcza) |
+   | `asystent` | — | `/api/ordynariat/assistant/*`, `/api/ordynariat/ai/cloudflare/chat`, `/status`* |
+   | `msza` | — | `/api/ordynariat/ai/cloudflare/transcribe`, `/status`* |
+   | `tlumacz` | — | `/api/ordynariat/ai/cloudflare/ocr`, `/status`* |
 
-   Panel admina (`/api/ordynariat/admin/*`) nie jest objęty.
+   \* `/status` jest skrótem `/api/ordynariat/ai/cloudflare/status`. Trasa wspólna jest blokowana
+   dopiero, gdy wyłączono **wszystkie** funkcje, które z niej korzystają. Dlatego wyłączenie samego
+   `asystent` nie przerywa transkrypcji mszy ani OCR tłumacza, a `status` działa, póki działa choć
+   jedna z tych trzech funkcji. Panel admina (`/api/ordynariat/admin/*`) nie jest objęty.
 3. **Punkty kontroli.** Dla kolekcji z tabeli (jawna lista `FEATURE_COLLECTIONS`, zgodność
    z migracjami pilnuje test): `onRecordsListRequest`, `onRecordViewRequest`,
    `onRecordCreateRequest`, `onRecordUpdateRequest`, `onRecordDeleteRequest` (obejmują też
-   `/api/batch`) oraz `onFileDownloadRequest`. Trasy własne: sprawdzenie na początku każdego
-   handlera `routerAdd` pod prefiksem z tabeli (test jednostkowy wykrywa trasę bez sprawdzenia).
+   `/api/batch`) oraz `onFileDownloadRequest`. Przy pobieraniu pliku z `?token=`, które nie ustawia
+   `e.auth`, strażnik wyznacza konto przez `$app.findAuthRecordByToken(token, 'file')`; błędny lub
+   wygasły token pozostawia żądanie anonimowe do dalszej obsługi przez PocketBase. Trasy własne:
+   sprawdzenie na początku każdego handlera `routerAdd` pod prefiksem z tabeli (test jednostkowy
+   wykrywa trasę bez sprawdzenia).
    Globalnego middleware JS (`routerUse`) nie używamy: obejmowałby każde żądanie i zmieniał
    przydział maszyn JSVM, co psuło testowy mailbox OTP. Realtime: `onRealtimeSubscribeRequest`
    odrzuca subskrypcję tematu kolekcji wyłączonej funkcji. `onRecordEnrich` (te same kolekcje)
@@ -64,8 +75,10 @@ bez zmian reguł kolekcji i bez migracji.
    Aplikacja pielgrzyma i tak nie wywołuje tych endpointów, bo ukrywa zakładki (ADR-0093 pkt 6).
 5. **Testy.** `tests/integration/group-feature-flags-api.test.mjs` (w CI): pielgrzym i opiekun grupy
    z wyłączoną funkcją dostają odmowę dla każdej funkcji z tabeli, pielgrzym grupy bez flag
-   i admin pielgrzymki — bez zmian. Mapowanie ścieżek i tematów: test jednostkowy
-   `apps/api/tests/group-features.test.mjs`.
+   i admin pielgrzymki — bez zmian. Osobno sprawdzane jest pobieranie dokumentu i załącznika czatu
+   przez `?token=` bez nagłówka `Authorization`: przy wyłączonej funkcji `403`, po włączeniu `200`.
+   Mapowanie ścieżek (w tym reguła wszystkich wyłączonych funkcji dla trasy wspólnej) i tematów:
+   test jednostkowy `apps/api/tests/group-features.test.mjs`.
 
 ## Konsekwencje
 
@@ -77,18 +90,18 @@ bez zmian reguł kolekcji i bez migracji.
 
 ### Negatywne / koszty
 
-- Hook dokłada do każdego żądania pielgrzyma/opiekuna do tych kolekcji dwa odczyty (zapis
-  w `participants`, rekord grupy).
-  Przy skali pielgrzymki (setki osób) to akceptowalne; przy problemach — cache w pamięci VM.
+- Hook dokłada do żądania pielgrzyma/opiekuna do tych kolekcji dwa odczyty (zapis w `participants`,
+  rekord grupy). Przy skali pielgrzymki (setki osób) to akceptowalne.
 - Subskrypcja realtime założona przed wyłączeniem funkcji trwa do ponownego połączenia klienta;
   zdarzenia przychodzą z rekordem bez pól (`onRecordEnrich`), więc ujawniają tylko, że coś się zmieniło.
-- `onRecordEnrich` wyznacza flagi dla każdego rekordu w odpowiedzi (lista 50 wiadomości = 50 odczytów
-  zapisu i grupy). Przy problemach z wydajnością — cache w `$app.store()` z unieważnianiem.
+- `onRecordEnrich` zapamiętuje flagi w `requestInfo` pod kluczem z `auth.id`, więc kolejne rekordy
+  tego samego żądania nie powtarzają odczytów, a cache nie przenosi flag między żądaniami ani kontami.
 - Nowa trasa własna czatu lub asystenta musi zacząć się od sprawdzenia flagi (pilnuje test).
 - Reguły kolekcji nie mówią już całej prawdy o dostępie: przegląd reguł musi uwzględniać ten hook
   (nota w `docs/architecture/reguly-dostepu.md`).
-- Pielgrzym zapisany na kilka pielgrzymek podlega flagom grupy z `assigned_pilgrimage` — tej samej,
-  której dane widzi zgodnie z regułami kolekcji.
+- Pielgrzym zapisany na kilka pielgrzymek podlega flagom grupy z `assigned_pilgrimage`. Dla czatu
+  nie jest to pełne odwzorowanie reguł dostępu (inne pielgrzymki i `dm_participants`), a konto
+  `demo_all_pilgrimages` bez przypisanej pielgrzymki pozostaje poza flagami — ograniczenia opisane w pkt 2.1.
 
 ### Neutralne
 

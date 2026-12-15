@@ -5,7 +5,7 @@ console.log('HOOKLOAD cloudflareAi.pb.js')
 
 routerAdd('GET', '/api/ordynariat/ai/cloudflare/status', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
-  if (groupFeatures.isFeatureBlocked($app, e.auth, 'asystent'))
+  if (groupFeatures.isPathBlocked($app, e.auth, '/api/ordynariat/ai/cloudflare/status'))
     throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/cloudflareAi.js')
   const noStore = () => {
@@ -330,7 +330,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/chat', (e) => {
 
 routerAdd('POST', '/api/ordynariat/ai/cloudflare/transcribe', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
-  if (groupFeatures.isFeatureBlocked($app, e.auth, 'asystent'))
+  if (groupFeatures.isPathBlocked($app, e.auth, '/api/ordynariat/ai/cloudflare/transcribe'))
     throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/cloudflareAi.js')
   try {
@@ -507,7 +507,7 @@ routerAdd('POST', '/api/ordynariat/ai/cloudflare/transcribe', (e) => {
 
 routerAdd('POST', '/api/ordynariat/ai/cloudflare/ocr', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
-  if (groupFeatures.isFeatureBlocked($app, e.auth, 'asystent'))
+  if (groupFeatures.isPathBlocked($app, e.auth, '/api/ordynariat/ai/cloudflare/ocr'))
     throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/cloudflareAi.js')
   try {

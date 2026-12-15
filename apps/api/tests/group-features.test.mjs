@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 import lib from '../hooks/lib/groupFeatures.js'
 
 test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji', () => {
@@ -19,17 +20,23 @@ test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji'
   }
 })
 
-test('featureForPath: trasy czatu i asystenta; panel admina i reszta bez funkcji', () => {
-  assert.equal(lib.featureForPath('/api/ordynariat/chat/directory'), 'chat')
-  assert.equal(lib.featureForPath('/api/ordynariat/chat/rooms/abc/members'), 'chat')
-  assert.equal(lib.featureForPath('/api/ordynariat/assistant/search'), 'asystent')
-  assert.equal(lib.featureForPath('/api/ordynariat/ai/cloudflare/chat'), 'asystent')
-  assert.equal(lib.featureForPath('/api/ordynariat/ai/cloudflare/transcribe'), 'asystent')
-  assert.equal(lib.featureForPath('/api/ordynariat/admin/cloudflare-ai'), '')
-  assert.equal(lib.featureForPath('/api/ordynariat/profile'), '')
-  assert.equal(lib.featureForPath('/api/collections/chat_messages/records'), '')
-  assert.equal(lib.featureForPath('/api/ordynariat/chatbot'), '')
-  assert.equal(lib.featureForPath(''), '')
+test('featuresForPath: wspólne trasy AI mają wszystkie funkcje, które z nich korzystają', () => {
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/directory'), ['chat'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/rooms/abc/members'), ['chat'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/assistant/search'), ['asystent'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/chat'), ['asystent'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/transcribe'), ['msza'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/ocr'), ['tlumacz'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/status'), [
+    'asystent',
+    'tlumacz',
+    'msza',
+  ])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/admin/cloudflare-ai'), [])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/profile'), [])
+  assert.deepEqual(lib.featuresForPath('/api/collections/chat_messages/records'), [])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/chatbot'), [])
+  assert.deepEqual(lib.featuresForPath(''), [])
 })
 
 test('featureForTopic: temat realtime kolekcji, rekordu i z opcjami', () => {
@@ -118,6 +125,28 @@ test('disabledFeaturesFor: opiekun dostaje flagi guardian_group', () => {
   assert.equal(app.calls.length, 0, 'opiekun nie potrzebuje zapytania o participants')
 })
 
+test('isPathBlocked: wspólna trasa jest zablokowana dopiero, gdy wszystkie jej funkcje są wyłączone', () => {
+  const guardian = record('users', { id: 'o1', role: 'opiekun', guardian_group: 'gA' })
+  const appWith = (disabledFeatures) => fakeApp({ groups: { gA: disabledFeatures } })
+  const status = '/api/ordynariat/ai/cloudflare/status'
+  const transcribe = '/api/ordynariat/ai/cloudflare/transcribe'
+  const ocr = '/api/ordynariat/ai/cloudflare/ocr'
+
+  const onlyAssistant = appWith(['asystent'])
+  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, status), false)
+  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, transcribe), false)
+  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, ocr), false)
+  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, '/api/ordynariat/ai/cloudflare/chat'), true)
+
+  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, transcribe), true)
+  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, status), false)
+  assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, ocr), true)
+  assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, status), false)
+  assert.equal(lib.isPathBlocked(appWith(['asystent', 'tlumacz', 'msza']), guardian, status), true)
+  assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/chat/directory'), true)
+  assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/profile'), false)
+})
+
 test('disabledFeaturesFor: admin, superadmin, superuser, konta techniczne i anonim bez flag', () => {
   const app = fakeApp({
     participants: [{ user: 'a1', pilgrimage: 'p1', status: 'confirmed', group: 'gA' }],
@@ -146,6 +175,90 @@ test('disabledFeaturesFor: błąd odczytu grupy = wszystko włączone (ADR-0093:
 
 const ROOT = new URL('../../../', import.meta.url)
 
+const loadGroupFeatureHooks = (app) => {
+  const handlers = {}
+  const noop = () => {}
+  runInNewContext(readFileSync(new URL('apps/api/hooks/groupFeatures.pb.js', ROOT), 'utf8'), {
+    __hooks: '/hooks',
+    $app: app,
+    ForbiddenError: class ForbiddenError extends Error {},
+    require: () => lib,
+    onRecordsListRequest: noop,
+    onRecordViewRequest: noop,
+    onRecordCreateRequest: noop,
+    onRecordUpdateRequest: noop,
+    onRecordDeleteRequest: noop,
+    onFileDownloadRequest: (handler) => {
+      handlers.file = handler
+    },
+    onRealtimeSubscribeRequest: noop,
+    onRecordEnrich: (handler) => {
+      handlers.enrich = handler
+    },
+  })
+  return handlers
+}
+
+test('strażnik plików rozpoznaje konto z tokenu query przy wyłączonej funkcji', () => {
+  const app = fakeApp({ groups: { gA: ['dokumenty'] } })
+  app.findAuthRecordByToken = (token, type) => {
+    assert.equal(token, 'test-file-token')
+    assert.equal(type, 'file')
+    return record('users', { id: 'o1', role: 'opiekun', guardian_group: 'gA' })
+  }
+  const handlers = loadGroupFeatureHooks(app)
+
+  let nextCalls = 0
+  const event = {
+    collection: { name: 'pilgrimage_documents' },
+    auth: null,
+    requestInfo: () => ({ auth: null, query: { token: 'test-file-token' } }),
+    next: () => {
+      nextCalls++
+    },
+  }
+  assert.throws(() => handlers.file(event), new RegExp(lib.DENIED_MESSAGE))
+  assert.equal(nextCalls, 0)
+})
+
+test('onRecordEnrich: cache w żądaniu ogranicza odczyty i rozdziela użytkowników', () => {
+  const app = fakeApp({ groups: { gA: ['dysk'], gB: [] } })
+  let groupReads = 0
+  const findRecordById = app.findRecordById
+  app.findRecordById = (...args) => {
+    groupReads++
+    return findRecordById(...args)
+  }
+  const handlers = loadGroupFeatureHooks(app)
+  const guardianA = record('users', { id: 'oA', role: 'opiekun', guardian_group: 'gA' })
+  const guardianB = record('users', { id: 'oB', role: 'opiekun', guardian_group: 'gB' })
+  const requestInfo = { auth: guardianA }
+  const collection = {
+    name: 'drive_links',
+    fields: [{ getName: () => 'id' }, { getName: () => 'url' }],
+  }
+  const enrich = () => {
+    const hidden = []
+    handlers.enrich({
+      record: {
+        collection: () => collection,
+        hide: (...names) => hidden.push(...names),
+      },
+      requestInfo,
+      next: () => {},
+    })
+    return hidden
+  }
+
+  assert.deepEqual(enrich(), ['url'])
+  assert.deepEqual(enrich(), ['url'])
+  assert.equal(groupReads, 1, 'drugi rekord używa flag z tego samego żądania')
+
+  requestInfo.auth = guardianB
+  assert.deepEqual(enrich(), [], 'cache użytkownika A nie ukrywa pól użytkownikowi B')
+  assert.equal(groupReads, 2)
+})
+
 test('FEATURE_COLLECTIONS obejmuje każdą kolekcję chat_* z migracji i tylko istniejące kolekcje', () => {
   const schema = JSON.parse(readFileSync(new URL('apps/api/migrations/expected-schema.json', ROOT), 'utf8'))
   const names = Object.keys(schema.collections)
@@ -164,12 +277,15 @@ test('każda trasa własna czatu i asystenta sprawdza flagę grupy na początku 
     const source = readFileSync(new URL(file, dir), 'utf8')
     const routes = [...source.matchAll(/^routerAdd\('[A-Z]+', '([^']+)', \(e\) => \{\n([^\n]*\n[^\n]*\n)/gm)]
     for (const [, path, head] of routes) {
-      const feature = lib.featureForPath(path)
-      if (!feature) continue
+      const features = lib.featuresForPath(path)
+      if (!features.length) continue
       checked++
+      const directCheck =
+        features.length === 1 && head.includes(`isFeatureBlocked($app, e.auth, '${features[0]}')`)
+      const mappedCheck = head.includes(`isPathBlocked($app, e.auth, '${path}')`)
       assert.ok(
-        head.includes('groupFeatures.js') && head.includes(`isFeatureBlocked($app, e.auth, '${feature}')`),
-        `${file} ${path}: brak sprawdzenia flagi '${feature}' na początku handlera`,
+        head.includes('groupFeatures.js') && (directCheck || mappedCheck),
+        `${file} ${path}: brak sprawdzenia flag '${features.join(', ')}' na początku handlera`,
       )
     }
   }

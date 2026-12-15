@@ -13,10 +13,19 @@ const groupFeatureRecordGuard = (e) => {
   const feature = lib.featureForCollection(e.collection && e.collection.name)
   if (!feature) return e.next()
   let auth = e.auth || null
+  let info = null
   if (!auth) {
     try {
-      const info = e.requestInfo()
+      info = e.requestInfo()
       auth = (info && info.auth) || null
+    } catch (_err) {
+      auth = null
+    }
+  }
+  // Pobieranie pliku z ?token= nie ustawia e.auth; błędny token zostaje anonimowym żądaniem.
+  if (!auth && info && info.query && info.query.token) {
+    try {
+      auth = $app.findAuthRecordByToken(String(info.query.token), 'file')
     } catch (_err) {
       auth = null
     }
@@ -55,8 +64,9 @@ onRecordEnrich(
     const lib = require(`${__hooks}/lib/groupFeatures.js`)
     const collection = e.record.collection()
     const feature = lib.featureForCollection(collection.name)
-    const auth = (e.requestInfo && e.requestInfo.auth) || null
-    if (feature && lib.isFeatureBlocked($app, auth, feature)) {
+    const info = e.requestInfo || null
+    const auth = (info && info.auth) || null
+    if (feature && lib.isFeatureBlocked($app, auth, feature, info)) {
       const names = []
       const fields = collection.fields
       for (let i = 0; i < fields.length; i++) {

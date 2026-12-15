@@ -7,7 +7,7 @@ import { ensureTestServer } from './_server.mjs'
 import { superToken, uid } from './_auth.mjs'
 
 const DENIED = 'Ta funkcja jest wyłączona dla Twojej grupy.'
-const ALL_WITH_API = ['chat', 'nagrania', 'dysk', 'dokumenty', 'asystent']
+const ALL_WITH_API = ['chat', 'nagrania', 'dysk', 'dokumenty', 'asystent', 'msza', 'tlumacz']
 
 const server = await ensureTestServer({ port: 8132, env: { TZ: 'UTC' } })
 after(() => server.cleanup())
@@ -30,6 +30,26 @@ const api = async (method, path, token, body) => {
   return { status: r.status, body: parsed }
 }
 const isFeatureDenied = (r) => r.status === 403 && r.body?.message === DENIED
+
+const uploadFile = async (path, token, fields, fileField) => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value))
+  form.append(fileField, new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'flagi.pdf')
+  const response = await fetch(base + path, {
+    method: 'POST',
+    headers: { Authorization: token },
+    body: form,
+  })
+  const body = await response.json()
+  assert.equal(response.status, 200, JSON.stringify(body))
+  return body
+}
+
+const fileToken = async (token) => {
+  const response = await api('POST', '/api/files/token', token)
+  assert.equal(response.status, 200, JSON.stringify(response.body))
+  return response.body.token
+}
 
 // Subskrypcja realtime: zwraca status POST /api/realtime (204 = przyjęta).
 const subscribeStatus = async (token, topic) => {
@@ -125,6 +145,42 @@ await makeParticipant(userB, pid, gB)
 const pilgrimA = userA.token
 const pilgrimB = userB.token
 
+const documentWithFile = await uploadFile(
+  '/api/collections/pilgrimage_documents/records',
+  admin,
+  {
+    pilgrimage: pid,
+    name: 'Dokument z plikiem',
+    description: 'Test tokena pliku',
+    is_published: true,
+    sort_order: 1,
+  },
+  'file',
+)
+assert.ok(documentWithFile.file, 'dokument ma zapisany plik')
+
+const rooms = await api(
+  'GET',
+  `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pid}" && group=""`)}`,
+  admin,
+)
+assert.equal(rooms.status, 200, JSON.stringify(rooms.body))
+assert.ok(rooms.body.items?.[0], 'pokój pielgrzymki istnieje')
+const chatWithFile = await uploadFile(
+  '/api/collections/chat_messages/records',
+  admin,
+  {
+    room: rooms.body.items[0].id,
+    pilgrimage: pid,
+    author: userA.id,
+    author_name: 'Jan Testowy',
+    type: 'file',
+    body: '',
+  },
+  'attachments',
+)
+assert.ok(chatWithFile.attachments?.[0], 'wiadomość ma zapisany załącznik')
+
 const link = await api('POST', '/api/collections/drive_links/records', admin, {
   pilgrimage: pid,
   description: 'Zdjęcia',
@@ -157,6 +213,8 @@ const probes = {
     (t) => api('GET', '/api/ordynariat/assistant/search?q=', t),
     (t) => api('POST', '/api/ordynariat/ai/cloudflare/chat', t, {}),
   ],
+  msza: [(t) => api('POST', '/api/ordynariat/ai/cloudflare/transcribe', t, {})],
+  tlumacz: [(t) => api('POST', '/api/ordynariat/ai/cloudflare/ocr', t, {})],
 }
 
 const expectAll = async (who, token, feature, denied, authId) => {
@@ -199,9 +257,28 @@ test('kolekcje rdzeniowe działają dla grupy z wyłączonymi funkcjami', async 
 test('wyłączona tylko jedna funkcja: pozostałe działają', async () => {
   await setFlags(['chat'])
   await expectAll('pielgrzym A', pilgrimA, 'chat', true, userA.id)
-  for (const feature of ['nagrania', 'dysk', 'dokumenty', 'asystent']) {
+  for (const feature of ['nagrania', 'dysk', 'dokumenty', 'asystent', 'msza', 'tlumacz']) {
     await expectAll('pielgrzym A', pilgrimA, feature, false, userA.id)
   }
+})
+
+test('trasy wspólne AI działają, póki choć jedna korzystająca funkcja jest włączona', async () => {
+  await setFlags(['asystent'])
+  for (const [method, path] of [
+    ['GET', '/api/ordynariat/ai/cloudflare/status'],
+    ['POST', '/api/ordynariat/ai/cloudflare/transcribe'],
+    ['POST', '/api/ordynariat/ai/cloudflare/ocr'],
+  ]) {
+    const response = await api(method, path, pilgrimA, method === 'POST' ? {} : undefined)
+    assert.equal(isFeatureDenied(response), false, `${path}: ${JSON.stringify(response.body)}`)
+  }
+
+  await setFlags(['asystent', 'tlumacz'])
+  const stillEnabled = await api('GET', '/api/ordynariat/ai/cloudflare/status', pilgrimA)
+  assert.equal(isFeatureDenied(stillEnabled), false, JSON.stringify(stillEnabled.body))
+  await setFlags(['asystent', 'tlumacz', 'msza'])
+  const denied = await api('GET', '/api/ordynariat/ai/cloudflare/status', pilgrimA)
+  assert.equal(isFeatureDenied(denied), true, JSON.stringify(denied.body))
 })
 
 test('realtime: subskrypcja kolekcji czatu odrzucona dla grupy z wyłączonym czatem', async () => {
@@ -212,6 +289,31 @@ test('realtime: subskrypcja kolekcji czatu odrzucona dla grupy z wyłączonym cz
   assert.equal(b.status, 204, JSON.stringify(b.body))
   const core = await subscribeStatus(pilgrimA, 'groups')
   assert.equal(core.status, 204, 'temat rdzeniowy bez zmian')
+})
+
+test('plik dokumentu pobierany tokenem query respektuje wyłączenie dokumentów', async () => {
+  const token = await fileToken(pilgrimA)
+  const url = `${base}/api/files/pilgrimage_documents/${documentWithFile.id}/${documentWithFile.file}?token=${token}`
+  await setFlags(['dokumenty'])
+  const denied = await fetch(url)
+  const deniedBody = await denied.text()
+  await setFlags([])
+  const allowed = await fetch(url)
+  assert.equal(denied.status, 403, deniedBody)
+  assert.equal(allowed.status, 200, await allowed.text())
+})
+
+test('załącznik czatu pobierany tokenem query respektuje wyłączenie czatu', async () => {
+  const token = await fileToken(pilgrimA)
+  const fileName = chatWithFile.attachments[0]
+  const url = `${base}/api/files/chat_messages/${chatWithFile.id}/${fileName}?token=${token}`
+  await setFlags(['chat'])
+  const denied = await fetch(url)
+  const deniedBody = await denied.text()
+  await setFlags([])
+  const allowed = await fetch(url)
+  assert.equal(denied.status, 403, deniedBody)
+  assert.equal(allowed.status, 200, await allowed.text())
 })
 
 test('expand z kolekcji rdzeniowej nie ujawnia danych wyłączonej funkcji', async () => {
@@ -226,7 +328,9 @@ test('expand z kolekcji rdzeniowej nie ujawnia danych wyłączonej funkcji', asy
   )
   const asA = await api('GET', path, pilgrimA)
   assert.equal(asA.status, 200, JSON.stringify(asA.body))
-  for (const l of asA.body.expand?.drive_links_via_pilgrimage || []) {
+  const linksA = asA.body.expand?.drive_links_via_pilgrimage || []
+  assert.ok(linksA.length > 0, 'expand zawiera link do sprawdzenia ukrycia pól')
+  for (const l of linksA) {
     assert.equal(l.url, undefined, `expand ujawnia link pielgrzymowi A: ${JSON.stringify(l)}`)
     assert.equal(l.description, undefined)
   }

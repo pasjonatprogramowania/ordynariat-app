@@ -29,14 +29,16 @@ var COLLECTION_FEATURES = {
   pilgrimage_documents: 'dokumenty',
 }
 
-// Prefiksy tras własnych (routerAdd). Każdy handler pod tym prefiksem sprawdza flagę sam
-// (isFeatureBlocked na początku), co pilnuje test jednostkowy. Globalny middleware JS
-// (routerUse) zmieniał przydział maszyn JSVM i psuł testowy mailbox OTP.
-// Panel admina (/api/ordynariat/admin/*) celowo poza listą.
+// Trasy wspólne poprzedzają ogólne prefiksy. Handler sprawdza flagę sam na początku,
+// co pilnuje test jednostkowy. Globalny middleware JS (routerUse) zmieniał przydział
+// maszyn JSVM i psuł testowy mailbox OTP. Panel admina celowo poza listą.
 var PATH_FEATURES = [
-  ['/api/ordynariat/chat/', 'chat'],
-  ['/api/ordynariat/assistant/', 'asystent'],
-  ['/api/ordynariat/ai/cloudflare/', 'asystent'],
+  ['/api/ordynariat/ai/cloudflare/status', ['asystent', 'tlumacz', 'msza']],
+  ['/api/ordynariat/ai/cloudflare/transcribe', ['msza']],
+  ['/api/ordynariat/ai/cloudflare/ocr', ['tlumacz']],
+  ['/api/ordynariat/chat/', ['chat']],
+  ['/api/ordynariat/assistant/', ['asystent']],
+  ['/api/ordynariat/ai/cloudflare/', ['asystent']],
 ]
 
 var DENIED_MESSAGE = 'Ta funkcja jest wyłączona dla Twojej grupy.'
@@ -47,13 +49,13 @@ function featureForCollection(name) {
   return Object.prototype.hasOwnProperty.call(COLLECTION_FEATURES, n) ? COLLECTION_FEATURES[n] : ''
 }
 
-/** Funkcja trasy własnej po prefiksie ścieżki; '' = trasa nieobjęta flagami. */
-function featureForPath(path) {
+/** Funkcje korzystające z trasy własnej; [] = trasa nieobjęta flagami. */
+function featuresForPath(path) {
   var p = String(path || '')
   for (var i = 0; i < PATH_FEATURES.length; i++) {
     if (p.indexOf(PATH_FEATURES[i][0]) === 0) return PATH_FEATURES[i][1]
   }
-  return ''
+  return []
 }
 
 /** Temat realtime: `kolekcja`, `kolekcja/idRekordu`, opcjonalnie z `?options=`. */
@@ -84,8 +86,12 @@ function groupIdFor(app, auth) {
  * opiekun — `guardian_group`. Superadmin, admin, superuser, konta techniczne i anonim: [].
  * Brak grupy lub błąd odczytu = [] (ADR-0093: brak danych = funkcja włączona).
  */
-function disabledFeaturesFor(app, auth) {
+function disabledFeaturesFor(app, auth, cache) {
   if (!auth) return []
+  var cacheKey = auth.id ? '__groupFeatures_' + String(auth.id) : ''
+  if (cacheKey && cache && Object.prototype.hasOwnProperty.call(cache, cacheKey)) {
+    return cache[cacheKey]
+  }
   try {
     if (auth.collection().name !== 'users' || auth.getBool('is_superadmin')) return []
     var groupId = groupIdFor(app, auth)
@@ -93,23 +99,36 @@ function disabledFeaturesFor(app, auth) {
     var list = app.findRecordById('groups', groupId).getStringSlice('disabled_features') || []
     var out = []
     for (var i = 0; i < list.length; i++) out.push(String(list[i]))
+    if (cacheKey && cache) cache[cacheKey] = out
     return out
   } catch (_err) {
     return []
   }
 }
 
-function isFeatureBlocked(app, auth, feature) {
+function isFeatureBlocked(app, auth, feature, cache) {
   if (!feature) return false
-  return disabledFeaturesFor(app, auth).indexOf(feature) >= 0
+  return disabledFeaturesFor(app, auth, cache).indexOf(feature) >= 0
+}
+
+/** Trasa wspólna jest zamknięta tylko wtedy, gdy zamknięto wszystkie korzystające z niej funkcje. */
+function isPathBlocked(app, auth, path) {
+  var features = featuresForPath(path)
+  if (!features.length) return false
+  var disabled = disabledFeaturesFor(app, auth)
+  for (var i = 0; i < features.length; i++) {
+    if (disabled.indexOf(features[i]) < 0) return false
+  }
+  return true
 }
 
 module.exports = {
   DENIED_MESSAGE: DENIED_MESSAGE,
   FEATURE_COLLECTIONS: Object.keys(COLLECTION_FEATURES),
   featureForCollection: featureForCollection,
-  featureForPath: featureForPath,
+  featuresForPath: featuresForPath,
   featureForTopic: featureForTopic,
   disabledFeaturesFor: disabledFeaturesFor,
   isFeatureBlocked: isFeatureBlocked,
+  isPathBlocked: isPathBlocked,
 }
