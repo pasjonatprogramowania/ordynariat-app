@@ -324,6 +324,9 @@ let pressStartX = 0
 let pressStartY = 0
 let suppressClickMessageId: string | null = null
 let activePressMessageId: string | null = null
+let pressPointerId: number | null = null
+let pressTouchId: number | null = null
+let pressFromTouch = false
 const swipeMsgId = ref<string | null>(null)
 const swipeOffsetPx = ref(0)
 let swipeRejected = false
@@ -334,6 +337,9 @@ const cancelLongPress = () => {
     pressTimer = null
   }
   activePressMessageId = null
+  pressPointerId = null
+  pressTouchId = null
+  pressFromTouch = false
 }
 
 const resetSwipe = () => {
@@ -347,11 +353,19 @@ onBeforeUnmount(() => {
   resetSwipe()
 })
 
-const startLongPress = (msgId: string, x: number, y: number) => {
+const startLongPress = (
+  msgId: string,
+  x: number,
+  y: number,
+  source: { pointerId: number | null; touchId: number | null; touch: boolean },
+) => {
   if (props.readOnly) return
   if (props.messages.find((m) => m.id === msgId)?.deletedAt) return
   cancelLongPress()
   activePressMessageId = msgId
+  pressPointerId = source.pointerId
+  pressTouchId = source.touchId
+  pressFromTouch = source.touch
   pressStartX = x
   pressStartY = y
   swipeMsgId.value = msgId
@@ -405,26 +419,58 @@ const cancelGesture = () => {
   resetSwipe()
 }
 
+/**
+ * Ruch innego wskaźnika (np. myszy nad przewijaną listą w WebKit) nie może anulować
+ * długiego przytrzymania palcem — liczy się tylko wskaźnik, który rozpoczął gest.
+ */
+const isForeignPointer = (ev: PointerEvent): boolean => {
+  if (ev.pointerType === 'mouse' && pressFromTouch) return true
+  return pressPointerId !== null && ev.pointerId !== pressPointerId
+}
 const onPointerDown = (m: ChatMessage, ev: PointerEvent) => {
-  startLongPress(m.id, ev.clientX, ev.clientY)
+  startLongPress(m.id, ev.clientX, ev.clientY, {
+    pointerId: typeof ev.pointerId === 'number' ? ev.pointerId : null,
+    touchId: null,
+    touch: ev.pointerType === 'touch',
+  })
 }
 const onPointerMove = (ev: PointerEvent) => {
+  if (isForeignPointer(ev)) return
   updateGestureMove(ev.clientX, ev.clientY)
 }
-const onPointerUp = (m: ChatMessage) => {
+const onPointerUp = (m: ChatMessage, ev: PointerEvent) => {
+  if (isForeignPointer(ev)) return
   finishGesture(m)
+}
+const onPointerCancel = (ev: PointerEvent) => {
+  if (isForeignPointer(ev)) return
+  cancelGesture()
 }
 const onTouchStart = (m: ChatMessage, ev: TouchEvent) => {
   const touch = ev.touches[0]
   if (!touch) return
-  startLongPress(m.id, touch.clientX, touch.clientY)
+  // Safari po pointerdown wysyła też touchstart dla tego samego dotyku — nie resetujemy licznika.
+  if (pressTimer !== null && pressFromTouch && pressTouchId === null) return
+  startLongPress(m.id, touch.clientX, touch.clientY, {
+    pointerId: null,
+    touchId: typeof touch.identifier === 'number' ? touch.identifier : null,
+    touch: true,
+  })
 }
 const onTouchMove = (ev: TouchEvent) => {
   const touch = ev.touches[0]
   if (!touch) return
+  if (pressTouchId !== null && touch.identifier !== pressTouchId) return
   updateGestureMove(touch.clientX, touch.clientY)
 }
-const onTouchEnd = (m: ChatMessage) => {
+const onTouchEnd = (m: ChatMessage, ev: TouchEvent) => {
+  if (
+    pressTouchId !== null &&
+    ev.changedTouches &&
+    !Array.from(ev.changedTouches).some((touch) => touch.identifier === pressTouchId)
+  ) {
+    return
+  }
   finishGesture(m)
 }
 
@@ -1321,11 +1367,11 @@ const toggleSystemDetails = (id: string) => {
                   @click="onBubbleClick(m.id, $event)"
                   @pointerdown="(e) => onPointerDown(m, e)"
                   @pointermove="onPointerMove"
-                  @pointerup="() => onPointerUp(m)"
-                  @pointercancel="cancelGesture"
+                  @pointerup="(e) => onPointerUp(m, e)"
+                  @pointercancel="onPointerCancel"
                   @touchstart="(e) => onTouchStart(m, e)"
                   @touchmove="onTouchMove"
-                  @touchend="() => onTouchEnd(m)"
+                  @touchend="(e) => onTouchEnd(m, e)"
                   @touchcancel="cancelGesture"
                 >
                   <div

@@ -89,7 +89,7 @@ export function openPagePath(page: string): { path: string } | { error: string }
 export type TodayPlanOutput =
   | { error: string }
   | {
-      day: { title: string; dayNumber: number }
+      day: { title: string; dayNumber: number; route?: string }
       nextEvent: { title: string; time: string; place?: string } | null
     }
 
@@ -120,7 +120,7 @@ export function todayPlan(
     .filter((e) => e.day === day.id && toMs(e.startsAt) >= now.getTime())
     .sort((a, b) => toMs(a.startsAt) - toMs(b.startsAt))[0]
   return {
-    day: { title: day.title ?? '', dayNumber: day.dayNumber },
+    day: { title: day.title ?? '', dayNumber: day.dayNumber, ...(day.route ? { route: day.route } : {}) },
     nextEvent: next
       ? {
           title: next.title,
@@ -194,7 +194,7 @@ export const findNearbyPointsTool = defineTool<NearbyArgs, NearbyPointsOutput>({
 
 export const todayPlanTool = defineTool<Record<string, never>, TodayPlanOutput>({
   name: TODAY_PLAN_TOOL,
-  description: 'Dzisiejszy dzień planu pielgrzymki i najbliższe wydarzenie. Bez argumentów.',
+  description: 'Dzisiejszy dzień planu pielgrzymki, opis trasy i najbliższe wydarzenie. Bez argumentów.',
   parameters: { type: 'object', properties: {}, additionalProperties: false },
   execute: async () => {
     const library = await loadedLibrary((store) => store.planDays.length === 0)

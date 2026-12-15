@@ -781,6 +781,60 @@ describe('ChatNewDirectDialog', () => {
     delete (window as { cordova?: unknown }).cordova
     wrapper.unmount()
   })
+
+  it('w WebKit nie osadza blob: w iframe PDF (CSP frame-ancestors), pokazuje przyciski otwarcia i pobrania', async () => {
+    const ua = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1',
+      )
+    const wrapper = mount(ChatRoomPanel, {
+      props: {
+        room: sampleRooms[1],
+        roomId: 'r-g1',
+        messages: [
+          {
+            id: 'm-safari',
+            room: 'r-g1',
+            author: 'u-anna',
+            authorName: 'Anna N.',
+            body: '',
+            type: 'file',
+            attachments: ['regulamin_a1b2c3d4e5.pdf'],
+            linkUrls: [],
+            pilgrimage: 'pg1',
+            group: 'g1',
+            dmParticipants: [],
+            mentions: [],
+            created: '2026-08-15T10:05:00Z',
+          },
+        ],
+        reactionsByMessage: {},
+        polls: {},
+        votesByPoll: {},
+        pins: [],
+        currentUserId: 'u-me',
+        isStaff: false,
+        fileUrlResolver: () => 'blob:http://localhost:8080/0d6f4a3e-pdf',
+      },
+      global: {
+        plugins: [Quasar, i18n],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-pdf-actions-btn"]').trigger('click')
+    await wrapper.get('[data-testid="chat-pdf-preview-btn"]').trigger('click')
+    await flushPromises()
+    const pdfDialog = document.body.querySelector('[data-testid="chat-pdf-dialog"]')
+    expect(pdfDialog).not.toBeNull()
+    expect(pdfDialog?.querySelector('iframe')).toBeNull()
+    expect(pdfDialog?.textContent).toContain('Otwórz')
+
+    ua.mockRestore()
+    wrapper.unmount()
+  })
 })
 
 describe('czat: a11y i mobilne cele dotykowe >= 44px', () => {

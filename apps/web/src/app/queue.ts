@@ -17,7 +17,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const invalid = (message: string): Result<never> => fail({ kind: 'validation', message, retryable: false })
 
-const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
   const client = sessionClient
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
@@ -74,6 +76,15 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
       ) {
         return invalid('Nieprawidłowe dane reakcji w kolejce.')
       }
+      // Pierwsza próba online mogła zapisać reakcję, ale nie zdążyć z odpowiedzią —
+      // wtedy ponowienie nie może trafić w unikalny indeks (message, user, emoji).
+      const existing = await client.list<{ id: string }>('chat_reactions', {
+        query: {
+          filter: `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
+          perPage: '1',
+        },
+      })
+      if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
           'chat_reactions',
@@ -165,7 +176,7 @@ const send = async (write: QueuedWrite): Promise<Result<unknown>> => {
   }
 }
 
-export const writeQueue = createWriteQueue(send)
+export const writeQueue = createWriteQueue(sendQueuedWrite)
 
 /**
  * Bramka startu (A-04): kolejka nie może wysłać zapisu przed

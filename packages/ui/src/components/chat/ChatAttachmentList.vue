@@ -214,6 +214,14 @@ const downloadActiveImage = async (): Promise<void> => {
 }
 
 const isCordova = computed(() => isCordovaApp())
+/** WebKit dziedziczy `frame-ancestors 'none'` na dokumenty blob: i blokuje podgląd PDF w iframe. */
+const isWebKit = computed(() => {
+  if (typeof navigator === 'undefined') return false
+  return /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent)
+})
+const pdfFrameBlocked = computed(
+  () => isCordova.value || (isWebKit.value && Boolean(activePdf.value?.url.startsWith('blob:'))),
+)
 
 /**
  * Cordova: WebView nie ma `DownloadListener`, więc link `blob:` (załącznik E2E) nic nie robi.
@@ -717,7 +725,7 @@ onBeforeUnmount(() => {
         </QToolbar>
         <QCardSection class="col q-pa-none">
           <iframe
-            v-if="!isCordova"
+            v-if="!pdfFrameBlocked"
             :src="activePdf.url"
             :title="activePdf.name"
             class="chat-pdf-frame full-width full-height"
@@ -725,8 +733,14 @@ onBeforeUnmount(() => {
           <div v-else class="column items-center justify-center full-height q-pa-lg text-center q-gutter-md">
             <QIcon name="mdi-file-pdf-box" size="64px" color="negative" />
             <div class="text-body1">
-              Podgląd PDF otwiera się w przeglądarce systemowej telefonu. Użyj przycisków „Otwórz” lub
-              „Pobierz” na górze.
+              <template v-if="isCordova"
+                >Podgląd PDF otwiera się w przeglądarce systemowej telefonu. Użyj przycisków „Otwórz” lub
+                „Pobierz” na górze.</template
+              >
+              <template v-else
+                >Podgląd PDF nie jest dostępny w tym oknie na tym urządzeniu. Użyj przycisków „Otwórz” lub
+                „Pobierz” na górze.</template
+              >
             </div>
           </div>
         </QCardSection>

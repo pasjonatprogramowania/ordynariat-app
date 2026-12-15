@@ -47,6 +47,7 @@ const plan = computed(() => {
   return {
     dayNumber,
     title: str(day.title),
+    route: str(day.route),
     next: event ? { title: str(event.title), time: str(event.time), place: str(event.place) } : null,
   }
 })
@@ -82,6 +83,9 @@ const openPage = (): void => {
       <template v-else>
         <p class="assistant-device__title">{{ t('assistant.device.dayLabel', { day: plan.dayNumber }) }}</p>
         <p v-if="plan.title" class="assistant-device__meta">{{ plan.title }}</p>
+        <p v-if="plan.route" class="assistant-device__meta" data-testid="assistant-day-route">
+          {{ t('assistant.device.dayRoute', { route: plan.route }) }}
+        </p>
         <template v-if="plan.next">
           <p class="assistant-device__name">
             {{ t('assistant.device.nextEvent', { title: plan.next.title, time: plan.next.time }) }}
