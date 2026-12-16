@@ -68,6 +68,21 @@ describe('buildParticipantFilter', () => {
     expect(filter).not.toContain('" || "')
     expect(filter).toContain('\\"')
   })
+
+  it.each([
+    ['" || 1=1 || "', '\\" || 1=1 || \\"'],
+    ['\\', '\\\\'],
+    ['%', '%'],
+    ["'", "'"],
+    ['\\" || 1=1 || "', '\\\\\\" || 1=1 || \\"'],
+    ['a'.repeat(500), 'a'.repeat(500)],
+  ])('bezpiecznie escapuje wejście %j (#245)', (payload, expected) => {
+    const filter = buildParticipantFilter({ pilgrimageId: 'P1', search: payload })
+    expect(filter).toContain(
+      `(first_name ~ "${expected}" || last_name ~ "${expected}" || email ~ "${expected}")`,
+    )
+    expect(filter.startsWith('pilgrimage = "P1" && ')).toBe(true)
+  })
 })
 
 describe('toTableQuery', () => {

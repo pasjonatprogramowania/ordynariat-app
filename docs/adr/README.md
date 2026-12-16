@@ -144,6 +144,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0095](0095-egzekwowanie-flag-funkcji-grupy-w-api.md) | Egzekwowanie flag funkcji grupy w API (hooki zamiast reguł kolekcji) | Proponowany | 2026-12-15 |
 | [0096](0096-asystent-pogoda-trasa-geokodowanie.md) | Asystent: pogoda, trasa i geokodowanie przez zewnętrzne usługi | Zatwierdzony | 2026-12-15 |
 | [0097](0097-kod-logowania-generowany-przez-personel.md) | Kod logowania generowany przez personel | Zatwierdzony | 2026-12-15 |
+| [0098](0098-lustro-modeli-r2-i-fallback-workers-ai.md) | Lustro modeli na Cloudflare R2 i fallback inferencji Workers AI | Zatwierdzony | 2026-12-15 |
 | [0099](0099-tryb-rozmowy-stt-w-chmurze.md) | Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper) | Zatwierdzony | 2026-12-15 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
