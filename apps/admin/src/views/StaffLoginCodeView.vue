@@ -37,7 +37,7 @@ const generated = ref<StaffLoginCode | null>(null)
 const generating = ref(false)
 
 /** Escapowanie cudzysłowu w filtrze PocketBase. */
-const esc = (value: string): string => value.replace(/"/g, '\\"')
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 const loadPeople = async (): Promise<void> => {
   error.value = ''
