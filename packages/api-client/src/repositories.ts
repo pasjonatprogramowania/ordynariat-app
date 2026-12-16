@@ -1488,7 +1488,7 @@ export class PushSubscriptionsRepository extends BaseRepository {
     const found = await this.listRecords(COLLECTIONS.pushSubscriptions, toPushSubscription, {
       page: 1,
       perPage: 50,
-      filter: `endpoint = "${endpoint.replace(/"/g, '\\"')}"`,
+      filter: `endpoint = "${escapeFilterValue(endpoint)}"`,
     })
     if (!found.ok) return found
     for (const subscription of found.data) {
@@ -1514,7 +1514,7 @@ export class PushSubscriptionsRepository extends BaseRepository {
     const result = await this.listRecords(COLLECTIONS.pushSubscriptions, toPushSubscription, {
       page: 1,
       perPage: 1,
-      filter: `endpoint = "${endpoint.replace(/"/g, '\\"')}"`,
+      filter: `endpoint = "${escapeFilterValue(endpoint)}"`,
     })
     if (!result.ok) return result
     return ok(result.data[0] ?? null)
