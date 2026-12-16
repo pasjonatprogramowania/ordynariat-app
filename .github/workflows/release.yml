@@ -120,6 +120,7 @@ jobs:
             PB_SHA256=1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
             VITE_PB_URL=${{ vars.VITE_PB_URL }}
             VITE_BASE_PATH=/admin/
+            VITE_MODEL_MIRROR_URL=${{ matrix.name == 'web' && vars.VITE_MODEL_MIRROR_URL || '' }}
 
       # Skan podatności blokuje publikację przy HIGH/CRITICAL (exit-code 1).
       # image-ref to lokalny ID obrazu — nie ma jeszcze czego szukać w rejestrze.

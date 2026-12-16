@@ -903,3 +903,65 @@ push i usuwania gałęzi, Do not allow bypassing. Wyjątek: pierwszy commit
 inicjalizujący repozytorium, wykonany przez właściciela. Zmiana nazwy joba bez
 aktualizacji tej listy cicho znosi bramkę — pilnuje tego
 tests/unit/ci/branch-protection.test.mjs.
+
+## 15. Lustro modeli na Cloudflare R2 i fallback Workers AI (ADR-0098)
+
+> Zweryfikowano: 2026-12-15 · 70a3ec7 · utrzymujący system (skrypt i konfiguracja przygotowane, nieuruchomione na Cloudflare)
+
+Pliki modeli mogą być serwowane z Cloudflare R2 przez custom domain (ADR-0098).
+Bez `VITE_MODEL_MIRROR_URL` nadal działa dotychczasowe lustro `/models` z ADR-0082 —
+zmienna jest opcjonalna i pusta nie zmienia zachowania aplikacji.
+
+### 15.1 Przygotowanie R2 i wgranie lustra
+
+1. Utwórz bucket R2 (np. `ordynariat-models`) i podepnij do niego custom domain
+   (np. `models.example.org`). Domena `r2.dev` jest tylko do testów (rate limit).
+2. Skonfiguruj CORS bucketa: dozwolone origin aplikacji, metody `GET` i `HEAD`,
+   dozwolony nagłówek `Range`, odsłonięte nagłówki `Content-Range`, `Accept-Ranges`,
+   `Content-Length`, `ETag`, `Content-Type`.
+3. Zaloguj wranglera (`npx wrangler login`) albo ustaw `CLOUDFLARE_API_TOKEN` tylko w
+   środowisku użytkownika. **Nie zapisuj tokenu w repozytorium ani w `.env` wgrywanym do repo.**
+4. Upewnij się, że `infra/models/data/` jest pełne (np. `docker compose up -d models`),
+   a potem przejrzyj i wykonaj wgranie obecnego lustra:
+
+   ```bash
+   node infra/scripts/sync-models-r2.mjs --bucket ordynariat-models --dry-run
+   node infra/scripts/sync-models-r2.mjs --bucket ordynariat-models
+   # opcjonalny prefiks kluczy (wtedy VITE_MODEL_MIRROR_URL=https://models.example.org/models):
+   node infra/scripts/sync-models-r2.mjs --bucket ordynariat-models --prefix models
+   ```
+
+   Skrypt czyta `infra/models/manifest.txt` i wgrywa pliki z `infra/models/data/` przez
+   `wrangler r2 object put <bucket>/<repo>/<plik> --file <plik> --remote --content-type <typ>
+   --cache-control "public, max-age=31536000, immutable"`. Brakujące lokalnie pliki pomija
+   z ostrzeżeniem. Kolejność i klucze odpowiadają ścieżkom `/models/<repo>/<plik>` oraz
+   `/models/<repo>@<rewizja>/<plik>` (ADR-0082).
+5. Sprawdź pobieranie z R2 (pełny plik i zakres Range):
+
+   ```bash
+   curl -sI https://models.example.org/onnx-community/Qwen3-0.6B-ONNX/config.json
+   curl -s -r 0-1023 -o /dev/null -w '%{http_code}\n' \
+     https://models.example.org/onnx-community/Qwen3-0.6B-ONNX/onnx/model_q4f16.onnx
+   ```
+
+   Oczekiwane: `200`/`206`, `Cache-Control: public, max-age=31536000, immutable`
+   oraz nagłówki CORS dla originu aplikacji.
+6. W `.env` (lokalnie) lub GitHub Variables (release) ustaw:
+   - `VITE_MODEL_MIRROR_URL=https://models.example.org` — adres lustra w buildzie web,
+   - `MODEL_MIRROR_ORIGIN=https://models.example.org` — origin dopisywany do `connect-src`
+     CSP w Caddy. Meta CSP w buildzie web dodaje origin automatycznie z `VITE_MODEL_MIRROR_URL`.
+   Przebuduj obraz aplikacji web. Puste wartości przywracają `/models` na własnym serwerze.
+7. Pamiętaj o limicie cache CDN Free: **512 MB na plik**. Większe pliki (np. standard
+   ok. 570 MB, Mały ok. 1,03 GB, Średni ok. 1,17 GB) są serwowane bezpośrednio z R2 bez
+   cache edge — R2 nadal obsługuje Range i ma darmowy egress.
+8. Po zmianie manifestu ponów `sync-models-r2.mjs`. Stare obiekty w buckecie można usunąć
+   przez `npx wrangler r2 object delete <bucket>/<klucz> --remote`.
+
+### 15.2 Fallback inferencji Workers AI
+
+Asystent odpowiada lokalnym modelem; gdy guard pamięci/WebGPU uzna go za niedostępny lub
+za słaby, a Cloudflare AI jest włączone w panelu admina (konfiguracja i klucz z ADR-0080),
+klient używa istniejących tras `/api/ordynariat/ai/cloudflare/status` i `/chat` przez proxy
+PocketBase. Gdy chmura jest wyłączona w panelu admina, użytkownik widzi komunikat i zostaje
+przy modelu lokalnym. Żadnych nowych sekretów ani wdrożeń Cloudflare nie wymaga ten krok;
+DPA/SCC z Cloudflare trzeba potwierdzić przed produkcją ([rodo.md](rodo.md)).
