@@ -81,8 +81,8 @@ const actionFilter = ref<AccessLogAction | null>(null)
 const dateFrom = ref('')
 const dateTo = ref('')
 
-/** Escapowanie cudzysłowu w filtrze PocketBase. */
-const esc = (value: string): string => value.replace(/"/g, '\\"')
+/** Escapowanie backslashu i cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 /** Filtr PocketBase: pielgrzymka + akcja + zakres dat (`created >= ... && created <= ...`). */
 const buildFilter = (): string => {

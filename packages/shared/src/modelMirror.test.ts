@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickModelSource, toMirrorUrl } from './modelMirror'
+import { pickModelSource, resolveModelMirrorBase, toMirrorUrl } from './modelMirror'
 
 describe('lustro modeli (ADR-0082)', () => {
   const mirror = 'https://pielgrzym.example.org/models'
@@ -72,6 +72,35 @@ describe('lustro modeli (ADR-0082)', () => {
         'Europe/Warsaw',
       ),
     ).toBe('hf')
+  })
+
+  it('resolveModelMirrorBase: pusta zmienna zostawia dotychczasowy adres /models', () => {
+    expect(resolveModelMirrorBase(undefined, 'https://pielgrzym.example.org')).toBe(
+      'https://pielgrzym.example.org/models',
+    )
+    expect(resolveModelMirrorBase('   ', 'https://pielgrzym.example.org')).toBe(
+      'https://pielgrzym.example.org/models',
+    )
+  })
+
+  it('resolveModelMirrorBase: VITE_MODEL_MIRROR_URL wygrywa z lokalnym lustrem (R2, ADR-0098)', () => {
+    expect(resolveModelMirrorBase('https://models.example.org/', 'https://pielgrzym.example.org')).toBe(
+      'https://models.example.org',
+    )
+    expect(
+      resolveModelMirrorBase('https://models.example.org/models/', 'https://pielgrzym.example.org'),
+    ).toBe('https://models.example.org/models')
+  })
+
+  it('resolveModelMirrorBase: niepoprawny adres wraca do lokalnego lustra, brak origin daje null', () => {
+    expect(resolveModelMirrorBase('ftp://models.example.org', 'https://pielgrzym.example.org')).toBe(
+      'https://pielgrzym.example.org/models',
+    )
+    expect(resolveModelMirrorBase('nie-adres', 'https://pielgrzym.example.org')).toBe(
+      'https://pielgrzym.example.org/models',
+    )
+    expect(resolveModelMirrorBase('', 'null')).toBeNull()
+    expect(resolveModelMirrorBase('', undefined)).toBeNull()
   })
 
   it('remis (różnica < 20 %): lokalizacja w Europie wybiera lustro, poza Europą Hugging Face', () => {

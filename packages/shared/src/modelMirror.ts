@@ -3,6 +3,35 @@
 /** Ścieżka lustra na serwerze aplikacji. */
 export const MODEL_MIRROR_PATH = '/models'
 
+/**
+ * Adres lustra modeli: `VITE_MODEL_MIRROR_URL` (np. Cloudflare R2, ADR-0098), a gdy pusta —
+ * dotychczasowe lustro na własnym serwerze (`<origin>/models`, ADR-0082). `null` = brak źródła.
+ */
+export function resolveModelMirrorBase(
+  configured: string | undefined,
+  pageOrigin: string | undefined,
+  path: string = MODEL_MIRROR_PATH,
+): string | null {
+  const raw = (configured ?? '').trim().replace(/\/+$/, '')
+  if (raw) {
+    try {
+      const url = new URL(raw)
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.search && !url.hash) return raw
+    } catch {
+      // Nieprawidłowy adres w zmiennej — zostaje dotychczasowe lustro.
+    }
+  }
+  const origin = (pageOrigin ?? '').trim()
+  if (!origin || origin === 'null') return null
+  try {
+    const url = new URL(origin)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    return `${url.origin}${path}`
+  } catch {
+    return null
+  }
+}
+
 /** Plik używany do pomiaru prędkości: duży, w manifeście lustra i potrzebny i tak (weryfikator/asystent). */
 export const MODEL_MIRROR_PROBE = {
   repo: 'onnx-community/Qwen3-0.6B-ONNX',

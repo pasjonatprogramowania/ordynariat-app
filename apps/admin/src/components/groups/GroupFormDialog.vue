@@ -53,8 +53,8 @@ const guardianOptions = computed(() =>
 )
 const selectedGuardian = computed(() => guardians.value.find((user) => user.id === guardianId.value) ?? null)
 
-/** Escapowanie cudzysłowu w filtrze PocketBase. */
-const esc = (value: string): string => value.replace(/"/g, '\\"')
+/** Escapowanie backslashu i cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 const loadGuardians = async (): Promise<void> => {
   if (!props.pilgrimageId) {

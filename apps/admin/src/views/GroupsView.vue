@@ -34,8 +34,8 @@ const session = useAdminSessionStore()
 const canEdit = computed(() => session.canEdit)
 const guardianGroupId = computed(() => session.user?.guardianGroup ?? null)
 
-/** Escapowanie cudzysłowu w filtrze PocketBase. */
-const esc = (value: string): string => value.replace(/"/g, '\\"')
+/** Escapowanie backslashu i cudzysłowu w filtrze PocketBase. */
+const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
