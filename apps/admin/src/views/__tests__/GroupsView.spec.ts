@@ -43,6 +43,13 @@ const { contextState, repos } = vi.hoisted(() => ({
     users: {
       listPage: vi.fn().mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } }),
     },
+    // GroupFeaturesDialog (#582) wczytuje pozycje danych grupy po otwarciu.
+    driveLinks: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+    recordings: { listCategories: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+    news: {
+      listPage: vi.fn().mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } }),
+    },
+    planDays: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
   },
 }))
 

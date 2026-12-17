@@ -20,7 +20,7 @@ import {
   Quasar,
 } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Group } from '@ordynariat/shared'
 import GroupFeaturesDialog from '../GroupFeaturesDialog.vue'
 
@@ -97,6 +97,20 @@ const group: Group = {
   disabledFeatures: ['msza'],
   updatedAt: '2026-12-14 10:00:00.000Z',
 }
+
+// q-expansion-item animuje przez el.animate(); happy-dom odrzuca `finished` anulowanej
+// animacji (AbortError) przy odmontowaniu, co Vitest liczy jako nieobsłużony błąd.
+const nativeAnimate = Element.prototype.animate
+beforeAll(() => {
+  Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
+    const animation = nativeAnimate.apply(this, args)
+    animation.finished.catch(() => undefined)
+    return animation
+  }
+})
+afterAll(() => {
+  Element.prototype.animate = nativeAnimate
+})
 
 const mountDialog = () =>
   mount(GroupFeaturesDialog, {

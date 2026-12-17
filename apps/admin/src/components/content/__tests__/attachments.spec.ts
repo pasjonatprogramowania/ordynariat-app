@@ -58,6 +58,10 @@ vi.mock('@/stores/adminSession', () => {
     people: {
       list: async () => ({ ok: true as const, data: [] }),
     },
+    // NewsFormDialog (#582) wczytuje grupy do wyboru odbiorców.
+    groups: {
+      list: async () => ({ ok: true as const, data: [] }),
+    },
   }
   return {
     useAdminSessionStore: () => ({ repos }),
