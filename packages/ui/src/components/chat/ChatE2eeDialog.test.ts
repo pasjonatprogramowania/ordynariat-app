@@ -30,7 +30,7 @@ describe('ChatE2eeDialog', () => {
     await flushPromises()
 
     expect(isOpen(wrapper)).toBe(true)
-    expect(wrapper.get('[data-testid="e2ee-code-input"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-code-input"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -51,7 +51,7 @@ describe('ChatE2eeDialog', () => {
     await flushPromises()
 
     expect(isOpen(wrapper)).toBe(true)
-    expect(wrapper.get('[data-testid="e2ee-reset"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-reset"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
