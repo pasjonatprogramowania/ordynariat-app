@@ -114,7 +114,9 @@ export interface FretWindow {
  */
 export const fitFretWindow = (fingers: Finger[], barres: Barre[], frets: number): FretWindow => {
   const used = [
-    ...fingers.map((finger) => finger[1]).filter((fret): fret is number => typeof fret === 'number' && fret > 0),
+    ...fingers
+      .map((finger) => finger[1])
+      .filter((fret): fret is number => typeof fret === 'number' && fret > 0),
     ...barres.map((barre) => barre.fret),
   ]
   if (!used.length || Math.max(...used) <= frets) return { fingers, barres, position: 1 }
