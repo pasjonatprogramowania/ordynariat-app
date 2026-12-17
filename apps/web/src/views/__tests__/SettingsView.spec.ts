@@ -67,13 +67,13 @@ describe('SettingsView - wysokość mapy (#366)', () => {
     wrapper.unmount()
   })
 
-  it('"Przywróć 60%" ustawia 60%', async () => {
+  it('"Przywróć 50%" ustawia 50%', async () => {
     useUiStore().setMapHeight(85)
     const wrapper = await mountSettings()
 
     await wrapper.find('[data-testid="map-height-reset"]').trigger('click')
 
-    expect(useUiStore().mapHeight).toBe(60)
+    expect(useUiStore().mapHeight).toBe(50)
     wrapper.unmount()
   })
 

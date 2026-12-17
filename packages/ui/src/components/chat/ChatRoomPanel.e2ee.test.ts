@@ -36,6 +36,7 @@ const mountPanel = (
   messages: ChatMessage[],
   e2eeState?: 'ready' | 'waiting' | 'offline_no_key' | 'no_access',
   fileDecryptor?: ChatFileDecryptor,
+  extraProps: Record<string, unknown> = {},
 ) =>
   mount(ChatRoomPanel, {
     props: {
@@ -50,6 +51,7 @@ const mountPanel = (
       e2eeState,
       fileDecryptor,
       fileUrlResolver: (m, f) => `/api/files/chat_messages/${m.id}/${f}`,
+      ...extraProps,
     },
     global: {
       plugins: [Quasar, i18n],
@@ -73,6 +75,30 @@ describe('ChatRoomPanel - szyfrowanie end-to-end (ADR-0060)', () => {
     const wrapper = mountPanel([], state)
     await flushPromises()
     expect(wrapper.get('[data-testid="chat-e2ee-note"]').text()).toContain(text)
+  })
+
+  it('needs_recovery: pasek z akcjami przywrócenia i resetu zamiast mylącego „czekam na klucz"', async () => {
+    const wrapper = mountPanel([], 'waiting', undefined, { e2eeNeedsRecovery: true })
+    await flushPromises()
+
+    const banner = wrapper.get('[data-testid="e2ee-recovery-banner"]')
+    expect(banner.text()).toContain('Historia szyfrowana jest niedostępna na tym urządzeniu')
+    const recover = wrapper.get('[data-testid="e2ee-recover-open"]')
+    const reset = wrapper.get('[data-testid="e2ee-reset-open"]')
+    expect(recover.attributes('style')).toContain('44px')
+    expect(reset.attributes('style')).toContain('44px')
+    expect(wrapper.find('[data-testid="chat-e2ee-note"]').exists()).toBe(false)
+
+    await recover.trigger('click')
+    await reset.trigger('click')
+    expect(wrapper.emitted('e2eeRecover')).toHaveLength(1)
+    expect(wrapper.emitted('e2eeReset')).toHaveLength(1)
+  })
+
+  it('bez needs_recovery pasek przywracania się nie pokazuje', async () => {
+    const wrapper = mountPanel([], 'waiting')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="e2ee-recovery-banner"]').exists()).toBe(false)
   })
 
   it('wiadomość z szyfrogramem bez odszyfrowanej treści jest oznaczona jako zablokowana', async () => {

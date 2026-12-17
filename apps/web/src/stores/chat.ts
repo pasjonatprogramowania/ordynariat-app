@@ -1077,12 +1077,16 @@ export const useChatStore = defineStore('chat', () => {
     resetState,
     e2eeIdentity: e2ee.identity,
     e2eeRecoveryCode: e2ee.recoveryCode,
+    e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,
     e2eeBusy: e2ee.busy,
     e2eeError: e2ee.error,
     ensureE2eeRoom: e2ee.ensureRoom,
     recoverE2ee: e2ee.recover,
     resetE2eeIdentity: e2ee.resetIdentity,
+    requestE2eeRecovery: e2ee.requestRecovery,
+    requestE2eeReset: e2ee.requestReset,
+    closeE2eeRecoveryDialog: e2ee.closeRecoveryDialog,
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
   }
 })

@@ -70,4 +70,29 @@ test.describe('Śpiewnik', () => {
       /\/spiewnik\/nie-ma-problemu/,
     )
   })
+
+  test('mobile 360 i 390: ikony +20% bez poziomego przewijania', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 800 })
+    await page.goto('/spiewnik/nie-ma-problemu')
+    await expect(page.getByRole('heading', { name: 'Nie ma problemu' })).toBeVisible({
+      timeout: 15_000,
+    })
+    const icon = page.locator('.utd-song-view .q-btn .q-icon').first()
+    const desktop = (await icon.boundingBox())?.width ?? 0
+    expect(desktop).toBeGreaterThan(0)
+
+    for (const [width, height] of [
+      [360, 640],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThan(desktop)
+
+      const mobile = (await icon.boundingBox())?.width ?? 0
+      expect(mobile / desktop, `${width}px: ${mobile}px / ${desktop}px`).toBeGreaterThanOrEqual(1.19)
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow, `${width}px: poziomy overflow`).toBeLessThanOrEqual(0)
+    }
+  })
 })

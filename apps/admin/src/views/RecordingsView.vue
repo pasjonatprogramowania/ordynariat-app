@@ -491,7 +491,7 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <div class="row q-col-gutter-lg">
+    <div class="row q-col-gutter-md">
       <section class="col-12 col-md-4">
         <h2 class="text-subtitle1 text-weight-bold q-mb-sm">{{ t('recordings.categories') }}</h2>
         <p v-if="!loading && categories.length === 0" class="text-body2 text-grey-7">
@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
             no-caps
             color="primary"
             icon="mdi-swap-vertical"
-            class="touch-target"
+            class="touch-target recordings-reorder-button"
             :label="t('reorder.button')"
             data-testid="admin-recordings-reorder-open"
             @click="recordingsReorderOpen = true"
@@ -926,6 +926,14 @@ onBeforeUnmount(() => {
   min-height: 44px;
 }
 
+/* Telefon (#575): mniejszy padding w poziomie przycisku zmiany kolejności, strefa dotyku 44×44 zostaje. */
+@media (max-width: 1023.98px) {
+  .recordings-reorder-button {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
 .recording-error {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -936,8 +944,12 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
+/* Długa nazwa kategorii łamie się w przycisku zamiast rozpychać listę (#575). */
 .category-select :deep(.q-btn__content) {
   justify-content: flex-start;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 </style>
