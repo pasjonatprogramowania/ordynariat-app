@@ -3,7 +3,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
-import { adminToken, createRecord, makePilgrimage, slug, uid } from './_helpers.mjs'
+import { adminToken, createRecord, makePilgrimage, slug } from './_helpers.mjs'
 
 const server = await ensureTestServer({ port: 8091 })
 after(() => server.cleanup())
