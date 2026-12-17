@@ -140,8 +140,8 @@ describe('PrayersView', () => {
     await wrapper.get('input').setValue('ojcze')
     await flushPromises()
 
-    expect(wrapper.get('.utd-search-field').exists()).toBe(true)
-    expect(wrapper.get('.utd-search-field .q-field__focusable-action').exists()).toBe(true)
+    expect(wrapper.find('.utd-search-field').exists()).toBe(true)
+    expect(wrapper.find('.utd-search-field .q-field__focusable-action').exists()).toBe(true)
 
     const css = readFileSync(surfacesCssPath ?? '', 'utf8')
     // Ikona 16 px zamiast 24 px, ale 44×44 px obszaru dotyku zostaje (AGENTS § 14).

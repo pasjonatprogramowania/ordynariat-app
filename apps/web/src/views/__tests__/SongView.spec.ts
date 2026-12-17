@@ -431,7 +431,7 @@ describe('SongView', () => {
   it('na telefonie ikony przycisków rosną o 20% (issue #573)', async () => {
     const { wrapper } = await mountSongView()
 
-    expect(wrapper.get('.utd-song-view').exists()).toBe(true)
+    expect(wrapper.find('.utd-song-view').exists()).toBe(true)
     expect(songViewStyles).toMatch(/@media \(max-width: 599\.98px\)/)
     // 1.715em to domyślny rozmiar ikony Quasara w q-btn; 1.2 = +20%.
     expect(songViewStyles).toMatch(
