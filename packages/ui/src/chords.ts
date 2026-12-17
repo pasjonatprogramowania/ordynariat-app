@@ -132,6 +132,11 @@ const UKULELE_SHAPES: Readonly<Record<string, UkuleleShape>> = {
   'G#': ukulele('1343'),
   'A#': ukulele('3211'),
   'D#': ukulele('3331'),
+  // Transponowane molle z katalogu pieśni (issue #573).
+  'C#m': ukulele('1104'),
+  'F#m': ukulele('2120'),
+  Gm: ukulele('0231'),
+  Cm: ukulele('0333'),
 }
 
 /** Chwyt ukulele dla akordu; `null`, gdy nie ma go w słowniku. */

@@ -110,6 +110,30 @@ describe('seed — fikstura i walidacja (bez serwera)', () => {
     }
   })
 
+  it('każdy akord fikstury renderuje się po normalizacji (tak jak w SongView)', async () => {
+    const { CHORD_DICTIONARY } = await import('@ordynariat/shared')
+    const { describeChord, normalizePolishChord } = await import('../../../packages/ui/src/chords.js')
+    // SongView dodaje do słownika znormalizowane nazwy kluczy (`e` → `Em`, `h` → `Bm`).
+    const names = new Set<string>()
+    for (const chord of Object.keys(CHORD_DICTIONARY)) {
+      names.add(chord)
+      const name = describeChord(chord)?.name
+      if (name) names.add(name)
+    }
+    const fixture = loadFixture() as {
+      songs: Array<{ slug: string; lines: Array<{ chords: string }> }>
+    }
+    for (const song of fixture.songs) {
+      for (const line of song.lines) {
+        for (const symbol of line.chords.split(/\s+/).filter(Boolean)) {
+          const normalized = normalizePolishChord(symbol)
+          expect(normalized, `${song.slug}: ${symbol} nie normalizuje się`).not.toBeNull()
+          expect(names.has(normalized ?? ''), `${song.slug}: ${symbol} → ${normalized}`).toBe(true)
+        }
+      }
+    }
+  })
+
   it('fikstura nie zawiera danych osobowych (tylko example.com, brak PESEL-i)', () => {
     const raw = readFileSync(FIXTURE_PATH, 'utf8')
     const emails = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) ?? []
