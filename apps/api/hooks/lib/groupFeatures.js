@@ -32,13 +32,11 @@ var COLLECTION_FEATURES = {
 // Trasy wspólne poprzedzają ogólne prefiksy. Handler sprawdza flagę sam na początku,
 // co pilnuje test jednostkowy. Globalny middleware JS (routerUse) zmieniał przydział
 // maszyn JSVM i psuł testowy mailbox OTP. Panel admina celowo poza listą.
+// Trasy AI Cloudflare (ADR-0080) nie należą już do żadnej funkcji pielgrzyma (ADR-0105).
 var PATH_FEATURES = [
-  ['/api/ordynariat/ai/cloudflare/status', ['asystent', 'tlumacz', 'msza']],
-  ['/api/ordynariat/ai/cloudflare/transcribe', ['msza', 'tlumacz']],
-  ['/api/ordynariat/ai/cloudflare/ocr', ['tlumacz']],
   ['/api/ordynariat/chat/', ['chat']],
-  ['/api/ordynariat/assistant/', ['asystent']],
-  ['/api/ordynariat/ai/cloudflare/', ['asystent']],
+  // Bilet słuchacza transmisji mszy (ADR-0105); trasy nadawcy i Icecasta nie należą do funkcji pielgrzyma.
+  ['/api/ordynariat/live-mass/ticket', ['msza']],
 ]
 
 var DENIED_MESSAGE = 'Ta funkcja jest wyłączona dla Twojej grupy.'

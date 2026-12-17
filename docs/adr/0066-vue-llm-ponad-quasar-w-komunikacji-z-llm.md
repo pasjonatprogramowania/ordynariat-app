@@ -1,6 +1,6 @@
 # ADR-0066: vue-llm ponad Quasarem w komunikacji z modelami językowymi
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-05
 - **Decydenci:** właściciel produktu (pasjonatprogramowania) — zatwierdzenie przez merge PR
 - **Dotyczy:** [ADR-0015](0015-quasar-zamiast-vuetify.md) (zakres wyjątku), [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) (UI asystenta), `apps/web/src/features/assistant/`, `packages/ui`

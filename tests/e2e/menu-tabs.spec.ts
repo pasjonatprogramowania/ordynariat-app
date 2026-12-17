@@ -20,37 +20,37 @@ test.use({ viewport: { width: 390, height: 844 } })
 test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
   test('ukrycie w Ustawieniach znika z szuflady i zostaje po przeładowaniu', async ({ page }) => {
     await page.goto('/ustawienia')
-    await menuToggle(page, 'tlumacz').click()
-    await expect(menuToggle(page, 'tlumacz')).toHaveAttribute('aria-checked', 'false')
+    await menuToggle(page, 'msza').click()
+    await expect(menuToggle(page, 'msza')).toHaveAttribute('aria-checked', 'false')
 
     await openMenu(page)
-    await expect(drawer(page).getByTestId('nav-translator')).toHaveCount(0)
+    await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(0)
 
     await page.reload()
     await openMenu(page)
-    await expect(drawer(page).getByTestId('nav-translator')).toHaveCount(0)
+    await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(0)
   })
 
   test('zakładka przypięta na pasku zostaje na pasku, mimo ukrycia w szufladzie', async ({ page }) => {
     await page.goto('/ustawienia')
-    await page.getByTestId('settings-bottom-nav-tlumacz').click()
-    await expect(page.getByTestId('bottom-nav-tlumacz')).toBeVisible()
+    await page.getByTestId('settings-bottom-nav-msza').click()
+    await expect(page.getByTestId('bottom-nav-msza')).toBeVisible()
 
-    await menuToggle(page, 'tlumacz').click()
+    await menuToggle(page, 'msza').click()
     await openMenu(page)
-    await expect(drawer(page).getByTestId('nav-translator')).toHaveCount(0)
-    await expect(page.getByTestId('bottom-nav-tlumacz')).toBeVisible()
+    await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(0)
+    await expect(page.getByTestId('bottom-nav-msza')).toBeVisible()
   })
 
   test('zakładka ukryta w szufladzie otwiera się po bezpośrednim adresie', async ({ page }) => {
     await page.goto('/ustawienia')
-    await menuToggle(page, 'tlumacz').click()
-    await expect(menuToggle(page, 'tlumacz')).toHaveAttribute('aria-checked', 'false')
+    await menuToggle(page, 'msza').click()
+    await expect(menuToggle(page, 'msza')).toHaveAttribute('aria-checked', 'false')
 
-    await page.goto('/tlumacz')
-    await expect(page).toHaveURL(/\/tlumacz$/)
+    await page.goto('/msza')
+    await expect(page).toHaveURL(/\/msza$/)
     // Sam URL nie dowodzi działania trasy (catch-all też zostawia adres): sprawdzamy widok tłumacza.
-    await expect(page.getByTestId('translator-models-card')).toBeVisible()
+    await expect(page.getByTestId('live-mass-status')).toBeVisible()
   })
 
   test('strzałka w dół zmienia kolejność w szufladzie od razu', async ({ page }) => {
@@ -93,23 +93,23 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
 
   test('przywróć domyślne menu przywraca kolejność i widoczność', async ({ page }) => {
     await page.goto('/ustawienia')
-    await menuToggle(page, 'tlumacz').click()
+    await menuToggle(page, 'msza').click()
     await page.getByTestId('reorder-down-zapis').click()
 
     await page.getByTestId('settings-menu-reset').click()
-    await expect(menuToggle(page, 'tlumacz')).toHaveAttribute('aria-checked', 'true')
+    await expect(menuToggle(page, 'msza')).toHaveAttribute('aria-checked', 'true')
 
     await openMenu(page)
     await expect(drawerFirstItem(page)).toContainText('Zapisz się')
-    await expect(drawer(page).getByTestId('nav-translator')).toHaveCount(1)
+    await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(1)
   })
 
   test('przełącznik, uchwyt i strzałki mają strefę dotyku co najmniej 44 px', async ({ page }) => {
     await page.goto('/ustawienia')
-    const row = page.locator('.q-item', { has: menuToggle(page, 'tlumacz') })
+    const row = page.locator('.q-item', { has: menuToggle(page, 'msza') })
     expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
 
-    for (const testId of ['reorder-handle-zapis', 'reorder-up-tlumacz', 'reorder-down-tlumacz']) {
+    for (const testId of ['reorder-handle-zapis', 'reorder-up-msza', 'reorder-down-msza']) {
       const box = await page.getByTestId(testId).boundingBox()
       expect(box?.width ?? 0, testId).toBeGreaterThanOrEqual(44)
       expect(box?.height ?? 0, testId).toBeGreaterThanOrEqual(44)
@@ -119,7 +119,7 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
   test('na 360 px sekcja Menu nie powoduje poziomego przewijania strony', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 })
     await page.goto('/ustawienia')
-    await expect(menuToggle(page, 'tlumacz')).toBeVisible()
+    await expect(menuToggle(page, 'msza')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 })

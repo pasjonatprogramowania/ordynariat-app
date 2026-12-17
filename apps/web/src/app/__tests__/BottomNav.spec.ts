@@ -110,12 +110,12 @@ describe('BottomNav', () => {
 
   it('pokazuje zakładkę przypiętą w ustawieniach bez przeładowania strony', async () => {
     const wrapper = await mountNav()
-    expect(labelsOf(wrapper)).not.toContain(pl.nav.translator)
+    expect(labelsOf(wrapper)).not.toContain(pl.nav.documents)
 
     const store = usePinnedTabsStore()
-    // Plan jest przypięty domyślnie, więc to odpięcie zwalnia miejsce pod Tłumacza.
+    // Plan jest przypięty domyślnie, więc to odpięcie zwalnia miejsce pod Dokumenty.
     expect(store.togglePin('plan')).toMatchObject({ ok: true })
-    expect(store.togglePin('tlumacz')).toMatchObject({ ok: true })
+    expect(store.togglePin('dokumenty')).toMatchObject({ ok: true })
     await flushPromises()
     // Nowa przypięta zakładka trafia na koniec paska, a nie w miejsce z menu (ADR-0075).
     expect(labelsOf(wrapper)).toEqual([
@@ -123,7 +123,7 @@ describe('BottomNav', () => {
       pl.nav.songbook,
       pl.nav.map,
       pl.nav.chat,
-      pl.nav.translator,
+      pl.nav.documents,
     ])
   })
 
@@ -165,12 +165,12 @@ describe('BottomNav', () => {
   it('siedem przypiętych zakładek: wszystkie są na pasku w kolejności zapisu (limit 7, ADR-0075)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
-      JSON.stringify(['zapis', 'tlumacz', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan']),
+      JSON.stringify(['zapis', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan']),
     )
     const wrapper = await mountNav()
     expect(labelsOf(wrapper)).toEqual([
       pl.nav.signup,
-      pl.nav.translator,
+      pl.nav.documents,
       pl.nav.prayers,
       pl.nav.songbook,
       pl.nav.map,

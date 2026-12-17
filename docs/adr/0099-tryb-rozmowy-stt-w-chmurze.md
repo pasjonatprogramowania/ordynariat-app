@@ -1,6 +1,6 @@
 # ADR-0099: Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper)
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-15
 - **Zweryfikowano z kodem:** 2026-12-15
 - **Decydenci:** właściciel repozytorium

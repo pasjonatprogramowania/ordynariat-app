@@ -1,6 +1,6 @@
 // ADR-0095 (#529): API odmawia funkcji wyłączonych w `groups.disabled_features` (ADR-0093).
 // Mapowanie funkcja → kolekcje/trasy i wyznaczanie grupy użytkownika: lib/groupFeatures.js.
-// Trasy własne czatu i asystenta sprawdzają flagę na początku handlera (routerAdd).
+// Trasy własne czatu sprawdzają flagę na początku handlera (routerAdd).
 // Kolejność względem hooków z innych plików nie jest gwarantowana; zapis i tak wymaga
 // przejścia przez ten hook przed e.next() kończącym łańcuch, więc odmowa blokuje zapis.
 //

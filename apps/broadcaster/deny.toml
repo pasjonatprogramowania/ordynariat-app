@@ -1,0 +1,31 @@
+# Polityka zależności nadawcy (issue #583, część G): tylko licencje permisywne,
+# podatności i wycofane wersje blokują CI, tylko crates.io.
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+# Lista na przyszłe zależności (Tauri, cpal) — brak użycia to nie błąd.
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Własny pakiet (`publish = false`) nie ma licencji open source.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

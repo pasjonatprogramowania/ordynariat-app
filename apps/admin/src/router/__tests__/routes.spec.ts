@@ -35,8 +35,6 @@ const REQUIRED_ROUTES = [
   'admin-feedback',
   'admin-account',
   'admin-feature-msza',
-  'admin-feature-tlumacz',
-  'admin-feature-asystent',
 ]
 
 const titleOf = (key: string): unknown =>
@@ -133,8 +131,10 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/zgody')).toBeUndefined()
   })
 
-  it('trzy funkcje urządzenia przekazują nazwę funkcji do widoku', () => {
-    for (const feature of ['msza', 'tlumacz', 'asystent']) {
+  it('funkcja urządzenia (msza) przekazuje nazwę funkcji do widoku; tłumacz i asystent usunięte (ADR-0105)', () => {
+    expect(routes.find((item) => item.name === 'admin-feature-tlumacz')).toBeUndefined()
+    expect(routes.find((item) => item.name === 'admin-feature-asystent')).toBeUndefined()
+    for (const feature of ['msza']) {
       const route = routes.find((item) => item.name === `admin-feature-${feature}`)
       expect(route, `trasa ${feature}`).toBeDefined()
       expect(typeof route?.props, feature).toBe('function')

@@ -208,8 +208,8 @@ export const cloudflareOcrResponseSchema = z.object({
 })
 export type CloudflareOcrResponse = z.infer<typeof cloudflareOcrResponseSchema>
 
-/** Koduje próbki mono 16 kHz Float32 do bajtów WAV PCM16 do wysyłki przez `/transcribe`. */
-export function encodePcm16WavBytes(samples: Float32Array, sampleRate = 16000): Uint8Array<ArrayBuffer> {
+/** Koduje próbki mono 16 kHz Float32 do base64 WAV PCM16 do wysyłki przez `/transcribe`. */
+export function encodePcm16WavBase64(samples: Float32Array, sampleRate = 16000): string {
   const dataBytes = samples.length * 2
   const buf = new ArrayBuffer(44 + dataBytes)
   const view = new DataView(buf)
@@ -233,12 +233,7 @@ export function encodePcm16WavBytes(samples: Float32Array, sampleRate = 16000): 
     const s = Math.max(-1, Math.min(1, samples[i] ?? 0))
     view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true)
   }
-  return new Uint8Array(buf)
-}
-
-/** Koduje próbki mono 16 kHz Float32 do base64 WAV PCM16 do wysyłki przez `/transcribe`. */
-export function encodePcm16WavBase64(samples: Float32Array, sampleRate = 16000): string {
-  const bytes = encodePcm16WavBytes(samples, sampleRate)
+  const bytes = new Uint8Array(buf)
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))

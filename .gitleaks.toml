@@ -45,4 +45,6 @@ regexes = [
   '''(?i)otpCode:\s*['"]123456['"]''',
   # Atrapa kodu OTP w teście błędnego potwierdzenia RODO (historia: fd120807, #257).
   '''(?i)otpCode:\s*['"]000000['"]''',
+  # Atrapa sekretu transmisji mszy w teście hooków Icecasta (tests/integration/live-mass.test.mjs, #583).
+  '''sekret-testowy-transmisji-mszy-0123456789''',
 ]

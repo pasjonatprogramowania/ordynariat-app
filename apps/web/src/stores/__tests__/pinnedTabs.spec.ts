@@ -41,8 +41,8 @@ describe('pinnedTabs store', () => {
 
   it('przypina szóstą i siódmą zakładkę, a ósmej odmawia i nie zmienia zapisu (limit 7)', () => {
     const store = usePinnedTabsStore()
-    expect(store.togglePin('tlumacz')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz'] })
-    expect(store.togglePin('zapis')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz', 'zapis'] })
+    expect(store.togglePin('dokumenty')).toEqual({ ok: true, ids: [...DEFAULTS, 'dokumenty'] })
+    expect(store.togglePin('zapis')).toEqual({ ok: true, ids: [...DEFAULTS, 'dokumenty', 'zapis'] })
     const before = localStorage.getItem(KEY)
     expect(store.togglePin('msza')).toEqual({ ok: false, reason: 'max' })
     expect(localStorage.getItem(KEY)).toBe(before)
@@ -70,7 +70,7 @@ describe('pinnedTabs store', () => {
   it('gość dostaje w ustawieniach tylko zakładki publiczne, w kolejności menu', () => {
     session.isAuthenticated = false
     const store = usePinnedTabsStore()
-    expect(store.availableTabs.map((t) => t.id)).toEqual(['zapis', 'tlumacz', 'msza', 'modlitwy', 'spiewnik'])
+    expect(store.availableTabs.map((t) => t.id)).toEqual(['zapis', 'msza', 'modlitwy', 'spiewnik'])
   })
 
   it('minimum 1: gość nie odepnie ostatniej widocznej zakładki', () => {
@@ -104,7 +104,7 @@ describe('pinnedTabs store', () => {
 
     session.isAuthenticated = true
     expect(store.barTabs.map((t) => t.id)).toEqual(DEFAULTS)
-    expect(store.togglePin('tlumacz')).toEqual({ ok: true, ids: [...DEFAULTS, 'tlumacz'] })
+    expect(store.togglePin('dokumenty')).toEqual({ ok: true, ids: [...DEFAULTS, 'dokumenty'] })
   })
 
   it('ukryte przypięcie (opinia anonimowa po wyłączeniu funkcji) nie zajmuje miejsca na pasku', () => {

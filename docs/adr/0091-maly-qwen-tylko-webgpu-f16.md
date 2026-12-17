@@ -1,6 +1,6 @@
 # ADR-0091: Mały Qwen asystenta tylko na WebGPU z shader-f16
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-14
 - **Zweryfikowano z kodem:** 2026-12-14
 - **Decydenci:** właściciel repozytorium (decyzje autonomiczne agenta wg ustaleń właściciela)

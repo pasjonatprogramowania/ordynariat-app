@@ -1,0 +1,68 @@
+<!--
+  Icecast dla transmisji tłumaczenia mszy (ADR-0105, #583).
+  Jeden punkt montowania /msza.mp3 = najwyżej jedna transmisja naraz (Icecast
+  odrzuca drugie źródło). Nadawcę i słuchaczy sprawdza PocketBase (uwierzytelnianie URL):
+  stream_auth  -> token nadawcy (tylko admin/superadmin),
+  listener_add -> krótkotrwały bilet zalogowanego użytkownika.
+  Hasła globalne ustawia entrypoint obrazu ze zmiennych ICECAST_*_PASSWORD
+  (losowe, tylko w .env serwera) - plik w repo nie zawiera sekretów.
+  Bez pliku zrzutu (dump-file): transmisja nie jest nagrywana.
+-->
+<icecast>
+  <location>Ordynariat</location>
+  <admin>noreply@example.org</admin>
+  <limits>
+    <clients>300</clients>
+    <sources>1</sources>
+    <queue-size>524288</queue-size>
+    <client-timeout>30</client-timeout>
+    <header-timeout>15</header-timeout>
+    <source-timeout>10</source-timeout>
+    <burst-size>65535</burst-size>
+  </limits>
+  <authentication>
+    <source-password>ustawiane-przez-ICECAST_SOURCE_PASSWORD</source-password>
+    <relay-password>ustawiane-przez-ICECAST_RELAY_PASSWORD</relay-password>
+    <admin-user>admin</admin-user>
+    <admin-password>ustawiane-przez-ICECAST_ADMIN_PASSWORD</admin-password>
+  </authentication>
+  <hostname>localhost</hostname>
+  <listen-socket>
+    <port>8000</port>
+  </listen-socket>
+  <http-headers>
+    <header name="Access-Control-Allow-Origin" value="*" />
+    <header name="Cache-Control" value="no-store" />
+  </http-headers>
+  <mount type="normal">
+    <mount-name>/msza.mp3</mount-name>
+    <max-listeners>250</max-listeners>
+    <public>0</public>
+    <!-- Widoczny w status-json.xsl (odczyt statusu przez API); Caddy nie wystawia stron statusu. -->
+    <hidden>0</hidden>
+    <stream-name>Msza na żywo - tłumaczenie</stream-name>
+    <authentication type="url">
+      <option name="stream_auth" value="http://api:8090/api/ordynariat/live-mass/icecast/source-auth" />
+      <option name="listener_add" value="http://api:8090/api/ordynariat/live-mass/icecast/listener-auth" />
+      <option name="auth_header" value="icecast-auth-user: 1" />
+      <option name="timelimit_header" value="icecast-auth-timelimit:" />
+    </authentication>
+  </mount>
+  <fileserve>1</fileserve>
+  <paths>
+    <basedir>/usr/share/icecast</basedir>
+    <logdir>/dev</logdir>
+    <webroot>/usr/share/icecast/web</webroot>
+    <adminroot>/usr/share/icecast/admin</adminroot>
+    <alias source="/" destination="/status.xsl" />
+  </paths>
+  <logging>
+    <!-- Dziennik dostępu zawiera adresy z biletami - nie zapisujemy go. Błędy idą do logów Dockera. -->
+    <accesslog>null</accesslog>
+    <errorlog>stderr</errorlog>
+    <loglevel>2</loglevel>
+  </logging>
+  <security>
+    <chroot>0</chroot>
+  </security>
+</icecast>

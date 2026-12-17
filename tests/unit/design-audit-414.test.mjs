@@ -57,9 +57,6 @@ const POLL = 'packages/ui/src/components/chat/ChatPollCard.vue'
 const INFO = 'packages/ui/src/components/chat/ChatRoomInfoDialog.vue'
 const SURFACES = 'packages/ui/src/styles/quasar-surfaces.css'
 const PIN = 'packages/ui/src/components/chat/ChatPinBanner.vue'
-const CHAT = 'apps/web/src/features/assistant/AssistantChat.vue'
-const DOCS = 'apps/web/src/features/assistant/AssistantDocuments.vue'
-const TOOL = 'apps/web/src/features/assistant/AssistantToolCall.vue'
 
 test('dotyk: wybór koloru grupy ma co najmniej 44×44 px', () => {
   const group = bodies(read('apps/admin/src/components/groups/GroupColorPicker.vue'), '.group-color')
@@ -106,30 +103,9 @@ test('nagłówek: tytuł mapy ma co najmniej 24 px (1,5× body)', () => {
   assert.ok(sizes.length > 0 && sizes.every((px) => px >= 24), `rozmiary: ${sizes}`)
 })
 
-test('nagłówek: pusty stan asystenta ma co najmniej 24 px', () => {
-  const sizes = pxAll(bodies(read(CHAT), '.assistant-chat__empty-title'), 'font-size')
-  assert.ok(sizes.length > 0 && sizes.every((px) => px >= 24), `rozmiary: ${sizes}`)
-})
-
-test('nagłówek: tytuł okna dokumentów ma co najmniej 24 px', () => {
-  const sizes = pxAll(bodies(read(DOCS), '.assistant-docs__dialog-title'), 'font-size')
-  assert.ok(sizes.length > 0 && sizes.every((px) => px >= 24), `rozmiary: ${sizes}`)
-})
-
 test('nagłówek: nagłówek czatu jest zdefiniowany raz, 16 px', () => {
   const blocks = bodies(read(SURFACES), '.chat-room-header-title')
   assert.deepEqual(pxAll(blocks, 'font-size'), [16])
-})
-
-test('etykieta narzędzia w czacie nie jest mniejsza niż body (16 px, waga 600)', () => {
-  const blocks = bodies(read(TOOL), '.assistant-tool__title')
-  assert.deepEqual(pxAll(blocks, 'font-size'), [16])
-  assert.deepEqual(values(blocks, 'font-weight'), ['600'])
-})
-
-test('linia statusu narzędzia w czacie zostaje 12 px (nie należy do etykiety)', () => {
-  const blocks = bodies(read(TOOL), '.assistant-tool__status')
-  assert.deepEqual(pxAll(blocks, 'font-size'), [12])
 })
 
 test('tytuł przypiętej wiadomości ma wagę 600 (wyjątek od 1,5×: jednowierszowy baner)', () => {

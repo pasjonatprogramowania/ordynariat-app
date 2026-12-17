@@ -87,20 +87,9 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
-    path: '/tlumacz',
-    name: 'tlumacz',
-    component: () => import('@/views/TranslatorView.vue'),
-  },
-  {
     path: '/msza',
     name: 'msza',
     component: () => import('@/views/LiveMassView.vue'),
-  },
-  {
-    path: '/asystent',
-    name: 'asystent',
-    component: () => import('@/views/AssistantView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/zainstaluj',

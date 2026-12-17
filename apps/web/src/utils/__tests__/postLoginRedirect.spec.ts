@@ -33,16 +33,13 @@ describe('postLoginRedirect', () => {
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'logowanie')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'logowanie-kod')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'msza')).toBe(false)
-    expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'tlumacz')).toBe(false)
-    expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'asystent')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel('demo@user.pl', 'moje-konto')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel(undefined, 'moje-konto')).toBe(false)
   })
 
   it('isDemoAdminAllowedLocation rozpoznaje funkcje aplikacji na webie i w hash-routerze Cordovy', () => {
     expect(isDemoAdminAllowedLocation('/msza')).toBe(true)
-    expect(isDemoAdminAllowedLocation('/tlumacz/')).toBe(true)
-    expect(isDemoAdminAllowedLocation('/asystent')).toBe(true)
+    expect(isDemoAdminAllowedLocation('/msza/')).toBe(true)
     expect(isDemoAdminAllowedLocation('/plan')).toBe(false)
     expect(isDemoAdminAllowedLocation('/index.html', '#/msza')).toBe(true)
     expect(isDemoAdminAllowedLocation('/index.html', '#/plan')).toBe(false)

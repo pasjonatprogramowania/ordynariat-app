@@ -20,18 +20,14 @@ test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji'
   }
 })
 
-test('featuresForPath: wspólne trasy AI mają wszystkie funkcje, które z nich korzystają', () => {
+test('featuresForPath: flagą objęte są tylko trasy czatu; trasy AI nie należą do funkcji (ADR-0105)', () => {
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/directory'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/rooms/abc/members'), ['chat'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/assistant/search'), ['asystent'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/chat'), ['asystent'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/transcribe'), ['msza', 'tlumacz'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/ocr'), ['tlumacz'])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/status'), [
-    'asystent',
-    'tlumacz',
-    'msza',
-  ])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/ticket'), ['msza'])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/broadcaster-token'), [])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/status'), [])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/chat'), [])
+  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/status'), [])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/admin/cloudflare-ai'), [])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/profile'), [])
   assert.deepEqual(lib.featuresForPath('/api/collections/chat_messages/records'), [])
@@ -125,36 +121,16 @@ test('disabledFeaturesFor: opiekun dostaje flagi guardian_group', () => {
   assert.equal(app.calls.length, 0, 'opiekun nie potrzebuje zapytania o participants')
 })
 
-test('isPathBlocked: wspólna trasa jest zablokowana dopiero, gdy wszystkie jej funkcje są wyłączone', () => {
+test('isPathBlocked: trasa czatu zablokowana przy wyłączonym czacie, inne trasy nigdy', () => {
   const guardian = record('users', { id: 'o1', role: 'opiekun', guardian_group: 'gA' })
   const appWith = (disabledFeatures) => fakeApp({ groups: { gA: disabledFeatures } })
-  const status = '/api/ordynariat/ai/cloudflare/status'
-  const transcribe = '/api/ordynariat/ai/cloudflare/transcribe'
-  const ocr = '/api/ordynariat/ai/cloudflare/ocr'
-
-  const onlyAssistant = appWith(['asystent'])
-  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, status), false)
-  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, transcribe), false)
-  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, ocr), false)
-  assert.equal(lib.isPathBlocked(onlyAssistant, guardian, '/api/ordynariat/ai/cloudflare/chat'), true)
-
-  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, transcribe), false)
-  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, status), false)
-  assert.equal(
-    lib.isPathBlocked(appWith(['tlumacz']), guardian, transcribe),
-    false,
-    'wyłączona msza, włączony tłumacz: transcribe dozwolone',
-  )
-  assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, ocr), true)
-  assert.equal(lib.isPathBlocked(appWith(['tlumacz']), guardian, status), false)
-  assert.equal(
-    lib.isPathBlocked(appWith(['msza', 'tlumacz']), guardian, transcribe),
-    true,
-    'wyłączone obie funkcje: transcribe 403',
-  )
-  assert.equal(lib.isPathBlocked(appWith(['asystent', 'tlumacz', 'msza']), guardian, status), true)
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/chat/directory'), true)
+  assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, '/api/ordynariat/chat/directory'), false)
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/profile'), false)
+  assert.equal(
+    lib.isPathBlocked(appWith(['chat', 'msza']), guardian, '/api/ordynariat/ai/cloudflare/status'),
+    false,
+  )
 })
 
 test('disabledFeaturesFor: admin, superadmin, superuser, konta techniczne i anonim bez flag', () => {
@@ -242,7 +218,7 @@ test('FEATURE_COLLECTIONS obejmuje każdą kolekcję chat_* z migracji i tylko i
   }
 })
 
-test('każda trasa własna czatu i asystenta sprawdza flagę grupy na początku handlera', () => {
+test('każda trasa własna czatu sprawdza flagę grupy na początku handlera', () => {
   const dir = new URL('apps/api/hooks/', ROOT)
   let checked = 0
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.pb.js'))) {
@@ -261,5 +237,5 @@ test('każda trasa własna czatu i asystenta sprawdza flagę grupy na początku 
       )
     }
   }
-  assert.ok(checked >= 16, `sprawdzono tylko ${checked} tras`)
+  assert.ok(checked >= 12, `sprawdzono tylko ${checked} tras`)
 })

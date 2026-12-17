@@ -14,11 +14,6 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_FEED_ORIGIN?: string
   /** Publiczny origin aplikacji (HTTPS) do linków udostępnianych i plików poza APK. */
   readonly VITE_PUBLIC_APP_URL?: string
-  /**
-   * Zewnętrzne lustro plików modeli, np. Cloudflare R2 z custom domain (ADR-0098).
-   * Puste = dotychczasowe lustro `/models` na serwerze aplikacji (ADR-0082).
-   */
-  readonly VITE_MODEL_MIRROR_URL?: string
 }
 
 declare module '*.vue' {

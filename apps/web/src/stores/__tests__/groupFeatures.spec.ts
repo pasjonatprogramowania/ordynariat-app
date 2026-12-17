@@ -47,15 +47,15 @@ describe('groupFeatures store', () => {
         { pilgrimage: 'p1', group: 'gA', status: 'confirmed' },
       ],
     })
-    repos.groups.getById.mockResolvedValue(group('gA', ['asystent', 'msza']))
+    repos.groups.getById.mockResolvedValue(group('gA', ['nagrania', 'msza']))
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
     expect(repos.groups.getById).toHaveBeenCalledWith('gA')
-    expect(store.disabled).toEqual(['asystent', 'msza'])
+    expect(store.disabled).toEqual(['nagrania', 'msza'])
     expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({
       groupId: 'gA',
-      disabled: ['asystent', 'msza'],
+      disabled: ['nagrania', 'msza'],
     })
   })
 
@@ -70,7 +70,7 @@ describe('groupFeatures store', () => {
   })
 
   it('użytkownik bez grupy (grupa B bez flag albo brak przypisania) ma wszystko włączone', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['asystent'] }))
+    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['nagrania'] }))
     repos.participants.getMine.mockResolvedValue({
       ok: true,
       data: [{ pilgrimage: 'p1', status: 'confirmed' }],
@@ -81,12 +81,12 @@ describe('groupFeatures store', () => {
   })
 
   it('offline: błąd sieci zostawia ostatnią znaną listę z cache', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['asystent'] }))
+    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['nagrania'] }))
     repos.participants.getMine.mockResolvedValue({ ok: false, error: { kind: 'network' } })
     const store = useGroupFeaturesStore()
-    expect(store.disabled).toEqual(['asystent'])
+    expect(store.disabled).toEqual(['nagrania'])
     await store.refresh('p1')
-    expect(store.disabled).toEqual(['asystent'])
+    expect(store.disabled).toEqual(['nagrania'])
   })
 
   it('uszkodzony albo podrobiony cache (zakładka rdzeniowa) jest ignorowany', () => {
@@ -95,7 +95,7 @@ describe('groupFeatures store', () => {
   })
 
   it('wylogowanie czyści listę i cache', () => {
-    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['asystent'] }))
+    localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['nagrania'] }))
     const store = useGroupFeaturesStore()
     store.clear()
     expect(store.disabled).toEqual([])

@@ -18,7 +18,7 @@ import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import { adminPanelHref, DEMO_ADMIN_EMAIL, isDemoAdminAllowedLocation } from '@/utils/postLoginRedirect'
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
-import { clearAssistantSettings } from '@/features/assistant/settings'
+import { clearLegacyAiData } from './legacyAiCleanup'
 import { useOfflineStore } from '@/stores/offline'
 import { isOfflineSyncDue, syncPilgrimageContent } from '@/app/offlineSync'
 
@@ -183,7 +183,8 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     if (document.visibilityState === 'visible') onResume()
   }
 
-  let assistantCleanup: Promise<void> = Promise.resolve()
+  // ADR-0105: dane usuniętego tłumacza, asystenta i modeli mszy znikają z urządzenia.
+  void clearLegacyAiData().catch(() => {})
 
   const stopLastUpdated = watch(
     [() => library.lastUpdatedAt, () => library.stale],
@@ -194,17 +195,11 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     () => session.isAuthenticated,
     (authenticated) => {
       if (authenticated) {
-        // Szybkie ponowne logowanie nie może wczytać danych, zanim skończy się
-        // czyszczenie asystenta z poprzedniej sesji (ADR-0064 pkt 5).
-        void assistantCleanup.then(() => {
-          // Sesja mogła się skończyć, zanim czyszczenie dobiegło końca.
-          if (!session.isAuthenticated) return
-          // Po OTP lista pielgrzymek jest jeszcze pusta - ładujemy ją teraz,
-          // żeby pojawiła się przypisana pielgrzymka i wybór w szufladzie.
-          void loadAll()
-          // Po ponownym logowaniu wpisy sprzed 401 ruszają bez ręcznego retry.
-          retryPendingWrites(true)
-        })
+        // Po OTP lista pielgrzymek jest jeszcze pusta - ładujemy ją teraz,
+        // żeby pojawiła się przypisana pielgrzymka i wybór w szufladzie.
+        void loadAll()
+        // Po ponownym logowaniu wpisy sprzed 401 ruszają bez ręcznego retry.
+        retryPendingWrites(true)
         return
       }
       // 401/wylogowanie NIE kasuje kolejki - wpisy czekają na logowanie (A-04).
@@ -214,16 +209,6 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
         /* ignore */
       }
       void import('@/features/chat/cache').then((m) => m.clearAllChatCache()).catch(() => {})
-      // ADR-0064: klucz OpenRouter, zgoda i historia asystenta zostają tylko do wylogowania.
-      // Klucz znika synchronicznie - nowa sesja nie odczyta go przed końcem importu chunku.
-      try {
-        clearAssistantSettings()
-      } catch {
-        /* ignore */
-      }
-      assistantCleanup = import('@/features/assistant/storage')
-        .then((m) => m.clearAssistantData())
-        .catch(() => {})
       favorites.clear()
       userPoints.clear()
       groupFeatures.clear()

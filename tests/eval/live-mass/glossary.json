@@ -1,0 +1,42 @@
+{
+  "fr": {
+    "homélie": "homilia",
+    "Évangile": "Ewangelia",
+    "eucharistie": "Eucharystia",
+    "Notre Père": "Ojcze nasz",
+    "Je vous salue Marie": "Zdrowaś Maryjo",
+    "Agneau de Dieu": "Baranku Boży",
+    "Seigneur, prends pitié": "Panie, zmiłuj się",
+    "le Seigneur soit avec vous": "Pan z wami",
+    "Allez, dans la paix du Christ": "Idźcie w pokoju Chrystusa",
+    "sanctuaire": "sanktuarium",
+    "pèlerin": "pielgrzym",
+    "pèlerinage": "pielgrzymka",
+    "Avent": "Adwent",
+    "Jean Baptiste": "Jan Chrzciciel",
+    "Vierge Marie": "Najświętsza Maryja Panna",
+    "Saint-Esprit": "Duch Święty",
+    "communion": "Komunia Święta",
+    "prêtre": "kapłan",
+    "Gaudete": "Gaudete"
+  },
+  "it": {
+    "omelia": "homilia",
+    "Vangelo": "Ewangelia",
+    "eucaristia": "Eucharystia",
+    "Padre nostro": "Ojcze nasz",
+    "Ave Maria": "Zdrowaś Maryjo",
+    "Agnello di Dio": "Baranku Boży",
+    "Signore, pietà": "Panie, zmiłuj się",
+    "Il Signore sia con voi": "Pan z wami",
+    "andate in pace": "idźcie w pokoju",
+    "santuario": "sanktuarium",
+    "pellegrino": "pielgrzym",
+    "pellegrinaggio": "pielgrzymka",
+    "Spirito Santo": "Duch Święty",
+    "Madonna": "Matka Boża",
+    "comunione": "Komunia Święta",
+    "sacerdote": "kapłan",
+    "fratelli e sorelle": "bracia i siostry"
+  }
+}

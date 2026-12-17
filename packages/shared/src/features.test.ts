@@ -6,7 +6,7 @@ import { toGroup, toRawGroup } from './mappers/index.js'
 
 describe('APP_FEATURE_IDS', () => {
   it('zawiera wyłączalne zakładki i nie zawiera zakładek rdzeniowych', () => {
-    expect(APP_FEATURE_IDS).toEqual(['asystent', 'msza', 'tlumacz', 'chat', 'nagrania', 'dysk', 'dokumenty'])
+    expect(APP_FEATURE_IDS).toEqual(['msza', 'chat', 'nagrania', 'dysk', 'dokumenty'])
     for (const core of ['plan', 'modlitwy', 'spiewnik', 'mapa', 'zapis', 'moje-konto']) {
       expect(APP_FEATURE_IDS).not.toContain(core)
     }
@@ -14,9 +14,14 @@ describe('APP_FEATURE_IDS', () => {
 })
 
 describe('disabledFeaturesSchema', () => {
+  it('odrzuca funkcje usunięte w ADR-0105 (asystent, tłumacz)', () => {
+    expect(disabledFeaturesSchema.safeParse(['asystent']).success).toBe(false)
+    expect(disabledFeaturesSchema.safeParse(['tlumacz']).success).toBe(false)
+  })
+
   it('przyjmuje znane funkcje i pustą listę', () => {
     expect(disabledFeaturesSchema.safeParse([]).success).toBe(true)
-    expect(disabledFeaturesSchema.safeParse(['asystent', 'msza']).success).toBe(true)
+    expect(disabledFeaturesSchema.safeParse(['chat', 'msza']).success).toBe(true)
   })
 
   it('odrzuca zakładkę rdzeniową i nieznaną wartość', () => {
@@ -27,14 +32,14 @@ describe('disabledFeaturesSchema', () => {
 
 describe('isFeatureDisabled', () => {
   it('brak danych = funkcja włączona', () => {
-    expect(isFeatureDisabled(undefined, 'asystent')).toBe(false)
-    expect(isFeatureDisabled([], 'asystent')).toBe(false)
+    expect(isFeatureDisabled(undefined, 'chat')).toBe(false)
+    expect(isFeatureDisabled([], 'chat')).toBe(false)
   })
 
   it('wyłączona tylko funkcja z listy; zakładka spoza rejestru nigdy', () => {
-    expect(isFeatureDisabled(['asystent'], 'asystent')).toBe(true)
-    expect(isFeatureDisabled(['asystent'], 'msza')).toBe(false)
-    expect(isFeatureDisabled(['asystent'], 'plan')).toBe(false)
+    expect(isFeatureDisabled(['chat'], 'chat')).toBe(true)
+    expect(isFeatureDisabled(['chat'], 'msza')).toBe(false)
+    expect(isFeatureDisabled(['chat'], 'plan')).toBe(false)
   })
 })
 
@@ -60,12 +65,12 @@ describe('toGroup / toRawGroup: disabled_features', () => {
 describe('parseDisabledFeatures', () => {
   it('przyjmuje pustą listę i znane identyfikatory', () => {
     expect(parseDisabledFeatures([])).toEqual([])
-    expect(parseDisabledFeatures(['asystent', 'msza'])).toEqual(['asystent', 'msza'])
+    expect(parseDisabledFeatures(['chat', 'msza'])).toEqual(['chat', 'msza'])
   })
   it('NEGATYWNY: odrzuca zakładki rdzeniowe, nieznane wartości i nie-tablice', () => {
     expect(parseDisabledFeatures(['plan'])).toBeNull()
-    expect(parseDisabledFeatures(['asystent', 1])).toBeNull()
-    expect(parseDisabledFeatures('asystent')).toBeNull()
+    expect(parseDisabledFeatures(['chat', 1])).toBeNull()
+    expect(parseDisabledFeatures('chat')).toBeNull()
     expect(parseDisabledFeatures(null)).toBeNull()
   })
 })

@@ -88,6 +88,10 @@ services:
       PB_MEDIA_WORKER_EMAIL: '${PB_MEDIA_WORKER_EMAIL:-}'
       PB_MEDIA_WORKER_PASSWORD: '${PB_MEDIA_WORKER_PASSWORD:-}'
       PB_URL: 'http://127.0.0.1:8090'
+      # Transmisja mszy (ADR-0105): sekret HMAC tokenów nadawcy i biletów słuchaczy
+      # (min. 32 znaki; brak = funkcja wyłączona, API zwraca 503) i adres Icecasta w sieci Dockera.
+      LIVE_MASS_SECRET: '${LIVE_MASS_SECRET:-}'
+      LIVE_MASS_ICECAST_URL: 'http://icecast:8000'
     volumes:
       - pb_data:/pb/pb_data
     # Twardy limit pamięci kontenera - powiązany z GOMEMLIMIT powyżej.
@@ -217,6 +221,43 @@ services:
       - ../../infra/models/sync.sh:/models/sync.sh:ro
       - ../../infra/models/data:/models/data
     mem_limit: 64m
+    logging: *default-logging
+    networks:
+      - ordynariat
+
+  # Transmisja tłumaczenia mszy (ADR-0105): jeden punkt montowania /msza.mp3.
+  # Nadawcę i słuchaczy sprawdza API (uwierzytelnianie URL w icecast.xml);
+  # Caddy wystawia tylko /live/msza.mp3. Bez portów na hoście, bez nagrywania.
+  # Konfiguracja z repo jest kopiowana do /etc, bo entrypoint obrazu wpisuje
+  # do niej hasła z env; bez haseł usługa nie startuje (nigdy hasła z repo).
+  icecast:
+    image: 'libretime/icecast:2.4.4@sha256:4d1bbd78461c867871d626db97472eb10794f3f164f38e3844fba06dd9cad9ac'
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: UTC
+      ICECAST_SOURCE_PASSWORD: '${ICECAST_SOURCE_PASSWORD:-}'
+      ICECAST_RELAY_PASSWORD: '${ICECAST_RELAY_PASSWORD:-}'
+      ICECAST_ADMIN_PASSWORD: '${ICECAST_ADMIN_PASSWORD:-}'
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        [ -n "$$ICECAST_SOURCE_PASSWORD" ] && [ -n "$$ICECAST_RELAY_PASSWORD" ] && [ -n "$$ICECAST_ADMIN_PASSWORD" ]
+        || { echo 'Brak ICECAST_*_PASSWORD - ustaw w .env (ADR-0105)'; exit 1; };
+        cp /config/icecast.xml /etc/icecast.xml && exec docker-entrypoint icecast -c /etc/icecast.xml
+    volumes:
+      - ../../infra/icecast/icecast.xml:/config/icecast.xml:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/8000']
+      interval: 30s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
     logging: *default-logging
     networks:
       - ordynariat

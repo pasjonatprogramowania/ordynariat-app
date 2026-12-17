@@ -100,3 +100,12 @@ describe('router - jawne przełączenie konta (?switch=1)', () => {
     expect(testRouter.currentRoute.value.name).toBe('moje-konto')
   })
 })
+
+// #583: tłumacz dokumentów i asystent AI usunięte (ADR-0105) — stare adresy kończą na „nie znaleziono”.
+describe('router - usunięte funkcje (ADR-0105)', () => {
+  it.each(['/tlumacz', '/asystent'])('%s nie jest już trasą aplikacji', (path) => {
+    expect(router.hasRoute('tlumacz')).toBe(false)
+    expect(router.hasRoute('asystent')).toBe(false)
+    expect(router.resolve(path).name).toBe('nie-znaleziono')
+  })
+})

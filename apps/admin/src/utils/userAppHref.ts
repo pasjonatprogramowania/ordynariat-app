@@ -8,7 +8,7 @@
  */
 import { isCordovaApp } from '@ordynariat/shared/cordova/files'
 
-export type AppFeaturePath = 'msza' | 'tlumacz' | 'asystent'
+export type AppFeaturePath = 'msza'
 
 /** Href logowania pielgrzyma: `/logowanie?switch=1` na webie, hash-href w Cordovie. */
 export const userAppHref = (): string =>

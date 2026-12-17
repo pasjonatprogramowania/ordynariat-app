@@ -14,7 +14,7 @@ const barTabs = (page: Page): Locator => page.getByTestId('bottom-nav').locator(
 test.use({ viewport: { width: 390, height: 844 } })
 
 test.describe('dolny pasek - gość (zakładki publiczne)', () => {
-  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach pięć zakładek publicznych', async ({
+  test('domyślnie gość widzi Modlitwę i Śpiewnik, a w Ustawieniach cztery zakładki publiczne', async ({
     page,
   }) => {
     await page.goto('/ustawienia')
@@ -26,7 +26,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(barTab(page, 'spiewnik')).toBeVisible()
     // Zakładki wymagające logowania nie są pokazywane gościowi.
     await expect(pinToggle(page, 'plan')).toHaveCount(0)
-    await expect(pinToggle(page, 'tlumacz')).toBeVisible()
+    await expect(pinToggle(page, 'msza')).toBeVisible()
   })
 
   test('przypięcie w Ustawieniach pojawia się na pasku po przeładowaniu, odpięcie znika', async ({
@@ -34,43 +34,43 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
   }) => {
     await page.goto('/ustawienia')
 
-    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'msza').click()
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 7')
-    await expect(barTab(page, 'tlumacz')).toBeVisible()
+    await expect(barTab(page, 'msza')).toBeVisible()
 
     await page.reload()
-    await expect(barTab(page, 'tlumacz')).toBeVisible()
-    await expect(pinToggle(page, 'tlumacz')).toHaveAttribute('aria-checked', 'true')
+    await expect(barTab(page, 'msza')).toBeVisible()
+    await expect(pinToggle(page, 'msza')).toHaveAttribute('aria-checked', 'true')
 
-    await pinToggle(page, 'tlumacz').click()
-    await expect(barTab(page, 'tlumacz')).toHaveCount(0)
+    await pinToggle(page, 'msza').click()
+    await expect(barTab(page, 'msza')).toHaveCount(0)
 
     await page.reload()
-    await expect(barTab(page, 'tlumacz')).toHaveCount(0)
+    await expect(barTab(page, 'msza')).toHaveCount(0)
     await expect(barTabs(page)).toHaveCount(2)
   })
 
   test('przypięta zakładka na pasku otwiera jej ekran', async ({ page }) => {
     await page.goto('/ustawienia')
-    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'msza').click()
 
-    await barTab(page, 'tlumacz').click()
-    await expect(page).toHaveURL(/\/tlumacz$/)
+    await barTab(page, 'msza').click()
+    await expect(page).toHaveURL(/\/msza$/)
   })
 
-  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03 (pięć pozycji bez przewijania).
+  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03. Gość ma od ADR-0105 cztery
+  // zakładki publiczne (bez tłumacza), więc przypina wszystkie cztery.
   for (const width of [360, 320]) {
-    test(`pięć przypiętych mieści się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
+    test(`cztery przypięte mieszczą się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 640 })
       await page.goto('/ustawienia')
-      await pinToggle(page, 'tlumacz').click()
       await pinToggle(page, 'msza').click()
       await pinToggle(page, 'zapis').click()
 
-      await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 5 z 7')
-      await expect(barTabs(page)).toHaveCount(5)
+      await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 7')
+      await expect(barTabs(page)).toHaveCount(4)
       await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--not-scrollable/)
       // Z-22-03: scrollWidth <= clientWidth samego paska (nie tylko strony).
       expect(await page.getByTestId('bottom-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
@@ -81,7 +81,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
       // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
       const bar = await page.getByTestId('bottom-nav').boundingBox()
       expect(bar).not.toBeNull()
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         const tab = await barTabs(page).nth(i).boundingBox()
         expect(tab, `zakładka ${i}`).not.toBeNull()
         expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)
@@ -153,15 +153,15 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await page.goto('/ustawienia')
 
     await pinToggle(page, 'spiewnik').click()
-    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'msza').click()
     await pinToggle(page, 'modlitwy').click()
 
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 7')
     await expect(page.getByText('Musi zostać co najmniej jedna zakładka')).toBeVisible()
-    await expect(pinToggle(page, 'tlumacz')).toHaveAttribute('aria-disabled', 'true')
+    await expect(pinToggle(page, 'msza')).toHaveAttribute('aria-disabled', 'true')
 
     // Kliknięcie w wyłączony przełącznik nic nie zmienia.
-    await pinToggle(page, 'tlumacz').click({ force: true })
+    await pinToggle(page, 'msza').click({ force: true })
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 1 z 7')
     await expect(barTabs(page)).toHaveCount(1)
   })
@@ -170,7 +170,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     page,
   }) => {
     await page.goto('/ustawienia')
-    const row = page.locator('.q-item', { has: pinToggle(page, 'tlumacz') })
+    const row = page.locator('.q-item', { has: pinToggle(page, 'msza') })
     const box = await row.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
@@ -185,7 +185,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
 
   test('przywróć domyślne wraca do dwóch zakładek publicznych na pasku', async ({ page }) => {
     await page.goto('/ustawienia')
-    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'msza').click()
     await expect(barTabs(page)).toHaveCount(3)
 
     await page.getByTestId('settings-bottom-nav-reset').click()
@@ -365,7 +365,7 @@ test.describe('dolny pasek - zalogowany (pełny stos, CI)', () => {
     await page.goto('/ustawienia')
     await expect(barTabs(page)).toHaveCount(2)
     await expect(pinToggle(page, 'plan')).toHaveCount(0)
-    await pinToggle(page, 'tlumacz').click()
+    await pinToggle(page, 'msza').click()
     await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 7')
   })
 })

@@ -105,31 +105,31 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0056](0056-limity-otp-i-czas-oczekiwania.md) | Limity OTP (progi) i komunikaty z czasem oczekiwania | Zatwierdzony | 2026-12-03 |
 | [0057](0057-progresywne-renderowanie-list-admina-vueuse.md) | Progresywne renderowanie list panelu organizatora z `@vueuse/core` | Zatwierdzony | 2026-12-03 |
 | [0058](0058-latka-cross-spawn-w-obrazie-node.md) | Łatka `cross-spawn` w obrazie node (etap budowania) | Zatwierdzony | 2026-12-03 |
-| [0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md) | Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline) | Zatwierdzony | 2026-12-03 |
+| [0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md) | Lokalne tłumaczenie dokumentów i zdjęć w przeglądarce (ONNX OCR + MT offline) | Zastąpiony przez ADR-0105 | 2026-12-03 |
 | [0060](0060-szyfrowanie-e2e-czatu.md) | Szyfrowanie end-to-end wiadomości czatu (WebCrypto, klucz pokoju, odzysk frazą) | Zatwierdzony | 2026-12-04 |
-| [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Zatwierdzony | 2026-12-04 |
+| [0061](0061-weryfikator-tlumaczen-maly-model.md) | Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce | Zastąpiony przez ADR-0105 | 2026-12-04 |
 | [0062](0062-szyfrowanie-zalacznikow-czatu.md) | Szyfrowanie end-to-end załączników czatu (strumieniowe AES-GCM, klucz pliku w treści wiadomości) | Zatwierdzony | 2026-12-04 |
 | [0063](0063-czat-nagrobek-wyszukiwanie-wzmianki-push.md) | Czat E2E: usuwanie jako nagrobek, wyszukiwanie lokalne, grupy wzmianek i push z zaszyfrowanym podglądem | Zatwierdzony | 2026-12-05 |
-| [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Zatwierdzony | 2026-12-05 |
+| [0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) | Asystent AI: model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG | Zastąpiony przez ADR-0105 | 2026-12-05 |
 | [0065](0065-obraz-budowania-node-24-lts.md) | Obraz budowania web/admin na `node:24-alpine` (LTS) | Zatwierdzony | 2026-12-07 |
-| [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Zatwierdzony | 2026-12-05 |
+| [0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md) | vue-llm ponad Quasarem w komunikacji z modelami językowymi (wyjątek od ADR-0015) | Zastąpiony przez ADR-0105 | 2026-12-05 |
 | [0067](0067-quasar-2-36.md) | Aktualizacja Quasar z 2.35.x do 2.36.0 | Zatwierdzony | 2026-12-05 |
 | [0068](0068-dysk-linki-per-grupa.md) | Dysk: linki do zasobów zewnętrznych per grupa (kolekcja `drive_links`, reguły z aliasem uczestnika) i jedno kopiowanie w aplikacji | Zatwierdzony | 2026-12-05 |
 | [0069](0069-nagrania-format-media-worker-cache-offline.md) | Nagrania: format AAC m4a, konwersja w `media-worker` i cache offline | Zatwierdzony | 2026-12-05 |
-| [0070](0070-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Zatwierdzony | 2026-12-07 |
+| [0070](0070-tlumaczenie-mszy-na-zywo-offline.md) | Tłumaczenie mszy na żywo: VAD + Whisper + m2m100 w przeglądarce, offline | Zastąpiony przez ADR-0105 | 2026-12-07 |
 | [0071](0071-rag-v1-indeks-pelnotekstowy.md) | RAG v1 — indeks pełnotekstowy Orama bez embeddingów | Zatwierdzony | 2026-12-06 |
 | [0072](0072-opiekun-odczyt-kontaktow-pielgrzymki.md) | Opiekun grupy czyta książkę kontaktów pielgrzymki | Zatwierdzony | 2026-12-09 |
 | [0073](0073-pobieranie-modeli-offline-w-tle.md) | Pobieranie modeli offline w tle: worker w store, Zatrzymaj / Wznów / Przerwij | Zatwierdzony | 2026-12-08 |
 | [0074](0074-ukrywanie-i-kolejnosc-zakladek-menu.md) | Menu szuflady — ukrywanie i kolejność zakładek | Zatwierdzony | 2026-12-08 |
 | [0075](0075-dolny-pasek-kolejnosc-i-limit-7.md) | Dolny pasek: kolejność przeciąganiem, limit 7 i przewijanie paska | Zatwierdzony | 2026-12-08 |
 | [0076](0076-uprawnienia-claude-code-zamrozone.md) | Uprawnienia Claude Code w `.claude/settings.json` zamrożone przez właściciela; agenci ich nie zmieniają | Zastąpiony przez ADR-0089 | 2026-12-09 |
-| [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Zatwierdzony | 2026-12-08 |
-| [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Zatwierdzony | 2026-12-08 |
+| [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Zastąpiony przez ADR-0105 | 2026-12-08 |
+| [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Zastąpiony przez ADR-0105 | 2026-12-08 |
 | [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Zatwierdzony | 2026-12-08 |
 | [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zatwierdzony | 2026-12-13 |
-| [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Zatwierdzony | 2026-12-11 |
+| [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Zastąpiony przez ADR-0105 | 2026-12-11 |
 | [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Zatwierdzony | 2026-12-11 |
-| [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Zatwierdzony | 2026-12-13 |
+| [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Zastąpiony przez ADR-0105 | 2026-12-13 |
 | [0084](0084-stylizacja-ui-paleta-i-quasar-surfaces.md) | Stylizacja UI — paleta kolorów, miękka geometria i `quasar-surfaces.css` | Zatwierdzony | 2026-12-14 |
 | [0085](0085-brak-samoobslugowej-edycji-i-usuwania-konta.md) | Brak samoobsługowej edycji danych i usuwania konta oraz lekka retencja eventowa | Zatwierdzony | 2026-12-14 |
 | [0086](0086-proweniencja-formularzy-panelu-i-pola-licencji.md) | Spójna bramka proweniencji i pola licencyjne treści (`songs` i `prayers`) | Zatwierdzony | 2026-12-14 |
@@ -137,20 +137,21 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
 | [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
 | [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
-| [0091](0091-maly-qwen-tylko-webgpu-f16.md) | Mały Qwen asystenta tylko na WebGPU z shader-f16 (zmienia wiersz `small` ADR-0083) | Zatwierdzony | 2026-12-14 |
+| [0091](0091-maly-qwen-tylko-webgpu-f16.md) | Mały Qwen asystenta tylko na WebGPU z shader-f16 (zmienia wiersz `small` ADR-0083) | Zastąpiony przez ADR-0105 | 2026-12-14 |
 | [0092](0092-usuniecie-kolekcji-rodo.md) | Usunięcie kolekcji RODO bez celu (`data_requests`, `deletion_tokens`, `retention_reports`, `consent_ip_hash`) | Zatwierdzony | 2026-12-14 |
 | [0093](0093-flagi-funkcji-per-grupa.md) | Flagi funkcji aplikacji per grupa (wyłączanie zakładek) | Zatwierdzony | 2026-12-14 |
 | [0094](0094-budzet-initial-js-275-kb.md) | Budżet initial JS 275 kB gzip (zmienia ADR-0005 pkt 7) | Zatwierdzony | 2026-12-15 |
 | [0095](0095-egzekwowanie-flag-funkcji-grupy-w-api.md) | Egzekwowanie flag funkcji grupy w API (hooki zamiast reguł kolekcji) | Proponowany | 2026-12-15 |
-| [0096](0096-asystent-pogoda-trasa-geokodowanie.md) | Asystent: pogoda, trasa i geokodowanie przez zewnętrzne usługi | Zatwierdzony | 2026-12-15 |
+| [0096](0096-asystent-pogoda-trasa-geokodowanie.md) | Asystent: pogoda, trasa i geokodowanie przez zewnętrzne usługi | Zastąpiony przez ADR-0105 | 2026-12-15 |
 | [0097](0097-kod-logowania-generowany-przez-personel.md) | Kod logowania generowany przez personel | Zatwierdzony | 2026-12-15 |
 | [0098](0098-lustro-modeli-r2-i-fallback-workers-ai.md) | Lustro modeli na Cloudflare R2 i fallback inferencji Workers AI | Zatwierdzony | 2026-12-15 |
-| [0099](0099-tryb-rozmowy-stt-w-chmurze.md) | Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper) | Zatwierdzony | 2026-12-15 |
+| [0099](0099-tryb-rozmowy-stt-w-chmurze.md) | Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper) | Zastąpiony przez ADR-0105 | 2026-12-15 |
 | [0100](0100-zakres-budzetow-bramki-lighthouse.md) | Zakres budżetów bramki Lighthouse: fonty, obrazy i panel admina | Proponowany | 2026-12-15 |
 | [0101](0101-usuniecie-rejestru-zgod.md) | Usunięcie rejestru zgód i minimalne pokazywanie zgód (wariant A) | Proponowany | 2026-12-17 |
 | [0102](0102-zdjecie-w-planie.md) | Zdjęcie wydarzenia w planie pielgrzymki | Proponowany | 2026-12-17 |
 | [0103](0103-leniwe-renderowanie-listy-tresci.md) | Leniwe renderowanie list treści w aplikacji pielgrzyma | Proponowany | 2026-12-17 |
 | [0104](0104-dostep-grup-do-danych.md) | Dostęp grup do danych (dyski, nagrania, czaty, aktualności, plan) | Proponowany | 2026-12-17 |
+| [0105](0105-transmisja-tlumaczenia-mszy.md) | Transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy) i usunięcie tłumacza dokumentów oraz asystenta AI | Proponowany | 2026-12-17 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

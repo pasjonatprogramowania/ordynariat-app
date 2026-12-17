@@ -22,37 +22,37 @@ const tab = (id: string): NavTab => {
 const groupA: NavAccessContext = {
   authenticated: true,
   feedbackEnabled: false,
-  disabledFeatures: ['asystent', 'msza', 'chat'],
+  disabledFeatures: ['nagrania', 'msza', 'chat'],
 }
 const groupB: NavAccessContext = { authenticated: true, feedbackEnabled: false, disabledFeatures: [] }
 
 describe('flagi funkcji grupy (ADR-0093)', () => {
   it('wyłączona funkcja jest niedostępna i znika z szuflady; grupa B bez zmian', () => {
-    expect(isTabAvailable(tab('asystent'), groupA)).toBe(false)
+    expect(isTabAvailable(tab('nagrania'), groupA)).toBe(false)
     expect(isMenuTabVisible(tab('msza'), groupA)).toBe(false)
-    expect(isTabAvailable(tab('asystent'), groupB)).toBe(true)
+    expect(isTabAvailable(tab('nagrania'), groupB)).toBe(true)
     expect(isMenuTabVisible(tab('msza'), groupB)).toBe(true)
     const ids = menuSections(
       NAV_TABS.map((t) => t.id),
       groupA,
     ).flatMap((section) => section.tabs.map((t) => t.id))
-    expect(ids).not.toContain('asystent')
+    expect(ids).not.toContain('nagrania')
     expect(ids).not.toContain('msza')
     expect(ids).toContain('plan')
   })
 
   it('brak listy = wszystko włączone (offline bez cache)', () => {
     const ctx: NavAccessContext = { authenticated: true, feedbackEnabled: false }
-    expect(isTabAvailable(tab('asystent'), ctx)).toBe(true)
+    expect(isTabAvailable(tab('nagrania'), ctx)).toBe(true)
   })
 
   it('wyłączona przypięta zakładka wypada z paska; same wyłączone = pasek domyślny, nie pusty', () => {
     expect(barTabs(['chat', 'plan'], groupA).map((t) => t.id)).toEqual(['plan'])
-    expect(effectivePinnedIds(['chat', 'asystent'], groupA)).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa'])
+    expect(effectivePinnedIds(['chat', 'nagrania'], groupA)).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa'])
   })
 
   it('nie da się przypiąć wyłączonej zakładki', () => {
-    expect(nextPinnedIds(['plan'], 'asystent', groupA)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(nextPinnedIds(['plan'], 'nagrania', groupA)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
   it('trasa należy do zakładki po id albo trasie podrzędnej', () => {

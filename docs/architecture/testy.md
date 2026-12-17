@@ -26,23 +26,6 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | `npm run test:e2e` | Playwright | pełny stos (web + admin + API + Caddy) |
 | `node scripts/check-seeds.mjs` | skan PII i sekretów | `npm ci` |
 | `node scripts/check-mocks-vs-api.mjs` | zgodność fikstur MSW z API | działające API + konto admina |
-| `node scripts/model-matrix.mjs --backend wasm --json matrix.json` | macierz modeli asystenta (#463): tabela na stdout, raport JSON, kod 1 przy rozbieżności | `npm ci`, Node ≥ 22.18 |
-
-## Macierz modeli asystenta (#463)
-
-Macierz modeli `small` / `standard` / `medium` i backendów (WebGPU f16, WASM) z
-[ADR-0083](../adr/0083-wieksze-modele-onnx-i-macierz-wsparcia.md) i
-[ADR-0091](../adr/0091-maly-qwen-tylko-webgpu-f16.md) liczy `packages/shared/src/localModelMatrix.ts`
-z tych samych funkcji, których używa aplikacja (`isLocalModelSupported`, `localModelLoadPlan`,
-`assessModelCompatibility`). Profile odwzorowują Chromium z WebGPU f16, `--disable-gpu`, WebGPU bez
-`shader-f16`, emulację Pixel 7 i telefon z 3 GB RAM. Oczekiwanie (pomiar z 2026-12-12): na GPU
-wszystkie trzy modele działają; na WASM `standard` i `medium` działają, a `small` zatrzymuje guard.
-
-- Test `localModelMatrix.test.ts` (projekt `shared`) i `tests/unit/model-matrix` działają w zwykłym
-  `npm run test` i nie pobierają wag.
-- Opcje skryptu: `--backend gpu|wasm` (bez flagi oba), `--model` (można powtórzyć), `--json <plik>`.
-- Pomiar na żywo (pobranie ok. 3 GB, TTFT, pamięć) nie jest zautomatyzowany: wykonuje się ręcznie
-  w aplikacji na urządzeniu, a wynik dopisuje do #368.
 
 ## Fabryki czy fikstury
 
