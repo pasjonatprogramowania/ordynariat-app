@@ -94,28 +94,12 @@ export const NAV_TABS: readonly NavTab[] = [
     testId: 'nav-drive',
   },
   {
-    id: 'tlumacz',
-    titleKey: 'nav.translator',
-    icon: 'mdi-translate',
-    access: 'public',
-    section: 'general',
-    testId: 'nav-translator',
-  },
-  {
     id: 'msza',
     titleKey: 'nav.liveMass',
     icon: 'mdi-church',
     access: 'public',
     section: 'general',
     testId: 'nav-live-mass',
-  },
-  {
-    id: 'asystent',
-    titleKey: 'nav.assistant',
-    icon: 'mdi-robot-outline',
-    access: 'auth',
-    section: 'general',
-    testId: 'nav-assistant',
   },
   {
     id: 'opinia-anonimowa',

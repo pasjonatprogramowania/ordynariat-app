@@ -1,6 +1,6 @@
 # ADR-0083: Większe modele ONNX i macierz wsparcia przeglądarek
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0103
 - **Data:** 2026-12-13
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0070](0070-tlumaczenie-mszy-na-zywo-offline.md), [ADR-0080](0080-cloudflare-workers-ai-provider.md), [ADR-0082](0082-lustro-modeli-i-wybor-zrodla.md), issue #484, `packages/shared/src/localModels.ts`, `packages/shared/src/cloudflareAi.ts`

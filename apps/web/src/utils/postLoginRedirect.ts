@@ -8,9 +8,9 @@ export type PostLoginRedirect = { kind: 'admin'; href: string } | { kind: 'accou
 
 export const ADMIN_PANEL_PATH = '/admin/'
 export const DEMO_ADMIN_EMAIL = 'demo@admin.pl'
-export const DEMO_ADMIN_ALLOWED_FEATURE_PATHS = ['/msza', '/tlumacz', '/asystent'] as const
+export const DEMO_ADMIN_ALLOWED_FEATURE_PATHS = ['/msza'] as const
 
-const DEMO_ADMIN_ALLOWED_ROUTES = new Set(['logowanie', 'logowanie-kod', 'msza', 'tlumacz', 'asystent'])
+const DEMO_ADMIN_ALLOWED_ROUTES = new Set(['logowanie', 'logowanie-kod', 'msza'])
 
 const normalizedRoutePath = (pathname: string, hash = ''): string => {
   const raw = hash.startsWith('#/') ? hash.slice(1) : pathname

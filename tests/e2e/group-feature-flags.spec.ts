@@ -1,4 +1,4 @@
-// Flagi funkcji per grupa (ADR-0093, #473): admin wyłącza Asystenta i Mszę dla grupy A.
+// Flagi funkcji per grupa (ADR-0093, #473): admin wyłącza Dokumenty i Mszę dla grupy A.
 // Pielgrzym A nie widzi tych zakładek i nie wejdzie na nie z adresu; pielgrzym B bez zmian;
 // opiekun A nie ma akcji „Funkcje” i nie zapisze flag przez API.
 // Wymaga stosu z CI (docker compose) i `E2E_ADMIN_EMAIL` z rolą admin.
@@ -147,16 +147,16 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
 
   test.skip(({ browserName }) => browserName !== 'chromium', 'dane stosu przygotowane tylko dla Chromium')
 
-  test('admin wyłącza Asystenta i Mszę dla grupy A w panelu', async ({ page }) => {
+  test('admin wyłącza Dokumenty i Mszę dla grupy A w panelu', async ({ page }) => {
     await seedAdminSession(page, admin)
     await page.goto('/admin/grupy')
 
     await page.getByTestId(`admin-group-features-${groupAId}`).click()
     const dialog = page.getByTestId('admin-group-features')
     await expect(dialog).toBeVisible()
-    await dialog.getByTestId('admin-group-feature-asystent').click()
+    await dialog.getByTestId('admin-group-feature-dokumenty').click()
     await dialog.getByTestId('admin-group-feature-msza').click()
-    await expect(dialog.getByTestId('admin-group-feature-asystent')).toHaveAttribute('aria-checked', 'false')
+    await expect(dialog.getByTestId('admin-group-feature-dokumenty')).toHaveAttribute('aria-checked', 'false')
     await page.getByTestId('admin-group-features-save').click()
 
     await expect(dialog).toBeHidden()
@@ -171,10 +171,10 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
     await page.goto('/plan')
     await openMenu(page)
     await expect(drawer(page).getByTestId('nav-plan')).toHaveCount(1)
-    await expect(drawer(page).getByTestId('nav-assistant')).toHaveCount(0)
+    await expect(drawer(page).getByTestId('nav-dokumenty')).toHaveCount(0)
     await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(0)
 
-    await page.goto('/asystent')
+    await page.goto('/dokumenty')
     await expect(page).toHaveURL(/\/plan$/)
     await expect(page.getByText('Ta funkcja jest wyłączona dla Twojej grupy.')).toBeVisible()
 
@@ -183,11 +183,11 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
   })
 
   test('przypięta wyłączona zakładka wypada z paska; pasek nie jest pusty', async ({ page }) => {
-    await seedPilgrimSession(page, pilgrimA, ['asystent', 'msza'])
+    await seedPilgrimSession(page, pilgrimA, ['dokumenty', 'msza'])
     await page.goto('/plan')
 
     await expect(page.getByTestId('bottom-nav')).toBeVisible()
-    await expect(page.getByTestId('bottom-nav-asystent')).toHaveCount(0)
+    await expect(page.getByTestId('bottom-nav-dokumenty')).toHaveCount(0)
     await expect(page.getByTestId('bottom-nav-msza')).toHaveCount(0)
     await expect(page.getByTestId('bottom-nav-plan')).toBeVisible()
   })
@@ -196,7 +196,7 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
     await seedPilgrimSession(page, pilgrimB)
     await page.goto('/plan')
     await openMenu(page)
-    await expect(drawer(page).getByTestId('nav-assistant')).toHaveCount(1)
+    await expect(drawer(page).getByTestId('nav-dokumenty')).toHaveCount(1)
     await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(1)
 
     await page.goto('/msza')
@@ -221,7 +221,7 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
     await seedPilgrimSession(page, pilgrimA)
     await page.goto('/plan')
     await openMenu(page)
-    await expect(drawer(page).getByTestId('nav-assistant')).toHaveCount(1)
+    await expect(drawer(page).getByTestId('nav-dokumenty')).toHaveCount(1)
 
     await page.goto('/msza')
     await expect(page).toHaveURL(/\/msza$/)

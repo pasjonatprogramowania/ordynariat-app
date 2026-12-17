@@ -66,15 +66,15 @@ describe('decideAuthGuard', () => {
 
 describe('decideFeatureGuard (ADR-0093)', () => {
   it('wyłączona funkcja grupy przekierowuje na plan; trasa podrzędna też', () => {
-    expect(decideFeatureGuard('asystent', ['asystent'])).toEqual({ name: 'plan' })
+    expect(decideFeatureGuard('nagrania', ['nagrania'])).toEqual({ name: 'plan' })
     expect(decideFeatureGuard('chat-room', ['chat'])).toEqual({ name: 'plan' })
   })
 
   it('włączona funkcja, inna grupa (pusta lista) i trasa spoza rejestru przechodzą', () => {
-    expect(decideFeatureGuard('asystent', ['msza'])).toBeNull()
-    expect(decideFeatureGuard('asystent', [])).toBeNull()
-    expect(decideFeatureGuard('ustawienia', ['asystent'])).toBeNull()
-    expect(decideFeatureGuard(undefined, ['asystent'])).toBeNull()
+    expect(decideFeatureGuard('nagrania', ['msza'])).toBeNull()
+    expect(decideFeatureGuard('nagrania', [])).toBeNull()
+    expect(decideFeatureGuard('ustawienia', ['nagrania'])).toBeNull()
+    expect(decideFeatureGuard(undefined, ['nagrania'])).toBeNull()
   })
 })
 
@@ -82,7 +82,7 @@ describe('installFeatureGuard (ADR-0093)', () => {
   const makeRouter = () =>
     createRouter({
       history: createMemoryHistory(),
-      routes: ['plan', 'asystent', 'msza'].map((name) => ({
+      routes: ['plan', 'nagrania', 'msza'].map((name) => ({
         path: `/${name}`,
         name,
         component: { render: () => null },
@@ -92,8 +92,8 @@ describe('installFeatureGuard (ADR-0093)', () => {
   it('deep link do wyłączonej zakładki kończy się na planie z komunikatem', async () => {
     const router = makeRouter()
     const onBlocked = vi.fn()
-    installFeatureGuard(router, () => ['asystent'], onBlocked)
-    await router.push('/asystent')
+    installFeatureGuard(router, () => ['nagrania'], onBlocked)
+    await router.push('/nagrania')
     expect(router.currentRoute.value.name).toBe('plan')
     expect(onBlocked).toHaveBeenCalledTimes(1)
     await router.push('/msza')

@@ -125,6 +125,7 @@ import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor
 import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
 import { CloudflareAiRepository } from './repositories/cloudflareAiRepo.js'
+import { LiveMassRepository } from './repositories/liveMassRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
 
@@ -2090,6 +2091,7 @@ export interface Repositories {
   consents: ConsentsAdminRepository
   auth: AuthRepository
   cloudflareAi: CloudflareAiRepository
+  liveMass: LiveMassRepository
 }
 
 /** Jedno wywołanie daje aplikacji komplet repozytoriów z cache swojej aplikacji. */
@@ -2123,6 +2125,7 @@ export const createRepositories = (
   consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
   cloudflareAi: new CloudflareAiRepository(client),
+  liveMass: new LiveMassRepository(client),
 })
 
 /* ------------------------------------------------------------------ */

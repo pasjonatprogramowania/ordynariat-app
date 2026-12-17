@@ -1,6 +1,6 @@
 # ADR-0081: Historia rozmów asystenta w urządzeniu
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0103
 - **Data:** 2026-12-11
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR); zmiana retencji w rejestrze RODO do zatwierdzenia przez administratora danych
 - **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 5, [`docs/architecture/rodo.md`](../architecture/rodo.md) cel 14, `apps/web/src/features/assistant/storage.ts`, `apps/web/src/features/assistant/useAssistantChat.ts`

@@ -18,21 +18,16 @@
   },
   "dependencies": {
     "@fontsource/poppins": "^5.3.0",
-    "@huggingface/transformers": "^4.3.2",
-    "@llamaindex/liteparse-wasm": "^2.21.5",
-    "@orama/orama": "^3.1.18",
     "@ordynariat/api-client": "*",
     "@ordynariat/shared": "*",
     "@ordynariat/ui": "*",
     "@quasar/extras": "^2.1.0",
     "leaflet": "^1.9.4",
-    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "pinia": "^4.1.0",
     "quasar": "^2.36.0",
     "svguitar": "^2.5.5",
     "vue": "^3.5.44",
     "vue-i18n": "^11.4.25",
-    "vue-llm": "^1.11.0",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {

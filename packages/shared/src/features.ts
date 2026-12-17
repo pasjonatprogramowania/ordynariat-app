@@ -6,15 +6,7 @@
  * Zakładek rdzeniowych (plan, modlitwy, śpiewnik, mapa…) celowo tu nie ma — nie da się ich wyłączyć.
  * Nowa funkcja = wpis tutaj + migracja z nową wartością pola.
  */
-export const APP_FEATURE_IDS = [
-  'asystent',
-  'msza',
-  'tlumacz',
-  'chat',
-  'nagrania',
-  'dysk',
-  'dokumenty',
-] as const
+export const APP_FEATURE_IDS = ['msza', 'chat', 'nagrania', 'dysk', 'dokumenty'] as const
 
 export type AppFeatureId = (typeof APP_FEATURE_IDS)[number]
 

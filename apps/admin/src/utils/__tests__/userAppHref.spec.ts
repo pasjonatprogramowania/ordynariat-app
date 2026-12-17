@@ -19,12 +19,8 @@ describe('userAppHref', () => {
 
   it('userAppFeatureHref wskazuje na funkcje aplikacji w webie i w Cordovie (ADR-0090)', () => {
     expect(userAppFeatureHref('msza')).toBe('/msza')
-    expect(userAppFeatureHref('tlumacz')).toBe('/tlumacz')
-    expect(userAppFeatureHref('asystent')).toBe('/asystent')
 
     ;(window as CordovaWindow).cordova = {}
     expect(userAppFeatureHref('msza')).toBe('../index.html#/msza')
-    expect(userAppFeatureHref('tlumacz')).toBe('../index.html#/tlumacz')
-    expect(userAppFeatureHref('asystent')).toBe('../index.html#/asystent')
   })
 })

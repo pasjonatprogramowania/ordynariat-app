@@ -1,6 +1,6 @@
 # ADR-0061: Opcjonalny weryfikator tłumaczeń — mały model językowy ONNX w przeglądarce
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0103
 - **Data:** 2026-12-04
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue #356, [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), `packages/shared/src/translator.ts`, `apps/web/src/features/translator/localTranslator.worker.ts`, `apps/web/src/composables/useLocalTranslator.ts`, `apps/web/src/views/TranslatorView.vue`, `tests/eval/translation/`

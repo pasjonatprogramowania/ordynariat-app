@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { nextTick } from 'vue'
 
 const state = vi.hoisted(() => {
   const order: string[] = []
@@ -96,9 +95,6 @@ vi.mock('@/stores/chat', async () => {
   return { useChatStore: () => reactive(state.chat) }
 })
 
-const clearAssistantData = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('@/features/assistant/storage', () => ({ clearAssistantData }))
-
 vi.mock('@/app/queue', () => ({
   writeQueue: state.queue,
   markSessionReady: state.markSessionReady,
@@ -151,33 +147,6 @@ describe('initAppData', () => {
     proxies.session.isAuthenticated = true
     await flushPromises()
 
-    expect(state.pilgrimage.load).toHaveBeenCalledTimes(1)
-    dispose()
-  })
-
-  it('po wylogowaniu logowanie czeka na oczyszczenie asystenta', async () => {
-    state.session.isAuthenticated = true
-    const dispose = initAppData(() => {})
-    await flushPromises()
-    state.pilgrimage.load.mockClear()
-
-    let release!: () => void
-    clearAssistantData.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve
-        }),
-    )
-    proxies.session.isAuthenticated = false
-    await flushPromises()
-    expect(clearAssistantData).toHaveBeenCalledTimes(1)
-
-    proxies.session.isAuthenticated = true
-    await flushPromises()
-    expect(state.pilgrimage.load).not.toHaveBeenCalled()
-
-    release()
-    await flushPromises()
     expect(state.pilgrimage.load).toHaveBeenCalledTimes(1)
     dispose()
   })
@@ -389,27 +358,10 @@ describe('initAppData', () => {
     dispose()
   })
 
-  it('wylogowanie usuwa klucz, zgodę i historię asystenta (ADR-0064)', async () => {
-    state.session.isAuthenticated = true
-    const dispose = initAppData(() => {})
-    await flushPromises()
-    clearAssistantData.mockClear()
-
-    proxies.session.isAuthenticated = false
-    await flushPromises()
-
-    expect(clearAssistantData).toHaveBeenCalledTimes(1)
-    dispose()
-  })
-
-  it('wylogowanie usuwa klucz OpenRouter synchronicznie, przed importem chunku', async () => {
-    state.session.isAuthenticated = true
-    const dispose = initAppData(() => {})
-    await flushPromises()
+  it('start aplikacji usuwa dane usuniętego asystenta, w tym klucz OpenRouter (ADR-0103)', async () => {
     localStorage.setItem('ordynariat:assistant:settings-v1', '{"apiKey":"sk-test"}')
-
-    proxies.session.isAuthenticated = false
-    await nextTick()
+    const dispose = initAppData(() => {})
+    await flushPromises()
 
     expect(localStorage.getItem('ordynariat:assistant:settings-v1')).toBeNull()
     dispose()

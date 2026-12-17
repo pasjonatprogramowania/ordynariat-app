@@ -196,20 +196,6 @@ export const routes: RouteRecordRaw[] = [
     props: () => ({ feature: 'msza' }),
     meta: { titleKey: 'features.msza.title' },
   },
-  {
-    path: '/funkcje/tlumacz',
-    name: 'admin-feature-tlumacz',
-    component: () => import('@/views/DeviceFeatureView.vue'),
-    props: () => ({ feature: 'tlumacz' }),
-    meta: { titleKey: 'features.tlumacz.title' },
-  },
-  {
-    path: '/funkcje/asystent',
-    name: 'admin-feature-asystent',
-    component: () => import('@/views/DeviceFeatureView.vue'),
-    props: () => ({ feature: 'asystent' }),
-    meta: { titleKey: 'features.asystent.title' },
-  },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {
     path: '/:pathMatch(.*)*',

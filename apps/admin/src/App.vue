@@ -290,14 +290,6 @@ onUnmounted(() => {
           <q-item-section avatar><q-icon name="mdi-microphone-outline" /></q-item-section>
           <q-item-section>{{ t('nav.featMsza') }}</q-item-section>
         </q-item>
-        <q-item clickable data-testid="admin-nav-funkcje-tlumacz" @click="openAppFeature('tlumacz')">
-          <q-item-section avatar><q-icon name="mdi-translate" /></q-item-section>
-          <q-item-section>{{ t('nav.featTlumacz') }}</q-item-section>
-        </q-item>
-        <q-item clickable data-testid="admin-nav-funkcje-asystent" @click="openAppFeature('asystent')">
-          <q-item-section avatar><q-icon name="mdi-robot-outline" /></q-item-section>
-          <q-item-section>{{ t('nav.featAsystent') }}</q-item-section>
-        </q-item>
         <template v-if="session.isAuthenticated && session.isStaff">
           <q-separator class="q-my-sm" />
 

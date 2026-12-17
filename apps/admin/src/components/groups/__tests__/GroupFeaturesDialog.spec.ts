@@ -44,9 +44,7 @@ const i18n = createI18n({
         saved: 'Zapisano funkcje grupy.',
         saveFailed: 'Nie udało się zapisać.',
         features: {
-          asystent: 'Asystent',
           msza: 'Msza na żywo',
-          tlumacz: 'Tłumacz',
           chat: 'Czat',
           nagrania: 'Nagrania',
           dysk: 'Dysk',
@@ -109,26 +107,26 @@ describe('GroupFeaturesDialog', () => {
     mountDialog()
     await flushPromises()
 
-    for (const id of ['asystent', 'msza', 'tlumacz', 'chat', 'nagrania', 'dysk', 'dokumenty']) {
+    for (const id of ['msza', 'chat', 'nagrania', 'dysk', 'dokumenty']) {
       expect(toggle(id)).toBeTruthy()
     }
     expect(toggle('msza').getAttribute('aria-checked')).toBe('false')
-    expect(toggle('asystent').getAttribute('aria-checked')).toBe('true')
+    expect(toggle('chat').getAttribute('aria-checked')).toBe('true')
     expect(document.body.textContent).not.toContain('Plan')
   })
 
   it('zapisuje wyłączone funkcje z wersją rekordu i zamyka dialog', async () => {
-    updateDisabledFeatures.mockResolvedValue({ ok: true, data: { ...group, disabledFeatures: ['asystent'] } })
+    updateDisabledFeatures.mockResolvedValue({ ok: true, data: { ...group, disabledFeatures: ['chat'] } })
     const wrapper = mountDialog()
     await flushPromises()
 
-    toggle('asystent').click()
+    toggle('chat').click()
     toggle('msza').click()
     await flushPromises()
     save().click()
     await flushPromises()
 
-    expect(updateDisabledFeatures).toHaveBeenCalledWith('g1', ['asystent'], '2026-12-14 10:00:00.000Z')
+    expect(updateDisabledFeatures).toHaveBeenCalledWith('g1', ['chat'], '2026-12-14 10:00:00.000Z')
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([false])

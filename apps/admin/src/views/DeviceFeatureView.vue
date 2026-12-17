@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Funkcje aplikacji pielgrzyma (msza na żywo, tłumacz, asystent - ADR-0090).
+ * Funkcje aplikacji pielgrzyma (msza na żywo - ADR-0090, ADR-0103).
  * Dostępne dla personelu 1 kliknięciem z przekazaniem sesji i kontekstu pielgrzymki.
  */
 import { useI18n } from 'vue-i18n'

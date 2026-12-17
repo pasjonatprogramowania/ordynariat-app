@@ -1,6 +1,6 @@
 # ADR-0077: Narzędzia asystenta na urządzeniu i karty wyników
 
-- **Status:** Zatwierdzony. Częściowo zastąpiony przez ADR-0096 (pkt 9: narzędzia sieciowe w trybie lokalnym)
+- **Status:** Zastąpiony przez ADR-0103
 - **Data:** 2026-12-08
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md) pkt 3, [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0071](0071-rag-v1-indeks-pelnotekstowy.md), issue #438, `apps/web/src/features/assistant/`

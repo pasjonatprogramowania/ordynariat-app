@@ -60,9 +60,7 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
       'dokumenty',
       'nagrania',
       'dysk',
-      'tlumacz',
       'msza',
-      'asystent',
       'kontakt',
     ])
     expect(groupIds(wrapper, 'pilgrimage')).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
@@ -83,9 +81,7 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
       'dokumenty',
       'nagrania',
       'dysk',
-      'tlumacz',
       'msza',
-      'asystent',
       'kontakt',
       'plan',
       'modlitwy',

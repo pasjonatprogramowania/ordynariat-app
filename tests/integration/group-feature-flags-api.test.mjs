@@ -7,7 +7,7 @@ import { ensureTestServer } from './_server.mjs'
 import { superToken, uid } from './_auth.mjs'
 
 const DENIED = 'Ta funkcja jest wyłączona dla Twojej grupy.'
-const ALL_WITH_API = ['chat', 'nagrania', 'dysk', 'dokumenty', 'asystent', 'msza', 'tlumacz']
+const ALL_WITH_API = ['chat', 'nagrania', 'dysk', 'dokumenty', 'msza']
 
 const server = await ensureTestServer({ port: 8132, env: { TZ: 'UTC' } })
 after(() => server.cleanup())
@@ -226,12 +226,8 @@ const probes = {
     (t) => api('GET', `/api/collections/drive_links/records/${link.body.id}`, t),
   ],
   dokumenty: [(t) => api('GET', '/api/collections/pilgrimage_documents/records', t)],
-  asystent: [
-    (t) => api('GET', '/api/ordynariat/assistant/search?q=', t),
-    (t) => api('POST', '/api/ordynariat/ai/cloudflare/chat', t, {}),
-  ],
-  msza: [(t) => api('POST', '/api/ordynariat/ai/cloudflare/transcribe', t, {})],
-  tlumacz: [(t) => api('POST', '/api/ordynariat/ai/cloudflare/ocr', t, {})],
+  // ADR-0103: bilet słuchacza transmisji mszy.
+  msza: [(t) => api('POST', '/api/ordynariat/live-mass/ticket', t, {})],
 }
 
 const expectAll = async (who, token, feature, denied, authId) => {
@@ -274,28 +270,9 @@ test('kolekcje rdzeniowe działają dla grupy z wyłączonymi funkcjami', async 
 test('wyłączona tylko jedna funkcja: pozostałe działają', async () => {
   await setFlags(['chat'])
   await expectAll('pielgrzym A', pilgrimA, 'chat', true, userA.id)
-  for (const feature of ['nagrania', 'dysk', 'dokumenty', 'asystent', 'msza', 'tlumacz']) {
+  for (const feature of ['nagrania', 'dysk', 'dokumenty', 'msza']) {
     await expectAll('pielgrzym A', pilgrimA, feature, false, userA.id)
   }
-})
-
-test('trasy wspólne AI działają, póki choć jedna korzystająca funkcja jest włączona', async () => {
-  await setFlags(['asystent'])
-  for (const [method, path] of [
-    ['GET', '/api/ordynariat/ai/cloudflare/status'],
-    ['POST', '/api/ordynariat/ai/cloudflare/transcribe'],
-    ['POST', '/api/ordynariat/ai/cloudflare/ocr'],
-  ]) {
-    const response = await api(method, path, pilgrimA, method === 'POST' ? {} : undefined)
-    assert.equal(isFeatureDenied(response), false, `${path}: ${JSON.stringify(response.body)}`)
-  }
-
-  await setFlags(['asystent', 'tlumacz'])
-  const stillEnabled = await api('GET', '/api/ordynariat/ai/cloudflare/status', pilgrimA)
-  assert.equal(isFeatureDenied(stillEnabled), false, JSON.stringify(stillEnabled.body))
-  await setFlags(['asystent', 'tlumacz', 'msza'])
-  const denied = await api('GET', '/api/ordynariat/ai/cloudflare/status', pilgrimA)
-  assert.equal(isFeatureDenied(denied), true, JSON.stringify(denied.body))
 })
 
 test('realtime: subskrypcja kolekcji czatu odrzucona dla grupy z wyłączonym czatem', async () => {

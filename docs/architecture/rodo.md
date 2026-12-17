@@ -19,8 +19,7 @@
 | 2 | Ubezpieczenie uczestników (opcjonalne) | uczestnicy objęci polisą | PESEL, imię, nazwisko, data urodzenia, adres — wyłącznie gdy `pilgrimages.collect_pesel = true` | zgoda / realizacja ubezpieczenia (art. 6 ust. 1 lit. a/b) | ubezpieczyciel wydarzenia | automatyczne usunięcie z bazą po pielgrzymce (`end_date + 14 dni`) |
 | 3 | Logowanie kodem OTP i bezpieczeństwo | użytkownicy i personel | e-mail, rola, znacznik logowania, logi dostępu oraz techniczny skrót nadużyć OTP | prawnie uzasadniony interes (art. 6 ust. 1 lit. f) | dostawca poczty e-mail (UE / DPA), host aplikacji | usunięcie konta po pielgrzymce (`end_date + 14 dni`); logi techniczne rotowane po 14 dniach |
 | 4 | Czat pielgrzymki i powiadomienia push | zalogowani uczestnicy i personel | wiadomości czatu szyfrowane E2E (`chat_messages`, załączniki) oraz subskrypcje push (`push_subscriptions`) | zgoda / komunikacja organizacyjna (art. 6 ust. 1 lit. a, f) | uczestnicy pokoju (w DM wyłącznie para rozmówców); dostawcy Web Push (metadane transportowe) | automatyczne usunięcie po pielgrzymce (`end_date + 14 dni`) |
-| 5 | Asystent AI, tłumacz i transkrypcja przez Cloudflare Workers AI (opcjonalnie) | zalogowani użytkownicy po włączeniu funkcji | treść pytania, tekst/zdjęcie OCR lub krótki segment audio przesyłane przez serwerowe proxy PocketBase bez trwałego zapisu po stronie serwera | zgoda użytkownika (art. 6 ust. 1 lit. a) | Cloudflare, Inc. (Workers AI — Zero Data Retention, bez trenowania modeli; wymagana umowa DPA) | brak retencji promptów, obrazów i audio po stronie serwera; lokalna historia w urządzeniu znika przy wylogowaniu |
-| 6 | Pogoda w asystencie | zalogowani użytkownicy po wyrażeniu zgody | zaokrąglona pozycja (~1 km) wysyłana przez proxy aplikacji | zgoda (art. 6 ust. 1 lit. a) | Open-Meteo (przez proxy aplikacji) | brak przechowywania |
+| 5 | Transmisja tłumaczenia mszy (ADR-0103) | celebrans i osoby mówiące do mikrofonu podczas mszy; słuchacze (zalogowani użytkownicy) | głos z mikrofonu przetwarzany na komputerze nadawcy (tryb lokalny) albo wysyłany do dostawcy STT/tłumaczenia/TTS (tryb online, dostawca z umową DPA); u słuchacza tylko identyfikator konta w krótkotrwałym bilecie | prawnie uzasadniony interes organizatora (art. 6 ust. 1 lit. f) — tłumaczenie nabożeństwa dla uczestników | dostawcy usług w trybie online (np. Soniox, Inworld, Cloudflare); host aplikacji (strumień) | brak nagrywania: strumień istnieje tylko na żywo; bilety wygasają po 5 min, tokeny nadawcy po 12 h |
 
 > **Uwaga dotycząca art. 9 RODO:** sama obecność na liście uczestników pielgrzymki religijnej może pośrednio wskazywać na wyznanie. Dlatego system nie buduje wieloletnich baz i usuwa dane uczestników, konta oraz kopie zapasowe po zakończeniu wydarzenia.
 
@@ -29,7 +28,7 @@
 - Docelowy model działania jest jednorazowy/sezonowy: **14 dni po `pilgrimages.end_date`** wygasają i są czyszczone dane uczestników (w tym PESEL i zdrowie), konta pielgrzymów, treści czatu, załączniki, subskrypcje push oraz logi operacyjne i kopie zapasowe z bazy wydarzenia.
 - Czystkę wykonuje codzienny cron `retention.pb.js` bez karencji i bez raportu; kopie zapasowe `retention.sh` żyją 14 dni, a logi dostępu i kolejka e-maili rotują po 14 dniach ([ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md), [`operacje.md` § 3.5](operacje.md)).
 - Organizator może przesunąć czystkę jednej pielgrzymki (np. szkoda ubezpieczeniowa) polem `retention_months` (miesiące, maks. 12; domyślnie 0).
-- Dane lokalne na urządzeniu (cache czatu, migawka kontaktów/dokumentów, ustawienia asystenta) czyszczą się automatycznie przy wylogowaniu lub zamknięciu sesji.
+- Dane lokalne na urządzeniu (cache czatu, migawka kontaktów/dokumentów) czyszczą się automatycznie przy wylogowaniu lub zamknięciu sesji.
 
 ## 4. Realizacja praw osób (brak samoobsługowej edycji i usuwania)
 
@@ -44,7 +43,6 @@ Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md)
 
 - **Transport i dostęp:** wymuszony HTTPS (Caddy), reguły dostępu per kolekcja i izolacja pielgrzymek w PocketBase, brak haseł (jednorazowe kody OTP), unieważnianie wszystkich sesji (`POST /api/ordynariat/auth/logout-all`), maskowanie e-maili w logach i brak kodów OTP w logach.
 - **Kopie zapasowe:** szyfrowanie nośnika i kopii, krótka retencja po wydarzeniu oraz **pojedynczy test odtworzenia przed startem zapisów** sezonu.
-- **OpenRouter (klucz użytkownika):** jeśli użytkownik wpisze własny klucz API w przeglądarce, połączenie idzie bezpośrednio od użytkownika do dostawcy modelu z pominięciem serwera aplikacji (UI informuje o tym przed włączeniem).
 - **Incydenty (72 h):** po wykryciu naruszenia zespół unieważnia tokeny/klucze, zabezpiecza logi, informuje administratora danych i wspiera zgłoszenie do organu nadzorczego w ciągu 72 godzin (procedura szczegółowa: [`incydenty.md`](incydenty.md)).
 
 ## 6. Transfer danych poza EOG

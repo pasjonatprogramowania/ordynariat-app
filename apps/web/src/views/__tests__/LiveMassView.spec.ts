@@ -1,233 +1,158 @@
+// ADR-0103: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
+// Telefon nie pobiera modeli; słuchać może zalogowany użytkownik z biletem z API.
 import { flushPromises, mount } from '@vue/test-utils'
-import {
-  QBanner,
-  QBtn,
-  QCard,
-  QCardActions,
-  QCardSection,
-  QCheckbox,
-  QChip,
-  QDialog,
-  QLinearProgress,
-  QSelect,
-  QSpace,
-  QSpinner,
-  QToggle,
-  Quasar,
-} from 'quasar'
-import type { Ref } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
+import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QSlider, Quasar } from 'quasar'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fail, ok } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import LiveMassView from '../LiveMassView.vue'
 
-type LiveStatus = 'idle' | 'checking' | 'downloading' | 'loading' | 'listening' | 'paused' | 'error'
-
-interface Subtitle {
-  id: number
-  sourceText: string
-  translatedText: string
-}
-
-interface LiveMockRefs {
-  status: Ref<LiveStatus>
-  activeStage: Ref<'loading-stt' | 'loading-mt' | 'transcribing' | 'translating' | null>
-  error: Ref<string>
-  subtitles: Ref<Subtitle[]>
-}
-
-const harness = vi.hoisted(() => ({
-  refs: null as unknown as LiveMockRefs,
-  checkModels: vi.fn(),
-  downloadModels: vi.fn(),
-  start: vi.fn(),
-  pause: vi.fn(),
-  resume: vi.fn(),
-  stop: vi.fn(),
-  scrollToLatest: vi.fn(),
-}))
-
-vi.mock('@/composables/useLiveTranslation', async () => {
-  const { computed, ref } = await import('vue')
-  const refs: LiveMockRefs = {
-    status: ref<LiveStatus>('idle'),
-    activeStage: ref(null),
-    error: ref(''),
-    subtitles: ref<Subtitle[]>([]),
-  }
-  harness.refs = refs
-
-  const isSessionActive = computed(() => refs.status.value === 'listening' || refs.status.value === 'paused')
-  const isBusy = computed(() => ['checking', 'downloading', 'loading'].includes(refs.status.value))
-
-  return {
-    useLiveTranslation: () => ({
-      status: refs.status,
-      activeStage: refs.activeStage,
-      subtitles: refs.subtitles,
-      isSessionActive,
-      isBusy,
-      modelsReady: ref(true),
-      downloadStage: ref(null),
-      downloadFile: ref(''),
-      downloadProgress: ref(0),
-      error: refs.error,
-      sourceLang: ref('fr'),
-      fontScale: ref(1),
-      showOriginal: ref(false),
-      autoScroll: ref(true),
-      latencyMs: ref(0),
-      droppedCount: ref(0),
-      wakeLockActive: ref(false),
-      checkModels: harness.checkModels,
-      downloadModels: harness.downloadModels,
-      clearModels: vi.fn(),
-      start: harness.start,
-      pause: harness.pause,
-      resume: harness.resume,
-      stop: harness.stop,
-      setFontScale: vi.fn(),
-      toggleOriginal: vi.fn(),
-      scrollToLatest: harness.scrollToLatest,
-      handleScroll: vi.fn(),
-    }),
-  }
+const harness = vi.hoisted(() => {
+  const repos = { liveMass: { status: vi.fn(), ticket: vi.fn() } }
+  const session = { isAuthenticated: true, loadRepos: async () => repos }
+  return { repos, session }
 })
 
-const oneSubtitle: Subtitle[] = [{ id: 1, sourceText: 'Ego sum.', translatedText: 'Jestem.' }]
+vi.mock('@/stores/session', () => ({
+  sessionClient: { url: 'https://app.example.org' },
+  useSessionStore: () => harness.session,
+}))
 
-function mountView() {
-  return mount(LiveMassView, {
-    global: {
-      plugins: [Quasar, i18n],
-      components: {
-        QBanner,
-        QBtn,
-        QCard,
-        QCardActions,
-        QCardSection,
-        QCheckbox,
-        QChip,
-        QDialog,
-        QLinearProgress,
-        QSelect,
-        QSpace,
-        QSpinner,
-        QToggle,
-      },
-    },
+const play = vi.fn<() => Promise<void>>()
+const pause = vi.fn()
+
+async function mountView() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/msza', name: 'msza', component: LiveMassView },
+      { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
+    ],
   })
+  await router.push('/msza')
+  await router.isReady()
+  const wrapper = mount(LiveMassView, {
+    global: {
+      plugins: [Quasar, i18n, router],
+      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QSlider },
+    },
+    attachTo: document.body,
+  })
+  await flushPromises()
+  return { wrapper, router }
 }
 
-// Widoki czytają store pobierania modeli (ADR-0073).
-beforeEach(() => setActivePinia(createPinia()))
+const audio = (): HTMLAudioElement =>
+  document.querySelector('[data-testid="live-mass-audio"]') as HTMLAudioElement
 
-describe('LiveMassView', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    harness.refs.status.value = 'idle'
-    harness.refs.subtitles.value = []
-  })
-
-  it('pokazuje „Zakończ” już podczas ładowania modeli, żeby dało się anulować start', async () => {
-    harness.refs.status.value = 'loading'
-    const wrapper = mountView()
-
-    const stopButton = wrapper.find('[data-testid="live-mass-stop-btn"]')
-    expect(stopButton.exists()).toBe(true)
-    await stopButton.trigger('click')
-    expect(harness.stop).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
-  })
-
-  it('przewija do najnowszego napisu także wtedy, gdy lista jest już przycięta do 200 elementów', async () => {
-    const capped: Subtitle[] = Array.from({ length: 200 }, (_, index) => ({
-      id: index + 1,
-      sourceText: `Verbum ${index + 1}.`,
-      translatedText: `Słowo ${index + 1}.`,
-    }))
-    harness.refs.status.value = 'listening'
-    harness.refs.subtitles.value = capped
-    const wrapper = mountView()
-    await flushPromises()
-    harness.scrollToLatest.mockClear()
-
-    harness.refs.subtitles.value = [
-      ...capped.slice(1),
-      { id: 201, sourceText: 'Verbum 201.', translatedText: 'Słowo 201.' },
-    ]
-    await flushPromises()
-
-    expect(harness.scrollToLatest).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
-  })
-
-  it('nie renderuje własnego h1, bo nagłówek strony należy do AppShell', () => {
-    const wrapper = mountView()
-
-    expect(wrapper.find('h1').exists()).toBe(false)
-  })
-
-  it('ukrywa „Zakończ”, gdy sesja nie trwa, nawet przy widocznych napisach', () => {
-    harness.refs.subtitles.value = oneSubtitle
-
-    const wrapper = mountView()
-
-    expect(wrapper.find('[data-testid="live-mass-stop-btn"]').exists()).toBe(false)
-  })
-
-  it('pokazuje „Zakończ” podczas słuchania', () => {
-    harness.refs.status.value = 'listening'
-    harness.refs.subtitles.value = oneSubtitle
-
-    const wrapper = mountView()
-
-    expect(wrapper.find('[data-testid="live-mass-stop-btn"]').exists()).toBe(true)
-  })
-
-  it('rysuje przyciski sterowania jako obrysowane, żeby tekst był czytelny na ciemnym panelu', () => {
-    harness.refs.status.value = 'listening'
-    harness.refs.subtitles.value = oneSubtitle
-    const listening = mountView()
-
-    expect(listening.find('[data-testid="live-mass-pause-btn"]').classes()).toContain('q-btn--outline')
-    expect(listening.find('[data-testid="live-mass-stop-btn"]').classes()).toContain('q-btn--outline')
-
-    harness.refs.status.value = 'paused'
-    const paused = mountView()
-
-    expect(paused.find('[data-testid="live-mass-resume-btn"]').classes()).toContain('q-btn--outline')
-  })
-
-  it('pokazuje podetap ładowania Whisper/tłumacza, aktywne rozpoznawanie mowy i przycisk ponowienia błędu', async () => {
-    harness.refs.status.value = 'loading'
-    harness.refs.activeStage.value = 'loading-stt'
-    const wrapper = mountView()
-
-    const loadingCard = wrapper.get('[data-testid="live-mass-loading"]')
-    expect(loadingCard.text()).toContain(i18n.global.t('liveMass.stageLoadingStt'))
-    expect(loadingCard.text()).toContain(i18n.global.t('liveMass.etaLoading'))
-
-    harness.refs.status.value = 'listening'
-    harness.refs.activeStage.value = 'transcribing'
-    await flushPromises()
-    expect(wrapper.get('[data-testid="live-mass-processing"]').text()).toContain(
-      i18n.global.t('liveMass.stageTranscribing'),
+beforeEach(() => {
+  harness.session.isAuthenticated = true
+  harness.repos.liveMass.status.mockReset().mockResolvedValue(ok({ live: true }))
+  harness.repos.liveMass.ticket
+    .mockReset()
+    .mockResolvedValue(
+      ok({ ticket: 't1', streamUrl: '/live/msza.mp3?ticket=t1', expiresAt: '2026-12-17T10:05:00Z' }),
     )
+  play.mockReset().mockResolvedValue(undefined)
+  pause.mockReset()
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause)
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+})
 
-    harness.refs.status.value = 'error'
-    harness.refs.activeStage.value = null
-    harness.refs.error.value = 'Nie udało się wczytać modeli mszy.'
-    await flushPromises()
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
 
-    await wrapper.get('[data-testid="live-mass-retry-btn"]').trigger('click')
-    expect(harness.start).toHaveBeenCalled()
+describe('LiveMassView - odbiornik transmisji (ADR-0103)', () => {
+  it('nie pokazuje żadnych kontrolek modeli ani pobierania', async () => {
+    const { wrapper } = await mountView()
+    expect(wrapper.text()).not.toMatch(/model|pobierz/i)
+    wrapper.unmount()
   })
 
-  it('renderuje wybór rozmiaru lokalnego Whispera i tryb dostawcy bez automatycznego pobierania', () => {
-    const wrapper = mountView()
-    expect(wrapper.find('[data-testid="live-provider-badge"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="live-stt-size-select"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="live-stt-spec"]').exists()).toBe(true)
+  it('pokazuje „Na żywo” i przycisk Słuchaj, gdy trwa transmisja', async () => {
+    const { wrapper } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Na żywo')
+    expect(wrapper.get('[data-testid="live-mass-listen"]').text()).toContain('Słuchaj')
+    wrapper.unmount()
+  })
+
+  it('bez transmisji pokazuje „Brak transmisji” i blokuje Słuchaj', async () => {
+    harness.repos.liveMass.status.mockResolvedValue(ok({ live: false }))
+    const { wrapper } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Brak transmisji')
+    expect(wrapper.get('[data-testid="live-mass-listen"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('Słuchaj pobiera bilet i odtwarza strumień z adresu serwera; Zatrzymaj wyłącza dźwięk', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+    expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+    expect(play).toHaveBeenCalledTimes(1)
+    audio().dispatchEvent(new Event('playing'))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="live-mass-listen"]').text()).toContain('Zatrzymaj')
+
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(pause).toHaveBeenCalled()
+    expect(audio().getAttribute('src')).toBeNull()
+    expect(wrapper.get('[data-testid="live-mass-listen"]').text()).toContain('Słuchaj')
+    wrapper.unmount()
+  })
+
+  it('zerwany strumień: komunikat o ponownym łączeniu i nowy bilet', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+    audio().dispatchEvent(new Event('error'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('łączę ponownie')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+    expect(play).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('błąd biletu pokazuje komunikat i przycisk ponowienia', async () => {
+    harness.repos.liveMass.ticket.mockResolvedValue(fail({ kind: 'server', message: 'x', retryable: true }))
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Nie udało się połączyć')
+    expect(play).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('gość widzi stan transmisji i zachętę do logowania zamiast przycisku Słuchaj', async () => {
+    harness.session.isAuthenticated = false
+    const { wrapper, router } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Na żywo')
+    expect(wrapper.find('[data-testid="live-mass-listen"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="live-mass-login"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('logowanie')
+    wrapper.unmount()
+  })
+
+  it('odpytuje status co 10 s i przestaje po wyjściu z widoku', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { wrapper } = await mountView()
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
   })
 })

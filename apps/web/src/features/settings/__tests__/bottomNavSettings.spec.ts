@@ -96,7 +96,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
   it('przy siedmiu przypiętych wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego (ADR-0075)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
-      JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'tlumacz']),
+      JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'kontakt']),
     )
     const wrapper = await mountSettings()
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 7 z 7')
@@ -109,7 +109,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     localStorage.setItem('ordynariat:pinned-tabs:v1', JSON.stringify(['modlitwy']))
     const wrapper = await mountSettings()
     expect(isDisabled(wrapper, 'modlitwy')).toBe(true)
-    expect(isDisabled(wrapper, 'tlumacz')).toBe(false)
+    expect(isDisabled(wrapper, 'kontakt')).toBe(false)
     expect(wrapper.text()).toContain('Musi zostać co najmniej jedna zakładka')
   })
 
@@ -119,7 +119,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 4 z 7')
     expect(isChecked(wrapper, 'plan')).toBe(false)
-    expect(isDisabled(wrapper, 'tlumacz')).toBe(false)
+    expect(isDisabled(wrapper, 'kontakt')).toBe(false)
   })
 
   it('przycisk Przywróć domyślne wraca do pięciu domyślnych zakładek', async () => {

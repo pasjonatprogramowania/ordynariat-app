@@ -75,6 +75,6 @@ describe('App.vue: tytuł strony mszy na żywo', () => {
       },
     })
     await flushPromises()
-    expect(wrapper.get('[data-testid="shell-title"]').text()).toBe('Tłumaczenie mszy na żywo')
+    expect(wrapper.get('[data-testid="shell-title"]').text()).toBe('Msza na żywo')
   })
 })

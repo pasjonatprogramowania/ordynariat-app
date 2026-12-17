@@ -59,17 +59,11 @@ export default defineConfig({
   base: '/',
   devtools: { apply: 'serve' },
   // CJS zaleznosc Vue DevTools musi przejsc przez pre-bundling (ADR-0020).
-  // @llamaindex/liteparse-wasm ładuje sąsiedni plik .wasm przez import.meta.url (ADR-0059).
   optimizeDeps: {
     include: ['safe-stable-stringify'],
-    exclude: ['@llamaindex/liteparse-wasm'],
   },
   worker: {
     format: 'es',
-  },
-  // Lustro modeli (ADR-0082) serwuje Caddy z Dockera; dev używa tej samej ścieżki.
-  server: {
-    proxy: { '/models': process.env.VITE_MODELS_PROXY ?? 'http://localhost:8080' },
   },
   plugins: [
     cspPlugin(),
@@ -101,8 +95,6 @@ export default defineConfig({
       manifest: manifestOptions,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
-        // Chunki i WASM tłumacza offline (ADR-0059) ładują się wyłącznie po kliknięciu użytkownika.
-        globIgnores: ['**/vendor-onnx*', '**/localTranslator*', '**/*.wasm'],
       },
       devOptions: { enabled: false },
     }),
@@ -128,12 +120,6 @@ export default defineConfig({
           if (/[\\/](vue|vue-router|pinia|vue-i18n|@intlify|quasar)[\\/]/.test(id)) return 'vendor-vue'
           if (id.includes('leaflet')) return 'vendor-leaflet'
           if (id.includes('svguitar')) return 'vendor-svguitar'
-          if (
-            id.includes('@huggingface/transformers') ||
-            id.includes('onnxruntime-web') ||
-            id.includes('@llamaindex/liteparse-wasm')
-          )
-            return 'vendor-onnx'
         },
       },
     },

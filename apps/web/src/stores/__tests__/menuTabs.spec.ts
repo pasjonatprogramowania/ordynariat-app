@@ -20,9 +20,7 @@ const ORDER = [
   'dokumenty',
   'nagrania',
   'dysk',
-  'tlumacz',
   'msza',
-  'asystent',
   'opinia-anonimowa',
   'kontakt',
   'plan',
@@ -31,7 +29,7 @@ const ORDER = [
   'mapa',
   'chat',
 ]
-const GENERAL = ORDER.slice(0, 11).filter((id) => id !== 'opinia-anonimowa')
+const GENERAL = ORDER.slice(0, 9).filter((id) => id !== 'opinia-anonimowa')
 const PILGRIMAGE = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
 
 const drawerIds = (store: ReturnType<typeof useMenuTabsStore>, key: 'general' | 'pilgrimage'): string[] =>

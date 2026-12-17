@@ -107,9 +107,7 @@
     "feedback": "Opinie anonimowe",
     "account": "Moje konto",
     "features": "Funkcje aplikacji",
-    "featMsza": "Msza na żywo",
-    "featTlumacz": "Tłumacz offline",
-    "featAsystent": "Asystent"
+    "featMsza": "Msza na żywo"
   },
   "auth": {
     "title": "Logowanie organizatora",
@@ -313,9 +311,7 @@
     "saved": "Zapisano funkcje grupy.",
     "saveFailed": "Nie udało się zapisać funkcji grupy. Lista została odświeżona — spróbuj ponownie.",
     "features": {
-      "asystent": "Asystent",
       "msza": "Msza na żywo",
-      "tlumacz": "Tłumacz",
       "chat": "Czat",
       "nagrania": "Nagrania",
       "dysk": "Dysk",
@@ -1122,15 +1118,7 @@
     "openAction": "Otwórz funkcję w aplikacji",
     "msza": {
       "title": "Msza na żywo",
-      "description": "Napisy po polsku ze słuchu mszy, wyświetlane na telefonie pielgrzyma. Po pobraniu modeli działa także w trybie samolotowym."
-    },
-    "tlumacz": {
-      "title": "Tłumacz offline",
-      "description": "Tłumaczenie dokumentów i tekstów bez zasięgu. Modele pielgrzym pobiera raz, na swoim telefonie."
-    },
-    "asystent": {
-      "title": "Asystent",
-      "description": "Asystent pielgrzyma w aplikacji. Panel nie konfiguruje go i nie zmienia jego odpowiedzi."
+      "description": "Pielgrzym słucha w aplikacji tłumaczenia mszy na język polski, nadawanego na żywo przez organizatora. Telefon nie pobiera żadnych modeli."
     }
   },
   "reorder": {

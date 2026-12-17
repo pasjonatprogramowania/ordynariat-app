@@ -16,7 +16,7 @@ vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({ activeId: 'pil-9' }),
 }))
 
-const FEATURES = ['msza', 'tlumacz', 'asystent'] as const
+const FEATURES = ['msza'] as const
 
 async function mountView(feature: (typeof FEATURES)[number], mode: 'edit' | 'preview') {
   setActivePinia(createPinia())
@@ -55,10 +55,10 @@ describe('DeviceFeatureView - funkcje aplikacji dostępne dla personelu (ADR-009
     const assign = vi.fn()
     vi.stubGlobal('location', { assign } as unknown as Location)
 
-    const wrapper = await mountView('tlumacz', 'edit')
+    const wrapper = await mountView('msza', 'edit')
     await wrapper.get('[data-testid="admin-feature-open"]').trigger('click')
 
     expect(handoffToWeb).toHaveBeenCalledWith('pil-9')
-    expect(assign).toHaveBeenCalledWith('/tlumacz')
+    expect(assign).toHaveBeenCalledWith('/msza')
   })
 })

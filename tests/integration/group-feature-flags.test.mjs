@@ -79,10 +79,10 @@ test('groups.disabled_features: zapis tylko admin pielgrzymki, izolacja grup i p
 
   // Admin pielgrzymki zapisuje flagi swojej grupy.
   const saved = await api('PATCH', '/api/collections/groups/records/' + groupA.id, admin1, {
-    disabled_features: ['asystent', 'msza'],
+    disabled_features: ['chat', 'msza'],
   })
   assert.equal(saved.status, 200, JSON.stringify(saved.body))
-  assert.deepEqual([...saved.body.disabled_features].sort(), ['asystent', 'msza'])
+  assert.deepEqual([...saved.body.disabled_features].sort(), ['chat', 'msza'])
 
   // Zakładki rdzeniowej i nieznanej wartości nie da się wyłączyć.
   const core = await api('PATCH', '/api/collections/groups/records/' + groupA.id, admin1, {
@@ -101,7 +101,7 @@ test('groups.disabled_features: zapis tylko admin pielgrzymki, izolacja grup i p
     })
     assert.notEqual(res.status, 200, `${who} nie może zapisać flag`)
   }
-  assert.deepEqual([...(await readFlags(groupA.id))].sort(), ['asystent', 'msza'])
+  assert.deepEqual([...(await readFlags(groupA.id))].sort(), ['chat', 'msza'])
 
   // Zmiana flag grupy A nie zmienia grupy B.
   assert.deepEqual(await readFlags(groupB.id), [])
@@ -109,7 +109,7 @@ test('groups.disabled_features: zapis tylko admin pielgrzymki, izolacja grup i p
   // Odczyt: pielgrzym pielgrzymki widzi flagi grup swojej pielgrzymki.
   const pilgrimView = await api('GET', '/api/collections/groups/records/' + groupA.id, pilgrimA)
   assert.equal(pilgrimView.status, 200)
-  assert.deepEqual([...pilgrimView.body.disabled_features].sort(), ['asystent', 'msza'])
+  assert.deepEqual([...pilgrimView.body.disabled_features].sort(), ['chat', 'msza'])
 
   // Opiekun grupy A nie widzi grupy B; pielgrzym innej pielgrzymki nie widzi grupy A.
   const guardianOther = await api('GET', '/api/collections/groups/records/' + groupB.id, guardianA)
