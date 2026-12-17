@@ -12,6 +12,7 @@ import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { rankSearchHits, type Song } from '@ordynariat/shared'
 import { songSearchFields, useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useLazyRows } from '@/composables/useLazyRows'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -19,6 +20,8 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
+/** Pełna treść wiersza pojawia się dopiero po wejściu w viewport (ADR-0101). */
+const { isVisible, observe: observeRow } = useLazyRows()
 
 /** Pieśni w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
 const rows = computed(() => rankSearchHits(library.songs.items, library.songs.itemsQuery, songSearchFields))
@@ -181,23 +184,33 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         <q-item
           v-for="row in rows"
           :key="row.item.id"
+          :ref="(el) => observeRow(el, row.item.id)"
           class="utd-result"
           clickable
           :to="{ name: 'utwor', params: { slug: row.item.slug } }"
         >
           <q-item-section class="utd-result__main">
             <q-item-label><HighlightedText :segments="row.titleSegments" /></q-item-label>
-            <q-item-label v-if="row.snippet" caption class="utd-result__secondary"
+            <q-item-label v-if="isVisible(row.item.id) && row.snippet" caption class="utd-result__secondary"
               ><HighlightedText :segments="row.snippet"
             /></q-item-label>
+            <q-item-label
+              v-else-if="!isVisible(row.item.id)"
+              caption
+              class="utd-result__secondary utd-result__placeholder"
+              aria-hidden="true"
+              data-testid="songbook-row-placeholder"
+              >&nbsp;</q-item-label
+            >
           </q-item-section>
           <q-item-section side class="utd-result__meta">
-            <div class="row q-gutter-xs">
+            <div v-if="isVisible(row.item.id)" class="row q-gutter-xs">
               <q-chip size="md" outline>{{ row.item.category }}</q-chip>
               <q-chip v-if="firstChords(row.item)" size="md" color="primary" text-color="white">{{
                 firstChords(row.item)
               }}</q-chip>
             </div>
+            <div v-else class="utd-result__placeholder" aria-hidden="true" />
           </q-item-section>
         </q-item>
       </q-list>
@@ -222,6 +235,11 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   font-size: var(--fs-sm);
   line-height: 1.45;
   color: var(--q-text-secondary);
+}
+
+/* Zarezerwowana wysokość placeholdera: ujawnienie wiersza nie skacze w layoutcie (ADR-0101). */
+.utd-result__placeholder {
+  min-height: 1.45em;
 }
 
 /*

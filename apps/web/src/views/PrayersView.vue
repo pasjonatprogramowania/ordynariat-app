@@ -11,6 +11,7 @@ import HighlightedText from '@ordynariat/ui/HighlightedText.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import { prayerSearchFields, useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
+import { useLazyRows } from '@/composables/useLazyRows'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -18,6 +19,8 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
+/** Pełna treść wiersza pojawia się dopiero po wejściu w viewport (ADR-0101). */
+const { isVisible, observe: observeRow } = useLazyRows()
 
 /** Modlitwy w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
 const rows = computed(() =>
@@ -165,22 +168,36 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         <q-item
           v-for="row in rows"
           :key="row.item.id"
+          :ref="(el) => observeRow(el, row.item.id)"
           class="utd-result"
           clickable
           :to="{ name: 'modlitwa', params: { slug: row.item.slug } }"
         >
           <q-item-section class="utd-result__main">
             <q-item-label><HighlightedText :segments="row.titleSegments" /></q-item-label>
-            <q-item-label v-if="row.snippet" caption class="utd-result__secondary"
-              ><HighlightedText :segments="row.snippet"
-            /></q-item-label>
-            <q-item-label v-else caption class="utd-result__secondary">{{ row.item.subtitle }}</q-item-label>
+            <template v-if="isVisible(row.item.id)">
+              <q-item-label v-if="row.snippet" caption class="utd-result__secondary"
+                ><HighlightedText :segments="row.snippet"
+              /></q-item-label>
+              <q-item-label v-else caption class="utd-result__secondary">{{
+                row.item.subtitle
+              }}</q-item-label>
+            </template>
+            <q-item-label
+              v-else
+              caption
+              class="utd-result__secondary utd-result__placeholder"
+              aria-hidden="true"
+              data-testid="prayers-row-placeholder"
+              >&nbsp;</q-item-label
+            >
           </q-item-section>
           <q-item-section side class="utd-result__meta">
-            <div class="row items-center q-gutter-xs">
+            <div v-if="isVisible(row.item.id)" class="row items-center q-gutter-xs">
               <q-chip v-if="row.item.category" size="md" outline>{{ row.item.category }}</q-chip>
               <q-icon class="gt-xs" name="mdi-chevron-right" />
             </div>
+            <div v-else class="utd-result__placeholder" aria-hidden="true" />
           </q-item-section>
         </q-item>
       </q-list>
@@ -205,6 +222,11 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   font-size: var(--fs-sm);
   line-height: 1.45;
   color: var(--q-text-secondary);
+}
+
+/* Zarezerwowana wysokość placeholdera: ujawnienie wiersza nie skacze w layoutcie (ADR-0101). */
+.utd-result__placeholder {
+  min-height: 1.45em;
 }
 
 /*

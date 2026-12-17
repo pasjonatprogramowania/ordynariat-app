@@ -15,7 +15,7 @@ import {
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Paginated, Result, Song } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import i18n from '@/i18n'
@@ -75,6 +75,50 @@ const InfiniteScrollStub = defineComponent({
   },
 })
 
+class MockIntersectionObserver {
+  static instances: MockIntersectionObserver[] = []
+  static autoFire = true
+
+  readonly elements = new Set<Element>()
+
+  private readonly callback: IntersectionObserverCallback
+
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback
+    MockIntersectionObserver.instances.push(this)
+  }
+
+  observe(target: Element): void {
+    this.elements.add(target)
+    if (MockIntersectionObserver.autoFire) this.trigger(target)
+  }
+
+  unobserve(target: Element): void {
+    this.elements.delete(target)
+  }
+
+  disconnect(): void {
+    this.elements.clear()
+  }
+
+  takeRecords(): IntersectionObserverEntry[] {
+    return []
+  }
+
+  trigger(target: Element, isIntersecting = true): void {
+    const entry = { target, isIntersecting } as IntersectionObserverEntry
+    this.callback([entry], this as unknown as IntersectionObserver)
+  }
+}
+
+const originalIntersectionObserver = globalThis.IntersectionObserver
+
+function currentObserver(): MockIntersectionObserver {
+  const observer = MockIntersectionObserver.instances.at(-1)
+  if (!observer) throw new Error('IntersectionObserver nie powstał')
+  return observer
+}
+
 const QPageStub = { name: 'QPage', template: '<main class="q-page"><slot /></main>' }
 
 async function mountSongbook() {
@@ -110,11 +154,22 @@ async function mountSongbook() {
 
 describe('SongbookView', () => {
   beforeEach(() => {
+    MockIntersectionObserver.instances = []
+    MockIntersectionObserver.autoFire = true
+    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver
     resetSpy.mockClear()
     repos.songs.page.mockReset()
     repos.songs.page.mockResolvedValue(page(songs, 1, 1))
     repos.songs.categories.mockReset()
     repos.songs.categories.mockResolvedValue({ ok: true, data: ['Inne', 'Maryjne'] })
+  })
+
+  afterEach(() => {
+    if (originalIntersectionObserver === undefined) {
+      Reflect.deleteProperty(globalThis, 'IntersectionObserver')
+    } else {
+      globalThis.IntersectionObserver = originalIntersectionObserver
+    }
   })
 
   it('wczytuje pierwszą stronę przez paged store, a nie cały śpiewnik', async () => {
@@ -194,5 +249,45 @@ describe('SongbookView', () => {
 
     expect(wrapper.text()).toContain('Bm Em')
     expect(wrapper.text()).not.toContain('G4-3')
+  })
+
+  it('renderuje akordy dopiero po wejściu wiersza w viewport', async () => {
+    MockIntersectionObserver.autoFire = false
+    const withChords: Song = { ...songs[0]!, lines: [{ text: 'Linia', chords: 'h e' }] }
+    repos.songs.page.mockReset()
+    repos.songs.page.mockResolvedValue(page([withChords], 1, 1))
+
+    const wrapper = await mountSongbook()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Bm Em')
+    expect(wrapper.findAll('[data-testid="songbook-row-placeholder"]')).toHaveLength(1)
+
+    const observer = currentObserver()
+    observer.trigger([...observer.elements][0]!)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Bm Em')
+    expect(repos.songs.page).toHaveBeenCalledTimes(1)
+  })
+
+  it('nie powtarza żądań o już wczytane strony przy doładowaniu na końcu listy', async () => {
+    repos.songs.page.mockReset()
+    repos.songs.page
+      .mockResolvedValueOnce(page([songs[0]!], 1, 2))
+      .mockResolvedValueOnce(page([songs[1]!], 2, 2))
+
+    const wrapper = await mountSongbook()
+    await flushPromises()
+    expect(repos.songs.page).toHaveBeenCalledTimes(1)
+
+    const done = vi.fn()
+    wrapper.findComponent(InfiniteScrollStub).vm.$emit('load', 1, done)
+    await flushPromises()
+    expect(repos.songs.page).toHaveBeenCalledTimes(2)
+
+    wrapper.findComponent(InfiniteScrollStub).vm.$emit('load', 2, done)
+    await flushPromises()
+    expect(repos.songs.page).toHaveBeenCalledTimes(2)
   })
 })
