@@ -6,22 +6,62 @@ import ChatE2eeDialog from './ChatE2eeDialog.vue'
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl: {} } })
 
-const mountDialog = (props: { recoveryCode: string | null; needsRecovery: boolean }) =>
+const mountDialog = (props: { recoveryCode: string | null; request?: 'recover' | 'reset' | null }) =>
   mount(ChatE2eeDialog, {
     props,
     global: { plugins: [Quasar, i18n], stubs: { teleport: true } },
     attachTo: document.body,
   })
 
+const isOpen = (wrapper: ReturnType<typeof mountDialog>) => wrapper.findComponent(QDialog).props('modelValue')
+
 describe('ChatE2eeDialog', () => {
+  it('stan needs_recovery bez żądania użytkownika nie otwiera dialogu', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
+    expect(wrapper.find('[data-testid="e2ee-code-input"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('po żądaniu „Przywróć kodem" pokazuje pole na kod', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.get('[data-testid="e2ee-code-input"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('pozwala odłożyć odblokowanie, żeby nie blokować pokoju', async () => {
-    const wrapper = mountDialog({ recoveryCode: null, needsRecovery: true })
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
     await flushPromises()
 
     await wrapper.get('[data-testid="e2ee-later"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.findComponent(QDialog).props('modelValue')).toBe(false)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(isOpen(wrapper)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('żądanie resetu pokazuje potwierdzenie „Zacząć od nowa?"', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'reset' })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.get('[data-testid="e2ee-reset"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('nowy kod odzyskiwania ma pierwszeństwo i znika po potwierdzeniu zapisania', async () => {
+    const wrapper = mountDialog({ recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD', request: null })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="e2ee-recovery-code"]').text()).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+    await wrapper.get('[data-testid="e2ee-ack"]').trigger('click')
+    expect(wrapper.emitted('ack')).toHaveLength(1)
     wrapper.unmount()
   })
 })
