@@ -548,7 +548,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 37a4029 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji f500411 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -1018,6 +1018,7 @@ erDiagram
     recording_categories {
         autodate created
         text description
+        relation groups "-> groups"
         text name "wymagane"
         relation pilgrimage "-> pilgrimages"
         number sort_order
@@ -1119,6 +1120,7 @@ erDiagram
     groups }o--o{ events : groups
     groups }o--o{ news : groups
     groups }o--o{ plan_days : groups
+    groups }o--o{ recording_categories : groups
     map_points ||--o{ chat_pins : map_point
     map_points ||--o{ map_routes : from
     map_points ||--o{ map_routes : to
@@ -1565,6 +1567,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | push_subscriptions.user_agent | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
 | recording_categories.created | autodate | nie | brak danych osobowych |
 | recording_categories.description | text | nie | brak danych osobowych |
+| recording_categories.groups | relation | nie | brak danych osobowych |
 | recording_categories.name | text | tak | okres pielgrzymki + 14 dni |
 | recording_categories.pilgrimage | relation | nie | brak danych osobowych |
 | recording_categories.sort_order | number | nie | brak danych osobowych |
