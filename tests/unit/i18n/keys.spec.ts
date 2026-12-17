@@ -159,6 +159,10 @@ const RESERVE_ADMIN: Record<string, string> = {
   'news.fileBadType': 'ADR-0038',
   'documents.fileTooBig': 'ADR-0038',
   'documents.fileBadType': 'ADR-0038',
+  // ADR-0102: zdjęcie wydarzenia planu - te same dynamiczne klucze
+  // budowane w `attachmentError` ze scope `plan`.
+  'plan.imageTooBig': 'ADR-0102',
+  'plan.imageBadType': 'ADR-0102',
   // ADR-0068: komunikaty zod przekazywane jako klucze do `t(issue.message)`.
   'driveLinks.descriptionError': 'ADR-0068',
   'driveLinks.urlError': 'ADR-0068',

@@ -897,6 +897,33 @@ export class EventsRepository extends PilgrimageContentRepository<PilgrimageEven
   protected toRaw(input: Partial<EventFormInput>): Record<string, unknown> {
     return toRawEvent(input)
   }
+
+  /** Zapis ze zdjęciem (multipart) - `image` ląduje w storage (ADR-0102). */
+  async createWithFiles(
+    input: EventFormInput,
+    files: AttachmentFiles = {},
+  ): Promise<Result<PilgrimageEvent>> {
+    return this.createRecord(this.collection, recordFormData(this.toRaw(input), files), this.decoder)
+  }
+
+  /**
+   * Aktualizacja ze zdjęciem - bez pliku zachowuje istniejące zdjęcie.
+   * Jawne wyczyszczenie: `updateWithFiles(id, { image: '' })` (puste pole).
+   */
+  async updateWithFiles(
+    id: string,
+    patch: Partial<EventFormInput>,
+    files: AttachmentFiles = {},
+    options: RequestOptions = {},
+  ): Promise<Result<PilgrimageEvent>> {
+    return this.updateRecord(
+      this.collection,
+      id,
+      recordFormData(this.toRaw(patch), files),
+      this.decoder,
+      options,
+    )
+  }
 }
 
 export class MapPointsRepository extends PilgrimageContentRepository<MapPoint, MapPointFormInput> {

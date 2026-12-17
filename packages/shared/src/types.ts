@@ -265,6 +265,8 @@ export interface PilgrimageEvent {
   lat?: number
   lng?: number
   description?: string
+  /** Nazwa pliku zdjęcia w storage PocketBase (ADR-0102). */
+  image?: string
   tips?: string[]
   groups?: string[]
   contactName?: string
