@@ -76,10 +76,12 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
   },
   repos: {
     news: { listPage: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
+    groups: { list: vi.fn() },
   },
 }))
 
 sessionState.repos = repos
+repos.groups.list.mockResolvedValue({ ok: true, data: [] })
 
 vi.mock('@/utils/csv', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/csv')>()
@@ -106,6 +108,7 @@ const newsItem = (id: string, title: string, authorName?: string) => ({
   body: `Treść ${title}`,
   isPublished: true,
   publishedAt: '2026-05-01',
+  groups: [],
   ...(authorName ? { authorName } : {}),
 })
 
@@ -372,7 +375,7 @@ describe('NewsView - import CSV', () => {
     const dialog = wrapper.findComponent(ImportDialog)
     expect(dialog.exists()).toBe(true)
     const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
-    expect(columns.map((c) => c.key)).toEqual(['title', 'body', 'excerpt'])
+    expect(columns.map((c) => c.key)).toEqual(['title', 'body', 'excerpt', 'groups'])
     expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
     wrapper.unmount()
   })
@@ -445,7 +448,7 @@ describe('NewsView - eksport CSV', () => {
     const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
     expect(filename).toMatch(/^ogloszenia-.*\.csv$/)
     expect(csv).toContain(';')
-    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(3)
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(4)
     expect(csv).toContain('Ogłoszenie A')
     wrapper.unmount()
   })

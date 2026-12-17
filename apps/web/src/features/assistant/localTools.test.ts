@@ -97,6 +97,7 @@ describe('dzień planu na dziś (ADR-0077 pkt 1)', () => {
     dayNumber: 2,
     title: 'Dzień drugi',
     isPublished: true,
+    groups: [],
     ...over,
   })
   const event = (startsAt: Date, over: Partial<PilgrimageEvent> = {}): PilgrimageEvent => ({

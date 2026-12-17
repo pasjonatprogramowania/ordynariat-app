@@ -43,6 +43,13 @@ const { contextState, repos } = vi.hoisted(() => ({
     users: {
       listPage: vi.fn().mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } }),
     },
+    // GroupFeaturesDialog (#582) wczytuje pozycje danych grupy po otwarciu.
+    driveLinks: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+    recordings: { listCategories: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+    news: {
+      listPage: vi.fn().mockResolvedValue({ ok: true, data: { items: [], totalItems: 0, page: 1 } }),
+    },
+    planDays: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
   },
 }))
 
@@ -280,7 +287,6 @@ describe('GroupsView - import CSV', () => {
     name: 'Grupa 1',
     leaderName: 'Jan Kowalski',
     leaderPhone: '+48 000 000 000',
-    color: '#ff0000',
     capacity: '20',
   }
 
@@ -308,7 +314,7 @@ describe('GroupsView - import CSV', () => {
     const dialog = wrapper.findComponent(ImportDialog)
     expect(dialog.exists()).toBe(true)
     const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
-    expect(columns.map((c) => c.key)).toEqual(['name', 'leaderName', 'leaderPhone', 'color', 'capacity'])
+    expect(columns.map((c) => c.key)).toEqual(['name', 'leaderName', 'leaderPhone', 'capacity'])
     expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
     wrapper.unmount()
   })
@@ -319,7 +325,6 @@ describe('GroupsView - import CSV', () => {
     const columns = dialog.props('columns') as Array<{ key: string; format?: string }>
     const byKey = Object.fromEntries(columns.map((c) => [c.key, c.format]))
     expect(byKey.leaderPhone).toBe('telefon (min. 6 znaków)')
-    expect(byKey.color).toBe('kolor (#RRGGBB)')
     expect(byKey.capacity).toBe('liczba')
     wrapper.unmount()
   })
@@ -329,7 +334,7 @@ describe('GroupsView - import CSV', () => {
     const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
       row: Record<string, string>,
     ) => string | null
-    expect(validateRow({ name: '', leaderName: '', leaderPhone: '', color: '', capacity: '' })).toBeTruthy()
+    expect(validateRow({ name: '', leaderName: '', leaderPhone: '', capacity: '' })).toBeTruthy()
     expect(validateRow(goodRow)).toBeNull()
     wrapper.unmount()
   })
@@ -342,7 +347,8 @@ describe('GroupsView - import CSV', () => {
     const result = await importRow(goodRow)
     expect(result.ok).toBe(true)
     expect(repos.groups.create).toHaveBeenCalledWith(
-      expect.objectContaining({ pilgrimage: 'p1', name: 'Grupa 1', capacity: 20 }),
+      // G1: kolor nadaje aplikacja (kolejny wolny z palety), nie plik CSV.
+      expect.objectContaining({ pilgrimage: 'p1', name: 'Grupa 1', capacity: 20, color: expect.any(String) }),
     )
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
@@ -382,7 +388,7 @@ describe('GroupsView - eksport CSV', () => {
     const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0] as [string, string]
     expect(filename).toMatch(/^grupy-.*\.csv$/)
     expect(csv).toContain(';')
-    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(5)
+    expect(csv.split('\r\n')[0]?.split(';')).toHaveLength(4)
     expect(csv).toContain('Grupa 1')
     wrapper.unmount()
   })

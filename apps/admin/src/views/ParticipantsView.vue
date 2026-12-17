@@ -372,6 +372,7 @@ const importColumns = computed(() => [
   { key: 'militaryUnit', label: t('participants.militaryUnit'), required: true, format: 'tekst' },
   { key: 'rank', label: t('participants.rank'), required: true, format: 'tekst' },
   { key: 'position', label: t('participants.position'), required: true, format: 'tekst' },
+  { key: 'group', label: t('participants.group'), required: false, format: 'nazwa grupy (opcjonalnie)' },
 ])
 
 const importExampleRow = [
@@ -382,11 +383,19 @@ const importExampleRow = [
   '1 Brygada Pancerna',
   'kapral',
   'dowódca drużyny',
+  '',
 ]
+
+/** Grupa po nazwie (bez wielkości liter); pusta nazwa = bez grupy. */
+const groupByName = (name: string): Group | undefined => {
+  const wanted = name.trim().toLowerCase()
+  return wanted ? groups.value.find((g) => g.name.trim().toLowerCase() === wanted) : undefined
+}
 
 /** Status `pending` nadaje hook serwera - formularz go nie wysyła. */
 const buildParticipantPayload = (row: Record<string, string>) => ({
   pilgrimageId: pilgrimageId.value,
+  groupId: groupByName(row.group ?? '')?.id,
   firstName: (row.firstName ?? '').trim(),
   lastName: (row.lastName ?? '').trim(),
   email: (row.email ?? '').trim(),
@@ -399,6 +408,10 @@ const buildParticipantPayload = (row: Record<string, string>) => ({
 })
 
 const validateImportRow = (row: Record<string, string>): string | null => {
+  const groupName = (row.group ?? '').trim()
+  if (groupName && !groupByName(groupName)) {
+    return t('participants.importUnknownGroup', { name: groupName })
+  }
   const result = signupSchema.safeParse(buildParticipantPayload(row))
   if (result.success) return null
   return result.error.issues[0]?.message ?? t('common.error')

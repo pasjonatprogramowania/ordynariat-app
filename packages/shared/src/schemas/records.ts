@@ -194,6 +194,7 @@ export const planDayRecordSchema = z.object({
   title: optionalText(200),
   route: optionalText(500),
   is_published: optionalBool,
+  groups: z.array(z.string()).optional().nullable(),
   updated: optionalText(64),
 })
 
@@ -433,6 +434,7 @@ export const newsRecordSchema = z.object({
   author_role: optionalText(120),
   author_phone: optionalText(40),
   sort_order: optionalNumber,
+  groups: z.array(z.string()).optional().nullable(),
   created: optionalText(64),
   updated: optionalText(64),
 })
@@ -475,6 +477,7 @@ export const recordingCategoryRecordSchema = z.object({
   pilgrimage: optionalText(32),
   name: text(200),
   description: optionalText(1000),
+  groups: z.array(z.string()).optional().nullable(),
   sort_order: optionalNumber,
   created: optionalText(64),
   updated: optionalText(64),

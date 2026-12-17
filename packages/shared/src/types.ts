@@ -242,6 +242,8 @@ export interface PlanDay {
   title?: string
   route?: string
   isPublished: boolean
+  /** Grupy, które widzą dzień; puste = wszystkie grupy (ADR-0104). */
+  groups: string[]
   updatedAt?: string
 }
 
@@ -355,6 +357,8 @@ export interface RecordingCategory {
   pilgrimage?: string
   name: string
   description?: string
+  /** Grupy, które widzą kategorię i jej nagrania; puste = wszyscy (ADR-0104). */
+  groups: string[]
   sortOrder?: number
   createdAt?: string
   updatedAt?: string
@@ -412,6 +416,8 @@ export interface NewsItem {
   authorRole?: string
   authorPhone?: string
   sortOrder?: number
+  /** Grupy, które widzą wpis; puste = cała pielgrzymka (ADR-0104). */
+  groups: string[]
   createdAt?: string
   updatedAt?: string
 }

@@ -8,7 +8,7 @@
  * Test na prawdziwym dialogu Quasara (teleport do body).
  */
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi, afterEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import {
   QBanner,
   QBtn,
@@ -19,13 +19,19 @@ import {
   QFile,
   QIcon,
   QInput,
+  QOptionGroup,
+  QSelect,
   Quasar,
 } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import type { NewsItem } from '@ordynariat/shared'
 import NewsFormDialog from '../NewsFormDialog.vue'
 
-const { createNews, updateNews } = vi.hoisted(() => ({ createNews: vi.fn(), updateNews: vi.fn() }))
+const { createNews, updateNews, listGroups } = vi.hoisted(() => ({
+  createNews: vi.fn(),
+  updateNews: vi.fn(),
+  listGroups: vi.fn(),
+}))
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -40,6 +46,7 @@ vi.mock('@/stores/adminSession', () => {
       createWithFiles: vi.fn(),
       updateWithFiles: vi.fn(),
     },
+    groups: { list: listGroups },
   }
   return {
     useAdminSessionStore: () => ({
@@ -68,6 +75,11 @@ const i18n = createI18n({
         imageBadType: 'Zły typ zdjęcia',
         fileBadType: 'Zły typ pliku',
         fileClear: 'Usuń',
+        audience: 'Odbiorcy',
+        audienceAll: 'Cała pielgrzymka',
+        audienceGroups: 'Wybrane grupy',
+        groups: 'Grupy',
+        groupsRequired: 'Wybierz grupę',
       },
       common: { cancel: 'Anuluj', save: 'Zapisz', error: 'Błąd' },
     },
@@ -84,6 +96,8 @@ const quasarComponents = {
   QFile,
   QIcon,
   QInput,
+  QOptionGroup,
+  QSelect,
 }
 
 const mountDialog = (news: NewsItem | null = null) =>
@@ -122,6 +136,10 @@ afterEach(() => {
 })
 
 describe('NewsFormDialog - uproszczony formularz', () => {
+  beforeEach(() => {
+    listGroups.mockResolvedValue({ ok: true, data: [] })
+  })
+
   it('nie pokazuje usuniętych pól (data, publikacja, zajawka, sortowanie, autor)', async () => {
     createNews.mockResolvedValue({ ok: true as const, data: { id: 'n1' } })
     const wrapper = mountDialog()
@@ -169,6 +187,7 @@ describe('NewsFormDialog - uproszczony formularz', () => {
       body: 'Stara treść ogłoszenia.',
       isPublished: false,
       authorName: 'Poprzedni Autor',
+      groups: [],
     })
     await openDialog(wrapper)
     await inputByLabel(wrapper, 'Tytuł').setValue('Nowy')
@@ -178,7 +197,31 @@ describe('NewsFormDialog - uproszczony formularz', () => {
 
     expect(updateNews).toHaveBeenCalledTimes(1)
     const payload = updateNews.mock.calls[0]?.[1] as Record<string, unknown>
-    expect(payload).toEqual({ title: 'Nowy', body: 'Stara treść ogłoszenia.' })
+    expect(payload).toEqual({ title: 'Nowy', body: 'Stara treść ogłoszenia.', groups: [] })
+    wrapper.unmount()
+  })
+  it('wybór grup: select tylko dla „Wybrane grupy”, edycja wysyła id grup', async () => {
+    listGroups.mockResolvedValue({ ok: true, data: [{ id: 'g1', name: 'Grupa A' }] })
+    updateNews.mockResolvedValue({ ok: true as const, data: { id: 'n1' } })
+    const wrapper = mountDialog({
+      id: 'n1',
+      pilgrimage: 'p1',
+      title: 'Tytuł',
+      body: 'Treść ogłoszenia.',
+      isPublished: false,
+      groups: [],
+    })
+    await openDialog(wrapper)
+    expect(wrapper.findComponent(QSelect).exists()).toBe(false)
+    await wrapper.findComponent(QOptionGroup).setValue(false)
+    await flushPromises()
+    const select = wrapper.findComponent(QSelect)
+    expect(select.exists()).toBe(true)
+    await select.setValue(['g1'])
+    saveButton().click()
+    await flushPromises()
+    expect(updateNews).toHaveBeenCalledTimes(1)
+    expect(updateNews.mock.calls[0]?.[1]).toMatchObject({ groups: ['g1'] })
     wrapper.unmount()
   })
 })

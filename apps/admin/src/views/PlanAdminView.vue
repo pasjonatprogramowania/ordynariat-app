@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import type { Group, PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { COLLECTIONS } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import PilgrimPlanPreview from '@ordynariat/ui/PilgrimPlanPreview.vue'
@@ -35,7 +35,28 @@ const canEdit = computed(() => session.canEdit && !isPreview.value)
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const days = ref<PlanDay[]>([])
-const { visibleItems: visibleDays, setSentinel, hasMore, reset: resetProgressive } = useProgressiveList(days)
+/** Filtr „Plan wspólny” (null = wszystko) albo widok grupy (ADR-0104). */
+const groups = ref<Group[]>([])
+const groupFilter = ref<string | null>(null)
+const groupFilterOptions = computed(() => [
+  { label: t('plan.allGroups'), value: null },
+  ...groups.value.map((group) => ({ label: group.name, value: group.id })),
+])
+/** Grupa widzi dzień wspólny i swoje dni - tak samo jak reguła API. */
+const filteredDays = computed(() =>
+  groupFilter.value
+    ? days.value.filter((day) => {
+        const assigned = day.groups ?? []
+        return assigned.length === 0 || assigned.includes(groupFilter.value as string)
+      })
+    : days.value,
+)
+const {
+  visibleItems: visibleDays,
+  setSentinel,
+  hasMore,
+  reset: resetProgressive,
+} = useProgressiveList(filteredDays)
 /** Podgląd pielgrzyma: tylko dni opublikowane. */
 const publishedDays = computed(() => days.value.filter((day) => day.isPublished))
 type PlanEventItem = PilgrimageEvent & ReorderItem
@@ -86,7 +107,14 @@ const eventImageUrl = (event: PilgrimageEvent): string =>
     ? buildFileUrl(adminClient.url, COLLECTIONS.events, event.id, event.image, fileToken.value)
     : ''
 
-const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
+const eventsOf = (dayId: string): PilgrimageEvent[] => {
+  const list = eventsByDay.value.get(dayId) ?? []
+  if (!groupFilter.value) return list
+  return list.filter((event) => {
+    const assigned = event.groups ?? []
+    return assigned.length === 0 || assigned.includes(groupFilter.value as string)
+  })
+}
 const reorderEventsOf = (dayId: string): PlanEventItem[] =>
   eventsOf(dayId).map((event) => ({ ...event, label: event.title }))
 
@@ -293,9 +321,15 @@ const deleteEvent = async (): Promise<void> => {
   }
 }
 
+const loadGroups = async (): Promise<void> => {
+  const result = await adminRepos.groups.list(pilgrimageId.value)
+  groups.value = result.ok ? result.data : []
+}
+
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
+  await loadGroups()
   await fetchAll()
 })
 
@@ -349,6 +383,18 @@ useRefreshOnResume(() => {
       <q-banner v-else-if="context.hasContext" dense class="bg-info text-white q-mb-md">
         {{ t('plan.notPublished') }}
       </q-banner>
+
+      <q-select
+        v-if="groups.length > 0"
+        v-model="groupFilter"
+        :options="groupFilterOptions"
+        emit-value
+        map-options
+        :label="t('plan.groupFilter')"
+        outlined
+        class="q-mb-md"
+        data-testid="admin-plan-group-filter"
+      />
 
       <div v-if="loading">{{ t('common.loading') }}</div>
 
@@ -506,6 +552,7 @@ useRefreshOnResume(() => {
         v-model="dayOpen"
         :pilgrimage-id="pilgrimageId"
         :day="dayTarget"
+        :default-groups="groupFilter ? [groupFilter] : []"
         @saved="onSaved"
       />
       <EventFormDialog
@@ -516,6 +563,7 @@ useRefreshOnResume(() => {
         :day-date="eventDay?.date.slice(0, 10) ?? ''"
         :event="eventTarget"
         :default-sort-order="nextSortOrder(eventDay ? eventsOf(eventDay.id) : [])"
+        :default-groups="groupFilter ? [groupFilter] : []"
         @saved="onSaved"
       />
 

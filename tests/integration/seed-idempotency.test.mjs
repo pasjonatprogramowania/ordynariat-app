@@ -83,6 +83,44 @@ test('seed — drugie i trzecie uruchomienie nie zmienia liczb (B-12)', async ()
   assert.deepEqual(await counts(), before)
 })
 
+test('seed na istniejącej bazie z anulowanym duplikatem uczestnika przechodzi (#582 A)', async () => {
+  seed()
+  const t = await superToken(base)
+  const participants = async (statusFilter) => {
+    const f = encodeURIComponent(
+      `email = 'jan.przykladowy@example.com'${statusFilter ? " && status != 'cancelled'" : ''}`,
+    )
+    const r = await fetch(`${base}/api/collections/participants/records?perPage=10&filter=${f}`, {
+      headers: { Authorization: t },
+    })
+    assert.equal(r.status, 200)
+    return (await r.json()).items
+  }
+  const active = (await participants(true))[0]
+  assert.ok(active, 'seed powinien założyć aktywnego uczestnika jan.przykladowy')
+
+  // Historyczny, anulowany wiersz tej samej osoby (np. po anulowaniu zgłoszenia w e2e).
+  const created = await fetch(`${base}/api/collections/participants/records`, {
+    method: 'POST',
+    headers: { Authorization: t, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      pilgrimage: active.pilgrimage,
+      email: active.email,
+      first_name: 'Jan',
+      last_name: 'Historyczny',
+      phone: '+48 000 000 000',
+      status: 'cancelled',
+    }),
+  })
+  assert.equal(created.status, 200, await created.text())
+
+  // Ponowny seed nie może wywrócić się na unikalnym indeksie aktywnych zgłoszeń
+  // próbą reaktywacji anulowanego duplikatu.
+  const out = seed()
+  assert.match(out, /OK: seed zakończony/)
+  assert.equal((await participants(true)).length, 1, 'aktywny uczestnik ma pozostać jeden')
+})
+
 test('seed — konwersja czasu PL→UTC i odległości (B-12)', async () => {
   const t = await superToken(base)
   const ev = await (

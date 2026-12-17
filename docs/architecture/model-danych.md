@@ -289,6 +289,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `title` | text | nie | np. „Dzień 1 — Wyjście" |
 | `route` | text | nie | opis trasy |
 | `is_published` | bool | tak | |
+| `groups` | relation (multi) → `groups` | nie | dla kogo jest dzień; puste = dla wszystkich (ADR-0104). Dzień z grupami widzą tylko te grupy, więc dwie grupy mogą mieć różne dni o tym samym numerze/dacie |
 
 ### 3.8 `events` — wydarzenia w planie
 
@@ -308,7 +309,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `description` | text | nie | |
 | `image` | file | nie | zdjęcie wydarzenia (ADR-0102): max 1, 5 MB, JPEG/PNG/WEBP/GIF, `protected` |
 | `tips` | json | nie | tablica stringów |
-| `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich |
+| `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich. Reguła sprawdza grupy dnia i grupy wydarzenia (ADR-0104) |
 | `contact_name` | text | nie | |
 | `contact_role` | text | nie | |
 | `contact_phone` | text | nie | |
@@ -548,7 +549,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 6518f69 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji fc83706f 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -879,6 +880,7 @@ erDiagram
         text excerpt
         file file
         url file_url
+        relation groups "-> groups"
         file image
         url image_url
         bool is_published
@@ -970,6 +972,7 @@ erDiagram
         autodate created
         date date "wymagane"
         number day_number "wymagane"
+        relation groups "-> groups"
         bool is_published
         relation pilgrimage "-> pilgrimages"
         text route
@@ -1017,6 +1020,7 @@ erDiagram
     recording_categories {
         autodate created
         text description
+        relation groups "-> groups"
         text name "wymagane"
         relation pilgrimage "-> pilgrimages"
         number sort_order
@@ -1116,6 +1120,9 @@ erDiagram
     groups ||--o{ users : guardian_group
     groups }o--o{ drive_links : groups
     groups }o--o{ events : groups
+    groups }o--o{ news : groups
+    groups }o--o{ plan_days : groups
+    groups }o--o{ recording_categories : groups
     map_points ||--o{ chat_pins : map_point
     map_points ||--o{ map_routes : from
     map_points ||--o{ map_routes : to
@@ -1441,6 +1448,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | news.excerpt | text | nie | brak danych osobowych |
 | news.file | file | nie | brak danych osobowych |
 | news.file_url | url | nie | brak danych osobowych |
+| news.groups | relation | nie | brak danych osobowych |
 | news.image | file | nie | brak danych osobowych |
 | news.image_url | url | nie | brak danych osobowych |
 | news.is_published | bool | nie | brak danych osobowych |
@@ -1522,6 +1530,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | plan_days.created | autodate | nie | brak danych osobowych |
 | plan_days.date | date | nie | brak danych osobowych |
 | plan_days.day_number | number | nie | brak danych osobowych |
+| plan_days.groups | relation | nie | brak danych osobowych |
 | plan_days.is_published | bool | nie | brak danych osobowych |
 | plan_days.pilgrimage | relation | nie | brak danych osobowych |
 | plan_days.route | text | nie | brak danych osobowych |
@@ -1561,6 +1570,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | push_subscriptions.user_agent | text | tak | do wycofania subskrypcji, maks. `end_date` + 14 dni |
 | recording_categories.created | autodate | nie | brak danych osobowych |
 | recording_categories.description | text | nie | brak danych osobowych |
+| recording_categories.groups | relation | nie | brak danych osobowych |
 | recording_categories.name | text | tak | okres pielgrzymki + 14 dni |
 | recording_categories.pilgrimage | relation | nie | brak danych osobowych |
 | recording_categories.sort_order | number | nie | brak danych osobowych |
