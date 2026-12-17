@@ -107,6 +107,8 @@ const props = withDefaults(
     realtimeConnected?: boolean
     /** Stan kluczy E2E pokoju (ADR-0060); brak = pokój bez wskaźnika. */
     e2eeState?: 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
+    /** Brak tożsamości E2E na tym urządzeniu (np. nowe urządzenie) — pasek przywracania zamiast samego „czekam na klucz". */
+    e2eeNeedsRecovery?: boolean
     loading?: boolean
     sending?: boolean
     sendError?: string
@@ -135,6 +137,7 @@ const props = withDefaults(
     offline: false,
     realtimeConnected: true,
     e2eeState: undefined,
+    e2eeNeedsRecovery: false,
     fileDecryptor: undefined,
     loading: false,
     sending: false,
@@ -204,6 +207,10 @@ const emit = defineEmits<{
   (e: 'deleteMentionGroup', groupId: string): void
   /** ADR-0063: wyszukiwanie prosi o starszą stronę wiadomości. */
   (e: 'loadOlder'): void
+  /** Użytkownik chce przywrócić historię kodem odzyskiwania (pasek needs_recovery). */
+  (e: 'e2eeRecover'): void
+  /** Użytkownik chce zacząć od nowa, bez kodu (potwierdzenie w dialogu). */
+  (e: 'e2eeReset'): void
 }>()
 
 const { t } = useChatText()
@@ -1249,7 +1256,42 @@ const toggleSystemDetails = (id: string) => {
     />
 
     <div
-      v-if="e2eeState"
+      v-if="e2eeNeedsRecovery"
+      class="q-px-md q-py-sm"
+      style="flex-shrink: 0; border-bottom: 1px solid var(--q-border)"
+      data-testid="e2ee-recovery-banner"
+    >
+      <div class="row items-center no-wrap q-gutter-x-sm text-caption">
+        <QIcon name="mdi-lock-clock" size="18px" />
+        <span class="col">{{
+          t('chat.e2ee.recoveryUnavailable', 'Historia szyfrowana jest niedostępna na tym urządzeniu.')
+        }}</span>
+      </div>
+      <div class="row q-gutter-sm q-mt-sm">
+        <QBtn
+          outline
+          no-caps
+          color="primary"
+          class="col"
+          style="min-height: 44px"
+          :label="t('chat.e2ee.recover', 'Przywróć kodem')"
+          data-testid="e2ee-recover-open"
+          @click="emit('e2eeRecover')"
+        />
+        <QBtn
+          flat
+          no-caps
+          class="col"
+          style="min-height: 44px"
+          :label="t('chat.e2ee.reset', 'Zacznij od nowa')"
+          data-testid="e2ee-reset-open"
+          @click="emit('e2eeReset')"
+        />
+      </div>
+    </div>
+
+    <div
+      v-if="e2eeState && !e2eeNeedsRecovery"
       class="row items-center no-wrap q-px-md q-py-xs text-caption chat-muted-text"
       style="flex-shrink: 0; min-height: 28px"
       data-testid="chat-e2ee-note"

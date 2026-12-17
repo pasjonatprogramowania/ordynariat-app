@@ -609,6 +609,11 @@
     "emptySearch": "Brak rozmów pasujących do wyszukiwania.",
     "emptyMentions": "Brak nowych wzmianek i odpowiedzi.",
     "offlineBanner": "Jesteś offline — wiadomości wyślesz po powrocie sieci.",
+    "e2ee": {
+      "recoveryUnavailable": "Historia szyfrowana jest niedostępna na tym urządzeniu.",
+      "recover": "Przywróć kodem",
+      "reset": "Zacznij od nowa"
+    },
     "roomMenu": "Opcje pokoju",
     "attach": "Załącz plik",
     "send": "Wyślij",
