@@ -30,6 +30,7 @@ import { useDeviceCapabilities } from '@/composables/useDeviceCapabilities'
 import { useElapsedSeconds } from '@/composables/useElapsedSeconds'
 import { useLocalTranslator } from '@/composables/useLocalTranslator'
 import ModelDownloadControls from '@/components/ModelDownloadControls.vue'
+import LiveConversationCard from '@/features/translator/LiveConversationCard.vue'
 import { useModelDownloadsStore } from '@/stores/modelDownloads'
 
 const { t } = useI18n()
@@ -332,6 +333,8 @@ const copyResult = async (): Promise<void> => {
         />
       </div>
     </q-banner>
+
+    <LiveConversationCard />
 
     <q-card bordered flat class="q-mb-md" data-testid="translator-provider-card">
       <q-card-section>
