@@ -18,7 +18,7 @@ const props = withDefaults(
     /** Adres zdjęcia wydarzenia (plik protected: token dostarcza właściciel widoku). */
     eventImageUrl?: (event: PilgrimageEvent) => string
   }>(),
-  { pilgrimageName: '', loading: false },
+  { pilgrimageName: '', loading: false, eventImageUrl: undefined },
 )
 
 const { t } = useChatText()

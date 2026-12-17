@@ -69,16 +69,22 @@ const eventsCount = computed(() => events.value.length)
 
 /** Token plików chronionych dla miniaturek zdjęć planu (ADR-0100). */
 const fileToken = ref('')
+const fileTokenReady = ref(false)
 const refreshFileToken = async (): Promise<void> => {
+  fileTokenReady.value = false
   if (!events.value.some((event) => event.image)) {
     fileToken.value = ''
+    fileTokenReady.value = true
     return
   }
   fileToken.value = await adminClient.ensureFileToken().catch(() => '')
+  fileTokenReady.value = true
 }
 /** Adres zdjęcia wydarzenia w panelu; brak pliku = brak adresu (brak ramki). */
 const eventImageUrl = (event: PilgrimageEvent): string =>
-  event.image ? buildFileUrl(adminClient.url, COLLECTIONS.events, event.id, event.image, fileToken.value) : ''
+  event.image && fileTokenReady.value
+    ? buildFileUrl(adminClient.url, COLLECTIONS.events, event.id, event.image, fileToken.value)
+    : ''
 
 const eventsOf = (dayId: string): PilgrimageEvent[] => eventsByDay.value.get(dayId) ?? []
 const reorderEventsOf = (dayId: string): PlanEventItem[] =>

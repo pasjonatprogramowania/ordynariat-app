@@ -16,14 +16,20 @@ export const useEventImage = (): {
   refreshToken: () => Promise<void>
 } => {
   const fileToken = ref('')
+  /** Dopóki token nie wróci, nie budujemy adresu - żeby nie strzelać żądaniem bez tokenu. */
+  const ready = ref(false)
 
   const refreshToken = async (): Promise<void> => {
-    // Brak sesji zwraca '' - obraz po prostu się nie wczyta (placeholder).
-    fileToken.value = await sessionClient.ensureFileToken().catch(() => '')
+    try {
+      // Brak sesji zwraca '' - obraz po prostu się nie wczyta (placeholder).
+      fileToken.value = await sessionClient.ensureFileToken().catch(() => '')
+    } finally {
+      ready.value = true
+    }
   }
 
   const imageUrl = (event: PilgrimageEvent): string => {
-    if (!event.image) return ''
+    if (!event.image || !ready.value) return ''
     const base = apiBaseForPage(import.meta.env.VITE_PB_URL ?? '', globalThis.location?.origin ?? '')
     return base ? buildFileUrl(base, COLLECTIONS.events, event.id, event.image, fileToken.value) : ''
   }
