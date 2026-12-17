@@ -50,6 +50,17 @@ describe('ChordDiagram', () => {
     expect(wrapper.find('[role="img"]').attributes('aria-label')).toBe('Chwyt D')
   })
 
+  it('oznacza diagram i fallback atrybutami dla E2E (issue #573)', () => {
+    const wrapper = mountChord()
+
+    const diagram = wrapper.get('[data-testid="chord-diagram"]')
+    expect(diagram.attributes('data-chord')).toBe('D')
+    expect(wrapper.find('[data-testid="chord-fallback"]').exists()).toBe(false)
+
+    const fallback = mountChord({ chord: 'Hm7', fingers: undefined })
+    expect(fallback.get('[data-testid="chord-fallback"]').attributes('data-chord')).toBe('Bm7')
+  })
+
   it('wrapper skaluje się płynnie (klasy responsywne dla gitary)', () => {
     const wrapper = mountChord({ instrument: 'guitar' })
     const item = wrapper.find('.utd-chord-diagram-item')

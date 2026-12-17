@@ -120,11 +120,13 @@ onBeforeUnmount(() => {
         v-if="hasShape && !failed"
         ref="el"
         role="img"
+        data-testid="chord-diagram"
+        :data-chord="title"
         class="utd-chord-diagram"
         :class="`utd-chord-diagram--${instrument}`"
         :aria-label="`Chwyt ${title}`"
       />
-      <QChip v-else square color="primary" :label="title" />
+      <QChip v-else square color="primary" data-testid="chord-fallback" :data-chord="title" :label="title" />
     </div>
   </div>
 </template>
