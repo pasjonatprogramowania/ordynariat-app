@@ -230,7 +230,7 @@ const submitReport = async (): Promise<void> => {
 </script>
 
 <template>
-  <div class="q-layout-padding">
+  <div class="q-layout-padding utd-song-view">
     <q-btn
       flat
       :color="actionColor"
@@ -442,5 +442,15 @@ const submitReport = async (): Promise<void> => {
   width: 100%;
   max-width: 560px;
   border-radius: 16px 16px 0 0;
+}
+
+/*
+ * Issue #573: na telefonie ikony przycisków (powrót, pasek akcji) rosną o 20%.
+ * 1.715em to domyślny rozmiar ikony Quasara w q-btn, więc nie tworzymy tokenu.
+ */
+@media (max-width: 599.98px) {
+  .utd-song-view :deep(.q-btn .q-icon) {
+    font-size: calc(1.715em * 1.2);
+  }
 }
 </style>

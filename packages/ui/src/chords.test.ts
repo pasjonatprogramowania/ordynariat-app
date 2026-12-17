@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeChord, normalizePolishChord, transposeChord, ukuleleShape } from './chords.js'
+import { describeChord, fitFretWindow, normalizePolishChord, transposeChord, ukuleleShape } from './chords.js'
 
 describe('normalizePolishChord', () => {
   it('zamienia polskie molowe oznaczenia na symbole chord-symbol', () => {
@@ -76,5 +76,85 @@ describe('ukuleleShape', () => {
         expect(string).toBeLessThanOrEqual(4)
       }
     }
+  })
+})
+
+describe('fitFretWindow (#573: chwyty powyżej 4. progu)', () => {
+  it('chwyt mieszczący się w 4 progach zostaje bez zmian, pozycja 1', () => {
+    const fitted = fitFretWindow(
+      [
+        [3, 2],
+        [2, 3],
+        [1, 2],
+      ],
+      [],
+      4,
+    )
+    expect(fitted).toEqual({
+      fingers: [
+        [3, 2],
+        [2, 3],
+        [1, 2],
+      ],
+      barres: [],
+      position: 1,
+    })
+  })
+
+  it('D# (barré na 6., palce na 8.) przesuwa okno, żeby wszystko było widoczne', () => {
+    const fitted = fitFretWindow(
+      [
+        [4, 8],
+        [3, 8],
+        [2, 8],
+      ],
+      [{ fromString: 6, toString: 1, fret: 6 }],
+      4,
+    )
+    expect(fitted.position).toBe(6)
+    expect(fitted.barres).toEqual([{ fromString: 6, toString: 1, fret: 1 }])
+    expect(fitted.fingers).toEqual([
+      [4, 3],
+      [3, 3],
+      [2, 3],
+    ])
+  })
+
+  it('każdy palec i barré po dopasowaniu mieści się w oknie 1..4', () => {
+    const fitted = fitFretWindow(
+      [
+        [5, 6],
+        [4, 6],
+        [3, 5],
+      ],
+      [{ fromString: 6, toString: 1, fret: 4 }],
+      4,
+    )
+    const frets = [...fitted.fingers.map((f) => Number(f[1])), ...fitted.barres.map((b) => b.fret)]
+    for (const fret of frets) {
+      expect(fret).toBeGreaterThanOrEqual(1)
+      expect(fret).toBeLessThanOrEqual(4)
+    }
+  })
+
+  it('struny puste (0) i wyciszone (x) nie przesuwają się', () => {
+    const fitted = fitFretWindow(
+      [
+        [6, 'x'],
+        [5, 0],
+        [4, 7],
+      ],
+      [],
+      4,
+    )
+    expect(fitted).toEqual({
+      fingers: [
+        [6, 'x'],
+        [5, 0],
+        [4, 1],
+      ],
+      barres: [],
+      position: 7,
+    })
   })
 })

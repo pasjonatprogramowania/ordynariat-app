@@ -430,6 +430,14 @@ body.body--dark .admin-dialog-actions {
 }
 
 /*
+ * X czyszczenia w polu wyszukiwania: mniejsza ikona (16 px zamiast 24 px), a cel
+ * dotykowy zostaje 44×44 px z reguły wyżej (issue #573, AGENTS.md § 14).
+ */
+.utd-search-field .q-field__focusable-action {
+  font-size: var(--fs-md);
+}
+
+/*
  * Tabele: zaokrąglone narożniki nagłówka i stopki, równe wyrównanie nagłówków i komórek,
  * brak łamania strzałki sortowania pod tekst kolumny. Wewnętrzna warstwa
  * `.q-table__middle` nadal przewija się poziomo na telefonie.

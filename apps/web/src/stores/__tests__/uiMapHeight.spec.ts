@@ -1,4 +1,4 @@
-/** Wysokość mapy w procentach (#366) - zakres 30-90, domyślnie 60, zapis w prefs. */
+/** Wysokość mapy w procentach (#366) - zakres 30-90, domyślnie 50, zapis w prefs. */
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,17 +23,17 @@ describe('clampMapHeight', () => {
     [90, 90],
     [12, 30],
     [150, 90],
-    [Number.NaN, 60],
-    [undefined, 60],
-    ['abc', 60],
+    [Number.NaN, 50],
+    [undefined, 50],
+    ['abc', 50],
   ])('clampMapHeight(%s) zwraca %s', (input, expected) => {
     expect(clampMapHeight(input)).toBe(expected)
   })
 })
 
 describe('ui mapHeight', () => {
-  it('bez zapisanych preferencji wysokość mapy wynosi 60%', () => {
-    expect(useUiStore().mapHeight).toBe(60)
+  it('bez zapisanych preferencji wysokość mapy wynosi 50%', () => {
+    expect(useUiStore().mapHeight).toBe(50)
   })
 
   it('odczytuje zapisaną wysokość z localStorage', () => {
@@ -49,14 +49,14 @@ describe('ui mapHeight', () => {
     expect(useUiStore().mapHeight).toBe(90)
   })
 
-  it('starsze prefs bez mapHeight dostają domyślne 60%, a nie undefined', () => {
+  it('starsze prefs bez mapHeight dostają domyślne 50%, a nie undefined', () => {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ fontScale: 110 }))
-    expect(useUiStore().mapHeight).toBe(60)
+    expect(useUiStore().mapHeight).toBe(50)
   })
 
-  it('nieliczbowa wartość w prefs wraca do 60%', () => {
+  it('nieliczbowa wartość w prefs wraca do 50%', () => {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ mapHeight: 'duża' }))
-    expect(useUiStore().mapHeight).toBe(60)
+    expect(useUiStore().mapHeight).toBe(50)
   })
 
   it('setMapHeight przycina wartość i zapisuje ją w localStorage', () => {

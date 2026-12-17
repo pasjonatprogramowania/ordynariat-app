@@ -98,7 +98,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       outlined
       clearable
       clear-icon="mdi-close"
-      class="q-mb-md"
+      class="utd-search-field q-mb-md"
     >
       <template #prepend><q-icon name="mdi-magnify" /></template>
     </q-input>

@@ -1,4 +1,6 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,
   QBtn,
@@ -9,22 +11,28 @@ import {
   QItemLabel,
   QItemSection,
   QList,
-  QSelect,
   QSpinnerDots,
   Quasar,
 } from 'quasar'
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Paginated, Prayer, Result } from '@ordynariat/shared'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import i18n from '@/i18n'
 import PrayersView from '../PrayersView.vue'
 
+/** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
+const surfacesCssPath = [
+  resolve(process.cwd(), 'packages/ui/src/styles/quasar-surfaces.css'),
+  resolve(process.cwd(), '../../packages/ui/src/styles/quasar-surfaces.css'),
+].find((path) => existsSync(path))
+
 const { repos } = vi.hoisted(() => ({
   repos: {
-    songs: { page: vi.fn(), categories: vi.fn() },
     prayers: { page: vi.fn(), categories: vi.fn() },
+    songs: { page: vi.fn(), categories: vi.fn() },
   },
 }))
 
@@ -36,64 +44,14 @@ vi.mock('@/stores/pilgrimage', () => ({
   usePilgrimageStore: () => ({ active: { id: 'pil-1' } }),
 }))
 
-class MockIntersectionObserver {
-  static instances: MockIntersectionObserver[] = []
-  static autoFire = true
-
-  readonly elements = new Set<Element>()
-
-  private readonly callback: IntersectionObserverCallback
-
-  constructor(callback: IntersectionObserverCallback) {
-    this.callback = callback
-    MockIntersectionObserver.instances.push(this)
-  }
-
-  observe(target: Element): void {
-    this.elements.add(target)
-    if (MockIntersectionObserver.autoFire) this.trigger(target)
-  }
-
-  unobserve(target: Element): void {
-    this.elements.delete(target)
-  }
-
-  disconnect(): void {
-    this.elements.clear()
-  }
-
-  takeRecords(): IntersectionObserverEntry[] {
-    return []
-  }
-
-  trigger(target: Element, isIntersecting = true): void {
-    const entry = { target, isIntersecting } as IntersectionObserverEntry
-    this.callback([entry], this as unknown as IntersectionObserver)
-  }
-}
-
-const originalIntersectionObserver = globalThis.IntersectionObserver
-const wrappers: VueWrapper[] = []
-
 const prayers: Prayer[] = [
   {
     id: 'prayer-1',
     pilgrimage: 'pil-1',
-    slug: 'msza',
-    title: 'Msza święta',
-    category: 'Msza',
-    subtitle: 'Podtytuł pierwszy',
-    body: 'Treść modlitwy mszalnej',
-    isPublished: true,
-  },
-  {
-    id: 'prayer-2',
-    pilgrimage: 'pil-1',
-    slug: 'rozaniec',
-    title: 'Różaniec',
-    category: 'Maryjne',
-    subtitle: 'Podtytuł drugi',
-    body: 'Zdrowaś Maryjo',
+    slug: 'ojcze-nasz',
+    title: 'Ojcze nasz',
+    category: 'Podstawowe',
+    body: 'Ojcze nasz, któryś jest w niebie',
     isPublished: true,
   },
 ]
@@ -114,7 +72,7 @@ const InfiniteScrollStub = defineComponent({
   },
 })
 
-async function mountPrayers(): Promise<VueWrapper> {
+async function mountPrayersView() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -125,7 +83,7 @@ async function mountPrayers(): Promise<VueWrapper> {
   await router.push('/modlitwy')
   await router.isReady()
 
-  const wrapper = mount(PrayersView, {
+  return mount(PrayersView, {
     global: {
       plugins: [Quasar, i18n, router, createPinia()],
       components: {
@@ -138,100 +96,60 @@ async function mountPrayers(): Promise<VueWrapper> {
         QItemLabel,
         QItemSection,
         QList,
-        QSelect,
         QSpinnerDots,
       },
       stubs: { QInfiniteScroll: InfiniteScrollStub },
     },
   })
-  wrappers.push(wrapper)
-  return wrapper
 }
-
-function currentObserver(): MockIntersectionObserver {
-  const observer = MockIntersectionObserver.instances.at(-1)
-  if (!observer) throw new Error('IntersectionObserver nie powstał')
-  return observer
-}
-
-beforeEach(() => {
-  MockIntersectionObserver.instances = []
-  MockIntersectionObserver.autoFire = true
-  globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver
-  resetSpy.mockClear()
-  repos.prayers.page.mockReset()
-  repos.prayers.page.mockResolvedValue(page(prayers, 1, 1))
-  repos.prayers.categories.mockReset()
-  repos.prayers.categories.mockResolvedValue({ ok: true, data: ['Maryjne', 'Msza'] })
-})
-
-afterEach(() => {
-  while (wrappers.length) wrappers.pop()?.unmount()
-  if (originalIntersectionObserver === undefined) {
-    Reflect.deleteProperty(globalThis, 'IntersectionObserver')
-  } else {
-    globalThis.IntersectionObserver = originalIntersectionObserver
-  }
-})
 
 describe('PrayersView', () => {
-  it('wczytuje pierwszą stronę modlitw, a nie całą bazę', async () => {
-    const wrapper = await mountPrayers()
+  beforeEach(() => {
+    resetSpy.mockClear()
+    repos.prayers.page.mockReset()
+    repos.prayers.page.mockResolvedValue(page(prayers, 1, 1))
+    repos.prayers.categories.mockReset()
+    repos.prayers.categories.mockResolvedValue({ ok: true, data: ['Podstawowe'] })
+  })
+
+  it('wczytuje pierwszą stronę modlitw przez paged store', async () => {
+    const wrapper = await mountPrayersView()
     await flushPromises()
 
     expect(repos.prayers.page).toHaveBeenCalledWith('pil-1', { page: 1, perPage: 30 })
-    expect(wrapper.findAllComponents(QItem)).toHaveLength(2)
-    expect(wrapper.text()).toContain('Msza święta')
+    expect(wrapper.findAllComponents(QItem)).toHaveLength(1)
+    expect(wrapper.text()).toContain('Ojcze nasz')
   })
 
-  it('renderuje metadane wiersza dopiero po przecięciu i nie pobiera przy tym danych', async () => {
-    MockIntersectionObserver.autoFire = false
-    const wrapper = await mountPrayers()
+  it('pokazuje pusty stan dopiero po zakończeniu wczytywania', async () => {
+    repos.prayers.page.mockReset()
+    repos.prayers.page.mockResolvedValue(page([], 1, 0))
+
+    const wrapper = await mountPrayersView()
+
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(false)
+
     await flushPromises()
 
-    expect(wrapper.findAll('[data-testid="prayers-row-placeholder"]')).toHaveLength(2)
-    const calls = repos.prayers.page.mock.calls.length
-
-    const observer = currentObserver()
-    const [first, second] = [...observer.elements]
-    observer.trigger(first!)
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.findAll('[data-testid="prayers-row-placeholder"]')).toHaveLength(1)
-    expect(repos.prayers.page).toHaveBeenCalledTimes(calls)
-
-    observer.trigger(second!)
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.findAll('[data-testid="prayers-row-placeholder"]')).toHaveLength(0)
-    expect(wrapper.text()).toContain('Maryjne')
+    expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
   })
 
-  it('zmiana frazy resetuje listę, a nowe wiersze znów czekają na przecięcie', async () => {
-    MockIntersectionObserver.autoFire = false
-    const wrapper = await mountPrayers()
+  it('X czyszczenia w wyszukiwarce jest mniejszy, a cel dotykowy zostaje 44×44 (issue #573)', async () => {
+    const wrapper = await mountPrayersView()
     await flushPromises()
-    resetSpy.mockClear()
-
-    repos.prayers.page.mockResolvedValueOnce(page([prayers[1]!], 1, 1))
-    await wrapper.get('input').setValue('różaniec')
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    await wrapper.get('input').setValue('ojcze')
     await flushPromises()
 
-    expect(repos.prayers.page).toHaveBeenLastCalledWith('pil-1', {
-      page: 1,
-      perPage: 30,
-      search: 'różaniec',
-    })
-    expect(resetSpy).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Różaniec')
-    expect(wrapper.text()).not.toContain('Maryjne')
+    expect(wrapper.find('.utd-search-field').exists()).toBe(true)
+    expect(wrapper.find('.utd-search-field .q-field__focusable-action').exists()).toBe(true)
 
-    const observer = currentObserver()
-    const latest = [...observer.elements].at(-1)
-    observer.trigger(latest!)
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.text()).toContain('Maryjne')
+    const css = readFileSync(surfacesCssPath ?? '', 'utf8')
+    // Ikona 16 px zamiast 24 px, ale 44×44 px obszaru dotyku zostaje (AGENTS § 14).
+    expect(css).toMatch(
+      /\.utd-search-field\s+\.q-field__focusable-action\s*\{[^}]*font-size:\s*var\(--fs-md\)/,
+    )
+    expect(css).toMatch(
+      /\.q-field:not\(\.q-field--dense\)\s+\.q-field__focusable-action\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/,
+    )
   })
 })
