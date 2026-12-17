@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { eventFormSchema } from '@ordynariat/shared'
-import type { EventType, MapPoint, Person, PilgrimageEvent } from '@ordynariat/shared'
+import type { EventType, Group, MapPoint, Person, PilgrimageEvent } from '@ordynariat/shared'
 import { COLLECTIONS } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import { toWebpFile } from '@ordynariat/ui/utils/image'
@@ -26,6 +26,8 @@ const props = defineProps<{
   dayDate: string
   event?: PilgrimageEvent | null
   defaultSortOrder?: number
+  /** Grupy nowego wydarzenia, gdy panel jest filtrowany po grupie (ADR-0104). */
+  defaultGroups?: string[]
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
@@ -44,7 +46,7 @@ const form = ref({
   lng: null as number | null,
   description: '',
   tips: '',
-  groups: '',
+  groups: [] as string[],
   contactName: '',
   contactRole: '',
   contactPhone: '',
@@ -59,6 +61,16 @@ const savedPointId = ref<string | null>(null)
 const pickedPoint = ref<MapPoint | null>(null)
 const mapOpen = ref(false)
 const contactPersonId = ref<string | null>(null)
+/** Grupy pielgrzymki do wyboru odbiorców wydarzenia (ADR-0104). */
+const groups = ref<Group[]>([])
+const groupOptions = computed(() => groups.value.map((group) => ({ label: group.name, value: group.id })))
+
+const loadGroups = async (): Promise<void> => {
+  groups.value = []
+  if (!props.pilgrimageId) return
+  const result = await adminRepos.groups.list(props.pilgrimageId)
+  if (result.ok) groups.value = result.data
+}
 
 /* ------------------------------ zdjęcie (ADR-0102) ------------------------------ */
 const imageFile = ref<File | File[] | null>(null)
@@ -206,7 +218,7 @@ watch(
       lng: e?.lng ?? null,
       description: e?.description ?? '',
       tips: (e?.tips ?? []).join('\n'),
-      groups: (e?.groups ?? []).join(', '),
+      groups: [...(e?.groups ?? props.defaultGroups ?? [])],
       contactName: e?.contactName ?? '',
       contactRole: e?.contactRole ?? '',
       contactPhone: e?.contactPhone ?? '',
@@ -220,6 +232,7 @@ watch(
         .catch(() => '')
     }
     void loadSavedPoints()
+    void loadGroups()
   },
 )
 
@@ -269,10 +282,7 @@ const save = async (): Promise<void> => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean),
-    groups: form.value.groups
-      .split(',')
-      .map((group) => group.trim())
-      .filter(Boolean),
+    groups: form.value.groups,
     contactName: form.value.contactName.trim() || undefined,
     contactRole: form.value.contactRole.trim() || undefined,
     contactPhone: form.value.contactPhone.trim() || undefined,
@@ -521,15 +531,19 @@ const close = (): void => emit('update:modelValue', false)
             outlined
             stack-label
           />
-          <q-input
+          <q-select
             v-model="form.groups"
+            :options="groupOptions"
+            multiple
+            emit-value
+            map-options
             :label="t('plan.groups')"
             :hint="t('plan.groupsHint')"
             outlined
             stack-label
-            clearable
             :error="Boolean(errors.groups)"
             :error-message="errors.groups"
+            data-testid="event-form-groups"
           />
 
           <PersonSelect

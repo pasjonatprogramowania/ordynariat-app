@@ -25,6 +25,8 @@ const props = defineProps<{
   pilgrimageId: string
   group?: Group | null
   defaultSortOrder?: number
+  /** Kolejny wolny kolor palety dla nowej grupy (G1, #582). */
+  defaultColor?: string
 }>()
 
 const model = defineModel<boolean>({ required: true })
@@ -85,7 +87,7 @@ const resetFromGroup = async (): Promise<void> => {
   form.value = {
     name: props.group?.name ?? '',
     capacity: props.group?.capacity,
-    color: props.group?.color ?? '',
+    color: props.group?.color ?? props.defaultColor ?? '',
   }
   legacyLeader.value = {
     name: props.group?.leaderName ?? '',

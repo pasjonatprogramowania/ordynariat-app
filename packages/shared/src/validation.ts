@@ -320,6 +320,7 @@ export const planDayFormSchema = z.object({
   title: optionalText(200, 'validation.title'),
   route: optionalText(500, 'validation.route'),
   isPublished: z.boolean().optional(),
+  groups: z.array(z.string()).optional(),
 })
 export type PlanDayFormInput = z.infer<typeof planDayFormSchema>
 
@@ -412,6 +413,7 @@ export const newsFormSchema = z.object({
   authorRole: optionalText(120, 'validation.role'),
   authorPhone: optionalText(40, 'validation.phone'),
   sortOrder: z.number().optional(),
+  groups: z.array(z.string()).max(50).optional(),
 })
 export type NewsFormInput = z.infer<typeof newsFormSchema>
 

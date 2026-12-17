@@ -19,6 +19,7 @@ import GroupAddParticipantsDialog from '@/components/groups/GroupAddParticipants
 import GroupFeaturesDialog from '@/components/groups/GroupFeaturesDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import { downloadCsv, toCsv } from '@/utils/csv'
+import { nextGroupColor } from '@/utils/groups'
 import BulkActionsBar from '@/components/BulkActionsBar.vue'
 import AdminMobileSort from '@/components/AdminMobileSort.vue'
 import ReorderDialog from '@/components/ReorderDialog.vue'
@@ -396,18 +397,21 @@ const confirmBulkDelete = async (): Promise<void> => {
 
 /* ------------------------- import CSV ------------------------- */
 
-/** Kolumny importu = pola formularza grupy. */
+/** Kolumny importu = pola formularza grupy (bez koloru - nadaje go aplikacja). */
 const importOpen = ref(false)
+let importUsedColors: string[] = []
+
+/** Kolejny wolny kolor palety dla nowej grupy (formularz i import). */
+const nextFreeColor = computed(() => nextGroupColor(groups.value.map((g) => g.color ?? '')))
 
 const importColumns = computed(() => [
   { key: 'name', label: t('groups.name'), required: true, format: 'tekst' },
   { key: 'leaderName', label: t('groups.leaderName'), required: false, format: 'tekst' },
   { key: 'leaderPhone', label: t('groups.leaderPhone'), required: false, format: 'telefon (min. 6 znaków)' },
-  { key: 'color', label: t('groups.color'), required: false, format: 'kolor (#RRGGBB)' },
   { key: 'capacity', label: t('groups.capacity'), required: false, format: 'liczba' },
 ])
 
-const importExampleRow = ['Grupa 1', 'Jan Kowalski', '+48 000 000 000', '#ff0000', '20']
+const importExampleRow = ['Grupa 1', 'Jan Kowalski', '+48 000 000 000', '20']
 
 const buildGroupPayload = (row: Record<string, string>) => {
   const capacityText = (row.capacity ?? '').trim()
@@ -416,7 +420,6 @@ const buildGroupPayload = (row: Record<string, string>) => {
     name: (row.name ?? '').trim(),
     leaderName: (row.leaderName ?? '').trim() || undefined,
     leaderPhone: (row.leaderPhone ?? '').trim() || undefined,
-    color: (row.color ?? '').trim() || undefined,
     capacity: capacityText ? Number(capacityText) : undefined,
   }
 }
@@ -428,12 +431,17 @@ const validateImportRow = (row: Record<string, string>): string | null => {
 }
 
 const importImportRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
-  const result = await adminRepos.groups.create(buildGroupPayload(row))
-  if (result.ok) return { ok: true }
+  const color = nextGroupColor([...groups.value.map((g) => g.color ?? ''), ...importUsedColors])
+  const result = await adminRepos.groups.create({ ...buildGroupPayload(row), color })
+  if (result.ok) {
+    importUsedColors.push(color)
+    return { ok: true }
+  }
   return { ok: false, error: result.error.message }
 }
 
 const onImported = async (): Promise<void> => {
+  importUsedColors = []
   await fetchAll()
 }
 
@@ -451,7 +459,6 @@ const exportGroups = async (): Promise<void> => {
       name: group.name,
       leaderName: group.leaderName ?? '',
       leaderPhone: group.leaderPhone ?? '',
-      color: group.color ?? '',
       capacity: group.capacity === undefined ? '' : String(group.capacity),
     })),
     importColumns.value.map((column) => ({ key: column.key, label: column.label })),
@@ -730,6 +737,7 @@ useRefreshOnResume(() => {
       :pilgrimage-id="pilgrimageId"
       :group="formGroup"
       :default-sort-order="Math.max(nextSortOrder(groups), total)"
+      :default-color="nextFreeColor"
       @saved="fetchAll"
     />
 
@@ -756,6 +764,7 @@ useRefreshOnResume(() => {
       v-if="featuresTarget && canEdit"
       v-model="featuresOpen"
       :group="featuresTarget"
+      :pilgrimage-id="pilgrimageId"
       @saved="fetchAll"
     />
 

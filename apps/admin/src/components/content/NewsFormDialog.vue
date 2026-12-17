@@ -13,7 +13,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { newsFormSchema } from '@ordynariat/shared'
-import type { NewsItem } from '@ordynariat/shared'
+import type { Group, NewsItem } from '@ordynariat/shared'
 import { toWebpFile } from '@ordynariat/ui/utils/image'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import MediaLinksEditor, { type MediaLinks, attachmentError, firstFile } from './MediaLinksEditor.vue'
@@ -41,6 +41,16 @@ const imageFile = ref<File | File[] | null>(null)
 const attachmentFile = ref<File | File[] | null>(null)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
+/** Odbiorcy: cała pielgrzymka (puste `groups`) albo wybrane grupy (ADR-0104). */
+const audienceAll = ref(true)
+const selectedGroups = ref<string[]>([])
+const groups = ref<Group[]>([])
+const groupOptions = computed(() => groups.value.map((group) => ({ label: group.name, value: group.id })))
+
+const loadGroups = async (): Promise<void> => {
+  const result = await adminRepos.groups.list(props.pilgrimageId)
+  groups.value = result.ok ? result.data : []
+}
 
 watch(
   () => [open.value, props.news] as const,
@@ -53,6 +63,9 @@ watch(
     imageFile.value = null
     attachmentFile.value = null
     errors.value = {}
+    audienceAll.value = (item?.groups?.length ?? 0) === 0
+    selectedGroups.value = item?.groups ?? []
+    void loadGroups()
   },
   { immediate: true },
 )
@@ -66,6 +79,7 @@ const save = async (): Promise<void> => {
   const cleaned = {
     title: title.value.trim(),
     body: body.value.trim(),
+    groups: audienceAll.value ? [] : [...selectedGroups.value],
   }
   const parsed = newsFormSchema.safeParse({
     pilgrimage: props.pilgrimageId,
@@ -81,6 +95,10 @@ const save = async (): Promise<void> => {
   }
   busy.value = true
   try {
+    if (!audienceAll.value && selectedGroups.value.length === 0) {
+      errors.value = { groups: t('news.groupsRequired') }
+      return
+    }
     const imagePicked = firstFile(imageFile.value)
     // Zdjęcie idzie do storage jako WebP (mniejszy plik, jeden format webowy).
     const image = imagePicked ? await toWebpFile(imagePicked) : null
@@ -130,7 +148,7 @@ const save = async (): Promise<void> => {
 
 const updateWithFiles = (
   id: string,
-  patch: { title: string; body: string },
+  patch: { title: string; body: string; groups: string[] },
   files: { image?: File; file?: File },
   updatedAt: string | undefined,
 ) =>
@@ -167,6 +185,33 @@ const updateWithFiles = (
           :error="Boolean(errors.body)"
           :error-message="errors.body"
         />
+
+        <div>
+          <div class="text-caption q-mb-xs">{{ t('news.audience') }}</div>
+          <q-option-group
+            v-model="audienceAll"
+            :options="[
+              { label: t('news.audienceAll'), value: true },
+              { label: t('news.audienceGroups'), value: false },
+            ]"
+            color="primary"
+            data-testid="admin-news-audience"
+          />
+          <q-select
+            v-if="!audienceAll"
+            v-model="selectedGroups"
+            :options="groupOptions"
+            multiple
+            emit-value
+            map-options
+            :label="t('news.groups')"
+            outlined
+            stack-label
+            data-testid="admin-news-groups"
+            :error="Boolean(errors.groups)"
+            :error-message="errors.groups"
+          />
+        </div>
 
         <MediaLinksEditor
           v-model="media"

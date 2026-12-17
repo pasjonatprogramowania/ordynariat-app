@@ -344,6 +344,7 @@ export const toParticipant = (record: unknown): Result<Participant> => {
 export const toRawParticipant = (participant: {
   pilgrimageId?: string
   userId?: string
+  groupId?: string
   firstName?: string
   lastName?: string
   email?: string
@@ -366,6 +367,7 @@ export const toRawParticipant = (participant: {
   compact({
     pilgrimage: participant.pilgrimageId,
     user: participant.userId,
+    group: participant.groupId,
     first_name: participant.firstName,
     last_name: participant.lastName,
     email: participant.email,
@@ -596,6 +598,7 @@ export const toPlanDay = (record: unknown): Result<PlanDay> => {
     title: text(raw.title),
     route: text(raw.route),
     isPublished: bool(raw.is_published, true),
+    groups: raw.groups ?? [],
     updatedAt: text(raw.updated),
   })
 }
@@ -608,6 +611,7 @@ export const toRawPlanDay = (day: Partial<PlanDay>): RawRecord =>
     title: day.title,
     route: day.route,
     is_published: day.isPublished,
+    groups: day.groups,
   })
 
 /* ------------------------------------------------------------------ */
@@ -759,6 +763,7 @@ export const toNews = (record: unknown): Result<NewsItem> => {
     authorRole: text(raw.author_role),
     authorPhone: text(raw.author_phone),
     sortOrder: number(raw.sort_order),
+    groups: raw.groups ?? [],
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
   })
@@ -780,6 +785,7 @@ export const toRawNews = (news: Partial<NewsItem>): RawRecord =>
     author_role: news.authorRole,
     author_phone: news.authorPhone,
     sort_order: news.sortOrder,
+    groups: news.groups,
   })
 
 /* ------------------------------------------------------------------ */
@@ -889,6 +895,7 @@ export const toRecordingCategory = (record: unknown): Result<RecordingCategory> 
     pilgrimage: text(raw.pilgrimage),
     name: raw.name,
     description: text(raw.description),
+    groups: raw.groups ?? [],
     sortOrder: number(raw.sort_order),
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
@@ -900,6 +907,7 @@ export const toRawRecordingCategory = (category: Partial<RecordingCategory>): Ra
     pilgrimage: category.pilgrimage,
     name: category.name,
     description: category.description,
+    groups: category.groups,
     sort_order: category.sortOrder,
   })
 

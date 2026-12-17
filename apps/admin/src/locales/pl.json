@@ -197,6 +197,7 @@
     "created": "Zapisano",
     "actions": "Akcje",
     "noGroup": "bez grupy",
+    "importUnknownGroup": "Nieznana grupa: {name}. Utwórz ją najpierw albo popraw nazwę w pliku.",
     "error": "Nie udało się wczytać uczestników.",
     "keptPrevious": "Pokazujemy poprzednie dane.",
     "statusLabel": {
@@ -304,12 +305,16 @@
     "disabledCount": "Wyłączone: {count}",
     "saved": "Zapisano funkcje grupy.",
     "saveFailed": "Nie udało się zapisać funkcji grupy. Lista została odświeżona — spróbuj ponownie.",
+    "dataSaveFailed": "Nie udało się zapisać {count} pozycji danych. Lista została odświeżona.",
+    "noItems": "Brak pozycji do wyboru.",
     "features": {
       "msza": "Msza na żywo",
       "chat": "Czat",
       "nagrania": "Nagrania",
       "dysk": "Dysk",
-      "dokumenty": "Dokumenty"
+      "dokumenty": "Dokumenty",
+      "aktualnosci": "Aktualności",
+      "plan": "Plan"
     }
   },
   "songs": {
@@ -372,7 +377,9 @@
     "eventTitle": "Tytuł wydarzenia",
     "type": "Typ",
     "groups": "Grupy",
-    "groupsHint": "Oddziel przecinkami",
+    "groupsHint": "Puste = wszystkie grupy",
+    "groupFilter": "Pokaż plan grupy",
+    "allGroups": "Cały plan",
     "startAt": "Godzina rozpoczęcia",
     "endAt": "Godzina zakończenia",
     "place": "Miejsce",
@@ -493,6 +500,12 @@
     "titleField": "Tytuł",
     "body": "Treść ogłoszenia",
     "excerpt": "Zajawka",
+    "audience": "Odbiorcy",
+    "audienceAll": "Cała pielgrzymka",
+    "audienceGroups": "Wybrane grupy",
+    "groups": "Grupy",
+    "groupsRequired": "Wybierz co najmniej jedną grupę albo całą pielgrzymkę.",
+    "importUnknownGroups": "Nieznane grupy: {names}. Utwórz je najpierw albo popraw nazwy w pliku.",
     "published": "Opublikowane",
     "draft": "Szkic",
     "publishedAt": "Data publikacji",

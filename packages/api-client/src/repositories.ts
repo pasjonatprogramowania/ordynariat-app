@@ -1111,7 +1111,7 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
 
 /** Dane kategorii wpisywane przez organizatora. */
 export type RecordingCategoryInput = Pick<RecordingCategory, 'name'> &
-  Partial<Pick<RecordingCategory, 'pilgrimage' | 'description' | 'sortOrder'>>
+  Partial<Pick<RecordingCategory, 'pilgrimage' | 'description' | 'sortOrder' | 'groups'>>
 
 /** Dane nagrania wpisywane przez organizatora; plik idzie osobnym zapisem. */
 export type RecordingInput = Pick<Recording, 'category' | 'title'> &
@@ -1272,6 +1272,8 @@ export class ParticipantsRepository extends BaseRepository {
     input: {
       pilgrimageId: string
       userId?: string
+      /** Grupa z tej samej pielgrzymki (G2, #582; import po nazwie grupy). */
+      groupId?: string
       firstName: string
       lastName: string
       email: string

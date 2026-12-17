@@ -42,6 +42,7 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
   },
   repos: {
     news: { listPage: vi.fn(), remove: vi.fn(), update: vi.fn(), create: vi.fn() },
+    groups: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
   },
 }))
 

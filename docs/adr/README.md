@@ -150,6 +150,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0101](0101-usuniecie-rejestru-zgod.md) | Usunięcie rejestru zgód i minimalne pokazywanie zgód (wariant A) | Proponowany | 2026-12-17 |
 | [0102](0102-zdjecie-w-planie.md) | Zdjęcie wydarzenia w planie pielgrzymki | Proponowany | 2026-12-17 |
 | [0103](0103-leniwe-renderowanie-listy-tresci.md) | Leniwe renderowanie list treści w aplikacji pielgrzyma | Proponowany | 2026-12-17 |
+| [0104](0104-dostep-grup-do-danych.md) | Dostęp grup do danych (dyski, nagrania, czaty, aktualności, plan) | Proponowany | 2026-12-17 |
 | [0105](0105-transmisja-tlumaczenia-mszy.md) | Transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy) i usunięcie tłumacza dokumentów oraz asystenta AI | Proponowany | 2026-12-17 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)

@@ -214,9 +214,11 @@ async function main() {
       `pilgrimage = '${pgRec.id}' && name = 'Grupa św. Krzysztofa'`,
       token,
     )
+    // Preferuj aktywne zgłoszenie: reaktywacja anulowanego duplikatu łamie
+    // częściowe indeksy unikalne (user/email, pilgrimage) z 1751007900 (#582).
     await upsert(
       'participants',
-      `pilgrimage = '${pgRec.id}' && email = '${DEMO_EMAIL}'`,
+      `pilgrimage = '${pgRec.id}' && email = '${DEMO_EMAIL}' && status != 'cancelled'`,
       {
         pilgrimage: pgRec.id,
         user: demoUser.id,
@@ -261,7 +263,7 @@ async function main() {
   for (const person of demoParticipants) {
     await upsert(
       'participants',
-      `pilgrimage = '${pgRec.id}' && email = '${person.email}'`,
+      `pilgrimage = '${pgRec.id}' && email = '${person.email}' && status != 'cancelled'`,
       {
         pilgrimage: pgRec.id,
         ...person,

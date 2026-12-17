@@ -9,7 +9,9 @@ import {
   QCard,
   QCardActions,
   QCardSection,
+  QCheckbox,
   QDialog,
+  QExpansionItem,
   QItem,
   QItemLabel,
   QItemSection,
@@ -18,11 +20,31 @@ import {
   Quasar,
 } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Group } from '@ordynariat/shared'
 import GroupFeaturesDialog from '../GroupFeaturesDialog.vue'
 
-const { updateDisabledFeatures } = vi.hoisted(() => ({ updateDisabledFeatures: vi.fn() }))
+const {
+  updateDisabledFeatures,
+  listLinks,
+  updateLink,
+  listCategories,
+  updateCategory,
+  listNews,
+  updateNews,
+  listDays,
+  updateDay,
+} = vi.hoisted(() => ({
+  updateDisabledFeatures: vi.fn(),
+  listLinks: vi.fn(),
+  updateLink: vi.fn(),
+  listCategories: vi.fn(),
+  updateCategory: vi.fn(),
+  listNews: vi.fn(),
+  updateNews: vi.fn(),
+  listDays: vi.fn(),
+  updateDay: vi.fn(),
+}))
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
@@ -30,7 +52,13 @@ vi.mock('quasar', async (importOriginal) => {
 })
 
 vi.mock('@/stores/adminSession', () => ({
-  adminRepos: { groups: { updateDisabledFeatures } },
+  adminRepos: {
+    groups: { updateDisabledFeatures },
+    driveLinks: { list: listLinks, update: updateLink },
+    recordings: { listCategories: listCategories, updateCategory: updateCategory },
+    news: { listPage: listNews, update: updateNews },
+    planDays: { list: listDays, update: updateDay },
+  },
 }))
 
 const i18n = createI18n({
@@ -43,12 +71,16 @@ const i18n = createI18n({
         hint: 'Wyłączone zakładki znikną z aplikacji tej grupy.',
         saved: 'Zapisano funkcje grupy.',
         saveFailed: 'Nie udało się zapisać.',
+        dataSaveFailed: 'Nie udało się zapisać {count} pozycji.',
+        noItems: 'Brak pozycji.',
         features: {
           msza: 'Msza na żywo',
           chat: 'Czat',
           nagrania: 'Nagrania',
           dysk: 'Dysk',
           dokumenty: 'Dokumenty',
+          aktualnosci: 'Aktualności',
+          plan: 'Plan',
         },
       },
       common: { cancel: 'Anuluj', save: 'Zapisz' },
@@ -64,9 +96,23 @@ const group: Group = {
   updatedAt: '2026-12-14 10:00:00.000Z',
 }
 
+// q-expansion-item animuje przez el.animate(); happy-dom odrzuca `finished` anulowanej
+// animacji (AbortError) przy odmontowaniu, co Vitest liczy jako nieobsłużony błąd.
+const nativeAnimate = Element.prototype.animate
+beforeAll(() => {
+  Element.prototype.animate = function (this: Element, ...args: Parameters<Element['animate']>) {
+    const animation = nativeAnimate.apply(this, args)
+    animation.finished.catch(() => undefined)
+    return animation
+  }
+})
+afterAll(() => {
+  Element.prototype.animate = nativeAnimate
+})
+
 const mountDialog = () =>
   mount(GroupFeaturesDialog, {
-    props: { modelValue: true, group },
+    props: { modelValue: true, group, pilgrimageId: 'p1' },
     global: {
       plugins: [Quasar, i18n],
       components: {
@@ -74,7 +120,9 @@ const mountDialog = () =>
         QCard,
         QCardActions,
         QCardSection,
+        QCheckbox,
         QDialog,
+        QExpansionItem,
         QItem,
         QItemLabel,
         QItemSection,
@@ -97,6 +145,13 @@ const save = (): HTMLElement => {
   return el as HTMLElement
 }
 
+beforeEach(() => {
+  listLinks.mockResolvedValue({ ok: true, data: [] })
+  listCategories.mockResolvedValue({ ok: true, data: [] })
+  listNews.mockResolvedValue({ ok: true, data: { items: [], totalItems: 0 } })
+  listDays.mockResolvedValue({ ok: true, data: [] })
+})
+
 afterEach(() => {
   document.body.innerHTML = ''
   vi.clearAllMocks()
@@ -112,7 +167,7 @@ describe('GroupFeaturesDialog', () => {
     }
     expect(toggle('msza').getAttribute('aria-checked')).toBe('false')
     expect(toggle('chat').getAttribute('aria-checked')).toBe('true')
-    expect(document.body.textContent).not.toContain('Plan')
+    expect(document.body.querySelector('[data-testid="admin-group-feature-plan"]')).toBeNull()
   })
 
   it('zapisuje wyłączone funkcje z wersją rekordu i zamyka dialog', async () => {
@@ -145,5 +200,40 @@ describe('GroupFeaturesDialog', () => {
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+  it('przypisuje grupę do pozycji danych i zapisuje z wersją rekordu', async () => {
+    updateDisabledFeatures.mockResolvedValue({ ok: true, data: group })
+    listLinks.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: 'link1',
+          pilgrimage: 'p1',
+          description: 'Zdjęcia',
+          url: 'https://example.com/a',
+          groups: [],
+          updatedAt: '2026-12-14 11:00:00.000Z',
+        },
+      ],
+    })
+    updateLink.mockResolvedValue({ ok: true, data: {} })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const header = wrapper.findAllComponents(QExpansionItem)[0]!
+    await header.find('.q-item').trigger('click')
+    await flushPromises()
+    const checkbox = document.body.querySelector('[data-testid="admin-group-data-dysk-link1"]')
+    expect(checkbox).toBeTruthy()
+    ;(checkbox as HTMLElement).click()
+    await flushPromises()
+    save().click()
+    await flushPromises()
+
+    expect(updateLink).toHaveBeenCalledWith(
+      'link1',
+      { groups: ['g1'] },
+      { expectedUpdatedAt: '2026-12-14 11:00:00.000Z' },
+    )
   })
 })
