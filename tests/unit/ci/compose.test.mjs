@@ -18,13 +18,13 @@ const surowaBaza = readFileSync(BAZA_SCIEZKA, 'utf8')
 const baza = YAML.parse(surowaBaza)
 const nadpisanie = YAML.parse(readFileSync(OVERRIDE_SCIEZKA, 'utf8'))
 
-const USLUGI = ['api', 'web', 'admin', 'caddy']
+const USLUGI = ['api', 'web', 'admin', 'caddy', 'icecast']
 // Procesy robocze bez portu HTTP: nie mają healthcheck, ale mają te same limity co usługi.
 const USLUGI_BEZ_HEALTHCHECK = ['push-worker', 'media-worker']
 // Usługi jednorazowe (uruchamiają się przy starcie, kończą po zadaniu): limit pamięci i logowania, bez portów.
 const USLUGI_JEDNORAZOWE = ['models']
 
-test('są dokładnie usługi api, web, admin, caddy, push-worker, media-worker i models', () => {
+test('są dokładnie usługi api, web, admin, caddy, icecast, push-worker, media-worker i models', () => {
   assert.deepEqual(
     Object.keys(baza.services).sort(),
     [...USLUGI, ...USLUGI_BEZ_HEALTHCHECK, ...USLUGI_JEDNORAZOWE].sort(),

@@ -199,12 +199,12 @@ test('usługi compose mają no-new-privileges i cap_drop ALL; Caddy tylko NET_BI
     .split(/^ {2}(?=[a-z-]+:\s*$)/m)
     .slice(1)
   const byName = Object.fromEntries(services.map((s) => [s.split(':')[0], s]))
-  for (const name of ['api', 'web', 'admin', 'caddy', 'models', 'push-worker', 'media-worker']) {
+  for (const name of ['api', 'web', 'admin', 'caddy', 'icecast', 'models', 'push-worker', 'media-worker']) {
     assert.ok(byName[name], `brak usługi ${name}`)
     assert.match(byName[name], /no-new-privileges:true/, `${name}: brak no-new-privileges`)
   }
   // `models` zapisuje do katalogu hosta jako root — bez CAP_DAC_OVERRIDE nie mógłby.
-  for (const name of ['api', 'web', 'admin', 'caddy', 'push-worker', 'media-worker']) {
+  for (const name of ['api', 'web', 'admin', 'caddy', 'icecast', 'push-worker', 'media-worker']) {
     assert.match(byName[name], /cap_drop:\s*\n\s+- ALL/, `${name}: brak cap_drop ALL`)
   }
   assert.match(byName.caddy, /cap_add:\s*\n\s+- NET_BIND_SERVICE/)
@@ -219,4 +219,27 @@ test('usługi compose mają no-new-privileges i cap_drop ALL; Caddy tylko NET_BI
   // mem_limit 512m i kończył OOM-killem, więc /tmp to wolumen na dysku.
   assert.match(byName['media-worker'], /- media_work:\/tmp/, 'media-worker: /tmp nie jest wolumenem')
   assert.doesNotMatch(byName['media-worker'], /tmpfs:/, 'media-worker: tmpfs zamiast wolumenu')
+})
+
+test('Icecast transmisji mszy (ADR-0103): hasła tylko z env, bez nagrywania, Caddy wystawia tylko strumień', () => {
+  const xml = read('infra/icecast/icecast.xml')
+  assert.doesNotMatch(xml, /<dump-file>/, 'transmisja nie jest nagrywana')
+  assert.match(xml, /<sources>1<\/sources>/, 'najwyżej jedna transmisja')
+  assert.match(
+    xml,
+    /stream_auth" value="http:\/\/api:8090\/api\/ordynariat\/live-mass\/icecast\/source-auth"/,
+  )
+  assert.match(
+    xml,
+    /listener_add" value="http:\/\/api:8090\/api\/ordynariat\/live-mass\/icecast\/listener-auth"/,
+  )
+  assert.match(xml, /<accesslog>null<\/accesslog>/, 'dziennik dostępu z biletami nie jest zapisywany')
+  const compose = read('infra/docker/docker-compose.yml')
+  const icecast = compose.split(/^ {2}icecast:\s*$/m)[1].split(/^ {2}[a-z-]+:\s*$/m)[0]
+  assert.match(icecast, /icecast\.xml:\/config\/icecast\.xml:ro/)
+  assert.match(icecast, /exit 1/, 'bez haseł z env usługa nie startuje')
+  assert.doesNotMatch(icecast, /ports:/)
+  const caddy = read('infra/caddy/Caddyfile')
+  assert.match(caddy, /handle \/live\/msza\.mp3 \{[\s\S]*?reverse_proxy icecast:8000/)
+  assert.match(caddy, /handle \/live\/\* \{\s*respond 404/)
 })
