@@ -145,6 +145,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0096](0096-asystent-pogoda-trasa-geokodowanie.md) | Asystent: pogoda, trasa i geokodowanie przez zewnętrzne usługi | Zatwierdzony | 2026-12-15 |
 | [0097](0097-kod-logowania-generowany-przez-personel.md) | Kod logowania generowany przez personel | Zatwierdzony | 2026-12-15 |
 | [0098](0098-lustro-modeli-r2-i-fallback-workers-ai.md) | Lustro modeli na Cloudflare R2 i fallback inferencji Workers AI | Zatwierdzony | 2026-12-15 |
+| [0101](0101-leniwe-renderowanie-listy-tresci.md) | Leniwe renderowanie list treści w aplikacji pielgrzyma | Proponowany | 2026-12-17 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
