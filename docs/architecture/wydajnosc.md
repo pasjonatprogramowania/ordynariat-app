@@ -72,7 +72,7 @@ zmiany pliku **i** nowego ADR-a.
 | Start JS (do interaktywności) | ≤ 275 kB gzip (ADR-0094) | `scripts/check-bundle-size.mjs` |
 | CSS | ≤ 60 kB gzip | Lighthouse |
 | Fonty | ≤ 38,4 kB | Lighthouse (`resource-summary:font:size`) |
-| Obrazy | 0 B (ADR-0099) | Lighthouse (`resource-summary:image:size`) |
+| Obrazy | 0 B (ADR-0100) | Lighthouse (`resource-summary:image:size`) |
 | Suma zasobów | ≤ 1,5 MB | Lighthouse |
 | LCP na 4G | ≤ 2 500 ms | Lighthouse CI |
 | TTI | ≤ 3 500 ms | Lighthouse CI |
@@ -88,7 +88,7 @@ budżety fontów i obrazów odnoszą się do tego ekranu, nie do pełnego planu
 z danymi. Wartości progów fontów i obrazów pochodzą z pomiaru w CI
 (mediana z 5 przebiegów): 30 548 B fontów, 0 B obrazów.
 
-Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0099): to narzędzie
+Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0100): to narzędzie
 organizatora na desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)

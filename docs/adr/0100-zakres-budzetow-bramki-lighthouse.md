@@ -1,4 +1,4 @@
-# ADR-0099: Zakres budżetów bramki Lighthouse
+# ADR-0100: Zakres budżetów bramki Lighthouse
 
 - **Status:** Proponowany
 - **Data:** 2026-12-15

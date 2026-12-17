@@ -33,7 +33,7 @@ describe('asercja Lighthouse (ADR-0094)', () => {
 
 describe('budżety fontów i obrazów (#393)', () => {
   // Mediana 5 przebiegów Lighthouse w CI (2026-12-15): 4 pliki woff2 = 30 548 B,
-  // obrazów 0 B. Progi to pomiar + ok. 25% zapasu (ADR-0099).
+  // obrazów 0 B. Progi to pomiar + ok. 25% zapasu (ADR-0100).
   const measuredFontsBytes = 30548
 
   it('budżet fontów ma zapas nie większy niż 30% nad pomiarem', () => {
