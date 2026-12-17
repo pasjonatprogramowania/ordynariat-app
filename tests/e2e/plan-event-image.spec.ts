@@ -135,9 +135,9 @@ test('zdjęcie wydarzenia: upload w panelu → widok pielgrzyma → obraz wczyta
     await expect(form).toBeVisible()
     await form.locator('input').first().fill(title)
     await form.locator('input[type="time"]').first().fill('08:00')
+    // QFile ma inheritAttrs: false - data-testid trafia na sam natywny <input type="file">.
     await page
       .getByTestId('admin-event-image')
-      .locator('input[type="file"]')
       .setInputFiles({ name: 'plan-e2e.png', mimeType: 'image/png', buffer: PNG })
 
     const saved = page.waitForResponse(
