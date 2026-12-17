@@ -21,7 +21,7 @@ const props = defineProps<{
   dayDate: string
   event?: PilgrimageEvent | null
   defaultSortOrder?: number
-  /** Grupy nowego wydarzenia, gdy panel jest filtrowany po grupie (ADR-0102). */
+  /** Grupy nowego wydarzenia, gdy panel jest filtrowany po grupie (ADR-0104). */
   defaultGroups?: string[]
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -56,7 +56,7 @@ const savedPointId = ref<string | null>(null)
 const pickedPoint = ref<MapPoint | null>(null)
 const mapOpen = ref(false)
 const contactPersonId = ref<string | null>(null)
-/** Grupy pielgrzymki do wyboru odbiorców wydarzenia (ADR-0102). */
+/** Grupy pielgrzymki do wyboru odbiorców wydarzenia (ADR-0104). */
 const groups = ref<Group[]>([])
 const groupOptions = computed(() => groups.value.map((group) => ({ label: group.name, value: group.id })))
 

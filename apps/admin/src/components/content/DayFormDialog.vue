@@ -13,7 +13,7 @@ const props = defineProps<{
   modelValue: boolean
   pilgrimageId: string
   day?: PlanDay | null
-  /** Grupy nowego dnia, gdy panel jest filtrowany po grupie (ADR-0102). */
+  /** Grupy nowego dnia, gdy panel jest filtrowany po grupie (ADR-0104). */
   defaultGroups?: string[]
 }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
@@ -28,7 +28,7 @@ const form = ref({
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
-/** Grupy pielgrzymki do wyboru odbiorców dnia (ADR-0102). */
+/** Grupy pielgrzymki do wyboru odbiorców dnia (ADR-0104). */
 const groups = ref<Group[]>([])
 const groupOptions = computed(() => groups.value.map((group) => ({ label: group.name, value: group.id })))
 

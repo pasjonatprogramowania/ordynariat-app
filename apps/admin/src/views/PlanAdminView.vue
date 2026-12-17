@@ -33,7 +33,7 @@ const canEdit = computed(() => session.canEdit && !isPreview.value)
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const days = ref<PlanDay[]>([])
-/** Filtr „Plan wspólny” (null = wszystko) albo widok grupy (ADR-0102). */
+/** Filtr „Plan wspólny” (null = wszystko) albo widok grupy (ADR-0104). */
 const groups = ref<Group[]>([])
 const groupFilter = ref<string | null>(null)
 const groupFilterOptions = computed(() => [

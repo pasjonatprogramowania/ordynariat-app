@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: aktualności per grupa.
+// Issue #582 / ADR-0104: aktualności per grupa.
 // Reguły API decydują, kto widzi wpis - UI pokazuje tylko to, co API zwróci:
 // - pielgrzym: wpisy całej pielgrzymki (puste `groups`) + wpisy swoich grup,
 //   tylko jako aktywny uczestnik opublikowanej pielgrzymki i opublikowanego wpisu;

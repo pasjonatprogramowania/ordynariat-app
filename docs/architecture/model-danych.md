@@ -289,7 +289,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `title` | text | nie | np. „Dzień 1 — Wyjście" |
 | `route` | text | nie | opis trasy |
 | `is_published` | bool | tak | |
-| `groups` | relation (multi) → `groups` | nie | dla kogo jest dzień; puste = dla wszystkich (ADR-0102). Dzień z grupami widzą tylko te grupy, więc dwie grupy mogą mieć różne dni o tym samym numerze/dacie |
+| `groups` | relation (multi) → `groups` | nie | dla kogo jest dzień; puste = dla wszystkich (ADR-0104). Dzień z grupami widzą tylko te grupy, więc dwie grupy mogą mieć różne dni o tym samym numerze/dacie |
 
 ### 3.8 `events` — wydarzenia w planie
 
@@ -308,7 +308,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `lng` | number | nie | |
 | `description` | text | nie | |
 | `tips` | json | nie | tablica stringów |
-| `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich. Reguła sprawdza grupy dnia i grupy wydarzenia (ADR-0102) |
+| `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich. Reguła sprawdza grupy dnia i grupy wydarzenia (ADR-0104) |
 | `contact_name` | text | nie | |
 | `contact_role` | text | nie | |
 | `contact_phone` | text | nie | |

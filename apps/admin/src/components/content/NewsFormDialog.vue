@@ -41,7 +41,7 @@ const imageFile = ref<File | File[] | null>(null)
 const attachmentFile = ref<File | File[] | null>(null)
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
-/** Odbiorcy: cała pielgrzymka (puste `groups`) albo wybrane grupy (ADR-0102). */
+/** Odbiorcy: cała pielgrzymka (puste `groups`) albo wybrane grupy (ADR-0104). */
 const audienceAll = ref(true)
 const selectedGroups = ref<string[]>([])
 const groups = ref<Group[]>([])

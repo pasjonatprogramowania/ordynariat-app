@@ -1,4 +1,4 @@
-# ADR-0102: Dostęp grup do danych (dyski, nagrania, czaty, aktualności, plan)
+# ADR-0104: Dostęp grup do danych (dyski, nagrania, czaty, aktualności, plan)
 
 - **Status:** Proponowany
 - **Data:** 2026-12-17

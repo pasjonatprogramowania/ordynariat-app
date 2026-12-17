@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: nagrania per grupa.
+// Issue #582 / ADR-0104: nagrania per grupa.
 // `recording_categories.groups` decyduje, kto widzi kategorię i jej nagrania.
 // Sam plik audio jest publiczny po URL z założenia ADR-0069 (URL jest kluczem
 // cache offline); reguła view decyduje o ujawnieniu nazwy pliku.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Funkcje i dane aplikacji dla grupy (ADR-0093, ADR-0102, #471, #582):
+ * Funkcje i dane aplikacji dla grupy (ADR-0093, ADR-0104, #471, #582):
  * admin wyłącza zakładki aplikacji pielgrzyma i decyduje, które pozycje
  * (linki dysku, kategorie nagrań, aktualności, dni planu) widzi grupa.
  * Przełącznik włączony = funkcja dostępna; przy włączonej funkcji widać jej

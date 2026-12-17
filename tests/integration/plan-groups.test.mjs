@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: plan per grupa.
+// Issue #582 / ADR-0104: plan per grupa.
 // Dzień z `groups` widzą tylko te grupy; wydarzenie dziedziczy widoczność dnia
 // i dodatkowo zawęża do swoich grup. Reguły API decydują, UI tylko wyświetla.
 import test, { after } from 'node:test'

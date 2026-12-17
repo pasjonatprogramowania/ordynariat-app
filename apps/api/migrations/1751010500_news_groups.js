@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: aktualności per grupa.
+// Issue #582 / ADR-0104: aktualności per grupa.
 //
 // `news.groups` (relacja multi do `groups`), puste = wpis dla całej pielgrzymki.
 // Wypełnione = tylko wskazane grupy. Zawężenie jest w regułach list/view, bo

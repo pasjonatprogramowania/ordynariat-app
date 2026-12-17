@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: nagrania per grupa.
+// Issue #582 / ADR-0104: nagrania per grupa.
 //
 // `recording_categories.groups` (relacja multi), puste = kategoria dla wszystkich.
 // Nagranie dziedziczy widoczność kategorii: reguła `recordings` sprawdza

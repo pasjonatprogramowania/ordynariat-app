@@ -1,4 +1,4 @@
-// Issue #582 / ADR-0102: plan per grupa.
+// Issue #582 / ADR-0104: plan per grupa.
 //
 // `plan_days.groups` (relacja multi), puste = dzień dla wszystkich grup.
 // `events.groups` już istnieje, ale dotąd martwe: reguła list/view go nie
