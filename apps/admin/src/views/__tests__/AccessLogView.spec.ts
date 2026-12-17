@@ -88,7 +88,7 @@ describe('AccessLogView - multi-select (read-only, bez akcji)', () => {
     repos.accessLogs.listPage.mockResolvedValue({
       ok: true,
       data: {
-        items: [logEntry('l1', 'list_participants'), logEntry('l2', 'export_consents')],
+        items: [logEntry('l1', 'list_participants'), logEntry('l2', 'request_deletion')],
         totalItems: 2,
         page: 1,
       },

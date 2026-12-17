@@ -437,7 +437,7 @@ const exportPrayers = async (): Promise<void> => {
   )
   const saved = await downloadCsv(`modlitwy-${pilgrimageId.value}.csv`, csv)
   if (!saved) {
-    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    Notify.create({ type: 'warning', message: t('common.csvUnavailable') })
     return
   }
   Notify.create({

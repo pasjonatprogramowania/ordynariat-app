@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Pełny rekord uczestnika (E3-05): dane kontaktowe, zgody z datą i wersją
- * treści, dane szczególnej kategorii i edycja w dialogu.
+ * Pełny rekord uczestnika (E3-05): dane kontaktowe, minimalna informacja
+ * o zgodach (data albo brak - ADR-0099), dane szczególnej kategorii i edycja w dialogu.
  *
  * Pełny e-mail jest widoczny wyłącznie tutaj, nigdy na liście (RODO).
  * Otwarcie rekordu przez `getById` tworzy wpis `view_participant` w API.
@@ -45,14 +45,12 @@ const groupName = computed(() => {
 
 const showPesel = computed(() => showsPesel(pilgrimage.value?.collectPesel, participant.value?.pesel))
 
-const consents = computed(() => {
-  const current = participant.value
-  if (!current) return []
-  return [
-    { key: 'processing', granted: current.consentProcessing },
-    { key: 'health', granted: current.consentHealth },
-    { key: 'image', granted: current.consentImage },
-  ] as const
+/** Jedna informacja o zgodach: data przyjęcia albo brak (ADR-0099). */
+const consentStatus = computed(() => {
+  const acceptedAt = participant.value?.consentAt
+  return acceptedAt
+    ? t('participants.consentsAccepted', { date: formatDateTime(acceptedAt) })
+    : t('participants.consentsMissing')
 })
 
 const load = async (): Promise<void> => {
@@ -92,7 +90,7 @@ const requestDeletion = async (): Promise<void> => {
   if (!current) return
   requestingDeletion.value = true
   try {
-    const result = await adminRepos.consents.requestDeletion(current.id, deletionNote.value.trim())
+    const result = await adminRepos.participants.requestDeletion(current.id, deletionNote.value.trim())
     if (!result.ok) {
       Notify.create({ type: 'negative', message: result.error.message })
       return
@@ -234,30 +232,7 @@ useRefreshOnResume(() => {
           <q-card flat bordered class="q-mb-md">
             <q-card-section data-testid="admin-participant-consents">
               <div class="text-subtitle1 q-mb-sm">{{ t('participants.consents') }}</div>
-              <q-list dense>
-                <q-item v-for="consent in consents" :key="consent.key">
-                  <q-item-section avatar>
-                    <q-icon
-                      :name="consent.granted ? 'mdi-check-circle' : 'mdi-close-circle'"
-                      :color="consent.granted ? 'positive' : 'grey'"
-                    />
-                  </q-item-section>
-                  <q-item-section>
-                    {{ t(`participants.consent.${consent.key}`) }}
-                  </q-item-section>
-                </q-item>
-              </q-list>
-              <div
-                v-if="participant.consentVersion || participant.consentAt"
-                class="text-caption text-grey-7 q-mt-sm"
-              >
-                {{
-                  t('participants.consentMeta', {
-                    version: participant.consentVersion || '—',
-                    date: formatDateTime(participant.consentAt) || '—',
-                  })
-                }}
-              </div>
+              <div class="text-body2" data-testid="participant-consent-status">{{ consentStatus }}</div>
             </q-card-section>
           </q-card>
 
