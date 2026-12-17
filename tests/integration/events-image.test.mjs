@@ -1,4 +1,4 @@
-// #574 / ADR-0100: zdjęcie wydarzenia planu - upload, ochrona pliku,
+// #574 / ADR-0102: zdjęcie wydarzenia planu - upload, ochrona pliku,
 // zachowanie przy zwykłej aktualizacji, podmiana i jawne wyczyszczenie pola.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'

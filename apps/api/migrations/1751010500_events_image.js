@@ -1,4 +1,4 @@
-// Zdjęcie wydarzenia w planie pielgrzymki (ADR-0100).
+// Zdjęcie wydarzenia w planie pielgrzymki (ADR-0102).
 //
 // `events.image` - FileField, max 1 plik, obrazy JPEG/PNG/WEBP/GIF do 5 MB,
 // bez SVG (może zawierać skrypt). Plik jest `protected` (R-07): dostęp wymaga

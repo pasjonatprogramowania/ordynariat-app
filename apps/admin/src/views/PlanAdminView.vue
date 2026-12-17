@@ -67,7 +67,7 @@ const allPublished = computed(() => days.value.length > 0 && days.value.every((d
 
 const eventsCount = computed(() => events.value.length)
 
-/** Token plików chronionych dla miniaturek zdjęć planu (ADR-0100). */
+/** Token plików chronionych dla miniaturek zdjęć planu (ADR-0102). */
 const fileToken = ref('')
 const fileTokenReady = ref(false)
 const refreshFileToken = async (): Promise<void> => {

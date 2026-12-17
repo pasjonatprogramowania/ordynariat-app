@@ -1,5 +1,5 @@
 /**
- * Zdjęcie wydarzenia planu (ADR-0100): mapowanie pola `image` w obie strony.
+ * Zdjęcie wydarzenia planu (ADR-0102): mapowanie pola `image` w obie strony.
  * Puste `image: ''` ma przejść do payloadu (czyści plik), a brak wartości
  * ma być pominięty (zwykły update nie kasuje istniejącego zdjęcia).
  */
@@ -16,7 +16,7 @@ const record = {
   starts_at: '2026-08-01T06:00:00.000Z',
 }
 
-describe('events.image (ADR-0100)', () => {
+describe('events.image (ADR-0102)', () => {
   it('mapuje nazwę pliku z rekordu na model', () => {
     const result = toEvent({ ...record, image: 'zdjecie.webp' })
     expect(result.ok && result.data.image).toBe('zdjecie.webp')

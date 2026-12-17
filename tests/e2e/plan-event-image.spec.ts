@@ -1,5 +1,5 @@
 /**
- * Plan pielgrzymki: zdjęcie wydarzenia (ADR-0100, issue #574).
+ * Plan pielgrzymki: zdjęcie wydarzenia (ADR-0102, issue #574).
  *
  * Pełny przepływ na prawdziwym stosie: upload w panelu → zapis → odświeżenie →
  * widok pielgrzyma `/plan/:slug` → obraz faktycznie wczytany (`naturalWidth > 0`,
@@ -90,7 +90,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await seedAdminContext(page)
 })
 
-test('zdjęcie wydarzenia: upload w panelu → widok pielgrzyma → obraz wczytany (ADR-0100)', async ({
+test('zdjęcie wydarzenia: upload w panelu → widok pielgrzyma → obraz wczytany (ADR-0102)', async ({
   page,
   request,
 }) => {

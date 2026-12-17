@@ -901,7 +901,7 @@ export class EventsRepository extends PilgrimageContentRepository<PilgrimageEven
     return toRawEvent(input)
   }
 
-  /** Zapis ze zdjęciem (multipart) - `image` ląduje w storage (ADR-0100). */
+  /** Zapis ze zdjęciem (multipart) - `image` ląduje w storage (ADR-0102). */
   async createWithFiles(
     input: EventFormInput,
     files: AttachmentFiles = {},

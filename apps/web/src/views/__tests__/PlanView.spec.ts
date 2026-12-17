@@ -148,7 +148,7 @@ describe('PlanView (PR-11)', () => {
     expect(wrapper.find('[data-testid="plan-empty"]').exists()).toBe(false)
   })
 
-  it('pokazuje miniaturę tylko przy wydarzeniu ze zdjęciem (ADR-0100)', async () => {
+  it('pokazuje miniaturę tylko przy wydarzeniu ze zdjęciem (ADR-0102)', async () => {
     vi.stubEnv('VITE_PB_URL', 'http://pb.test')
     try {
       harness.library.planDays = [

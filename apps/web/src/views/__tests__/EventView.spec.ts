@@ -1,5 +1,5 @@
 /**
- * Szczegóły wydarzenia planu (ADR-0100): zdjęcie wydarzenia z pliku
+ * Szczegóły wydarzenia planu (ADR-0102): zdjęcie wydarzenia z pliku
  * chronionego (token plików) i brak jakiegokolwiek obrazu bez zdjęcia.
  */
 import { flushPromises, mount } from '@vue/test-utils'
@@ -51,7 +51,7 @@ async function mountView() {
   return wrapper
 }
 
-describe('EventView (ADR-0100)', () => {
+describe('EventView (ADR-0102)', () => {
   beforeEach(() => {
     harness.event = eventRecord()
     harness.ensureFileToken.mockClear()

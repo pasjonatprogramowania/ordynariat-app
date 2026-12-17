@@ -306,7 +306,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `lat` | number | nie | |
 | `lng` | number | nie | |
 | `description` | text | nie | |
-| `image` | file | nie | zdjęcie wydarzenia (ADR-0100): max 1, 5 MB, JPEG/PNG/WEBP/GIF, `protected` |
+| `image` | file | nie | zdjęcie wydarzenia (ADR-0102): max 1, 5 MB, JPEG/PNG/WEBP/GIF, `protected` |
 | `tips` | json | nie | tablica stringów |
 | `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich |
 | `contact_name` | text | nie | |

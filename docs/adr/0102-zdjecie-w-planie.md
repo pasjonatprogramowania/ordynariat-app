@@ -1,4 +1,4 @@
-# ADR-0100: Zdjęcie wydarzenia w planie pielgrzymki
+# ADR-0102: Zdjęcie wydarzenia w planie pielgrzymki
 
 - **Status:** Proponowany
 - **Data:** 2026-12-17

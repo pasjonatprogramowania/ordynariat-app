@@ -60,7 +60,7 @@ const pickedPoint = ref<MapPoint | null>(null)
 const mapOpen = ref(false)
 const contactPersonId = ref<string | null>(null)
 
-/* ------------------------------ zdjęcie (ADR-0100) ------------------------------ */
+/* ------------------------------ zdjęcie (ADR-0102) ------------------------------ */
 const imageFile = ref<File | File[] | null>(null)
 const imageError = ref('')
 /** Organizator chce usunąć zapisane zdjęcie - wyślemy puste pole. */

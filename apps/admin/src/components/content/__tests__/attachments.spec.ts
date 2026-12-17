@@ -294,7 +294,7 @@ describe('attachmentError', () => {
     expect(attachmentError(noType, 'image')).toBe('news.imageBadType')
   })
 
-  it('zdjęcie planu ma własne komunikaty i limit 5 MB (ADR-0100)', () => {
+  it('zdjęcie planu ma własne komunikaty i limit 5 MB (ADR-0102)', () => {
     const svg = new File(['<svg/>'], 'wektor.svg', { type: 'image/svg+xml' })
     expect(attachmentError(svg, 'image', 'plan')).toBe('plan.imageBadType')
     const big = new File(['x'], 'duze.jpg', { type: 'image/jpeg' })
@@ -474,7 +474,7 @@ describe('NewsFormDialog', () => {
   })
 })
 
-describe('EventFormDialog — zdjęcie wydarzenia (ADR-0100)', () => {
+describe('EventFormDialog — zdjęcie wydarzenia (ADR-0102)', () => {
   const eventRecord = (overrides = {}) => ({
     id: 'e1',
     pilgrimage: 'p1',
