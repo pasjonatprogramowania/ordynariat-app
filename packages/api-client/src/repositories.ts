@@ -1087,7 +1087,7 @@ export class PilgrimageDocumentsRepository extends BaseRepository {
 
 /** Dane kategorii wpisywane przez organizatora. */
 export type RecordingCategoryInput = Pick<RecordingCategory, 'name'> &
-  Partial<Pick<RecordingCategory, 'pilgrimage' | 'description' | 'sortOrder'>>
+  Partial<Pick<RecordingCategory, 'pilgrimage' | 'description' | 'sortOrder' | 'groups'>>
 
 /** Dane nagrania wpisywane przez organizatora; plik idzie osobnym zapisem. */
 export type RecordingInput = Pick<Recording, 'category' | 'title'> &

@@ -764,6 +764,7 @@ useRefreshOnResume(() => {
       v-if="featuresTarget && canEdit"
       v-model="featuresOpen"
       :group="featuresTarget"
+      :pilgrimage-id="pilgrimageId"
       @saved="fetchAll"
     />
 

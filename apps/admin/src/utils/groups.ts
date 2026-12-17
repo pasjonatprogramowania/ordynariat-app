@@ -12,7 +12,7 @@ export const isValidGroupColor = (color: string | undefined | null): boolean =>
 export const nextGroupColor = (used: readonly string[]): string => {
   const taken = new Set(used.map((color) => color.trim().toLowerCase()))
   const free = GROUP_COLORS.find((color) => !taken.has(color.toLowerCase()))
-  return free ?? GROUP_COLORS[used.length % GROUP_COLORS.length]
+  return free ?? GROUP_COLORS[used.length % GROUP_COLORS.length] ?? GROUP_COLORS[0]
 }
 
 /** Dzieli identyfikatory na partie (SQLite ma jednego zapisującego, ADR-0002). */

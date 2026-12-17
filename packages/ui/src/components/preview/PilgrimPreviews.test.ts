@@ -156,7 +156,7 @@ describe('PilgrimPrayerPreview', () => {
 })
 
 const days: PlanDay[] = [
-  { id: 'd1', pilgrimage: 'p1', date: '2026-08-15', dayNumber: 1, route: 'Trasa dnia', isPublished: true },
+  { id: 'd1', pilgrimage: 'p1', date: '2026-08-15', dayNumber: 1, route: 'Trasa dnia', isPublished: true, groups: [] },
 ]
 
 const event: PilgrimageEvent = {
@@ -244,6 +244,7 @@ const newsItems: NewsItem[] = [
     title: 'Zbiórka przed wyjazdem',
     excerpt: 'Krótki opis aktualności',
     body: 'Pełna treść aktualności',
+    groups: [],
     authorName: 'jan.kowalski@example.com',
     authorRole: 'Organizator',
     publishedAt: '2026-08-01T10:00:00Z',

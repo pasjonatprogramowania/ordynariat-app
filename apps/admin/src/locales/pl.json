@@ -313,6 +313,8 @@
     "disabledCount": "Wyłączone: {count}",
     "saved": "Zapisano funkcje grupy.",
     "saveFailed": "Nie udało się zapisać funkcji grupy. Lista została odświeżona — spróbuj ponownie.",
+    "dataSaveFailed": "Nie udało się zapisać {count} pozycji danych. Lista została odświeżona.",
+    "noItems": "Brak pozycji do wyboru.",
     "features": {
       "asystent": "Asystent",
       "msza": "Msza na żywo",
@@ -320,7 +322,9 @@
       "chat": "Czat",
       "nagrania": "Nagrania",
       "dysk": "Dysk",
-      "dokumenty": "Dokumenty"
+      "dokumenty": "Dokumenty",
+      "aktualnosci": "Aktualności",
+      "plan": "Plan"
     }
   },
   "songs": {

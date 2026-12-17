@@ -893,6 +893,7 @@ export const toRecordingCategory = (record: unknown): Result<RecordingCategory> 
     pilgrimage: text(raw.pilgrimage),
     name: raw.name,
     description: text(raw.description),
+    groups: raw.groups ?? [],
     sortOrder: number(raw.sort_order),
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
@@ -904,6 +905,7 @@ export const toRawRecordingCategory = (category: Partial<RecordingCategory>): Ra
     pilgrimage: category.pilgrimage,
     name: category.name,
     description: category.description,
+    groups: category.groups,
     sort_order: category.sortOrder,
   })
 

@@ -45,6 +45,7 @@ const { sessionState, contextState, repos, chatState } = vi.hoisted(() => ({
       create: vi.fn(),
       createWithFiles: vi.fn(),
     },
+    groups: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
   },
   chatState: {
     rooms: [] as Array<{ id: string; roomType: string; pilgrimage: string }>,

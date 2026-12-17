@@ -357,6 +357,8 @@ export interface RecordingCategory {
   pilgrimage?: string
   name: string
   description?: string
+  /** Grupy, które widzą kategorię i jej nagrania; puste = wszyscy (ADR-0102). */
+  groups: string[]
   sortOrder?: number
   createdAt?: string
   updatedAt?: string

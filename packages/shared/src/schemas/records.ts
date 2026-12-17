@@ -478,6 +478,7 @@ export const recordingCategoryRecordSchema = z.object({
   pilgrimage: optionalText(32),
   name: text(200),
   description: optionalText(1000),
+  groups: z.array(z.string()).optional().nullable(),
   sort_order: optionalNumber,
   created: optionalText(64),
   updated: optionalText(64),

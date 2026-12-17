@@ -412,6 +412,7 @@ export const newsFormSchema = z.object({
   authorRole: optionalText(120, 'validation.role'),
   authorPhone: optionalText(40, 'validation.phone'),
   sortOrder: z.number().optional(),
+  groups: z.array(z.string()).max(50).optional(),
 })
 export type NewsFormInput = z.infer<typeof newsFormSchema>
 

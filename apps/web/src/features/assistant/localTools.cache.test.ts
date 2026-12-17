@@ -73,6 +73,7 @@ describe('narzędzia na urządzeniu przy pustym store (#438)', () => {
         dayNumber: 1,
         title: 'Dzień pierwszy',
         isPublished: true,
+        groups: [],
       }
       const load = vi.spyOn(library, 'load').mockImplementation(async () => {
         library.planDays = [day]
