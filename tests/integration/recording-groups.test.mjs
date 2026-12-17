@@ -172,4 +172,3 @@ test('nagrania: admin pielgrzymki widzi wszystkie kategorie', async () => {
   const c = await setup()
   assert.deepEqual(idsOf(await categories(c.admin.token)), [c.catGeneral, c.catA, c.catB].sort())
 })
-

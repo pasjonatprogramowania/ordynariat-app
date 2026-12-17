@@ -156,7 +156,15 @@ describe('PilgrimPrayerPreview', () => {
 })
 
 const days: PlanDay[] = [
-  { id: 'd1', pilgrimage: 'p1', date: '2026-08-15', dayNumber: 1, route: 'Trasa dnia', isPublished: true, groups: [] },
+  {
+    id: 'd1',
+    pilgrimage: 'p1',
+    date: '2026-08-15',
+    dayNumber: 1,
+    route: 'Trasa dnia',
+    isPublished: true,
+    groups: [],
+  },
 ]
 
 const event: PilgrimageEvent = {
