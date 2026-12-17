@@ -1,4 +1,4 @@
-// ADR-0068: panel admina - linki do dysku per grupa (CRUD, grupy, sortowanie, zaznaczanie zbiorcze).
+// ADR-0068: panel admina - linki do dysku per grupa (CRUD, grupy, sortowanie, akcje wiersza).
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,
@@ -18,7 +18,7 @@ import {
   Notify,
 } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ok, fail, type DriveLink } from '@ordynariat/shared'
+import { ok, type DriveLink } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import DriveLinksView from '../DriveLinksView.vue'
 
@@ -220,46 +220,40 @@ describe('DriveLinksView (panel admina)', () => {
     expect(repos.driveLinks.remove).toHaveBeenCalledWith('dl1')
   })
 
-  it('zaznaczenie wielu linków: zbiorcze usunięcie z liczbą w potwierdzeniu', async () => {
+  it('brak zaznaczania zbiorczego: żadnych checkboxów, paska ani dialogu zbiorczego', async () => {
     const wrapper = await mountView()
 
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 0).trigger('click')
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 1).trigger('click')
-    await flushPromises()
-    await wrapper.find('[data-testid="drive-admin-bulk-delete"]').trigger('click')
-    await flushPromises()
-    expect(doc('[data-testid="drive-bulk-confirm"]')?.textContent).toContain('2')
-    await doc('[data-testid="drive-bulk-confirm"]')?.click()
-    await flushPromises()
-
-    expect(repos.driveLinks.remove).toHaveBeenCalledTimes(2)
-    expect(repos.driveLinks.remove).toHaveBeenCalledWith('dl1')
-    expect(repos.driveLinks.remove).toHaveBeenCalledWith('dl2')
+    expect(wrapper.find('[data-testid="drive-admin-select-all"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="drive-admin-select"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="drive-admin-bulk-delete"]').exists()).toBe(false)
+    expect(doc('[data-testid="drive-bulk-confirm"]')).toBeNull()
   })
 
-  it('negatywny: zbiorcze usunięcie z błędem części pozycji pokazuje komunikat o błędzie', async () => {
-    repos.driveLinks.remove
-      .mockResolvedValueOnce(ok(undefined))
-      .mockResolvedValueOnce(fail({ kind: 'server', message: 'Odmowa', retryable: false }))
+  it('przyciski Edytuj/Usuń to same ikony z etykietą dla czytnika i strefą 44×44', async () => {
     const wrapper = await mountView()
+    const edit = at(wrapper.findAll('[data-testid="drive-admin-edit"]'), 0)
+    const remove = at(wrapper.findAll('[data-testid="drive-admin-delete"]'), 0)
 
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 0).trigger('click')
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 1).trigger('click')
-    await wrapper.find('[data-testid="drive-admin-bulk-delete"]').trigger('click')
-    await flushPromises()
-    await doc('[data-testid="drive-bulk-confirm"]')?.click()
-    await flushPromises()
-
-    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative', position: 'top' }))
+    expect(edit.text()).toBe('')
+    expect(remove.text()).toBe('')
+    expect(edit.find('.q-icon').exists()).toBe(true)
+    expect(remove.find('.q-icon').exists()).toBe(true)
+    expect(edit.attributes('aria-label')).toBe('Edytuj: Nuty grupy A')
+    expect(remove.attributes('aria-label')).toBe('Usuń: Nuty grupy A')
+    expect(edit.classes()).toContain('drive-admin-action')
+    expect(remove.classes()).toContain('drive-admin-action')
   })
 
-  it('„Zaznacz wszystkie” zaznacza tylko załadowane wiersze', async () => {
+  it('akcje wiersza: kolejność i Edytuj/Usuń we wspólnym wierszu akcji, Edytuj/Usuń w osobnym opakowaniu', async () => {
     const wrapper = await mountView()
+    const row = at(wrapper.findAll('[data-testid="drive-admin-row"]'), 0)
+    const buttons = row.find('.drive-admin-buttons')
 
-    await wrapper.find('[data-testid="drive-admin-select-all"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="drive-admin-bulk-delete"]').text()).toContain('2')
+    expect(buttons.find('[data-testid="drive-admin-edit"]').exists()).toBe(true)
+    expect(buttons.find('[data-testid="drive-admin-delete"]').exists()).toBe(true)
+    const actionsRow = buttons.element.parentElement
+    expect(actionsRow?.querySelector('[data-testid="drive-admin-reorder-up-dl1"]')).not.toBeNull()
+    expect(actionsRow?.querySelector('[data-testid="drive-admin-reorder-down-dl1"]')).not.toBeNull()
   })
 
   it('opiekun bez prawa zapisu widzi listę, bez przycisków zmian', async () => {
@@ -273,11 +267,10 @@ describe('DriveLinksView (panel admina)', () => {
     expect(wrapper.findAll('[data-testid="drive-admin-delete"]')).toHaveLength(0)
   })
 
-  it('dodawanie i akcje zbiorcze są w dolnym pasku akcji', async () => {
+  it('dodawanie jest w dolnym pasku akcji', async () => {
     const wrapper = await mountView()
 
     expect(wrapper.find('.utd-admin-bar [data-testid="drive-admin-add"]').exists()).toBe(true)
-    expect(wrapper.find('.utd-admin-bar [data-testid="drive-admin-bulk-delete"]').exists()).toBe(false)
   })
 
   it('formularz oznacza wymagane pola i pokazuje limit 300 znaków', async () => {
@@ -301,30 +294,6 @@ describe('DriveLinksView (panel admina)', () => {
     expect(body).not.toContain('5000')
     // Fokus na pierwszym błędnym polu ustawia Quasar po zakończeniu przejścia dialogu;
     // w teście przejście jest stubem, więc sprawdzamy tylko oznaczenie pól i komunikat.
-  })
-
-  it('zbiorcze usunięcie pokazuje postęp', async () => {
-    let release: ((value: { ok: true; data: undefined }) => void) | undefined
-    repos.driveLinks.remove
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            release = resolve
-          }),
-      )
-      .mockResolvedValue(ok(undefined))
-    const wrapper = await mountView()
-
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 0).trigger('click')
-    await at(wrapper.findAll('[data-testid="drive-admin-select"]'), 1).trigger('click')
-    await wrapper.find('[data-testid="drive-admin-bulk-delete"]').trigger('click')
-    await flushPromises()
-    await doc('[data-testid="drive-bulk-confirm"]')?.click()
-    await flushPromises()
-
-    expect(doc('[data-testid="drive-bulk-progress"]')?.textContent).toContain('0 z 2')
-    release?.({ ok: true, data: undefined })
-    await flushPromises()
   })
 
   it('przesunięcie linku strzałką zapisuje spójne sortOrder bez pola numerycznego', async () => {

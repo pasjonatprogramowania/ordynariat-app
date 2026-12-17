@@ -1,20 +1,25 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 /**
- * Szyfrowanie czatu (ADR-0060): przy pierwszym otwarciu pokoju w świeżym profilu przeglądarki
- * pojawia się dialog. Dwa warianty:
+ * Szyfrowanie czatu (ADR-0060): w świeżym profilu przeglądarki pierwsze wejście do pokoju
+ * pokazuje dialog. Dwa warianty:
  *  - pierwsza konfiguracja: jednorazowy kod odzyskiwania,
  *  - nowe urządzenie (konto demo ma już tożsamość na serwerze, a testy nie znają jej kodu):
- *    prośba o kod; scenariusz wybiera „Nie mam kodu" i zaczyna od nowa.
- * Zwraca kod odzyskiwania nowej tożsamości (albo `null`, gdy dialogu nie było — tożsamość
- * jest już w IndexedDB) i zatwierdza dialog, żeby nie zasłaniał reszty scenariusza.
+ *    najpierw pasek „Historia szyfrowana jest niedostępna", a dialog otwiera „Przywróć kodem";
+ *    scenariusz wybiera „Nie mam kodu" i zaczyna od nowa.
+ * Zwraca kod odzyskiwania nowej tożsamości (albo `null`, gdy nic nie trzeba było robić —
+ * tożsamość jest już w IndexedDB) i zatwierdza dialog, żeby nie zasłaniał reszty scenariusza.
  */
 export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<string | null> => {
   const dialog = page.getByTestId('e2ee-dialog')
   try {
     await dialog.waitFor({ state: 'visible', timeout: timeoutMs })
   } catch {
-    return null
+    // Stan needs_recovery nie otwiera już dialogu sam; otwiera go dopiero akcja z paska.
+    const openRecovery = page.getByTestId('e2ee-recover-open')
+    if (!(await openRecovery.isVisible())) return null
+    await openRecovery.click()
+    await dialog.waitFor({ state: 'visible', timeout: timeoutMs })
   }
   const noCode = page.getByTestId('e2ee-no-code')
   if (await noCode.isVisible()) {

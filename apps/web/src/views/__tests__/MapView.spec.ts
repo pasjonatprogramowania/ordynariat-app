@@ -11,6 +11,7 @@ import {
   QBtn,
   QChip,
   QIcon,
+  QInput,
   QItem,
   QItemLabel,
   QItemSection,
@@ -119,6 +120,7 @@ vi.mock('leaflet', () => {
     bindPopup: vi.fn(function (this: unknown) {
       return this
     }),
+    on: vi.fn(),
   })
   return {
     default: {
@@ -150,7 +152,19 @@ async function mountMap() {
   const wrapper = mount(MapView, {
     global: {
       plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QChip, QIcon, QItem, QItemLabel, QItemSection, QList, QMenu, QScrollArea },
+      components: {
+        QBanner,
+        QBtn,
+        QChip,
+        QIcon,
+        QInput,
+        QItem,
+        QItemLabel,
+        QItemSection,
+        QList,
+        QMenu,
+        QScrollArea,
+      },
     },
   })
   await flushPromises()
@@ -360,6 +374,129 @@ describe('MapView - wysokość mapy z ustawień (#366)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('MapView - ukrywanie mapy i listy (#569)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
+    state.library.mapPoints = []
+    state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    localStorage.clear()
+  })
+
+  it('przycisk Ukryj mapę chowa mapę, a Pokaż mapę ją przywraca', async () => {
+    const wrapper = await mountMap()
+    const button = wrapper.find('[data-testid="map-toggle-map"]')
+    const canvas = (): HTMLElement => wrapper.find('[data-testid="map-canvas"]').element as HTMLElement
+
+    expect(button.attributes('aria-label')).toBe('Ukryj mapę')
+    await button.trigger('click')
+    expect(canvas().style.display).toBe('none')
+    expect(button.attributes('aria-label')).toBe('Pokaż mapę')
+
+    await button.trigger('click')
+    expect(canvas().style.display).toBe('')
+    expect(button.attributes('aria-label')).toBe('Ukryj mapę')
+    wrapper.unmount()
+  })
+
+  it('ukrycie listy rozciąga mapę, a ukrycie mapy oddaje całą wysokość liście', async () => {
+    const wrapper = await mountMap()
+    const pane = wrapper.find('.map-pane')
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(false)
+    expect(pane.classes()).toContain('map-pane--full')
+
+    await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(true)
+    expect(pane.classes()).toContain('map-pane--map-hidden')
+    wrapper.unmount()
+  })
+
+  it('nie pozwala ukryć mapy i listy jednocześnie', async () => {
+    const wrapper = await mountMap()
+    const canvas = (): HTMLElement => wrapper.find('[data-testid="map-canvas"]').element as HTMLElement
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+
+    expect(canvas().style.display).toBe('none')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(true)
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    expect(canvas().style.display).toBe('')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('po zmianie widoczności mapy przelicza rozmiar Leafleta po animacji (320 ms)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const wrapper = await mountMap()
+      const map = leaflet.maps[0] as { invalidateSize: ReturnType<typeof vi.fn> }
+      map.invalidateSize.mockClear()
+
+      await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+      vi.advanceTimersByTime(319)
+      expect(map.invalidateSize).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(map.invalidateSize).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('MapView - wyszukiwarka punktów (#569)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
+    state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    state.library.mapPoints = [
+      { id: 'p1', name: 'Sanktuarium Jasna Góra', lat: 50.8, lng: 19.1, category: 'sanktuarium' },
+      { id: 'p2', name: 'Parking przy rynku', lat: 52.2, lng: 21.1, category: 'parking' },
+    ]
+  })
+
+  it('filtruje listę po frazie bez wielkości liter i polskich znaków', async () => {
+    const wrapper = await mountMap()
+    const input = wrapper.find('input[data-testid="map-search"]')
+
+    await input.setValue('JASNA GORA')
+    const items = wrapper.findAll('.q-list .q-item')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.text()).toContain('Sanktuarium Jasna Góra')
+
+    await input.setValue('parking')
+    expect(wrapper.findAll('.q-list .q-item')).toHaveLength(1)
+
+    await input.setValue('')
+    expect(wrapper.findAll('.q-list .q-item')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('pusty wynik wyszukiwania ma czytelny stan zamiast pustej listy', async () => {
+    const wrapper = await mountMap()
+
+    await wrapper.find('input[data-testid="map-search"]').setValue('nie ma takiego punktu')
+
+    expect(wrapper.find('.q-list').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Brak wyników wyszukiwania')
+    wrapper.unmount()
   })
 })
 

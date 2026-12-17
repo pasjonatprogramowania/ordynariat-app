@@ -27,4 +27,16 @@ describe('validateSongChords', () => {
     const issues = validateSongChords({ lines: [{ text: 'Refren', chords: 'Hm7 Fis7' }] }, CHORD_DICTIONARY)
     expect(issues).toHaveLength(2)
   })
+
+  it('aliasy Fis i H są jawnie odrzucane - wymagany zapis kanoniczny (issue #573)', () => {
+    const issues = validateSongChords({ lines: [{ text: 'Refren', chords: 'Fis H' }] }, CHORD_DICTIONARY)
+
+    expect(issues).toHaveLength(2)
+    expect(issues.map((issue) => issue.messageKey)).toEqual([
+      'validation.chord.unknown',
+      'validation.chord.unknown',
+    ])
+    // Kanoniczny zapis tych akordów przechodzi.
+    expect(validateSongChords({ lines: [{ text: 'Refren', chords: 'F#m B' }] }, CHORD_DICTIONARY)).toEqual([])
+  })
 })
