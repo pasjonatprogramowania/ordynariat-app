@@ -30,8 +30,12 @@ function migrate(dataDir, direction) {
   const args = ['migrate', direction]
   if (direction === 'down') args.push('1')
   args.push('--dev=false', `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`)
-  const result = spawnSync(PB_BIN, args, { encoding: 'utf8' })
-  assert.equal(result.status, 0, `${PB_BIN} ${args.join(' ')}\n${result.stdout}\n${result.stderr}`)
+  // `migrate down` pyta o potwierdzenie (Yes/No, domyślnie No). Pusty stdin = anulowanie
+  // z kodem 0 i bez cofnięcia migracji, więc odpowiadamy `y` i sprawdzamy, że nie anulowano.
+  const result = spawnSync(PB_BIN, args, { encoding: 'utf8', input: direction === 'down' ? 'y\n' : '' })
+  const output = `${PB_BIN} ${args.join(' ')}\n${result.stdout}\n${result.stderr}`
+  assert.equal(result.status, 0, output)
+  assert.ok(!/cancel/i.test(`${result.stdout}${result.stderr}`), output)
 }
 
 const readActions = (dataDir) => {
