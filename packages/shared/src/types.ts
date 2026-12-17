@@ -54,8 +54,6 @@ export type AccessLogAction =
   | 'grant_role'
   | 'revoke_role'
   | 'change_email'
-  | 'export_consents'
-  | 'create_consent'
   | 'request_deletion'
   | 'staff_login_code'
   | 'access_log.view'

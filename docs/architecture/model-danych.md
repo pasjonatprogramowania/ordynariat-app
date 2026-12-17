@@ -416,7 +416,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | --- | --- | --- |
 | `user` | relation → `users` | kto przeglądał |
 | `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
-| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `export_own_data`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `export_consents`, `create_consent`, `request_deletion`) |
+| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `export_own_data`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `request_deletion`) |
 | `record_count` | number | ile rekordów objął dostęp |
 | `details` | text | krótki, zanonimizowany opis operacji (np. cel eksportu), maks. 300 znaków |
 | `created` | date | automatyczne |

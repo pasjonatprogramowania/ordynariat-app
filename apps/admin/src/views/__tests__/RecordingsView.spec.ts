@@ -287,6 +287,14 @@ describe('RecordingsView (panel organizatora)', () => {
     expect(wrapper.find('[data-testid="admin-recording-edit-n1"]').exists()).toBe(false)
   })
 
+  it('przycisk zmiany kolejności nagrań ma kompaktowy padding na mobile', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="admin-recordings-reorder-open"]').classes()).toContain(
+      'recordings-reorder-button',
+    )
+  })
+
   it('przesunięcie kategorii przez ReorderList zapisuje spójne sortOrder', async () => {
     const wrapper = await mountView()
 

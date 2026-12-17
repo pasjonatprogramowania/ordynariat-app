@@ -16,6 +16,8 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BASELINE = join(HERE, 'baseline.json')
 const REPORT_DIR = join(HERE, 'reports')
 export const LCP_REGRESSION_LIMIT = 0.15
+/** Budżet TBT z asercji w lighthouserc.json (mediana z 5 przebiegów). */
+export const TBT_BUDGET_MS = 300
 export const BASELINE_MAX_AGE_DAYS = 90
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -38,16 +40,33 @@ const pct = (current, base) => {
 }
 
 /**
+ * Różnica bezwzględna: TBT (kilka ms) i CLS (tysięczne) mają bazę bliską zera,
+ * więc procent byłby samym szumem (np. +1480% przy 5 → 79 ms).
+ */
+const delta = (current, base, { digits, unit }) => {
+  const change = current - base
+  return `${change >= 0 ? '+' : ''}${change.toFixed(digits)}${unit}`
+}
+
+/**
  * Zwraca wiersze porównania i informację o regresji LCP.
  * @returns {{ rows: Array<{ name: string, current: number, baseline: number, change: string }>, lcpRegressed: boolean }}
  */
 export const compareReports = (current, baseline) => {
   const rows = [
     { name: 'LCP (ms)', current: current.lcpMs, baseline: baseline.lcpMs },
-    { name: 'CLS', current: current.cls, baseline: baseline.cls },
-    { name: 'TBT (ms)', current: current.tbtMs, baseline: baseline.tbtMs },
+    { name: 'CLS', current: current.cls, baseline: baseline.cls, absolute: { digits: 3, unit: '' } },
+    {
+      name: 'TBT (ms)',
+      current: current.tbtMs,
+      baseline: baseline.tbtMs,
+      absolute: { digits: 1, unit: ' ms' },
+    },
     { name: 'Start JS (gzip, kB)', current: current.startJsKb, baseline: baseline.startJsKb },
-  ].map((row) => ({ ...row, change: pct(row.current, row.baseline) }))
+  ].map(({ absolute, ...row }) => ({
+    ...row,
+    change: absolute ? delta(row.current, row.baseline, absolute) : pct(row.current, row.baseline),
+  }))
 
   return {
     rows,
@@ -135,6 +154,9 @@ const main = () => {
       `${row.name.padEnd(24)} ${String(row.current.toFixed(1)).padStart(9)} ${String(row.baseline.toFixed(1)).padStart(9)} ${row.change.padStart(10)}`,
     )
   }
+  console.log(
+    `TBT: budżet ${TBT_BUDGET_MS} ms (mediana z 5 przebiegów, egzekwowany przez lighthouserc.json).`,
+  )
   if (!isBaselineFresh(baseline)) {
     console.error(
       `NIEAKTUALNA BAZA: pomiar dla ${route} przekroczył ${BASELINE_MAX_AGE_DAYS} dni lub ma błędną datę.`,

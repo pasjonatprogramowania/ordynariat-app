@@ -284,18 +284,26 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     expect(await dumpIndexedDb(page), 'IndexedDB (cache, kolejka, klucze) bez jawnej treści').not.toContain(
       secret,
     )
+    // Kod odzyskiwania żyje tylko w pamięci do potwierdzenia zapisania (ADR-0060 pkt 7).
+    expect(await dumpIndexedDb(page), 'IndexedDB bez kodu odzyskiwania').not.toContain(recoveryCode)
+    const localStorageDump = await page.evaluate(() => JSON.stringify({ ...localStorage }))
+    expect(localStorageDump, 'localStorage bez kodu odzyskiwania').not.toContain(recoveryCode)
 
     // 4. Przeładowanie: klucz jest w IndexedDB, więc historia czyta się bez dialogu.
     await page.reload()
     await expect(page.getByTestId(`chat-msg-${stored.id}`)).toContainText(secret, { timeout: 15_000 })
     await expect(page.getByTestId('e2ee-dialog')).toHaveCount(0)
 
-    // 5. Nowe urządzenie (czysty profil): wymaga kodu; zły kod jest odrzucony, dobry odtwarza historię.
+    // 5. Nowe urządzenie (czysty profil): nieblokujący pasek, dialog dopiero na żądanie;
+    //    zły kod jest odrzucony, dobry odtwarza historię.
     const freshContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
     try {
       const fresh = await freshContext.newPage()
       await seedWebSession(fresh, auth, pilgrimageId)
       await openRoom(fresh, isolated.roomId)
+      await expect(fresh.getByTestId('e2ee-recovery-banner')).toBeVisible({ timeout: 15_000 })
+      await expect(fresh.getByTestId('e2ee-dialog')).toHaveCount(0)
+      await fresh.getByTestId('e2ee-recover-open').click()
       await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-recovery-code')).toHaveCount(0)
 

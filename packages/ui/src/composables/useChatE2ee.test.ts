@@ -93,4 +93,60 @@ describe('useChatE2ee', () => {
     expect(s.recoveryCode.value).toBe('NEW11-NEW22-NEW33-NEW44')
     expect(s.roomState.value).toEqual({})
   })
+
+  it('konfiguracja poza widokiem z dialogiem nie gubi kodu: reset go zachowuje, czyści dopiero ack', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })
+    const s = useChatE2ee(() => e)
+    // np. wysyłka z innego widoku albo przeładowanie kontekstu pielgrzymki przed wejściem do pokoju
+    await s.ensureRoom('r1')
+    expect(s.recoveryCode.value).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+    s.reset()
+    expect(s.recoveryCode.value).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+    s.ackRecoveryCode()
+    expect(s.recoveryCode.value).toBeNull()
+  })
+
+  it('kod odzyskiwania nie trafia do localStorage ani sessionStorage', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    const code = s.recoveryCode.value!
+    const writes = setItem.mock.calls.map((c) => c.join('='))
+    expect(writes.some((w) => w.includes(code))).toBe(false)
+    setItem.mockRestore()
+  })
+
+  it('przywrócenie czatu otwiera się na żądanie użytkownika, nie przy każdym wejściu do pokoju', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    expect(s.recoveryRequest.value).toBeNull()
+    s.requestRecovery()
+    expect(s.recoveryRequest.value).toBe('recover')
+    expect(await s.recover('KOD')).toBe(true)
+    expect(s.recoveryRequest.value).toBeNull()
+  })
+
+  it('zamknięcie prośby o kod („Później") nie wraca przy kolejnym wejściu do pokoju', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    s.requestRecovery()
+    s.closeRecoveryDialog()
+    expect(s.recoveryRequest.value).toBeNull()
+    await s.ensureRoom('r1')
+    expect(s.recoveryRequest.value).toBeNull()
+  })
+
+  it('żądanie „Zacznij od nowa" otwiera potwierdzenie resetu', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    s.requestReset()
+    expect(s.recoveryRequest.value).toBe('reset')
+    expect(await s.resetIdentity()).toBe(true)
+    expect(s.recoveryRequest.value).toBeNull()
+    expect(s.recoveryCode.value).toBe('NEW11-NEW22-NEW33-NEW44')
+  })
 })

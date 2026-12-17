@@ -305,9 +305,10 @@ const handleOpenDirect = async (userId: string) => {
 <template>
   <ChatE2eeDialog
     :recovery-code="chat.e2eeRecoveryCode ?? null"
-    :needs-recovery="chat.e2eeIdentity === 'needs_recovery'"
+    :request="chat.e2eeRecoveryRequest ?? null"
     :busy="chat.e2eeBusy ?? false"
     :error="chat.e2eeError ?? ''"
+    @close="chat.closeE2eeRecoveryDialog()"
     @ack="chat.ackE2eeRecoveryCode()"
     @recover="
       async (code: string) => {
@@ -343,6 +344,7 @@ const handleOpenDirect = async (userId: string) => {
     :official-phone="officialPhone"
     :offline="false"
     :e2ee-state="chat.e2eeRoomState?.[roomId]"
+    :e2ee-needs-recovery="chat.e2eeIdentity === 'needs_recovery'"
     :realtime-connected="chat.realtimeConnected ?? true"
     :loading="loading"
     :sending="sending"
@@ -372,5 +374,7 @@ const handleOpenDirect = async (userId: string) => {
     @add-group-members="handleAddGroupMembers"
     @open-map-point="router.push({ name: 'admin-map-points' })"
     @open-direct="handleOpenDirect"
+    @e2ee-recover="chat.requestE2eeRecovery()"
+    @e2ee-reset="chat.requestE2eeReset()"
   />
 </template>

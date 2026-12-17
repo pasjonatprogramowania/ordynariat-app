@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { QChip, useQuasar } from 'quasar'
 import { SVGuitarChord } from 'svguitar'
-import { describeChord, ukuleleShape } from '../chords.js'
+import { describeChord, fitFretWindow, ukuleleShape } from '../chords.js'
 import type { Barre, Finger } from 'svguitar'
 
 type Instrument = 'guitar' | 'ukulele'
@@ -55,6 +55,9 @@ const hint = computed(() =>
     : 'Kliknij, aby wrócić do chwytu gitarowego',
 )
 
+/** Liczba progów na diagramie; chwyty wyżej przesuwają okno (`fitFretWindow`). */
+const FRETS = 4
+
 let instance: SVGuitarChord | null = null
 
 function draw() {
@@ -63,16 +66,17 @@ function draw() {
   instance = null
   if (!fingers.value?.length) return
   try {
+    const fit = fitFretWindow(fingers.value, barres.value ?? [], FRETS)
     instance = new SVGuitarChord(el.value)
     instance.chord({
-      fingers: fingers.value,
-      barres: barres.value ?? [],
+      fingers: fit.fingers,
+      barres: fit.barres,
       title: title.value,
     })
     instance.configure({
       strings: instrument.value === 'ukulele' ? 4 : 6,
-      frets: 4,
-      position: 1,
+      frets: FRETS,
+      position: fit.position,
       color: ink.value,
       titleFontSize: 28,
     })
@@ -120,11 +124,13 @@ onBeforeUnmount(() => {
         v-if="hasShape && !failed"
         ref="el"
         role="img"
+        data-testid="chord-diagram"
+        :data-chord="title"
         class="utd-chord-diagram"
         :class="`utd-chord-diagram--${instrument}`"
         :aria-label="`Chwyt ${title}`"
       />
-      <QChip v-else square color="primary" :label="title" />
+      <QChip v-else square color="primary" data-testid="chord-fallback" :data-chord="title" :label="title" />
     </div>
   </div>
 </template>
