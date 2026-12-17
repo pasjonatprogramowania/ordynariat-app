@@ -302,13 +302,16 @@ onMounted(async () => {
 /* Telefon (#575): kolejność w pierwszym wierszu, Edytuj/Usuń w drugim - mniej miejsca
    zabiera lista linku, a strefa dotyku przycisków zostaje 44×44 px. */
 @media (max-width: 1023.98px) {
-  .drive-admin-row :deep(.q-item__section--side > .row) {
+  /* `drive-admin-row` siedzi na q-item w ReorderList (poza zakresem scoped tego widoku),
+     więc potrzebny :deep na samej klasie. Opis linku dostaje pełną szerokość pierwszego
+     wiersza, a sekcja akcji (strzałki, Edytuj, Usuń) przechodzi do drugiego. */
+  :deep(.drive-admin-row) {
     flex-wrap: wrap;
-    justify-content: flex-end;
   }
-  .drive-admin-buttons {
+  :deep(.drive-admin-row > .q-item__section--side:last-child) {
     flex-basis: 100%;
-    justify-content: flex-end;
+    align-items: flex-end;
+    padding-left: 0;
   }
 }
 .drive-admin-action {
