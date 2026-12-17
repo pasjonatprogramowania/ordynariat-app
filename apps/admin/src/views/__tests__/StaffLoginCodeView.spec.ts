@@ -140,6 +140,17 @@ describe('StaffLoginCodeView - kod logowania od personelu (ADR-0097)', () => {
     wrapper.unmount()
   })
 
+  it('wyszukiwanie escapuje backslash przed cudzysłowem, więc fraza nie wychodzi z filtra (#245)', async () => {
+    const wrapper = await mountView()
+    await wrapper.findComponent(QInput).setValue('a\\" || id != "')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await flushPromises()
+
+    const last = repos.users.listPage.mock.calls.at(-1) as [{ filter?: string }]
+    expect(last[0].filter ?? '').toContain('name ~ "a\\\\\\" || id != \\""')
+    wrapper.unmount()
+  })
+
   it('generuje kod dla wybranej osoby i pokazuje ważność', async () => {
     const wrapper = await mountView()
     await wrapper.get('[data-testid="staff-login-code-person-u1"]').trigger('click')
