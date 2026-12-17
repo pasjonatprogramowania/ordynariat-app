@@ -154,4 +154,37 @@ export const CHORD_DICTIONARY: ChordDictionary = {
     ],
     barres: [{ fromString: 6, toString: 1, fret: 6 }],
   },
+  // Transponowane molle z katalogu pieśni (issue #573): h +2, e +2, a −2, d −2.
+  'C#m': {
+    fingers: [
+      [4, 6],
+      [3, 6],
+      [2, 5],
+    ],
+    barres: [{ fromString: 5, toString: 1, fret: 4 }],
+  },
+  'F#m': {
+    fingers: [
+      [5, 4],
+      [4, 4],
+      [3, 2],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 2 }],
+  },
+  Gm: {
+    fingers: [
+      [5, 5],
+      [4, 5],
+      [3, 5],
+    ],
+    barres: [{ fromString: 6, toString: 1, fret: 3 }],
+  },
+  Cm: {
+    fingers: [
+      [4, 5],
+      [3, 5],
+      [2, 4],
+    ],
+    barres: [{ fromString: 5, toString: 1, fret: 3 }],
+  },
 }

@@ -28,6 +28,23 @@ describe('ChordDiagram', () => {
     expect(wrapper.find('.q-chip').exists()).toBe(false)
   })
 
+  it('chwyt powyżej 4. progu (D#) rysuje palce i barré w oknie od 6. progu (#573)', () => {
+    const wrapper = mountChord({
+      chord: 'D#',
+      fingers: [
+        [4, 8],
+        [3, 8],
+        [2, 8],
+      ],
+      barres: [{ fromString: 6, toString: 1, fret: 6 }],
+    })
+
+    const svg = wrapper.find('svg')
+    expect(svg.findAll('[class*="finger-fret-2"]').length).toBeGreaterThan(0)
+    expect(svg.findAll('[class*="barre-fret-0"]').length).toBeGreaterThan(0)
+    expect(svg.text()).toContain('6')
+  })
+
   it('pokazuje etykietę zamiast pustego miejsca, gdy brak danych chwytu', () => {
     const wrapper = mountChord({ fingers: undefined, chord: 'F#' })
 
@@ -48,6 +65,17 @@ describe('ChordDiagram', () => {
     const wrapper = mountChord()
 
     expect(wrapper.find('[role="img"]').attributes('aria-label')).toBe('Chwyt D')
+  })
+
+  it('oznacza diagram i fallback atrybutami dla E2E (issue #573)', () => {
+    const wrapper = mountChord()
+
+    const diagram = wrapper.get('[data-testid="chord-diagram"]')
+    expect(diagram.attributes('data-chord')).toBe('D')
+    expect(wrapper.find('[data-testid="chord-fallback"]').exists()).toBe(false)
+
+    const fallback = mountChord({ chord: 'Hm7', fingers: undefined })
+    expect(fallback.get('[data-testid="chord-fallback"]').attributes('data-chord')).toBe('Bm7')
   })
 
   it('wrapper skaluje się płynnie (klasy responsywne dla gitary)', () => {
