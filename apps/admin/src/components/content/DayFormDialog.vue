@@ -1,20 +1,43 @@
 <script setup lang="ts">
 /** Dialog dnia planu (E3-09): tworzenie i edycja, walidacja planDayFormSchema. */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { planDayFormSchema } from '@ordynariat/shared'
-import type { PlanDay } from '@ordynariat/shared'
+import type { Group, PlanDay } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: boolean; pilgrimageId: string; day?: PlanDay | null }>()
+const props = defineProps<{
+  modelValue: boolean
+  pilgrimageId: string
+  day?: PlanDay | null
+  /** Grupy nowego dnia, gdy panel jest filtrowany po grupie (ADR-0102). */
+  defaultGroups?: string[]
+}>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
 
-const form = ref({ date: '', dayNumber: 1, title: '', route: '', isPublished: false })
+const form = ref({
+  date: '',
+  dayNumber: 1,
+  title: '',
+  route: '',
+  isPublished: false,
+  groups: [] as string[],
+})
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
+/** Grupy pielgrzymki do wyboru odbiorców dnia (ADR-0102). */
+const groups = ref<Group[]>([])
+const groupOptions = computed(() => groups.value.map((group) => ({ label: group.name, value: group.id })))
+
+const loadGroups = async (): Promise<void> => {
+  groups.value = []
+  if (!props.pilgrimageId) return
+  const result = await adminRepos.groups.list(props.pilgrimageId)
+  if (result.ok) groups.value = result.data
+}
 
 const resetFromDay = (): void => {
   form.value = {
@@ -23,6 +46,7 @@ const resetFromDay = (): void => {
     title: props.day?.title ?? '',
     route: props.day?.route ?? '',
     isPublished: props.day?.isPublished ?? false,
+    groups: [...(props.day?.groups ?? props.defaultGroups ?? [])],
   }
   errors.value = {}
 }
@@ -31,7 +55,9 @@ const resetFromDay = (): void => {
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) resetFromDay()
+    if (!open) return
+    resetFromDay()
+    void loadGroups()
   },
 )
 
@@ -45,6 +71,7 @@ const save = async (): Promise<void> => {
     title: form.value.title.trim() || undefined,
     route: form.value.route.trim() || undefined,
     isPublished: form.value.isPublished,
+    groups: form.value.groups,
   })
   const next: Record<string, string> = {}
   if (!parsed.success) {
@@ -117,6 +144,18 @@ const save = async (): Promise<void> => {
           dense
           :error="Boolean(errors.route)"
           :error-message="errors.route"
+        />
+        <q-select
+          v-model="form.groups"
+          :options="groupOptions"
+          multiple
+          emit-value
+          map-options
+          :label="t('plan.groups')"
+          :hint="t('plan.groupsHint')"
+          outlined
+          dense
+          data-testid="day-form-groups"
         />
         <q-toggle v-model="form.isPublished" :label="t('plan.published')" />
       </q-card-section>

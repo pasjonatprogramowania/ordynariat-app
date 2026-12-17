@@ -598,6 +598,7 @@ export const toPlanDay = (record: unknown): Result<PlanDay> => {
     title: text(raw.title),
     route: text(raw.route),
     isPublished: bool(raw.is_published, true),
+    groups: raw.groups ?? [],
     updatedAt: text(raw.updated),
   })
 }
@@ -610,6 +611,7 @@ export const toRawPlanDay = (day: Partial<PlanDay>): RawRecord =>
     title: day.title,
     route: day.route,
     is_published: day.isPublished,
+    groups: day.groups,
   })
 
 /* ------------------------------------------------------------------ */

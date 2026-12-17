@@ -244,6 +244,8 @@ export interface PlanDay {
   title?: string
   route?: string
   isPublished: boolean
+  /** Grupy, które widzą dzień; puste = wszystkie grupy (ADR-0102). */
+  groups: string[]
   updatedAt?: string
 }
 

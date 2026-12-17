@@ -194,6 +194,7 @@ export const planDayRecordSchema = z.object({
   title: optionalText(200),
   route: optionalText(500),
   is_published: optionalBool,
+  groups: z.array(z.string()).optional().nullable(),
   updated: optionalText(64),
 })
 

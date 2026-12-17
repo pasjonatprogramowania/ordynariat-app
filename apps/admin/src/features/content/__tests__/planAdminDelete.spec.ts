@@ -47,6 +47,7 @@ vi.mock('@/stores/adminSession', () => {
   const repos = {
     planDays: { list: harness.listDays, setPlanPublished: vi.fn(), remove: vi.fn() },
     events: { list: harness.listEvents, update: harness.updateEvent, remove: harness.removeEvent },
+    groups: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
     accessLogs: { logClientEvent: vi.fn() },
   }
   return {
