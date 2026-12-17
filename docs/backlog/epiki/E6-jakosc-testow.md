@@ -844,7 +844,7 @@ z medianą z 5 przebiegów.
 
 **Jak to działa:**
 1. Job `lighthouse` mierzy artefakt `dist-web` (statyczny shell `/plan` bez API) z throttlingiem mobile 4G.
-2. `lighthouserc.json` egzekwuje progi liczbowe (`aggregationMethod: "median"`), w tym `resource-summary:font:size` i `resource-summary:image:size` (ADR-0100).
+2. `lighthouserc.json` egzekwuje progi liczbowe (`aggregationMethod: "median"`), w tym `resource-summary:font:size` i `resource-summary:image:size` (ADR-0099).
 3. `report.mjs` porównuje bieżący raport z `baseline.json` per trasa i publikuje tabelę w komentarzu PR.
 4. Baseline aktualizuje się świadomym commitem (mediana z CI), nigdy po to, żeby przepuścić regresję.
 
@@ -857,6 +857,6 @@ z medianą z 5 przebiegów.
 
 **Dowód wykonania:** komentarz Lighthouse w PR i artefakt `lighthouse-report`; historia pomiarów w `baseline.json`.
 
-**ADR:** ADR-0006 pkt 7 (testy wydajnościowe w bramce), ADR-0005 pkt 7 (budżety), ADR-0009 pkt 1 (job CI), ADR-0094 (initial JS), ADR-0100 (fonty, obrazy, admin).
+**ADR:** ADR-0006 pkt 7 (testy wydajnościowe w bramce), ADR-0005 pkt 7 (budżety), ADR-0009 pkt 1 (job CI), ADR-0094 (initial JS), ADR-0099 (fonty, obrazy, admin).
 **Ryzyka / uwagi:** pomiar obejmuje tylko `/plan` i statyczny shell bez API; pełny, zalogowany plan przekracza obecne limity skryptów i TTI (opis w `docs/architecture/wydajnosc.md`).
 
