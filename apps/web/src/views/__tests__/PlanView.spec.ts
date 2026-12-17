@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QIcon, QItem, QItemLabel, QItemSection, QList, Quasar } from 'quasar'
+import { QBanner, QBtn, QIcon, QImg, QItem, QItemLabel, QItemSection, QList, Quasar } from 'quasar'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
@@ -21,14 +21,17 @@ interface MockEvent {
   title: string
   startsAt: string
   placeName?: string
+  image?: string
 }
 
 const harness = vi.hoisted(() => {
   const loadLibrary = vi.fn()
   const loadPilgrimage = vi.fn()
+  const ensureFileToken = vi.fn(async () => 'file-tok-123')
   return {
     loadLibrary,
     loadPilgrimage,
+    ensureFileToken,
     library: {
       loading: false,
       error: null as string | null,
@@ -46,6 +49,7 @@ const harness = vi.hoisted(() => {
 })
 
 vi.mock('@/stores/session', () => ({
+  sessionClient: { ensureFileToken: harness.ensureFileToken },
   useSessionStore: () => ({
     isAuthenticated: true,
     loadRepos: async () => ({
@@ -64,7 +68,7 @@ const mountView = async () => {
   const wrapper = mount(PlanView, {
     global: {
       plugins: [Quasar, i18n],
-      components: { QBanner, QBtn, QIcon, QItem, QItemLabel, QItemSection, QList },
+      components: { QBanner, QBtn, QIcon, QImg, QItem, QItemLabel, QItemSection, QList },
     },
   })
   await flushPromises()
@@ -142,5 +146,52 @@ describe('PlanView (PR-11)', () => {
     expect(wrapper.text()).toContain('Dzień 1')
     expect(wrapper.text()).toContain('Msza poranna')
     expect(wrapper.find('[data-testid="plan-empty"]').exists()).toBe(false)
+  })
+
+  it('pokazuje miniaturę tylko przy wydarzeniu ze zdjęciem (ADR-0100)', async () => {
+    vi.stubEnv('VITE_PB_URL', 'http://pb.test')
+    try {
+      harness.library.planDays = [
+        {
+          id: 'day-1',
+          pilgrimage: 'pil-1',
+          dayNumber: 1,
+          date: '2026-08-01',
+          isPublished: true,
+        },
+      ]
+      harness.library.eventsByDay = new Map([
+        [
+          'day-1',
+          [
+            {
+              id: 'ev-1',
+              day: 'day-1',
+              slug: 'zbiorka',
+              title: 'Zbiórka',
+              startsAt: '2026-08-01T06:00:00.000Z',
+              image: 'zbiorka.webp',
+            },
+            {
+              id: 'ev-2',
+              day: 'day-1',
+              slug: 'msza',
+              title: 'Msza',
+              startsAt: '2026-08-01T08:00:00.000Z',
+            },
+          ],
+        ],
+      ])
+      const wrapper = await mountView()
+
+      const images = wrapper.findAllComponents(QImg)
+      expect(images).toHaveLength(1)
+      const src = String(images[0]?.props('src'))
+      expect(src).toContain('/api/files/events/ev-1/zbiorka.webp')
+      expect(src).toContain('token=file-tok-123')
+      expect(harness.ensureFileToken).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

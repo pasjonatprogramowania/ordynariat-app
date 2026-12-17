@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { parseTimestamp } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
+import { useEventImage } from '@/features/plan/composables/useEventImage'
 import { useLibraryStore } from '@/stores/library'
 
 const { t } = useI18n()
@@ -12,6 +13,9 @@ const route = useRoute()
 const library = useLibraryStore()
 
 const event = computed(() => library.eventBySlug(String(route.params.slug)))
+const { imageUrl, refreshToken } = useEventImage()
+void refreshToken()
+const eventImage = computed(() => (event.value ? imageUrl(event.value) : ''))
 const time = (value?: string): string => {
   const parsed = parseTimestamp(value)
   return parsed
@@ -38,6 +42,17 @@ const time = (value?: string): string => {
       />
       <p class="text-body2 text-grey-7">{{ event.placeName }}</p>
       <h2 class="text-h5 q-mb-md">{{ event.title }}</h2>
+
+      <q-card v-if="eventImage" flat bordered class="q-mb-md">
+        <q-img
+          :src="eventImage"
+          :alt="event.title"
+          fit="contain"
+          height="220px"
+          loading="lazy"
+          data-testid="event-image"
+        />
+      </q-card>
 
       <q-card flat bordered class="q-pa-md q-mb-md">
         <p class="row items-center q-mb-sm">
