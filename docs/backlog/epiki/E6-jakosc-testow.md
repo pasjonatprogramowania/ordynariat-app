@@ -29,7 +29,7 @@
 | T-13 | Test brakujących kluczy i18n i pluralizacji | T-01, F-22 | S | `tests/unit/i18n/**` |
 | T-14 | Test wykrywający dane osobowe i sekrety w seedach | T-04 | S | `tests/unit/security/no-pii-in-seeds.spec.ts` |
 | T-15 | Pokrycie kodu z progiem 70% | T-01, D-05 | M | `vitest.workspace.ts`, `.github/workflows/ci.yml` |
-| T-16 | Testy wydajnościowe i budżety w CI | T-10, P-08 | M | `tests/e2e/performance.spec.ts` |
+| T-16 | Testy wydajnościowe i budżety w CI | T-10, P-08 | M | `tests/lighthouse/**` |
 
 ---
 
@@ -825,52 +825,38 @@
 
 ## T-16 — Testy wydajnościowe i budżety w CI
 
-**Cel:** wydajność jest mierzona nie tylko Lighthouse'em: test E2E mierzy czas do interaktywności i rozmiar zasobów na trasie krytycznej, a wyniki są porównywane z bazą i blokują regresję.
+**Status (2026-12-15):** zrealizowane przez Lighthouse CI, nie przez E2E.
+Martwy `tests/e2e/performance.spec.ts` (`test.skip(true)` na poziomie pliku),
+jego helper i testy jednostkowe helpera usunięto (#393, PR #555) zamiast
+utrzymywać `test.skip` udające pokrycie. Pomiary tras wykonuje job `lighthouse`
+z medianą z 5 przebiegów.
 
-**Kontekst:** ADR-0006 pkt 7 umieszcza testy wydajnościowe w bramce CI razem z dostępnością; ADR-0005 pkt 7 definiuje budżety (LCP < 2,5 s na 4G, TTI < 3,5 s, initial JS < 250 kB gzip, CLS < 0,1). P-08 dostarcza konfigurację Lighthouse i kontrolę rozmiaru bundla — to zadanie dodaje pomiar w prawdziwej przeglądarce na trasie użytkownika i porównanie z poprzednim wydaniem, żeby wychwycić regresje, których pojedynczy przebieg Lighthouse nie pokaże (szum pomiarowy).
+**Cel:** wydajność jest mierzona w CI, a regresja blokuje merge.
 
-**Zależy od:** T-10, P-08
-
-**Pliki do zmiany:**
+**Pliki:**
 | Akcja | Strona | Co się zmienia |
 | --- | --- | --- |
-| utwórz | `tests/e2e/performance.spec.ts` | pomiar LCP, TTI, CLS i rozmiaru transferu na trzech trasach |
-| utwórz | `tests/e2e/helpers/performance.ts` | `collectMetrics(page)`, `assertBudgets(metrics)` |
-| utwórz | `tests/lighthouse/baseline.json` | wartości bazowe do porównania |
-| zmień | `.github/workflows/ci.yml` | job `lighthouse` uruchamia także testy wydajnościowe E2E |
+| istnieje | `tests/lighthouse/lighthouserc.json` | asercje budżetów: LCP, CLS, TBT, TTI, score i rozmiary zasobów (fonty, obrazy, skrypty, CSS, suma) |
+| istnieje | `tests/lighthouse/budgets.json` | progi liczbowe czytane przez asercje i testy |
+| istnieje | `tests/lighthouse/baseline.json` | wartości bazowe per trasa do porównania |
+| istnieje | `tests/lighthouse/report.mjs` | porównanie z bazą; kod 1 przy regresji LCP > 15% albo bazie starszej niż 90 dni |
+| istnieje | `.github/workflows/ci.yml` | job `lighthouse` (po `build`): mediana z 5 przebiegów, mobile 4G, artefakt `lighthouse-report` |
 
-**Jak to zrobić (kroki):**
-1. `collectMetrics(page)`: po ustabilizowaniu widoku odczytaj z `PerformanceObserver` i `performance.getEntriesByType` wartości LCP, CLS, `domContentLoaded`, `loadEventEnd` oraz sumę transferowanych bajtów (`transferSize`) dla żądań z własnego originu.
-2. Trasy pomiarowe: `/logowanie` (start zimny), `/plan` (trasa główna po zalogowaniu), `/spiewnik` (lista z wyszukiwaniem). Każda trasa mierzona trzy razy; do porównania bierz medianę (pojedynczy pomiar w CI jest zbyt niestabilny).
-3. `assertBudgets(metrics)`: LCP ≤ 2500 ms, CLS ≤ 0,1, TTI (przybliżone przez czas do pierwszej interakcji po `loadEventEnd`) ≤ 3500 ms, initial JS ≤ 250 kB gzip.
-4. `baseline.json`: `{ lcpMs, cls, initialJsKb }` aktualizowane wyłącznie świadomym commitem; test failuje, gdy LCP pogorszy się o więcej niż 15% albo CLS przekroczy 0,1.
-5. Wyniki wypisz jako tabelę w logu CI i zapisz do artefaktu (JSON) — dzięki temu regresję widać w historii.
-6. Testy wydajnościowe uruchamiaj na `chromium` z throttlingiem CPU 4× i siecią „Slow 4G” (CDP `Network.emulateNetworkConditions`) — bez throttlingu pomiar na maszynie CI nie odpowiada telefonowi w trasie.
-7. Nie traktuj pojedynczego czerwonego przebiegu jako regresji: próg porównania z bazą ±15% ma pochłonąć szum; jeśli test jest niestabilny, popraw pomiar (więcej powtórzeń), a nie próg.
-
-**Kontrakt / interfejsy:**
-- `interface PerfMetrics { lcpMs: number; cls: number; ttiMs: number; initialJsKb: number; measuredAt: string }`
-- `collectMetrics(page: Page, options?: { runs?: number }): Promise<PerfMetrics>` — zwraca medianę z `runs` przebiegów.
-- `assertBudgets(metrics: PerfMetrics, baseline?: PerfMetrics): void` — rzuca z czytelnym komunikatem wskazującym naruszony budżet.
-- `tests/lighthouse/baseline.json` jest jedynym miejscem z wartościami bazowymi.
-
-**Testy (obowiązkowe):**
-- `tests/e2e/performance.spec.ts`: trzy trasy po trzy pomiary; asercje budżetów i porównanie z bazą.
-- Test jednostkowy `tests/e2e/helpers/__tests__/performance.spec.ts`: `assertBudgets` failuje przy LCP 3000 ms i przy CLS 0,15; przechodzi przy LCP 2000 ms i CLS 0,05; regresja LCP o 10% względem bazy przechodzi, o 20% — failuje.
-- Test negatywny: przy wyłączonym throttlingu pomiar nadal mieści się w budżetach, ale raport oznacza brak throttlingu jako błąd konfiguracji.
-- Komenda: `npx playwright test tests/e2e/performance.spec.ts`.
+**Jak to działa:**
+1. Job `lighthouse` mierzy artefakt `dist-web` (statyczny shell `/plan` bez API) z throttlingiem mobile 4G.
+2. `lighthouserc.json` egzekwuje progi liczbowe (`aggregationMethod: "median"`), w tym `resource-summary:font:size` i `resource-summary:image:size` (ADR-0100).
+3. `report.mjs` porównuje bieżący raport z `baseline.json` per trasa i publikuje tabelę w komentarzu PR.
+4. Baseline aktualizuje się świadomym commitem (mediana z CI), nigdy po to, żeby przepuścić regresję.
 
 **Kryteria akceptacji:**
-- [ ] Trzy trasy mają zmierzony LCP, CLS, TTI i rozmiar initial JS.
-- [ ] Regresja LCP > 15% względem bazy blokuje merge.
-- [ ] Pomiary są wykonywane z throttlingiem 4G i CPU 4×.
-- [ ] Wyniki trafiają do artefaktu CI w formacie JSON.
+- [x] LCP, CLS, TBT, TTI, score i rozmiary zasobów są mierzone na `/plan`.
+- [x] Regresja LCP > 15% względem bazy blokuje merge.
+- [x] Pomiary są wykonywane z throttlingiem mobile 4G.
+- [x] Raport JSON trafia do artefaktu CI.
+- [ ] Rozszerzenie pomiaru na `/logowanie`, `/śpiewnik`, `/mapa` i panel admina (#393, otwarte).
 
-**Dowód wykonania (wymagany w PR):**
-- `npx playwright test tests/e2e/performance.spec.ts` → wklejona tabela wyników dla trzech tras.
-- Wklejony fragment `baseline.json` i wynik porównania.
-- Wklejony log faila po celowym spowolnieniu trasy (np. dodanie dużego zasobu) — dowód, że bramka działa.
+**Dowód wykonania:** komentarz Lighthouse w PR i artefakt `lighthouse-report`; historia pomiarów w `baseline.json`.
 
-**ADR:** ADR-0006 pkt 7 (testy wydajnościowe w bramce), ADR-0005 pkt 7 (budżety), ADR-0009 pkt 1 (job CI).
-**Ryzyka / uwagi:** Pomiar w CI jest z natury niestabilny — trzy przebiegi i mediana to minimum; nie „naprawiaj” testu wydłużaniem timeoutu. Throttling jest obowiązkowy, inaczej test mierzy szybkość maszyny CI, a nie doświadczenie użytkownika.
+**ADR:** ADR-0006 pkt 7 (testy wydajnościowe w bramce), ADR-0005 pkt 7 (budżety), ADR-0009 pkt 1 (job CI), ADR-0094 (initial JS), ADR-0100 (fonty, obrazy, admin).
+**Ryzyka / uwagi:** pomiar obejmuje tylko `/plan` i statyczny shell bez API; pełny, zalogowany plan przekracza obecne limity skryptów i TTI (opis w `docs/architecture/wydajnosc.md`).
 

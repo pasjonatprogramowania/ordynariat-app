@@ -17,7 +17,7 @@ export const FONT_SCALES = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150] as
 /** Wysokość mapy w widoku „Mapy" jako % wysokości ekranu (#366). */
 export const MAP_HEIGHT_MIN = 30
 export const MAP_HEIGHT_MAX = 90
-export const MAP_HEIGHT_DEFAULT = 60
+export const MAP_HEIGHT_DEFAULT = 50
 
 /** Poza zakresem - przycinamy; cokolwiek nieliczbowego wraca do domyślnej. */
 export const clampMapHeight = (value: unknown): number => {

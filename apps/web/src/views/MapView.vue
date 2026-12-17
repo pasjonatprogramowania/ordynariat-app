@@ -16,6 +16,8 @@ import type { MapRoute } from '@ordynariat/shared'
 import {
   MAP_COLORS,
   MAP_GEOLOCATION_OPTIONS,
+  matchesSearchText,
+  normalizeSearchTerm,
   OSM_ATTRIBUTION,
   OSM_HOME_URL,
   OSM_MAX_ZOOM,
@@ -94,6 +96,7 @@ const showRoutes = ref(true)
 const showSaved = ref(true)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
+const mapHidden = ref(false)
 
 let map: L.Map | null = null
 /** Dopasowanie do punktów tylko raz - potem decyduje użytkownik. */
@@ -302,6 +305,20 @@ const listEntries = computed(() => {
   return entries
 })
 
+/** Fraza z pola wyszukiwarki; „wyczyść" (null) znaczy puste pole (#569). */
+const searchQuery = ref('')
+const onSearchInput = (value: string | number | null): void => {
+  searchQuery.value = value === null ? '' : String(value)
+}
+
+/** Lista punktów po frazie - nazwa i opis, bez wielkości liter i diakrytyków. */
+const filteredEntries = computed(() => {
+  if (!normalizeSearchTerm(searchQuery.value)) return listEntries.value
+  return listEntries.value.filter((entry) =>
+    matchesSearchText([entry.name, entry.description ?? ''], searchQuery.value),
+  )
+})
+
 const toggleCategory = (key: string): void => {
   hiddenCategories.value = hiddenCategories.value.includes(key)
     ? hiddenCategories.value.filter((item) => item !== key)
@@ -332,6 +349,22 @@ const scheduleInvalidate = (): void => {
 /** Zwijanie panelu pod mapą - CSS transition + przeliczenie rozmiaru Leafleta. */
 const togglePanel = (): void => {
   panelHidden.value = !panelHidden.value
+  // Nigdy oba panele naraz - ukrycie listy przy ukrytej mapie przywraca mapę (#569).
+  if (panelHidden.value) mapHidden.value = false
+  scheduleInvalidate()
+}
+
+/** Ukrycie mapy zostawia pasek narzędzi; lista zajmuje wtedy całą wysokość (#569). */
+const toggleMap = (): void => {
+  mapHidden.value = !mapHidden.value
+  if (mapHidden.value) panelHidden.value = false
+  scheduleInvalidate()
+}
+
+/** Akcja wymagająca mapy (lokalizacja, „Pokaż na mapie") odsłania ją, gdy ukryta. */
+const revealMap = (): void => {
+  if (!mapHidden.value) return
+  mapHidden.value = false
   scheduleInvalidate()
 }
 
@@ -575,6 +608,7 @@ const distanceLabel = (point: { lat: number; lng: number }): string | null => {
 }
 
 const locate = (): void => {
+  revealMap()
   if (!map || !navigator.geolocation) {
     notifyLater({ type: 'warning', message: t('map.locationError') })
     return
@@ -604,8 +638,12 @@ const locate = (): void => {
 /** Klik na liście pod mapą: wyśrodkuj punkt na mapie i przewiń do niej helperem
  * (AppShell ma własny kontener scrolla; natywny smooth jest nierówny w WebView). */
 const focusPoint = (point: { lat: number; lng: number }): void => {
+  revealMap()
   map?.setView([point.lat, point.lng], 15)
-  if (mapElement.value) scrollToElement(mapElement.value)
+  // Po odsłonięciu mapa wraca do układu o jeden takt później.
+  void nextTick(() => {
+    if (mapElement.value) scrollToElement(mapElement.value)
+  })
 }
 
 const loadUserPoints = (): void => {
@@ -714,12 +752,12 @@ onBeforeUnmount(() => {
     <template v-else>
       <div
         class="map-pane"
-        :class="{ 'map-pane--full': panelHidden }"
+        :class="{ 'map-pane--full': panelHidden, 'map-pane--map-hidden': mapHidden }"
         :style="{ '--map-height': ui.mapHeight }"
       >
-        <div ref="mapElement" class="map-canvas" data-testid="map-canvas" />
+        <div v-show="!mapHidden" ref="mapElement" class="map-canvas" data-testid="map-canvas" />
 
-        <q-banner v-if="!isOnline" dense class="map-offline bg-warning" role="status">
+        <q-banner v-if="!isOnline && !mapHidden" dense class="map-offline bg-warning" role="status">
           <template #avatar>
             <q-icon name="mdi-wifi-off" />
           </template>
@@ -745,6 +783,16 @@ onBeforeUnmount(() => {
             :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
             data-testid="map-toggle-panel"
             @click="togglePanel"
+          />
+          <q-btn
+            round
+            outline
+            color="primary"
+            :icon="mapHidden ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
+            class="map-toolbar__icon"
+            :aria-label="mapHidden ? t('map.showMap') : t('map.hideMap')"
+            data-testid="map-toggle-map"
+            @click="toggleMap"
           />
           <div class="map-toolbar__actions">
             <q-btn
@@ -823,6 +871,18 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="!panelHidden" class="map-list" data-testid="map-list">
+        <q-input
+          :model-value="searchQuery"
+          :label="t('map.searchPoints')"
+          outlined
+          clearable
+          clear-icon="mdi-close"
+          class="map-search"
+          data-testid="map-search"
+          @update:model-value="onSearchInput"
+        >
+          <template #prepend><q-icon name="mdi-magnify" /></template>
+        </q-input>
         <h2 class="text-subtitle1 q-mb-sm q-mt-none">{{ t('map.pointsOnMap', 'Punkty na mapie') }}</h2>
         <div class="map-list-scroll" data-testid="map-list-scroll">
           <q-banner
@@ -868,8 +928,15 @@ onBeforeUnmount(() => {
             @action="retryLoad"
           />
 
-          <q-list v-if="listEntries.length" bordered separator role="none">
-            <q-item v-for="entry in listEntries" :key="entry.id">
+          <EmptyState
+            v-else-if="listEntries.length && !filteredEntries.length"
+            icon="mdi-magnify-close"
+            :title="t('map.noSearchResultsTitle')"
+            :description="t('map.noSearchResultsHint')"
+          />
+
+          <q-list v-if="filteredEntries.length" bordered separator role="none">
+            <q-item v-for="entry in filteredEntries" :key="entry.id">
               <q-item-section avatar>
                 <q-icon
                   :name="
@@ -959,6 +1026,17 @@ onBeforeUnmount(() => {
 .map-page--map-only .map-pane {
   height: 100%;
   min-height: 0;
+}
+
+/* Mapa ukryta (#569): zostaje sam pasek narzędzi, lista przejmuje resztę wysokości. */
+.map-pane--map-hidden {
+  height: auto;
+  min-height: 0;
+  padding: 8px;
+}
+
+.map-pane--map-hidden .map-toolbar {
+  position: static;
 }
 
 /* Zaokrąglone rogi jak w panelu admina (MapPointsView `.map-canvas`).
@@ -1053,6 +1131,11 @@ onBeforeUnmount(() => {
   flex: none;
   margin: 0 0 8px;
   font-size: var(--fs-lg);
+}
+
+.map-search {
+  flex: none;
+  margin-bottom: 8px;
 }
 
 .map-list-scroll {

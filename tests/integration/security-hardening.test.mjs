@@ -293,13 +293,13 @@ test('#log-export nie zapisuje wpisu dla obcej pielgrzymki', async () => {
   await setup()
   const foreign = await api(
     'GET',
-    `/api/ordynariat/log-export?action=export_consents&pilgrimage=${pgB.id}&count=3`,
+    `/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pgB.id}&count=3`,
     adminA.token,
   )
   assert.equal(foreign.status, 403)
   const own = await api(
     'GET',
-    `/api/ordynariat/log-export?action=export_consents&pilgrimage=${pgA.id}&count=3`,
+    `/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pgA.id}&count=3`,
     adminA.token,
   )
   assert.equal(own.status, 200)

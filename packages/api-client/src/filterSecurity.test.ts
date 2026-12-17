@@ -6,12 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { normalizeSearchText } from '@ordynariat/shared'
 import { createPocketBaseClient } from './client.js'
-import {
-  ConsentsAdminRepository,
-  PrayersRepository,
-  PushSubscriptionsRepository,
-  SongsRepository,
-} from './repositories.js'
+import { PrayersRepository, PushSubscriptionsRepository, SongsRepository } from './repositories.js'
 import { installFetch, jsonResponse } from './testing.js'
 
 const BASE = 'http://pb.test'
@@ -60,25 +55,6 @@ describe('filtr wyszukiwania treści (śpiewnik, modlitwy)', () => {
     const escaped = escape(payload)
     expect(filterOf(calls)).toBe(
       `pilgrimage = "p1" && (title ~ "${escaped}" || search_text ~ "${escape(normalizeSearchText(payload))}")`,
-    )
-  })
-})
-
-describe('filtr rejestru zgód', () => {
-  it.each(PAYLOADS)('escapuje %s w wyszukiwaniu uczestnika', async (_label, payload) => {
-    const { calls } = installFetch(() => listBody())
-
-    const result = await new ConsentsAdminRepository(client(), 'admin').list({
-      pilgrimageId: 'p1',
-      search: payload,
-      page: 1,
-      perPage: 10,
-    })
-
-    expect(result.ok).toBe(true)
-    const escaped = escape(payload)
-    expect(filterOf(calls)).toBe(
-      `pilgrimage = "p1" && (first_name ~ "${escaped}" || last_name ~ "${escaped}" || email ~ "${escaped}")`,
     )
   })
 })

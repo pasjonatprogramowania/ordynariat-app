@@ -1,8 +1,8 @@
 {
   "initialJsBytes": 281600,
   "cssBytes": 60000,
-  "fontsBytes": 400000,
-  "imagesBytes": 300000,
+  "fontsBytes": 38400,
+  "imagesBytes": 0,
   "totalBytes": 1500000,
   "lcpMs": 2500,
   "ttiMs": 3500,
