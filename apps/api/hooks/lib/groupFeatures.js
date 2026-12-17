@@ -32,10 +32,10 @@ var COLLECTION_FEATURES = {
 // Trasy wspólne poprzedzają ogólne prefiksy. Handler sprawdza flagę sam na początku,
 // co pilnuje test jednostkowy. Globalny middleware JS (routerUse) zmieniał przydział
 // maszyn JSVM i psuł testowy mailbox OTP. Panel admina celowo poza listą.
-// Trasy AI Cloudflare (ADR-0080) nie należą już do żadnej funkcji pielgrzyma (ADR-0103).
+// Trasy AI Cloudflare (ADR-0080) nie należą już do żadnej funkcji pielgrzyma (ADR-0105).
 var PATH_FEATURES = [
   ['/api/ordynariat/chat/', ['chat']],
-  // Bilet słuchacza transmisji mszy (ADR-0103); trasy nadawcy i Icecasta nie należą do funkcji pielgrzyma.
+  // Bilet słuchacza transmisji mszy (ADR-0105); trasy nadawcy i Icecasta nie należą do funkcji pielgrzyma.
   ['/api/ordynariat/live-mass/ticket', ['msza']],
 ]
 

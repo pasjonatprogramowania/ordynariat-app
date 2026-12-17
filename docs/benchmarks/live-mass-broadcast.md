@@ -2,7 +2,7 @@
 
 - **Data pomiarów:** 2026-12-17
 - **Skrypty:** [`tests/eval/live-mass/`](../../tests/eval/live-mass/) (`local.mjs`, `online.mjs`, `lib.mjs`, `chrf.mjs`, `glossary.json`), testy funkcji pomocniczych: `tests/unit/live-mass-bench.test.mjs`
-- **Decyzja oparta na wynikach:** [ADR-0103](../adr/0103-transmisja-tlumaczenia-mszy.md)
+- **Decyzja oparta na wynikach:** [ADR-0105](../adr/0105-transmisja-tlumaczenia-mszy.md)
 
 Nagrania, modele i surowe wyniki (JSON, pliki WAV z TTS) leżą **poza repo** — prawa autorskie
 nagrań i rozmiar modeli. W repo są tylko skrypty, krótki tekst referencyjny czytania i ten raport.
@@ -82,7 +82,7 @@ STT `@cf/openai/whisper-large-v3-turbo`; MT `@cf/google/gemma-4-26b-a4b-it` (glo
 Czytanie syntetyczne: WER Whispera 0,04; chrF++ Gemma 0,45, m2m100 0,43 (lokalny Hy-MT2: 0,40).
 Błędów API: 0 na 35 wypowiedzi na model. p95 MT Workers AI ma pojedyncze piki 10–34 s (kolejka
 współdzielonej inferencji) — w transmisji na żywo trzeba je obsłużyć limitem czasu i pominięciem
-fragmentu (kolejka z backpressure, ADR-0103 pkt 1).
+fragmentu (kolejka z backpressure, ADR-0105 pkt 1).
 
 Workers AI nie ma natywnego polskiego TTS. Próba wywołania `inworld/tts-2` przez Workers AI (bez zapisanego wyniku JSON) zwróciła błąd
 wymagający płatnych kredytów „unified billing” — pomiaru TTS online nie ma.

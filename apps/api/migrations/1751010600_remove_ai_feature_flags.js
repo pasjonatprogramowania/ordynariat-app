@@ -1,4 +1,4 @@
-// ADR-0103 (#583): tłumacz dokumentów (`tlumacz`) i asystent AI (`asystent`) usunięte z aplikacji,
+// ADR-0105 (#583): tłumacz dokumentów (`tlumacz`) i asystent AI (`asystent`) usunięte z aplikacji,
 // więc znikają z wartości `groups.disabled_features` (ADR-0093). `msza` zostaje.
 // up: najpierw czyści rekordy grup (inaczej zapis pola z nowymi wartościami by się nie powiódł),
 // potem zawęża listę wartości. down: przywraca listę wartości; usuniętych flag nie odtwarza

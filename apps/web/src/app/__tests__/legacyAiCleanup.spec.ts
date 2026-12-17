@@ -1,5 +1,5 @@
 /**
- * ADR-0103 (#583): po usunięciu tłumacza, asystenta i modeli mszy w przeglądarce
+ * ADR-0105 (#583): po usunięciu tłumacza, asystenta i modeli mszy w przeglądarce
  * urządzenie nie może trzymać ich danych (klucz OpenRouter, historia, setki MB modeli).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'

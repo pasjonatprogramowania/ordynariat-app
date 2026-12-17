@@ -1,6 +1,6 @@
 # ADR-0096: Asystent — pogoda, trasa i geokodowanie przez zewnętrzne usługi
 
-- **Status:** Zastąpiony przez ADR-0103
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-15
 - **Decydenci:** właściciel produktu (decyzja z 2026-12-15, wymagana zgoda na zewnętrzne API, AGENTS.md § 5)
 - **Dotyczy:** issue #438, [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0066](0066-vue-llm-ponad-quasar-w-komunikacji-z-llm.md), [ADR-0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md), `apps/api/hooks/assistantSearch.pb.js`, `apps/web/src/features/assistant/`

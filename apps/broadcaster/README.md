@@ -1,6 +1,6 @@
 # Nadawca transmisji tłumaczenia mszy
 
-Aplikacja organizatora na Windows, Linux i macOS ([ADR-0103](../../docs/adr/0103-transmisja-tlumaczenia-mszy.md), issue #583, część E). Przechwytuje dźwięk mszy, tnie go na wypowiedzi, tłumaczy (STT → tłumaczenie → TTS) i wysyła strumień do Icecasta. Pielgrzymi słuchają w `/msza` aplikacji.
+Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105-transmisja-tlumaczenia-mszy.md), issue #583, część E). Przechwytuje dźwięk mszy, tnie go na wypowiedzi, tłumaczy (STT → tłumaczenie → TTS) i wysyła strumień do Icecasta. Pielgrzymi słuchają w `/msza` aplikacji.
 
 ## Stan
 

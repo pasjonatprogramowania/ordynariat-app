@@ -1,4 +1,4 @@
-//! Rdzeń aplikacji nadawcy transmisji tłumaczenia mszy (ADR-0103, issue #583).
+//! Rdzeń aplikacji nadawcy transmisji tłumaczenia mszy (ADR-0105, issue #583).
 //!
 //! Bez sieci i modeli w testach: silniki STT / MT / TTS i wyjście są interfejsami,
 //! a testy używają atrap.

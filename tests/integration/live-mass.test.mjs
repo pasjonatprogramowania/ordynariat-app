@@ -1,4 +1,4 @@
-// ADR-0103 (#583, część D): transmisja tłumaczenia mszy - hooki PocketBase dla Icecasta.
+// ADR-0105 (#583, część D): transmisja tłumaczenia mszy - hooki PocketBase dla Icecasta.
 // Token nadawcy tylko dla admina/superadmina; bilet słuchacza dla zalogowanego; Icecast
 // pyta o nie przez stream_auth / listener_add. Odpowiedzi muszą nieść nagłówek
 // `icecast-auth-user: 1` tylko przy zgodzie.

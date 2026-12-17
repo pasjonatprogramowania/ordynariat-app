@@ -10,7 +10,7 @@ dist-ssr/
 build/
 .output/
 *.tsbuildinfo
-# build aplikacji nadawcy w Rust (apps/broadcaster, ADR-0103)
+# build aplikacji nadawcy w Rust (apps/broadcaster, ADR-0105)
 apps/broadcaster/target/
 .vite/
 coverage/

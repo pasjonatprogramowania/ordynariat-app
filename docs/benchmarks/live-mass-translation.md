@@ -3,7 +3,7 @@
 Data: 2026-12-07. Raport towarzyszy [ADR-0070](../adr/0070-tlumaczenie-mszy-na-zywo-offline.md).
 
 > **Historyczny.** Tłumaczenie mszy w przeglądarce zastąpiła transmisja z aplikacji nadawcy
-> ([ADR-0103](../adr/0103-transmisja-tlumaczenia-mszy.md)); skrypty `tests/eval/live-translation/`
+> ([ADR-0105](../adr/0105-transmisja-tlumaczenia-mszy.md)); skrypty `tests/eval/live-translation/`
 > usunięto. Aktualny pomiar: [`live-mass-broadcast.md`](live-mass-broadcast.md).
 
 ## Środowisko

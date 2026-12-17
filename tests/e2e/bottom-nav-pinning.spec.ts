@@ -58,7 +58,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page).toHaveURL(/\/msza$/)
   })
 
-  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03. Gość ma od ADR-0103 cztery
+  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03. Gość ma od ADR-0105 cztery
   // zakładki publiczne (bez tłumacza), więc przypina wszystkie cztery.
   for (const width of [360, 320]) {
     test(`cztery przypięte mieszczą się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({

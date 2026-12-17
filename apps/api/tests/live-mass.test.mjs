@@ -1,4 +1,4 @@
-// ADR-0103 (#583, część D): bilety słuchacza i tokeny nadawcy transmisji mszy (HMAC),
+// ADR-0105 (#583, część D): bilety słuchacza i tokeny nadawcy transmisji mszy (HMAC),
 // odpowiedzi dla `stream_auth` / `listener_add` Icecasta i status z `status-json.xsl`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

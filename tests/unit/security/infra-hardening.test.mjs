@@ -221,7 +221,7 @@ test('usługi compose mają no-new-privileges i cap_drop ALL; Caddy tylko NET_BI
   assert.doesNotMatch(byName['media-worker'], /tmpfs:/, 'media-worker: tmpfs zamiast wolumenu')
 })
 
-test('Icecast transmisji mszy (ADR-0103): hasła tylko z env, bez nagrywania, Caddy wystawia tylko strumień', () => {
+test('Icecast transmisji mszy (ADR-0105): hasła tylko z env, bez nagrywania, Caddy wystawia tylko strumień', () => {
   const xml = read('infra/icecast/icecast.xml')
   assert.doesNotMatch(xml, /<dump-file>/, 'transmisja nie jest nagrywana')
   assert.match(xml, /<sources>1<\/sources>/, 'najwyżej jedna transmisja')

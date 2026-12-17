@@ -1,6 +1,6 @@
 # ADR-0064: Asystent AI — model lokalny w przeglądarce, OpenRouter, wyszukiwanie DuckDuckGo i lokalny RAG
 
-- **Status:** Zastąpiony przez ADR-0103
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-05
 - **Decydenci:** właściciel repozytorium (zatwierdzenie przez merge PR)
 - **Dotyczy:** issue #358, [ADR-0015](0015-quasar-zamiast-vuetify.md), [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), [ADR-0061](0061-weryfikator-tlumaczen-maly-model.md), `apps/web/src/features/assistant/`, `apps/web/src/features/translator/localTranslator.worker.ts`, `apps/api/hooks/`, `infra/caddy/Caddyfile`

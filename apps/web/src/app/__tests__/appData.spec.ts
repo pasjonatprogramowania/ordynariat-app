@@ -358,7 +358,7 @@ describe('initAppData', () => {
     dispose()
   })
 
-  it('start aplikacji usuwa dane usuniętego asystenta, w tym klucz OpenRouter (ADR-0103)', async () => {
+  it('start aplikacji usuwa dane usuniętego asystenta, w tym klucz OpenRouter (ADR-0105)', async () => {
     localStorage.setItem('ordynariat:assistant:settings-v1', '{"apiKey":"sk-test"}')
     const dispose = initAppData(() => {})
     await flushPromises()

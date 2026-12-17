@@ -1,4 +1,4 @@
-//! Limit „najwyżej jedna transmisja” po stronie nadawcy (ADR-0103 pkt 2).
+//! Limit „najwyżej jedna transmisja” po stronie nadawcy (ADR-0105 pkt 2).
 //!
 //! Serwer egzekwuje limit niezależnie (Icecast odrzuca drugie źródło na punkcie
 //! montowania); ten strażnik nie pozwala uruchomić dwóch potoków w jednej aplikacji.

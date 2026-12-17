@@ -7,7 +7,7 @@ afterEach(() => vi.restoreAllMocks())
 
 const client = (): PocketBaseClient => new PocketBaseClient('http://127.0.0.1:8090', { token: 'jwt-user' })
 
-describe('LiveMassRepository (ADR-0103)', () => {
+describe('LiveMassRepository (ADR-0105)', () => {
   it('status zwraca live z serwera', async () => {
     const c = client()
     const get = vi.spyOn(c, 'get').mockResolvedValueOnce({ live: true })

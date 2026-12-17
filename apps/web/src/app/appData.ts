@@ -183,7 +183,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     if (document.visibilityState === 'visible') onResume()
   }
 
-  // ADR-0103: dane usuniętego tłumacza, asystenta i modeli mszy znikają z urządzenia.
+  // ADR-0105: dane usuniętego tłumacza, asystenta i modeli mszy znikają z urządzenia.
   void clearLegacyAiData().catch(() => {})
 
   const stopLastUpdated = watch(

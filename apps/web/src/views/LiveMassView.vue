@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Msza na żywo (ADR-0103): odbiornik transmisji tłumaczenia mszy nadawanego przez organizatora.
+ * Msza na żywo (ADR-0105): odbiornik transmisji tłumaczenia mszy nadawanego przez organizatora.
  * Widok pokazuje stan transmisji i odtwarza strumień audio z biletem z API;
  * telefon nie pobiera żadnych modeli.
  */

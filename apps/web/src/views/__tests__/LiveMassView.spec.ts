@@ -1,4 +1,4 @@
-// ADR-0103: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
+// ADR-0105: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
 // Telefon nie pobiera modeli; słuchać może zalogowany użytkownik z biletem z API.
 import { flushPromises, mount } from '@vue/test-utils'
 import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QSlider, Quasar } from 'quasar'
@@ -67,7 +67,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('LiveMassView - odbiornik transmisji (ADR-0103)', () => {
+describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
   it('nie pokazuje żadnych kontrolek modeli ani pobierania', async () => {
     const { wrapper } = await mountView()
     expect(wrapper.text()).not.toMatch(/model|pobierz/i)

@@ -1,5 +1,5 @@
 <!--
-  Icecast dla transmisji tłumaczenia mszy (ADR-0103, #583).
+  Icecast dla transmisji tłumaczenia mszy (ADR-0105, #583).
   Jeden punkt montowania /msza.mp3 = najwyżej jedna transmisja naraz (Icecast
   odrzuca drugie źródło). Nadawcę i słuchaczy sprawdza PocketBase (uwierzytelnianie URL):
   stream_auth  -> token nadawcy (tylko admin/superadmin),

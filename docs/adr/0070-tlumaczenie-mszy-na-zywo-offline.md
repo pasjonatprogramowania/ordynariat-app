@@ -1,6 +1,6 @@
 # ADR-0070: Tłumaczenie mszy na żywo w przeglądarce (VAD + Whisper + m2m100, offline)
 
-- **Status:** Zastąpiony przez ADR-0103
+- **Status:** Zastąpiony przez ADR-0105
 - **Data:** 2026-12-07
 - **Decydenci:** właściciel repozytorium (issue #409)
 - **Dotyczy:** issue #409, [ADR-0005](0005-pwa-offline-first.md), [ADR-0059](0059-lokalne-tlumaczenie-dokumentow-onnx.md), [ADR-0061](0061-weryfikator-tlumaczen-maly-model.md), `apps/web/src/views/LiveMassView.vue`, `apps/web/src/composables/useLiveTranslation.ts`, `apps/web/src/features/translator/localTranslator.worker.ts`, `apps/web/public/live-vad-worklet.js`

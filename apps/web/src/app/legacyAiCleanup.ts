@@ -1,5 +1,5 @@
 /**
- * Jednorazowe sprzątanie po funkcjach usuniętych w ADR-0103 (#583): tłumacz dokumentów,
+ * Jednorazowe sprzątanie po funkcjach usuniętych w ADR-0105 (#583): tłumacz dokumentów,
  * asystent AI i modele mszy w przeglądarce. Bez tego urządzenie trzymałoby klucz
  * OpenRouter, historię rozmów i setki MB modeli, których nic już nie używa.
  * Nazwy pochodzą z usuniętego kodu (ADR-0059, ADR-0064, ADR-0070, ADR-0080).

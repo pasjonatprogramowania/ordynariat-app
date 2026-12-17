@@ -1,4 +1,4 @@
-//! Kolejka wypowiedzi z backpressure (ADR-0070 pkt 4, ADR-0103 pkt 1).
+//! Kolejka wypowiedzi z backpressure (ADR-0070 pkt 4, ADR-0105 pkt 1).
 //!
 //! Przy zatorze (STT/MT/TTS wolniejsze niż mowa) najstarszy fragment jest jawnie
 //! pomijany, a licznik pominięć trafia do UI — zamiast rosnącego opóźnienia.

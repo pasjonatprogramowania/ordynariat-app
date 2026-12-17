@@ -1,4 +1,4 @@
-# ADR-0103: Transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy) i usunięcie tłumacza dokumentów oraz asystenta AI
+# ADR-0105: Transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy) i usunięcie tłumacza dokumentów oraz asystenta AI
 
 - **Status:** Proponowany
 - **Data:** 2026-12-17

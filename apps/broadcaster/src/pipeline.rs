@@ -1,4 +1,4 @@
-//! Potok nadawcy: VAD → kolejka → STT → tłumaczenie → TTS → wyjście (ADR-0103 pkt 1).
+//! Potok nadawcy: VAD → kolejka → STT → tłumaczenie → TTS → wyjście (ADR-0105 pkt 1).
 //!
 //! Każdy etap to wymienny interfejs z implementacją lokalną (serwery natywne jako
 //! sidecar) i chmurową. Zmiana trybu działa od następnej wypowiedzi, bez restartu potoku.

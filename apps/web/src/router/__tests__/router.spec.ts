@@ -101,8 +101,8 @@ describe('router - jawne przełączenie konta (?switch=1)', () => {
   })
 })
 
-// #583: tłumacz dokumentów i asystent AI usunięte (ADR-0103) — stare adresy kończą na „nie znaleziono”.
-describe('router - usunięte funkcje (ADR-0103)', () => {
+// #583: tłumacz dokumentów i asystent AI usunięte (ADR-0105) — stare adresy kończą na „nie znaleziono”.
+describe('router - usunięte funkcje (ADR-0105)', () => {
   it.each(['/tlumacz', '/asystent'])('%s nie jest już trasą aplikacji', (path) => {
     expect(router.hasRoute('tlumacz')).toBe(false)
     expect(router.hasRoute('asystent')).toBe(false)

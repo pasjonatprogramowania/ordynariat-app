@@ -1,4 +1,4 @@
-// ADR-0103 (#583, część D): transmisja tłumaczenia mszy przez Icecast.
+// ADR-0105 (#583, część D): transmisja tłumaczenia mszy przez Icecast.
 // Czysty CommonJS: ten sam plik ładuje JSVM PocketBase (require(__hooks + '/lib/liveMass.js'))
 // i testy Node (apps/api/tests/live-mass.test.mjs). HMAC podaje wywołujący:
 // w JSVM `$security.hs256`, w testach `node:crypto` — oba zwracają hex.

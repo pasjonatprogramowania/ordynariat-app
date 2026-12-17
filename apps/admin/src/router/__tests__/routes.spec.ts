@@ -126,7 +126,7 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/funkcje/zapisane-offline')).toBeUndefined()
   })
 
-  it('funkcja urządzenia (msza) przekazuje nazwę funkcji do widoku; tłumacz i asystent usunięte (ADR-0103)', () => {
+  it('funkcja urządzenia (msza) przekazuje nazwę funkcji do widoku; tłumacz i asystent usunięte (ADR-0105)', () => {
     expect(routes.find((item) => item.name === 'admin-feature-tlumacz')).toBeUndefined()
     expect(routes.find((item) => item.name === 'admin-feature-asystent')).toBeUndefined()
     for (const feature of ['msza']) {

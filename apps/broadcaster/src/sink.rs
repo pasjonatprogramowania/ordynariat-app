@@ -1,4 +1,4 @@
-//! Wyjście potoku — wymienny kanał dystrybucji (ADR-0103 pkt 2).
+//! Wyjście potoku — wymienny kanał dystrybucji (ADR-0105 pkt 2).
 //!
 //! Dziś: Icecast przez HTTP `PUT` z tokenem nadawcy z API jako hasłem. Zmiana na LL-HLS
 //! albo WebRTC SFU = nowa implementacja [`Sink`], bez zmian w potoku.

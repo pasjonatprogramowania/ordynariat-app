@@ -112,7 +112,7 @@
 		file_server
 	}
 
-	# Transmisja mszy (ADR-0103): tylko strumień, bez stron statusu i panelu Icecasta.
+	# Transmisja mszy (ADR-0105): tylko strumień, bez stron statusu i panelu Icecasta.
 	# Bilet słuchacza w zapytaniu sprawdza Icecast przez API (listener_add).
 	# Bez buforowania i kompresji - strumień MP3 płynie na bieżąco.
 	handle /live/msza.mp3 {

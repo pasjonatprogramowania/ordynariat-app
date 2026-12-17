@@ -1,4 +1,4 @@
-// ADR-0103 (#583, część D): transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy).
+// ADR-0105 (#583, część D): transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy).
 //
 // POST /api/ordynariat/live-mass/broadcaster-token  admin/superadmin → { token, expiresAt, mount }
 // POST /api/ordynariat/live-mass/ticket             zalogowany, flaga `msza` → { ticket, streamUrl, expiresAt }

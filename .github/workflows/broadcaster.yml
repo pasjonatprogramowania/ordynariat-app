@@ -1,4 +1,4 @@
-# Aplikacja nadawcy transmisji mszy w Rust (ADR-0103, issue #583, część G).
+# Aplikacja nadawcy transmisji mszy w Rust (ADR-0105, issue #583, część G).
 # Uruchamia się tylko przy zmianach w apps/broadcaster (i w tym pliku) oraz ręcznie.
 # Testy bez sieci i bez modeli (atrapy silników, lokalny serwer testowy).
 # Nie jest wymaganym checkiem, dopóki aplikacja nie trafi na master (decyzja właściciela).

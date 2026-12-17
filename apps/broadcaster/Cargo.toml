@@ -2,7 +2,7 @@
 name = "broadcaster"
 version = "0.1.0"
 edition = "2024"
-description = "Nadawca transmisji tłumaczenia mszy (ADR-0103)"
+description = "Nadawca transmisji tłumaczenia mszy (ADR-0105)"
 publish = false
 
 [dependencies]

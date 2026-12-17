@@ -226,7 +226,7 @@ const probes = {
     (t) => api('GET', `/api/collections/drive_links/records/${link.body.id}`, t),
   ],
   dokumenty: [(t) => api('GET', '/api/collections/pilgrimage_documents/records', t)],
-  // ADR-0103: bilet słuchacza transmisji mszy.
+  // ADR-0105: bilet słuchacza transmisji mszy.
   msza: [(t) => api('POST', '/api/ordynariat/live-mass/ticket', t, {})],
 }
 

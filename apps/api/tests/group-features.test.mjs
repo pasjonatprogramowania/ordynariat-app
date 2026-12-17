@@ -20,7 +20,7 @@ test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji'
   }
 })
 
-test('featuresForPath: flagą objęte są tylko trasy czatu; trasy AI nie należą do funkcji (ADR-0103)', () => {
+test('featuresForPath: flagą objęte są tylko trasy czatu; trasy AI nie należą do funkcji (ADR-0105)', () => {
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/directory'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/rooms/abc/members'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/ticket'), ['msza'])

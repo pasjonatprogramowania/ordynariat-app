@@ -14,7 +14,7 @@ describe('APP_FEATURE_IDS', () => {
 })
 
 describe('disabledFeaturesSchema', () => {
-  it('odrzuca funkcje usunięte w ADR-0103 (asystent, tłumacz)', () => {
+  it('odrzuca funkcje usunięte w ADR-0105 (asystent, tłumacz)', () => {
     expect(disabledFeaturesSchema.safeParse(['asystent']).success).toBe(false)
     expect(disabledFeaturesSchema.safeParse(['tlumacz']).success).toBe(false)
   })

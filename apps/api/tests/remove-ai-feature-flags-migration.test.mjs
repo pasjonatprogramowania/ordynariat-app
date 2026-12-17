@@ -1,4 +1,4 @@
-// ADR-0103 (#583): migracja usuwa `asystent` i `tlumacz` z `groups.disabled_features` (up)
+// ADR-0105 (#583): migracja usuwa `asystent` i `tlumacz` z `groups.disabled_features` (up)
 // i przywraca listę wartości pola (down). JSVM PocketBase odwzorowany atrapą w `node:vm`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
