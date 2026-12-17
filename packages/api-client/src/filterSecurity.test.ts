@@ -6,11 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { normalizeSearchText } from '@ordynariat/shared'
 import { createPocketBaseClient } from './client.js'
-import {
-  PrayersRepository,
-  PushSubscriptionsRepository,
-  SongsRepository,
-} from './repositories.js'
+import { PrayersRepository, PushSubscriptionsRepository, SongsRepository } from './repositories.js'
 import { installFetch, jsonResponse } from './testing.js'
 
 const BASE = 'http://pb.test'

@@ -20,12 +20,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import type {
-  EventType,
-  ParticipantStatus,
-  PilgrimageStatus,
-  UserRole,
-} from '@ordynariat/shared'
+import type { EventType, ParticipantStatus, PilgrimageStatus, UserRole } from '@ordynariat/shared'
 import { collectKeys, flattenMessages } from './helpers/collectKeys'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
