@@ -52,7 +52,10 @@ const confirmDelete = async (): Promise<void> => {
   busy.value = true
   error.value = ''
   try {
-    const result = await adminRepos.consents.executeDeletion(props.participantId, confirmation.value.trim())
+    const result = await adminRepos.participants.executeDeletion(
+      props.participantId,
+      confirmation.value.trim(),
+    )
     if (!result.ok) {
       error.value = result.error.message
       return

@@ -52,7 +52,8 @@
     "targets": "Dodaj do pielgrzymek",
     "targetsHint": "Wybierz jedną lub więcej pielgrzymek.",
     "selectAll": "Zaznacz wszystkie",
-    "import": "Importuj"
+    "import": "Importuj",
+    "csvUnavailable": "Zapis CSV nie jest dostępny w tej wersji aplikacji. Otwórz panel w przeglądarce."
   },
   "bulk": {
     "selected": "Zaznaczono {count}",
@@ -91,7 +92,6 @@
     "users": "Użytkownicy",
     "accessLog": "Log dostępu",
     "loginCode": "Kod logowania",
-    "consents": "Zgody",
     "status": "Status",
     "logout": "Wyloguj",
     "login": "Logowanie",
@@ -223,12 +223,9 @@
     "pesel": "PESEL",
     "emergencyContact": "Kontakt w nagłym wypadku",
     "consents": "Zgody",
-    "consent": {
-      "processing": "Przetwarzanie danych",
-      "health": "Dane o zdrowiu",
-      "image": "Wizerunek"
-    },
-    "consentMeta": "Treść zgody: wersja {version}, złożona {date}",
+    "consentsAccepted": "Zgody przyjęte: {date}",
+    "consentsAcceptedColumn": "Zgody przyjęte",
+    "consentsMissing": "Brak zgód",
     "healthData": "Dane o zdrowiu",
     "healthWarning": "Dane szczególnej kategorii - dostęp tylko dla organizatora.",
     "metadata": "Metadane rekordu",
@@ -395,6 +392,11 @@
     "pickOnMap": "Wskaż na mapie",
     "peopleHint": "Brakuje osoby? Dodaj ją przyciskiem +.",
     "description": "Opis",
+    "imagePick": "Zdjęcie wydarzenia (opcjonalnie)",
+    "imageTooBig": "Zdjęcie jest za duże (maksymalnie 5 MB)",
+    "imageBadType": "Nieobsługiwany format zdjęcia (JPG, PNG, WEBP, GIF)",
+    "removeImage": "Usuń zdjęcie",
+    "imageKeep": "Zostaw zdjęcie",
     "tips": "Wskazania",
     "addTip": "Dodaj wskazanie",
     "published": "Plan opublikowany",
@@ -582,38 +584,6 @@
     "assignmentRequired": "Twoje konto nie jest przypisane do pielgrzymki. Poproś superadministratora o przypisanie, żeby dodawać konta.",
     "invalidField": "Popraw to pole."
   },
-  "consents": {
-    "title": "Rejestr zgód",
-    "participant": "Uczestnik",
-    "type": "Typ zgody",
-    "types": {
-      "processing": "Przetwarzanie danych",
-      "health_data": "Dane o zdrowiu",
-      "photo": "Wizerunek",
-      "other": "Inna"
-    },
-    "version": "Wersja treści",
-    "acceptedAt": "Data akceptacji",
-    "source": "Źródło",
-    "sources": {
-      "web": "formularz",
-      "paper": "papierowa"
-    },
-    "versionFilter": "Wersja treści",
-    "dateFrom": "Data od",
-    "dateTo": "Data do",
-    "empty": "Brak zgód dla wybranych filtrów.",
-    "addPaper": "Dodaj zgodę papierową",
-    "paperTitle": "Zgoda papierowa",
-    "paperHint": "Wpisz dane ze zgodnie podpisanej przez uczestnika.",
-    "paperDate": "Data podpisania",
-    "paperVersion": "Wersja treści",
-    "paperSaved": "Zgoda papierowa zapisana.",
-    "export": "Eksportuj rejestr zgód",
-    "exported": "Wyeksportowano {count} zgód.",
-    "exportUnavailable": "Zapis CSV nie jest dostępny w tej wersji aplikacji. Otwórz panel w przeglądarce.",
-    "retentionInfo": "Zgody i dane są przechowywane 12 miesięcy od zakończenia pielgrzymki."
-  },
   "accessLog": {
     "title": "Log dostępu",
     "occurredAt": "Czas",
@@ -662,8 +632,6 @@
       "grant_role": "Nadanie roli organizatora",
       "revoke_role": "Odebranie roli organizatora",
       "change_email": "Zmiana adresu e-mail",
-      "export_consents": "Eksport zgód",
-      "create_consent": "Dodanie zgody",
       "request_deletion": "Wniosek o usunięcie",
       "staff_login_code": "Wygenerowanie kodu logowania",
       "access_log.view": "Wejście do logu dostępu"

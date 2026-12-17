@@ -21,6 +21,7 @@ import {
 import { createI18n } from 'vue-i18n'
 import DocumentFormDialog from '../DocumentFormDialog.vue'
 import NewsFormDialog from '../NewsFormDialog.vue'
+import EventFormDialog from '../EventFormDialog.vue'
 import MediaLinksEditor, { attachmentError, firstFile } from '../MediaLinksEditor.vue'
 
 const { createWithFile, updateWithFile, createDoc, updateDoc } = vi.hoisted(() => ({
@@ -34,6 +35,12 @@ const { createNews, updateNews, createNewsFiles, updateNewsFiles } = vi.hoisted(
   updateNews: vi.fn(),
   createNewsFiles: vi.fn(),
   updateNewsFiles: vi.fn(),
+}))
+const { createEvent, updateEvent, createEventFiles, updateEventFiles } = vi.hoisted(() => ({
+  createEvent: vi.fn(),
+  updateEvent: vi.fn(),
+  createEventFiles: vi.fn(),
+  updateEventFiles: vi.fn(),
 }))
 
 vi.mock('quasar', async (importOriginal) => {
@@ -55,6 +62,15 @@ vi.mock('@/stores/adminSession', () => {
       createWithFiles: createNewsFiles,
       updateWithFiles: updateNewsFiles,
     },
+    events: {
+      create: createEvent,
+      update: updateEvent,
+      createWithFiles: createEventFiles,
+      updateWithFiles: updateEventFiles,
+    },
+    mapPoints: {
+      list: async () => ({ ok: true as const, data: [] }),
+    },
     people: {
       list: async () => ({ ok: true as const, data: [] }),
     },
@@ -62,6 +78,10 @@ vi.mock('@/stores/adminSession', () => {
   return {
     useAdminSessionStore: () => ({ repos }),
     adminRepos: repos,
+    adminClient: {
+      url: 'http://localhost:8090',
+      ensureFileToken: async () => '',
+    },
   }
 })
 
@@ -113,6 +133,22 @@ const i18n = createI18n({
         imageBadType: 'Zły typ zdjęcia',
         fileBadType: 'Zły typ pliku',
         fileClear: 'Usuń',
+      },
+      plan: {
+        imagePick: 'Zdjęcie wydarzenia',
+        imageTooBig: 'Zdjęcie planu za duże',
+        imageBadType: 'Zły typ zdjęcia planu',
+        removeImage: 'Usuń zdjęcie',
+        imageKeep: 'Zostaw zdjęcie',
+        eventTypes: {
+          departure: 'Wyjście',
+          mass: 'Msza',
+          meal: 'Posiłek',
+          rest: 'Odpoczynek',
+          prayer: 'Modlitwa',
+          transport: 'Transport',
+          other: 'Inne',
+        },
       },
       common: {
         cancel: 'Anuluj',
@@ -256,6 +292,15 @@ describe('attachmentError', () => {
   it('zdjęcie z pustym file.type i złym rozszerzeniem odpada', () => {
     const noType = new File(['x'], 'program.exe', { type: '' })
     expect(attachmentError(noType, 'image')).toBe('news.imageBadType')
+  })
+
+  it('zdjęcie planu ma własne komunikaty i limit 5 MB (ADR-0102)', () => {
+    const svg = new File(['<svg/>'], 'wektor.svg', { type: 'image/svg+xml' })
+    expect(attachmentError(svg, 'image', 'plan')).toBe('plan.imageBadType')
+    const big = new File(['x'], 'duze.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 })
+    expect(attachmentError(big, 'image', 'plan')).toBe('plan.imageTooBig')
+    expect(attachmentError(jpgFile(), 'image', 'plan')).toBeNull()
   })
 
   it('firstFile bierze pierwszy plik z tablicy', () => {
@@ -425,6 +470,84 @@ describe('NewsFormDialog', () => {
     expect(input.title).toBe('Zbiórka')
     expect(files.image).toBeInstanceOf(File)
     expect(createNews).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('EventFormDialog — zdjęcie wydarzenia (ADR-0102)', () => {
+  const eventRecord = (overrides = {}) => ({
+    id: 'e1',
+    pilgrimage: 'p1',
+    day: 'day1',
+    slug: 'msza-poranna',
+    title: 'Msza poranna',
+    type: 'mass' as const,
+    startsAt: '2026-08-15T06:00:00.000Z',
+    ...overrides,
+  })
+
+  const mountDialog = async (event: ReturnType<typeof eventRecord> | null = null) => {
+    const wrapper = mount(EventFormDialog, {
+      props: { modelValue: false, pilgrimageId: 'p1', dayId: 'day1', dayDate: '2026-08-15', event },
+      global: { plugins: [Quasar, i18n], components: quasarComponents },
+      attachTo: document.body,
+    })
+    // Dialog w panelu jest zamontowany stale; otwarcie ustawia modelValue.
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    return wrapper
+  }
+
+  const fillRequired = async (wrapper: Awaited<ReturnType<typeof mountDialog>>) => {
+    await wrapper.findAllComponents(QInput)[0]?.setValue('Msza poranna')
+    const timeInput = wrapper.findAllComponents(QInput).find((input) => input.props('type') === 'time')
+    await timeInput?.setValue('08:00')
+  }
+
+  it('tworzy wydarzenie ze zdjęciem przez createWithFiles', async () => {
+    createEventFiles.mockResolvedValue({ ok: true, data: eventRecord({ image: 'zdjecie.webp' }) })
+    const wrapper = await mountDialog()
+
+    await fillRequired(wrapper)
+    wrapper.findComponent(QFile).vm.$emit('update:model-value', jpgFile())
+    await flushPromises()
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(createEventFiles).toHaveBeenCalledTimes(1)
+    const [, files] = createEventFiles.mock.calls[0] as [Record<string, unknown>, Record<string, File>]
+    expect(files.image).toBeInstanceOf(File)
+    expect(createEvent).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('edycja bez nowego pliku nie kasuje zdjęcia (zwykły update)', async () => {
+    updateEvent.mockResolvedValue({ ok: true, data: eventRecord({ image: 'stare.webp' }) })
+    const wrapper = await mountDialog(eventRecord({ image: 'stare.webp' }))
+
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(updateEvent).toHaveBeenCalledTimes(1)
+    expect(updateEventFiles).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('usunięcie zapisanego zdjęcia wysyła puste pole image', async () => {
+    updateEventFiles.mockResolvedValue({ ok: true, data: eventRecord() })
+    const wrapper = await mountDialog(eventRecord({ image: 'stare.webp' }))
+
+    const remove = document.body.querySelector<HTMLElement>('[data-testid="admin-event-image-remove"]')
+    expect(remove).not.toBeNull()
+    remove?.click()
+    await flushPromises()
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(updateEventFiles).toHaveBeenCalledTimes(1)
+    const [id, payload] = updateEventFiles.mock.calls[0] as [string, Record<string, unknown>]
+    expect(id).toBe('e1')
+    expect(payload.image).toBe('')
     wrapper.unmount()
   })
 })

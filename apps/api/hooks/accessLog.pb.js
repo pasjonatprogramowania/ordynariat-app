@@ -328,8 +328,6 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
     if (n > 1000000) n = 1000000
     const requested = normStr(q.action)
     if (
-      requested === 'export_consents' ||
-      requested === 'create_consent' ||
       requested === 'request_deletion' ||
       requested === 'assign_group' ||
       requested === 'publish_plan' ||

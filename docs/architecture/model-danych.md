@@ -306,6 +306,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `lat` | number | nie | |
 | `lng` | number | nie | |
 | `description` | text | nie | |
+| `image` | file | nie | zdjęcie wydarzenia (ADR-0102): max 1, 5 MB, JPEG/PNG/WEBP/GIF, `protected` |
 | `tips` | json | nie | tablica stringów |
 | `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich |
 | `contact_name` | text | nie | |
@@ -415,7 +416,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | --- | --- | --- |
 | `user` | relation → `users` | kto przeglądał |
 | `pilgrimage` | relation → `pilgrimages` | czego dotyczył dostęp |
-| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `export_own_data`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `export_consents`, `create_consent`, `request_deletion`) |
+| `action` | select | akcje dostępu (`list_participants`, `view_participant`, `update_participant`, `export_participants`, `export_own_data`, `delete_data`, `access_log.view`) oraz akcje panelu (`create_*`, `update_*`, `remove_*`, `assign_group`, `publish_plan`, `grant_role`, `revoke_role`, `change_email`, `request_deletion`) |
 | `record_count` | number | ile rekordów objął dostęp |
 | `details` | text | krótki, zanonimizowany opis operacji (np. cel eksportu), maks. 300 znaków |
 | `created` | date | automatyczne |
@@ -547,7 +548,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 3afe358 2026-12-15 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 6518f69 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -783,6 +784,7 @@ erDiagram
         text description
         date ends_at
         relation groups "-> groups"
+        file image
         number lat
         number lng
         relation pilgrimage "-> pilgrimages"
@@ -1362,6 +1364,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | events.description | text | nie | brak danych osobowych |
 | events.ends_at | date | nie | brak danych osobowych |
 | events.groups | relation | nie | brak danych osobowych |
+| events.image | file | nie | brak danych osobowych |
 | events.lat | number | nie | brak danych osobowych |
 | events.lng | number | nie | brak danych osobowych |
 | events.pilgrimage | relation | nie | brak danych osobowych |

@@ -54,8 +54,6 @@ export type AccessLogAction =
   | 'grant_role'
   | 'revoke_role'
   | 'change_email'
-  | 'export_consents'
-  | 'create_consent'
   | 'request_deletion'
   | 'staff_login_code'
   | 'access_log.view'
@@ -267,6 +265,8 @@ export interface PilgrimageEvent {
   lat?: number
   lng?: number
   description?: string
+  /** Nazwa pliku zdjęcia w storage PocketBase (ADR-0102). */
+  image?: string
   tips?: string[]
   groups?: string[]
   contactName?: string

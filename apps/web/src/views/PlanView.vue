@@ -6,6 +6,7 @@ import { parseTimestamp } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import ListSkeleton from '@ordynariat/ui/ListSkeleton.vue'
 import CalendarFeedCard from '@/features/plan/components/CalendarFeedCard.vue'
+import { useEventImage } from '@/features/plan/composables/useEventImage'
 import { useLibraryStore } from '@/stores/library'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
@@ -16,6 +17,8 @@ const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 
 const days = computed(() => [...library.planDays].sort((a, b) => a.dayNumber - b.dayNumber))
+const { imageUrl, refreshToken } = useEventImage()
+void refreshToken()
 const timeOf = (value: string): string => {
   const parsed = parseTimestamp(value)
   return parsed
@@ -106,7 +109,20 @@ const retry = async (): Promise<void> => {
             clickable
             :to="{ name: 'plan-event', params: { slug: event.slug } }"
           >
-            <q-item-section avatar><q-icon name="mdi-map-marker-outline" color="primary" /></q-item-section>
+            <q-item-section avatar>
+              <q-img
+                v-if="imageUrl(event)"
+                :src="imageUrl(event)"
+                :alt="event.title"
+                width="44px"
+                height="44px"
+                fit="cover"
+                class="rounded-borders"
+                loading="lazy"
+                data-testid="plan-event-image"
+              />
+              <q-icon v-else name="mdi-map-marker-outline" color="primary" />
+            </q-item-section>
             <q-item-section>
               <q-item-label>{{ timeOf(event.startsAt) }} - {{ event.title }}</q-item-label>
               <q-item-label caption>{{ event.placeName }}</q-item-label>
