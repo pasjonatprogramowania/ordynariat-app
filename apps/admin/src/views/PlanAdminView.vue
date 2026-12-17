@@ -384,8 +384,6 @@ useRefreshOnResume(() => {
         {{ t('plan.notPublished') }}
       </q-banner>
 
-      <div v-if="loading">{{ t('common.loading') }}</div>
-
       <q-select
         v-if="groups.length > 0"
         v-model="groupFilter"
@@ -394,10 +392,11 @@ useRefreshOnResume(() => {
         map-options
         :label="t('plan.groupFilter')"
         outlined
-        dense
         class="q-mb-md"
         data-testid="admin-plan-group-filter"
       />
+
+      <div v-if="loading">{{ t('common.loading') }}</div>
 
       <q-banner v-else-if="days.length === 0" dense class="bg-info text-white">
         {{ t('plan.empty') }}

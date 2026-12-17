@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   updateEvent: vi.fn(),
   listDays: vi.fn(),
   listEvents: vi.fn(),
+  listGroups: vi.fn(),
 }))
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'pil-1' } }) }))
@@ -47,7 +48,7 @@ vi.mock('@/stores/adminSession', () => {
   const repos = {
     planDays: { list: harness.listDays, setPlanPublished: vi.fn(), remove: vi.fn() },
     events: { list: harness.listEvents, update: harness.updateEvent, remove: harness.removeEvent },
-    groups: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+    groups: { list: harness.listGroups },
     accessLogs: { logClientEvent: vi.fn() },
   }
   return {
@@ -102,6 +103,7 @@ describe('PlanAdminView (PR-11)', () => {
         },
       ],
     })
+    harness.listGroups.mockResolvedValue({ ok: true, data: [] })
     harness.removeEvent.mockResolvedValue({ ok: true, data: undefined })
     harness.updateEvent.mockResolvedValue({ ok: true, data: { id: 'ev-1' } })
     document.body.innerHTML = ''
@@ -163,5 +165,26 @@ describe('PlanAdminView (PR-11)', () => {
     await flushPromises()
 
     expect(harness.removeEvent).toHaveBeenCalledWith('ev-1')
+  })
+  it('pielgrzymka z grupami: lista dni nadal widoczna, a filtr grupy ukrywa cudze dni (ADR-0104)', async () => {
+    harness.listGroups.mockResolvedValue({ ok: true, data: [{ id: 'g-1', name: 'Grupa A' }] })
+    harness.listDays.mockResolvedValue({
+      ok: true,
+      data: [
+        { id: 'day-1', dayNumber: 1, date: '2026-08-01', isPublished: true, groups: [] },
+        { id: 'day-2', dayNumber: 2, date: '2026-08-02', isPublished: true, groups: ['g-2'] },
+      ],
+    })
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="admin-plan-group-filter"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-plan-day-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-plan-day-2"]').exists()).toBe(true)
+
+    wrapper.findComponent(QSelect).vm.$emit('update:modelValue', 'g-1')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="admin-plan-day-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="admin-plan-day-2"]').exists()).toBe(false)
   })
 })
