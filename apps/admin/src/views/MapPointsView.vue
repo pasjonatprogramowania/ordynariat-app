@@ -605,7 +605,7 @@ const exportMapPoints = async (): Promise<void> => {
   )
   const saved = await downloadCsv(`punkty-mapy-${pilgrimageId.value}.csv`, csv)
   if (!saved) {
-    Notify.create({ type: 'warning', message: t('consents.exportUnavailable') })
+    Notify.create({ type: 'warning', message: t('common.csvUnavailable') })
     return
   }
   Notify.create({ type: 'positive', message: t('participants.exported', { count: result.data.length }) })

@@ -633,8 +633,8 @@
 - Zrzuty ekranu: formularz, podsumowanie, potwierdzenie, komunikat o szkicu offline.
 - Wklejony fragment mapowania błędów serwera (`422`/`409`/`403`).
 
-**ADR:** ADR-0010 (minimalizacja danych, zgody z wersją, dane o zdrowiu jako art. 9), ADR-0005 pkt 4 (zapis offline), ADR-0008 (teksty z `pl.json`).
-**Ryzyka / uwagi:** Zapis zgód po stronie serwera (kolekcja `consents` z `text_version`, `accepted_at`, `ip_hash`) należy do R-02 — bez tego zadania formularz nie może być uznany za zgodny z RODO. Automatyczne ponawianie wysyłki wymaga klucza idempotencji z P-04.
+**ADR:** ADR-0010 (minimalizacja danych, zgody z wersją, dane o zdrowiu jako art. 9), ADR-0005 pkt 4 (zapis offline), ADR-0008 (teksty z `pl.json`), ADR-0101 (bez rejestru zgód w panelu).
+**Ryzyka / uwagi:** Zapis zgód po stronie serwera (pola `participants` z `consent_at` i `consent_version`, bez osobnej kolekcji `consents`) należy do R-02 — bez tego zadania formularz nie może być uznany za zgodny z RODO. Panel organizatora pokazuje tylko datę przyjęcia zgód; rejestr zgód usunięto (ADR-0101). Automatyczne ponawianie wysyłki wymaga klucza idempotencji z P-04.
 
 ---
 

@@ -14,9 +14,7 @@ import {
   API_RECORDING_UPLOAD_TIMEOUT_MS,
   COLLECTIONS,
   DEFAULT_PER_PAGE,
-  maskEmail,
   matchesSearchText,
-  normalizeCustomConsentType,
   normalizeSearchText,
   staffLoginCodeSchema,
 } from '@ordynariat/shared'
@@ -74,8 +72,6 @@ import type {
   AppErrorDetail,
   AppNamespace,
   AuthSession,
-  ConsentEntry,
-  ConsentType,
   DeletionRequest,
   EmailMessage,
   EventFormInput,
@@ -1358,6 +1354,59 @@ export class ParticipantsRepository extends BaseRepository {
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.participants, id)
   }
+
+  /** Wniosek o usunięcie danych - 30 dni liczony od tej daty (ADR-0010 § 5). */
+  async requestDeletion(participantId: string, note = ''): Promise<Result<Participant>> {
+    const now = new Date().toISOString()
+    const result = await this.getById(participantId)
+    if (!result.ok) return result
+    const notes = [result.data.notes, note].filter(Boolean).join('\n')
+    return this.updateAdmin(
+      participantId,
+      {
+        deletionRequestedAt: now,
+        notes: notes || null,
+      },
+      result.data.updatedAt,
+    )
+  }
+
+  async listDeletionRequests(pilgrimageId: string): Promise<Result<DeletionRequest[]>> {
+    const result = await this.listRecords(COLLECTIONS.participants, toParticipant, {
+      page: 1,
+      perPage: 500,
+      sort: 'deletion_requested_at',
+      filter: `${pilgrimageFilter(pilgrimageId)} && deletion_requested_at != ""`,
+    })
+    if (!result.ok) return result
+    const now = Date.now()
+    const day = 24 * 60 * 60 * 1000
+    return ok(
+      result.data.map((participant) => {
+        const requestedAt = participant.deletionRequestedAt ?? ''
+        const requested = Date.parse(requestedAt)
+        const elapsed = Number.isNaN(requested) ? 0 : Math.floor((now - requested) / day)
+        const daysLeft = 30 - elapsed
+        return {
+          participantId: participant.id,
+          participantName: `${participant.lastName} ${participant.firstName}`,
+          requestedAt,
+          daysLeft,
+          overdue: daysLeft < 0,
+        }
+      }),
+    )
+  }
+
+  /** Twarde usunięcie rekordu i konta - serwer weryfikuje nazwisko (E3-14 § 4). */
+  async executeDeletion(participantId: string, confirmationName: string): Promise<Result<void>> {
+    try {
+      await this.client.deleteParticipantAccount({ participantId, confirmationName })
+      return ok(undefined)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1805,180 +1854,6 @@ export class SystemRepository {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Zgody RODO i wnioski o usunięcie (E3-14)                             */
-/* ------------------------------------------------------------------ */
-
-const CONSENT_FIELDS: Record<Exclude<ConsentType, 'other'>, keyof Participant> = {
-  processing: 'consentProcessing',
-  health_data: 'consentHealth',
-  photo: 'consentImage',
-}
-
-export class ConsentsAdminRepository extends BaseRepository {
-  /**
-   * Rejestr zgód - jedno zdarzenie zgody na wiersz. Wersja i data pochodzą
-   * z rekordu uczestnika; widok NIE pokazuje danych o zdrowiu.
-   */
-  async list(query: {
-    pilgrimageId: string
-    type?: ConsentType
-    version?: string
-    participantId?: string
-    search?: string
-    page: number
-    perPage: number
-  }): Promise<Result<Paginated<ConsentEntry>>> {
-    const filter = [escapedPilgrimageFilter(query.pilgrimageId)]
-    if (query.version) filter.push(`consent_version = "${escapeFilterValue(query.version)}"`)
-    if (query.participantId) filter.push(`id = "${escapeFilterValue(query.participantId)}"`)
-    const search = (query.search ?? '').trim()
-    if (search) {
-      const value = escapeFilterValue(search)
-      filter.push(`(first_name ~ "${value}" || last_name ~ "${value}" || email ~ "${value}")`)
-    }
-    const result = await this.listPageRecords(COLLECTIONS.participants, toParticipant, {
-      page: query.page,
-      perPage: query.perPage,
-      sort: 'last_name',
-      filter: filter.join(' && '),
-    })
-    if (!result.ok) return result
-    const items: ConsentEntry[] = []
-    for (const participant of result.data.items) {
-      const types: ConsentType[] = query.type ? [query.type] : ['processing', 'health_data', 'photo', 'other']
-      for (const type of types) {
-        const customType = normalizeCustomConsentType(participant.consentCustomType)
-        if (type === 'other') {
-          if (!customType) continue
-          items.push({
-            id: `${participant.id}:${type}`,
-            participantId: participant.id,
-            participantName: `${participant.lastName} ${participant.firstName}`,
-            userId: participant.user ?? null,
-            type,
-            customType,
-            textVersion: participant.consentVersion ?? '',
-            acceptedAt: participant.consentAt ?? '',
-            source: participant.consentSource ?? 'web',
-            acceptedByEmailMasked: maskEmail(participant.email),
-          })
-          continue
-        }
-        if (participant[CONSENT_FIELDS[type]] !== true) continue
-        items.push({
-          id: `${participant.id}:${type}`,
-          participantId: participant.id,
-          participantName: `${participant.lastName} ${participant.firstName}`,
-          userId: participant.user ?? null,
-          type,
-          customType: null,
-          textVersion: participant.consentVersion ?? '',
-          acceptedAt: participant.consentAt ?? '',
-          source: participant.consentSource ?? 'web',
-          acceptedByEmailMasked: maskEmail(participant.email),
-        })
-      }
-    }
-    return ok({ ...result.data, items })
-  }
-
-  /** Zgoda papierowa wprowadzona ręcznie przez organizatora (E3-14 § 2). */
-  async recordPaper(input: {
-    participantId: string
-    type: ConsentType
-    customType?: string
-    acceptedAt: string
-    textVersion: string
-    expectedUpdatedAt?: string
-  }): Promise<Result<Participant>> {
-    const patch: ParticipantAdminEdit = {
-      consentVersion: input.textVersion,
-      consentSource: 'paper',
-    }
-    if (input.type === 'processing') patch.consentProcessing = true
-    if (input.type === 'health_data') patch.consentHealth = true
-    if (input.type === 'photo') patch.consentImage = true
-    if (input.type === 'other') {
-      const customType = normalizeCustomConsentType(input.customType)
-      if (customType) patch.consentCustomType = customType
-    }
-    return this.updateRecord(
-      COLLECTIONS.participants,
-      input.participantId,
-      {
-        ...toRawParticipantAdminEdit(patch),
-        consent_at: input.acceptedAt,
-      },
-      toParticipant,
-      { expectedUpdatedAt: input.expectedUpdatedAt },
-    )
-  }
-
-  /** Wniosek o usunięcie danych - 30 dni liczony od tej daty (ADR-0010 § 5). */
-  async requestDeletion(participantId: string, note = ''): Promise<Result<Participant>> {
-    const now = new Date().toISOString()
-    const result = await this.viewRecord(COLLECTIONS.participants, participantId, toParticipant)
-    if (!result.ok) return result
-    const notes = [result.data.notes, note].filter(Boolean).join('\n')
-    return this.updateAdminParticipant(
-      participantId,
-      {
-        deletionRequestedAt: now,
-        notes: notes || null,
-      },
-      result.data.updatedAt,
-    )
-  }
-
-  async listDeletionRequests(pilgrimageId: string): Promise<Result<DeletionRequest[]>> {
-    const result = await this.listRecords(COLLECTIONS.participants, toParticipant, {
-      page: 1,
-      perPage: 500,
-      sort: 'deletion_requested_at',
-      filter: `${pilgrimageFilter(pilgrimageId)} && deletion_requested_at != ""`,
-    })
-    if (!result.ok) return result
-    const now = Date.now()
-    const day = 24 * 60 * 60 * 1000
-    return ok(
-      result.data.map((participant) => {
-        const requestedAt = participant.deletionRequestedAt ?? ''
-        const requested = Date.parse(requestedAt)
-        const elapsed = Number.isNaN(requested) ? 0 : Math.floor((now - requested) / day)
-        const daysLeft = 30 - elapsed
-        return {
-          participantId: participant.id,
-          participantName: `${participant.lastName} ${participant.firstName}`,
-          requestedAt,
-          daysLeft,
-          overdue: daysLeft < 0,
-        }
-      }),
-    )
-  }
-
-  private async updateAdminParticipant(
-    id: string,
-    patch: ParticipantAdminEdit,
-    expectedUpdatedAt?: string,
-  ): Promise<Result<Participant>> {
-    return this.updateRecord(COLLECTIONS.participants, id, toRawParticipantAdminEdit(patch), toParticipant, {
-      expectedUpdatedAt,
-    })
-  }
-
-  /** Twarde usunięcie rekordu i konta - serwer weryfikuje nazwisko (E3-14 § 4). */
-  async executeDeletion(participantId: string, confirmationName: string): Promise<Result<void>> {
-    try {
-      await this.client.deleteParticipantAccount({ participantId, confirmationName })
-      return ok(undefined)
-    } catch (error) {
-      return fail(toAppError(error))
-    }
-  }
-}
-
 export class AuthRepository {
   constructor(private readonly client: PocketBaseClient) {}
 
@@ -2087,7 +1962,6 @@ export interface Repositories {
   feedback: FeedbackRepository
   users: UsersRepository
   system: SystemRepository
-  consents: ConsentsAdminRepository
   auth: AuthRepository
   cloudflareAi: CloudflareAiRepository
 }
@@ -2120,7 +1994,6 @@ export const createRepositories = (
   feedback: new FeedbackRepository(client, namespace),
   users: new UsersRepository(client, namespace),
   system: new SystemRepository(client),
-  consents: new ConsentsAdminRepository(client, namespace),
   auth: new AuthRepository(client),
   cloudflareAi: new CloudflareAiRepository(client),
 })

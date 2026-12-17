@@ -190,25 +190,25 @@ test('E3-14: wniosek o usunięcie i twarde usunięcie z potwierdzeniem nazwiska'
   assert.ok(!JSON.stringify(logItems).includes('Testowy'), 'log bez danych osobowych')
 })
 
-test('E3-13: eksport zgód loguje się z celem, obcy user dostaje 403', async () => {
+test('E3-13: log eksportu zapisuje cel, obcy user dostaje 403', async () => {
   await setup()
   const regular = await loginAs(base, `panel-usr-${uid()}@example.com`)
   const exportConsents = await fetch(
-    `${base}/api/ordynariat/log-export?action=export_consents&pilgrimage=${pilgrimage.id}&count=3&details=rejestr%20zgod`,
+    `${base}/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pilgrimage.id}&count=3&details=wniosek%20o%20usuniecie`,
     { headers: { Authorization: admin.token } },
   )
   assert.equal(exportConsents.status, 200)
 
   const logs = await fetch(
-    `${base}/api/collections/access_logs/records?filter=${encodeURIComponent('action = "export_consents"')}`,
+    `${base}/api/collections/access_logs/records?filter=${encodeURIComponent('action = "request_deletion"')}`,
     { headers: { Authorization: su } },
   )
   const items = (await logs.json()).items
   assert.equal(items.length, 1)
-  assert.equal(items[0].details, 'rejestr zgod')
+  assert.equal(items[0].details, 'wniosek o usuniecie')
 
   const forbidden = await fetch(
-    `${base}/api/ordynariat/log-export?action=export_consents&pilgrimage=${pilgrimage.id}&count=3`,
+    `${base}/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pilgrimage.id}&count=3`,
     { headers: { Authorization: regular.token } },
   )
   assert.equal(forbidden.status, 403)

@@ -14,6 +14,7 @@ import { adminRepos } from '@/stores/adminSession'
 import { csvFilename, downloadCsv, toCsv } from '@/utils/csv'
 import type { CsvColumn, CsvValue } from '@/utils/csv'
 import { participantStatusKey } from '@/utils/participants'
+import { formatDateTime } from '@/utils/dates'
 
 const props = defineProps<{
   pilgrimageId: string
@@ -45,6 +46,7 @@ const selectedColumns = ref<string[]>([
   'status',
   'phone',
   'email',
+  'consentAt',
   'birthDate',
   'shirtSize',
   'emergencyContactName',
@@ -59,6 +61,7 @@ const columnOptions = computed(() => [
   { value: 'status', label: t('participants.status') },
   { value: 'phone', label: t('participants.phone') },
   { value: 'email', label: t('participants.email') },
+  { value: 'consentAt', label: t('participants.consentsAcceptedColumn') },
   { value: 'birthDate', label: t('participants.birthDate') },
   { value: 'shirtSize', label: t('participants.shirtSize') },
   { value: 'emergencyContactName', label: t('participants.emergencyContact') },
@@ -106,6 +109,8 @@ const cellValue = (participant: Participant, groupName: string, column: string):
       return participant.phone
     case 'email':
       return participant.email
+    case 'consentAt':
+      return participant.consentAt ? formatDateTime(participant.consentAt) : ''
     case 'birthDate':
       return participant.birthDate ?? ''
     case 'shirtSize':
