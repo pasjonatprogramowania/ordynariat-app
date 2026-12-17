@@ -8,13 +8,21 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DatabaseSync } from 'node:sqlite'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATIONS_DIR = join(ROOT, 'apps', 'api', 'migrations')
 const PB_BIN =
   process.env.PB_BIN || join(ROOT, process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase')
 const HAS_PB = existsSync(PB_BIN)
+
+// node:sqlite jest eksperymentalne i w starszych wydaniach Node 22 wymaga flagi.
+let DatabaseSync = null
+try {
+  ;({ DatabaseSync } = await import('node:sqlite'))
+} catch {
+  DatabaseSync = null
+}
+const SKIP = !HAS_PB ? 'brak binarki PocketBase (PB_BIN)' : DatabaseSync === null ? 'brak node:sqlite' : false
 
 const REMOVED = ['export_consents', 'create_consent']
 
@@ -40,27 +48,23 @@ const readActions = (dataDir) => {
   }
 }
 
-test(
-  'migracja akcji zgód: up usuwa, down przywraca, ponowny up jest idempotentny',
-  { skip: HAS_PB ? false : 'brak binarki PocketBase (PB_BIN)' },
-  () => {
-    mkdirSync(join(ROOT, '.tmp-tests'), { recursive: true })
-    const dataDir = mkdtempSync(join(ROOT, '.tmp-tests', 'ordynariat-migration-'))
-    try {
-      migrate(dataDir, 'up')
-      const afterUp = readActions(dataDir)
-      for (const value of REMOVED) assert.ok(!afterUp.includes(value), `up nie usunął ${value}`)
-      assert.ok(afterUp.includes('request_deletion'), 'up usunął niezwiązaną akcję')
+test('migracja akcji zgód: up usuwa, down przywraca, ponowny up jest idempotentny', { skip: SKIP }, () => {
+  mkdirSync(join(ROOT, '.tmp-tests'), { recursive: true })
+  const dataDir = mkdtempSync(join(ROOT, '.tmp-tests', 'ordynariat-migration-'))
+  try {
+    migrate(dataDir, 'up')
+    const afterUp = readActions(dataDir)
+    for (const value of REMOVED) assert.ok(!afterUp.includes(value), `up nie usunął ${value}`)
+    assert.ok(afterUp.includes('request_deletion'), 'up usunął niezwiązaną akcję')
 
-      migrate(dataDir, 'down')
-      const afterDown = readActions(dataDir)
-      for (const value of REMOVED) assert.ok(afterDown.includes(value), `down nie przywrócił ${value}`)
+    migrate(dataDir, 'down')
+    const afterDown = readActions(dataDir)
+    for (const value of REMOVED) assert.ok(afterDown.includes(value), `down nie przywrócił ${value}`)
 
-      migrate(dataDir, 'up')
-      const afterSecondUp = readActions(dataDir)
-      for (const value of REMOVED) assert.ok(!afterSecondUp.includes(value), `ponowny up: ${value}`)
-    } finally {
-      rmSync(dataDir, { recursive: true, force: true })
-    }
-  },
-)
+    migrate(dataDir, 'up')
+    const afterSecondUp = readActions(dataDir)
+    for (const value of REMOVED) assert.ok(!afterSecondUp.includes(value), `ponowny up: ${value}`)
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+})
