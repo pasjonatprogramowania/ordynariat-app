@@ -115,7 +115,7 @@ test('R-02: nieaktualna wersja klauzuli → 400', async () => {
   assert.equal(result.status, 400)
 })
 
-test('R-02: endpoint consent/withdraw usunięty → 404 (ADR-0099)', async () => {
+test('R-02: endpoint consent/withdraw usunięty → 404 (ADR-0101)', async () => {
   const admin = await superToken(base)
   const pilgrimage = await makePilgrimageApi(base, admin)
   const email = `consent-w-${uid()}@example.com`

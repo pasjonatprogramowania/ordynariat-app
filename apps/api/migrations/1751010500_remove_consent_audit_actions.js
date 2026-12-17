@@ -1,4 +1,4 @@
-// ADR-0099 (#577): rejestr zgód usunięty z panelu.
+// ADR-0101 (#577): rejestr zgód usunięty z panelu.
 //
 // `access_logs.action` traci wartości `export_consents` i `create_consent`:
 // osobny eksport zgód i zgoda papierowa nie istnieją, więc nic ich nie zapisuje.

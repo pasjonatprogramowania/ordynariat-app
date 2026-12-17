@@ -1,4 +1,4 @@
-// ADR-0099 (#577): migracja 1751010500 usuwa akcje zgód ze słownika
+// ADR-0101 (#577): migracja 1751010500 usuwa akcje zgód ze słownika
 // `access_logs.action`, a `down` je przywraca. Test działa na własnym,
 // czystym katalogu danych w `.tmp-tests` (Windows + PocketBase nie otwiera
 // bazy w katalogu systemowym). Bez binarki PocketBase test jest pomijany.

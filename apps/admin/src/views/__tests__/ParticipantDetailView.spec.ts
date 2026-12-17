@@ -1,5 +1,5 @@
 /**
- * ParticipantDetailView: minimalna informacja o zgodach (ADR-0099).
+ * ParticipantDetailView: minimalna informacja o zgodach (ADR-0101).
  *
  * Jedna linia z `consent_at` albo „Brak zgód” - bez rozbicia na typy,
  * wersji i źródła.
@@ -86,7 +86,7 @@ beforeEach(() => {
   repos.groups.list.mockResolvedValue({ ok: true, data: [] })
 })
 
-describe('ParticipantDetailView - zgody (ADR-0099)', () => {
+describe('ParticipantDetailView - zgody (ADR-0101)', () => {
   it('pokazuje datę przyjęcia zgód, gdy consent_at istnieje', async () => {
     repos.participants.getById.mockResolvedValue({
       ok: true,

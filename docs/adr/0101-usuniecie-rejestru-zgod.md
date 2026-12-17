@@ -1,4 +1,4 @@
-# ADR-0099: Usunięcie rejestru zgód i minimalne pokazywanie zgód (wariant A)
+# ADR-0101: Usunięcie rejestru zgód i minimalne pokazywanie zgód (wariant A)
 
 - **Status:** Proponowany
 - **Data:** 2026-12-17

@@ -1,4 +1,4 @@
-/** ExportDialog: anulowanie zamyka dialog; eksport zawiera minimalną kolumnę zgód (ADR-0099). */
+/** ExportDialog: anulowanie zamyka dialog; eksport zawiera minimalną kolumnę zgód (ADR-0101). */
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,

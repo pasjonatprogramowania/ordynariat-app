@@ -128,7 +128,7 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/funkcje/zapisane-offline')).toBeUndefined()
   })
 
-  it('zakładka Rejestr zgód usunięta z panelu (ADR-0099)', () => {
+  it('zakładka Rejestr zgód usunięta z panelu (ADR-0101)', () => {
     expect(routes.find((route) => route.name === 'admin-consents')).toBeUndefined()
     expect(routes.find((route) => route.path === '/zgody')).toBeUndefined()
   })

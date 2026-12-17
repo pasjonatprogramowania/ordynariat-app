@@ -170,7 +170,7 @@ describe('Admin App.vue', () => {
     notStaff.unmount()
   })
 
-  it('nie pokazuje pozycji menu Rejestr zgód (ADR-0099)', () => {
+  it('nie pokazuje pozycji menu Rejestr zgód (ADR-0101)', () => {
     const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
 
     expect(wrapper.find('[data-testid="admin-nav-zgody"]').exists()).toBe(false)

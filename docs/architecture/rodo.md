@@ -39,7 +39,7 @@ Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md)
 - twarde usunięcie uczestnika (`POST /api/ordynariat/delete-participant`) działa w jednej transakcji: wiadomości czatu autora zostają jako nagrobki z szyfrogramem w archiwum (ADR-0063), jego ankiety, głosy, reakcje i przypięcia są usuwane, następnie dane konta i konto `users`; błąd wycofuje całość (żaden stan częściowy),
 - na starcie formularza zapisu użytkownik nie dostaje domyślnie zaznaczonych zgód, a treść klauzuli informacyjnej wskazuje `pilgrimages.privacy_policy_url`,
 - system nie prowadzi rejestru wniosków, kodów potwierdzenia usunięcia ani raportów retencji; dowodem zgody są `participants.consent_at` i `consent_version`, bez skrótu adresu IP ([ADR-0092](../adr/0092-usuniecie-kolekcji-rodo.md)),
-- panel organizatora nie ma osobnego rejestru zgód: przy uczestniku widnieje tylko data przyjęcia zgód (albo brak), a zgody na zdrowie i wizerunek pozostają egzekwowane przy zapisie; samoobsługowy endpoint wycofania zgody usunięto ([ADR-0099](../adr/0099-usuniecie-rejestru-zgod.md)).
+- panel organizatora nie ma osobnego rejestru zgód: przy uczestniku widnieje tylko data przyjęcia zgód (albo brak), a zgody na zdrowie i wizerunek pozostają egzekwowane przy zapisie; samoobsługowy endpoint wycofania zgody usunięto ([ADR-0101](../adr/0101-usuniecie-rejestru-zgod.md)).
 
 ## 5. Środki techniczne i incydenty
 

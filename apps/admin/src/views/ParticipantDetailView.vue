@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Pełny rekord uczestnika (E3-05): dane kontaktowe, minimalna informacja
- * o zgodach (data albo brak - ADR-0099), dane szczególnej kategorii i edycja w dialogu.
+ * o zgodach (data albo brak - ADR-0101), dane szczególnej kategorii i edycja w dialogu.
  *
  * Pełny e-mail jest widoczny wyłącznie tutaj, nigdy na liście (RODO).
  * Otwarcie rekordu przez `getById` tworzy wpis `view_participant` w API.
@@ -45,7 +45,7 @@ const groupName = computed(() => {
 
 const showPesel = computed(() => showsPesel(pilgrimage.value?.collectPesel, participant.value?.pesel))
 
-/** Jedna informacja o zgodach: data przyjęcia albo brak (ADR-0099). */
+/** Jedna informacja o zgodach: data przyjęcia albo brak (ADR-0101). */
 const consentStatus = computed(() => {
   const acceptedAt = participant.value?.consentAt
   return acceptedAt
