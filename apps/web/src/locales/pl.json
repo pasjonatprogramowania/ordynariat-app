@@ -160,6 +160,8 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
+    "hideMap": "Ukryj mapę",
+    "showMap": "Pokaż mapę",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {

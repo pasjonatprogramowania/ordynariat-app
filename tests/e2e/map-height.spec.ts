@@ -105,6 +105,16 @@ test.describe('Audyt mobile: mapa i ustawienia (#366)', () => {
         expect(overflowPx, `poziomy scroll na ${path}`).toBeLessThanOrEqual(0)
       }
       await expect(page.getByTestId('map-canvas')).toBeVisible()
+      await expect(page.getByTestId('map-toggle-panel')).toBeVisible()
+      await expect(page.getByTestId('map-toggle-map')).toBeVisible()
+      // Pasek sterowania jednym wierszem - środki przycisków na jednej osi pionowej (#569).
+      const rowCenters = await page.locator('.map-toolbar .q-btn').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect()
+          return Math.round(box.top + box.height / 2)
+        }),
+      )
+      expect(new Set(rowCenters).size, `pasek mapy w jednym wierszu - ${viewport.name}`).toBe(1)
     })
   }
 })

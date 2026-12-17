@@ -363,6 +363,85 @@ describe('MapView - wysokość mapy z ustawień (#366)', () => {
   })
 })
 
+describe('MapView - ukrywanie mapy i listy (#569)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
+    state.library.mapPoints = []
+    state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    localStorage.clear()
+  })
+
+  it('przycisk Ukryj mapę chowa mapę, a Pokaż mapę ją przywraca', async () => {
+    const wrapper = await mountMap()
+    const button = wrapper.find('[data-testid="map-toggle-map"]')
+    const canvas = (): HTMLElement => wrapper.find('[data-testid="map-canvas"]').element as HTMLElement
+
+    expect(button.attributes('aria-label')).toBe('Ukryj mapę')
+    await button.trigger('click')
+    expect(canvas().style.display).toBe('none')
+    expect(button.attributes('aria-label')).toBe('Pokaż mapę')
+
+    await button.trigger('click')
+    expect(canvas().style.display).toBe('')
+    expect(button.attributes('aria-label')).toBe('Ukryj mapę')
+    wrapper.unmount()
+  })
+
+  it('ukrycie listy rozciąga mapę, a ukrycie mapy oddaje całą wysokość liście', async () => {
+    const wrapper = await mountMap()
+    const pane = wrapper.find('.map-pane')
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(false)
+    expect(pane.classes()).toContain('map-pane--full')
+
+    await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(true)
+    expect(pane.classes()).toContain('map-pane--map-hidden')
+    wrapper.unmount()
+  })
+
+  it('nie pozwala ukryć mapy i listy jednocześnie', async () => {
+    const wrapper = await mountMap()
+    const canvas = (): HTMLElement => wrapper.find('[data-testid="map-canvas"]').element as HTMLElement
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+
+    expect(canvas().style.display).toBe('none')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(true)
+
+    await wrapper.find('[data-testid="map-toggle-panel"]').trigger('click')
+    expect(canvas().style.display).toBe('')
+    expect(wrapper.find('[data-testid="map-list"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('po zmianie widoczności mapy przelicza rozmiar Leafleta po animacji (320 ms)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const wrapper = await mountMap()
+      const map = leaflet.maps[0] as { invalidateSize: ReturnType<typeof vi.fn> }
+      map.invalidateSize.mockClear()
+
+      await wrapper.find('[data-testid="map-toggle-map"]').trigger('click')
+      vi.advanceTimersByTime(319)
+      expect(map.invalidateSize).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(map.invalidateSize).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('MapView - stany listy i dostępność', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

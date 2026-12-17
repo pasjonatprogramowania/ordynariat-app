@@ -94,6 +94,7 @@ const showRoutes = ref(true)
 const showSaved = ref(true)
 const hiddenCategories = ref<string[]>([])
 const panelHidden = ref(false)
+const mapHidden = ref(false)
 
 let map: L.Map | null = null
 /** Dopasowanie do punktów tylko raz - potem decyduje użytkownik. */
@@ -332,6 +333,22 @@ const scheduleInvalidate = (): void => {
 /** Zwijanie panelu pod mapą - CSS transition + przeliczenie rozmiaru Leafleta. */
 const togglePanel = (): void => {
   panelHidden.value = !panelHidden.value
+  // Nigdy oba panele naraz - ukrycie listy przy ukrytej mapie przywraca mapę (#569).
+  if (panelHidden.value) mapHidden.value = false
+  scheduleInvalidate()
+}
+
+/** Ukrycie mapy zostawia pasek narzędzi; lista zajmuje wtedy całą wysokość (#569). */
+const toggleMap = (): void => {
+  mapHidden.value = !mapHidden.value
+  if (mapHidden.value) panelHidden.value = false
+  scheduleInvalidate()
+}
+
+/** Akcja wymagająca mapy (lokalizacja, „Pokaż na mapie") odsłania ją, gdy ukryta. */
+const revealMap = (): void => {
+  if (!mapHidden.value) return
+  mapHidden.value = false
   scheduleInvalidate()
 }
 
@@ -575,6 +592,7 @@ const distanceLabel = (point: { lat: number; lng: number }): string | null => {
 }
 
 const locate = (): void => {
+  revealMap()
   if (!map || !navigator.geolocation) {
     notifyLater({ type: 'warning', message: t('map.locationError') })
     return
@@ -604,8 +622,12 @@ const locate = (): void => {
 /** Klik na liście pod mapą: wyśrodkuj punkt na mapie i przewiń do niej helperem
  * (AppShell ma własny kontener scrolla; natywny smooth jest nierówny w WebView). */
 const focusPoint = (point: { lat: number; lng: number }): void => {
+  revealMap()
   map?.setView([point.lat, point.lng], 15)
-  if (mapElement.value) scrollToElement(mapElement.value)
+  // Po odsłonięciu mapa wraca do układu o jeden takt później.
+  void nextTick(() => {
+    if (mapElement.value) scrollToElement(mapElement.value)
+  })
 }
 
 const loadUserPoints = (): void => {
@@ -714,12 +736,12 @@ onBeforeUnmount(() => {
     <template v-else>
       <div
         class="map-pane"
-        :class="{ 'map-pane--full': panelHidden }"
+        :class="{ 'map-pane--full': panelHidden, 'map-pane--map-hidden': mapHidden }"
         :style="{ '--map-height': ui.mapHeight }"
       >
-        <div ref="mapElement" class="map-canvas" data-testid="map-canvas" />
+        <div v-show="!mapHidden" ref="mapElement" class="map-canvas" data-testid="map-canvas" />
 
-        <q-banner v-if="!isOnline" dense class="map-offline bg-warning" role="status">
+        <q-banner v-if="!isOnline && !mapHidden" dense class="map-offline bg-warning" role="status">
           <template #avatar>
             <q-icon name="mdi-wifi-off" />
           </template>
@@ -745,6 +767,16 @@ onBeforeUnmount(() => {
             :label="panelHidden ? t('map.showPanel') : t('map.hidePanel')"
             data-testid="map-toggle-panel"
             @click="togglePanel"
+          />
+          <q-btn
+            round
+            outline
+            color="primary"
+            :icon="mapHidden ? 'mdi-eye' : 'mdi-eye-off'"
+            class="map-toolbar__icon"
+            :aria-label="mapHidden ? t('map.showMap') : t('map.hideMap')"
+            data-testid="map-toggle-map"
+            @click="toggleMap"
           />
           <div class="map-toolbar__actions">
             <q-btn
@@ -959,6 +991,17 @@ onBeforeUnmount(() => {
 .map-page--map-only .map-pane {
   height: 100%;
   min-height: 0;
+}
+
+/* Mapa ukryta (#569): zostaje sam pasek narzędzi, lista przejmuje resztę wysokości. */
+.map-pane--map-hidden {
+  height: auto;
+  min-height: 0;
+  padding: 8px;
+}
+
+.map-pane--map-hidden .map-toolbar {
+  position: static;
 }
 
 /* Zaokrąglone rogi jak w panelu admina (MapPointsView `.map-canvas`).
