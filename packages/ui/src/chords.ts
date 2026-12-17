@@ -99,6 +99,38 @@ export const transposeChord = (input: string, semitones: number): string | null 
   return rendererFor(semitones)(chord) || null
 }
 
+export interface FretWindow {
+  fingers: Finger[]
+  barres: Barre[]
+  /** Pierwszy próg widoczny na diagramie (etykieta `svguitar`). */
+  position: number
+}
+
+/**
+ * `svguitar` liczy progi palców i barré od pierwszego progu okna, a `position`
+ * tylko podpisuje diagram. Chwyt sięgający dalej niż `frets` przesuwamy więc tak,
+ * by okno zaczynało się od najniższego użytego progu (#573: C#, G#, D# rysowały
+ * pustą siatkę). Struny puste (0) i wyciszone (x) zostają bez zmian.
+ */
+export const fitFretWindow = (fingers: Finger[], barres: Barre[], frets: number): FretWindow => {
+  const used = [
+    ...fingers.map((finger) => finger[1]).filter((fret): fret is number => typeof fret === 'number' && fret > 0),
+    ...barres.map((barre) => barre.fret),
+  ]
+  if (!used.length || Math.max(...used) <= frets) return { fingers, barres, position: 1 }
+  const position = Math.min(...used)
+  const shift = (fret: number): number => fret - position + 1
+  return {
+    fingers: fingers.map((finger): Finger => {
+      const [string, fret, options] = finger
+      if (typeof fret !== 'number' || fret <= 0) return finger
+      return options === undefined ? [string, shift(fret)] : [string, shift(fret), options]
+    }),
+    barres: barres.map((barre) => ({ ...barre, fret: shift(barre.fret) })),
+    position,
+  }
+}
+
 export interface UkuleleShape {
   /** Palce w formacie `svguitar`: [struna 1-4, próg]. */
   fingers: Finger[]

@@ -83,7 +83,8 @@ async function expectRenderedDiagrams(page: Page): Promise<void> {
   for (let index = 0; index < count; index += 1) {
     const diagram = diagrams.nth(index)
     await expect(diagram).toHaveAttribute('data-chord', /.+/)
-    await expect(diagram.locator('svg path').first()).toBeAttached()
+    // svguitar rysuje palce i barré jako circle/rect z klasami `finger*`/`barre*` (bez `path`).
+    await expect(diagram.locator('svg [class*="finger"], svg [class*="barre"]').first()).toBeAttached()
     const box = await diagram.locator('svg').boundingBox()
     expect(box?.width ?? 0).toBeGreaterThan(0)
   }
