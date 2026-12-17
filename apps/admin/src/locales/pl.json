@@ -13,9 +13,6 @@
     "saved": "Zapisano link",
     "removed": "Usunięto link",
     "deleteTitle": "Usunąć ten link?",
-    "bulkDelete": "Usuń zaznaczone ({count})",
-    "bulkDeleteTitle": "Usunąć zaznaczone linki ({count})?",
-    "bulkProgress": "Przetworzono {done} z {total}…",
     "descriptionError": "Podaj opis (maksymalnie 300 znaków).",
     "urlError": "Podaj poprawny adres linku (http lub https).",
     "requiredHint": "Pola oznaczone * są wymagane."
