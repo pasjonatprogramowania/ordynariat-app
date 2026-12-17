@@ -126,6 +126,11 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/funkcje/zapisane-offline')).toBeUndefined()
   })
 
+  it('zakładka Rejestr zgód usunięta z panelu (ADR-0101)', () => {
+    expect(routes.find((route) => route.name === 'admin-consents')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/zgody')).toBeUndefined()
+  })
+
   it('funkcja urządzenia (msza) przekazuje nazwę funkcji do widoku; tłumacz i asystent usunięte (ADR-0105)', () => {
     expect(routes.find((item) => item.name === 'admin-feature-tlumacz')).toBeUndefined()
     expect(routes.find((item) => item.name === 'admin-feature-asystent')).toBeUndefined()

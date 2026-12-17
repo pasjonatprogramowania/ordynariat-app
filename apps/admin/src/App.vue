@@ -305,11 +305,6 @@ onUnmounted(() => {
             <q-item-section avatar><q-icon name="mdi-key-variant" /></q-item-section>
             <q-item-section>{{ t('nav.loginCode') }}</q-item-section>
           </q-item>
-          <q-item clickable :to="{ name: 'admin-consents' }" data-testid="admin-nav-zgody">
-            <q-item-section avatar><q-icon name="mdi-check-decagram-outline" /></q-item-section>
-            <q-item-section>{{ t('nav.consents') }}</q-item-section>
-            <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
-          </q-item>
           <q-item
             v-if="session.isAdmin"
             clickable

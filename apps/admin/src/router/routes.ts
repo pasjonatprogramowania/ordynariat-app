@@ -134,12 +134,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'users.title', requiresAdmin: true },
   },
   {
-    path: '/zgody',
-    name: 'admin-consents',
-    component: () => import('@/views/ConsentsView.vue'),
-    meta: { titleKey: 'consents.title', requiresAdmin: true, requiresAdminContext: true },
-  },
-  {
     path: '/statystyki',
     name: 'admin-statistics',
     component: () => import('@/views/SystemStatusView.vue'),
