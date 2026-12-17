@@ -54,6 +54,7 @@ declare module '*/scripts/check-bundle-size.mjs' {
 
 declare module '*/tests/lighthouse/report.mjs' {
   export const LCP_REGRESSION_LIMIT: number
+  export const TBT_BUDGET_MS: number
   export const BASELINE_MAX_AGE_DAYS: number
   export function isBaselineFresh(baseline: { measuredAt: string }, now?: Date): boolean
   export function metricsFromLighthouse(report: unknown): {

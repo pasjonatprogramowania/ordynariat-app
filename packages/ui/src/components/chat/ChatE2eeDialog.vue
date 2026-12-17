@@ -11,8 +11,8 @@ import { useClipboard } from '../../composables/useClipboard.js'
 const props = defineProps<{
   /** Kod do jednorazowego pokazania (po konfiguracji lub resecie) — ma pierwszeństwo. */
   recoveryCode: string | null
-  /** `needs_recovery` = nowe urządzenie, trzeba podać kod. */
-  needsRecovery: boolean
+  /** Żądanie użytkownika: `recover` = pole na kod, `reset` = potwierdzenie resetu. Sam stan `needs_recovery` nie otwiera dialogu. */
+  request?: 'recover' | 'reset' | null
   busy?: boolean
   error?: string
 }>()
@@ -21,21 +21,39 @@ const emit = defineEmits<{
   (e: 'ack'): void
   (e: 'recover', code: string): void
   (e: 'reset'): void
+  (e: 'close'): void
 }>()
 
 const dismissed = ref(false)
-const open = computed(() => !dismissed.value && (Boolean(props.recoveryCode) || props.needsRecovery))
 const code = ref('')
-const confirmReset = ref(false)
+const confirmReset = ref(props.request === 'reset')
 const copied = ref(false)
 
-// Nowy kod albo koniec stanu recovery ma znowu pokazać dialog.
+const open = computed(
+  () => !dismissed.value && (Boolean(props.recoveryCode) || props.request != null || confirmReset.value),
+)
+
+// Nowe żądanie (albo nowy kod) ma znowu pokazać dialog, także po wcześniejszym „Później".
 watch(
-  () => [props.recoveryCode, props.needsRecovery] as const,
-  ([recoveryCode, needsRecovery]) => {
-    if (recoveryCode || !needsRecovery) dismissed.value = false
+  () => [props.recoveryCode, props.request] as const,
+  ([recoveryCode, request]) => {
+    dismissed.value = false
+    if (recoveryCode) confirmReset.value = false
+    if (request) confirmReset.value = request === 'reset'
   },
 )
+
+const close = (): void => {
+  dismissed.value = true
+  confirmReset.value = false
+  emit('close')
+}
+
+const backFromReset = (): void => {
+  // Potwierdzenie otwarte z paska w pokoju wraca do paska; z „Nie mam kodu" do wpisania kodu.
+  if (props.request === 'reset') close()
+  else confirmReset.value = false
+}
 
 const { copy: copyToClipboard } = useClipboard()
 
@@ -138,7 +156,7 @@ const copy = async (): Promise<void> => {
             class="full-width"
             style="min-height: 44px"
             data-testid="e2ee-later"
-            @click="dismissed = true"
+            @click="close"
           />
         </QCardActions>
       </template>
@@ -152,7 +170,7 @@ const copy = async (): Promise<void> => {
           </p>
         </QCardSection>
         <QCardActions align="between" class="q-pa-md">
-          <QBtn flat no-caps label="Wróć" style="min-height: 44px" @click="confirmReset = false" />
+          <QBtn flat no-caps label="Wróć" style="min-height: 44px" @click="backFromReset" />
           <QBtn
             color="negative"
             unelevated

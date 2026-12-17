@@ -158,6 +158,11 @@
     "locationDenied": "Dostęp do lokalizacji został zablokowany",
     "hidePanel": "Ukryj listę",
     "showPanel": "Pokaż listę",
+    "hideMap": "Ukryj mapę",
+    "showMap": "Pokaż mapę",
+    "searchPoints": "Szukaj punktów na mapie",
+    "noSearchResultsTitle": "Brak wyników wyszukiwania",
+    "noSearchResultsHint": "Żaden punkt nie pasuje do wpisanej frazy. Zmień frazę albo wyczyść pole.",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {
@@ -470,6 +475,11 @@
     "emptySearch": "Brak rozmów pasujących do wyszukiwania.",
     "emptyMentions": "Brak nowych wzmianek i odpowiedzi.",
     "offlineBanner": "Jesteś offline — wiadomości wyślesz po powrocie sieci.",
+    "e2ee": {
+      "recoveryUnavailable": "Historia szyfrowana jest niedostępna na tym urządzeniu.",
+      "recover": "Przywróć kodem",
+      "reset": "Zacznij od nowa"
+    },
     "roomMenu": "Opcje pokoju",
     "attach": "Załącz plik",
     "send": "Wyślij",

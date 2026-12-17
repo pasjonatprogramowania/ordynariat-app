@@ -49,16 +49,17 @@
 
 ## 4. Mapa
 
-| ID   | Kroki                       | Oczekiwany wynik                                                     |
-| ---- | --------------------------- | -------------------------------------------------------------------- |
-| M-01 | Otwórz `/mapa` dla Lourdes  | Markery MDI (bez zepsutych PNG), brak linii łączącej punkty          |
-| M-02 | Wyłącz kategorię „Parking”  | Liczba markerów spada o 4; `aria-pressed=false`                      |
-| M-03 | Kliknij „Dopasuj mapę”      | Widok obejmuje widoczne punkty z paddingiem                          |
-| M-04 | Kliknij „Ukryj listę”       | Lista znika, mapa rośnie; „Pokaż listę” przywraca                    |
-| M-05 | Kliknij marker              | Popup z nazwą, opisem i linkiem do nawigacji; HTML z API escapowany  |
-| M-06 | Zezwól/odmów geolokalizacji | Punkt „Moja lokalizacja” albo czytelny komunikat błędu               |
-| M-07 | Offline                     | Kafelki nie są cache'owane; widoczny komunikat, lista punktów działa |
-| M-08 | 360×640                     | Filtry przewijalne, przyciski min. 44 px, brak poziomego scrolla     |
+| ID   | Kroki                                  | Oczekiwany wynik                                                                                                     |
+| ---- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| M-01 | Otwórz `/mapa` dla Lourdes             | Markery MDI (bez zepsutych PNG), brak linii łączącej punkty                                                          |
+| M-02 | Wyłącz kategorię „Parking”             | Liczba markerów spada o 4; `aria-pressed=false`                                                                      |
+| M-03 | Kliknij „Dopasuj mapę”                 | Widok obejmuje widoczne punkty z paddingiem                                                                          |
+| M-04 | Kliknij „Ukryj listę”, potem ikonę oka | Lista znika i mapa rośnie; ukrycie mapy zostawia listę i pasek; oba panele nigdy nie znikają naraz                   |
+| M-05 | Kliknij marker                         | Popup z nazwą, opisem i linkiem do nawigacji; HTML z API escapowany                                                  |
+| M-06 | Zezwól/odmów geolokalizacji            | Punkt „Moja lokalizacja” albo czytelny komunikat błędu                                                               |
+| M-07 | Offline                                | Kafelki nie są cache'owane; widoczny komunikat, lista punktów działa                                                 |
+| M-08 | 360×640                                | Filtry przewijalne, przyciski min. 44 px, brak poziomego scrolla                                                     |
+| M-09 | Wpisz frazę w wyszukiwarkę             | Lista filtruje bez wielkości liter i diakrytyków; wyczyszczenie przywraca pełną listę; brak trafień ma czytelny stan |
 
 ## 5. Admin — pielgrzymki
 

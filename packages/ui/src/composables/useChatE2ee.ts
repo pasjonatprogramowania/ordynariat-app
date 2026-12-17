@@ -7,6 +7,8 @@ import { ref } from 'vue'
 
 export type E2eeIdentityState = 'ready' | 'needs_setup' | 'needs_recovery' | 'unavailable'
 export type E2eeRoomState = 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
+/** Żądanie użytkownika otwarcia dialogu: wpisanie kodu albo potwierdzenie resetu. */
+export type E2eeRecoveryRequest = 'recover' | 'reset' | null
 
 export interface E2eeEngine {
   init(): Promise<E2eeIdentityState>
@@ -25,6 +27,7 @@ export const useChatE2ee = (
 ) => {
   const identity = ref<E2eeIdentityState | 'unknown'>('unknown')
   const recoveryCode = ref<string | null>(null)
+  const recoveryRequest = ref<E2eeRecoveryRequest>(null)
   const roomState = ref<Record<string, E2eeRoomState>>({})
   const busy = ref(false)
   const error = ref('')
@@ -102,6 +105,7 @@ export const useChatE2ee = (
       async () => {
         await getEngine()!.recover(code)
         identity.value = 'ready'
+        recoveryRequest.value = null
       },
       (e) => {
         const code = (e as { code?: string } | null)?.code
@@ -117,10 +121,24 @@ export const useChatE2ee = (
       async () => {
         recoveryCode.value = (await getEngine()!.resetIdentity()).recoveryCode
         identity.value = 'ready'
+        recoveryRequest.value = null
         roomState.value = {}
       },
       () => 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.',
     )
+
+  /** Dialog przywracania otwiera wyłącznie żądanie użytkownika (albo świeżo utworzony kod). */
+  const requestRecovery = (): void => {
+    recoveryRequest.value = 'recover'
+  }
+
+  const requestReset = (): void => {
+    recoveryRequest.value = 'reset'
+  }
+
+  const closeRecoveryDialog = (): void => {
+    recoveryRequest.value = null
+  }
 
   const ackRecoveryCode = (): void => {
     recoveryCode.value = null
@@ -130,7 +148,9 @@ export const useChatE2ee = (
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
     identity.value = 'unknown'
-    recoveryCode.value = null
+    // Kod zostaje: mógł powstać poza widokiem z dialogiem i czeka na pierwsze pokazanie.
+    // Czyści go tylko ackRecoveryCode (nigdy nie jest zapisywany w storage).
+    recoveryRequest.value = null
     roomState.value = {}
     error.value = ''
   }
@@ -138,12 +158,16 @@ export const useChatE2ee = (
   return {
     identity,
     recoveryCode,
+    recoveryRequest,
     roomState,
     busy,
     error,
     ensureRoom,
     recover,
     resetIdentity,
+    requestRecovery,
+    requestReset,
+    closeRecoveryDialog,
     ackRecoveryCode,
     reset,
   }
