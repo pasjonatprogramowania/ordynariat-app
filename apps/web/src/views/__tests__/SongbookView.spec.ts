@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import {
   QBanner,
@@ -20,6 +22,12 @@ import type { Paginated, Result, Song } from '@ordynariat/shared'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import i18n from '@/i18n'
 import SongbookView from '../SongbookView.vue'
+
+/** Styl globalny żyje poza projektem web - ścieżka zależy od katalogu uruchomienia. */
+const surfacesCssPath = [
+  resolve(process.cwd(), 'packages/ui/src/styles/quasar-surfaces.css'),
+  resolve(process.cwd(), '../../packages/ui/src/styles/quasar-surfaces.css'),
+].find((path) => existsSync(path))
 
 const { repos } = vi.hoisted(() => ({
   repos: {
@@ -194,5 +202,24 @@ describe('SongbookView', () => {
 
     expect(wrapper.text()).toContain('Bm Em')
     expect(wrapper.text()).not.toContain('G4-3')
+  })
+
+  it('X czyszczenia w wyszukiwarce jest mniejszy, a cel dotykowy zostaje 44×44 (issue #573)', async () => {
+    const wrapper = await mountSongbook()
+    await flushPromises()
+    await wrapper.get('input').setValue('barka')
+    await flushPromises()
+
+    expect(wrapper.get('.utd-search-field').exists()).toBe(true)
+    expect(wrapper.get('.utd-search-field .q-field__focusable-action').exists()).toBe(true)
+
+    const css = readFileSync(surfacesCssPath ?? '', 'utf8')
+    // Ikona 16 px zamiast 24 px, ale 44×44 px obszaru dotyku zostaje (AGENTS § 14).
+    expect(css).toMatch(
+      /\.utd-search-field\s+\.q-field__focusable-action\s*\{[^}]*font-size:\s*var\(--fs-md\)/,
+    )
+    expect(css).toMatch(
+      /\.q-field:not\(\.q-field--dense\)\s+\.q-field__focusable-action\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/,
+    )
   })
 })
