@@ -87,13 +87,13 @@ const isSvgFile = (file: File): boolean =>
 
 /**
  * Walidacja pliku przed wysyłką. Zwraca klucz i18n błędu
- * (`news.*` albo `documents.*`) albo `null`, gdy plik jest poprawny.
+ * (`news.*`, `documents.*` albo `plan.*`) albo `null`, gdy plik jest poprawny.
  * Odrzuca SVG (XSS) oraz pilnuje mniejszych limitów kolekcji `news`.
  */
 export const attachmentError = (
   file: File,
   kind: AttachmentKind,
-  scope: 'news' | 'documents' = 'news',
+  scope: 'news' | 'documents' | 'plan' = 'news',
 ): string | null => {
   const maxBytes = kind === 'document' && scope === 'news' ? NEWS_FILE_MAX_BYTES : ATTACHMENT_MAX_BYTES[kind]
   if (file.size > maxBytes) {

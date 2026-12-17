@@ -148,6 +148,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0099](0099-tryb-rozmowy-stt-w-chmurze.md) | Tryb rozmowy na żywo ze STT w chmurze (Cloudflare Whisper) | Zatwierdzony | 2026-12-15 |
 | [0100](0100-zakres-budzetow-bramki-lighthouse.md) | Zakres budżetów bramki Lighthouse: fonty, obrazy i panel admina | Proponowany | 2026-12-15 |
 | [0101](0101-usuniecie-rejestru-zgod.md) | Usunięcie rejestru zgód i minimalne pokazywanie zgód (wariant A) | Proponowany | 2026-12-17 |
+| [0102](0102-zdjecie-w-planie.md) | Zdjęcie wydarzenia w planie pielgrzymki | Proponowany | 2026-12-17 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

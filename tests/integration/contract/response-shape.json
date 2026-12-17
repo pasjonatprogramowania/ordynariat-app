@@ -66,6 +66,7 @@
     "lat": "number",
     "lng": "number",
     "description": "string|null",
+    "image": "string",
     "tips": "string[]",
     "groups": "string[]",
     "contact_name": "string|null",
