@@ -19,6 +19,7 @@
     "endDate": "Podaj datę zakończenia",
     "firstName": "Podaj imię",
     "healthNotes": "Informacje o zdrowiu (maksymalnie 1000 znaków)",
+    "image": "Wybierz zdjęcie (maksymalnie 5 MB, JPG/PNG/WEBP/GIF)",
     "lastName": "Podaj nazwisko",
     "lat": "Podaj szerokość geograficzną",
     "leaderName": "Podaj imię i nazwisko prowadzącego",

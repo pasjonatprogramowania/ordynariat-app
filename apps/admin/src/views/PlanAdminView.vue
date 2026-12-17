@@ -9,10 +9,12 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { Group, PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import { COLLECTIONS } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
 import PilgrimPlanPreview from '@ordynariat/ui/PilgrimPlanPreview.vue'
 import ReorderList, { type ReorderItem } from '@ordynariat/ui/ReorderList.vue'
 import { useAdminContextStore } from '@/stores/adminContext'
-import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -86,6 +88,25 @@ const allPublished = computed(() => days.value.length > 0 && days.value.every((d
 
 const eventsCount = computed(() => events.value.length)
 
+/** Token plików chronionych dla miniaturek zdjęć planu (ADR-0102). */
+const fileToken = ref('')
+const fileTokenReady = ref(false)
+const refreshFileToken = async (): Promise<void> => {
+  fileTokenReady.value = false
+  if (!events.value.some((event) => event.image)) {
+    fileToken.value = ''
+    fileTokenReady.value = true
+    return
+  }
+  fileToken.value = await adminClient.ensureFileToken().catch(() => '')
+  fileTokenReady.value = true
+}
+/** Adres zdjęcia wydarzenia w panelu; brak pliku = brak adresu (brak ramki). */
+const eventImageUrl = (event: PilgrimageEvent): string =>
+  event.image && fileTokenReady.value
+    ? buildFileUrl(adminClient.url, COLLECTIONS.events, event.id, event.image, fileToken.value)
+    : ''
+
 const eventsOf = (dayId: string): PilgrimageEvent[] => {
   const list = eventsByDay.value.get(dayId) ?? []
   if (!groupFilter.value) return list
@@ -114,6 +135,7 @@ const fetchAll = async (silent = false): Promise<void> => {
       return
     }
     events.value = eventsResult.data
+    void refreshFileToken()
   } finally {
     if (!silent) loading.value = false
   }
@@ -439,13 +461,26 @@ useRefreshOnResume(() => {
             @move="(id: string, toIndex: number) => onMoveEvent(day.id, id, toIndex)"
           >
             <template #default="{ item }">
-              <div :data-testid="`admin-plan-event-${item.id}`">
-                <q-item-label>{{ item.title }}</q-item-label>
-                <q-item-label caption>
-                  {{ t(`plan.eventTypes.${item.type}`) }} · {{ formatDateTime(item.startsAt)
-                  }}<span v-if="item.endsAt"> – {{ formatDateTime(item.endsAt) }}</span>
-                </q-item-label>
-                <q-item-label v-if="item.placeName" caption>{{ item.placeName }}</q-item-label>
+              <div :data-testid="`admin-plan-event-${item.id}`" class="row items-start no-wrap q-gutter-sm">
+                <q-img
+                  v-if="eventImageUrl(item)"
+                  :src="eventImageUrl(item)"
+                  :alt="item.title"
+                  width="56px"
+                  height="56px"
+                  fit="cover"
+                  class="rounded-borders"
+                  loading="lazy"
+                  data-testid="admin-plan-event-image"
+                />
+                <div class="col">
+                  <q-item-label>{{ item.title }}</q-item-label>
+                  <q-item-label caption>
+                    {{ t(`plan.eventTypes.${item.type}`) }} · {{ formatDateTime(item.startsAt)
+                    }}<span v-if="item.endsAt"> – {{ formatDateTime(item.endsAt) }}</span>
+                  </q-item-label>
+                  <q-item-label v-if="item.placeName" caption>{{ item.placeName }}</q-item-label>
+                </div>
               </div>
             </template>
             <template v-if="canEdit" #actions="{ item }">
@@ -635,6 +670,7 @@ useRefreshOnResume(() => {
         :pilgrimage-name="context.active?.name || ''"
         :loading="loading"
         :empty-title="t('plan.empty')"
+        :event-image-url="eventImageUrl"
       />
     </template>
   </div>

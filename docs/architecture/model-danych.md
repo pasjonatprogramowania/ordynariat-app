@@ -307,6 +307,7 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 | `lat` | number | nie | |
 | `lng` | number | nie | |
 | `description` | text | nie | |
+| `image` | file | nie | zdjęcie wydarzenia (ADR-0102): max 1, 5 MB, JPEG/PNG/WEBP/GIF, `protected` |
 | `tips` | json | nie | tablica stringów |
 | `groups` | relation (multi) → `groups` | nie | dla kogo jest to wydarzenie; puste = dla wszystkich. Reguła sprawdza grupy dnia i grupy wydarzenia (ADR-0104) |
 | `contact_name` | text | nie | |
@@ -548,7 +549,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji f500411 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji fc83706f 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -784,6 +785,7 @@ erDiagram
         text description
         date ends_at
         relation groups "-> groups"
+        file image
         number lat
         number lng
         relation pilgrimage "-> pilgrimages"
@@ -1369,6 +1371,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | events.description | text | nie | brak danych osobowych |
 | events.ends_at | date | nie | brak danych osobowych |
 | events.groups | relation | nie | brak danych osobowych |
+| events.image | file | nie | brak danych osobowych |
 | events.lat | number | nie | brak danych osobowych |
 | events.lng | number | nie | brak danych osobowych |
 | events.pilgrimage | relation | nie | brak danych osobowych |

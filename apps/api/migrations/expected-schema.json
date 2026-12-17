@@ -470,6 +470,7 @@
         "description": "text",
         "ends_at": "date",
         "groups": "relation",
+        "image": "file",
         "lat": "number",
         "lng": "number",
         "pilgrimage": "relation",

@@ -337,6 +337,7 @@ export const eventFormSchema = z.object({
   lat: z.number().optional(),
   lng: z.number().optional(),
   description: optionalText(20000, 'validation.description'),
+  image: optionalText(512, 'validation.image'),
   tips: z.array(z.string()).optional(),
   groups: z.array(z.string()).optional(),
   contactName: optionalText(120, 'validation.name'),

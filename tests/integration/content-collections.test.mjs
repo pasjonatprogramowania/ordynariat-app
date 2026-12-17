@@ -100,6 +100,7 @@ test('content — pięć kolekcji z kompletem pól (B-04)', async () => {
     'lat',
     'lng',
     'description',
+    'image',
     'tips',
     'groups',
     'contact_name',
