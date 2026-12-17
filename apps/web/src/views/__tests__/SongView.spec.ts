@@ -105,6 +105,16 @@ async function mountSongView(slug = song.slug, setup?: () => void) {
 
 const byTestId = (id: string): HTMLElement | null => document.body.querySelector(`[data-testid="${id}"]`)
 
+/** Źródło widoku - testy działają z katalogu repo i z apps/web. */
+const songViewSource = [
+  resolve(process.cwd(), 'apps/web/src/views/SongView.vue'),
+  resolve(process.cwd(), 'src/views/SongView.vue'),
+].find((path) => existsSync(path))
+const songViewStyles =
+  (songViewSource ? readFileSync(songViewSource, 'utf8') : '')
+    .split('<style scoped>')[1]
+    ?.replace(/\/\*[\s\S]*?\*\//g, '') ?? ''
+
 describe('SongView', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -416,5 +426,16 @@ describe('SongView', () => {
 
     expect(wrapper.text()).not.toContain('Testowa pieśń')
     expect(wrapper.findComponent(EmptyState).exists()).toBe(true)
+  })
+
+  it('na telefonie ikony przycisków rosną o 20% (issue #573)', async () => {
+    const { wrapper } = await mountSongView()
+
+    expect(wrapper.get('.utd-song-view').exists()).toBe(true)
+    expect(songViewStyles).toMatch(/@media \(max-width: 599\.98px\)/)
+    // 1.715em to domyślny rozmiar ikony Quasara w q-btn; 1.2 = +20%.
+    expect(songViewStyles).toMatch(
+      /\.utd-song-view[^{]*\.q-btn \.q-icon[^{]*\{[^}]*font-size:\s*calc\(1\.715em \* 1\.2\)/,
+    )
   })
 })
