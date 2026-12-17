@@ -16,6 +16,8 @@ import type { MapRoute } from '@ordynariat/shared'
 import {
   MAP_COLORS,
   MAP_GEOLOCATION_OPTIONS,
+  matchesSearchText,
+  normalizeSearchTerm,
   OSM_ATTRIBUTION,
   OSM_HOME_URL,
   OSM_MAX_ZOOM,
@@ -301,6 +303,20 @@ const listEntries = computed(() => {
     }
   }
   return entries
+})
+
+/** Fraza z pola wyszukiwarki; „wyczyść" (null) znaczy puste pole (#569). */
+const searchQuery = ref('')
+const onSearchInput = (value: string | number | null): void => {
+  searchQuery.value = value === null ? '' : String(value)
+}
+
+/** Lista punktów po frazie - nazwa i opis, bez wielkości liter i diakrytyków. */
+const filteredEntries = computed(() => {
+  if (!normalizeSearchTerm(searchQuery.value)) return listEntries.value
+  return listEntries.value.filter((entry) =>
+    matchesSearchText([entry.name, entry.description ?? ''], searchQuery.value),
+  )
 })
 
 const toggleCategory = (key: string): void => {
@@ -772,7 +788,7 @@ onBeforeUnmount(() => {
             round
             outline
             color="primary"
-            :icon="mapHidden ? 'mdi-eye' : 'mdi-eye-off'"
+            :icon="mapHidden ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
             class="map-toolbar__icon"
             :aria-label="mapHidden ? t('map.showMap') : t('map.hideMap')"
             data-testid="map-toggle-map"
@@ -855,6 +871,18 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="!panelHidden" class="map-list" data-testid="map-list">
+        <q-input
+          :model-value="searchQuery"
+          :label="t('map.searchPoints')"
+          outlined
+          clearable
+          clear-icon="mdi-close"
+          class="map-search"
+          data-testid="map-search"
+          @update:model-value="onSearchInput"
+        >
+          <template #prepend><q-icon name="mdi-magnify" /></template>
+        </q-input>
         <h2 class="text-subtitle1 q-mb-sm q-mt-none">{{ t('map.pointsOnMap', 'Punkty na mapie') }}</h2>
         <div class="map-list-scroll" data-testid="map-list-scroll">
           <q-banner
@@ -900,8 +928,15 @@ onBeforeUnmount(() => {
             @action="retryLoad"
           />
 
-          <q-list v-if="listEntries.length" bordered separator role="none">
-            <q-item v-for="entry in listEntries" :key="entry.id">
+          <EmptyState
+            v-else-if="listEntries.length && !filteredEntries.length"
+            icon="mdi-magnify-close"
+            :title="t('map.noSearchResultsTitle')"
+            :description="t('map.noSearchResultsHint')"
+          />
+
+          <q-list v-if="filteredEntries.length" bordered separator role="none">
+            <q-item v-for="entry in filteredEntries" :key="entry.id">
               <q-item-section avatar>
                 <q-icon
                   :name="
@@ -1096,6 +1131,11 @@ onBeforeUnmount(() => {
   flex: none;
   margin: 0 0 8px;
   font-size: var(--fs-lg);
+}
+
+.map-search {
+  flex: none;
+  margin-bottom: 8px;
 }
 
 .map-list-scroll {

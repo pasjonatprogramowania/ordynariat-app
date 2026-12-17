@@ -113,8 +113,9 @@ Mapa pokazuje trasę pielgrzymki i punkty na niej. Zakładka wymaga logowania.
 
 1. Dotknij „Mapa” na dolnym pasku.
 2. Wybierz kategorie punktów: „Parkingi”, „Sklepy”, „Restauracje”, „Punkty”, „Atrakcje”, „Noclegi”, „Sanktuaria”, „Miasta”, „Start” albo „Inne”.
-3. Przyciskiem „Ukryj listę” albo „Pokaż listę” chowasz i pokazujesz listę punktów.
-4. Przycisk „Lokalizacja” pokazuje, gdzie jesteś. Telefon zapyta o zgodę na lokalizację.
+3. Przyciskiem „Ukryj listę” albo „Pokaż listę” chowasz i pokazujesz listę punktów. Ikona oka ukrywa i pokazuje samą mapę - nigdy nie znikają mapa i lista jednocześnie.
+4. Pole „Szukaj punktów na mapie” filtruje listę po nazwie i opisie, bez względu na wielkość liter i polskie znaki. Wyczyszczenie pola przywraca pełną listę.
+5. Przycisk „Lokalizacja” pokazuje, gdzie jesteś. Telefon zapyta o zgodę na lokalizację.
 
 ### Lista dodanych punktów
 

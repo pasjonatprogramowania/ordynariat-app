@@ -107,6 +107,7 @@ test.describe('Audyt mobile: mapa i ustawienia (#366)', () => {
       await expect(page.getByTestId('map-canvas')).toBeVisible()
       await expect(page.getByTestId('map-toggle-panel')).toBeVisible()
       await expect(page.getByTestId('map-toggle-map')).toBeVisible()
+      await expect(page.getByTestId('map-search')).toBeVisible()
       // Pasek sterowania jednym wierszem - środki przycisków na jednej osi pionowej (#569).
       const rowCenters = await page.locator('.map-toolbar .q-btn').evaluateAll((buttons) =>
         buttons.map((button) => {

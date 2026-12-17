@@ -162,6 +162,9 @@
     "showPanel": "Pokaż listę",
     "hideMap": "Ukryj mapę",
     "showMap": "Pokaż mapę",
+    "searchPoints": "Szukaj punktów na mapie",
+    "noSearchResultsTitle": "Brak wyników wyszukiwania",
+    "noSearchResultsHint": "Żaden punkt nie pasuje do wpisanej frazy. Zmień frazę albo wyczyść pole.",
     "showOnMap": "Pokaż na mapie",
     "cluster": "{count} punktów w tym miejscu — przybliż",
     "categories": {

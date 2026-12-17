@@ -11,6 +11,7 @@ import {
   QBtn,
   QChip,
   QIcon,
+  QInput,
   QItem,
   QItemLabel,
   QItemSection,
@@ -119,6 +120,7 @@ vi.mock('leaflet', () => {
     bindPopup: vi.fn(function (this: unknown) {
       return this
     }),
+    on: vi.fn(),
   })
   return {
     default: {
@@ -150,7 +152,19 @@ async function mountMap() {
   const wrapper = mount(MapView, {
     global: {
       plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QChip, QIcon, QItem, QItemLabel, QItemSection, QList, QMenu, QScrollArea },
+      components: {
+        QBanner,
+        QBtn,
+        QChip,
+        QIcon,
+        QInput,
+        QItem,
+        QItemLabel,
+        QItemSection,
+        QList,
+        QMenu,
+        QScrollArea,
+      },
     },
   })
   await flushPromises()
@@ -439,6 +453,50 @@ describe('MapView - ukrywanie mapy i listy (#569)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('MapView - wyszukiwarka punktów (#569)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    leaflet.map.mockClear()
+    leaflet.maps.length = 0
+    proxies.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', name: 'Pielgrzymka A' }
+    state.library.events = []
+    state.library.loading = false
+    state.library.error = null
+    state.library.mapPoints = [
+      { id: 'p1', name: 'Sanktuarium Jasna Góra', lat: 50.8, lng: 19.1, category: 'sanktuarium' },
+      { id: 'p2', name: 'Parking przy rynku', lat: 52.2, lng: 21.1, category: 'parking' },
+    ]
+  })
+
+  it('filtruje listę po frazie bez wielkości liter i polskich znaków', async () => {
+    const wrapper = await mountMap()
+    const input = wrapper.find('input[data-testid="map-search"]')
+
+    await input.setValue('JASNA GORA')
+    const items = wrapper.findAll('.q-list .q-item')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.text()).toContain('Sanktuarium Jasna Góra')
+
+    await input.setValue('parking')
+    expect(wrapper.findAll('.q-list .q-item')).toHaveLength(1)
+
+    await input.setValue('')
+    expect(wrapper.findAll('.q-list .q-item')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('pusty wynik wyszukiwania ma czytelny stan zamiast pustej listy', async () => {
+    const wrapper = await mountMap()
+
+    await wrapper.find('input[data-testid="map-search"]').setValue('nie ma takiego punktu')
+
+    expect(wrapper.find('.q-list').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Brak wyników wyszukiwania')
+    wrapper.unmount()
   })
 })
 
