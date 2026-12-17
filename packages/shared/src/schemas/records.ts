@@ -212,6 +212,7 @@ export const eventRecordSchema = z.object({
   lat: optionalNumber,
   lng: optionalNumber,
   description: optionalText(20000),
+  image: optionalText(512),
   tips: stringList.nullable().optional(),
   groups: stringList.nullable().optional(),
   contact_name: optionalText(120),
