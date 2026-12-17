@@ -1,0 +1,66 @@
+// ADR-0099 (#577): migracja 1751010500 usuwa akcje zgód ze słownika
+// `access_logs.action`, a `down` je przywraca. Test działa na własnym,
+// czystym katalogu danych w `.tmp-tests` (Windows + PocketBase nie otwiera
+// bazy w katalogu systemowym). Bez binarki PocketBase test jest pomijany.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const MIGRATIONS_DIR = join(ROOT, 'apps', 'api', 'migrations')
+const PB_BIN =
+  process.env.PB_BIN || join(ROOT, process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase')
+const HAS_PB = existsSync(PB_BIN)
+
+const REMOVED = ['export_consents', 'create_consent']
+
+function migrate(dataDir, direction) {
+  const args = ['migrate', direction]
+  if (direction === 'down') args.push('1')
+  args.push('--dev=false', `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`)
+  const result = spawnSync(PB_BIN, args, { encoding: 'utf8' })
+  assert.equal(result.status, 0, `${PB_BIN} ${args.join(' ')}\n${result.stdout}\n${result.stderr}`)
+}
+
+const readActions = (dataDir) => {
+  const db = new DatabaseSync(join(dataDir, 'data.db'))
+  try {
+    const row = db.prepare("SELECT fields FROM _collections WHERE name = 'access_logs'").get()
+    assert.ok(row, 'brak kolekcji access_logs w bazie')
+    const fields = JSON.parse(String(row.fields))
+    const action = fields.find((field) => field.name === 'action')
+    assert.ok(action, 'brak pola action')
+    return action.values ?? []
+  } finally {
+    db.close()
+  }
+}
+
+test(
+  'migracja akcji zgód: up usuwa, down przywraca, ponowny up jest idempotentny',
+  { skip: HAS_PB ? false : 'brak binarki PocketBase (PB_BIN)' },
+  () => {
+    mkdirSync(join(ROOT, '.tmp-tests'), { recursive: true })
+    const dataDir = mkdtempSync(join(ROOT, '.tmp-tests', 'ordynariat-migration-'))
+    try {
+      migrate(dataDir, 'up')
+      const afterUp = readActions(dataDir)
+      for (const value of REMOVED) assert.ok(!afterUp.includes(value), `up nie usunął ${value}`)
+      assert.ok(afterUp.includes('request_deletion'), 'up usunął niezwiązaną akcję')
+
+      migrate(dataDir, 'down')
+      const afterDown = readActions(dataDir)
+      for (const value of REMOVED) assert.ok(afterDown.includes(value), `down nie przywrócił ${value}`)
+
+      migrate(dataDir, 'up')
+      const afterSecondUp = readActions(dataDir)
+      for (const value of REMOVED) assert.ok(!afterSecondUp.includes(value), `ponowny up: ${value}`)
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  },
+)

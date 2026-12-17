@@ -58,7 +58,6 @@ test('userdata — indeksy i wartości select (B-05)', async () => {
     'export_participants',
     'export_own_data',
     'delete_data',
-    'export_consents',
     'access_log.view',
   ]) {
     assert.ok(actions.includes(expected), `brak akcji ${expected}`)
