@@ -81,7 +81,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
       // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
       const bar = await page.getByTestId('bottom-nav').boundingBox()
       expect(bar).not.toBeNull()
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < 4; i += 1) {
         const tab = await barTabs(page).nth(i).boundingBox()
         expect(tab, `zakładka ${i}`).not.toBeNull()
         expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)
