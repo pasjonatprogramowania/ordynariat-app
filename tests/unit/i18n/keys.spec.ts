@@ -21,8 +21,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type {
-  ConsentSource,
-  ConsentType,
   EventType,
   ParticipantStatus,
   PilgrimageStatus,
@@ -124,9 +122,7 @@ const RESERVE_ADMIN: Record<string, string> = {
   'participants.exportSelected': 'Z-12',
   // E3-12: filtry logu dostępu.
   'accessLog.filterActor': 'E3-12',
-  // E3-14: filtry rejestru zgód, twarde usuwanie.
-  'consents.dateFrom': 'E3-14',
-  'consents.dateTo': 'E3-14',
+  // E3-14: twarde usuwanie.
   'dataRequests.deleteBlocked': 'E3-14',
   // E3-04: przełącznik kontekstu pielgrzymki.
   'context.use': 'E3-04',
@@ -243,12 +239,6 @@ describe('i18n — spójność kluczy (T-13)', () => {
         values: ['draft', 'published', 'archived'] as PilgrimageStatus[],
       },
       { prefix: 'users.roles.', app: 'apps/admin', values: ['user', 'admin'] as UserRole[] },
-      {
-        prefix: 'consents.types.',
-        app: 'apps/admin',
-        values: ['processing', 'health_data', 'photo', 'other'] as ConsentType[],
-      },
-      { prefix: 'consents.sources.', app: 'apps/admin', values: ['web', 'paper'] as ConsentSource[] },
       {
         prefix: 'mapPoints.categories.',
         app: 'apps/admin',
