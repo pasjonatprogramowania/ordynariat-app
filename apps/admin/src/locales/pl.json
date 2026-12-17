@@ -202,6 +202,7 @@
     "created": "Zapisano",
     "actions": "Akcje",
     "noGroup": "bez grupy",
+    "importUnknownGroup": "Nieznana grupa: {name}. Utwórz ją najpierw albo popraw nazwę w pliku.",
     "error": "Nie udało się wczytać uczestników.",
     "keptPrevious": "Pokazujemy poprzednie dane.",
     "statusLabel": {

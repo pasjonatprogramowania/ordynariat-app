@@ -1248,6 +1248,8 @@ export class ParticipantsRepository extends BaseRepository {
     input: {
       pilgrimageId: string
       userId?: string
+      /** Grupa z tej samej pielgrzymki (G2, #582; import po nazwie grupy). */
+      groupId?: string
       firstName: string
       lastName: string
       email: string

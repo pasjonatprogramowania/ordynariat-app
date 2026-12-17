@@ -290,6 +290,7 @@ describe('ParticipantsView - import CSV', () => {
       'militaryUnit',
       'rank',
       'position',
+      'group',
     ])
     expect(dialog.props('templateFilename')).toMatch(/\.csv$/)
     wrapper.unmount()
@@ -335,6 +336,30 @@ describe('ParticipantsView - import CSV', () => {
     await dialog.vm.$emit('imported', 1)
     await flushPromises()
     expect(repos.participants.listPage.mock.calls.length).toBeGreaterThan(callsBefore)
+    wrapper.unmount()
+  })
+
+  it('G2: kolumna Grupa przypisuje uczestnika po nazwie grupy', async () => {
+    repos.groups.list.mockResolvedValue({
+      ok: true,
+      data: [{ id: 'grp1', name: 'Grupa A' }],
+    })
+    const wrapper = await mountParticipants()
+    const dialog = wrapper.findComponent(ImportDialog)
+    const importRow = dialog.props('importRow') as (row: Record<string, string>) => Promise<{ ok: boolean }>
+    const result = await importRow({ ...goodRow, group: 'grupa a' })
+    expect(result.ok).toBe(true)
+    expect(repos.participants.create).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'grp1' }))
+    wrapper.unmount()
+  })
+
+  it('G2: nieznana grupa to błąd wiersza z czytelnym komunikatem', async () => {
+    const wrapper = await mountParticipants()
+    const validateRow = wrapper.findComponent(ImportDialog).props('validateRow') as (
+      row: Record<string, string>,
+    ) => string | null
+    const message = validateRow({ ...goodRow, group: 'Nie ma takiej' })
+    expect(message).toContain('Nie ma takiej')
     wrapper.unmount()
   })
 })

@@ -344,6 +344,7 @@ export const toParticipant = (record: unknown): Result<Participant> => {
 export const toRawParticipant = (participant: {
   pilgrimageId?: string
   userId?: string
+  groupId?: string
   firstName?: string
   lastName?: string
   email?: string
@@ -366,6 +367,7 @@ export const toRawParticipant = (participant: {
   compact({
     pilgrimage: participant.pilgrimageId,
     user: participant.userId,
+    group: participant.groupId,
     first_name: participant.firstName,
     last_name: participant.lastName,
     email: participant.email,
