@@ -434,6 +434,7 @@ export const newsRecordSchema = z.object({
   author_role: optionalText(120),
   author_phone: optionalText(40),
   sort_order: optionalNumber,
+  groups: z.array(z.string()).optional().nullable(),
   created: optionalText(64),
   updated: optionalText(64),
 })

@@ -10,7 +10,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
-import type { NewsItem } from '@ordynariat/shared'
+import type { Group, NewsItem } from '@ordynariat/shared'
 import { COLLECTIONS, apiBaseForPage, newsFormSchema } from '@ordynariat/shared'
 import { buildFileUrl } from '@ordynariat/api-client'
 import PilgrimNewsPreview from '@ordynariat/ui/PilgrimNewsPreview.vue'
@@ -306,24 +306,55 @@ const confirmBulkPublish = async (): Promise<void> => {
 
 /** Kolumny importu = pola formularza ogłoszenia (bez załączników - tylko linki tekstowe). */
 const importOpen = ref(false)
+/** Grupy pielgrzymki do kolumny „Grupy” (nazwy, nie ID) w imporcie i eksporcie. */
+const groups = ref<Group[]>([])
+
+const loadGroups = async (): Promise<void> => {
+  const result = await adminRepos.groups.list(pilgrimageId.value)
+  groups.value = result.ok ? result.data : []
+}
+
+/** Nazwy grup po przecinku → ID; nieznane nazwy wracają do komunikatu wiersza. */
+const resolveGroups = (text: string): { ids: string[]; unknown: string[] } => {
+  const ids: string[] = []
+  const unknown: string[] = []
+  for (const part of text
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)) {
+    const found = groups.value.find((g) => g.name.trim().toLowerCase() === part.toLowerCase())
+    if (found) ids.push(found.id)
+    else unknown.push(part)
+  }
+  return { ids, unknown }
+}
 
 const importColumns = computed(() => [
   { key: 'title', label: t('news.titleField'), required: true, format: 'tekst' },
   { key: 'body', label: t('news.body'), required: true, format: 'tekst' },
   { key: 'excerpt', label: t('news.excerpt'), required: false, format: 'tekst' },
+  {
+    key: 'groups',
+    label: t('news.groups'),
+    required: false,
+    format: 'nazwy grup po przecinku (opcjonalnie)',
+  },
 ])
 
-const importExampleRow = ['Zmiana godziny wyjazdu', 'Wyjazd o 6:00 rano spod kościoła.', 'Wyjazd o 6:00']
+const importExampleRow = ['Zmiana godziny wyjazdu', 'Wyjazd o 6:00 rano spod kościoła.', 'Wyjazd o 6:00', '']
 
 const buildNewsPayload = (row: Record<string, string>) => ({
   pilgrimage: pilgrimageId.value,
   title: (row.title ?? '').trim(),
   body: (row.body ?? '').trim(),
   excerpt: (row.excerpt ?? '').trim() || undefined,
+  groups: resolveGroups(row.groups ?? '').ids,
   isPublished: false,
 })
 
 const validateImportRow = (row: Record<string, string>): string | null => {
+  const { unknown } = resolveGroups(row.groups ?? '')
+  if (unknown.length > 0) return t('news.importUnknownGroups', { names: unknown.join(', ') })
   const result = newsFormSchema.safeParse(buildNewsPayload(row))
   if (result.success) return null
   return result.error.issues[0]?.message ?? t('common.error')
@@ -357,6 +388,10 @@ const exportNews = async (): Promise<void> => {
       title: item.title,
       body: item.body,
       excerpt: item.excerpt ?? '',
+      groups: item.groups
+        .map((id) => groups.value.find((g) => g.id === id)?.name ?? '')
+        .filter(Boolean)
+        .join(', '),
     })),
     importColumns.value.map((column) => ({ key: column.key, label: column.label })),
   )
@@ -376,6 +411,7 @@ watch(pilgrimageId, () => resetProgressive())
 onMounted(async () => {
   context.syncFromRoute(String(route.params.id ?? ''))
   await context.load()
+  await loadGroups()
   await fetchList()
 })
 

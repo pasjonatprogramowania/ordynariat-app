@@ -412,6 +412,8 @@ export interface NewsItem {
   authorRole?: string
   authorPhone?: string
   sortOrder?: number
+  /** Grupy, które widzą wpis; puste = cała pielgrzymka (ADR-0102). */
+  groups: string[]
   createdAt?: string
   updatedAt?: string
 }

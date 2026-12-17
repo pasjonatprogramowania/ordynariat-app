@@ -759,6 +759,7 @@ export const toNews = (record: unknown): Result<NewsItem> => {
     authorRole: text(raw.author_role),
     authorPhone: text(raw.author_phone),
     sortOrder: number(raw.sort_order),
+    groups: raw.groups ?? [],
     createdAt: text(raw.created),
     updatedAt: text(raw.updated),
   })
@@ -780,6 +781,7 @@ export const toRawNews = (news: Partial<NewsItem>): RawRecord =>
     author_role: news.authorRole,
     author_phone: news.authorPhone,
     sort_order: news.sortOrder,
+    groups: news.groups,
   })
 
 /* ------------------------------------------------------------------ */
