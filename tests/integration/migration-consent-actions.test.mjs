@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,10 +25,17 @@ try {
 const SKIP = !HAS_PB ? 'brak binarki PocketBase (PB_BIN)' : DatabaseSync === null ? 'brak node:sqlite' : false
 
 const REMOVED = ['export_consents', 'create_consent']
+const MIGRATION = '1751010500_remove_consent_audit_actions.js'
+// `migrate down N` cofa N ostatnich migracji. Po tej migracji mogą dojść kolejne, więc
+// cofamy ją razem ze wszystkimi późniejszymi (sortowanie po nazwie jak w PocketBase).
+const migrationFiles = readdirSync(MIGRATIONS_DIR)
+  .filter((name) => /^\d+_.+\.js$/.test(name))
+  .sort()
+const DOWN_STEPS = migrationFiles.length - migrationFiles.indexOf(MIGRATION)
 
 function migrate(dataDir, direction) {
   const args = ['migrate', direction]
-  if (direction === 'down') args.push('1')
+  if (direction === 'down') args.push(String(DOWN_STEPS))
   args.push('--dev=false', `--dir=${dataDir}`, `--migrationsDir=${MIGRATIONS_DIR}`)
   // `migrate down` pyta o potwierdzenie (Yes/No, domyślnie No). Pusty stdin = anulowanie
   // z kodem 0 i bez cofnięcia migracji, więc odpowiadamy `y` i sprawdzamy, że nie anulowano.
