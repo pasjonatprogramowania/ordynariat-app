@@ -115,7 +115,7 @@ test('R-02: nieaktualna wersja klauzuli → 400', async () => {
   assert.equal(result.status, 400)
 })
 
-test('R-02: wycofanie zgody działa z konta bez organizatora', async () => {
+test('R-02: endpoint consent/withdraw usunięty → 404 (ADR-0099)', async () => {
   const admin = await superToken(base)
   const pilgrimage = await makePilgrimageApi(base, admin)
   const email = `consent-w-${uid()}@example.com`
@@ -140,10 +140,9 @@ test('R-02: wycofanie zgody działa z konta bez organizatora', async () => {
     headers: { Authorization: token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'processing', participantId: created.body.id }),
   })
-  assert.equal(withdraw.status, 200)
-  assert.equal((await withdraw.json()).suggestAccountDeletion, true)
+  assert.equal(withdraw.status, 404)
   const view = await fetch(`${base}/api/collections/participants/records/${created.body.id}`, {
     headers: { Authorization: admin },
   })
-  assert.equal((await view.json()).consent_processing, false)
+  assert.equal((await view.json()).consent_processing, true)
 })
