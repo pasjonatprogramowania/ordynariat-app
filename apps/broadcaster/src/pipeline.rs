@@ -1,0 +1,478 @@
+//! Potok nadawcy: VAD → kolejka → STT → tłumaczenie → TTS → wyjście (ADR-0103 pkt 1).
+//!
+//! Każdy etap to wymienny interfejs z implementacją lokalną (serwery natywne jako
+//! sidecar) i chmurową. Zmiana trybu działa od następnej wypowiedzi, bez restartu potoku.
+
+use crate::chunking::{FRAME_SAMPLES, Vad};
+use crate::queue::DropOldestQueue;
+use crate::sink::{Sink, SinkError};
+use std::time::{Duration, Instant};
+
+/// Błąd silnika STT / MT / TTS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EngineError {
+    /// Silnik niedostępny (brak modelu, brak sieci, brak klucza).
+    Unavailable(String),
+    /// Przekroczony limit czasu.
+    Timeout,
+    /// Inny błąd silnika.
+    Failed(String),
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable(why) => write!(f, "silnik niedostępny: {why}"),
+            Self::Timeout => f.write_str("przekroczony czas"),
+            Self::Failed(why) => write!(f, "błąd silnika: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for EngineError {}
+
+/// Transkrypcja wypowiedzi (16 kHz mono).
+pub trait Stt {
+    /// Tekst wypowiedzi w języku źródłowym; pusty = brak mowy.
+    fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError>;
+}
+
+/// Tłumaczenie tekstu.
+pub trait Translator {
+    /// Tłumaczenie `text` z `from` na `to`.
+    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError>;
+}
+
+/// Synteza mowy.
+pub trait Tts {
+    /// Próbki mono tłumaczenia.
+    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError>;
+}
+
+/// Tryb pracy nadawcy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Modele na komputerze nadawcy.
+    Local,
+    /// Providerzy w chmurze.
+    Online,
+}
+
+/// Komplet silników jednego trybu.
+pub struct Engines {
+    /// Tryb, z którego pochodzą silniki.
+    pub mode: Mode,
+    /// Transkrypcja.
+    pub stt: Box<dyn Stt + Send>,
+    /// Tłumaczenie.
+    pub translator: Box<dyn Translator + Send>,
+    /// Synteza mowy.
+    pub tts: Box<dyn Tts + Send>,
+}
+
+/// Języki transmisji.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Languages {
+    /// Język źródłowy mszy, np. `fr`.
+    pub source: String,
+    /// Język docelowy, domyślnie `pl`.
+    pub target: String,
+}
+
+/// Wynik jednej wypowiedzi (podgląd na żywo w UI).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Utterance {
+    /// Numer kolejny wypowiedzi wysłanej do słuchaczy.
+    pub seq: u64,
+    /// Tryb, którym przetworzono wypowiedź.
+    pub mode: Mode,
+    /// Transkrypcja.
+    pub source_text: String,
+    /// Tłumaczenie.
+    pub translated_text: String,
+    /// Liczba próbek wysłanych do wyjścia.
+    pub samples: usize,
+    /// Czas przetwarzania (od zdjęcia z kolejki do wysłania).
+    pub latency: Duration,
+}
+
+/// Wynik obsługi jednej wypowiedzi z kolejki.
+#[derive(Debug, PartialEq)]
+pub enum Step {
+    /// Kolejka pusta.
+    Idle,
+    /// STT nie rozpoznało mowy — nic nie wysłano.
+    Silent,
+    /// Wypowiedź przetłumaczona i wysłana.
+    Sent(Utterance),
+    /// Silnik zawiódł; wypowiedź pominięta, potok działa dalej.
+    Skipped(EngineError),
+    /// Wyjście (sieć) zawiodło; wypowiedź utracona, potok działa dalej.
+    SinkFailed(SinkError),
+}
+
+/// Liczniki do UI.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Stats {
+    /// Wysłane wypowiedzi.
+    pub sent: u64,
+    /// Pominięte przez zator kolejki.
+    pub dropped: u64,
+    /// Pominięte przez błąd silnika.
+    pub failed: u64,
+    /// Utracone przez błąd wyjścia.
+    pub sink_errors: u64,
+}
+
+/// Potok jednej transmisji.
+pub struct Pipeline<S: Sink> {
+    vad: Vad,
+    queue: DropOldestQueue<Vec<f32>>,
+    engines: Engines,
+    sink: S,
+    languages: Languages,
+    pending: Vec<f32>,
+    stats: Stats,
+}
+
+impl<S: Sink> Pipeline<S> {
+    /// Nowy potok; `queue_capacity` = ile wypowiedzi może czekać na przetworzenie.
+    pub fn new(
+        engines: Engines,
+        sink: S,
+        languages: Languages,
+        vad: Vad,
+        queue_capacity: usize,
+    ) -> Self {
+        Self {
+            vad,
+            queue: DropOldestQueue::new(queue_capacity),
+            engines,
+            sink,
+            languages,
+            pending: Vec::with_capacity(FRAME_SAMPLES),
+            stats: Stats::default(),
+        }
+    }
+
+    /// Przyjmuje dowolnie długi fragment wejścia (16 kHz mono) i tnie go na ramki VAD.
+    pub fn push_audio(&mut self, samples: &[f32]) {
+        self.pending.extend_from_slice(samples);
+        let full = self.pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
+        let frames: Vec<f32> = self.pending.drain(..full).collect();
+        for frame in frames.chunks(FRAME_SAMPLES) {
+            for segment in self.vad.push_frame(frame) {
+                self.enqueue(segment);
+            }
+        }
+    }
+
+    /// Koniec wejścia (stop): resztka ramki i trwający segment trafiają do kolejki.
+    pub fn finish_input(&mut self) {
+        if !self.pending.is_empty() {
+            let rest = std::mem::take(&mut self.pending);
+            for segment in self.vad.push_frame(&rest) {
+                self.enqueue(segment);
+            }
+        }
+        for segment in self.vad.flush() {
+            self.enqueue(segment);
+        }
+    }
+
+    fn enqueue(&mut self, segment: Vec<f32>) {
+        if self.queue.push(segment).is_some() {
+            self.stats.dropped += 1;
+        }
+    }
+
+    /// Zmiana trybu (lokalny ↔ online) od następnej wypowiedzi.
+    pub fn switch_engines(&mut self, engines: Engines) {
+        self.engines = engines;
+    }
+
+    /// Aktualny tryb.
+    pub fn mode(&self) -> Mode {
+        self.engines.mode
+    }
+
+    /// Liczba wypowiedzi czekających w kolejce.
+    pub fn queued(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Liczniki do UI.
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Wyjście potoku (np. do sprawdzenia w testach).
+    pub fn sink(&self) -> &S {
+        &self.sink
+    }
+
+    /// Przetwarza najstarszą wypowiedź z kolejki.
+    pub fn process_next(&mut self) -> Step {
+        let Some(segment) = self.queue.pop() else {
+            return Step::Idle;
+        };
+        let started = Instant::now();
+        let Languages { source, target } = &self.languages;
+        let result = self
+            .engines
+            .stt
+            .transcribe(&segment, source)
+            .and_then(|text| {
+                let text = text.trim().to_owned();
+                if text.is_empty() {
+                    return Ok(None);
+                }
+                let translated = self.engines.translator.translate(&text, source, target)?;
+                let audio = self.engines.tts.synthesize(&translated, target)?;
+                Ok(Some((text, translated, audio)))
+            });
+        let (source_text, translated_text, audio) = match result {
+            Ok(Some(done)) => done,
+            Ok(None) => return Step::Silent,
+            Err(error) => {
+                self.stats.failed += 1;
+                return Step::Skipped(error);
+            }
+        };
+        if let Err(error) = self.sink.send(&audio) {
+            self.stats.sink_errors += 1;
+            return Step::SinkFailed(error);
+        }
+        self.stats.sent += 1;
+        Step::Sent(Utterance {
+            seq: self.stats.sent,
+            mode: self.engines.mode,
+            source_text,
+            translated_text,
+            samples: audio.len(),
+            latency: started.elapsed(),
+        })
+    }
+
+    /// Przetwarza całą kolejkę; zwraca kroki w kolejności.
+    pub fn drain(&mut self) -> Vec<Step> {
+        std::iter::from_fn(|| match self.process_next() {
+            Step::Idle => None,
+            step => Some(step),
+        })
+        .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chunking::{SAMPLE_RATE, VadOptions};
+    use crate::sink::MemorySink;
+
+    struct FakeStt(&'static str);
+    impl Stt for FakeStt {
+        fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+            Ok(format!("{}:{lang}:{}", self.0, pcm.len()))
+        }
+    }
+
+    struct FakeTranslator(&'static str);
+    impl Translator for FakeTranslator {
+        fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+            Ok(format!("{}[{from}->{to}] {text}", self.0))
+        }
+    }
+
+    /// TTS: 10 próbek na znak tekstu.
+    struct FakeTts;
+    impl Tts for FakeTts {
+        fn synthesize(&mut self, text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
+            Ok(vec![0.25; text.chars().count() * 10])
+        }
+    }
+
+    struct SilentStt;
+    impl Stt for SilentStt {
+        fn transcribe(&mut self, _: &[f32], _: &str) -> Result<String, EngineError> {
+            Ok("  ".into())
+        }
+    }
+
+    struct FailingTranslator;
+    impl Translator for FailingTranslator {
+        fn translate(&mut self, _: &str, _: &str, _: &str) -> Result<String, EngineError> {
+            Err(EngineError::Timeout)
+        }
+    }
+
+    fn engines(mode: Mode) -> Engines {
+        let tag = match mode {
+            Mode::Local => "local",
+            Mode::Online => "cloud",
+        };
+        Engines {
+            mode,
+            stt: Box::new(FakeStt(tag)),
+            translator: Box::new(FakeTranslator(tag)),
+            tts: Box::new(FakeTts),
+        }
+    }
+
+    fn languages() -> Languages {
+        Languages {
+            source: "fr".into(),
+            target: "pl".into(),
+        }
+    }
+
+    fn pipeline(engines: Engines, capacity: usize) -> Pipeline<MemorySink> {
+        Pipeline::new(
+            engines,
+            MemorySink::default(),
+            languages(),
+            Vad::default(),
+            capacity,
+        )
+    }
+
+    fn tone(seconds: f32, rms: f32) -> Vec<f32> {
+        let n = (seconds * SAMPLE_RATE as f32) as usize;
+        let amplitude = rms * std::f32::consts::SQRT_2;
+        (0..n).map(|i| (i as f32 / 7.0).sin() * amplitude).collect()
+    }
+
+    /// Jedna wypowiedź: 1 s mowy + 0,7 s ciszy.
+    fn utterance() -> Vec<f32> {
+        let mut v = tone(1.0, 0.08);
+        v.extend(tone(0.7, 0.001));
+        v
+    }
+
+    #[test]
+    fn utterance_goes_through_stt_mt_tts_to_sink() {
+        let mut p = pipeline(engines(Mode::Local), 4);
+        p.push_audio(&tone(0.5, 0.001));
+        p.push_audio(&utterance());
+        assert_eq!(p.queued(), 1);
+        let Step::Sent(u) = p.process_next() else {
+            panic!("oczekiwano wysłanej wypowiedzi")
+        };
+        assert_eq!(u.seq, 1);
+        assert_eq!(u.mode, Mode::Local);
+        assert!(u.source_text.starts_with("local:fr:"));
+        assert!(u.translated_text.starts_with("local[fr->pl] local:fr:"));
+        assert_eq!(p.sink().chunks.len(), 1);
+        assert_eq!(p.sink().chunks[0].len(), u.samples);
+        assert_eq!(p.process_next(), Step::Idle);
+    }
+
+    #[test]
+    fn switching_mode_applies_from_next_utterance() {
+        let mut p = pipeline(engines(Mode::Local), 4);
+        p.push_audio(&utterance());
+        p.push_audio(&utterance());
+        assert_eq!(p.queued(), 2);
+        let first = p.process_next();
+        p.switch_engines(engines(Mode::Online));
+        assert_eq!(p.mode(), Mode::Online);
+        let second = p.process_next();
+        let modes: Vec<Mode> = [first, second]
+            .into_iter()
+            .map(|s| match s {
+                Step::Sent(u) => u.mode,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(modes, vec![Mode::Local, Mode::Online]);
+    }
+
+    #[test]
+    fn backlog_drops_oldest_and_counts() {
+        let mut p = pipeline(engines(Mode::Local), 2);
+        for _ in 0..5 {
+            p.push_audio(&utterance());
+        }
+        assert_eq!(p.queued(), 2);
+        assert_eq!(p.stats().dropped, 3);
+        assert_eq!(p.drain().len(), 2);
+        assert_eq!(p.stats().sent, 2);
+    }
+
+    #[test]
+    fn engine_error_skips_utterance_and_keeps_running() {
+        let mut p = pipeline(
+            Engines {
+                translator: Box::new(FailingTranslator),
+                ..engines(Mode::Online)
+            },
+            4,
+        );
+        p.push_audio(&utterance());
+        p.push_audio(&utterance());
+        assert_eq!(p.process_next(), Step::Skipped(EngineError::Timeout));
+        p.switch_engines(engines(Mode::Online));
+        assert!(matches!(p.process_next(), Step::Sent(_)));
+        assert_eq!(
+            p.stats(),
+            Stats {
+                sent: 1,
+                failed: 1,
+                ..Stats::default()
+            }
+        );
+    }
+
+    #[test]
+    fn empty_transcript_sends_nothing() {
+        let mut p = pipeline(
+            Engines {
+                stt: Box::new(SilentStt),
+                ..engines(Mode::Local)
+            },
+            4,
+        );
+        p.push_audio(&utterance());
+        assert_eq!(p.process_next(), Step::Silent);
+        assert!(p.sink().chunks.is_empty());
+    }
+
+    #[test]
+    fn sink_error_is_reported_and_pipeline_continues() {
+        let mut p = pipeline(engines(Mode::Local), 4);
+        p.sink.fail_next = true;
+        p.push_audio(&utterance());
+        p.push_audio(&utterance());
+        assert!(matches!(p.process_next(), Step::SinkFailed(_)));
+        assert!(matches!(p.process_next(), Step::Sent(_)));
+        assert_eq!(p.stats().sink_errors, 1);
+    }
+
+    #[test]
+    fn audio_split_across_odd_buffer_sizes_gives_same_segments() {
+        let input: Vec<f32> = [tone(0.5, 0.001), utterance(), utterance()].concat();
+        let mut whole = pipeline(engines(Mode::Local), 8);
+        whole.push_audio(&input);
+        let mut pieces = pipeline(engines(Mode::Local), 8);
+        for chunk in input.chunks(777) {
+            pieces.push_audio(chunk);
+        }
+        assert_eq!(whole.queued(), 2);
+        assert_eq!(pieces.queued(), whole.queued());
+    }
+
+    #[test]
+    fn finish_input_flushes_ongoing_speech() {
+        let mut p = Pipeline::new(
+            engines(Mode::Local),
+            MemorySink::default(),
+            languages(),
+            Vad::new(VadOptions::default()),
+            4,
+        );
+        p.push_audio(&tone(1.5, 0.08));
+        assert_eq!(p.queued(), 0);
+        p.finish_input();
+        assert_eq!(p.queued(), 1);
+    }
+}

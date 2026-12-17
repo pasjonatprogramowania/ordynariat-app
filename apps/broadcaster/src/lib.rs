@@ -1,0 +1,11 @@
+//! Rdzeń aplikacji nadawcy transmisji tłumaczenia mszy (ADR-0103, issue #583).
+//!
+//! Bez sieci i modeli w testach: silniki STT / MT / TTS i wyjście są interfejsami,
+//! a testy używają atrap.
+
+pub mod chunking;
+pub mod pipeline;
+pub mod queue;
+pub mod session;
+pub mod sink;
+pub mod wav;

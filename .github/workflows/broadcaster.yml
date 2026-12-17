@@ -1,0 +1,97 @@
+# Aplikacja nadawcy transmisji mszy w Rust (ADR-0103, issue #583, część G).
+# Uruchamia się tylko przy zmianach w apps/broadcaster (i w tym pliku) oraz ręcznie.
+# Testy bez sieci i bez modeli (atrapy silników, lokalny serwer testowy).
+# Nie jest wymaganym checkiem, dopóki aplikacja nie trafi na master (decyzja właściciela).
+name: Broadcaster
+
+on:
+  pull_request:
+    paths:
+      - 'apps/broadcaster/**'
+      - '.github/workflows/broadcaster.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'apps/broadcaster/**'
+      - '.github/workflows/broadcaster.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: broadcaster-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/broadcaster
+
+jobs:
+  check:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rustup jest na obrazach GitHuba — bez zewnętrznych akcji do instalacji Rusta.
+      - name: Rust stable + rustfmt + clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Cache cargo i target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            apps/broadcaster/target/
+          key: broadcaster-${{ runner.os }}-${{ hashFiles('apps/broadcaster/Cargo.lock') }}
+          restore-keys: broadcaster-${{ runner.os }}-
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Testy
+        run: cargo test --all-targets --locked
+
+      - name: Build release
+        run: cargo build --release --locked
+
+  deny:
+    name: Licencje i podatności (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache cargo-deny
+        id: cache-deny
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-${{ runner.os }}-0.22.3
+
+      - name: Instalacja cargo-deny
+        if: steps.cache-deny.outputs.cache-hit != 'true'
+        run: cargo install cargo-deny --locked --version 0.22.3
+
+      - name: cargo deny
+        run: cargo deny check licenses advisories bans sources
