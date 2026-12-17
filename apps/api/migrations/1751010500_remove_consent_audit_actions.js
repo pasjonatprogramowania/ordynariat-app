@@ -15,9 +15,12 @@ migrate(
   (app) => {
     const accessLogs = app.findCollectionByNameOrId('access_logs')
     const action = accessLogs.fields.getByName('action')
+    // `values` to kopia slice'a z Go: push na nim nic nie zapisuje, trzeba przypisać nową tablicę.
+    const values = [...(action.values || [])]
     for (const value of REMOVED_ACTIONS) {
-      if (action.values.indexOf(value) === -1) action.values.push(value)
+      if (values.indexOf(value) === -1) values.push(value)
     }
+    action.values = values
     app.save(accessLogs)
   },
 )
