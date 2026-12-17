@@ -5,10 +5,15 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { eventFormSchema } from '@ordynariat/shared'
 import type { EventType, MapPoint, Person, PilgrimageEvent } from '@ordynariat/shared'
-import { adminRepos } from '@/stores/adminSession'
+import { COLLECTIONS } from '@ordynariat/shared'
+import { buildFileUrl } from '@ordynariat/api-client'
+import { toWebpFile } from '@ordynariat/ui/utils/image'
+import { adminClient, adminRepos } from '@/stores/adminSession'
 import { combineDateAndTime, coordinatesError, localTimeFromIso, timeRangeError } from '@/utils/plan'
 import CoordinatePicker from './CoordinatePicker.vue'
+import ImagePreview from './ImagePreview.vue'
 import PersonSelect from './PersonSelect.vue'
+import { ATTACHMENT_ACCEPT, attachmentError, firstFile } from './MediaLinksEditor.vue'
 
 const EVENT_TYPES: EventType[] = ['departure', 'mass', 'meal', 'rest', 'prayer', 'transport', 'other']
 
@@ -54,6 +59,50 @@ const savedPointId = ref<string | null>(null)
 const pickedPoint = ref<MapPoint | null>(null)
 const mapOpen = ref(false)
 const contactPersonId = ref<string | null>(null)
+
+/* ------------------------------ zdjęcie (ADR-0100) ------------------------------ */
+const imageFile = ref<File | File[] | null>(null)
+const imageError = ref('')
+/** Organizator chce usunąć zapisane zdjęcie - wyślemy puste pole. */
+const removeImage = ref(false)
+const fileToken = ref('')
+const previewObjectUrl = ref('')
+
+const existingImageUrl = computed(() => {
+  const event = props.event
+  if (!event?.image) return ''
+  return buildFileUrl(adminClient.url, COLLECTIONS.events, event.id, event.image, fileToken.value)
+})
+
+/** Podgląd: wybrany plik przed wysyłką albo zapisane zdjęcie (jeśli nie usuwamy). */
+const imagePreviewUrl = computed(
+  () => previewObjectUrl.value || (removeImage.value ? '' : existingImageUrl.value),
+)
+
+/** Podgląd pliku z dysku; poprzedni adres zwalniamy, żeby nie wyciekał blob. */
+const setPreviewObjectUrl = (file: File | null): void => {
+  if (previewObjectUrl.value) URL.revokeObjectURL(previewObjectUrl.value)
+  previewObjectUrl.value = file ? URL.createObjectURL(file) : ''
+}
+
+const onImagePicked = (value: File | File[] | null): void => {
+  const single = firstFile(value)
+  imageError.value = single ? (attachmentError(single, 'image', 'plan') ?? '') : ''
+  if (imageError.value) {
+    imageFile.value = null
+    setPreviewObjectUrl(null)
+    return
+  }
+  if (single) removeImage.value = false
+  setPreviewObjectUrl(single)
+}
+
+const toggleRemoveImage = (): void => {
+  removeImage.value = !removeImage.value
+  if (!removeImage.value) return
+  imageFile.value = null
+  setPreviewObjectUrl(null)
+}
 
 const savedPointOptions = computed(() =>
   savedPoints.value.map((point) => ({
@@ -140,6 +189,11 @@ watch(
     errors.value = {}
     mapOpen.value = false
     contactPersonId.value = null
+    imageFile.value = null
+    imageError.value = ''
+    removeImage.value = false
+    fileToken.value = ''
+    setPreviewObjectUrl(null)
     const e = props.event
     form.value = {
       type: e?.type ?? 'other',
@@ -156,6 +210,14 @@ watch(
       contactName: e?.contactName ?? '',
       contactRole: e?.contactRole ?? '',
       contactPhone: e?.contactPhone ?? '',
+    }
+    if (e?.image) {
+      void adminClient
+        .ensureFileToken()
+        .then((token) => {
+          fileToken.value = token
+        })
+        .catch(() => '')
     }
     void loadSavedPoints()
   },
@@ -229,13 +291,32 @@ const save = async (): Promise<void> => {
   if (!parsed.success || next.startAt || next.lat || next.lng || next.endAt) return
   busy.value = true
   try {
+    const imagePicked = firstFile(imageFile.value)
+    const image = imagePicked ? await toWebpFile(imagePicked) : null
+    if (image) {
+      const invalid = attachmentError(image, 'image', 'plan')
+      if (invalid) {
+        errors.value = { form: t(invalid) }
+        return
+      }
+    }
+    // Puste pole czyści zdjęcie; zwykły update bez zdjęcia go nie rusza.
+    const clearing = removeImage.value && !image && Boolean(props.event?.image)
+    const payload = clearing ? { ...parsed.data, image: '' } : parsed.data
+    const files = image ? { image } : {}
     const result = props.event
-      ? await adminRepos.events.update(
-          props.event.id,
-          { ...parsed.data, day: props.dayId },
-          { expectedUpdatedAt: props.event.updatedAt },
-        )
-      : await adminRepos.events.create(parsed.data)
+      ? image || clearing
+        ? await adminRepos.events.updateWithFiles(props.event.id, { ...payload, day: props.dayId }, files, {
+            expectedUpdatedAt: props.event.updatedAt,
+          })
+        : await adminRepos.events.update(
+            props.event.id,
+            { ...parsed.data, day: props.dayId },
+            { expectedUpdatedAt: props.event.updatedAt },
+          )
+      : image
+        ? await adminRepos.events.createWithFiles(parsed.data, files)
+        : await adminRepos.events.create(parsed.data)
     if (!result.ok) {
       errors.value = { form: result.error.message || t('common.error') }
       return
@@ -395,6 +476,35 @@ const close = (): void => emit('update:modelValue', false)
               />
             </div>
           </div>
+
+          <q-file
+            v-model="imageFile"
+            :label="t('plan.imagePick')"
+            outlined
+            stack-label
+            clearable
+            :accept="ATTACHMENT_ACCEPT.image"
+            :error="Boolean(imageError)"
+            :error-message="imageError ? t(imageError) : ''"
+            data-testid="admin-event-image"
+            @update:model-value="onImagePicked"
+          >
+            <template #prepend>
+              <q-icon name="mdi-image-plus" />
+            </template>
+          </q-file>
+          <ImagePreview v-if="imagePreviewUrl" :src="imagePreviewUrl" :alt="form.title" :height="140" />
+          <q-btn
+            v-if="props.event?.image"
+            flat
+            no-caps
+            class="self-start"
+            :icon="removeImage ? 'mdi-undo' : 'mdi-image-remove'"
+            :label="removeImage ? t('plan.imageKeep') : t('plan.removeImage')"
+            style="min-height: 44px"
+            data-testid="admin-event-image-remove"
+            @click="toggleRemoveImage"
+          />
 
           <q-input
             v-model="form.description"

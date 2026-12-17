@@ -2,7 +2,7 @@
 /** Podgląd planu pielgrzymki w panelu organizatora - tylko odczyt. */
 import type { PilgrimageEvent, PlanDay } from '@ordynariat/shared'
 import { parseTimestamp } from '@ordynariat/shared'
-import { QBtn, QCard, QIcon, QItem, QItemLabel, QItemSection, QList } from 'quasar'
+import { QBtn, QCard, QIcon, QImg, QItem, QItemLabel, QItemSection, QList } from 'quasar'
 import { computed, ref } from 'vue'
 import EmptyState from '../EmptyState.vue'
 import ListSkeleton from '../ListSkeleton.vue'
@@ -15,6 +15,8 @@ const props = withDefaults(
     pilgrimageName?: string
     loading?: boolean
     emptyTitle: string
+    /** Adres zdjęcia wydarzenia (plik protected: token dostarcza właściciel widoku). */
+    eventImageUrl?: (event: PilgrimageEvent) => string
   }>(),
   { pilgrimageName: '', loading: false },
 )
@@ -23,6 +25,8 @@ const { t } = useChatText()
 const selectedEvent = ref<PilgrimageEvent | null>(null)
 
 const sortedDays = computed(() => [...props.days].sort((a, b) => a.dayNumber - b.dayNumber))
+
+const imageOf = (event: PilgrimageEvent): string => props.eventImageUrl?.(event) ?? ''
 
 const timeOf = (value?: string | null): string => {
   const parsed = parseTimestamp(value)
@@ -59,7 +63,18 @@ const timeOf = (value?: string | null): string => {
               @click="selectedEvent = ev"
             >
               <QItemSection avatar>
-                <QIcon name="mdi-map-marker-outline" color="primary" />
+                <QImg
+                  v-if="imageOf(ev)"
+                  :src="imageOf(ev)"
+                  :alt="ev.title"
+                  width="44px"
+                  height="44px"
+                  fit="cover"
+                  loading="lazy"
+                  class="rounded-borders"
+                  data-testid="plan-preview-event-image"
+                />
+                <QIcon v-else name="mdi-map-marker-outline" color="primary" />
               </QItemSection>
               <QItemSection>
                 <QItemLabel>{{ timeOf(ev.startsAt) }} - {{ ev.title }}</QItemLabel>
@@ -90,6 +105,17 @@ const timeOf = (value?: string | null): string => {
         {{ selectedEvent.placeName }}
       </p>
       <h2 class="text-h5 q-mb-md">{{ selectedEvent.title }}</h2>
+
+      <QCard v-if="imageOf(selectedEvent)" flat bordered class="q-mb-md">
+        <QImg
+          :src="imageOf(selectedEvent)"
+          :alt="selectedEvent.title"
+          fit="contain"
+          height="220px"
+          loading="lazy"
+          data-testid="plan-preview-event-detail-image"
+        />
+      </QCard>
 
       <QCard flat bordered class="q-pa-md q-mb-md">
         <p class="row items-center q-mb-sm">
