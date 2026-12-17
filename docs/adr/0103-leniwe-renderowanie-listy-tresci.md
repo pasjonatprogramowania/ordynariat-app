@@ -1,4 +1,4 @@
-# ADR-0101: Leniwe renderowanie list treści w aplikacji pielgrzyma
+# ADR-0103: Leniwe renderowanie list treści w aplikacji pielgrzyma
 
 - **Status:** Proponowany
 - **Data:** 2026-12-17

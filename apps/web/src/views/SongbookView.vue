@@ -20,7 +20,7 @@ const { t } = useI18n()
 const library = useLibraryStore()
 const pilgrimage = usePilgrimageStore()
 const scroller = ref<{ reset: () => void } | null>(null)
-/** Pełna treść wiersza pojawia się dopiero po wejściu w viewport (ADR-0101). */
+/** Pełna treść wiersza pojawia się dopiero po wejściu w viewport (ADR-0103). */
 const { isVisible, observe: observeRow } = useLazyRows()
 
 /** Pieśni w kolejności trafności (tytuł przed treścią); bez frazy - kolejność z serwera. */
@@ -237,7 +237,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   color: var(--q-text-secondary);
 }
 
-/* Zarezerwowana wysokość placeholdera: ujawnienie wiersza nie skacze w layoutcie (ADR-0101). */
+/* Zarezerwowana wysokość placeholdera: ujawnienie wiersza nie skacze w layoutcie (ADR-0103). */
 .utd-result__placeholder {
   min-height: 1.45em;
 }

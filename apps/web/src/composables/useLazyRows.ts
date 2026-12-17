@@ -1,5 +1,5 @@
 /**
- * Leniwe ujawnianie wierszy długiej listy (ADR-0101).
+ * Leniwe ujawnianie wierszy długiej listy (ADR-0103).
  *
  * Jeden `IntersectionObserver` na widok: wiersz w zasięgu `rootMargin` dostaje
  * pełną treść i przestaje być obserwowany. Brak `IntersectionObserver`
