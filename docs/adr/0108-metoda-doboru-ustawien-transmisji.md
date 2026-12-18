@@ -108,8 +108,8 @@ normalizatora) **nigdy nie jest podnoszone ponad ten próg**: docelowe wzmocnien
 zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
 preprocessor (domyślnie `None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy.
 Warianty `rnnoise`/`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych
-w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (brak implementacji w Rust;
-binarka podawana przez `BENCH_COMPRESSOR_BIN`).
+w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (issue #602; brak implementacji
+w Rust; binarka podawana przez `BENCH_COMPRESSOR_BIN`).
 
 ## Konsekwencje
 

@@ -138,7 +138,7 @@
         {
           "id": "compressor",
           "kind": "external",
-          "label": "[PLANOWANE] Kompresor dynamiki",
+          "label": "[PLANOWANE] Kompresor dynamiki (issue #602)",
           "env": "BENCH_COMPRESSOR_BIN"
         }
       ]
