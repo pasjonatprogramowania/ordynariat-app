@@ -2,7 +2,7 @@
 //
 // POST /api/ordynariat/live-mass/broadcaster-token  admin/superadmin → { token, expiresAt, mount }
 // POST /api/ordynariat/live-mass/ticket             zalogowany, flaga `msza` → { ticket, streamUrl, expiresAt }
-// GET  /api/ordynariat/live-mass/status             publiczny → { live }
+// GET  /api/ordynariat/live-mass/status             publiczny → { live, mode: voice | machine }
 // POST /api/ordynariat/live-mass/icecast/source-auth    wywołuje Icecast (stream_auth)
 // POST /api/ordynariat/live-mass/icecast/listener-auth  wywołuje Icecast (listener_add)
 //
@@ -58,7 +58,7 @@ routerAdd('POST', '/api/ordynariat/live-mass/ticket', (e) => {
 routerAdd('GET', '/api/ordynariat/live-mass/status', (e) => {
   const lib = require(`${__hooks}/lib/liveMass.js`)
   const base = String($os.getenv('LIVE_MASS_ICECAST_URL') || 'http://icecast:8000')
-  let status = { live: false, listeners: 0 }
+  let status = { live: false, listeners: 0, mode: 'machine' }
   try {
     const res = $http.send({ url: base + '/status-json.xsl', method: 'GET', timeout: 3 })
     if (res.statusCode === 200) status = lib.statusFromIcecast(res.json)
@@ -66,7 +66,7 @@ routerAdd('GET', '/api/ordynariat/live-mass/status', (e) => {
     // Icecast niedostępny = brak transmisji (odbiornik i tak odpyta ponownie).
   }
   e.response.header().set('Cache-Control', 'no-store')
-  return e.json(200, { live: status.live })
+  return e.json(200, { live: status.live, mode: status.mode })
 })
 
 routerAdd('POST', '/api/ordynariat/live-mass/icecast/source-auth', (e) => {

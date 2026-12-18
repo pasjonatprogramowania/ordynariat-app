@@ -81,6 +81,18 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     wrapper.unmount()
   })
 
+  it('pokazuje „Tłumacz na żywo” dla trybu voice, a „Tłumaczenie automatyczne” dla machine', async () => {
+    harness.repos.liveMass.status.mockResolvedValue(ok({ live: true, mode: 'voice' }))
+    const voice = await mountView()
+    expect(voice.wrapper.get('[data-testid="live-mass-mode"]').text()).toBe('Tłumacz na żywo')
+    voice.wrapper.unmount()
+
+    harness.repos.liveMass.status.mockResolvedValue(ok({ live: true, mode: 'machine' }))
+    const machine = await mountView()
+    expect(machine.wrapper.get('[data-testid="live-mass-mode"]').text()).toBe('Tłumaczenie automatyczne')
+    machine.wrapper.unmount()
+  })
+
   it('bez transmisji pokazuje „Brak transmisji” i blokuje Słuchaj', async () => {
     harness.repos.liveMass.status.mockResolvedValue(ok({ live: false }))
     const { wrapper } = await mountView()

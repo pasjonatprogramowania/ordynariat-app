@@ -72,10 +72,17 @@ function statusFromIcecast(json) {
   for (var i = 0; i < sources.length; i++) {
     var url = String((sources[i] && sources[i].listenurl) || '')
     if (url.slice(-LIVE_MOUNT.length) === LIVE_MOUNT) {
-      return { live: true, listeners: Number(sources[i].listeners) || 0 }
+      var genre = String((sources[i] && sources[i].genre) || '')
+        .trim()
+        .toLowerCase()
+      return {
+        live: true,
+        listeners: Number(sources[i].listeners) || 0,
+        mode: genre === 'voice' ? 'voice' : 'machine',
+      }
     }
   }
-  return { live: false, listeners: 0 }
+  return { live: false, listeners: 0, mode: 'machine' }
 }
 
 function canBroadcast(actor) {

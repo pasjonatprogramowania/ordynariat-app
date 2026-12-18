@@ -299,6 +299,8 @@
     "title": "Msza na żywo",
     "intro": "Organizator nadaje tłumaczenie mszy na język polski. Włącz słuchanie, gdy trwa transmisja.",
     "live": "Na żywo",
+    "modeVoice": "Tłumacz na żywo",
+    "modeMachine": "Tłumaczenie automatyczne",
     "offline": "Brak transmisji",
     "offlineHint": "Transmisja jeszcze się nie zaczęła albo już się skończyła. Sprawdzamy co kilka sekund.",
     "listen": "Słuchaj",
