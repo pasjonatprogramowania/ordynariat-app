@@ -219,16 +219,19 @@ pub fn download_model(
     let mut checksum = None;
     for (name, url) in sources.targets(spec) {
         match fetch_into(spec, name, &url, &part, sources, cancel, on_progress) {
-            Ok(()) => {
-                let actual = sha256_file(&part)?;
-                if actual == spec.sha256 {
+            Ok(()) => match sha256_file(&part, cancel) {
+                Ok(Some(actual)) if actual == spec.sha256 => {
                     fs::rename(&part, &target).map_err(local)?;
                     return Ok(target);
                 }
-                // Złe bajty z tego źródła: usuń plik i próbuj następnego.
-                let _ = fs::remove_file(&part);
-                checksum = Some((spec.sha256.to_string(), actual));
-            }
+                Ok(Some(actual)) => {
+                    // Złe bajty z tego źródła: usuń plik i próbuj następnego.
+                    let _ = fs::remove_file(&part);
+                    checksum = Some((spec.sha256.to_string(), actual));
+                }
+                Ok(None) => return Err(DownloadError::Cancelled),
+                Err(why) => return Err(DownloadError::Local(why.to_string())),
+            },
             Err(FetchError::Cancelled) => return Err(DownloadError::Cancelled),
             Err(FetchError::Local(why)) => return Err(DownloadError::Local(why)),
             Err(FetchError::Source(why)) => errors.push(format!("{name}: {why}")),
@@ -270,6 +273,9 @@ fn fetch_into(
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(&Progress),
 ) -> Result<(), FetchError> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(FetchError::Cancelled);
+    }
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_connect(Some(sources.timeouts.connect))
@@ -366,19 +372,22 @@ fn fetch_into(
     Ok(())
 }
 
-fn sha256_file(path: &Path) -> Result<String, DownloadError> {
-    let mut file = fs::File::open(path).map_err(local)?;
+fn sha256_file(path: &Path, cancel: &AtomicBool) -> Result<Option<String>, std::io::Error> {
+    let mut file = fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; CHUNK];
     loop {
-        let read = file.read(&mut buf).map_err(local)?;
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let read = file.read(&mut buf)?;
         if read == 0 {
             break;
         }
         hasher.update(&buf[..read]);
     }
     let digest = hasher.finalize();
-    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(Some(digest.iter().map(|b| format!("{b:02x}")).collect()))
 }
 
 #[cfg(test)]
@@ -767,6 +776,56 @@ mod tests {
             "za duży .part nie wysyła Range"
         );
         assert!(!dir.join("model.gguf.part").exists());
+    }
+
+    #[test]
+    fn cancel_before_request_makes_no_hits() {
+        let body = data(50_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: mirror.base.clone(),
+            timeouts: fast(),
+        };
+
+        let error =
+            download_model(spec, &dir, &sources, &AtomicBool::new(true), &mut noop).unwrap_err();
+
+        assert_eq!(error, DownloadError::Cancelled);
+        assert_eq!(
+            mirror.hits(),
+            0,
+            "anulowanie przed żądaniem nie łączy się z siecią"
+        );
+        assert!(!dir.join("model.gguf").exists());
+    }
+
+    #[test]
+    fn cancel_during_checksum_leaves_no_target() {
+        let body = data(1_000_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: mirror.base.clone(),
+            timeouts: fast(),
+        };
+        let cancel = AtomicBool::new(false);
+
+        // Anulowanie w ostatniej porcji ciała: pobieranie kończy się, a SHA-256 ma się przerwać.
+        let error = download_model(spec, &dir, &sources, &cancel, &mut |p| {
+            if p.downloaded == p.total {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        })
+        .unwrap_err();
+
+        assert_eq!(error, DownloadError::Cancelled);
+        assert!(!dir.join("model.gguf").exists());
+        assert!(dir.join("model.gguf.part").exists());
     }
 
     #[test]
