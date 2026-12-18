@@ -1,0 +1,236 @@
+/**
+ * Runner macierzy benchmarku transmisji mszy (ADR-0108, issue #598).
+ *
+ * Eliminacja etapami → pełna siatka finalistów. Bez modeli w testach:
+ * `runCombo` jest wstrzykiwane. Wyniki JSON zapisywane poza repo (BENCH_OUT),
+ * wznowienie pomija kombinacje z gotowym plikiem.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const DEFAULT_WEIGHTS = { wer: 0.3, cer: 0.1, chrf: 0.15, glossary: 0.2, p95: 0.15, rtf: 0.1, cost: 0.0 }
+
+export function baselineCombo(matrix) {
+  return { ...matrix.baseline }
+}
+
+export function comboKey(combo, profileName = '') {
+  const parts = Object.keys(combo)
+    .sort()
+    .map((k) => `${k}=${combo[k]}`)
+  if (profileName) parts.unshift(`profile=${profileName}`)
+  return parts.join('__')
+}
+
+function comboFileName(combo, profileName) {
+  // krótka, stabilna nazwa pliku (bez znaków problematycznych)
+  const safe = comboKey(combo, profileName).replace(/[^a-zA-Z0-9._=+-]/g, '_')
+  return `${safe}.json`
+}
+
+/** Plan eliminacji: dla każdego etapu warianty przy bazie. */
+export function buildEliminationPlan(matrix) {
+  const base = baselineCombo(matrix)
+  return (matrix.stages ?? []).map((stage) => {
+    const seen = new Set()
+    const combos = []
+    for (const variant of stage.variants ?? []) {
+      const combo = { ...base, [stage.id]: variant.id }
+      const key = comboKey(combo)
+      if (seen.has(key)) continue
+      seen.add(key)
+      combos.push(combo)
+    }
+    return {
+      stageId: stage.id,
+      keepTopN: matrix.elimination?.keepTopN ?? 1,
+      combos,
+    }
+  })
+}
+
+/** Sprawdza twarde ograniczenia profilu. `null` = brak limitu/pomiaru -> pomijane. */
+export function checkConstraints(metrics, profile) {
+  const violations = []
+  const over = (name, actual, limit) => {
+    if (!Number.isFinite(limit) || actual === null || actual === undefined) return
+    if (Number.isFinite(actual) && actual > limit) violations.push(`${name} ${actual} > ${limit}`)
+  }
+  const overEq = (name, actual, limit) => {
+    if (!Number.isFinite(limit) || actual === null || actual === undefined) return
+    // RTF >= 1.0 oznacza brak zapasu czasu rzeczywistego
+    if (Number.isFinite(actual) && actual >= limit) violations.push(`${name} ${actual} >= ${limit}`)
+  }
+  over('p95', metrics.p95E2eMs, profile.maxE2eP95Ms)
+  overEq('asrRtf', metrics.asrRtf, profile.maxAsrRtf)
+  overEq('mtRtf', metrics.mtRtf, profile.maxMtRtf)
+  overEq('ttsRtf', metrics.ttsRtf, profile.maxTtsRtf)
+  over('vram', metrics.vramGiB, profile.maxVramGiB)
+  over('cost', metrics.costPerHourUsd, profile.maxCostPerHourUsd)
+  return { ok: violations.length === 0, violations }
+}
+
+function num(v, fallback) {
+  return Number.isFinite(v) ? v : fallback
+}
+
+/**
+ * Niższy = lepszy. Brak metryki jakości liczony jako najgorszy przypadek (1),
+ * brak p95/rtf/cost jako limit profilu (kara), żeby brak pomiaru nie wygrywał.
+ */
+export function scoreCombo(metrics, weights = DEFAULT_WEIGHTS, limits = {}) {
+  const w = { ...DEFAULT_WEIGHTS, ...weights }
+  const wer = num(metrics.wer, 1)
+  const cer = num(metrics.cer, 1)
+  const chrfLoss = 1 - num(metrics.chrf, 0)
+  const glossLoss = 1 - num(metrics.glossaryAccuracy, 0)
+  const p95Ref = Number.isFinite(limits.maxE2eP95Ms) ? limits.maxE2eP95Ms : 15000
+  const p95 = num(metrics.p95E2eMs, p95Ref) / p95Ref
+  const rtf = Math.max(num(metrics.asrRtf, 1), num(metrics.mtRtf, 1), num(metrics.ttsRtf, 1))
+  const cost = num(metrics.costPerHourUsd, 0)
+  return (
+    w.wer * wer +
+    w.cer * cer +
+    w.chrf * chrfLoss +
+    w.glossary * glossLoss +
+    w.p95 * p95 +
+    w.rtf * rtf +
+    w.cost * cost
+  )
+}
+
+function readResult(file) {
+  return JSON.parse(readFileSync(file, 'utf8'))
+}
+
+function writeResult(file, value) {
+  writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
+}
+
+async function evaluateCombo(combo, { outDir, profileName, profile, matrix, runCombo, cache }) {
+  const key = comboKey(combo, profileName)
+  if (cache.has(key)) return cache.get(key)
+  const file = path.join(outDir, comboFileName(combo, profileName))
+  let record
+  if (existsSync(file)) {
+    record = readResult(file)
+  } else {
+    const metrics = await runCombo(combo, { profileName, profile, matrix })
+    const constraints = checkConstraints(metrics, profile)
+    const score = scoreCombo(metrics, matrix.weights, profile)
+    record = {
+      profile: profileName,
+      combo,
+      metrics,
+      constraints,
+      score,
+      finishedAt: new Date().toISOString(),
+    }
+    writeResult(file, record)
+  }
+  cache.set(key, record)
+  return record
+}
+
+function rank(records, matrix, profile) {
+  return [...records].sort((a, b) => {
+    // najpierw spełniające ograniczenia
+    if (a.constraints.ok !== b.constraints.ok) return a.constraints.ok ? -1 : 1
+    return a.score - b.score || comboKey(a.combo).localeCompare(comboKey(b.combo))
+  })
+}
+
+function cartesian(entries) {
+  if (entries.length === 0) return [{}]
+  const [head, ...rest] = entries
+  const tail = cartesian(rest)
+  const out = []
+  for (const value of head.values) {
+    for (const t of tail) out.push({ [head.key]: value, ...t })
+  }
+  return out
+}
+
+/**
+ * Uruchamia eliminację etapami, potem pełną siatkę finalistów.
+ * @param {{matrix:object, outDir:string, profileName:string, runCombo:Function}} opts
+ */
+export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
+  const profile = matrix.profiles?.[profileName]
+  if (!profile) throw new Error(`Nieznany profil: ${profileName}`)
+  mkdirSync(outDir, { recursive: true })
+
+  const cache = new Map()
+  const plan = buildEliminationPlan(matrix)
+  const elimination = []
+  const allResults = []
+  const finalistsByStage = new Map()
+
+  for (const step of plan) {
+    const records = []
+    for (const combo of step.combos) {
+      const record = await evaluateCombo(combo, { outDir, profileName, profile, matrix, runCombo, cache })
+      records.push(record)
+      if (!allResults.some((r) => comboKey(r.combo, profileName) === comboKey(combo, profileName)))
+        allResults.push(record)
+    }
+    const ranked = rank(records, matrix, profile)
+    const passing = ranked.filter((r) => r.constraints.ok)
+    const kept = passing.slice(0, step.keepTopN).map((r) => r.combo[step.stageId])
+    const rejected = ranked
+      .filter((r) => !kept.includes(r.combo[step.stageId]))
+      .map((r) => r.combo[step.stageId])
+    // jeśli nic nie przeszło ograniczeń, zostaw bazę (żeby siatka finalistów nie była pusta)
+    const keptFinal = kept.length > 0 ? kept : [matrix.baseline[step.stageId]]
+    finalistsByStage.set(step.stageId, keptFinal)
+    elimination.push({
+      stageId: step.stageId,
+      keepTopN: step.keepTopN,
+      kept: keptFinal,
+      rejected,
+      ranked: ranked.map((r) => ({
+        variant: r.combo[step.stageId],
+        score: r.score,
+        ok: r.constraints.ok,
+        violations: r.constraints.violations,
+      })),
+    })
+  }
+
+  // Pełna siatka finalistów
+  const entries = (matrix.stages ?? []).map((s) => ({
+    key: s.id,
+    values: finalistsByStage.get(s.id) ?? [matrix.baseline[s.id]],
+  }))
+  const finalistCombos = cartesian(entries)
+  const finalistResults = []
+  for (const combo of finalistCombos) {
+    const record = await evaluateCombo(combo, { outDir, profileName, profile, matrix, runCombo, cache })
+    finalistResults.push(record)
+    // dopisz do allResults tylko jeśli to nowa kombinacja (eliminacja mogła ją już policzyć)
+    if (!allResults.some((r) => comboKey(r.combo, profileName) === comboKey(combo, profileName)))
+      allResults.push(record)
+  }
+
+  const rankedFinalists = rank(finalistResults, matrix, profile)
+  const winner = rankedFinalists.find((r) => r.constraints.ok) ?? rankedFinalists[0] ?? null
+
+  const report = {
+    version: 1,
+    profile: profileName,
+    generatedAt: new Date().toISOString(),
+    elimination,
+    finalists: rankedFinalists.map((r) => ({
+      combo: r.combo,
+      score: r.score,
+      ok: r.constraints.ok,
+      metrics: r.metrics,
+    })),
+    winner: winner
+      ? { combo: winner.combo, score: winner.score, ok: winner.constraints.ok, metrics: winner.metrics }
+      : null,
+    results: allResults,
+  }
+  writeResult(path.join(outDir, `matrix-${profileName}-report.json`), report)
+  return report
+}
