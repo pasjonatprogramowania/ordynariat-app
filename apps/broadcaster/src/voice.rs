@@ -116,20 +116,19 @@ pub struct VoiceStats {
 
 struct Processor {
     config: Processing,
-    alpha: f32,
+    /// Współczynnik filtra; `None` = filtr wyłączony (przepuszcza próbki bez zmian).
+    alpha: Option<f32>,
     prev_input: f32,
     prev_output: f32,
 }
 
 impl Processor {
     fn new(config: Processing, sample_rate: u32) -> Self {
-        let alpha = if config.high_pass_hz > 0.0 && sample_rate > 0 {
+        let alpha = (config.high_pass_hz > 0.0 && sample_rate > 0).then(|| {
             let dt = 1.0 / sample_rate as f32;
             let rc = 1.0 / (2.0 * std::f32::consts::PI * config.high_pass_hz);
             rc / (rc + dt)
-        } else {
-            1.0
-        };
+        });
         Self {
             config,
             alpha,
@@ -139,7 +138,10 @@ impl Processor {
     }
 
     fn filter(&mut self, input: f32) -> f32 {
-        let output = self.alpha * (self.prev_output + input - self.prev_input);
+        let Some(alpha) = self.alpha else {
+            return input;
+        };
+        let output = alpha * (self.prev_output + input - self.prev_input);
         self.prev_input = input;
         self.prev_output = output;
         output
@@ -464,6 +466,27 @@ mod tests {
         tone.push(&sine(1000.0, 0.5, 3200));
         let out = &tone.sink().chunks[0];
         assert!(peak(out) > 0.45, "ton 1 kHz przechodzi: {}", peak(out));
+    }
+
+    #[test]
+    fn disabled_high_pass_is_bit_exact_pass_through() {
+        let processing = Processing {
+            high_pass_hz: 0.0,
+            gate_threshold_dbfs: -120.0,
+            target_peak: None,
+        };
+        let config = VoiceConfig {
+            processing: Some(processing),
+            ..VoiceConfig::default()
+        };
+        let slot = BroadcastSlot::new();
+        let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
+        // Różne rzędy wielkości: przy alpha = 1.0 zaokrąglenie f32 gubi małą próbkę.
+        let input: Vec<f32> = (0..3200)
+            .map(|i| if i % 2 == 0 { 1.0e8 } else { 1.0 })
+            .collect();
+        voice.push(&input);
+        assert_eq!(flatten(&voice.sink().chunks), input);
     }
 
     #[test]
