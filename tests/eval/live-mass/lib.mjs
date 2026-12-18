@@ -47,6 +47,37 @@ export function percentile(values, p) {
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1]
 }
 
+/** Opóźnienie p50/p95/max (null dla pustej listy). */
+export function percentileStats(values) {
+  if (values.length === 0) return { p50: null, p95: null, max: null }
+  return {
+    p50: percentile(values, 50),
+    p95: percentile(values, 95),
+    max: Math.max(...values),
+  }
+}
+
+/** Real-Time Factor: czas przetwarzania (ms) / czas dźwięku (s). */
+export function realTimeFactor(processingMs, audioSec) {
+  if (!(audioSec > 0)) return null
+  return processingMs / 1000 / audioSec
+}
+
+/**
+ * Trafność glosariusza: odsetek haseł obecnych w tekście źródłowym, których polskie
+ * tłumaczenie z glosariusza występuje w tłumaczeniu (bez wielkości liter).
+ * Zwraca `null`, gdy źródło nie zawiera żadnego hasła.
+ */
+export function glossaryAccuracy(source, translation, lang, glossary = GLOSSARY) {
+  const entries = Object.entries(glossary[lang] ?? {}).filter(([term]) =>
+    source.toLowerCase().includes(term.toLowerCase()),
+  )
+  if (entries.length === 0) return null
+  const lower = translation.toLowerCase().normalize('NFC')
+  const matched = entries.filter(([, target]) => lower.includes(target.toLowerCase().normalize('NFC')))
+  return matched.length / entries.length
+}
+
 /** Odczyt WAV PCM16 mono (nagłówek RIFF z dowolnymi chunkami przed `data`). */
 export function readWavPcm16(buffer) {
   let offset = 12
