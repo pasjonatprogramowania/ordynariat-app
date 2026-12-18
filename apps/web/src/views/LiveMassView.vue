@@ -222,4 +222,9 @@ onBeforeUnmount(() => {
   min-height: 56px;
   font-size: var(--fs-lg);
 }
+
+/* Cel dotykowy 44 px (AGENTS § 14): domyślny tor suwaka ma 28 px wysokości. */
+.utd-live :deep(.q-slider__track-container--h) {
+  padding: 20px 0;
+}
 </style>
